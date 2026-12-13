@@ -74,6 +74,14 @@ Virtual machines on a phone: machines are compact rows with their state, the mem
 
 A new virtual machine suggests a readable name, such as Home Assistant or Ubuntu Server 24.04, instead of a short id; spaces are allowed.
 
+Kib: a new look for the chat. My chats lists Pinned, This week and Earlier, each with when it was used and what it drew on; Ask sits beside Find photos and files; a line above the chat says what Kib can see for you (your own files, the shared folders you can open, your photos, whose own files it never shows, folders waiting for a sleeping drive). Answers show their sources as cards and the photos found, with Copy, Save as a note, Good or Wrong answer, Open all in Photos and Make an album.
+
+Kib: Web is off in every new chat unless you turn on "Web on in new chats" in Kib's settings (never for kids and guests).
+
+Kib: its settings are in Kib's own window, under For me (your files and the folders Kib skips, Web, sources, how long your chats are kept, the helper on the desktop, asking Kib from Start search) and Household (Quick, Balanced or Thorough, where Kib runs and its measured speed, the folders it reads, photo descriptions, voice memos to text, who may use Kib person by person, how long chats are kept at most, Start over). The models, Hugging Face, index size and helper servers are under For experts.
+
+Kib: chats not used for 90 days are deleted unless each person chooses another time; the household keeps them a year at most. Pinned chats stay. This applies straight after the update: unpinned chats not used for 90 days are deleted within the hour, and a household setting of "keep forever" becomes one year. Pin a chat first to keep it.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

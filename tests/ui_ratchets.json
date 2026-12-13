@@ -212,7 +212,7 @@
  "frontend/src/components/kib-window.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 3,
+  "styles": 1,
   "templates": 1
  },
  "frontend/src/components/management.js": {
@@ -224,8 +224,8 @@
  "frontend/src/components/management/ai.js": {
   "buttons": 0,
   "globals": 2,
-  "styles": 86,
-  "templates": 23
+  "styles": 69,
+  "templates": 19
  },
  "frontend/src/components/management/backup.js": {
   "buttons": 0,
@@ -560,7 +560,7 @@
  "frontend/src/windows/management-window.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 298,
+  "styles": 296,
   "templates": 0
  }
 }

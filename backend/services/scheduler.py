@@ -166,19 +166,17 @@ _LAST_AI_RETENTION = {"at": 0.0}
 
 
 def _run_ai_retention(now: float) -> None:
-    """Hourly: delete AI conversations older than the configured retention (AI-20)."""
+    """Hourly: delete AI conversations older than their person's time (AI-20, kibcv-a)."""
     if now - _LAST_AI_RETENTION["at"] < 3600:
         return
     _LAST_AI_RETENTION["at"] = now
     try:
-        from backend.services.ai_conversations_db import purge_conversations_older_than
-        from backend.services.rag_engine import get_rag_engine
+        from backend.services import kib_person
 
-        days = int(get_rag_engine().get_config().get("conversation_retention_days") or 0)
-        if days > 0:
-            n = purge_conversations_older_than(days)
-            if n:
-                logger.info(f"[Scheduler] Deleted {n} AI conversation(s) older than {days} days.")
+        # each person's own time, 90 days unless they chose, never past the household's year (kibcv-a)
+        n = kib_person.purge_old_chats()
+        if n:
+            logger.info(f"[Scheduler] Deleted {n} AI conversation(s) past their person's time.")
     except Exception as e:
         logger.warning(f"[Scheduler] AI conversation retention failed: {e}")
 

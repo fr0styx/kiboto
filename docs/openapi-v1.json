@@ -647,6 +647,13 @@
    },
    "AiAccessUpdate": {
     "properties": {
+     "people": {
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "title": "People",
+      "type": "object"
+     },
      "roles": {
       "additionalProperties": {
        "type": "boolean"
@@ -807,6 +814,35 @@
      "share"
     ],
     "title": "AnalyzeIn",
+    "type": "object"
+   },
+   "AnswerMark": {
+    "description": "The thumbs under an answer (kibcv-a): good, wrong, or no mark (null).",
+    "properties": {
+     "answer": {
+      "description": "Which answer of the chat, 0 for the first.",
+      "maximum": 10000.0,
+      "minimum": 0.0,
+      "title": "Answer",
+      "type": "integer"
+     },
+     "good": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "True a good answer, false a wrong one, null no mark.",
+      "title": "Good"
+     }
+    },
+    "required": [
+     "answer"
+    ],
+    "title": "AnswerMark",
     "type": "object"
    },
    "AppAccessIn": {
@@ -5243,6 +5279,16 @@
        }
       ],
       "title": "Is Pinned"
+     },
+     "mark": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AnswerMark"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "model": {
       "anyOf": [
@@ -38408,6 +38454,149 @@
     "title": "KeyChangeIn",
     "type": "object"
    },
+   "KibPrefs": {
+    "description": "Kib's \"For me\" settings (Kib \u2192 Settings, kibcv-a), on every device.",
+    "properties": {
+     "buddy": {
+      "default": true,
+      "description": "Kib's little helper in a corner of the desktop.",
+      "title": "Buddy",
+      "type": "boolean"
+     },
+     "keep_days": {
+      "default": 90,
+      "description": "Delete chats not used for this many days (never past the household's limit).",
+      "enum": [
+       7,
+       30,
+       90,
+       180,
+       365
+      ],
+      "title": "Keep Days",
+      "type": "integer"
+     },
+     "own_files": {
+      "default": true,
+      "description": "Kib reads the person's own files for their answers.",
+      "title": "Own Files",
+      "type": "boolean"
+     },
+     "skip": {
+      "description": "Own folders Kib leaves out.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 40,
+      "title": "Skip",
+      "type": "array"
+     },
+     "sources": {
+      "default": true,
+      "description": "Show the sources under Kib's answers.",
+      "title": "Sources",
+      "type": "boolean"
+     },
+     "start_search": {
+      "default": true,
+      "description": "A question typed in Start's search goes to Kib.",
+      "title": "Start Search",
+      "type": "boolean"
+     },
+     "web_new_chats": {
+      "default": false,
+      "description": "Web on in every new chat (kids and guests never).",
+      "title": "Web New Chats",
+      "type": "boolean"
+     }
+    },
+    "title": "KibPrefs",
+    "type": "object"
+   },
+   "KibSees": {
+    "description": "What Kib reads for the signed-in person (the line above Kib's chat, kibcv-a).",
+    "properties": {
+     "asleep": {
+      "description": "How many of the folders Kib reads are on a sleeping drive now.",
+      "title": "Asleep",
+      "type": "integer"
+     },
+     "cap": {
+      "description": "The household's longest time a chat is kept, in days (at most a year).",
+      "title": "Cap",
+      "type": "integer"
+     },
+     "keep": {
+      "description": "Days the person's unused chats are kept (their choice within the household's).",
+      "title": "Keep",
+      "type": "integer"
+     },
+     "others": {
+      "description": "Whose own folders Kib never shows this person (display names).",
+      "items": {
+       "type": "string"
+      },
+      "title": "Others",
+      "type": "array"
+     },
+     "own": {
+      "description": "Kib reads files in the person's own folder.",
+      "title": "Own",
+      "type": "boolean"
+     },
+     "own_folders": {
+      "description": "The top folders of the person's own folder that Kib has read.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Own Folders",
+      "type": "array"
+     },
+     "photos": {
+      "description": "Kib reads photos the person may see.",
+      "title": "Photos",
+      "type": "boolean"
+     },
+     "reads_own": {
+      "description": "The person's own switch: Kib reads my own files.",
+      "title": "Reads Own",
+      "type": "boolean"
+     },
+     "shared": {
+      "description": "How many shared folders Kib reads that the person may open.",
+      "title": "Shared",
+      "type": "integer"
+     },
+     "skipped": {
+      "description": "The person's own folders Kib leaves out of their answers.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Skipped",
+      "type": "array"
+     },
+     "web": {
+      "description": "Whether this person may ever turn Web on (kids and guests never).",
+      "title": "Web",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "own",
+     "shared",
+     "photos",
+     "others",
+     "asleep",
+     "web",
+     "reads_own",
+     "skipped",
+     "own_folders",
+     "keep",
+     "cap"
+    ],
+    "title": "KibSees",
+    "type": "object"
+   },
    "KitIn": {
     "properties": {
      "kit": {
@@ -46144,6 +46333,16 @@
        }
       ],
       "title": "Files Live"
+     },
+     "kib": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/KibPrefs"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "look": {
       "anyOf": [
@@ -62037,6 +62236,17 @@
       ],
       "title": "Scope Mode"
      },
+     "transcribe_audio": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Transcribe Audio"
+     },
      "transcribe_endpoint": {
       "anyOf": [
        {
@@ -76757,7 +76967,7 @@
   },
   "/api/v1/ai/access": {
    "get": {
-    "description": "Who may ask Kib, per role (B8).",
+    "description": "Who may ask Kib, per role (B8) and person by person (kibcv-a).",
     "operationId": "get_ai_access_api_v1_ai_access_get",
     "responses": {
      "200": {
@@ -77678,7 +77888,7 @@
     ]
    },
    "patch": {
-    "description": "Updates editable metadata on a conversation thread (title, pin, archive).",
+    "description": "Updates editable metadata on a conversation thread (title, pin, archive, an answer's mark).",
     "operationId": "api_update_conversation_api_v1_ai_conversations__conv_id__patch",
     "parameters": [
      {
@@ -79812,6 +80022,34 @@
      "shares:read",
      "storage:read",
      "system:read"
+    ]
+   }
+  },
+  "/api/v1/ai/sees": {
+   "get": {
+    "description": "What Kib can see for the signed-in person, read from the index alone (no drive wakes).",
+    "operationId": "get_kib_sees_api_v1_ai_sees_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KibSees"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Kib Sees",
+    "tags": [
+     "Smart Media & AI RAG Engine"
     ]
    }
   },
@@ -102603,7 +102841,7 @@
     ]
    },
    "patch": {
-    "description": "Updates editable metadata on a conversation thread (title, pin, archive).",
+    "description": "Updates editable metadata on a conversation thread (title, pin, archive, an answer's mark).",
     "operationId": "api_update_conversation_api_v1_media_conversations__conv_id__patch",
     "parameters": [
      {

@@ -62,10 +62,8 @@ describe('Kib is "Kib" in every launcher and in its window', () => {
     expect(win.querySelector('#kib-window-title')?.textContent).toBe(name);
     expect(win.querySelector('#kib-window-title')?.getAttribute('data-i18n')).toBe('kibw.title');
     expect(TILES().find(([route]) => route === 'ask')?.[1]).toBe(name);
-    // the first tab inside is the chat, by its own name
-    expect(win.querySelector('[data-kib-tab="mgmt-pane-ai-chat"]')?.textContent?.trim()).toBe(
-      t('ai.tab_chat', 'Ask Kib')
-    );
+    // the first tab inside is the chat, "Ask" beside "Find photos and files" (kibcv-a, the KibChat board)
+    expect(win.querySelector('[data-kib-tab="mgmt-pane-ai-chat"]')?.textContent?.trim()).toBe(t('kibc.tab_ask', 'Ask'));
   });
 
   it('the desktop Kib invites with "Ask Kib", in German without the du form', async () => {

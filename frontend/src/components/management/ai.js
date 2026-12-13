@@ -23,6 +23,7 @@ import { renderKibStatusLine } from './kib-status-line.js';
 import { renderKibFolders } from './kib-folders.js';
 import { renderKibPrivacy, showCaptionsNote } from './kib-privacy.js';
 import { renderModelChoice } from './kib-model-choice.js';
+import { answerHtml, streamShellHtml, userBubble, showMarks, toolPill } from './kib-answer.js';
 import {
   said,
   unsupportedHtml,
@@ -3254,9 +3255,10 @@ function _buildAiExternalNoteHtml(res) {
   return `<div class="ai-chat-external-note aicm-xs-warn" title="${t('ui.this_answer_used_services_outside', 'This answer used services outside your NAS')}" data-i18n-title="ui.this_answer_used_services_outside">🌐 ${escapeHtml(t('aiq.data_left', 'Data left this device: {services}', { services: ext.join(', ') }))}</div>`;
 }
 
-// Web is a choice for one chat. It is never remembered: the
-// tick used to be kept in the browser, so it stayed on for every later chat and for the next
-// person who signed in there. What an older version stored is removed.
+// Web is a choice for one chat. Each chat starts as the person chose in Kib's settings (For me,
+// "Web on in new chats", off unless they turn it on; never for kids and guests, whose switch is
+// disabled). It is not kept in the browser: it once stayed on for the next person who signed in
+// there. What an older version stored is removed.
 function _initAiWebToggle() {
   const el = document.getElementById('ai-chat-web-toggle');
   if (!el || el.dataset.bound) return;
@@ -3266,13 +3268,16 @@ function _initAiWebToggle() {
   } catch (e) {
     /* storage blocked */
   }
-  _aiWebOff();
+  _aiWebStart();
 }
 
-/** Turns Web off: a new chat, another chat, a cleared chat or another person starts without it. */
-function _aiWebOff() {
-  const el = document.getElementById('ai-chat-web-toggle');
-  if (el) /** @type {HTMLInputElement} */ (el).checked = false;
+/** Sets Web as a new chat starts: a new chat, another chat, a cleared chat or another person. */
+export function _aiWebStart() {
+  const el = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-chat-web-toggle'));
+  if (!el) return;
+  const kib = /** @type {any} */ (globalThis).kibotoUser?.preferences?.kib;
+  el.checked = !el.disabled && kib?.web_new_chats === true;
+  el.dispatchEvent(new Event('change', { bubbles: true })); // what Kib can see says it too
 }
 
 // Signing out leaves nothing of the chat behind for the next person at this browser.
@@ -3298,236 +3303,12 @@ export function answerTime(ms) {
 }
 
 function _buildAiAssistantMessageHtml(res, defaultModel) {
-  const replyMd = res.reply || res.answer || 'No response generated.';
-  const llmTel = res.llm_telemetry || {};
   const toolsCalled = Array.isArray(res.tools_called) ? res.tools_called : [];
-  const webSources = Array.isArray(res.web_sources) ? res.web_sources : [];
-  const citations = Array.isArray(res.citations) ? res.citations : [];
-  const photos = Array.isArray(res.photos) ? res.photos : [];
-  const folderPath = res.folder_path || '';
-  const folderManifest = res.folder_manifest || null;
-  const groundingScore = res.grounding_confidence_score != null ? res.grounding_confidence_score : null;
-  const cragGrade = res.crag_grade || '';
-  const usedModel = llmTel.active_model || res.active_model || defaultModel;
-  const accelLabel = llmTel.accelerator_tier ? llmTel.accelerator_label || '' : ''; // not reported: not shown
-  const runtimeMode = llmTel.runtime_mode || 'No AI model (built-in tools only)';
-  const tokSec = llmTel.tokens_per_sec || null;
-  const elapsedMs = res.elapsed_ms || llmTel.elapsed_ms || 0;
-
-  const toolsBadgesHtml =
-    toolsCalled.length > 0
-      ? `
-      <div class="ai-chat-tools-trace aicm-row">
-        ${toolsCalled
-          .map((tc) => {
-            const isWeb = tc.tool === 'browse_internet';
-            const isRag = tc.tool === 'search_nas_knowledge';
-            const isCalc = tc.tool === 'calculate';
-            const isStorage = tc.tool === 'get_storage_status';
-            const isNet = tc.tool === 'get_network_status';
-            const isWeather = tc.tool === 'get_weather';
-            const bg = isCalc
-              ? 'rgba(245,158,11,0.16)'
-              : isWeather
-                ? 'rgba(14,165,233,0.18)'
-                : isWeb
-                  ? 'rgba(56,189,248,0.16)'
-                  : isRag
-                    ? 'rgba(79,216,196,0.12)'
-                    : isNet
-                      ? 'rgba(14,165,233,0.16)'
-                      : 'rgba(16,185,129,0.16)';
-            const border = isCalc
-              ? 'rgba(251,191,36,0.42)'
-              : isWeather
-                ? 'rgba(56,189,248,0.45)'
-                : isWeb
-                  ? 'rgba(56,189,248,0.42)'
-                  : isRag
-                    ? 'rgba(79,216,196,0.32)'
-                    : isNet
-                      ? 'rgba(56,189,248,0.42)'
-                      : 'rgba(52,211,153,0.42)';
-            const color = isCalc
-              ? '#fde68a'
-              : isWeather
-                ? '#38bdf8'
-                : isWeb
-                  ? '#7dd3fc'
-                  : isRag
-                    ? 'var(--kb-text-accent)'
-                    : isNet
-                      ? '#7dd3fc'
-                      : '#6ee7b7';
-            const icon = isCalc
-              ? '🧮'
-              : isWeather
-                ? '⛅'
-                : isWeb
-                  ? '🌐'
-                  : isRag
-                    ? '📁'
-                    : isStorage
-                      ? '💽'
-                      : isNet
-                        ? '🔌'
-                        : '🛠️';
-            return `<span class="ai-chat-tool-pill" data-tool-name="${escapeHtml(tc.tool)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: ${bg}; border: 1px solid ${border}; color: ${color};" title="${escapeHtml(tc.summary || tc.tool)}">${icon} ${escapeHtml(tc.tool)}: ${escapeHtml(tc.summary || 'OK')}</span>`;
-          })
-          .join('')}
-      </div>
-    `
-      : '';
-
-  const folderBannerHtml = folderPath
-    ? `
-      <div class="ai-chat-folder-banner" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-radius: 8px; background: rgba(79, 216, 196, 0.08); border: 1px solid rgba(79, 216, 196, 0.28); margin-bottom: 2px;">
-        <div class="aicm-row-xs">
-          <span aria-hidden="true">📁</span>
-          <span style="font-weight: 700; color: var(--lt-t-93e6d9ff, #93e6d9);">${t('aiq.scope', 'Folder Scope:')}</span>
-          <code style="color: var(--lt-t-e9fbf8ff, #e9fbf8); font-size: var(--kb-fs-xs); background: var(--kb-shade-25); padding: 1px 5px; border-radius: 4px;">${escapeHtml(folderPath)}</code>
-          ${folderManifest && folderManifest.total_files ? `<span class="aicm-xs-muted">${t('aiq.scope_files', '({count, plural, one {# file} other {# files}})', { count: folderManifest.total_files })}</span>` : ''}
-        </div>
-        ${
-          groundingScore === null
-            ? `
-          <div class="aicm-row-2">
-            <span style="font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); background: rgba(149,168,171,0.14); border: 1px solid rgba(149,168,171,0.35); padding: 1px 7px; border-radius: 999px;" title="${t('ui.this_answer_s_support_in', "This answer's support in the sources wasn't measured.")}">${t('aiq.unverified', 'Unverified')}</span>
-          </div>
-        `
-            : ''
-        }
-        ${
-          groundingScore !== null
-            ? `
-          <div class="aicm-row-2">
-            <span style="font-size: var(--kb-fs-xs); font-weight: 800; color: ${groundingScore >= 80 ? '#34d399' : groundingScore >= 50 ? '#fbbf24' : '#f87171'}; background: ${groundingScore >= 80 ? 'rgba(52,211,153,0.14)' : 'rgba(251,191,36,0.14)'}; border: 1px solid ${groundingScore >= 80 ? 'rgba(52,211,153,0.35)' : 'rgba(251,191,36,0.35)'}; padding: 1px 7px; border-radius: 999px;">
-              🎯 ${
-                res.grounding_detail
-                  ? escapeHtml(
-                      t('ai.grounded_sentences', '{n} of {total} sentences backed by the sources', {
-                        n: res.grounding_detail.supported,
-                        total: res.grounding_detail.total,
-                      })
-                    )
-                  : escapeHtml(
-                      t('aiq.grounded_grade', '{pct}% Grounded ({grade})', {
-                        pct: groundingScore,
-                        grade: cragGrade.toUpperCase() || 'HIGH',
-                      })
-                    )
-              }
-            </span>
-            ${unsupportedHtml(res.grounding_detail)}
-          </div>
-        `
-            : ''
-        }
-      </div>
-    `
-    : '';
-
-  const docCitationsHtml =
-    citations.length > 0
-      ? `
-      <details class="ai-chat-doc-citations aicm-xs-3">
-        <summary style="cursor: pointer; color: var(--kb-text-accent); font-weight: 700; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; background: rgba(79,216,196,0.12); border: 1px solid rgba(79,216,196,0.32); width: fit-content; user-select: none;">
-          <span>📚 ${escapeHtml(t('ai.sources_count', 'Sources ({n})', { n: citations.length }))}</span>
-        </summary>
-        <div class="aicm-col">
-          ${citations
-            .map((c, idx) => {
-              const cname = c.name || (c.path ? c.path.split('/').pop() : 'Document');
-              const bcrumb =
-                (c.breadcrumb ? ` > ${c.breadcrumb}` : '') + (citationPage(c) ? ` · ${citationPage(c)}` : '');
-              const scorePct = Math.round(Number(c.score || 0.9) * 100);
-              const escPath = escapeHtml(c.path || '');
-              const escName = escapeHtml(cname);
-              return `
-              <div class="ai-citation-card" style="padding: 7px 10px; border-radius: 7px; background: var(--lt-b-0e1c1ed9, rgba(14,28,30,0.85)); border: 1px solid rgba(79,216,196,0.22); font-size: var(--kb-fs-xs);">
-                <div class="aicm-row-3">
-                  <button type="button" class="btn-preview-citation aicm-xs-bold-accent-box" data-action="open-file-preview" data-path="${escPath}" data-name="${escName}">
-                    📄 [${idx + 1}] ${escName}<span class="aicm-muted">${escapeHtml(bcrumb)}</span> 👁️
-                  </button>
-                  <span style="font-size: var(--kb-fs-xs); color: var(--lt-t-a7f3d0ff, #a7f3d0); background: rgba(16,185,129,0.14); padding: 1px 6px; border-radius: 999px;">${scorePct}% match</span>
-                </div>
-                ${c.excerpt ? `<div style="color: var(--kb-text-soft); font-size: var(--kb-fs-xs); line-height: 1.45; font-style: italic; background: var(--kb-shade-25); padding: 5px 8px; border-radius: 5px; border-left: 2px solid #4fd8c4;">"${escapeHtml(c.excerpt)}"</div>` : ''}
-              </div>
-            `;
-            })
-            .join('')}
-        </div>
-      </details>
-    `
-      : '';
-
-  const photosHtml =
-    photos.length > 0
-      ? `
-      <div class="ai-chat-photos-grid aicm-row-4">
-        ${photos
-          .map((p) => {
-            const escP = escapeHtml(p.path || '');
-            const escN = escapeHtml(p.name || 'Photo');
-            const thumb = signedUrl(p.thumbnail_url || (p.file_id ? `/api/media/thumbnail/${p.file_id}` : ''));
-            return `
-            <div class="ai-chat-photo-card" data-action="open-file-preview" data-path="${escP}" data-name="${escN}" style="cursor: pointer; width: 85px; border-radius: 6px; overflow: hidden; background: var(--kb-shade-40); border: 1px solid var(--kb-line-10); transition: transform 0.15s ease;" title="${escN}">
-              ${thumb ? `<img class="aicm-size" src="${escapeHtml(thumb)}" alt="${escN}" />` : `<div class="aicm-row-fs20">🖼️</div>`}
-              <div class="aicm-xs-soft-2">${escN}</div>
-            </div>
-          `;
-          })
-          .join('')}
-      </div>
-    `
-      : '';
-
-  const webSourcesHtml =
-    webSources.length > 0
-      ? `
-      <details class="ai-chat-web-sources aicm-xs-4">
-        <summary class="aicm-row-semi-muted-box">
-          <span>🌐 ${t('aiq.sources', 'Sources ({count})', { count: webSources.length })}</span>
-        </summary>
-        <div class="aicm-row-5">
-          ${webSources
-            .slice(0, 5)
-            .map(
-              (ws) =>
-                `<a href="${escapeHtml(ws.url)}" target="_blank" rel="noopener noreferrer" style="padding: 2px 8px; border-radius: 6px; background: rgba(79,216,196,0.12); border: 1px solid rgba(79,216,196,0.32); color: var(--kb-text-accent); text-decoration: none; font-weight: 600; font-size: var(--kb-fs-xs);">${escapeHtml(ws.title || ws.source || 'Source')} ↗</a>`
-            )
-            .join('')}
-        </div>
-      </details>
-    `
-      : '';
-
-  return `
-    <div class="ai-chat-llm-proof-bar aicm-row-box">
-      <div class="aicm-row-6">
-        <span class="ai-chat-model-pill">${escapeHtml(usedModel)}</span>
-        ${accelLabel ? `<span class="ai-chat-accel">⚡ ${escapeHtml(accelLabel)}</span>` : ''}
-        <span class="aicm-xs-muted">${escapeHtml(runtimeMode)}</span>
-      </div>
-      <div class="aicm-row-xs-muted">
-        ${!folderPath && groundingScore !== null ? `<span style="font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-ok); padding: 0 5px; border-radius: 999px; background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.3);">🎯 ${t('aiq.grounded', '{pct}% Grounded', { pct: groundingScore })}</span><span>•</span>` : ''}
-        ${tokSec ? `<span style="color: var(--lt-t-fde68aff, #fde68a);">🚀 ${tokSec} tok/s</span>` : ''}
-        <span>•</span>
-        <span>${escapeHtml(answerTime(elapsedMs))}</span>
-      </div>
-    </div>
-    ${toolsBadgesHtml}
-    ${_buildAiExternalNoteHtml(res)}
-    ${_buildAiActionProposalsHtml(toolsCalled)}
-    ${folderBannerHtml}
-    <div class="ai-chat-reply-body aicm-xs-5">
-      ${_formatChatMarkdown(replyMd, { citations, webSources })}
-    </div>
-    ${docCitationsHtml}
-    ${photosHtml}
-    ${immichResultsHtml(res.immich_results)}
-    ${webSourcesHtml}
-  `;
+  return answerHtml(res, defaultModel, {
+    markdown: _formatChatMarkdown,
+    answerTime,
+    extra: `${_buildAiExternalNoteHtml(res)}${_buildAiActionProposalsHtml(toolsCalled)}`,
+  }).concat(immichResultsHtml(res.immich_results));
 }
 
 let _activeConversationId = null;
@@ -3548,38 +3329,71 @@ let _aiActiveAbortController = null;
 let _aiActiveRequestId = 0;
 let _aiStopRequested = false;
 
-function _groupConversationsChronologically(convs) {
-  const now = Date.now();
-  const oneDayMs = 24 * 60 * 60 * 1000;
-  const groups = {
-    pinned: [],
-    today: [],
-    yesterday: [],
-    prev7Days: [],
-    older: [],
-  };
-
+/** My chats' groups (the KibChat board): Pinned, This week, Earlier. */
+export function _groupConversationsChronologically(convs, now = Date.now()) {
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const groups = { pinned: [], week: [], earlier: [] };
   convs.forEach((c) => {
-    if (c.is_pinned) {
-      groups.pinned.push(c);
-      return;
-    }
-    const updatedMs = (c.updated_at || c.created_at || now / 1000) * 1000;
-    const diffMs = now - updatedMs;
-    const diffDays = Math.floor(diffMs / oneDayMs);
-
-    if (diffDays === 0) {
-      groups.today.push(c);
-    } else if (diffDays === 1) {
-      groups.yesterday.push(c);
-    } else if (diffDays <= 7) {
-      groups.prev7Days.push(c);
-    } else {
-      groups.older.push(c);
-    }
+    if (c.is_pinned) groups.pinned.push(c);
+    else if (now - (c.updated_at || c.created_at || now / 1000) * 1000 < week) groups.week.push(c);
+    else groups.earlier.push(c);
   });
-
   return groups;
+}
+
+/** When a chat was last used: Today, Yesterday, the weekday in the last week, else the date. */
+export function chatWhen(sec, now = new Date()) {
+  const d = new Date((Number(sec) || 0) * 1000);
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(now) - day(d)) / 86400000);
+  if (days <= 0) return t('ai.today', 'Today');
+  if (days === 1) return t('ai.yesterday', 'Yesterday');
+  const lang = document.documentElement.lang || 'en';
+  if (days < 7) return new Intl.DateTimeFormat(lang, { weekday: 'short' }).format(d);
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short' }).format(d);
+}
+
+/** What a chat drew on, as its second line says it ("from Recipes", "6 photos", "with Web"). */
+export function chatDrew(drew) {
+  if (!drew || typeof drew !== 'object') return '';
+  if (drew.photos) {
+    const n = Number(drew.photos);
+    return n === 1 ? t('kibc.drew_photo', '1 photo') : t('kibc.drew_photos', '{many} photos', { many: n });
+  }
+  if (drew.from) return t('kibc.drew_from', 'from {name}', { name: drew.from });
+  if (drew.web) return t('kibc.drew_web', 'with Web');
+  if (drew.nas) return t('kibc.drew_nas', 'about this NAS');
+  return '';
+}
+
+const _rowIco = {
+  rename:
+    '<svg class="kibi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  del: '<svg class="kibi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+};
+
+/** One chat in My chats. */
+function _chatRowHtml(c) {
+  const isActive = c.id === _activeConversationId;
+  const title = shownTitle(c.title);
+  const sub = [chatWhen(c.updated_at || c.created_at), chatDrew(c.meta?.drew)].filter(Boolean).join(' · ');
+  const act = (cls, key, words, icon) =>
+    `<button type="button" class="kibc-row-act ${cls}" data-conv-id="${escapeHtml(c.id)}" title="${escapeHtml(t(key, words))}" aria-label="${escapeHtml(t(key, words))}">${icon}</button>`;
+  return `<div class="ai-thread-item ${isActive ? 'active' : ''}" data-conv-id="${escapeHtml(c.id)}" role="button" tabindex="0" aria-current="${isActive ? 'true' : 'false'}">
+      <span class="kibc-row-words"><span class="ai-thread-title-text">${escapeHtml(title)}</span><span class="kibc-row-sub">${escapeHtml(sub)}</span></span>
+      <span class="ai-thread-actions">
+        ${act('btn-ai-thread-rename', 'mgmt.wallpaper_rename', 'Rename', _rowIco.rename)}
+        ${act('btn-ai-thread-del', 'vm.delete', 'Delete', _rowIco.del)}
+      </span>
+    </div>`;
+}
+
+/** The person's chats, as a list for code that acts on the open one. */
+export function activeChat() {
+  const c = _aiConversations.find((x) => x.id === _activeConversationId);
+  return _activeConversationId
+    ? { id: _activeConversationId, title: c?.title || _activeConversationTitle, pinned: Boolean(c?.is_pinned) }
+    : null;
 }
 
 export async function fetchAndRenderAiConversations(searchQuery = '') {
@@ -3600,84 +3414,58 @@ export async function fetchAndRenderAiConversations(searchQuery = '') {
 
     if (convs.length === 0) {
       listContainer.innerHTML = `<div class="ai-empty-threads">${escapeHtml(t('ai.no_chats', 'No conversations yet'))}</div>`;
+      KibotoEventBus.emit('kib:chat', { id: _activeConversationId });
       return;
     }
 
     const groups = _groupConversationsChronologically(convs);
-    let html = '';
-
-    const renderGroup = (labelKey, defaultLabel, items, icon) => {
-      if (!items || items.length === 0) return '';
-      let gHtml = `<div class="ai-thread-group-header"><span>${icon}</span> <span>${escapeHtml(t(labelKey, defaultLabel))}</span></div>`;
-      items.forEach((c) => {
-        const isActive = c.id === _activeConversationId;
-        const pinIcon = c.is_pinned ? '📌' : '📍';
-        const pinTitle = c.is_pinned ? t('ai.unpin_chat', 'Unpin') : t('ai.pin_chat', 'Pin');
-        gHtml += `
-          <div class="ai-thread-item ${isActive ? 'active' : ''}" data-conv-id="${escapeHtml(c.id)}">
-            <span class="ai-thread-title-text" title="${escapeHtml(shownTitle(c.title))}">${escapeHtml(shownTitle(c.title))}</span>
-            <div class="ai-thread-actions">
-              <button type="button" class="btn-ai-thread-action btn-ai-thread-pin" data-conv-id="${escapeHtml(c.id)}" data-pinned="${c.is_pinned ? '1' : '0'}" title="${pinTitle}">${pinIcon}</button>
-              <button type="button" class="btn-ai-thread-action btn-ai-thread-rename" data-conv-id="${escapeHtml(c.id)}" title="${t('mgmt.wallpaper_rename', 'Rename')}" data-i18n-title="mgmt.wallpaper_rename">✏️</button>
-              <button type="button" class="btn-ai-thread-action btn-ai-thread-del" data-conv-id="${escapeHtml(c.id)}" title="${t('vm.delete', 'Delete')}" data-i18n-title="vm.delete">🗑️</button>
-            </div>
-          </div>
-        `;
-      });
-      return gHtml;
-    };
-
-    html += renderGroup('ai.pinned', 'Pinned', groups.pinned, '📌');
-    html += renderGroup('ai.today', 'Today', groups.today, '📅');
-    html += renderGroup('ai.yesterday', 'Yesterday', groups.yesterday, '⏳');
-    html += renderGroup('ai.prev_7_days', 'Previous 7 Days', groups.prev7Days, '📆');
-    html += renderGroup('ai.older', 'Older', groups.older, '🗄️');
-
-    listContainer.innerHTML = html;
+    const group = (key, words, items) =>
+      items.length
+        ? `<div class="ai-thread-group-header">${escapeHtml(t(key, words))}</div>${items.map(_chatRowHtml).join('')}`
+        : '';
+    listContainer.innerHTML =
+      group('ai.pinned', 'Pinned', groups.pinned) +
+      group('kibc.this_week', 'This week', groups.week) +
+      group('kibc.earlier', 'Earlier', groups.earlier);
 
     listContainer.querySelectorAll('.ai-thread-item').forEach((item) => {
-      const cid = item.dataset.convId;
-      item.addEventListener('click', (e) => {
-        if (/** @type {HTMLElement} */ (e.target).closest('.ai-thread-actions')) return;
+      const cid = /** @type {HTMLElement} */ (item).dataset.convId;
+      const open = () => {
         selectAiConversation(cid);
         // on a phone the list covers the chat: close it once a conversation is picked
         const sidebar = document.getElementById('ai-chat-sidebar');
         if (document.body.classList.contains('phone-shell') && sidebar && !sidebar.classList.contains('collapsed'))
           toggleAiSidebar();
+      };
+      item.addEventListener('click', (e) => {
+        if (/** @type {HTMLElement} */ (e.target).closest('.ai-thread-actions')) return;
+        open();
       });
-    });
-
-    listContainer.querySelectorAll('.btn-ai-thread-pin').forEach((btn) => {
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const cid = btn.dataset.convId;
-        const isPinned = btn.dataset.pinned === '1';
-        try {
-          await api.patch(`/api/ai/conversations/${cid}`, { is_pinned: !isPinned });
-          await fetchAndRenderAiConversations(searchQuery);
-        } catch (err) {
-          showToast(t('toast.pin_failed', 'Pin failed: {error}', { error: err.message }), 'error');
-        }
+      item.addEventListener('keydown', (e) => {
+        const ev = /** @type {KeyboardEvent} */ (e);
+        if (ev.target !== item || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+        ev.preventDefault();
+        open();
       });
     });
 
     listContainer.querySelectorAll('.btn-ai-thread-rename').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        renameAiConversation(btn.dataset.convId);
+        renameAiConversation(/** @type {HTMLElement} */ (btn).dataset.convId);
       });
     });
 
     listContainer.querySelectorAll('.btn-ai-thread-del').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        deleteAiConversation(btn.dataset.convId);
+        deleteAiConversation(/** @type {HTMLElement} */ (btn).dataset.convId);
       });
     });
 
     if (!_activeConversationId && convs.length > 0) {
       selectAiConversation(convs[0].id);
-    }
+    } else KibotoEventBus.emit('kib:chat', { id: _activeConversationId });
   } catch (err) {
     console.debug('[Kib] Failed loading conversations:', err);
   }
@@ -3689,7 +3477,7 @@ export async function selectAiConversation(convId) {
     _aiActiveAbortController.abort();
     _aiActiveAbortController = null;
   }
-  if (convId !== _activeConversationId) _aiWebOff();
+  if (convId !== _activeConversationId) _aiWebStart();
   _activeConversationId = convId;
 
   document.querySelectorAll('.ai-thread-item').forEach((el) => {
@@ -3714,12 +3502,8 @@ export async function selectAiConversation(convId) {
     msgs.forEach((m) => {
       _aiChatHistory.push({ role: m.role, content: m.content });
       if (m.role === 'user') {
-        const userMsgEl = document.createElement('div');
-        userMsgEl.className = 'ai-chat-msg ai-chat-msg-user';
+        const userMsgEl = userBubble(m.content);
         userMsgEl.dataset.convId = convId;
-        userMsgEl.style.cssText =
-          'align-self: flex-end; max-width: 85%; padding: 9px 13px; border-radius: 10px; background: rgba(51, 205, 184, 0.22); border: 1px solid rgba(79, 216, 196, 0.45); color: var(--lt-t-f5f9f9ff, #f5f9f9); font-size: var(--kb-fs-xs); line-height: 1.45;';
-        userMsgEl.innerHTML = `<div style="font-size:var(--kb-fs-xs); font-weight:700; color:var(--lt-t-93e6d9ff, #93e6d9); margin-bottom:3px;">🧑 ${t('aiq.you', 'You')}</div><div>${escapeHtml(m.content)}</div>`;
         listEl.appendChild(userMsgEl);
       } else if (m.role === 'assistant') {
         const botMsgEl = document.createElement('div');
@@ -3741,7 +3525,9 @@ export async function selectAiConversation(convId) {
       }
     });
 
+    showMarks(listEl, conv.meta?.marks);
     listEl.scrollTop = listEl.scrollHeight;
+    KibotoEventBus.emit('kib:chat', { id: convId });
   } catch (err) {
     console.debug('[Kib] Failed selecting conversation:', err);
   }
@@ -3755,7 +3541,7 @@ export async function createNewAiConversation() {
   try {
     const res = await api.post('/api/ai/conversations', { title: 'New Conversation' });
     if (res && res.conversation) {
-      _aiWebOff();
+      _aiWebStart();
       _activeConversationId = res.conversation.id;
       _activeConversationTitle = res.conversation.title || 'New Conversation';
       const titleEl = document.getElementById('ai-chat-active-title');
@@ -4032,9 +3818,9 @@ export function initAiConversationControls() {
   }
 
   try {
-    // On a phone the list starts closed: open, it covers the chat (56-phone.css)
-    const onPhone = document.body.classList.contains('phone-shell');
-    if (onPhone || localStorage.getItem('kiboto_ai_sidebar_collapsed') === '1') {
+    // On a phone the list starts closed: open, it covers the chat (56-phone.css). On a desktop My
+    // chats is always beside the chat (kibcv-a), so a closed list kept from before is not used there.
+    if (document.body.classList.contains('phone-shell')) {
       const sidebar = document.getElementById('ai-chat-sidebar');
       if (sidebar) sidebar.classList.add('collapsed');
       if (btnOpen) btnOpen.style.display = 'flex';
@@ -4218,7 +4004,7 @@ if (typeof window !== 'undefined') {
 
 export function clearAiChatHistory() {
   _aiChatHistory = [];
-  _aiWebOff();
+  _aiWebStart();
   const listEl = document.getElementById('ai-chat-messages-list');
   if (!listEl) return;
   listEl.innerHTML = '';
@@ -4342,10 +4128,8 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
   if (inputEl) inputEl.value = '';
   if (sendBtn) {
     sendBtn.disabled = true;
-    sendBtn.innerHTML =
-      '<span><span class="ai-typing-dot aik-size-2"></span></span> <span>' +
-      escapeHtml(t('aiq.generating', 'Generating…')) +
-      '</span>';
+    sendBtn.classList.add('is-busy');
+    sendBtn.setAttribute('aria-label', t('aiq.generating', 'Generating…'));
   }
 
   // Web search and weather send the question outside the NAS: only when the user turns it on (AI-06).
@@ -4357,20 +4141,13 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
   let streamBotMsgEl = null;
 
   if (listEl && !opts.again) {
-    const userMsgEl = document.createElement('div');
-    userMsgEl.className = 'ai-chat-msg ai-chat-msg-user';
-    userMsgEl.style.cssText =
-      'align-self: flex-end; max-width: 85%; padding: 9px 13px; border-radius: 10px; background: rgba(51, 205, 184, 0.22); border: 1px solid rgba(79, 216, 196, 0.45); color: var(--lt-t-f5f9f9ff, #f5f9f9); font-size: var(--kb-fs-xs); line-height: 1.45;';
-    userMsgEl.innerHTML = `<div style="font-size:var(--kb-fs-xs); font-weight:700; color:var(--lt-t-93e6d9ff, #93e6d9); margin-bottom:3px;">🧑 ${t('aiq.you', 'You')}</div><div>${escapeHtml(msg)}</div>`;
-    listEl.appendChild(userMsgEl);
+    listEl.appendChild(userBubble(msg));
   }
   if (listEl) {
     const pendingEl = document.createElement('div');
     pendingEl.className = 'ai-chat-msg ai-chat-msg-pending';
     pendingEl.dataset.isThinking = isThinking ? '1' : '0';
     if (isThinking) {
-      pendingEl.style.cssText =
-        'align-self: flex-start; max-width: 85%; padding: 10px 14px; border-radius: 10px; background: var(--lt-b-0e1c1ed9, rgba(14, 28, 30, 0.85)); border: 1px solid rgba(var(--c-primary-rgb), 0.4); display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(var(--c-primary-rgb), 0.15);';
       pendingEl.innerHTML = `
         <span class="ai-thinking-brain aik-fs15">🧠</span>
         <span style="font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-accent);">${t('aiq.thinking', 'Thinking')}</span>
@@ -4380,8 +4157,6 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
         <span style="font-size: var(--kb-fs-xs); color: var(--kb-text-accent); margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(var(--c-primary-rgb), 0.2); border: 1px solid rgba(var(--c-primary-rgb), 0.35);">${escapeHtml(activeModel)}</span>
       `;
     } else {
-      pendingEl.style.cssText =
-        'align-self: flex-start; max-width: 85%; padding: 10px 14px; border-radius: 10px; background: rgba(14, 28, 30, 0.75); border: 1px solid rgba(79, 216, 196, 0.35); display: flex; align-items: center; gap: 9px; box-shadow: 0 4px 14px rgba(51, 205, 184, 0.12);';
       pendingEl.innerHTML = `
         <div class="ai-typing-indicator aik-row-8">
           <span class="ai-typing-dot"></span>
@@ -4493,21 +4268,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
           if (currentConvId) streamBotMsgEl.dataset.convId = currentConvId;
           streamBotMsgEl.dataset.activeModel = activeModel;
           streamBotMsgEl.dataset.isStreaming = '1';
-          streamBotMsgEl.style.cssText =
-            'display: flex; flex-direction: column; gap: 7px; padding: 11px 14px; border-radius: 10px; background: rgba(14, 28, 30, 0.78); border: 1px solid rgba(79, 216, 196, 0.28);';
-
-          streamBotMsgEl.innerHTML = `
-            <div class="ai-chat-llm-proof-bar aik-row-box-4">
-              <div class="aik-row-9">
-                <span class="ai-chat-model-pill">${escapeHtml(activeModel)}</span>
-                <span class="aik-row-xs-bold-accent">
-                  <span class="ai-typing-dot aik-size-3"></span> ${t('aiq.streaming', 'Streaming')}
-                </span>
-              </div>
-            </div>
-            <div class="ai-chat-tools-trace aik-row-10"></div>
-            <div class="ai-chat-reply-body aik-xs-3"></div>
-          `;
+          streamBotMsgEl.innerHTML = streamShellHtml();
           listEl.appendChild(streamBotMsgEl);
           toolsTraceEl = streamBotMsgEl.querySelector('.ai-chat-tools-trace');
           replyBodyEl = streamBotMsgEl.querySelector('.ai-chat-reply-body');
@@ -4564,9 +4325,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
                   const pill = document.createElement('span');
                   pill.className = 'ai-chat-tool-pill ai-chat-tool-running';
                   pill.dataset.toolName = toolName;
-                  pill.style.cssText =
-                    'font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(79,216,196,0.16); border: 1px solid rgba(79,216,196,0.42); color: var(--lt-t-93e6d9ff, #93e6d9);';
-                  pill.textContent = `⚡ ${t('aiq.running_tool', 'Running {tool}…', { tool: toolName })}`;
+                  pill.textContent = t('aiq.running_tool', 'Running {tool}…', { tool: toolName });
                   toolsTraceEl.appendChild(pill);
                 }
               } else if (currentEvent === 'tool_done') {
@@ -4577,73 +4336,9 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
                   const existingPill = toolsTraceEl.querySelector(
                     `.ai-chat-tool-pill[data-tool-name="${parsed?.tool}"]`
                   );
-                  const isWeb = parsed?.tool === 'browse_internet';
-                  const isRag = parsed?.tool === 'search_nas_knowledge';
-                  const isCalc = parsed?.tool === 'calculate';
-                  const isStorage = parsed?.tool === 'get_storage_status';
-                  const isNet = parsed?.tool === 'get_network_status';
-                  const isWeather = parsed?.tool === 'get_weather';
-                  const bg = isCalc
-                    ? 'rgba(245,158,11,0.16)'
-                    : isWeather
-                      ? 'rgba(14,165,233,0.18)'
-                      : isWeb
-                        ? 'rgba(56,189,248,0.16)'
-                        : isRag
-                          ? 'rgba(var(--c-primary-rgb), 0.16)'
-                          : isNet
-                            ? 'rgba(14,165,233,0.16)'
-                            : 'rgba(16,185,129,0.16)';
-                  const border = isCalc
-                    ? 'rgba(251,191,36,0.42)'
-                    : isWeather
-                      ? 'rgba(56,189,248,0.45)'
-                      : isWeb
-                        ? 'rgba(56,189,248,0.42)'
-                        : isRag
-                          ? 'rgba(var(--c-primary-rgb), 0.42)'
-                          : isNet
-                            ? 'rgba(56,189,248,0.42)'
-                            : 'rgba(52,211,153,0.42)';
-                  const color = isCalc
-                    ? '#fde68a'
-                    : isWeather
-                      ? '#38bdf8'
-                      : isWeb
-                        ? '#7dd3fc'
-                        : isRag
-                          ? 'var(--kb-text-accent)'
-                          : isNet
-                            ? '#7dd3fc'
-                            : '#6ee7b7';
-                  const icon = isCalc
-                    ? '🧮'
-                    : isWeather
-                      ? '⛅'
-                      : isWeb
-                        ? '🌐'
-                        : isRag
-                          ? '📁'
-                          : isStorage
-                            ? '💽'
-                            : isNet
-                              ? '🔌'
-                              : '🛠️';
-                  const pillHtml = `${icon} ${escapeHtml(parsed?.tool || 'tool')}: ${escapeHtml(parsed?.summary || 'OK')}`;
-                  if (existingPill) {
-                    existingPill.className = 'ai-chat-tool-pill';
-                    existingPill.style.background = bg;
-                    existingPill.style.border = `1px solid ${border}`;
-                    existingPill.style.color = color;
-                    existingPill.innerHTML = pillHtml;
-                  } else {
-                    const newPill = document.createElement('span');
-                    newPill.className = 'ai-chat-tool-pill';
-                    newPill.dataset.toolName = parsed?.tool || 'tool';
-                    newPill.style.cssText = `font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: ${bg}; border: 1px solid ${border}; color: ${color};`;
-                    newPill.innerHTML = pillHtml;
-                    toolsTraceEl.appendChild(newPill);
-                  }
+                  const done = toolPill(parsed || { tool: 'tool' });
+                  if (existingPill) existingPill.outerHTML = done;
+                  else toolsTraceEl.insertAdjacentHTML('beforeend', done);
                 }
               } else if (currentEvent === 'think') {
                 setupStreamBotEl();
@@ -4653,16 +4348,14 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
                   thoughtDetailsEl = document.createElement('details');
                   thoughtDetailsEl.className = 'ai-thought-disclosure';
                   thoughtDetailsEl.open = true;
-                  thoughtDetailsEl.style.cssText =
-                    'margin: 4px 0 10px; border-radius: 8px; background: rgba(var(--c-primary-rgb), 0.08); border: 1px solid rgba(var(--c-primary-rgb), 0.28); padding: 7px 10px; font-size: var(--kb-fs-xs);';
                   thoughtDetailsEl.innerHTML = `
                     <summary class="aik-row-bold">
                       <span>🧠 ${t('aiq.thoughts', 'Thought process')}</span>
                       <span class="aik-xs-muted-4">${t('aiq.thoughts_live', '(reasoning in real time…)')}</span>
                     </summary>
-                    <div class="ai-thought-content" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(var(--c-primary-rgb), 0.2); color: var(--kb-text-soft); font-size: var(--kb-fs-xs); line-height: 1.5; font-style: italic;"></div>
+                    <div class="ai-thought-content"></div>
                   `;
-                  if (replyBodyEl) streamBotMsgEl.insertBefore(thoughtDetailsEl, replyBodyEl);
+                  if (replyBodyEl) replyBodyEl.parentElement?.insertBefore(thoughtDetailsEl, replyBodyEl);
                   thoughtBodyEl = thoughtDetailsEl.querySelector('.ai-thought-content');
                 }
                 if (thoughtBodyEl) {
@@ -4791,8 +4484,6 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
         botMsgEl.className = 'ai-chat-msg ai-chat-msg-assistant';
         botMsgEl.dataset.activeModel = usedModel;
         if (_activeConversationId) botMsgEl.dataset.convId = _activeConversationId;
-        botMsgEl.style.cssText =
-          'display: flex; flex-direction: column; gap: 7px; padding: 11px 14px; border-radius: 10px; background: rgba(14, 28, 30, 0.78); border: 1px solid rgba(79, 216, 196, 0.28);';
         botMsgEl.innerHTML = _buildAiAssistantMessageHtml(res, activeModel);
         listEl.appendChild(botMsgEl);
       }
@@ -4806,9 +4497,8 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
       if (pending) pending.remove();
       const errEl = document.createElement('div');
       errEl.className = 'ai-chat-msg ai-chat-msg-error';
-      errEl.style.cssText =
-        'padding: 10px 14px; border-radius: 10px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(248, 113, 113, 0.45); color: var(--kb-danger-text); font-size: var(--kb-fs-xs);';
-      errEl.textContent = `⚠️ ${t('aiq.no_answer', 'Kib could not answer: {error}', { error: err.message || String(err) })}`;
+      errEl.setAttribute('role', 'alert');
+      errEl.textContent = `${t('aiq.no_answer', 'Kib could not answer: {error}', { error: err.message || String(err) })}`;
       listEl.appendChild(errEl);
       listEl.scrollTop = listEl.scrollHeight;
     }
@@ -4816,7 +4506,8 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
   } finally {
     if (sendBtn) {
       sendBtn.disabled = false;
-      sendBtn.innerHTML = `<span aria-hidden="true">🚀</span> <span data-i18n="ai.chat_send_btn">${escapeHtml(t('ai.chat_send_btn', 'Ask Kib'))}</span>`;
+      sendBtn.classList.remove('is-busy');
+      sendBtn.setAttribute('aria-label', t('kibc.send', 'Send'));
     }
   }
 }

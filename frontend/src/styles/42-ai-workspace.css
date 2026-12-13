@@ -61,21 +61,6 @@
   flex-shrink: 0 !important;
 }
 
-#ai-chat-messages-list {
-  flex: 1 !important;
-  min-height: 180px !important;
-  max-height: none !important;
-  overflow-y: auto !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 10px !important;
-}
-
-#mgmt-pane-ai-chat .ai-chat-composer-row {
-  flex-shrink: 0 !important;
-  margin-top: auto !important;
-}
-
 #mgmt-pane-ai-rag:not([style*="display: none"]),
 #mgmt-pane-ai-index:not([style*="display: none"]) {
   flex: 1 !important;

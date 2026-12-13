@@ -406,8 +406,16 @@ def delete_conversation(
         return cur.rowcount > 0
 
 
-def purge_conversations_older_than(days: int, db_path: str | None = None) -> int:
-    """Deletes unpinned conversations not touched in `days` days, for every user (AI-20).
+def chat_owners(db_path: str | None = None) -> list[str]:
+    """The owner ids of every kept conversation (kib_person keeps each person's for their own time)."""
+    init_conversations_db(db_path)
+    with get_conv_db_connection(db_path) as conn:
+        return [r[0] for r in conn.execute("SELECT DISTINCT user_id FROM conversations")]
+
+
+def purge_conversations_older_than(days: int, db_path: str | None = None, user_id: str | None = None) -> int:
+    """Deletes unpinned conversations not touched in `days` days, for every user (AI-20), or for
+    one user's chats when `user_id` is given (kibcv-a: each person's own time).
 
     days <= 0 keeps everything. Returns the number of conversations deleted.
     """
@@ -415,13 +423,13 @@ def purge_conversations_older_than(days: int, db_path: str | None = None) -> int
         return 0
     cutoff = time.time() - int(days) * 86400
     init_conversations_db(db_path)
+    sql = "SELECT id FROM conversations WHERE updated_at < ? AND COALESCE(is_pinned, 0) = 0"
+    args: list[Any] = [cutoff]
+    if user_id is not None:
+        sql += " AND user_id = ?"
+        args.append(user_id)
     with get_conv_db_connection(db_path) as conn:
-        ids = [
-            r[0]
-            for r in conn.execute(
-                "SELECT id FROM conversations WHERE updated_at < ? AND COALESCE(is_pinned, 0) = 0", (cutoff,)
-            )
-        ]
+        ids = [r[0] for r in conn.execute(sql, args)]
         for cid in ids:
             try:
                 conn.execute("DELETE FROM conversation_messages_fts WHERE conversation_id = ?", (cid,))
@@ -559,6 +567,9 @@ def append_message(
             "UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ?",
             (now, conv_id, clean_uid),
         )
+        drew = drew_on(citations, photos, web_sources, tools_called) if clean_role == "assistant" else None
+        if drew:
+            _note_meta(conn, conv_id, clean_uid, lambda meta: meta.setdefault("drew", drew))
 
     return {
         "id": mid,
@@ -573,6 +584,70 @@ def append_message(
         "photos": photos,
         "created_at": now,
     }
+
+
+# tools that are not about the NAS itself (any other tool makes a chat "about this NAS")
+_NOT_NAS = ("search_nas_knowledge", "browse_internet", "calculate", "get_weather")
+
+
+def drew_on(
+    citations: list[dict[str, Any]] | None,
+    photos: list[dict[str, Any]] | None,
+    web_sources: list[dict[str, Any]] | None,
+    tools_called: list[dict[str, Any]] | None,
+) -> dict[str, Any] | None:
+    """What an answer drew on, in a few words' worth for the chat list (kibcv-a): photos, the
+    folder of its first source, the web, or the NAS itself; None for a plain answer."""
+    if photos:
+        return {"photos": len(photos)}
+    for c in citations or []:
+        parent = str(c.get("path") or "").rstrip("/").rsplit("/", 1)[0]
+        name = parent.rsplit("/", 1)[-1]
+        if name:
+            return {"from": name[:60]}
+    if web_sources:
+        return {"web": True}
+    if any(str(t.get("tool") or "") not in _NOT_NAS for t in tools_called or [] if isinstance(t, dict)):
+        return {"nas": True}
+    return None
+
+
+def _note_meta(conn: Any, conv_id: str, uid: str, change: Any) -> dict[str, Any] | None:
+    """Changes a conversation's meta in place with `change(meta)`; None when it is not this user's."""
+    row = conn.execute("SELECT meta_json FROM conversations WHERE id = ? AND user_id = ?", (conv_id, uid)).fetchone()
+    if not row:
+        return None
+    try:
+        meta = json.loads(row[0] or "{}")
+    except ValueError:
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    change(meta)
+    conn.execute(
+        "UPDATE conversations SET meta_json = ? WHERE id = ? AND user_id = ?", (json.dumps(meta), conv_id, uid)
+    )
+    return meta
+
+
+def mark_answer(
+    conv_id: str, user_id: str, answer: int, good: bool | None, db_path: str | None = None
+) -> dict[str, Any] | None:
+    """Marks the conversation's answer number `answer` (0 first) good or wrong, or clears the mark
+    (good None): the thumbs under an answer, kept with the chat for its owner alone."""
+    clean_uid = str(user_id or "admin").strip().lower()
+
+    def change(meta: dict[str, Any]) -> None:
+        raw = meta.get("marks")
+        marks: dict[str, int] = raw if isinstance(raw, dict) else {}
+        if good is None:
+            marks.pop(str(answer), None)
+        else:
+            marks[str(answer)] = 1 if good else -1
+        meta["marks"] = marks
+
+    with get_conv_db_connection(db_path) as conn:
+        return _note_meta(conn, conv_id, clean_uid, change)
 
 
 def generate_auto_title_heuristic(prompt: str) -> str:

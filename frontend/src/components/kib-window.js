@@ -1,14 +1,16 @@
-// The Kib window: Ask and Search are an app of their own, for every role that may use Kib, and its
-// settings are behind the gear (setui-b): For me, what this person may do, and Household, the
-// settings of Kib for everyone (only those who manage Kib change them). The panes keep their markup
-// and code: the window takes them out of Settings' markup the first time it needs them, so every
-// handler the page code bound stays bound.
+// The Kib window (kibcv-a, the KibChat, KibSettings and KibPhone boards): My chats down the left,
+// then two tabs, Ask and Find photos and files, with Pin chat, More and the gear beside them; above
+// the chat, what Kib can see. The gear opens Kib's own Settings: For me (every person) and Household
+// (those who manage Kib), with every technical setting under one For experts row. The panes keep their
+// markup and code: the window takes them out of Settings' markup the first time it needs them, so
+// every handler the page code bound stays bound.
 import { ensureManagementDom } from '../management-dom.js';
 import { api } from '../api.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { ki } from './kib-icons.js';
 import '../styles/kib-window.css';
 import '../styles/ai-workspace-lazy.css'; // the window's own sheet loads with this code
 
@@ -19,7 +21,7 @@ export const SETTINGS = 'settings';
 const HOUSE_PANE = 'mgmt-pane-ai-index';
 const esc = (s) => escapeHtml(String(s));
 
-/** The pane a link asks for, as the window shows it: photo search is part of Search. */
+/** The pane a link asks for, as the window shows it: photo search is part of Find photos and files. */
 export function kibPane(pane) {
   if (pane === 'mgmt-pane-ai-visual' || pane === 'mgmt-pane-ai-rag') return 'mgmt-pane-ai-rag';
   return 'mgmt-pane-ai-chat';
@@ -38,126 +40,129 @@ function hide(win, how) {
   if (dm) (how === 'close' ? dm.closeWindow : dm.minimize).call(dm, 'kib');
 }
 
-/** Puts the window in the page once, with its two tabs and buttons. */
+/** A round icon button of the window's own rows. */
+const iconBtn = (act, icon, key, words, extra = '') =>
+  `<button type="button" class="kibw-ico" data-kibw="${act}" title="${esc(t(key, words))}" aria-label="${esc(t(key, words))}" data-i18n-title="${key}" data-i18n-aria-label="${key}"${extra}>${icon}</button>`;
+
+/** The row above the chat: the two tabs, Pin chat, More and the gear (the KibChat board). */
+function topRowHtml() {
+  const tab = (pane, key, words) =>
+    `<button type="button" class="kibw-tab" role="tab" aria-selected="false" data-kib-tab="${pane}" data-i18n="${key}">${esc(t(key, words))}</button>`;
+  return `<div class="kibw-top">
+      <div class="kib-window-tabs kibw-tabs" role="tablist" aria-label="${esc(t('kibw.title', 'Kib'))}">
+        ${tab('mgmt-pane-ai-chat', 'kibc.tab_ask', 'Ask')}${tab('mgmt-pane-ai-rag', 'ai.tab_rag', 'Find photos and files')}
+      </div>
+      <span class="kibw-grow"></span>
+      <button type="button" class="kibw-sec" data-kibw="pin" aria-pressed="false" data-chat-only>${ki('pin')}<span>${esc(t('kibc.pin', 'Pin chat'))}</span></button>
+      <div class="kibw-more-wrap" data-chat-only>
+        ${iconBtn('more', ki('more'), 'kibc.more', 'More for this chat', ' aria-haspopup="menu" aria-expanded="false"')}
+        <div class="kibw-menu" role="menu" hidden>
+          <button type="button" class="kibw-menu-item" role="menuitem" data-kibw-menu="rename">${esc(t('mgmt.wallpaper_rename', 'Rename'))}</button>
+          <button type="button" class="kibw-menu-item" role="menuitem" data-kibw-menu="md">${esc(t('ai.export_md', 'Export as Markdown (.md)'))}</button>
+          <button type="button" class="kibw-menu-item" role="menuitem" data-kibw-menu="json">${esc(t('ai.export_json', 'Export as JSON (.json)'))}</button>
+          <button type="button" class="kibw-menu-item" role="menuitem" data-kibw-menu="clear">${esc(t('ai.chat_clear_btn', 'Clear chat'))}</button>
+          <button type="button" role="menuitem" class="is-danger" data-kibw-menu="delete">${esc(t('kibc.delete_chat', 'Delete this chat'))}</button>
+        </div>
+      </div>
+      ${iconBtn('settings', ki('gear', 18), 'setb.kib_settings', 'Kib settings', ' aria-pressed="false"').replace('class="kibw-ico"', 'class="kibw-ico kibw-gear"')}
+    </div>`;
+}
+
+/** A phone's row: My chats, Kib with the chat's title, New chat and the settings (KibPhone board). */
+function phoneRowHtml() {
+  return `<div class="kibw-phone-top">
+      ${iconBtn('chats', ki('menu', 20), 'kibc.my_chats', 'My chats')}
+      <span class="kibw-phone-name"><span class="kibw-phone-kib">${ki('spark', 18)}${esc(t('kibw.title', 'Kib'))}</span><span class="kibw-phone-chat" data-kibw-title></span></span>
+      ${iconBtn('new', ki('plus', 20), 'ai.new_chat', 'New chat')}
+      ${iconBtn('phone-settings', ki('sliders', 20), 'setb.kib_settings', 'Kib settings')}
+    </div>`;
+}
+
+/** Puts the window in the page once, with its rows and buttons. */
+/** The spark of Kib's header. */
+const sparkHtml = () => ki('spark');
+
 export function ensureKibWindow() {
   let win = document.getElementById(WIN_ID);
   if (win) return win;
-  const tabHtml = (
-    pane,
-    icon,
-    words
-  ) => `<button type="button" class="mgmt-inner-tab" role="tab" aria-selected="false" data-kib-tab="${pane}">
-      <svg class="ic" style="width:14px;height:14px" aria-hidden="true"><use href="${icon}"/></svg><span>${escapeHtml(words)}</span></button>`;
   document.body.insertAdjacentHTML(
     'beforeend',
     `
     <div id="kib-window" class="os-window kib-window" role="dialog" aria-labelledby="kib-window-title" style="display:none">
       <div class="os-window-header">
-        <div class="os-window-title"><svg class="ic" style="width:14px;height:14px" aria-hidden="true"><use href="#i-kib"/></svg><span id="kib-window-title" data-i18n="kibw.title">${escapeHtml(t('kibw.title', 'Kib'))}</span></div>
-        <button type="button" class="kibw-gear" data-kibw="settings" aria-pressed="false" title="${esc(t('setb.kib_settings', 'Kib settings'))}" aria-label="${esc(t('setb.kib_settings', 'Kib settings'))}" data-i18n-title="setb.kib_settings" data-i18n-aria-label="setb.kib_settings"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings"/></svg></button>
+        <div class="os-window-title"><span class="kibw-spark">${sparkHtml()}</span><span id="kib-window-title" data-i18n="kibw.title">${escapeHtml(t('kibw.title', 'Kib'))}</span></div>
         <div class="os-window-controls">
           <button class="win-btn min-btn" data-kibw="min" title="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-title="window.minimize" aria-label="${escapeHtml(t('window.minimize', 'Minimize'))}" data-i18n-aria-label="window.minimize"></button>
           <button class="win-btn max-btn" data-kibw="max" title="${escapeHtml(t('ui.maximize', 'Maximize'))}" data-i18n-title="ui.maximize" aria-label="${escapeHtml(t('ui.maximize', 'Maximize'))}" data-i18n-aria-label="ui.maximize"></button>
           <button class="win-btn close-btn" data-kibw="close" title="${escapeHtml(t('diagnostics.close_btn', 'Close'))}" data-i18n-title="diagnostics.close_btn" aria-label="${escapeHtml(t('diagnostics.close_btn', 'Close'))}" data-i18n-aria-label="diagnostics.close_btn"></button>
         </div>
       </div>
-      <div class="mgmt-inner-tabs kib-window-tabs" role="tablist">
-        ${tabHtml('mgmt-pane-ai-chat', '#i-kib', t('ai.tab_chat', 'Ask Kib'))}
-        ${tabHtml('mgmt-pane-ai-rag', '#i-search', t('ai.tab_rag', 'AI search'))}
+      <div class="kibw-app">
+        <div class="kibw-side"></div>
+        <div class="kibw-main">
+          ${phoneRowHtml()}
+          ${topRowHtml()}
+          <section class="kibw-sees" id="kib-sees" aria-label="${esc(t('kibc.sees_label', 'What Kib can see'))}" data-i18n-aria-label="kibc.sees_label" data-chat-only hidden></section>
+          <div class="kib-window-body"></div>
+        </div>
       </div>
-      <div class="kib-window-body"></div>
-      ${settingsHtml()}
+      <div id="kib-settings" class="kibw-settings" hidden></div>
     </div>`
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
-  win.querySelector('[data-kibw="min"]')?.addEventListener('click', () => hide(win, 'min'));
-  win.querySelector('[data-kibw="close"]')?.addEventListener('click', () => hide(win, 'close'));
-  win.querySelector('[data-kibw="max"]')?.addEventListener('click', () => win.classList.toggle('is-maximized'));
-  win.querySelector('[data-kibw="settings"]')?.addEventListener('click', () => {
-    if (win.classList.contains('is-settings')) closeKibSettings();
-    else showKibSettings();
-  });
-  win.querySelector('[data-kibw="back"]')?.addEventListener('click', () => closeKibSettings());
-  win
-    .querySelectorAll('[data-kibset]')
-    .forEach((b) => b.addEventListener('click', () => showKibSettings(/** @type {HTMLElement} */ (b).dataset.kibset)));
-  win
-    .querySelectorAll('[data-kib-tab]')
-    .forEach((b) =>
-      b.addEventListener('click', () => showKibPane(/** @type {HTMLElement} */ (b).dataset.kibTab || ''))
-    );
+  bindWindow(win);
   makeDraggable(win, win.querySelector('.os-window-header'));
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }
 
-/** The settings view: a way back, the two tabs and their parts. */
-function settingsHtml() {
-  const tab = (view, controls, key, words) =>
-    `<button type="button" class="mgmt-inner-tab" role="tab" aria-selected="false" aria-controls="${controls}" data-kibset="${view}" data-i18n="${key}">${esc(t(key, words))}</button>`;
-  return `<div id="kib-settings" class="kibw-settings" hidden>
-        <div class="kibw-set-head">
-          <button type="button" class="btn-pill-toggle is-small" data-kibw="back" data-i18n="setb.kib_back">${esc(t('setb.kib_back', 'Back to Kib'))}</button>
-          <div class="mgmt-inner-tabs kibw-set-tabs" role="tablist" aria-label="${esc(t('setb.kib_settings', 'Kib settings'))}">
-            ${tab('me', 'kib-set-me', 'setb.for_me', 'For me')}${tab('house', 'kib-set-house', 'setb.household', 'Household')}
-          </div>
-        </div>
-        <section id="kib-set-me" class="kibw-set-part" role="tabpanel"></section>
-        <section id="kib-set-house" class="kibw-set-part" role="tabpanel" hidden>
-          <p class="kb-muted" data-kibset-only data-i18n="setb.kib_house_only">${esc(t('setb.kib_house_only', 'Only the people who run Kib change these. Ask them if something should change.'))}</p>
-        </section>
-      </div>`;
+/** The window's own buttons. */
+function bindWindow(win) {
+  const on = (act, fn) => win.querySelector(`[data-kibw="${act}"]`)?.addEventListener('click', fn);
+  on('min', () => hide(win, 'min'));
+  on('close', () => hide(win, 'close'));
+  on('max', () => win.classList.toggle('is-maximized'));
+  const gear = () => (win.classList.contains('is-settings') ? closeKibSettings() : showKibSettings());
+  on('settings', gear);
+  on('phone-settings', gear);
+  win
+    .querySelectorAll('[data-kib-tab]')
+    .forEach((b) =>
+      b.addEventListener('click', () => showKibPane(/** @type {HTMLElement} */ (b).dataset.kibTab || ''))
+    );
+  win.addEventListener('click', (e) => {
+    if (/** @type {HTMLElement} */ (e.target).closest('[data-kibw="back"]')) closeKibSettings();
+    const link = /** @type {HTMLElement} */ (e.target).closest('[data-kib-tab-link]');
+    if (link) showKibPane(/** @type {HTMLElement} */ (link).dataset.kibTabLink || '');
+  });
+  import('./kib-chat-look.js').then((m) => m.bindChatRow(win)).catch(() => {});
 }
 
-/**
- * For me: Kib's state and what this person may do with it, from GET /api/ai/access/me and the status.
- * @param {{ allowed?: boolean, search?: boolean } | null} me
- * @param {string} [state] Kib's state in a few words (kib-status-line.js kibState)
- */
+/** For me, as the gear's tests and older links know it (the words now live in kib-settings.js). */
 export function forMeHtml(me, state = '') {
   const line = (on, yes, no) => `<li>${esc(on ? yes : no)}</li>`;
-  return `<h4>${esc(t('setb.for_me', 'For me'))}</h4>
-    ${state ? `<p class="kibw-set-state" role="status">${esc(state)}</p>` : ''}
+  return `${state ? `<p class="kibw-set-state" role="status">${esc(state)}</p>` : ''}
     <ul class="kibw-set-can">
       ${line(me?.allowed !== false, t('setb.kib_can_ask', 'You can ask Kib.'), t('setb.kib_no_ask', 'Asking Kib is turned off for you.'))}
       ${line(me?.search !== false, t('setb.kib_can_search', 'You can search your files and photos with Kib.'), t('setb.kib_no_search', 'Searching with Kib is turned off for you.'))}
-    </ul>
-    <p class="kb-muted">${esc(t('setb.kib_me_note', 'Your chats are kept for you alone. Who may use Kib and what it reads are the household’s settings, under Household.'))}</p>`;
+    </ul>`;
 }
 
-/** Draws For me. */
-async function drawForMe() {
-  const box = document.getElementById('kib-set-me');
-  if (!box) return;
-  const [me, status] = await Promise.all([
-    api.get('/api/ai/access/me').catch(() => null),
-    api.get('/api/ai/status').catch(() => null),
-  ]);
-  const state = status ? (await import('./management/kib-status-line.js')).kibState(status).title : '';
-  box.innerHTML = forMeHtml(me, state);
-}
-
-/** Household: Kib's settings for everyone, taken out of Settings' markup into the window (once). */
-async function drawHousehold() {
-  const box = document.getElementById('kib-set-house');
-  if (!box) return;
-  const { mayManageKib, loadKibExtras } = await import('./management/kib-access.js');
-  const may = mayManageKib();
-  const note = /** @type {HTMLElement | null} */ (box.querySelector('[data-kibset-only]'));
-  if (note) note.hidden = may;
+/**
+ * Household's old settings, taken out of Settings' markup into For experts (once), with the settings
+ * Kib had only in its API after them. Only for those who manage Kib.
+ * @param {HTMLElement} box where For experts keeps them
+ */
+export async function adoptExperts(box) {
   const pane = document.getElementById(HOUSE_PANE);
   document.getElementById('mgmt-tab-ai-index')?.setAttribute('hidden', '');
   if (!pane) return;
   let more = document.getElementById('kib-more-mount'); // the settings Kib had only in its API (setui-b)
   if (!more) more = Object.assign(document.createElement('div'), { id: 'kib-more-mount', hidden: true });
-  if (!may) {
-    pane.style.display = 'none';
-    more.hidden = true;
-    return;
-  }
   if (pane.parentElement !== box) box.appendChild(pane);
   box.appendChild(more); // after the pane
   pane.style.display = 'block';
+  const { loadKibExtras } = await import('./management/kib-access.js');
   import('./kib-more.js').then((m) => m.renderKibMore(true)).catch(() => {});
   const ai = await import('./management/ai.js');
   if ('initAiKnowledgeEngine' in ai && typeof ai.initAiKnowledgeEngine === 'function') ai.initAiKnowledgeEngine();
@@ -166,8 +171,8 @@ async function drawHousehold() {
 }
 
 /**
- * Shows the settings in place of Ask and Search: For me, or Household (the first view of those who
- * manage Kib, when no view is asked for).
+ * Shows the settings in place of the chat: one page with For me, then Household for those who manage
+ * Kib; a view asked for ("me", "house") is scrolled to.
  * @param {string} [view] "me" or "house"
  * @returns {Promise<string>} the view shown
  */
@@ -175,36 +180,35 @@ export async function showKibSettings(view) {
   const win = document.getElementById(WIN_ID);
   if (!win) return '';
   const { mayManageKib } = await import('./management/kib-access.js');
-  const v = view === 'me' || view === 'house' ? view : mayManageKib() ? 'house' : 'me';
+  const may = mayManageKib();
+  const v = view === 'house' && may ? 'house' : 'me';
   win.classList.add('is-settings');
-  win.querySelector('[data-kibw="settings"]')?.setAttribute('aria-pressed', 'true');
-  for (const sel of ['.kib-window-tabs', '.kib-window-body'])
-    /** @type {HTMLElement | null} */ (win.querySelector(sel))?.setAttribute('hidden', '');
-  /** @type {HTMLElement} */ (win.querySelector('#kib-settings')).hidden = false;
-  win.querySelectorAll('[data-kibset]').forEach((b) => {
-    const on = /** @type {HTMLElement} */ (b).dataset.kibset === v;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  win.querySelectorAll('[data-kibw="settings"], [data-kibw="phone-settings"]').forEach((b) => {
+    b.setAttribute('aria-pressed', 'true');
   });
-  /** @type {HTMLElement} */ (win.querySelector('#kib-set-me')).hidden = v !== 'me';
-  /** @type {HTMLElement} */ (win.querySelector('#kib-set-house')).hidden = v !== 'house';
-  await (v === 'me' ? drawForMe() : drawHousehold()).catch(() => {});
+  /** @type {HTMLElement} */ (win.querySelector('.kibw-app')).hidden = true;
+  const box = /** @type {HTMLElement} */ (win.querySelector('#kib-settings'));
+  box.hidden = false;
+  const m = await import('./kib-settings.js');
+  await m.drawKibSettings(box, { may, view: v }).catch(() => {});
   return v;
 }
 
-/** Back to Ask and Search. */
+/** Back to the chat or Find photos and files. */
 export function closeKibSettings() {
   const win = document.getElementById(WIN_ID);
   if (!win) return;
   win.classList.remove('is-settings');
-  win.querySelector('[data-kibw="settings"]')?.setAttribute('aria-pressed', 'false');
-  for (const sel of ['.kib-window-tabs', '.kib-window-body']) win.querySelector(sel)?.removeAttribute('hidden');
+  win.querySelectorAll('[data-kibw="settings"], [data-kibw="phone-settings"]').forEach((b) => {
+    b.setAttribute('aria-pressed', 'false');
+  });
+  /** @type {HTMLElement} */ (win.querySelector('.kibw-app')).hidden = false;
   /** @type {HTMLElement} */ (win.querySelector('#kib-settings')).hidden = true;
-  const open = /** @type {HTMLElement | null} */ (win.querySelector('[data-kib-tab].active'));
+  const open = /** @type {HTMLElement | null} */ (win.querySelector('[data-kib-tab][aria-selected="true"]'));
   showKibPane(open?.dataset.kibTab || 'mgmt-pane-ai-chat');
 }
 
-/** Takes Ask and Search out of Settings into the window (once). */
+/** Takes the chat, Find photos and files and My chats out of Settings into the window (once). */
 export function adoptPanes(win) {
   const body = win.querySelector('.kib-window-body');
   if (!body) return;
@@ -213,11 +217,14 @@ export function adoptPanes(win) {
     if (pane && pane.parentElement !== body) body.appendChild(pane);
     document.getElementById(id.replace('mgmt-pane-', 'mgmt-tab-'))?.setAttribute('hidden', '');
   }
+  const side = win.querySelector('.kibw-side');
+  const chats = document.getElementById('ai-chat-sidebar');
+  if (side && chats && chats.parentElement !== side) side.appendChild(chats);
 }
 
 /**
- * Says "Kib is turned off for you" before anyone types (AI 5): Who can use Kib may switch asking
- * or searching off for a role. The box and button of a switched-off pane are disabled.
+ * Says "Kib is turned off for you" before anyone types (AI 5): Who may use Kib may switch asking
+ * or searching off for a person or a role. The box and button of a switched-off pane are disabled.
  * @param {{ allowed?: boolean, search?: boolean } | null} me GET /api/ai/access/me
  */
 export function markKibAccess(me) {
@@ -247,12 +254,14 @@ export function markKibAccess(me) {
   }
 }
 
-/** Shows one pane and marks its tab. */
+/** Shows one pane and marks its tab; My chats, Pin chat, More and what Kib can see go with Ask. */
 export function showKibPane(pane) {
   for (const id of KIB_PANES) {
     const el = document.getElementById(id);
     if (el) el.style.display = id === pane ? (id === 'mgmt-pane-ai-chat' ? 'flex' : 'block') : 'none';
   }
+  const win = document.getElementById(WIN_ID);
+  win?.classList.toggle('is-find', pane === 'mgmt-pane-ai-rag');
   document.querySelectorAll('#kib-window [data-kib-tab]').forEach((b) => {
     const on = /** @type {HTMLElement} */ (b).dataset.kibTab === pane;
     b.classList.toggle('active', on);
@@ -270,8 +279,8 @@ export function showKibPane(pane) {
 }
 
 /**
- * Opens the Kib window on Ask, Search or its settings (SETTINGS). Settings' markup is loaded first if
- * it is not yet, since the panes live there until the window takes them.
+ * Opens the Kib window on Ask, Find photos and files or its settings (SETTINGS). Settings' markup is
+ * loaded first if it is not yet, since the panes live there until the window takes them.
  * @param {string} [pane]
  */
 export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
@@ -288,6 +297,10 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
   win.style.removeProperty('display');
   win.style.display = 'flex';
   bringToFront(win);
+  // on a phone the Kib row says it already, under the phone's own page bar (KibPhone board); the
+  // attribute, as the phone layout forces the header on
+  const head = /** @type {HTMLElement | null} */ (win.querySelector(':scope > .os-window-header'));
+  if (head) head.hidden = document.body.classList.contains('phone-shell');
   if (pane === SETTINGS) await showKibSettings();
   else {
     if (win.classList.contains('is-settings')) closeKibSettings();
@@ -297,6 +310,7 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
     .get('/api/ai/access/me')
     .then(markKibAccess)
     .catch(() => {}); // unknown: leave it as it is
+  import('./kib-chat-look.js').then((m) => m.refreshChatLook(win)).catch(() => {});
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   return win;
 }

@@ -8,6 +8,7 @@ const mission = readFileSync(resolve(__dirname, '..', 'styles/64-mgmt-panes.css'
 const aiLazy = readFileSync(resolve(__dirname, '..', 'styles/ai-workspace-lazy.css'), 'utf8');
 const history = readFileSync(resolve(__dirname, '..', 'styles/45-ai-history.css'), 'utf8');
 const ai = readFileSync(resolve(__dirname, '..', 'components/management/ai.js'), 'utf8');
+const answer = readFileSync(resolve(__dirname, '..', 'components/management/kib-answer.js'), 'utf8');
 
 describe("an answer's details in the Kib window", () => {
   it('styles the Kib panes in their own window too, not only inside Settings', () => {
@@ -22,7 +23,7 @@ describe("an answer's details in the Kib window", () => {
       aiLazy.indexOf("@import './45-ai-history.css'")
     );
     expect(panes).toContain('#mgmt-pane-ai-chat .aic-row-3 {');
-    expect(panes).toContain('#mgmt-pane-ai-chat .aic-row-4 {');
+    expect(history).toContain('.kibc-composer {');
     expect(mission).not.toMatch(/#mgmt-pane-ai|#kib-window/);
   });
 
@@ -34,7 +35,7 @@ describe("an answer's details in the Kib window", () => {
 
   it('shows the model in the window colours and no accelerator that was not reported', () => {
     expect(history).toMatch(/\.ai-chat-model-pill \{[^}]*rgba\(var\(--c-primary-rgb\), 0\.12\)/);
-    expect(ai).toContain("llmTel.accelerator_tier ? llmTel.accelerator_label || '' : ''");
+    expect(answer).toContain("tel.accelerator_tier ? tel.accelerator_label || '' : ''");
     expect(ai).not.toMatch(/168,\s*85,\s*247/);
   });
 });

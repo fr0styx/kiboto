@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1281 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1282 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -49,14 +49,14 @@ request and response schemas.
 | `POST` | `/api/v1/ai/conversations` | any of `shares:read`, `storage:read`, `system:read` | Creates a new conversation thread |
 | `DELETE` | `/api/v1/ai/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Deletes a conversation thread and its message stream permanently |
 | `GET` | `/api/v1/ai/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Retrieves full conversation with ordered message stream |
-| `PATCH` | `/api/v1/ai/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Updates editable metadata on a conversation thread (title, pin, archive) |
+| `PATCH` | `/api/v1/ai/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Updates editable metadata on a conversation thread (title, pin, archive, an answer's mark) |
 | `POST` | `/api/v1/ai/conversations/{conv_id}/messages` | any of `shares:read`, `storage:read`, `system:read` | Appends an explicit message turn to a conversation thread |
 | `DELETE` | `/api/v1/media/conversations` | any of `shares:read`, `storage:read`, `system:read` | Deletes all conversations belonging to the authenticated user |
 | `GET` | `/api/v1/media/conversations` | any of `shares:read`, `storage:read`, `system:read` | Lists conversations for the authenticated user |
 | `POST` | `/api/v1/media/conversations` | any of `shares:read`, `storage:read`, `system:read` | Creates a new conversation thread |
 | `DELETE` | `/api/v1/media/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Deletes a conversation thread and its message stream permanently |
 | `GET` | `/api/v1/media/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Retrieves full conversation with ordered message stream |
-| `PATCH` | `/api/v1/media/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Updates editable metadata on a conversation thread (title, pin, archive) |
+| `PATCH` | `/api/v1/media/conversations/{conv_id}` | any of `shares:read`, `storage:read`, `system:read` | Updates editable metadata on a conversation thread (title, pin, archive, an answer's mark) |
 
 ### AI for apps
 
@@ -1018,7 +1018,7 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/ai/access` | `ai:manage` | Who may ask Kib, per role (B8) |
+| `GET` | `/api/v1/ai/access` | `ai:manage` | Who may ask Kib, per role (B8) and person by person (kibcv-a) |
 | `PUT` | `/api/v1/ai/access` | `ai:manage` | Put Ai Access |
 | `GET` | `/api/v1/ai/access/me` | signed in | Get My Ai Access |
 | `GET` | `/api/v1/ai/actions/{action_id}` | signed in | Get Pending Ai Action |
@@ -1065,6 +1065,7 @@ request and response schemas.
 | `GET` | `/api/v1/ai/requests` | `ai:manage` | The assistant's request log: who asked when, the model, web search, the outcome; no text |
 | `GET` | `/api/v1/ai/search` | any of `shares:read`, `storage:read`, `system:read` | Zero-Disk-Touch Cross-Modal Visual & Document Search (GET) |
 | `POST` | `/api/v1/ai/search` | any of `shares:read`, `storage:read`, `system:read` | Zero-Disk-Touch Cross-Modal Visual & Document Search (POST) |
+| `GET` | `/api/v1/ai/sees` | signed in | What Kib can see for the signed-in person, read from the index alone (no drive wakes) |
 | `GET` | `/api/v1/ai/status` | any of `system:read`, `shares:read`, `storage:read` | Get Media Status |
 | `GET` | `/api/v1/ai/tags` | any of `shares:read`, `storage:read`, `system:read` | The document filters: each auto-tag with how many files this person may see carry it (B8) |
 | `GET` | `/api/v1/ai/thumbnail/{file_id}` | any of `shares:read`, `storage:read`, `system:read` | Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O |

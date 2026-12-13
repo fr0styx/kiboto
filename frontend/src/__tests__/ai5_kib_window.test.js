@@ -79,6 +79,12 @@ describe('Kib window (AI 5)', () => {
     await flush();
     expect(ai.runAiVisualSearch).toHaveBeenCalled();
     expect(access.loadKibExtras).toHaveBeenCalledWith('mgmt-pane-ai-rag');
+    const head = /** @type {HTMLElement} */ (win.querySelector(':scope > .os-window-header'));
+    expect(head.hidden).toBe(false);
+    document.body.classList.add('phone-shell'); // the Kib row says it on a phone (kibcv-a)
+    await openKibWindow();
+    expect(head.hidden).toBe(true);
+    document.body.classList.remove('phone-shell');
   });
 
   it('its tabs switch panes, and its buttons minimise, close and maximise', async () => {

@@ -42,13 +42,15 @@ def settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "endpoint": str(cfg.get("transcribe_endpoint") or "").strip().rstrip("/"),
         "model": str(cfg.get("transcribe_model") or "").strip() or "whisper",
         "video": bool(cfg.get("transcribe_video", False)),
+        # voice memos and other audio: on with a server unless turned off (Kib's settings, kibcv-a)
+        "audio": bool(cfg.get("transcribe_audio", True)),
         "max_secs": max(1, min(600, max_minutes)) * 60,
     }
 
 
 def wanted(cfg: dict[str, Any], is_video: bool) -> bool:
     s = settings(cfg)
-    return bool(s["endpoint"]) and (s["video"] or not is_video)
+    return bool(s["endpoint"]) and bool(s["video"] if is_video else s["audio"])
 
 
 def url_for(endpoint: str) -> str:

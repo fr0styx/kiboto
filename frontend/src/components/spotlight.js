@@ -341,6 +341,7 @@ export function isCommand(query) {
 function askKibItem(query) {
   const who = currentUser();
   if (who && !who.ai?.chat) return null; // only for people the household lets ask Kib (OS9-UI-23i)
+  if (who?.preferences?.kib?.start_search === false) return null; // turned off in Kib's settings (kibcv-a)
   const q = query.trim();
   const isPhoto = /^(photo:|img:)/i.test(q);
   const cleanPrompt = q.replace(ASK, '').trim();
@@ -384,7 +385,9 @@ function askKibItem(query) {
 /** The entry a typed command makes (a snapshot of a named pool, Ask Kib …), or null. */
 function commandItem(query) {
   const q = query.trim();
-  const item = q.startsWith('>') ? parseNaturalLanguageAction(q) : ASK.test(q) ? askKibItem(q) : null;
+  // a question ("…?") goes to Kib too, as Kib's settings say (Ask Kib from Start search, kibcv-a)
+  const asks = ASK.test(q) || (q.length > 3 && q.endsWith('?'));
+  const item = q.startsWith('>') ? parseNaturalLanguageAction(q) : asks ? askKibItem(q) : null;
   if (!item) return null;
   const as = Object.keys(TYPED_AS).find((p) => item.id.startsWith(p));
   return !as || allowed({ id: TYPED_AS[as] }) ? item : null;

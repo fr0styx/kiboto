@@ -78,10 +78,6 @@
 #mgmt-pane-ai-chat .aic-soft { color: var(--kb-text-soft); }
 #mgmt-pane-ai-chat .aic-row-xs-box { width: 100%; text-align: left; background: transparent; border: none; padding: 7px 12px; font-size: var(--kb-fs-xs); color: var(--kb-text-bright); cursor: pointer; display: flex; align-items: center; gap: 8px; }
 #mgmt-pane-ai-chat .aic-muted { color: var(--kb-text-muted); }
-#mgmt-pane-ai-chat .aic-row-4 { display: flex; gap: 8px; align-items: center; flex-shrink: 0; margin-top: auto; }
-#mgmt-pane-ai-chat .aic-xs-box { height: 38px; padding: 0 12px; font-size: var(--kb-fs-xs); border-radius: 8px; }
-#mgmt-pane-ai-chat .aic-row-xs-bold-soft { display: flex; align-items: center; gap: 5px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); white-space: nowrap; cursor: pointer; }
-#mgmt-pane-ai-chat .aic-x-2 { margin: 0; }
 
 /* The mgmt-pane-ai-rag pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-ai-rag .rag-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }

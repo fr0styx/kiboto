@@ -1,9 +1,9 @@
 {
-  "important": 3234,
-  "buttonClasses": 64,
-  "inlineStyles": 883,
+  "important": 3205,
+  "buttonClasses": 60,
+  "inlineStyles": 852,
   "emojiIcons": 2,
-  "colours": 2260,
+  "colours": 2178,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -42,10 +42,10 @@
     "frontend/src/styles/38-ups.css": 1,
     "frontend/src/styles/40-vm-console.css": 11,
     "frontend/src/styles/41-vm-config.css": 87,
-    "frontend/src/styles/42-ai-workspace.css": 58,
+    "frontend/src/styles/42-ai-workspace.css": 49,
     "frontend/src/styles/43-security-advisor.css": 4,
     "frontend/src/styles/44-file-explorer.css": 7,
-    "frontend/src/styles/45-ai-history.css": 21,
+    "frontend/src/styles/45-ai-history.css": 1,
     "frontend/src/styles/47-containers-bulk.css": 10,
     "frontend/src/styles/56-phone.css": 18,
     "frontend/src/styles/containers-lazy.css": 47,
@@ -74,7 +74,7 @@
     "frontend/src/components/file-preview-modal.js": 6,
     "frontend/src/components/led-control.js": 10,
     "frontend/src/components/management.js": 4,
-    "frontend/src/components/management/ai.js": 156,
+    "frontend/src/components/management/ai.js": 78,
     "frontend/src/components/management/docker.js": 3,
     "frontend/src/components/management/network.js": 12,
     "frontend/src/components/management/security.js": 6,
@@ -131,7 +131,6 @@
     "frontend/src/styles/42-ai-workspace.css": 1,
     "frontend/src/styles/43-security-advisor.css": 4,
     "frontend/src/styles/44-file-explorer.css": 12,
-    "frontend/src/styles/45-ai-history.css": 2,
     "frontend/src/styles/46-time-picker.css": 7,
     "frontend/src/styles/47-containers-bulk.css": 10,
     "frontend/src/styles/48-viewer.css": 24,
@@ -158,6 +157,6 @@
     "frontend/src/utils.js": 1,
     "frontend/src/vm-console-direct.css": 2,
     "frontend/src/windows/drawer.html": 103,
-    "frontend/src/windows/management-window.html": 20
+    "frontend/src/windows/management-window.html": 18
   }
 }

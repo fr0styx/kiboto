@@ -1,7 +1,7 @@
 /**
- * setui-b: Kib's settings left Settings for a gear in Kib's own window. For me says what this person
- * may do; Household holds Kib's settings for everyone, taken out of Settings' markup with their
- * handlers, and only for those who manage Kib.
+ * Kib's own Settings (setui-b, then kibcv-a's KibSettings board): the gear shows one page with For
+ * me (every person) and Household (those who manage Kib) as cards. Settings' old Kib pane is kept,
+ * with its handlers, under For experts.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -15,6 +15,9 @@ const ai = vi.hoisted(() => ({
   fetchAndRenderAiStatus: vi.fn(),
   runAiVisualSearch: vi.fn(),
   _getActiveAiSearchQuery: vi.fn(() => ''),
+  bindStartOver: vi.fn(),
+  activeChat: vi.fn(() => null),
+  shownTitle: (x) => x,
 }));
 vi.mock('../components/management/ai.js', () => ai);
 const extras = vi.hoisted(() => vi.fn());
@@ -27,9 +30,15 @@ vi.mock('../api.js', () => ({
   api: {
     get: vi.fn(async (url) => {
       if (url === '/api/ai/access/me') return answers.me;
-      if (url === '/api/ai/status') return answers.status;
+      if (url === '/api/media/status') return answers.status;
+      if (url === '/api/ai/conversations') return { conversations: [{ id: 'a' }, { id: 'b' }] };
+      if (url === '/api/ai/sees') return { own: true, web: true, cap: 365, keep: 90, own_folders: ['Paperwork'] };
+      if (url === '/api/ai/config') return { model_choice: 'auto', active_model: 'small' };
+      if (url === '/api/ai/access') return { people: [{ id: 'u1', name: 'Sam', role: 'adult', on: true, web: true }] };
       return {};
     }),
+    put: vi.fn(async () => ({})),
+    post: vi.fn(async () => ({})),
   },
 }));
 
@@ -46,7 +55,7 @@ describe('the gear in Kib’s window', () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="mgmt-sec-ai">
       <button id="mgmt-tab-ai-index"></button>
-      <div id="mgmt-pane-ai-chat" class="mgmt-tab-pane"><input id="ai-chat-input"></div>
+      <div id="mgmt-pane-ai-chat" class="mgmt-tab-pane"><textarea id="ai-chat-input"></textarea></div>
       <div id="mgmt-pane-ai-rag" class="mgmt-tab-pane"></div>
       <div id="mgmt-pane-ai-index" class="mgmt-tab-pane" style="display: none;"><div id="kib-who-mount"></div></div>
     </div>`;
@@ -55,72 +64,65 @@ describe('the gear in Kib’s window', () => {
     answers.status = { enabled: false };
   });
 
-  it('opens on Household for those who manage Kib, with its settings moved into the window', async () => {
+  it('shows For me and Household on one page for those who manage Kib, with the old pane under For experts', async () => {
     KibotoEventBus.emit('session:user', ADMIN);
     await openKibWindow(SETTINGS);
     const win = $('#kib-window');
     expect(win.classList.contains('is-settings')).toBe(true);
     expect($('[data-kibw="settings"]').getAttribute('aria-pressed')).toBe('true');
-    expect($('.kib-window-tabs').hasAttribute('hidden')).toBe(true);
-    expect($('[data-kibset="house"]').getAttribute('aria-selected')).toBe('true');
-    expect($('#kib-set-house').hidden).toBe(false);
+    expect($('.kibw-app').hidden).toBe(true);
+    expect($('[data-kibset="me"]').getAttribute('aria-selected')).toBe('true');
+    expect($('#kib-set-me').textContent).toContain('Pinned chats are kept. 2 chats now.');
+    expect($('#kib-set-house').textContent).toContain('How Kib thinks');
     const pane = $('#mgmt-pane-ai-index');
-    expect(pane.parentElement?.id).toBe('kib-set-house');
+    expect(pane.parentElement?.classList.contains('kibs-experts-body')).toBe(true);
     expect(pane.style.display).toBe('block');
     expect($('#mgmt-tab-ai-index').hasAttribute('hidden')).toBe(true);
-    expect(/** @type {HTMLElement} */ ($('[data-kibset-only]')).hidden).toBe(true);
     expect(ai.initAiKnowledgeEngine).toHaveBeenCalled();
     expect(ai.fetchAndRenderAiStatus).toHaveBeenCalled();
     expect(extras).toHaveBeenCalledWith('mgmt-pane-ai-index');
-    // Kib's settings that had only an API come after the pane (setui-b)
     await vi.waitFor(() => expect($('#kib-more')).not.toBeNull());
-    expect($('#kib-more-mount').parentElement?.id).toBe('kib-set-house');
     expect(pane.nextElementSibling?.id).toBe('kib-more-mount');
+    // drawn again, the old pane keeps its place and handlers
+    await showKibSettings('house');
+    expect($('#mgmt-pane-ai-index').parentElement?.classList.contains('kibs-experts-body')).toBe(true);
+    expect($('[data-kibset="house"]').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('opens on For me for everyone else: Kib’s state and what they may do, no household settings', async () => {
+  it('shows For me only to everyone else, with what is off for them', async () => {
     KibotoEventBus.emit('session:user', MEMBER);
     await openKibWindow(SETTINGS);
     await flush();
-    expect($('[data-kibset="me"]').getAttribute('aria-selected')).toBe('true');
-    const me = $('#kib-set-me');
-    expect(me.hidden).toBe(false);
-    expect(me.textContent).toContain('Kib is off');
-    expect(me.textContent).toContain('You can ask Kib.');
-    expect(me.textContent).toContain('Searching with Kib is turned off for you.');
-    expect(await showKibSettings('house')).toBe('house');
+    expect($('#kib-set-me').hidden).toBe(false);
+    expect($('#kib-set-me').textContent).toContain('Searching with Kib is turned off for you.');
+    expect($('#kib-set-house')).toBeNull();
+    expect($('[data-kibset]')).toBeNull();
+    expect(await showKibSettings('house')).toBe('me');
     expect($('#mgmt-pane-ai-index').parentElement?.id).toBe('mgmt-sec-ai'); // not theirs: left where it was
-    expect($('#mgmt-pane-ai-index').style.display).toBe('none');
-    expect(/** @type {HTMLElement} */ ($('[data-kibset-only]')).hidden).toBe(false);
   });
 
-  it('the gear and Back go between the settings and Ask; a tab click switches the view', async () => {
+  it('the gear and Back go between the settings and Ask', async () => {
     KibotoEventBus.emit('session:user', ADMIN);
     await openKibWindow('mgmt-pane-ai-chat');
     expect($('#kib-window').classList.contains('is-settings')).toBe(false);
     $('[data-kibw="settings"]').click();
-    await flush();
-    await flush();
+    await vi.waitFor(() => expect($('[data-kibw="back"]')).not.toBeNull());
     expect($('#kib-window').classList.contains('is-settings')).toBe(true);
-    $('[data-kibset="me"]').click();
-    await flush();
-    await flush();
-    expect($('#kib-set-me').hidden).toBe(false);
-    expect($('#kib-set-house').hidden).toBe(true);
     $('[data-kibw="back"]').click();
     expect($('#kib-window').classList.contains('is-settings')).toBe(false);
-    expect($('.kib-window-body').hasAttribute('hidden')).toBe(false);
+    expect($('.kibw-app').hidden).toBe(false);
     expect($('#mgmt-pane-ai-chat').style.display).toBe('flex');
     await showKibSettings();
     $('[data-kibw="settings"]').click(); // the gear again closes them
     expect($('#kib-window').classList.contains('is-settings')).toBe(false);
     await openKibWindow(SETTINGS);
-    await openKibWindow('mgmt-pane-ai-rag'); // a link to Search leaves the settings
+    await openKibWindow('mgmt-pane-ai-rag'); // a link to Find photos and files leaves the settings
     expect($('#kib-window').classList.contains('is-settings')).toBe(false);
+    expect($('#kib-window').classList.contains('is-find')).toBe(true);
     closeKibSettings();
   });
 
-  it('For me says when Kib is not theirs at all, and the off note points to the gear', () => {
+  it('For me says when Kib is not theirs at all', () => {
     const box = document.createElement('div');
     box.innerHTML = forMeHtml({ allowed: false, search: false });
     expect(box.textContent).toContain('Asking Kib is turned off for you.');

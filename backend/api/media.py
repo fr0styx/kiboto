@@ -181,6 +181,7 @@ class RagConfigUpdateRequest(BaseModel):
     transcribe_endpoint: str | None = Field(default=None, max_length=512)  # COMP-03
     transcribe_model: str | None = Field(default=None, max_length=128)
     transcribe_video: bool | None = None
+    transcribe_audio: bool | None = None  # voice memos to text (Kib's settings, kibcv-a)
     transcribe_max_minutes: int | None = Field(default=None, ge=1, le=600)
     photo_vector_host: str | None = Field(default=None, max_length=512)  # B14: photo search by meaning
     photo_vector_model: str | None = Field(default=None, max_length=128)
@@ -1691,23 +1692,32 @@ def encryption_at_rest() -> str:
 class AiAccessUpdate(BaseModel):
     roles: dict[str, bool] = Field(default_factory=dict)  # Ask Kib
     search_roles: dict[str, bool] = Field(default_factory=dict)  # AI search (B11, AI-26)
+    # one switch per person (kibcv-a): account id -> may use Kib, over their role's switches
+    people: dict[str, bool] = Field(default_factory=dict)
 
 
 @router.get("/ai/access", dependencies=[Depends(require_scope(KIB_MANAGE))])
 def get_ai_access() -> dict[str, Any]:
-    """Who may ask Kib, per role (B8)."""
-    return {"roles": ai_access.roles_with_access(), "log_days": ai_access.LOG_DAYS}
+    """Who may ask Kib, per role (B8) and person by person (kibcv-a)."""
+    return {
+        "roles": ai_access.roles_with_access(),
+        "people": ai_access.people_with_access(get_rag_engine().get_config()),
+        "log_days": ai_access.LOG_DAYS,
+    }
 
 
 @router.put("/ai/access", dependencies=[Depends(require_scope(KIB_MANAGE))])
 def put_ai_access(req: AiAccessUpdate) -> dict[str, Any]:
+    from backend.users_db import list_users
+
     try:
-        get_rag_engine().update_config(
-            {
-                "ai_role_access": ai_access.clean_switches(req.roles),
-                "ai_search_role_access": ai_access.clean_switches(req.search_roles),
-            }
-        )
+        changes: dict[str, Any] = {
+            "ai_role_access": ai_access.clean_switches(req.roles),
+            "ai_search_role_access": ai_access.clean_switches(req.search_roles),
+        }
+        if req.people:
+            changes[ai_access.PEOPLE] = ai_access.clean_people(req.people, {u["id"] for u in list_users()})
+        get_rag_engine().update_config(changes)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return get_ai_access()
@@ -1716,6 +1726,33 @@ def put_ai_access(req: AiAccessUpdate) -> dict[str, Any]:
 @router.get("/ai/access/me")
 def get_my_ai_access(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     return {"allowed": ai_access.allowed(principal), "search": ai_access.allowed(principal, feature="search")}
+
+
+class KibSees(BaseModel):
+    """What Kib reads for the signed-in person (the line above Kib's chat, kibcv-a)."""
+
+    own: bool = Field(description="Kib reads files in the person's own folder.")
+    shared: int = Field(description="How many shared folders Kib reads that the person may open.")
+    photos: bool = Field(description="Kib reads photos the person may see.")
+    others: list[str] = Field(description="Whose own folders Kib never shows this person (display names).")
+    asleep: int = Field(description="How many of the folders Kib reads are on a sleeping drive now.")
+    web: bool = Field(description="Whether this person may ever turn Web on (kids and guests never).")
+    reads_own: bool = Field(description="The person's own switch: Kib reads my own files.")
+    skipped: list[str] = Field(description="The person's own folders Kib leaves out of their answers.")
+    own_folders: list[str] = Field(description="The top folders of the person's own folder that Kib has read.")
+    keep: int = Field(description="Days the person's unused chats are kept (their choice within the household's).")
+    cap: int = Field(description="The household's longest time a chat is kept, in days (at most a year).")
+
+
+@router.get("/ai/sees", response_model=KibSees, dependencies=[Depends(require_ai_access)])
+def get_kib_sees(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """What Kib can see for the signed-in person, read from the index alone (no drive wakes)."""
+    from backend.services import kib_person
+    from backend.users_db import get_user_by_id
+
+    rag = get_rag_engine()
+    user = get_user_by_id(principal.user_id) if principal.user_id else None
+    return kib_person.sees(principal, user, rag, rag.get_config())
 
 
 @router.get("/ai/requests", dependencies=[Depends(require_scope(KIB_MANAGE))])

@@ -438,6 +438,8 @@
   "frontend/src/__tests__/kib_languages.test.js": 0.1,
   "frontend/src/__tests__/kib_settings_hero.test.js": 0.22,
   "frontend/src/__tests__/kib_web_query_confirm.test.js": 0.08,
+  "frontend/src/__tests__/kibcv_a_chat.test.js": 0.71,
+  "frontend/src/__tests__/kibcv_a_settings.test.js": 0.31,
   "frontend/src/__tests__/kidview_no_view.test.js": 0.38,
   "frontend/src/__tests__/labels_follow_language.test.js": 0.13,
   "frontend/src/__tests__/lagoon_contrast.test.js": 0.25,

@@ -3358,73 +3358,57 @@
             </div>
             <div id="mgmt-pane-ai-chat" class="mgmt-tab-pane" style="display: none; flex-direction: column; flex: 1; min-height: 0; height: 100%; box-sizing: border-box;">
               <div id="ai-chat-dual-container" class="ai-chat-dual-container">
-                
-                <!-- Left: Collapsible Conversation History Sidebar (260px) -->
-                <aside id="ai-chat-sidebar" class="ai-chat-sidebar">
-                  <!-- Sidebar Header: + New Chat & Collapse Toggle -->
+                <!-- My chats (kibcv-a): New chat, a search, Pinned / This week / Earlier, and how long chats are kept.
+                     The Kib window shows it beside both tabs; on a phone it is the drawer behind the menu button. -->
+                <aside id="ai-chat-sidebar" class="ai-chat-sidebar" aria-label="My chats" data-i18n-aria-label="kibc.my_chats">
                   <div class="ai-sidebar-top-bar">
-                    <button type="button" id="btn-ai-chat-new" class="btn-pill-toggle btn-ai-new-chat" title="Start a fresh conversation thread" data-i18n-title="ui.start_a_fresh_conversation_thread">
-                      <span aria-hidden="true">✨</span> <span data-i18n="ai.new_chat">New chat</span>
+                    <button type="button" id="btn-ai-chat-new" class="kibc-new">
+                      <svg class="kibi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+                      <span data-i18n="ai.new_chat">New chat</span>
                     </button>
-                    <button type="button" id="btn-ai-chat-sidebar-toggle" class="btn-ai-icon-toggle" title="Collapse sidebar" data-i18n-title="ui.collapse_sidebar">
-                      <span>◀</span>
+                    <button type="button" id="btn-ai-chat-sidebar-toggle" class="btn-ai-icon-toggle kibc-close" title="Close my chats" data-i18n-title="kibc.close_chats" aria-label="Close my chats" data-i18n-aria-label="kibc.close_chats">
+                      <svg class="kibi" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M15 18l-6-6 6-6"/></svg>
                     </button>
                   </div>
-
-                  <!-- Search filter bar -->
-                  <div class="ai-sidebar-search-bar">
-                    <input type="text" id="ai-chat-search-input" class="ai-search-input" placeholder="Search conversations..." data-i18n-placeholder="ai.search_chats" aria-label="Search conversations..." data-i18n-aria-label="ai.search_chats" />
-                  </div>
-
-                  <!-- Chronologically Grouped Threads List -->
-                  <div id="ai-chat-threads-list" class="ai-chat-threads-scroll">
-                  </div>
-
-                  <!-- Sidebar Footer: Stats & Clear All -->
+                  <!-- the other tab, for a phone, where the tabs are not drawn -->
+                  <button type="button" class="kibc-find-link" data-kib-tab-link="mgmt-pane-ai-rag">
+                    <svg class="kibi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+                    <span data-i18n="ai.tab_rag">Find photos and files</span>
+                  </button>
+                  <label class="kibc-search">
+                    <svg class="kibi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+                    <input type="search" id="ai-chat-search-input" class="ai-search-input" placeholder="Search my chats" data-i18n-placeholder="ai.search_chats" aria-label="Search my chats" data-i18n-aria-label="ai.search_chats" />
+                  </label>
+                  <div id="ai-chat-threads-list" class="ai-chat-threads-scroll"></div>
                   <div class="ai-sidebar-footer">
-                    <span id="ai-chat-thread-count" class="ai-thread-count-badge"></span>
-                    <button type="button" id="btn-ai-chat-clear-all" class="btn-ai-clear-all" title="Clear all conversation threads" data-i18n-title="ui.clear_all_conversation_threads">
-                      <span aria-hidden="true">🗑️</span> <span data-i18n="ai.clear_all">Clear all</span>
-                    </button>
+                    <p class="kibc-keep" id="kib-keep-note">Chats not used for 90 days are deleted. Pinned ones stay. Only you can read your chats.</p>
+                    <!-- Kib's settings hold the count and "Delete all…" now (My chats); these stay for the code that fills them -->
+                    <span id="ai-chat-thread-count" hidden></span>
+                    <button type="button" class="kibc-old" id="btn-ai-chat-clear-all" hidden data-i18n="ai.clear_all">Clear all</button>
                   </div>
                 </aside>
 
-                <!-- Right: Main Conversation Stage -->
                 <section id="ai-chat-main-stage" class="ai-chat-main-stage" aria-label="Conversation" data-i18n-aria-label="ai.conversation_label">
-                  <!-- Header: Sidebar Reveal + Active Thread Title + Active LLM Badge + Export & Clear -->
-                  <div class="ai-chat-header-row aic-row-box">
+                  <!-- the chat's title, its model and its old buttons: the Kib window's own row holds Pin chat and
+                       More (rename, download, clear, delete), so this row stays out of sight for the code that fills it -->
+                  <div class="ai-chat-header-row aic-row-box" hidden>
                     <div class="aic-row">
-                      <button type="button" id="btn-ai-chat-sidebar-open" class="btn-ai-icon-toggle" title="Expand conversation history" data-i18n-title="ui.expand_conversation_history" style="display: none;">
-                        <span>▶</span>
-                      </button>
+                      <button type="button" id="btn-ai-chat-sidebar-open" class="btn-ai-icon-toggle" hidden aria-label="My chats" data-i18n-aria-label="kibc.my_chats"></button>
                       <div class="ai-active-title-wrapper aic-row-2">
-                        <span id="ai-chat-active-title" class="ai-chat-active-title" title="Click pencil to rename" data-i18n-title="ui.click_pencil_to_rename" data-sample>New Conversation</span>
-                        <button type="button" id="btn-ai-chat-rename" class="btn-ai-icon-action" title="Rename conversation" data-i18n-title="ui.rename_conversation">✏️</button>
+                        <span id="ai-chat-active-title" class="ai-chat-active-title" data-sample>New Conversation</span>
+                        <button type="button" class="kibc-old" id="btn-ai-chat-rename" data-i18n="mgmt.wallpaper_rename">Rename</button>
                       </div>
-                      <span id="ai-chat-active-model-badge" class="kib-model-badge" data-sample>
-                        —
-                      </span>
+                      <span id="ai-chat-active-model-badge" class="kib-model-badge" data-sample>—</span>
                     </div>
-
                     <div class="aic-row-3">
-                      <!-- Export Menu -->
                       <div class="dropdown-wrapper aic-x">
-                        <button type="button" id="btn-ai-chat-export-toggle" class="btn-pill-toggle is-small aic-soft" title="Export active conversation" data-i18n-title="ui.export_active_conversation">
-                          <span aria-hidden="true">📥</span> <span data-i18n="ai.export_chat">Export</span>
-                        </button>
-                        <div id="ai-chat-export-menu" class="ai-dropdown-menu" style="display:none; position:absolute; right:0; top:100%; margin-top:4px; z-index:100; min-width:180px; background:var(--card-solid, var(--lt-b-0e1c1eff, #0e1c1e)); border:1px solid var(--border, var(--kb-line-15)); border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.5); padding:4px 0;">
-                          <button type="button" id="btn-ai-chat-export-md" class="ai-menu-item aic-row-xs-box">
-                            <span aria-hidden="true">📝</span> <span data-i18n="ai.export_md">Export as Markdown (.md)</span>
-                          </button>
-                          <button type="button" id="btn-ai-chat-export-json" class="ai-menu-item aic-row-xs-box">
-                            <span aria-hidden="true">📦</span> <span data-i18n="ai.export_json">Export as JSON (.json)</span>
-                          </button>
+                        <button type="button" id="btn-ai-chat-export-toggle" class="btn-pill-toggle is-small aic-soft" data-i18n="ai.export_chat">Export</button>
+                        <div id="ai-chat-export-menu" class="ai-dropdown-menu" hidden>
+                          <button type="button" id="btn-ai-chat-export-md" class="ai-menu-item aic-row-xs-box" data-i18n="ai.export_md">Export as Markdown (.md)</button>
+                          <button type="button" id="btn-ai-chat-export-json" class="ai-menu-item aic-row-xs-box" data-i18n="ai.export_json">Export as JSON (.json)</button>
                         </div>
                       </div>
-
-                      <button type="button" id="btn-ai-chat-clear" class="btn-pill-toggle is-small aic-muted" title="Clear conversation history" data-i18n-title="ui.clear_conversation_history">
-                        <span aria-hidden="true">🗑️</span> <span data-i18n="ai.chat_clear_btn">Clear Chat</span>
-                      </button>
+                      <button type="button" id="btn-ai-chat-clear" class="btn-pill-toggle is-small aic-muted" data-i18n="ai.chat_clear_btn">Clear Chat</button>
                     </div>
                   </div>
 
@@ -3437,18 +3421,24 @@
                     <span data-i18n="kibw.empty_line">About your files, your drives or this NAS. Kib works on this NAS; with Web it may look things up online.</span>
                   </div>
 
-                  <!-- Chat Composer -->
-                  <div class="ai-chat-composer-row aic-row-4">
-                    <input type="text" id="ai-chat-input" class="tz-select-input aic-xs-box" placeholder="Ask any question, browse the web to verify facts, or run a NAS hardware task (e.g. 'Set fan profile to balanced', 'Which disks are sleeping?')..." data-i18n-placeholder="ui.ask_any_question_browse_the" aria-label="Ask any question, browse the web to verify facts, or run a NAS hardware task (e.g. 'Set fan profile to balanced', 'Which disks are sleeping?')..." data-i18n-aria-label="ui.ask_any_question_browse_the" />
-                    <label class="aic-row-xs-bold-soft" id="ai-chat-web-toggle-wrap" title="Off: Kib stays on this NAS. On: it may search the web and fetch the weather, which sends your question to outside services." data-i18n-title="ui.off_kib_stays_on_this">
-                      <input class="aic-x-2" type="checkbox" id="ai-chat-web-toggle"> 🌐 <span data-i18n="ai.web_toggle">Web</span>
-                    </label>
-                    <button type="button" id="btn-ai-chat-send" class="btn-pill-toggle is-primary kib-send">
-                      <span aria-hidden="true">🚀</span> <span data-i18n="ai.chat_send_btn">Ask Kib</span>
-                    </button>
-                    <button type="button" id="btn-ai-chat-stop" class="btn-pill-toggle is-danger kib-send" hidden aria-label="Stop generating" data-i18n-aria-label="ui.stop_generating">
-                      <span>■</span> <span data-i18n="ai.stop">Stop</span>
-                    </button>
+                  <!-- the asks Kib suggests, then the box (kibcv-a) -->
+                  <div class="kibc-bottom">
+                    <div class="kibc-try" id="kib-try" role="group" aria-label="Try asking" data-i18n-aria-label="kibc.try_label" data-more hidden></div>
+                    <div class="ai-chat-composer-row kibc-composer">
+                      <textarea id="ai-chat-input" class="kibc-input" rows="2" placeholder="Ask about your files, photos or this NAS…" data-i18n-placeholder="kibc.placeholder" aria-label="Ask Kib" data-i18n-aria-label="ai.tab_chat"></textarea>
+                      <label class="kibc-web" id="ai-chat-web-toggle-wrap" title="Off: Kib stays on this NAS. On: it may search the web and fetch the weather, which sends your question to outside services." data-i18n-title="ui.off_kib_stays_on_this">
+                        <svg class="kibi kibc-web-globe" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                        <span data-i18n="ai.web_toggle">Web</span>
+                        <input class="kibc-switch" type="checkbox" role="switch" id="ai-chat-web-toggle" aria-label="Let Kib look things up on the web" data-i18n-aria-label="kibc.web_label">
+                      </label>
+                      <button type="button" id="btn-ai-chat-send" class="kibc-send" aria-label="Send" data-i18n-aria-label="kibc.send">
+                        <svg class="kibi" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                      </button>
+                      <button type="button" id="btn-ai-chat-stop" class="kibc-stop" hidden aria-label="Stop generating" data-i18n-aria-label="ui.stop_generating">
+                        <span aria-hidden="true">■</span> <span data-i18n="ai.stop">Stop</span>
+                      </button>
+                    </div>
+                    <p class="kibc-foot" data-i18n="kibc.foot">Kib runs on this NAS: your questions and files stay here. With Web on, only your question’s words go out. Kib can be wrong, so check the sources.</p>
                   </div>
                 </section>
               </div>

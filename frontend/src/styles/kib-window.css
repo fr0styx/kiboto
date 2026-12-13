@@ -1,25 +1,186 @@
-/* The Kib window (SET-26, AI 5): Ask and Search as an app of their own */
-.kib-window { width: 900px; height: 640px; min-width: 360px; min-height: 420px; max-width: 100vw; resize: both; flex-direction: column; overflow: hidden; }
+/* The Kib window (kibcv-a, the KibChat, KibSettings and KibPhone boards): My chats on the left; the
+   tabs, Pin chat, More and the gear on top; what Kib can see; then the chat or Find photos and files.
+   The gear shows Kib's own Settings in place of all of it. */
+.kib-window { width: min(1180px, 94vw); height: min(780px, 84vh); min-width: 360px; min-height: 420px; max-width: 100vw; resize: both; flex-direction: column; overflow: hidden; }
 .kib-window.is-maximized { left: 0 !important; top: 36px !important; width: 100vw !important; height: calc(100vh - 36px - var(--dock-height, 72px)) !important; }
-/* the tabs sit in a toolbar band under the title, as the Apps and Virtual Machines windows have theirs */
-.kib-window .kib-window-tabs { display: flex; flex: 0 0 auto; margin: 0; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--kb-line-8); border-radius: 0; background: var(--kb-shade-25); }
-.kib-window-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; display: flex; flex-direction: column; }
-
-
-.kib-window-body > .mgmt-tab-pane { flex: 1 1 auto; min-height: 0; }
 @media (max-width: 600px) { .kib-window { width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); left: 0; top: 36px; resize: none; } }
-.kib-off-note { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text); }
-/* the window itself is the standard solid app window (25-mobile-ergonomics.css), like Files */
 /* the title bar keeps its height however long the conversation below grows (a flex item shrinks by default) */
 .kib-window > .os-window-header { flex: 0 0 auto; }
-/* the gear: Kib's settings, For me and Household (setui-b), as Photos has its gear */
-.kibw-gear { margin-left: auto; margin-right: 6px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-muted); cursor: pointer; }
-.kibw-gear:hover, .kibw-gear[aria-pressed="true"] { background: var(--kb-glaze-5); color: var(--kb-text-strong); }
-.kibw-gear:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.kibw-settings { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
-.kibw-set-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.kibw-set-can { margin: 6px 0; padding-left: 18px; }
+.kibw-spark { display: inline-flex; margin-right: 8px; color: var(--kb-text-warn); }
+.kibw-app { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+.kibw-app[hidden] { display: none; }
+.kibw-side { flex: 0 0 auto; display: flex; min-height: 0; }
+.kibw-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 20px; }
+.kibw-grow { flex: 1 1 auto; }
+
+/* the row on top: Ask / Find photos and files, Pin chat, More, the gear */
+.kibw-top { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 14px 0 10px; }
+.kibw-tabs { display: flex; align-items: baseline; gap: 26px; min-width: 0; }
+.kibw-tab { position: relative; min-height: 32px; padding: 0 0 6px; border: 0; background: transparent; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-title, 22px); font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; }
+.kibw-tab:hover { color: var(--kb-text-soft); }
+.kibw-tab[aria-selected="true"] { color: var(--kb-text-strong); }
+.kibw-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--kb-text-warn); }
+.kibw-tab:focus-visible, .kibw-ico:focus-visible, .kibw-sec:focus-visible, .kibw-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.kibw-sec { min-height: 36px; flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border: 1px solid var(--kb-line-18); border-radius: 10px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.kibw-sec:hover, .kibw-ico:hover { background: var(--kb-glaze-8); }
+.kibw-sec[aria-pressed="true"] { border-color: var(--brand); color: var(--kb-text-accent); }
+.kibw-sec:disabled { opacity: 0.55; cursor: default; }
+.kibw-ico { width: 36px; height: 36px; min-width: 24px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--kb-line-18); border-radius: 10px; background: transparent; color: var(--kb-text-strong); cursor: pointer; }
+.kibw-ico[aria-pressed="true"] { border-color: var(--brand); color: var(--kb-text-accent); }
+.kibw-more-wrap { position: relative; flex-shrink: 0; }
+.kibw-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: var(--kb-menu-surface, var(--card)); box-shadow: 0 12px 30px rgba(var(--kb-scrim-rgb), 0.35); }
+.kibw-menu[hidden] { display: none; }
+.kibw-menu > button { min-height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
+.kibw-menu > button:hover, .kibw-menu > button:focus-visible { background: var(--kb-glaze-8); outline: none; }
+.kibw-menu > button.is-danger { color: var(--kb-danger-text); }
+.kib-window.is-find [data-chat-only], .kib-window.is-find .kibw-side { display: none; }
+
+/* what Kib can see */
+.kibw-sees { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--kb-line-10); border-radius: 10px; background: var(--kb-glaze-3); font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-strong); }
+.kibw-sees[hidden] { display: none; }
+.kibw-sees-eye { display: inline-flex; flex-shrink: 0; color: var(--kb-text-accent); }
+.kibw-sees-text { flex: 1 1 auto; min-width: 0; }
+.kibw-sees-note { color: var(--kb-text-muted); }
+.kibw-sees-web { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--kb-glaze-8); font-weight: 700; white-space: nowrap; }
+.kibw-link { min-height: 24px; flex-shrink: 0; padding: 0; border: 0; background: transparent; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.kibw-link:hover { text-decoration: underline; }
+
+.kib-window-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.kib-window-body > .mgmt-tab-pane { flex: 1 1 auto; min-height: 0; }
+.kib-off-note { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text); }
+.kibw-phone-top { display: none; }
+
+/* Kib's Settings */
+.kibw-settings { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.kibw-settings[hidden] { display: none; }
+.kibs-head { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--kb-line-8); }
+.kibs-head h2 { margin: 0; font-size: var(--kb-fs-title, 22px); font-weight: 800; color: var(--kb-text-strong); }
+.kibs-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
+.kibs-seg > button { min-height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.kibs-seg > button[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.kibs-saved { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.kibs-saved > .kibi { color: var(--kb-text-ok); }
+.kibs-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--kb-glaze-6); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+.kibs-pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.kibs-pill.is-ready { color: var(--kb-text-ok); background: color-mix(in srgb, var(--kb-text-ok) 14%, transparent); }
+.kibs-pill.is-look, .kibs-pill.is-asleep { color: var(--kb-text-warn); }
+.kibs-find { display: inline-flex; align-items: center; gap: 8px; width: 200px; min-height: 36px; padding: 0 12px; border: 1px solid var(--kb-line-14); border-radius: 8px; color: var(--kb-text-muted); }
+.kibs-find:focus-within { border-color: var(--brand); }
+.kibs-find input { flex: 1 1 auto; align-self: stretch; min-width: 0; border: 0; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); outline: none; }
+.kibs-page { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 18px; }
+/* the part's name and its line on one row, as the board has them */
+.kibs-part { scroll-margin-top: 8px; }
+.kibs-part > :not(h2, .kibs-lead) { margin-top: 10px; }
+.kibs-part > h2 { display: inline; margin: 0 10px 0 0; font-size: var(--kb-fs-lg); font-weight: 800; color: var(--kb-text-strong); }
+#kib-set-me > h2 { color: var(--kb-text-accent); }
+.kibs-lead { display: inline; margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.kibs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; align-items: start; }
+.kibs-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); transition: opacity 0.15s ease; }
+.kibs-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--kb-fs-title); font-weight: 800; color: var(--kb-text-strong); }
+.kibs-card h3 > .kibi { display: none; }
+.kibs-card.is-dim, .kibs-experts.is-dim { opacity: 0.35; }
+.kibs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kibs-row-words { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kibs-row-words b { font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+.kibs-row.is-stack { flex-direction: column; align-items: flex-start; border-top: 1px solid var(--kb-line-8); padding-top: 12px; }
+.kibs-row-words > span { font-size: var(--kb-fs-xs); line-height: 1.4; color: var(--kb-text-soft); }
+.kibs-note { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-soft); }
+.kibs-moon { display: flex; gap: 8px; align-items: flex-start; }
+.kibs-select { min-height: 34px; min-width: 96px; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: 8px; background: var(--card); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; }
+.kibs-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.kibs-btn { min-height: 34px; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--kb-line-18); border-radius: 8px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.kibs-btn > .kibi { display: none; }
+.kibs-btn:hover { background: var(--kb-glaze-8); }
+.kibs-btn.is-danger { border-color: var(--kb-danger-line); color: var(--kb-danger-text); }
+.kibs-which { font-size: var(--kb-fs-sm); }
+.kibs-which > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; font-weight: 700; color: var(--kb-text-strong); cursor: pointer; list-style: none; }
+.kibs-which > summary::-webkit-details-marker { display: none; }
+.kibs-val { padding: 6px 10px; border: 1px solid var(--kb-line-18); border-radius: 8px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); white-space: nowrap; }
+.kibs-which-list, .kibs-folders, .kibs-people, .kibs-radios { display: flex; flex-direction: column; gap: 6px; }
+.kibs-which-list { padding-top: 6px; }
+.kibs-check { display: flex; align-items: center; gap: 10px; min-height: 26px; font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); cursor: pointer; }
+.kibs-check > input { width: 18px; height: 18px; flex-shrink: 0; margin: 0; accent-color: var(--brand); }
+.kibs-check > span:first-of-type { flex: 1 1 auto; min-width: 0; }
+.kibs-state { font-size: var(--kb-fs-xs); font-weight: 500; color: var(--kb-text-soft); white-space: nowrap; }
+.kibs-radio { display: flex; align-items: flex-start; gap: 10px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.kibs-radio:has(input:checked) { background: rgba(var(--c-primary-rgb), 0.1); }
+.kibs-radio > input { width: 18px; height: 18px; flex-shrink: 0; margin: 2px 0 0; accent-color: var(--brand); }
+.kibs-radio.is-off { opacity: 0.55; cursor: not-allowed; }
+.kibs-runs { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); font-size: var(--kb-fs-sm); }
+.kibs-runs-on { font-weight: 700; color: var(--kb-text-strong); }
+.kibs-person { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.kibs-person > .kibs-row-words { flex: 1 1 auto; }
+.kibs-face { width: 30px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(var(--c-primary-rgb), 0.2); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 800; }
+.kibs-experts { border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); }
+.kibs-experts > summary { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 16px; cursor: pointer; list-style: none; }
+.kibs-experts > summary::-webkit-details-marker { display: none; }
+.kibs-experts > summary::before { content: "›"; font-size: var(--kb-fs-lg); color: var(--kb-text-soft); transition: transform 0.15s ease; }
+.kibs-experts[open] > summary::before { transform: rotate(90deg); }
+.kibs-experts > summary > .kibs-row-words { flex: 1 1 auto; flex-direction: row; align-items: baseline; gap: 12px; }
+.kibs-experts > summary .kibs-val { border: 0; padding: 0; font-weight: 500; color: var(--kb-text-soft); }
+.kibs-experts-body { padding: 0 16px 16px; }
+/* the cards say these already; the rest of the old page stays under For experts */
+.kibs-experts .kib-hero, .kibs-experts #kib-status-mount, .kibs-experts #kib-model-choice, .kibs-experts .kib-section:has(#kib-start-over-h), .kibs-experts label:has(#ai-conversation-retention-select) { display: none; }
+.kibw-set-can { margin: 0; padding-left: 18px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
 .kibw-set-state { margin: 4px 0; font-weight: 600; color: var(--kb-text-strong); }
-.kib-window.is-settings .kib-window-tabs, .kib-window.is-settings .kib-window-body, .kibw-settings[hidden] { display: none; }
-/* in the window, Kib's own name and its "Open Kib" button would repeat the window around them */
-.kibw-settings .kib-hero { display: none; }
+@media (prefers-reduced-motion: reduce) { .kibs-card, .kibs-experts > summary::before { transition: none; } }
+
+/* a mid-width window (its own width, not the screen's): the tabs and buttons keep their room */
+.kibw-app { container: kibapp / inline-size; }
+@container kibapp (max-width: 900px) {
+  .kibw-tab { font-size: var(--kb-fs-lg); }
+  .kibw-sec > span { display: none; }
+  .kibw-sec { width: 36px; padding: 0; justify-content: center; }
+  .ai-chat-sidebar { width: 220px; min-width: 220px; }
+  .kibw-sees { flex-wrap: wrap; }
+  .kibw-sees-text { flex-basis: calc(100% - 40px); }
+  .kibw-app .kibc-src-grid { grid-template-columns: minmax(0, 1fr); } /* over 45-ai-history.css, which loads later */
+}
+
+/* a phone (KibPhone board): a row with My chats, Kib and the chat's title, New chat and the settings;
+   no tabs (Find photos and files is in My chats); My chats covers the chat while it is open */
+body.phone-shell .kibw-top { display: none; }
+body.phone-shell .kibw-phone-top { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+body.phone-shell .kibw-phone-top .kibw-ico { width: 44px; height: 44px; border-radius: 50%; border-color: transparent; background: var(--kb-glaze-8); }
+.kibw-phone-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.kibw-phone-kib { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-title, 22px); font-weight: 800; color: var(--kb-text-strong); }
+.kibw-phone-kib > .kibi { color: var(--kb-text-warn); }
+.kibw-phone-chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+body.phone-shell .kibw-main { padding: 0 16px; }
+body.phone-shell .kibw-side { position: absolute; inset: 0; z-index: 5; }
+body.phone-shell .kibw-side:not(:has(.ai-chat-sidebar:not(.collapsed))) { display: none; }
+body.phone-shell .ai-chat-sidebar { width: 100%; min-width: 0; background: var(--card); }
+body.phone-shell .kibc-close { display: inline-flex; width: 44px; height: 44px; }
+body.phone-shell .kibc-new { min-height: 44px; }
+body.phone-shell .kibc-find-link { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+body.phone-shell .kibw-sees { padding: 10px 12px; }
+body.phone-shell .kibw-sees-eye, body.phone-shell .kibw-sees-web { align-self: flex-start; }
+body.phone-shell .kibw-sees-web { padding: 0; background: transparent; }
+body.phone-shell .ai-chat-msg-assistant { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+body.phone-shell .kibc-av { width: auto; height: auto; justify-content: flex-start; gap: 6px; background: transparent; font-size: var(--kb-fs-xs); font-weight: 800; }
+body.phone-shell .kibc-av-name { display: inline; }
+body.phone-shell .kibc-src-grid { grid-template-columns: minmax(0, 1fr); }
+body.phone-shell .kibc-sources > h4 { display: none; } /* the cards say it on a phone */
+body.phone-shell .kibc-src { min-height: 60px; }
+body.phone-shell .kibc-src-words code { display: none; }
+body.phone-shell .kibc-src-next { display: inline-flex; }
+body.phone-shell .kibc-ph-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.phone-shell .kibc-ph { width: auto; height: 72px; }
+body.phone-shell .kibc-ph:nth-child(n + 4) { display: none; }
+body.phone-shell .kibc-ph-more { display: none; }
+body.phone-shell .kibc-ph-more.is-phone { display: flex; }
+body.phone-shell .kibc-act { min-height: 44px; min-width: 44px; }
+body.phone-shell .kibc-bottom { margin: 0 -16px; padding: 10px 16px; }
+body.phone-shell .kibc-try-word, body.phone-shell .kibc-chip > .kibi, body.phone-shell .kibc-foot { display: none; }
+body.phone-shell .kibc-chip { min-height: 44px; padding: 0 16px; }
+body.phone-shell .kibc-composer { align-items: center; padding: 4px 4px 4px 16px; border-radius: 999px; }
+body.phone-shell .kibc-input { min-height: 24px; height: 24px; }
+body.phone-shell .kibc-web { min-height: 44px; padding: 0 12px; border-radius: 999px; background: var(--kb-glaze-8); }
+body.phone-shell .kibc-web-globe { display: inline; }
+body.phone-shell .kibc-web .kibc-switch { position: absolute; width: 1px; height: 1px; min-width: 0; opacity: 0; }
+body.phone-shell .kibc-web:has(.kibc-switch:checked) { background: var(--brand); color: var(--accent-contrast-fg); }
+body.phone-shell .kibc-web:has(.kibc-switch:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+body.phone-shell .kibc-send { width: 44px; height: 44px; border-radius: 50%; }
+body.phone-shell .kibs-head { gap: 10px; }
+body.phone-shell .kibs-find { width: 100%; }
+body.phone-shell .kibs-saved { display: none; }

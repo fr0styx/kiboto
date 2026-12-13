@@ -1292,6 +1292,30 @@ class ActivityPrefs(BaseModel):
         return [str(k)[:40] for k in v]
 
 
+class KibPrefs(BaseModel):
+    """Kib's "For me" settings (Kib → Settings, kibcv-a), on every device."""
+
+    web_new_chats: bool = Field(default=False, description="Web on in every new chat (kids and guests never).")
+    sources: bool = Field(default=True, description="Show the sources under Kib's answers.")
+    keep_days: Literal[7, 30, 90, 180, 365] = Field(
+        default=90, description="Delete chats not used for this many days (never past the household's limit)."
+    )
+    buddy: bool = Field(default=True, description="Kib's little helper in a corner of the desktop.")
+    start_search: bool = Field(default=True, description="A question typed in Start's search goes to Kib.")
+    own_files: bool = Field(default=True, description="Kib reads the person's own files for their answers.")
+    skip: list[str] = Field(default_factory=list, max_length=40, description="Own folders Kib leaves out.")
+
+    @field_validator("skip")
+    @classmethod
+    def _plain_folders(cls, v: list[str]) -> list[str]:
+        out = []
+        for name in v:
+            clean = str(name or "").strip().strip("/")[:200]
+            if clean and ".." not in clean.split("/") and clean not in out:
+                out.append(clean)
+        return out
+
+
 class UploadPrefs(BaseModel):
     """Uploads from the phone (ADR 0023): sort photos into year/month folders by the date taken."""
 
@@ -1351,6 +1375,7 @@ class MyPreferences(BaseModel):
     # which readings Performance's Over time chart opens on: the person's last choice, on every device
     perf_group: Literal["system", "disks", "network", "fans"] | None = None
     activity: ActivityPrefs | None = None
+    kib: KibPrefs | None = None
     look: LookPreference | None = None
     # the person's own clock, on every device: "auto" (their browser's zone) or a zone name
     timezone: str | None = Field(default=None, max_length=64)
@@ -1485,7 +1510,7 @@ def _ai_for(user: dict[str, Any]) -> dict[str, bool]:
     switches; the page hides Kib from someone it is off for. The AI routes check it themselves."""
     from backend.services import ai_access
 
-    return ai_access.for_role(str(user.get("role_id") or ""))
+    return ai_access.for_role(str(user.get("role_id") or ""), str(user.get("id") or ""))
 
 
 @router.get("/auth/me/ways-in")

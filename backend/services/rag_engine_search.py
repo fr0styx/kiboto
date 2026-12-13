@@ -604,9 +604,13 @@ class RagSearchMixin:
                 logger.debug("backend.services.rag_engine._post_rbac_checker: refused", exc_info=True)
                 checker = lambda _path: False  # noqa: E731
         rated = RagSearchMixin._age_checker(principal)
+        # the person's own folders they told Kib not to read, on Kib's own routes (kib_person.mark_skips)
+        skipped = tuple(getattr(principal, "kib_skip", None) or ())
 
         def ok(canonical_path: str) -> bool:
             if "/.RecycleBin/" in canonical_path or canonical_path.endswith("/.RecycleBin"):
+                return False
+            if skipped and (canonical_path + "/").startswith(skipped):
                 return False
             if rated is not None and not rated(canonical_path):
                 return False  # a film above the person's age limit, its transcript included

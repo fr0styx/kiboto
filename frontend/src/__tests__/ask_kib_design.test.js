@@ -8,8 +8,8 @@ const css = readFileSync(resolve(__dirname, '..', 'styles/45-ai-history.css'), '
 
 describe('Ask Kib in the design language', () => {
   it('uses the shared buttons and badge, not colours of its own', () => {
-    expect(pane).toMatch(/id="btn-ai-chat-send" class="btn-pill-toggle is-primary kib-send">/);
-    expect(pane).toMatch(/id="btn-ai-chat-stop" class="btn-pill-toggle is-danger kib-send"/);
+    expect(pane).toMatch(/id="btn-ai-chat-send" class="kibc-send" aria-label="Send"/);
+    expect(pane).toMatch(/id="btn-ai-chat-stop" class="kibc-stop" hidden/);
     expect(pane).toContain('id="ai-chat-active-model-badge" class="kib-model-badge"');
     expect(pane).not.toMatch(/linear-gradient|99,\s*102,\s*241/);
   });

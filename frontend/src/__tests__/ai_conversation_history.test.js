@@ -309,7 +309,7 @@ describe('Kib Conversation History & Dual-Pane UI Suite', () => {
     expect(confirmToastSpy).toHaveBeenCalled();
   });
 
-  it('renders tool pills with distinct icons and badges for calculate, get_storage_status, and get_network_status', async () => {
+  it('lists the tools an answer ran under How Kib answered, each with what it found (kibcv-a)', async () => {
     vi.spyOn(apiModule.api, 'post').mockResolvedValueOnce({
       status: 'ok',
       reply: 'Calculation: 67 + 20 = 87',
@@ -334,15 +334,15 @@ describe('Kib Conversation History & Dual-Pane UI Suite', () => {
 
     const calcPill = msgList.querySelector('.ai-chat-tool-pill[data-tool-name="calculate"]');
     expect(calcPill).not.toBeNull();
-    expect(calcPill.textContent).toContain('🧮');
     expect(calcPill.textContent).toContain('67 + 20 = 87');
+    expect(calcPill.closest('.kibc-how')?.hasAttribute('hidden')).toBe(true);
 
     const storPill = msgList.querySelector('.ai-chat-tool-pill[data-tool-name="get_storage_status"]');
     expect(storPill).not.toBeNull();
-    expect(storPill.textContent).toContain('💽');
+    expect(storPill.textContent).toContain('7.7 TiB free');
 
     const netPill = msgList.querySelector('.ai-chat-tool-pill[data-tool-name="get_network_status"]');
     expect(netPill).not.toBeNull();
-    expect(netPill.textContent).toContain('🔌');
+    expect(netPill.className).toContain('is-nas');
   });
 });

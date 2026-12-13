@@ -30,6 +30,7 @@ LOG_DAYS = 90
 OUTCOMES = ("answered", "streamed", "failed", "refused")
 # feature -> the rag_config key holding its switches
 FEATURES = {"ask": "ai_role_access", "search": "ai_search_role_access"}
+PEOPLE = "ai_person_access"  # account id -> may use Kib (both switches), over the role's (kibcv-a)
 
 
 def role_access(cfg: dict[str, Any] | None = None, feature: str = "ask") -> dict[str, bool]:
@@ -65,17 +66,33 @@ def allowed(principal: Any, cfg: dict[str, Any] | None = None, feature: str = "a
     role = str(getattr(principal, "role_id", "") or "")
     if role in ALWAYS_ON:
         return True
+    if cfg is None:
+        from backend.services.rag_engine import get_rag_engine
+
+        cfg = get_rag_engine().get_config()
+    mine = person_switch(cfg, str(getattr(principal, "user_id", "") or ""))
+    if mine is not None:
+        return mine  # the person's own switch (kibcv-a) decides both asking and search
     return role_access(cfg, feature).get(role, True)
 
 
-def for_role(role_id: str) -> dict[str, bool]:
+def person_switch(cfg: dict[str, Any], user_id: str) -> bool | None:
+    """The person's own "may use Kib" switch, None when only their role's switches count."""
+    own = cfg.get(PEOPLE)
+    if not user_id or not isinstance(own, dict) or user_id not in own:
+        return None
+    return bool(own[user_id])
+
+
+def for_role(role_id: str, user_id: str = "") -> dict[str, bool]:
     """Both switches for a person of this role, from one read of the settings: {"chat": asking Kib,
     "search": AI search}. On /api/auth/me so the page can leave Kib out for someone it is off for;
-    the AI routes still check it themselves. Settings that can't be read count as off."""
+    the AI routes still check it themselves. Settings that can't be read count as off. With the
+    person's account id, their own switch counts first (kibcv-a)."""
     role = str(role_id or "")
     if role in ALWAYS_ON:
         return {"chat": True, "search": True}
-    who = _Role(role)
+    who = _Role(role, user_id)
     try:
         from backend.services.rag_engine import get_rag_engine
 
@@ -87,12 +104,14 @@ def for_role(role_id: str) -> dict[str, bool]:
 
 
 class _Role:
-    def __init__(self, role_id: str) -> None:
+    def __init__(self, role_id: str, user_id: str = "") -> None:
         self.role_id = role_id
+        self.user_id = user_id
 
 
 def require_ai_access(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> AuthenticatedPrincipal:
     """FastAPI dependency for asking Kib (chat and grounded answers)."""
+    _mark_skips(principal)
     if not allowed(principal):
         log_request(principal, "chat", "", False, "refused")
         raise ShownServerError(
@@ -105,6 +124,7 @@ def require_ai_access(principal: AuthenticatedPrincipal = Depends(get_current_pr
 
 def require_ai_search(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> AuthenticatedPrincipal:
     """FastAPI dependency for AI search over files and photos (B11, AI-26)."""
+    _mark_skips(principal)
     if not allowed(principal, feature="search"):
         log_request(principal, "search", "", False, "refused")
         raise ShownServerError(
@@ -113,6 +133,13 @@ def require_ai_search(principal: AuthenticatedPrincipal = Depends(get_current_pr
             error="ai_search_off_for_role",
         )
     return principal
+
+
+def _mark_skips(principal: Any) -> None:
+    """Kib's routes leave out the own folders the person told Kib not to read (kibcv-a)."""
+    from backend.services import kib_person
+
+    kib_person.mark_skips(principal)
 
 
 # --- the request log (history.db) -------------------------------------------------------------
@@ -226,6 +253,47 @@ def roles_with_access() -> list[dict[str, Any]]:
         }
         for r in rows
     ]
+
+
+# --- who may use Kib, person by person ---------------------------------------------------------
+def people_with_access(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Everyone with an account: whether they may use Kib (their own switch, else their role's)
+    and whether they may ever use the web."""
+    from backend import users_db
+
+    raw = cfg.get(PEOPLE)
+    own: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    roles = role_access(cfg)
+    out = []
+    for u in users_db.list_users():
+        role = str(u.get("role_id") or "")
+        fixed = role in ALWAYS_ON
+        on = True if fixed else bool(own.get(u["id"], roles.get(role, True)))
+        out.append(
+            {
+                "id": u["id"],
+                "name": u.get("display_name") or u.get("username") or "",
+                "role": role,
+                "role_name": u.get("role_name") or role,
+                "on": on,
+                "fixed": fixed,
+                "web": role not in ("kid", "guest"),
+                "color": u.get("avatar_color") or "",
+            }
+        )
+    return out
+
+
+def clean_people(value: Any, known: set[str]) -> dict[str, bool]:
+    """What may be saved: account ids this NAS has, to on or off."""
+    if not isinstance(value, dict):
+        raise ValueError("people must map account ids to true or false")
+    out = {}
+    for k, v in value.items():
+        if not isinstance(v, bool) or str(k) not in known:
+            raise ValueError("people must map account ids to true or false")
+        out[str(k)] = v
+    return out
 
 
 def forget_user(username: str) -> int:

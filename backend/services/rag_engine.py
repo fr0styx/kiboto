@@ -1122,6 +1122,7 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
             "transcribe_endpoint",
             "transcribe_model",
             "transcribe_video",
+            "transcribe_audio",
             "transcribe_max_minutes",
             "photo_vector_host",
             "photo_vector_model",
@@ -1129,7 +1130,7 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
         ):
             if k in updates and updates[k] is not None:
                 cfg[k] = updates[k]
-        for key in ("ai_role_access", "ai_search_role_access"):
+        for key in ("ai_role_access", "ai_search_role_access", "ai_person_access"):
             if isinstance(updates.get(key), dict):
                 # who may ask Kib / use AI search; the API checks the values first (ai_access.clean_switches)
                 switches = {str(k): bool(v) for k, v in updates[key].items()}

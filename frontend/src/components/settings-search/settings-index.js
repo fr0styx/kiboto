@@ -244,6 +244,9 @@ export function highlight(el, ms = 2600) {
   const controls = el.getAttribute('aria-controls');
   const part = controls ? el.ownerDocument.getElementById(controls) : null;
   if (part && part.hidden && part.hasAttribute('data-unfold')) part.hidden = false;
+  // a setting inside a closed fold (Kib's For experts, kibcv-a): open each fold around it
+  for (let d = el.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])') || null)
+    /** @type {HTMLDetailsElement} */ (d).open = true;
   if (el.closest('[hidden]')) return null;
   const row = /** @type {HTMLElement} */ (rowOf(el));
   const still = reducedMotion();

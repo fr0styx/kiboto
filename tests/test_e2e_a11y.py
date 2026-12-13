@@ -49,6 +49,8 @@ VIEWS = [
     ("containers", "window.openContainersManager && window.openContainersManager()", "#containers-manager-window"),
     # an app of its own since D2 (it was a Settings page); the old link opens it
     ("calendar", "location.hash = '#/calendar'", "#calendar-window"),
+    # Kib's chat (kibcv-a): My chats, what Kib can see, the composer with its Web switch
+    ("kib-chat", "window.openKibWindow && window.openKibWindow()", "#kib-window"),
     # Kib's settings: the gear in its window (setui-b; they were a Settings page)
     ("kib-settings", "window.openKibWindow && window.openKibWindow('settings')", "#kib-settings"),
     # Videos opens on Home: the Up next banner, rows of titled tiles and the library line. The windows

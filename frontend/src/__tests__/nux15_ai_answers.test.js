@@ -66,8 +66,8 @@ describe('AI answers on classes (NUX-15)', () => {
     await selectAiConversation('p1');
     const cards = document.querySelectorAll('.ai-chat-photo-card');
     expect(cards).toHaveLength(2);
-    expect(cards[0].querySelector('img.aicm-size').getAttribute('src')).toBe('/api/media/thumbnail/7');
-    expect(cards[1].querySelector('.aicm-row-fs20')).not.toBeNull();
+    expect(cards[0].querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/7');
+    expect(cards[1].querySelector('.kibc-ph-none')).not.toBeNull();
   });
 
   it('turns file references into links, with and without a line', () => {

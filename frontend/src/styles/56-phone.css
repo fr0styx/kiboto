@@ -151,27 +151,7 @@ body.phone-shell .os-window-header .win-btn { visibility: hidden; pointer-events
 /* Videos and Photos ask for 340px: on a 320px phone they ran 20px past the edge (OS9-UI-23k) */
 body.phone-shell .os-window { min-width: 0; }
 
-/* AI chat: the conversation list opens over the chat, full width, instead of squeezing it */
-body.phone-shell #ai-chat-sidebar:not(.collapsed) { position: absolute; inset: 0; width: 100%; min-width: 0; max-width: none; }
-
-/* AI chat: the message box gets its own full-width line, the buttons the line below */
-body.phone-shell .ai-chat-composer-row { flex-wrap: wrap; }
-body.phone-shell .ai-chat-composer-row #ai-chat-input { flex: 1 0 100%; min-width: 0; }
-
-/* AI chat: a two-line header so the messages keep the room. The list button and the title share
-   the first line; the model, Export and Clear the second, the two buttons as icons (their
-   titles still name them). */
-body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row { gap: 8px; }
-body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row > .aic-row,
-body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row > .aic-row-3 { display: contents; }
-body.phone-shell #mgmt-pane-ai-chat .ai-active-title-wrapper { flex: 1 1 calc(100% - 52px); min-width: 0; }
-body.phone-shell #mgmt-pane-ai-chat .ai-chat-active-title { max-width: none; min-width: 0; }
-body.phone-shell #mgmt-pane-ai-chat #ai-chat-active-model-badge { flex: 0 1 auto; min-width: 0; }
-body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row .aic-x { margin-left: auto; }
-body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-export-toggle > span:not([aria-hidden]),
-body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-clear > span:not([aria-hidden]) { display: none; }
-body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-export-toggle,
-body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-clear { padding: 0; width: 44px; }
+/* Kib's chat on a phone is drawn by its own lazy sheets (kibcv-a, KibPhone board) */
 
 /* UX-16: words in windows, dialogs and messages can be selected and copied. Window chrome,
    buttons, icons and the file grid (which drags a selection box) stay unselectable. */

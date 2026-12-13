@@ -6,6 +6,7 @@
  * their own launcher and do not show it, and with reduced motion it stays still.
  */
 import { t } from '../i18n.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 const BODY =
   '<svg class="kib-buddy-art" viewBox="0 0 64 74" aria-hidden="true" focusable="false">' +
@@ -48,5 +49,11 @@ export function initKibBuddy(doc = document) {
     if (/** @type {AnimationEvent} */ (e).animationName === 'kib-buddy-tap') btn.classList.remove('is-tapped');
   });
   doc.body.appendChild(btn);
+  // the person may put it away in Kib's settings (For me, Kib on the desktop, kibcv-a)
+  const follow = (/** @type {any} */ u) => {
+    btn.hidden = u?.preferences?.kib?.buddy === false;
+  };
+  follow(/** @type {any} */ (globalThis).kibotoUser);
+  KibotoEventBus.on?.('session:user', follow);
   return btn;
 }

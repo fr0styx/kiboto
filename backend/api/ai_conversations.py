@@ -24,6 +24,7 @@ from backend.services.ai_conversations_db import (
     get_conversation,
     get_conversation_with_messages,
     list_conversations,
+    mark_answer,
     update_conversation,
 )
 
@@ -37,8 +38,16 @@ class ConversationCreateRequest(BaseModel):
     meta: dict[str, Any] | None = None
 
 
+class AnswerMark(BaseModel):
+    """The thumbs under an answer (kibcv-a): good, wrong, or no mark (null)."""
+
+    answer: int = Field(ge=0, le=10000, description="Which answer of the chat, 0 for the first.")
+    good: bool | None = Field(default=None, description="True a good answer, false a wrong one, null no mark.")
+
+
 class ConversationUpdateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=120)
+    mark: AnswerMark | None = None
     is_pinned: bool | None = None
     is_archived: bool | None = None
     model: str | None = Field(default=None, max_length=256)
@@ -142,8 +151,10 @@ def api_update_conversation(
     req: ConversationUpdateRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """Updates editable metadata on a conversation thread (title, pin, archive)."""
+    """Updates editable metadata on a conversation thread (title, pin, archive, an answer's mark)."""
     uid = _get_principal_uid(principal)
+    if req.mark is not None and mark_answer(conv_id, uid, req.mark.answer, req.mark.good) is None:
+        raise HTTPException(status_code=404, detail="Conversation not found or access denied.")
     conv = update_conversation(
         conv_id=conv_id,
         user_id=uid,
