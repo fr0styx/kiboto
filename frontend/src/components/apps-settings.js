@@ -1,12 +1,15 @@
 /**
- * App Center → Settings (appui-b): one page with a back button. "For me" first (only the person's
- * own account, on every device), then "Household" (App managers and administrators change it):
- * new versions, where apps come from, where their data lives, registry sign-ins, alerts, upkeep,
- * and for administrators who can open each app. Every value is read from the server; a password
- * is written and never shown again.
+ * App Center → Settings (appui-b; as its board since appcv-a): one page with a back button, the
+ * For me / Household switch and "Find a setting". "For me" first (only the person's own account, on
+ * every device), then "Household" (App managers and administrators change it) in four columns:
+ * Updates and Clean up · where apps come from and where their data lives · who may install and the
+ * network · what the admins are told and an Advanced list (registry sign-ins as one row that opens
+ * its form). Every value is read from the server; a setting Kiboto does not have is not drawn as a
+ * switch, only as a link to where it lives. A password is written and never shown again.
  */
 import { api } from '../api.js';
 import { html } from '../html.js';
+import { iconSvg } from './apps-icons.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { appsDockerNetsHtml, installAppsDockerNets } from './apps-docker-nets.js';
@@ -27,6 +30,9 @@ export function policyWords(p) {
 
 /** "04:00" for an hour of the day. */
 export const hourText = (h) => `${String(h).padStart(2, '0')}:00`;
+
+/** A select styled as the board's dropdown: the native control inside, a chevron drawn beside it. */
+const selectWrap = (select) => html`<span class="aps-select">${select}${iconSvg('chevron', 'aps-select-ic')}</span>`;
 
 const row = (name, note, control) =>
   html`<div class="aps-set-line"><span class="aps-set-words"><span class="aps-set-name">${name}</span><span class="aps-set-note">${note}</span></span>${control}</div>`;
@@ -58,11 +64,11 @@ function updatesHtml() {
     return html`<label class="aps-set-choice"><input type="radio" name="aps-set-policy" value="${p}"><span><span class="aps-set-name">${name}</span><span class="aps-set-note">${note}</span></span></label>`;
   };
   return html`<section class="aps-set-card" aria-labelledby="aps-set-upd">
-    <h4 class="aps-set-card-title" id="aps-set-upd">${t('apset.updates', 'New versions')}</h4>
+    <h4 class="aps-set-card-title" id="aps-set-upd">${t('mgmt.docker_filter_updates', 'Updates')}</h4>
     <div role="radiogroup" class="aps-set-choices" aria-labelledby="aps-set-upd">${POLICIES.map(choice)}</div>
     <p class="aps-set-note">${t('apset.updates_note', 'An app with its own "Update automatically" does that instead.')}</p>
     <label class="aps-set-line" for="aps-set-hour"><span class="aps-set-words"><span class="aps-set-name">${t('apset.hour', 'Look for new versions at')}</span></span>
-      <select id="aps-set-hour" class="aps-set-select">${hours}</select></label>
+      ${selectWrap(html`<select id="aps-set-hour" class="aps-set-select">${hours}</select>`)}</label>
     <p class="aps-set-note" id="aps-set-wayback"></p>
   </section>`;
 }
@@ -75,15 +81,28 @@ function placesHtml() {
     </section>
     <section class="aps-set-card" aria-labelledby="aps-set-data">
       <h4 class="aps-set-card-title" id="aps-set-data">${t('apset.data', 'Where app data lives')}</h4>
-      <p class="aps-set-path" id="aps-set-folder"></p>
+      <div class="aps-set-place">${iconSvg('M3 6h18v12H3z M7 14h4', 'aps-set-place-ic')}<span class="aps-set-words"><span class="aps-set-name aps-set-path" id="aps-set-folder"></span><span class="aps-set-note" id="aps-set-folder-where"></span></span></div>
       <p class="aps-set-note">${t('apset.data_note', 'Kiboto chose this folder. Each app keeps its settings and data in a folder of its own there.')}</p>
     </section>`;
+}
+
+/** The data place in words: its own name (the folder's last part), and the whole place as the line
+ *  under it for whoever needs it. */
+export function placeWords(folder) {
+  const path = String(folder || '').replace(/\/+$/, '');
+  if (!path) return { name: t('apset.data_unknown', 'Not known yet.'), where: '' };
+  const parts = path.split('/').filter(Boolean);
+  const name = parts[parts.length - 1] || path;
+  return {
+    name,
+    where: parts.length > 1 ? t('acv.data_in', 'In {path}', { path: `/${parts.slice(0, -1).join('/')}` }) : '',
+  };
 }
 
 function registriesHtml() {
   const field = (id, label, type = 'text', auto = 'off') =>
     html`<label class="aps-set-field" for="${id}"><span class="aps-set-note">${label}</span><input id="${id}" type="${type}" autocomplete="${auto}" class="aps-set-input"></label>`;
-  return html`<section class="aps-set-card" aria-labelledby="aps-set-reg">
+  return html`<section class="aps-set-card aps-set-regs-card" id="aps-set-regs-card" aria-labelledby="aps-set-reg" hidden>
     <h4 class="aps-set-card-title" id="aps-set-reg">${t('apset.regs', 'Registry sign-ins')}</h4>
     <p class="aps-set-note">${t('apset.regs_note', 'For private images and Docker Hub’s download limit. Used when Kiboto looks for and fetches new versions. A saved password is never shown again.')}</p>
     <ul class="aps-set-regs" id="aps-set-regs"></ul>
@@ -106,61 +125,108 @@ function alertsHtml() {
     t('apset.al_guard', 'An app’s data guard'),
   ];
   return html`<section class="aps-set-card aps-set-admin" aria-labelledby="aps-set-al">
-    <h4 class="aps-set-card-title" id="aps-set-al">${t('apset.alerts', 'Alerts about apps')}</h4>
-    <p class="aps-set-note">${t('apset.alerts_note', 'One switch in Settings › Notifications covers all of these:')}</p>
-    <ul class="aps-set-kinds">${kinds.map((k) => html`<li>${k}</li>`)}</ul>
-    <button type="button" class="aps-set-link" data-aps-goto="mgmt-pane-notifications"><span class="aps-set-link-title">${t('apset.alerts_go', 'Open Notifications')}</span></button>
+    <h4 class="aps-set-card-title" id="aps-set-al">${t('acv.tell_admins', 'Tell the admins when')}</h4>
+    <ul class="aps-set-kinds">${kinds.map((k) => html`<li>${iconSvg('check', 'aps-set-kind-ic')}<span>${k}</span></li>`)}</ul>
+    <p class="aps-set-note">${t('acv.alerts_how', 'One switch covers all of these, with how they arrive (bell, email, phone):')}</p>
+    <button type="button" class="aps-set-go" data-aps-goto="mgmt-pane-notifications">${t('acv.notifications_go', 'Notifications')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
   </section>`;
 }
 
+/** Clean up: an experts' tool (appui-b: kept out of the household view), so the whole card is. */
 function upkeepHtml() {
-  return html`<section class="aps-set-card" aria-labelledby="aps-set-keep">
-    <h4 class="aps-set-card-title" id="aps-set-keep">${t('apset.upkeep', 'Upkeep')}</h4>
-    <div class="aps-set-btns">
-      <button type="button" class="btn-pill-toggle" id="btn-cw-restore">${t('apv.restore', 'Restore an app')}</button>
-      <button type="button" class="btn-pill-toggle aps-set-experts" id="btn-cw-prune">${t('apset.prune', 'Free up space…')}</button>
-      <button type="button" class="btn-pill-toggle aps-set-experts" id="btn-cw-stacks">${t('cw.stacks', 'Compose stacks')}</button>
-    </div>
-    <p class="aps-set-note aps-set-experts">${t('apset.prune_note', 'Free up space removes images and leftovers no app uses. You choose what goes first.')}</p>
-    <div class="aps-set-experts">${appsDockerNetsHtml()}</div>
+  return html`<section class="aps-set-card aps-set-experts" aria-labelledby="aps-set-keep">
+    <h4 class="aps-set-card-title" id="aps-set-keep">${t('acv.clean_up', 'Clean up')}</h4>
+    <p class="aps-set-note">${t('apset.prune_note', 'Free up space removes images and leftovers no app uses. You choose what goes first.')}</p>
+    <div class="aps-set-btns"><button type="button" class="aps-pill aps-set-experts" id="btn-cw-prune">${t('apset.prune', 'Free up space…')}</button></div>
   </section>`;
 }
 
-function adminHtml() {
-  const goto = (pane, title, where) =>
-    html`<li><button type="button" class="aps-set-link" data-aps-goto="${pane}"><span class="aps-set-link-title">${title}</span><span class="aps-set-note">${where}</span></button></li>`;
-  return html`<section class="aps-set-card aps-set-admin aps-set-wide" aria-labelledby="aps-set-acc">
+/** Who may install: what is true (administrators and app managers; other adults may ask), and the
+ *  table of who can open each app, opened from its link (administrators). */
+function whoHtml() {
+  return html`<section class="aps-set-card" aria-labelledby="aps-set-ask">
+      <h4 class="aps-set-card-title" id="aps-set-ask">${t('apset.ask', 'Who may install')}</h4>
+      <div class="aps-set-kv"><span class="aps-set-name">${t('acv.install_apps', 'Install apps')}</span><span class="aps-set-val">${t('acv.install_who', 'Administrators and app managers')}</span></div>
+      <div class="aps-set-kv"><span class="aps-set-name">${t('acv.may_ask', 'Others may ask for an app')}</span><span class="aps-set-val">${t('acv.may_ask_who', 'Adults')}</span></div>
+      <p class="aps-set-note">${t('apset.ask_note', 'Administrators and app managers install apps. Other adults may ask for one: the request reaches you as a notification, and you approve or decline it here. Kids and guests can’t ask.')}</p>
+      <button type="button" class="aps-set-go aps-set-admin" data-aps-access aria-expanded="false" aria-controls="aps-set-access-card">${t('acv.see_access', 'See who can open each app')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
+    </section>`;
+}
+
+/** The network: where its settings live (Settings › Away from home), as a link. */
+function networkHtml() {
+  return html`<section class="aps-set-card aps-set-admin" aria-labelledby="aps-set-net">
+      <h4 class="aps-set-card-title" id="aps-set-net">${t('acv.network', 'Network')}</h4>
+      <p class="aps-set-note">${t('acv.network_note', 'New apps open on your home network. Reaching them from outside is set up in Away from home.')}</p>
+      <button type="button" class="aps-set-go" data-aps-goto="mgmt-pane-network-wireguard">${t('acv.away_go', 'Public links: Away from home')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
+    </section>`;
+}
+
+/** Advanced: one row each, opening where it lives. */
+function advancedHtml() {
+  return html`<section class="aps-set-card" aria-labelledby="aps-set-adv">
+      <h4 class="aps-set-card-title" id="aps-set-adv">${t('acv.advanced', 'Advanced')}</h4>
+      <ul class="aps-set-advs">
+        <li><button type="button" class="aps-set-adv" data-aps-regs aria-expanded="false" aria-controls="aps-set-regs-card"><span class="aps-set-adv-t">${t('apset.regs', 'Registry sign-ins')}</span><span class="aps-set-adv-v" id="aps-set-regs-n"></span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
+        <li><button type="button" class="aps-set-adv" id="btn-cw-restore"><span class="aps-set-adv-t">${t('apv.restore', 'Restore an app')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
+        <li class="aps-set-experts"><button type="button" class="aps-set-adv" id="btn-cw-stacks"><span class="aps-set-adv-t">${t('cw.stacks', 'Compose stacks')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
+        <li class="aps-set-admin"><button type="button" class="aps-set-adv" data-aps-goto="mgmt-pane-security"><span class="aps-set-adv-t">${t('ascan.title', 'Known weaknesses in app images')}</span><span class="aps-set-adv-v">${t('aps.set_in_security', 'Settings › Security')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
+      </ul>
+      <div class="aps-set-experts">${appsDockerNetsHtml()}</div>
+    </section>`;
+}
+
+function accessHtml() {
+  return html`<section class="aps-set-card aps-set-admin aps-set-wide" id="aps-set-access-card" aria-labelledby="aps-set-acc" hidden>
       <h4 class="aps-set-card-title" id="aps-set-acc">${t('apset.access', 'Who can open each app')}</h4>
       <p class="aps-set-note">${t('apset.access_note', 'Change it on an app’s own Settings. Apps not listed are for administrators only, at home.')}</p>
       <div id="aps-set-access" class="aps-set-access"></div>
-    </section>
-    <section class="aps-set-card" aria-labelledby="aps-set-ask">
-      <h4 class="aps-set-card-title" id="aps-set-ask">${t('apset.ask', 'Who may install')}</h4>
-      <p class="aps-set-note">${t('apset.ask_note', 'Administrators and app managers install apps. Other adults may ask for one: the request reaches you as a notification, and you approve or decline it here. Kids and guests can’t ask.')}</p>
-    </section>
-    <section class="aps-set-card aps-set-admin" aria-labelledby="aps-set-else">
-      <h4 class="aps-set-card-title" id="aps-set-else">${t('aps.set_elsewhere', 'Elsewhere in Settings')}</h4>
-      <ul class="aps-set-links">
-        ${goto('mgmt-pane-security', t('ascan.title', 'Known weaknesses in app images'), t('aps.set_in_security', 'Settings › Security'))}
-        ${goto('mgmt-pane-network-wireguard', t('pa.title', 'Apps from anywhere'), t('aps.set_in_away', 'Settings › Away from home'))}
-      </ul>
     </section>`;
 }
 
 /** The page's markup; every value is filled in by renderAppsSettings. */
 export function settingsHtml() {
+  const part = (id, words) =>
+    html`<button type="button" class="aps-seg" data-aps-part="${id}" aria-pressed="${String(id === 'home')}">${words}</button>`;
   return html`<div class="aps-settings-body" data-scrollable="true">
     <div class="aps-set-head">
-      <button type="button" class="aps-set-back" data-aps-back aria-label="${t('apset.back', 'Back to Installed')}" data-i18n-aria-label="apset.back" title="${t('apset.back', 'Back to Installed')}" data-i18n-title="apset.back"><span aria-hidden="true">‹</span></button>
+      <button type="button" class="aps-set-back" data-aps-back aria-label="${t('apset.back', 'Back to Installed')}" data-i18n-aria-label="apset.back" title="${t('apset.back', 'Back to Installed')}" data-i18n-title="apset.back">${iconSvg('back', 'aps-ic')}</button>
       <h2 class="aps-set-h">${t('aps.tab_settings', 'Settings')}</h2>
+      <div class="aps-segs aps-set-parts" data-aps-manage role="group" aria-label="${t('aps.tab_settings', 'Settings')}" data-i18n-aria-label="aps.tab_settings">${part('me', t('aps.set_me', 'For me'))}${part('home', t('aps.set_home', 'Household'))}</div>
+      <label class="aps-set-find">${iconSvg('search', 'aps-search-ic')}<input type="search" id="aps-set-find" class="aps-set-input" autocomplete="off" placeholder="${t('acv.find_setting', 'Find a setting')}" aria-label="${t('acv.find_setting', 'Find a setting')}" data-i18n-aria-label="acv.find_setting"></label>
     </div>
     ${meHtml()}
     <div class="aps-set-home" data-aps-manage>
       <div class="aps-set-home-head"><h3 class="aps-set-title" id="aps-set-home">${t('aps.set_home', 'Household')}</h3>
         <span class="aps-set-note">${t('apset.home_note', 'Applies to everyone. Administrators and app managers change these.')}</span></div>
-      <div class="aps-set-grid">${updatesHtml()}${placesHtml()}${registriesHtml()}${upkeepHtml()}${alertsHtml()}${adminHtml()}</div>
+      <div class="aps-set-grid">
+        <div class="aps-set-col">${updatesHtml()}${upkeepHtml()}</div>
+        <div class="aps-set-col">${placesHtml()}</div>
+        <div class="aps-set-col">${whoHtml()}${networkHtml()}</div>
+        <div class="aps-set-col">${alertsHtml()}${advancedHtml()}${registriesHtml()}</div>
+        ${accessHtml()}
+      </div>
+      <p class="aps-set-none" id="aps-set-none" hidden>${t('acv.find_none', 'No setting matches.')}</p>
     </div>
   </div>`;
+}
+
+/** Find a setting: the cards whose words hold the search stay, the rest step aside. */
+export function findSetting(win, query) {
+  const q = String(query || '')
+    .trim()
+    .toLowerCase();
+  let shown = 0;
+  for (const card of win.querySelectorAll(
+    '#aps-settings .aps-set-grid .aps-set-card:not([id="aps-set-regs-card"]):not([id="aps-set-access-card"])'
+  )) {
+    const hit = !q || (card.textContent || '').toLowerCase().includes(q);
+    card.classList.toggle('aps-set-miss', !hit);
+    if (hit) shown += 1;
+  }
+  const none = /** @type {HTMLElement | null} */ (win.querySelector('#aps-set-none'));
+  if (none) none.hidden = shown > 0;
+  return shown;
 }
 
 /** The registries signed in to: their address and user, "saved", and Forget. Never a password. */
@@ -224,10 +290,40 @@ export function showHousehold(win, s) {
       'After an update, an app can go back to the version before for {days} days.',
       { days: s.way_back_days }
     );
+  const place = placeWords(s.data_folder);
   const folder = win.querySelector('#aps-set-folder');
-  if (folder) folder.textContent = s.data_folder || t('apset.data_unknown', 'Not known yet.');
-  const regs = win.querySelector('#aps-set-regs');
-  if (regs) regs.innerHTML = String(html`${registriesListHtml(s.registries || [])}`);
+  if (folder) {
+    folder.textContent = place.name;
+    folder.setAttribute('title', s.data_folder || '');
+  }
+  const where = win.querySelector('#aps-set-folder-where');
+  if (where) where.textContent = place.where;
+  showRegistries(win, s.registries || []);
+}
+
+/** The list of sign-ins, and their count on Advanced's row. */
+function showRegistries(win, regs) {
+  const list = win.querySelector('#aps-set-regs');
+  if (list) list.innerHTML = String(html`${registriesListHtml(regs)}`);
+  const n = win.querySelector('#aps-set-regs-n');
+  if (n) n.textContent = regs.length ? String(regs.length) : '';
+}
+
+/** Opens or closes a card a row or link shows (registry sign-ins, who can open each app). */
+function toggleCard(win, btn, id) {
+  const card = /** @type {HTMLElement | null} */ (win.querySelector(`#${id}`));
+  if (!card) return;
+  card.hidden = !card.hidden;
+  btn.setAttribute('aria-expanded', String(!card.hidden));
+  if (!card.hidden) card.scrollIntoView?.({ block: 'nearest' });
+}
+
+/** For me / Household: the part shown at the top, and the switch marked. */
+function showPart(win, part) {
+  for (const b of win.querySelectorAll('[data-aps-part]'))
+    b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.apsPart === part));
+  const target = win.querySelector(part === 'home' ? '#aps-settings .aps-set-home' : '#aps-settings .aps-set-me');
+  target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
 }
 
 async function saveHousehold(body) {
@@ -251,8 +347,7 @@ async function onRegistrySave(win, form) {
       password: pass.value,
     });
     pass.value = ''; // written once, never kept on the page
-    const regs = win.querySelector('#aps-set-regs');
-    if (regs) regs.innerHTML = String(html`${registriesListHtml(res?.registries || [])}`);
+    showRegistries(win, res?.registries || []);
     showToast(t('apset.reg_done', 'The sign-in is saved.'), 'success');
   } catch (err) {
     showToast(err instanceof Error ? err.message : String(err), 'error');
@@ -262,8 +357,7 @@ async function onRegistrySave(win, form) {
 async function onRegistryForget(win, registry) {
   try {
     const res = await api.delete(`/api/docker/app-center/registries/${encodeURIComponent(registry)}`);
-    const regs = win.querySelector('#aps-set-regs');
-    if (regs) regs.innerHTML = String(html`${registriesListHtml(res?.registries || [])}`);
+    showRegistries(win, res?.registries || []);
   } catch (err) {
     showToast(err instanceof Error ? err.message : String(err), 'error');
   }
@@ -301,6 +395,8 @@ export function bindAppsSettings(win, hooks) {
     if (el.id === 'aps-set-hour')
       saveHousehold(el.value === '' ? { every_day: true } : { check_hour: Number(el.value) });
   });
+  const find = /** @type {HTMLInputElement | null} */ (panel.querySelector('#aps-set-find'));
+  find?.addEventListener('input', () => findSetting(win, find.value));
   panel.querySelector('#aps-set-reg-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     onRegistrySave(win, /** @type {HTMLFormElement} */ (e.target));
@@ -310,6 +406,9 @@ export function bindAppsSettings(win, hooks) {
     '[data-aps-view]': (b) => hooks.onView(b.dataset.apsView),
     '[data-aps-forget]': (b) => onRegistryForget(win, b.dataset.apsForget),
     '[data-aps-goto]': (b) => /** @type {any} */ (window).openManagementSection?.(b.dataset.apsGoto),
+    '[data-aps-regs]': (b) => toggleCard(win, b, 'aps-set-regs-card'),
+    '[data-aps-access]': (b) => toggleCard(win, b, 'aps-set-access-card'),
+    '[data-aps-part]': (b) => showPart(win, b.dataset.apsPart),
     '#btn-cw-restore': () => hooks.restore(),
     '#btn-cw-prune': () => hooks.prune(),
     '#btn-cw-stacks': () => hooks.stacks(),

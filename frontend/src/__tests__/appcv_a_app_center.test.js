@@ -15,6 +15,9 @@ const store = await import('../components/apps-store.js');
 const home = await import('../components/apps-home.js');
 const upd = await import('../components/apps-updates.js');
 const page = await import('../components/apps-page.js');
+const sets = await import('../components/apps-settings.js');
+const fs = await import('node:fs');
+const path = await import('node:path');
 const { cardActionHtml, fillPills } = await import('../components/catalog-view.js');
 const { openRoute } = await import('../router.js');
 
@@ -444,5 +447,64 @@ describe('Installed as its board', () => {
     expect($('#aps-side-folders-list .aps-folder-acts')).not.toBeNull(); // Rename and Remove for the chosen one
     /** @type {HTMLElement} */ ($('#aps-side-folders-list [data-folder="Media"]')).click();
     expect(document.querySelectorAll('#cw-docker-containers-tbody .btn-docker-name-link')).toHaveLength(2);
+  });
+});
+
+describe('Settings as its board', () => {
+  it('the data place by its name, not a raw path', () => {
+    expect(sets.placeWords('/mnt/user/appdata/')).toEqual({ name: 'appdata', where: 'In /mnt/user' });
+    expect(sets.placeWords('/apps')).toEqual({ name: 'apps', where: '' });
+    expect(sets.placeWords('').name).toBe('Not known yet.');
+  });
+
+  it('For me / Household, Find a setting, and the Advanced rows that open their cards', async () => {
+    api.get.mockImplementation(async (url) =>
+      String(url) === '/api/docker/app-center/settings'
+        ? {
+            default_policy: 'notify',
+            check_hour: 4,
+            way_back_days: 7,
+            data_folder: '/srv/appdata',
+            registries: [{ registry: 'ghcr.io', username: 'sam' }],
+          }
+        : []
+    );
+    cm.initContainersManager();
+    cm.openContainersManager({ view: 'settings' });
+    await vi.waitFor(() => expect($('#aps-set-regs-n').textContent).toBe('1'));
+    expect([...document.querySelectorAll('[data-aps-part]')].map((b) => b.textContent)).toEqual([
+      'For me',
+      'Household',
+    ]);
+    $('[data-aps-part="home"]').click();
+    expect($('[data-aps-part="home"]').getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelectorAll('#aps-settings .aps-set-col')).toHaveLength(4);
+    // registry sign-ins: one row that opens the form
+    const regs = $('#aps-set-regs-card');
+    expect(regs.hidden).toBe(true);
+    $('[data-aps-regs]').click();
+    expect(regs.hidden).toBe(false);
+    expect($('[data-aps-regs]').getAttribute('aria-expanded')).toBe('true');
+    $('[data-aps-access]').click();
+    expect($('#aps-set-access-card').hidden).toBe(false);
+    // Find a setting
+    const find = /** @type {HTMLInputElement} */ ($('#aps-set-find'));
+    find.value = 'notifications';
+    find.dispatchEvent(new Event('input'));
+    const shown = [...document.querySelectorAll('#aps-settings .aps-set-card:not(.aps-set-miss)')].map(
+      (c) => c.querySelector('.aps-set-card-title')?.textContent
+    );
+    expect(shown).toContain('Tell the admins when');
+    expect(shown).not.toContain('Updates');
+    find.value = 'zzzz';
+    find.dispatchEvent(new Event('input'));
+    expect($('#aps-set-none').hidden).toBe(false);
+    expect(sets.findSetting(win(), '')).toBeGreaterThan(4);
+    expect($('#aps-set-none').hidden).toBe(true);
+    // the hour is a styled dropdown, the details a switch
+    expect($('#aps-set-hour').closest('.aps-select')).not.toBeNull();
+    const css = fs.readFileSync(path.resolve(__dirname, '../styles/apps-store-lazy.css'), 'utf8');
+    expect(css).toMatch(/\.aps-switch \{[^}]*appearance: none;/);
+    expect(css).toMatch(/\.aps-select \.aps-set-select \{[^}]*appearance: none;/);
   });
 });

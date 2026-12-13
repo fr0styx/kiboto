@@ -242,7 +242,8 @@ describe("App Center's Settings", () => {
     expect(/** @type {HTMLSelectElement} */ (w.querySelector('#aps-set-hour')).value).toBe('4');
     expect(w.querySelector('#aps-set-wayback')?.textContent).toContain('7 days');
     expect(w.querySelector('#aps-set-folder')?.tagName).not.toBe('INPUT');
-    expect(w.querySelector('#aps-set-folder')?.textContent).toBe('/srv/appdata');
+    expect(w.querySelector('#aps-set-folder')?.textContent).toBe('appdata'); // its name, not a raw path (appcv-a)
+    expect(w.querySelector('#aps-set-folder-where')?.textContent).toBe('In /srv');
     expect(w.textContent).toContain('Tell me only');
     // the weakness scan is a link to Security, its one home
     expect(w.querySelector('[data-aps-goto="mgmt-pane-security"]')).not.toBeNull();

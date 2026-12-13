@@ -26,6 +26,12 @@ App Center: an installed app's settings open in a panel beside the list on a wid
 
 App Center: your app folders are a list in the sidebar under Installed.
 
+App Center: Settings has a For me / Household switch and Find a setting, and its cards in four columns: Updates, where apps come from and where their data lives, who may install and the network, what the admins are told and an Advanced list.
+
+App Center: Settings shows where app data lives by its folder's name, with the place under it, and draws switches and dropdowns in App Center's own style.
+
+App Center: registry sign-ins are one row under Advanced that opens their form, with how many are saved.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
