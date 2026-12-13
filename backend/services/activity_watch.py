@@ -179,7 +179,7 @@ def alert_kind(row: dict[str, Any]) -> str:
         if (
             row.get("trigger") == "person"
             and role != "admin"
-            and row.get("category") in ("settings", "system", "storage")
+            and row.get("category") in ("settings", "system", "storage", "kib")
         ):
             return "settings_by_non_admin"
     return ""
@@ -210,6 +210,16 @@ def _alert(kind: str, row: dict[str, Any]) -> None:
 # ---- the watcher
 
 
+# Kinds split off later (actui-b): a copy set up for Files still gets sharing, one for Settings Kib
+_SPLIT_FROM = {"sharing": "files", "kib": "settings"}
+
+
+def syslog_wants(categories: list[str], category: Any) -> bool:
+    """Whether the syslog copy takes an entry of this category: chosen, or split off a chosen one."""
+    cat = str(category or "")
+    return cat in categories or _SPLIT_FROM.get(cat, "") in categories
+
+
 def _wanted(cfg: dict[str, Any]) -> bool:
     return bool((cfg["syslog"]["enabled"] and cfg["syslog"]["host"]) or any(cfg["alerts"].values()))
 
@@ -220,7 +230,7 @@ def handle(rows: list[dict[str, Any]], cfg: dict[str, Any]) -> int:
     host = hostname()
     sent = 0
     for row in rows:
-        if sys_cfg["enabled"] and sys_cfg["host"] and row.get("category") in sys_cfg["categories"]:
+        if sys_cfg["enabled"] and sys_cfg["host"] and syslog_wants(sys_cfg["categories"], row.get("category")):
             SENDER.put(format_5424(row, host))
         kind = alert_kind(row)
         if kind and cfg["alerts"].get(kind):

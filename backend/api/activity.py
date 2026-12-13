@@ -115,7 +115,7 @@ def retention() -> dict[str, int]:
     return dict(activity_options.state()["retention"])
 
 
-def readers() -> list[dict[str, Any]]:
+def readers(with_people: bool = False) -> list[dict[str, Any]]:
     """Every role that may read the household's activity today, Kiboto's own first, so My activity
     and Activity's Settings can say who else sees a person's entries: all of them (audit:read, by
     name or by a wildcard), or `files_only` (activity:files: file changes in shared folders)."""
@@ -132,7 +132,45 @@ def readers() -> list[dict[str, Any]]:
             out.append({"id": r["id"], "name": r["name"], "files_only": False})
         elif has_scope(r["scopes"], FILES_ONLY):
             out.append({"id": r["id"], "name": r["name"], "files_only": True})
+    if with_people:  # My activity names them: "Den (administrator) can see all of it"
+        _add_people(out)
     return out
+
+
+def _add_people(out: list[dict[str, Any]]) -> None:
+    """Each reader role's people (turned on, up to 6 names): the household's members see who reads
+    their record, as they already see each other on the lock screen."""
+    from backend import users_db
+
+    try:
+        people = users_db.list_users()
+    except (sqlite3.Error, OSError):
+        return
+    for r in out:
+        r["people"] = sorted(
+            str(u.get("display_name") or u.get("username") or "")
+            for u in people
+            if u.get("role_id") == r["id"] and str(u.get("status") or "active") == "active"
+        )[:6]
+
+
+def _display_names(usernames: set[str]) -> dict[str, str]:
+    """{username: display name} for the people named, where the household gave one: rows and the
+    Who list read "Sam", not "sam". A deleted person keeps the name the record has."""
+    from backend import users_db
+
+    wanted = {u for u in usernames if u}
+    if not wanted:
+        return {}
+    try:
+        people = users_db.list_users()
+    except (sqlite3.Error, OSError):
+        return {}
+    return {
+        str(u.get("username")): str(u.get("display_name"))
+        for u in people
+        if u.get("username") in wanted and u.get("display_name") and u.get("display_name") != u.get("username")
+    }
 
 
 @router.get("/activity", dependencies=[AUDIT])
@@ -155,6 +193,7 @@ def activity(
     out["retention"] = retention()
     out["show_system"] = activity_options.show_system()
     out["files_only"] = files_only(principal)
+    out["names"] = _display_names({str(i.get("person") or "") for i in out.get("items") or [] if isinstance(i, dict)})
     if out["files_only"]:
         _no_place(out.get("items") or [])
         return out
@@ -177,7 +216,9 @@ def activity_groups(
     Storage admin, who reads no addresses)."""
     if by == "address" and files_only(principal):
         raise HTTPException(status_code=403, detail="Storage admins see file changes, not addresses.")
-    return {"by": by, "groups": activity_timeline.groups(_limit(f, principal), by)}
+    groups = activity_timeline.groups(_limit(f, principal), by)
+    names = _display_names({str(g.get("key") or "") for g in groups}) if by == "person" else {}
+    return {"by": by, "groups": groups, "names": names}
 
 
 @router.get("/activity/summary", dependencies=[AUDIT])
@@ -204,8 +245,6 @@ def activity_export(
 ) -> Response:
     """Exactly what the filters leave, as CSV or JSON, up to audit_export.MAX_ROWS of the newest; when
     more match, the file and the X-Kiboto-Truncated header say so. The export itself is recorded."""
-    from backend.users_db import log_security_event
-
     rows = activity_timeline.everything(_limit(f, principal), audit_export.MAX_ROWS + 1)
     if files_only(principal):
         _no_place(rows)
@@ -224,6 +263,22 @@ def activity_export(
         }.items()
         if v not in (None, "")
     }
+    return _exported(request, principal, rows, chosen, stopped_at, format)
+
+
+def _exported(
+    request: Request,
+    principal: AuthenticatedPrincipal,
+    rows: list[dict[str, Any]],
+    chosen: dict[str, Any],
+    stopped_at: int,
+    format: str,
+    mine: bool = False,
+) -> Response:
+    """The file of an export, recorded as one (activity.exported)."""
+    from backend.users_db import log_security_event
+
+    details = {"rows": len(rows), "format": format, "filters": chosen, "truncated": bool(stopped_at)}
     log_security_event(
         "activity.exported",
         "success",
@@ -231,7 +286,7 @@ def activity_export(
         actor_username=principal.username,
         actor_ip=client_ip(request),
         actor_user_agent=request.headers.get("user-agent", "")[:300],
-        details={"rows": len(rows), "format": format, "filters": chosen, "truncated": bool(stopped_at)},
+        details={**details, "mine": True} if mine else details,
     )
     day = time.strftime("%Y-%m-%d", time.gmtime())
     if format == "json":
@@ -239,7 +294,7 @@ def activity_export(
     else:
         body, media = audit_export.timeline_csv(rows, stopped_at), "text/csv; charset=utf-8"
     headers = {
-        "Content-Disposition": f'attachment; filename="kiboto-activity-{day}.{format}"',
+        "Content-Disposition": f'attachment; filename="kiboto-{"my-" if mine else ""}activity-{day}.{format}"',
         "Cache-Control": "no-store",
     }
     if stopped_at:
@@ -267,9 +322,39 @@ def my_activity(
     out = activity_timeline.page(_mine(principal, since, until, category, q), limit=limit, cursor=cursor)
     if principal.role_id == "kid":
         _no_place(out.get("items") or [])
-    out["readers"] = readers()
+    out["readers"] = readers(with_people=True)
     out["retention"] = retention()
+    out["oldest"] = activity_timeline.oldest(principal.user_id, principal.username or "")
     return out
+
+
+@router.get("/activity/mine/export")
+def my_activity_export(
+    request: Request,
+    format: Literal["csv", "json"] = "csv",
+    since: float | None = Query(None, ge=0),
+    until: float | None = Query(None, ge=0),
+    category: str = Query("", max_length=16),
+    q: str = Query("", max_length=200),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """Download mine: the signed-in person's own entries under the same filters as their list, never
+    anyone else's (the account comes from the session). A kid's list stays on the screen: no file."""
+    refuse_unless_person(principal)
+    if principal.role_id == "kid":
+        raise HTTPException(status_code=403, detail="A kid's activity can't be downloaded.")
+    _check(category, "")
+    rows = (
+        activity_timeline.everything(_mine(principal, since, until, category, q), audit_export.MAX_ROWS + 1)
+        if principal.user_id
+        else []
+    )
+    stopped_at = audit_export.MAX_ROWS if len(rows) > audit_export.MAX_ROWS else 0
+    rows = rows[: audit_export.MAX_ROWS]
+    chosen = {
+        k: v for k, v in {"since": since, "until": until, "category": category, "q": q}.items() if v not in (None, "")
+    }
+    return _exported(request, principal, rows, chosen, stopped_at, format, mine=True)
 
 
 def _mine(
@@ -313,7 +398,7 @@ def my_activity_attention(principal: AuthenticatedPrincipal = Depends(get_curren
 def activity_options_read() -> dict[str, Any]:
     """The household's keep times and whether system events show under Everything, with the
     roles that read the household's activity."""
-    return {**activity_options.state(), "readers": readers()}
+    return {**activity_options.state(), "readers": readers(with_people=True)}
 
 
 @router.put("/activity/options", dependencies=[ADMIN])
@@ -330,7 +415,11 @@ def activity_options_save(req: OptionsIn) -> dict[str, Any]:
 def activity_settings() -> dict[str, Any]:
     """Syslog forwarding and activity alerts, with how sending is going, and the household's
     keep times."""
-    return {**activity_watch.public_state(), "options": activity_options.state()}
+    return {
+        **activity_watch.public_state(),
+        "options": activity_options.state(),
+        "export_max": audit_export.MAX_ROWS,  # Advanced: the most rows in one download
+    }
 
 
 @router.put("/activity/syslog", dependencies=[ADMIN])

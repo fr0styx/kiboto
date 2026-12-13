@@ -1642,9 +1642,11 @@ def list_user_sessions(user_id: str, db_path: str | None = None) -> list[dict[st
             WHERE user_id = ? AND expires_at > ?
             ORDER BY last_active_at DESC
         """,
-            (user_id, time.time()),
+            (user_id, now := time.time()),
         ).fetchall()
-        return [dict(r) for r in rows]
+        # a session left unused past its idle time is refused on its next use (SEC-12): it is not
+        # "signed in now", though its row waits for the sweep (actui-b)
+        return [dict(r) for r in rows if not _idle_too_long(r["last_active_at"] or 0, bool(r["is_remembered"]), now)]
 
 
 # ==============================================================================

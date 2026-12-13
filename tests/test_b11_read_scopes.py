@@ -22,6 +22,7 @@ ANY_SIGNED_IN = {
     "/api/v1/activity/mine": "their own sign-ins and changes, read for the session's account only",
     "/api/v1/activity/mine/summary": "counts of their own entries this week, for the session's account only",
     "/api/v1/activity/mine/attention": "their own new-device sign-ins and wrong passwords, session's account only",
+    "/api/v1/activity/mine/export": "a file of their own entries, for the session's account only (not kids)",
     "/api/v1/users/{user_id}": "their own profile; others need users:read (checked in the route)",
     "/api/v1/users/{user_id}/export": "their own data; others need users:write and a confirmation",
     "/api/v1/ai/access/me": "what they may ask Kib",

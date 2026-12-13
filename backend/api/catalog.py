@@ -407,7 +407,11 @@ async def post_docker_catalog_deploy(
 
     from fastapi.responses import StreamingResponse
 
+    from backend.services import change_record
+    from backend.services.app_catalog import get_catalog_app as _catalog_app
     from backend.services.app_catalog import stream_deploy_catalog_app
+
+    change_record.detail(app=str((_catalog_app(app_id) or {}).get("name") or app_id))  # "Installed Jellyfin"
 
     host_port = req.host_port if req else None
     storage_root = (req.storage_root if req else "") or _apps_root()

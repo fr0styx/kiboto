@@ -32,7 +32,9 @@ _RANK = {"change": 3, "security": 2, "file": 1, "event": 0}
 _SECURITY_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("signins", ("auth.%", "smb.login.%", "user.password.%", "lost_device%")),
     ("storage", ("confirm.storage.%", "storage.%", "pool.%", "snapshot%")),
-    ("files", ("worm%", "file%", "share_link%")),
+    ("sharing", ("share_link%", "album_link%")),
+    ("kib", ("ai.%",)),
+    ("files", ("worm%", "file%")),
     ("apps", ("app%", "container%", "confirm.docker.%", "confirm.vms.%")),
     ("system", ("confirm.system.%", "confirm.updates.%", "system.%", "update%")),
 )
@@ -75,6 +77,10 @@ class Filters:
         if source == "event" and (self.person or self.user_id or self.address):
             return False  # the event log names no one and no address
         return not (source == "file" and self.category and self.category != "files")
+
+    def categories(self) -> tuple[str, ...]:
+        """The categories the chosen Kind shows (Settings includes Storage)."""
+        return change_labels.CATEGORY_GROUPS.get(self.category, (self.category,))
 
     def events_any_category(self) -> bool:
         """The System kind brings every system event (backups, updates, restarts), whatever place
@@ -238,9 +244,10 @@ def _change_where(f: Filters) -> tuple[list[str], list[Any]]:
     if f.address:
         where.append("(ip LIKE ? ESCAPE '\\' OR device LIKE ? ESCAPE '\\')")
         args += [_like(f.address, True), _like(f.address)]
-    if f.category:
-        where.append("category = ?")
-        args.append(f.category)
+    if f.category:  # by area, so older entries follow the Kind their area shows under now
+        areas = change_labels.areas_in(f.category)
+        where.append(f"area IN ({','.join('?' * len(areas))})" if areas else "0")
+        args += areas
     if f.trigger:
         where.append("origin = ?")
         args.append(f.trigger)
@@ -249,8 +256,14 @@ def _change_where(f: Filters) -> tuple[list[str], list[Any]]:
         keys = [k for k, text in change_labels.LABELS.values() if q in text.lower()]
         areas = [a for a, (word, _c) in change_labels.AREAS.items() if q in word.lower()]
         path_sql, path_args = _outside_homes("path", f)
-        ors = ["route LIKE ? ESCAPE '\\'", path_sql, "username LIKE ? ESCAPE '\\'", "via LIKE ? ESCAPE '\\'"]
-        args += [_like(f.q), *path_args, _like(f.q), _like(f.q)]
+        ors = [
+            "route LIKE ? ESCAPE '\\'",
+            path_sql,
+            "username LIKE ? ESCAPE '\\'",
+            "via LIKE ? ESCAPE '\\'",
+            "details LIKE ? ESCAPE '\\'",  # the names recorded with it: "Jellyfin", "Holiday 2026"
+        ]
+        args += [_like(f.q), *path_args, _like(f.q), _like(f.q), _like(f.q)]
         if keys:
             ors.append(f"label IN ({','.join('?' * len(keys))})")
             args += keys
@@ -266,9 +279,38 @@ def _change_where(f: Filters) -> tuple[list[str], list[Any]]:
     return where, args
 
 
+def _details(text: str) -> dict[str, Any]:
+    try:
+        held = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    return {k: v for k, v in held.items() if k in change_labels_detail_keys()} if isinstance(held, dict) else {}
+
+
+def change_labels_detail_keys() -> frozenset[str]:
+    from backend.services.change_record import DETAIL_KEYS
+
+    return DETAIL_KEYS
+
+
+def _change_words(label: str, route: str, area: str, result: str, details: dict[str, Any]) -> tuple[str, str]:
+    """(key, English) of a change: what a refused one tried, the names recorded with it, its own
+    label, or its route start's words; older entries read the same way."""
+    base = label or change_labels.subject_of(route)
+    tried = change_labels.refused_key(base) if result == "refused" else ""
+    if tried:
+        return tried, change_labels.english(tried, area)
+    key, text = change_labels.detailed(label, details)
+    if key:
+        return key, text
+    return base, change_labels.english(base, area)
+
+
 def _change_row(r: sqlite3.Row | tuple, homes: str) -> dict[str, Any]:
-    (rid, ts, uid, user, role, origin, via, ip, device, method, route, path, label, area, category) = r[:15]
+    (rid, ts, uid, user, role, origin, via, ip, device, method, route, path, label, area, _category) = r[:15]
     status, result, cid = r[15:18]
+    details = _details(r[18] if len(r) > 18 else "")
+    kind, text = _change_words(label, route, area, result, details)
     return {
         "key": f"c:{rid}",
         "source": "change",
@@ -278,13 +320,15 @@ def _change_row(r: sqlite3.Row | tuple, homes: str) -> dict[str, Any]:
         "user_id": uid,
         "address": ip,
         "device": device,
-        "category": category,
+        "category": change_labels.category_of(area),  # read now: an older entry follows its area
         "trigger": origin,
         "via": via,
-        "kind": label or change_labels.subject_of(route),  # older rows read the same way
+        "kind": kind,
+        "label": label or change_labels.subject_of(route),
         "area": area,
         "result": result,
-        "text": change_labels.english(label or change_labels.subject_of(route), area),
+        "text": text,
+        "details": details,
         "fields": {
             "method": method,
             "route": route,
@@ -298,7 +342,7 @@ def _change_row(r: sqlite3.Row | tuple, homes: str) -> dict[str, Any]:
 
 _CHANGE_COLS = (
     "id, ts, user_id, username, role, origin, via, ip, device, method, route, path, label, area, category,"
-    " status, result, cid"
+    " status, result, cid, details"
 )
 
 
@@ -332,8 +376,9 @@ def _security_where(f: Filters) -> tuple[list[str], list[Any]]:
         args += [_like(f.address, True), *[_like(w) for w in words]]
     if f.category:
         cat, cat_args = _security_category_sql()
-        where.append(f"{cat} = ?")
-        args += [*cat_args, f.category]
+        cats = f.categories()
+        where.append(f"{cat} IN ({','.join('?' * len(cats))})")
+        args += [*cat_args, *cats]
     if f.trigger:
         where.append("(CASE WHEN COALESCE(actor_username, '') IN ('', 'system') THEN 'kiboto' ELSE 'person' END) = ?")
         args.append(f.trigger)
@@ -515,8 +560,9 @@ def _event_where(f: Filters) -> tuple[list[str], list[Any]]:
     _range(where, args, f, "last_ts")
     if f.category and not f.events_any_category():
         cat, cat_args = _event_category_sql()
-        where.append(f"{cat} = ?")
-        args += [*cat_args, f.category]
+        cats = f.categories()
+        where.append(f"{cat} IN ({','.join('?' * len(cats))})")
+        args += [*cat_args, *cats]
     if f.trigger:
         if f.trigger in ("person", "app"):
             where.append("0")
@@ -621,6 +667,34 @@ def page(f: Filters, limit: int = 100, cursor: str = "") -> dict[str, Any]:
     return {"items": items, "next": nxt}
 
 
+def oldest(user_id: str, username: str) -> float | None:
+    """When the person's oldest kept entry is from (My activity's "Oldest entry"), or None."""
+    from backend.db import db_read_session
+    from backend.users_db import users_db_session
+
+    found: list[float] = []
+    try:
+        with db_read_session() as conn:
+            found.append(conn.execute("SELECT MIN(ts) FROM change_record WHERE user_id = ?", (user_id,)).fetchone()[0])
+            if _file_columns(conn):
+                found.append(
+                    conn.execute(
+                        "SELECT MIN(ts) FROM file_activity WHERE username = ? COLLATE NOCASE AND ts >= ?",
+                        (username, _file_kept_since()),
+                    ).fetchone()[0]
+                )
+        with users_db_session(readonly=True) as conn:
+            found.append(
+                conn.execute("SELECT MIN(timestamp) FROM security_audit_log WHERE actor_id = ?", (user_id,)).fetchone()[
+                    0
+                ]
+            )
+    except sqlite3.Error as e:  # a table not made yet: the footer leaves the oldest date out
+        logger.warning("[Activity] The oldest entry could not be read: %s", e)
+    stamps = [float(x) for x in found if x is not None]
+    return min(stamps) if stamps else None
+
+
 def everything(f: Filters, max_rows: int) -> list[dict[str, Any]]:
     """Every entry the filters leave, newest first, up to max_rows (exports)."""
     out: list[dict[str, Any]] = []
@@ -717,11 +791,10 @@ def summary(f: Filters) -> dict[str, int]:
         if f.wanted("change"):
             where, args = _change_where(f)
             with db_read_session() as conn:
-                add(
-                    conn.execute(
-                        f"SELECT category, COUNT(*) FROM change_record WHERE {' AND '.join(where)} GROUP BY 1", args
-                    ).fetchall()
-                )
+                by_area = conn.execute(
+                    f"SELECT area, COUNT(*) FROM change_record WHERE {' AND '.join(where)} GROUP BY 1", args
+                ).fetchall()
+                add([(change_labels.category_of(str(a)), n) for a, n in by_area])
         if f.wanted("security"):
             where, args = _security_where(f)
             cat, cat_args = _security_category_sql()

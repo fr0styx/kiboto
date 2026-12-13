@@ -12,7 +12,10 @@ sign-in) has a label and says so itself when it changed nothing (change_record.u
 
 from __future__ import annotations
 
-CATEGORIES = ("signins", "settings", "files", "apps", "storage", "system")
+# the Kind chips (Everything, Sign-ins, Files, Sharing, Settings, Apps, Kib, System) and Storage, which the
+# Settings chip includes (CATEGORY_GROUPS): a syslog copy and a filter still name it
+CATEGORIES = ("signins", "settings", "files", "sharing", "apps", "kib", "storage", "system")
+CATEGORY_GROUPS: dict[str, tuple[str, ...]] = {"settings": ("settings", "storage")}
 
 # area -> (English word, category)
 AREAS: dict[str, tuple[str, str]] = {
@@ -23,11 +26,11 @@ AREAS: dict[str, tuple[str, str]] = {
     "notifications": ("notifications", "settings"),
     "connections": ("connections", "settings"),
     "desktop": ("the desktop", "settings"),
-    "ai": ("Kib", "settings"),
+    "ai": ("Kib", "kib"),
     "family": ("family access", "settings"),
     "files": ("files", "files"),
     "media": ("photos and videos", "files"),
-    "sharing": ("sharing", "files"),
+    "sharing": ("sharing", "sharing"),
     "apps": ("apps", "apps"),
     "vms": ("virtual machines", "apps"),
     "storage": ("storage", "storage"),
@@ -184,6 +187,47 @@ LABELS: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", "/api/fs/delete"): ("file_delete", "Deleted files"),
     ("POST", "/api/fs/rename"): ("file_rename", "Renamed a file"),
     ("POST", "/api/fs/upload/complete"): ("file_upload", "Uploaded a file"),
+    ("POST", "/api/docker/updates/apply-all"): ("app_update_all", "Updated every app with an update"),
+    ("POST", "/api/docker/system/prune/jobs"): ("app_prune", "Cleared out what apps no longer use"),
+    ("POST", "/api/jobs/{job_id}/cancel"): ("job_cancel", "Stopped a task"),
+    ("POST", "/api/watch/sessions"): ("watch_start", "Started watching together"),
+    ("PUT", "/api/watch/sessions/{sid}"): ("watch_change", "Changed a watch-together session"),
+    ("DELETE", "/api/watch/sessions/{sid}"): ("watch_end", "Ended a watch-together session"),
+    ("POST", "/api/vms/{vm_id}/action"): ("vm_action", "Started, stopped or restarted a virtual machine"),
+    ("PUT", "/api/vm-desktop"): ("remote_desktop", "Changed remote desktop sharing"),
+    ("POST", "/api/fs/share-links"): ("link_add", "Made a share link"),
+    ("DELETE", "/api/fs/share-links/{token}"): ("link_remove", "Removed a share link"),
+}
+
+# What a label says when the server refused the change: the person tried and was stopped. A refused
+# change without one keeps its own words with a "Stopped" tag.
+REFUSED: dict[str, tuple[str, str]] = {
+    "signout_one": ("r_signout_one", "Tried to sign out a device"),
+    "signout_others": ("r_signout_others", "Tried to sign out all other devices"),
+    "firewall": ("r_firewall", "Tried to change the firewall and was stopped"),
+    "user_add": ("r_user_add", "Tried to add a person and was stopped"),
+    "user_remove": ("r_user_remove", "Tried to remove a person and was stopped"),
+    "app_install": ("r_app_install", "Tried to install an app and was stopped"),
+    "app_remove": ("r_app_remove", "Tried to remove an app and was stopped"),
+    "share_add": ("r_share_add", "Tried to add a shared folder and was stopped"),
+    "share_remove": ("r_share_remove", "Tried to remove a shared folder and was stopped"),
+    "block_add": ("r_block_add", "Tried to block an address and was stopped"),
+    "file_rename": ("r_file_rename", "Tried to rename a file and was stopped"),
+    "file_delete": ("r_file_delete", "Tried to delete files and was stopped"),
+    "s_folder_new": ("r_folder_new", "Tried to make a folder and was stopped"),
+    "link_add": ("r_link_add", "Tried to share with a link and was stopped"),
+}
+
+# The same change with the names recorded at the time (change_record.detail): "Installed Jellyfin".
+# {placeholders} are the detail's keys; an older entry, or one without them, keeps its plain words.
+DETAILED: dict[str, tuple[str, str]] = {
+    "app_install": ("d_app_install", "Installed {app}"),
+    "app_remove": ("d_app_remove", "Removed {app}"),
+    "share_add": ("d_share_add", "Added the shared folder {name}"),
+    "share_remove": ("d_share_remove", "Removed the shared folder {name}"),
+    "user_add": ("d_user_add", "Added {name}"),
+    "user_remove": ("d_user_remove", "Removed {name}"),
+    "link_add": ("d_link_add", "Shared “{name}” with a link"),
 }
 
 # A change without a label of its own says what it touched through the longest of these route starts
@@ -365,6 +409,11 @@ SKIP: dict[tuple[str, str], str] = {
     ("POST", "/api/cast/sessions/{sid}/control"): "play and pause on a TV",
     ("POST", "/api/system/settings-copy/look"): "a look at a settings copy",
     ("POST", "/api/csp-report"): "a browser's report about the page",
+    ("POST", "/api/fs/folder-sizes"): "reads folder sizes for the rows in view",
+    ("POST", "/api/fs/recent"): "the person's own Recent list",
+    ("POST", "/api/confirmations"): "asks for a confirmation: the change itself is recorded",
+    ("POST", "/api/docker/updates/check"): "a look for new app versions",
+    ("POST", "/api/fs/duplicates/scan"): "a look for identical files",
 }
 
 
@@ -395,6 +444,17 @@ def subject_of(route: str) -> str:
     return ""
 
 
+def category_of(area: str) -> str:
+    """The Kind an area's changes show under, read when they are shown: older entries follow too."""
+    return AREAS.get(area, AREAS["other"])[1]
+
+
+def areas_in(category: str) -> list[str]:
+    """The areas whose changes show under a Kind (Settings includes Storage)."""
+    wanted = CATEGORY_GROUPS.get(category, (category,))
+    return [a for a, (_w, c) in AREAS.items() if c in wanted]
+
+
 def describe(method: str, route: str) -> tuple[str, str, str]:
     """(label key, area, category) of a change; the key is "" when the area's own words say it."""
     key = route_key(route)
@@ -404,7 +464,28 @@ def describe(method: str, route: str) -> tuple[str, str, str]:
     return (label[0] if label else ""), area, category
 
 
-_TEXT = {key: text for key, text in LABELS.values()} | {key: text for key, text in SUBJECTS.values()}
+_TEXT = (
+    {key: text for key, text in LABELS.values()}
+    | {key: text for key, text in SUBJECTS.values()}
+    | {key: text for key, text in REFUSED.values()}
+)
+
+
+def refused_key(label: str) -> str:
+    """The key of what a refused change says ("Tried to sign out a device"), or ""."""
+    hit = REFUSED.get(label)
+    return hit[0] if hit else ""
+
+
+def detailed(label: str, details: dict[str, object]) -> tuple[str, str]:
+    """(key, English) of the change with its recorded names, or ("", "") when it has none."""
+    hit = DETAILED.get(label)
+    if not hit or not details:
+        return "", ""
+    try:
+        return hit[0], hit[1].format(**{k: str(v) for k, v in details.items()})
+    except (KeyError, IndexError, ValueError):
+        return "", ""
 
 
 def english(label: str, area: str) -> str:
@@ -413,7 +494,7 @@ def english(label: str, area: str) -> str:
         return _TEXT[label]
     if area not in AREAS or area == "other":
         return "Changed something"
-    return f"Changed {AREAS[area][0]} settings"
+    return f"Changed {AREAS[area][0]} settings" if area != "system" else "Changed a system setting"
 
 
 def matching_starts(q: str) -> list[str]:

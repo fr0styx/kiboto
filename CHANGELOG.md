@@ -32,13 +32,21 @@ App Center: Settings shows where app data lives by its folder's name, with the p
 
 App Center: registry sign-ins are one row under Advanced that opens their form, with how many are saved.
 
+Activity: installing or removing an app, adding or removing a shared folder or a person, and making a share link now say which one ("Installed Jellyfin"), and a share link says when it ends. Only names are kept, never paths, and nothing from home folders.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
 
+Activity: Download mine saves your own activity as CSV or JSON (not for children's accounts).
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
+
+#### Fixed
+
+Activity: "Signed in now" no longer lists devices whose session has ended because it went unused for too long.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

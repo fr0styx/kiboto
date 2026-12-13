@@ -92,6 +92,9 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         ("file_activity", "protocol", "TEXT NOT NULL DEFAULT ''"),
         ("file_activity", "device", "TEXT NOT NULL DEFAULT ''"),
         ("file_activity", "items", "INTEGER DEFAULT NULL"),
+        # the names a change recorded when it was made ("Installed Jellyfin"); older entries keep
+        # their plain words (services/change_record.py detail())
+        ("change_record", "details", "TEXT NOT NULL DEFAULT ''"),
     ],
     "rag_index.db": [
         ("document_chunks", "parent_chunk_id", "INTEGER DEFAULT NULL"),

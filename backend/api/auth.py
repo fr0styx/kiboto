@@ -1704,6 +1704,9 @@ def create_new_user(
     existing = get_user_by_username(data.username)
     if existing:
         return error_response(409, f"User '{data.username}' already exists.", error="user_exists")
+    from backend.services import change_record
+
+    change_record.detail(name=data.username)  # Activity: "Added jo"
     problem = password_problem(data.password)
     if problem:
         return error_response(400, problem, error="weak_password", **said_of(problem))
@@ -2157,6 +2160,10 @@ def delete_user_endpoint(
     the sharper question. Kiboto OS: an administrator's account also takes your own password."""
     if principal.user_id == user_id:
         return error_response(400, "Cannot delete your own active account.")
+    from backend.services import change_record
+
+    gone = get_user_by_id(user_id)
+    change_record.detail(name=(gone or {}).get("username") or "")
 
     target = get_user_by_id(user_id)
     if target and not _role_within(list(principal.scopes or []), target.get("role_id")):

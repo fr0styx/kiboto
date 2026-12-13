@@ -54,9 +54,17 @@ def device_parts(user_agent: str) -> tuple[str, str]:
     return browser, system
 
 
+# a television's browser or app says so; only the words change: the known-device key stays as it was,
+# so no TV counts as a new device after an update
+_TV_MARKS = ("SMART-TV", "SmartTV", "Tizen", "Web0S", "WebOS", "BRAVIA")
+
+
 def describe(user_agent: str) -> str:
-    """ "Chrome on Windows", "Safari on iPhone", "curl"; "" when the device says nothing about itself."""
+    """ "Chrome on Windows", "Safari on iPhone", "Safari on TV", "curl"; "" when the device says
+    nothing about itself."""
     browser, system = device_parts(user_agent)
+    if any(mark in str(user_agent or "") for mark in _TV_MARKS):
+        system = "TV"
     if browser and system:
         return f"{browser} on {system}"
     return browser or system

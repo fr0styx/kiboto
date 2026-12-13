@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import collections
 import contextvars
+import json
 import re
 import sqlite3
 import threading
@@ -52,8 +53,11 @@ _UNEXPECTED = (
 )
 _COLUMNS = (
     "ts, user_id, username, role, origin, via, ip, device, method, route, path, label, area, category,"
-    " status, result, cid, linked"
+    " status, result, cid, linked, details"
 )
+# what a route may name about its change (detail()): names and numbers only, never a path
+DETAIL_KEYS = frozenset({"name", "app", "count", "place", "ends", "with"})
+_DETAIL_MAX = 120
 
 _queue: collections.deque[tuple[Any, ...]] = collections.deque()
 _wake = threading.Event()
@@ -74,6 +78,10 @@ _state: dict[str, Any] = {
 # Activity screen shows the hand-written line once, not twice
 _REQUEST_EVENTS: contextvars.ContextVar[list[tuple[str, str]] | None] = contextvars.ContextVar(
     "kiboto_change_events", default=None
+)
+# what the route named about its change (detail()): "Installed Jellyfin" rather than "Installed an app"
+_REQUEST_DETAILS: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "kiboto_change_details", default=None
 )
 
 
@@ -100,6 +108,31 @@ def _security_event_seen(event_type: str, status: str, *_args: Any, actor_id: st
     seen = _REQUEST_EVENTS.get()
     if seen is not None and len(seen) < 20:
         seen.append((str(event_type), str(actor_id or "")))
+
+
+def detail(**names: Any) -> None:
+    """Called by a route to name what it changed, for the entry's words ("Installed Jellyfin"):
+    names and counts only (DETAIL_KEYS), never a full path, and nothing from a private home folder
+    (the route leaves it out). Outside a recorded request it does nothing."""
+    held = _REQUEST_DETAILS.get()
+    if held is None:
+        return
+    for k, v in names.items():
+        if k not in DETAIL_KEYS or v is None or v == "":
+            continue
+        held[k] = v if isinstance(v, int | float) and not isinstance(v, bool) else str(v)[:_DETAIL_MAX]
+
+
+def _details_json(held: dict[str, Any] | None) -> str:
+    return json.dumps(held, ensure_ascii=False, sort_keys=True) if held else ""
+
+
+def file_seen(action: str, user_id: str) -> None:
+    """Called when this request wrote a File activity entry (file_activity.record): that entry names
+    the file, so the change ("Changed files") is hidden behind it, as behind a security line."""
+    seen = _REQUEST_EVENTS.get()
+    if seen is not None and len(seen) < 20:
+        seen.append((f"file.{action}", str(user_id or "")))
 
 
 def begin() -> contextvars.Token:
@@ -142,7 +175,12 @@ def _linked(events: list[tuple[str, str]] | None, user_id: str) -> str:
     return ",".join(t for t, by in events or [] if user_id and by == user_id)[:200]
 
 
-def note(scope: dict[str, Any], status: int, events: list[tuple[str, str]] | None = None) -> bool:
+def note(
+    scope: dict[str, Any],
+    status: int,
+    events: list[tuple[str, str]] | None = None,
+    details: dict[str, Any] | None = None,
+) -> bool:
     """Queues one change after its response went out. Returns whether it was queued; never raises."""
     try:
         method = scope.get("method", "")
@@ -187,6 +225,7 @@ def note(scope: dict[str, Any], status: int, events: list[tuple[str, str]] | Non
                 int(status),
                 correlation_id_ctx.get()[:64],
                 _linked(events, str(sess.get("user_id") or "")),
+                _details_json(details),
             )
         )
         _ensure_writer()
@@ -245,12 +284,14 @@ def _rows(items: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
 
     names = _token_names(items)
     rows = []
-    for ts, uid, user, role, origin, token_id, ip, ua, method, route, path, status, cid, linked in items:
+    for item in items:
+        ts, uid, user, role, origin, token_id, ip, ua, method, route, path, status, cid, linked = item[:14]
+        details = item[14] if len(item) > 14 else ""  # what the route named (detail())
         label, area, category = change_labels.describe(method, route)
         via = names.get(token_id, "API token") if token_id else ""
         rows.append(
             (ts, uid, user, role, origin, via, ip, describe(ua)[:80], method, route, path)
-            + (label, area, category, status, _result(status), cid, linked)
+            + (label, area, category, status, _result(status), cid, linked, details)
         )
     return rows
 
@@ -263,6 +304,9 @@ def _open() -> Iterator[sqlite3.Connection]:
         if _state["table_in"] != db.DB_PATH:
             for sql in db.CHANGE_RECORD_SCHEMA:
                 conn.execute(sql)
+            from backend.db_schema import ensure_columns
+
+            ensure_columns(conn, "history.db")  # an older table gains `details` (ARC-8)
             _state["table_in"] = db.DB_PATH
         yield conn
 
@@ -280,7 +324,7 @@ def flush() -> int:
             now = time.time()
             with _open() as conn:
                 conn.executemany(
-                    f"INSERT INTO change_record ({_COLUMNS}) VALUES ({', '.join('?' * 18)})",
+                    f"INSERT INTO change_record ({_COLUMNS}) VALUES ({', '.join('?' * 19)})",
                     rows,
                 )
                 _housekeep(conn, now)
@@ -356,6 +400,8 @@ class ChangeRecorder:
             return
         status = [500]
         token = begin()
+        held: dict[str, Any] = {}
+        details_token = _REQUEST_DETAILS.set(held)
 
         async def send_noting_status(message: dict[str, Any]) -> None:
             if message["type"] == "http.response.start":
@@ -365,7 +411,8 @@ class ChangeRecorder:
         try:
             await self.app(scope, receive, send_noting_status)
         finally:
-            note(scope, status[0], end(token))
+            _REQUEST_DETAILS.reset(details_token)
+            note(scope, status[0], end(token), held)
 
 
 from backend import users_db as _users_db_for_record  # noqa: E402

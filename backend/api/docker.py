@@ -1228,7 +1228,11 @@ async def delete_docker_container(
 ):
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
+    from backend.services import change_record
     from backend.services.docker_cleanup import CopyFailed, destroy_container
+
+    if not re.fullmatch(r"[0-9a-f]{12,64}", container_id):  # a name, not a bare id, names the app
+        change_record.detail(app=container_id)
 
     try:
         res = await asyncio.to_thread(

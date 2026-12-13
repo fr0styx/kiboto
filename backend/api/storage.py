@@ -610,6 +610,9 @@ def create_storage_share(req: StorageShareCreateRequest) -> dict[str, Any]:
     Creates a new network share. In Observer Mode (e.g. Unraid, TrueNAS),
     shares must be created via the host WebGUI or configuration files.
     """
+    from backend.services import change_record
+
+    change_record.detail(name=req.name)  # Activity: "Added the shared folder Photos"
     adapter = get_storage_platform()
     caps = adapter.get_capabilities()
     if caps.is_observer_mode:
@@ -1320,6 +1323,9 @@ def delete_storage_share(name: str) -> dict[str, Any]:
     """
     Deletes a network share configuration. Forbidden in Observer Mode.
     """
+    from backend.services import change_record
+
+    change_record.detail(name=name)
     adapter = get_storage_platform()
     caps = adapter.get_capabilities()
     if caps.is_observer_mode:

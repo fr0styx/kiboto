@@ -278,6 +278,7 @@ async def create_share_link(
         links = _drop_long_expired(_load_share_links(), now)
         links[token] = link_data
         _save_share_links(links)
+    _note_link(real_target, expires_at)
 
     sanitized = dict(link_data)
     sanitized.pop("password_hash", None)
@@ -285,6 +286,16 @@ async def create_share_link(
     sanitized["url"] = f"/api/fs/shared/{token}"
     sanitized["public_url"] = public_links.public_url(token)  # from anywhere, when that is on (NFEAT-2)
     return sanitized
+
+
+def _note_link(real_target: str, expires_at: float | None) -> None:
+    """Activity's words for the new link: the file or folder's name and when the link ends; nothing
+    for one inside a home folder (homes are never recorded)."""
+    from backend.services import change_record, file_activity
+
+    if file_activity.in_private(real_target):
+        return
+    change_record.detail(name=os.path.basename(real_target.rstrip("/")), ends=int(expires_at) if expires_at else None)
 
 
 def _link_end(req: CreateShareLinkRequest, now: float) -> tuple[float | None, dict[str, Any]]:

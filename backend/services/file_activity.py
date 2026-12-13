@@ -201,7 +201,12 @@ def record(action: str, path: str, principal: Any = None, target: str = "", deta
     if private_parts(path, target) is None:
         _keep_private(username.lower(), row)  # their Recent list only, never the log
         return False
-    return add_rows([row]) == 1
+    written = add_rows([row]) == 1
+    if written:  # the entry names the file: the change record's "Changed files" hides behind it
+        from backend.services import change_record
+
+        change_record.file_seen(action, str(getattr(principal, "user_id", "") or ""))
+    return written
 
 
 def add_rows(rows: Iterable[dict[str, Any]]) -> int:

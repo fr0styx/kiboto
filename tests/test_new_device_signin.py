@@ -16,6 +16,9 @@ CHROME_WIN = (
 SAFARI_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"
 EDGE_WIN = CHROME_WIN + " Edg/141.0.0.0"
 FIREFOX_LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0"
+TV_TIZEN = (
+    "Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0 TV Safari/537.36"
+)
 
 
 @pytest.mark.parametrize(
@@ -28,6 +31,7 @@ FIREFOX_LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefo
         ("curl/8.5.0", "curl"),
         ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "Mac"),
         ("", ""),
+        (TV_TIZEN, "Chrome on TV"),
     ],
 )
 def test_a_device_is_named_by_browser_and_system(ua, name):
@@ -118,3 +122,8 @@ def test_the_person_is_told_in_the_household_language(monkeypatch):
     title, body, kw = sent[0]
     assert title == "Neue Anmeldung bei Ihrem Konto"
     assert "Safari on iPhone" in body and "8.8.8.8" in body and kw["users"] == ["mara"]
+
+
+def test_a_tv_keeps_its_known_device_key():
+    """Only the words name the TV: the key a known device is matched by stays as it was."""
+    assert known_devices._key(TV_TIZEN) == "chrome|linux"

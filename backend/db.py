@@ -84,7 +84,8 @@ CHANGE_RECORD_SCHEMA = (
         status INTEGER NOT NULL DEFAULT 0,
         result TEXT NOT NULL DEFAULT '',
         cid TEXT NOT NULL DEFAULT '',
-        linked TEXT NOT NULL DEFAULT ''
+        linked TEXT NOT NULL DEFAULT '',
+        details TEXT NOT NULL DEFAULT ''
     )""",
     "CREATE INDEX IF NOT EXISTS idx_change_record_ts ON change_record(ts)",
     "CREATE INDEX IF NOT EXISTS idx_change_record_user ON change_record(user_id, ts)",
