@@ -52,23 +52,21 @@ describe('VM grid keyed reconciliation (AGENTS.md §1.3)', () => {
     initVmManager();
   });
 
-  it('keeps the same card node, an open menu included, and patches CPU/RAM in place on load-only changes', async () => {
-    vmsResponse = [baseVm()];
+  it('keeps the same card node, an open menu included, and patches the uptime in place on load-only changes', async () => {
+    vmsResponse = [baseVm({ stats: { cpu_pct: 10, ram_pct: 25, uptime_s: 60 } })];
     await loadVmDashboard();
     const before = card('vm-1');
     before.querySelector('[aria-controls="vmx-more-vm-1"]').click();
     expect(document.getElementById('vmx-more-vm-1').hidden).toBe(false);
 
-    vmsResponse = [baseVm({ cpu_usage_pct: 20, ram_usage_pct: 50 })];
+    vmsResponse = [baseVm({ stats: { cpu_pct: 20, ram_pct: 50, uptime_s: 3720 } })];
     await loadVmDashboard();
     const after = card('vm-1');
 
     expect(after).toBe(before);
     expect(document.getElementById('vmx-more-vm-1').hidden).toBe(false); // the menu stayed open
-    expect(after.querySelector('[data-live="cpu"]').textContent).toBe('20%');
-    expect(after.querySelector('[data-live="ram"]').textContent).toBe('4.0 of 8 GB');
-    expect(after.querySelector('[data-live="cpu-bar"]').style.width).toBe('20%');
-    expect(after.querySelector('[data-live="ram-bar"]').style.width).toBe('50%');
+    // the tile's line as its board: the address and how long it runs (vmui-a); the load is on its page
+    expect(after.querySelector('[data-live="up"]').textContent).toBe(' · up 1 h 2 min');
   });
 
   it('reads the new stats object and the uptime', async () => {
@@ -80,8 +78,8 @@ describe('VM grid keyed reconciliation (AGENTS.md §1.3)', () => {
       }),
     ];
     await loadVmDashboard();
-    expect(card('vm-1').querySelector('[data-live="cpu"]').textContent).toBe('33%');
-    expect(card('vm-1').querySelector('[data-live="up"]').textContent).toBe('Running for 1 h 2 min');
+    expect(card('vm-1').querySelector('.vmx-addr').textContent).toContain('192.168.1.180');
+    expect(card('vm-1').querySelector('[data-live="up"]').textContent).toBe(' · up 1 h 2 min');
   });
 
   it('rebuilds only the changed card on a state change, and its buttons work', async () => {

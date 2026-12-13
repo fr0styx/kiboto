@@ -1,0 +1,232 @@
+/**
+ * The new machine's first screen as its board (VMCreate): where the system comes from (the catalog,
+ * an own disc image, or a disk to import), a grid of the catalog's systems with filters and a search,
+ * what the chosen one is and what Kiboto will do, and the Express setup: its name, size and network
+ * at a glance, with the checks, so a catalog system is made and started in one click. Rules and markup
+ * only; the wizard (create-wizard.js) owns the state and the buttons.
+ */
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { osHue, osLetter } from './card.js';
+import { networkChoices } from './edit-extra.js';
+import { networkChoiceWords } from './words.js';
+
+const isHaos = (e) => e?.id === 'haos' || /home assistant/i.test(String(e?.distribution || e?.name || ''));
+const isCloud = (e) => e?.kind === 'cloud' || e?.category === 'cloud' || !!e?.cloud_init;
+const isWindowsEntry = (e) => !!e?.guided_url || e?.category === 'windows';
+const isDrivers = (e) => e?.category === 'drivers' || e?.id === 'virtio-win';
+
+/** Which of the wizard's ways a catalog entry takes. */
+export function choiceForEntry(e) {
+  if (isHaos(e)) return 'haos';
+  if (isCloud(e)) return 'cloud';
+  if (isWindowsEntry(e)) return 'windows';
+  return 'download';
+}
+
+/** The filter a system shows under: Windows, Home and network, or Linux. */
+function groupOf(choice, e) {
+  if (choice === 'windows') return 'windows';
+  if (choice === 'haos' || e?.network === 'home' || e?.category === 'appliance') return 'home';
+  return 'linux';
+}
+
+/**
+ * The systems of the grid: every catalog entry but the driver disc, and Windows 11 even when the
+ * catalog has no entry for it (its installer comes from Microsoft).
+ * @param {any[]} catalog
+ */
+export function systemTiles(catalog) {
+  const list = (Array.isArray(catalog) ? catalog : []).filter((e) => e && !isDrivers(e));
+  const tiles = list.map((e) => {
+    const choice = choiceForEntry(e);
+    return {
+      key: `${choice}:${e.id}`,
+      choice,
+      entry: e,
+      name: String(e.name || e.id),
+      // the version only when the name does not say it already
+      version: String(e.name || '').includes(String(e.version || '')) ? '' : String(e.version || ''),
+      note: String(e.description || ''),
+      group: groupOf(choice, e),
+    };
+  });
+  if (!tiles.some((x) => x.choice === 'windows'))
+    tiles.push({
+      key: 'windows:',
+      choice: 'windows',
+      entry: null,
+      name: t('vmx.ch_windows', 'Windows 11'),
+      version: '',
+      note: t('vmcv.win_note', 'Bring your own licence · drivers added'),
+      group: 'windows',
+    });
+  return tiles;
+}
+
+/** The tiles under a filter and a search (name, version or note). */
+export function filterTiles(tiles, filter = 'all', query = '') {
+  const q = String(query || '')
+    .trim()
+    .toLowerCase();
+  return tiles.filter(
+    (x) =>
+      (filter === 'all' || x.group === filter) && (!q || `${x.name} ${x.version} ${x.note}`.toLowerCase().includes(q))
+  );
+}
+
+/** True when the chosen system needs nothing more to be made and started (Express setup). */
+export const expressOk = (s) => !!s.entry && (s.choice === 'download' || s.choice === 'haos');
+
+/** The checks under the Express setup: free memory, and what is downloaded first. */
+export function expressChecks(s, telemetry) {
+  const out = [];
+  const free = Number(telemetry?.memory_budget?.safe_headroom_gb);
+  const need = Number(s.hw?.ram_gb) || 0;
+  if (Number.isFinite(free) && telemetry?.memory_budget?.safe_headroom_gb != null)
+    out.push(
+      need <= free
+        ? { tone: 'ok', text: t('vmcv.mem_ok', 'Enough memory: {need} of {free} GB free', { need, free }) }
+        : { tone: 'warn', text: t('vmcv.mem_short', 'Needs {need} GB of memory, {free} GB is free', { need, free }) }
+    );
+  if (s.entry && !s.entry.downloaded)
+    out.push({
+      tone: '',
+      text: t('vmcv.dl_first', 'Downloads {size} first, then starts', { size: s.entry.size_formatted || '' }),
+    });
+  else if (s.entry) out.push({ tone: 'ok', text: t('vmx.dl_have', 'Already on the NAS') });
+  return out;
+}
+
+const FILTERS = () => [
+  ['all', t('vmcv.f_all', 'All')],
+  ['linux', t('vmcv.f_linux', 'Linux')],
+  ['windows', t('vmcv.f_windows', 'Windows')],
+  ['home', t('vmcv.f_home', 'Home and network')],
+];
+
+const ICONS = {
+  catalog: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  own: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  import: 'M12 3v12 M7 10l5 5 5-5 M4 17v3h16v-3',
+};
+const icon = (d) =>
+  html`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+
+function doorsHtml(s) {
+  const isos = Array.isArray(s.data?.isos) ? s.data.isos.length : 0;
+  const doors = [
+    {
+      door: 'catalog',
+      choice: '',
+      on: true,
+      i: ICONS.catalog,
+      title: t('vmcv.door_catalog', 'From the catalog'),
+      sub: t('vmcv.door_catalog_d', 'Ready-made systems, kept up to date'),
+    },
+    {
+      door: 'own',
+      choice: 'own',
+      on: false,
+      i: ICONS.own,
+      title: t('vmcv.door_own', 'From my own disc image'),
+      sub: t('vmcv.door_own_d', 'An installer you have · {n} in Disc images', { n: isos }),
+    },
+    {
+      door: 'import',
+      choice: 'import',
+      on: false,
+      i: ICONS.import,
+      title: t('vmcv.door_import', 'Import a disk'),
+      sub: t('vmcv.door_import_d', 'A disk file or a machine from another program'),
+    },
+  ];
+  return html`<div class="vmcr-doors" role="group" aria-label="${t('vmcv.doors', 'Where the system comes from')}" data-i18n-aria-label="vmcv.doors">
+    ${doors.map(
+      (
+        d
+      ) => html`<button type="button" class="vmcr-door" data-door="${d.door}" ${d.choice ? html`data-choice="${d.choice}"` : ''} aria-pressed="${d.on ? 'true' : 'false'}">
+        <span class="vmcr-door-i">${icon(d.i)}</span><span class="vmcr-door-t"><strong>${d.title}</strong><span>${d.sub}</span></span></button>`
+    )}
+  </div>`;
+}
+
+/** The grid of systems, as the filters and the search leave it. */
+export function gridHtml(s) {
+  const pick = s.pick || { filter: 'all', query: '' };
+  const tiles = filterTiles(systemTiles(s.data?.catalog), pick.filter, pick.query);
+  const on = (x) => x.choice === s.choice && (x.choice === 'windows' || (x.entry?.id || '') === (s.entry?.id || ''));
+  if (!tiles.length) return html`<p class="vmx-muted vmcr-none">${t('vmcv.sys_none', 'No system matches.')}</p>`;
+  return html`${tiles.map(
+    (
+      x
+    ) => html`<button type="button" class="vmcr-sys" data-choice="${x.choice}" data-entry="${x.entry?.id || ''}" aria-pressed="${on(x) ? 'true' : 'false'}">
+      <span class="vmx-os vmcr-letter" data-hue="${osHue({ name: x.name })}" aria-hidden="true">${osLetter({ name: x.name })}</span>
+      <span class="vmcr-sys-t"><strong>${x.name}</strong>${x.version ? html`<span class="vmcr-ver">${x.version}</span>` : ''}<span class="vmcr-note">${x.note}</span></span>
+    </button>`
+  )}`;
+}
+
+/** What the chosen system is, and the steps Kiboto takes for it. */
+function aboutHtml(s, planned) {
+  if (!s.choice || !['download', 'cloud', 'haos', 'windows'].includes(s.choice)) return '';
+  const name = s.entry?.name || t('vmx.ch_windows', 'Windows 11');
+  const spec = s.entry?.recommended_specs || {};
+  const rec = [
+    spec.min_vcpus ? t('vmcv.rec_cpu', '{n} CPU', { n: spec.min_vcpus }) : '',
+    spec.min_ram_gb ? t('vmcv.gb', '{gb} GB', { gb: spec.min_ram_gb }) : '',
+    spec.min_disk_gb ? t('vmcv.rec_disk', '{gb} GB or more', { gb: spec.min_disk_gb }) : '',
+  ].filter(Boolean);
+  return html`<section class="vmcr-about" aria-label="${t('vmcv.about', 'About {name}', { name })}">
+    <div><h3>${t('vmcv.about', 'About {name}', { name })}</h3>
+      <p>${s.entry?.description || t('vmx.ch_windows_d', 'Kiboto sets up UEFI, Secure Boot, the security chip and the driver disc. You download Windows from Microsoft.')}</p>
+      ${rec.length ? html`<span class="vmx-muted">${t('vmcv.rec', 'Recommended: {list}', { list: rec.join(' · ') })}</span>` : ''}</div>
+    <div><h3>${t('vmcv.will', 'Kiboto will')}</h3>
+      <ol class="vmcr-will">${planned.map((p) => html`<li>${p}</li>`)}</ol></div>
+  </section>`;
+}
+
+/**
+ * The first screen. `planned` is the wizard's plannedSteps for the choice.
+ * @param {any} s the wizard's state
+ * @param {string[]} planned
+ */
+export function pickerHtml(s, planned) {
+  const pick = s.pick || { filter: 'all', query: '' };
+  return html`<div class="vmcr">
+    ${doorsHtml(s)}
+    <div class="vmcr-bar">
+      <h3>${t('vmcv.pick', 'Pick a system')}</h3>
+      <span class="vmx-muted">${t('vmcv.tested', 'Tested with Kiboto')}</span>
+      <span class="vmx-top-gap"></span>
+      <div class="vmcr-filters" role="group" aria-label="${t('vmcv.show', 'Show')}" data-i18n-aria-label="vmcv.show">
+        ${FILTERS().map(([id, words]) => html`<button type="button" class="vmcr-chip" data-filter="${id}" aria-pressed="${pick.filter === id ? 'true' : 'false'}">${words}</button>`)}
+      </div>
+      <label class="vmx-search vmcr-search"><span class="vmx-sr">${t('vmcv.search_sys', 'Search systems')}</span>
+        <input type="search" id="vmcr-search" value="${pick.query}" placeholder="${t('vmcv.search_sys', 'Search systems')}" autocomplete="off" /></label>
+    </div>
+    <div class="vmcr-grid" role="group" aria-label="${t('vmcv.systems', 'Systems')}" data-i18n-aria-label="vmcv.systems">${gridHtml(s)}</div>
+    ${aboutHtml(s, planned)}
+    <button type="button" class="vmx-link vmcr-empty" data-choice="own">${t('vmcv.empty_machine', 'Or make an empty machine and install it later')}</button>
+  </div>`;
+}
+
+/** The Express setup in the footer: the chips (each opens Customize) and the checks. */
+export function expressHtml(s, telemetry) {
+  if (!s.choice || !['download', 'cloud', 'haos', 'windows'].includes(s.choice)) return '';
+  const net = networkChoices().find((n) => n.id === s.network) || { id: s.network };
+  const chips = [
+    [t('vmd.name_label', 'Machine name *'), s.name],
+    [t('vmx.cpu', 'Processor'), t('vmcv.rec_cpu', '{n} CPU', { n: s.hw.vcpus })],
+    [t('vm.memory', 'Memory'), t('vmx.ram_gb', '{gb} GB memory', { gb: s.hw.ram_gb })],
+    [t('vmcv.disk', 'Disk size'), t('vmx.disk_gb', '{gb} GB disk', { gb: s.hw.disk_size_gb })],
+    [t('vmx.f_network', 'Network'), networkChoiceWords(net)],
+  ];
+  return html`<div class="vmcr-express">
+    <div class="vmcr-chips"><span class="vmcr-x">${t('vmcv.express', 'Express setup')}</span>
+      ${chips.map(([k, v]) => html`<button type="button" class="vmcr-chip" data-wiz="next" aria-label="${t('vmcv.change_x', 'Change {what}: {value}', { what: k, value: v })}">${v}</button>`)}</div>
+    <div class="vmcr-checks">${expressChecks(s, telemetry).map((c) => html`<span data-tone="${c.tone}"><i class="vmx-dot" aria-hidden="true"></i>${c.text}</span>`)}</div>
+    ${expressOk(s) ? '' : html`<p class="vmx-muted">${t('vmcv.needs_more', 'This system needs a few answers first: Customize first asks them.')}</p>`}
+    <div class="vmx-progress" hidden><progress class="vmx-progress-bar" max="100"></progress><p class="vmx-progress-words" role="status" aria-live="polite"></p></div>
+  </div>`;
+}

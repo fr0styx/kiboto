@@ -47,7 +47,7 @@ beforeEach(() => {
   });
   api.delete.mockResolvedValue({ status: 'ok' });
   document.body.innerHTML = `<button id="btn-vm-settings"></button><div id="vm-telemetry-header"></div>
-    <div id="vm-grid"></div><div id="vm-page" hidden></div><div id="vm-settings" hidden></div>`;
+    <div id="vm-lib"><div id="vm-grid"></div></div><div id="vm-page" hidden></div><div id="vm-settings" hidden></div>`;
   vmState.list = [
     { id: 'vm-a', name: 'Den' },
     { id: 'vm-b', name: 'Office PC' },
@@ -74,7 +74,7 @@ describe('household switches (audit problem 1)', () => {
   it('Remote desktop and share links can be turned off from the page', async () => {
     await openVmSettings();
     expect($('#vm-settings').hidden).toBe(false);
-    expect($('#vm-grid').hidden).toBe(true);
+    expect($('#vm-lib').hidden).toBe(true);
     const desktop = /** @type {HTMLInputElement} */ ($('input[data-set="desktop"]'));
     expect(desktop.checked).toBe(true);
     desktop.checked = false;
@@ -118,7 +118,7 @@ describe('household switches (audit problem 1)', () => {
     expect($('#vm-settings').textContent).not.toContain('Change the household switches');
     /** @type {HTMLElement} */ ($('[data-set-back]')).click();
     expect($('#vm-settings').hidden).toBe(true);
-    expect($('#vm-grid').hidden).toBe(false);
+    expect($('#vm-lib').hidden).toBe(false);
     closeVmSettings();
   });
 });

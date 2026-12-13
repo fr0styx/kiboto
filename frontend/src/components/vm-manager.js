@@ -10,6 +10,7 @@
 
 import { api } from '../api.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
+import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { t } from '../i18n.js';
@@ -24,10 +25,11 @@ import { openIsoManagerModal } from './vm/iso-manager.js';
 import { askPower, needsWatching, powerToast } from './vm/power.js';
 import { closeMachinePage, openMachinePage, refreshPage } from './vm/page.js';
 import { mayManageVms } from './vm/rights.js';
-import { loadStateHtml, roomWords, cpuNote } from './vm/library.js';
+import { backupFacts, cpuNote, loadStateHtml, noBackupWords, roomWords, whenShort } from './vm/library.js';
 import { slowStartText } from './vm/slow-mode.js';
-import { bindMenu } from './vm/menu.js';
-import { cardHtml, cardStructKey, patchLive, sizeBars, sshCommand } from './vm/card.js';
+import { bindMenu, menuHtml } from './vm/menu.js';
+import { cardHtml, cardStructKey, patchLive, roomProblem, sizeBars, sshCommand } from './vm/card.js';
+import { isPhone, openPhoneSheet } from './vm/phone-sheet.js';
 import { recordHistory, refreshShots, startLive, stopLive, watchThumbs } from './vm/live.js';
 import { openWhyStopped } from './vm/why-stopped.js';
 import { openAllBackups } from './vm/backups.js';
@@ -35,7 +37,7 @@ import { openVmDevicesPage } from './vm/devices-page.js';
 import { openVmSettings } from './vm/settings-page.js';
 import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
 import { installConsoleExtras } from './vm/console-extras.js';
-import { refusalText, shownIp, summaryWords } from './vm/words.js';
+import { refusalText, shownIp, summaryParts } from './vm/words.js';
 import '../styles/vm-lazy.css'; // the VM windows' own sheet loads with this code (PERF-9)
 export { kvmChecks, openKvmDiagnosticsModal, openVmConnectModal, vmStateLabel } from './vm/connect-modal.js';
 export { applyTerminalStream, formatAnsiToHtml, parseAnsiToHtml } from './vm/console-ansi.js';
@@ -155,12 +157,11 @@ export function initVmManager() {
   };
   on('btn-vm-create', () => openVmCreateWizard());
   on('btn-vm-empty-create', () => openVmCreateWizard());
-  on('btn-vm-isos', () => openIsoManagerModal('catalog'));
+  on('vm-new-tile', () => openVmCreateWizard());
   on('btn-vm-backups', () => openAllBackups());
-  on('btn-vm-devices', () => openVmDevicesPage());
-  on('btn-vm-refresh', () => loadVmDashboard());
   on('btn-vm-settings', () => openVmSettings());
   bindLoadState(document.getElementById('vm-load-state'));
+  bindLibraryHead();
 
   if (vmState.window) {
     makeDraggable(vmState.window, vmState.window.querySelector('.os-window-header'));
@@ -193,64 +194,78 @@ function windowHtml() {
         </div>
 
         <div class="vm-content-body vmm-grow" data-scrollable="true">
-          <div id="vm-telemetry-header" class="vm-telemetry-header vmm-box vmx-head">
-            <div class="vmm-row">
-              <div class="vmx-head-left">
-                <span class="vmx-summary" id="vm-summary" role="status"></span>
-                <span class="vmx-room" id="vm-room"></span>
-              </div>
-              <div class="vm-action-btns-wrap vmm-row-2">
-                <button id="btn-vm-refresh" class="btn-pill-toggle is-small" data-i18n="vm.refresh">${t('vm.refresh', 'Refresh')}</button>
-                <button id="btn-vm-isos" class="btn-pill-toggle is-small">${t('vmm.iso_library', 'ISO library')}</button>
-                <button id="btn-vm-backups" class="btn-pill-toggle is-small">${t('vmx.m_backups', 'Backups')}</button>
-                <button id="btn-vm-devices" class="btn-pill-toggle is-small">${t('vmpci.devices_btn', 'Devices')}</button>
-                <button id="btn-vm-create" class="btn-pill-toggle is-small is-primary" data-i18n="vm.create_btn">${create}</button>
-                <button id="btn-vm-settings" class="btn-pill-toggle is-small vmset-gear" title="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-title="vmset.title" aria-label="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-aria-label="vmset.title"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-              </div>
+          <div id="vm-telemetry-header" class="vm-telemetry-header vmx-head">
+            <div class="vmx-top">
+              <h2 class="vmx-title">${t('vmcv.title', 'Machines')}</h2>
+              <span class="vmx-summary" id="vm-summary" role="status"></span>
+              <span class="vmx-top-gap"></span>
+              <label class="vmx-search" id="vm-search-box" hidden>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+                <input type="search" id="vm-search" placeholder="${t('vmcv.search', 'Search machines')}" data-i18n-placeholder="vmcv.search" aria-label="${t('vmcv.search', 'Search machines')}" data-i18n-aria-label="vmcv.search" />
+              </label>
+              <button id="btn-vm-backups" class="btn-pill-toggle is-small">${t('vmx.m_backups', 'Backups')}</button>
+              <span id="vm-tools-menu"></span>
+              <button id="btn-vm-settings" class="btn-pill-toggle is-small vmset-gear" title="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-title="vmset.title" aria-label="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-aria-label="vmset.title"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+              <button id="btn-vm-create" class="btn-pill-toggle is-small is-primary vmx-new"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>${t('vmcv.new', 'New machine')}</span></button>
             </div>
 
-            <details class="vmx-expert" id="vm-expert">
-              <summary>${t('vmpg.expert', 'Details for experts')}</summary>
-              <div class="vmx-expert-row">
-                <button type="button" class="btn-pill-toggle is-small vmx-kvm" id="vm-kvm-badge">${escapeHtml(t('vmm.loading_kvm', 'Checking virtualization support…'))}</button>
+            <div class="vmx-mem kb-box" id="vm-mem-card">
+              <div class="vmx-mem-title">
+                <strong>${t('vmcv.memory', 'Memory')}</strong>
+                <span class="vmx-muted" id="vm-total-line"></span>
+                <span class="vmx-sr" id="vm-room"></span>
               </div>
-              <div class="vm-telemetry-budget-grid vmm-grid">
-                <div class="vmm-box-2">
-                  <div class="vmm-row-xs">
-                    <span class="vmm-semi-muted">${t('vmx.mem_title', 'Memory available for VMs')}</span>
-                    <span class="vmm-bold-accent" id="vm-headroom-text">--</span>
-                  </div>
-                  <div class="vmm-box-3 vmx-segs" id="vm-memory-segments">
-                    <span class="vmx-seg is-run" id="vm-seg-running" title="${t('vmx.seg_run', 'Given to running machines')}" data-i18n-title="vmx.seg_run"></span>
-                    <span class="vmx-seg is-free" id="vm-seg-headroom" title="${t('vmx.seg_free', 'Free for machines')}" data-i18n-title="vmx.seg_free"></span>
-                    <span class="vmx-seg is-nas" id="vm-seg-reserve" title="${t('vmx.seg_nas', 'Kept for the NAS itself')}" data-i18n-title="vmx.seg_nas"></span>
-                  </div>
-                  <div class="vmm-row-xs-muted">
-                    <span>${t('vmm.total_host', 'Total memory:')} <strong class="vmm-strong" id="vm-total-ram">--</strong></span>
-                    <span>${t('vmx.mem_nas', 'Kept for the NAS:')} <strong class="vmm-strong" id="vm-reserve-ram">--</strong></span>
-                  </div>
+              <div class="vmx-mem-main">
+                <div class="vmx-segs" id="vm-memory-segments" role="img">
+                  <span class="vmx-seg is-run" id="vm-seg-running"></span>
+                  <span class="vmx-seg is-nas" id="vm-seg-reserve"></span>
                 </div>
-
-                <div class="vmm-box-2">
-                  <div class="vmm-row-xs">
-                    <span class="vmm-semi-muted">${t('vmm.vcpu_alloc', 'vCPU threads in use')}</span>
-                    <span id="vm-cpu-ratio-badge" class="vm-ratio-badge vmx-ratio" hidden></span>
-                  </div>
-                  <div class="vmm-row-3">
-                    <span class="vmm-fs18-bold-strong" id="vm-cpu-allocated">0</span>
-                    <span class="vmm-xs-muted">/ <span id="vm-cpu-threads">8</span> ${t('vmm.host_threads', 'host threads')}</span>
-                  </div>
-                  <div class="vmm-xs-muted-2" id="vm-cpu-note"></div>
+                <p class="vmx-mem-phone" id="vm-mem-line" aria-hidden="true"></p>
+                <div class="vmx-mem-legend">
+                  <span><i class="vmx-swatch is-run" aria-hidden="true"></i>${t('vmcv.used', 'Used by machines')} <b id="vm-mem-used">--</b></span>
+                  <span><i class="vmx-swatch is-nas" aria-hidden="true"></i>${t('vmcv.kept', 'Kept for the NAS')} <b id="vm-reserve-ram">--</b></span>
+                  <span><i class="vmx-swatch is-free" aria-hidden="true"></i>${t('vmx.seg_free', 'Free for machines')} <b id="vm-mem-free">--</b></span>
                 </div>
               </div>
-            </details>
+              <div class="vmx-mem-side">
+                <button type="button" class="vmx-kvm vmx-side-line" id="vm-kvm-badge"><i class="vmx-dot" aria-hidden="true"></i><span id="vm-kvm-words">${escapeHtml(t('vmm.loading_kvm', 'Checking virtualization support…'))}</span></button>
+                <span class="vmx-side-line" id="vm-backup-line" data-tone="warn" hidden></span>
+                <details class="vmx-expert" id="vm-expert">
+                  <summary>${t('vmpg.expert', 'Details for experts')}</summary>
+                  <div class="vmx-expert-body">
+                    <div class="vmm-row-xs">
+                      <span class="vmm-semi-muted">${t('vmx.mem_title', 'Memory available for VMs')}</span>
+                      <span class="vmm-bold-accent" id="vm-headroom-text">--</span>
+                    </div>
+                    <div class="vmm-row-xs-muted"><span>${t('vmm.total_host', 'Total memory:')} <strong class="vmm-strong" id="vm-total-ram">--</strong></span></div>
+                    <div class="vmm-row-xs">
+                      <span class="vmm-semi-muted">${t('vmm.vcpu_alloc', 'vCPU threads in use')}</span>
+                      <span id="vm-cpu-ratio-badge" class="vm-ratio-badge vmx-ratio" hidden></span>
+                    </div>
+                    <div class="vmm-row-3">
+                      <span class="vmm-fs18-bold-strong" id="vm-cpu-allocated">0</span>
+                      <span class="vmm-xs-muted">/ <span id="vm-cpu-threads">8</span> ${t('vmm.host_threads', 'host threads')}</span>
+                    </div>
+                    <div class="vmm-xs-muted-2" id="vm-cpu-note"></div>
+                  </div>
+                </details>
+              </div>
+            </div>
           </div>
           <div class="vmx-load-state" id="vm-load-state" aria-live="polite"></div>
           <div class="vmm-fs13-muted-center" id="vm-empty-state" hidden>
             <div class="vmm-semi-muted-2" data-i18n="vm.no_vms">${t('vm.no_vms', 'No virtual machines configured yet.')}</div>
             <button id="btn-vm-empty-create" class="btn-pill-toggle is-primary" data-i18n="vm.create_btn">${create}</button>
           </div>
-          <div class="vmx-grid" id="vm-grid"></div>
+          <div class="vmx-grid-wrap" id="vm-lib">
+            <div class="vmx-grid" id="vm-grid"></div>
+            <button type="button" class="vmx-new-tile" id="vm-new-tile" hidden>
+              <span class="vmx-new-plus" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+              <strong>${t('vmcv.new', 'New machine')}</strong>
+              <span>${t('vmcv.new_from', 'From the catalog, a disc image or a disk')}</span>
+            </button>
+            <p class="vmx-empty" id="vm-no-match" hidden>${t('vmcv.no_match', 'No machine matches this search.')}</p>
+          </div>
           <div class="vmpg" id="vm-page" hidden></div>
           <div class="vmset" id="vm-settings" role="region" aria-labelledby="vmset-title" hidden></div>
         </div>
@@ -263,7 +278,7 @@ function showLoadState(state, error = '') {
   const box = document.getElementById('vm-load-state');
   if (!box) return;
   box.innerHTML = loadStateHtml(state, error);
-  const grid = document.getElementById('vm-grid');
+  const grid = document.getElementById('vm-lib');
   if (grid && state !== 'ready') grid.hidden = true;
   else if (grid && !document.getElementById('vm-page')?.dataset.vmPage) grid.hidden = false;
 }
@@ -291,6 +306,7 @@ export async function loadVmDashboard() {
     renderTelemetry(tel);
     renderVmGrid(vmState.list);
     loadNetworks();
+    loadBackupFacts();
     if (vmState.window && vmState.window.style.display !== 'none') startLive(vmState.window, refreshLight);
   } catch (err) {
     if (vmState.loaded) {
@@ -309,6 +325,67 @@ function gateHeader() {
   for (const id of ['btn-vm-create', 'btn-vm-empty-create']) {
     const el = document.getElementById(id);
     if (el) el.hidden = !manage;
+  }
+  const tools = document.getElementById('vm-tools-menu');
+  if (tools && tools.dataset.built !== String(manage)) {
+    tools.dataset.built = String(manage);
+    tools.innerHTML = String(
+      menuHtml({
+        id: 'vm-tools',
+        label: TOOLS_ICON,
+        icon: true,
+        items: toolItems(manage),
+        aria: t('vmcv.tools', 'More tools'),
+      })
+    );
+    const wrap = /** @type {HTMLElement | null} */ (tools.querySelector('.vmx-menu-wrap'));
+    if (wrap) bindMenu(wrap, runTool);
+  }
+}
+
+const TOOLS_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+);
+
+/** The library's "⋯": the disc images, the PCI devices and a fresh read (the board keeps only
+ *  Backups, the gear and New machine in sight). */
+export function toolItems(manage = mayManageVms()) {
+  return [
+    { cmd: 'isos', label: t('vmcv.discs', 'Disc images') },
+    ...(manage ? [{ cmd: 'devices', label: t('vmpci.devices_btn', 'Devices') }] : []),
+    { cmd: 'refresh', label: t('vm.refresh', 'Refresh') },
+  ];
+}
+
+function runTool(cmd) {
+  if (cmd === 'isos') openIsoManagerModal('catalog');
+  else if (cmd === 'devices') openVmDevicesPage();
+  else if (cmd === 'refresh') loadVmDashboard();
+}
+
+/** The search box filters the tiles by name and system, and says when none matches. */
+export function applySearch() {
+  const box = /** @type {HTMLInputElement | null} */ (document.getElementById('vm-search'));
+  const grid = document.getElementById('vm-grid');
+  if (!grid) return;
+  const q = String(box?.value || '')
+    .trim()
+    .toLowerCase();
+  let shown = 0;
+  grid.querySelectorAll('[data-vm-id]').forEach((card) => {
+    const hit = !q || String(/** @type {HTMLElement} */ (card).dataset.search || '').includes(q);
+    /** @type {HTMLElement} */ (card).hidden = !hit;
+    if (hit) shown += 1;
+  });
+  const none = document.getElementById('vm-no-match');
+  if (none) none.hidden = !q || shown > 0;
+}
+
+function bindLibraryHead() {
+  const box = document.getElementById('vm-search');
+  if (box && !box.dataset.bound) {
+    box.dataset.bound = '1';
+    box.addEventListener('input', applySearch);
   }
 }
 
@@ -332,6 +409,35 @@ export async function refreshLight() {
   renderVmGrid(vmState.list);
 }
 
+/** The newest backup of each machine and which have none (the tiles' line and the Memory card's
+ *  "no backup" line); read once per full load, never on the 10-second refresh. */
+async function loadBackupFacts() {
+  // a reply that is not a promise or a failed read leaves the backup lines out, never the tiles
+  const read = (url) =>
+    Promise.resolve()
+      .then(() => api.get(url))
+      .catch(() => null);
+  const [backups, plans] = await Promise.all([read('/api/vms/backups'), read('/api/vms/backup-plans')]);
+  if (!backups && !plans) return;
+  vmState.backups = backupFacts(backups, plans);
+  renderVmGrid(vmState.list);
+}
+
+/** "2 machines have no backup · Set up": Set up opens the first such machine's Backups. */
+function renderBackupLine(vms) {
+  const el = document.getElementById('vm-backup-line');
+  if (!el) return;
+  const words = mayManageVms() ? noBackupWords(vms, vmState.backups) : '';
+  el.hidden = !words;
+  if (!words) return;
+  const first = vms.find((v) => !vmState.backups?.covered.has(String(v.id)));
+  el.innerHTML = String(
+    html`<i class="vmx-dot" aria-hidden="true"></i><span>${words} · <button type="button" class="vmx-link" data-setup="${first?.id || ''}">${t('vmcv.set_up', 'Set up')}</button></span>`
+  );
+  const btn = /** @type {HTMLElement | null} */ (el.querySelector('[data-setup]'));
+  if (btn) btn.onclick = () => openMachinePage(btn.dataset.setup || '', 'backups');
+}
+
 async function loadNetworks() {
   try {
     const nets = await api.get('/api/vms/networks');
@@ -341,12 +447,19 @@ async function loadNetworks() {
   }
 }
 
+/** The virtualization line's words (its dot keeps the tone). */
+function kvmText(badge, text) {
+  const words = badge.querySelector('#vm-kvm-words');
+  if (words) words.textContent = text;
+  else badge.textContent = text;
+}
+
 function renderTelemetry(tel) {
   if (!tel) return;
   const kvmBadge = document.getElementById('vm-kvm-badge');
   if (kvmBadge && tel.kvm && tel.kvm.qemu_available === false) {
     // the core image has no QEMU (OPS-11): say so instead of failing on start
-    kvmBadge.textContent = t('vm.core_image', 'No VM support in the core image');
+    kvmText(kvmBadge, t('vm.core_image', 'No VM support in the core image'));
     kvmBadge.title = t(
       'vm.core_image_hint',
       'Switch to the full image (tag latest instead of latest-core) to run virtual machines.'
@@ -354,7 +467,7 @@ function renderTelemetry(tel) {
     kvmBadge.onclick = null;
     kvmBadge.dataset.tone = 'warn';
   } else if (kvmBadge && tel.kvm) {
-    kvmBadge.textContent = kvmWords(tel.kvm);
+    kvmText(kvmBadge, kvmWords(tel.kvm));
     kvmBadge.title = t('ui.view_kvm_diagnostics_fix', 'View KVM diagnostics & fix');
     kvmBadge.onclick = () => openKvmDiagnosticsModal(tel.kvm);
     kvmBadge.dataset.tone = tel.kvm.state === 'active' ? 'ok' : tel.kvm.state === 'restricted' ? 'warn' : 'crit';
@@ -365,28 +478,52 @@ function renderTelemetry(tel) {
   if (room) room.textContent = mayManageVms() ? roomWords(tel.memory_budget) : ''; // room for a new machine: only for who may make one
 }
 
-/** "Memory available for VMs": free of the safe limit, what running machines hold, what the NAS keeps. */
-function renderMemory(mem) {
+/** The Memory card: a bar of what running machines use and what the NAS keeps, with the free room
+ *  for machines in GB under it (VMLibrary board); the exact limits stay in "Details for experts". */
+export function renderMemory(mem) {
   if (!mem) return;
   const total = Number(mem.total_host_ram_gb) || 0;
   const pct = (gb) => (total ? Math.max(0, Math.min(100, Math.round(((Number(gb) || 0) / total) * 100))) : 0);
-  const run = pct(mem.allocated_vm_ram_gb);
-  const nas = pct(mem.host_reserve_gb);
   const width = (id, p) => {
     const el = document.getElementById(id);
     if (el) el.style.width = `${p}%`;
   };
+  const run = pct(mem.allocated_vm_ram_gb);
   width('vm-seg-running', run);
-  width('vm-seg-reserve', nas);
-  width('vm-seg-headroom', Math.max(0, 100 - run - nas));
+  width('vm-seg-reserve', Math.min(pct(mem.host_reserve_gb), 100 - run));
   const text = (id, s) => {
     const el = document.getElementById(id);
     if (el) el.textContent = s;
   };
   const num = (v) => (typeof v === 'number' ? v : null);
+  const gb = (v) => (num(v) === null ? '—' : t('vmcv.gb', '{gb} GB', { gb: v }));
   const safe = num(mem.safe_max_vm_ram_gb);
   const free = num(mem.safe_headroom_gb);
   const used = num(mem.allocated_vm_ram_gb) ?? 0;
+  text('vm-mem-used', gb(used));
+  text('vm-reserve-ram', gb(mem.host_reserve_gb));
+  text('vm-mem-free', gb(free));
+  text('vm-total-line', total ? t('vmcv.in_nas', '{gb} GB in this NAS', { gb: total }) : '');
+  // on a phone the card is this one line under the bar (VMPhone board); the legend says it elsewhere
+  text(
+    'vm-mem-line',
+    free === null
+      ? ''
+      : t('vmcv.mem_phone', '{free} free for machines · {nas} kept for the NAS', {
+          free: gb(free),
+          nas: gb(mem.host_reserve_gb),
+        })
+  );
+  const bar = document.getElementById('vm-memory-segments');
+  if (bar)
+    bar.setAttribute(
+      'aria-label',
+      t('vmcv.mem_aria', 'Used by machines {used}, kept for the NAS {nas}, free for machines {free}', {
+        used: gb(used),
+        nas: gb(mem.host_reserve_gb),
+        free: gb(free),
+      })
+    );
   // a number the server did not send is a dash, never "undefined GB" (VMs report 34)
   let words = '—';
   if (free !== null && safe !== null)
@@ -394,7 +531,6 @@ function renderMemory(mem) {
   else if (free !== null) words = t('vmm.headroom', '{free} GB free for VMs ({used} GB in use)', { free, used });
   text('vm-headroom-text', words);
   text('vm-total-ram', `${mem.total_host_ram_gb} GB`);
-  text('vm-reserve-ram', typeof mem.host_reserve_gb === 'number' ? `${mem.host_reserve_gb} GB` : '—');
 }
 
 function renderCpu(cpu) {
@@ -421,10 +557,39 @@ export function hasMeasuredLoad(vm) {
   return typeof vm.cpu_usage_pct === 'number' && typeof vm.ram_usage_pct === 'number';
 }
 
+/** What a tile shows beyond its own record: the host's free memory and its newest backup. */
+function tileCtx(vm) {
+  const at = vmState.backups?.last.get(String(vm.id));
+  return {
+    kvmFix: vmState.telemetry?.kvm?.remediation || '',
+    mem: vmState.telemetry?.memory_budget,
+    lastBackup: at ? whenShort(at) : '',
+  };
+}
+
 function cardNode(vm) {
   const tpl = document.createElement('template');
-  tpl.innerHTML = String(cardHtml(vm, { kvmFix: vmState.telemetry?.kvm?.remediation || '' })).trim();
-  return /** @type {HTMLElement} */ (tpl.content.firstElementChild);
+  const ctx = tileCtx(vm);
+  tpl.innerHTML = String(cardHtml(vm, ctx)).trim();
+  const card = /** @type {HTMLElement} */ (tpl.content.firstElementChild);
+  card.dataset.lastBackup = ctx.lastBackup;
+  return card;
+}
+
+/** The tile's layout key: its record's and what its context adds (a memory problem, a backup). */
+function tileKey(vm, index) {
+  const ctx = tileCtx(vm);
+  return `${cardStructKey(vm, index)}|${roomProblem(vm, ctx.mem)}|${ctx.lastBackup}`;
+}
+
+/** The head's counts, each with a coloured dot. */
+function renderSummary(vms) {
+  const summary = document.getElementById('vm-summary');
+  if (!summary) return;
+  const parts = vms && vms.length ? summaryParts(vms) : [];
+  summary.innerHTML = String(
+    html`${parts.map((p) => html`<span class="vmx-count" data-tone="${p.tone}"><i class="vmx-dot" aria-hidden="true"></i>${p.text}</span>`)}`
+  );
 }
 
 function wireCard(card) {
@@ -443,12 +608,17 @@ export function renderVmGrid(vms) {
   window.dispatchEvent(new CustomEvent('vm-list-updated'));
   const grid = document.getElementById('vm-grid');
   const emptyState = document.getElementById('vm-empty-state');
-  const summary = document.getElementById('vm-summary');
-  if (summary) summary.textContent = summaryWords(vms);
+  renderSummary(vms);
+  renderBackupLine(vms || []);
   if (!grid) return;
   recordHistory(vms);
   refreshPage();
-  if (!vms || vms.length === 0) {
+  const empty = !vms || vms.length === 0;
+  const tile = document.getElementById('vm-new-tile');
+  if (tile) tile.hidden = empty || !mayManageVms();
+  const search = document.getElementById('vm-search-box');
+  if (search) search.hidden = empty;
+  if (empty) {
     grid.innerHTML = '';
     if (emptyState) emptyState.hidden = false;
     return;
@@ -462,12 +632,12 @@ export function renderVmGrid(vms) {
     (vm) => vm.id,
     (vm) => {
       const card = cardNode(vm);
-      card.dataset.structKey = cardStructKey(vm, vms.indexOf(vm));
+      card.dataset.structKey = tileKey(vm, vms.indexOf(vm));
       wireCard(card);
       return card;
     },
     (card, vm) => {
-      const key = cardStructKey(vm, vms.indexOf(vm));
+      const key = tileKey(vm, vms.indexOf(vm));
       const menuOpen = !!card.querySelector('.vmx-menu-btn[aria-expanded="true"]');
       if (card.dataset.structKey === key || menuOpen) {
         patchLive(card, vm);
@@ -480,6 +650,7 @@ export function renderVmGrid(vms) {
       wireCard(card);
     }
   );
+  applySearch();
   watchThumbs(grid);
   if (grid.querySelector('img[data-vm-thumb]:not([data-wired])')) refreshShots(grid);
 }
@@ -493,11 +664,14 @@ function bindGrid(grid) {
     const btn = /** @type {HTMLElement | null} */ (el.closest('button[data-act]'));
     const card = /** @type {HTMLElement | null} */ (el.closest('[data-vm-id]'));
     if (!card) return;
-    if (btn) {
+    const id = card.dataset.vmId || '';
+    if (btn && !(btn.dataset.act === 'page' && isPhone())) {
       e.stopPropagation();
-      runCardAction(card.dataset.vmId || '', btn.dataset.act || '');
-    } else if (!el.closest('button, a, input, select, .vmx-menu-wrap')) {
-      openMachinePage(card.dataset.vmId || ''); // a click on the tile opens its page
+      runCardAction(id, btn.dataset.act || '');
+    } else if (btn || !el.closest('button, a, input, select, .vmx-menu-wrap')) {
+      // a click on the tile opens its page; on a phone it raises the machine's sheet (VMPhone)
+      if (isPhone()) openPhoneSheet(id, openMachinePage);
+      else openMachinePage(id);
     }
   });
 }

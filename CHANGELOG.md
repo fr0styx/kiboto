@@ -64,6 +64,16 @@ Files on a phone: while selecting, the count and Select all sit at the top and S
 
 Files: in a shared folder, "Who can open" shows you as "You", first in the list.
 
+Virtual machines: the library shows each machine's screen on its tile with one button, a Memory card with what machines use, what the NAS keeps and what is free, a search and a New machine tile.
+
+Virtual machines: a machine's page shows its live screen (a new picture every five seconds), its facts, usage and its snapshots as a timeline with Go back here; the tabs show how many snapshots, backups and devices it has.
+
+Virtual machines: New machine fills the window and starts with a picker of the catalog's systems (filters and a search) and an Express setup that makes and starts one in one click; Customize first still asks every detail.
+
+Virtual machines on a phone: machines are compact rows with their state, the memory is one line, and a tap raises the machine's sheet with Open screen, Shut down, Restart, Snapshots, Settings and Turn off now.
+
+A new virtual machine suggests a readable name, such as Home Assistant or Ubuntu Server 24.04, instead of a short id; spaces are allowed.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

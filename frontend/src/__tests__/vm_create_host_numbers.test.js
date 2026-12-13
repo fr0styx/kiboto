@@ -12,6 +12,7 @@ const q = (sel) => /** @type {HTMLInputElement} */ (wiz().querySelector(sel));
 function serve(tel) {
   return vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/vms/telemetry') return tel;
+    if (url === '/api/vms/catalog') return [{ id: 'haos', name: 'Home Assistant OS', downloaded: true }];
     if (url === '/api/vms/usb-picker')
       return [
         { vendor_id: '1d6b', product_id: '0002', is_root_hub: true, description: 'root hub' },
@@ -38,7 +39,7 @@ describe('new machine from Settings (VMs report 18)', () => {
     openVmCreateWizard({ isoPath: '/isos/My Distro 1.0.iso' });
     await flush();
     expect(get).toHaveBeenCalledWith('/api/vms/telemetry');
-    expect(q('#vmx-wiz-name').value).toBe('my-distro-1-0'); // named after the disc
+    expect(q('#vmx-wiz-name').value).toBe('My Distro 1.0'); // named after the disc
     /** @type {HTMLElement} */ (wiz().querySelector('[data-wiz="next"]')).click();
     expect(q('#vmx-wiz-ram').max).toBe('11');
     // the ready sizes, kept inside this NAS: Large asks 4 CPUs and 8 GB, both fit
@@ -68,6 +69,7 @@ describe('new machine from Settings (VMs report 18)', () => {
     openVmCreateWizard();
     await flush();
     /** @type {HTMLElement} */ (wiz().querySelector('[data-choice="haos"]')).click();
+    /** @type {HTMLElement} */ (wiz().querySelector('[data-wiz="next"]')).click(); // Customize first (vmui-a)
     const sticks = [...wiz().querySelectorAll('input[data-usb]')].map(
       (b) => /** @type {HTMLElement} */ (b).dataset.usb
     );

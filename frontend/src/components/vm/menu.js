@@ -13,10 +13,11 @@ import { html } from '../../html.js';
 
 /**
  * The markup of a menu button and its closed list.
- * @param {{ id: string, label: string, items: MenuItem[], primary?: boolean, aria?: string }} m
+ * `icon`: the label is an icon (raw markup) and the button is a round icon button without a caret.
+ * @param {{ id: string, label: any, items: MenuItem[], primary?: boolean, aria?: string, icon?: boolean }} m
  */
 export function menuHtml(m) {
-  const cls = `btn-pill-toggle is-small vmx-menu-btn${m.primary ? ' is-primary' : ''}`;
+  const cls = `btn-pill-toggle is-small vmx-menu-btn${m.primary ? ' is-primary' : ''}${m.icon ? ' is-icon' : ''}`;
   return html`<div class="vmx-menu-wrap">
     <button
       type="button"
@@ -26,7 +27,7 @@ export function menuHtml(m) {
       aria-controls="${m.id}"
       ${m.aria ? html`aria-label="${m.aria}"` : ''}
     >
-      <span>${m.label}</span><span class="vmx-caret" aria-hidden="true"></span>
+      <span>${m.label}</span>${m.icon ? '' : html`<span class="vmx-caret" aria-hidden="true"></span>`}
     </button>
     <div class="vmx-menu" id="${m.id}" role="menu" hidden>
       ${m.items.map(

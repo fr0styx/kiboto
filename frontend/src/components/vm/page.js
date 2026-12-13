@@ -1,8 +1,9 @@
 /**
  * A machine's own page inside the VM window (VM redesign, 9 Dec; mockup VMDetail): opened by clicking
- * its tile. A header with the state and the main buttons, then five sections: Overview (live graphs
- * that start from the server's last readings, so they are not empty on open; the facts; the ways in;
- * the guest tools), Snapshots, Backups, Devices and Settings. They replace the long More menu and the
+ * its tile. A header as its board (Back, the system's letter, the name with its state line, Shut down,
+ * Restart, "⋯" and the main button), the tabs with their counts, then five sections: Overview (its
+ * live screen, the facts, the ways in, usage and the snapshot timeline: page-overview.js), Snapshots,
+ * Backups, Devices and Settings. They replace the long More menu and the
  * dialogs it opened. Actions go through the window's own handler (vmState.act), so a button here
  * does what the same button on the tile does.
  */
@@ -11,20 +12,35 @@ import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { keepFull, vmState } from './state.js';
 import { bindMenu, menuHtml } from './menu.js';
-import { connectItems, mainActions, moreItems } from './card.js';
-import { agentPanelHtml, factsHtml, graphHtml } from './details.js';
-import { historyOf, seedHistory } from './live.js';
+import { mainActions, moreItems, osHue, osLetter } from './card.js';
+import { seedHistory } from './live.js';
+import {
+  bindTimeline,
+  overviewBoardHtml,
+  overviewExtra,
+  startPreview,
+  stopPreview,
+  usageHtml,
+} from './page-overview.js';
 import { isRestarting } from './power.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
 import { mountVmBackups } from './backups.js';
 import { mountDevices, mountSnapshots } from './page-sections.js';
-import { isRunning, lastError, liveStats, stateBadge, uptimeWords, bootWords } from './words.js';
+import { isRunning, liveStats, stateBadge, uptimeWords } from './words.js';
 
 export const SECTIONS = ['overview', 'snapshots', 'backups', 'devices', 'settings'];
-const CONSOLE_WAYS = new Set(['screen-window', 'serial']);
 
-/** The page that is open: the machine's id ('' when none) and its section. */
-export const pageState = { id: '', section: 'overview', key: '' };
+/** The page that is open: the machine's id ('' when none), its section, and what the page read for
+ *  the tabs' counts and the overview (snapshots, their schedule, the last backup). */
+export const pageState = {
+  id: '',
+  section: 'overview',
+  key: '',
+  /** @type {{ snapshots?: number, backups?: number, devices?: number }} */
+  counts: {},
+  /** @type {any} */
+  extra: null,
+};
 
 function sectionLabel(s) {
   return {
@@ -39,73 +55,61 @@ function sectionLabel(s) {
 const find = (id) => vmState.list.find((v) => v.id === id);
 const pageRoot = () => /** @type {HTMLElement | null} */ (document.getElementById('vm-page'));
 
-/** The header's buttons: the main one, Restart and Shut down while it runs, and "⋯" for the rest. */
+const MORE_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+);
+const BACK_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>'
+);
+
+/** The header's buttons, as the board: Shut down and Restart while it runs, "⋯" for the rest, and
+ *  the main one (Open screen, Start, Resume) last. */
 function headActions(vm, manage) {
   const extra = manage && isRunning(vm) && !isRestarting(vm);
   const more = moreItems(vm, manage).filter((i) => !(extra && (i.cmd === 'restart' || i.cmd === 'stop')));
-  return html`${mainActions(vm)}
-    ${
-      extra
-        ? html`<button type="button" class="btn-pill-toggle is-small vmx-act" data-act="restart">${t('vmm.restart', 'Restart')}</button>
-          <button type="button" class="btn-pill-toggle is-small vmx-act" data-act="stop">${t('vmm.shutdown', 'Shut down')}</button>`
-        : ''
-    }
-    ${more.length ? menuHtml({ id: `vmpg-more-${vm.id}`, label: '⋯', items: more, aria: t('vmx.more_for', 'More for {name}', { name: vm.name }) }) : ''}`;
+  return html`${
+    extra
+      ? html`<button type="button" class="btn-pill-toggle is-small vmx-act" data-act="stop">${t('vmm.shutdown', 'Shut down')}</button>
+          <button type="button" class="btn-pill-toggle is-small vmx-act" data-act="restart">${t('vmm.restart', 'Restart')}</button>`
+      : ''
+  }
+    ${more.length ? menuHtml({ id: `vmpg-more-${vm.id}`, label: MORE_ICON, icon: true, items: more, aria: t('vmx.more_for', 'More for {name}', { name: vm.name }) }) : ''}
+    ${mainActions(vm, manage, mayOpenConsole(), true)}`;
 }
 
-/** The page's header: Back, the name, the state in words and the buttons. */
-export function pageHeadHtml(vm, manage = mayManageVms()) {
+/** The line under the name: the state with its dot, and how long it runs. */
+export function headLine(vm) {
   const badge = stateBadge(vm);
   const s = liveStats(vm);
-  const sub =
-    s && s.uptime != null ? t('vmx.up', 'Running for {time}', { time: uptimeWords(s.uptime) }) : bootWords(vm);
+  if (s && s.uptime != null) return t('vmx.up', 'Running for {time}', { time: uptimeWords(s.uptime) });
+  return vm.description ? `${badge.text} · ${vm.description}` : badge.text;
+}
+
+/** The page's header (VMDetail board): Back, the system's letter, the name with its state line, and
+ *  the buttons on the right. */
+export function pageHeadHtml(vm, manage = mayManageVms()) {
+  const badge = stateBadge(vm);
   return html`<header class="vmpg-head">
-    <button type="button" class="btn-pill-toggle is-ghost is-small" data-page-back>${t('vmpg.back', '← All machines')}</button>
+    <button type="button" class="vmpg-back" data-page-back aria-label="${t('vmcv.back', 'Back to Machines')}" title="${t('vmcv.back', 'Back to Machines')}" data-i18n-aria-label="vmcv.back" data-i18n-title="vmcv.back">${BACK_ICON}</button>
+    <span class="vmx-os vmpg-os" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
     <div class="vmpg-title">
       <h2 class="vmpg-name">${vm.name}</h2>
-      <p class="vmx-desc">${vm.description ? `${vm.description} · ${sub}` : sub}</p>
+      <p class="vmpg-line" data-tone="${badge.tone}"><i class="vmx-dot" aria-hidden="true"></i><span class="vmx-state">${headLine(vm)}</span></p>
     </div>
-    <span class="kb-tag kb-tag--${badge.tone} vmx-state">${badge.text}</span>
     <div class="vmx-actions vmpg-acts">${headActions(vm, manage)}</div>
   </header>`;
 }
 
-/** The section tabs. */
-export function tabsHtml(on) {
+/** The section tabs, with the number of snapshots, backups and devices once they are read. */
+export function tabsHtml(on, counts = pageState.counts) {
   return html`<div class="vmpg-tabs" role="tablist" aria-label="${t('vmpg.sections', 'Sections')}" data-i18n-aria-label="vmpg.sections">
     ${SECTIONS.map(
       (s) => html`<button type="button" role="tab" class="vmpg-tab" id="vmpg-tab-${s}" data-section="${s}"
-        aria-selected="${s === on ? 'true' : 'false'}" aria-controls="vmpg-body" ${s === on ? '' : raw('tabindex="-1"')}>${sectionLabel(s)}</button>`
+        aria-selected="${s === on ? 'true' : 'false'}" aria-controls="vmpg-body" ${s === on ? '' : raw('tabindex="-1"')}>${sectionLabel(s)}${
+          typeof counts?.[s] === 'number' ? html`<span class="vmpg-count">${counts[s]}</span>` : ''
+        }</button>`
     )}
   </div>`;
-}
-
-/** Overview: the graphs, the facts, the ways in and the guest tools. */
-export function overviewHtml(vm) {
-  const h = historyOf(vm.id);
-  // the screen is the main button; an account without the console right gets only the copy actions
-  const console_ = mayOpenConsole();
-  const ways = connectItems(vm).filter((i) => i.cmd !== 'screen' && (console_ || !CONSOLE_WAYS.has(i.cmd)));
-  const err = lastError(vm);
-  return html`<div class="vmx-graphs">
-      ${graphHtml(t('vmx.cpu', 'Processor'), h.cpu, 'is-cpu')}
-      ${graphHtml(t('vmpg.ram_graph', 'Memory in use by the machine'), h.ram, 'is-ram')}
-    </div>
-    <p class="vmx-hint">${t('vmpg.ram_explain', 'Memory in use is what the machine holds on the NAS, out of the {gb} GB it was given.', { gb: vm.ram_gb ?? '—' })}</p>
-    ${
-      err
-        ? html`<div class="vmx-crash" role="note"><span class="vmx-crash-text">${err.text}</span>
-      <button type="button" class="btn-pill-toggle is-small vmx-act" data-act="why">${t('vmx.why', 'Why it stopped')}</button></div>`
-        : ''
-    }
-    ${factsHtml(vm)}
-    ${
-      ways.length
-        ? html`<section class="vmx-panel"><h4>${t('vmpg.ways_in', 'Other ways in')}</h4>
-          <div class="vmpg-ways">${ways.map((w) => html`<button type="button" class="btn-pill-toggle is-small" data-act="${w.cmd}" title="${w.hint || ''}">${w.label}</button>`)}</div></section>`
-        : ''
-    }
-    ${agentPanelHtml(vm)}`;
 }
 
 function settingsHtml(vm, manage) {
@@ -138,8 +142,12 @@ async function drawSection(root, vm) {
   const manage = mayManageVms();
   const s = pageState.section;
   body.dataset.shown = s;
-  if (s === 'overview') body.innerHTML = String(overviewHtml(vm));
-  else if (s === 'settings') body.innerHTML = String(settingsHtml(vm, manage));
+  if (s !== 'overview') stopPreview();
+  if (s === 'overview') {
+    body.innerHTML = String(overviewBoardHtml(vm, pageState.extra || {}));
+    bindTimeline(body, vm, () => readExtra(vm.id));
+    startPreview(body);
+  } else if (s === 'settings') body.innerHTML = String(settingsHtml(vm, manage));
   else if (s === 'snapshots') await mountSnapshots(body, vm, manage);
   else if (s === 'backups') {
     if (manage) await mountVmBackups(body, vm);
@@ -156,6 +164,33 @@ function drawHead(root, vm) {
     .forEach((w) => bindMenu(/** @type {HTMLElement} */ (w), (cmd) => vmState.act?.(vm.id, cmd)));
 }
 
+/** The tabs' counts and the overview's snapshots, schedule and last backup, read for the open page. */
+async function readExtra(vmId, full = null) {
+  const vm = find(vmId);
+  if (!vm) return;
+  const extra = await overviewExtra(vm);
+  if (pageState.id !== vmId) return;
+  pageState.extra = extra;
+  const counts = { ...pageState.counts, snapshots: extra.snaps.length };
+  if (vmState.backups) counts.backups = vmState.backups.count.get(String(vmId)) || 0;
+  if (full) counts.devices = (full.usb_passthrough?.length || 0) + (full.pci_passthrough?.length || 0);
+  pageState.counts = counts;
+  const root = pageRoot();
+  if (!root) return;
+  root.querySelector('.vmpg-tabs')?.replaceWith(htmlNode(tabsHtml(pageState.section)));
+  if (pageState.section === 'overview') await drawSection(root, find(vmId) || vm);
+}
+
+/** Between two reads of the list the overview keeps its screen and timeline; only the usage and the
+ *  line under the name are drawn again. */
+function patchOverview(root, vm) {
+  const use = root.querySelector('#vmpg-body .vmov-usage');
+  if (!use) return drawSection(root, vm);
+  use.replaceWith(htmlNode(usageHtml(vm)));
+  const line = root.querySelector('.vmpg-line .vmx-state');
+  if (line) line.textContent = headLine(vm);
+}
+
 function bindPage(root) {
   if (root.dataset.bound) return;
   root.dataset.bound = '1';
@@ -164,6 +199,12 @@ function bindPage(root) {
     if (el.closest('[data-page-back]')) return closeMachinePage();
     const tab = /** @type {HTMLElement | null} */ (el.closest('[role="tab"][data-section]'));
     if (tab) return void showSection(tab.dataset.section || 'overview');
+    const go = /** @type {HTMLElement | null} */ (el.closest('[data-go]'));
+    if (go)
+      return void showSection(go.dataset.go || 'overview').then(() => {
+        if (go.dataset.then === 'take')
+          /** @type {HTMLElement | null} */ (root.querySelector('[data-snap-take]'))?.click();
+      });
     const btn = /** @type {HTMLElement | null} */ (el.closest('button[data-act]'));
     if (btn && pageState.id) vmState.act?.(pageState.id, btn.dataset.act || '');
   });
@@ -208,7 +249,7 @@ function htmlNode(markup) {
 
 /** Hides the library (header, tiles, states) behind a page, or shows what a page hid. */
 export function setLibraryHidden(hidden) {
-  for (const id of ['vm-telemetry-header', 'vm-grid', 'vm-empty-state', 'vm-load-state']) {
+  for (const id of ['vm-telemetry-header', 'vm-lib', 'vm-empty-state', 'vm-load-state']) {
     const el = document.getElementById(id);
     if (!el) continue;
     if (hidden) {
@@ -234,6 +275,8 @@ export async function openMachinePage(vmId, section = 'overview') {
   pageState.id = vmId;
   pageState.section = SECTIONS.includes(section) ? section : 'overview';
   pageState.key = shapeKey(vm);
+  pageState.counts = {};
+  pageState.extra = null;
   const settings = document.getElementById('vm-settings'); // one page at a time
   if (settings && !settings.hidden) {
     settings.hidden = true;
@@ -252,7 +295,7 @@ export async function openMachinePage(vmId, section = 'overview') {
   if (full?.id === vmId && pageState.id === vmId) {
     keepFull(full);
     seedHistory(vmId, full.stats_history);
-    if (pageState.section === 'overview') await drawSection(root, find(vmId) || vm);
+    await readExtra(vmId, full);
   }
   await drawn;
   /** @type {HTMLElement | null} */ (root.querySelector('[data-page-back]'))?.focus();
@@ -262,6 +305,7 @@ export async function openMachinePage(vmId, section = 'overview') {
 export function closeMachinePage() {
   const root = pageRoot();
   pageState.id = '';
+  stopPreview();
   if (root) {
     root.hidden = true;
     root.innerHTML = '';
@@ -285,5 +329,6 @@ export function refreshPage() {
     pageState.key = key;
     drawHead(root, vm);
   }
-  if (pageState.section === 'overview' || (changed && pageState.section !== 'settings')) drawSection(root, vm);
+  if (pageState.section === 'overview' && !changed) patchOverview(root, vm);
+  else if (pageState.section === 'overview' || (changed && pageState.section !== 'settings')) drawSection(root, vm);
 }

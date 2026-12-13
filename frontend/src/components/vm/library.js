@@ -5,6 +5,7 @@
  */
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { formatDate, formatDateTime } from '../../format.js';
 
 const SKELETONS = 3;
 
@@ -60,4 +61,51 @@ export function cpuNote(status) {
       "Machines share the NAS's processors heavily: run together only machines that are mostly idle."
     ),
   };
+}
+
+/**
+ * What the library says about backups, from the backup list (GET /api/vms/backups) and the plans
+ * (GET /api/vms/backup-plans): each machine's newest copy (epoch seconds) and which machines have
+ * one or are in a plan.
+ * @param {any} backups
+ * @param {any} plans
+ * @returns {{ last: Map<string, number>, covered: Set<string>, count: Map<string, number> }}
+ */
+export function backupFacts(backups, plans) {
+  const last = new Map();
+  const covered = new Set();
+  /** @type {Map<string, number>} how many backups each machine has (its page's Backups tab) */
+  const count = new Map();
+  for (const b of Array.isArray(backups?.backups) ? backups.backups : [])
+    if (b?.vm_id) count.set(String(b.vm_id), (count.get(String(b.vm_id)) || 0) + 1);
+  const note = (id, at) => {
+    if (!id) return;
+    covered.add(String(id));
+    const n = Number(at) || 0;
+    if (n && n > (last.get(String(id)) || 0)) last.set(String(id), n);
+  };
+  for (const b of Array.isArray(backups?.backups) ? backups.backups : []) note(b?.vm_id, b?.created_at);
+  for (const p of Array.isArray(plans?.plans) ? plans.plans : [])
+    for (const m of Array.isArray(p?.machines) ? p.machines : []) note(m?.id, m?.last_ok);
+  return { last, covered, count };
+}
+
+/** "2 machines have no backup": the line under the virtualization words, or '' when every one has. */
+export function noBackupWords(vms, facts) {
+  if (!facts || !Array.isArray(vms)) return '';
+  const n = vms.filter((v) => !facts.covered.has(String(v.id))).length;
+  if (!n) return '';
+  return n === 1
+    ? t('vmcv.no_backup_one', '1 machine has no backup')
+    : t('vmcv.no_backup', '{vms} machines have no backup', { vms: n });
+}
+
+/** When a backup was made, short: the weekday and time within a week, else the date. */
+export function whenShort(epoch, now = Date.now()) {
+  const ms = Number(epoch) * 1000;
+  if (!ms) return '';
+  const week = now - ms < 6 * 86400 * 1000;
+  return week
+    ? formatDateTime(ms, { weekday: 'short', hour: '2-digit', minute: '2-digit' }, '')
+    : formatDate(ms, { day: 'numeric', month: 'short' }, '');
 }

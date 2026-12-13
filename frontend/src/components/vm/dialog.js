@@ -11,8 +11,10 @@ import { asDialog } from './dialog-a11y.js';
 /**
  * keepOpen: while it answers true, a click on the backdrop or Escape leaves the dialog open (its own
  * Close buttons still close it), e.g. while it shows something that is shown only once.
+ * host: a window to fill instead of a dialog over the page (the new machine inside the VM window).
+ * sheet: raised from the bottom, as on a phone (a machine's sheet).
  * @param {{ id: string, title: string, body: any, footer?: any, wide?: boolean, onClose?: () => void,
- *   keepOpen?: () => boolean }} o
+ *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean }} o
  * @returns {{ modal: HTMLElement, close: () => void }}
  */
 export function openVmDialog(o) {
@@ -20,7 +22,7 @@ export function openVmDialog(o) {
   document.getElementById(o.id)?.remove();
   const modal = document.createElement('div');
   modal.id = o.id;
-  modal.className = 'smart-modal-backdrop vmx-backdrop';
+  modal.className = `smart-modal-backdrop vmx-backdrop${o.host ? ' is-page' : ''}${o.sheet ? ' is-sheet' : ''}`;
   modal.innerHTML = html`<div class="smart-modal-window vm-modal-window vmx-dlg${o.wide ? ' is-wide' : ''}">
     <div class="smart-modal-header">
       <div class="smart-modal-title"><span>${o.title}</span></div>
@@ -29,7 +31,7 @@ export function openVmDialog(o) {
     <div class="smart-modal-body vmx-dlg-body">${o.body}</div>
     ${o.footer ? html`<div class="smart-modal-footer vmx-dlg-foot">${o.footer}</div>` : ''}
   </div>`;
-  document.body.appendChild(modal);
+  (o.host || document.body).appendChild(modal);
   let untrap = () => {};
   const close = () => {
     untrap();

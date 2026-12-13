@@ -44,7 +44,7 @@ describe('one state badge, in words (VM rebuild)', () => {
     expect(stateBadge({ state: 'running', qemu_pid: 99 })).toEqual({ text: 'Running', tone: 'ok' });
     expect(stateBadge({ state: 'paused' }).tone).toBe('warn');
     expect(stateBadge({ state: 'shutting_down' }).text).toBe('Shutting down');
-    expect(stateBadge({ state: 'stopped' })).toEqual({ text: 'Stopped', tone: 'plain' });
+    expect(stateBadge({ state: 'stopped' })).toEqual({ text: 'Off', tone: 'plain' }); // the board's word (vmui-a)
     expect(stateBadge(CRASHED)).toEqual({ text: 'Stopped by itself', tone: 'crit' });
     expect(stateBadge({ ...CRASHED, state: 'running' }).text).toBe('Running'); // an old error on a running machine is not a crash
   });
@@ -182,7 +182,9 @@ describe('the card and its menus (VM rebuild)', () => {
     expect(on).toEqual(['all', 'restart', 'stop', 'pause', 'force_restart', 'force_off', 'delete-why']);
     expect(moreItems(running, true).find((i) => i.cmd === 'delete-why')).toMatchObject({ disabled: true });
     const off = moreItems(CRASHED, true).map((i) => i.cmd);
-    expect(off).toEqual(['clone', 'export', 'delete']);
+    // a machine that stopped by itself: its tile's button is "See why and fix", so Start is here (vmui-a)
+    expect(off).toEqual(['start', 'clone', 'export', 'delete']);
+    expect(moreItems({ ...CRASHED, last_error: null }, true).map((i) => i.cmd)).toEqual(['clone', 'export', 'delete']);
   });
 
   it('shows Delete held, with the reason, while the machine is moved, restored, backed up or copied (8)', () => {
@@ -199,7 +201,9 @@ describe('the card and its menus (VM rebuild)', () => {
     expect(markup).not.toMatch(/\sstyle="/);
     expect(markup).not.toContain('QEMU');
     const crashed = String(cardHtml(CRASHED));
-    expect(crashed).toContain('Why it stopped');
+    expect(crashed).toContain('See why and fix');
+    expect(crashed).toContain('data-act="why"');
+    expect(crashed).toContain('It ran out of memory.');
     expect(crashed).not.toContain('10.0.0.7');
     expect(crashed).not.toContain('data-vm-thumb');
     expect(crashed).not.toContain('vmx-connect-');

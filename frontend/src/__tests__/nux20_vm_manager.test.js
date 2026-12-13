@@ -114,7 +114,7 @@ describe('VM manager window (NUX-20)', () => {
     expect(document.getElementById('vm-expert').contains(document.getElementById('vm-headroom-text'))).toBe(true);
     expect(win).toContain('Memory for machines');
     expect(win).toContain('Total memory:');
-    expect(win).toContain('Kept for the NAS:');
+    expect(win).toContain('Kept for the NAS');
     expect(win).not.toContain('Host memory reserve');
     expect(win).toContain('Processors given to machines');
     expect(win).toContain('processor threads in the NAS');
@@ -122,8 +122,12 @@ describe('VM manager window (NUX-20)', () => {
     expect(document.getElementById('vm-cpu-note').textContent).toBe(
       'Each processor given to a machine has a thread of the NAS to itself.'
     );
-    expect(win).toContain('ISO library');
-    expect(document.getElementById('vm-summary').textContent).toBe('2 running · 1 stopped');
+    expect(win).toContain('Disc images'); // the ISO library, in the head's "⋯" (vmui-a)
+    // the counts as the board: each with its dot (vmui-a)
+    expect([...document.querySelectorAll('#vm-summary .vmx-count')].map((e) => e.textContent)).toEqual([
+      '2 running',
+      '1 paused · 1 off',
+    ]);
   });
 
   it('labels each VM card by its state, in words and with one badge (VM rebuild)', async () => {
@@ -133,9 +137,7 @@ describe('VM manager window (NUX-20)', () => {
     expect(web.querySelector('.vmx-state').textContent).toBe('Running');
     expect(web.textContent).not.toContain('QEMU'); // no process words or numbers
     expect(web.textContent).not.toContain('1234');
-    expect(web.textContent).toContain('Boots from: Its disk');
-    expect(web.textContent).toContain('On your home network');
-    expect(web.querySelector('.vmx-facts').textContent.match(/192\.168\.1\.50/g)).toHaveLength(1); // the address once
+    expect(web.querySelector('.vmx-line').textContent.match(/192\.168\.1\.50/g)).toHaveLength(1); // the address once
     expect(web.querySelectorAll('button[data-act="copy-ip"]')).toHaveLength(1);
     expect(web.textContent).not.toContain('Memory'); // not measured by the server: no invented 0 % (SET-14)
     expect(web.textContent).not.toMatch(/VNC :\d|vnc:\/\//); // the screen listens on the NAS only (VMs report 20)
@@ -147,8 +149,8 @@ describe('VM manager window (NUX-20)', () => {
     const items = [...web.querySelectorAll('#vmx-more-v1 [role="menuitem"]')];
     expect(items.every((b) => b.tagName === 'BUTTON')).toBe(true);
     expect(items[0].querySelector('.vmx-menu-label').textContent).toBe('All ways to connect…');
-    expect(web.querySelectorAll('.vmx-actions button.is-primary')).toHaveLength(1);
-    expect(web.querySelector('button[data-act="screen"]').textContent).toContain('Open console');
+    expect(web.querySelectorAll('.vmx-actions .vmx-main')).toHaveLength(1);
+    expect(web.querySelector('button[data-act="screen"]').textContent).toContain('Open screen');
     expect(web.querySelector('.vmx-actions button[data-act="stop"]')).toBeNull(); // Shut down is in "⋯"
     expect(web.querySelector('#vmx-more-v1 [data-cmd="stop"]')).not.toBeNull();
 
@@ -163,8 +165,7 @@ describe('VM manager window (NUX-20)', () => {
     expect(idle.querySelector('button[data-act="screen"]')).toBeNull();
 
     const setup = card(grid, 'setup');
-    expect(setup.querySelector('.vmx-state').textContent).toBe('Stopped');
-    expect(setup.textContent).toContain('Boots from: Installer disc');
+    expect(setup.querySelector('.vmx-state').textContent).toBe('Off');
     expect(setup.textContent).toContain('Installer disc in: debian.iso');
     expect(setup.querySelector('button[data-act="eject"]').textContent).toContain('Eject the installer disc');
     expect(setup.querySelector('[data-cmd="all"]')).toBeNull();
@@ -374,9 +375,7 @@ describe('VMs on a phone and missing numbers (VMs report 34)', () => {
     const grid = /** @type {HTMLElement} */ (document.getElementById('vm-grid'));
     const text = grid.textContent || '';
     expect(text).not.toContain('undefined');
-    expect(text).toContain('32 GB disk');
-    expect(text).toContain('16 GB disk');
-    expect(card0(grid).textContent).not.toContain('disk ·');
+    expect(text).toContain('1 CPU · 1 GB'); // the tile's size as its board: processors and memory (vmui-a)
   });
 
   it('the phone key sheet sends the arrows and Enter to the screen', async () => {

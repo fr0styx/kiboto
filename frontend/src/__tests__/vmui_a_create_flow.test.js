@@ -98,7 +98,7 @@ describe('one create flow (VM redesign)', () => {
     expect(document.getElementById('modal-vm-create')).toBeNull(); // the old full form is gone
     expect(wiz()).not.toBeNull();
     expect(q('#vmx-wiz-iso').value).toBe(ISOS[0].path);
-    expect(q('#vmx-wiz-name').value).toBe('my-distro-1-0');
+    expect(q('#vmx-wiz-name').value).toBe('My Distro 1.0');
   });
 
   it('names follow the server: spaces welcome, path and markup characters not', () => {

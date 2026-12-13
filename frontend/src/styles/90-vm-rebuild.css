@@ -252,7 +252,7 @@
 .vmpg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .vmpg-title { flex: 1; min-width: 160px; }
 .vmpg-name { margin: 0; font-size: var(--kb-fs-lg); color: var(--kb-text-strong); overflow-wrap: anywhere; }
-.vmpg-acts { flex-basis: 100%; margin-top: 0; }
+.vmpg-acts { margin-top: 0; }
 .vmpg-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--kb-line-8); }
 .vmpg-tab { min-height: 40px; padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--kb-text-soft); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .vmpg-tab[aria-selected="true"] { color: var(--kb-text-accent); border-bottom-color: var(--brand); }
@@ -281,3 +281,247 @@
 .vmset-sub { padding-left: 12px; border-left: 2px solid var(--kb-line-10); }
 .vmset-links h5 { margin: 6px 0 2px; font-size: var(--kb-fs-xs); }
 .vmset-gear { display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------- the library as its board (VMLibrary): title and counts, search, Backups, "⋯", the gear and
+   New machine; the Memory card; tiles with the screen on top and one full-width button; the New
+   machine tile. Tokens only. ---------- */
+#vm-manager-window .vmm-grow > .vmx-head { border: 0; border-radius: 0; margin-bottom: 14px; padding: 0; background: none; gap: 12px; }
+.vmx-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.vmx-title { margin: 0; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); }
+#vm-manager-window .vmx-summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.vmx-count { display: inline-flex; align-items: center; gap: 6px; }
+.vmx-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--kb-text-muted); }
+[data-tone="ok"] > .vmx-dot { background: var(--kb-text-ok); }
+[data-tone="warn"] > .vmx-dot { background: var(--kb-text-warn); }
+[data-tone="crit"] > .vmx-dot { background: var(--kb-text-crit); }
+.vmx-top-gap { flex: 1 1 auto; }
+.vmx-search { display: flex; align-items: center; gap: 8px; width: 200px; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--kb-line-14); border-radius: 10px; color: var(--kb-text-muted); }
+.vmx-search[hidden] { display: none; }
+.vmx-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); outline: none; }
+.vmx-search:focus-within { border-color: var(--brand); }
+.vmx-top > .btn-pill-toggle, .vmx-top .vmx-menu-btn { min-height: 36px; border-radius: 10px; }
+.vmx-new { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; font-weight: 700; }
+.vmx-menu-btn.is-icon { width: 36px; min-width: 36px; padding: 0; justify-content: center; }
+.vmx-top .vmx-menu { left: auto; right: 0; }
+#vm-manager-window .vmx-mem { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 12px 16px; border-radius: 14px; }
+.vmx-mem-title { display: flex; flex-direction: column; gap: 1px; width: 128px; flex: none; font-size: var(--kb-fs-sm); }
+.vmx-mem-title strong { font-size: var(--kb-fs); color: var(--kb-text-strong); }
+.vmx-mem-main { flex: 1 1 320px; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+#vm-manager-window .vmx-segs { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: var(--kb-glaze-8); }
+#vm-manager-window .vmx-seg.is-run { background: var(--brand); }
+#vm-manager-window .vmx-seg.is-nas { background: var(--kb-text-soft); opacity: 0.55; }
+.vmx-mem-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.vmx-mem-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.vmx-mem-legend b { font-family: var(--font-mono); font-weight: 600; color: var(--kb-text-strong); }
+.vmx-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.vmx-swatch.is-run { background: var(--brand); }
+.vmx-swatch.is-nas { background: var(--kb-text-soft); opacity: 0.55; }
+.vmx-swatch.is-free { background: var(--kb-glaze-8); box-shadow: inset 0 0 0 1px var(--kb-line-14); }
+.vmx-mem-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 260px; flex: none; padding-left: 18px; border-left: 1px solid var(--kb-line-8); font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.vmx-side-line { display: inline-flex; align-items: center; gap: 6px; }
+.vmx-side-line[hidden] { display: none; }
+#vm-manager-window .vmx-kvm { padding: 0; border: 0; background: none; color: var(--kb-text-soft); font: inherit; text-align: left; cursor: pointer; }
+#vm-manager-window .vmx-kvm:hover { color: var(--kb-text-strong); }
+#vm-manager-window .vmx-kvm[data-tone] { color: var(--kb-text-soft); border: 0; }
+.vmx-link { padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-weight: 700; cursor: pointer; }
+.vmx-link:hover { text-decoration: underline; }
+.vmx-expert-body { display: flex; flex-direction: column; gap: 6px; }
+#vm-manager-window .vmx-grid-wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; align-items: stretch; }
+#vm-manager-window .vmx-grid-wrap > .vmx-grid { display: contents; }
+#vm-manager-window .vmx-grid-wrap > [hidden], #vm-manager-window .vmx-grid-wrap [data-vm-id][hidden] { display: none; }
+#vm-manager-window .vmx-grid-wrap > .vmx-empty { grid-column: 1 / -1; }
+#vm-manager-window .vmx-card { padding: 0; gap: 0; overflow: hidden; border-radius: 14px; }
+#vm-manager-window .vmx-card[data-problem="1"] { border-color: color-mix(in srgb, var(--kb-text-warn) 45%, transparent); }
+.vmx-screen { position: relative; height: 150px; flex: none; overflow: hidden; background: rgb(var(--kb-scrim-rgb)); }
+.vmx-screen .vmx-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; }
+.vmx-screen-mark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; font-size: 30px; font-weight: 800; color: rgb(var(--kb-on-scrim-rgb)); opacity: 0.35; }
+.vmx-screen[data-dim="1"]::after { content: ""; position: absolute; inset: 0; background: rgba(var(--kb-scrim-rgb), 0.35); }
+.vmx-pill { position: absolute; left: 10px; top: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; background: rgba(var(--kb-scrim-rgb), 0.78); color: rgb(var(--kb-on-scrim-rgb)); font-size: var(--kb-fs-xs); font-weight: 700; }
+.vmx-pill .vmx-state { font-weight: 700; }
+.vmx-card-body { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; padding: 12px 14px 14px; min-width: 0; }
+#vm-manager-window .vmx-card-head { align-items: center; gap: 8px; }
+#vm-manager-window .vmx-card-head .vmx-name { flex: 1 1 auto; min-width: 0; font-size: var(--kb-fs-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vm-manager-window .vmx-card-head .vmx-open { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#vm-manager-window .vmx-os { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: var(--kb-fs-xs); font-weight: 700; color: rgb(var(--kb-on-scrim-rgb)); }
+.vmx-os[data-hue="0"], .vmx-screen-mark[data-hue="0"] { background: color-mix(in srgb, var(--kb-text-accent) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="1"], .vmx-screen-mark[data-hue="1"] { background: color-mix(in srgb, var(--kb-text-warn) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="2"], .vmx-screen-mark[data-hue="2"] { background: color-mix(in srgb, var(--kb-text-crit) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="3"], .vmx-screen-mark[data-hue="3"] { background: color-mix(in srgb, var(--kb-text-ok) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="4"], .vmx-screen-mark[data-hue="4"] { background: color-mix(in srgb, var(--brand) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-card-head .vmx-menu-wrap { margin-left: auto; }
+.vmx-card-head .vmx-menu-btn.is-icon { width: 32px; min-width: 32px; min-height: 32px; border: 0; background: none; }
+.vmx-card-head .vmx-menu { left: auto; right: 0; }
+.vmx-sub { display: flex; align-items: center; gap: 8px; margin: -4px 0 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+#vm-manager-window .vmx-sub .vmx-desc { flex: 1 1 auto; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vm-manager-window .vmx-sub .vmx-size { flex: none; font-family: var(--font-mono); font-size: var(--kb-fs-xs); white-space: nowrap; }
+.vmx-problem { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; margin: 0; min-height: 26px; padding: 0 10px; border-radius: 13px; font-size: var(--kb-fs-xs); font-weight: 700; }
+.vmx-problem.is-warn { color: var(--kb-text-warn); background: color-mix(in srgb, var(--kb-text-warn) 14%, transparent); }
+.vmx-problem.is-crit { color: var(--kb-text-crit); background: color-mix(in srgb, var(--kb-text-crit) 14%, transparent); }
+#vm-manager-window .vmx-line { display: flex; align-items: center; min-height: 26px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); white-space: nowrap; overflow: hidden; }
+#vm-manager-window .vmx-line .vmx-addr { display: inline-flex; gap: 2px; color: var(--kb-text-soft); }
+#vm-manager-window .vmx-line .vmx-icon-btn { min-height: 24px; padding: 0 4px; border: 0; }
+#vm-manager-window .vmx-card .vmx-actions { margin-top: auto; padding-top: 0; border-top: 0; }
+#vm-manager-window .vmx-card .vmx-main { flex: 1 1 100%; min-height: 36px; border-radius: 10px; justify-content: center; font-weight: 700; }
+.vmx-main.is-soft { background: rgba(var(--accent-rgb), 0.12); color: var(--kb-text-accent); border-color: transparent; }
+.vmx-main.is-soft:hover { background: rgba(var(--accent-rgb), 0.2); }
+#vm-manager-window .vmx-card .vmx-crash-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vmx-new-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 296px; padding: 16px; border: 2px dashed var(--kb-line-14); border-radius: 14px; background: none; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-sm); text-align: center; cursor: pointer; }
+.vmx-new-tile:hover { border-color: var(--brand); }
+.vmx-new-tile:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.vmx-new-tile strong { font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
+.vmx-new-plus { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 24px; background: var(--kb-glaze-5); color: var(--kb-text-accent); }
+
+/* The machine's page as its board (VMDetail, vmui-a): a header with Back, the system's letter, the
+   name with its state line and the buttons on the right; tabs with counts; the Overview in two
+   columns (live screen, facts, ways in | usage, snapshot timeline). */
+.vmpg-head { gap: 12px; }
+.vmpg-back { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 10px; background: var(--kb-glaze-6); color: var(--kb-text-strong); cursor: pointer; }
+.vmpg-back:hover { background: var(--kb-glaze-10); }
+.vmpg-back:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+#vm-manager-window .vmx-os.vmpg-os { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 9px; font-size: var(--kb-fs-title); font-weight: 800; color: rgb(var(--kb-on-scrim-rgb)); }
+.vmpg-name { font-size: var(--kb-fs-heading); line-height: 1.25; }
+.vmpg-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.vmpg-acts { flex-wrap: wrap; justify-content: flex-end; }
+.vmpg-acts .vmx-main { flex: none; width: auto; }
+.vmpg-tab { display: inline-flex; align-items: center; gap: 6px; }
+.vmpg-count { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-muted); }
+.vmov { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.vmov-left, .vmov-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.vmov-screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px; background: rgb(var(--kb-scrim-rgb)); }
+.vmov-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.vmov-screen .vmx-screen-mark { width: 96px; height: 96px; border-radius: 22px; font-size: 44px; }
+.vmx-dot.is-live { background: var(--kb-text-crit); }
+.vmov-open { position: absolute; right: 14px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: rgba(var(--kb-scrim-rgb), 0.82); color: rgb(var(--kb-on-scrim-rgb)); font: inherit; font-weight: 700; cursor: pointer; }
+.vmov-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.vmov-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0; }
+.vmov-facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vmov-facts dt { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.vmov-facts dd { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; color: var(--kb-text-strong); }
+.vmov-facts dd > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vmov-facts dd > .is-mono { font-family: var(--font-mono); }
+.vmov-facts .vmx-link { flex: none; min-height: 32px; font-size: var(--kb-fs-sm); }
+.vmov-how summary { cursor: pointer; color: var(--kb-text-accent); font-weight: 700; }
+.vmov-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--kb-line-8); }
+.vmov-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.vmov-h h3 { margin: 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
+.vmov-h .btn-pill-toggle { margin-left: auto; }
+.vmov-usage { display: flex; flex-direction: column; gap: 10px; }
+.vmov-uses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.vmov-use { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 10px 12px 8px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-4); }
+.vmov-use figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.vmov-use strong { font-family: var(--font-mono); font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
+.vmov-use-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.vmov-use svg { width: 100%; height: 40px; margin-top: 4px; }
+.vmov-use.is-cpu { color: var(--kb-text-accent); }
+.vmov-use.is-ram { color: var(--kb-text-ok); }
+.vmov-area { fill: currentColor; opacity: 0.15; }
+.vmov-snaps { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-4); }
+.vmov-line { position: relative; display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.vmov-line::before { content: ""; position: absolute; left: 9px; top: 14px; bottom: 14px; width: 2px; background: var(--kb-line-12); }
+.vmov-line > li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.vmov-node { display: grid; place-items: center; width: 20px; flex: none; }
+.vmov-node::before { content: ""; width: 10px; height: 10px; border-radius: 5px; background: var(--kb-text-muted); box-shadow: 0 0 0 3px var(--c-raised); }
+.vmov-line > .is-now .vmov-node::before { width: 14px; height: 14px; border-radius: 7px; background: var(--brand); }
+.vmov-snap-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.vmov-snap-t strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kb-text-strong); }
+.vmov-snap-t .vmx-muted { font-size: var(--kb-fs-xs); }
+.vmov-line .vmx-link { min-height: 32px; font-size: var(--kb-fs-sm); }
+.vmov-note { margin: 0; }
+@media (max-width: 1024px) {
+  .vmov { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .vmov-facts, .vmov-uses { grid-template-columns: minmax(0, 1fr); }
+  .vmpg-acts { flex-basis: 100%; justify-content: flex-start; }
+}
+
+/* A new machine as its board (VMCreate, vmui-a): inside the VM window it fills the window under the
+   title bar; the first screen is the system picker with the Express setup in the footer. */
+#vm-manager-window > .vmx-backdrop.is-page { position: absolute; inset: 40px 0 0 0; z-index: 30; padding: 0; background: var(--c-raised); backdrop-filter: none; }
+.vmx-backdrop.is-page > .smart-modal-window.vm-modal-window.vmx-dlg.is-wide { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+.vmx-backdrop.is-page .vmx-dlg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px; font-size: var(--kb-fs); }
+.vmx-backdrop.is-page .smart-modal-title > span { font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
+.vmcr-steps { justify-content: flex-end; }
+.vmx-dlg-foot .vmcr-x-slot { flex: 1 1 320px; min-width: 0; }
+.vmx-dlg-foot .vmcr-x-slot:empty { display: none; }
+.vmx-dlg-foot { align-items: center; }
+.vmcr { display: flex; flex-direction: column; gap: 14px; }
+.vmcr-doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.vmcr-door, .vmcr-sys { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-4); color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.vmcr-door[aria-pressed="true"], .vmcr-sys[aria-pressed="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); background: rgba(var(--accent-rgb), 0.1); }
+.vmcr-door:focus-visible, .vmcr-sys:focus-visible, .vmcr-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.vmcr-door-i { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--kb-glaze-8); }
+.vmcr-door[aria-pressed="true"] .vmcr-door-i { background: var(--brand); color: rgb(var(--kb-scrim-rgb)); }
+.vmcr-door-t, .vmcr-sys-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vmcr-door-t > span, .vmcr-note { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.vmcr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.vmcr-bar h3 { margin: 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
+.vmcr-filters { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-glaze-6); }
+.vmcr-chip { min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.vmcr-chip[aria-pressed="true"] { background: var(--kb-glaze-12); font-weight: 700; }
+.vmcr-search { min-width: 200px; }
+.vmcr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.vmcr-sys { align-items: flex-start; }
+#vm-manager-window .vmx-os.vmcr-letter, .vmx-os.vmcr-letter { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 10px; font-size: var(--kb-fs-lg); font-weight: 800; color: rgb(var(--kb-on-scrim-rgb)); }
+.vmcr-ver { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+.vmcr-none { grid-column: 1 / -1; }
+.vmcr-about { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; padding: 14px 16px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-4); }
+.vmcr-about h3 { margin: 0 0 6px; font-size: var(--kb-fs); color: var(--kb-text-strong); }
+.vmcr-about p { margin: 0 0 6px; }
+.vmcr-will { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 20px; }
+.vmcr-empty { align-self: flex-start; min-height: 32px; }
+.vmcr-express { display: flex; flex-direction: column; gap: 6px; }
+.vmcr-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vmcr-x { margin-right: 4px; font-weight: 700; color: var(--kb-text-strong); }
+.vmcr-chips .vmcr-chip { background: var(--kb-glaze-6); }
+.vmcr-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.vmcr-checks > span { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 768px) {
+  .vmcr-doors, .vmcr-about { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Phones as their board (VMPhone, vmui-a): one head row (title, Backups, "⋯", gear, +), the memory
+   as a bar with one line, compact rows (a small screen, the name, the state and one button), and a
+   tap raises the machine's sheet from the bottom. */
+.vmx-ph-line, .vmx-mem-phone { display: none; }
+.vmx-backdrop.is-sheet { align-items: flex-end; padding: 0; }
+.vmx-backdrop.is-sheet > .smart-modal-window.vm-modal-window.vmx-dlg { width: 100%; max-width: 560px; max-height: 86vh; border-radius: 18px 18px 0 0; }
+.vmsh { display: flex; flex-direction: column; gap: 12px; }
+.vmsh-head { display: flex; align-items: center; gap: 10px; }
+#vm-manager-window .vmx-os.vmsh-os, .vmx-os.vmsh-os { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 10px; font-size: var(--kb-fs-lg); font-weight: 800; color: rgb(var(--kb-on-scrim-rgb)); }
+.vmsh-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.vmsh-main { min-height: 48px; justify-content: center; font-size: var(--kb-fs); }
+.vmsh-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.vmsh-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; padding: 8px 4px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-4); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.vmsh-rows { display: flex; flex-direction: column; }
+.vmsh-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 4px; border: 0; border-top: 1px solid var(--kb-line-8); background: none; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.vmsh-row > span { display: flex; flex-direction: column; gap: 1px; }
+.vmsh-row .vmx-muted { font-size: var(--kb-fs-xs); }
+.vmsh-row.is-danger { color: var(--kb-text-crit); }
+.vmsh-tile:focus-visible, .vmsh-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-width: 600px) {
+  #vm-manager-window .vmx-top .vmx-summary, #vm-manager-window .vmx-top .vmx-search { display: none; }
+  #vm-manager-window .vmx-top { flex-wrap: nowrap; gap: 8px; }
+  #vm-manager-window .vmx-top > .btn-pill-toggle { flex: none; width: auto; min-width: 44px; padding: 0 12px; white-space: nowrap; }
+  #vm-manager-window .vmx-top .vmx-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--kb-fs-heading); }
+  #vm-manager-window .vmx-new { width: 44px; padding: 0; justify-content: center; }
+  #vm-manager-window .vmx-new > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #vm-manager-window .vmx-mem { gap: 6px; padding: 10px 12px; }
+  #vm-manager-window .vmx-mem-title, #vm-manager-window .vmx-mem-legend, #vm-manager-window .vmx-mem-side { display: none; }
+  #vm-manager-window .vmx-mem-main { flex-basis: 100%; }
+  #vm-manager-window .vmx-mem-phone { display: block; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+  #vm-manager-window .vmx-grid-wrap { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #vm-manager-window .vmx-card { flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px; }
+  #vm-manager-window .vmx-card .vmx-screen { width: 64px; height: 44px; flex: none; border-radius: 8px; }
+  #vm-manager-window .vmx-card .vmx-pill { display: none; }
+  #vm-manager-window .vmx-card .vmx-screen-mark { width: 28px; height: 28px; border-radius: 7px; font-size: var(--kb-fs); }
+  #vm-manager-window .vmx-card-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 0; }
+  #vm-manager-window .vmx-card-body > * { grid-column: 1; }
+  #vm-manager-window .vmx-card-body > .vmx-ph-line { display: flex; align-items: center; gap: 6px; margin: 0; overflow: hidden; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); white-space: nowrap; text-overflow: ellipsis; }
+  #vm-manager-window .vmx-card-body > .vmx-actions { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0; border: 0; }
+  #vm-manager-window .vmx-card-body > .vmx-actions .vmx-main { width: auto; min-height: 44px; }
+  #vm-manager-window .vmx-card-head .vmx-os, #vm-manager-window .vmx-card-head .vmx-menu-wrap { display: none; }
+  #vm-manager-window .vmx-card-body > .vmx-sub, #vm-manager-window .vmx-card-body > .vmx-problem, #vm-manager-window .vmx-card-body > .vmx-line, #vm-manager-window .vmx-card-body > .vmx-note, #vm-manager-window .vmx-card-body > .vmx-disc { display: none; }
+  #vm-manager-window .vmx-new-tile { min-height: 56px; flex-direction: row; }
+  #vm-manager-window .vmx-new-tile > span:last-child { display: none; }
+}

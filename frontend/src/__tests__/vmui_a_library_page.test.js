@@ -109,11 +109,11 @@ describe('the library (VM redesign)', () => {
     const loading = loadVmDashboard();
     expect(document.querySelectorAll('#vm-load-state .vmx-skel')).toHaveLength(3);
     expect($('#vm-load-state [aria-busy="true"]').textContent).toContain('Loading the virtual machines');
-    expect($('#vm-grid').hidden).toBe(true);
+    expect($('#vm-lib').hidden).toBe(true);
     answer();
     await loading;
     expect($('#vm-load-state').innerHTML).toBe('');
-    expect($('#vm-grid').hidden).toBe(false);
+    expect($('#vm-lib').hidden).toBe(false);
     expect(tile('vm-r')).not.toBeNull();
   });
 
@@ -155,10 +155,10 @@ describe('the library (VM redesign)', () => {
   it('gives each tile one main button and opens the page when the tile is clicked', async () => {
     initVmManager();
     await loadVmDashboard();
-    expect(tile('vm-r').querySelectorAll('.vmx-actions .is-primary')).toHaveLength(1);
+    expect(tile('vm-r').querySelectorAll('.vmx-actions .vmx-main')).toHaveLength(1);
     expect(tile('vm-o').querySelector('.vmx-actions .is-primary').textContent).toContain('Start');
     tile('vm-r')
-      .querySelector('.vmx-facts')
+      .querySelector('.vmx-sub')
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flush();
     expect($('#vm-page').hidden).toBe(false);
@@ -166,7 +166,7 @@ describe('the library (VM redesign)', () => {
     expect($('#vm-telemetry-header').hidden).toBe(true);
     $('[data-page-back]').click();
     expect($('#vm-page').hidden).toBe(true);
-    expect($('#vm-grid').hidden).toBe(false);
+    expect($('#vm-lib').hidden).toBe(false);
     expect($('#vm-telemetry-header').hidden).toBe(false);
   });
 });
@@ -212,11 +212,18 @@ describe("a machine's page", () => {
     tile('vm-r').querySelector('.vmx-open').click();
     await flush();
     const tabs = [...document.querySelectorAll('#vm-page [role="tab"]')];
-    expect(tabs.map((b) => b.textContent.trim())).toEqual(['Overview', 'Snapshots', 'Backups', 'Devices', 'Settings']);
+    expect(tabs.map((b) => b.childNodes[0].textContent.trim())).toEqual([
+      'Overview',
+      'Snapshots',
+      'Backups',
+      'Devices',
+      'Settings',
+    ]);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
-    expect(document.querySelectorAll('#vmpg-body .vmx-graph polyline')).toHaveLength(2);
-    expect($('#vmpg-body').textContent).toContain('Memory in use by the machine');
-    expect($('#vmpg-body').textContent).toContain('out of the 4 GB it was given');
+    // the usage cards as the board (vmui-a): processor and memory held, each with its sparkline
+    expect(document.querySelectorAll('#vmpg-body .vmov-use polyline')).toHaveLength(2);
+    expect($('#vmpg-body').textContent).toContain('Memory held');
+    expect($('#vmpg-body').textContent).toContain('of 4 GB given to it');
     expect(historyOf('vm-r').cpu).toEqual([5, 9, 30]);
     // the arrow keys move between the sections
     tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));

@@ -49,7 +49,7 @@ export function stateBadge(vm) {
   if (s === 'shutting_down') return { text: t('vmp.st_shutting', 'Shutting down'), tone: 'warn' };
   if (s === 'starting') return { text: t('vmx.st_starting', 'Starting'), tone: 'warn' };
   if (stoppedByItself(vm)) return { text: t('vmx.st_crashed', 'Stopped by itself'), tone: 'crit' };
-  return { text: t('vmm.st_stopped', 'Stopped'), tone: 'plain' };
+  return { text: t('vmcv.st_off', 'Off'), tone: 'plain' };
 }
 
 /** "iso" or "disk": what the machine starts from. */
@@ -248,6 +248,23 @@ export function summaryWords(vms) {
   if (stopped > 0) parts.push(t('vmx.sum_stopped', '{n} stopped', { n: stopped }));
   if (look > 0) parts.push(t('vmx.sum_look', '{n} need a look', { n: look }));
   return parts.join(' · ');
+}
+
+/** The library head's counts, each with its tone: running (ok), paused and off (plain), and the
+ *  machines that stopped by themselves (warn). Groups with no machine are left out. */
+export function summaryParts(vms) {
+  const list = Array.isArray(vms) ? vms : [];
+  const running = list.filter(isRunning).length;
+  const look = list.filter(stoppedByItself).length;
+  const paused = list.filter(isPaused).length;
+  const off = list.length - running - look - paused;
+  const parts = [{ tone: 'ok', text: t('vmx.sum_running', '{n} running', { n: running }) }];
+  const rest = [];
+  if (paused) rest.push(t('vmcv.sum_paused', '{n} paused', { n: paused }));
+  if (off) rest.push(t('vmcv.sum_off', '{n} off', { n: off }));
+  if (rest.length) parts.push({ tone: 'plain', text: rest.join(' · ') });
+  if (look) parts.push({ tone: 'warn', text: t('vmx.sum_look', '{n} need a look', { n: look }) });
+  return parts;
 }
 
 /** The refusal or error a start ended with, in words: the server's text_key when it sent one. */

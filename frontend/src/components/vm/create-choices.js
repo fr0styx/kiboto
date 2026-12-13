@@ -147,18 +147,22 @@ export function fitToHost(d, telemetry) {
   };
 }
 
-/** A name the server takes, from any text: "Ubuntu Server 24.04" → "ubuntu-server-24-04". */
+/**
+ * A readable name the server takes, from any text: "Home Assistant" stays "Home Assistant", a file loses its
+ * extension; the server refuses only / \\ < > " and ` (spaces are fine), so those become spaces. A taken name gets " 2".
+ */
 export function suggestName(text, taken = []) {
   const stem =
-    String(text || 'vm')
-      .toLowerCase()
-      .replace(/\.(iso|ova|ovf|qcow2|img|vmdk|vdi|vhdx?|xz)$/g, '')
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40) || 'vm';
+    String(text || '')
+      .replace(/\.(iso|ova|ovf|qcow2|img|vmdk|vdi|vhdx?|xz)$/gi, '')
+      .replace(/[/\\<>"`]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60)
+      .trim() || 'Virtual machine';
   const used = new Set(taken);
-  let name = stem.length >= 2 ? stem : `${stem}-vm`;
-  for (let i = 2; used.has(name); i += 1) name = `${stem}-${i}`;
+  let name = stem.length >= 2 ? stem : `${stem} VM`;
+  for (let i = 2; used.has(name); i += 1) name = `${stem} ${i}`;
   return name;
 }
 

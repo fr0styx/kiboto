@@ -84,9 +84,7 @@ describe('Containers and VM Manager Mobile Touch Scrolling & Ergonomics', () => 
 
     const telemetryHeader = win.querySelector('#vm-telemetry-header');
     expect(telemetryHeader).not.toBeNull();
-    expect(ruleOf(telemetryHeader)).toContain('flex-direction: column;');
-
-    const actionWrap = win.querySelector('.vm-action-btns-wrap');
-    expect(actionWrap).not.toBeNull();
+    // the library's head as its board: one row of title, counts and buttons (vmui-a)
+    expect(telemetryHeader.querySelector('.vmx-top #btn-vm-create')).not.toBeNull();
   });
 });

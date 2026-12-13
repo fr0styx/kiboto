@@ -15,6 +15,8 @@ export const vmState = {
   act: null,
   /** @type {null | ((vmId: string, section?: string) => unknown)} opens a machine's page; set by the window */
   openPage: null,
+  /** @type {null | { last: Map<string, number>, covered: Set<string>, count: Map<string, number> }} each machine's newest backup (library.js backupFacts) */
+  backups: null,
   loaded: false, // the first read of the list has answered (the library shows tiles, not placeholders)
 };
 

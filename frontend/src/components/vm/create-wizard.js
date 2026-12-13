@@ -39,17 +39,15 @@ import {
   sshKeysFrom,
   suggestName,
 } from './create-choices.js';
+import { expressHtml, expressOk, gridHtml, pickerHtml } from './create-picker.js';
 
 const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
 export const STEP_COUNT = 4;
 
+/** The two steps the indicator shows (VMCreate board): choosing a system is step 1; the details,
+ *  the size and the review are "Check and create". */
 function stepNames() {
-  return [
-    t('vmx.st_what', 'What to run'),
-    t('vmx.st_details', 'Details'),
-    t('vmx.st_size', 'Size and network'),
-    t('vmx.st_review', 'Check and create'),
-  ];
+  return [t('vmcv.st_choose', 'Choose a system'), t('vmx.st_review', 'Check and create')];
 }
 
 /** A fresh wizard state. */
@@ -77,22 +75,15 @@ export function newWizardState() {
     size: '',
     driverPick: '',
     catalogId: '',
+    pick: { filter: 'all', query: '' },
     data: { catalog: [], isos: [], disks: [], shares: [], usb: [] },
   };
 }
 
-// ---------- step 1: what to run ----------
+// ---------- step 1: choose a system (create-picker.js) ----------
 
 function stepWhat(s) {
-  return html`<div class="vmx-choice-grid" role="group" aria-label="${t('vmx.st_what', 'What to run')}" data-i18n-aria-label="vmx.st_what">
-    ${choiceCards().map(
-      (
-        c
-      ) => html`<button type="button" class="vmx-choice" data-choice="${c.id}" aria-pressed="${s.choice === c.id ? 'true' : 'false'}">
-        <strong>${c.title}</strong><span>${c.desc}</span>
-      </button>`
-    )}
-  </div>`;
+  return pickerHtml(s, s.choice && s.choice !== 'own' && s.choice !== 'import' ? plannedSteps(s) : []);
 }
 
 // ---------- step 2: details ----------
@@ -740,41 +731,86 @@ export function openVmCreateWizard(opts = {}) {
     );
   }
   const names = stepNames();
+  // inside the open VM window the flow fills it, as its board; from elsewhere (Settings) a dialog
+  const win = document.getElementById('vm-manager-window');
+  const host = win && win.style.display !== 'none' ? win : null;
   const { modal, close } = openVmDialog({
     id: 'modal-vm-wizard',
-    title: t('vm.create_btn', 'Create a virtual machine'),
+    title: t('vmcv.new', 'New machine'),
     wide: true,
-    body: html`<ol class="vm-steps" aria-label="${t('vmst.steps', 'Steps')}" data-i18n-aria-label="vmst.steps">${names.map(
+    host,
+    body: html`<ol class="vm-steps vmcr-steps" aria-label="${t('vmst.steps', 'Steps')}" data-i18n-aria-label="vmst.steps">${names.map(
       (n, i) => html`<li data-wiz-step="${i + 1}"><span class="vm-step-n" aria-hidden="true">${i + 1}</span> ${n}</li>`
     )}</ol>
       <div class="vmx-wiz-step"></div>
       <p class="vmx-note is-warn vmx-wiz-problem" role="alert" hidden></p>`,
-    footer: html`<button type="button" class="btn-pill-toggle is-small" data-wiz="cancel">${t('common.cancel', 'Cancel')}</button>
+    footer: html`<div class="vmcr-x-slot"></div>
+      <button type="button" class="btn-pill-toggle is-small" data-wiz="cancel">${t('common.cancel', 'Cancel')}</button>
       <button type="button" class="btn-pill-toggle is-small" data-wiz="back">${t('vmst.back', 'Back')}</button>
       <button type="button" class="btn-pill-toggle is-small is-primary" data-wiz="next">${t('vmst.next', 'Next')}</button>
+      <button type="button" class="btn-pill-toggle is-small is-primary" data-wiz="express">${t('vmcv.create_start', 'Create and start')}</button>
       <button type="button" class="btn-pill-toggle is-small is-primary" data-wiz="create">${t('vmx.create_go', 'Create')}</button>`,
   });
   modal.dataset.wizard = '1';
   const stepBox = /** @type {HTMLElement} */ (modal.querySelector('.vmx-wiz-step'));
   const problem = /** @type {HTMLElement} */ (modal.querySelector('.vmx-wiz-problem'));
-  const btn = (k) => /** @type {HTMLButtonElement} */ (modal.querySelector(`[data-wiz="${k}"]`));
+  const btn = (k) => /** @type {HTMLButtonElement} */ (modal.querySelector(`.vmx-dlg-foot > [data-wiz="${k}"]`));
+  const slot = /** @type {HTMLElement} */ (modal.querySelector('.vmcr-x-slot'));
 
   const render = () => {
     const by = { 1: stepWhat, 2: stepDetails, 3: stepSize, 4: stepReview };
     stepBox.innerHTML = String(by[s.step](s));
     modal.dataset.step = String(s.step);
+    const shown = s.step === 1 ? '1' : '2';
     modal.querySelectorAll('[data-wiz-step]').forEach((li) => {
-      if (/** @type {HTMLElement} */ (li).dataset.wizStep === String(s.step)) li.setAttribute('aria-current', 'step');
+      if (/** @type {HTMLElement} */ (li).dataset.wizStep === shown) li.setAttribute('aria-current', 'step');
       else li.removeAttribute('aria-current');
     });
+    const picked = s.step === 1 && !!s.choice;
+    slot.innerHTML = s.step === 1 ? String(expressHtml(s, vmState.telemetry)) : '';
     btn('back').hidden = s.step === 1;
-    btn('next').hidden = s.step === STEP_COUNT;
+    btn('cancel').hidden = s.step === 1; // the header's ✕ closes the first screen
+    btn('next').hidden = s.step === STEP_COUNT || (s.step === 1 && !picked);
+    btn('next').textContent = s.step === 1 ? t('vmcv.customize', 'Customize first') : t('vmst.next', 'Next');
+    btn('next').classList.toggle('is-primary', !(s.step === 1 && expressOk(s)));
+    btn('express').hidden = !(s.step === 1 && expressOk(s));
     btn('create').hidden = s.step !== STEP_COUNT;
     problem.hidden = true;
     const first = /** @type {HTMLElement | null} */ (
-      stepBox.querySelector('[aria-pressed="true"], input:not([type="hidden"]), select, button')
+      stepBox.querySelector(
+        s.step === 1
+          ? '.vmcr-sys[aria-pressed="true"], .vmcr-door'
+          : '[aria-pressed="true"], input:not([type="hidden"]), select, button'
+      )
     );
     first?.focus();
+  };
+
+  /** A system of the grid is chosen: its name, size and network are set, and the screen shows them. */
+  const choose = (choice, entryId) => {
+    // Windows comes from Microsoft's page (its entry is a guide, not a download)
+    const entry = entryId && choice !== 'windows' ? s.data.catalog.find((x) => String(x.id) === entryId) || null : null;
+    if (s.choice !== choice || (s.entry?.id || '') !== (entry?.id || '')) {
+      s.choice = choice;
+      s.entry = entry;
+      s.nameTouched = false;
+      s.name = suggestName(
+        entry ? entry.distribution || entry.name : choiceCards().find((c) => c.id === choice)?.title,
+        vmState.list.map((v) => v.name)
+      );
+      s.usb =
+        choice === 'haos'
+          ? s.data.usb.filter(looksLikeRadioStick).map((d) => ({
+              vendor_id: d.vendor_id,
+              product_id: d.product_id,
+              description: d.description || d.product || '',
+              serial: d.serial || '',
+              sysfs_path: d.sysfs_path || '',
+            }))
+          : [];
+      chooseDefaults(s);
+    }
+    render();
   };
 
   const read = () => {
@@ -798,24 +834,28 @@ export function openVmCreateWizard(opts = {}) {
 
   stepBox.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
+    const filter = /** @type {HTMLElement | null} */ (target.closest('[data-filter]'));
+    if (filter) {
+      s.pick.filter = filter.dataset.filter || 'all';
+      stepBox
+        .querySelectorAll('[data-filter]')
+        .forEach((b) => b.setAttribute('aria-pressed', b === filter ? 'true' : 'false'));
+      return redrawGrid();
+    }
     const choice = /** @type {HTMLElement | null} */ (target.closest('[data-choice]'));
     if (choice) {
-      if (s.choice !== choice.dataset.choice) {
-        s.choice = choice.dataset.choice || '';
+      const id = choice.dataset.choice || '';
+      if (choice.classList.contains('vmcr-sys')) return choose(id, choice.dataset.entry || '');
+      // an own disc image or a disk to import: its own questions come next
+      if (s.choice !== id) {
+        s.choice = id;
         s.entry = null;
+        s.usb = [];
         s.nameTouched = false;
         s.name = suggestName(
-          choiceCards().find((c) => c.id === s.choice)?.title,
+          choiceCards().find((c) => c.id === id)?.title,
           vmState.list.map((v) => v.name)
         );
-        if (s.choice === 'haos')
-          s.usb = s.data.usb.filter(looksLikeRadioStick).map((d) => ({
-            vendor_id: d.vendor_id,
-            product_id: d.product_id,
-            description: d.description || d.product || '',
-            serial: d.serial || '',
-            sysfs_path: d.sysfs_path || '',
-          }));
       }
       return go(2);
     }
@@ -848,8 +888,16 @@ export function openVmCreateWizard(opts = {}) {
       if (ram) ram.max = String(ramLimit(s));
     }
   });
+  const redrawGrid = () => {
+    const grid = stepBox.querySelector('.vmcr-grid');
+    if (grid) grid.innerHTML = String(gridHtml(s));
+  };
   stepBox.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.id === 'vmcr-search') {
+      s.pick.query = el.value;
+      return redrawGrid();
+    }
     if (el.id === 'vmx-wiz-cpu')
       q(stepBox, '#vmx-wiz-cpu-out').textContent = t(
         'vmx.vcpus',
@@ -877,7 +925,11 @@ export function openVmCreateWizard(opts = {}) {
   btn('cancel').addEventListener('click', close);
   btn('back').addEventListener('click', () => go(s.step - 1));
   btn('next').addEventListener('click', () => go(s.step + 1));
-  btn('create').addEventListener('click', async () => {
+  slot.addEventListener('click', (e) => {
+    // a chip of the Express setup opens Customize on the details
+    if (/** @type {HTMLElement} */ (e.target).closest('[data-wiz="next"]')) go(2);
+  });
+  const createNow = async () => {
     const all = modal.querySelectorAll('.vmx-dlg-foot button');
     all.forEach((b) => (/** @type {HTMLButtonElement} */ (b).disabled = true));
     try {
@@ -895,11 +947,24 @@ export function openVmCreateWizard(opts = {}) {
       problem.textContent = t('toast.failed_to_create_vm', 'Failed to create VM: {error}', { error: refusalText(err) });
       problem.hidden = false;
     }
+  };
+  btn('create').addEventListener('click', createNow);
+  btn('express').addEventListener('click', () => {
+    // made and started as it is shown: the details' checks still apply (the name, a free name)
+    s.startNow = true;
+    const why = stepProblem({ ...s, step: 2 });
+    if (why) {
+      problem.textContent = why;
+      problem.hidden = false;
+      return;
+    }
+    createNow();
   });
 
   render();
   loadData(s).then(() => {
-    if (s.step === 1 || !modal.isConnected) return;
+    if (!modal.isConnected) return;
+    if (s.step === 1) return render(); // the catalog's systems are in
     // what was typed on this step while the lists loaded is kept, and so is the field being typed in
     const typing = /** @type {HTMLElement | null} */ (stepBox.querySelector(':focus'))?.id || '';
     read();

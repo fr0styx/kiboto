@@ -1,13 +1,13 @@
 /**
- * One virtual machine's tile in the library (VM rebuild, 3 Dec; VM redesign, 9 Dec): one state badge,
- * where it starts from and which network it is on in words, its address once and only while it runs,
- * live load bars, a screen picture, why it stopped, one main button (Start, Open console, Resume) and
- * a short "⋯" menu (menu.js). Everything else is on the machine's own page, which opens when the
- * tile is clicked. An account that may only look sees no button the server would refuse.
+ * One virtual machine's tile in the library (VMLibrary board): its screen (the live picture while it
+ * runs, else its system's letter) with the state over it, the name with a short "⋯" (menu.js), the
+ * system and its size, a mark when something needs a look, one line (address and uptime, or its last
+ * backup) and one full-width button (Start, Open screen, Resume, See why and fix). Everything else is
+ * on the machine's own page, which opens when the tile is clicked. An account that may only look
+ * sees no button the server would refuse.
  */
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
-import { formatFixed } from '../../format.js';
 import { menuHtml } from './menu.js';
 import { shuttingDownActionsHtml, isShuttingDown, isOff, isRestarting, restartingActionsHtml } from './power.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
@@ -29,17 +29,6 @@ import {
   uptimeWords,
 } from './words.js';
 
-const ICON = {
-  windows: raw(
-    '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.949-1.801"/></svg>'
-  ),
-  linux: raw(
-    '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2a5 5 0 0 0-5 5v3.1c-1.3.8-2 2-2 3.9 0 2.2 1.3 4 3 4.8V20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-1.2c1.7-.8 3-2.6 3-4.8 0-1.9-.7-3.1-2-3.9V7a5 5 0 0 0-5-5zm-2 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm4 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>'
-  ),
-  other: raw(
-    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>'
-  ),
-};
 const COPY_ICON = raw(
   '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
 );
@@ -96,6 +85,7 @@ export function moreItems(vm, manage = mayManageVms()) {
   if (isRunning(vm) || isPaused(vm))
     items.push({ cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true });
   if (isOff(vm)) {
+    if (stoppedByItself(vm)) items.unshift({ cmd: 'start', label: t('vm.start', 'Start') }); // the main button is "See why and fix"
     items.push({ cmd: 'clone', label: t('vmx.m_clone', 'Make a copy') });
     items.push({ cmd: 'export', label: t('vmx.m_export', 'Export') });
     // not while it is moved, restored, backed up or copied: the item stays and says why (the server refuses too)
@@ -149,33 +139,59 @@ export function cardStructKey(vm, index) {
   ].join('|');
 }
 
-function osKind(vm) {
-  if (vm.os_family === 'windows') return 'windows';
-  if (vm.os_family === 'linux') return 'linux';
-  return 'other';
+/** The letter on a machine's tile: the first letter of its system (description) or of its name. */
+export function osLetter(vm) {
+  const text = String(vm?.description || vm?.name || '?').trim();
+  return (text.match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase();
 }
 
-function liveHtml(vm) {
+/** A steady colour for a machine's letter, from its system's name (0-4, a token each in the sheet). */
+export function osHue(vm) {
+  const text = String(vm?.description || vm?.name || '').toLowerCase();
+  let n = 0;
+  for (const ch of text) n = (n * 31 + ch.charCodeAt(0)) % 997;
+  return n % 5;
+}
+
+/** "2 CPU · 4 GB": the machine's size, short (CPU as a unit, like GB). */
+export function sizeShort(vm) {
+  return t('vmcv.size', '{cpus} CPU · {gb} GB', { cpus: Number(vm.vcpus) || 1, gb: vm.ram_gb ?? '—' });
+}
+
+/**
+ * Memory the machine needs to start that the NAS cannot give now ("Needs 10 GB · 8 GB free"), or ''.
+ * Only for a machine that is off, and only when the server sent the free room.
+ * @param {any} vm
+ * @param {any} [mem] the host's memory figures (telemetry memory_budget)
+ */
+export function roomProblem(vm, mem) {
+  const free = typeof mem?.safe_headroom_gb === 'number' ? mem.safe_headroom_gb : null;
+  const want = Number(vm?.ram_gb);
+  if (free === null || !want || !isOff(vm) || vm?.override_active || want <= free) return '';
+  return t('vmcv.needs_room', 'Needs {want} GB · {free} GB free', { want, free });
+}
+
+/** The one line under the name: the address and how long it runs, or what a paused or stopped
+ *  machine keeps (its last backup), in words. */
+export function tileLine(vm, lastBackup = '') {
   const s = liveStats(vm);
-  if (!s) return '';
-  const ramGb = formatFixed((Number(vm.ram_gb) || 0) * (s.ram / 100), 1);
-  return html`<div class="vmx-live" aria-live="off">
-    <div class="vmx-meter">
-      <span class="vmx-meter-label">${t('vmx.cpu', 'Processor')}</span>
-      <span class="vmx-bar"><span class="vmx-bar-fill" data-live="cpu-bar" data-pct="${s.cpu}"></span></span>
-      <span class="vmx-meter-val" data-live="cpu">${s.cpu}%</span>
-    </div>
-    <div class="vmx-meter">
-      <span class="vmx-meter-label">${t('vmpg.ram_held', 'Memory in use')}</span>
-      <span class="vmx-bar"><span class="vmx-bar-fill is-ram" data-live="ram-bar" data-pct="${s.ram}"></span></span>
-      <span class="vmx-meter-val" data-live="ram" title="${t('vmpg.ram_held_hint', 'Memory the machine holds on the NAS, of what it was given')}" data-i18n-title="vmpg.ram_held_hint">${t('vmx.ram_of', '{used} of {total} GB', { used: ramGb, total: vm.ram_gb })}</span>
-    </div>
-    ${
-      s.uptime != null
-        ? html`<div class="vmx-uptime" data-live="up">${t('vmx.up', 'Running for {time}', { time: uptimeWords(s.uptime) })}</div>`
-        : ''
-    }
-  </div>`;
+  if (isRunning(vm)) {
+    const parts = [shownIp(vm)];
+    if (networkOf(vm).mode === 'nat') parts.push(t('vmcv.private', 'private network'));
+    else if (s && s.uptime != null) parts.push(t('vmcv.up', 'up {time}', { time: uptimeWords(s.uptime) }));
+    return parts.filter(Boolean).join(' · ');
+  }
+  if (isPaused(vm)) return t('vmcv.paused_line', 'Kept in memory · {gb} GB held', { gb: vm.ram_gb ?? '—' });
+  if (lastBackup) return t('vmcv.last_backup', 'Last backup {when}', { when: lastBackup });
+  return '';
+}
+
+/** The row's line on a phone (VMPhone board): the state and, while it runs, how long. */
+export function phoneLine(vm) {
+  const s = liveStats(vm);
+  const parts = [stateBadge(vm).text];
+  if (isRunning(vm) && s && s.uptime != null) parts.push(t('vmcv.up', 'up {time}', { time: uptimeWords(s.uptime) }));
+  return parts.join(' · ');
 }
 
 function notesHtml(vm, kvmFix) {
@@ -198,103 +214,102 @@ function discHtml(vm) {
   </div>`;
 }
 
+/** A machine that stopped by itself: the reason, short, as a mark under its name. */
 function crashHtml(vm) {
   const err = lastError(vm);
   if (!err || !stoppedByItself(vm)) return '';
-  return html`<div class="vmx-crash" role="note">
-    <span class="vmx-crash-text">${err.text}</span>
-    <button type="button" class="btn-pill-toggle is-small vmx-act" data-act="why">${t('vmx.why', 'Why it stopped')}</button>
-  </div>`;
+  return html`<p class="vmx-problem is-crit" role="note"><span class="vmx-crash-text">${err.text}</span></p>`;
 }
 
-/** The one main button for the machine's state (nothing an account may not do). */
-export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConsole()) {
+/** The one main button for the machine's state (nothing an account may not do). A machine that
+ *  stopped by itself offers "See why and fix" first; Start is then in "⋯". On the machine's page the
+ *  button is the header's main one, so it is drawn filled (`strong`). */
+export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConsole(), strong = false) {
+  const soft = strong ? 'is-primary' : 'is-soft';
   if (isShuttingDown(vm)) return manage ? raw(shuttingDownActionsHtml(vm)) : '';
   if (isRestarting(vm)) return manage || !vm.restart_late ? raw(restartingActionsHtml(vm)) : '';
   if (isRunning(vm)) {
     if (!console_) return '';
     if (hasScreen(vm))
-      return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act" data-act="screen">${t('vmm.open_console', 'Open console')}</button>`;
+      return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="screen">${t('vmcv.open_screen', 'Open screen')}</button>`;
     return isWindows(vm)
       ? ''
-      : html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act" data-act="serial">${t('vmx.c_serial', 'Text console')}</button>`;
+      : html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="serial">${t('vmx.c_serial', 'Text console')}</button>`;
   }
   if (!manage) return '';
   if (isPaused(vm)) {
-    return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act" data-act="resume">${t('vm.resume', 'Resume')}</button>`;
+    return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="resume">${t('vm.resume', 'Resume')}</button>`;
   }
-  return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act btn-vm-start" data-act="start">${t('vm.start', 'Start')}</button>`;
+  if (stoppedByItself(vm))
+    return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main" data-act="why">${t('vmcv.see_why', 'See why and fix')}</button>`;
+  return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act vmx-main btn-vm-start" data-act="start">${t('vm.start', 'Start')}</button>`;
+}
+
+const MORE_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+);
+
+/** The tile's screen: the live picture while it runs (and shows a screen), else a calm placeholder
+ *  with the system's letter; the state as a pill over it. */
+function screenHtml(vm, badge) {
+  const id = String(vm.id);
+  const live = isRunning(vm) && hasScreen(vm);
+  return html`<div class="vmx-screen" data-live-screen="${live ? '1' : '0'}" data-dim="${isRunning(vm) ? '0' : '1'}">
+    <span class="vmx-screen-mark" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
+    ${live ? html`<img class="vmx-thumb" data-vm-thumb="${id}" alt="${t('vmx.thumb_alt', 'The screen of {name}', { name: vm.name })}" hidden />` : ''}
+    <span class="vmx-pill" data-tone="${badge.tone}"><span class="vmx-dot" aria-hidden="true"></span><span class="vmx-state">${badge.text}</span></span>
+  </div>`;
 }
 
 /**
- * The card's markup.
+ * The tile's markup (VMLibrary board): the screen with the state over it, the system's letter, the
+ * name and "⋯", the system and its size, a problem mark, one line, and one full-width button.
  * @param {any} vm
- * @param {{ kvmFix?: string }} [ctx]
+ * @param {{ kvmFix?: string, mem?: any, lastBackup?: string }} [ctx]
  */
 export function cardHtml(vm, ctx = {}) {
   const badge = stateBadge(vm);
-  const ip = shownIp(vm);
-  const net = networkWords(vm);
-  const agent = agentOf(vm);
   const more = moreItems(vm);
   const id = String(vm.id);
-  const kind = osKind(vm);
-  const disk = vm.disk_size_gb != null ? t('vmx.disk_gb', '{gb} GB disk', { gb: vm.disk_size_gb }) : '';
-  const size = [
-    t('vmx.vcpus', '{n, plural, one {# processor} other {# processors}}', { n: Number(vm.vcpus) || 1 }),
-    t('vmx.ram_gb', '{gb} GB memory', { gb: vm.ram_gb }),
-    disk,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  return html`<article class="vmx-card glassmorphic-card kb-box" data-vm-id="${id}" data-tone="${badge.tone}">
-    <header class="vmx-card-head">
-      <span class="vmx-os" data-os="${kind}" aria-hidden="true">${ICON[kind]}</span>
-      <div class="vmx-card-title">
+  const problem = roomProblem(vm, ctx.mem);
+  const line = tileLine(vm, ctx.lastBackup || '');
+  const ip = shownIp(vm);
+  return html`<article class="vmx-card glassmorphic-card kb-box" data-vm-id="${id}" data-tone="${badge.tone}" data-problem="${problem ? '1' : '0'}" data-search="${`${vm.name} ${vm.description || ''}`.toLowerCase()}">
+    ${screenHtml(vm, badge)}
+    <div class="vmx-card-body">
+      <header class="vmx-card-head">
+        <span class="vmx-os" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
         <h3 class="vmx-name"><button type="button" class="vmx-open vmx-act" data-act="page" aria-label="${t('vmpg.open_page', 'Open the page of {name}', { name: vm.name })}">${vm.name}</button></h3>
-        <p class="vmx-desc">${vm.description || t('vmm.appliance', 'Virtual machine')}</p>
-      </div>
-      <span class="kb-tag kb-tag--${badge.tone} vmx-state">${badge.text}</span>
-    </header>
-    ${
-      isRunning(vm) && hasScreen(vm)
-        ? html`<img class="vmx-thumb" data-vm-thumb="${id}" alt="${t('vmx.thumb_alt', 'The screen of {name}', { name: vm.name })}" hidden />`
-        : ''
-    }
-    <ul class="vmx-facts">
-      <li>${bootWords(vm)}</li>
-      <li data-net="${net.warn ? 'fell-back' : networkOf(vm).mode}">${net.text}</li>
+        ${
+          more.length
+            ? menuHtml({
+                id: `vmx-more-${id}`,
+                label: MORE_ICON,
+                icon: true,
+                items: more,
+                aria: t('vmx.more_for', 'More for {name}', { name: vm.name }),
+              })
+            : ''
+        }
+      </header>
+      <p class="vmx-ph-line" data-tone="${badge.tone}"><i class="vmx-dot" aria-hidden="true"></i><span data-live="phone">${phoneLine(vm)}</span>${
+        problem ? html`<span> · ${problem}</span>` : ''
+      }</p>
+      <p class="vmx-sub"><span class="vmx-desc">${vm.description || t('vmm.appliance', 'Virtual machine')}</span><span class="vmx-size">${sizeShort(vm)}</span></p>
+      ${problem ? html`<p class="vmx-problem is-warn" role="note">${problem}</p>` : ''}
+      ${crashHtml(vm)}
       ${
-        ip
-          ? html`<li class="vmx-addr">
-            <span>${t('vmm.address', 'Address {ip}', { ip })}</span>
-            <button type="button" class="btn-pill-toggle is-ghost is-small vmx-act vmx-icon-btn" data-act="copy-ip" aria-label="${t('vm.copy_ip', 'Copy IP address')}" data-i18n-aria-label="vm.copy_ip" title="${t('vm.copy_ip', 'Copy IP address')}" data-i18n-title="vm.copy_ip">${COPY_ICON}</button>
-          </li>`
+        line
+          ? html`<p class="vmx-line" data-live="line">${
+              ip
+                ? html`<span class="vmx-addr">${ip}<button type="button" class="btn-pill-toggle is-ghost is-small vmx-act vmx-icon-btn" data-act="copy-ip" aria-label="${t('vm.copy_ip', 'Copy IP address')}" data-i18n-aria-label="vm.copy_ip" title="${t('vm.copy_ip', 'Copy IP address')}" data-i18n-title="vm.copy_ip">${COPY_ICON}</button></span><span data-live="up">${line.slice(ip.length)}</span>`
+                : line
+            }</p>`
           : ''
       }
-      ${
-        agent && isRunning(vm)
-          ? html`<li class="vmx-agent" data-on="${agent.connected ? '1' : '0'}">${
-              agent.connected ? t('vmx.agent_on', 'Guest tools installed') : t('vmx.agent_off', 'No guest tools')
-            }</li>`
-          : ''
-      }
-    </ul>
-    ${notesHtml(vm, ctx.kvmFix || '')} ${liveHtml(vm)}
-    <p class="vmx-size">${size}</p>
-    ${discHtml(vm)} ${crashHtml(vm)}
-    <div class="vmx-actions vm-card-actions">
-      ${mainActions(vm)}
-      ${
-        more.length
-          ? menuHtml({
-              id: `vmx-more-${id}`,
-              label: '⋯',
-              items: more,
-              aria: t('vmx.more_for', 'More for {name}', { name: vm.name }),
-            })
-          : ''
-      }
+      ${notesHtml(vm, ctx.kvmFix || '')}
+      ${discHtml(vm)}
+      <div class="vmx-actions vm-card-actions">${mainActions(vm)}</div>
     </div>
   </article>`;
 }
@@ -306,30 +321,14 @@ export function sizeBars(root) {
   });
 }
 
-/** Patches the live numbers of a card in place. */
+/** Patches the live line of a tile in place (its uptime) without redrawing it. */
 export function patchLive(card, vm) {
-  const s = liveStats(vm);
-  if (!s) return;
-  const set = (key, text) => {
-    const el = card.querySelector(`[data-live="${key}"]`);
-    if (el && el.textContent !== text) el.textContent = text;
-  };
-  const bar = (key, pct) => {
-    const el = /** @type {HTMLElement | null} */ (card.querySelector(`[data-live="${key}"]`));
-    if (el) {
-      el.dataset.pct = String(pct);
-      el.style.width = `${pct}%`;
-    }
-  };
-  set('cpu', `${s.cpu}%`);
-  bar('cpu-bar', s.cpu);
-  set(
-    'ram',
-    t('vmx.ram_of', '{used} of {total} GB', {
-      used: formatFixed((Number(vm.ram_gb) || 0) * (s.ram / 100), 1),
-      total: vm.ram_gb,
-    })
-  );
-  bar('ram-bar', s.ram);
-  if (s.uptime != null) set('up', t('vmx.up', 'Running for {time}', { time: uptimeWords(s.uptime) }));
+  const phone = card.querySelector('[data-live="phone"]');
+  if (phone && phone.textContent !== phoneLine(vm)) phone.textContent = phoneLine(vm);
+  const el = card.querySelector('[data-live="up"]');
+  if (!el) return;
+  const ip = shownIp(vm);
+  const line = tileLine(vm, /** @type {HTMLElement} */ (card).dataset.lastBackup || '');
+  const text = ip && line.startsWith(ip) ? line.slice(ip.length) : line;
+  if (el.textContent !== text) el.textContent = text;
 }

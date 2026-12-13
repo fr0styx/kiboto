@@ -127,6 +127,7 @@ describe('folders shared over virtio 9p', () => {
     await flush();
     const wiz = document.getElementById('modal-vm-wizard');
     wiz.querySelector('[data-choice="download"]').click();
+    wiz.querySelector('[data-wiz="next"]').click(); // Customize first (vmui-a)
     const entry = wiz.querySelector('input[name="vmx-entry"]');
     if (entry) entry.checked = true;
     wiz.querySelector('[data-wiz="next"]').click();
@@ -197,6 +198,7 @@ describe('USB sticks the server marks as radios', () => {
     await flush();
     const wiz = document.getElementById('modal-vm-wizard');
     wiz.querySelector('[data-choice="haos"]').click();
+    wiz.querySelector('[data-wiz="next"]').click(); // Customize first (vmui-a)
     const boxes = [...wiz.querySelectorAll('input[data-usb]')];
     expect(boxes.map((b) => [b.dataset.usb, b.checked])).toEqual([
       ['1cf1:0030', true],

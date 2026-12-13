@@ -116,17 +116,20 @@ describe('the create wizard (VM rebuild)', () => {
     mockServer();
   });
 
-  it('starts with six choices and asks for one before going on', async () => {
+  it('starts on the system picker (VMCreate board) and asks for a system before going on', async () => {
     openVmCreateWizard();
     await flush();
-    expect([...wiz().querySelectorAll('[data-choice]')].map((b) => b.dataset.choice)).toEqual([
-      'download',
-      'windows',
-      'cloud',
-      'haos',
-      'own',
-      'import',
+    expect([...wiz().querySelectorAll('.vmcr-door')].map((b) => b.dataset.door)).toEqual(['catalog', 'own', 'import']);
+    // every catalog system but the driver disc, each with the way it is made
+    expect([...wiz().querySelectorAll('.vmcr-sys')].map((b) => `${b.dataset.choice}:${b.dataset.entry}`)).toEqual([
+      'download:ubuntu-2404',
+      'download:debian-13',
+      'download:openwrt',
+      'haos:haos',
+      'windows:win11',
+      'cloud:deb-cloud',
     ]);
+    expect(wiz().querySelector('.vmx-dlg-foot > [data-wiz="next"]').hidden).toBe(true); // nothing chosen yet
     click('[data-wiz="next"]');
     expect(wiz().querySelector('.vmx-wiz-problem').textContent).toBe('Choose what to run.');
     expect(wiz().dataset.step).toBe('1');
@@ -142,6 +145,7 @@ describe('the create wizard (VM rebuild)', () => {
     openVmCreateWizard();
     await flush();
     click('[data-choice="windows"]');
+    click('[data-wiz="next"]'); // Customize first: the details (vmui-a)
     click('[data-wiz="next"]');
     expect(wiz().dataset.step).toBe('3');
     const home = wiz().querySelector('input[name="vmx-net"][value="br0"]').closest('label');
@@ -154,6 +158,7 @@ describe('the create wizard (VM rebuild)', () => {
     openVmCreateWizard();
     await flush();
     click('[data-choice="windows"]');
+    click('[data-wiz="next"]'); // Customize first: the details (vmui-a)
     expect(wiz().querySelector('a[href="https://example.invalid/win11"]')).not.toBeNull(); // Microsoft's page, guided
     expect(wiz().querySelector('#vmx-wiz-iso').value).toBe('/isos/Win11_x64.iso'); // the saved file is picked up
     wiz().querySelector('#vmx-wiz-sata').checked = true;
@@ -169,7 +174,7 @@ describe('the create wizard (VM rebuild)', () => {
     await flush(10);
     const body = api.post.mock.calls.find((c) => c[0] === '/api/vms')[1];
     expect(body).toMatchObject({
-      name: 'windows-11',
+      name: 'Windows 11',
       os_family: 'windows',
       firmware: 'uefi',
       tpm_enabled: true,
@@ -191,6 +196,7 @@ describe('the create wizard (VM rebuild)', () => {
     openVmCreateWizard();
     await flush();
     click('[data-choice="haos"]');
+    click('[data-wiz="next"]'); // Customize first: the details (vmui-a)
     const boxes = [...wiz().querySelectorAll('input[data-usb]')];
     expect(boxes.map((b) => [b.dataset.usb, b.checked])).toEqual([
       ['10c4:ea60', true],
@@ -213,6 +219,7 @@ describe('the create wizard (VM rebuild)', () => {
     openVmCreateWizard();
     await flush();
     click('[data-choice="cloud"]');
+    click('[data-wiz="next"]'); // Customize first: the details (vmui-a)
     click('[data-wiz="next"]');
     expect(wiz().querySelector('.vmx-wiz-problem').textContent).toContain('small letters');
     wiz().querySelector('#vmx-ci-user').value = 'anna';
@@ -249,7 +256,7 @@ describe('the create wizard (VM rebuild)', () => {
     await flush(10);
     expect(api.post).toHaveBeenCalledWith(
       '/api/vms/import',
-      expect.objectContaining({ path: '/isos/old.vmdk', name: 'import-a-vm', bridge: 'nat' })
+      expect.objectContaining({ path: '/isos/old.vmdk', name: 'Import a VM', bridge: 'nat' })
     );
     expect(api.post.mock.calls.some((c) => c[0] === '/api/vms')).toBe(false);
   });
@@ -312,7 +319,7 @@ describe('the create wizard (VM rebuild)', () => {
     await flush(12);
     expect(api.post.mock.calls.some((c) => c[0] === '/api/vms/vm-imp/action')).toBe(false);
     expect(showToast).toHaveBeenCalledWith(
-      'import-a-vm was made but did not start: The disk could not be read',
+      'Import a VM was made but did not start: The disk could not be read',
       'warning'
     );
   });
@@ -339,8 +346,9 @@ describe('the create wizard (VM rebuild)', () => {
     openVmCreateWizard();
     await flush();
     click('[data-choice="download"]');
+    click('[data-wiz="next"]'); // Customize first: the details (vmui-a)
     expect(wiz().querySelector('input[name="vmx-entry"]:checked').value).toBe('ubuntu-2404'); // one already on the NAS
-    expect(wiz().querySelector('#vmx-wiz-name').value).toBe('ubuntu');
+    expect(wiz().querySelector('#vmx-wiz-name').value).toBe('Ubuntu');
     click('[data-wiz="next"]');
     click('[data-wiz="next"]');
     api.post.mockImplementation(async (url) => {
@@ -380,7 +388,12 @@ describe('the wizard’s rules (VM rebuild)', () => {
         { cpu_capacity: { host_threads: 4 }, memory_budget: { safe_slider_max_gb: 6 } }
       )
     ).toMatchObject({ vcpus: 4, ram_gb: 6 });
-    expect(suggestName('Ubuntu Server 24.04', ['ubuntu-server-24-04'])).toBe('ubuntu-server-24-04-2');
+    expect(suggestName('Ubuntu Server 24.04', ['Ubuntu Server 24.04'])).toBe('Ubuntu Server 24.04 2');
+    expect(suggestName('Home Assistant')).toBe('Home Assistant');
+    expect(suggestName('debian-13.2.0-amd64-netinst.iso')).toBe('debian-13.2.0-amd64-netinst');
+    expect(suggestName('Win/11 <Pro> "x" `y`')).toBe('Win 11 Pro x y');
+    expect(suggestName('')).toBe('Virtual machine');
+    expect(suggestName('a')).toBe('a VM');
   });
 
   it('knows radio sticks and checks cloud answers', () => {

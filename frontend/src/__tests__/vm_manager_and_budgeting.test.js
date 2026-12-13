@@ -343,7 +343,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       await vi.waitFor(() => expect(document.querySelector('#vm-page [data-act="serial"]')).not.toBeNull());
       const page = document.getElementById('vm-page');
       expect(page.hidden).toBe(false);
-      expect(document.getElementById('vm-grid').hidden).toBe(true);
+      expect(document.getElementById('vm-lib').hidden).toBe(true);
       for (const cmd of ['screen', 'screen-window', 'serial', 'web', 'ssh', 'copy-ip', 'all'])
         expect(page.querySelector(`[data-act="${cmd}"]`)).not.toBeNull();
       expect(page.querySelector('[data-act="rdp"]')).toBeNull(); // a Linux machine: SSH, not remote desktop

@@ -24,7 +24,7 @@ describe('VMs on a phone (VMs report 34)', () => {
     expect(v).toContain('const safe = num(mem.safe_max_vm_ram_gb);');
     expect(v).toContain("let words = '—';");
     expect(src('components/vm/host-words.js')).toContain("typeof cpu?.overcommit_ratio === 'number'");
-    expect(src('components/vm/card.js')).toContain('vm.disk_size_gb != null');
+    expect(src('components/vm/card.js')).toContain("gb: vm.ram_gb ?? '—'");
     expect(v).toContain('badge.hidden = !badge.textContent');
   });
 });
