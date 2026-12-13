@@ -36,6 +36,10 @@ App Center: registry sign-ins are one row under Advanced that opens their form, 
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
 
+#### Security
+
+Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

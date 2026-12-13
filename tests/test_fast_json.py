@@ -1,7 +1,6 @@
 """
-Unit tests for backend/fast_json.py
-Verifies orjson acceleration, fallback handling, integer dict key sanitization,
-and non-serializable object conversion.
+Unit tests for backend/fast_json.py (Python's json since orjson was dropped):
+integer dict key sanitization, NaN as null, and non-serializable object conversion.
 """
 
 import math
@@ -50,10 +49,8 @@ def test_fast_json_set_and_bytes_handling():
     assert deserialized["signature"] == "header_magic"
 
 
-def test_fast_json_response_matches_orjson_response():
-    """FastJSONResponse gives the same bytes FastAPI's ORJSONResponse did."""
-    import orjson
-
+def test_fast_json_response_keeps_what_orjson_gave():
+    """The bytes FastAPI's ORJSONResponse gave: compact UTF-8, NaN and Infinity as null, int keys as text."""
     payload = {
         "cpu": {"temp": math.nan, "util": 12.25, "load_avg": [0.5, math.inf, -math.inf]},
         194: {"raw": 38},
@@ -61,9 +58,58 @@ def test_fast_json_response_matches_orjson_response():
         "big": 2**40,
     }
     body = FastJSONResponse(payload).body
-    assert body == orjson.dumps(payload, option=orjson.OPT_NON_STR_KEYS | orjson.OPT_SERIALIZE_NUMPY)
+    assert body == (
+        '{"cpu":{"temp":null,"util":12.25,"load_avg":[0.5,null,null]},"194":{"raw":38},'
+        '"name":"Zettlab D8 \u00fc","big":1099511627776}'
+    ).encode("utf-8")
     assert loads(body)["cpu"] == {"temp": None, "util": 12.25, "load_avg": [0.5, None, None]}
-    assert loads(body)["194"] == {"raw": 38}
+
+
+def test_fast_json_dates_uuids_enums_dataclasses_and_nan_inside_them():
+    import dataclasses
+    import datetime as dt
+    import enum
+    import uuid
+
+    class Kind(enum.Enum):
+        DISK = "disk"
+
+    @dataclasses.dataclass
+    class Reading:
+        kind: Kind
+        value: float
+
+    when = dt.datetime(2026, 12, 13, 15, 30, 0, tzinfo=dt.UTC)
+    out = loads(
+        dumps(
+            {
+                "at": when,
+                "day": when.date(),
+                "id": uuid.UUID(int=1),
+                "kind": Kind.DISK,
+                "reading": Reading(Kind.DISK, math.nan),
+                True: 1,
+                None: 2,
+            }
+        )
+    )
+    assert out["at"] == "2026-12-13T15:30:00+00:00" and out["day"] == "2026-12-13"
+    assert out["id"] == "00000000-0000-0000-0000-000000000001"
+    assert out["kind"] == "disk"
+    assert out["reading"] == {"kind": "disk", "value": None}
+    assert out["true"] == 1 and out["null"] == 2
+
+
+def test_no_orjson_is_imported():
+    """orjson stays out until a release fixes PYSEC-2026-4403 to -4406."""
+    from pathlib import Path
+
+    import backend.fast_json as fj
+
+    assert "orjson" not in vars(fj)
+    root = Path(fj.__file__).resolve().parents[1]
+    for name in ("requirements.txt", "requirements.lock", "requirements-dev.lock", "pyproject.toml"):
+        assert "orjson" not in (root / name).read_text(encoding="utf-8"), name
 
 
 def test_app_default_response_is_not_deprecated(client, auth_headers):
