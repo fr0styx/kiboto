@@ -130,6 +130,19 @@
 .file-manager-window:not(.fm-where-col):not(.fm-in-bin) .fm-main-col .fm-col-type { display: none; }
 .fm-split-side .fm-col-who { display: none; }
 
+/* Name always keeps a readable width. The other columns give way first, measured on the list's own
+   width (the details panel or a second pane narrows it, not only the window): at 1000 px with the
+   details panel open the fixed columns took all but 14 px and the names vanished. */
+.fm-main-pane { container-name: fmlist; }
+.fm-main-pane :is(.fm-header-row, .fm-row) .fm-col-name { min-width: 140px; }
+@container fmlist (max-width: 600px) {
+  .fm-main-pane :is(.fm-header-row, .fm-row) .fm-col-who { display: none; }
+}
+@container fmlist (max-width: 480px) {
+  .fm-main-pane :is(.fm-header-row, .fm-row) .fm-col-mtime { flex-basis: 92px; }
+  .fm-main-pane :is(.fm-header-row, .fm-row) :is(.fm-col-mtime, .fm-col-size, .fm-col-type) { flex-shrink: 1; min-width: 0; }
+}
+
 /* compact rows with a checkbox and no bar down the left */
 .fm-main-col .fm-list { padding: 0 12px; box-sizing: border-box; }
 .file-manager-window:not(.fm-mode-compact):not(.fm-cards) .fm-main-col .fm-list .fm-row { height: 40px; margin-bottom: 2px; padding: 0 8px; border-bottom: 0; border-radius: 9px; font-size: 13.5px; }

@@ -12,6 +12,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 App Center: the list of categories no longer stays empty when the catalog finished loading before Discover was opened.
 
+Files: the Name column no longer shrinks to nothing when the details panel is open in a small window; other columns give way first.
+
 #### Changed
 
 App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.
