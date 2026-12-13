@@ -6,6 +6,7 @@
 
 import { api } from '../api.js';
 import { html } from '../html.js';
+import { iconSvg } from './apps-icons.js';
 import { state } from '../state.js';
 import { imageRepo, logoSrc } from './catalog-view.js';
 import { rememberCatalog, wireItems } from './catalog-trust.js';
@@ -30,7 +31,7 @@ import {
   sideHtml,
   stepBack,
 } from './apps-store.js';
-import { renderUpdates, updatesHtml } from './apps-updates.js';
+import { renderUpdates, updateLine, updatesHtml } from './apps-updates.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -51,6 +52,7 @@ import {
   conditionRank,
   conditionView,
   needsLook,
+  statusLine,
 } from './app-condition.js';
 import { backupSaid } from './app-backup-said.js';
 import {
@@ -125,6 +127,8 @@ import {
   selectAllContainers,
   runBulkContainerAction,
   initSynchronizedTableScrollbars,
+  appIconHtml,
+  mainAction,
 } from './docker-table.js';
 
 // An icon next to translated words: screen readers skip it (UX-35)
@@ -215,6 +219,10 @@ export function initContainersManager() {
         <div id="aps-asks" class="aps-asks" role="region" aria-label="${t('aask.title', 'Requests for apps')}" data-i18n-aria-label="aask.title" hidden></div>
         <!-- Telemetry & Action Strip Header -->
         <div class="containers-telemetry-header">
+          <div class="aps-inst-top">
+            <h2 class="aps-inst-h" id="aps-inst-h">${t('aps.tab_installed', 'Installed')}</h2>
+            <p class="aps-inst-counts" id="aps-inst-counts" aria-hidden="true"></p>
+          </div>
           <div class="cwm-row">
             <!-- What is true of the apps, said once: the counts, and what needs a look -->
             <div class="cwm-row-2">
@@ -240,21 +248,23 @@ export function initContainersManager() {
           <div class="cwm-row-4">
             <div class="cw-docker-filter-pills cwm-row-5">
               <button class="btn-pill-toggle cw-filter-btn active" data-filter="all" aria-pressed="true"><span data-i18n="mgmt.docker_filter_all">${t('mgmt.docker_filter_all', 'All')}</span></button>
-              <button class="btn-pill-toggle cw-filter-btn cw-filter-look" data-filter="look" aria-pressed="false" hidden><span data-i18n="overview.word_look">${t('overview.word_look', 'Needs a look')}</span></button>
               <button class="btn-pill-toggle cw-filter-btn" data-filter="running"><span data-i18n="mgmt.docker_filter_running">${t('mgmt.docker_filter_running', 'Running')}</span></button>
               <button class="btn-pill-toggle cw-filter-btn" data-filter="stopped"><span data-i18n="mgmt.docker_filter_stopped">${t('mgmt.docker_filter_stopped', 'Stopped')}</span></button>
+              <button class="btn-pill-toggle cw-filter-btn cw-filter-look" data-filter="look" aria-pressed="false" hidden><span data-i18n="overview.word_look">${t('overview.word_look', 'Needs a look')}</span></button>
               <button class="btn-pill-toggle cw-filter-btn" id="btn-cw-filter-updates" data-filter="updates" style="display: none;"><span data-i18n="mgmt.docker_filter_updates">${t('mgmt.docker_filter_updates', 'Updates')}</span></button>
               <button class="btn-pill-toggle cw-filter-btn" data-filter="compose"><span data-i18n="mgmt.docker_filter_compose">${t('mgmt.docker_filter_compose', 'Stacks')}</span></button>
               <button class="btn-pill-toggle cw-filter-btn" data-filter="standalone"><span data-i18n="mgmt.docker_filter_standalone">${t('mgmt.docker_filter_standalone', 'Standalone')}</span></button>
             </div>
             <div class="cw-docker-search-wrap cwm-x-2">
-              <input type="search" id="cw-docker-search-input" placeholder="${t('apv.search', 'Search apps, images, ports…')}" aria-label="${t('apv.search', 'Search apps, images, ports…')}" data-i18n-aria-label="apv.search" class="tz-text-input cwm-xs-box">
+              ${iconSvg('search', 'aps-search-ic')}
+              <input type="search" id="cw-docker-search-input" placeholder="${t('acv.search_mine', 'Search my apps')}" aria-label="${t('apv.search', 'Search apps, images, ports…')}" data-i18n-aria-label="apv.search" class="tz-text-input cwm-xs-box">
             </div>
             <div class="cw-view-toggle" role="group" aria-label="${t('apv.view', 'Show the apps as')}" data-i18n-aria-label="apv.view">
               <button type="button" class="btn-pill-toggle is-small cw-view-btn" data-view="table" aria-pressed="true">${t('apv.view_table', 'List')}</button>
               <button type="button" class="btn-pill-toggle is-small cw-view-btn" data-view="cards" aria-pressed="false">${t('apv.view_cards', 'Cards')}</button>
             </div>
           </div>
+          <div id="aps-inst-banner" class="aps-inst-banner" hidden></div>
           <div id="cw-folder-bar" class="cw-folder-bar" role="toolbar" aria-label="${t('apv.folders', 'Folders')}" data-i18n-aria-label="apv.folders" hidden></div>
           <div id="cw-live" class="sr-only" aria-live="polite"></div>
         </div>
@@ -918,12 +928,48 @@ export function renderAppsSummary(failed = '') {
   // the counts are said here once (the filters carry none); a problem is said after them
   const listed = !failed && list.length > 0 && (!_cwDockerState || _cwDockerState.answering !== false);
   const shown = listed ? [countLine(cwCounts(list)), count ? text : ''].filter(Boolean).join(' · ') : text;
-  const cls = `cw-docker-status-chip is-${look}`;
+  // the counts sit beside the title in colour and a stop is the banner's (appcv-a): the sentence
+  // stays for a screen reader, and shows only when the list itself has a problem
+  const cls = `cw-docker-status-chip is-${look}${listed ? ' is-quiet' : ''}`;
   if (chip.className !== cls) chip.className = cls;
+  renderInstalledHead(listed ? list : null);
   // a live region: the same words written again each tick were read out again each tick
   if (said.textContent !== shown) said.textContent = shown;
   const btn = document.getElementById('cw-needs-look-btn');
   if (btn) btn.hidden = !count || _cwFilter === 'look';
+}
+
+/** The coloured counts beside Installed's title, and the banner of an app that stopped by itself. */
+function renderInstalledHead(list) {
+  const counts = document.getElementById('aps-inst-counts');
+  const c = list ? cwCounts(list) : null;
+  if (counts) {
+    const dot = (look, words) => html`<span class="aps-inst-count" data-look="${look}">${words}</span>`;
+    const next = c
+      ? String(
+          html`${dot('ok', t('aps.count_running', '{n} running', { n: c.running }))}${dot('muted', t('aps.count_stopped', '{n} stopped', { n: c.stopped }))}${c.updates ? dot('warn', t('acv.count_updates', '{count, plural, one {# update} other {# updates}}', { count: c.updates })) : ''}`
+        )
+      : '';
+    if (counts.innerHTML !== next) counts.innerHTML = next;
+  }
+  const banner = /** @type {HTMLElement | null} */ (document.getElementById('aps-inst-banner'));
+  if (!banner) return;
+  const ended = (list || []).find((x) => needsLook(x) && ['crashed', 'dead'].includes(conditionOf(x)));
+  banner.hidden = !ended;
+  if (!ended) {
+    if (banner.textContent) banner.textContent = '';
+    return;
+  }
+  const view = conditionView(ended);
+  const id = String(ended.id || '');
+  const start = canManageApps()
+    ? html`<button type="button" class="aps-pill aps-pill-warn btn-container-act" data-id="${id}" data-name="${ended.name}" data-action="start">${t('acv.start_again', 'Start again')}</button>`
+    : '';
+  const next = String(
+    html`${iconSvg('warn', 'aps-inst-banner-ic')}<p class="aps-inst-banner-t"><strong>${t('acv.stopped_itself', '{name} stopped by itself', { name: ended.name })}</strong> ${view.why || ''}</p>
+      <button type="button" class="aps-pill btn-docker-name-link" data-id="${id}" data-name="${ended.name}" aria-label="${t('acv.why_named', 'Why did {name} stop?', { name: ended.name })}">${t('acv.why', 'Why?')}</button>${start}`
+  );
+  if (banner.innerHTML !== next) banner.innerHTML = next;
 }
 
 export async function loadContainersData(isBackground = false) {
@@ -1152,6 +1198,11 @@ export function renderContainersWindowTable(containersList = null) {
   }
 
   bindCwListEvents(tbody);
+  // the banner of a stopped app and the side panel act as the rows do (appcv-a)
+  for (const id of ['aps-inst-banner', 'aps-appset']) {
+    const el = document.getElementById(id);
+    if (el) bindCwListEvents(el);
+  }
   bindCwReorder(tbody);
 
   renderCwRows(tbody, filtered, currentHost);
@@ -1292,10 +1343,13 @@ function bindCwReorder(root) {
 
 function renderCwFolders(rows) {
   const bar = document.getElementById('cw-folder-bar');
-  renderFolderBar(bar, rows, () => {
+  const chosen = () => {
     clearSelectedContainers();
     renderContainersWindowTable();
-  });
+  };
+  renderFolderBar(bar, rows, chosen);
+  // the sidebar's list of folders (appcv-a); the bar above the list stays for a phone
+  renderFolderBar(document.getElementById('aps-side-folders-list'), rows, chosen, { list: true });
   // the folders scroll sideways on a phone and say so at the edge; watched once shown (a hidden row
   // has no flex layout and would get the arrow laid over its corner instead)
   if (bar && !bar.hidden) watchSideScroll(bar);
@@ -1752,16 +1806,59 @@ export function cwAppItems(row) {
   return items;
 }
 
-/** Opens an app's Settings page in Installed (its name does, for every app). */
+/** The side panel's top (appcv-a, the Installed board): Open, the row's main action and Stop, and
+ *  the update waiting, with the same buttons and rules as the row. */
+export function appPanelTopHtml(row, { canManage, host, update }) {
+  const id = String(row.id || '');
+  const url = row.state === 'running' && row.webui_url ? String(row.webui_url).replace('[HOST]', host) : '';
+  const open = /^https?:\/\//i.test(url)
+    ? html`<a class="aps-pill aps-act-install is-big" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${t('apps.open_name', 'Open {name}', { name: row.name })}">${t('apps.open', 'Open')}</a>`
+    : '';
+  const btn = (act, key, english) =>
+    html`<button type="button" class="aps-pill is-big btn-container-act" data-id="${id}" data-name="${row.name}" data-action="${act}">${t(key, english)}</button>`;
+  const main = mainAction(row);
+  const acts = canManage
+    ? html`${btn(main.act, main.key, main.english)}${main.act !== 'stop' && canStop(row) ? btn('stop', 'appmenu.stop', 'Stop') : ''}`
+    : '';
+  const upd =
+    canManage && update && update.has_update
+      ? html`<div class="aps-panel-upd"><span class="aps-panel-upd-t"><strong>${t('acv.update_ready', 'Update ready')}</strong><span>${updateLine(update)}</span></span>${btn('update-single', 'dkt.update_badge', 'Update')}</div>`
+      : '';
+  return String(html`<div class="aps-panel-acts">${open}${acts}</div>${upd}`);
+}
+
+let _cwChosenKey = ''; // the app whose panel is open: its row is marked
+
+/** Marks the row of the app whose panel is open. */
+function markChosenRow(tr, c) {
+  const on = Boolean(_cwChosenKey) && appKey(c) === _cwChosenKey;
+  if (tr.classList.contains('is-chosen') !== on) tr.classList.toggle('is-chosen', on);
+}
+
+/** Opens an app's Settings in Installed (its name does, for every app): beside the list on a wide
+ *  window, in its place on a narrow one. */
 function openCwAppSettings(row) {
   if (!containersWindow || !row) return false;
   const view = conditionView(row);
+  _cwChosenKey = appKey(row);
+  for (const tr of containersWindow.querySelectorAll('#cw-docker-containers-tbody tr[data-drag-key]'))
+    tr.classList.toggle('is-chosen', /** @type {HTMLElement} */ (tr).dataset.dragKey === _cwChosenKey);
   return openAppSettings(containersWindow, row, {
     state: view.word,
-    why: view.why,
+    why: view.why || statusLine(row),
+    look: view.look,
+    logo: appIconHtml(withCatalogLogo(row)),
+    top: appPanelTopHtml(row, {
+      canManage: canManageApps(),
+      host: window.location.hostname,
+      update: cwUpdateInfo(row),
+    }),
     canManage: canManageApps(),
     items: cwAppItems(row),
-    onBack: () => renderContainersWindowTable(),
+    onBack: () => {
+      _cwChosenKey = '';
+      renderContainersWindowTable();
+    },
   });
 }
 
@@ -1816,12 +1913,14 @@ function createCwContainerRow(c, currentHost) {
   const tr = createSharedContainerRow(c, currentHost, cwUpdateInfo(c));
   tr.classList.toggle('cw-app-row', isAppRow(c));
   tr.dataset.dragKey = appKey(c);
+  markChosenRow(tr, c);
   tr.draggable = cwReorderOn() && !appsDetailsOn();
   return tr;
 }
 
 function updateCwContainerRow(tr, c, currentHost) {
   tr.dataset.dragKey = appKey(c);
+  markChosenRow(tr, c);
   tr.draggable = cwReorderOn() && !appsDetailsOn();
   return updateSharedContainerRow(tr, c, currentHost, cwUpdateInfo(c));
 }
@@ -2002,6 +2101,18 @@ export async function cwContainerAct(act, cid, cname, actBtn) {
   }
 }
 
+/** A row of the list by its id: shown now, else counted (the banner and the side panel name apps a
+ *  filter may hide), else one container. */
+function cwRowById(cid) {
+  if (!cid) return null;
+  return (
+    _cwFilteredList.find((x) => x.id === cid) ||
+    cwCountedList().find((x) => x.id === cid) ||
+    _cwContainersList.find((x) => x.id === cid) ||
+    null
+  );
+}
+
 /** Clicks in the list (the table body or the cards): stack pills, the row's buttons, the app's name. */
 function onCwListClick(e) {
   const target = /** @type {HTMLElement} */ (e.target);
@@ -2019,7 +2130,7 @@ function onCwListClick(e) {
     e.stopPropagation();
     const cid = actBtn.dataset.id;
     const act = actBtn.dataset.action;
-    const appRow = String(cid || '').startsWith('app:') ? _cwFilteredList.find((x) => x.id === cid) : null;
+    const appRow = String(cid || '').startsWith('app:') ? cwRowById(cid) : null;
     if (appRow) {
       onAppRowAct(appRow, act, actBtn);
       return;
@@ -2035,8 +2146,7 @@ function onCwListClick(e) {
   if (nameLink) {
     e.stopPropagation();
     const cid = nameLink.dataset.id;
-    const appRow = String(cid || '').startsWith('app:') ? _cwFilteredList.find((x) => x.id === cid) : null;
-    const row = appRow || _cwFilteredList.find((x) => x.id === cid) || _cwContainersList.find((x) => x.id === cid);
+    const row = cwRowById(cid);
     if (row) openCwAppSettings(row);
     else if (cid) openContainerInspector(cid, nameLink.dataset.name);
   }

@@ -10,8 +10,9 @@
 .cw-open-btn { text-decoration: none; }
 /* the count on the chosen filter: brand colour on the tinted button was 3.65:1 */
 .cw-filter-btn.active .docker-count-badge { color: var(--kb-text-strong); }
-/* the household view picks apps for the bulk bar too (appui-b): only the Docker columns go */
-.cw-simple .docker-telemetry-cell, .cw-simple .docker-ports-cell,
+/* the household view picks apps for the bulk bar too (appui-b): only the Docker columns go; CPU and
+   memory stay, as the Installed board shows them (appcv-a) */
+.cw-simple .docker-ports-cell,
 .cw-simple th[data-sort-col="cpu"], .cw-simple th[data-sort-col="ports"] { display: none !important; }
 
 /* a stack's apps say which stack they belong to, in the simple view (SET-25) */
@@ -264,9 +265,10 @@
 /* the simple view: search and "Needs a look" stay; the other filters are Docker words. Above the
    sheets' rules: the stacked and tablet sheets show every button without an inline display on touch
    screens, so Running, Stopped, Stacks and Standalone came back there, and a hidden "Needs a look 0"
-   showed. The phone's page has Back above it and the Apps tab lit below: the window's title bar was
+   showed. On a desktop Running and Stopped are the Installed board's own segments (appcv-a). The phone's page has Back above it and the Apps tab lit below: the window's title bar was
    a second row of chrome that only said "Apps" again (601-768 px has no tabs and keeps it). */
-#containers-manager-window.cw-simple .cw-filter-btn:not([data-filter="all"], [data-filter="look"]),
+:is(body.mobile-mode, body.phone-shell) #containers-manager-window.cw-simple .cw-filter-btn:not([data-filter="all"], [data-filter="look"]),
+#containers-manager-window.cw-simple .cw-filter-btn:is([data-filter="compose"], [data-filter="standalone"], [data-filter="updates"]),
 #containers-manager-window .cw-filter-btn[hidden],
 body.phone-shell #containers-manager-window > .os-window-header { display: none !important; }
 

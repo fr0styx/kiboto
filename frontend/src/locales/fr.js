@@ -15486,4 +15486,12 @@ export default {
   "acv.links": "Liens",
   "acv.from_named": "De {name}",
   "acv.from_kiboto": "Du catalogue de Kiboto",
+  "acv.my_folders": "Mes dossiers",
+  "acv.search_mine": "Chercher dans mes applis",
+  "acv.count_updates": "{count, plural, one {# mise à jour} other {# mises à jour}}",
+  "acv.start_again": "Redémarrer",
+  "acv.stopped_itself": "{name} s’est arrêtée toute seule",
+  "acv.why": "Pourquoi ?",
+  "acv.why_named": "Pourquoi {name} s’est-elle arrêtée ?",
+  "acv.update_ready": "Mise à jour prête",
 };

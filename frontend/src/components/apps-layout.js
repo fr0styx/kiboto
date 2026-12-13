@@ -7,6 +7,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html } from '../html.js';
+import { iconSvg } from './apps-icons.js';
 import { showToast, showPromptToast } from '../toast.js';
 import { openAppMenu } from './app-menu.js';
 
@@ -174,7 +175,7 @@ export function setOrder(shownOrder) {
  * @param {any[]} rows the apps the list would show in "All"
  * @param {() => void} onChange
  */
-export function renderFolderBar(bar, rows, onChange) {
+export function renderFolderBar(bar, rows, onChange, { list = false } = {}) {
   if (!bar) return;
   bar.hidden = !_supported;
   if (!_supported) return;
@@ -186,13 +187,23 @@ export function renderFolderBar(bar, rows, onChange) {
     return rowKeys.filter((k) => inIt.has(k)).length;
   };
   const pinnedCount = count(_layout.pinned);
+  // the sidebar's list (appcv-a, the Installed board): a folder sign, the name and the count
   const chip = (id, label, n) =>
-    html`<button type="button" class="btn-pill-toggle is-small cw-folder-chip${id === _active ? ' active' : ''}" data-folder="${id}" aria-pressed="${id === _active}">${label}<span class="docker-count-badge">${n}</span></button>`;
-  const chips = [chip('', t('apv.folder_all', 'All apps'), rows.length)];
+    list
+      ? html`<button type="button" class="aps-folder${id === _active ? ' active' : ''}" data-folder="${id}" aria-pressed="${id === _active}">${iconSvg(id === PINNED ? 'pin' : 'folder', 'aps-folder-ic')}<span class="aps-folder-name">${label}</span><span class="aps-folder-n">${n}</span></button>`
+      : html`<button type="button" class="btn-pill-toggle is-small cw-folder-chip${id === _active ? ' active' : ''}" data-folder="${id}" aria-pressed="${id === _active}">${label}<span class="docker-count-badge">${n}</span></button>`;
+  // the sidebar's list has no "All apps": Installed itself is all of them, and the folder chosen
+  // again goes back to it
+  const chips = list ? [] : [chip('', t('apv.folder_all', 'All apps'), rows.length)];
   if (pinnedCount || _active === PINNED) chips.push(chip(PINNED, t('apv.folder_pinned', 'Pinned'), pinnedCount));
   for (const f of _layout.folders) chips.push(chip(f.name, f.name, count(f.apps)));
   const own = _active && _active !== PINNED;
-  bar.innerHTML = html`${chips}
+  if (list) {
+    bar.innerHTML = html`${chips}
+      <button type="button" class="aps-folder aps-folder-new" data-folder-act="new">${iconSvg('plus', 'aps-folder-ic')}<span class="aps-folder-name">${t('apv.folder_new', 'New folder')}</span></button>
+      ${own ? html`<span class="aps-folder-acts"><button type="button" class="aps-link-btn" data-folder-act="rename">${t('apv.folder_rename', 'Rename')}</button><button type="button" class="aps-link-btn is-danger" data-folder-act="remove">${t('apv.folder_remove', 'Remove folder')}</button></span>` : ''}`;
+  } else
+    bar.innerHTML = html`${chips}
     <button type="button" class="btn-pill-toggle is-small cw-folder-new" data-folder-act="new">${t('apv.folder_new', 'New folder')}</button>
     ${own ? html`<button type="button" class="btn-pill-toggle is-small" data-folder-act="rename">${t('apv.folder_rename', 'Rename')}</button>` : ''}
     ${own ? html`<button type="button" class="btn-pill-toggle is-small is-danger" data-folder-act="remove">${t('apv.folder_remove', 'Remove folder')}</button>` : ''}`;
@@ -202,7 +213,8 @@ export function renderFolderBar(bar, rows, onChange) {
     const el = /** @type {HTMLElement} */ (e.target).closest('button');
     if (!el) return;
     if (el.dataset.folder !== undefined) {
-      _active = el.dataset.folder || '';
+      const folder = el.dataset.folder || '';
+      _active = list && folder === _active ? '' : folder;
       onChange();
       return;
     }

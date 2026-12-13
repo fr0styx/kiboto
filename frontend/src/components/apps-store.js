@@ -84,7 +84,10 @@ export function sideHtml() {
       <h3 class="aps-side-h" id="aps-cats-h">${t('aps.categories', 'Categories')}</h3>
       <div class="aps-cats" id="aps-cats" role="group" aria-labelledby="aps-cats-h"></div>
     </div>
-    <div class="aps-side-folders" id="aps-side-folders"></div>
+    <div class="aps-side-folders" id="aps-side-folders">
+      <h3 class="aps-side-h" id="aps-folders-h">${t('acv.my_folders', 'My folders')}</h3>
+      <div class="aps-folders" id="aps-side-folders-list" role="group" aria-labelledby="aps-folders-h" hidden></div>
+    </div>
     <div class="aps-side-foot">
       <button type="button" id="btn-cw-own-app" class="aps-nav aps-own-btn" data-aps-manage title="${t('aps.own_note', 'For an app that is not here: from a Compose file, a link or a docker run line.')}" data-i18n-title="aps.own_note"><span class="aps-nav-ic">${iconSvg('own')}</span><span class="aps-nav-label">${t('own.title', 'Add your own app')}</span></button>
       ${navHtml('settings', t('aps.tab_settings', 'Settings'))}

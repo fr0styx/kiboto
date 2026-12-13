@@ -191,14 +191,19 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
   const seen = view.dismissed
     ? `<span class="cw-seen-tag" title="${escapeHtml(t('apv.seen_title', 'You said this stop is fine. It is not counted above the list.'))}" data-i18n-title="apv.seen_title">${escapeHtml(t('apv.seen', 'Seen'))}</span>`
     : '';
+  const hasUpdate = Boolean(updateInfo?.has_update);
+  // "Update ready" in the line under the name (appcv-a, the Installed board; the badge is the
+  // Docker details')
+  const updNote = hasUpdate
+    ? `<span class="cw-upd-note">${escapeHtml(t('acv.update_ready', 'Update ready'))}</span>`
+    : '';
   const statusHtml = `
     <div class="docker-condition is-${view.look}" title="${escapeHtml(c.status || '')}">
       <span class="docker-state-badge"><span aria-hidden="true">${view.icon}</span> ${escapeHtml(view.word)}</span>${seen}
-      <span class="docker-status-text">${escapeHtml(view.why || statusLine(c))}</span>
+      <span class="docker-status-text">${escapeHtml(view.why || statusLine(c))}</span>${updNote}
     </div>
   `;
 
-  const hasUpdate = Boolean(updateInfo?.has_update);
   // a database's move to another major version waits for the person: the badge says so and asks
   const updateBadge =
     hasUpdate && updateInfo?.database_upgrade

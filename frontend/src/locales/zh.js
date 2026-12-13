@@ -15486,4 +15486,12 @@ export default {
   "acv.links": "链接",
   "acv.from_named": "来自 {name}",
   "acv.from_kiboto": "来自 Kiboto 自己的目录",
+  "acv.my_folders": "我的文件夹",
+  "acv.search_mine": "搜索我的应用",
+  "acv.count_updates": "{count, plural, other {# 个更新}}",
+  "acv.start_again": "重新启动",
+  "acv.stopped_itself": "{name} 自行停止了",
+  "acv.why": "为什么？",
+  "acv.why_named": "{name} 为什么停止了？",
+  "acv.update_ready": "可以更新",
 };

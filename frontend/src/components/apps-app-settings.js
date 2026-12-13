@@ -5,7 +5,8 @@
  * pin, folder, notes, its parts' details and, for experts, its configuration.
  */
 import { api } from '../api.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
+import { iconSvg } from './apps-icons.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { policyWords } from './apps-settings.js';
@@ -33,8 +34,9 @@ const itemHtml = (item, i) =>
   html`<li><button type="button" class="aps-appset-item${item.destructive ? ' is-danger' : ''}" data-appset-item="${i}"><span class="aps-appset-icon" aria-hidden="true">${item.icon || ''}</span><span class="aps-appset-label">${item.label}</span><span class="aps-appset-go" aria-hidden="true">›</span></button></li>`;
 
 /**
- * The page's markup.
- * @param {{ name: string, state: string, why?: string, canManage: boolean, items: Array<any> }} view
+ * The page's markup. Beside the list on a wide window it is the Installed board's side panel: the
+ * app's logo, name and state with a close button, then `top` (its buttons and an update waiting).
+ * @param {{ name: string, state: string, why?: string, look?: string, logo?: string, top?: string, canManage: boolean, items: Array<any> }} view
  */
 export function appSettingsHtml(view) {
   const toggle = view.canManage
@@ -45,11 +47,16 @@ export function appSettingsHtml(view) {
       </section>`
     : '';
   return html`<div class="aps-appset-body" data-scrollable="true">
-    <button type="button" class="aps-back" data-appset-back><span aria-hidden="true">‹</span> ${t('aps.tab_installed', 'Installed')}</button>
+    <button type="button" class="aps-back aps-appset-back" data-appset-back><span aria-hidden="true">‹</span> ${t('aps.tab_installed', 'Installed')}</button>
     <header class="aps-appset-head">
-      <h2 class="aps-appset-name" id="aps-appset-title">${view.name}</h2>
-      <p class="aps-set-note">${[view.state, view.why].filter(Boolean).join(' · ')}</p>
+      ${view.logo ? raw(view.logo) : ''}
+      <div class="aps-appset-words">
+        <h2 class="aps-appset-name" id="aps-appset-title">${view.name}</h2>
+        <p class="aps-set-note aps-appset-state" data-look="${view.look || ''}">${[view.state, view.why].filter(Boolean).join(' · ')}</p>
+      </div>
+      <button type="button" class="aps-appset-close" data-appset-back aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">${iconSvg('close', 'aps-ic')}</button>
     </header>
+    ${view.top ? raw(view.top) : ''}
     ${toggle}
     <section class="aps-set-card" aria-labelledby="aps-appset-more">
       <h3 class="aps-set-card-title" id="aps-appset-more">${t('aps.tab_settings', 'Settings')}</h3>
@@ -107,14 +114,23 @@ async function fillToggle(win, parts) {
  * Opens an app's Settings in Installed.
  * @param {HTMLElement} win the App Center window
  * @param {any} row the app (an app row with parts, or one container)
- * @param {{ state: string, why?: string, canManage: boolean, items: Array<any>, onBack?: () => unknown }} opts
+ * @param {{ state: string, why?: string, look?: string, logo?: string, top?: string, canManage: boolean, items: Array<any>, onBack?: () => unknown }} opts
  */
 export function openAppSettings(win, row, opts) {
   const box = /** @type {HTMLElement | null} */ (win.querySelector('#aps-appset'));
   if (!box) return false;
   _open = { win, row, items: opts.items, onBack: opts.onBack };
   box.innerHTML = String(
-    appSettingsHtml({ name: row.name, state: opts.state, why: opts.why, canManage: opts.canManage, items: opts.items })
+    appSettingsHtml({
+      name: row.name,
+      state: opts.state,
+      why: opts.why,
+      look: opts.look,
+      logo: opts.logo,
+      top: opts.top,
+      canManage: opts.canManage,
+      items: opts.items,
+    })
   );
   box.hidden = false;
   win.querySelector('#aps-installed')?.classList.add('aps-appset-on');

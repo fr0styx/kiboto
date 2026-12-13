@@ -34,6 +34,7 @@ const APPS = [
 ];
 let containers = [];
 let updates = {};
+let layout = null;
 const $ = (sel) => /** @type {HTMLElement} */ (document.querySelector(sel));
 const win = () => /** @type {HTMLElement} */ (document.getElementById('containers-manager-window'));
 
@@ -46,6 +47,7 @@ beforeEach(() => {
   window.location.hash = '';
   containers = [];
   updates = {};
+  layout = null;
   cm._resetCwAutoRefreshForTesting();
   store._resetStoreForTesting();
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
@@ -54,6 +56,11 @@ beforeEach(() => {
     if (u.startsWith('/api/docker/containers')) return containers;
     if (u.startsWith('/api/docker/updates/status')) return updates;
     if (u.startsWith('/api/docker/status')) return { available: true, answering: true };
+    if (u === '/api/docker/apps/layout') {
+      if (!layout) throw new Error('no layout');
+      return layout;
+    }
+    if (u === '/api/docker/updates/policies') return { default: 'notify' };
     return [];
   });
 });
@@ -316,5 +323,126 @@ describe("an app's page as its board", () => {
     expect(home.blurbOf('jellyfin')).toBe('Watch your films and shows on every screen in the house.');
     expect(home.blurbOf('immich')).toContain('photos');
     expect(home.blurbOf('nope')).toBe('');
+  });
+});
+
+describe('Installed as its board', () => {
+  const box = (name, state = 'running', extra = {}) => ({
+    id: `id-${name}`,
+    name,
+    image: `x/${name}`,
+    state,
+    status: state === 'running' ? 'Up 3 days' : 'Exited (137) 2 hours ago',
+    kiboto_app: true,
+    ...extra,
+  });
+  const openInstalled = async () => {
+    cm.initContainersManager();
+    cm.openContainersManager({ view: 'installed' });
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('#cw-docker-containers-tbody .btn-docker-name-link').length).toBeGreaterThan(0)
+    );
+  };
+
+  it('the title with coloured counts, the segments in the board’s order, and the banner of an app that stopped by itself', async () => {
+    containers = [
+      box('homeassistant', 'running', { webui_url: 'http://[HOST]:8123/', primary_port: 8123 }),
+      box('photoprism', 'exited', { condition: { kind: 'crashed', oom: true } }),
+      box('navidrome', 'exited', { condition: { kind: 'stopped' } }),
+    ];
+    updates = { checked_at: 1765000000, containers: { homeassistant: { has_update: true } } };
+    await openInstalled();
+    expect($('#aps-inst-h').textContent).toBe('Installed');
+    await vi.waitFor(() => expect($('#aps-inst-counts').textContent).toContain('1 update'));
+    expect([...document.querySelectorAll('#aps-inst-counts .aps-inst-count')].map((e) => e.dataset.look)).toEqual([
+      'ok',
+      'muted',
+      'warn',
+    ]);
+    expect($('#cw-status-chip').classList.contains('is-quiet')).toBe(true); // the sentence stays for a screen reader
+    expect([...document.querySelectorAll('.cw-filter-btn')].map((b) => b.dataset.filter).slice(0, 4)).toEqual([
+      'all',
+      'running',
+      'stopped',
+      'look',
+    ]);
+    const banner = $('#aps-inst-banner');
+    expect(banner.hidden).toBe(false);
+    expect(banner.querySelector('strong')?.textContent).toBe('photoprism stopped by itself');
+    expect(banner.querySelector('.btn-container-act[data-action="start"]')?.textContent).toBe('Start again');
+    expect($('#cw-docker-search-input').getAttribute('placeholder')).toBe('Search my apps');
+    // the row says "Update ready" under the name
+    expect($('#cw-docker-containers-tbody .cw-upd-note')?.textContent).toBe('Update ready');
+    // Why? opens the app's panel, Start again starts it
+    const post = vi.spyOn(api, 'post').mockResolvedValue({});
+    banner.querySelector('.btn-docker-name-link')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect($('#aps-appset-title').textContent).toBe('photoprism');
+    banner.querySelector('.btn-container-act')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    expect(String(post.mock.calls[0][0])).toContain('id-photoprism');
+  });
+
+  it('no banner and no counts when nothing stopped by itself or Docker is not there', async () => {
+    containers = [box('jellyfin')];
+    await openInstalled();
+    expect($('#aps-inst-banner').hidden).toBe(true);
+    await vi.waitFor(() => expect($('#aps-inst-counts').textContent).toBe('1 running0 stopped'));
+  });
+
+  it("the app's panel: logo, state, close, its buttons and the update waiting; its row is marked", async () => {
+    containers = [
+      box('homeassistant', 'running', { webui_url: 'http://[HOST]:8123/', primary_port: 8123 }),
+      box('navidrome', 'exited'),
+    ];
+    updates = { checked_at: 1765000000, containers: { homeassistant: { has_update: true } } };
+    await openInstalled();
+    await vi.waitFor(() => expect($('#cw-docker-containers-tbody .cw-upd-note')).not.toBeNull());
+    /** @type {HTMLElement} */ (
+      $('#cw-docker-containers-tbody .btn-docker-name-link[data-name="homeassistant"]')
+    ).click();
+    const panel = $('#aps-appset');
+    expect(panel.querySelector('.aps-appset-head .cw-app-icon')).not.toBeNull();
+    expect(panel.querySelector('.aps-appset-state')?.getAttribute('data-look')).toBe('ok');
+    expect([...panel.querySelectorAll('.aps-panel-acts > *')].map((b) => b.textContent)).toEqual([
+      'Open',
+      'Restart',
+      'Stop',
+    ]);
+    expect(panel.querySelector('.aps-panel-acts a')?.getAttribute('href')).toContain(':8123/');
+    expect(panel.querySelector('.aps-panel-upd strong')?.textContent).toBe('Update ready');
+    expect($('#cw-docker-containers-tbody tr.is-chosen')?.getAttribute('data-drag-key')).toBe('homeassistant');
+    /** @type {HTMLElement} */ (panel.querySelector('.aps-appset-close')).click();
+    expect($('#aps-installed').classList.contains('aps-appset-on')).toBe(false);
+    expect($('#cw-docker-containers-tbody tr.is-chosen')).toBeNull();
+  });
+
+  it('a read-only account gets the panel without buttons the server would refuse', () => {
+    const top = cm.appPanelTopHtml(box('x', 'running', { webui_url: 'http://[HOST]:1/' }), {
+      canManage: false,
+      host: 'nas',
+      update: { has_update: true },
+    });
+    const div = document.createElement('div');
+    div.innerHTML = top;
+    expect([...div.querySelectorAll('.aps-panel-acts > *')].map((b) => b.textContent)).toEqual(['Open']);
+    expect(div.querySelector('.aps-panel-upd')).toBeNull();
+    div.innerHTML = cm.appPanelTopHtml(box('y', 'exited'), { canManage: true, host: 'nas', update: null });
+    expect([...div.querySelectorAll('.aps-panel-acts > *')].map((b) => b.textContent)).toEqual(['Start']);
+  });
+
+  it('the folders are a list in the sidebar; choosing the chosen one again shows every app', async () => {
+    layout = { folders: [{ name: 'Media', apps: ['jellyfin'] }], pinned: [], order: [] };
+    containers = [box('jellyfin'), box('nextcloud')];
+    await openInstalled();
+    await vi.waitFor(() => expect($('#aps-side-folders-list').hidden).toBe(false));
+    const list = $('#aps-side-folders-list');
+    expect([...list.querySelectorAll('.aps-folder[data-folder]')].map((b) => b.textContent)).toEqual(['Media1']);
+    expect(list.querySelector('.aps-folder-new')?.textContent).toBe('New folder');
+    /** @type {HTMLElement} */ (list.querySelector('[data-folder="Media"]')).click();
+    expect(document.querySelectorAll('#cw-docker-containers-tbody .btn-docker-name-link')).toHaveLength(1);
+    expect($('#aps-side-folders-list [data-folder="Media"]').getAttribute('aria-pressed')).toBe('true');
+    expect($('#aps-side-folders-list .aps-folder-acts')).not.toBeNull(); // Rename and Remove for the chosen one
+    /** @type {HTMLElement} */ ($('#aps-side-folders-list [data-folder="Media"]')).click();
+    expect(document.querySelectorAll('#cw-docker-containers-tbody .btn-docker-name-link')).toHaveLength(2);
   });
 });

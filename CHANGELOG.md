@@ -20,6 +20,12 @@ App Center: Discover opens on a Featured app of the week, a few picks to start w
 
 App Center: an app's page uses the whole window beside the sidebar, with a back link to where you came from, a strip of facts (how safe, version, web page, category), what it can reach as a card, what to know before installing (where its data goes, whether its port is free on this NAS), its links and the technical details folded away.
 
+App Center: Installed shows its title with coloured counts, All · Running · Stopped · Needs a look with the search beside them, a banner for an app that stopped by itself with Why? and Start again, and rows with the app's state, CPU and memory, Open or Start, and its menu.
+
+App Center: an installed app's settings open in a panel beside the list on a wide window, with Open, Restart and Stop, the update waiting, and its other settings.
+
+App Center: your app folders are a list in the sidebar under Installed.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
