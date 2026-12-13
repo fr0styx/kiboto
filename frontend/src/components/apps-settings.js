@@ -8,7 +8,7 @@
  * switch, only as a link to where it lives. A password is written and never shown again.
  */
 import { api } from '../api.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { iconSvg } from './apps-icons.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -172,7 +172,7 @@ function advancedHtml() {
         <li class="aps-set-experts"><button type="button" class="aps-set-adv" id="btn-cw-stacks"><span class="aps-set-adv-t">${t('cw.stacks', 'Compose stacks')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
         <li class="aps-set-admin"><button type="button" class="aps-set-adv" data-aps-goto="mgmt-pane-security"><span class="aps-set-adv-t">${t('ascan.title', 'Known weaknesses in app images')}</span><span class="aps-set-adv-v">${t('aps.set_in_security', 'Settings › Security')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
       </ul>
-      <div class="aps-set-experts">${appsDockerNetsHtml()}</div>
+      <div class="aps-set-experts">${raw(appsDockerNetsHtml())}</div>
     </section>`;
 }
 

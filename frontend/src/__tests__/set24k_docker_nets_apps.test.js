@@ -32,7 +32,7 @@ describe('SET-24 k: Docker networks live in the Apps window, folded for experts'
     // not under Installed's list any more, and no Network map button beside it
     expect(cm).not.toContain('appsDockerNetsHtml');
     expect(cm).not.toContain('openNetworkMap');
-    expect(aset).toContain('<div class="aps-set-experts">${appsDockerNetsHtml()}</div>');
+    expect(aset).toContain('<div class="aps-set-experts">${raw(appsDockerNetsHtml())}</div>');
     expect(aset).toContain('installAppsDockerNets(panel)');
   });
 

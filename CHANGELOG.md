@@ -108,6 +108,8 @@ Files: in a long path the folder you are in keeps its name; the folders above it
 
 A window opened from Start, File Explorer among them, keeps keyboard focus when it finishes drawing, instead of losing it to the page.
 
+App Center Settings: with Show Docker details on, the Docker networks group shows as a group again instead of code.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 
