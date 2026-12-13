@@ -106,6 +106,8 @@ Files: a link you make in the share sheet now shows in the details panel at once
 
 Files: in a long path the folder you are in keeps its name; the folders above it shrink first.
 
+A window opened from Start, File Explorer among them, keeps keyboard focus when it finishes drawing, instead of losing it to the page.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

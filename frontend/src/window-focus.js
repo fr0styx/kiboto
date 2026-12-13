@@ -148,10 +148,41 @@ export function focusWindow(win) {
   );
   if (target) {
     target.focus({ preventScroll: true });
+    keepFocusThroughFirstRender(win, target);
   } else {
     if (!win.hasAttribute('tabindex')) win.setAttribute('tabindex', '-1');
     win.focus({ preventScroll: true });
   }
+}
+
+const REFOCUS_CHECKS_MS = [150, 400, 900, 1600];
+/** @type {WeakMap<HTMLElement, number>} how often a window got its focus back; at most 3 */
+const _refocused = new WeakMap();
+
+/**
+ * A window that draws its content after it opens (File Explorer's Home, for one) can remove the
+ * element that just got focus, and focus then falls to the page. For a short while after opening,
+ * put focus back inside the window when that happens; never when the person has moved it elsewhere.
+ * @param {HTMLElement} win
+ * @param {HTMLElement} target
+ */
+function keepFocusThroughFirstRender(win, target, tries = 0) {
+  if (tries >= REFOCUS_CHECKS_MS.length) return;
+  const wait = REFOCUS_CHECKS_MS[tries] - (tries ? REFOCUS_CHECKS_MS[tries - 1] : 0);
+  setTimeout(() => {
+    const active = document.activeElement;
+    const lost = (!active || active === document.body) && !target.isConnected;
+    if (lost && win.isConnected && visible(win)) {
+      const n = _refocused.get(win) || 0;
+      if (n < 3) {
+        _refocused.set(win, n + 1);
+        focusWindow(win);
+      }
+      return;
+    }
+    if (active && active !== document.body && active !== target) return; // focus moved on: leave it
+    keepFocusThroughFirstRender(win, target, tries + 1);
+  }, wait);
 }
 
 export function returnFocus(win, dock = null) {

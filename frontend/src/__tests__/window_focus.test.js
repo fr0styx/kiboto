@@ -136,3 +136,32 @@ describe('window focus: Esc closes the top window only when nothing else used it
     expect(dock.windows.w).toBeTruthy();
   });
 });
+
+describe('window focus survives a first render that replaces the content', () => {
+  it('puts focus back inside a window whose focused element was removed', async () => {
+    document.body.innerHTML = `<button id="opener">Open</button>
+      <div id="w" class="os-window" style="display:none"><div class="os-window-body"><input id="old"></div></div>`;
+    const dock = makeDock();
+    document.getElementById('opener').focus();
+    dock.register('w', document.getElementById('w'));
+    await frame();
+    expect(document.activeElement.id).toBe('old');
+    // the app draws its real view: the focused input is gone and focus falls to the page
+    document.querySelector('#w .os-window-body').innerHTML = '<button id="fresh">Home</button>';
+    expect(document.activeElement).toBe(document.body);
+    await new Promise((r) => setTimeout(r, 250));
+    expect(document.activeElement.id).toBe('fresh');
+  });
+
+  it('leaves focus alone once the person has moved it elsewhere', async () => {
+    document.body.innerHTML = `<button id="elsewhere">Other</button>
+      <div id="w" class="os-window" style="display:none"><div class="os-window-body"><input id="old"></div></div>`;
+    const dock = makeDock();
+    dock.register('w', document.getElementById('w'));
+    await frame();
+    document.getElementById('elsewhere').focus();
+    document.querySelector('#w .os-window-body').innerHTML = '<button id="fresh">Home</button>';
+    await new Promise((r) => setTimeout(r, 250));
+    expect(document.activeElement.id).toBe('elsewhere');
+  });
+});
