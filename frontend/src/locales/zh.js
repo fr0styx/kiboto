@@ -10835,6 +10835,7 @@ export default {
   "apc.upd.updated": "{app}：已更新",
   "apc.upd.rolled_back": "{app}：已恢复为之前的版本（{reason}）",
   "apc.upd.failed": "{app}：未更新（{reason}）",
+  "apc.upd.failed_port": "{app}：未更新，端口 {port} 被另一个应用占用",
   "apc.upd.skipped_password": "{app}：已跳过，需要管理员密码",
   "apc.upd.skipped_database": "{app}：已跳过，它的数据库会升级到新的主版本",
   "apc.upd.skipped_busy": "{app}：已跳过，它已在更新中",

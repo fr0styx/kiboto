@@ -10835,6 +10835,7 @@ export default {
   "apc.upd.updated": "{app}: updated",
   "apc.upd.rolled_back": "{app}: put back on the version before ({reason})",
   "apc.upd.failed": "{app}: not updated ({reason})",
+  "apc.upd.failed_port": "{app}: not updated, port {port} is used by another app",
   "apc.upd.skipped_password": "{app}: skipped, it needs an administrator’s password",
   "apc.upd.skipped_database": "{app}: skipped, its database would move to a new major version",
   "apc.upd.skipped_busy": "{app}: skipped, it is being updated already",

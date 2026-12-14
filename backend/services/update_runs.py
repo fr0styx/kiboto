@@ -69,6 +69,19 @@ def _line(app: str, status: str, reason: str = "", log: str = "", key: str = "")
     }
 
 
+def _failed_line(app: str, err: BaseException) -> dict[str, Any]:
+    """A failed update in words: a port another app holds is said as that, not as Docker's message."""
+    from backend.hardware.docker_start_error import explain
+
+    why = explain(str(err)) or {}
+    if why.get("kind") == "port_in_use":
+        line = _line(app, "failed", f"port {why['port']} is used by another app", key="failed_port")
+        line["params"]["port"] = why["port"]
+        line["log_tail"] = str(err)[:300]
+        return line
+    return _line(app, "failed", str(err).rstrip("."))
+
+
 # --- which apps -----------------------------------------------------------------------------------
 
 PROJECT = "com.docker.compose.project"
@@ -100,6 +113,7 @@ def candidates(only: list[str] | None = None) -> list[tuple[str, dict[str, Any]]
     (app, {"stack", "parts"}); Kiboto itself is never among them."""
     from backend import legacy_names, product
     from backend.services.docker_updates import check_all_container_updates, get_cached_update_status
+    from backend.services.way_back_names import is_kept_copy
 
     status = get_cached_update_status()
     if not status.get("checked_at"):
@@ -111,6 +125,7 @@ def candidates(only: list[str] | None = None) -> list[tuple[str, dict[str, Any]]
         and e.get("name")
         and not legacy_names.is_app_container(str(e.get("name")))
         and not product.is_part(str(e.get("name")))
+        and not is_kept_copy(str(e.get("name")))
     }
     apps = sorted(apps_of(list(entries.values())).items())
     return [(a, info) for a, info in apps if only is None or a in only]
@@ -197,7 +212,7 @@ def _update_one(name: str, database_ok: bool, reauth: Any, bar: Any = None) -> d
         return _line(name, "skipped", "it is being updated already", key="skipped_busy")
     except _FAILS as e:
         logger.warning("[Apps] %s was not updated: %s", name, e)
-        return _line(name, "failed", str(e).rstrip("."))
+        return _failed_line(name, e)
 
 
 def _run_app(job_id: str, app: str, info: dict[str, Any], bar: Any = None) -> dict[str, Any]:

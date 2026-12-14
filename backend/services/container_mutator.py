@@ -525,7 +525,7 @@ def _build_recreate_create_body(
 
 
 def _rollback_recreate_container(
-    *, new_id: str | None, backup_id: str, backup_name: str, orig_name: str, exc: Exception
+    new_id: str | None, backup_id: str, backup_name: str, orig_name: str, exc: Exception, was_running: bool = True
 ) -> None:
     """Delete a failed replacement container, restore the original name, and restart the backup."""
     logger.error("[Container Recreate] Error occurred during recreation: %s. Initiating automatic rollback!", exc)
@@ -540,6 +540,8 @@ def _rollback_recreate_container(
         _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
     except Exception as e:
         logger.warning(f"[Rollback] Failed to restore original container name: {e}")
+    if not was_running:  # a stopped container stays stopped (a kept copy started took its app's ports)
+        return
     try:
         logger.info("[Rollback] Restarting original container '%s'...", orig_name)
         _docker_request("POST", f"/containers/{backup_id}/start")
@@ -695,9 +697,7 @@ def recreate_container(
         }
 
     except Exception as exc:
-        _rollback_recreate_container(
-            new_id=new_id, backup_id=backup_id, backup_name=backup_name, orig_name=orig_name, exc=exc
-        )
+        _rollback_recreate_container(new_id, backup_id, backup_name, orig_name, exc, was_running)
         raise RuntimeError(
             f"Container mutation aborted. Automatic rollback restored original state. Reason: {exc}"
         ) from exc

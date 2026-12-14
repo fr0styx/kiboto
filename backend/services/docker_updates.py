@@ -427,9 +427,16 @@ def check_all_container_updates(force: bool = False) -> dict[str, Any]:
             # "0 updates" from it and said "all up to date" (SET-14)
             return {**_update_cache, "checked": False, "reason": "docker"}
 
+        # a kept copy (the way back after an update) is the old version on purpose: never an update
+        from backend.services.way_back_names import is_kept_copy
+
+        to_check = [
+            c for c in containers if not is_kept_copy(((c.get("Names") or [""])[0]) if isinstance(c, dict) else "")
+        ]
+
         # Check containers concurrently with up to 8 threads
         with ThreadPoolExecutor(max_workers=8) as executor:
-            results = list(executor.map(_check_container_image_update, containers))
+            results = list(executor.map(_check_container_image_update, to_check))
 
         # only a check: "auto" apps are installed by the scheduler's daily look, as a job with a
         # copy first (app_updates, safe_update). A check used to pull and recreate them inline.
@@ -619,6 +626,8 @@ def update_all_containers() -> dict[str, Any]:
     Applies updates to all containers that have an update available.
     Skips the toolkit container itself to prevent host disconnection.
     """
+    from backend.services.way_back_names import is_kept_copy
+
     check_status = check_all_container_updates(force=True)
     containers = check_status.get("containers", {})
 
@@ -626,7 +635,7 @@ def update_all_containers() -> dict[str, Any]:
     unique_candidates = {}
     for entry in containers.values():
         name = entry.get("name")
-        if name and entry.get("has_update"):
+        if name and entry.get("has_update") and not is_kept_copy(name):
             unique_candidates[name] = entry
 
     updated = []

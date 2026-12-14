@@ -70,6 +70,7 @@ def test_update_container_resources_success(mock_docker_req):
 MOCK_INSPECT_DATA = {
     "Id": "abc123fullid000111222333444",
     "Name": "/jellyfin",
+    "State": {"Running": True},  # a running app: a failed recreate starts it again
     "Config": {
         "Image": "lscr.io/linuxserver/jellyfin:latest",
         "Env": ["PUID=1000", "PGID=100"],

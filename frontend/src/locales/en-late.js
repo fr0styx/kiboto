@@ -318,6 +318,7 @@ export default {
   "apc.trust.net_admin": "Can change network settings",
   "apc.trust.privileged": "Full control of the machine",
   "apc.upd.failed": "{app}: not updated ({reason})",
+  "apc.upd.failed_port": "{app}: not updated, port {port} is used by another app",
   "apc.upd.rolled_back": "{app}: put back on the version before ({reason})",
   "apc.upd.skipped_busy": "{app}: skipped, it is being updated already",
   "apc.upd.skipped_database": "{app}: skipped, its database would move to a new major version",

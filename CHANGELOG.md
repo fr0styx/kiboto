@@ -138,6 +138,8 @@ App Center Settings: with Show Docker details on, the Docker networks group show
 
 Jobs: a backup's last run, finished or failed, now shows in the Jobs history.
 
+Update all no longer tries to update the stopped copies an update keeps for going back, which failed with a port already in use; a taken port is now said in plain words, and old copies are cleaned up after seven days.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

@@ -15,10 +15,14 @@ from typing import Any
 
 from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.services.way_back_names import KEPT
 
 logger = logging.getLogger(__name__)
 
 WAY_BACK_DAYS = 7
+_KEPT = KEPT  # the kept copy's name (way_back_names)
+
+
 WAY_BACK_FILE = os.path.join(DATA_DIR, "app_way_back.json")
 _FAILS = (ValueError, OSError, RuntimeError, KeyError, TypeError)
 
@@ -219,4 +223,46 @@ def expire(now: float | None = None) -> list[str]:
             _drop_guard(record.get("data_guard"))
     if gone:
         atomic_write_json(WAY_BACK_FILE, records)
+    _drop_stray_copies(records, at)
     return gone
+
+
+def _drop_stray_copies(records: dict[str, Any], at: float) -> list[str]:
+    """Kept copies no way back remembers (made before E3, or a record lost) stay for ever: once
+    older than WAY_BACK_DAYS, stopped, and their app is there, they go as a remembered one would."""
+    from backend.services.container_mutator import docker_request
+
+    kept = {
+        str(p.get(k) or "")
+        for r in records.values()
+        if isinstance(r, dict)
+        for p in r.get("parts") or []
+        if isinstance(p, dict)
+        for k in ("old_id", "backup_name")
+    }
+    try:
+        st, rows = docker_request("GET", "/containers/json?all=1")
+    except _FAILS:
+        return []
+    if st != 200 or not isinstance(rows, list):
+        return []
+    names = {str((r.get("Names") or [""])[0]).lstrip("/") for r in rows if isinstance(r, dict)}
+    dropped: list[str] = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        name = str((r.get("Names") or [""])[0]).lstrip("/")
+        m = _KEPT.match(name)
+        if not m or r.get("State") == "running" or int(m.group("ts")) + WAY_BACK_DAYS * 86400 > at:
+            continue
+        cid = str(r.get("Id") or "")
+        if m.group("base") not in names or name in kept or any(cid.startswith(k) for k in kept if k):
+            continue
+        try:
+            docker_request("DELETE", f"/containers/{cid}?v=false&force=true")
+            dropped.append(name)
+        except _FAILS as e:
+            logger.warning("[Apps] Old kept copy %s left behind: %s", name, e)
+    if dropped:
+        logger.info("[Apps] Old kept copies removed: %s", ", ".join(dropped))
+    return dropped
