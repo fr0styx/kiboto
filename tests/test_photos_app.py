@@ -289,6 +289,42 @@ def test_people_follow_what_the_person_may_open(lib, model, private_is_hidden, m
     assert photo_faces.people(_person("ben"))[0]["count"] == 3  # the diary is not theirs
 
 
+def test_the_viewer_lists_the_people_in_one_photo_only_when_it_may_be_opened(
+    lib, model, private_is_hidden, monkeypatch
+):
+    _engine, root = lib
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+    _run_all(model)
+    ids = {r["canonical_path"]: int(r["file_id"]) for r in photo_library.light(SYSTEM)}
+    diary = ids[str(root / "secret" / "diary.jpg")]
+    found = photo_faces.in_photo(diary, _person("ann"))
+    assert [(p["name"], p["box"]) for p in found] == [("", [0.25, 0.2, 0.5, 0.6])]
+    assert photo_faces.in_photo(diary, _person("ben")) == []  # not a photo ben may open
+    pid = found[0]["person_id"]
+    photo_faces.name_person(pid, "Sam", "ann")
+    assert photo_faces.in_photo(diary, _person("ann"))[0]["name"] == "Sam"
+    photo_faces.hide_person(pid, True)  # hidden for the household: not shown
+    assert photo_faces.in_photo(diary, _person("ann")) == []
+
+
+def test_the_photo_people_route(client, auth_headers, lib, model, monkeypatch):
+    _engine, root = lib
+    rome = next(int(r["file_id"]) for r in photo_library.light(SYSTEM) if r["canonical_path"].endswith("/rome.jpg"))
+    off = client.get("/api/photos/photo-people", params={"file_id": rome}, headers=auth_headers).json()
+    assert off == {"enabled": False, "people": []}
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    client.put("/api/photos/faces", json={"enabled": True}, headers=auth_headers)
+    _run_all(model)
+    on = client.get("/api/photos/photo-people", params={"file_id": rome}, headers=auth_headers).json()
+    assert on["enabled"] is True and len(on["people"]) == 1 and on["people"][0]["name"] == ""
+    pid = on["people"][0]["person_id"]
+    client.put("/api/photos/settings/me", json={"hidden_people": [pid]}, headers=auth_headers)
+    mine = client.get("/api/photos/photo-people", params={"file_id": rome}, headers=auth_headers).json()
+    assert mine == {"enabled": True, "people": []}  # hidden from this person's People: not in the viewer
+    client.post("/api/photos/faces/forget", headers=auth_headers)
+
+
 def test_an_unreadable_photo_is_skipped_and_the_worker_stops_when_done(lib, model, monkeypatch):
     engine, _root = lib
     conn = engine._get_conn()

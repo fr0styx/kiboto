@@ -543,6 +543,23 @@ def people(principal: Any, hidden: bool = False) -> list[dict[str, Any]]:
     return out
 
 
+def in_photo(file_id: int, principal: Any) -> list[dict[str, Any]]:
+    """The people found in one photo, when this person may open it: each person once, with the box of
+    their face in this photo (fractions) and their name ("" while nobody named them). People hidden
+    for the household are left out."""
+    if not _has_tables():
+        return []
+    sql = _SEEN_SQL.replace("WHERE f.parse_status", "WHERE pf.file_id = ? AND f.parse_status")
+    out: dict[int, dict[str, Any]] = {}
+    for r in photo_index._query(sql, [int(file_id)], principal):
+        pid = int(r["person_id"])
+        if r["hidden"] or pid in out:
+            continue
+        box = json.loads(r["box_json"] or "[]")
+        out[pid] = {"person_id": pid, "name": r["name"] or "", "box": box if len(box) == 4 else None}
+    return sorted(out.values(), key=lambda p: (not p["name"], p["name"].lower(), p["person_id"]))
+
+
 def files_of(person_id: int, principal: Any) -> set[int]:
     """The photos this person may open that show `person_id`."""
     if not _has_tables():

@@ -55025,6 +55025,72 @@
     "title": "PhotosPersonResponseDaysItemItemsItem",
     "type": "object"
    },
+   "PhotosPhotoPeopleResponse": {
+    "additionalProperties": true,
+    "description": "GET /photos/photo-people",
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "people": {
+      "items": {
+       "$ref": "#/components/schemas/PhotosPhotoPeopleResponsePeopleItem"
+      },
+      "title": "People",
+      "type": "array"
+     }
+    },
+    "required": [
+     "enabled",
+     "people"
+    ],
+    "title": "PhotosPhotoPeopleResponse",
+    "type": "object"
+   },
+   "PhotosPhotoPeopleResponsePeopleItem": {
+    "additionalProperties": true,
+    "properties": {
+     "box": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Box"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "person_id": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Person Id"
+     }
+    },
+    "title": "PhotosPhotoPeopleResponsePeopleItem",
+    "type": "object"
+   },
    "PhotosPrefsIn": {
     "properties": {
      "folder": {
@@ -114782,6 +114848,53 @@
      "shares:user_write",
      "files:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/photo-people": {
+   "get": {
+    "description": "The people found in one photo this person may open, for the viewer's details: none while\npeople grouping is off, and none of those this person hid from their People.",
+    "operationId": "photos_photo_people_api_v1_photos_photo_people_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "title": "File Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotosPhotoPeopleResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Photo People",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

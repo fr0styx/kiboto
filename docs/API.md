@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1322 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1323 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -866,6 +866,7 @@ request and response schemas.
 | `GET` | `/api/v1/photos/people` | any of `shares:read`, `storage:read`, `system:view` | The people in photos this person may open (hidden=true: the people someone hid) |
 | `GET` | `/api/v1/photos/people/{person_id}` | any of `shares:read`, `storage:read`, `system:view` | The photos this person may open that show one person, by day |
 | `PUT` | `/api/v1/photos/people/{person_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Names a person for the whole household, or hides them from People |
+| `GET` | `/api/v1/photos/photo-people` | any of `shares:read`, `storage:read`, `system:view` | The people found in one photo this person may open, for the viewer's details: none while people grouping is off, and none of those this p… |
 | `GET` | `/api/v1/photos/search` | any of `shares:read`, `storage:read`, `system:view` | Photos whose caption, tags, place, file name or text read in them hold every word; with the household's Immich switch on, also the person… |
 | `GET` | `/api/v1/photos/settings` | any of `shares:read`, `storage:read`, `system:view` | Photo settings: the person's own ("For me"), and for an administrator the household's |
 | `PUT` | `/api/v1/photos/settings/household` | `system:config` | An administrator changes the household's photo settings: RAW and JPEG XL photos read, Immich's library in Photos, folders photos arrive i… |

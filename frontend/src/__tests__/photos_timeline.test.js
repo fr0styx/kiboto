@@ -33,6 +33,10 @@ vi.mock('../components/dock.js', () => ({
 }));
 const viewer = vi.fn();
 vi.mock('../components/file-preview-modal.js', () => ({ openFilePreviewModal: viewer }));
+// Photos' own viewer (photos_viewer.test.js has it): here a photo opened there counts like one in Quick Look
+vi.mock('../components/photos-app/viewer.js', () => ({
+  openViewer: (list, i) => viewer(list[i].path, list[i].name, null, list),
+}));
 
 const app = await import('../components/photos-app/photos-app.js');
 const tl = await import('../components/photos-app/timeline.js');

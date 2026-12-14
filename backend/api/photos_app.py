@@ -388,6 +388,17 @@ async def photos_people(hidden: bool = False, principal: AuthenticatedPrincipal 
     return {"people": [{**p, "hidden_by_me": p["person_id"] in mine} for p in found]}
 
 
+@router.get("/photos/photo-people", dependencies=[READ])
+async def photos_photo_people(file_id: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The people found in one photo this person may open, for the viewer's details: none while
+    people grouping is off, and none of those this person hid from their People."""
+    if not (await asyncio.to_thread(photo_faces.settings))["enabled"]:
+        return {"enabled": False, "people": []}
+    found = await asyncio.to_thread(photo_faces.in_photo, file_id, principal)
+    mine = set((await asyncio.to_thread(photo_settings.prefs, _user(principal)))["hidden_people"])
+    return {"enabled": True, "people": [p for p in found if p["person_id"] not in mine]}
+
+
 @router.get("/photos/people/{person_id}", dependencies=[READ])
 async def photos_person(
     person_id: int,

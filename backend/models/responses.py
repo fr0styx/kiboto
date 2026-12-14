@@ -3119,6 +3119,19 @@ class PhotosPeopleResponse(_Doc):
     people: list[PhotosPeopleResponsePeopleItem]
 
 
+class PhotosPhotoPeopleResponsePeopleItem(_Doc):
+    box: list[float] | None = None
+    name: str | None = None
+    person_id: float | None = None
+
+
+class PhotosPhotoPeopleResponse(_Doc):
+    """GET /photos/photo-people"""
+
+    enabled: bool
+    people: list[PhotosPhotoPeopleResponsePeopleItem]
+
+
 class PhotosPersonResponseDaysItemItemsItem(_Doc):
     asleep: bool | None = None
     dominant: str | None = None
@@ -9545,6 +9558,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /photos/overview": PhotosOverviewResponse,
     "GET /photos/people": PhotosPeopleResponse,
     "GET /photos/people/{person_id}": PhotosPersonResponse,
+    "GET /photos/photo-people": PhotosPhotoPeopleResponse,
     "GET /photos/search": PhotosSearchResponse,
     "GET /photos/settings": PhotosSettingsResponse,
     "GET /photos/shared-albums": PhotosSharedAlbumsResponse,

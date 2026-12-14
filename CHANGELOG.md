@@ -104,6 +104,8 @@ Activity: the e-mail about a new device is now the Sign-ins row's E-mail tick in
 
 Notification Center: each kind under Files (a folder shared with me, files through my upload link) has its own In the bell tick; it starts as the Files row was.
 
+Photos on a phone: the viewer's buttons are a bar at the bottom, and Photos' own Library, Collections and Search bar replaces the phone's tab bar while Photos is open, so there is one bar instead of two.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -167,6 +169,8 @@ Front screen: "Turn off when idle" (off by default) turns the front screen off a
 Front screen: Colours can be "Same as Appearance", the first administrator's theme and accent on the screen.
 
 Calendar: a reminder can come some days before an event at a time you choose, such as 1 day before at 09:00; it keeps that time on the clock across a daylight-saving change and follows your own time zone.
+
+Photos: a photo opens in Photos' own viewer over the whole window, with Favourite, Share, Turn, Info and Delete (to the Recycle Bin with Undo), big arrows, a filmstrip and zoom; Info shows the caption, the people in the photo (an unnamed one can be named there), the place on a small map, the camera, the file and its folder with Show in Files.
 
 #### Security
 

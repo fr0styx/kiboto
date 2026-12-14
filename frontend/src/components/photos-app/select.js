@@ -30,6 +30,10 @@ export function useHooks(/** @type {Partial<Hooks>} */ h) {
   hooks = { ...hooks, ...h };
 }
 
+/** The overview and the redraw, for the viewer (viewer.js): what this person may do, and the view
+ *  drawn again after the viewer changed photos. */
+export const appHooks = () => ({ overview: hooks.overview, refresh: hooks.refresh });
+
 export const selecting = () => SEL.chosen !== null;
 
 /** Starts selecting (nothing ticked yet). */

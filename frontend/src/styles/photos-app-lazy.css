@@ -123,6 +123,9 @@
 .pa-is-icons .pa-nav-count, .pa-is-icons .pa-search .pa-input { display: none; }
 .pa-is-icons .pa-search-btn { display: flex; }
 .pa-is-icons .pa-nav-item.is-active::before { top: 8px; bottom: 8px; }
+/* on a phone Photos' own tabs stand in for the phone's (one bar, the PhotosPhone board's), as App Center's do */
+body.phone-own-tabs .phone-tabs { display: none; }
+body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: calc(100dvh - 48px); }
 /* under 520 px, or in the phone shell: tabs at the bottom instead (Library · Collections · Search) */
 .pa-is-tabs .pa-nav { display: none; }
 .pa-tabs { flex: 0 0 auto; display: flex; justify-content: space-around; gap: 4px; padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--kb-line-8); background: var(--kb-shade-25); }
@@ -334,3 +337,84 @@
 @media (prefers-reduced-motion: reduce) {
   .pa-tcheck, .pa-dsel { transition: none; }
 }
+
+/* the viewer (viewer.js, the PhotosViewer board): the whole window, dark in every theme (the scrim
+   tokens), the photo in the middle with big ‹ ›, the buttons as words on top, a filmstrip under it and
+   Details beside it; in a phone-sized window the buttons sit in a bar at the bottom and Details opens
+   over the photo */
+.pa-has-viewer { resize: none; }
+.pa-vw { position: absolute; inset: 0; z-index: 20; display: flex; border-radius: inherit; overflow: hidden; outline: none; background: rgb(var(--kb-scrim-rgb)); color: rgb(var(--kb-on-scrim-rgb)); }
+.pa-vw-main { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 56px minmax(0, 1fr) 76px; grid-template-areas: 'top acts' 'stage stage' 'strip strip'; }
+.pa-vw-top { grid-area: top; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+.pa-vw-title { min-width: 0; display: flex; flex-direction: column; }
+.pa-vw-when { font-size: var(--kb-fs); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pa-vw-where { font-size: var(--kb-fs-sm); color: rgba(var(--kb-on-scrim-rgb), 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pa-vw-where:empty { display: none; }
+.pa-vw-acts { grid-area: acts; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 0; }
+.pa-vw-act { flex-shrink: 0; min-width: 24px; height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: 0; border-radius: 20px; background: rgba(var(--kb-on-scrim-rgb), 0.12); color: inherit; font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.pa-vw-act:hover { background: rgba(var(--kb-on-scrim-rgb), 0.2); }
+.pa-vw-act[aria-pressed='true'] { background: rgba(var(--c-primary-rgb), 0.22); color: var(--focus-ring); }
+.pa-vw-act .pa-vw-ic { display: none; width: 20px; height: 20px; }
+.pa-vw-act[data-vw-act='fav'][aria-pressed='true'] .pa-vw-ic { fill: currentColor; }
+.pa-vw-round { flex-shrink: 0; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: rgba(var(--kb-on-scrim-rgb), 0.12); color: inherit; cursor: pointer; }
+.pa-vw-round:hover { background: rgba(var(--kb-on-scrim-rgb), 0.2); }
+.pa-vw :is(.pa-vw-act, .pa-vw-round, .pa-vw-thumb, .pa-vw-play, .pa-vw-icon):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-vw-stage { grid-area: stage; position: relative; min-height: 0; overflow: hidden; touch-action: none; cursor: zoom-in; }
+.pa-vw-stage.is-zoomed { cursor: grab; }
+.pa-vw-stage.is-grabbing { cursor: grabbing; }
+.pa-vw-img { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; transform-origin: center; }
+.pa-vw-arrow { position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; }
+.pa-vw-arrow.is-prev { left: 16px; }
+.pa-vw-arrow.is-next { right: 16px; }
+.pa-vw-arrow[hidden], .pa-vw:not(.is-video) .pa-vw-play { display: none; }
+.pa-vw-play { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: rgba(var(--kb-scrim-rgb), 0.7); color: inherit; cursor: pointer; }
+.pa-vw-play .pa-vw-ic { display: block; width: 32px; height: 32px; }
+.pa-vw-strip { grid-area: strip; display: flex; align-items: center; justify-content: safe center; gap: 4px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.pa-vw-thumb { flex: 0 0 auto; height: 48px; min-width: 24px; padding: 0; border: 0; border-radius: 2px; background: rgba(var(--kb-on-scrim-rgb), 0.1); overflow: hidden; cursor: pointer; }
+.pa-vw-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pa-vw-thumb.is-current { outline: 2px solid var(--ok2); outline-offset: 2px; }
+/* Details: the board's 340 px panel, in the theme's own card colour */
+.pa-vw-info { flex: 0 0 340px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--kb-line-10); background: var(--card); color: var(--fg); }
+.pa-vw-info[hidden] { display: none; }
+.pa-vi-head { display: flex; align-items: center; gap: 8px; }
+.pa-vi-title { flex: 1 1 auto; margin: 0; font-size: var(--kb-fs-title); font-weight: 800; }
+.pa-vw-icon { flex-shrink: 0; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--kb-radius-sm); background: transparent; color: inherit; cursor: pointer; }
+.pa-vw-icon:hover { background: var(--kb-glaze-6); }
+.pa-vw-info [data-vi]:empty { display: none; }
+.pa-vi-field, .pa-vi-sec, .pa-vi-fact { display: flex; flex-direction: column; gap: 6px; }
+.pa-vi-fact { gap: 2px; }
+.pa-vi-k { margin: 0; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-muted); }
+.pa-vi-fact .pa-vi-k, .pa-vi-field .pa-vi-k { font-weight: 400; }
+.pa-vi-v { font-size: var(--kb-fs); overflow-wrap: anywhere; }
+.pa-vi-v.is-mono { font-family: var(--font-mono); font-size: var(--kb-fs-sm); }
+.pa-vi-people { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; }
+.pa-vi-person, .pa-vi-name-btn { width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pa-vi-name-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.pa-vi-name-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--kb-radius-sm); }
+.pa-vi-face { width: 48px; height: 48px; border-radius: 50%; background-color: var(--kb-glaze-10); background-repeat: no-repeat; }
+.pa-vi-name-btn .pa-vi-face { box-shadow: inset 0 0 0 2px var(--kb-line-18); }
+.pa-vi-pname { max-width: 100%; font-size: var(--kb-fs-xs); text-align: center; overflow-wrap: anywhere; }
+.pa-vi-name-form { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-vi-map { height: 96px; border-radius: var(--kb-radius-sm); overflow: hidden; }
+.pa-vi-map svg { display: block; width: 100%; height: 100%; }
+.pa-vi-map path { vector-effect: non-scaling-stroke; }
+/* the map's colours, here too: 90-image-viewer.css comes only with Quick Look's sheet */
+:is(.pa-map, .pa-vi-map) .iv-map-sea { fill: var(--kb-shade-30); }
+:is(.pa-map, .pa-vi-map) .iv-map-grid { stroke: var(--kb-line-8); stroke-width: 0.6; fill: none; }
+:is(.pa-map, .pa-vi-map) .iv-map-land { fill: var(--kb-glaze-15); stroke: var(--kb-line-18); stroke-width: 0.6; stroke-linejoin: round; }
+:is(.pa-map, .pa-vi-map) .iv-map-halo { fill: rgba(var(--c-primary-rgb), 0.28); }
+:is(.pa-map, .pa-vi-map) .iv-map-dot { fill: var(--kb-text-accent); stroke: var(--kb-text-bright); stroke-width: 1.2; }
+.pa-vi-map .iv-map-dot { stroke-width: 0.4; }
+.pa-vw-info [data-vi='facts'] { display: flex; flex-direction: column; gap: 16px; }
+.pa-vi-files { align-self: flex-start; margin-top: 6px; }
+/* a phone-sized window: the buttons as icons with words in a bar at the bottom, Details over the photo */
+.pa-is-tabs .pa-vw-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr) 64px auto; grid-template-areas: 'top' 'stage' 'strip' 'acts'; }
+.pa-is-tabs .pa-vw-acts { justify-content: space-around; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(var(--kb-on-scrim-rgb), 0.12); }
+.pa-is-tabs .pa-vw-act { flex: 1 1 0; min-width: 44px; height: 52px; flex-direction: column; justify-content: center; gap: 2px; padding: 0 2px; border-radius: var(--kb-radius-sm); background: transparent; font-size: var(--kb-fs-xs); }
+.pa-is-tabs .pa-vw-act .pa-vw-ic { display: block; }
+.pa-is-tabs .pa-vw-act[aria-pressed='true'] { background: transparent; }
+.pa-is-tabs .pa-vw-arrow { display: none; }
+.pa-is-tabs .pa-vw-round { width: 44px; height: 44px; }
+.pa-is-tabs .pa-vw-thumb { height: 44px; }
+.pa-is-tabs .pa-vw-info { position: absolute; left: 0; right: 0; bottom: 0; max-height: 72%; z-index: 1; border-left: 0; border-top: 1px solid var(--kb-line-10); border-radius: 16px 16px 0 0; }
+.pa-is-tabs .pa-vw-icon { width: 44px; height: 44px; }

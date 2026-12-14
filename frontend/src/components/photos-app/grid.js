@@ -2,12 +2,13 @@
 // that sleeps shows the small copy Kib's index keeps (a plain placeholder when there is none), and
 // opening it asks first, because that wakes the drive. One notice over the view says so, not a
 // badge on every tile; a tile is marked only when some photos shown sleep and others do not.
-// Opening uses the picture viewer.
+// Opening uses Photos' own viewer (viewer.js).
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
 import { showConfirmToast } from '../../toast.js';
 import { thumbUrl } from './api.js';
+import { isPicture } from '../image-viewer/formats.js';
 
 /**
  * @typedef {{path: string, name: string, file_id?: number|null, thumb?: boolean, asleep?: boolean,
@@ -133,11 +134,18 @@ export function paintTiles(/** @type {HTMLElement} */ root, /** @type {Photo[]} 
   });
 }
 
-/** Opens the photo in the picture viewer, next/previous through the others shown (not asleep). */
+/**
+ * Opens the photo in Photos' own viewer, next/previous through the others shown (not asleep); a
+ * video plays in the video player, as in File Explorer.
+ */
 async function viewerOpen(/** @type {Photo} */ p, /** @type {Photo[]} */ list) {
-  const files = list.map((x) => ({ path: x.path, name: x.name, mtime: x.mtime, size: x.size }));
-  const m = await import('../file-preview-modal.js');
-  return m.openFilePreviewModal(p.path, p.name, null, files);
+  if (!isPicture(p.name)) {
+    const files = list.map((x) => ({ path: x.path, name: x.name, mtime: x.mtime, size: x.size }));
+    const m = await import('../file-preview-modal.js');
+    return m.openFilePreviewModal(p.path, p.name, null, files);
+  }
+  const v = await import('./viewer.js');
+  return v.openViewer(list, list.indexOf(p));
 }
 
 /**

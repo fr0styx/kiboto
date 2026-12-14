@@ -625,6 +625,7 @@
   "frontend/src/__tests__/photos_timeline.test.js": 3.22,
   "frontend/src/__tests__/photos_ui.test.js": 0.27,
   "frontend/src/__tests__/photos_view_race.test.js": 0.34,
+  "frontend/src/__tests__/photos_viewer.test.js": 0.73,
   "frontend/src/__tests__/player_captions.test.js": 0.29,
   "frontend/src/__tests__/player_tap_highlight.test.js": 0.04,
   "frontend/src/__tests__/player_touch_hud.test.js": 0.15,

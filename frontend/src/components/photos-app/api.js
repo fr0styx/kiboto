@@ -37,6 +37,8 @@ export const photosApi = {
   fetchModel: () => api.post('/api/photos/faces/model', {}),
   cancelModel: () => api.post('/api/photos/faces/model/cancel', {}),
   deleteModel: () => api.delete('/api/photos/faces/model'),
+  // the people found in one photo (the viewer's Details); none while people grouping is off
+  photoPeople: (/** @type {number} */ id) => api.get(`/api/photos/photo-people?${query({ file_id: id })}`),
   people: (hidden = false) => api.get(`/api/photos/people${hidden ? '?hidden=true' : ''}`),
   person: (/** @type {number} */ id, offset = 0) =>
     api.get(`/api/photos/people/${enc(id)}?${query({ offset, limit: PAGE })}`),
