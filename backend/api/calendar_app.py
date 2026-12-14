@@ -15,7 +15,7 @@ import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
@@ -92,6 +92,9 @@ class RepeatIn(BaseModel):
     count: int = Field(default=0, ge=0, le=999)
 
 
+REMINDERS = 'Minutes before (30), or "N days before, at HH:MM" written 1d@09:00 (1 to 7 days)'
+
+
 class EventIn(BaseModel):
     calendar: str = Field(default="", max_length=64, description="The calendar's id; empty: My calendar")
     title: str = Field(..., min_length=1, max_length=256)
@@ -103,7 +106,7 @@ class EventIn(BaseModel):
     location: str = Field(default="", max_length=256)
     notes: str = Field(default="", max_length=4096)
     repeat: RepeatIn | None = None
-    reminders: list[StrictInt] = Field(default_factory=list, max_length=8)
+    reminders: list[StrictInt | StrictStr] = Field(default_factory=list, max_length=8, description=REMINDERS)
     notify_me: bool = Field(default=False, description="Also notify me from Kiboto (decision 8)")
     invitees: list[str] = Field(default_factory=list, max_length=60, description="People at home, by account id")
 
@@ -119,7 +122,7 @@ class EventPatch(BaseModel):
     location: str | None = Field(default=None, max_length=256)
     notes: str | None = Field(default=None, max_length=4096)
     repeat: RepeatIn | None = None
-    reminders: list[StrictInt] | None = Field(default=None, max_length=8)
+    reminders: list[StrictInt | StrictStr] | None = Field(default=None, max_length=8, description=REMINDERS)
     notify_me: bool | None = None
     invitees: list[str] | None = Field(default=None, max_length=60)
 

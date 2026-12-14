@@ -100,7 +100,24 @@ describe('words', () => {
     ]);
     expect(M.remindText(0, true)).toBe('On the day, at 09:00');
     expect(M.remindText(1440, true)).toBe('1 day before, at 09:00');
+    expect(M.remindText(2880, true)).toBe('2 days before, at 09:00');
     expect(M.remindText(7)).toBe('');
+  });
+
+  it('a reminder some days before at a time (calcv-b), for timed and all-day events', () => {
+    expect(M.remindAt('1d@09:00')).toEqual({ days: 1, time: '09:00' });
+    expect(M.remindAt('7d@23:59')).toEqual({ days: 7, time: '23:59' });
+    for (const bad of ['0d@09:00', '8d@09:00', '1d@24:00', '1d@9:00', 1440, null]) expect(M.remindAt(bad)).toBeNull();
+    expect(M.remindText('1d@09:00')).toBe('1 day before, at 09:00');
+    expect(M.remindText('3d@18:30', true)).toBe('3 days before, at 18:30');
+    expect(M.daysBefore(1)).toBe('1 day before');
+    // earliest first, as the server keeps them
+    expect(['2d@18:00', 1440, '1d@09:00', 30].sort((a, b) => M.remindOrder(a) - M.remindOrder(b))).toEqual([
+      30,
+      1440,
+      '1d@09:00',
+      '2d@18:00',
+    ]);
   });
 
   it('answers, faces and names', () => {

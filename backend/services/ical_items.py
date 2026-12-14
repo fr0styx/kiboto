@@ -14,7 +14,7 @@ import re
 import uuid
 from typing import Any
 
-from backend.services import calendar_reminders, ical, ical_rrule, ical_tz
+from backend.services import calendar_reminders, calendar_store, ical, ical_rrule, ical_tz
 
 PAST_DAYS = 92
 AHEAD_DAYS = 366
@@ -208,6 +208,11 @@ def _alarm(n: dict[str, Any], summary: str, timed: bool) -> ical.Component | Non
     if minutes is None or not calendar_reminders.valid_minutes(minutes):
         return None
     offset = -minutes if timed else calendar_reminders.ALL_DAY_HOUR * 60 - minutes
+    return _valarm(offset, summary)
+
+
+def _valarm(offset: int, summary: str) -> ical.Component:
+    """A VALARM `offset` minutes from the start (negative: before it)."""
     alarm = ical.Component("VALARM")
     alarm.add("ACTION", "DISPLAY")
     alarm.add("TRIGGER", f"-PT{-offset}M" if offset < 0 else f"PT{offset}M")
@@ -269,9 +274,15 @@ def export_text(notes: list[dict[str, Any]], zone_name: str | None = None, now: 
 
 
 def _store_alarms(ev: dict[str, Any], summary: str, timed: bool) -> list[ical.Component]:
+    """Each reminder as a VALARM. "N days before, at HH:MM" is a duration from the event's own start
+    (iCalendar has no clock-time trigger relative to a repeat), right on every day but a
+    daylight-saving change between the two."""
     out = []
+    start = calendar_store.minutes_of(str(ev.get("time") or "")) if timed else 0
     for minutes in ev.get("reminders") or []:
-        alarm = _alarm({"remind_minutes": minutes}, summary, timed)
+        at = calendar_store.remind_at(minutes)
+        alarm = _valarm(at[1] - at[0] * 1440 - start, summary) if at else None
+        alarm = alarm or _alarm({"remind_minutes": minutes}, summary, timed)
         if alarm:
             out.append(alarm)
     return out

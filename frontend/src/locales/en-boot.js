@@ -112,6 +112,7 @@ export default {
   "calx.rep_months_n": "Every {n, plural, one {# month} other {# months}}",
   "calx.rep_weeks_n": "Every {n, plural, one {# week} other {# weeks}}",
   "calx.rep_years_n": "Every {n, plural, one {# year} other {# years}}",
+  "calx.rm_days": "{n, plural, one {# day before} other {# days before}}",
   "chassis.erased": "{pool} deleted; {n, plural, one {# drive} other {# drives}} erased.",
   "ci.last_lines": "{n, plural, one {Last # line} other {Last # lines}}",
   "ci.vars": "{count, plural, one {# variable} other {# variables}} ({hidden} hidden)",

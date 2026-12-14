@@ -1,8 +1,8 @@
 /**
  * Calendar's event editor (calcv-a): a drawer over the week with the title, when (all day or from
  * and to), where, the repeat (every day, week on chosen days, month or year, until a day or a
- * number of times), the reminders and "Also notify me from Kiboto", the people at home invited
- * (their answers), which calendar it is in, and notes. Saving a change to a repeating event asks
+ * number of times), the reminders (minutes before, or some days before at a time) and "Also notify
+ * me from Kiboto", the people at home invited (their answers), which calendar it is in, and notes. Saving a change to a repeating event asks
  * "This one / This and later ones / All of them"; deleting goes to Recently deleted for 30 days.
  * Someone who may only look (a kid on Family, an invited person) sees it read only and answers.
  */
@@ -24,7 +24,10 @@ import {
   dayShort,
   faceClass,
   initials,
+  daysBefore,
   minutesOf,
+  remindAt,
+  remindOrder,
   remindText,
   repeatSentence,
 } from './cal-model.js';
@@ -37,6 +40,8 @@ export const draft = {
   occ: '',
   /** @type {any[]} */ people: [],
   /** @type {HTMLElement | null} */ back: null,
+  /** the "N days before, at HH:MM" reminder whose days and time show below the chips ("1d@09:00") */
+  atEdit: '',
 };
 
 const ANSWERS = /** @type {const} */ ([
@@ -190,17 +195,26 @@ function repeatHtml(f, ro) {
 }
 
 function remindersHtml(f, ro) {
-  const chips = f.reminders.map(
-    (m) =>
-      html`<span class="calx-rchip">${remindText(m, f.all_day)}${ro ? '' : html`<button type="button" class="calx-ib is-tiny" data-calx-unremind="${m}" aria-label="${t('calx.remove_reminder', 'Remove this reminder')}" data-i18n-aria-label="calx.remove_reminder">${icon('x')}</button>`}</span>`
-  );
+  const chips = f.reminders.map((m) => {
+    const words = remindText(m, f.all_day);
+    // a day-and-time reminder opens its days and time below the chips to change them
+    const label =
+      remindAt(m) && !ro
+        ? html`<button type="button" class="calx-rchip-b" data-calx-atedit="${m}" aria-expanded="${draft.atEdit === m ? 'true' : 'false'}">${words}</button>`
+        : words;
+    return html`<span class="calx-rchip">${label}${ro ? '' : html`<button type="button" class="calx-ib is-tiny" data-calx-unremind="${m}" aria-label="${t('calx.remove_reminder', 'Remove this reminder')}" data-i18n-aria-label="calx.remove_reminder">${icon('x')}</button>`}</span>`;
+  });
   const left = REMIND_CHOICES.filter((m) => !f.reminders.includes(m));
   const add =
     ro || f.reminders.length >= 5
       ? ''
-      : html`<select class="calx-addrem" data-calx-field="remind" aria-label="${t('calx.add_reminder', 'Add a reminder')}" data-i18n-aria-label="calx.add_reminder"><option value="">${t('calx.add_reminder', 'Add a reminder')}</option>${left.map((m) => html`<option value="${m}">${remindText(m, f.all_day)}</option>`)}</select>`;
+      : html`<select class="calx-addrem" data-calx-field="remind" aria-label="${t('calx.add_reminder', 'Add a reminder')}" data-i18n-aria-label="calx.add_reminder"><option value="">${t('calx.add_reminder', 'Add a reminder')}</option>${left.map((m) => html`<option value="${m}">${remindText(m, f.all_day)}</option>`)}<option value="at">${t('calx.rm_pick', 'Days before, at a time')}</option></select>`;
+  const at = !ro && f.reminders.includes(draft.atEdit) ? remindAt(draft.atEdit) : null;
+  const atRow = at
+    ? html`<div class="calx-line calx-atrow"><select class="calx-sel" data-calx-field="at_days" aria-label="${t('calx.rm_pick', 'Days before, at a time')}" data-i18n-aria-label="calx.rm_pick">${[1, 2, 3, 4, 5, 6, 7].map((n) => html`<option value="${n}"${n === at.days ? ' selected' : ''}>${daysBefore(n)}</option>`)}</select><input class="calx-in is-time" type="time" data-calx-field="at_time" value="${at.time}" aria-label="${t('calx.rm_time', 'Reminder time')}" data-i18n-aria-label="calx.rm_time" /></div>`
+    : '';
   return html`<div class="calx-erow"><span class="calx-eic">${icon('bell')}</span><div class="calx-efill">
-    <div class="calx-chips">${chips}${add}</div>
+    <div class="calx-chips">${chips}${add}</div>${atRow}
     <div class="calx-line is-split"><span class="calx-swl"><strong>${t('calx.notify_me', 'Also notify me from Kiboto')}</strong><span class="calx-hint">${t('calx.notify_me_hint', 'Your phones alert you on their own. This adds a Kiboto notification for you only.')}</span></span>${sw('notify', f.notify_me, t('calx.notify_me', 'Also notify me from Kiboto'))}</div>
   </div></div>`;
 }
@@ -293,6 +307,11 @@ export function drawerHtml(state) {
 
 /* ---------- what the drawer does ---------- */
 
+/** The reminders, each once, earliest first (as the server keeps them). */
+function setReminders(f, list) {
+  f.reminders = [...new Set(list)].sort((a, b) => remindOrder(a) - remindOrder(b));
+}
+
 /** Reads a changed field into the draft; true when the drawer must be drawn again. */
 export function readField(el) {
   const f = draft.form;
@@ -306,7 +325,20 @@ export function readField(el) {
   if (name === 'until') f.repeat.until = v;
   else if (name === 'count') f.repeat.count = Number(v) || 0;
   else if (name === 'remind') {
-    if (v !== '') f.reminders = [...f.reminders, Number(v)].sort((a, b) => a - b);
+    if (v === 'at') {
+      draft.atEdit = [1, 2, 3, 4, 5, 6, 7].map((n) => `${n}d@09:00`).find((r) => !f.reminders.includes(r)) || '';
+      if (draft.atEdit) setReminders(f, [...f.reminders, draft.atEdit]);
+    } else if (v !== '') setReminders(f, [...f.reminders, Number(v)]);
+    return true;
+  } else if (name === 'at_days' || name === 'at_time') {
+    const at = remindAt(draft.atEdit);
+    const next = name === 'at_days' ? `${v}d@${at?.time}` : `${at?.days}d@${v}`;
+    if (!at || !remindAt(next)) return false;
+    setReminders(
+      f,
+      f.reminders.map((r) => (r === draft.atEdit ? next : r))
+    );
+    draft.atEdit = next;
     return true;
   } else if (name === 'invite') {
     const p = draft.people.find((x) => x.id === v);
@@ -338,7 +370,7 @@ export function clickInDrawer(el) {
   const f = draft.form;
   const b = /** @type {HTMLElement | null} */ (
     el.closest(
-      '[data-calx-switch],[data-calx-wd],[data-calx-ends],[data-calx-unremind],[data-calx-uninvite],[data-calx-scope]'
+      '[data-calx-switch],[data-calx-wd],[data-calx-ends],[data-calx-unremind],[data-calx-atedit],[data-calx-uninvite],[data-calx-scope]'
     )
   );
   if (!b || /** @type {HTMLButtonElement} */ (b).disabled) return false;
@@ -360,7 +392,8 @@ export function clickInDrawer(el) {
     f.ends = d.calxEnds;
     if (f.ends === 'until' && !f.repeat.until) f.repeat.until = addDays(f.date, 90);
     if (f.ends === 'count' && !f.repeat.count) f.repeat.count = 10;
-  } else if (d.calxUnremind) f.reminders = f.reminders.filter((m) => m !== Number(d.calxUnremind));
+  } else if (d.calxUnremind) f.reminders = f.reminders.filter((m) => String(m) !== d.calxUnremind);
+  else if (d.calxAtedit) draft.atEdit = draft.atEdit === d.calxAtedit ? '' : d.calxAtedit;
   else if (d.calxUninvite) f.invitees = f.invitees.filter((i) => i.user !== d.calxUninvite);
   else if (d.calxScope) draft.scope = d.calxScope;
   return true;
@@ -427,6 +460,7 @@ export async function loadDraft(state, id, occ) {
   draft.ev = ev;
   draft.occ = ev.repeats ? occ || shown?.occ || '' : '';
   draft.scope = 'one';
+  draft.atEdit = '';
   draft.form = formOf(ev, shown);
   return draft;
 }
@@ -435,6 +469,7 @@ export function newDraft(state, day, time = '') {
   draft.ev = null;
   draft.occ = '';
   draft.scope = 'one';
+  draft.atEdit = '';
   draft.form = newForm(state, day, time);
   return draft;
 }

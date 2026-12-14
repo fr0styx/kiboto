@@ -605,6 +605,56 @@ describe('the event editor', () => {
     );
   });
 
+  it('a reminder some days before at a time: picked, changed, kept in order and sent (calcv-b)', async () => {
+    full['e-pizza'].reminders = ['2d@18:00'];
+    await openAt();
+    click('[data-calx-ev="e-pizza"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(qa('.calx-rchip').map((c) => c.textContent.trim())).toEqual(['2 days before, at 18:00']);
+    expect(q('.calx-atrow')).toBeNull();
+    const pick = q('[data-calx-field="remind"] option[value="at"]');
+    expect(pick.textContent).toBe('Days before, at a time');
+    change('[data-calx-field="remind"]', 'at');
+    expect(E.draft.form.reminders).toEqual(['1d@09:00', '2d@18:00']);
+    expect(q('[data-calx-atedit="1d@09:00"]').getAttribute('aria-expanded')).toBe('true');
+    expect(qa('[data-calx-field="at_days"] option').map((o) => o.textContent)).toEqual([
+      '1 day before',
+      '2 days before',
+      '3 days before',
+      '4 days before',
+      '5 days before',
+      '6 days before',
+      '7 days before',
+    ]);
+    change('[data-calx-field="at_days"]', '3');
+    change('[data-calx-field="at_time"]', '07:30');
+    change('[data-calx-field="at_time"]', ''); // a cleared time changes nothing
+    expect(E.draft.form.reminders).toEqual(['2d@18:00', '3d@07:30']);
+    expect(qa('.calx-rchip').map((c) => c.textContent.trim())).toEqual([
+      '2 days before, at 18:00',
+      '3 days before, at 07:30',
+    ]);
+    // the first free day is taken next; the chip of a saved one opens its row, and closes it again
+    change('[data-calx-field="remind"]', 'at');
+    expect(E.draft.atEdit).toBe('1d@09:00');
+    change('[data-calx-field="at_days"]', '2');
+    change('[data-calx-field="at_time"]', '18:00'); // the same as another: kept once
+    expect(E.draft.form.reminders).toEqual(['2d@18:00', '3d@07:30']);
+    click('[data-calx-atedit="3d@07:30"]');
+    expect(q('[data-calx-field="at_days"]').value).toBe('3');
+    click('[data-calx-atedit="3d@07:30"]');
+    expect(q('.calx-atrow')).toBeNull();
+    click('[data-calx-unremind="2d@18:00"]');
+    change('[data-calx-field="remind"]', '15');
+    click('[data-calx="save"]');
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        '/api/calendar/events/e-pizza',
+        expect.objectContaining({ reminders: [15, '3d@07:30'] })
+      )
+    );
+  });
+
   it('a click on an empty half hour starts an event there; Escape closes the drawer', async () => {
     await openAt();
     const col = q('[data-calx-slot="2026-12-11"]');

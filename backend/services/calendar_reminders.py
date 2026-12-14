@@ -5,8 +5,10 @@ who asked Kiboto to notify them too ("Also notify me from Kiboto", owner decisio
 on their own once they sync, calcv-b). A task may carry one reminder from the old Calendar. An item
 with a time starts at that time; an all-day one counts from 09:00 of its day, so 0 is 09:00 that day
 and 1440 is 09:00 the day before. The shape is an iCalendar VALARM `TRIGGER:-PT<n>M` one to one.
-Times are in the household's time zone (General → time zone, identity.py). Every date of a
-repeating event has its own reminders.
+An event may also be reminded "N days before, at HH:MM" ("1d@09:00", calcv-b): that clock time on
+that day in the reminded person's own time zone (My account), else the household's, so a
+daylight-saving change in between does not move it. Event times are in the household's time zone
+(General → time zone, identity.py). Every date of a repeating event has its own reminders.
 
 The scheduler looks once a minute (tick). It keeps the next time a reminder is due in memory and
 reads calendar_data.json (in DATA_DIR: never on a pool, so no drive wakes) only once one is due,
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import sqlite3
 import threading
 import time
 from typing import Any
@@ -37,7 +40,7 @@ ALL_DAY_HOUR = 9  # an all-day item's reminder counts from 09:00 of its day
 LATE_AFTER_S = 120  # later than this after its time (two looks): sent, saying it is late
 MISSED_AFTER_S = 3600  # later than this: not sent, marked missed
 LOOK_AGAIN_S = 3600  # the dates ahead move on: worked out again at least this often
-AHEAD_DAYS = 9  # starts this far ahead are looked at (the longest reminder is a week before)
+AHEAD_DAYS = 9  # starts this far ahead are looked at (the longest reminder is a week before, or 7 days at 00:00)
 KEEP_SENT_S = 12 * 86400  # how long a sent mark is kept (past every reminder it could stand for)
 
 _TIME = re.compile(r"^(\d{1,2}):(\d{2})$")
@@ -72,12 +75,29 @@ def household_zone() -> dt.tzinfo:
         name = str(get_identity().get("timezone") or "")
     except (OSError, ValueError):
         name = ""
+    return _zone_named(name)
+
+
+def person_zone(user_id: str, household: dt.tzinfo) -> dt.tzinfo:
+    """A person's own time zone (My account → time zone), or the household's when they follow it
+    (or theirs cannot be read)."""
+    try:
+        from backend.users_db import get_user_by_id
+
+        name = str(((get_user_by_id(user_id) or {}).get("preferences") or {}).get("timezone") or "")
+    except (OSError, ValueError, sqlite3.Error) as e:
+        logger.debug("calendar reminders: time zone of %s not read: %s", user_id, e)
+        name = ""
+    return household if name in ("", "auto") else _zone_named(name, household)
+
+
+def _zone_named(name: str, fallback: dt.tzinfo = dt.UTC) -> dt.tzinfo:
     if name:
         try:
             return ZoneInfo(name)
         except (ZoneInfoNotFoundError, ValueError):
-            logger.debug("calendar reminders: unknown time zone %r, using UTC", name)
-    return dt.UTC
+            logger.debug("calendar reminders: unknown time zone %r", name)
+    return fallback
 
 
 def start_of(item: dict[str, Any], zone: dt.tzinfo) -> dt.datetime | None:
@@ -99,15 +119,25 @@ def start_of(item: dict[str, Any], zone: dt.tzinfo) -> dt.datetime | None:
         return None
 
 
-def due_at(item: dict[str, Any], minutes: Any, zone: dt.tzinfo | None = None) -> float | None:
+def due_at(
+    item: dict[str, Any], minutes: Any, zone: dt.tzinfo | None = None, own: dt.tzinfo | None = None
+) -> float | None:
     """When a reminder `minutes` before the item is due (a Unix time), or None.
 
     With a time: that many minutes before the start, as elapsed time (an iCalendar -PT<n>M). All
     day: counted on the clock from 09:00 of the day, so "a day before" is 09:00 the day before even
-    across a daylight-saving change."""
+    across a daylight-saving change. "N days before, at HH:MM": that clock time N days before the
+    item's day, in the person's own zone `own` (else the household's)."""
+    zone = zone or household_zone()
+    at = calendar_store.remind_at(minutes)
+    if at:
+        start = start_of(item, zone)
+        if start is None:
+            return None
+        day = start.date() - dt.timedelta(days=at[0])
+        return dt.datetime(day.year, day.month, day.day, *divmod(at[1], 60), tzinfo=own or zone).timestamp()
     if not valid_minutes(minutes) or minutes is None:
         return None
-    zone = zone or household_zone()
     start = start_of(item, zone)
     if start is None:
         return None
@@ -124,14 +154,18 @@ def alarms(store: dict[str, Any], zone: dt.tzinfo, now: float) -> list[tuple[flo
     lo, hi = today - dt.timedelta(days=1), today + dt.timedelta(days=AHEAD_DAYS)
     sent = store.get("sent") or {}
     out = []
+    zones: dict[str, dt.tzinfo] = {}  # each person's own zone, read once and only for a day-and-time reminder
     for ev in store.get("events", []) or []:
         people = [u for u in ev.get("notify") or [] if u]
         if not people or not ev.get("reminders"):
             continue
         for occ in calendar_store.occurrences(ev, lo, hi):
             for minutes in ev["reminders"]:
-                due = due_at(occ, minutes, zone)
                 for uid in people:
+                    if calendar_store.remind_at(minutes) and uid not in zones:
+                        zones[uid] = person_zone(uid, zone)
+                    own = zones.get(uid)
+                    due = due_at(occ, minutes, zone, own)
                     key = f"{ev['id']}|{occ['occ']}|{minutes}|{uid}"
                     if due is not None and key not in sent:
                         out.append((due, key, {**occ, "id": ev["id"], "owner": uid, "event": ev}))

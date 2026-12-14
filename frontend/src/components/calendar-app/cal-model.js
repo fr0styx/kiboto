@@ -226,10 +226,29 @@ export function repeatSentence(rep) {
   return text;
 }
 
+/** (days before, "HH:MM") of an "N days before, at HH:MM" reminder ("1d@09:00", 1 to 7 days), else null. */
+export function remindAt(value) {
+  const m = /^([1-7])d@((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(typeof value === 'string' ? value : '');
+  return m ? { days: Number(m[1]), time: m[2] } : null;
+}
+
+/** Earliest first, as the server keeps them: a day-and-time reminder as if the event were at noon. */
+export function remindOrder(value) {
+  const at = remindAt(value);
+  return at ? at.days * 1440 + 720 - minutesOf(at.time) : Number(value);
+}
+
+/** "2 days before" */
+export function daysBefore(n) {
+  return t('calx.rm_days', '{n, plural, one {# day before} other {# days before}}', { n });
+}
+
 /** A reminder in words; an all-day event's count from 09:00 of its day. */
 export function remindText(minutes, allDay = false) {
+  const at =
+    remindAt(minutes) || (allDay && (minutes === 1440 || minutes === 2880) && { days: minutes / 1440, time: '09:00' });
+  if (at) return t('calx.rm_at', '{days}, at {time}', { days: daysBefore(at.days), time: at.time });
   if (allDay && minutes === 0) return t('calx.rm_day_9', 'On the day, at 09:00');
-  if (allDay && minutes === 1440) return t('calx.rm_1d_9', '1 day before, at 09:00');
   switch (minutes) {
     case 0:
       return t('calr.at_start', 'At the time');
@@ -248,7 +267,7 @@ export function remindText(minutes, allDay = false) {
     case 1440:
       return t('calr.d1', '1 day before');
     case 2880:
-      return t('calx.rm_2d', '2 days before');
+      return daysBefore(2);
     case 10080:
       return t('calx.rm_1w', '1 week before');
     default:

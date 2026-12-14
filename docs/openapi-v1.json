@@ -10842,8 +10842,16 @@
       "type": "boolean"
      },
      "reminders": {
+      "description": "Minutes before (30), or \"N days before, at HH:MM\" written 1d@09:00 (1 to 7 days)",
       "items": {
-       "type": "integer"
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "string"
+        }
+       ]
       },
       "maxItems": 8,
       "title": "Reminders",
@@ -11015,7 +11023,14 @@
       "anyOf": [
        {
         "items": {
-         "type": "integer"
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "string"
+          }
+         ]
         },
         "maxItems": 8,
         "type": "array"
@@ -11024,6 +11039,7 @@
         "type": "null"
        }
       ],
+      "description": "Minutes before (30), or \"N days before, at HH:MM\" written 1d@09:00 (1 to 7 days)",
       "title": "Reminders"
      },
      "repeat": {

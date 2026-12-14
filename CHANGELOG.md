@@ -166,6 +166,8 @@ Front screen: "Turn off when idle" (off by default) turns the front screen off a
 
 Front screen: Colours can be "Same as Appearance", the first administrator's theme and accent on the screen.
 
+Calendar: a reminder can come some days before an event at a time you choose, such as 1 day before at 09:00; it keeps that time on the clock across a daylight-saving change and follows your own time zone.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -191,6 +193,8 @@ Jobs: a backup's last run, finished or failed, now shows in the Jobs history.
 Update all no longer tries to update the stopped copies an update keeps for going back, which failed with a port already in use; a taken port is now said in plain words, and old copies are cleaned up after seven days.
 
 Files: in a narrow window the filter buttons (Photos, Videos, Changed, Size, Person, where to look) wrap onto a second line instead of running off the edge.
+
+Calendar: the event editor's time fields show the whole time on a 12-hour clock.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

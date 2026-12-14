@@ -8,7 +8,8 @@ reading it never wakes a drive), next to the outside calendars (feeds) it held b
                 administrator makes, each with its own people
     events      a day (and a time, or all day), an end, where, notes, a repeat (an RRULE worked out
                 by ical_rrule, owner decision 10), dates taken out of it, single dates changed on
-                their own, reminders (minutes before; all day counts from 09:00), who asked Kiboto to
+                their own, reminders (minutes before, all day counting from 09:00; or "N days before at
+                HH:MM", written "1d@09:00", in the reminded person's time zone), who asked Kiboto to
                 notify them too (owner decision 8), and the people at home invited with their answers
     tasks       a title, a due day or none, done or not
     day_notes   a few lines on one day of one calendar
@@ -42,6 +43,8 @@ DATA_FILE = os.path.join(DATA_DIR, "calendar_data.json")
 KEEP_DELETED_S = 30 * 86400
 COLOURS = ("teal", "slate", "amber", "violet", "green", "coral", "blue")
 REMIND_CHOICES = (0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080)
+# "N days before, at HH:MM" (owner 13 Dec): 1 to 7 days, so it is always before the event starts
+REMIND_AT = re.compile(r"^([1-7])d@([01]\d|2[0-3]):([0-5]\d)$")
 MAX_REMINDERS = 5
 MAX_INVITEES = 50
 SCOPES = ("one", "later", "all")
@@ -422,18 +425,33 @@ def checked_when(body: dict[str, Any]) -> dict[str, Any]:
     return when
 
 
-def checked_reminders(values: Any) -> list[int]:
-    out: list[int] = []
+def remind_at(value: Any) -> tuple[int, int] | None:
+    """(days before, minute of the day) of an "N days before, at HH:MM" reminder ("1d@09:00"), else None."""
+    m = REMIND_AT.match(value) if type(value) is str else None
+    return (int(m.group(1)), int(m.group(2)) * 60 + int(m.group(3))) if m else None
+
+
+def remind_order(value: int | str) -> int:
+    """Earliest first: minutes before, and a day-and-time one as if the event were at noon."""
+    at = remind_at(value)
+    return at[0] * 1440 + 720 - at[1] if at else int(value)
+
+
+def checked_reminders(values: Any) -> list[int | str]:
+    out: list[int | str] = []
     for v in values or []:
-        if type(v) is not int or v not in REMIND_CHOICES:
+        if not ((type(v) is int and v in REMIND_CHOICES) or remind_at(v)):
             raise CalendarError(
-                422, f"A reminder is one of {list(REMIND_CHOICES)} minutes before.", "calendar_bad_remind"
+                422,
+                f"A reminder is one of {list(REMIND_CHOICES)} minutes before, or 1 to 7 days before at a "
+                "time (1d@09:00).",
+                "calendar_bad_remind",
             )
         if v not in out:
             out.append(v)
     if len(out) > MAX_REMINDERS:
         raise CalendarError(422, f"At most {MAX_REMINDERS} reminders.", "calendar_bad_remind")
-    return sorted(out)
+    return sorted(out, key=remind_order)
 
 
 def checked_invitees(values: Any, keep: list[dict[str, Any]], known: dict[str, str], me: str) -> list[dict[str, Any]]:
