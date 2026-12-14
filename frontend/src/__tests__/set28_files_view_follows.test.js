@@ -54,6 +54,16 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
     const kept = { one_click: false, ask_bin: false, icon_size: 110 };
     // filesui-c: the rest of Files' Settings › For me, at the server's defaults
     Object.assign(kept, { start: 'home', reopen_tabs: true, thumbs: 'awake', conflict: 'ask' });
+    // filescv-c: the board's remaining For me choices, each as Files was before
+    Object.assign(kept, {
+      photo_grid: true,
+      endings: true,
+      dates: 'relative',
+      thumb_max_mb: 0,
+      folder_sizes: 'size',
+      warn_ending: true,
+      drag_other: 'copy',
+    });
     expect(user.preferences.files).toEqual({ ...saved, ...kept });
     expect(put).not.toHaveBeenCalled();
     vi.advanceTimersByTime(700);

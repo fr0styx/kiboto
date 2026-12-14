@@ -1271,8 +1271,19 @@ class FilesView(BaseModel):
     # a name is taken (ask, or the same answer each time)
     start: Literal["home", "last"] = "home"
     reopen_tabs: bool = True
-    thumbs: Literal["awake", "never"] = "awake"
+    thumbs: Literal["awake", "always", "never"] = "awake"  # always: may wake a sleeping drive (filescv-c)
     conflict: Literal["ask", "keep_both", "skip"] = "ask"
+    # filescv-c: a folder of mostly pictures opens in icons (on unless the person turned it off); name endings shown (.jpg); dates as
+    # "Today 14:03" or "9 Dec 2026"; no picture for files over thumb_max_mb (0: any size); folder
+    # sizes as a size (from awake drives), a number of items, or none; ask before a rename changes an
+    # ending (on unless turned off); what a drag onto another drive does
+    photo_grid: bool = True
+    endings: bool = True
+    dates: Literal["relative", "date"] = "relative"
+    thumb_max_mb: Literal[0, 20, 100, 500] = 0
+    folder_sizes: Literal["size", "items", "off"] = "size"
+    warn_ending: bool = True
+    drag_other: Literal["copy", "move", "ask"] = "copy"
 
 
 class ActivityPrefs(BaseModel):

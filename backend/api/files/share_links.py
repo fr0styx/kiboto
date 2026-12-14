@@ -28,7 +28,7 @@ from backend.fsutil import atomic_write_json, prune_download, read_json, resolve
 from backend.passwords import hash_password, verify_password
 from backend.rate_limit import rate_limit
 from backend.services import outside_page, public_links
-from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, user_can_access_path
+from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, files_admin, user_can_access_path
 from backend.services.private_pass import holds_homes, link_owner
 
 router = APIRouter()
@@ -219,8 +219,10 @@ async def create_share_link(
             403, "Kids and guests can't make links for outsiders.", "share_link_role", text=said("share_link_role")
         )
     target_path = req.path.strip()
-    # a public link hands the folder to anyone with the link: it needs write there (B11, SEC-30)
-    await asyncio.to_thread(check_user_path_access, target_path, principal, write=True)
+    # a public link hands the folder to anyone with the link: it needs write there (B11, SEC-30), unless
+    # the household lets everyone who can open a folder make links (Files' Settings, filescv-c)
+    write = await asyncio.to_thread(_link_needs_write, principal, req.kind)
+    await asyncio.to_thread(check_user_path_access, target_path, principal, write=write)
     real_target = _contained(target_path, must_exist=True)
     if await asyncio.to_thread(holds_homes, real_target):  # every person's private folder would go out (FM-1)
         raise HTTPException(
@@ -286,6 +288,18 @@ async def create_share_link(
     sanitized["url"] = f"/api/fs/shared/{token}"
     sanitized["public_url"] = public_links.public_url(token)  # from anywhere, when that is on (NFEAT-2)
     return sanitized
+
+
+def _link_needs_write(principal: AuthenticatedPrincipal, kind: str | None) -> bool:
+    """The household's "Who may make links" (filescv-c): administrators only refuses everyone else;
+    "everyone" lets a person who can only look at a folder make a link to it (a link that takes
+    files in still needs write). Kids and guests never make one, whatever the rule (SEC-6)."""
+    from backend.services import files_settings
+
+    who = files_settings.load()["links"]["who"]
+    if who == "admins" and not files_admin(principal):
+        raise ApiError(403, "Only administrators make links in this household.", "share_link_admins")
+    return who != "everyone" or kind == "upload"
 
 
 def _note_link(real_target: str, expires_at: float | None) -> None:

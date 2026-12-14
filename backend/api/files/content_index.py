@@ -45,7 +45,30 @@ def _state(path: str | None, principal: AuthenticatedPrincipal) -> dict:
         "can_add": _may_manage(principal),
         "index_all_homes": content_search.homes_in_index(watched),
         "homes": places.homes_root(),
+        # Files' Settings › Search inside files › Choose folders (filescv-c): the shared folders and
+        # whether each is read, for those who may change it
+        "folders": _shared_folders(watched, excluded) if _may_manage(principal) else [],
     }
+
+
+def _shared_folders(watched: list[str], excluded: list[str]) -> list[dict]:
+    """The household's shared folders by name, each with whether the text index reads it. From the
+    settings and the known shares only: no disk is looked at (on Unraid resolving a share wakes it)."""
+    from backend import places
+    from backend.services import share_access
+
+    try:
+        shares = share_access.known_shares()
+    except (OSError, ValueError):
+        return []
+    homes = os.path.normpath(places.homes_root())
+    out = []
+    for sh in shares:
+        path = os.path.normpath(str(sh.get("path") or ""))
+        if not sh.get("name") or path == homes or not _in_storage(path) or under_remotes(path):
+            continue
+        out.append({"name": sh["name"], "path": path, "reads": content_search.covered(path, watched, excluded)})
+    return sorted(out, key=lambda x: x["name"].lower())
 
 
 @router.get(
@@ -98,6 +121,16 @@ async def fs_content_index_add(
     if under_remotes(path):  # Kib would download the whole cloud or server to read it (ADR 0021)
         raise HTTPException(status_code=400, detail="Cloud folders and other servers stay out of the text index.")
     return await asyncio.to_thread(_change, "add", path, principal)
+
+
+@router.delete("/fs/content-index", dependencies=[Depends(require_scope(KIB_MANAGE))])
+async def fs_content_index_remove(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Takes a folder off the folders the text index reads (Files' Settings › Choose folders,
+    filescv-c); Kib's own folder settings change the same list. Its words leave the index with it."""
+    norm = os.path.normpath(path.strip())
+    if not _in_storage(norm):
+        raise HTTPException(status_code=403, detail="Path is outside the allowed storage folders.")
+    return await asyncio.to_thread(_change, "remove", norm, principal)
 
 
 @router.put("/fs/content-index/settings", dependencies=[Depends(require_scope(KIB_MANAGE))])

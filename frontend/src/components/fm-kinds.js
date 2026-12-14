@@ -101,6 +101,11 @@ export function relativeDate(ts, now = Date.now() / 1000) {
   );
 }
 
+/** A date alone, "9 Dec 2026": the person's choice of dates in Files' Settings (filescv-c). */
+export function shortDate(ts) {
+  return Number(ts) ? formatDateTime(ts, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+}
+
 /** The full date and time, for the hover. */
 export function absoluteDate(ts) {
   return formatDateTime(ts, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });

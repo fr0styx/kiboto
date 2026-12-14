@@ -1615,6 +1615,12 @@ class FsActivityResponse(_Doc):
     retention_days: float
 
 
+class FsContentIndexResponseFoldersItem(_Doc):
+    name: str | None = None
+    path: str | None = None
+    reads: bool | None = None
+
+
 class FsContentIndexResponse(_Doc):
     """GET /fs/content-index"""
 
@@ -1622,6 +1628,7 @@ class FsContentIndexResponse(_Doc):
     can_add: bool
     covered: bool
     encrypted: bool
+    folders: list[FsContentIndexResponseFoldersItem] | None = None
     homes: str
     index_all_homes: bool
     remote: bool
@@ -6404,6 +6411,7 @@ class FsContentIndexAddResponse(_Doc):
     can_add: bool
     covered: bool
     encrypted: bool
+    folders: list[FsContentIndexResponseFoldersItem] | None = None
     homes: str
     index_all_homes: bool
     queued: bool
@@ -8643,6 +8651,21 @@ class PutMyPreferencesResponse(_Doc):
     preferences: PutMyPreferencesResponsePreferences
 
 
+class FsContentIndexRemoveResponse(_Doc):
+    """DELETE /fs/content-index"""
+
+    allowed: bool
+    can_add: bool
+    covered: bool
+    encrypted: bool
+    folders: list[FsContentIndexResponseFoldersItem] | None = None
+    homes: str
+    index_all_homes: bool
+    queued: bool
+    remote: bool
+    status: str
+
+
 class FsContentIndexSettingsResponse(_Doc):
     """PUT /fs/content-index/settings"""
 
@@ -8650,6 +8673,7 @@ class FsContentIndexSettingsResponse(_Doc):
     can_add: bool
     covered: bool
     encrypted: bool
+    folders: list[FsContentIndexResponseFoldersItem] | None = None
     homes: str
     index_all_homes: bool
     queued: bool
@@ -9363,6 +9387,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /docker/stacks/{stack_name}": DeleteDockerAppResponse,
     "DELETE /events/clear": ClearEventsResponse,
     "DELETE /fans/presets/{preset_name}": DeleteFanPresetResponse,
+    "DELETE /fs/content-index": FsContentIndexRemoveResponse,
     "DELETE /fs/favorites": FsRemoveFavoriteResponse,
     "DELETE /fs/hls/{session}": FsHlsStopResponse,
     "DELETE /fs/share-links/{token}": RevokeShareLinkResponse,

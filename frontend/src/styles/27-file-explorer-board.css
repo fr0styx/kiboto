@@ -419,6 +419,20 @@ body.mobile-mode .fm-share-three, body.phone-shell .fm-share-three { grid-templa
 .fm-pick-opt:hover, .fm-pick-opt[aria-selected="true"] { background: var(--kb-glaze-8); color: var(--kb-text-strong); }
 body.mobile-mode .fm-seg-btn, body.phone-shell .fm-seg-btn, body.mobile-mode .fm-pick-btn, body.phone-shell .fm-pick-btn, body.mobile-mode .fm-rcard, body.phone-shell .fm-rcard { min-height: 44px; }
 .fm-cfg-head .fm-head-gap, .fm-share-actions .fm-head-gap { flex: 1; }
+/* filescv-c: the board's remaining controls */
+.fm-cfg-page .fm-switch-input, .fm-cfg-page .fm-pick-btn, .fm-cfg-page .fm-seg { flex-shrink: 0; min-width: 24px; }
+/* Files' switches keep their shape on a touch screen too (the touch rule draws every checkbox 22px wide) */
+input.fm-switch-input[type="checkbox"] { width: 40px; height: 24px; border-radius: 12px; }
+input.fm-switch-input[type="checkbox"]::after { top: 4px; }
+.fm-cfg-page .fm-cfg-row-switch { cursor: pointer; }
+.fm-cfg-page .fm-cfg-row .fm-seg-btn { padding: 0 9px; white-space: nowrap; }
+.fm-cfg-reads[data-off] { opacity: 0.55; }
+.fm-cfg-reads .fm-cfg-val { overflow: hidden; max-width: 50%; text-overflow: ellipsis; }
+.fm-cfg-page .fm-cfg-under { margin: -4px 0 4px; }
+.fm-cfg-page button.fm-cfg-link.fm-cfg-foot { min-height: 24px; }
+.fm-cfg-choose { min-height: 34px; margin-top: 2px; padding: 0 12px; border: 1px solid var(--kb-line-12); border-radius: 10px; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.fm-cfg-folder { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: var(--kb-fs-sm); cursor: pointer; }
+.fm-dlg-note { margin: 0; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); }
 
 /* ---- a phone (the board FilesPhone) ---- */
 /* Home: the search first, then the four kinds; the folder's own buttons come back inside a folder */

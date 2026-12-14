@@ -455,6 +455,20 @@ def _per_person_limits(owner: str, size: int) -> None:
         )
 
 
+def _largest_file(size: int) -> None:
+    """Files' household setting "Largest single file" (filescv-c): a file over it is refused before
+    any piece is sent. Unset, an upload has no limit of its own, as before."""
+    from backend.services import files_settings
+
+    cap = files_settings.upload_cap_bytes()
+    if cap is not None and size > cap:
+        raise ApiError(
+            413,
+            f"This file is larger than {cap // 1024**3} GB, the largest an upload may be here.",
+            error="file_too_large",
+        )
+
+
 _holds_back = [False]
 
 
@@ -562,6 +576,7 @@ async def fs_upload_init(
         return {"status": "already_there", "path": found, "name": os.path.basename(found)}
     if not req.sort_by_date:
         _landing_name(folder, filename, req.on_conflict)  # 409 "name_taken" before any chunk is sent
+    await asyncio.to_thread(_largest_file, int(req.total_size))
     await asyncio.to_thread(_per_person_limits, principal.username, int(req.total_size))
     s = await asyncio.to_thread(_open_session, req, principal, folder, filename)
     return {
@@ -569,7 +584,7 @@ async def fs_upload_init(
         "upload_id": s["upload_id"],
         "chunk_size": s["chunk_size"],
         "total_chunks": s["total_chunks"],
-        "expires_at": time.time() + UPLOAD_SESSION_TTL,
+        "expires_at": time.time() + upload_sessions.ttl_s(),
     }
 
 

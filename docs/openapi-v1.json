@@ -12600,6 +12600,26 @@
         "type": "null"
        }
       ]
+     },
+     "search": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SearchRules"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "uploads": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/UploadRules"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "title": "FilesSettingsChange",
@@ -12623,6 +12643,40 @@
       "title": "Conflict",
       "type": "string"
      },
+     "dates": {
+      "default": "relative",
+      "enum": [
+       "relative",
+       "date"
+      ],
+      "title": "Dates",
+      "type": "string"
+     },
+     "drag_other": {
+      "default": "copy",
+      "enum": [
+       "copy",
+       "move",
+       "ask"
+      ],
+      "title": "Drag Other",
+      "type": "string"
+     },
+     "endings": {
+      "default": true,
+      "title": "Endings",
+      "type": "boolean"
+     },
+     "folder_sizes": {
+      "default": "size",
+      "enum": [
+       "size",
+       "items",
+       "off"
+      ],
+      "title": "Folder Sizes",
+      "type": "string"
+     },
      "hidden": {
       "default": false,
       "title": "Hidden",
@@ -12638,6 +12692,11 @@
      "one_click": {
       "default": false,
       "title": "One Click",
+      "type": "boolean"
+     },
+     "photo_grid": {
+      "default": true,
+      "title": "Photo Grid",
       "type": "boolean"
      },
      "reopen_tabs": {
@@ -12674,10 +12733,22 @@
       "title": "Start",
       "type": "string"
      },
+     "thumb_max_mb": {
+      "default": 0,
+      "enum": [
+       0,
+       20,
+       100,
+       500
+      ],
+      "title": "Thumb Max Mb",
+      "type": "integer"
+     },
      "thumbs": {
       "default": "awake",
       "enum": [
        "awake",
+       "always",
        "never"
       ],
       "title": "Thumbs",
@@ -12693,6 +12764,11 @@
       ],
       "title": "View",
       "type": "string"
+     },
+     "warn_ending": {
+      "default": true,
+      "title": "Warn Ending",
+      "type": "boolean"
      }
     },
     "title": "FilesView",
@@ -14330,6 +14406,20 @@
       "title": "Encrypted",
       "type": "boolean"
      },
+     "folders": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FsContentIndexResponseFoldersItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folders"
+     },
      "homes": {
       "title": "Homes",
       "type": "string"
@@ -14365,6 +14455,75 @@
     "title": "FsContentIndexAddResponse",
     "type": "object"
    },
+   "FsContentIndexRemoveResponse": {
+    "additionalProperties": true,
+    "description": "DELETE /fs/content-index",
+    "properties": {
+     "allowed": {
+      "title": "Allowed",
+      "type": "boolean"
+     },
+     "can_add": {
+      "title": "Can Add",
+      "type": "boolean"
+     },
+     "covered": {
+      "title": "Covered",
+      "type": "boolean"
+     },
+     "encrypted": {
+      "title": "Encrypted",
+      "type": "boolean"
+     },
+     "folders": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FsContentIndexResponseFoldersItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folders"
+     },
+     "homes": {
+      "title": "Homes",
+      "type": "string"
+     },
+     "index_all_homes": {
+      "title": "Index All Homes",
+      "type": "boolean"
+     },
+     "queued": {
+      "title": "Queued",
+      "type": "boolean"
+     },
+     "remote": {
+      "title": "Remote",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "allowed",
+     "can_add",
+     "covered",
+     "encrypted",
+     "homes",
+     "index_all_homes",
+     "queued",
+     "remote",
+     "status"
+    ],
+    "title": "FsContentIndexRemoveResponse",
+    "type": "object"
+   },
    "FsContentIndexResponse": {
     "additionalProperties": true,
     "description": "GET /fs/content-index",
@@ -14384,6 +14543,20 @@
      "encrypted": {
       "title": "Encrypted",
       "type": "boolean"
+     },
+     "folders": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FsContentIndexResponseFoldersItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folders"
      },
      "homes": {
       "title": "Homes",
@@ -14410,6 +14583,46 @@
     "title": "FsContentIndexResponse",
     "type": "object"
    },
+   "FsContentIndexResponseFoldersItem": {
+    "additionalProperties": true,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     },
+     "reads": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reads"
+     }
+    },
+    "title": "FsContentIndexResponseFoldersItem",
+    "type": "object"
+   },
    "FsContentIndexSettingsResponse": {
     "additionalProperties": true,
     "description": "PUT /fs/content-index/settings",
@@ -14429,6 +14642,20 @@
      "encrypted": {
       "title": "Encrypted",
       "type": "boolean"
+     },
+     "folders": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FsContentIndexResponseFoldersItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folders"
      },
      "homes": {
       "title": "Homes",
@@ -40086,6 +40313,22 @@
        }
       ],
       "title": "Upload Mb"
+     },
+     "who": {
+      "anyOf": [
+       {
+        "enum": [
+         "admins",
+         "adults",
+         "everyone"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Who"
      }
     },
     "title": "LinkRules",
@@ -66867,6 +67110,23 @@
     "title": "SearchOut",
     "type": "object"
    },
+   "SearchRules": {
+    "properties": {
+     "inside": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Inside"
+     }
+    },
+    "title": "SearchRules",
+    "type": "object"
+   },
    "SecurityUpdateRequest": {
     "properties": {
      "current_password": {
@@ -74121,6 +74381,34 @@
      }
     },
     "title": "UploadPrefs",
+    "type": "object"
+   },
+   "UploadRules": {
+    "properties": {
+     "max_file_gb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max File Gb"
+     },
+     "unfinished_days": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unfinished Days"
+     }
+    },
+    "title": "UploadRules",
     "type": "object"
    },
    "UploadToSharedFolderResponse": {
@@ -96996,6 +97284,49 @@
    }
   },
   "/api/v1/fs/content-index": {
+   "delete": {
+    "description": "Takes a folder off the folders the text index reads (Files' Settings \u203a Choose folders,\nfilescv-c); Kib's own folder settings change the same list. Its words leave the index with it.",
+    "operationId": "fs_content_index_remove_api_v1_fs_content_index_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FsContentIndexRemoveResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Content Index Remove",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "ai:manage"
+    ]
+   },
    "get": {
     "description": "Whether text search covers `path` (no path: whether it covers any folder), whether this person\nmay add folders, and the \"index everyone's home folder\" option.",
     "operationId": "fs_content_index_api_v1_fs_content_index_get",
@@ -99595,7 +99926,7 @@
   },
   "/api/v1/fs/preview/image": {
    "get": {
-    "description": "Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and\nvideo frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.\nA request that names the file's version (v, its modification time) is kept by the browser for\na year: an edited file gets a new address (NPERF-8). A video over the person's age limit is\nrefused (403), its frames too.",
+    "description": "Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and\nvideo frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.\nA request that names the file's version (v, its modification time) is kept by the browser for\na year: an edited file gets a new address (NPERF-8). A video over the person's age limit is\nrefused (403), its frames too. A thumbnail from a sleeping drive is refused (409) unless `wake`\nsays the person chose pictures of files \"Always\" (Files' Settings, filescv-c).",
     "operationId": "fs_preview_image_api_v1_fs_preview_image_get",
     "parameters": [
      {
@@ -99653,6 +99984,22 @@
         }
        ],
        "title": "V"
+      }
+     },
+     {
+      "in": "query",
+      "name": "wake",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Wake"
       }
      }
     ],

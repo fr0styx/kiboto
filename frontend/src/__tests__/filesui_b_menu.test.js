@@ -113,6 +113,16 @@ describe('the person’s Files choices', () => {
   it('are off until chosen, and saving the view keeps them', () => {
     // filesui-c added the rest of Files' Settings › For me, each at the server's default
     const rest = { start: 'home', reopen_tabs: true, thumbs: 'awake', conflict: 'ask' };
+    // filescv-c: the board's remaining For me choices, each as Files was before
+    Object.assign(rest, {
+      photo_grid: true,
+      endings: true,
+      dates: 'relative',
+      thumb_max_mb: 0,
+      folder_sizes: 'size',
+      warn_ending: true,
+      drag_other: 'copy',
+    });
     expect(filesChoices(null)).toEqual({ one_click: false, ask_bin: false, ...rest });
     vi.useFakeTimers();
     const user = { preferences: { files: { view: 'list', one_click: true, icon_size: 150 } } };

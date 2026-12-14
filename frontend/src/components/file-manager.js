@@ -30,10 +30,14 @@ import {
   currentUser,
   canMakeLinks,
   filesChoices,
+  learnLinkRule,
+  wantsPicture,
+  listName,
+  endingOf,
 } from './fm-view-prefs.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { binMeta, binSearch, goesSoon, leaveBin, showBin } from './fm-bin-view.js';
-import { kindOf, kindIcon, relativeDate, absoluteDate, daysLeft } from './fm-kinds.js';
+import { kindOf, kindIcon, relativeDate, absoluteDate, shortDate, daysLeft } from './fm-kinds.js';
 import { partBar } from './fm-part-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
 import { makeDraggable, bringToFront, loadSavedWindowBounds } from './dock.js';
@@ -79,7 +83,7 @@ import {
 import { askConflicts } from './fm-conflict-dialog.js';
 import { renderStatus, selectedBytes, installSizeSlider } from './fm-statusbar.js';
 import { installTray } from './fm-transfer-tray.js';
-import { dropAction, markDrop } from './fm-drop.js';
+import { dropAction, markDrop, settleDrop } from './fm-drop.js';
 import { actionList, flatList } from './fm-menu-list.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
 import { cloudDeleteText } from './fm-cloud.js';
@@ -209,6 +213,8 @@ export class FileManagerWindow {
     // view, sort and hidden files follow the person (SET-28 Files 4)
     const start = startingView();
     this.viewMode = start.view;
+    this._photoGrid = null; // {was}: a folder of pictures shown as icons, not the person's own view (filescv-c)
+    learnLinkRule(); // the household's "Who may make links", for the share buttons (filescv-c)
     this.showHidden = start.hidden;
     this.hiddenCount = 0;
     this._serverHidden = 0; // hidden items the server left out of the listing
@@ -2012,7 +2018,7 @@ export class FileManagerWindow {
   /** The view, sort and hidden-files switch as the person's preference (SET-28 Files 4). */
   filesView() {
     return {
-      view: this.viewMode,
+      view: this._photoGrid ? this._photoGrid.was : this.viewMode,
       sort: this.currentSortBy,
       sort_dir: this.currentSortDir,
       hidden: this.showHidden,
@@ -2057,46 +2063,52 @@ export class FileManagerWindow {
     if (this.showHidden && this._serverHidden && this.currentPath) this.refresh({ background: true });
   }
 
-  setViewMode(mode) {
-    if (this.viewMode === mode) return;
+  /** Shows `mode` in this window: its classes and the view buttons; nothing is saved. */
+  showMode(mode) {
     this.viewMode = mode;
-    saveFilesView(this.filesView());
-
-    if (this.windowEl) {
-      this.windowEl.classList.toggle('fm-mode-icon', mode === 'icon');
-      this.windowEl.classList.toggle('fm-mode-compact', mode === 'compact');
-    }
-    if (this.btnViewList) {
-      this.btnViewList.classList.toggle('active', mode === 'list');
-    }
-    if (this.btnViewCompact) {
-      this.btnViewCompact.classList.toggle('active', mode === 'compact');
-    }
-    if (this.btnViewIcon) {
-      this.btnViewIcon.classList.toggle('active', mode === 'icon');
-    }
-    this.windowEl?.classList.toggle('fm-mode-column', mode === 'column');
+    const w = this.windowEl;
+    w?.classList.toggle('fm-mode-icon', mode === 'icon');
+    w?.classList.toggle('fm-mode-compact', mode === 'compact');
+    w?.classList.toggle('fm-mode-column', mode === 'column');
+    this.btnViewList?.classList.toggle('active', mode === 'list');
+    this.btnViewCompact?.classList.toggle('active', mode === 'compact');
+    this.btnViewIcon?.classList.toggle('active', mode === 'icon');
     this.btnViewColumn?.classList.toggle('active', mode === 'column');
+  }
 
+  setViewMode(mode) {
+    const wasGrid = this._photoGrid;
+    this._photoGrid = null; // the person chose: their own view from now on
+    if (this.viewMode === mode && !wasGrid) return;
+    this.showMode(mode);
+    saveFilesView(this.filesView());
     // Synchronize view mode across all open FM instances
     for (const inst of _fmInstances.values()) {
       if (inst !== this && inst.viewMode !== mode) {
-        inst.viewMode = mode;
-        if (inst.windowEl) {
-          inst.windowEl.classList.toggle('fm-mode-icon', mode === 'icon');
-          inst.windowEl.classList.toggle('fm-mode-compact', mode === 'compact');
-        }
-        if (inst.btnViewList) inst.btnViewList.classList.toggle('active', mode === 'list');
-        if (inst.btnViewCompact) inst.btnViewCompact.classList.toggle('active', mode === 'compact');
-        if (inst.btnViewIcon) inst.btnViewIcon.classList.toggle('active', mode === 'icon');
-        inst.windowEl?.classList.toggle('fm-mode-column', mode === 'column');
-        inst.btnViewColumn?.classList.toggle('active', mode === 'column');
+        inst._photoGrid = null;
+        inst.showMode(mode);
         inst.renderViewport();
       }
     }
-
     this.renderViewport();
     this.ensureFocus();
+  }
+
+  /**
+   * "Photo folders open as a grid" (Files' Settings › Look, filescv-c): a folder that is mostly
+   * pictures shows icons while it is open; the person's own list comes back in the next folder.
+   * Nothing is saved, and a view the person chose themselves (icons, columns) is left as it is.
+   */
+  followPhotoGrid(entries) {
+    const want = filesChoices().photo_grid && mostlyPictures(entries);
+    if (want && !this._photoGrid && ['list', 'compact'].includes(this.viewMode)) {
+      this._photoGrid = { was: this.viewMode };
+      this.showMode('icon');
+    } else if (!want && this._photoGrid) {
+      const was = this._photoGrid.was;
+      this._photoGrid = null;
+      this.showMode(was);
+    }
   }
 
   getGridColumnCount() {
@@ -2259,8 +2271,9 @@ export class FileManagerWindow {
     if (payload) {
       setLiveDrag(null);
       if (target === this.currentPath && !this.mayWrite()) return;
-      const action = dropAction(payload.paths, target, e, payload.action); // within one place it moves
-      await executeTransferWithConflictCheck(payload.paths, target, action);
+      const chosen = dropAction(payload.paths, target, e, payload.action); // within one place it moves
+      const action = chosen === 'ask' ? await settleDrop(chosen, payload.paths.length) : chosen; // asked, when chosen
+      if (action) await executeTransferWithConflictCheck(payload.paths, target, action);
       return;
     }
     const dt = e.dataTransfer;
@@ -2433,6 +2446,7 @@ export class FileManagerWindow {
       const retain = Boolean((this._retainingRefresh || keepSelection) && samePlace && this.selectedPaths.size > 0);
       this._retainingRefresh = false;
       this.allEntries = res.dirs || [];
+      if (!keepView && !background) this.followPhotoGrid(this.allEntries);
       this.total = typeof res.total === 'number' ? res.total : this.allEntries.length;
       // hidden items the server left out (hidden=0) and counted, for "Show hidden items (N)"
       this._serverHidden = typeof res.hidden_count === 'number' ? res.hidden_count : 0;
@@ -2754,10 +2768,10 @@ export class FileManagerWindow {
     let preview;
     if (up) preview = raw(ICONS.upBig);
     else if (file.is_dir) preview = raw(ICONS.folderBig);
-    else if (thumbKind(file.name) && !file.in_image && filesChoices().thumbs !== 'never') {
+    else if (thumbKind(file.name) && !file.in_image && wantsPicture(file)) {
       const big = kindIcon(kindOf(file), 40);
       const isVideo = thumbKind(file.name) === 'video';
-      preview = html`<img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(big)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
+      preview = html`<img src="${pictureUrl(file)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(big)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
     } else preview = raw(kindIcon(kindOf(file), 40));
     const meta = up
       ? ''
@@ -2769,7 +2783,7 @@ export class FileManagerWindow {
         ${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-card-checkbox" ${raw(isCardSelected ? 'checked' : '')} data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}
         <div class="fm-card-preview">${preview}</div>
         <div class="fm-card-info">
-          <div class="fm-card-name" title="${file.name}">${file.name}</div>
+          <div class="fm-card-name" title="${file.name}">${listName(file)}</div>
           <div class="fm-card-meta">${meta}</div>
         </div>
         <div class="fm-card-actions">${up ? '' : this.moreButton(file)}</div>
@@ -2785,8 +2799,15 @@ export class FileManagerWindow {
 
   /** A folder's size as the list shows it: a size, "Asleep", or nothing yet. */
   folderSizeText(file) {
-    const known = folderSize(file.path);
+    const shown = filesChoices().folder_sizes; // size, a number of items, or none (Files' Settings)
+    const known = shown === 'off' ? null : folderSize(file.path);
     if (!known) return { text: '', title: '', key: '' };
+    if (known.state === 'ok' && shown === 'items' && known.items != null)
+      return {
+        text: t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: known.items }),
+        title: '',
+        key: `n${known.items}`,
+      };
     if (known.state === 'ok') return { text: formatBytes(known.bytes || 0), title: '', key: `ok${known.bytes}` };
     if (known.state === 'asleep')
       return {
@@ -2806,7 +2827,7 @@ export class FileManagerWindow {
 
   /** Asks for the sizes of the folders in rows `from`..`to` (those in view), on awake disks only. */
   askFolderSizes(from, to) {
-    if (this._inBin || isImagePath(this.currentPath)) return;
+    if (this._inBin || isImagePath(this.currentPath) || filesChoices().folder_sizes === 'off') return;
     const want = [];
     for (let i = from; i < to; i++) {
       const f = this.fileList[i];
@@ -2885,6 +2906,7 @@ export class FileManagerWindow {
       file._found ? 1 : 0,
       file.found_by || '',
       this._who || '',
+      choiceKey(),
     ].join('|');
     if (row.dataset.key !== key) {
       row.dataset.key = key;
@@ -2917,7 +2939,8 @@ export class FileManagerWindow {
     let icon = kindIcon(kindOf(file)); // an icon for each kind, coloured by the theme (filesui-b)
     if (file.is_dir) icon = isRemoteDir ? ICONS.cloud : isDiskDir ? ICONS.disk : ICONS.folder;
     const when = this._inBin ? file.deleted_at || file.mtime : file.mtime;
-    let mtimeStr = up ? '' : relativeDate(when); // "Yesterday, 14:02"; the full date on hover
+    // "Yesterday, 14:02", or "9 Dec 2026" when the person chose dates (Files' Settings); the full date on hover
+    let mtimeStr = up ? '' : filesChoices().dates === 'date' ? shortDate(when) : relativeDate(when);
     const mtimeTitle = up ? '' : absoluteDate(when);
     if (file._recent && actionWord(file._recent)) mtimeStr = `${actionWord(file._recent)} · ${mtimeStr}`;
     let kind = up
@@ -2939,12 +2962,9 @@ export class FileManagerWindow {
     const sizeText = up ? '' : file.is_dir ? size?.text || '' : sized ? formatBytes(file.size) : '';
     const sub = up ? '' : [file._found ? kind : '', sizeText, mtimeStr].filter(Boolean).join(' · ');
     const thumb =
-      !file.is_dir &&
-      !file.in_image &&
-      ['image', 'video'].includes(thumbKind(file.name)) &&
-      filesChoices().thumbs !== 'never'; // the person's choice (Files' Settings, filesui-c)
+      !file.is_dir && !file.in_image && ['image', 'video'].includes(thumbKind(file.name)) && wantsPicture(file); // the person's choices (Files' Settings, filesui-c and filescv-c)
     const leading = thumb
-      ? html`<img class="fm-row-thumb" src="${thumbUrl(file.path, file.mtime)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback fm-start-hidden">${raw(icon)}</span>`
+      ? html`<img class="fm-row-thumb" src="${pictureUrl(file)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback fm-start-hidden">${raw(icon)}</span>`
       : raw(icon);
     // in the bin: how many days each item has left, marked when it goes within a week
     const left = this._inBin ? daysLeft(file) : '';
@@ -2953,7 +2973,7 @@ export class FileManagerWindow {
       : '';
     return html`
       <div class="fm-col fm-col-check">${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-row-checkbox" data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}</div>
-      <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${file.name}</span>${goes}${raw(snippetCell(file))}<span class="fm-row-sub">${sub}</span></span></div>
+      <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${listName(file)}</span>${goes}${raw(snippetCell(file))}<span class="fm-row-sub">${sub}</span></span></div>
       <div class="fm-col fm-col-type" title="${kindTitle}">${kind}</div>
       <div class="fm-col fm-col-who">${up || file._found ? '' : this._who || ''}</div>
       <div class="fm-col fm-col-size"${raw(size?.title ? ` title="${escapeHtml(size.title)}"` : '')}>${sizeText}</div>
@@ -3690,6 +3710,11 @@ export class FileManagerWindow {
 
   /** Renames one item; Ctrl+Z renames it back. */
   async renameItem(path, newName) {
+    const oldName = path.slice(path.lastIndexOf('/') + 1);
+    const file = this.fileList.find((f) => f.path === path);
+    if (!file?.is_dir && filesChoices().warn_ending && endingOf(oldName) !== endingOf(newName)) {
+      if (!(await askEndingChange(endingOf(oldName), endingOf(newName)))) return; // Safety: asked first
+    }
     try {
       await api.post('/api/fs/rename', renameBody(path, newName));
       const dir = path.slice(0, path.lastIndexOf('/')) || '/';
@@ -4284,6 +4309,40 @@ class SplitSide extends FileManagerWindow {
   toggleMaximize() {
     this.host.toggleMaximize();
   }
+}
+
+/** Whether a folder's listing is mostly pictures: at least three photos or videos, and most of its files. */
+export function mostlyPictures(entries) {
+  const files = (entries || []).filter((f) => f && !f.is_dir);
+  const pics = files.filter((f) => ['image', 'video'].includes(thumbKind(f.name))).length;
+  return pics >= 3 && pics >= files.length * 0.6;
+}
+
+/** A file's picture in the list, asking to wake its drive only when the person chose "Always". */
+function pictureUrl(file) {
+  return thumbUrl(file.path, file.mtime, filesChoices().thumbs === 'always');
+}
+
+/** The choices a drawn row depends on: a row is drawn again when one of them changes. */
+function choiceKey() {
+  const c = filesChoices();
+  return [c.dates, c.endings ? 1 : 0, c.folder_sizes, c.thumbs, c.thumb_max_mb].join(',');
+}
+
+/** Safety › "Warn before changing a name ending": resolves true to go on with the rename. */
+function askEndingChange(from, to) {
+  return new Promise((done) => {
+    showConfirmToast(
+      t('fmcfg.ending_title', 'Change the name ending?'),
+      t('fmcfg.ending_msg', 'From {from} to {to}. The file may then open in another app, or not at all.', {
+        from: from || '–',
+        to: to || '–',
+      }),
+      () => done(true),
+      () => done(false),
+      { okText: t('fmcfg.ending_ok', 'Change it') }
+    );
+  });
 }
 
 function gridRole(list, count) {

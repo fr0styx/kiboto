@@ -10,9 +10,36 @@ export function currentUser() {
   return /** @type {any} */ (globalThis).kibotoUser || null;
 }
 
-/** Kids and guests make no links for outsiders (the server refuses them too); true while the account isn't known. */
+/** The household's "Who may make links" (Files' Settings, filescv-c), as the server last said it. */
+let _linkWho = 'adults';
+let _askedRule = null;
+const ADMIN_SCOPES = ['*', 'superadmin', 'storage:admin', 'shares:manage'];
+
+/** Notes the household's rule for links (from GET /api/fs/settings). */
+export function noteLinkRule(who) {
+  if (['admins', 'adults', 'everyone'].includes(who)) _linkWho = who;
+}
+
+/** Asks the server for the household's rule for links once per page; Files calls it as a window opens. */
+export function learnLinkRule() {
+  _askedRule ||= api
+    .get('/api/fs/settings')
+    .then((s) => noteLinkRule(s?.links?.who))
+    .catch(() => {
+      _askedRule = null;
+    });
+  return _askedRule;
+}
+
+/**
+ * Kids and guests make no links for outsiders (the server refuses them too); with the household's rule
+ * "Administrators" only they do. True while the account isn't known.
+ */
 export function canMakeLinks(user = currentUser()) {
-  return !['kid', 'guest'].includes(String(user?.role_id || user?.user?.role_id || ''));
+  if (['kid', 'guest'].includes(String(user?.role_id || user?.user?.role_id || ''))) return false;
+  const scopes = user?.scopes || user?.user?.scopes;
+  if (_linkWho !== 'admins' || !Array.isArray(scopes)) return true;
+  return scopes.some((s) => ADMIN_SCOPES.includes(s));
 }
 
 const VIEWS = ['list', 'compact', 'icon', 'column'];
@@ -62,34 +89,74 @@ export function startingView(person = personFilesView(), local = readLocal()) {
  * The person's own choices that are not part of a window's view (Files' Settings › For me): one
  * click opens (a mouse; touch always opens on a tap), asking before the bin (filesui-b); where a new
  * window starts, whether its tabs come back, pictures of files and the answer to a taken name
- * (filesui-c). Each starts as the server's default until chosen.
+ * (filesui-c); photo folders as a grid, name endings, dates, the picture size limit, folder sizes,
+ * the warning before an ending changes and a drag onto another drive (filescv-c). Each starts as the
+ * server's default until chosen.
  */
 export function filesChoices(person = personFilesView()) {
+  const pick = (key, allowed, start) => (allowed.includes(person?.[key]) ? person[key] : start);
   return {
     one_click: person?.one_click === true,
     ask_bin: person?.ask_bin === true,
     start: person?.start === 'last' ? 'last' : 'home',
     reopen_tabs: person?.reopen_tabs !== false,
-    thumbs: person?.thumbs === 'never' ? 'never' : 'awake',
-    conflict: ['keep_both', 'skip'].includes(person?.conflict) ? person.conflict : 'ask',
+    thumbs: pick('thumbs', CHOICES.thumbs, 'awake'),
+    conflict: pick('conflict', CHOICES.conflict, 'ask'),
+    // filescv-c: Look, Pictures of files and Safety; photo folders as a grid and the ending warning
+    // start on (as the board draws them), the rest as Files did before
+    photo_grid: person?.photo_grid !== false,
+    endings: person?.endings !== false,
+    dates: pick('dates', CHOICES.dates, 'relative'),
+    thumb_max_mb: pick('thumb_max_mb', THUMB_MAX_MB, 0),
+    folder_sizes: pick('folder_sizes', CHOICES.folder_sizes, 'size'),
+    warn_ending: person?.warn_ending !== false,
+    drag_other: pick('drag_other', CHOICES.drag_other, 'copy'),
   };
 }
 
 const CHOICES = {
   start: ['home', 'last'],
-  thumbs: ['awake', 'never'],
+  thumbs: ['awake', 'always', 'never'],
   conflict: ['ask', 'keep_both', 'skip'],
+  dates: ['relative', 'date'],
+  folder_sizes: ['size', 'items', 'off'],
+  drag_other: ['copy', 'move', 'ask'],
 };
+const SWITCHES = ['one_click', 'ask_bin', 'reopen_tabs', 'photo_grid', 'endings', 'warn_ending'];
+/** "Skip files bigger than" in MB; 0 makes a picture of a file of any size. */
+export const THUMB_MAX_MB = [0, 20, 100, 500];
+
+/** Whether Files shows a picture of `file` (a photo or video): the person's choices, never for a file over their limit. */
+export function wantsPicture(file, c = filesChoices()) {
+  if (c.thumbs === 'never') return false;
+  const size = Number(file?.size);
+  return !c.thumb_max_mb || !Number.isFinite(size) || size <= c.thumb_max_mb * 1024 * 1024;
+}
+
+/** The ending of a name (".jpg"), or '' when it has none (a hidden file's dot is not an ending). */
+export function endingOf(name) {
+  const n = String(name || '');
+  const dot = n.lastIndexOf('.');
+  return dot > 0 && dot < n.length - 1 ? n.slice(dot).toLowerCase() : '';
+}
+
+/** A file's name as the lists show it: without its ending when the person hides endings (never in a rename). */
+export function listName(file, c = filesChoices()) {
+  const name = String(file?.name || '');
+  if (c.endings || file?.is_dir) return name;
+  const end = endingOf(name);
+  return end ? name.slice(0, name.length - end.length) : name;
+}
 
 let _timer = null;
 
 /** The choices `v` names, each as the server keeps it; the ones it leaves out stay as they are. */
 function pickChoices(v) {
   const out = {};
-  if (typeof v.one_click === 'boolean') out.one_click = v.one_click;
-  if (typeof v.ask_bin === 'boolean') out.ask_bin = v.ask_bin;
-  if (typeof v.reopen_tabs === 'boolean') out.reopen_tabs = v.reopen_tabs;
+  for (const key of SWITCHES) if (typeof v[key] === 'boolean') out[key] = v[key];
   for (const [key, allowed] of Object.entries(CHOICES)) if (allowed.includes(v[key])) out[key] = v[key];
+  if (v.thumb_max_mb != null && THUMB_MAX_MB.includes(Number(v.thumb_max_mb)))
+    out.thumb_max_mb = Number(v.thumb_max_mb);
   if (v.icon_size != null) out.icon_size = iconSize(v.icon_size);
   return out;
 }
@@ -111,7 +178,16 @@ export function saveFilesView(v, wait = 600) {
   const holder = user.preferences ? user : user.user && user.user.preferences ? user.user : user;
   holder.preferences = { ...(holder.preferences || {}), files };
   clearTimeout(_timer);
-  _timer = setTimeout(() => api.put('/api/auth/me/preferences', { files }).catch(() => {}), wait);
+  // Any failure here (offline, signed out, the page closing) must not escape the timer: the choice
+  // is already kept on this device and in the person's preferences above (13 Dec).
+  _timer = setTimeout(() => {
+    try {
+      const sent = api.put('/api/auth/me/preferences', { files });
+      if (sent && typeof sent.catch === 'function') sent.catch(() => {});
+    } catch {
+      /* nothing more to do: the choice is kept on this device and in the preferences above */
+    }
+  }, wait);
   return files;
 }
 

@@ -5,13 +5,17 @@
  * radio cards, pickers and switches. For me: the person's own choices, kept with their account and
  * applied at once. Household, for administrators only (others don't see it): the one bin rule, what
  * new links start with, which folders text search reads, and the upload limits. Changes save at once.
+ * filescv-c built the board's remaining controls: Look (photo folders as a grid, name endings, dates),
+ * Pictures (Always, a size limit, folder sizes), Safety (the ending warning, a drag onto another
+ * drive), who may make links, search's own switch with Choose folders, and the upload menus.
  */
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
-import { filesChoices, saveFilesView, startingView } from './fm-view-prefs.js';
+import { filesChoices, saveFilesView, startingView, noteLinkRule, THUMB_MAX_MB } from './fm-view-prefs.js';
 import { openShareLinksSettings } from './fm-helpers.js';
+import { relativeDate, shortDate } from './fm-kinds.js';
 
 const ID = 'fm-settings-modal';
 
@@ -51,14 +55,25 @@ function check(key, on, label) {
 }
 
 function row(label, control, note = '') {
-  return html`<div class="fm-cfg-row"><div class="fm-cfg-what"><span class="fm-cfg-label">${label}</span>${
+  const what = html`<span class="fm-cfg-what"><span class="fm-cfg-label">${label}</span>${
     note ? html`<span class="fm-cfg-note">${note}</span>` : ''
-  }</div>${control}</div>`;
+  }</span>`;
+  // a switch's whole row is its label, so the finger-sized target is the row, not the 40×24 switch
+  return String(control).includes('class="fm-switch-input"')
+    ? html`<label class="fm-cfg-row fm-cfg-row-switch">${what}${control}</label>`
+    : html`<div class="fm-cfg-row">${what}${control}</div>`;
 }
 
 /** A card of the grid; a whole-width control (radio cards) goes in as it is. */
 function group(title, rows, head = '') {
   return html`<section class="fm-cfg-group fm-cfg-card"><div class="fm-cfg-card-head"><h4 class="fm-cfg-title">${title}</h4>${head}</div>${rows}</section>`;
+}
+
+/** The start of the day `now` (seconds) is in, so the example reads "Today, 14:03". */
+function midnight(now) {
+  const d = new Date(now * 1000);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() / 1000;
 }
 
 function note(text) {
@@ -116,212 +131,353 @@ function wireControls(box) {
   });
 }
 
-/** The For me part (four cards), from the person's saved choices and the window's view. */
-export function forMeHtml(view, c) {
+/** For me › Opening: where a new window starts, what a click does, whether tabs come back. */
+function openingCard(c) {
   const L = {
     start: t('fmcfg.start', 'Start in'),
     open: t('fmcfg.open', 'Open with'),
     tabs: t('fmcfg.tabs', 'Reopen my tabs'),
-    view: t('fmcfg.view', 'View'),
-    spacing: t('fmcfg.spacing', 'Spacing'),
-    hidden: t('fmcfg.hidden', 'Show hidden files'),
-    thumbs: t('fmcfg.thumbs', 'Pictures of files'),
-    bin: t('fmcfg.ask_bin', 'Ask before moving to the bin'),
-    clash: t('fmcfg.clash', 'When a name is taken'),
   };
-  const shape = view.view === 'compact' ? 'list' : view.view;
-  return html`
-    ${group(t('fmcfg.opening', 'Opening'), [
-      row(
-        L.start,
-        select(
-          'start',
-          c.start,
-          [
-            ['home', t('fmcfg.home', 'Home')],
-            ['last', t('fmcfg.last', 'Where I left off')],
-          ],
-          L.start
-        )
-      ),
-      cards(
-        'one_click',
-        c.one_click ? 'one' : 'two',
+  return group(t('fmcfg.opening', 'Opening'), [
+    row(
+      L.start,
+      select(
+        'start',
+        c.start,
         [
-          [
-            'two',
-            t('fmcfg.double_opens', 'Double-click opens'),
-            t('fmcfg.double_note', 'One click selects. Like Windows and Mac.'),
-          ],
-          ['one', t('fmcfg.one_opens', 'One click opens'), t('fmcfg.one_note', 'Tick boxes select.')],
+          ['home', t('fmcfg.home', 'Home')],
+          ['last', t('fmcfg.last', 'Where I left off')],
         ],
-        L.open
-      ),
-      note(t('fmcfg.touch', 'On a touch screen a tap always opens.')),
-      row(L.tabs, check('reopen_tabs', c.reopen_tabs, L.tabs)),
-    ])}
-    ${group(t('fmcfg.look', 'Look'), [
-      row(
-        L.view,
-        seg(
-          'view',
-          shape,
-          [
-            ['list', t('fmcfg.v_list', 'List')],
-            ['icon', t('fmcfg.v_icons', 'Icons')],
-            ['column', t('fmcfg.v_columns', 'Columns')],
-          ],
-          L.view
-        )
-      ),
-      row(
-        L.spacing,
-        seg(
-          'spacing',
-          view.view === 'compact' ? 'compact' : 'roomy',
-          [
-            ['roomy', t('fmcfg.roomy', 'Roomy')],
-            ['compact', t('fmcfg.compact', 'Compact')],
-          ],
-          L.spacing
-        )
-      ),
-      row(L.hidden, check('hidden', view.hidden, L.hidden), t('fmcfg.hidden_note', 'Shown faded')),
-    ])}
-    ${group(t('fmcfg.thumbs', 'Pictures of files'), [
-      cards(
-        'thumbs',
-        c.thumbs,
+        L.start
+      )
+    ),
+    cards(
+      'one_click',
+      c.one_click ? 'one' : 'two',
+      [
         [
-          [
-            'awake',
-            t('fmcfg.thumbs_awake', 'When the drive is awake'),
-            t('fmcfg.thumbs_awake_note', 'Others fill in later. Never wakes a drive.'),
-          ],
-          ['never', t('fmcfg.thumbs_never', 'Never'), ''],
+          'two',
+          t('fmcfg.double_opens', 'Double-click opens'),
+          t('fmcfg.double_note', 'One click selects. Like Windows and Mac.'),
         ],
-        L.thumbs
-      ),
-    ])}
-    ${group(t('fmcfg.safety', 'Safety'), [
-      row(
-        L.bin,
-        check('ask_bin', c.ask_bin, L.bin),
-        t('fmcfg.ask_bin_note', 'Off: you get Undo for 10 seconds instead. Emptying the bin always asks.')
-      ),
-      row(
-        L.clash,
-        select(
-          'conflict',
-          c.conflict,
-          [
-            ['ask', t('fmcfg.clash_ask', 'Ask me')],
-            ['keep_both', t('fmcfg.clash_both', 'Keep both')],
-            ['skip', t('fmcfg.clash_skip', 'Skip')],
-          ],
-          L.clash
-        )
-      ),
-      note(
-        t('fmcfg.drag_note', 'Dragging moves on the same drive and copies to another. Hold Shift to move, Alt to copy.')
-      ),
-    ])}`;
+        ['one', t('fmcfg.one_opens', 'One click opens'), t('fmcfg.one_note', 'Tick boxes select.')],
+      ],
+      L.open
+    ),
+    note(t('fmcfg.touch', 'On a touch screen a tap always opens.')),
+    row(L.tabs, check('reopen_tabs', c.reopen_tabs, L.tabs)),
+  ]);
 }
 
-/** The Household part, from GET /api/fs/settings and GET /api/fs/content-index. */
-export function householdHtml(s, index) {
-  const days = (n) => t('fmcfg.days', '{n, plural, one {# day} other {# days}}', { n });
+/** For me › Look: the view, its spacing, photo folders as a grid, hidden files, name endings, dates. */
+function lookCard(view, c, now = Date.now() / 1000) {
+  const L = {
+    view: t('fmcfg.view', 'View'),
+    spacing: t('fmcfg.spacing', 'Spacing'),
+    grid: t('fmcfg.photo_grid', 'Photo folders open as a grid'),
+    hidden: t('fmcfg.hidden', 'Show hidden files'),
+    endings: t('fmcfg.endings', 'Show name endings'),
+    dates: t('fmcfg.dates', 'Dates'),
+  };
+  const shape = view.view === 'compact' ? 'list' : view.view;
+  return group(t('fmcfg.look', 'Look'), [
+    row(
+      L.view,
+      seg(
+        'view',
+        shape,
+        [
+          ['list', t('fmcfg.v_list', 'List')],
+          ['icon', t('fmcfg.v_icons', 'Icons')],
+          ['column', t('fmcfg.v_columns', 'Columns')],
+        ],
+        L.view
+      )
+    ),
+    row(
+      L.spacing,
+      seg(
+        'spacing',
+        view.view === 'compact' ? 'compact' : 'roomy',
+        [
+          ['roomy', t('fmcfg.roomy', 'Roomy')],
+          ['compact', t('fmcfg.compact', 'Compact')],
+        ],
+        L.spacing
+      )
+    ),
+    row(L.grid, check('photo_grid', c.photo_grid, L.grid)),
+    row(L.hidden, check('hidden', view.hidden, L.hidden), t('fmcfg.hidden_note', 'Shown faded')),
+    row(L.endings, check('endings', c.endings, L.endings), t('fmcfg.endings_note', 'IMG_2041.HEIC, not IMG_2041')),
+    // each choice shows itself on today's date: "Today, 14:03" or "13 Dec 2026"
+    row(
+      L.dates,
+      seg(
+        'dates',
+        c.dates,
+        [
+          ['relative', relativeDate(Math.max(now - 7200, midnight(now)), now)],
+          ['date', shortDate(now)],
+        ],
+        L.dates
+      )
+    ),
+  ]);
+}
+
+/** For me › Pictures of files: when they are made, the size limit, and folder sizes. */
+function picturesCard(c) {
+  const L = {
+    thumbs: t('fmcfg.thumbs', 'Pictures of files'),
+    skip: t('fmcfg.skip_big', 'Skip files bigger than'),
+    sizes: t('fmcfg.folder_sizes', 'Folder sizes'),
+  };
+  return group(L.thumbs, [
+    cards(
+      'thumbs',
+      c.thumbs,
+      [
+        [
+          'awake',
+          t('fmcfg.thumbs_awake', 'When the drive is awake'),
+          t('fmcfg.thumbs_awake_note', 'Others fill in later. Never wakes a drive.'),
+        ],
+        ['always', t('fmcfg.thumbs_always', 'Always'), t('fmcfg.thumbs_always_note', 'May wake sleeping drives.')],
+        ['never', t('fmcfg.thumbs_never', 'Never'), ''],
+      ],
+      L.thumbs
+    ),
+    row(
+      L.skip,
+      select(
+        'thumb_max_mb',
+        c.thumb_max_mb,
+        THUMB_MAX_MB.map((n) => [n, n ? `${n} MB` : t('fmcfg.no_limit', 'No limit')]),
+        L.skip
+      )
+    ),
+    row(
+      L.sizes,
+      select(
+        'folder_sizes',
+        c.folder_sizes,
+        [
+          ['size', t('fmcfg.sizes_size', 'Size, when the drive is awake')],
+          ['items', t('fmcfg.sizes_items', 'Number of items')],
+          ['off', t('fmcfg.off', 'Off')],
+        ],
+        L.sizes
+      )
+    ),
+  ]);
+}
+
+/** For me › Safety: the bin question, the ending warning, a taken name, a drag onto another drive. */
+function safetyCard(c) {
+  const L = {
+    bin: t('fmcfg.ask_bin', 'Ask before moving to the bin'),
+    ending: t('fmcfg.warn_ending', 'Warn before changing a name ending'),
+    clash: t('fmcfg.clash', 'When a name is taken'),
+    drag: t('fmcfg.drag_other', 'Dragging to another drive'),
+  };
+  return group(t('fmcfg.safety', 'Safety'), [
+    row(
+      L.bin,
+      check('ask_bin', c.ask_bin, L.bin),
+      t('fmcfg.ask_bin_note', 'Off: you get Undo for 10 seconds instead. Emptying the bin always asks.')
+    ),
+    row(L.ending, check('warn_ending', c.warn_ending, L.ending), t('fmcfg.warn_ending_note', 'Like .jpg to .png')),
+    row(
+      L.clash,
+      select(
+        'conflict',
+        c.conflict,
+        [
+          ['ask', t('fmcfg.clash_ask', 'Ask me')],
+          ['keep_both', t('fmcfg.clash_both', 'Keep both')],
+          ['skip', t('fmcfg.clash_skip', 'Skip')],
+        ],
+        L.clash
+      )
+    ),
+    row(
+      L.drag,
+      select(
+        'drag_other',
+        c.drag_other,
+        [
+          ['copy', t('fmcfg.drag_copies', 'Copies')],
+          ['move', t('fmcfg.drag_moves', 'Moves')],
+          ['ask', t('fmcfg.clash_ask', 'Ask me')],
+        ],
+        L.drag
+      )
+    ),
+    note(t('fmcfg.drag_keys', 'On the same drive it moves. Hold Shift to move, Alt to copy.')),
+  ]);
+}
+
+/** The For me part (four cards), from the person's saved choices and the window's view. */
+export function forMeHtml(view, c, now = Date.now() / 1000) {
+  return html`${openingCard(c)}${lookCard(view, c, now)}${picturesCard(c)}${safetyCard(c)}`;
+}
+
+const days = (n) => t('fmcfg.days', '{n, plural, one {# day} other {# days}}', { n });
+
+/** Household › Bin: the one rule for every drive; only administrators delete for good (locked on). */
+function binCard(s) {
   const L = {
     keep: t('fmcfg.keep', 'Keep deleted items'),
     share: t('fmcfg.share', 'Use at most'),
+    admins: t('fmcfg.admins_delete', 'Only admins delete for good'),
+  };
+  const locked = html`<input type="checkbox" class="fm-switch-input" role="switch" checked disabled aria-label="${L.admins}" title="${t('fmcfg.admins_locked', 'Always on: only administrators delete for good.')}" data-i18n-title="fmcfg.admins_locked" />`;
+  return group(t('fmside.bin', 'Bin'), [
+    row(
+      L.keep,
+      select(
+        'bin.keep_days',
+        s.bin.keep_days,
+        s.choices.keep_days.map((n) => [n, days(n)]),
+        L.keep
+      )
+    ),
+    row(
+      L.share,
+      select(
+        'bin.max_percent',
+        s.bin.max_percent,
+        s.choices.max_percent.map((n) => [n, t('fmcfg.percent', '{n} % of a drive', { n })]),
+        L.share
+      )
+    ),
+    row(L.admins, locked, t('fmcfg.admins_delete_note', 'Everyone else can put their own things back.')),
+    note(t('fmcfg.bin_awake', 'Old items go only while their drive is already awake.')),
+  ]);
+}
+
+/** The note under "Who may make links", for the rule chosen. */
+function whoNote(who) {
+  if (who === 'admins') return t('fmcfg.who_admins_note', 'Only administrators make links.');
+  if (who === 'everyone') return t('fmcfg.who_all_note', 'Kids and guests never. Also where they can only look.');
+  return t('fmcfg.who_adults_note', 'Kids and guests never. Only where they can change files.');
+}
+
+/** Household › Links: who may make them and what a new one starts with. */
+function linksCard(s) {
+  const L = {
+    who: t('fmcfg.who_links', 'Who may make links'),
     linkDays: t('fmcfg.link_days', 'New links stop after'),
     noEnd: t('fmcfg.no_end', 'Allow links with no end'),
     pw: t('fmcfg.always_pw2', 'Always ask for a password'),
     upload: t('fmcfg.upload_links', 'Upload links take up to'),
-    homes: t('fmcfg.homes', 'Read everyone’s own files too'),
   };
-  const search = index
-    ? [
-        note(t('fmcfg.search_note', 'Lets search find words inside documents and PDFs, not only names.')),
-        row(
-          t('fmcfg.covered', 'Text search'),
-          html`<span class="fm-cfg-val">${index.covered ? t('fmcfg.on', 'On') : t('fmcfg.off', 'Off')}</span>`,
-          t('fmcfg.covered_note', 'An administrator who manages Kib adds folders from Files’ menu.')
-        ),
-        index.can_add !== false
-          ? row(
-              L.homes,
-              check('index_all_homes', index.index_all_homes, L.homes),
-              t('fmcfg.homes_note', 'Text search then reads each person’s own folder too.')
-            )
-          : '',
-      ]
-    : [row(t('fmcfg.search_off', 'Text search is not set up'), '')];
+  const whoWords = {
+    admins: t('fmcfg.who_admins', 'Administrators'),
+    adults: t('fmcfg.who_adults', 'Adults'),
+    everyone: t('fmcfg.who_all', 'Everyone who can open the folder'),
+  };
   const linkAway = html`<p class="fm-cfg-note fm-cfg-foot">${t('fmcfg.away', 'Links from away from home')}: <strong>${s.links_away ? t('fmcfg.on', 'On') : t('fmcfg.off', 'Off')}</strong> · <button type="button" class="fm-cfg-link" data-cfg-go="away">${t('fmcfg.away_go', 'Settings › Away from home ›')}</button></p>`;
-  return html`
-    ${group(t('fmside.bin', 'Bin'), [
-      row(
-        L.keep,
-        select(
-          'bin.keep_days',
-          s.bin.keep_days,
-          s.choices.keep_days.map((n) => [n, days(n)]),
-          L.keep
-        )
-      ),
-      row(
-        L.share,
-        select(
-          'bin.max_percent',
-          s.bin.max_percent,
-          s.choices.max_percent.map((n) => [n, t('fmcfg.percent', '{n} % of a drive', { n })]),
-          L.share
-        )
-      ),
-      note(
-        t(
-          'fmcfg.bin_note',
-          'Only administrators delete for good. Everyone else can put their own things back. Old items go only while their drive is already awake.'
-        )
-      ),
-    ])}
-    ${group(t('fmcfg.links', 'Links'), [
-      row(
-        L.linkDays,
-        select(
-          'links.default_days',
-          s.links.default_days,
-          s.choices.link_days.map((n) => [n, days(n)]),
-          L.linkDays
-        )
-      ),
-      row(
-        L.noEnd,
-        check('links.allow_no_end', s.links.allow_no_end, L.noEnd),
-        t('fmcfg.no_end_note', 'A password is always needed for a link with no end.')
-      ),
-      row(L.pw, check('links.always_password', s.links.always_password, L.pw)),
-      row(
-        L.upload,
-        select(
-          'links.upload_mb',
-          s.links.upload_mb,
-          s.choices.upload_mb.map((n) => [n, `${n / 1024} GB`]),
-          L.upload
-        )
-      ),
-      linkAway,
-    ])}
-    ${group(t('fmcfg.search', 'Search inside files'), search)}
-    ${group(t('fmcfg.uploads', 'Uploads'), [
-      row(t('fmcfg.largest', 'Largest single file'), html`<span class="fm-cfg-val">${s.uploads.max_file_gb} GB</span>`),
-      row(
-        t('fmcfg.unfinished', 'Keep unfinished uploads'),
-        html`<span class="fm-cfg-val">${days(s.uploads.unfinished_days)}</span>`
-      ),
-      note(t('fmcfg.uploads_note', 'People see the limit before they start, not after.')),
-      html`<button type="button" class="fm-cfg-link fm-cfg-foot" data-cfg-go="shares">${t('fmcfg.shares_go', 'Who can open each shared folder: Settings › Shared folders ›')}</button>`,
-    ])}`;
+  return group(t('fmcfg.links', 'Links'), [
+    row(
+      L.who,
+      select(
+        'links.who',
+        s.links.who,
+        (s.choices.link_who || ['adults']).map((w) => [w, whoWords[w] || w]),
+        L.who
+      )
+    ),
+    html`<p class="fm-cfg-note fm-cfg-under" data-who-note>${whoNote(s.links.who)}</p>`,
+    row(
+      L.linkDays,
+      select(
+        'links.default_days',
+        s.links.default_days,
+        s.choices.link_days.map((n) => [n, days(n)]),
+        L.linkDays
+      )
+    ),
+    row(
+      L.noEnd,
+      check('links.allow_no_end', s.links.allow_no_end, L.noEnd),
+      t('fmcfg.no_end_note', 'A password is always needed for a link with no end.')
+    ),
+    row(L.pw, check('links.always_password', s.links.always_password, L.pw)),
+    row(
+      L.upload,
+      select(
+        'links.upload_mb',
+        s.links.upload_mb,
+        s.choices.upload_mb.map((n) => [n, `${n / 1024} GB`]),
+        L.upload
+      )
+    ),
+    linkAway,
+  ]);
+}
+
+/** "Folders it reads": the household's folders when it reads them all, else their names, or none yet. */
+export function readsSummary(folders) {
+  const reading = (folders || []).filter((f) => f.reads);
+  if (!reading.length) return t('fmcfg.reads_none', 'None yet');
+  if (reading.length === folders.length) return t('fmcfg.reads_all', 'Household folders');
+  return reading.map((f) => f.name).join(', ');
+}
+
+/** Household › Search inside files: the switch in the card's head, the folders it reads, Kib's link. */
+function searchCard(s, index) {
+  const title = t('fmcfg.search', 'Search inside files');
+  const on = Boolean(s.search?.on);
+  const head = check('search.inside', on, title);
+  if (!index) return group(title, [row(t('fmcfg.search_off', 'Text search is not set up'), '')], head);
+  const homes = t('fmcfg.own_files', 'Everyone’s own files');
+  const manage = index.can_add !== false;
+  const rows = [
+    note(t('fmcfg.search_note', 'Lets search find words inside documents and PDFs, not only names.')),
+    manage
+      ? html`<div class="fm-cfg-reads" data-reads ${raw(on ? '' : 'data-off')}>${row(
+          t('fmcfg.reads', 'Folders it reads'),
+          html`<span class="fm-cfg-val" data-reads-list>${readsSummary(index.folders)}</span>`
+        )}${row(homes, check('index_all_homes', index.index_all_homes, homes))}<div class="fm-cfg-foot"><button type="button" class="fm-word-btn fm-cfg-choose" data-cfg-go="folders">${t('fmcfg.choose_folders', 'Choose folders…')}</button></div></div>`
+      : note(t('fmcfg.kib_adds_note', 'An administrator who manages Kib adds folders from Files’ menu.')),
+    note(t('fmcfg.reads_awake', 'Reads each folder once, then only while its drive is awake.')),
+    html`<button type="button" class="fm-cfg-link fm-cfg-foot" data-cfg-go="kib">${t('fmcfg.kib_go', 'Kib’s settings ›')}</button>`,
+  ];
+  return group(title, rows, head);
+}
+
+/** Household › Uploads: the largest single file and how long an unfinished upload waits. */
+function uploadsCard(s) {
+  const L = {
+    largest: t('fmcfg.largest', 'Largest single file'),
+    unfinished: t('fmcfg.unfinished', 'Keep unfinished uploads'),
+  };
+  const up = s.uploads || {};
+  // an older server sends no choices: its value alone, shown as it is
+  const gb = (s.choices.max_file_gb || [up.max_file_gb ?? 0]).map((n) => [
+    n,
+    n ? `${n} GB` : t('fmcfg.no_limit', 'No limit'),
+  ]);
+  return group(t('fmcfg.uploads', 'Uploads'), [
+    row(L.largest, select('uploads.max_file_gb', up.max_file_gb ?? 0, gb, L.largest)),
+    row(
+      L.unfinished,
+      select(
+        'uploads.unfinished_days',
+        up.unfinished_days ?? 3,
+        (s.choices.unfinished_days || [up.unfinished_days ?? 3]).map((n) => [n, days(n)]),
+        L.unfinished
+      )
+    ),
+    note(t('fmcfg.uploads_note', 'People see the limit before they start, not after.')),
+    html`<button type="button" class="fm-cfg-link fm-cfg-foot" data-cfg-go="shares">${t('fmcfg.shares_go', 'Who can open each shared folder: Settings › Shared folders ›')}</button>`,
+  ]);
+}
+
+/** The Household part, from GET /api/fs/settings and GET /api/fs/content-index. */
+export function householdHtml(s, index) {
+  return html`${binCard(s)}${linksCard(s)}${searchCard(s, index)}${uploadsCard(s)}`;
 }
 
 /** A For me choice: saved with the account and applied to the open windows. */
@@ -348,6 +504,8 @@ function applyMine(fm, key, value) {
   const v = key === 'one_click' ? value === 'one' : value;
   saveFilesView({ ...view, [key]: v });
   if (key === 'thumbs') fm?.refresh?.({ background: true }); // pictures go or come back at once
+  else if (key === 'photo_grid') fm?.followPhotoGrid?.(fm.allEntries);
+  if (['photo_grid', 'endings', 'dates', 'thumb_max_mb', 'folder_sizes'].includes(key)) fm?.renderViewport?.();
   return null;
 }
 
@@ -368,19 +526,80 @@ function wire(box, fm, close) {
     const choice = input.dataset?.cfg;
     if (!choice) return;
     const value = input.type === 'checkbox' ? input.checked : input.value;
-    const numbers = ['bin.keep_days', 'bin.max_percent', 'links.default_days', 'links.upload_mb'];
+    const numbers = [
+      'bin.keep_days',
+      'bin.max_percent',
+      'links.default_days',
+      'links.upload_mb',
+      'uploads.max_file_gb',
+      'uploads.unfinished_days',
+    ];
     const household = choice.includes('.') || choice.startsWith('index_');
     showValue(/** @type {HTMLElement} */ (input.closest('[data-ctl]') || input), value);
     if (household) applyHousehold(choice, numbers.includes(choice) ? Number(value) : value, input);
-    else applyMine(fm, choice, value);
+    else applyMine(fm, choice, choice === 'thumb_max_mb' ? Number(value) : value);
+    if (choice === 'links.who') {
+      noteLinkRule(value); // the share buttons follow at once
+      const words = box.querySelector('[data-who-note]');
+      if (words) words.textContent = whoNote(String(value));
+    }
+    if (choice === 'search.inside') box.querySelector('[data-reads]')?.toggleAttribute('data-off', !value);
   });
   box.addEventListener('click', (e) => {
     const go = /** @type {HTMLElement} */ (e.target).closest?.('[data-cfg-go]');
     if (!go) return;
+    const where = go.getAttribute('data-cfg-go');
+    if (where === 'folders') return chooseFolders(box);
     close();
-    if (go.getAttribute('data-cfg-go') === 'away') openShareLinksSettings();
+    if (where === 'away') openShareLinksSettings();
+    else if (where === 'kib') /** @type {any} */ (window).openKibWindow?.('settings');
     else /** @type {any} */ (window).openManagementWindow?.('mgmt-sec-shares', 'mgmt-pane-storage-shares');
   });
+}
+
+/**
+ * "Choose folders…": the household's shared folders with a tick for each the text index reads; a
+ * tick adds the folder (Kib reads it once, a sleeping drive's folder waits until it wakes) and
+ * taking it off removes it, as Kib's own folder settings do.
+ */
+export async function chooseFolders(box) {
+  const index = await api.get('/api/fs/content-index').catch(() => null);
+  const folders = index?.folders || [];
+  const { openFmDialog, dlgButton } = await import('./fm-dialog.js');
+  const dlg = openFmDialog({ id: 'fm-cfg-folders', title: t('fmcfg.choose_title', 'Folders search reads inside') });
+  const summary = () => {
+    const out = box.querySelector('[data-reads-list]');
+    if (out) out.textContent = readsSummary(folders);
+  };
+  if (!folders.length) {
+    const p = document.createElement('p');
+    p.className = 'fm-dlg-note';
+    p.textContent = t('fmcfg.no_folders', 'There are no shared folders yet.');
+    dlg.body.append(p);
+  }
+  for (const f of folders) {
+    const label = document.createElement('label');
+    label.className = 'fm-cfg-folder';
+    label.innerHTML = html`<input type="checkbox" class="fm-checkbox" data-folder="${f.path}"${raw(f.reads ? ' checked' : '')} /><span>${f.name}</span>`;
+    const tick = /** @type {HTMLInputElement} */ (label.querySelector('input'));
+    tick.addEventListener('change', async () => {
+      try {
+        if (tick.checked) await api.post('/api/fs/content-index', { path: f.path });
+        else await api.delete(`/api/fs/content-index?path=${encodeURIComponent(f.path)}`);
+        f.reads = tick.checked;
+        summary();
+      } catch (err) {
+        tick.checked = !tick.checked;
+        showToast(err?.message || String(err), 'error');
+      }
+    });
+    dlg.body.append(label);
+  }
+  const done = dlgButton(t('btn.done', 'Done'), 'is-primary');
+  done.addEventListener('click', dlg.close);
+  dlg.actions.append(done);
+  done.focus();
+  return dlg;
 }
 
 /** Fills the Household part; it stays hidden for someone who may not change it. */
@@ -393,6 +612,7 @@ async function fillHousehold(modal) {
   } catch {
     return;
   }
+  noteLinkRule(s?.links?.who);
   if (!s?.can_change || !modal.isConnected) return;
   const index = await api.get('/api/fs/content-index').catch(() => null);
   pane.innerHTML = html`<div class="fm-cfg-part-head"><h3 class="fm-cfg-part">${t('fmcfg.household', 'Household')}</h3><span class="fm-cfg-note">${t('fmcfg.household_note', 'Applies to everyone. Only administrators can change these; others don’t see this part.')}</span></div><div class="fm-cfg-grid">${householdHtml(s, index)}</div>`;

@@ -134,6 +134,10 @@ Front screen: a new app for the small screen on the front. It shows the screen l
 
 Files: an administrator sharing something in a shared folder adds a person or a group from suggestions right in the share sheet, sets each to Can change or Can only look, or removes them; it is the same list as Settings > Shared folders.
 
+Files Settings, for you: photo folders open as a grid and a rename asks before changing a name ending (both on unless turned off), hide name endings, dates as a plain date, pictures always or not over a size, folder sizes as items or none, and copy, move or ask when dragging to another drive.
+
+Files Settings, household: who may make links, a switch for search inside files with the shared folders it reads, the largest single upload and how long unfinished uploads are kept.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

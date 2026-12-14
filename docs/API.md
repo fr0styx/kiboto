@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1312 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1313 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -448,6 +448,7 @@ request and response schemas.
 | `POST` | `/api/v1/fs/archive/extract` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` ⏱ | Fs Archive Extract |
 | `POST` | `/api/v1/fs/checksum` | any of `shares:read`, `storage:read`, `system:view` | Fs Checksum |
 | `POST` | `/api/v1/fs/conflict-check` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Conflict Check |
+| `DELETE` | `/api/v1/fs/content-index` | `ai:manage` | Takes a folder off the folders the text index reads (Files' Settings › Choose folders, filescv-c); Kib's own folder settings change the s… |
 | `GET` | `/api/v1/fs/content-index` | any of `shares:read`, `storage:read`, `system:view` | Whether text search covers `path` (no path: whether it covers any folder), whether this person may add folders, and the "index everyone's… |
 | `POST` | `/api/v1/fs/content-index` | `ai:manage` | Adds a folder to the text index (Kib's folders) |
 | `PUT` | `/api/v1/fs/content-index/settings` | `ai:manage` | The option "index everyone's home folder": adds the folder that holds every person's home to the text index, or takes it off |

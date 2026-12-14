@@ -19,7 +19,16 @@ def test_the_defaults_are_the_households_rule(data):
     s = files_settings.load()
     assert s == {
         "bin": {"keep_days": 30, "max_percent": 10},
-        "links": {"default_days": 7, "allow_no_end": True, "always_password": False, "upload_mb": 5120},
+        "links": {
+            "default_days": 7,
+            "allow_no_end": True,
+            "always_password": False,
+            "upload_mb": 5120,
+            "who": "adults",
+        },
+        # filescv-c: each new household choice starts as Files was before it
+        "uploads": {"max_file_gb": 0, "unfinished_days": 3},
+        "search": {"inside": None},
     }
     assert recycle_bin.keep_secs() == 30 * 86400
 
@@ -111,8 +120,9 @@ def test_a_link_says_whether_it_is_valid_expired_or_broken(monkeypatch, tmp_path
 def test_the_persons_files_settings():
     v = FilesView()
     assert (v.start, v.reopen_tabs, v.thumbs, v.conflict) == ("home", True, "awake", "ask")
+    assert FilesView(thumbs="always").thumbs == "always"  # filescv-c: the person may let pictures wake a drive
     with pytest.raises(ValueError):
-        FilesView(thumbs="always")  # pictures never wake a drive
+        FilesView(thumbs="sometimes")
     with pytest.raises(ValueError):
         FilesView(conflict="replace")
 

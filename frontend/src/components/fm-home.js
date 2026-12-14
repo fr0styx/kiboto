@@ -14,7 +14,7 @@ import { FM_HOME, asleepAt, asleepMark, getPlaces, setPlaces } from './fm-places
 import { kindIcon, kindOf, relativeDate } from './fm-kinds.js';
 import { folderLabel, wherePath } from './fm-breadcrumbs.js';
 import { thumbKind, thumbUrl } from './viewer-kit.js';
-import { filesChoices } from './fm-view-prefs.js';
+import { filesChoices, wantsPicture } from './fm-view-prefs.js';
 import { onlyYou, whoShort } from './fm-who.js';
 import { sideIcon } from './fm-icons.js';
 import { watchSideScroll } from '../side-scroll.js';
@@ -64,10 +64,11 @@ function pinTile(f, i) {
 function recentCard(r) {
   const kind = kindOf(r);
   const asleep = asleepAt(r.path);
-  const pic = !r.is_dir && thumbKind(r.name) && filesChoices().thumbs !== 'never' && !asleep;
+  const always = filesChoices().thumbs === 'always'; // the person lets a picture wake its drive
+  const pic = !r.is_dir && thumbKind(r.name) && wantsPicture(r) && (always || !asleep);
   const icon = html`<span class="fm-rec-kind fm-kind-${kind}">${raw(kindIcon(kind, 30))}</span>`;
   const preview = pic
-    ? html`<img src="${thumbUrl(r.path)}" class="fm-rec-img" loading="lazy" decoding="async" alt="" data-img-fallback="hide-show-next:flex" /><span class="fm-rec-icon fm-start-hidden">${icon}</span>`
+    ? html`<img src="${thumbUrl(r.path, null, always)}" class="fm-rec-img" loading="lazy" decoding="async" alt="" data-img-fallback="hide-show-next:flex" /><span class="fm-rec-icon fm-start-hidden">${icon}</span>`
     : html`<span class="fm-rec-icon">${icon}${asleep && thumbKind(r.name) ? html`<span class="fm-rec-wait">${t('fmhome.pic_wakes', 'Picture comes when its drive wakes')}</span>` : ''}</span>`;
   const when = [relativeDate(r.mtime), folderLabel(parentOf(r.path))].filter(Boolean).join(' · ');
   return html`<button type="button" class="fm-home-tile fm-rec-card" data-home-path="${r.path}" data-home-recent title="${actionWord(r._recent)}">

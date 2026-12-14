@@ -221,20 +221,22 @@ async def fs_preview_image(
     thumb: int | None = None,
     max_dim: int | None = None,
     v: str | None = None,
+    wake: int | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and
     video frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.
     A request that names the file's version (v, its modification time) is kept by the browser for
     a year: an edited file gets a new address (NPERF-8). A video over the person's age limit is
-    refused (403), its frames too.
+    refused (403), its frames too. A thumbnail from a sleeping drive is refused (409) unless `wake`
+    says the person chose pictures of files "Always" (Files' Settings, filescv-c).
     """
     from backend.api.files.media_player import check_rating
 
     await asyncio.to_thread(check_user_path_access, path, principal)
     await asyncio.to_thread(check_rating, path, principal)
     await asyncio.to_thread(remote_guard.require_reachable, path)
-    if thumb and await asyncio.to_thread(_drive_asleep, path):
+    if thumb and not wake and await asyncio.to_thread(_drive_asleep, path):
         # filesui-c: a picture of a file only from a drive that is awake; Files shows its icon until then
         raise HTTPException(status_code=409, detail="The drive is asleep: no picture until it is awake")
     target = _contained(path, must_exist=True)

@@ -78,12 +78,15 @@ export function thumbKind(name) {
 export const previewUrl = (path, maxDim = 480) =>
   signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(path)}&max_dim=${maxDim}`);
 
-/** A thumbnail's address; with the file's version (its modification time) the browser keeps it for a year (NPERF-8). */
-export const thumbUrl = (path, version = null) =>
+/**
+ * A thumbnail's address; with the file's version (its modification time) the browser keeps it for a
+ * year (NPERF-8). `wake`: the person chose pictures "Always", so a sleeping drive may be woken for it.
+ */
+export const thumbUrl = (path, version = null, wake = false) =>
   signedUrl(
     /\.(gif|svg|ico)$/i.test(path)
       ? `/api/fs/download?path=${encodeURIComponent(path)}`
-      : `/api/fs/preview/image?path=${encodeURIComponent(path)}&thumb=1${version ? `&v=${encodeURIComponent(version)}` : ''}`
+      : `/api/fs/preview/image?path=${encodeURIComponent(path)}&thumb=1${version ? `&v=${encodeURIComponent(version)}` : ''}${wake ? '&wake=1' : ''}`
   );
 
 /** Longest side to request for the current screen (device pixels, capped). */

@@ -15,12 +15,20 @@ import threading
 import time
 from typing import Any
 
-TTL_S = 72 * 3600  # an unfinished upload waits this long after its last piece
+TTL_S = 72 * 3600  # an unfinished upload waits this long after its last piece (Files' Settings may change it)
 MAX_OPEN = 20  # unfinished uploads per person
 MAX_STAGED = 20 * 1024**3  # bytes of unfinished uploads per person
 NAME_FILE = ".name"
 _init_lock = threading.Lock()
 _ready: set[str] = set()
+
+
+def ttl_s() -> int:
+    """How long an unfinished upload waits after its last piece: Files' household setting
+    "Keep unfinished uploads" (filescv-c), TTL_S until it is changed."""
+    from backend.services import files_settings
+
+    return files_settings.unfinished_secs()
 
 
 def db_path() -> str:
@@ -130,7 +138,7 @@ def _session(r: Any, chunks: list[Any], with_name: bool) -> dict[str, Any]:
         "chunks_received": {int(c["idx"]) for c in chunks},
         "chunk_bytes": {int(c["idx"]): int(c["bytes"]) for c in chunks},
         "chunk_sha256": {int(c["idx"]): c["sha256"] for c in chunks},
-        "expires_at": r["touched_at"] + TTL_S,
+        "expires_at": r["touched_at"] + ttl_s(),
     }
 
 
@@ -222,11 +230,12 @@ def find(owner: str, folders: list[str], filename: str, size: int, fingerprint: 
 
 
 def expired(now: float | None = None) -> list[dict[str, Any]]:
-    """Uploads whose last piece is older than TTL_S."""
+    """Uploads whose last piece is older than ttl_s()."""
     now = time.time() if now is None else now
+    keep = ttl_s()
     conn = _conn()
     try:
-        ids = [r["id"] for r in conn.execute("SELECT id FROM uploads WHERE touched_at < ?", (now - TTL_S,))]
+        ids = [r["id"] for r in conn.execute("SELECT id FROM uploads WHERE touched_at < ?", (now - keep,))]
     finally:
         conn.close()
     return [s for s in (get(i, with_name=False) for i in ids) if s]

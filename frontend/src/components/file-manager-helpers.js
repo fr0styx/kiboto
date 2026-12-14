@@ -10,7 +10,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { showToast } from '../toast.js';
 import { executeTransferWithConflictCheck } from './file-manager.js';
 import { liveDrag, readDropPayload, setLiveDrag } from './fm-actions.js';
-import { dropAction, markDrop } from './fm-drop.js';
+import { dropAction, markDrop, settleDrop } from './fm-drop.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { api } from '../api.js';
 import { canMakeLinks, currentUser } from './fm-view-prefs.js';
@@ -598,11 +598,13 @@ export class FmSidebarTree {
         const payload = readDropPayload(e); // a File Explorer drag; never text, never an ended drag
         if (payload) {
           setLiveDrag(null);
-          const action = dropAction(payload.paths, targetPath, e, payload.action); // within one place it moves
+          const chosen = dropAction(payload.paths, targetPath, e, payload.action); // within one place it moves
           if (targetPath.includes('.RecycleBin')) {
             this.fm.askDelete?.(payload.paths); // one question and one request for them all
             return;
           }
+          const action = chosen === 'ask' ? await settleDrop(chosen, payload.paths.length) : chosen; // asked, when chosen
+          if (!action) return;
           const done = await executeTransferWithConflictCheck(payload.paths, targetPath, action);
           // a move onto the folder the items are in does nothing: say so rather than nothing at all
           if (!done?.started && done?.reason === 'already_there')

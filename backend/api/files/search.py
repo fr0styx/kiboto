@@ -316,14 +316,18 @@ async def fs_search(
 
 def _with_text(roots: list[str], query: str, by_name: list[dict], principal, here: str | None) -> tuple[list, dict]:
     """Text hits first (ADR 0020), then the name matches not already among them."""
+    from backend.services import files_settings
+
     indexed = [r for r in roots if not under_remotes(r)]  # clouds and servers are never indexed (ADR 0021)
-    hits, state = content_search.search(indexed, query, principal) if query and indexed else ([], "none")
+    watched, excluded = content_search.watched_folders()
+    # the household may turn text search off in Files' Settings (filescv-c): names only then
+    inside = files_settings.search_inside(bool(watched))
+    hits, state = content_search.search(indexed, query, principal) if inside and query and indexed else ([], "none")
     seen = {h["path"] for h in hits}
     merged = hits + [{**m, "found_by": "name"} for m in by_name if m["path"] not in seen]
-    watched, excluded = content_search.watched_folders()
     info = {
         "state": state,
-        "covered": content_search.covered(roots[0] if here and roots else None, watched, excluded),
+        "covered": inside and content_search.covered(roots[0] if here and roots else None, watched, excluded),
         "encrypted_skipped": content_search.encrypted_in(roots, principal),
         "remote": bool(roots) and not indexed,  # searched inside a cloud folder or server: names only
         "text_hits": len(hits),

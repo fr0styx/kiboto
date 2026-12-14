@@ -1,16 +1,17 @@
 """Files' own Settings, the household part (filesui-c): the one Recycle Bin rule and what new links
-start with. Everyone who opens Files reads them (the share sheet offers only what the server
-accepts); only those who may empty the bins change them."""
+start with; since filescv-c also who may make links, whether search reads inside files and the upload
+limits. Everyone who opens Files reads them (the share sheet offers only what the server accepts);
+only those who may empty the bins change them."""
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend import config
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.services import files_settings, public_links, upload_sessions
+from backend.services import content_search, files_settings, public_links
 from backend.services.path_access import files_admin
 
 router = APIRouter()
@@ -29,28 +30,44 @@ class LinkRules(BaseModel):
     allow_no_end: bool | None = None
     always_password: bool | None = None
     upload_mb: int | None = None
+    who: Literal["admins", "adults", "everyone"] | None = None
+
+
+class UploadRules(BaseModel):
+    max_file_gb: int | None = None  # 0: no limit of its own
+    unfinished_days: int | None = None
+
+
+class SearchRules(BaseModel):
+    inside: bool | None = None
 
 
 class FilesSettingsChange(BaseModel):
     bin: BinRule | None = None
     links: LinkRules | None = None
+    uploads: UploadRules | None = None
+    search: SearchRules | None = None
 
 
 def _answer(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    now = files_settings.load()
+    watched, _excluded = content_search.watched_folders()
     return {
-        **files_settings.load(),
+        **now,
         "choices": {
             "keep_days": list(files_settings.KEEP_DAYS),
             "max_percent": list(files_settings.MAX_PERCENT),
             "link_days": list(files_settings.LINK_DAYS),
             "upload_mb": list(files_settings.UPLOAD_MB),
+            "link_who": list(files_settings.LINK_WHO),
+            "max_file_gb": list(files_settings.MAX_FILE_GB),
+            "unfinished_days": list(files_settings.UNFINISHED_DAYS),
         },
         "can_change": files_admin(principal),
-        # what the uploads page says before a file is sent (read only here: set in the server's settings)
-        "uploads": {
-            "max_file_gb": int(getattr(config, "MAX_UPLOAD_BYTES", 0) // 1024**3),
-            "unfinished_days": round(upload_sessions.TTL_S / 86400),
-        },
+        # the largest single request the server takes at all (an upload in one piece), from its settings
+        "uploads": {**now["uploads"], "server_gb": int(getattr(config, "MAX_UPLOAD_BYTES", 0) // 1024**3)},
+        # whether Files' search reads inside files now: the household's choice, else whether Kib reads a folder
+        "search": {**now["search"], "on": files_settings.search_inside(bool(watched))},
         "links_away": bool(public_links.base_url()),  # links work from away from home (Settings › Away from home)
     }
 

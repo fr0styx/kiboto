@@ -12,6 +12,9 @@ def test_the_files_view_is_a_preference():
     choices = {"one_click": False, "ask_bin": False, "icon_size": 110}
     # filesui-c: Files' Settings › For me, at their starting values
     choices |= {"start": "home", "reopen_tabs": True, "thumbs": "awake", "conflict": "ask"}
+    # filescv-c: the board's remaining For me choices; photo folders as a grid and the ending warning start on
+    choices |= {"photo_grid": True, "endings": True, "dates": "relative", "thumb_max_mb": 0}
+    choices |= {"folder_sizes": "size", "warn_ending": True, "drag_other": "copy"}
     assert p.model_dump()["files"] == {"view": "icon", "sort": "mtime", "sort_dir": "desc", "hidden": True, **choices}
     assert FilesView().model_dump() == {"view": "list", "sort": "name", "sort_dir": "asc", "hidden": False, **choices}
     assert MyPreferences().files is None  # not sent: not changed
