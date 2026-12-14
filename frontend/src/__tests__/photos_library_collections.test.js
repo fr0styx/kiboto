@@ -258,10 +258,11 @@ describe('Memories', () => {
       { date: '12-08', years: [{ year: 2019, years_ago: 7, count: 2, items: [photo(9, { thumb: false }), photo(8)] }] },
       months
     );
-    expect(list.map((m) => [m.title, m.sub, m.cover])).toEqual([
-      ['On this day · 2019', '7 years ago', 8],
-      ['Lunenburg', 'July 2026', 5],
+    expect(list.map((m) => [m.title, m.short, m.sub, m.cover])).toEqual([
+      ['On this day', 'On this day · 2019', 'Dec 8, 2019 · 2 photos', 8],
+      ['Lunenburg', 'Lunenburg', 'July 2026', 5],
     ]);
+    expect([list[0].year, list[0].day, list[0].items.length]).toEqual([2019, '2026-12-08', 2]);
     expect(mem.memoriesFrom({ skipped: true, years: [{ year: 2019, items: [] }] }, [])).toEqual([]);
     expect(String(mem.rowHtml([]))).toBe('');
   });
@@ -289,6 +290,67 @@ describe('Memories', () => {
     // read once per opening: the Library drawn again uses them at once
     expect(calls.filter((c) => c[1].startsWith('/api/photos/on-this-day'))).toHaveLength(1);
     expect(view().querySelectorAll('.pa-mem')).toHaveLength(2);
+  });
+
+  it('draws On this day as the boards do: the date and count, the year alone on a phone', () => {
+    const [day, trip] = mem.memoriesFrom(
+      { date: '12-08', years: [{ year: 2019, years_ago: 7, count: 14, items: [photo(8)] }] },
+      mem.monthsOf({ months: TRIP })
+    );
+    const box = document.createElement('ul');
+    box.innerHTML = String(mem.cardHtml(day, 0)) + String(mem.cardHtml(trip, 1));
+    const [a, b] = [...box.querySelectorAll('.pa-mem')];
+    expect(a.querySelector('.pa-mem-wide').textContent).toBe('On this day');
+    expect(a.querySelector('.pa-mem-short').textContent).toBe('On this day · 2019');
+    expect(a.querySelector('.pa-mem-s').textContent).toBe('Dec 8, 2019 · 14 photos');
+    // a narrow card breaks the line between the date and the count, never inside either
+    expect([...a.querySelectorAll('.pa-mem-nw')].map((e) => e.textContent)).toEqual(['Dec 8, 2019', '14 photos']);
+    expect(b.querySelectorAll('.pa-mem-nw')).toHaveLength(1);
+    expect(a.getAttribute('aria-label')).toBe('On this day · 2019, Dec 8, 2019 · 14 photos');
+    expect(a.dataset.memKind).toBe('day');
+    // a trip's title is the same on a phone: one title only
+    expect(b.querySelectorAll('.pa-mem-t')).toHaveLength(1);
+    expect(b.querySelector('.pa-mem-wide, .pa-mem-short')).toBeNull();
+    // the row is named for screen readers only, as the boards draw no heading over it
+    const row = document.createElement('div');
+    row.innerHTML = String(mem.rowHtml([day]));
+    expect(row.querySelector('#pa-mem-h').className).toBe('sr-only');
+  });
+
+  it('a card opens every photo of that day in the viewer, read again when the row had only the first', async () => {
+    library(TRIP);
+    const first = [photo(9), photo(8)];
+    const all = [photo(9), photo(8), photo(7, { asleep: true }), photo(6)];
+    answers['/api/photos/on-this-day'] = (url) =>
+      url.includes('year=')
+        ? { date: '12-08', years: [{ year: 2019, years_ago: 7, count: 4, items: all }] }
+        : { date: '12-08', years: [{ year: 2019, years_ago: 7, count: 4, items: first }] };
+    await open();
+    await vi.waitFor(() => expect(view().querySelectorAll('.pa-mem')).toHaveLength(2));
+    view().querySelector('[data-mem="0"]').click();
+    await vi.waitFor(() => expect(viewer).toHaveBeenCalled());
+    expect(calls.map((c) => c[1])).toContain('/api/photos/on-this-day?date=2026-12-08&year=2019');
+    // the viewer moves through the day's photos that are awake, from the first
+    expect(viewer).toHaveBeenCalledWith(photo(9).path, 'p9.jpg', null, [photo(9), photo(8), photo(6)]);
+    expect(app.S.view).toBe('timeline'); // the Library stays behind the viewer
+    // a failed read still opens the photos the row had
+    viewer.mockClear();
+    answers['/api/photos/on-this-day'] = new Error('down');
+    expect(await mem.dayPhotos({ ...app.S.memories[0] })).toEqual(first);
+    // a card with no photo it may open opens nothing
+    expect(await mem.dayPhotos({ kind: 'day', count: 0, items: [] })).toEqual([]);
+  });
+
+  it('reads the memories again when the person changes what they show', async () => {
+    library(TRIP);
+    answers['/api/photos/on-this-day'] = { date: '12-08', years: [] };
+    await open();
+    await vi.waitFor(() => expect(view().querySelectorAll('.pa-mem')).toHaveLength(1));
+    expect(app.S.memories).not.toBeNull();
+    app.applyPrefs({ ...PREFS }, false);
+    expect(app.S.memories).not.toBeNull(); // the same choices: kept
+    app.applyPrefs({ ...PREFS, on_this_day: false }, false);
+    expect(app.S.memories).toBeNull();
   });
 
   it('is left out when there is none, and the switch in the view options keeps the choice', async () => {

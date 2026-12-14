@@ -115760,7 +115760,7 @@
   },
   "/api/v1/photos/on-this-day": {
    "get": {
-    "description": "Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year.",
+    "description": "Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year; with\n`year`, only that year, with every photo of the day (a memory opened in the viewer).",
     "operationId": "photos_on_this_day_api_v1_photos_on_this_day_get",
     "parameters": [
      {
@@ -115777,6 +115777,24 @@
         }
        ],
        "title": "Date"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 9999,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Year"
       }
      }
     ],

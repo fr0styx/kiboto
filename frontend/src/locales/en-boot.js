@@ -428,7 +428,6 @@ export default {
   "photos.chosen": "{n, plural, =0 {None chosen} one {# chosen} other {# chosen}}",
   "photos.count": "{n, plural, one {# photo} other {# photos}}",
   "photos.link_reach": "The link shows {n} of {total, plural, one {# photo} other {# photos}}: only photos you added and may change are shown.",
-  "photos.years_ago": "{n, plural, one {# year ago} other {# years ago}}",
   "player.channels": "{n, plural, one {# channel} other {# channels}}",
   "player.downloads": "{n, plural, one {# download} other {# downloads}}",
   "player.next_announce": "Up next: {name}, in {n, plural, one {# second} other {# seconds}}",

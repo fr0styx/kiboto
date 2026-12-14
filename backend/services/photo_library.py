@@ -26,6 +26,7 @@ MAX_THINGS = 40
 MIN_THING = 2  # a tag on fewer photos than this is no album
 MAX_POINTS = 600
 MAX_YEAR_ITEMS = 60  # On this day: photos shown per year
+MAX_ONE_YEAR = 1000  # On this day for one year (a memory opened in the viewer): every photo of that day
 MAX_WORDS = 8
 _CHUNK = 400
 
@@ -288,12 +289,18 @@ def years(principal: Any) -> list[dict[str, Any]]:
     return [{"year": y, "count": counts[y]} for y in sorted(counts, reverse=True)]
 
 
-def on_this_day(principal: Any, today: datetime.date) -> dict[str, Any]:
-    """Photos taken on today's month and day in earlier years, by year, newest year first."""
+def on_this_day(principal: Any, today: datetime.date, year: int | None = None) -> dict[str, Any]:
+    """Photos taken on today's month and day in earlier years, by year, newest year first; with
+    `year`, that year alone with all its photos of the day (up to MAX_ONE_YEAR), for the viewer."""
     md = today.strftime("%m-%d")
     where = "p.taken_at IS NOT NULL AND strftime('%m-%d', p.taken_at, 'unixepoch') = ? "
     where += "AND CAST(strftime('%Y', p.taken_at, 'unixepoch') AS INTEGER) < ?"
-    rows = _lights(mine(principal, where, [md, today.year]))
+    params: list[Any] = [md, today.year]
+    if year is not None:
+        where += " AND CAST(strftime('%Y', p.taken_at, 'unixepoch') AS INTEGER) = ?"
+        params.append(year)
+    most = MAX_YEAR_ITEMS if year is None else MAX_ONE_YEAR
+    rows = _lights(mine(principal, where, params))
     by_year: dict[int, list[Light]] = {}
     for r in rows:
         year = datetime.datetime.fromtimestamp(r[2] or 0, tz=datetime.UTC).year
@@ -301,8 +308,8 @@ def on_this_day(principal: Any, today: datetime.date) -> dict[str, Any]:
     years = []
     for year in sorted(by_year, reverse=True):
         group = sorted(by_year[year], key=lambda r: (-(r[2] or 0.0), r[1]))
-        found = details([r[0] for r in group[:MAX_YEAR_ITEMS]], principal)
-        items = [found[r[0]] for r in group[:MAX_YEAR_ITEMS] if r[0] in found]
+        found = details([r[0] for r in group[:most]], principal)
+        items = [found[r[0]] for r in group[:most] if r[0] in found]
         years.append({"year": year, "years_ago": today.year - year, "count": len(group), "items": items})
     return {"date": md, "total": len(rows), "years": years}
 

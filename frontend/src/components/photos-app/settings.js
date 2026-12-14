@@ -86,6 +86,8 @@ export function mineHtml(/** @type {any} */ me, /** @type {any[]} */ people = []
       ${hidden.size ? html`<button type="button" class="btn-pill-toggle is-small" data-pref-reset>${t('phs.reset_people', 'Show everyone again')}</button>` : ''}
     </section>
     <section class="pa-set-sec" data-sec="memories"><h3 class="pa-set-h">${t('phs.memories', 'Memories')}</h3>
+      ${toggle('pref', 'memories', t('phb.show_memories', 'Show Memories'), me.memories !== false)}
+      <p class="pa-note">${t('phs.mem_note', 'Memories show only photos you may open.')}</p>
       ${toggle('pref', 'on_this_day', t('phs.on_this_day', 'Show On this day'), me.on_this_day)}
       ${toggle('pref', 'year_albums', t('phs.year_albums', 'Show an album for each year'), me.year_albums)}
       <div class="pa-set-row pa-row">

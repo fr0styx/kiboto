@@ -146,6 +146,8 @@ Activity on a phone: the 7 days chip has a × too; it shows everything kept.
 
 Settings > Storage: a drive's bay, M.2 slot and pool card now open Drive health on that drive, where its light, live reads and writes and NVMe wear are. The read/write counters and the wear figure no longer show in Storage; partitions, RAID and encryption stay under For experts.
 
+Photos: the On this day cards over the Library show the date and how many photos ("14 Dec 2019 · 14 photos"; "On this day · 2019" on a phone), and a card opens all of that day's photos in the photo viewer.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -251,6 +253,8 @@ Activity: the household's week counts how often one person deleted many files at
 Activity: two alerts for administrators, both off until turned on in Activity's Settings: many files deleted at once, and a summary of the week every Monday morning.
 
 Activity: Ask for my password first, off by default. With it on, everyone who reads the household's activity gives their own password before it shows, for 15 minutes in that sign-in. My activity is never asked.
+
+Photo settings: a Show Memories switch under For me (on unless you turn it off); memories show only photos you may open.
 
 #### Security
 

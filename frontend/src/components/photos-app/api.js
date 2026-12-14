@@ -23,7 +23,9 @@ export const photosApi = {
   timeline: (offset = 0, limit = PAGE, group = '') =>
     api.get(`/api/photos/timeline?${query({ offset, limit, group })}`),
   months: () => api.get('/api/photos/timeline/months'),
-  onThisDay: (date = '') => api.get(`/api/photos/on-this-day?${query({ date })}`),
+  // `year`: that year alone, with every photo of the day (a memory opened in the viewer)
+  onThisDay: (date = '', /** @type {string|number} */ year = '') =>
+    api.get(`/api/photos/on-this-day?${query({ date, year })}`),
   albums: () => api.get('/api/photos/albums'),
   album: (/** @type {string} */ kind, /** @type {string} */ key, offset = 0) =>
     api.get(`/api/photos/album?${query({ kind, key, offset, limit: PAGE })}`),

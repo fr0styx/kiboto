@@ -130,9 +130,12 @@ async def photos_folders(
 
 @router.get("/photos/on-this-day", dependencies=[READ])
 async def photos_on_this_day(
-    date: str | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    date: str | None = None,
+    year: int | None = Query(default=None, ge=1, le=9999),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year."""
+    """Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year; with
+    `year`, only that year, with every photo of the day (a memory opened in the viewer)."""
     try:
         day = datetime.date.fromisoformat(date) if date else datetime.date.today()
     except ValueError:
@@ -141,8 +144,9 @@ async def photos_on_this_day(
     skipped = not p["on_this_day"] or day.strftime("%m-%d") in p["skip_dates"]
     found = {"date": day.strftime("%m-%d"), "total": 0, "years": []}
     if not skipped:
-        found = await asyncio.to_thread(photo_library.on_this_day, principal, day)
-    years = await asyncio.to_thread(photo_library.years, principal) if p["year_albums"] else []
+        found = await asyncio.to_thread(photo_library.on_this_day, principal, day, year)
+    want = p["year_albums"] and year is None  # one year's photos for the viewer need no year albums
+    years = await asyncio.to_thread(photo_library.years, principal) if want else []
     return {**found, "skipped": skipped, "year_albums": years}
 
 

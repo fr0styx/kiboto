@@ -853,15 +853,14 @@ describe('the window', () => {
     await app.openPhotos({ view: 'onthisday' });
     expect(app.S.view).toBe('memories');
     expect(document.querySelector('[data-view="memories"]').getAttribute('aria-current')).toBe('page');
-    expect(view().textContent).toMatch(/4 years ago/);
-    expect(view().querySelector('.pa-mem').getAttribute('aria-label')).toBe('On this day · 2020, 4 years ago');
+    expect(view().textContent).toMatch(/Jun 1, 2020 · 1 photo/);
+    expect(view().querySelector('.pa-mem').getAttribute('aria-label')).toBe(
+      'On this day · 2020, Jun 1, 2020 · 1 photo'
+    );
     view().querySelector('[data-mem="0"]').click();
-    await flush();
-    expect(view().querySelector('.pa-title').textContent).toBe('On this day · 2020');
-    view().querySelector('.pa-tile').click();
-    await vi.waitFor(() => expect(viewer).toHaveBeenCalled()); // the picture viewer loads lazily
-    view().querySelector('[data-pa-back]').click();
-    await flush();
+    // the card's photos open in the viewer at once (all of them were in the answer: nothing more is read)
+    await vi.waitFor(() => expect(viewer).toHaveBeenCalledWith(photo(1).path, 'p1.jpg', null, [photo(1)]));
+    expect(calls.filter((c) => c[1].startsWith('/api/photos/on-this-day'))).toHaveLength(1);
     expect(app.S.view).toBe('memories');
     answers['/api/photos/on-this-day'] = { years: [] };
     await nav('memories');

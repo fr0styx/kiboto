@@ -248,6 +248,21 @@ describe('For me', () => {
     expect(calls.filter((c) => c[0] === 'PUT').at(-1)[2]).toEqual({ group: 'month' });
   });
 
+  it('Show Memories is on until the person turns it off, and says it shows only photos they may open', async () => {
+    await app.openPhotos({ settings: 'me' });
+    await vi.waitFor(() => expect(panel()?.querySelector('[data-pref="memories"]')).toBeTruthy());
+    await flush();
+    const box = panel().querySelector('[data-pref="memories"]');
+    expect(box.checked).toBe(true); // ME has no memories key: on, as the boards draw it
+    expect(panel().querySelector('[data-sec="memories"]').textContent).toContain(
+      'Memories show only photos you may open.'
+    );
+    change(box, false);
+    await flush();
+    expect(calls.filter((c) => c[0] === 'PUT').at(-1)[2]).toEqual({ memories: false });
+    expect(panel().querySelector('[data-pref="memories"]').checked).toBe(false);
+  });
+
   it('hides people, shows everyone again, skips dates and opens phone backup', async () => {
     window.openManagementSection = vi.fn();
     answers['PUT /api/photos/settings/me'] = (url, body) => ({

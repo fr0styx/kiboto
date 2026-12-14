@@ -3,9 +3,12 @@
 // the app already has: On this day's years (GET /api/photos/on-this-day) and the timeline's months
 // with their places and covers. No face or place is worked out for it, no drive is read, and every
 // cover is a small copy Kib's index keeps. A trip is a month whose most named place is not the one
-// most months name (home). A card opens its photos in the grid, with Back.
+// most months name (home). An On this day card ("On this day", "8 Dec 2019 · 14 photos"; on a
+// phone "On this day · 2019") opens that day's photos in the viewer; a trip opens its month in the
+// grid, with Back. Only photos the person may open are in them: the server reads them as the person.
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { formatDate } from '../../format.js';
 import { coverUrl, photosApi, PAGE } from './api.js';
 import { monthTitle } from './zoom.js';
 
@@ -13,8 +16,12 @@ export const MAX_TRIPS = 3;
 
 /**
  * @typedef {{key: string, count: number, places: string[], covers: number[], edges: number[]}} MonthInfo
- * @typedef {{kind: 'day'|'trip', key: string, title: string, sub: string, cover: number|null,
- *   edge: number, count: number, load: (offset: number) => Promise<any>}} Memory
+ * `short`: the title on a phone, where the card has no second line; `parts`: the second line's
+ * pieces, each kept whole when it wraps; `items`, `year` and `day` (today, YYYY-MM-DD): an On this
+ * day card's photos, for the viewer.
+ * @typedef {{kind: 'day'|'trip', key: string, title: string, short: string, sub: string, parts?: string[],
+ *   cover: number|null, edge: number, count: number, load: (offset: number) => Promise<any>,
+ *   items?: any[], year?: number, day?: string}} Memory
  */
 
 /** The months as the months' answer gives them (month → key). */
@@ -74,15 +81,24 @@ export function memoriesFrom(/** @type {any} */ otd, /** @type {MonthInfo[]} */ 
     const items = y.items || [];
     const cover = items.find((/** @type {any} */ p) => p.file_id && p.thumb);
     const date = md.length === 5 ? `${y.year}-${md}` : '';
+    const count = Number(y.count) || items.length;
+    const when = date ? formatDate(`${date}T12:00:00`, { day: 'numeric', month: 'short', year: 'numeric' }, '') : '';
+    const many = t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: count });
+    const now = Number(y.year) + Number(y.years_ago);
     out.push({
       kind: 'day',
       key: `day:${y.year}`,
-      title: t('phb.mem_otd', 'On this day · {year}', { year: y.year }),
-      sub: t('photos.years_ago', '{n, plural, one {# year ago} other {# years ago}}', { n: y.years_ago }),
+      title: t('photos.nav_onthisday', 'On this day'),
+      short: t('phb.mem_otd', 'On this day · {year}', { year: y.year }),
+      sub: `${when || y.year} · ${many}`,
+      parts: [when || String(y.year), many],
       cover: cover ? cover.file_id : null,
       edge: cover ? Number(cover.thumb_edge) || 0 : 0,
-      count: Number(y.count) || items.length,
-      load: async () => ({ total: Number(y.count) || items.length, next_offset: null, days: [{ date, items }] }),
+      count,
+      load: async () => ({ total: count, next_offset: null, days: [{ date, items }] }),
+      items,
+      year: Number(y.year),
+      day: md.length === 5 && Number.isFinite(now) ? `${now}-${md}` : '',
     });
   }
   for (const { m, at } of tripsOf(months)) {
@@ -90,6 +106,7 @@ export function memoriesFrom(/** @type {any} */ otd, /** @type {MonthInfo[]} */ 
       kind: 'trip',
       key: `trip:${m.key}`,
       title: m.places[0],
+      short: m.places[0],
       sub: monthTitle(m.key),
       cover: m.covers[0],
       edge: m.edges[0] || 0,
@@ -114,22 +131,43 @@ export async function loadMemories(/** @type {any} */ prefs, /** @type {MonthInf
   return memoriesFrom(otd, months);
 }
 
+/** An On this day card's photos for the viewer: every photo of that day, read again as the person
+ *  when the row's answer held only the first ones (the index alone; a failed read keeps those). */
+export async function dayPhotos(/** @type {Memory} */ m) {
+  const items = m.items || [];
+  if (m.count <= items.length || !m.day) return items;
+  try {
+    const res = await photosApi.onThisDay(m.day, m.year);
+    const all = res?.years?.find((/** @type {any} */ y) => Number(y.year) === m.year)?.items;
+    return all?.length ? all : items;
+  } catch {
+    return items; // the first ones still open
+  }
+}
+
 /** One memory's card: its cover with the words on a dark scrim, or a plain card. */
 export function cardHtml(/** @type {Memory} */ m, /** @type {number} */ i) {
   const pic =
     m.cover !== null
       ? html`<img class="pa-mem-pic" src="${coverUrl(m.cover, m.edge)}" alt="" loading="lazy" decoding="async" />`
       : html`<span class="pa-mem-pic pa-mem-blank" aria-hidden="true"></span>`;
-  return html`<li><button type="button" class="pa-mem" data-mem="${i}" aria-label="${`${m.title}, ${m.sub}`}">
-    ${pic}<span class="pa-mem-text" aria-hidden="true"><span class="pa-mem-t">${m.title}</span><span class="pa-mem-s">${m.sub}</span></span>
+  const short = m.short && m.short !== m.title;
+  const parts = m.parts || [m.sub];
+  // "14 Dec 2019 ·" over "14 photos" on a narrow card, never "14 Dec 2019 · 14" over "photos"
+  const sub = parts.map((p, n) => html`${n ? ' · ' : ''}<span class="pa-mem-nw">${p}</span>`);
+  return html`<li><button type="button" class="pa-mem" data-mem="${i}" data-mem-kind="${m.kind}" aria-label="${`${m.short || m.title}, ${m.sub}`}">
+    ${pic}<span class="pa-mem-text" aria-hidden="true"><span class="pa-mem-t${short ? ' pa-mem-wide' : ''}">${m.title}</span>${
+      short ? html`<span class="pa-mem-t pa-mem-short">${m.short}</span>` : ''
+    }<span class="pa-mem-s">${sub}</span></span>
   </button></li>`;
 }
 
-/** The row over the Library (nothing at all when there is no memory). */
+/** The row over the Library (nothing at all when there is no memory); its name is for screen
+ *  readers only, as the boards draw the cards straight over the photos. */
 export function rowHtml(/** @type {Memory[]} */ list) {
   if (!list.length) return '';
   return html`<section class="pa-memories" aria-labelledby="pa-mem-h">
-    <h2 class="pa-mem-h" id="pa-mem-h">${t('phb.memories', 'Memories')}</h2>
+    <h2 class="sr-only" id="pa-mem-h">${t('phb.memories', 'Memories')}</h2>
     <ul class="pa-mem-row" role="list" data-pa-mem-row>${list.map(cardHtml)}</ul>
   </section>`;
 }

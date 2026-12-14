@@ -1404,7 +1404,6 @@ export default {
   "ov.tile_cooling": "Cooling",
   "overview.timezone_unset": "The server's time zone isn't set, so nightly work (backups, checks, AI indexing) runs at night in UTC.",
   "photos.link_made": "Anyone with this link sees the photos you added to this album, for 7 days. Stop it under Links I shared.",
-  "photos.nav_onthisday": "On this day",
   "photos.nav_timeline": "Timeline",
   "photos.otd_none": "No photos from this day in earlier years.",
   "phs.mode": "Show photos by",

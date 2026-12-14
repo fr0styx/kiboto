@@ -29,7 +29,7 @@ import { renderPeople } from './people.js';
 import { renderShared } from './shared-albums.js';
 import { current as currentTimeline, renderTimeline, stopTimeline } from './timeline.js';
 import { renderAlbums, renderFavourites, renderMemories, renderTiles, statusHtml } from './collections.js';
-import { bindCards, loadMemories, rowHtml } from './memories.js';
+import { bindCards, dayPhotos, loadMemories, rowHtml } from './memories.js';
 import {
   ALIASES,
   COLLECTIONS,
@@ -223,6 +223,8 @@ export function hiddenViews(/** @type {any} */ prefs) {
 
 /** Puts the person's settings to work: the sidebar, and the view shown drawn again with them. */
 export function applyPrefs(/** @type {any} */ prefs, redraw = true) {
+  const mem = (/** @type {any} */ p) => JSON.stringify([p?.memories, p?.on_this_day, p?.skip_dates]);
+  if (mem(prefs) !== mem(S.prefs)) S.memories = null; // read again with the new choice
   S.prefs = prefs;
   if (S.overview) S.overview.prefs = prefs;
   const gone = hiddenViews(prefs);
@@ -668,8 +670,13 @@ const ctx = {
   months: () => S.months,
 };
 
-/** Opens a memory: its photos in the grid, with Back to where it was opened. */
-function openMemory(/** @type {any} */ m) {
+/** Opens a memory: an On this day card's photos in the viewer (Back returns to the card), a trip's
+ *  month in the grid with Back to where it was opened. */
+async function openMemory(/** @type {any} */ m) {
+  if (m.kind === 'day') {
+    const items = await dayPhotos(m);
+    return items.length ? openPhoto(items, 0) : false;
+  }
   const back = S.view === 'memories' ? 'memories' : LIBRARY;
   return showList(m.title, m.load, { back });
 }

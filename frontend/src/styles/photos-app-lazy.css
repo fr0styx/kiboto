@@ -315,7 +315,6 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-status { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.45; }
 .pa-status-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .pa-memories { margin: 0 0 6px; }
-.pa-mem-h { margin: 0 0 8px; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
 .pa-mem-row { list-style: none; margin: 0 0 8px; padding: 0 0 4px; display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .pa-mem-row > li { flex: 0 0 auto; scroll-snap-align: start; }
 .pa-mem-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
@@ -328,6 +327,8 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-mem-text { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 2; display: flex; flex-direction: column; gap: 2px; color: var(--kb-confirm-on); }
 .pa-mem-t { font-size: var(--kb-fs); font-weight: 700; overflow-wrap: anywhere; }
 .pa-mem-s { font-size: var(--kb-fs-xs); }
+.pa-mem-nw { white-space: nowrap; }
+.pa-mem-short { display: none; } /* On this day's title with its year: a phone's card has no second line */
 .pa-mem:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pa-mem:hover .pa-mem-pic { filter: brightness(1.08); }
 
@@ -353,6 +354,10 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-is-tabs .pa-sel-close { width: 44px; height: 44px; }
 .pa-is-tabs .pa-lib-head { margin-right: 0; }
 .pa-is-tabs .pa-mem { width: 112px; height: 140px; }
+.pa-is-tabs .pa-mem-text { left: 8px; right: 8px; bottom: 8px; }
+.pa-is-tabs .pa-mem-t { font-size: var(--kb-fs-xs); }
+.pa-is-tabs .pa-mem-short { display: block; }
+.pa-is-tabs :is(.pa-mem-wide, .pa-mem-s) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .pa-tcheck, .pa-dsel { transition: none; }
 }
