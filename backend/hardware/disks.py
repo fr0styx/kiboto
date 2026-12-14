@@ -1277,6 +1277,21 @@ def drive_serials_by_dev() -> dict[str, str]:
     return out
 
 
+def drive_list() -> list[dict[str, str]]:
+    """The whole drives discovery lists now, as {dev, serial} ("" when it gives none), for Drive
+    Health's missing-drive alert. The same cached list the health loop reads: a sleeping drive is
+    listed like an awake one and nothing is woken. USB drives, plugged in and out on purpose, are
+    left out."""
+    out = []
+    for d in _discover_disks():
+        dev = str(d.get("dev") or "")
+        if not DRIVE_NAME_RE.match(dev) or d.get("transport") == "usb":
+            continue
+        serial = str(d.get("serial") or "").strip()
+        out.append({"dev": dev, "serial": "" if "standby" in serial.lower() else serial})
+    return out
+
+
 def _drive_serials(dev_name: str) -> list[str]:
     """The serial number discovery knows a drive by (also while it sleeps)."""
     for d in _discover_disks():

@@ -28,7 +28,8 @@ def _fresh(tmp_path, monkeypatch):
 
 def test_every_kind_is_on_until_turned_off():
     cfg = load_notification_config()
-    assert [cfg[key] for _prefix, key in DRIVE_ALERT_KINDS] == [True, True, True]
+    # the drive-list kind (drivecv-c) is the one off until turned on, as its board
+    assert [cfg[key] for _prefix, key in DRIVE_ALERT_KINDS] == [True, True, True, True, False]
     assert drive_alert_off(cfg, "drive_temp_sda_warn") == ""
 
 

@@ -31307,6 +31307,28 @@
       ],
       "title": "Drive Alert Hot"
      },
+     "drive_alert_life": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drive Alert Life"
+     },
+     "drive_alert_list": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drive Alert List"
+     },
      "drive_alert_verdict": {
       "anyOf": [
        {
@@ -49096,6 +49118,16 @@
      "drive_alert_hot": {
       "default": true,
       "title": "Drive Alert Hot",
+      "type": "boolean"
+     },
+     "drive_alert_life": {
+      "default": true,
+      "title": "Drive Alert Life",
+      "type": "boolean"
+     },
+     "drive_alert_list": {
+      "default": false,
+      "title": "Drive Alert List",
       "type": "boolean"
      },
      "drive_alert_verdict": {

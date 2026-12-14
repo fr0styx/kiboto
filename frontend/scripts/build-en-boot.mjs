@@ -120,6 +120,9 @@ export async function collectEnLate(rootDir = ROOT, boot = null) {
     // Calendar's invitation and reminder pushes (alert.cal_*): the server words them in the person's language
     // and sends finished text (calendar_app.py, calendar_reminders.py); no page shows them by key
     if (k.startsWith('alert.cal_')) continue;
+    // Drive Health's wear and drive-list alerts (alert.drive_life/gone/new.*): the server records each with its
+    // English beside the keys (drive_alerts.py on_wear, check_drive_list); an Activity row falls back to it
+    if (/^alert\.drive_(life|gone|new)\./.test(k)) continue;
     late[k] = en[k];
   }
   return late;

@@ -20,6 +20,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend import config
+from backend.config import logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 
 ORDER = {"ok": 0, "watch": 1, "soon": 2, "now": 3}
@@ -256,8 +257,194 @@ def check_warranties(
     return alerted
 
 
+LIFE_LOW_PCT = 10  # "An SSD has less than 10 % life left"
+LIFE_REARM_PCT = 2  # told again only after a reading at least this far above the line
+
+
+def life_left(result: dict) -> int | None:
+    """An SSD's life left in percent, from the wear its verdict's findings already carry (an NVMe
+    drive's percentage used, a SATA SSD's life-left value); None when they say nothing of it (a
+    hard drive, an SSD not worn far enough for a finding, or a reading without its wear)."""
+    for f in result.get("findings") or []:
+        ev = f.get("evidence") or {}
+        if f.get("code") == "nvme_wear" and isinstance(ev.get("percentage_used"), int):
+            return max(0, 100 - ev["percentage_used"])
+        if f.get("code") == "ssd_wear" and isinstance(ev.get("life_left"), int):
+            return max(0, ev["life_left"])
+    return None
+
+
+def on_wear(
+    dev: str, result: dict, key: str | None = None, now: float | None = None, send: Callable[..., None] | None = None
+) -> str:
+    """Alerts once when an SSD's life left falls under LIFE_LOW_PCT, from the verdict just judged
+    (no drive is read for it). Told again only after a reading back at the line plus LIFE_REARM_PCT
+    (a new figure, not every check). Returns "alert", "rearmed" or ""."""
+    left = life_left(result)
+    if left is None:
+        return ""
+    now = time.time() if now is None else now
+    key = key or f"dev:{dev}"
+    with _lock, locked_json(_state_file()):
+        state = read_json(_state_file(), {}) or {}
+        told = state.setdefault("_life", {})
+        if left < LIFE_LOW_PCT and key not in told:
+            told[key] = {"left": left, "at": now}
+            action = "alert"
+        elif left >= LIFE_LOW_PCT + LIFE_REARM_PCT and key in told:
+            told.pop(key)
+            action = "rearmed"
+        else:
+            return ""
+        atomic_write_json(_state_file(), state)
+    if action == "alert":
+        p = {"dev": dev, "left": left}
+        (send or _send)(
+            title=f"Drive {dev} has {left} % of its life left",
+            message="Open Drive Health for what to do.",
+            level="warning",
+            event_type="smart",
+            dedup_key=f"drive_life_{key}",
+            text=_keys("drive_life.title", "drive_verdict.msg_plain", p),
+        )
+    return action
+
+
+def _keys(title: str, msg: str, params: dict) -> dict:
+    """An alert's message keys (alert.<title>, alert.<msg>) with their values, for send_notification's `text`."""
+    return {"title_key": f"alert.{title}", "msg_key": f"alert.{msg}", "params": params}
+
+
+GONE_AFTER_S = 90  # a drive missing at two looks of the scheduler (a link reset is back by then)
+
+
+def _ident(serial: str, dev: str) -> str:
+    return f"serial:{serial.upper()}" if serial else f"dev:{dev}"
+
+
+def _pool_telling(info: dict, pool_items: list[dict] | None) -> str:
+    """The pool whose own alert already says this drive is out (pool_alerts' disk_disabled), or ""."""
+    serial = str(info.get("serial") or "").upper()
+    dev = str(info.get("dev") or "")
+    for i in pool_items or []:
+        if i.get("kind") != "disk_disabled":
+            continue
+        if (serial and serial == str(i.get("serial") or "").upper()) or (
+            dev and dev == os.path.basename(str(i.get("device") or ""))
+        ):
+            return str(i.get("pool") or i.get("subject") or "")
+    return ""
+
+
+def _drive_list_changes(known: dict, drives: list[dict], now: float) -> tuple[list[str], list[str], bool]:
+    """check_drive_list's bookkeeping: (gone now, new now, changed) against the drives `known`
+    ({id: {dev, serial, gone_since, told}}), updated in place. A drive listed at a known drive's
+    name without a serial (or a drive first seen without one) is that drive."""
+    cur = {_ident(d["serial"], d["dev"]): d for d in drives}
+    by_dev = {d["dev"]: d for d in drives}
+    gone, new, changed = [], [], False
+    for ident in list(known):
+        info = known[ident]
+        here = cur.get(ident)
+        at = by_dev.get(str(info.get("dev") or ""))
+        if here is None and at is not None and (not at["serial"] or ident.startswith("dev:")):
+            here = at
+        if here is None:
+            if not info.get("gone_since"):
+                info["gone_since"], changed = now, True
+            elif not info.get("told") and now - float(info["gone_since"]) >= GONE_AFTER_S:
+                info["told"], changed = True, True
+                gone.append(ident)
+            continue
+        fresh = {"dev": here["dev"], "serial": here["serial"] or str(info.get("serial") or "")}
+        key = _ident(fresh["serial"], fresh["dev"]) if ident.startswith("dev:") else ident
+        if key != ident or info != fresh:
+            known.pop(ident)
+            known[key] = fresh
+            changed = True
+    devs = {str(i.get("dev")) for i in known.values()}
+    for ident, d in cur.items():
+        if ident in known or (not d["serial"] and d["dev"] in devs):
+            continue
+        known[ident] = {"dev": d["dev"], "serial": d["serial"]}
+        new.append(ident)
+        changed = True
+    return gone, new, changed
+
+
+def check_drive_list(
+    now: float | None = None,
+    send: Callable[..., None] | None = None,
+    drives: list[dict] | None = None,
+    pool_items: list[dict] | None = None,
+) -> dict[str, list[str]]:
+    """Once a minute from the scheduler: an alert when a drive is no longer listed (for
+    GONE_AFTER_S) or a new one is, once each. `drives` is [{dev, serial}] (disks.drive_list by
+    default: the list the health loop keeps; a sleeping drive is in it, so asleep is never
+    missing). The first look only learns the drives. A drive whose pool already alerts that it
+    is out says so instead of repeating the storage alert. Returns {"gone": ids, "new": ids}."""
+    now = time.time() if now is None else now
+    if drives is None:
+        from backend.hardware.disks import drive_list
+
+        drives = drive_list()
+    if not drives:
+        return {"gone": [], "new": []}  # a list that could not be read says nothing
+    with _lock, locked_json(_state_file()):
+        state = read_json(_state_file(), {}) or {}
+        first = "_drives" not in state
+        known = state.setdefault("_drives", {})
+        gone, new, changed = _drive_list_changes(known, drives, now)
+        if changed or first:
+            atomic_write_json(_state_file(), state)
+        told = {i: dict(known[i]) for i in gone}
+        added = {i: str(known[i]["dev"]) for i in new}
+    if first:
+        return {"gone": [], "new": []}
+    send = send or _send
+    if gone and pool_items is None:
+        try:
+            from backend.services import pool_alerts
+
+            pool_items = pool_alerts.current(max_age=0, now=now)
+        except (OSError, RuntimeError, ValueError):
+            logger.debug("drive_alerts: the pools could not be read for a missing drive", exc_info=True)
+    for ident in gone:
+        info = told[ident]
+        p = {"dev": info["dev"], "pool": _pool_telling(info, pool_items)}
+        msg = (
+            ("drive_gone.pool", "It is no longer listed. Storage pool {pool} has its own alert about it.")
+            if p["pool"]
+            else ("drive_gone.msg", "It is no longer listed. Check its cable and power.")
+        )
+        send(
+            title=f"Drive {info['dev']} is missing",
+            message=msg[1].format(**p),
+            level="warning",
+            event_type="smart",
+            dedup_key=f"drive_list_{ident}_gone_{int(float(info.get('gone_since') or now))}",
+            text=_keys("drive_gone.title", msg[0], p),
+        )
+    for ident in new:
+        p = {"dev": added[ident]}
+        send(
+            title=f"A new drive appeared: {p['dev']}",
+            message="Drive Health watches it from now on.",
+            level="info",
+            event_type="smart",
+            dedup_key=f"drive_list_{ident}_new",
+            text=_keys("drive_new.title", "drive_new.msg", p),
+        )
+    return {"gone": gone, "new": new}
+
+
 def _dispatch_drive_verdict(dev_name: str, result: dict, *, key: str = "") -> Any:
-    return on_verdict(dev_name, result, key=key)
+    action = on_verdict(dev_name, result, key=key)
+    try:
+        on_wear(dev_name, result, key=key)
+    except (OSError, ValueError, TypeError):
+        logger.debug("drive_alerts: the wear alert of %s was not checked", dev_name, exc_info=True)
+    return action
 
 
 from backend.hardware import disks as _disks_for_verdict  # noqa: E402

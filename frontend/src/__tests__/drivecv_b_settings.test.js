@@ -145,6 +145,8 @@ describe('Drive health Settings, part 2', () => {
       drive_alert_verdict: true,
       drive_alert_check: true,
       drive_alert_hot: true,
+      drive_alert_life: true,
+      drive_alert_list: false,
       drive_digest: false,
       hdd_temp_threshold: 50,
     };
@@ -200,8 +202,11 @@ describe('Drive health Settings, part 2', () => {
       'A drive’s verdict gets worse',
       'A check fails',
       'A drive gets too hot',
+      'An SSD has less than 10 % life left',
+      'A drive goes missing or a new one appears',
     ]);
-    expect(kinds.every((k) => k.checked && k.disabled)).toBe(true);
+    expect(kinds.map((k) => k.checked)).toEqual([true, true, true, true, false]); // as the board: the last off
+    expect(kinds.every((k) => k.disabled)).toBe(true);
     expect(p.querySelector('#dh-set-kinds').classList.contains('is-resting')).toBe(true);
     all.checked = true;
     all.dispatchEvent(new Event('change', { bubbles: true }));
@@ -213,6 +218,22 @@ describe('Drive health Settings, part 2', () => {
     await flush();
     expect(saved.drive_alert_hot).toBe(false);
     expect(saved.drive_alert_check).toBe(true); // the rest as they were
+  });
+
+  it('the wear and drive-list kinds save like the others (drivecv-c)', async () => {
+    saved.notify_on_smart = true;
+    const p = await open();
+    const list = /** @type {HTMLInputElement} */ (p.querySelector('[data-dh-set="drive_alert_list"]'));
+    const life = /** @type {HTMLInputElement} */ (p.querySelector('[data-dh-set="drive_alert_life"]'));
+    expect([list.disabled, life.disabled]).toEqual([false, false]);
+    list.checked = true;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    expect(saved.drive_alert_list).toBe(true);
+    life.checked = false;
+    life.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    expect([saved.drive_alert_life, saved.drive_alert_list, saved.drive_alert_hot]).toEqual([false, true, true]);
   });
 
   it('an older server without the kinds shows only All drive alerts', async () => {

@@ -299,7 +299,8 @@ def _run_pool_checks(now: float) -> None:
 
 
 def _run_drive_notes(now: float) -> None:
-    """A drive's warranty about to end (once), and the monthly drive report when turned on."""
+    """A drive's warranty about to end (once), a drive gone missing or a new one, and the monthly
+    drive report when turned on."""
     try:
         from backend.services import drive_alerts, drive_digest
 
@@ -307,6 +308,12 @@ def _run_drive_notes(now: float) -> None:
         drive_digest.send_monthly_if_due(now)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, sqlite3.Error) as e:
         logger.warning("[Scheduler] Drive notes failed: %s", e)
+    try:
+        from backend.services import drive_alerts
+
+        drive_alerts.check_drive_list(now)  # a drive gone missing, or a new one (never wakes one)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as e:
+        logger.warning("[Scheduler] Drive list check failed: %s", e)
     try:
         from backend.services import spare_copy
 

@@ -74,6 +74,8 @@ class NotificationConfigModel(BaseModel):
     drive_alert_verdict: bool = True
     drive_alert_check: bool = True
     drive_alert_hot: bool = True
+    drive_alert_life: bool = True
+    drive_alert_list: bool = False
 
     # Thresholds & Cooldown
     hdd_temp_threshold: int = Field(default=50, ge=30, le=80)

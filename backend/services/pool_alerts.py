@@ -128,6 +128,10 @@ def problems(pools: list[Any], scrubs: dict[str, dict[str, Any] | None] | None =
                         "kind": "disk_disabled",
                         "subject": f"{disk} ({name})",
                         "detail": mstatus,
+                        # which drive it is, for Drive Health's missing-drive alert (drive_alerts.check_drive_list)
+                        "pool": name,
+                        "device": str(getattr(m, "device", "") or ""),
+                        "serial": str(getattr(m, "id", "") or ""),
                     }
                 )
             elif int(getattr(m, "num_errors", 0) or 0) > 0:

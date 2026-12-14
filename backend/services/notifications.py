@@ -88,6 +88,8 @@ DEFAULT_NOTIFICATION_CONFIG: dict[str, Any] = {
     "drive_alert_verdict": True,
     "drive_alert_check": True,
     "drive_alert_hot": True,
+    "drive_alert_life": True,  # an SSD under 10 % life left (drivecv-c)
+    "drive_alert_list": False,  # a drive gone missing or a new one (drivecv-c; off, as its board)
     # Thresholds
     "hdd_temp_threshold": 50,
     "cpu_temp_threshold": 80,
@@ -127,12 +129,15 @@ LEVEL_RANK = _LEVEL_RANK  # how serious each level is (notif_held picks the wors
 
 # Drive Health's own alert switches (drivecv-b): each kind of drive alert, told apart by the key
 # its sender gives it (drive_alerts.on_verdict, disks._alert_smart_failed,
-# drive_alerts.check_temperatures). "All drive alerts" (notify_on_smart) is above every kind, a
-# drive's heat included; a CPU's heat is not a drive alert.
+# drive_alerts.check_temperatures, drive_alerts.on_wear, drive_alerts.check_drive_list). "All
+# drive alerts" (notify_on_smart) is above every kind, a drive's heat included; a CPU's heat is
+# not a drive alert.
 DRIVE_ALERT_KINDS = (
     ("drive_verdict_", "drive_alert_verdict"),
     ("smart_failure_", "drive_alert_check"),
     ("drive_temp_", "drive_alert_hot"),
+    ("drive_life_", "drive_alert_life"),
+    ("drive_list_", "drive_alert_list"),
 )
 
 
@@ -142,7 +147,7 @@ def drive_alert_off(cfg: dict[str, Any], dedup_key: str) -> str:
         if str(dedup_key or "").startswith(prefix):
             if not cfg.get("notify_on_smart", True):
                 return "smart_disabled"
-            return "" if cfg.get(key, True) else f"{key}_disabled"
+            return "" if cfg.get(key, DEFAULT_NOTIFICATION_CONFIG.get(key, True)) else f"{key}_disabled"
     return ""
 
 

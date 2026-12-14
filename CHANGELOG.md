@@ -256,6 +256,10 @@ Activity: Ask for my password first, off by default. With it on, everyone who re
 
 Photo settings: a Show Memories switch under For me (on unless you turn it off); memories show only photos you may open.
 
+Drive Health: an alert when an SSD has less than 10 % of its life left, once per drive, from the wear it already reads (on by default, with its own switch under All drive alerts).
+
+Drive Health: an alert when a drive goes missing or a new one appears (off by default, with its own switch under All drive alerts). A sleeping drive is never missing; a drive whose storage pool already alerts says so.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

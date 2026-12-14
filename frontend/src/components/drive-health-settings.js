@@ -20,8 +20,9 @@
  * cards that flow in columns, the links out (drive sleep, bay layout) in an Advanced card last.
  *
  * Alerts: "All drive alerts" (notify_on_smart) over one switch per kind of drive alert the alert
- * code tells apart (a verdict gets worse, a check fails, a drive gets too hot:
- * notifications.DRIVE_ALERT_KINDS); a kind's switch rests while "All drive alerts" is off.
+ * code tells apart (a verdict gets worse, a check fails, a drive gets too hot, an SSD under 10 %
+ * life left, a drive gone missing or a new one: notifications.DRIVE_ALERT_KINDS); a kind's switch
+ * rests while "All drive alerts" is off.
  */
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
@@ -210,6 +211,8 @@ const KINDS = [
   ['drive_alert_verdict', () => t('dhh.st_k_verdict', 'A drive’s verdict gets worse')],
   ['drive_alert_check', () => t('dhh.st_k_check', 'A check fails')],
   ['drive_alert_hot', () => t('dhh.st_k_hot', 'A drive gets too hot')],
+  ['drive_alert_life', () => t('dhh.st_k_life', 'An SSD has less than 10 % life left')],
+  ['drive_alert_list', () => t('dhh.st_k_list', 'A drive goes missing or a new one appears')],
 ];
 
 /** The page's head: back, the title, For me / Household, and Find a setting. */
