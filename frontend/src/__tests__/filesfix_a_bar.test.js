@@ -105,8 +105,9 @@ describe('a Files window while selecting (filesfix-a)', () => {
     expect(row0.classList.contains('is-selecting')).toBe(true);
     expect(/** @type {HTMLElement} */ (row0.querySelector('.fm-find-row')).hidden).toBe(false); // it keeps its place
     expect(header.contains(win.selectionBar)).toBe(false);
-    // the row has a fixed height; the bar lies over the chips, which only turn invisible
-    expect(BOARD).toMatch(/\.fm-subbar \{ position: relative; flex: 0 0 48px; height: 48px;/);
+    // the row keeps its height (one line of chips, two in a narrow window); the bar lies over the
+    // chips, which only turn invisible, so nothing under it moves
+    expect(BOARD).toMatch(/\.fm-subbar \{ position: relative; flex: 0 0 auto; min-height: 48px;/);
     expect(BOARD).toMatch(/\.fm-subbar > \.fm-selection-bar \{\s*position: absolute; inset: 0;/);
     expect(BOARD).toMatch(/\.fm-subbar\.is-selecting > \.fm-find-row \{ visibility: hidden; \}/);
     expect(BOARD).not.toMatch(/is-selecting[^{]*\{[^}]*display: none/);

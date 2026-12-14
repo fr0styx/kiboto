@@ -68,10 +68,12 @@
 .fm-at-home-win .fm-head .fm-details-btn, .fm-at-home-win .fm-head .fm-folder-menu-btn { display: none; }
 
 /* ---- the row under the header: the chips, or the selection bar in their place ---- */
-.fm-subbar { position: relative; flex: 0 0 48px; height: 48px; margin: 0 12px; }
+/* the chips wrap onto a second line in a narrow window: a sideways scroller with no bar hid the last
+   chips from a mouse (13 Dec) */
+.fm-subbar { position: relative; flex: 0 0 auto; min-height: 48px; margin: 0 12px; }
 .fm-subbar > .fm-find-row {
-  display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 6px; box-sizing: border-box;
-  border-bottom: 1px solid var(--kb-line-8); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap;
+  display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 8px 6px; box-sizing: border-box;
+  border-bottom: 1px solid var(--kb-line-8); white-space: nowrap;
 }
 .fm-subbar.is-selecting > .fm-find-row { visibility: hidden; }
 .fm-subbar > .fm-selection-bar {
@@ -83,7 +85,7 @@
 .fm-toolbar.is-selecting > :not(.fm-selection-bar) { visibility: hidden; }
 
 /* the chips */
-.fm-subbar > .fm-find-row:not([hidden]) { display: flex; flex-wrap: nowrap; padding: 0 6px; }
+.fm-subbar > .fm-find-row:not([hidden]) { display: flex; flex-wrap: wrap; row-gap: 6px; }
 .fm-find-row .fm-chip {
   display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 30px; padding: 0 12px; box-sizing: border-box;
   border: 1px solid var(--kb-line-12); border-radius: 15px; background: transparent; color: var(--kb-text-soft);
