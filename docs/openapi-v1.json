@@ -47516,6 +47516,136 @@
     "title": "MyAppRequestsOut",
     "type": "object"
    },
+   "MyNewsDetails": {
+    "properties": {
+     "alert": {
+      "description": "The kind: files_shared or files_upload",
+      "title": "Alert",
+      "type": "string"
+     },
+     "msg_key": {
+      "default": "",
+      "title": "Msg Key",
+      "type": "string"
+     },
+     "params": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Params",
+      "type": "object"
+     },
+     "title_key": {
+      "default": "",
+      "title": "Title Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "alert"
+    ],
+    "title": "MyNewsDetails",
+    "type": "object"
+   },
+   "MyNewsItem": {
+    "properties": {
+     "details": {
+      "$ref": "#/components/schemas/MyNewsDetails"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "level": {
+      "title": "Level",
+      "type": "string"
+     },
+     "link": {
+      "description": "The place it opens (files)",
+      "title": "Link",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "read": {
+      "title": "Read",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "ts": {
+      "title": "Ts",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "ts",
+     "level",
+     "link",
+     "title",
+     "message",
+     "read",
+     "details"
+    ],
+    "title": "MyNewsItem",
+    "type": "object"
+   },
+   "MyNewsOut": {
+    "properties": {
+     "items": {
+      "description": "The person's own news of the last 30 days, newest first",
+      "items": {
+       "$ref": "#/components/schemas/MyNewsItem"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "MyNewsOut",
+    "type": "object"
+   },
+   "MyNewsReadIn": {
+    "properties": {
+     "all": {
+      "default": false,
+      "description": "Mark every line read",
+      "title": "All",
+      "type": "boolean"
+     },
+     "ids": {
+      "default": [],
+      "description": "The lines to mark read",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Ids",
+      "type": "array"
+     }
+    },
+    "title": "MyNewsReadIn",
+    "type": "object"
+   },
+   "MyNewsReadOut": {
+    "properties": {
+     "changed": {
+      "title": "Changed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "changed"
+    ],
+    "title": "MyNewsReadOut",
+    "type": "object"
+   },
    "MyPreferences": {
     "properties": {
      "activity": {
@@ -112691,6 +112821,75 @@
      }
     },
     "summary": "Put My Alerts",
+    "tags": [
+     "Notifications & Alerts"
+    ]
+   }
+  },
+  "/api/v1/notifications/notifications/me/news": {
+   "get": {
+    "description": "The person's own news in their bell (notifcv-d): a folder shared with them, files that came in\nthrough their upload link. Only the caller's own: there is no way to name another person.",
+    "operationId": "my_news_list_api_v1_notifications_notifications_me_news_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyNewsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "My News List",
+    "tags": [
+     "Notifications & Alerts"
+    ]
+   }
+  },
+  "/api/v1/notifications/notifications/me/news/read": {
+   "post": {
+    "description": "Marks the person's own news read: the lines named, or all (Mark all read).",
+    "operationId": "my_news_read_api_v1_notifications_notifications_me_news_read_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MyNewsReadIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyNewsReadOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "My News Read",
     "tags": [
      "Notifications & Alerts"
     ]

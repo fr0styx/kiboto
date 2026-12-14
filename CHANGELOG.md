@@ -172,6 +172,8 @@ Calendar: a reminder can come some days before an event at a time you choose, su
 
 Photos: a photo opens in Photos' own viewer over the whole window, with Favourite, Share, Turn, Info and Delete (to the Recycle Bin with Undo), big arrows, a filmstrip and zoom; Info shows the caption, the people in the photo (an unnamed one can be named there), the place on a small map, the camera, the file and its folder with Show in Files.
 
+Notification Center: each person's bell also lists their own news (a folder shared with them, files that came in through their upload link), kept 30 days and read on every device; the badge and Mark all read cover it.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

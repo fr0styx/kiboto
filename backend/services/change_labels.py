@@ -376,6 +376,7 @@ SKIP: dict[tuple[str, str], str] = {
     ("POST", "/api/system/client-preferences"): "how a person's windows sit",
     ("POST", "/api/layout"): "where the windows sit",
     ("POST", "/api/jobs/{job_id}/dismiss"): "a finished job taken off a person's list",
+    ("POST", "/api/notifications/notifications/me/news/read"): "what a person has read in their bell",
     ("POST", "/api/state"): "the desktop saving its own state",
     ("PUT", "/api/docker/apps/layout"): "where the app icons sit",
     ("PUT", "/api/media/progress"): "where a video stopped",

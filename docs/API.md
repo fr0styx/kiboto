@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1323 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1325 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -810,6 +810,8 @@ request and response schemas.
 | `POST` | `/api/v1/notifications/frigate/test` | `system:config` | Whether Frigate answers at the saved address, its version and its cameras |
 | `GET` | `/api/v1/notifications/notifications/me` | signed in | This person's own alerts: where they go and which kinds (Batch 6) |
 | `PUT` | `/api/v1/notifications/notifications/me` | signed in | Put My Alerts |
+| `GET` | `/api/v1/notifications/notifications/me/news` | signed in | The person's own news in their bell (notifcv-d): a folder shared with them, files that came in through their upload link |
+| `POST` | `/api/v1/notifications/notifications/me/news/read` | signed in | Marks the person's own news read: the lines named, or all (Mark all read) |
 | `POST` | `/api/v1/notifications/notifications/me/test` | signed in | Notification Center › Settings › Send me a test: a test to the person's own phones with the Kiboto app, their ntfy topic and their e-mail… |
 | `POST` | `/api/v1/notifications/test` | `system:config` | Dispatch an immediate test alert across all configured channels, in the language of who sent it (else the household's) |
 | `POST` | `/api/v1/notifications/test-channel` | `system:config` | Test a specific notification channel with latency telemetry and detailed diagnostic feedback |

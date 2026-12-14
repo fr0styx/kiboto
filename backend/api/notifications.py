@@ -214,6 +214,58 @@ def test_my_alerts(principal: AuthenticatedPrincipal = Depends(get_current_princ
     return MyTestOut(sent=test_person(principal.username))
 
 
+class MyNewsDetails(BaseModel):
+    alert: str = Field(description="The kind: files_shared or files_upload")
+    title_key: str = ""
+    msg_key: str = ""
+    params: dict[str, Any] = {}
+
+
+class MyNewsItem(BaseModel):
+    id: str
+    ts: float
+    level: str
+    link: str = Field(description="The place it opens (files)")
+    title: str
+    message: str
+    read: bool
+    details: MyNewsDetails
+
+
+class MyNewsOut(BaseModel):
+    items: list[MyNewsItem] = Field(description="The person's own news of the last 30 days, newest first")
+
+
+class MyNewsReadIn(BaseModel):
+    ids: list[str] = Field(default=[], max_length=200, description="The lines to mark read")
+    all: bool = Field(default=False, description="Mark every line read")
+
+
+class MyNewsReadOut(BaseModel):
+    changed: int
+
+
+@router.get("/notifications/me/news", response_model=MyNewsOut)
+def my_news_list(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> MyNewsOut:
+    """The person's own news in their bell (notifcv-d): a folder shared with them, files that came in
+    through their upload link. Only the caller's own: there is no way to name another person."""
+    from backend.services import my_news
+
+    refuse_unless_person(principal)
+    return MyNewsOut(items=[MyNewsItem.model_validate(i) for i in my_news.mine(principal.username)])
+
+
+@router.post("/notifications/me/news/read", response_model=MyNewsReadOut)
+def my_news_read(
+    req: MyNewsReadIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> MyNewsReadOut:
+    """Marks the person's own news read: the lines named, or all (Mark all read)."""
+    from backend.services import my_news
+
+    refuse_unless_person(principal)
+    return MyNewsReadOut(changed=my_news.mark_read(principal.username, None if req.all else req.ids))
+
+
 class FrigateEventsIn(BaseModel):
     enabled: bool | None = None
     url: str | None = Field(default=None, max_length=200)

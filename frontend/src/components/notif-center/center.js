@@ -9,6 +9,9 @@
  * Loaded only when the bell opens. What it needs of the page's first-load code (the bell's list and
  * read marks, the entries' words, the routes) comes in `ctx` from components/dock/notifications.js,
  * so this chunk imports none of the small first-load helpers (memory: first-load chunk split).
+ *
+ * notifcv-d: the person's own news (a folder shared with them, files through their upload link) is in
+ * the same list, marked `mine`, as one line under Files; reading it marks it read on every device.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -126,6 +129,12 @@ const time = (ts) => formatTime(new Date(Number(ts) * 1000), undefined, '');
 /** A tint by an entry's level: red for a problem, amber for a look. */
 const tintOf = (look, app) => (look === 'error' ? 'bad' : look === 'warning' ? 'warn' : APPS()[app]?.tint || 'ok');
 
+/** A person's own news reads as one line, its sentence ("Sam shared “House projects” with you"); [title, sub]. */
+export function wordsOf(e, view) {
+  if (!e?.mine || !view.message) return [view.title, view.message];
+  return [String(view.message).replace(/[.。]$/, ''), ''];
+}
+
 /** Whether the person may start a backup job again (the scopes POST /api/backup/schedule/{id}/run checks). */
 export function mayRunBackups(user = /** @type {any} */ (globalThis).kibotoUser) {
   const scopes = user?.scopes || user?.user?.scopes || [];
@@ -197,14 +206,15 @@ export function needsCards(events, ctx, signins = [], choices = myChoices(), now
           }
         : { act: 'read', label: t('notifc.mark_read', 'Mark read') }
     );
+    const [title, sub] = wordsOf(e, view);
     out.push({
       key,
       look: tintOf(view.look, app),
       strong: view.look === 'error',
       icon: apps[app]?.icon || 'app',
       app: apps[app]?.name || place.name,
-      title: view.title,
-      sub: advice && !String(view.message).includes(advice.todo) ? `${view.message} ${advice.todo}` : view.message,
+      title,
+      sub: advice && !String(sub).includes(advice.todo) ? `${sub} ${advice.todo}` : sub,
       time: time(view.when),
       event: e,
       acts: acts.slice(0, 2),
@@ -223,7 +233,7 @@ export function earlierGroups(events, ctx, choices = myChoices(), now = Date.now
     const app = ctx.appOfEvent(e);
     if (!groups.has(app)) groups.set(app, { app, ...apps[app], items: [] });
     const view = ctx.eventView(e);
-    groups.get(app).items.push({ key, title: view.title, time: time(view.when), event: e });
+    groups.get(app).items.push({ key, title: wordsOf(e, view)[0], time: time(view.when), event: e });
   }
   return [...groups.values()];
 }

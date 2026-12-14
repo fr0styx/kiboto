@@ -1148,11 +1148,16 @@ def tell_about_me(
     """News about the person themself (notifcv-b: a folder shared with them, files that came in
     through their upload link): a push to their phones by their Phone tick, and their own ntfy topic
     and e-mail by their choices. Without saved choices the e-mail goes only when the news always
-    went by e-mail (`mail_without_choices`, notify_person). True when something went out."""
-    from backend.services import notif_prefs, web_push
+    went by e-mail (`mail_without_choices`, notify_person). True when something went out.
+    notifcv-d: it is written into their own bell too, by their In the bell tick (my_news)."""
+    from backend.services import my_news, notif_prefs, web_push
 
     if not username:
         return False
+    try:
+        my_news.add(username, kind, title, message, text)
+    except (OSError, ValueError, sqlite3.Error):  # the push and the e-mail still go
+        logger.warning("[Notify] the bell line for %s was not written", username, exc_info=True)
     words = in_language(title, message, text, person_language(username)) if text else (title, message)
     sent = False
     try:

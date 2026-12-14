@@ -15,11 +15,33 @@ import { saveOpenWindowsState } from './window-state.js';
 let lastReadEventTs = parseFloat(localStorage.getItem('kiboto_last_read_event_ts_v2') || '0');
 const READER_KEY = 'kiboto_events_reader'; // gitleaks:allow (a storage key name)
 
-/** What the bell shows: the entries that ask for attention, the newest report first (SET-13).
- *  It listed everything, so a made zip and an emptied Recycle Bin counted as unread. The whole
- *  log is one click away, in the Event Log. */
-export function bellEvents(events = state.latestStats?.events) {
-  return (Array.isArray(events) ? events : []).filter(needsALook).sort((a, b) => eventWhen(b) - eventWhen(a));
+// the person's own news (notifcv-d): a folder shared with them, files through their upload link
+let myNews = [];
+let myNewsAt = 0;
+const MY_NEWS_EVERY_MS = 60000;
+
+/** Reads the person's own news for the bell (their account's only), at most once a minute unless `now`. */
+export function loadMyNews(now = false) {
+  if (state.isLcdDirect || (!now && Date.now() - myNewsAt < MY_NEWS_EVERY_MS)) return Promise.resolve(myNews);
+  myNewsAt = Date.now();
+  return Promise.resolve()
+    .then(() => api.get('/api/notifications/notifications/me/news'))
+    .then((r) => {
+      myNews = (Array.isArray(r?.items) ? r.items : []).map((e) => ({ ...e, mine: true }));
+      updateNotificationBadge();
+      renderNotificationCenter();
+      return myNews;
+    })
+    .catch(() => myNews);
+}
+
+/** What the bell shows: the entries that ask for attention and the person's own news, the newest
+ *  report first (SET-13). It listed everything, so a made zip and an emptied Recycle Bin counted
+ *  as unread. The whole log is one click away, in the Event Log. */
+export function bellEvents(events = state.latestStats?.events, mine = myNews) {
+  return [...(Array.isArray(events) ? events : []).filter(needsALook), ...mine].sort(
+    (a, b) => eventWhen(b) - eventWhen(a)
+  );
 }
 
 // the Notification Center's apps (backend/services/notif_prefs.py APPS), by the place an entry leads to
@@ -62,6 +84,7 @@ export function followReader(user) {
   try {
     if (localStorage.getItem(READER_KEY) !== name) {
       resetCheckedEventsState();
+      myNews = [];
       localStorage.setItem(READER_KEY, name);
     }
   } catch {
@@ -70,6 +93,7 @@ export function followReader(user) {
   const seen = Number(user?.preferences?.events_seen) || 0;
   if (seen > lastReadEventTs) lastReadEventTs = seen;
   updateNotificationBadge();
+  loadMyNews(true);
 }
 KibotoEventBus.on?.('session:user', followReader);
 if (typeof window !== 'undefined') {
@@ -79,10 +103,14 @@ if (typeof window !== 'undefined') {
   });
 }
 
-/** "Mark all read": everything up to the newest report, saved with the account. */
+/** "Mark all read": everything up to the newest report and the person's own news, saved with the account. */
 export function markAllRead(events = state.latestStats?.events) {
-  const list = Array.isArray(events) ? events : [];
+  const list = [...(Array.isArray(events) ? events : []), ...myNews];
   if (!list.length) return 0;
+  if (myNews.some((e) => !e.read)) {
+    myNews.forEach((e) => (e.read = true));
+    api.post('/api/notifications/notifications/me/news/read', { all: true }).catch(() => {});
+  }
   lastReadEventTs = Math.max(lastReadEventTs, ...list.map(eventWhen));
   try {
     localStorage.setItem('kiboto_last_read_event_ts_v2', lastReadEventTs.toString());
@@ -128,7 +156,7 @@ export function getEventKey(e) {
 export function isEventChecked(e) {
   if (!e) return false;
   const key = getEventKey(e);
-  if (checkedEventKeys.has(key)) return true;
+  if (checkedEventKeys.has(key) || (e.mine && e.read)) return true;
   if (lastReadEventTs > 0 && eventWhen(e) && eventWhen(e) <= lastReadEventTs) return true;
   return false;
 }
@@ -146,6 +174,10 @@ export function markEventChecked(e, persist = true) {
   if (!e) return;
   const key = getEventKey(e);
   checkedEventKeys.add(key);
+  if (e.mine && !e.read) {
+    e.read = true; // read on every device of the person
+    api.post('/api/notifications/notifications/me/news/read', { ids: [e.id] }).catch(() => {});
+  }
   if (persist) {
     saveCheckedEvents();
   }
@@ -240,7 +272,7 @@ export function showDockToast(msg, targetId = null) {
 
 export function updateNotificationBadge() {
   const badge = document.getElementById('dock-notif-badge');
-  if (!badge || !state.latestStats || !state.latestStats.events) return;
+  if (!badge || !state.latestStats) return; // a kid has no household entries, only their own news
 
   const unreadCount = bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e)).length;
   setAppBadge(unreadCount); // the installed app's icon shows it too (COMP-02)
@@ -290,6 +322,7 @@ window.toggleNotificationCenter = function () {
 
     bringToFront(panel);
     renderNotificationCenter();
+    loadMyNews(true);
     saveOpenWindowsState();
   } else {
     panel.style.display = 'none';
@@ -320,7 +353,7 @@ export const centerContext = {
 /** Draws the panel: its code loads the first time the bell opens (never with the page). */
 export function renderNotificationCenter() {
   const panel = document.getElementById('notif-center-panel');
-  if (!panel || !state.latestStats || !state.latestStats.events) return Promise.resolve(false);
+  if (!panel || !state.latestStats) return Promise.resolve(false);
   if (panel.style.display === 'none' || panel.style.display === '') return Promise.resolve(false);
   return import('../notif-center/center.js')
     .then((m) => {
@@ -350,6 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   KibotoEventBus.on('stats:updated', () => {
     updateNotificationBadge();
+    loadMyNews();
     const panel = document.getElementById('notif-center-panel');
     if (panel && panel.style.display !== 'none') {
       renderNotificationCenter();

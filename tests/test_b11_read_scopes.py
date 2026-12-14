@@ -30,6 +30,7 @@ ANY_SIGNED_IN = {
     "/api/v1/system/sun": "when it gets dark where the NAS is, for their own look (APP-D)",
     "/api/v1/ai/actions/{action_id}": "an action they started",
     "/api/v1/notifications/notifications/me": "their own alert route",
+    "/api/v1/notifications/notifications/me/news": "their own bell lines",
     "/api/v1/network/speedtest/ping": "the speed of their own link to the NAS",
     "/api/v1/network/speedtest/download": "the speed of their own link to the NAS (random bytes)",
     "/api/v1/push/devices": "their own phones",
