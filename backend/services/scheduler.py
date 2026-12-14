@@ -761,24 +761,10 @@ _APP_IMAGES = {"at": 0.0}
 
 
 def _apps_disk_asleep() -> bool:
-    """Whether the drive under the apps' data folder, or under Docker's own folder, is known to be
-    asleep (asked without waking it)."""
-    from backend.services.app_catalog import default_storage_root
-    from backend.services.container_mutator import docker_request
-    from backend.services.sleep_wait import path_asleep
+    """Whether the apps' drive is known to be asleep (apps_disk.asleep, asked without waking it)."""
+    from backend.services import apps_disk
 
-    places = []
-    try:
-        places.append(default_storage_root())
-    except (OSError, ValueError, RuntimeError):
-        logger.debug("[Scheduler] no apps' data folder", exc_info=True)
-    try:
-        st, info = docker_request("GET", "/info")
-        if st == 200 and isinstance(info, dict):
-            places.append(str(info.get("DockerRootDir") or ""))
-    except (OSError, ValueError, RuntimeError):
-        logger.debug("[Scheduler] Docker did not say where it keeps images", exc_info=True)
-    return any(p and path_asleep(p) for p in places)
+    return apps_disk.asleep()
 
 
 def _maybe_clean_app_images(now: float) -> None:

@@ -267,6 +267,23 @@ def _post(request: Request, path: str) -> bool:
     return status in (204, 304)
 
 
+def _tell_not_started(name: str) -> None:
+    """An app stopped for the copy that did not start again is an alert, not only a log line."""
+    from backend.services.notifications import alert_text, send_notification
+
+    try:
+        send_notification(
+            title=f"{name} did not start after the backup",
+            message="It was stopped for its backup and could not start again. Start it under Apps.",
+            level="error",
+            event_type="container",
+            dedup_key=f"backup_start_{name}",
+            text=alert_text("app_backup_start", name=name),
+        )
+    except (OSError, ValueError, RuntimeError):
+        logger.warning("[Backup] could not tell that %s did not start", name, exc_info=True)
+
+
 @contextmanager
 def stopped_for_backup(paths: list[str], request: Request | None = None) -> Iterator[list[str]]:
     """Stops the running apps marked "stop while backing up" whose folder is in `paths`, for the
@@ -288,5 +305,6 @@ def stopped_for_backup(paths: list[str], request: Request | None = None) -> Iter
             failed = [cid for cid in ids if not _post(request, f"/containers/{cid}/start")]
             if failed:
                 logger.error("[Backup] %s did not start again after the backup; start it under Apps", name)
+                _tell_not_started(name)
             else:
                 logger.info("[Backup] %s started again after the backup", name)

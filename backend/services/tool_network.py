@@ -54,9 +54,10 @@ def ensure_joined(me: dict[str, Any], docker: Docker) -> None:
 
     code, _ = docker("GET", f"/networks/{NETWORK}")
     if code == 404:
-        made, resp = docker(
-            "POST", "/networks/create", {"Name": NETWORK, "Driver": "bridge", "Labels": product.managed_labels()}
-        )
+        from backend.services.docker_range import with_range
+
+        new = with_range({"Name": NETWORK, "Driver": "bridge", "Labels": product.managed_labels()}, docker)
+        made, resp = docker("POST", "/networks/create", new)
         if made not in (200, 201, 409):
             raise RuntimeError(f"the network {NETWORK} could not be made: {resp}")
     nets = (me.get("NetworkSettings") or {}).get("Networks") or {}

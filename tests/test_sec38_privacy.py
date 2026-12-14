@@ -115,6 +115,10 @@ def test_the_route(cache, monkeypatch, client, auth_headers):
 # XML namespaces, examples and placeholders, and addresses on the person's own network.
 NOT_CONTACTED = {
     "in-toto.io",  # identifiers in signed statements, not addresses
+    # issuers of signing identities a catalog source's signature names (appcv-d), compared, never asked
+    "gitlab.com",
+    "accounts.google.com",
+    "login.microsoftonline.com",
     "sigstore.dev",
     "www.w3.org",
     "schemas.openxmlformats.org",

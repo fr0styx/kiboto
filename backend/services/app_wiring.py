@@ -219,7 +219,13 @@ def _join_links(mine: dict[str, Any], theirs: dict[str, Any]) -> str:
     net = pair_network((_names_of(mine) or [str(mine.get("Id"))])[0], (_names_of(theirs) or [str(theirs.get("Id"))])[0])
     st, _ = _docker("GET", f"/networks/{net}")
     if st == 404:
-        _docker("POST", "/networks/create", {"Name": net, "Driver": "bridge", "Labels": product.managed_labels()})
+        from backend.services.docker_range import with_range
+
+        _docker(
+            "POST",
+            "/networks/create",
+            with_range({"Name": net, "Driver": "bridge", "Labels": product.managed_labels()}, _docker),
+        )
     for c in (mine, theirs):
         nets = ((c.get("NetworkSettings") or {}).get("Networks")) or {}
         if net not in nets:

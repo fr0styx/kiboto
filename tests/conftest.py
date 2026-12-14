@@ -1225,3 +1225,13 @@ def _fresh_family_dav_trust(monkeypatch):
     from backend.services import family_dav
 
     monkeypatch.setattr(family_dav, "_TRUSTED", set())
+
+
+@pytest.fixture(autouse=True)
+def _no_ups_grace_thread(monkeypatch):
+    """No test starts the grace time's stop of every app for real (ups_watchdog._in_background), and
+    none sees another's "stopped early" mark."""
+    from backend.services import ups_watchdog
+
+    monkeypatch.setattr(ups_watchdog, "_in_background", lambda fn: None)
+    monkeypatch.setattr(ups_watchdog, "_apps_stopped_early", False)

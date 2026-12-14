@@ -22,8 +22,28 @@ def _apps_root() -> str:
 
 
 class AppSourceCreateRequest(BaseModel):
-    name: str
+    name: str = Field(default="", max_length=80, description="empty: the catalog's own title")
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class AppSourcePreviewRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+class AppSourceSignerOut(BaseModel):
+    identity: str = Field(description="who signed it: a CI workflow's address or an e-mail address")
+    issuer: str = Field(description="who vouches for that identity")
+
+
+class AppSourcePreviewOut(BaseModel):
     url: str
+    host: str
+    title: str = Field(description="the catalog's own title, or its host")
+    app_count: int = Field(description="apps Kiboto can list from it")
+    skipped: int = Field(description="entries left out (no image Docker can name)")
+    sample: list[str] = Field(description="the first few apps' names")
+    signed: bool = Field(description="a Sigstore signature beside it verified")
+    signer: AppSourceSignerOut | None = None
 
 
 class AppSourceToggleRequest(BaseModel):
@@ -144,8 +164,29 @@ async def get_docker_catalog_sources():
     return await asyncio.to_thread(get_catalog_sources)
 
 
-@router.post("/docker/catalog/sources", dependencies=[Depends(require_scope("containers:manage"))])
+@router.post(
+    "/docker/catalog/sources/preview",
+    dependencies=[Depends(require_scope("system:config"))],
+    response_model=AppSourcePreviewOut,
+)
+async def post_docker_catalog_source_preview(req: AppSourcePreviewRequest) -> dict[str, Any]:
+    """What the catalog at an HTTPS address is, before it is added (administrators): its title, how
+    many apps it lists and a few names, and whether it is signed and by whom. Nothing is kept."""
+    from backend.services import catalog_source_add
+    from backend.services.app_catalog import normalize_templates
+
+    try:
+        seen = await asyncio.to_thread(catalog_source_add.inspect, req.url, normalize_templates)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    except OSError as e:
+        raise HTTPException(status_code=502, detail=f"The catalog could not be read: {e}") from None
+    return {k: v for k, v in seen.items() if k != "data"}
+
+
+@router.post("/docker/catalog/sources", dependencies=[Depends(require_scope("system:config"))])
 async def post_docker_catalog_sources(req: AppSourceCreateRequest):
+    """Adds another app catalog by its HTTPS address (administrators), read and checked again."""
     from backend.services.app_catalog import add_catalog_source
 
     try:
@@ -158,7 +199,7 @@ async def post_docker_catalog_sources(req: AppSourceCreateRequest):
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.delete("/docker/catalog/sources/{source_id}", dependencies=[Depends(require_scope("containers:manage"))])
+@router.delete("/docker/catalog/sources/{source_id}", dependencies=[Depends(require_scope("system:config"))])
 async def delete_docker_catalog_source(source_id: str):
     if not source_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", source_id):
         raise HTTPException(status_code=400, detail="Invalid source ID")

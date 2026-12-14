@@ -21,7 +21,7 @@ from typing import Any
 
 from backend import legacy_names, product, runtime
 from backend.config import logger
-from backend.services import docker_client
+from backend.services import docker_client, docker_range
 
 PREFIX = "kiboto-app-"
 APP_LABEL = product.APP_LABEL
@@ -78,7 +78,7 @@ def private_network(app_id: str) -> str | None:
             if old_status == 200:
                 return old if (me is None or _join(me, old)) else None
             labels = {**product.managed_labels(), APP_LABEL: str(app_id)}
-            body = {"Name": name, "Driver": "bridge", "Labels": labels}
+            body = docker_range.with_range({"Name": name, "Driver": "bridge", "Labels": labels}, docker_client.request)
             status, _ = docker_client.request("POST", "/networks/create", body=body)
             if status not in (200, 201, 409):
                 return None

@@ -8,8 +8,8 @@
 - Sign-ins to image registries (private images, Docker Hub's pull limit): app_registries, written
   and never read back.
 - The choices other parts of Kiboto follow (app_center_prefs): the days an update can be undone,
-  tidying up on removal, the scheduled cleanup of unused images, Ask to install and the household's
-  news about apps.
+  tidying up on removal, the scheduled cleanup of unused images, Ask to install, the household's
+  news about apps, the grace time on power loss and the address range of Kiboto's networks.
 - What is shown and not changed here: the folder where apps keep their data
   (app_catalog.default_storage_root).
 """
@@ -83,6 +83,10 @@ def _save_hour(hour: int | None) -> None:
 def change(fields: dict[str, Any]) -> dict[str, Any]:
     """Saves the fields sent (default_policy, check_hour and app_center_prefs' choices); a field
     not sent stays as it is."""
+    if "docker_range" in fields:
+        from backend.services import docker_range
+
+        fields = {**fields, "docker_range": docker_range.checked(str(fields["docker_range"] or ""))}
     prefs = app_center_prefs.checked({k: fields[k] for k in (*app_center_prefs.DEFAULTS, "alerts") if k in fields})
     if "default_policy" in fields:
         policy = str(fields["default_policy"] or "")

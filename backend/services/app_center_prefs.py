@@ -23,6 +23,12 @@ Who may install and what a new app starts with (appcv-c; administrators change t
   private network); never the internet.
 - new_sign_in: Kiboto's sign-in stands in front of a new app (on), where Kiboto can put it there.
 Apps already installed keep what they have (app_access_new.py).
+
+appcv-d:
+- power_grace: seconds on the UPS's battery before Kiboto stops its apps (ups_watchdog); 0 keeps
+  what Kiboto did before: the apps run until the battery runs low and the safe shutdown starts.
+- docker_range: the private range the networks Kiboto makes take their addresses from
+  (docker_range.py, administrators only); "" leaves the choice to Docker, as before.
 """
 
 from __future__ import annotations
@@ -43,6 +49,7 @@ ALERTS = ("crash", "updates", "password", "guard", "git")
 INSTALL_BY = ("admins", "adults")
 NEW_OPEN = ("admins", "everyone")
 NEW_REACH = ("home", "private")
+GRACES = (0, 30, 60, 120, 300, 600)
 DEFAULTS: dict[str, Any] = {
     "keep_days": DEFAULT_KEEP_DAYS,
     "tidy_on_remove": False,
@@ -52,6 +59,8 @@ DEFAULTS: dict[str, Any] = {
     "new_open": "admins",
     "new_reach": "home",
     "new_sign_in": True,
+    "power_grace": 0,
+    "docker_range": "",
 }
 # the choices only administrators change: who installs, and what a new app is open to
 ACCESS = ("install_by", "new_open", "new_reach", "new_sign_in")
@@ -70,6 +79,7 @@ def read() -> dict[str, Any]:
     cleanup = data.get("image_cleanup")
     raw = data.get("alerts")
     alerts: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    grace, rng = data.get("power_grace"), data.get("docker_range")
     return {
         "keep_days": keep if keep in KEEP_DAYS and not isinstance(keep, bool) else DEFAULT_KEEP_DAYS,
         "tidy_on_remove": data.get("tidy_on_remove") is True,
@@ -78,6 +88,8 @@ def read() -> dict[str, Any]:
         "alerts": {k: alerts.get(k) is not False for k in ALERTS},
         **{k: data.get(k) if data.get(k) in ok else DEFAULTS[k] for k, ok in _CHOICES.items()},
         "new_sign_in": data.get("new_sign_in") is not False,
+        "power_grace": grace if grace in GRACES and not isinstance(grace, bool) else 0,
+        "docker_range": rng if isinstance(rng, str) and len(rng) <= 18 else "",
     }
 
 
@@ -98,6 +110,14 @@ def checked(fields: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(fields[key], bool):
                 raise ValueError(f"{key} is on or off.")
             out[key] = fields[key]
+    if "power_grace" in fields:
+        if fields["power_grace"] not in GRACES or isinstance(fields["power_grace"], bool):
+            raise ValueError("Apps keep running on the battery 0, 30, 60, 120, 300 or 600 seconds.")
+        out["power_grace"] = int(fields["power_grace"])
+    if "docker_range" in fields:
+        if not isinstance(fields["docker_range"], str) or len(fields["docker_range"]) > 18:
+            raise ValueError("The address range is written like 10.200.0.0/16.")
+        out["docker_range"] = fields["docker_range"]
     if "image_cleanup" in fields:
         if fields["image_cleanup"] not in CLEANUPS:
             raise ValueError("The cleanup of unused images is off, daily or weekly.")
@@ -135,6 +155,10 @@ def others_may_ask() -> bool:
 
 def install_by() -> str:
     return str(read()["install_by"])
+
+
+def power_grace() -> int:
+    return int(read()["power_grace"])
 
 
 def alert_on(kind: str) -> bool:

@@ -13,6 +13,8 @@
  * appcv-c: who may install (administrators and app managers, or adults too), who a new app opens for,
  * where new apps can be reached from and Kiboto's sign-in in front of new apps; administrators
  * change these four, and apps already installed keep what they have.
+ * appcv-d: Add a source…, what can be freed now, the Docker address range, the grace time on power
+ * loss and stopping apps while backing up (apps-settings-more.js).
  */
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
@@ -21,6 +23,16 @@ import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { formatDateTime } from '../format.js';
 import { appsDockerNetsHtml, installAppsDockerNets } from './apps-docker-nets.js';
+import {
+  bindMore,
+  freeableHtml,
+  moreCardsHtml,
+  moreRowsHtml,
+  renderMore,
+  showAddedSources,
+  showMore,
+  sourcesAddHtml,
+} from './apps-settings-more.js';
 
 const POLICIES = ['notify', 'auto', 'off'];
 
@@ -95,6 +107,7 @@ function placesHtml() {
         <input type="checkbox" role="switch" id="aps-set-catalog" class="aps-switch" aria-labelledby="aps-set-catalog-l"></div>
       <div id="aps-community-mount"></div>
       <p class="aps-set-warnbox">${iconSvg('warn', 'aps-set-warn-ic')}<span>${t('apset.sources_note', 'Kiboto checked every app of its own catalog. It has not checked apps from other sources.')}</span></p>
+      ${sourcesAddHtml()}
       <p class="aps-set-note aps-set-when" id="aps-set-src-when" hidden></p>
     </section>
     <section class="aps-set-card" aria-labelledby="aps-set-data">
@@ -169,7 +182,7 @@ function upkeepHtml() {
       ${selectWrap(html`<select id="aps-set-cleanup" class="aps-set-select" data-aps-pref="image_cleanup">${every('off', t('acv.clean_off', 'When I ask'))}${every('daily', t('acv.clean_daily', 'Every day, 04:00'))}${every('weekly', t('acv.clean_weekly', 'Sundays, 04:00'))}</select>`)}</label>
     <p class="aps-set-note aps-set-moon">${iconSvg('M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', 'aps-set-moon-ic')}<span>${t('acv.clean_awake', 'Only while the Apps disk is already awake.')}</span></p>
     <p class="aps-set-note">${t('apset.prune_note', 'Free up space removes images and leftovers no app uses. You choose what goes first.')}</p>
-    <div class="aps-set-btns"><button type="button" class="aps-pill" id="btn-cw-prune">${t('apset.prune', 'Free up space…')}</button></div>
+    <div class="aps-set-btns aps-set-free-row">${freeableHtml()}<button type="button" class="aps-pill" id="btn-cw-prune">${t('apset.prune', 'Free up space…')}</button></div>
   </section>`;
 }
 
@@ -236,10 +249,12 @@ function advancedHtml() {
       <h4 class="aps-set-card-title" id="aps-set-adv">${t('acv.advanced', 'Advanced')}</h4>
       <ul class="aps-set-advs">
         <li><button type="button" class="aps-set-adv" data-aps-regs aria-expanded="false" aria-controls="aps-set-regs-card"><span class="aps-set-adv-t">${t('apset.regs', 'Registry sign-ins')}</span><span class="aps-set-adv-v" id="aps-set-regs-n"></span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
+        ${moreRowsHtml('range')}
         <li><button type="button" class="aps-set-adv" id="btn-cw-restore"><span class="aps-set-adv-t">${t('apv.restore', 'Restore an app')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
         <li><button type="button" class="aps-set-adv" data-aps-order><span class="aps-set-adv-t">${t('acv.start_order', 'Start order of apps and machines')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
         <li class="aps-set-experts"><button type="button" class="aps-set-adv" id="btn-cw-stacks"><span class="aps-set-adv-t">${t('cw.stacks', 'Compose stacks')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
         <li class="aps-set-admin"><button type="button" class="aps-set-adv" data-aps-goto="mgmt-pane-security"><span class="aps-set-adv-t">${t('ascan.title', 'Known weaknesses in app images')}</span><span class="aps-set-adv-v">${t('aps.set_in_security', 'Settings › Security')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
+        ${moreRowsHtml('rest')}
       </ul>
       <div class="aps-set-experts">${raw(appsDockerNetsHtml())}</div>
     </section>`;
@@ -272,7 +287,7 @@ export function settingsHtml() {
         <div class="aps-set-col">${updatesHtml()}${upkeepHtml()}</div>
         <div class="aps-set-col">${placesHtml()}</div>
         <div class="aps-set-col">${whoHtml()}${networkHtml()}</div>
-        <div class="aps-set-col">${alertsHtml()}${advancedHtml()}${registriesHtml()}</div>
+        <div class="aps-set-col">${alertsHtml()}${advancedHtml()}${registriesHtml()}${moreCardsHtml()}</div>
         ${accessHtml()}
       </div>
       <p class="aps-set-none" id="aps-set-none" hidden>${t('acv.find_none', 'No setting matches.')}</p>
@@ -287,7 +302,7 @@ export function findSetting(win, query) {
     .toLowerCase();
   let shown = 0;
   for (const card of win.querySelectorAll(
-    '#aps-settings .aps-set-grid .aps-set-card:not([id="aps-set-regs-card"]):not([id="aps-set-access-card"])'
+    '#aps-settings .aps-set-grid .aps-set-card:not([id="aps-set-regs-card"]):not([id="aps-set-access-card"]):not([data-aps-sub])'
   )) {
     const hit = !q || (card.textContent || '').toLowerCase().includes(q);
     card.classList.toggle('aps-set-miss', !hit);
@@ -399,6 +414,7 @@ export function showHousehold(win, s) {
   const where = win.querySelector('#aps-set-folder-where');
   if (where) where.textContent = place.where;
   showRegistries(win, s.registries || []);
+  showMore(win, s);
 }
 
 /** The list of sign-ins, and their count on Advanced's row. */
@@ -447,7 +463,8 @@ async function saveTellMe(input) {
 async function savePref(el) {
   const input = /** @type {HTMLInputElement} */ (el);
   const field = input.dataset.apsPref || '';
-  const value = input.type === 'checkbox' ? input.checked : field === 'keep_days' ? Number(input.value) : input.value;
+  const num = field === 'keep_days' || field === 'power_grace';
+  const value = input.type === 'checkbox' ? input.checked : num ? Number(input.value) : input.value;
   const saved = await saveHousehold({ [field]: value });
   if (input.type === 'checkbox') {
     if (!saved) input.checked = !input.checked;
@@ -520,6 +537,7 @@ export function bindAppsSettings(win, hooks) {
   if (!panel || /** @type {any} */ (panel)._apsBound) return;
   /** @type {any} */ (panel)._apsBound = true;
   installAppsDockerNets(panel);
+  bindMore(win, /** @type {HTMLElement} */ (panel), hooks);
   panel
     .querySelector('#aps-set-details')
     ?.addEventListener('change', (e) => hooks.onDetails(/** @type {HTMLInputElement} */ (e.target).checked));
@@ -646,7 +664,11 @@ export async function renderAppsSettings(win, ctx) {
     .catch(() => {});
   const reads = [
     api.get('/api/docker/app-center/settings').then((s) => showHousehold(win, s)),
-    api.get('/api/docker/catalog/sources').then((list) => showSources(win, Array.isArray(list) ? list : [])),
+    api.get('/api/docker/catalog/sources').then((list) => {
+      showSources(win, Array.isArray(list) ? list : []);
+      if (ctx.admin) showAddedSources(win, Array.isArray(list) ? list : []);
+    }),
+    ...renderMore(win),
   ];
   if (ctx.admin) reads.push(api.get('/api/security/firewall').then((fw) => showOutside(win, fw)));
   if (ctx.admin)

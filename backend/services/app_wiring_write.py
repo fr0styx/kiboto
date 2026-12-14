@@ -252,9 +252,10 @@ def _join(target: dict[str, Any], source: dict[str, Any]) -> tuple[str, list[str
     st, _ = app_wiring._docker("GET", f"/networks/{net}")
     made = st == 404
     if made:
-        st, body = app_wiring._docker(
-            "POST", "/networks/create", {"Name": net, "Driver": "bridge", "Labels": product.managed_labels()}
-        )
+        from backend.services.docker_range import with_range
+
+        new = with_range({"Name": net, "Driver": "bridge", "Labels": product.managed_labels()}, app_wiring._docker)
+        st, body = app_wiring._docker("POST", "/networks/create", new)
         if st not in (200, 201):
             raise WriteError(f"The apps' network could not be made: {body}")
     joined = []

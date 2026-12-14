@@ -9,6 +9,11 @@ the host's own UPS service then shuts the server down: Kiboto never powers those
 never cuts the UPS outlets there. Elsewhere Kiboto shuts the host down itself, and tells the UPS
 to cut its outlets only after that shutdown command succeeded. The drill reports which path will
 shut the server down, or that there is none.
+
+Grace time on power loss (App Center → Settings, appcv-d; app_center_prefs.power_grace): off
+until chosen, the apps run until the safe shutdown starts, as before. Chosen, Kiboto stops its
+apps that many seconds into a real outage (never a practice run), and starts them again when the
+mains is back, as after the safe shutdown.
 """
 
 import os
@@ -40,6 +45,7 @@ _simulation_active = False
 _outage_is_drill = False  # the current "outage" is the practice run, not the mains (SET-15, Power B4)
 _simulation_end_ts = 0.0
 _copy_paused_by_failsafe = False
+_apps_stopped_early = False  # the grace time ran out in this outage and the apps were stopped
 HOST_OWNED = {"unraid": "Unraid", "truenas": "TrueNAS"}
 
 
@@ -187,13 +193,16 @@ def last_practice() -> dict[str, Any]:
 
 
 def _remember_stopped(names: list[str]) -> None:
-    """The apps stopped for a power event, so they come back when the power does (NREL-10)."""
+    """The apps stopped for a power event, so they come back when the power does (NREL-10). Added
+    to those already listed: the grace time stops apps before the safe shutdown stops the rest."""
     if not names:
         return
-    from backend.fsutil import atomic_write_json
+    from backend.fsutil import atomic_write_json, locked_json, read_json
 
     try:
-        atomic_write_json(_stopped_file(), {"apps": sorted(set(names)), "at": time.time()})
+        with locked_json(_stopped_file()):
+            before = (read_json(_stopped_file(), {}) or {}).get("apps") or []
+            atomic_write_json(_stopped_file(), {"apps": sorted({*names, *map(str, before)}), "at": time.time()})
     except OSError:
         logger.warning("[UPS] could not record the stopped apps", exc_info=True)
 
@@ -543,6 +552,54 @@ def _ups_fell_silent(now: float) -> None:
     )
 
 
+def _grace_seconds() -> int:
+    from backend.services.app_center_prefs import power_grace
+
+    try:
+        return power_grace()
+    except (OSError, ValueError):
+        return 0
+
+
+def _in_background(fn) -> None:
+    threading.Thread(target=fn, daemon=True, name="ups-grace-stop").start()
+
+
+def _stop_apps_early(grace: int) -> None:
+    """The grace time ran out on the battery: Kiboto's apps stop now, and are told of."""
+    cfg = _step("read the settings", load_ups_config) or {}
+    done = graceful_docker_teardown(int(cfg.get("container_shutdown_timeout_sec", 30)))
+    if _outage_start_ts is None and not _host_shutdown_started:
+        restart_stopped_apps()  # the mains came back while they were stopping
+        return
+    if not (done["stopped"] or done["timed_out"]):
+        return
+    from backend.services.notifications import alert_text, send_notification
+
+    _step(
+        "tell that the apps stopped",
+        lambda: send_notification(
+            title="Apps stopped on battery",
+            message=f"The power has been off {grace} s: Kiboto stopped its apps until it is back.",
+            level="warning",
+            event_type="ups",
+            text=alert_text("ups_apps_grace", secs=grace),
+        ),
+    )
+
+
+def _maybe_stop_apps_early(elapsed: float) -> None:
+    """On a real outage, once: the apps stop when the grace time chosen has run out."""
+    global _apps_stopped_early
+    if _apps_stopped_early or _failsafe_engaged:
+        return
+    grace = _grace_seconds()
+    if grace and elapsed >= grace:
+        _apps_stopped_early = True
+        logger.warning("[UPS] %ss on the battery: stopping the apps (grace time)", grace)
+        _in_background(lambda: _stop_apps_early(grace))
+
+
 def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
     """Called every stats collection tick to evaluate UPS state, log events, and enforce policies."""
     global \
@@ -551,7 +608,8 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
         _outage_start_volts, \
         _failsafe_engaged, \
         _silent_alerted, \
-        _outage_is_drill
+        _outage_is_drill, \
+        _apps_stopped_early
 
     if not ups_data or not ups_data.get("available"):
         _ups_fell_silent(now)
@@ -581,6 +639,8 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
             _outage_is_drill = False  # the mains really went during the practice run
 
         elapsed = now - _outage_start_ts
+        if state == ups_state.ON_BATTERY and not drill and elapsed >= 5.0:
+            _maybe_stop_apps_early(elapsed)
 
         # Debounce filter: only evaluate after 5 seconds to ignore momentary grid blips (immediate for drills)
         if (elapsed >= 5.0 or drill) and not _failsafe_engaged:
@@ -635,6 +695,7 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
             _outage_start_volts = None
             _outage_is_drill = False
             _silent_alerted = False
+            _apps_stopped_early = False
             if _host_shutdown_started:
                 # the NAS is going down: starting the apps again would start them into a shutdown
                 # and delete the list of what to start after the next boot

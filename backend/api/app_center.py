@@ -62,6 +62,12 @@ class AppCenterSettingsOut(BaseModel):
         description="where an app installed from now on can be reached from: home, or also the private network"
     )
     new_sign_in: bool = Field(description="Kiboto's sign-in stands in front of an app installed from now on")
+    power_grace: Literal[0, 30, 60, 120, 300, 600] = Field(
+        default=0, description="seconds on the UPS battery before Kiboto stops its apps; 0: when the battery runs low"
+    )
+    docker_range: str = Field(
+        default="", description="the private range the networks Kiboto makes take addresses from; empty: Docker picks"
+    )
 
 
 class AppCenterSettingsIn(BaseModel):
@@ -77,6 +83,8 @@ class AppCenterSettingsIn(BaseModel):
     new_open: Literal["admins", "everyone"] | None = None
     new_reach: Literal["home", "private"] | None = None
     new_sign_in: bool | None = None
+    power_grace: Literal[0, 30, 60, 120, 300, 600] | None = None
+    docker_range: str | None = Field(default=None, max_length=18)
 
 
 class RegistryIn(BaseModel):
@@ -105,6 +113,22 @@ class AppAccessRowOut(BaseModel):
 class AccessOverviewOut(BaseModel):
     apps: dict[str, AppAccessRowOut] = Field(description="apps with a choice of their own, by name")
     default: AppAccessRowOut = Field(description="what every other app has")
+
+
+class AppsSpaceOut(BaseModel):
+    asleep: bool = Field(description="the apps' drive sleeps: nothing was asked, so it stays asleep")
+    freeable_bytes: int | None = Field(
+        description="what Free up space could give back now: unused images and build cache (Docker's own records)"
+    )
+
+
+class BackupStopOut(BaseModel):
+    names: list[str] = Field(description="the apps there are")
+    stop: list[str] = Field(description="the apps stopped while they are backed up")
+
+
+class BackupStopIn(BaseModel):
+    stop: bool
 
 
 class AppRequestOut(BaseModel):
@@ -202,12 +226,17 @@ async def put_app_center_settings(
         fields["check_hour"] = None
     elif req.check_hour is not None:
         fields["check_hour"] = req.check_hour
-    for key in ("keep_days", "tidy_on_remove", "image_cleanup", "others_may_ask", "alerts", *app_center_prefs.ACCESS):
+    keys = ("keep_days", "tidy_on_remove", "image_cleanup", "others_may_ask", "alerts", "power_grace", "docker_range")
+    for key in (*keys, *app_center_prefs.ACCESS):
         if getattr(req, key) is not None:
             fields[key] = getattr(req, key)
     if any(k in fields for k in app_center_prefs.ACCESS) and not principal.has_scope("system:config"):
         raise ApiError(
             403, "Only administrators change who installs apps and who a new app is for.", "app_center_admins_only"
+        )
+    if "docker_range" in fields and not principal.has_scope("system:config"):
+        raise ApiError(
+            403, "Only administrators change the address range of Kiboto's networks.", "app_center_admins_only"
         )
     try:
         return await asyncio.to_thread(app_center_settings.change, fields)
@@ -244,6 +273,49 @@ async def delete_app_center_registry(registry: str) -> dict[str, Any]:
     if not gone:
         raise ApiError(404, "No sign-in is saved for that registry.", "app_center_no_registry")
     return {"registries": await asyncio.to_thread(app_registries.registries)}
+
+
+@router.get(
+    "/docker/app-center/space",
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
+    response_model=AppsSpaceOut,
+)
+async def get_app_center_space() -> dict[str, Any]:
+    """What Free up space could give back now, from Docker's own records of its images and build
+    cache (no folder is read); nothing is asked while the apps' drive sleeps."""
+    from backend.services import apps_disk
+
+    got = await asyncio.to_thread(apps_disk.freeable)
+    return {"asleep": got["asleep"], "freeable_bytes": got["bytes"]}
+
+
+@router.get(
+    "/docker/app-center/backup-stop",
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
+    response_model=BackupStopOut,
+)
+async def get_app_center_backup_stop() -> dict[str, Any]:
+    """The apps there are and those stopped while they are backed up (off for every app until set)."""
+    from backend.services import backup_apps
+
+    got = await asyncio.to_thread(backup_apps.summary)
+    return {"names": got["names"], "stop": got["stop"]}
+
+
+@router.put(
+    "/docker/app-center/backup-stop/{name}",
+    dependencies=[Depends(require_scope("containers:manage"))],
+    response_model=BackupStopOut,
+)
+async def put_app_center_backup_stop(name: str, req: BackupStopIn) -> dict[str, Any]:
+    """Whether an app is stopped before its data is backed up and started after (as on the Backup page)."""
+    from backend.services import backup_apps
+
+    if not _ID.match(name):
+        raise ApiError(400, "Pick an app.", "invalid_app_id")
+    stop = await asyncio.to_thread(backup_apps.set_stop, name, req.stop)
+    got = await asyncio.to_thread(backup_apps.summary)
+    return {"names": got["names"], "stop": stop}
 
 
 def _access_row(rec: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:

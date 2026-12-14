@@ -554,9 +554,10 @@ def _ensure_network(docker: Docker, built: dict[str, Any]) -> None:
     st, _ = docker.request("GET", f"/networks/{built['network']}")
     if st != 200:
         labels = {"com.docker.compose.project": built["project"], "com.docker.compose.network": "default"}
-        st, resp = docker.request(
-            "POST", "/networks/create", body={"Name": built["network"], "Driver": "bridge", "Labels": labels}
-        )
+        from backend.services.docker_range import with_range
+
+        body = with_range({"Name": built["network"], "Driver": "bridge", "Labels": labels}, docker.request)
+        st, resp = docker.request("POST", "/networks/create", body=body)
         if st not in (200, 201):
             raise ComposeError(f"The network {built['network']} could not be made: {resp}")
     for v in built["volumes"]:

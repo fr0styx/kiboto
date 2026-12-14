@@ -329,6 +329,11 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 .aps-set-warnbox { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--kb-text-warn) 35%, transparent); background: color-mix(in srgb, var(--kb-text-warn) 10%, transparent); color: var(--kb-text-warn); font-size: var(--kb-fs-xs); line-height: 1.45; }
 .aps-set-moon { display: flex; gap: 6px; }
 .aps-set-when { align-self: flex-end; }
+.aps-set-addsrc, .aps-set-src-seen { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.aps-set-addsrc-btn { align-self: flex-start; }
+.aps-set-free-row { align-items: center; justify-content: space-between; }
+.aps-set-free-row .aps-set-free { flex: 1 1 120px; }
+.aps-set-src-seen { padding: 10px 12px; border-radius: 10px; background: var(--kb-glaze-5); overflow-wrap: anywhere; }
 .aps-set-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .aps-set-link { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px; margin-left: -10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .aps-set-link:hover { background: var(--kb-glaze-5); }

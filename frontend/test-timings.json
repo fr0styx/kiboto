@@ -1079,5 +1079,6 @@
   "frontend/src/__tests__/jobscv_b_jobs_app.test.js": 0.52,
   "frontend/src/__tests__/setcv_b_settings.test.js": 1.58,
   "frontend/src/__tests__/drivecv_b_settings.test.js": 0.22,
-  "frontend/src/__tests__/appcv_c_access.test.js": 0.3
+  "frontend/src/__tests__/appcv_c_access.test.js": 0.3,
+  "frontend/src/__tests__/appcv_d_more.test.js": 0.28
 }

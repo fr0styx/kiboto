@@ -280,6 +280,16 @@ Drive Health: charts over a year, from a daily summary of each drive's lowest an
 
 Drive Health: the replacement guide says whether a drive comes out while the NAS runs (only where the host says its port allows it) or after a shutdown, and about how long the rebuild takes.
 
+App Center: administrators can add another app catalog by its https:// address after seeing what it is (its apps, and whether it is signed and by whom); a signed catalog's later updates are taken only from the same signer, and an added catalog can be removed.
+
+App Center: Clean up says how much Free up space could give back now, from Docker's own records of its images and build cache, and asks nothing while the Apps disk sleeps.
+
+App Center: a private address range for the networks Kiboto makes from now on (administrators; Docker picks unless chosen; ranges of the home network or Tailscale are refused).
+
+App Center: a grace time on power loss: with a UPS, apps stop after 30 seconds to 10 minutes on the battery and start again when the power is back (off unless chosen).
+
+App Center: per app, stop it while its data is backed up (off for every app); an app that does not start again afterwards is now an alert.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

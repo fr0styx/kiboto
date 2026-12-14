@@ -63,6 +63,8 @@ def test_choices_never_saved_are_what_kiboto_did_before():
         "new_open": "admins",
         "new_reach": "home",
         "new_sign_in": True,
+        "power_grace": 0,
+        "docker_range": "",
     }
     v = acs.view()
     assert (v["way_back_days"], v["keep_days"], v["image_cleanup"], v["others_may_ask"]) == (7, 7, "off", True)

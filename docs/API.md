@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1341 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1345 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -310,8 +310,9 @@ request and response schemas.
 | `POST` | `/api/v1/docker/catalog/sideload` | `containers:manage` | Sideloads an application from a URL (e.g |
 | `DELETE` | `/api/v1/docker/catalog/sideload/{app_id}` | `containers:manage` | Takes an app added from a link out of the catalog; an installed copy keeps running (E7) |
 | `GET` | `/api/v1/docker/catalog/sources` | any of `containers:read`, `containers:manage` | Get Docker Catalog Sources |
-| `POST` | `/api/v1/docker/catalog/sources` | `containers:manage` | Post Docker Catalog Sources |
-| `DELETE` | `/api/v1/docker/catalog/sources/{source_id}` | `containers:manage` | Delete Docker Catalog Source |
+| `POST` | `/api/v1/docker/catalog/sources` | `system:config` | Adds another app catalog by its HTTPS address (administrators), read and checked again |
+| `POST` | `/api/v1/docker/catalog/sources/preview` | `system:config` | What the catalog at an HTTPS address is, before it is added (administrators): its title, how many apps it lists and a few names, and whet… |
+| `DELETE` | `/api/v1/docker/catalog/sources/{source_id}` | `system:config` | Delete Docker Catalog Source |
 | `POST` | `/api/v1/docker/catalog/sources/{source_id}/sync` | `containers:manage` | Post Docker Catalog Source Sync |
 | `POST` | `/api/v1/docker/catalog/sources/{source_id}/toggle` | `containers:manage` | Post Docker Catalog Source Toggle |
 | `POST` | `/api/v1/docker/catalog/{app_id}/compose` | `containers:manage` | Post Docker Catalog Compose |
@@ -338,10 +339,13 @@ request and response schemas.
 | `POST` | `/api/v1/apps/{name}/update` | signed in | Starts the safe update of an app the person looks after: {"status": "started" \| "up_to_date" \| "already_updating", "job_id"} |
 | `GET` | `/api/v1/apps/{name}/update/{job_id}` | signed in | How that update goes: the job's line for this app |
 | `GET` | `/api/v1/docker/app-center/access` | `system:config` | Every app's reach, who may open it and who looks after it, in one answer (read from what each app's own access setting saved); apps not l… |
+| `GET` | `/api/v1/docker/app-center/backup-stop` | any of `containers:read`, `containers:manage` | The apps there are and those stopped while they are backed up (off for every app until set) |
+| `PUT` | `/api/v1/docker/app-center/backup-stop/{name}` | `containers:manage` | Whether an app is stopped before its data is backed up and started after (as on the Backup page) |
 | `PUT` | `/api/v1/docker/app-center/registries` | `containers:manage` | Saves a sign-in to an image registry, used when Kiboto looks for and fetches new versions |
 | `DELETE` | `/api/v1/docker/app-center/registries/{registry}` | `containers:manage` | Forgets the sign-in to a registry |
 | `GET` | `/api/v1/docker/app-center/settings` | any of `containers:read`, `containers:manage` | The household's App Center settings: the default for new versions, the hour of the daily look, the days an update can be undone, where ap… |
 | `PUT` | `/api/v1/docker/app-center/settings` | `containers:manage` | Changes the fields sent; the others stay as they are |
+| `GET` | `/api/v1/docker/app-center/space` | any of `containers:read`, `containers:manage` | What Free up space could give back now, from Docker's own records of its images and build cache (no folder is read); nothing is asked whi… |
 | `GET` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | How this person arranges the Apps page: {folders: [{name, apps}], pinned, order} |
 | `PUT` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage` | Put Apps Layout |
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |

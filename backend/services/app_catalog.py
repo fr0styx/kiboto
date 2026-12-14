@@ -260,6 +260,81 @@ def save_catalog_sources(sources: list[dict[str, Any]]) -> None:
     atomic_write_json(CATALOG_SOURCES_FILE, sources)
 
 
+_IMAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._/:@-]{0,254}$")
+
+
+def _entry_ok(t: dict[str, Any]) -> bool:
+    """The checks an entry of another source passes to be listed: an image named the way Docker
+    names one, or a Git repository to build its stack from. What it may do on the machine is
+    never taken from the file (no host network, no extra powers, its folders inside its own
+    folder); the install checks it again as it checks Kiboto's own apps."""
+    image = str(t.get("image") or "").strip().lower()
+    if image:
+        return bool(_IMAGE_RE.match(image))
+    return isinstance(t.get("repository"), dict)
+
+
+def normalize_templates(source_id: str, source_name: str, data: Any) -> tuple[list[dict[str, Any]], int]:
+    """The apps of a Portainer-format template file, as catalog entries, and how many were left out."""
+    templates = data.get("templates", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    normalized_apps: list[dict[str, Any]] = []
+    seen_slugs: set[str] = set()
+    skipped = 0
+    for idx, t in enumerate(templates):
+        if not isinstance(t, dict) or not _entry_ok(t):
+            skipped += 1
+            continue
+
+        raw_name = t.get("name") or t.get("title") or f"app_{idx + 1}"
+        slug = re.sub(r"[^a-z0-9_-]+", "_", str(raw_name).lower()).strip("_")
+        if not slug:
+            slug = f"app_{idx + 1}"
+
+        base_slug = slug
+        dedup_cnt = 2
+        while slug in seen_slugs:
+            slug = f"{base_slug}_{dedup_cnt}"
+            dedup_cnt += 1
+        seen_slugs.add(slug)
+
+        title = t.get("title") or t.get("name") or slug.replace("_", " ").title()
+        repo = t.get("repository") if isinstance(t.get("repository"), dict) else None
+        default_port, ports_list = parse_portainer_ports(t.get("ports"))
+        normalized_apps.append(
+            {
+                "id": f"{source_id}_{slug}",
+                "app_slug": slug,
+                "source_id": source_id,
+                "source_name": source_name,
+                "name": title,
+                "category": normalize_category(t.get("categories") or t.get("category")),
+                "description": t.get("description") or t.get("note") or f"{title} container application.",
+                "image": t.get("image") or "",
+                "logo": t.get("logo") or "",
+                "default_port": default_port,
+                "ports": ports_list,
+                "webui_path": "/",
+                "env": parse_portainer_env(t.get("env")),
+                "volumes": parse_portainer_volumes(t.get("volumes")),
+                "repository": repo,
+                "type": "stack" if (t.get("type") == 3 or repo) else "standalone",
+                "trust": "community",
+            }
+        )
+    return normalized_apps, skipped
+
+
+def _fetch_source(src: dict[str, Any]) -> bytes:
+    """The source's template file; for a source added signed, only while its signature still
+    verifies for the same signer (catalog_source_add)."""
+    from backend.services import catalog_source_add
+
+    body = catalog_source_add.fetch(str(src.get("url") or ""), https_only=False)
+    if src.get("signer"):
+        catalog_source_add.verify_pinned(str(src["url"]), body, src["signer"])
+    return body
+
+
 def sync_catalog_source(source_id: str) -> dict[str, Any]:
     """Fetches templates from remote source URL and updates local cache."""
     sources = get_catalog_sources()
@@ -283,79 +358,9 @@ def sync_catalog_source(source_id: str) -> dict[str, Any]:
         return src
 
     try:
-        from backend.services.safe_fetch import safe_fetch
-
-        status, _hdrs, body = safe_fetch(
-            url,
-            context="lan",
-            headers={"User-Agent": "Kiboto/1.5 (+https://github.com/fr0styx/kiboto)"},
-            timeout=15,
-            max_bytes=20 * 1024 * 1024,
-        )
-        if status != 200:
-            raise ValueError(f"HTTP {status}")
-        raw_text = body.decode("utf-8", errors="replace")
-        data = json.loads(raw_text)
-
-        templates = data.get("templates", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
-
-        normalized_apps = []
-        seen_slugs = set()
-
-        for idx, t in enumerate(templates):
-            if not isinstance(t, dict):
-                continue
-
-            raw_name = t.get("name") or t.get("title") or f"app_{idx + 1}"
-            slug = re.sub(r"[^a-z0-9_-]+", "_", str(raw_name).lower()).strip("_")
-            if not slug:
-                slug = f"app_{idx + 1}"
-
-            base_slug = slug
-            dedup_cnt = 2
-            while slug in seen_slugs:
-                slug = f"{base_slug}_{dedup_cnt}"
-                dedup_cnt += 1
-            seen_slugs.add(slug)
-
-            app_id = f"{source_id}_{slug}"
-            title = t.get("title") or t.get("name") or slug.replace("_", " ").title()
-            cat = normalize_category(t.get("categories") or t.get("category"))
-            desc = t.get("description") or t.get("note") or f"{title} container application."
-            logo = t.get("logo") or ""
-            image = t.get("image") or ""
-            repo = t.get("repository") if isinstance(t.get("repository"), dict) else None
-            app_type = "stack" if (t.get("type") == 3 or repo) else "standalone"
-
-            default_port, ports_list = parse_portainer_ports(t.get("ports"))
-            vol_dict = parse_portainer_volumes(t.get("volumes"))
-            env_dict = parse_portainer_env(t.get("env"))
-
-            normalized_apps.append(
-                {
-                    "id": app_id,
-                    "app_slug": slug,
-                    "source_id": source_id,
-                    "source_name": src.get("name", source_id),
-                    "name": title,
-                    "category": cat,
-                    "description": desc,
-                    "image": image,
-                    "logo": logo,
-                    "default_port": default_port,
-                    "ports": ports_list,
-                    "webui_path": "/",
-                    "env": env_dict,
-                    "volumes": vol_dict,
-                    "repository": repo,
-                    "type": app_type,
-                    "trust": "community",
-                }
-            )
-
-        os.makedirs(CATALOG_CACHE_DIR, exist_ok=True)
-        cache_file = os.path.join(CATALOG_CACHE_DIR, f"{source_id}.json")
-        atomic_write_json(cache_file, normalized_apps)
+        data = json.loads(_fetch_source(src).decode("utf-8", errors="replace"))
+        normalized_apps, _skipped = normalize_templates(source_id, src.get("name", source_id), data)
+        _write_cache(source_id, normalized_apps)
 
         src["item_count"] = len(normalized_apps)
         src["last_synced"] = int(time.time())
@@ -373,30 +378,37 @@ def sync_catalog_source(source_id: str) -> dict[str, Any]:
         return src
 
 
-def add_catalog_source(name: str, url: str) -> dict[str, Any]:
-    """Adds a new template source and immediately syncs its templates."""
-    name = (name or "").strip()
-    url = (url or "").strip()
-    if not name or not url:
-        raise ValueError("Name and URL are required.")
-    if not url.startswith(("http://", "https://")):
-        raise ValueError("URL must start with http:// or https://")
+def _write_cache(source_id: str, apps: list[dict[str, Any]]) -> None:
+    os.makedirs(CATALOG_CACHE_DIR, exist_ok=True)
+    atomic_write_json(os.path.join(CATALOG_CACHE_DIR, f"{source_id}.json"), apps)
 
+
+def _new_source_id(name: str, sources: list[dict[str, Any]]) -> str:
+    source_id = re.sub(r"[^a-z0-9_-]+", "_", name.lower()).strip("_") or f"src_{int(time.time())}"
+    base_id, counter = source_id, 2
+    while any(s.get("id") == source_id for s in sources):
+        source_id = f"{base_id}_{counter}"
+        counter += 1
+    return source_id
+
+
+def add_catalog_source(name: str, url: str) -> dict[str, Any]:
+    """Adds another app catalog by its HTTPS address (Add a source…, administrators): read and
+    checked first, as the preview showed it; a signed one keeps its signer, and its later updates
+    must be signed by the same one. Nothing is kept when the file can't be read."""
+    from backend.services import catalog_source_add
+
+    name, url = (name or "").strip(), (url or "").strip()
+    url = catalog_source_add.https_url(url)
     sources = get_catalog_sources()
     for s in sources:
         if s.get("url") == url:
             raise ValueError(f"Source with this URL already exists: '{s.get('name')}'")
-
-    source_id = re.sub(r"[^a-z0-9_-]+", "_", name.lower()).strip("_")
-    if not source_id:
-        source_id = f"src_{int(time.time())}"
-
-    base_id = source_id
-    counter = 2
-    while any(s.get("id") == source_id for s in sources):
-        source_id = f"{base_id}_{counter}"
-        counter += 1
-
+    seen = catalog_source_add.inspect(url, normalize_templates)
+    name = name[:80] or seen["title"]
+    source_id = _new_source_id(name, sources)
+    apps, _skipped = normalize_templates(source_id, name, seen["data"])
+    _write_cache(source_id, apps)
     new_source = {
         "id": source_id,
         "name": name,
@@ -404,16 +416,16 @@ def add_catalog_source(name: str, url: str) -> dict[str, Any]:
         "enabled": True,
         "type": "portainer",
         "description": f"Custom template source from {url}",
-        "item_count": 0,
-        "last_synced": 0,
-        "status": "pending",
+        "item_count": len(apps),
+        "last_synced": int(time.time()),
+        "status": "ok",
         "error": None,
+        "added": True,
+        "signer": seen["signer"],
     }
     sources.append(new_source)
     save_catalog_sources(sources)
-
-    updated = sync_catalog_source(source_id)
-    return {"status": "ok", "source": updated}
+    return {"status": "ok", "source": new_source}
 
 
 def delete_catalog_source(source_id: str) -> bool:
@@ -1523,7 +1535,10 @@ def _deploy_companions(
     network = f"{service_name}_net"
     st, _ = _docker_request("GET", f"/networks/{network}")
     if st != 200:
-        st, resp = _docker_request("POST", "/networks/create", body={"Name": network, "Driver": "bridge"})
+        from backend.services.docker_range import with_range
+
+        body = with_range({"Name": network, "Driver": "bridge"}, _docker_request)
+        st, resp = _docker_request("POST", "/networks/create", body=body)
         if st not in (200, 201):
             yield {"error": f"Could not create the network {network}: {resp}"}
             return

@@ -1035,6 +1035,18 @@
       ],
       "title": "Default Policy"
      },
+     "docker_range": {
+      "anyOf": [
+       {
+        "maxLength": 18,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Docker Range"
+     },
      "every_day": {
       "default": false,
       "description": "true: no hour, every 24 hours from the start",
@@ -1140,6 +1152,25 @@
       ],
       "title": "Others May Ask"
      },
+     "power_grace": {
+      "anyOf": [
+       {
+        "enum": [
+         0,
+         30,
+         60,
+         120,
+         300,
+         600
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Power Grace"
+     },
      "tidy_on_remove": {
       "anyOf": [
        {
@@ -1195,6 +1226,12 @@
        "off"
       ],
       "title": "Default Policy",
+      "type": "string"
+     },
+     "docker_range": {
+      "default": "",
+      "description": "the private range the networks Kiboto makes take addresses from; empty: Docker picks",
+      "title": "Docker Range",
       "type": "string"
      },
      "image_cleanup": {
@@ -1253,6 +1290,20 @@
       "description": "adults who may not install apps may ask for one",
       "title": "Others May Ask",
       "type": "boolean"
+     },
+     "power_grace": {
+      "default": 0,
+      "description": "seconds on the UPS battery before Kiboto stops its apps; 0: when the battery runs low",
+      "enum": [
+       0,
+       30,
+       60,
+       120,
+       300,
+       600
+      ],
+      "title": "Power Grace",
+      "type": "integer"
      },
      "registries": {
       "items": {
@@ -1716,7 +1767,67 @@
    "AppSourceCreateRequest": {
     "properties": {
      "name": {
+      "default": "",
+      "description": "empty: the catalog's own title",
+      "maxLength": 80,
       "title": "Name",
+      "type": "string"
+     },
+     "url": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "AppSourceCreateRequest",
+    "type": "object"
+   },
+   "AppSourcePreviewOut": {
+    "properties": {
+     "app_count": {
+      "description": "apps Kiboto can list from it",
+      "title": "App Count",
+      "type": "integer"
+     },
+     "host": {
+      "title": "Host",
+      "type": "string"
+     },
+     "sample": {
+      "description": "the first few apps' names",
+      "items": {
+       "type": "string"
+      },
+      "title": "Sample",
+      "type": "array"
+     },
+     "signed": {
+      "description": "a Sigstore signature beside it verified",
+      "title": "Signed",
+      "type": "boolean"
+     },
+     "signer": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AppSourceSignerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "skipped": {
+      "description": "entries left out (no image Docker can name)",
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "title": {
+      "description": "the catalog's own title, or its host",
+      "title": "Title",
       "type": "string"
      },
      "url": {
@@ -1725,10 +1836,50 @@
      }
     },
     "required": [
-     "name",
+     "url",
+     "host",
+     "title",
+     "app_count",
+     "skipped",
+     "sample",
+     "signed"
+    ],
+    "title": "AppSourcePreviewOut",
+    "type": "object"
+   },
+   "AppSourcePreviewRequest": {
+    "properties": {
+     "url": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
      "url"
     ],
-    "title": "AppSourceCreateRequest",
+    "title": "AppSourcePreviewRequest",
+    "type": "object"
+   },
+   "AppSourceSignerOut": {
+    "properties": {
+     "identity": {
+      "description": "who signed it: a CI workflow's address or an e-mail address",
+      "title": "Identity",
+      "type": "string"
+     },
+     "issuer": {
+      "description": "who vouches for that identity",
+      "title": "Issuer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "identity",
+     "issuer"
+    ],
+    "title": "AppSourceSignerOut",
     "type": "object"
    },
    "AppSourceToggleRequest": {
@@ -2199,6 +2350,33 @@
      "apps"
     ],
     "title": "AppsIn",
+    "type": "object"
+   },
+   "AppsSpaceOut": {
+    "properties": {
+     "asleep": {
+      "description": "the apps' drive sleeps: nothing was asked, so it stays asleep",
+      "title": "Asleep",
+      "type": "boolean"
+     },
+     "freeable_bytes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "what Free up space could give back now: unused images and build cache (Docker's own records)",
+      "title": "Freeable Bytes"
+     }
+    },
+    "required": [
+     "asleep",
+     "freeable_bytes"
+    ],
+    "title": "AppsSpaceOut",
     "type": "object"
    },
    "ArchiveCreateRequest": {
@@ -2886,6 +3064,45 @@
      }
     },
     "title": "BackupPlanCopiesResponseCopiesItem",
+    "type": "object"
+   },
+   "BackupStopIn": {
+    "properties": {
+     "stop": {
+      "title": "Stop",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "stop"
+    ],
+    "title": "BackupStopIn",
+    "type": "object"
+   },
+   "BackupStopOut": {
+    "properties": {
+     "names": {
+      "description": "the apps there are",
+      "items": {
+       "type": "string"
+      },
+      "title": "Names",
+      "type": "array"
+     },
+     "stop": {
+      "description": "the apps stopped while they are backed up",
+      "items": {
+       "type": "string"
+      },
+      "title": "Stop",
+      "type": "array"
+     }
+    },
+    "required": [
+     "names",
+     "stop"
+    ],
+    "title": "BackupStopOut",
     "type": "object"
    },
    "BackupVirtualMachineResponse": {
@@ -91176,6 +91393,96 @@
     ]
    }
   },
+  "/api/v1/docker/app-center/backup-stop": {
+   "get": {
+    "description": "The apps there are and those stopped while they are backed up (off for every app until set).",
+    "operationId": "get_app_center_backup_stop_api_v1_docker_app_center_backup_stop_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackupStopOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Center Backup Stop",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/backup-stop/{name}": {
+   "put": {
+    "description": "Whether an app is stopped before its data is backed up and started after (as on the Backup page).",
+    "operationId": "put_app_center_backup_stop_api_v1_docker_app_center_backup_stop__name__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BackupStopIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackupStopOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Center Backup Stop",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
   "/api/v1/docker/app-center/registries": {
    "put": {
     "description": "Saves a sign-in to an image registry, used when Kiboto looks for and fetches new versions.\nThe answer lists the registries signed in to, never a password.",
@@ -91338,6 +91645,38 @@
      "Docker Containers & Stacks"
     ],
     "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/space": {
+   "get": {
+    "description": "What Free up space could give back now, from Docker's own records of its images and build\ncache (no folder is read); nothing is asked while the apps' drive sleeps.",
+    "operationId": "get_app_center_space_api_v1_docker_app_center_space_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppsSpaceOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Center Space",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
      "containers:manage"
     ]
    }
@@ -92815,6 +93154,7 @@
     ]
    },
    "post": {
+    "description": "Adds another app catalog by its HTTPS address (administrators), read and checked again.",
     "operationId": "post_docker_catalog_sources_api_v1_docker_catalog_sources_post",
     "requestBody": {
      "content": {
@@ -92852,7 +93192,51 @@
      "Docker App Catalog"
     ],
     "x-required-scopes": [
-     "containers:manage"
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/catalog/sources/preview": {
+   "post": {
+    "description": "What the catalog at an HTTPS address is, before it is added (administrators): its title, how\nmany apps it lists and a few names, and whether it is signed and by whom. Nothing is kept.",
+    "operationId": "post_docker_catalog_source_preview_api_v1_docker_catalog_sources_preview_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppSourcePreviewRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppSourcePreviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docker Catalog Source Preview",
+    "tags": [
+     "Docker App Catalog"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
@@ -92899,7 +93283,7 @@
      "Docker App Catalog"
     ],
     "x-required-scopes": [
-     "containers:manage"
+     "system:config"
     ]
    }
   },
