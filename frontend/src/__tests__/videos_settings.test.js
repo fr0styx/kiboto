@@ -103,7 +103,7 @@ afterEach(() => {
 });
 
 describe('the Settings button and the page around it', () => {
-  it('is called Settings with the gear, opens "Video settings" and hides the tabs until Back', async () => {
+  it('is a gear named Video settings, opens "Video settings" and hides the tabs until Back', async () => {
     answers['/api/videos/home'] = {
       up_next: [],
       new_films: [],
@@ -113,12 +113,12 @@ describe('the Settings button and the page around it', () => {
     answers['/api/videos/library'] = lib({ can_set_online: false, can_set_limits: false });
     const win = app.openVideosApp();
     const btn = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-settings]'));
-    expect(btn.textContent?.trim()).toBe('Settings');
+    expect(btn.textContent?.trim()).toBe(''); // the Main board's gear, one header row
     expect(btn.getAttribute('aria-label')).toBe('Video settings');
     expect(btn.querySelector('use')?.getAttribute('href')).toBe('/zi-sprite.svg#zi-settings');
     expect(win.querySelector('[data-vapp-library]')).toBeNull();
     const tabs = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tabs]'));
-    const search = /** @type {HTMLElement} */ (win.querySelector('.vapp-search'));
+    const search = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-find]'));
     const back = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]'));
     await vi.waitFor(() => expect(win.querySelector('[data-vapp-body]')?.getAttribute('aria-busy')).toBe('false'));
 

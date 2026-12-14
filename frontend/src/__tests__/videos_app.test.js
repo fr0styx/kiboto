@@ -456,3 +456,117 @@ describe('the ways in', () => {
     localStorage.removeItem('kiboto_videos_offered_v1');
   });
 });
+
+describe('one header row (the Main and VideosPhone boards)', () => {
+  const homeData = () => ({
+    up_next: [film('A.mkv', { progress: { position: 10, duration: 100 } })],
+    counts: { films: 0, shows: 1, home: 2 },
+    indexed: true,
+    can_manage: true,
+    status: { folders: 3, videos: 12, asleep: ['Disk 2'], reading: {} },
+  });
+
+  it('holds the tabs, search and the gear; a page opened from a section shows Back and its name instead of the tabs', async () => {
+    answers['/api/videos/home'] = homeData();
+    answers['/api/videos/folder'] = {
+      path: '',
+      folders: [{ path: '/mnt/user/media/Films', name: 'Films', parent: 'media', count: 2 }],
+      items: [],
+    };
+    answers['/api/videos/folder?path=%2Fmnt%2Fuser%2Fmedia%2FFilms'] = {
+      path: '/mnt/user/media/Films',
+      folders: [],
+      items: [],
+    };
+    const win = app.openVideosApp();
+    await homeShown(win);
+    const top = /** @type {HTMLElement} */ (win.querySelector('.vapp-top'));
+    const tabs = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tabs]'));
+    expect(top.contains(tabs)).toBe(true);
+    expect(top.querySelector('[data-vapp-find] .vapp-search')).not.toBeNull();
+    expect(top.querySelector('[data-vapp-find] use')?.getAttribute('href')).toBe('/zi-sprite.svg#zi-search');
+    expect(win.querySelector('.vapp-search')?.getAttribute('placeholder')).toBe('Search films, shows, home videos');
+    expect(win.dataset.phoneHead).toBe('1'); // its own header stands in for the title strip on a phone
+    expect(tabs.hidden).toBe(false);
+    /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tab="folders"]')).click();
+    await vi.waitFor(() => expect(bodyOf(win).querySelector('[data-vapp-folder]')).not.toBeNull());
+    expect(tabs.hidden).toBe(false); // a section keeps its tabs
+    /** @type {HTMLElement} */ (bodyOf(win).querySelector('[data-vapp-folder]')).click();
+    await vi.waitFor(() => expect(win.querySelector('.vapp-heading')?.textContent).toBe('Films'));
+    expect(tabs.hidden).toBe(true);
+    expect(/** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')).hidden).toBe(false);
+    /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')).click();
+    await vi.waitFor(() => expect(win.querySelector('.vapp-heading')?.textContent).toBe('Folders'));
+    expect(tabs.hidden).toBe(false);
+  });
+
+  it('on a phone: search opens from its round button, and the library button sits in the row on Home only', async () => {
+    answers['/api/videos/home'] = homeData();
+    answers['/api/videos/folder'] = { path: '', folders: [], items: [] };
+    const win = app.openVideosApp();
+    await homeShown(win);
+    const find = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-find]'));
+    const open = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-find-open]'));
+    expect(find.classList.contains('is-open')).toBe(false);
+    open.click();
+    expect(find.classList.contains('is-open')).toBe(true);
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(win.querySelector('.vapp-search'));
+    open.click();
+    expect(find.classList.contains('is-open')).toBe(false);
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    // the moon with the sleeping drives, copied up from the library line
+    const slot = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-top-status]'));
+    const btn = /** @type {HTMLElement} */ (slot.querySelector('[data-vapp-status-open]'));
+    expect(btn).not.toBeNull();
+    expect(btn.querySelector('use')?.getAttribute('href')).toBe('/zi-sprite.svg#zi-moon');
+    expect(btn.textContent?.trim()).toBe('1');
+    btn.click();
+    await vi.waitFor(() => expect(win.querySelector('.vapp-menu')?.textContent).toContain('Library status'));
+    expect(win.querySelector('.vapp-menu')?.textContent).toContain('Disk 2');
+    /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tab="folders"]')).click();
+    await vi.waitFor(() => expect(win.querySelector('.vapp-heading')?.textContent).toBe('Folders'));
+    expect(slot.children).toHaveLength(0);
+    // a search keeps its box open while its results show
+    answers['/api/videos/search?q=al'] = {
+      groups: { shows: [], films: [], episodes: [], home: [] },
+      items: [],
+      spoken: [],
+    };
+    const box = /** @type {HTMLInputElement} */ (win.querySelector('.vapp-search'));
+    box.value = 'al';
+    box.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(win.querySelector('.vapp-heading')?.textContent).toContain('al'));
+    expect(find.classList.contains('is-open')).toBe(true);
+    expect(/** @type {HTMLElement} */ (win.querySelector('[data-vapp-tabs]')).hidden).toBe(false);
+  });
+
+  it('a portrait poster in a wide tile is shown whole over a blurred copy, once', async () => {
+    answers['/api/videos/home'] = homeData();
+    const win = app.openVideosApp();
+    await homeShown(win);
+    const poster = /** @type {HTMLElement} */ (bodyOf(win).querySelector('[data-vapp-row="up"] .vapp-poster'));
+    expect(poster.classList.contains('is-wide')).toBe(true);
+    const img = /** @type {HTMLImageElement} */ (poster.querySelector('.vapp-img'));
+    Object.defineProperty(img, 'naturalWidth', { value: 342 });
+    Object.defineProperty(img, 'naturalHeight', { value: 513 });
+    img.dispatchEvent(new Event('load'));
+    expect(poster.classList.contains('is-tall-art')).toBe(true);
+    const fill = /** @type {HTMLImageElement} */ (poster.querySelector('.vapp-img-fill'));
+    expect(fill.getAttribute('src')).toBe(img.getAttribute('src'));
+    expect(fill.alt).toBe('');
+    img.dispatchEvent(new Event('load'));
+    fill.dispatchEvent(new Event('load'));
+    expect(poster.querySelectorAll('.vapp-img-fill')).toHaveLength(1);
+    // a wide picture stays as it is
+    const wide = document.createElement('img');
+    Object.defineProperty(wide, 'naturalWidth', { value: 640 });
+    Object.defineProperty(wide, 'naturalHeight', { value: 360 });
+    const other = document.createElement('span');
+    other.className = 'vapp-poster is-wide';
+    other.append(wide);
+    bodyOf(win).append(other);
+    wide.dispatchEvent(new Event('load'));
+    expect(other.classList.contains('is-tall-art')).toBe(false);
+  });
+});

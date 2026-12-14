@@ -291,6 +291,25 @@ body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: cal
   .pa-scrub, .pa-scrub-year, .pa-mbar { transition: none; }
 }
 
+/* the Library on a phone or in a narrow window (the PhotosPhone board): "Library" big with Select (and,
+   on a phone, Photo settings: the title bar with its gear is not drawn there), the grid from edge to
+   edge, and Years · Months · Days as a pill floating over the photos above the tabs */
+.pa-tools-title, .pa-tools-gear { display: none; }
+.pa-is-tabs .pa-tools { gap: 8px; padding: 12px 16px 8px; border-bottom: 0; }
+.pa-is-tabs .pa-tools-title { display: block; flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-is-tabs .pa-tools-count { display: none; }
+.pa-is-tabs .pa-vopts { order: 1; }
+.pa-is-tabs .pa-tools-gear { order: 2; }
+body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
+.pa-is-tabs .pa-sel-btn { order: 3; min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--kb-glaze-8); font-size: var(--kb-fs); }
+.pa-is-tabs .pa-zoom { position: absolute; left: 50%; bottom: 12px; z-index: 9; transform: translateX(-50%); padding: 4px; border: 1px solid var(--kb-line-14); border-radius: 999px; background: var(--lt-b-132023e0, var(--kb-menu-surface)); box-shadow: 0 8px 24px var(--kb-shade-40); }
+.pa-is-tabs .pa-zoom-btn { min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: var(--kb-fs); }
+.pa-is-tabs .pa-main:has(.pa-selbar:not([hidden])) .pa-zoom { display: none; }
+.pa-is-tabs .pa-main:has(> .pa-tools:not([hidden])) .pa-view { padding-bottom: 76px; }
+.pa-is-tabs .pa-view:has(> .pa-vt) { padding-left: 0; padding-right: 0; }
+.pa-is-tabs .pa-view:has(> .pa-vt) :is(.pa-lib-head, .pa-mhead, .pa-dhead, [data-pa-asleep]) { padding-left: 16px; padding-right: 16px; }
+.pa-is-tabs .pa-view:has(> .pa-vt) .pa-lib-head { margin-right: 0; }
+
 /* the Library's head (photos-app.js): Kib's status line, and the row of Memories (memories.js) */
 .pa-lib-head { margin-right: 26px; }
 .pa-status { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.45; }

@@ -97,7 +97,7 @@ export function windowHtml() {
     /** @type {string} */ words
   ) =>
     html`<button type="button" class="win-btn ${cls}" data-paw="${act}" title="${t(key, words)}" aria-label="${t(key, words)}"></button>`;
-  return html`<div id="${WIN_ID}" class="os-window pa-window" role="dialog" aria-labelledby="pa-title" data-own-tabs="1">
+  return html`<div id="${WIN_ID}" class="os-window pa-window" role="dialog" aria-labelledby="pa-title" data-own-tabs="1" data-phone-head="1">
     <div class="os-window-header">
       <div class="os-window-title">
         <svg class="ic pa-ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="pa-title">${t('photos.title', 'Photos')}</span>
@@ -706,6 +706,21 @@ function bindHead(/** @type {HTMLElement} */ box, /** @type {any[]} */ months) {
 /** The Library's own tools beside the zoom: Select, and Show Memories in the view options. */
 function libraryTools(/** @type {HTMLElement} */ tools) {
   const words = t('phb.select', 'Select');
+  // a phone (the PhotosPhone board): "Library" big at the start of the row, Photo settings beside
+  // Select (the window's title bar, which holds its gear, is not drawn there)
+  tools.insertAdjacentHTML(
+    'afterbegin',
+    String(html`<h2 class="pa-tools-title" aria-hidden="true">${navLabel(LIBRARY)}</h2>`)
+  );
+  tools
+    .querySelector('.pa-vopts')
+    ?.insertAdjacentHTML(
+      'afterend',
+      String(
+        html`<button type="button" class="pa-icon-btn pa-tools-gear" data-pa-tools-gear data-i18n-title="phs.title" data-i18n-aria-label="phs.title" title="${t('phs.title', 'Photo settings')}" aria-label="${t('phs.title', 'Photo settings')}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings" /></svg></button>`
+      )
+    );
+  tools.querySelector('[data-pa-tools-gear]')?.addEventListener('click', () => showSettings());
   tools
     .querySelector('.pa-vopts')
     ?.insertAdjacentHTML(

@@ -78,6 +78,24 @@ describe('the Activity window', () => {
     expect(household().length).toBe(1);
   });
 
+  it('fills the desktop from its green dot and goes back; the phone switch says Mine, named My activity', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = ADMIN;
+    openActivityApp({ view: 'mine' });
+    const max = /** @type {HTMLElement} */ (win().querySelector('[data-actw="max"]'));
+    expect(max.classList.contains('max-btn')).toBe(true);
+    expect(max.getAttribute('aria-label')).toBe('Maximize');
+    max.click();
+    expect(win().dataset.snapped).toBe('maximize');
+    max.click();
+    expect(win().dataset.snapped || '').toBe('');
+    expect(win().dataset.phoneHead).toBe('1'); // the big title stands in for the title strip on a phone
+    expect(tab('mine').querySelector('.actapp-tab-long')?.textContent).toBe('My activity');
+    const short = /** @type {HTMLElement} */ (tab('mine').querySelector('.actapp-tab-short'));
+    expect(short.textContent).toBe('Mine');
+    expect(short.getAttribute('aria-hidden')).toBe('true');
+    await vi.waitFor(() => expect(mine().length).toBe(1));
+  });
+
   it('an Auditor gets the household too', async () => {
     /** @type {any} */ (globalThis).kibotoUser = AUDITOR;
     openActivityApp({ view: 'all' });

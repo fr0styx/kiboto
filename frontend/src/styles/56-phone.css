@@ -148,6 +148,9 @@ body.phone-shell #management-modal-overlay .mgmt-sidebar { display: none; }
 /* (the stacked layout forces their display; Back still uses the close button behind the scenes) */
 body.phone-shell .management-window-header .win-btn,
 body.phone-shell .os-window-header .win-btn { visibility: hidden; pointer-events: none; }
+/* A window that draws its own header on a phone (a big title with its buttons: data-phone-head) drops
+   its title strip: under the phone's top bar it would only repeat the app's name */
+body.phone-shell [data-phone-head] > .os-window-header { display: none; }
 /* Videos and Photos ask for 340px: on a 320px phone they ran 20px past the edge (OS9-UI-23k) */
 body.phone-shell .os-window { min-width: 0; }
 

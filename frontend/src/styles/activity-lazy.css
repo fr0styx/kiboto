@@ -254,8 +254,8 @@
   .actset-cell:nth-child(3) { border-left: 0; padding-left: 0; }
 }
 
-/* phone-only pieces: the header's search and filter buttons, the Filter fold and its chips */
-.actapp-ibtn, .actlog-fphone, .actlog-foot-who, .actapp-ptitle { display: none; }
+/* phone-only pieces: the header's search and filter buttons, the Filter fold and its chips, "Mine" */
+.actapp-ibtn, .actlog-fphone, .actlog-foot-who, .actapp-ptitle, .actapp-tab-short { display: none; }
 .actlog-fchip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 6px 0 14px; border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--lt-ink-brand, var(--brand)); font-size: var(--kb-fs-sm); font-weight: 700; }
 .actlog-fchip:not(:has(.actlog-fx)) { padding-right: 14px; }
 .actlog-fx { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: inherit; font-size: var(--kb-fs-lg); cursor: pointer; }
@@ -297,6 +297,9 @@
   body.phone-shell .activity-window > .os-window-header { display: none; }
   body.phone-shell .actapp-ptitle { display: block; order: 0; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); }
   body.phone-shell [data-view="settings"] .actapp-ptitle { display: none; }
+  /* the switch says "Mine" as the phone board does; "My activity" stays its name for screen readers */
+  .actapp-tabs:not(.is-single) .actapp-tab-short { display: inline; }
+  .actapp-tabs:not(.is-single) .actapp-tab-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   [data-view="settings"] .actapp-gear { display: inline-flex; }
   .actlog--mine .actlog-fphone { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; }
   .actlog--mine .actlog-fphone .actlog-btn { border-radius: 999px; }

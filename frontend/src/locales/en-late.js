@@ -1685,6 +1685,7 @@ export default {
   "vmx.more": "More",
   "voff.cancel": "Cancel",
   "voff.save_hint": "Makes a smaller copy (720p) on the NAS that you can download to your phone.",
+  "vset.open": "Settings",
   "vsn.disk": "Disk only",
   "vsn.h_backup": "Backup / file",
   "vsn.h_created": "Created",

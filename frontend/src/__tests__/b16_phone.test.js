@@ -91,6 +91,17 @@ describe('UX-37: phones and tablets', () => {
     expect(css).toMatch(/\.phone-tab\.is-current::before \{[^}]*background: currentColor;/);
   });
 
+  it('a window with its own phone header drops its title strip; the stacked sheets leave its header to it', () => {
+    const css = fs.readFileSync(path.join(STYLES, '56-phone.css'), 'utf8');
+    expect(css).toMatch(/body\.phone-shell \[data-phone-head\] > \.os-window-header \{ display: none; \}/);
+    // their header rules carry !important; they no longer reach such a window, so no !important is needed here
+    const stacked = fs.readFileSync(path.join(STYLES, '23-mobile-stacked.css'), 'utf8');
+    expect(stacked).toContain('.os-window-header:where(:not(body.phone-shell [data-phone-head] > *)) {');
+    const sheet = fs.readFileSync(path.join(STYLES, '24-tablet-bottom-sheet.css'), 'utf8');
+    expect(sheet).toContain('body.mobile-mode .os-window-header:where(:not(body.phone-shell [data-phone-head] > *)) {');
+    expect(`${stacked}\n${sheet}`).not.toMatch(/(^|[,\s])\.os-window-header \{/m);
+  });
+
   it("the File Explorer's buttons share one row on a phone", () => {
     const css = fs.readFileSync(path.join(STYLES, '49-file-explorer-layout.css'), 'utf8');
     expect(css).toMatch(/\.file-manager-window\) \.fm-toolbar \.fm-nav-btn-group \{ display: contents; \}/);

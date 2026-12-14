@@ -120,6 +120,12 @@ Settings › Apps shows each app as a card with its icon, who it is for, a live 
 
 Settings: Find a setting shows its results under the field, with each setting's icon, its current value where it is on screen and the app it opens in; the page stays as it is. On a phone the Settings overview starts with a big title and its own Find a setting field.
 
+Videos: one header row, with the section tabs on the left and search (with its icon) and a gear on the right; a page opened from a section shows Back and its name there instead of the tabs. On a phone the header is "Videos" in big letters with round search, library and settings buttons and the tabs as pills under it, without the title strip above it.
+
+Photos on a phone: the Library opens with a big "Library" title beside Select (and Photo settings), the photos reach both edges of the screen, and Years, Months and Days float in a pill above the tabs.
+
+Activity: the window can be maximized from its green button; on a phone its switch reads "Mine", and the Activity and Videos windows no longer show their title strip under the phone's top bar.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -235,6 +241,8 @@ App Center: a long reason under a stopped app's name no longer runs over its nam
 Virtual Machines Settings: Save them as they are now also saves the machines when the NAS is shut down from Settings or by the power schedule, not only at a restart or an update. A save that can't be started from any more (its settings changed) is removed from the machine's disk.
 
 Virtual Machines Settings on Kiboto OS: a machine whose disks were moved to another pool, or a new machine made there, now starts; it stopped with Permission denied. Deleting such a machine now deletes its disks there too.
+
+Videos: a show or film with only a portrait poster no longer shows as a narrow strip beside a cut-off title in a wide tile; the poster is shown whole over a blurred copy of itself.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

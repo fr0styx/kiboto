@@ -141,6 +141,19 @@ describe('the sheet', () => {
     expect(sheet()).toBeNull();
   });
 
+  it("opens from the Library row's own gear too (a phone draws no title bar), under the big Library title", async () => {
+    await app.openPhotos();
+    await vi.waitFor(() => expect(document.querySelector('[data-pa-tools-gear]')).not.toBeNull());
+    const title = /** @type {HTMLElement} */ (document.querySelector('[data-pa-tools] .pa-tools-title'));
+    expect(title.textContent).toBe('Library');
+    expect(title.getAttribute('aria-hidden')).toBe('true'); // the tab and the sidebar already name it
+    expect(document.getElementById('photos-window')?.dataset.phoneHead).toBe('1');
+    const gear = /** @type {HTMLElement} */ (document.querySelector('[data-pa-tools-gear]'));
+    expect(gear.getAttribute('aria-label')).toBe('Photo settings');
+    gear.click();
+    await vi.waitFor(() => expect(sheet()).not.toBeNull());
+  });
+
   it('shows no Household tab to anyone else', async () => {
     answers['/api/photos/overview'] = overview(ME, false);
     answers['/api/photos/settings'] = { me: { ...ME }, is_admin: false, household: null };

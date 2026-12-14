@@ -321,6 +321,19 @@ describe('the phone tabs', () => {
     expect(css.match(/\.pa-view \{[^}]*\}/)[0]).toMatch(/overflow-y: auto;.*overscroll-behavior: contain/);
   });
 
+  it('the Library as the PhotosPhone board: a big title, the grid edge to edge, Years · Months · Days floating above the tabs', () => {
+    const css = src('styles/photos-app-lazy.css');
+    expect(css).toMatch(/\.pa-tools-title, \.pa-tools-gear \{ display: none; \}/); // a wide window keeps its sidebar's names
+    expect(css.match(/\.pa-is-tabs \.pa-tools-title \{[^}]*\}/)[0]).toContain('font-size: var(--kb-fs-display)');
+    expect(css).toMatch(/body\.phone-shell \.pa-is-tabs \.pa-tools-gear \{ display: inline-flex; \}/);
+    const pill = css.match(/\.pa-is-tabs \.pa-zoom \{[^}]*\}/)[0];
+    expect(pill).toMatch(/position: absolute;.*bottom: 12px;.*border-radius: 999px;/);
+    expect(css.match(/\.pa-is-tabs \.pa-zoom-btn \{[^}]*\}/)[0]).toContain('min-height: 44px');
+    expect(css).toMatch(/\.pa-is-tabs \.pa-main:has\(\.pa-selbar:not\(\[hidden\]\)\) \.pa-zoom \{ display: none; \}/);
+    expect(css).toMatch(/\.pa-is-tabs \.pa-view:has\(> \.pa-vt\) \{ padding-left: 0; padding-right: 0; \}/);
+    expect(css).not.toContain('!important');
+  });
+
   it('a new view starts at its own top without scrolling the window or the page', async () => {
     answers['/api/photos/overview'] = { index: true, photos: 1 };
     answers['/api/photos/timeline'] = page([photo(1)]);

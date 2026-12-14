@@ -104,7 +104,7 @@ function ensureHome() {
   if (win) return win;
   document.body.insertAdjacentHTML(
     'beforeend',
-    html`<div id="${HOME_ID}" class="os-window videos-window" role="dialog" aria-labelledby="vapp-title">
+    html`<div id="${HOME_ID}" class="os-window videos-window" role="dialog" aria-labelledby="vapp-title" data-phone-head="1">
       <div class="os-window-header">
         <div class="os-window-title"><svg class="ic vapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="vapp-title">${t('vapp.title', 'Videos')}</span></div>
         ${controlsHtml('vappw')}
@@ -112,12 +112,14 @@ function ensureHome() {
       <div class="vapp-top">
         <button type="button" class="btn-pill-toggle is-ghost vapp-back" data-vapp-back hidden>${t('vapp.back', 'Back')}</button>
         <h2 class="vapp-heading" aria-live="polite">${t('vapp.title', 'Videos')}</h2>
-        <input type="search" class="vapp-search" placeholder="${t('vapp.search', 'Search your videos')}" aria-label="${t('vapp.search', 'Search your videos')}" data-i18n-placeholder="vapp.search" data-i18n-aria-label="vapp.search" enterkeyhint="search">
-        <button type="button" class="btn-pill-toggle is-ghost vapp-set-btn" data-vapp-settings aria-pressed="false" aria-label="${t('vset.title', 'Video settings')}" data-i18n-aria-label="vset.title" title="${t('vset.title', 'Video settings')}" data-i18n-title="vset.title"><svg class="zi vapp-set-ic" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings" /></svg><span class="vapp-set-label">${t('vset.open', 'Settings')}</span></button>
+        <nav class="vapp-tabs" data-vapp-tabs aria-label="${t('vsec.label', 'Sections')}" data-i18n-aria-label="vsec.label">
+          ${TAB_NAMES().map(([tab, words]) => html`<button type="button" class="vapp-tab" data-vapp-tab="${tab}" ${tab === 'home' ? 'aria-current="page"' : ''}>${words}</button>`)}
+        </nav>
+        <label class="vapp-find" data-vapp-find><svg class="zi vapp-find-ic" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-search" /></svg><input type="search" class="vapp-search" placeholder="${t('vapp.search', 'Search films, shows, home videos')}" aria-label="${t('vapp.search', 'Search films, shows, home videos')}" data-i18n-placeholder="vapp.search" data-i18n-aria-label="vapp.search" enterkeyhint="search"></label>
+        <button type="button" class="vapp-ibtn vapp-find-btn" data-vapp-find-open aria-expanded="false" aria-label="${t('vapp.search', 'Search films, shows, home videos')}" data-i18n-aria-label="vapp.search" title="${t('vapp.search', 'Search films, shows, home videos')}" data-i18n-title="vapp.search"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-search" /></svg></button>
+        <span class="vapp-top-status" data-vapp-top-status></span>
+        <button type="button" class="vapp-ibtn vapp-set-btn" data-vapp-settings aria-pressed="false" aria-label="${t('vset.title', 'Video settings')}" data-i18n-aria-label="vset.title" title="${t('vset.title', 'Video settings')}" data-i18n-title="vset.title"><svg class="zi vapp-set-ic" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-settings" /></svg></button>
       </div>
-      <nav class="vapp-tabs" data-vapp-tabs aria-label="${t('vsec.label', 'Sections')}" data-i18n-aria-label="vsec.label">
-        ${TAB_NAMES().map(([tab, words]) => html`<button type="button" class="vapp-tab" data-vapp-tab="${tab}" ${tab === 'home' ? 'aria-current="page"' : ''}>${words}</button>`)}
-      </nav>
       <div class="vapp-body" data-vapp-body aria-busy="true" tabindex="-1"></div>
     </div>`
   );
@@ -129,6 +131,9 @@ function ensureHome() {
     heading: /** @type {HTMLElement} */ (win.querySelector('.vapp-heading')),
     back: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')),
     search: /** @type {HTMLInputElement} */ (win.querySelector('.vapp-search')),
+    find: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-find]')),
+    findOpen: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-find-open]')),
+    status: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-top-status]')),
     tabs: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tabs]')),
     settings: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-settings]')),
     root: win,

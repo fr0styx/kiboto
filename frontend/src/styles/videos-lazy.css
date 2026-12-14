@@ -1,7 +1,7 @@
 /* The Videos app (components/videos/): its home and the film windows. Loads with that code.
    The windows are shown and hidden by their inline display only (a display: none rule here made a
    minimised window come back invisible when the dock restored it). */
-.videos-window { width: 960px; height: 640px; min-width: 340px; min-height: 320px; max-width: 100vw; resize: both; flex-direction: column; overflow: hidden; }
+.videos-window { width: 960px; height: 640px; min-width: 340px; min-height: 320px; max-width: 100vw; resize: both; flex-direction: column; overflow: hidden; container: vwin / inline-size; }
 .videos-window > .os-window-header { flex: 0 0 auto; }
 .videos-window.is-maximized { left: 0; top: 36px; width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); resize: none; }
 .videos-player-window { width: 880px; height: 540px; }
@@ -10,11 +10,22 @@
 .vapp-meta { margin-left: 10px; font-size: var(--kb-fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vapp-stage { flex: 1 1 auto; min-height: 0; }
 
-/* the home: a bar with Back, the heading and the search box, then the rows */
-.vapp-top { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; padding: 10px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--kb-shade-25); }
+/* the home: ONE header row (the Main board): the section tabs on the left, search with its icon and
+   the gear on the right; a page opened from a section shows Back and its name where the tabs were.
+   The heading is still read out on a section (it names the view), only not drawn. */
+.vapp-top { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--kb-shade-25); }
 .vapp-heading { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--kb-fs-sm); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vapp-search { flex: 0 1 260px; min-width: 120px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
-.vapp-back[hidden] { display: none; }
+.vapp-back[hidden] + .vapp-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* the box is the field itself (its focus ring then follows the pill), the icon sits over its start */
+.vapp-find { position: relative; flex: 0 1 280px; min-width: 140px; display: flex; align-items: stretch; min-height: 36px; box-sizing: border-box; color: var(--muted); }
+.vapp-find-ic { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); pointer-events: none; }
+.vapp-search { flex: 1 1 auto; min-width: 0; padding: 6px 12px 6px 36px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); }
+.vapp-ibtn { flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--kb-text); cursor: pointer; }
+.vapp-ibtn:hover { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.vapp-ibtn:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.vapp-ibtn .zi { width: 18px; height: 18px; }
+.vapp-find-btn, .vapp-top-status { display: none; }
+.vapp-back[hidden], .vapp-find[hidden], .vapp-find-btn[hidden] { display: none; }
 .vapp-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 18px; outline: none; container: vapp / size; }
 .vapp-section + .vapp-section { margin-top: 18px; }
 .vapp-h { margin: 0 0 8px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text); text-transform: none; }
@@ -43,7 +54,11 @@
 .vapp-card.is-folder .vapp-poster { aspect-ratio: 16 / 10; }
 .vapp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
 .vapp-poster.is-plain .vapp-img { display: none; }
-.vapp-poster.is-tall-art .vapp-img { object-fit: contain; }
+/* a poster in a wide tile keeps its shape: whole in the middle over a blurred, darkened copy of itself
+   that fills the tile (never a cut strip beside a half-hidden title card) */
+.vapp-poster.is-tall-art .vapp-img { object-fit: contain; z-index: 2; }
+.vapp-poster.is-tall-art .vapp-tcard { display: none; }
+.vapp-img-fill { position: absolute; inset: -12%; z-index: 1; width: 124%; height: 124%; object-fit: cover; filter: blur(16px) brightness(0.55); }
 .vapp-ph { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%); color: var(--muted); opacity: 0.7; }
 /* no picture (or its drive sleeps): a title card on the neutral surface, never a colour wash */
 .vapp-tcard { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 10px 12px; color: var(--kb-text-strong); }
@@ -75,17 +90,16 @@
 .vapp-empty p { margin: 0; }
 .vapp-empty-ic { width: 44px; height: 44px; color: var(--muted); }
 
-/* the section tabs under the bar (Home, Films, TV shows, Home videos, Folders) */
-.vapp-tabs { flex: 0 0 auto; display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--kb-line-8); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+/* the section tabs at the start of the bar (Home, Films, TV shows, Home videos, Folders) */
+.vapp-tabs { flex: 1 1 auto; min-width: 0; display: flex; gap: 4px; padding: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
 .vapp-tabs::-webkit-scrollbar { display: none; }
 .vapp-tab { flex: none; min-height: 34px; padding: 6px 14px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .vapp-tab:hover { background: var(--kb-glaze-12); }
 .vapp-tab[aria-current="page"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); }
 .vapp-tab[hidden] { display: none; }
 .vapp-tab:focus-visible, .vapp-chip:focus-visible, .vapp-season:focus-visible, .vapp-more:focus-visible, .vapp-az-btn:focus-visible, .vapp-ep-main:focus-visible, .vapp-link:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
-.vapp-set-btn { display: inline-flex; align-items: center; gap: 6px; }
-.vapp-set-btn[aria-pressed="true"] { background: rgba(var(--accent-rgb), 0.18); }
-.vapp-tabs[hidden], .vapp-search[hidden] { display: none; }
+.vapp-set-btn[aria-pressed="true"] { background: rgba(var(--accent-rgb), 0.18); color: var(--kb-text-strong); }
+.vapp-tabs[hidden] { display: none; }
 
 /* a card's ⋯ button, over the poster's corner; always there on touch screens */
 .vapp-more { position: absolute; top: 6px; left: 6px; z-index: 3; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: rgba(var(--kb-scrim-rgb), 0.7); color: rgb(var(--kb-on-scrim-rgb)); font: inherit; font-size: var(--kb-fs-title); line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.15s ease; }
@@ -151,6 +165,25 @@
   .vapp-h.is-row { font-size: var(--kb-fs-title); }
   .vapp-status-line { display: none; }
   .vapp-status-btn { display: inline-flex; }
+}
+/* a phone or a narrow window (the VideosPhone board): one header, the name big with round search, the
+   library's button and the gear beside it, the tabs as outlined pills under it; search opens from its
+   button. The library's button moves up from the content into this row. */
+@container vwin (max-width: 519px) {
+  .vapp-top { flex-wrap: wrap; gap: 8px; padding: 12px 16px 8px; border-bottom: 0; background: none; }
+  .vapp-back[hidden] + .vapp-heading, .vapp-heading { position: static; width: auto; height: auto; clip-path: none; flex: 1 1 0; order: 1; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); }
+  .vapp-back { order: 0; }
+  .vapp-find-btn { display: inline-flex; order: 2; }
+  .vapp-top-status { display: inline-flex; order: 3; }
+  .vapp-set-btn { order: 4; }
+  .vapp-ibtn, .vapp-top-status .vapp-status-btn { width: 44px; height: 44px; background: var(--kb-glaze-8); }
+  .vapp-top-status .vapp-status-btn { display: inline-flex; justify-content: center; width: auto; min-width: 44px; padding: 0 12px; border: 0; }
+  .vapp-find { display: none; order: 5; flex: 1 0 100%; min-height: 44px; }
+  .vapp-find.is-open { display: flex; }
+  .vapp-find[hidden] { display: none; }
+  .vapp-tabs { order: 6; flex: 1 0 100%; gap: 8px; height: auto; padding: 0; }
+  .vapp-tab { border-color: var(--kb-line-15); font-size: var(--kb-fs); font-weight: 700; }
+  .vapp-body .vapp-status { display: none; }
 }
 
 /* sort, the watched filter, years and the A–Z jump */
@@ -343,8 +376,8 @@
    nothing moves under a finger; tap targets are 44 px */
 @media (max-width: 768px) {
   .videos-window { width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); left: 0; top: 36px; resize: none; }
-  .vapp-top { flex: 0 0 auto; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
-  .vapp-search { flex: 1 1 100%; order: 3; min-height: 44px; font-size: var(--kb-fs-xs); }
+  .vapp-find { min-height: 44px; }
+  .vapp-ibtn { width: 44px; height: 44px; }
   .vapp-tabs { height: 56px; align-items: center; padding: 6px 8px; scroll-snap-type: x proximity; }
   .vapp-tab { min-height: 44px; scroll-snap-align: start; }
   .vapp-body { padding: 12px 12px 24px; -webkit-overflow-scrolling: touch; }
@@ -369,16 +402,13 @@
   .vonl-input { min-height: 44px; max-width: none; }
   .vonl-check { min-height: 44px; }
   .vonl-person { flex-direction: column; align-items: stretch; }
-  .vset-jump, .vset-row .btn-pill-toggle, .vapp-set-btn { min-height: 44px; }
+  .vset-jump, .vset-row .btn-pill-toggle { min-height: 44px; }
   .vset-row { flex-direction: column; align-items: stretch; }
   .vset-prefs { flex-direction: column; }
 }
 
-/* phones: the Settings button keeps only its gear (its name stays for screen readers) */
 @media (max-width: 600px) {
-  .vapp-set-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .vset-group.is-you { padding-left: 10px; }
 }
-body.phone-shell .vapp-set-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-body.phone-shell .vset-jump, body.phone-shell .vset-row .btn-pill-toggle, body.phone-shell .vapp-set-btn { min-height: 44px; }
+body.phone-shell .vset-jump, body.phone-shell .vset-row .btn-pill-toggle { min-height: 44px; }
 body.phone-shell .vset-row { flex-direction: column; align-items: stretch; }

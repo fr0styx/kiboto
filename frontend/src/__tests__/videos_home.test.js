@@ -1422,7 +1422,7 @@ describe('the phone layout', () => {
     expect(body).toContain('min-height: 0');
     expect(body).toContain('overflow-y: auto');
     expect(body).toContain('overscroll-behavior: contain');
-    expect(rule('.vapp-tabs')).toContain('flex: 0 0 auto');
+    expect(rule('.vapp-top')).toContain('flex: 0 0 auto');
     const phone = css.slice(css.indexOf('@media (max-width: 768px)'));
     expect(phone.length).toBeGreaterThan(100);
     expect(phone).toMatch(/\.vapp-tabs \{[^}]*height: 56px/);
@@ -1430,6 +1430,23 @@ describe('the phone layout', () => {
     expect(phone).toMatch(/\.vapp-more \{[^}]*width: 44px; height: 44px/);
     expect(phone).toMatch(/\.vapp-menu \{[^}]*bottom: 0/);
     expect(phone).toMatch(/\.vapp-az \{ display: none; \}/);
+  });
+
+  it('one header row; on a phone the name big with round buttons and pill tabs, and no title strip above it', () => {
+    expect(rule('.vapp-back[hidden] + .vapp-heading')).toContain('clip-path: inset(50%)'); // still read out
+    expect(rule('.vapp-search')).toContain('border-radius: 999px');
+    expect(rule('.vapp-find-ic')).toContain('position: absolute');
+    expect(rule('.vapp-find-btn, .vapp-top-status')).toContain('display: none');
+    expect(rule('.videos-window')).toContain('container: vwin / inline-size');
+    const narrow = css.slice(css.indexOf('@container vwin (max-width: 519px)'));
+    const block = narrow.slice(0, narrow.indexOf('\n}'));
+    expect(block).toMatch(/\.vapp-heading \{[^}]*font-size: var\(--kb-fs-display\)/);
+    expect(block).toMatch(/\.vapp-find-btn \{ display: inline-flex;/);
+    expect(block).toMatch(/\.vapp-find\.is-open \{ display: flex; \}/);
+    expect(block).toMatch(/\.vapp-ibtn, \.vapp-top-status \.vapp-status-btn \{ width: 44px; height: 44px;/);
+    expect(block).toMatch(/\.vapp-body \.vapp-status \{ display: none; \}/);
+    expect(rule('.vapp-poster.is-tall-art .vapp-tcard')).toContain('display: none');
+    expect(rule('.vapp-img-fill')).toContain('filter: blur(16px)');
   });
 
   it("Home follows the window's width, not the screen's: a narrow window drops the banner and shows the library button", () => {

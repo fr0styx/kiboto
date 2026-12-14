@@ -12,7 +12,7 @@ import { t } from '../i18n.js';
 import { html } from '../html.js';
 import { setClockPrefs } from '../format.js';
 import { wireTablist } from './tab-a11y.js';
-import { makeDraggable, bringToFront } from './dock.js';
+import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from './dock.js';
 import { maySeeActivity, renderActivityLog } from './activity-log.js';
 import { myPrefs, renderMyActivity, roleName } from './my-activity.js';
 import { svgIcon } from './activity-rows.js';
@@ -68,17 +68,17 @@ function ensureWindow() {
     html`<button type="button" class="win-btn ${cls}" data-actw="${act}" title="${t(key, words)}" data-i18n-title="${key}" aria-label="${t(key, words)}" data-i18n-aria-label="${key}"></button>`;
   document.body.insertAdjacentHTML(
     'beforeend',
-    html`<div id="${WIN_ID}" class="os-window activity-window" role="dialog" aria-labelledby="actapp-title">
+    html`<div id="${WIN_ID}" class="os-window activity-window" role="dialog" aria-labelledby="actapp-title" data-phone-head="1">
       <div class="os-window-header">
         <div class="os-window-title"><svg class="ic actapp-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="actapp-title" data-i18n="actapp.title">${title()}</span></div>
-        <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}</div>
+        <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('max', 'max-btn', 'ui.maximize', 'Maximize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}</div>
       </div>
       <div class="actapp-bar">
         <button type="button" class="actapp-back" data-actw="back" hidden aria-label="${t('actv.back', 'Back')}" data-i18n-aria-label="actv.back">${svgIcon('back')}</button>
         <span class="actapp-ptitle" aria-hidden="true">${title()}</span>
         <span class="actapp-heading" data-actapp-heading hidden>${t('actv.settings', 'Settings')}</span>
         <nav class="actapp-tabs" role="tablist" aria-label="${t('actapp.views', 'Whose activity')}" data-i18n-aria-label="actapp.views">
-          <button type="button" class="actapp-tab" role="tab" data-actapp-view="mine" data-tab-target="actapp-pane-mine" aria-selected="false">${t('account.my_activity', 'My activity')}</button>
+          <button type="button" class="actapp-tab" role="tab" data-actapp-view="mine" data-tab-target="actapp-pane-mine" aria-selected="false"><span class="actapp-tab-long">${t('account.my_activity', 'My activity')}</span><span class="actapp-tab-short" aria-hidden="true">${t('actapp.mine', 'Mine')}</span></button>
           <button type="button" class="actapp-tab" role="tab" data-actapp-view="all" data-tab-target="actapp-pane-all" aria-selected="false">${t('actv.household', 'Household')}</button>
         </nav>
         <div class="actapp-tools" data-actapp-tools="mine" hidden></div>
@@ -102,6 +102,10 @@ function ensureWindow() {
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   win.querySelector('[data-actw="min"]')?.addEventListener('click', () => hide(win, 'min'));
   win.querySelector('[data-actw="close"]')?.addEventListener('click', () => closeWindow());
+  win.querySelector('[data-actw="max"]')?.addEventListener('click', () => {
+    if (win.dataset.snapped === 'maximize') restoreWindowSnap(win, DOCK_ID);
+    else applyWindowSnap(win, 'maximize', DOCK_ID);
+  });
   win
     .querySelector('[data-actw="settings"]')
     ?.addEventListener('click', () =>

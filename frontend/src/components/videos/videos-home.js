@@ -261,7 +261,7 @@ const failed = () =>
 
 /**
  * The window's views in one element and moving between them.
- * host: {body, heading, back, search, tabs?, settings?, root?, open(path, name, gallery, opts),
+ * host: {body, heading, back, search, find?, findOpen?, status?, tabs?, settings?, root?, open(path, name, gallery, opts),
  *        files(path), download?(path, name)}
  */
 export function createHome(host, get = (u) => api.get(u)) {
@@ -379,10 +379,13 @@ export function createHome(host, get = (u) => api.get(u)) {
 
   function chrome() {
     host.back.hidden = !st.stack.length;
-    // Video settings are a page of their own: no section tab is "current", and Back says where it goes
+    // Video settings are a page of their own: no section tab is "current", and Back says where it goes.
+    // One header row: the tabs on a section, Back and the page's name on a page opened from one.
     const inSettings = st.cur.view === 'settings';
-    if (host.tabs) host.tabs.hidden = inSettings;
-    host.search.hidden = inSettings;
+    if (host.tabs) host.tabs.hidden = inSettings || (st.stack.length > 0 && st.cur.view !== 'search');
+    (host.find || host.search).hidden = inSettings;
+    if (host.findOpen) host.findOpen.hidden = inSettings;
+    if (host.find && st.cur.view === 'search') host.find.classList.add('is-open'); // its words stay in view
     host.back.textContent = inSettings ? t('vset.back', 'Back to videos') : t('vapp.back', 'Back');
     const tab = rootView();
     host.tabs?.querySelectorAll('[data-vapp-tab]').forEach((b) => {
@@ -403,7 +406,25 @@ export function createHome(host, get = (u) => api.get(u)) {
     st.unrows?.();
     say(v.paint(d));
     st.unrows = bindRows(host.body);
+    topStatus();
     host.heading.textContent = v.title(st.cur.arg, d);
+  }
+
+  /** On a phone the library's button (a moon with the sleeping drives, else the folders) sits in the
+   *  header row beside search, as the VideosPhone board draws it; Home only. */
+  function topStatus() {
+    if (!host.status) return;
+    const btn = st.cur.view === 'home' ? host.body.querySelector('[data-vapp-status-open]') : null;
+    host.status.replaceChildren(...(btn ? [btn.cloneNode(true)] : []));
+  }
+
+  /** The search box on a phone opens from its round button (and closes again while empty). */
+  function toggleFind() {
+    if (!host.find || !host.findOpen) return;
+    const open = !host.find.classList.contains('is-open');
+    host.find.classList.toggle('is-open', open);
+    host.findOpen.setAttribute('aria-expanded', String(open));
+    if (open) host.search.focus();
   }
 
   function counts(d) {
@@ -813,7 +834,7 @@ export function createHome(host, get = (u) => api.get(u)) {
 
   function onClick(e) {
     const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest(CLICK_SEL));
-    if (!el || !host.body.contains(el)) return;
+    if (!el || !(host.body.contains(el) || host.status?.contains(el))) return;
     const d = el.dataset;
     const hit = CLICKS.find(([k]) => k in d);
     if (hit) hit[1](d[hit[0]] || '', d, el);
@@ -907,11 +928,18 @@ export function createHome(host, get = (u) => api.get(u)) {
     if (img && img.tagName === 'IMG') img.closest('.vapp-poster')?.classList.add('is-plain');
   }
 
-  // a poster in a wide tile (no wide picture cached) is shown whole, not cropped to a sliver
+  // a poster in a wide tile (no wide picture cached) is shown whole, not cropped to a sliver, over a
+  // blurred copy of itself that fills the tile (the browser has the picture already)
   function onImgLoad(e) {
     const img = /** @type {HTMLImageElement} */ (e.target);
-    if (img && img.tagName === 'IMG' && img.naturalHeight > img.naturalWidth)
-      img.closest('.vapp-poster.is-wide')?.classList.add('is-tall-art');
+    if (!img || img.tagName !== 'IMG' || img.naturalHeight <= img.naturalWidth) return;
+    const tile = img.closest('.vapp-poster.is-wide');
+    if (!tile || tile.classList.contains('is-tall-art')) return;
+    tile.classList.add('is-tall-art');
+    const fill = /** @type {HTMLImageElement} */ (img.cloneNode(false));
+    fill.className = 'vapp-img-fill';
+    fill.alt = '';
+    img.before(fill);
   }
 
   function onTab(e) {
@@ -944,6 +972,8 @@ export function createHome(host, get = (u) => api.get(u)) {
   host.search.addEventListener('input', onInput);
   host.search.addEventListener('keydown', onSearchKey);
   host.tabs?.addEventListener('click', onTab);
+  host.status?.addEventListener('click', onClick);
+  host.findOpen?.addEventListener('click', toggleFind);
   host.settings?.addEventListener('click', () => (st.cur.view === 'settings' ? back() : go('settings')));
   host.back.addEventListener('click', () => {
     if (st.cur.view === 'search') host.search.value = '';
