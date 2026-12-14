@@ -331,22 +331,27 @@ function caddyHtml(slot, d, ctx) {
   const name = driveName(d, ctx.bays);
   const note =
     v.asleep && v.cls !== 'is-asleep' ? html`<span class="dh-tile-note"> · ${t('dh.asleep', 'Asleep')}</span>` : '';
+  const role = poolWords(d, ctx);
   return html`<li><button type="button" class="dh-tile dh-caddy ${v.cls}" data-dh-dev="${d.dev}">
-    <span class="dh-tile-top"><span class="dh-tile-bay">${name}${note}</span><span class="dh-led" aria-hidden="true"></span></span>
+    <span class="dh-tile-top"><span class="dh-tile-bay" title="${name}">${name}${note}</span><span class="dh-led" aria-hidden="true"></span></span>
     <span class="dh-slots" aria-hidden="true"></span>
     <span class="dh-tile-kind">${kindWord(d)}</span>
-    <span class="dh-tile-role">${poolWords(d, ctx)}</span>
+    <span class="dh-tile-role" title="${role}">${role}</span>
     <span class="dh-tile-foot">${pillHtml(d)}<span class="dh-tile-reason">${reasonWords(d)}</span>${tempHtml(d, true)}</span>
   </button></li>`;
 }
 
-/** A drive outside the bays (an M.2 slot inside, a USB disk) as a slim strip under them. */
+/** A drive outside the bays (an M.2 slot inside, a USB disk) as a slim strip under them: where it
+ *  sits, then the drive and its pool as two lines of whole words (a long pool name ends in "…", its
+ *  title says it all), the verdict and the temperature at the right. A narrow strip puts the drive
+ *  under the slot so the words never squeeze (drive-health-lazy.css). */
 function stripHtml(label, d, ctx) {
   const v = look(d);
   const role = poolWords(d, ctx);
-  return html`<li><button type="button" class="dh-strip ${v.cls}" data-dh-dev="${d.dev}">
+  const name = label ? kindWord(d) || driveName(d, ctx.bays) : driveName(d, ctx.bays);
+  return html`<li><button type="button" class="dh-strip ${v.cls}${label ? '' : ' is-bare'}" data-dh-dev="${d.dev}">
     ${label ? html`<span class="dh-strip-where">${label}</span>` : ''}
-    <span class="dh-strip-name"><strong>${label ? kindWord(d) || driveName(d, ctx.bays) : driveName(d, ctx.bays)}</strong>${role ? html`<span class="dh-tile-role"> · ${role}</span>` : ''}</span>
+    <span class="dh-strip-name"><strong class="dh-strip-kind">${name}</strong> ${role ? html`<span class="dh-strip-role" title="${role}">${role}</span>` : ''}</span>
     ${pillHtml(d)}${tempHtml(d)}
   </button></li>`;
 }

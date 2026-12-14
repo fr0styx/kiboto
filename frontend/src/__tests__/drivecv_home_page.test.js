@@ -195,6 +195,86 @@ describe('Drive health home, to the board', () => {
       'Can’t read',
     ]);
   });
+
+  it('an M.2 strip says its slot, then the drive over its pool, whole words, with the full pool name as a title', () => {
+    const long = 'Family Photos and Home Videos Cache Pool'; // 40 characters, as real pool names run
+    const config = {
+      bays: [{ slot_index: 1, is_populated: false, disk: null }],
+      nvme_slots: [
+        { slot_index: 1, disk: { dev: 'nvme0n1' } },
+        { slot_index: 2, disk: { dev: 'nvme1n1' } },
+      ],
+    };
+    const nvme = (dev, size) => ({
+      dev,
+      serial: dev,
+      verdict: 'ok',
+      label_key: 'ok',
+      label: 'Healthy',
+      kind: 'nvme',
+      capacity_bytes: size,
+      temp: 34,
+    });
+    const drives = [
+      nvme('nvme0n1', 1e12),
+      nvme('nvme1n1', 1e12),
+      { dev: 'sdq', model: 'Loose Disk', verdict: 'ok', label: 'Healthy' },
+    ];
+    const pools = home.poolIndex({
+      pools: [
+        {
+          name: long,
+          pool_type: 'btrfs',
+          fs_profile: 'raid1',
+          members: [{ device: 'nvme0n1p1' }, { device: 'nvme1n1p1' }],
+        },
+      ],
+    });
+    const bays = home.bayIndex(config);
+    const box = document.createElement('div');
+    box.innerHTML = String(home.baysHtml(drives, config, bays, { pools }));
+    const strip = box.querySelector('.dh-strip[data-dh-dev="nvme0n1"]');
+    expect(strip.querySelector('.dh-strip-where').textContent).toBe('Inside · M.2 slot 1');
+    // the drive and its pool are two lines of their own, not one run squeezed beside the pill
+    expect(strip.querySelector('.dh-strip-kind').textContent).toBe('1 TB NVMe drive');
+    const role = strip.querySelector('.dh-strip-role');
+    expect(role.textContent).toBe(`${long} · copy of M.2 slot 2`);
+    expect(role.getAttribute('title')).toBe(role.textContent); // a clamped name is still there in full
+    expect(strip.querySelector('.dh-strip-name').textContent).toBe(`1 TB NVMe drive ${long} · copy of M.2 slot 2`); // read with a space
+    // a drive in no bay goes by its model, with nothing on the slot's side
+    const bare = box.querySelector('.dh-strip[data-dh-dev="sdq"]');
+    expect(bare.className).toContain('is-bare');
+    expect(bare.querySelector('.dh-strip-where')).toBeNull();
+    expect(bare.querySelector('.dh-strip-kind').textContent).toBe('Loose Disk');
+    expect(bare.querySelector('.dh-strip-role')).toBeNull();
+    expect(strip.className).not.toContain('is-bare');
+  });
+
+  it('a phone card shows a thermometer by an awake drive’s temperature and a moon by a sleeping one’s', () => {
+    const box = document.createElement('ul');
+    box.innerHTML = dh.driveCardHtml(D.ok, false, new Map()) + dh.driveCardHtml(D.soon, false, new Map());
+    const [awake, asleep] = [...box.querySelectorAll('.dh-card-side')];
+    expect(awake.querySelector('.dh-therm')).not.toBeNull();
+    expect(awake.textContent).toContain('38 °C');
+    expect(asleep.querySelector('.dh-therm')).toBeNull();
+    expect(asleep.querySelector('.dh-temp .dh-moon')).not.toBeNull();
+  });
+
+  it('a caddy keeps a long pool or bay name in a title', () => {
+    const long = 'Films, Music and Backups (Main Array 01)';
+    const config = {
+      bays: [{ slot_index: 1, is_populated: true, custom_label: 'Parity', disk: { dev: 'sda' } }],
+      nvme_slots: [],
+    };
+    const pools = home.poolIndex({
+      pools: [{ name: long, pool_type: 'unraid_array', fs_profile: '', members: [{ device: 'sda' }] }],
+    });
+    const box = document.createElement('div');
+    box.innerHTML = String(home.baysHtml([D.ok], config, home.bayIndex(config), { pools }));
+    const caddy = box.querySelector('.dh-caddy[data-dh-dev="sda"]');
+    expect(caddy.querySelector('.dh-tile-role').getAttribute('title')).toBe(long);
+    expect(caddy.querySelector('.dh-tile-bay').getAttribute('title')).toBe('Parity');
+  });
 });
 
 describe('Drive health window, to the boards', () => {

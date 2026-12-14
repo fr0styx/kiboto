@@ -342,6 +342,8 @@ Apps: starting a Docker cleanup could now and then fail with an error instead of
 
 Jobs on a phone no longer shows its title strip under the phone's top bar.
 
+Drive Health: the drives inside the NAS (M.2 slots) no longer squeeze their name to one word per line or run a long pool name under the verdict; empty bays are quieter and long names end in "…" with the full name on hover.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

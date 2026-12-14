@@ -162,9 +162,10 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 }
 /* the front of the NAS: each bay a drive caddy */
 .dh-home-bays .dh-tiles { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
-.dh-caddy { min-height: 250px; gap: 2px; padding: 10px 12px 12px; }
-.dh-tile-top { display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
-.dh-caddy .dh-tile-bay { font-weight: 600; }
+.dh-home-bays .dh-box-head h4 { font-size: var(--kb-fs-sm); color: var(--kb-text-soft, var(--muted)); }
+.dh-caddy { min-height: 250px; gap: 4px; padding: 10px 10px 12px; }
+.dh-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
+.dh-caddy .dh-tile-bay { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .dh-tile-note { font-weight: 400; }
 .dh-led { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--muted); }
 .is-ok > .dh-tile-top .dh-led, li.is-ok > .dh-led, .dh-legend .is-ok .dh-led, .dh-change.is-test .dh-led { background: var(--ok); }
@@ -176,34 +177,46 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-legend .is-watch .dh-led { background: transparent; border: 2px solid var(--warn); }
 .dh-legend .is-unknown .dh-led { background: transparent; border: 2px solid var(--muted); }
 .dh-slots {
-  display: block; width: 100%; height: 9px; margin: 8px 0 14px;
-  background: linear-gradient(var(--kb-line-strong, var(--track)) 0 0) top / 100% 2px no-repeat,
-    linear-gradient(var(--kb-line-strong, var(--track)) 0 0) bottom / 100% 2px no-repeat;
+  display: block; width: 100%; height: 17px; margin: 6px 0 8px;
+  background: repeating-linear-gradient(var(--kb-line-strong, var(--track)) 0 3px, transparent 3px 7px);
 }
 .dh-caddy .dh-tile-kind { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text); }
+.dh-caddy .dh-tile-role { text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); }
 .dh-tile-role { font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
 .dh-tile-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: auto; width: 100%; }
-.dh-tile-foot .dh-temp { margin-top: 4px; font-size: var(--kb-fs-xs); }
+.dh-tile-foot .dh-pill { min-height: 24px; }
+.dh-tile-foot .dh-tile-reason { text-wrap: pretty; min-height: 2.7em; color: var(--kb-text-soft, var(--muted)); line-height: 1.35; }
+.dh-tile-foot .dh-temp { white-space: nowrap; font-size: var(--kb-fs-xs); }
 .dh-caddy.is-soon { background: color-mix(in srgb, var(--warn) 9%, var(--card)); }
 .dh-caddy.is-watch { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
 .dh-caddy.is-asleep { background: color-mix(in srgb, var(--bg) 35%, var(--card)); }
 .dh-caddy.is-watch .dh-temp { color: var(--kb-text-warn, var(--warn)); }
-.dh-caddy.is-empty { border: 2px dashed var(--kb-line-strong, var(--track)); align-items: stretch; text-align: center; }
-.dh-caddy.is-empty .dh-tile-kind { color: var(--kb-text-soft, var(--muted)); }
-.dh-empty-mark { margin-top: auto; font-size: 24px; line-height: 1; color: var(--muted); }
+.dh-caddy.is-empty { border: 1.5px dashed var(--kb-line-12, var(--track)); align-items: stretch; text-align: center; color: var(--muted); }
+.dh-caddy.is-empty .dh-slots { opacity: 0.5; }
+.dh-caddy.is-empty .dh-tile-kind { color: var(--muted); }
+.dh-empty-mark { margin-top: auto; font-size: 22px; font-weight: 300; line-height: 1; color: var(--muted); opacity: 0.8; }
 .dh-caddy.is-empty .dh-hint { margin-bottom: auto; }
 .dh-therm { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
-.dh-strips { list-style: none; margin: var(--kb-space-3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--kb-space-2); }
+.dh-strips { list-style: none; margin: var(--kb-space-3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--kb-space-2); }
+.dh-strips > li { container: dh-strip / inline-size; }
 .dh-strip {
-  width: 100%; min-height: 48px; display: flex; align-items: center; gap: var(--kb-space-2); padding: 6px 12px; border-radius: var(--kb-radius);
+  width: 100%; height: 100%; min-height: 52px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'where pill temp' 'name name name';
+  align-items: center; align-content: start; gap: 2px var(--kb-space-2); padding: 8px 12px; border-radius: var(--kb-radius);
   border: 1px solid var(--kb-line-strong, var(--track)); background: color-mix(in srgb, var(--bg) 30%, var(--card)); color: var(--kb-text);
   font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer;
 }
 .dh-strip:hover, .dh-strip:focus-visible { background: var(--card-hi); }
 .dh-strip.is-unknown { border-style: dashed; }
-.dh-strip-where { color: var(--muted); font-weight: 600; white-space: nowrap; }
-.dh-strip-name { flex: 1; min-width: 0; }
-.dh-strip .dh-temp { min-width: 4em; justify-content: flex-end; }
+.dh-strip-where { grid-area: where; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.dh-strip-name { grid-area: name; display: flex; flex-direction: column; min-width: 0; }
+.dh-strip-kind { font-size: var(--kb-fs-sm); }
+.dh-strip-role { text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); }
+.dh-strip > .dh-pill { grid-area: pill; }
+.dh-strip > .dh-temp { grid-area: temp; min-width: 4em; justify-content: flex-end; white-space: nowrap; font-size: var(--kb-fs-sm); }
+@container dh-strip (min-width: 440px) {
+  .dh-strip { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: 'where name pill temp'; align-content: center; column-gap: var(--kb-space-3); }
+}
+.dh-strips .dh-strip.is-bare { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'name pill temp'; }
 .dh-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--kb-space-4); font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
 .dh-legend-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px var(--kb-space-3); }
 .dh-legend-list li { display: inline-flex; align-items: center; gap: 6px; }
@@ -220,7 +233,7 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .is-asleep .dh-tbar-fill { fill: var(--muted); }
 .dh-temp-val { text-align: right; justify-self: end; }
 .dh-temps-card > .dh-hint { margin: var(--kb-space-2) 0 0; padding-top: var(--kb-space-2); border-top: 1px solid var(--kb-line-8); }
-.dh-auto { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--kb-space-2); font-size: var(--kb-fs-xs); }
+.dh-auto { list-style: none; margin: var(--kb-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--kb-space-2); font-size: var(--kb-fs-xs); }
 .dh-auto li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--kb-space-2); align-items: start; }
 .dh-auto .dh-hbtn-icon { width: 16px; height: 16px; color: var(--muted); }
 .dh-auto .is-ok .dh-hbtn-icon { color: var(--ok); }
@@ -320,6 +333,10 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-mini li.is-marked { height: auto; min-height: 26px; padding: 4px 8px; outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
 .dh-mini-mark { font-size: var(--kb-fs-xs); font-weight: 600; }
 .dh-overall-text { margin: 0; }
+/* the phone's row of bays fills its line, as the board draws it */
+.dh-overall .dh-mini { gap: 5px; }
+.dh-overall .dh-mini li { flex: 1 0 auto; height: 30px; padding: 0 4px; }
+.dh-overall .dh-mini li.is-wide { min-width: 34px; }
 .dh-lead { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; border-radius: 10px; border: 1.5px solid var(--kb-line-strong, var(--track)); background: var(--card); }
 .dh-lead.is-soon, .dh-lead.is-watch { border-color: var(--warn); }
 .dh-lead.is-now { border-color: var(--crit); }
@@ -331,6 +348,7 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 :root body.phone-shell .drive-health-window .dh-phonebar .dh-hbtn { border-radius: 50%; }
 :root body.phone-shell .drive-health-window.dh-show-detail .dh-phonebar { display: none; }
 :root body.phone-shell .drive-health-window .dh-fresh { display: none; }
+:root body.phone-shell .drive-health-window .dh-card-name { font-size: var(--kb-fs-title); }
 :root body.phone-shell .drive-health-window .dh-overall { padding: 12px 14px; border: 1px solid var(--kb-line-strong, var(--track)); border-left-width: 4px; }
 :root body.phone-shell .drive-health-window .dh-lead-actions > * { min-height: 44px; width: auto; height: auto; padding: 0 12px; }
 :root body.phone-shell .drive-health-window .dh-lead-actions .dh-hbtn { border-radius: var(--kb-radius); }

@@ -143,7 +143,7 @@ export function driveCardHtml(d, selected, bays = _bays, lead = false) {
       <span class="dh-card-meta">${escapeHtml(meta)}${testing}</span>
       <span class="dh-card-summary">${escapeHtml(reasonWords(d))}</span>
     </span>
-    <span class="dh-card-side">${pillHtml(d)}${tempHtml(d)}</span>
+    <span class="dh-card-side">${pillHtml(d)}${tempHtml(d, true)}</span>
   </button>`;
   if (!lead) return `<li>${card}</li>`;
   // the drive that needs a look most, opened up: what to do, and its light
