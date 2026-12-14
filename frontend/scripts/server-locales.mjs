@@ -15,6 +15,7 @@ export const SERVER_PREFIXES = [
   'outside.',
   'calx.my_calendar',
   'calx.family',
+  'err.calendar_full', // a phone's refusal past the cap says the Calendar window's reason (secfix1)
 ];
 export const LANGS = ['en', 'de', 'es', 'fr', 'zh'];
 

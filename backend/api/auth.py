@@ -734,7 +734,7 @@ async def login(req: LoginRequest, request: Request):
     admin_login = _is_builtin_admin(user)
     if user.get("idp_type") != "ldap" and needs_rehash(user.get("password_hash", "")):
         try:
-            update_user_password(user["id"], req.password)
+            update_user_password(user["id"], req.password, same_password=True)
             if admin_login:
                 refreshed = get_user_by_id(user["id"]) or {}
                 config.STORED_PASSWORD_HASH = refreshed.get("password_hash") or config.STORED_PASSWORD_HASH

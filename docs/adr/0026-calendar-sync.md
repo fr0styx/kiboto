@@ -45,13 +45,21 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
   nothing but `/dav/`, and the account password never opens `/dav/`. Wrong phone passwords count
   per address (10 in 10 minutes, then 429) and never lock the account. Sign-in hours do not stop
   sync (owner, decision 7); a disabled account, a guest or a removed password does. A phone
-  password unused for a year ends; one in use renews itself, as API tokens do.
+  password unused for a year ends; one in use renews itself, as API tokens do. A new account
+  password (the person's own change, an administrator's reset, the console's recovery) removes all
+  of the person's phone passwords, so their phones ask again; making and removing one are both in the
+  security log.
 - **Who sees what.** Exactly what the Calendar window shows (`calendar_store.readable`): their
   own calendars, Family, and the shared calendars they are in. Kids look at shared calendars only;
   guests have no calendar and no phone password; administrators never see others' own calendars.
 - **Where from.** The household switch "Let phones sync calendars" is off by default; while it is
   off every `/dav/` address answers 404. HTTPS only. Only the home network (the firewall's home
-  ranges) and Tailscale (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) are answered; any other address,
+  ranges) and Tailscale (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) are answered. An address in those
+  ranges counts only when it came in through a mesh VPN: the way back is Tailscale's or NetBird's
+  own port (`tailscale*`, `wt*`, as the firewall treats them), or, on Kiboto Companion, where
+  requests arrive through Docker's bridge, the host itself has an up `tailscale*` port on that range
+  (read from the host's /proc and /sys). The same ranges reached any other way are providers'
+  shared addresses and count as outside. Any other address,
   and anything through Funnel, Cloudflare or a proxy that is not a trusted one, gets 403 (owner,
   decision 6: no internet switch).
 - **ETag, CTag, sync-token.** An object's ETag is a hash of its iCalendar text. Every change made
@@ -148,6 +156,9 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
 - XML is read with Python's own expat parser with document types and entities refused (no new
   dependency); at most 32 levels and 5000 elements.
 - The text of events and tasks is never written to the log.
+- At most 20 000 events and tasks each (counted by who made them): past it a phone's new item gets
+  507 with `DAV:quota-not-exceeded` and a sentence, and the Calendar window refuses with the same
+  reason. Changing and deleting are never refused.
 
 ## Consequences
 
@@ -155,4 +166,4 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
   ways in ("This wasn't me") and removed with the account.
 - An iPhone has to trust Kiboto's own certificate when Kiboto serves its own (not a Let's Encrypt
   or Tailscale one). The set-up file does not carry it: putting the certificate authority in the
-  file, so one install does both, is left for the owner to decide.
+  file, so one install does both, was left out by the owner's choice (14 Dec).

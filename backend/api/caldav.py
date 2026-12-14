@@ -83,7 +83,10 @@ def _refused(status: int, ns: str = "", name: str = "", headers: dict[str, str] 
 
 def from_home_or_tailnet(request: Request) -> bool:
     """The home network (the firewall's home ranges) or Tailscale, reached straight or through a
-    trusted proxy; never the internet (Funnel, Cloudflare, an untrusted proxy or a tunnel)."""
+    trusted proxy; never the internet (Funnel, Cloudflare, an untrusted proxy or a tunnel). An address
+    in Tailscale's ranges counts only when it came in through a mesh VPN (firewall.came_by_mesh:
+    Tailscale's or NetBird's own port; on Companion, a host that is itself on Tailscale): the same
+    range is also providers' shared addresses, which are outside."""
     from backend.auth import client_ip
     from backend.services import firewall, home_address
 
@@ -96,10 +99,12 @@ def from_home_or_tailnet(request: Request) -> bool:
     except ValueError:
         return False
     addr = getattr(addr, "ipv4_mapped", None) or addr
-    if addr.is_loopback or addr in (TAILNET4 if addr.version == 4 else TAILNET6):
+    if addr.is_loopback:
         return True
     v4, v6 = firewall.home()
-    return any(addr in ipaddress.ip_network(net) for net in (v4 if addr.version == 4 else v6))
+    if any(addr in ipaddress.ip_network(net) for net in (v4 if addr.version == 4 else v6)):
+        return True
+    return addr in (TAILNET4 if addr.version == 4 else TAILNET6) and firewall.came_by_mesh(str(addr))
 
 
 def secure_request(request: Request) -> bool:
@@ -590,6 +595,10 @@ def change(ctx: Ctx, method: str, path: str, body: bytes) -> Response:
     except caldav_write.Refused as e:
         if e.href:
             return _xml(X.error_href(e.ns, e.name, f"{ctx.cal_path(cal_id)}{e.href}"), e.status)
+        if e.name == "quota-not-exceeded":  # the person's MAX_ITEMS: the reason in their words too
+            from backend import i18n
+
+            return _xml(X.error(e.ns, e.name, i18n.t("err.calendar_full", cs.FULL, lang=ctx.lang)), e.status)
         return _refused(e.status, e.ns, e.name)
     calendar_invites.deliver(done.work, ctx.who)
     same = caldav_write.same_text(done, body, ctx.zone, ctx.names)
@@ -652,7 +661,7 @@ def _answer(ctx: Ctx, method: str, path: str, body: bytes, depth: str) -> Respon
 async def dav(request: Request, path: str = "") -> Response:
     """Every /dav/ request: the gate, the sign-in, then the read it asks for."""
     store = await asyncio.to_thread(cs.load)
-    refused = _gate(request, store)
+    refused = await asyncio.to_thread(_gate, request, store)
     if refused is not None:
         return refused
     method = request.method.upper()
@@ -677,7 +686,7 @@ async def dav(request: Request, path: str = "") -> Response:
 async def well_known(request: Request) -> Response:
     """Where a phone looks first (RFC 6764): the calendars are at /dav/."""
     store = await asyncio.to_thread(cs.load)
-    refused = _gate(request, store)
+    refused = await asyncio.to_thread(_gate, request, store)
     return refused or Response(status_code=301, headers={"Location": ROOT})
 
 

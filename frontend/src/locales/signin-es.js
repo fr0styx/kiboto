@@ -44,6 +44,7 @@ export default {
   "err.busy_jobs": "Aún hay algo en marcha que esto interrumpiría.",
   "err.calendar_bad_day": "Eso no es un día.",
   "err.calendar_bad_window": "Calendario lee como mucho 62 días a la vez.",
+  "err.calendar_full": "Como máximo 20.000 eventos y tareas por persona. Borra primero algunos que ya no necesites.",
   "err.calendar_no_guests": "Los invitados no tienen calendario.",
   "err.calendar_office_unread": "No se pudo leer ahora el calendario familiar de la suite ofimática. No se copió nada.",
   "err.calendar_person_only": "Calendario es para personas que han iniciado sesión con su propia cuenta.",

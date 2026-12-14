@@ -44,6 +44,7 @@ export default {
   "err.busy_jobs": "Quelque chose tourne encore et serait interrompu.",
   "err.calendar_bad_day": "Ce n’est pas un jour.",
   "err.calendar_bad_window": "Calendrier lit au plus 62 jours à la fois.",
+  "err.calendar_full": "Au plus 20 000 événements et tâches par personne. Supprimez d’abord ceux dont vous n’avez plus besoin.",
   "err.calendar_no_guests": "Les invités n’ont pas de calendrier.",
   "err.calendar_office_unread": "Le calendrier familial de la suite bureautique n’a pas pu être lu pour l’instant. Rien n’a été copié.",
   "err.calendar_person_only": "Calendrier est réservé aux personnes connectées avec leur propre compte.",

@@ -112,7 +112,7 @@ async def calendar_phone_profile(request: Request, principal: AuthenticatedPrinc
     if not secure_request(request):  # HTTPS, or Tailscale's own HTTPS in front on this machine
         raise ApiError(409, WHERE, "calendar_profile_where")
     host = calendar_profile.valid_address(request.url.hostname)
-    if not host or not from_home_or_tailnet(request):
+    if not host or not await asyncio.to_thread(from_home_or_tailnet, request):
         raise ApiError(409, WHERE, "calendar_profile_where")
     data = calendar_profile.ios_profile(host, request.url.port, principal.username, who.uid)
     return Response(
@@ -148,10 +148,14 @@ async def calendar_phone_add(body: PhoneIn, principal: AuthenticatedPrincipal = 
 
 @router.delete("/{token_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
 async def calendar_phone_remove(token_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Removes one of the person's phone passwords: that phone stops syncing at its next try."""
+    """Removes one of the person's phone passwords: that phone stops syncing at its next try. The
+    security log records it, as it records making one."""
     who = _who(principal)
+    mine = await asyncio.to_thread(calendar_devices.listing, who.uid)
+    name = next((str(p["name"]) for p in mine if p["token_id"] == token_id), "")
     if not await asyncio.to_thread(calendar_devices.remove, who.uid, token_id):
         raise ApiError(404, "No such phone password.", "not_found")
+    _log("api_token.removed", principal, name)
     return {"status": "ok"}
 
 

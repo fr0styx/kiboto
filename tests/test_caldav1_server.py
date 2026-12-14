@@ -324,7 +324,8 @@ def test_a_guest_and_wrong_or_removed_passwords_get_nothing_and_never_lock_the_a
     assert _dav(other, "PROPFIND", "/dav/", _basic(guest["username"], guest_pw), PROPS).status_code == 401
 
 
-def test_switch_off_answers_404_and_only_home_and_tailscale_over_https_are_answered(client, auth_headers):
+def test_switch_off_answers_404_and_only_home_and_tailscale_over_https_are_answered(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(firewall, "came_by_mesh", lambda *_a, **_kw: True)  # came in through Tailscale (secfix1)
     _phones_on(client, auth_headers)
     sam, sam_h = _person(client)
     auth = _basic(sam["username"], _password(client, sam_h))

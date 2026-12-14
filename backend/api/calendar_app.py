@@ -488,6 +488,7 @@ async def calendar_add_event(body: EventIn, principal: AuthenticatedPrincipal = 
 
     def add(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
         cal = _target(store, body.calendar, who)
+        cs.room_or_refuse(store, who.uid)
         now = time.time()
         ev = {"id": cs.new_id(), "calendar": cal["id"], "by": who.uid, "created_at": now, "updated_at": now}
         ev.update({"rrule": "", "exdates": [], "overrides": {}, "reminders": [], "notify": [], "invitees": []})
@@ -610,6 +611,7 @@ async def calendar_add_task(body: TaskIn, principal: AuthenticatedPrincipal = De
 
     def add(store: dict[str, Any]) -> dict[str, Any]:
         cal = _target(store, body.calendar, who)
+        cs.room_or_refuse(store, who.uid)
         now = time.time()
         task = {"id": cs.new_id(), "calendar": cal["id"], "title": body.title.strip(), "due": _due(body.due)}
         task.update(notes=body.notes.strip(), done=False, done_at=0, by=who.uid, created_at=now, updated_at=now)

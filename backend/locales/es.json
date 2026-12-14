@@ -398,6 +398,7 @@
  "dh.label.soon_replace": "Sustituir pronto",
  "dh.label.unknown": "Aún sin leer",
  "dh.label.watch": "Vigílala",
+ "err.calendar_full": "Como máximo 20.000 eventos y tareas por persona. Borra primero algunos que ya no necesites.",
  "ev.activity_full.msg": "{rows} de {cap} entradas. Cuando esté lleno, las más antiguas se borran antes; un servidor syslog guarda una copia de todo.",
  "ev.activity_full.title": "El registro de actividad está casi lleno",
  "ev.ai_data_locked.msg": "{problem}",

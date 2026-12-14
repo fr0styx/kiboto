@@ -398,6 +398,7 @@
  "dh.label.soon_replace": "Replace soon",
  "dh.label.unknown": "Not read yet",
  "dh.label.watch": "Keep an eye on it",
+ "err.calendar_full": "At most 20,000 events and tasks each. Delete some you no longer need first.",
  "ev.activity_full.msg": "{rows} of {cap} entries. The oldest are dropped early once it is full; a syslog server keeps a copy of everything.",
  "ev.activity_full.title": "The activity record is nearly full",
  "ev.ai_data_locked.msg": "{problem}",

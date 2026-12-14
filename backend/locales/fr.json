@@ -398,6 +398,7 @@
  "dh.label.soon_replace": "À remplacer bientôt",
  "dh.label.unknown": "Pas encore lu",
  "dh.label.watch": "À surveiller",
+ "err.calendar_full": "Au plus 20 000 événements et tâches par personne. Supprimez d’abord ceux dont vous n’avez plus besoin.",
  "ev.activity_full.msg": "{rows} entrées sur {cap}. Une fois plein, les plus anciennes sont supprimées plus tôt ; un serveur syslog garde une copie de tout.",
  "ev.activity_full.title": "L’enregistrement d’activité est presque plein",
  "ev.ai_data_locked.msg": "{problem}",

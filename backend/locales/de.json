@@ -398,6 +398,7 @@
  "dh.label.soon_replace": "Bald austauschen",
  "dh.label.unknown": "Noch nicht gelesen",
  "dh.label.watch": "Im Auge behalten",
+ "err.calendar_full": "Höchstens 20.000 Termine und Aufgaben pro Person. Löschen Sie zuerst einige, die Sie nicht mehr brauchen.",
  "ev.activity_full.msg": "{rows} von {cap} Einträgen. Ist sie voll, werden die ältesten früher gelöscht; ein Syslog-Server bewahrt eine Kopie von allem auf.",
  "ev.activity_full.title": "Die Aktivitätsaufzeichnung ist fast voll",
  "ev.ai_data_locked.msg": "{problem}",

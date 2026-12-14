@@ -3,7 +3,8 @@
 A phone password is a row of the API-token table (users_db.api_tokens) with the one scope
 "calendar:dav", so it is listed with the person's other ways in and goes with the account. Its form
 is not an API token's ("zat_…"): sixteen lower-case letters in four groups, typed on a phone once,
-so it never opens the API, and the account password never opens /dav/. Only a hash is kept.
+so it never opens the API, and the account password never opens /dav/. Only a hash is kept. A new
+account password removes them all (users_db.update_user_password): the person's phones ask again.
 
     make(user_id, name)          -> (password shown once, its row)
     listing(user_id)             -> the person's phone passwords, newest first (no secret)
@@ -21,9 +22,9 @@ import time
 import uuid
 from typing import Any
 
-from backend.users_db import TOKEN_MAX_DAYS, users_db_session
+from backend.users_db import PHONE_SCOPE, TOKEN_MAX_DAYS, users_db_session
 
-SCOPE = "calendar:dav"
+SCOPE = PHONE_SCOPE
 LETTERS = "abcdefghijkmnpqrstuvwxyz"  # no l or o: they read as 1 and 0 on a phone's keyboard
 GROUPS, GROUP_LEN = 4, 4
 MAX_PER_PERSON = 20

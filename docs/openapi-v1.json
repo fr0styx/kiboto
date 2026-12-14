@@ -88317,7 +88317,7 @@
   },
   "/api/v1/calendar/phones/{token_id}": {
    "delete": {
-    "description": "Removes one of the person's phone passwords: that phone stops syncing at its next try.",
+    "description": "Removes one of the person's phone passwords: that phone stops syncing at its next try. The\nsecurity log records it, as it records making one.",
     "operationId": "calendar_phone_remove_api_v1_calendar_phones__token_id__delete",
     "parameters": [
      {

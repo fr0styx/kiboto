@@ -826,9 +826,13 @@ def update_user_password(
     keep_token: str | None = None,
     revoke_tokens: bool = False,
     prehashed: str | None = None,
+    same_password: bool = False,
 ) -> bool:
     """Sets a new password and ends the user's sessions (except `keep_token`, the caller's own).
 
+    A new password also removes the person's phone passwords (calendar sync, PHONE_SCOPES): their
+    phones ask again, so a phone set up by whoever knew the old password stops at once (secfix1).
+    `same_password` is only the same password stored with a newer hash (at sign-in): that keeps them.
     `revoke_tokens` also deletes the user's API tokens: an admin resetting someone's password
     (often after a compromise) must not leave working tokens behind (SEC-4). `prehashed` is the new
     password's hash when it was made already (the root service's copy got the same one)."""
@@ -846,6 +850,8 @@ def update_user_password(
         conn.execute("DELETE FROM sessions WHERE user_id = ? AND session_id_hash != ?", (user_id, keep_hash))
         if revoke_tokens:
             conn.execute("DELETE FROM api_tokens WHERE user_id = ?", (user_id,))
+        elif not same_password:
+            conn.execute("DELETE FROM api_tokens WHERE user_id = ? AND scopes_json = ?", (user_id, PHONE_SCOPES))
     # Clear in-memory cache
     with _SESSION_CACHE_LOCK:
         _SESSION_CACHE.clear()
@@ -1656,6 +1662,9 @@ def list_user_sessions(user_id: str, db_path: str | None = None) -> list[dict[st
 
 # Token lifetimes: every token ends, at most a year after it was made (or last renewed)
 TOKEN_MAX_DAYS = 365
+# a phone password's scopes as stored: calendar sync only (services/calendar_devices.py, ADR 0026)
+PHONE_SCOPE = "calendar:dav"
+PHONE_SCOPES = json.dumps([PHONE_SCOPE])
 TOKEN_DEFAULT_DAYS = 90
 _DAY = 86400.0
 

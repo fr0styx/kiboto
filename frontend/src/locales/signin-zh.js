@@ -44,6 +44,7 @@ export default {
   "err.busy_jobs": "还有任务在运行，这样做会中断它。",
   "err.calendar_bad_day": "这不是一个日期。",
   "err.calendar_bad_window": "日历一次最多读取 62 天。",
+  "err.calendar_full": "每人最多 20,000 个活动和任务。请先删除一些不再需要的。",
   "err.calendar_no_guests": "访客没有日历。",
   "err.calendar_office_unread": "暂时无法读取办公套件的家庭日历。没有复制任何内容。",
   "err.calendar_person_only": "日历只供用自己的账户登录的人使用。",

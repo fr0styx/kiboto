@@ -20,6 +20,7 @@ DAV = "DAV:"
 CALDAV = "urn:ietf:params:xml:ns:caldav"
 CS = "http://calendarserver.org/ns/"
 APPLE = "http://apple.com/ns/ical/"
+KIBOTO = "https://kiboto.net/ns/caldav"  # a refusal's sentence for the person (error)
 PREFIXES = {DAV: "d", CALDAV: "c", CS: "cs", APPLE: "ic"}
 NAMESPACES = " ".join(f'xmlns:{p}="{ns}"' for ns, p in PREFIXES.items())
 
@@ -165,9 +166,11 @@ def multistatus(responses: list[str], after: str = "") -> bytes:
     return body.encode("utf-8")
 
 
-def error(ns: str, name: str) -> bytes:
-    """The body of a refusal that names the rule it broke (a precondition, RFC 4918 §16)."""
-    return f'<?xml version="1.0" encoding="utf-8"?>\n<d:error {NAMESPACES}>{prop(ns, name)}</d:error>'.encode()
+def error(ns: str, name: str, message: str = "") -> bytes:
+    """The body of a refusal that names the rule it broke (a precondition, RFC 4918 §16); `message`,
+    a sentence for the person, goes beside it in Kiboto's own element, which other clients pass over."""
+    said = f'<k:message xmlns:k="{KIBOTO}">{escape(message)}</k:message>' if message else ""
+    return f'<?xml version="1.0" encoding="utf-8"?>\n<d:error {NAMESPACES}>{prop(ns, name)}{said}</d:error>'.encode()
 
 
 def error_href(ns: str, name: str, path: str) -> bytes:

@@ -53,6 +53,10 @@ REMIND_CHOICES = (0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080)
 REMIND_AT = re.compile(r"^([1-7])d@([01]\d|2[0-3]):([0-5]\d)$")
 MAX_REMINDERS = 5
 MAX_INVITEES = 50
+# events and tasks one person may make, from Kiboto and phones together (secfix1): a phone or a script
+# that keeps adding can't grow the file without end; changing and deleting are never refused
+MAX_ITEMS = 20_000
+FULL = "At most 20,000 events and tasks each. Delete some you no longer need first."
 SCOPES = ("one", "later", "all")
 ANSWERS = ("yes", "maybe", "no", "")
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -251,6 +255,17 @@ def can_change(cal: dict[str, Any], who: Who) -> bool:
 
 def readable(store: dict[str, Any], who: Who) -> list[dict[str, Any]]:
     return [c for c in store.get("calendars", []) if can_read(c, who)]
+
+
+def room_for(store: dict[str, Any], uid: str) -> int:
+    """How many more events and tasks the person may make (MAX_ITEMS each, counted by who made them)."""
+    made = sum(1 for key in ("events", "tasks") for i in store.get(key) or [] if i.get("by") == uid)
+    return max(0, MAX_ITEMS - made)
+
+
+def room_or_refuse(store: dict[str, Any], uid: str) -> None:
+    if room_for(store, uid) <= 0:
+        raise CalendarError(409, FULL, "calendar_full")
 
 
 def changeable_or_refuse(store: dict[str, Any], cal_id: str, who: Who) -> dict[str, Any]:

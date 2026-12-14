@@ -197,9 +197,10 @@ def test_a_password_shows_the_list_for_a_while_then_it_asks_again():
     assert not activity_unlock.has(AuthenticatedPrincipal(user_id="u1", created_at=2000.0), now=5001.0)
 
 
-def test_tokens_read_as_before_and_a_proxy_sign_in_stays_shut():
+def test_tokens_and_a_proxy_sign_in_stay_shut():
     activity_options.save({"ask_password": True})
-    activity_api._unlocked(AuthenticatedPrincipal(user_id="t", is_api_token=True))  # no refusal
+    with pytest.raises(ApiError):  # an API key can't give a password (secfix1)
+        activity_api._unlocked(AuthenticatedPrincipal(user_id="t", is_api_token=True))
     activity_api._unlocked(AuthenticatedPrincipal(user_id="k"))  # Kiboto's own work
     with pytest.raises(ApiError):
         activity_api._unlocked(AuthenticatedPrincipal(user_id="p", is_proxy_sso=True))
@@ -207,6 +208,7 @@ def test_tokens_read_as_before_and_a_proxy_sign_in_stays_shut():
         activity_unlock.grant(AuthenticatedPrincipal(user_id="p", is_proxy_sso=True))
     activity_options.save({"ask_password": False})
     activity_api._unlocked(AuthenticatedPrincipal(user_id="p", is_proxy_sso=True))
+    activity_api._unlocked(AuthenticatedPrincipal(user_id="t", is_api_token=True))
 
 
 def test_an_api_token_cannot_unlock(client, auth_headers, monkeypatch):

@@ -44,6 +44,7 @@ export default {
   "err.busy_jobs": "Es läuft noch etwas, das dadurch abgebrochen würde.",
   "err.calendar_bad_day": "Das ist kein Tag.",
   "err.calendar_bad_window": "Der Kalender liest höchstens 62 Tage auf einmal.",
+  "err.calendar_full": "Höchstens 20.000 Termine und Aufgaben pro Person. Löschen Sie zuerst einige, die Sie nicht mehr brauchen.",
   "err.calendar_no_guests": "Gäste haben keinen Kalender.",
   "err.calendar_office_unread": "Der Familienkalender der Office-Suite konnte gerade nicht gelesen werden. Nichts wurde kopiert.",
   "err.calendar_person_only": "Der Kalender ist für Personen, die mit ihrem eigenen Konto angemeldet sind.",

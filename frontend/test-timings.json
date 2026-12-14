@@ -731,6 +731,7 @@
   "frontend/src/__tests__/sec28_smb_password.test.js": 0.18,
   "frontend/src/__tests__/sec33_family_stats.test.js": 0.08,
   "frontend/src/__tests__/sec38_logos.test.js": 0.04,
+  "frontend/src/__tests__/secfix1_words.test.js": 0.03,
   "frontend/src/__tests__/secfix_activity_words.test.js": 0.13,
   "frontend/src/__tests__/secfix_bin_admin_only.test.js": 0.06,
   "frontend/src/__tests__/secfix_settings_confirms.test.js": 0.27,

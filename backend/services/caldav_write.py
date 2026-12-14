@@ -132,6 +132,8 @@ def put(
         same = next((i for k, i in caldav_view.items(store, cal["id"]) if uid_of(i) == parsed.uid), None)
         if same is not None:
             raise Refused(403, CALDAV, "no-uid-conflict", f"{same['id']}.ics")
+        if cs.room_for(store, who.uid) <= 0:  # cs.MAX_ITEMS each: 507 quota-not-exceeded (RFC 4331 §6)
+            raise Refused(507, DAV, "quota-not-exceeded")
         now = time.time()
         item = {"id": name, "calendar": cal["id"], "by": who.uid, "created_at": now, "updated_at": now}
         apply_fields(item, parsed.kind, parsed.fields, parsed.uid)

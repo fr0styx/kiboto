@@ -398,6 +398,7 @@
  "dh.label.soon_replace": "尽快更换",
  "dh.label.unknown": "尚未读取",
  "dh.label.watch": "需留意",
+ "err.calendar_full": "每人最多 20,000 个活动和任务。请先删除一些不再需要的。",
  "ev.activity_full.msg": "已有 {rows} 条，上限 {cap} 条。记满后最早的记录会被提前删除；syslog 服务器可以保留所有内容的副本。",
  "ev.activity_full.title": "活动记录快满了",
  "ev.ai_data_locked.msg": "{problem}",

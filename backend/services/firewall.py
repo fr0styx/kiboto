@@ -57,6 +57,7 @@ APPS_HOME_FILE = os.path.join(DATA_DIR, "firewall_apps_home.json")
 TABLE = "kiboto"
 LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 MESH_V4 = "100.64.0.0/10"
+MESH_V6 = "fd7a:115c:a1e0::/48"  # Tailscale's own IPv6 range
 MESH_IFACES = ('"tailscale*"', '"wt*"')
 LAN6 = ("fc00::/7", "fe80::/10")
 IF_INET6 = "/proc/net/if_inet6"
@@ -364,15 +365,106 @@ def is_home(address: str, onlink: tuple[str, ...] | None = None, st: dict[str, A
     return ip.version == 4 and ip in ipaddress.ip_network(MESH_V4) and _via_mesh(str(ip))
 
 
-def _via_mesh(address: str, run=subprocess.run) -> bool:
-    """Whether this machine reaches the address through a mesh VPN's port (Tailscale, NetBird)."""
+def _route_dev(address: str, run=subprocess.run) -> str:
+    """The port this machine reaches the address through ("" when that can't be read)."""
     try:
         res = run(["ip", "-j", "route", "get", address], capture_output=True, text=True, timeout=5)
         rows = json.loads(res.stdout or "[]") if res.returncode == 0 else []
     except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    return str(rows[0].get("dev") or "") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else ""
+
+
+def _via_mesh(address: str, run=subprocess.run) -> bool:
+    """Whether this machine reaches the address through a mesh VPN's port (Tailscale, NetBird)."""
+    return _route_dev(address, run).startswith(tuple(m.strip('"*') for m in MESH_IFACES))
+
+
+def came_by_mesh(address: str, run=subprocess.run) -> bool:
+    """Whether a request from this address, in a mesh VPN's range, came in through the mesh VPN.
+    Read from the way back: Tailscale (tailscale*) and NetBird (wt*) route each of their devices
+    through their own port, so the answer goes out where the request came in, as the rules let mesh
+    peers in. The same ranges reached any other way (a provider's shared addresses, a container
+    network) are outside. In a container (Kiboto Companion) requests arrive through Docker's bridge
+    and the way back says nothing, so there the host itself must be on Tailscale (host_tailnets)."""
+    if _via_mesh(address, run):
+        return True
+    from backend import runtime
+
+    if not runtime.in_container():
         return False
-    dev = str(rows[0].get("dev") or "") if isinstance(rows, list) and rows and isinstance(rows[0], dict) else ""
-    return dev.startswith(tuple(m.strip('"*') for m in MESH_IFACES))
+    try:
+        ip = ipaddress.ip_address(str(address).split("%")[0])
+    except ValueError:
+        return False
+    return any(ip in net for net in host_tailnets())
+
+
+def _host_tailscale_ports(sys_dir: str) -> list[str]:
+    """The host's own Tailscale ports that are up (IFF_UP in their flags)."""
+    try:
+        names = sorted(n for n in os.listdir(sys_dir) if n.startswith(MESH_IFACES[0].strip('"*')))
+    except OSError:
+        return []
+    up = []
+    for name in names:
+        try:
+            with open(os.path.join(sys_dir, name, "flags"), encoding="utf-8") as fh:
+                flags = int(fh.read().strip() or "0", 16)
+        except (OSError, ValueError):
+            continue
+        if flags & 0x1:
+            up.append(name)
+    return up
+
+
+def _host_v6_on(proc_net: str, ports: list[str]) -> list[ipaddress.IPv6Address]:
+    try:
+        with open(os.path.join(proc_net, "if_inet6"), encoding="utf-8", errors="replace") as fh:
+            rows = [line.split() for line in fh]
+    except OSError:
+        return []
+    out = []
+    for parts in rows:
+        if len(parts) == 6 and parts[5] in ports and len(parts[0]) == 32:
+            with contextlib.suppress(ValueError):
+                out.append(ipaddress.IPv6Address(bytes.fromhex(parts[0])))
+    return out
+
+
+def _host_local_v4(proc_net: str) -> list[ipaddress.IPv4Address]:
+    """The host's own IPv4 addresses (fib_trie's "/32 host LOCAL" entries)."""
+    try:
+        with open(os.path.join(proc_net, "fib_trie"), encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return []
+    out = []
+    for before, line in zip(lines, lines[1:], strict=False):
+        if "/32 host LOCAL" in line:
+            with contextlib.suppress(ValueError):
+                out.append(ipaddress.IPv4Address(before.strip().removeprefix("|--").strip()))
+    return out
+
+
+def host_tailnets(proc: str | None = None, sys_dir: str | None = None) -> list[Any]:
+    """The Tailscale ranges the host itself is on, read from the host's /proc and /sys as mounted for
+    Kiboto Companion (read only; process 1's network is the host's): none without an up tailscale*
+    port. fd7a:115c:a1e0::/48 when that port holds an address in it; 100.64.0.0/10 when the host
+    holds an IPv4 address there (the kernel does not say which port holds an IPv4 address)."""
+    from backend import config
+
+    proc_net = os.path.join(proc or config.HOST_PROC, "1", "net")
+    ports = _host_tailscale_ports(sys_dir or os.path.join(config.HOST_SYS, "class", "net"))
+    if not ports or not os.path.isdir(proc_net):
+        return []
+    v4, v6 = ipaddress.ip_network(MESH_V4), ipaddress.ip_network(MESH_V6)
+    nets: list[Any] = []
+    if any(a in v6 for a in _host_v6_on(proc_net, ports)):
+        nets.append(v6)
+    if any(a in v4 for a in _host_local_v4(proc_net)):
+        nets.append(v4)
+    return nets
 
 
 def _owns() -> bool:

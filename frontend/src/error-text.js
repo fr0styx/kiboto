@@ -71,6 +71,8 @@ const MESSAGES = {
     ),
   calendar_phones_full: () =>
     t('err.calendar_phones_full', 'At most 20 phone passwords each. Remove one you no longer use first.'),
+  calendar_full: () =>
+    t('err.calendar_full', 'At most 20,000 events and tasks each. Delete some you no longer need first.'),
   bad_request: () => t('err.bad_request', "The server couldn't use that request."),
   invalid_request: () => t('err.bad_request', "The server couldn't use that request."),
   unauthorized: () => t('err.unauthorized', "You're signed out. Sign in again."),

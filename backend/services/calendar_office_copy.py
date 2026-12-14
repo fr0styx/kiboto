@@ -77,6 +77,7 @@ def copy(cal: ical.Component, who: Who) -> Counts:
         if not cs.can_change(family, who):
             raise CalendarError(403, "You can look at this calendar but not change it.", "calendar_look_only")
         known = _known(store, family["id"])
+        most = min(MAX_ITEMS, cs.room_for(store, who.uid))  # and the person's own MAX_ITEMS
         counts = Counts(skipped=bad)
         now = time.time()
         for part in parts:
@@ -84,7 +85,7 @@ def copy(cal: ical.Component, who: Who) -> Counts:
             if uid in known:
                 counts.already += 1
                 continue
-            if counts.events + counts.tasks >= MAX_ITEMS:
+            if counts.events + counts.tasks >= most:
                 counts.skipped += 1
                 continue
             try:

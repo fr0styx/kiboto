@@ -59,6 +59,12 @@ class OptionsIn(BaseModel):
     )
 
 
+NO_KEYS = (
+    'The household\'s activity asks for a password first ("Ask for my password first" is on), so an API key '
+    "can't read it. Sign in to Kiboto to see it."
+)
+
+
 class UnlockIn(BaseModel):
     current_password: str = Field(default="", max_length=256)
 
@@ -66,10 +72,13 @@ class UnlockIn(BaseModel):
 def _unlocked(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> None:
     """With "Ask for my password first" on, the household list shows in a person's session only after
     they gave their own password there (POST /activity/unlock), for activity_unlock.GRACE_SECONDS. An
-    API token reads as before (it is a secret of its own, not a screen); a sign-in proxy without a
-    Kiboto session can't give a password, so the list stays shut for it while the switch is on."""
-    if not activity_options.ask_password() or principal.is_api_token:
+    API key is refused whatever its scopes (audit:read included): it can't give a password, and a
+    copied key must not read what the switch keeps behind one (secfix1). A sign-in proxy without a
+    Kiboto session can't give a password either, so the list stays shut for it while the switch is on."""
+    if not activity_options.ask_password():
         return
+    if principal.is_api_token:
+        raise ApiError(403, NO_KEYS, "session_required")
     from backend.services.private_pass import from_request
 
     if not from_request(principal) or activity_unlock.has(principal):

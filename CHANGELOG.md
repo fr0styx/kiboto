@@ -148,6 +148,8 @@ Settings > Storage: a drive's bay, M.2 slot and pool card now open Drive health 
 
 Photos: the On this day cards over the Library show the date and how many photos ("14 Dec 2019 · 14 photos"; "On this day · 2019" on a phone), and a card opens all of that day's photos in the photo viewer.
 
+Calendar: at most 20,000 events and tasks each. Past that a phone's new item is refused with a clear reason, and the Calendar window says the same.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -273,6 +275,14 @@ App Center Settings: administrators choose who installs apps (administrators and
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
 
 Files: items deleted from someone's own folder show in the Bin only to that person; administrators see only how many there are and their size.
+
+Calendar on phones: a new account password (your own change, an administrator's reset or the console's recovery) now removes all of that person's phone passwords; their phones ask for a new one.
+
+Calendar on phones: removing a phone password is now written to the security log, like making one.
+
+Calendar on phones: an address in Tailscale's range is answered only when the request came in through Tailscale or NetBird (on Kiboto Companion: when the host itself is on Tailscale); the same range reached any other way counts as outside.
+
+Activity: while "Ask for my password first" is on, API keys (audit:read included) can no longer read the household's activity; signed-in people are asked for their password as before.
 
 #### Fixed
 
