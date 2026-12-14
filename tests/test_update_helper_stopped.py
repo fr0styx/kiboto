@@ -247,7 +247,7 @@ def test_a_second_update_through_the_root_service_is_answered_409(monkeypatch):
 
     from backend.api import system
 
-    monkeypatch.setattr(system, "machines_first", lambda *a: None)
+    monkeypatch.setattr(system, "machines_first", lambda *a, **_kw: None)
     monkeypatch.setattr(door, "via", lambda op, here, **a: (_ for _ in ()).throw(RuntimeError(nu.BUSY)))
     with pytest.raises(HTTPException) as e:
         asyncio.run(system._apply_natively("img", "9.9.9", "stable", None))

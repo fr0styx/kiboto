@@ -93,7 +93,8 @@ def test_the_ups_shutdown_uses_the_same_list(host):
 def test_routes_refuse_before_anything_is_stopped(client, auth_headers, monkeypatch):
     stopped = []
     monkeypatch.setattr(
-        "backend.api.system.machines_first", lambda come_back=True, keep_own_units=False: stopped.append(come_back)
+        "backend.api.system.machines_first",
+        lambda come_back=True, keep_own_units=False, **_kw: stopped.append(come_back),
     )
     monkeypatch.setattr(hp, "can", lambda action: {"ok": False, "how": "", "why": "No host command is mounted."})
     r = client.post("/api/system/reboot", headers=auth_headers)

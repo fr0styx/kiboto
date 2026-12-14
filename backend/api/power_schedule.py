@@ -53,10 +53,10 @@ def put_drive_sleep(req: DriveSleepIn) -> dict[str, Any]:
 
 
 def _power_off() -> bool:
-    """The same host shutdown as Settings: virtual machines first, then the NAS."""
+    """The same host shutdown as Settings: virtual machines first (saved when chosen), then the NAS."""
     from backend.api.system import machines_first, trigger_power_action
 
-    machines_first(False)
+    machines_first(False, save=True)
     return trigger_power_action("shutdown")
 
 

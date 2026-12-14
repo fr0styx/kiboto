@@ -1,20 +1,24 @@
 """When the NAS shuts down: "Save them as they are" (VM Settings, off by default).
 
 With the household's shutdown_mode "save", a running machine is not asked to shut down when Kiboto
-shuts the NAS down, restarts or updates (vm_qemu.shut_down_all with come_back): it is paused, its
+shuts the NAS down (Settings' Shut down, the power schedule), restarts or updates
+(vm_qemu.shut_down_all with save, or with come_back): it is paused, its
 memory and disks are saved in its own disk as a live snapshot named SAVED (QEMU's savevm, the same
 as a live snapshot the person takes), and its process ends. At the next start it is started from
 that snapshot (-loadvm, vm_qemu's loadvm_next_start), so it goes on where it was, and the snapshot
-is removed once it runs again (after_start).
+is removed once it runs again (after_start). A save that will not be started from (a hardware change
+since, or QEMU could not load it) is removed from the machine's files while it is off (drop_saved).
 
 A machine that cannot be saved (a passed-through PCI device, a disk that is not qcow2, an error
 from QEMU) is shut down normally instead: the reason goes to Activity and is kept on the machine
-(save_failed) for its page, until the person dismisses it. A UPS shutdown never saves: the battery
-may not last while the memory is written.
+(save_failed) for its page, until the person dismisses it. A UPS shutdown and the heat guard never
+save: the battery may not last while the memory is written, and a hot NAS must go off at once.
 """
 
 from __future__ import annotations
 
+import os
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -104,8 +108,47 @@ def saved_fields() -> dict[str, Any]:
         "uptime_seconds": 0,
         "start_again": True,
         "loadvm_next_start": SAVED,
-        "saved_at": int(time.time()),
     }
+
+
+def files_of(vm: dict[str, Any], vm_dir: str) -> list[str]:
+    """The files a save is written into (savevm writes into every qcow2 file the machine has open):
+    its disk, its qcow2 extra disks and its UEFI variables, those that exist."""
+    files = [str(vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2"))]
+    for d in vm.get("secondary_disks") or []:
+        path = str((d or {}).get("path") or "") if isinstance(d, dict) else ""
+        fmt = str(d.get("format") or ("raw" if path.endswith((".raw", ".img")) else "qcow2")) if path else ""
+        if fmt == "qcow2":
+            files.append(path)
+    files.append(os.path.join(vm_dir, "OVMF_VARS.qcow2"))
+    return [p for p in files if os.path.isfile(p)]
+
+
+def _run(cmd: list[str]) -> tuple[int, str, str]:
+    from backend import machine_key
+
+    return machine_key.run(cmd)
+
+
+def drop_saved(snap: str, files: list[str], run: Callable[[list[str]], tuple[int, str, str]] = _run) -> list[str]:
+    """A save that will not be started from (its memory no longer fits the machine after a hardware
+    change, or QEMU could not load it) is removed from the machine's files, which hold the machine's
+    whole memory in it. Only with the machine off: qemu-img must not write to a disk in use. A
+    person's own snapshot stays. Returns the files it could not be removed from (logged)."""
+    if snap != SAVED:
+        return []
+    qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
+    left = []
+    for path in files:
+        rc, out, err = run([qemu_img, "snapshot", "-l", "-U", path])
+        if rc == 0 and SAVED not in out.split():
+            continue
+        if rc == 0:
+            rc, out, err = run([qemu_img, "snapshot", "-d", SAVED, path])
+        if rc != 0:
+            left.append(path)
+            logger.warning("[VM] the save %s was left in %s: %s", SAVED, os.path.basename(path), err or rc)
+    return left
 
 
 def failed_fields(e: NotSaved) -> dict[str, Any]:

@@ -184,7 +184,7 @@ def test_the_update_route_says_still_getting_ready_and_busy(monkeypatch):
 
     from backend.api import system
 
-    monkeypatch.setattr(system, "machines_first", lambda *a: None)
+    monkeypatch.setattr(system, "machines_first", lambda *a, **_kw: None)
 
     def still(*a, **_kw):
         raise nu.StillGettingReady("lost")

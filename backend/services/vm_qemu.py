@@ -1036,6 +1036,7 @@ def _spawn_or_without_memory(
     snap = target_vm.pop("loadvm_next_start")
     save_fields(vm_id, {"loadvm_next_start": None})
     logger.warning("[VM-%s] the memory of snapshot %s could not be restored: %s", vm_id, snap, err)
+    _drop_save(target_vm, str(snap))
     add_event(
         "warning",
         "VM memory not restored",
@@ -1043,6 +1044,15 @@ def _spawn_or_without_memory(
         event_text("vm_loadvm_dropped", name=name, snap=snap),
     )
     return _spawn_with_fallback(vm_id, name, build(force_slirp=False), slirp, log_path)
+
+
+def _drop_save(vm: dict[str, Any], snap: str) -> None:
+    """The save of the last NAS shutdown that will not be started from leaves the machine's files
+    (vm_save.drop_saved): it held the machine's whole memory. Only while the machine is off."""
+    from backend.services import vm_save
+
+    if snap == vm_save.SAVED and not _is_qemu_process_alive(str(vm["id"])):
+        vm_save.drop_saved(snap, vm_save.files_of(vm, os.path.join(pool_places.vms_root(DATA_DIR), str(vm["id"]))))
 
 
 def _spawn_with_fallback(
@@ -1396,7 +1406,11 @@ async def async_stop_qemu(vm_id: str, force: bool = False) -> bool:
 
 
 def shut_down_all(
-    wait_secs: float | None = None, come_back: bool = True, turn_off: bool = True, keep_own_units: bool = False
+    wait_secs: float | None = None,
+    come_back: bool = True,
+    turn_off: bool = True,
+    keep_own_units: bool = False,
+    save: bool | None = None,
 ) -> dict[str, list[str]]:
     """Asks every running machine to shut down and waits for them, before Kiboto restarts, updates
     or turns the NAS off. Nothing did: the machines were killed with Kiboto, and only those set to
@@ -1406,13 +1420,15 @@ def shut_down_all(
     turn_off false it is left to whoever ends Kiboto. With come_back the machines are started again
     at Kiboto's next start. The answer names the machines that shut down and those turned off.
     The wait is the Settings page's "Then turn off after" (vm_household; SHUTDOWN_GRACE by default).
-    With "Save them as they are" chosen there, a machine that comes back is saved instead (vm_save);
-    one that can't be saved is shut down as usual."""
+    With "Save them as they are" chosen there, a machine is saved instead (vm_save) and comes back at
+    the next start; one that can't be saved is shut down as usual. `save` says whether this shutdown
+    may save (None: when the machines come back). The NAS's own Shut down and the power schedule
+    save; a UPS shutdown and the heat guard never do."""
     from backend.services import vm_household
 
     if wait_secs is None:
         wait_secs = float(vm_household.shutdown_wait())
-    saving = come_back and vm_household.saves_at_shutdown()
+    saving = (come_back if save is None else save) and vm_household.saves_at_shutdown()
     asked = []
     for vm in _load_vms():
         vm_id = vm.get("id")
@@ -1497,12 +1513,12 @@ def _saved_as_is(vm: dict[str, Any]) -> bool:
     return True
 
 
-def machines_first(come_back: bool = True, keep_own_units: bool = False) -> None:
+def machines_first(come_back: bool = True, keep_own_units: bool = False, save: bool | None = None) -> None:
     """shut_down_all() for the callers that go on whatever happens: an update, a restart, the
     power buttons. keep_own_units for Kiboto's own update on Kiboto OS: the machines in their own
-    units run on through it (A15)."""
+    units run on through it (A15). `save`: as shut_down_all's."""
     try:
-        shut_down_all(come_back=come_back, keep_own_units=keep_own_units)
+        shut_down_all(come_back=come_back, keep_own_units=keep_own_units, save=save)
     except (OSError, RuntimeError, ValueError) as e:
         logger.warning("[VMs] could not shut the virtual machines down first: %s", e)
 

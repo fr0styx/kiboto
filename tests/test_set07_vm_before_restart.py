@@ -113,8 +113,10 @@ def test_the_power_and_update_routes_ask_the_machines_first(monkeypatch):
     system_api.machines_first()
     system_api.machines_first(False)
     system_api.machines_first(True, True)
+    system_api.machines_first(False, save=True)
     assert seen == [
-        {"come_back": True, "keep_own_units": False},
-        {"come_back": False, "keep_own_units": False},
-        {"come_back": True, "keep_own_units": True},
+        {"come_back": True, "keep_own_units": False, "save": None},
+        {"come_back": False, "keep_own_units": False, "save": None},
+        {"come_back": True, "keep_own_units": True, "save": None},
+        {"come_back": False, "keep_own_units": False, "save": True},
     ]

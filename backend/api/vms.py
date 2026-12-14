@@ -1279,7 +1279,7 @@ def update_vm(
     if req.pci_passthrough is not None:
         target_vm["pci_passthrough"] = vm_host._sanitize_pci_list(req.pci_passthrough)
     _apply_newer_fields(vm_id, target_vm, req, is_running)
-    _drop_memory_restore(target_vm, hardware_before)
+    _drop_memory_restore(target_vm, hardware_before, is_running)
 
     vm_qemu._save_vms(vms)
     add_event(
@@ -1360,14 +1360,17 @@ def _hardware(vm: dict[str, Any]) -> str:
     return json.dumps([[same(vm.get(k)) for k in _HARDWARE], disks], sort_keys=True, default=str)
 
 
-def _drop_memory_restore(vm: dict[str, Any], before: str) -> None:
+def _drop_memory_restore(vm: dict[str, Any], before: str, running: bool = False) -> None:
     """A machine gone back to a live snapshot while off starts with its memory (-loadvm); after a
     hardware change that memory no longer fits and every start failed (AV-13). The pending restore
-    is dropped then, and said: the machine starts fresh from the snapshot's disks."""
+    is dropped then, and said: the machine starts fresh from the snapshot's disks. A save of the
+    last NAS shutdown is removed from its files too (vm_save); a person's own snapshot stays."""
     snap = vm.get("loadvm_next_start")
     if not snap or _hardware(vm) == before:
         return
     vm["loadvm_next_start"] = None
+    if not running:
+        vm_qemu._drop_save(vm, str(snap))
     add_event(
         "warning",
         "VM memory not restored",
@@ -2232,6 +2235,9 @@ def delete_vm(
 
         vm_clone.prune_bases(vms)  # a linked clone's base goes with the last machine on it
     if purge_disks:
+        from backend.services import vm_move
+
+        vm_move.drop_after_delete(target, vms)  # its disks at a place it moved to or was made at
         vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
         if os.path.exists(vm_dir):
             shutil.rmtree(vm_dir, ignore_errors=True)

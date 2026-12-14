@@ -147,7 +147,7 @@ def _disks(vm: dict[str, Any]) -> list[dict[str, Any]]:
 _NOT_COPIED = (
     "vnc_port", "start_again", "shutdown_asked_at", "loadvm_next_start", "cloning", "last_error",
     "place_kept", "replaced_kept", "restore_kept", "disk_base", "linked_clone", "place_link",
-    "moved_from", "save_failed", "saved_at",
+    "moved_from", "save_failed",
 )  # fmt: skip
 
 

@@ -232,6 +232,124 @@ def test_the_save_note_is_dismissed(client, auth_headers, tmp_path):
     assert client.post("/api/vms/vm-x/save-note/dismiss", headers=auth_headers).status_code == 404
 
 
+# ---- which shutdowns save (vmcv-c-3) ----
+
+
+def test_the_nas_shut_down_route_saves_the_machines_when_chosen(running, tmp_path, client, auth_headers, monkeypatch):
+    from backend.services import host_power
+
+    monkeypatch.setattr(host_power, "can", lambda action: {"ok": True, "how": "/host/x", "why": ""})
+    monkeypatch.setattr(host_power, "run", lambda action: {"started": True, "how": "/host/x", "error": ""})
+    vm_household.update({"shutdown_mode": "save"})
+    r = client.post("/api/system/shutdown", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    vms = _read(tmp_path)
+    assert vms["vm-a"]["loadvm_next_start"] == vm_save.SAVED and vms["vm-a"]["start_again"] is True
+    assert running["asked"] == ["vm-g"]  # only the one that can't be saved is shut down
+    assert "start_again" not in vms["vm-g"]  # after a shutdown only "Start with the NAS" brings it back
+
+
+def test_the_power_schedule_saves_and_by_default_nothing_is_saved(running, tmp_path, monkeypatch):
+    from backend.api import power_schedule as schedule_api
+
+    monkeypatch.setattr("backend.api.system.trigger_power_action", lambda action: True)
+    assert schedule_api._power_off() is True
+    assert running["asked"] == ["vm-a", "vm-g"]  # Save not chosen: shut down as before
+    _write(tmp_path, [{"id": "vm-a", "name": "Office PC", "state": "running", "ram_gb": 4}])
+    running["mon"].alive.add("vm-a")
+    vm_household.update({"shutdown_mode": "save"})
+    assert schedule_api._power_off() is True
+    assert _read(tmp_path)["vm-a"]["loadvm_next_start"] == vm_save.SAVED
+    assert running["asked"] == ["vm-a", "vm-g"]
+
+
+def test_the_ups_and_the_heat_guard_never_save(running, tmp_path):
+    from backend.services import heat_guard, ups_watchdog
+
+    vm_household.update({"shutdown_mode": "save"})
+    ups_watchdog._machines_first()
+    assert running["asked"] == ["vm-a", "vm-g"]
+    _write(tmp_path, [{"id": "vm-a", "name": "Office PC", "state": "running", "ram_gb": 4}])
+    running["mon"].alive.add("vm-a")
+    heat_guard._machines()
+    assert running["asked"] == ["vm-a", "vm-g", "vm-a"]
+    assert not any(c[1] == "human-monitor-command" for c in running["mon"].calls)
+    assert "loadvm_next_start" not in _read(tmp_path)["vm-a"]
+
+
+def test_saved_fields_keep_nothing_unread():
+    assert set(vm_save.saved_fields()) == {"state", "uptime_seconds", "start_again", "loadvm_next_start"}
+
+
+# ---- a save that will not be started from is removed (vmcv-c-3) ----
+
+
+def test_a_dropped_save_leaves_every_file_it_was_written_into(tmp_path):
+    home = tmp_path / "vm-a"
+    home.mkdir()
+    for f in ("disk.qcow2", "data.qcow2", "data.img", "OVMF_VARS.qcow2"):
+        (home / f).write_bytes(b"x")
+    vm = {
+        "id": "vm-a",
+        "secondary_disks": [{"path": str(home / "data.qcow2")}, {"path": str(home / "data.img")}, "bad", {"path": ""}],
+    }
+    files = vm_save.files_of(vm, str(home))
+    assert files == [str(home / f) for f in ("disk.qcow2", "data.qcow2", "OVMF_VARS.qcow2")]
+    calls = []
+
+    def run(cmd):
+        calls.append((cmd[2], os.path.basename(cmd[-1])))
+        if cmd[2] == "-l":  # the extra disk has no save; the variables' can't be removed
+            held = cmd[-1].endswith(("disk.qcow2", "VARS.qcow2"))
+            return 0, f"ID TAG\n1 {vm_save.SAVED} 1 GiB\n" if held else "ID TAG\n1 my-own 0 B\n", ""
+        return (1, "", "Permission denied") if cmd[-1].endswith("VARS.qcow2") else (0, "", "")
+
+    assert vm_save.drop_saved(vm_save.SAVED, files, run) == [str(home / "OVMF_VARS.qcow2")]
+    assert ("-d", "disk.qcow2") in calls and ("-d", "data.qcow2") not in calls
+    assert ("-d", "OVMF_VARS.qcow2") in calls
+    calls.clear()
+    assert vm_save.drop_saved("my-own", files, run) == [] and calls == []  # a person's own snapshot stays
+    assert vm_save.drop_saved(vm_save.SAVED, [str(home / "x")], lambda cmd: (1, "", "no file")) == [str(home / "x")]
+
+
+def test_a_save_qemu_could_not_load_is_removed_before_the_start_without_it(own_files, monkeypatch):
+    home = own_files / "pool-a" / "vms" / "vm-m"
+    home.mkdir()
+    (home / "disk.qcow2").write_bytes(b"x")
+    dropped, saved = [], []
+    monkeypatch.setattr(vm_save, "drop_saved", lambda snap, files, *a: dropped.append((snap, files)) or [])
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, f, *a, **k: saved.append(f))
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id, *a, **k: False)
+    answers = iter([(None, 0, "qemu: Error -22 while loading VM state"), ("proc", 42, None)])
+    monkeypatch.setattr(vm_qemu, "_spawn_with_fallback", lambda *a: next(answers))
+    vm = {"id": "vm-m", "name": "m", "loadvm_next_start": vm_save.SAVED}
+    build = lambda force_slirp=False, **_kw: ["qemu"]  # noqa: E731
+    assert vm_qemu._spawn_or_without_memory(vm, ["qemu", "-loadvm", vm_save.SAVED], build, False, "/x")[2] is None
+    assert dropped == [(vm_save.SAVED, [str(home / "disk.qcow2")])]
+    dropped.clear()  # a person's own snapshot stays
+    answers = iter([(None, 0, "qemu: Error -22 while loading VM state"), ("proc", 42, None)])
+    vm = {"id": "vm-m", "name": "m", "loadvm_next_start": "before"}
+    assert vm_qemu._spawn_or_without_memory(vm, ["qemu", "-loadvm", "before"], build, False, "/x")[2] is None
+    assert dropped == []
+
+
+def test_a_hardware_change_removes_the_save_only_while_the_machine_is_off(own_files, monkeypatch):
+    dropped, real = [], vm_qemu._drop_save
+    monkeypatch.setattr(vms_api, "add_event", lambda *a, **k: None)
+    monkeypatch.setattr(vm_qemu, "_drop_save", lambda vm, snap: dropped.append(snap))
+    vm = {"id": "vm-m", "name": "m", "ram_gb": 4, "loadvm_next_start": vm_save.SAVED}
+    vms_api._drop_memory_restore(vm, "before", running=True)
+    assert vm["loadvm_next_start"] is None and dropped == []
+    vm["loadvm_next_start"] = vm_save.SAVED
+    vms_api._drop_memory_restore(vm, "before")
+    assert dropped == [vm_save.SAVED]
+    monkeypatch.setattr(vm_qemu, "_drop_save", real)
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id, *a, **k: True)
+    monkeypatch.setattr(vm_save, "drop_saved", lambda *a, **k: dropped.append("ran") or [])
+    vm_qemu._drop_save(vm, vm_save.SAVED)  # it runs: qemu-img must not write to its disk
+    assert dropped == [vm_save.SAVED]
+
+
 # ---- moving the disks of machines made before ----
 
 
@@ -341,6 +459,8 @@ def test_a_move_copies_checks_switches_and_keeps_the_old_disks(own_files, monkey
     assert vm["secondary_disks"][0]["path"] == os.path.join(target, "vm-a", "extra-0.qcow2")
     assert vm["secondary_disks"][1]["path"] == vms[0]["secondary_disks"][1]["path"]  # the person's own file stays
     assert pathlib.Path(vm["disk_path"]).read_bytes() == pathlib.Path(old_main).read_bytes()
+    assert os.stat(vm["disk_path"]).st_mode & 0o060 == 0o060  # QEMU's own user reaches it through the group
+    assert os.stat(os.path.dirname(vm["disk_path"])).st_mode & 0o070 == 0o070
     assert os.path.exists(old_main) and os.path.exists(old_extra)  # never deleted before a start from there
     assert vm["moved_from"]["paths"] == sorted([old_main, old_extra]) and vm["moved_from"]["started"] is False
     assert "cloning" not in vm
@@ -355,6 +475,36 @@ def test_a_move_copies_checks_switches_and_keeps_the_old_disks(own_files, monkey
     removed = vm_move.remove_old(vm, list(_read(own_files).values()))
     assert sorted(removed) == sorted(os.path.realpath(p) for p in (old_main, old_extra))
     assert not os.path.exists(old_main) and os.path.isdir(os.path.dirname(old_main))  # its own folder stays
+
+
+def test_a_deleted_machines_disks_at_other_places_go_with_it(own_files, client, auth_headers, monkeypatch):
+    from backend.services import path_access
+
+    monkeypatch.setattr(path_access, "ALLOWED_BROWSE_ROOTS", [str(own_files)])  # the pools, as /mnt/storage
+    root = own_files / "pool-a" / "vms"
+    moved = _disk(own_files / "pool-b" / "vms" / "vm-a" / "disk.qcow2")
+    old = _disk(own_files / "pool-c" / "vms" / "vm-a" / "disk.qcow2")  # an earlier place's old copy
+    shared = _disk(own_files / "pool-b" / "vms" / "vm-a" / "extra-0.qcow2")
+    mine = _disk(own_files / "elsewhere" / "mine.img", size=MIB)  # a file the person picked: stays
+    (root / "vm-a").mkdir()
+    vms = [
+        {
+            "id": "vm-a",
+            "name": "Office PC",
+            "state": "stopped",
+            "disk_path": moved,
+            "secondary_disks": [{"path": shared}, {"path": mine}],
+            "moved_from": {"paths": [old], "started": False},
+        },
+        {"id": "vm-b", "name": "Den", "state": "stopped", "secondary_disks": [{"path": shared}]},
+    ]
+    _write(own_files, vms)
+    r = client.delete("/api/vms/vm-a", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert not os.path.exists(moved) and not os.path.exists(os.path.dirname(old))
+    assert os.path.exists(shared) and os.path.exists(mine)  # another machine uses it; the person's own file
+    assert not (root / "vm-a").exists()
+    assert vm_move.drop_after_delete({"id": "vm-x"}, []) == []
 
 
 def test_old_copies_still_in_use_are_never_deleted(own_files):
@@ -382,7 +532,7 @@ def test_a_cancelled_move_leaves_the_machine_on_its_old_disks(own_files, monkeyp
     assert job["status"] == "cancelled"
     vm = _read(own_files)["vm-a"]
     assert vm["disk_path"] == vms[0]["disk_path"] and "moved_from" not in vm and "cloning" not in vm
-    assert not os.listdir(os.path.join(target, "vm-a"))  # no copy left behind
+    assert not os.path.exists(os.path.join(target, "vm-a"))  # no copy left behind, nor the folder made for it
 
 
 def test_a_machine_started_meanwhile_is_not_switched(own_files, monkeypatch):
@@ -405,6 +555,69 @@ def test_new_machines_get_their_disk_at_the_chosen_place(own_files):
     assert record["disk_path"] == os.path.join(place, record["id"], "disk.qcow2")
     vm_household.update({"disks_place": str(own_files / "pool-a" / "vms")})  # the machines' folder: as always
     assert "disk_path" not in vms_api._new_vm_record(vms_api.VmCreateRequest(name="Sam PC"))
+
+
+def _acl(group, mask):
+    """A POSIX access list as the kernel keeps it: owner rwx, Kiboto's user rwx, the group, the mask, others r-x."""
+    import struct
+
+    entries = [(0x01, 7, 0xFFFFFFFF), (0x02, 7, 999), (0x04, group, 0xFFFFFFFF), (0x10, mask, 0xFFFFFFFF)]
+    return struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *e) for e in [*entries, (0x20, 5, 0xFFFFFFFF)])
+
+
+def test_qemu_reaches_disks_made_at_a_chosen_place(own_files, monkeypatch):
+    """On Kiboto OS QEMU runs as kiboto-vm, in Kiboto's group; a pool's handed-down access list gave
+    the group r-x, and a disk moved or made there was read-only to it ("Permission denied")."""
+    import struct
+
+    from backend import owned
+
+    xattrs = {}
+    monkeypatch.setattr(
+        os, "getxattr", lambda p, a, **_kw: xattrs[(p, a)] if (p, a) in xattrs else _no(), raising=False
+    )
+    monkeypatch.setattr(os, "setxattr", lambda p, a, v, **_kw: xattrs.__setitem__((p, a), v), raising=False)
+    place = own_files / "pool-b" / "vms" / "vm-n"
+    place.mkdir(parents=True, mode=0o755)
+    os.chmod(place, 0o755)
+    xattrs[(str(place), owned.ACL_DEFAULT_XATTR)] = _acl(5, 7)
+    vm_household.update({"disks_place": str(own_files / "pool-b" / "vms")})
+
+    def qemu_img(cmd, **_kw):
+        pathlib.Path(cmd[-2]).write_bytes(b"QFI\xfb")
+        os.chmod(cmd[-2], 0o644)  # as qemu-img makes it
+        xattrs[(cmd[-2], owned.ACL_XATTR)] = _acl(5, 4)  # handed down: the group r-x, the mask r--
+
+    disk = str(place / "disk.qcow2")
+    vm_store.make_primary_disk({"id": "vm-n", "disk_size_gb": 1}, disk, "qemu-img", qemu_img)
+    assert os.stat(disk).st_mode & 0o777 == 0o664 and os.stat(place).st_mode & 0o777 == 0o775
+    for path, attr, perm in ((disk, owned.ACL_XATTR, 6), (str(place), owned.ACL_DEFAULT_XATTR, 7)):
+        raw = xattrs[(path, attr)]
+        got = {tag: p for tag, p, _who in (struct.unpack_from("<HHI", raw, 4 + 8 * i) for i in range(5))}
+        assert got[0x04] == perm and got[0x10] & perm == perm, (path, attr, got)
+    vm_store.let_qemu_in(str(place / "gone"))  # nothing there: nothing to do
+    os.symlink(disk, place / "link")
+    vm_store.let_qemu_in(str(place / "link"))  # never through a link
+    own = own_files / "pool-a" / "vms" / "vm-o"
+    own.mkdir(mode=0o755)
+    os.chmod(own, 0o755)
+    vm_store.make_primary_disk({"id": "vm-o"}, str(own / "disk.qcow2"), "qemu-img", qemu_img)
+    assert os.stat(own).st_mode & 0o777 == 0o755  # the machine's own folder: as always
+
+
+def _no():
+    raise OSError(61, "No data available")
+
+
+def test_a_place_qemu_cannot_be_let_into_is_logged(own_files, monkeypatch):
+    disk = own_files / "d.qcow2"
+    disk.write_bytes(b"x")
+    os.chmod(disk, 0o644)
+    monkeypatch.setattr(os, "chmod", lambda *a, **k: _no())
+    said = []
+    monkeypatch.setattr(vm_store.logger, "warning", lambda *a, **k: said.append(a))
+    vm_store.let_qemu_in(str(disk))
+    assert said and "QEMU may not reach" in said[0][0]
 
 
 def test_new_disc_images_go_to_the_chosen_place(own_files):

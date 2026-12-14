@@ -387,14 +387,60 @@ def _ready_made_format(source: str, qemu_img: str, run: Any) -> str:
     return fmt
 
 
+def let_qemu_in(path: str) -> None:
+    """A machine's folder or disk at a place the household chose (vm_move), open to QEMU. On
+    Kiboto OS QEMU runs as its own user (kiboto-vm), which reaches the machines' files through
+    Kiboto's group. A pool's folders hand down an access list whose group entry is r-x: a disk
+    moved or made there showed rw-rw-r-- (the mask), was read-only to the group, and the machine
+    did not start ("Permission denied"). The group gets read and write, and enter for a folder, in
+    the mode and in the access lists (a folder's default list too, for what is made in it later)."""
+    import stat
+
+    from backend import owned
+
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(st.st_mode):
+        return
+    want = 0o070 if stat.S_ISDIR(st.st_mode) else 0o060
+    get, put = getattr(os, "getxattr", None), getattr(os, "setxattr", None)
+    try:
+        if st.st_mode & want != want:
+            os.chmod(path, (st.st_mode & 0o7777) | want)
+        if get is None or put is None:
+            return  # no access lists here (not Linux): the mode is all there is
+        for attr in (owned.ACL_XATTR, owned.ACL_DEFAULT_XATTR):
+            try:
+                raw = get(path, attr, follow_symlinks=False)
+            except OSError:
+                continue  # no access list (or none handed down): the mode is all there is
+            fixed = owned.group_entry(raw, want >> 3)
+            if fixed is not None and fixed != raw:
+                put(path, attr, fixed, follow_symlinks=False)
+    except OSError as e:
+        logger.warning("[VM] QEMU may not reach %s: %s", path, e)
+
+
+def _at_a_place(folder: str) -> bool:
+    """A folder outside the machines' own folder: at a place the household chose for disks (vm_move)."""
+    root = os.path.realpath(pool_places.vms_root(DATA_DIR))
+    return os.path.commonpath([root, os.path.realpath(folder)]) != root
+
+
 def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, run: Any = None) -> None:
     """Makes a machine's own disk at its first start: a copy of its ready-made disk (Home Assistant OS,
     VMs decision 5) grown to the size chosen, or an empty disk of that size. Raises on failure."""
     import subprocess
 
     run = run or subprocess.run
-    if folder := os.path.dirname(disk_path):  # a folder of its own at the household's place (vm_move)
+    folder = os.path.dirname(disk_path)
+    if folder:
         os.makedirs(folder, exist_ok=True)
+    placed = bool(folder) and _at_a_place(folder)  # a folder of its own at the household's place (vm_move)
+    if placed:
+        let_qemu_in(folder)
     size = f"{int(target_vm.get('disk_size_gb', 32) or 32)}G"
     # in the format the machine says it reads (QEMU opens it with that format): a raw machine got a
     # qcow2 file, and its system saw the qcow2 container itself as a disk of a few hundred KiB
@@ -419,6 +465,8 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
             run([qemu_img, "resize", "-f", out_fmt, disk_path, size], check=True, capture_output=True, timeout=120)
     else:
         run([qemu_img, "create", "-f", out_fmt, disk_path, size], check=True, capture_output=True, timeout=120)
+    if placed:
+        let_qemu_in(disk_path)
 
 
 QCOW2_MAGIC = b"QFI\xfb"  # the first bytes of every qcow2 file, what qemu-img info knows it by

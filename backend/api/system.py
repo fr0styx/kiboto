@@ -1027,13 +1027,14 @@ def delete_token(token_id: str, principal: AuthenticatedPrincipal = Depends(get_
     raise HTTPException(status_code=404, detail="Token not found or unauthorized to revoke.")
 
 
-def machines_first(come_back: bool = True, keep_own_units: bool = False) -> None:
+def machines_first(come_back: bool = True, keep_own_units: bool = False, save: bool | None = None) -> None:
     """Before Kiboto ends itself or the NAS: running virtual machines are asked to shut down and
     waited for. With come_back they are started again at Kiboto's next start (SET-07);
-    keep_own_units leaves the machines in their own units running (A15: Kiboto's own update)."""
+    keep_own_units leaves the machines in their own units running (A15: Kiboto's own update).
+    save: whether "Save them as they are" may save them (None: when they come back; vm_save)."""
     from backend.services import vm_qemu
 
-    vm_qemu.machines_first(come_back, keep_own_units)
+    vm_qemu.machines_first(come_back, keep_own_units, save=save)
 
 
 def trigger_power_action(action: str) -> bool:
@@ -1085,7 +1086,8 @@ async def system_shutdown():
     """Trigger system poweroff (requires system:power scope)."""
     await asyncio.to_thread(_can_or_refuse, "shutdown")
     add_event("warning", "System", "System shutdown sequence initiated by authorized user", event_text("shutdown"))
-    await asyncio.to_thread(machines_first, False)  # after a shutdown only "Start with the NAS" brings one back
+    # after a shutdown only "Start with the NAS" brings one back, and a machine saved as it was
+    await asyncio.to_thread(machines_first, False, save=True)
     success = await asyncio.to_thread(trigger_power_action, "shutdown")
     if not success:
         raise HTTPException(status_code=502, detail="The shut-down command did not start. The server log says why.")

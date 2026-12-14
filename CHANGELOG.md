@@ -224,6 +224,10 @@ Settings: the Overview's lines for Storage, Apps and Hardware & power were empty
 
 App Center: a long reason under a stopped app's name no longer runs over its name.
 
+Virtual Machines Settings: Save them as they are now also saves the machines when the NAS is shut down from Settings or by the power schedule, not only at a restart or an update. A save that can't be started from any more (its settings changed) is removed from the machine's disk.
+
+Virtual Machines Settings on Kiboto OS: a machine whose disks were moved to another pool, or a new machine made there, now starts; it stopped with Permission denied. Deleting such a machine now deletes its disks there too.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

@@ -19,7 +19,7 @@ def _body(resp):
 
 @pytest.fixture
 def natively(monkeypatch):
-    monkeypatch.setattr(system, "machines_first", lambda *a: None)
+    monkeypatch.setattr(system, "machines_first", lambda *a, **_kw: None)
     asked = {}
 
     def answer_with(error):
@@ -95,7 +95,7 @@ def test_going_back_says_what_the_root_service_said(monkeypatch, error, status):
     )
     monkeypatch.setattr(boot_environments, "running_from_copy", lambda: False)
     monkeypatch.setattr(system.runtime, "managed_host", lambda: True)
-    monkeypatch.setattr(system, "machines_first", lambda *a: None)
+    monkeypatch.setattr(system, "machines_first", lambda *a, **_kw: None)
     asked = {}
 
     def start_back(*a, **kw):

@@ -261,12 +261,14 @@ def _move_one(vm_id: str, place: str, progress: Progress, cancelled: Callable[[]
     ok = False
     try:
         os.makedirs(home, exist_ok=True)
+        vm_store.let_qemu_in(home)
         for _, _, src in own:
             if os.path.dirname(os.path.realpath(src)) == os.path.realpath(home):
                 continue
             dst = _free_name(home, os.path.basename(src))
             copy_checked(src, dst, cancelled, step)
             made[src] = dst
+            vm_store.let_qemu_in(dst)
         with vm_qemu.VMS_LOCK:
             now = next((v for v in vm_qemu._load_vms() if v.get("id") == vm_id), None)
             if now is None or vm_qemu._is_qemu_process_alive(vm_id):
@@ -275,10 +277,13 @@ def _move_one(vm_id: str, place: str, progress: Progress, cancelled: Callable[[]
             vm_qemu.save_fields(vm_id, _switch_fields(now, made, old_place), ("cloning",))
         ok = True
     finally:
-        if not ok:  # the machine stays on its old disks; the copies go
+        if not ok:  # the machine stays on its old disks; the copies go, and the folder made for them
             for dst in made.values():
                 with contextlib.suppress(OSError):
                     os.remove(dst)
+            if os.path.realpath(home) != os.path.join(machines_root(), vm_id):
+                with contextlib.suppress(OSError):
+                    os.rmdir(home)  # only when nothing else is in it
             vm_qemu.save_fields(vm_id, {}, ("cloning",))
     return name
 
@@ -332,13 +337,32 @@ def remove_old(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str]:
         raise MoveRefused("This machine has no old copies.")
     if not mf.get("started"):
         raise MoveRefused("Start the machine from its new place once first: its old copies stay until then.")
+    return _remove_owned(str(vm["id"]), [str(p) for p in mf.get("paths") or []], vms)
+
+
+def drop_after_delete(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str]:
+    """A deleted machine's disks outside its own folder (at a place it was moved to or made at, in
+    a folder named by its id) and old copies kept there: deleted with it, as its own folder is.
+    They were left behind, taking the pool's space with nothing pointing at them. `vms`: the
+    machines that stay; a file one of them names is never deleted. The paths removed."""
+    vm_id, own = str(vm.get("id") or ""), os.path.join(machines_root(), str(vm.get("id") or ""))
+    mf = vm.get("moved_from")
+    kept = mf.get("paths") or [] if isinstance(mf, dict) else []
+    paths = [p for _, _, p in disks(vm)] + [str(p) for p in kept]
+    return _remove_owned(vm_id, [p for p in paths if os.path.dirname(os.path.realpath(p)) != own], vms)
+
+
+def _remove_owned(vm_id: str, paths: list[str], vms: list[dict[str, Any]]) -> list[str]:
+    """Deletes the machine's own disk files among `paths`: never one a machine in `vms` names, one
+    in a folder not of this machine, or one outside the machines' places; a folder named by its id
+    goes too once empty."""
     named = []
     for v in vms:
         named += [v.get("disk_path"), v.get("disk_base")]
         named += [d.get("path") for d in v.get("secondary_disks") or [] if isinstance(d, dict)]
     used = {os.path.realpath(str(p)) for p in named if p}
-    vm_id, removed = str(vm["id"]), []
-    for path in mf.get("paths") or []:
+    removed: list[str] = []
+    for path in paths:
         real = os.path.realpath(str(path))
         if real in used or not os.path.isfile(real) or not _owned(vm_id, real):
             continue
