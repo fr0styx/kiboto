@@ -7,3 +7,4 @@
 #screen.lcd-has-warning { position: relative; }
 .lcd-held-warning { position: absolute; left: 8px; right: 8px; bottom: 6px; z-index: 3; padding: 5px 10px; border-radius: 8px; background: var(--crit); color: var(--bg); font-size: 15px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #lcd-page-dots .lcd-dot[hidden] { display: none; }
+#screen.lcd-asleep { filter: brightness(0); } /* off while idle (frontcv-b): the panel itself is dark too */

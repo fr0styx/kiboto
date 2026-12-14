@@ -103,7 +103,9 @@ async def save_client_preferences(request: Request):
     with Z_STATE.lock:
         Z_STATE.client_preferences = current
         if Z_STATE.cached_stats:
-            Z_STATE.cached_stats["client_preferences"] = current
+            from backend.services.front_screen import screen_prefs
+
+            Z_STATE.cached_stats["client_preferences"] = screen_prefs(current)  # as the stats send it
             broadcaster.broadcast(Z_STATE.cached_stats, full_data=Z_STATE.cached_stats)
     Z_STATE.lcd_wake.set()
 

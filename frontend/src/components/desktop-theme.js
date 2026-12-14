@@ -205,6 +205,12 @@ if (typeof window !== 'undefined') {
 }
 
 export function applyLcdTheme(themeName, customAccent = null, textClarity = null) {
+  if (themeName === 'appearance') {
+    // "Same as Appearance" (frontcv-b): the colours the server sends for it, never a theme of that name
+    const p = state.latestStats?.client_preferences || {};
+    themeName = p.lcd_look ? p.lcd_theme : 'cyber';
+    if (p.lcd_look) customAccent = p.lcd_custom_accent || '';
+  }
   if (customAccent === undefined || customAccent === null) {
     customAccent =
       state.lcdCustomAccent ||

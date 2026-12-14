@@ -43,7 +43,7 @@ from backend.hardware.disks import is_drive_asleep, locate_disk, read_smart_deta
 from backend.hardware.docker_stats import container_action, read_docker_containers
 from backend.hardware.memory import read_mem
 from backend.hardware.pal_storage import get_storage_platform
-from backend.hardware.screen import get_screen_state, save_screen_state
+from backend.hardware.screen import get_screen_state, idle_after, note_activity, save_screen_state
 from backend.hardware.storage import detect_chassis_model, get_chassis_friendly_name, get_current_layout
 from backend.hardware.unraid import read_unraid_status
 from backend.hardware.ups import read_ups_status
@@ -300,6 +300,7 @@ def _screen_answer(st: dict) -> dict:
         pages_off=front_screen.pages_off(st),
         warnings_front=bool(st.get("warnings_front")),
         cycle_seconds=front_screen.cycle_seconds(st),
+        idle_off=idle_after(st),
     )
     return out
 
@@ -658,14 +659,14 @@ def get_lcd_page():
 @router.get("/lcd/preview.png", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
 def get_lcd_preview(page: int | None = Query(None, ge=0, le=4), theme: str | None = Query(None, max_length=20)):
     """The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG."""
-    from backend.services import lcd_pil
+    from backend.services import front_screen, lcd_pil
 
     with Z_STATE.lock:
         stats = dict(Z_STATE.cached_stats or {})
     prefs = dict(stats.get("client_preferences") or {})
     if theme:
         prefs["lcd_theme"] = theme
-    png = lcd_pil.preview_png(stats, page, prefs=prefs)
+    png = lcd_pil.preview_png(stats, page, prefs=front_screen.screen_prefs(prefs))
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
@@ -673,6 +674,7 @@ def get_lcd_preview(page: int | None = Query(None, ge=0, le=4), theme: str | Non
 def post_lcd_page(req: LcdPageRequest):
     from backend.services import front_screen
 
+    note_activity()  # the app's previous / next / pause, like the front button, bring the screen back
     if req.page is not None:
         Z_STATE.set_lcd_page(req.page, count=len(front_screen.PAGES))
     if req.cycle_seconds is not None:

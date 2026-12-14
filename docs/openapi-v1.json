@@ -67150,6 +67150,23 @@
       ],
       "title": "Brightness"
      },
+     "idle_off": {
+      "anyOf": [
+       {
+        "enum": [
+         0,
+         600,
+         1800,
+         3600
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Idle Off"
+     },
      "night_brightness": {
       "anyOf": [
        {

@@ -189,7 +189,11 @@ def _poll_button(read_value) -> None:
 
 
 def handle_press() -> None:
-    """A press of the front COPY button: copy the card when the button copies, else the LCD's next page."""
+    """A press of the front COPY button: copy the card when the button copies, else the LCD's next page.
+    A screen that was off for being idle comes back; that press turns no page (a copy still starts)."""
+    from backend.hardware.screen import note_activity
+
+    woke = note_activity()
     cfg = {
         "enabled": False,
         "source": "sd",
@@ -254,8 +258,9 @@ def handle_press() -> None:
                 f"Front-panel COPY button pressed, but no media card is detected in {src_slot.upper()} slot.",
                 event_text("button_no_card", slot=src_slot.upper()),
             )
-            _next_lcd_page()
-    else:
+            if not woke:
+                _next_lcd_page()
+    elif not woke:
         _next_lcd_page()
 
 

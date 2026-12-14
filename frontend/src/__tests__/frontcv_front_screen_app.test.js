@@ -347,3 +347,107 @@ describe('The page lets a held warning go once someone looks, and keeps the app�
     await vi.waitFor(() => expect(document.getElementById('lcd-page-4')?.classList.contains('active')).toBe(true));
   });
 });
+
+describe('Front screen follow-up (frontcv-b): turn off when idle, colours same as Appearance', () => {
+  const select = (/** @type {string} */ sel, value) => {
+    const el = /** @type {HTMLSelectElement} */ (win().querySelector(sel));
+    el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return el;
+  };
+
+  it('offers Off and three idle times, shows the saved one and saves a choice', async () => {
+    get.mockImplementation(async (url) =>
+      url === '/api/screen' ? { ...CFG, idle_off: 1800 } : { brightness_possible: true }
+    );
+    const w = await opened();
+    const idle = /** @type {HTMLSelectElement} */ (w.querySelector('#fsapp-idle'));
+    expect([...idle.options].map((o) => [o.value, o.textContent])).toEqual([
+      ['0', 'Off'],
+      ['600', 'After 10 minutes'],
+      ['1800', 'After 30 minutes'],
+      ['3600', 'After 1 hour'],
+    ]);
+    await vi.waitFor(() => expect(idle.value).toBe('1800'));
+    select('#fsapp-idle', '600');
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/screen', { idle_off: 600 }));
+    globalThis.kibotoUser = VIEWER;
+    await app.saveScreen({});
+    expect(idle.disabled).toBe(true);
+  });
+
+  it('says the screen is off while idle and darkens the preview', async () => {
+    const w = await opened();
+    state.latestStats = { ...STATS(), lcd: { ...STATS().lcd, asleep: true } };
+    KibotoEventBus.emit('stats:updated', state.latestStats);
+    await vi.waitFor(() => expect(w.querySelector('[data-fsapp-now]')?.textContent).toBe('Overview · off while idle'));
+    expect(w.querySelector('[data-fsapp-pill]')?.textContent).toBe('Screen: off while idle');
+    const frame = /** @type {HTMLElement} */ (w.querySelector('[data-fsapp-frame]'));
+    expect(frame.classList.contains('is-asleep')).toBe(true);
+    expect(frame.dataset.asleep).toBe('off while idle');
+    drawHold(state.latestStats);
+    expect(document.getElementById('screen')?.classList.contains('lcd-asleep')).toBe(true);
+    drawHold(STATS());
+    expect(document.getElementById('screen')?.classList.contains('lcd-asleep')).toBe(false);
+  });
+
+  it('offers Same as Appearance first and saves it without touching the own accent', async () => {
+    get.mockImplementation(async (url) =>
+      url === '/api/screen'
+        ? { ...CFG }
+        : url === '/api/system/client-preferences'
+          ? { preferences: { lcd_theme: 'amber', lcd_custom_accent: '#112233' } }
+          : { brightness_possible: true }
+    );
+    post.mockImplementation(async (url, body) =>
+      url === '/api/system/client-preferences' ? { preferences: { lcd_custom_accent: '#112233', ...body } } : {}
+    );
+    const w = await opened();
+    const colours = /** @type {HTMLSelectElement} */ (w.querySelector('#fsapp-colours'));
+    expect(colours.options[0].value).toBe(app.SAME_LOOK);
+    expect(colours.options[0].textContent).toBe('Same as Appearance');
+    await vi.waitFor(() => expect(colours.value).toBe('amber'));
+    select('#fsapp-colours', app.SAME_LOOK);
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/system/client-preferences', { lcd_theme: 'appearance' })
+    );
+    expect(colours.value).toBe(app.SAME_LOOK);
+    select('#fsapp-colours', 'emerald'); // back to a screen theme: the household's own accent comes back
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/system/client-preferences', {
+        lcd_theme: 'emerald',
+        lcd_custom_accent: '#112233',
+        lcd_text_clarity: 'true',
+      })
+    );
+    expect(state.lcdTheme).toBe('emerald');
+    post.mockRejectedValueOnce(new Error('no right'));
+    await app.saveColours(app.SAME_LOOK);
+    expect(colours.value).toBe('emerald');
+  });
+
+  it('shows the first administrator’s look the server sends, on the preview and the screen', async () => {
+    const look = { lcd_theme: 'sapphire', lcd_custom_accent: '#64bdf8', lcd_look: 'appearance' };
+    const s = { ...STATS(), client_preferences: look };
+    expect(app.colourChoice(s, {})).toBe(app.SAME_LOOK);
+    expect(app.colourChoice({}, { lcd_theme: 'crimson' })).toBe('crimson');
+    expect(app.colourChoice({}, { lcd_theme: 'bogus' })).toBe('cyber');
+    expect(app.followLook(STATS())).toBe(false); // not chosen
+    expect(app.followLook(s)).toBe(true);
+    await vi.waitFor(() => expect(state.lcdTheme).toBe('sapphire'));
+    expect(state.lcdCustomAccent).toBe('#64bdf8');
+    expect(document.getElementById('screen')?.classList.contains('lcd-theme-sapphire')).toBe(true);
+    expect(app.followLook(s)).toBe(false); // already shown
+    const { applyLcdTheme } = await import('../components/desktop-theme.js');
+    state.latestStats = {
+      ...STATS(),
+      client_preferences: { ...look, lcd_theme: 'light', lcd_custom_accent: '#52762f' },
+    };
+    applyLcdTheme('appearance', '#000000', true); // a saved "appearance" never becomes a theme name
+    expect(state.lcdTheme).toBe('light');
+    expect(state.lcdCustomAccent).toBe('#52762f');
+    state.latestStats = STATS();
+    applyLcdTheme('appearance', '', true);
+    expect(state.lcdTheme).toBe('cyber');
+  });
+});

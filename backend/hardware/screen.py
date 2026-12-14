@@ -161,9 +161,50 @@ def discover_backlight_dir():
     return None
 
 
+# "Turn off when idle" (frontcv-b, owner 13 Dec): off until chosen. Idle = no press of the front
+# button, no sign-in, no card copy and no new warning for the chosen time; any of them brings the
+# screen back (backend/services/front_screen.py tick, button_listener, auth). Kept in memory only:
+# a restart counts as something happening.
+IDLE_CHOICES = (0, 600, 1800, 3600)
+_IDLE: dict[str, float] = {"at": time.monotonic()}
+
+
+def idle_after(cfg: dict) -> int:
+    """The chosen idle time in seconds (0: the screen stays on)."""
+    try:
+        secs = int(cfg.get("idle_off") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return secs if secs in IDLE_CHOICES else 0
+
+
+def idle_asleep(cfg: dict | None = None, now: float | None = None) -> bool:
+    """Whether the screen is off because nothing happened for the chosen time."""
+    secs = idle_after(get_screen_state() if cfg is None else cfg)
+    if not secs:
+        return False
+    now = time.monotonic() if now is None else now
+    return now - _IDLE["at"] >= secs
+
+
+def note_activity(now: float | None = None) -> bool:
+    """Something the screen is for happened: the idle time starts again. True when the screen was
+    off for being idle (it comes back at once)."""
+    now = time.monotonic() if now is None else now
+    was = idle_asleep(None, now)
+    _IDLE["at"] = now
+    if was:
+        from backend.state import Z_STATE
+
+        Z_STATE.ui_wake.set()  # the stats loop sets the backlight again, the renderer draws
+    return was
+
+
 def get_effective_brightness():
     cfg = get_screen_state()
     if not _normalize_power(cfg.get("power", True)):
+        return 0
+    if idle_asleep(cfg):
         return 0
     brightness = cfg.get("brightness", 100)
     if cfg.get("night_mode") and is_in_time_window(cfg.get("night_start", "22:00"), cfg.get("night_end", "07:00")):

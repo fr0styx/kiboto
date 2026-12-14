@@ -51,6 +51,7 @@
 .fsapp-frame { position: relative; overflow: hidden; padding: 16px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-5); box-sizing: content-box; }
 .fsapp-fit { --fsapp-scale: 1; transform: scale(var(--fsapp-scale)); transform-origin: top left; width: max-content; }
 .fsapp-fit #screen { margin: 0; border-radius: 6px; box-shadow: none; pointer-events: none; }
+.fsapp-frame.is-asleep::after { content: attr(data-asleep); position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: var(--kb-fs); font-weight: 600; color: var(--kb-text-muted); }
 .fsapp-foot-note { margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
 
 /* the pages: a mini picture, the name and its sentence, Show, and a handle to drag */

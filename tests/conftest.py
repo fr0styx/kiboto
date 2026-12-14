@@ -746,11 +746,13 @@ def _fresh_idle_caches():
     from backend import fsutil
     from backend.hardware import fans, screen
     from backend.hardware.hal import DiskDiscoveryHAL
-    from backend.services import rag_reindex_status
+    from backend.services import front_screen, rag_reindex_status
 
     fsutil.clear_json_cache()
     screen._cached_screen_state = None
     screen._screen_checked_at = float("-inf")
+    screen._IDLE["at"] = time.monotonic()  # frontcv-b: each test starts with the screen just used
+    front_screen._KEPT.update(warn_ts=0.0, look=None, look_at=float("-inf"))
     cfg._default_pw_cache["file_at"] = float("-inf")
     fans._APPLIANCE_CACHE.clear()
     DiskDiscoveryHAL.clear_cache()

@@ -1,7 +1,8 @@
 /**
  * The front screen's parts the Front screen app added (frontcv-a), drawn into the screen when it needs
  * them: the clock page (page 4: the night's page, or one the household turned on), a dot only for each
- * page that turns, and a warning held on the screen until someone has looked at it in Kiboto. The
+ * page that turns, a warning held on the screen until someone has looked at it in Kiboto, and a dark
+ * screen while it is off for being idle (frontcv-b). The
  * screen itself (?mode=lcd) and the app's live preview load this; the page never does.
  */
 import { getLanguage } from '../i18n.js';
@@ -52,7 +53,10 @@ export function drawHold(s, doc = document, now = new Date()) {
     /** @type {HTMLElement} */ (page.querySelector('.lcd-clock-day')).textContent = dayWords(now);
   }
   const screen = doc.getElementById('screen');
-  if (screen) screen.classList.toggle('lcd-at-clock', showClock);
+  if (screen) {
+    screen.classList.toggle('lcd-at-clock', showClock);
+    screen.classList.toggle('lcd-asleep', Boolean(lcd.asleep)); // off while idle (frontcv-b): dark
+  }
   doc.querySelectorAll('#lcd-page-dots .lcd-dot').forEach((d) => {
     const dot = /** @type {HTMLElement} */ (d);
     dot.hidden = Boolean(pages) && !pages.includes(Number(dot.dataset.page));

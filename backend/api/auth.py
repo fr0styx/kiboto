@@ -499,6 +499,9 @@ def _build_session_response(
     # never every session of the same kind of device (a first run counts this device as known itself)
     known_devices.signed_in(user, ip, ua, method, session=hashlib.sha256(token.encode("utf-8")).hexdigest())
     record_successful_login(user["id"], ip)
+    from backend.hardware.screen import note_activity
+
+    note_activity()  # a sign-in brings the front screen back when it was off for being idle
 
     log_security_event(
         "auth.login.success",
@@ -1529,6 +1532,10 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
         from backend.services.front_screen import mark_seen
 
         mark_seen(min(float(changes["events_seen"]), time.time()))
+    if "look" in changes:  # the front screen may show the first administrator's look
+        from backend.services.front_screen import forget_look
+
+        forget_look()
     return {"preferences": prefs, "advanced": advanced_for({**user, "preferences": prefs})}
 
 

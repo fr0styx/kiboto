@@ -562,7 +562,8 @@ def _build_payload(
         "docker": docker_list,
         "ups": (ups_stat := read_ups_status()),
         "lcd": front_screen.lcd_stats(),
-        "client_preferences": (
+        # "Same as Appearance" arrives as the colours it stands for (front_screen.screen_prefs)
+        "client_preferences": front_screen.screen_prefs(
             Z_STATE.client_preferences
             if Z_STATE.client_preferences is not None
             else read_json_cached(CLIENT_PREFS_FILE, default={}, max_age=SETTINGS_RECHECK_SECS)

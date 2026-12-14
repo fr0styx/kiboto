@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -131,6 +133,8 @@ class ScreenConfigRequest(BaseModel):
     page_order: list[str] | None = Field(default=None, max_length=12)
     pages_off: list[str] | None = Field(default=None, max_length=12)
     warnings_front: bool | None = None
+    # frontcv-b: turn the screen off after this many quiet seconds (0: never; hardware/screen.py IDLE_CHOICES)
+    idle_off: Literal[0, 600, 1800, 3600] | None = None
 
 
 class ButtonConfigRequest(BaseModel):

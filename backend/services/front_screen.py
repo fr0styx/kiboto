@@ -9,16 +9,31 @@
   turning pages until someone has looked at it in Kiboto (``seen_upto``: the bell was opened, or
   every entry was marked read).
 - The page speed (``cycle_seconds``) is kept with the screen's settings, so it survives a restart.
+- "Turn off when idle" (frontcv-b, ``idle_off``, off until chosen): the screen goes dark after the chosen
+  time with no front-button press, sign-in, card copy or new warning; a card copy, a warning (new or
+  held) and a button press bring it back (``tick`` here, button_listener, the sign-in).
+- Colours "Same as Appearance" (frontcv-b, ``lcd_theme: "appearance"`` in the household's client
+  preferences): the first administrator's look, its theme and accent mapped to the screen's palettes
+  (``screen_prefs``), for both renderers and the app's preview.
 
 The settings live with the screen's others in SCREEN_STATE_FILE (backend/hardware/screen.py).
 """
 
 from __future__ import annotations
 
+import re
+import sqlite3
 import time
 from typing import Any
 
-from backend.hardware.screen import get_screen_state, is_in_time_window, save_screen_state
+from backend.config import logger
+from backend.hardware.screen import (
+    get_screen_state,
+    idle_asleep,
+    is_in_time_window,
+    note_activity,
+    save_screen_state,
+)
 from backend.state import Z_STATE
 
 # the screen's pages by their index (the web page's lcd-page-<n>, lcd_pil's _PAGES)
@@ -28,6 +43,22 @@ DEFAULT_OFF = ("clock",)
 WARN_LEVELS = frozenset({"warning", "warn", "error", "critical", "crit"})
 WARN_PLACES = frozenset({"drives", "storage", "backup"})  # event_store.LINKS: a drive or backup problem
 HOLD_SECS = 600  # the app's pause: the page stays for ten minutes, then turns again
+
+APPEARANCE = "appearance"  # the screen's colours follow the first administrator's look
+# an Appearance theme -> the screen's palette nearest to it (the reverse of look.js LEGACY)
+LOOK_SCREEN = {"lagoon": "cyber", "fjord": "sapphire", "moss": "emerald", "heather": "amethyst", "canyon": "amber"}
+# each theme's main colour, dark and light (scripts/theme_palettes.json: primary; look.js PRIMARY)
+LOOK_PRIMARY = {
+    "lagoon": ("#33cdb8", "#0a7a70"),
+    "fjord": ("#64bdf8", "#0971a5"),
+    "moss": ("#98c275", "#52762f"),
+    "heather": ("#c69ef4", "#7a55a1"),
+    "canyon": ("#f39a66", "#9d522c"),
+}
+LOOK_RECHECK_SECS = 30.0
+_HEX = re.compile(r"#[0-9a-f]{6}")
+# what this process remembers: the newest warning that already woke the screen, the look read last
+_KEPT: dict[str, Any] = {"warn_ts": 0.0, "look": None, "look_at": float("-inf")}
 
 
 def page_order(cfg: dict[str, Any]) -> list[str]:
@@ -72,15 +103,26 @@ def waiting_warning(cfg: dict[str, Any], events: list[dict[str, Any]]) -> dict[s
         seen = float(cfg.get("seen_upto") or 0)
     except (TypeError, ValueError):
         seen = 0.0
-    found = [
-        e
-        for e in events
-        if isinstance(e, dict)
-        and str(e.get("level") or "").lower() in WARN_LEVELS
-        and e.get("link") in WARN_PLACES
-        and _when(e) > seen
-    ]
+    found = [e for e in events if _is_warning(e) and _when(e) > seen]
     return max(found, key=_when) if found else None
+
+
+def _is_warning(e: Any) -> bool:
+    """A drive, storage or backup warning in the event log."""
+    return isinstance(e, dict) and str(e.get("level") or "").lower() in WARN_LEVELS and e.get("link") in WARN_PLACES
+
+
+def wake_for(events: list[dict[str, Any]], held: tuple[str, int, dict[str, Any] | None] | None) -> bool:
+    """A card copy, a warning held on the screen or a new warning: the idle time starts again (and a
+    screen that was off for being idle comes back). True when something did."""
+    newest = max((_when(e) for e in events if _is_warning(e)), default=0.0)
+    fresh = newest > float(_KEPT["warn_ts"])
+    if fresh:
+        _KEPT["warn_ts"] = newest
+    if fresh or bool(getattr(Z_STATE, "copy_active", False)) or (held is not None and held[0] == "warning"):
+        note_activity()
+        return True
+    return False
 
 
 def hold(
@@ -123,7 +165,9 @@ def tick(now: float | None = None) -> int:
     """One look from the stats collector: hold a page, or turn to the next when it is due."""
     now = time.time() if now is None else now
     cfg = get_screen_state()
-    held = hold(cfg, _events())
+    events = _events()
+    held = hold(cfg, events)
+    wake_for(events, held)
     page = Z_STATE.current_lcd_page
     if held is not None:
         if page != held[1]:
@@ -150,6 +194,7 @@ def lcd_stats(cfg: dict[str, Any] | None = None, now: float | None = None) -> di
         "pages": shown_pages(cfg),
         "held": held[0] if held else "",
         "next_in": max(0, round(Z_STATE.last_lcd_cycle_time + secs - now)) if secs and not held else 0,
+        "asleep": idle_asleep(cfg),  # off for being idle: the app's preview and the web screen go dark
     }
     if held is not None and held[2] is not None:
         out["warning"] = str(held[2].get("title") or "")
@@ -185,6 +230,7 @@ def mark_seen(upto: float | None = None) -> dict[str, Any]:
 def settings_update(data: dict[str, Any]) -> dict[str, Any]:
     """Checks the app's part of a POST /api/screen and fills in what follows from it."""
     out = dict(data)
+    note_activity()  # someone is setting the screen up: it stays on (and comes back) while they do
     if "page_order" in out:
         out["page_order"] = page_order({"page_order": out["page_order"]})
     if "pages_off" in out:
@@ -192,3 +238,53 @@ def settings_update(data: dict[str, Any]) -> dict[str, Any]:
     if out.get("warnings_front") and not get_screen_state().get("warnings_front"):
         out["seen_upto"] = time.time()  # only warnings from now on jump to the front, not old ones
     return out
+
+
+def look_colours(look: Any) -> dict[str, str]:
+    """A person's look (look.js normalizeLook) as the screen's palette and accent: light mode gets the
+    screen's light palette, the others the dark palette nearest to the theme; the accent is the
+    person's own, else the theme's main colour."""
+    lk = look if isinstance(look, dict) else {}
+    theme = str(lk.get("theme") or "")
+    theme = theme if theme in LOOK_SCREEN else "lagoon"
+    light = lk.get("mode") == "light"
+    accent = str(lk.get("accent") or "").lower()
+    if not _HEX.fullmatch(accent):
+        accent = LOOK_PRIMARY[theme][1 if light else 0]
+    return {"lcd_theme": "light" if light else LOOK_SCREEN[theme], "lcd_custom_accent": accent}
+
+
+def first_admin_look(now: float | None = None) -> dict[str, Any]:
+    """The look of the household's first active administrator ({} when they have none yet), read at
+    most every LOOK_RECHECK_SECS (forget_look after a look is saved)."""
+    now = time.monotonic() if now is None else now
+    if _KEPT["look"] is not None and now - float(_KEPT["look_at"]) < LOOK_RECHECK_SECS:
+        return dict(_KEPT["look"])
+    from backend.users_db import get_user_by_id, list_users
+
+    look: dict[str, Any] = {}
+    try:
+        for u in list_users():
+            if u.get("status") == "active" and u.get("role_id") == "superadmin":
+                saved = ((get_user_by_id(str(u["id"])) or {}).get("preferences") or {}).get("look")
+                look = dict(saved) if isinstance(saved, dict) else {}
+                break
+    except (OSError, ValueError, KeyError, sqlite3.Error) as e:
+        logger.debug("[Front screen] the first administrator's look could not be read: %s", e)
+    _KEPT.update(look=look, look_at=now)
+    return dict(look)
+
+
+def forget_look() -> None:
+    """A look was saved: the screen reads the first administrator's again on its next draw."""
+    _KEPT["look_at"] = float("-inf")
+    Z_STATE.ui_wake.set()
+
+
+def screen_prefs(prefs: Any) -> dict[str, Any]:
+    """The household's screen choices as the renderers use them: with "Same as Appearance" the theme
+    and accent are the first administrator's look (``lcd_look`` says so; the saved choice stays)."""
+    out = dict(prefs) if isinstance(prefs, dict) else {}
+    if out.get("lcd_theme") != APPEARANCE:
+        return out
+    return {**out, **look_colours(first_admin_look()), "lcd_look": APPEARANCE}

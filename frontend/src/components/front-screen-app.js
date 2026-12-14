@@ -8,6 +8,9 @@
  *   the page speed, the style, the colours and "Warnings jump to the front". The screen's rarer
  *   settings (start-up animation, the overview's cards, a colour of your own) are under More: the
  *   Hardware page's own section, moved in.
+ * - frontcv-b: "Turn off when idle" (off, or after 10 min / 30 min / 1 h; a warning, a card copy or a
+ *   press of the front button brings the screen back) and Colours "Same as Appearance" (the first
+ *   administrator's look, mapped to the screen's palettes by the server: front_screen.screen_prefs).
  * - Front light and Copy button (owner, 13 Dec): the Hardware page's own sections, moved in while the
  *   window is open, so one set of controls serves both and Settings › Hardware & power links here.
  *
@@ -62,6 +65,16 @@ const SPEEDS = [
   [15, 'settings.autocycle_15', 'Every 15 seconds'],
   [30, 'settings.autocycle_30', 'Every 30 seconds'],
 ];
+/** "Turn off when idle": seconds (backend/hardware/screen.py IDLE_CHOICES) and their words.
+ * @type {[number, () => string][]} */
+const IDLE = [
+  [0, () => t('hdsleep.off', 'Off')],
+  [600, () => t('hdsleep.after', 'After {time}', { time: t('hdsleep.n_min', '{n} minutes', { n: 10 }) })],
+  [1800, () => t('hdsleep.after', 'After {time}', { time: t('hdsleep.n_min', '{n} minutes', { n: 30 }) })],
+  [3600, () => t('hdsleep.after', 'After {time}', { time: t('hdsleep.one_hour', '1 hour') })],
+];
+/** The Colours choice that follows the first administrator's look (front_screen.APPEARANCE). */
+export const SAME_LOOK = 'appearance';
 /** Tab -> the Hardware page's sections it holds (management-window.html). */
 export const TAB_PANES = {
   screen: ['mgmt-pane-hardware-lcd'],
@@ -108,6 +121,7 @@ let _off = /** @type {(() => void) | null} */ (null);
 let _briTimer = /** @type {any} */ (null);
 let _dragFrom = '';
 let _brightnessOk = true;
+let _prefs = /** @type {any} */ ({}); // the household's saved screen colours (GET /api/system/client-preferences)
 
 const svg = (/** @type {string} */ d) =>
   html`<svg class="fsapp-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -132,7 +146,11 @@ function shell() {
   const ctl = (/** @type {string} */ a, /** @type {string} */ cls, /** @type {string} */ words) =>
     html`<button type="button" class="win-btn ${cls}" data-fsw="${a}" title="${words}" aria-label="${words}"></button>`;
   const speed = SPEEDS.map(([v, k, w]) => html`<option value="${v}">${t(k, w)}</option>`);
-  const colours = THEMES.map((id) => html`<option value="${id}">${THEME_NAME[id]()}</option>`);
+  const colours = [
+    html`<option value="${SAME_LOOK}">${t('fscr.same_look', 'Same as Appearance')}</option>`,
+    ...THEMES.map((id) => html`<option value="${id}">${THEME_NAME[id]()}</option>`),
+  ];
+  const idle = IDLE.map(([v, w]) => html`<option value="${v}">${w()}</option>`);
   return html`<div id="${WIN_ID}" class="os-window fsapp" role="dialog" aria-labelledby="fsapp-title" data-tab="screen">
     <div class="os-window-header">
       <div class="os-window-title"><svg class="ic fsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span>${t('dock.kiboto', 'Front screen')}</span></div>
@@ -174,6 +192,8 @@ function shell() {
             <input type="range" class="custom-slider fsapp-range" id="fsapp-bri" min="1" max="100" step="1" aria-labelledby="fsapp-bri-label">
             <p class="fsapp-small" data-fsapp-bri-no hidden>${t('settings.backlight_unavailable', "This screen's brightness can't be changed from Kiboto here.")}</p>
             <div class="fsapp-tr"><div><span class="fsapp-label" id="fsapp-night-label">${t('fscr.night', 'Dim at night')}</span><span class="fsapp-small" data-fsapp-night-text></span></div>${sw('fsapp-night', 'fsapp-night-label', false)}</div>
+            <div class="fsapp-row"><label class="fsapp-label" for="fsapp-idle">${t('fscr.idle', 'Turn off when idle')}</label><select id="fsapp-idle" class="tz-select-input fsapp-select">${idle}</select></div>
+            <p class="fsapp-small">${t('fscr.idle_note', 'Comes back on by itself for a warning or a card copy, and with a press of the front button.')}</p>
           </section>
           <section class="fsapp-card" aria-labelledby="fsapp-look-title">
             <h2 id="fsapp-look-title">${t('fscr.look', 'Pages and look')}</h2>
@@ -267,6 +287,7 @@ export function nowLine(s = state.latestStats || {}, cfg = _cfg) {
   const lcd = s.lcd || {};
   const page = PAGES[Number(lcd.page) || 0] || 'overview';
   const name = PAGE_NAME[page]();
+  if (lcd.asleep) return `${name} · ${t('fscr.asleep', 'off while idle')}`;
   if (lcd.held === 'warning')
     return t('fscr.held_warning', '{page} · held for a warning until someone looks', { page: name });
   if (lcd.held === 'night')
@@ -302,10 +323,17 @@ function drawNow(win = _win) {
   const pill = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp-pill]'));
   if (pill) {
     const on = _cfg.power !== false;
-    pill.classList.toggle('is-off', !on);
-    pill.textContent = on
-      ? `${t('stg.lcd_badge_on', 'Screen on')} · ${Number(_cfg.brightness ?? 100)} %`
-      : `${t('cshare.screen', 'Screen')}: ${t('front.state_off', 'Off')}`;
+    pill.classList.toggle('is-off', !on || Boolean(lcd.asleep));
+    if (on && lcd.asleep) pill.textContent = `${t('cshare.screen', 'Screen')}: ${t('fscr.asleep', 'off while idle')}`;
+    else
+      pill.textContent = on
+        ? `${t('stg.lcd_badge_on', 'Screen on')} · ${Number(_cfg.brightness ?? 100)} %`
+        : `${t('cshare.screen', 'Screen')}: ${t('front.state_off', 'Off')}`;
+  }
+  const frame = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp-frame]'));
+  if (frame) {
+    frame.classList.toggle('is-asleep', Boolean(lcd.asleep));
+    frame.dataset.asleep = t('fscr.asleep', 'off while idle');
   }
   win.querySelectorAll('.fsapp-pg').forEach((li) => {
     const el = /** @type {HTMLElement} */ (li);
@@ -347,16 +375,66 @@ function drawSettings(win = _win) {
     el.disabled = !may;
   });
   const colours = /** @type {HTMLSelectElement | null} */ (win.querySelector('#fsapp-colours'));
-  if (colours) colours.value = THEMES.includes(state.lcdTheme) ? state.lcdTheme : 'cyber';
+  if (colours) colours.value = colourChoice();
+  const idle = /** @type {HTMLSelectElement | null} */ (win.querySelector('#fsapp-idle'));
+  if (idle) idle.value = String(IDLE.some(([v]) => v === Number(c.idle_off)) ? Number(c.idle_off) : 0);
   const warn = q('#fsapp-warn');
   if (warn) warn.checked = Boolean(c.warnings_front);
-  for (const id of ['#fsapp-power', '#fsapp-night', '#fsapp-warn', '#fsapp-speed', '#fsapp-colours']) {
+  for (const id of ['#fsapp-power', '#fsapp-night', '#fsapp-warn', '#fsapp-speed', '#fsapp-colours', '#fsapp-idle']) {
     const el = q(id);
     if (el) el.disabled = !may;
   }
   win.querySelectorAll('[data-fsapp="prev"], [data-fsapp="hold"], [data-fsapp="next"]').forEach((b) => {
     /** @type {HTMLButtonElement} */ (b).disabled = !may;
   });
+}
+
+/** What Colours shows: "Same as Appearance" while the household chose it, else the screen's theme. */
+export function colourChoice(s = state.latestStats || {}, prefs = _prefs) {
+  if (prefs?.lcd_theme === SAME_LOOK || s.client_preferences?.lcd_look === SAME_LOOK) return SAME_LOOK;
+  const id = prefs?.lcd_theme || state.lcdTheme;
+  return THEMES.includes(id) ? id : 'cyber';
+}
+
+/** With "Same as Appearance" the preview takes the colours the server sends (the first
+ *  administrator's look as a screen theme and accent), as the screen itself does. */
+export function followLook(s = state.latestStats || {}) {
+  const p = s.client_preferences || {};
+  if (p.lcd_look !== SAME_LOOK || !THEMES.includes(p.lcd_theme)) return false;
+  const accent = p.lcd_custom_accent || '';
+  if (p.lcd_theme === state.lcdTheme && accent === (state.lcdCustomAccent || '')) return false;
+  import('./desktop-theme.js').then((m) => m.applyLcdTheme(p.lcd_theme, accent, state.lcdTextClarity));
+  return true;
+}
+
+/** Saves a Colours choice: "Same as Appearance" keeps the household's own accent for later. */
+export async function saveColours(/** @type {string} */ id) {
+  const before = _prefs.lcd_theme;
+  _prefs = { ..._prefs, lcd_theme: id };
+  try {
+    if (id === SAME_LOOK) {
+      const got = await api.post('/api/system/client-preferences', { lcd_theme: SAME_LOOK });
+      if (got?.preferences) _prefs = got.preferences;
+      return;
+    }
+    const accent = _prefs.lcd_custom_accent ?? state.lcdCustomAccent ?? '';
+    const m = await import('./desktop-theme.js');
+    m.applyLcdTheme(id, accent, state.lcdTextClarity);
+    const got = await api.post('/api/system/client-preferences', {
+      lcd_theme: id,
+      lcd_custom_accent: accent,
+      lcd_text_clarity: state.lcdTextClarity === false ? 'false' : 'true',
+    });
+    if (got?.preferences) _prefs = got.preferences;
+  } catch (e) {
+    _prefs = { ..._prefs, lcd_theme: before };
+    showToast(
+      t('front.failed', "That wasn't changed: {error}", { error: /** @type {any} */ (e)?.message || '' }),
+      'error'
+    );
+  } finally {
+    drawSettings();
+  }
 }
 
 async function load() {
@@ -374,6 +452,12 @@ async function load() {
   drawSettings();
   drawPages();
   drawNow();
+  try {
+    _prefs = (await api.get('/api/system/client-preferences'))?.preferences || {};
+    drawSettings(); // Colours: the household's saved choice ("Same as Appearance" included)
+  } catch {
+    /* the screen's theme on this device stands in */
+  }
 }
 
 /** Saves part of the screen's settings; the switch or list goes back when the server refuses. */
@@ -443,10 +527,9 @@ function onChange(/** @type {Event} */ e) {
     lcdPage({ cycle_seconds: Number(el.value) || 0 }).then(() => {
       _cfg.cycle_seconds = Number(el.value) || 0;
     });
-  else if (el.id === 'fsapp-colours') {
-    import('./desktop-theme.js').then((m) => m.applyLcdTheme(el.value, state.lcdCustomAccent, state.lcdTextClarity));
-    import('./settings.js').then((m) => m.saveLcdThemeToServer(el.value, state.lcdCustomAccent, state.lcdTextClarity));
-  } else if (el.id === 'fsapp-bri') {
+  else if (el.id === 'fsapp-idle') saveScreen({ idle_off: Number(el.value) || 0 });
+  else if (el.id === 'fsapp-colours') saveColours(el.value);
+  else if (el.id === 'fsapp-bri') {
     clearTimeout(_briTimer);
     saveScreen({ brightness: Number(el.value) });
   } else if (el.dataset.fsappShow) {
@@ -647,6 +730,7 @@ function ensureWindow() {
   win.addEventListener('mousedown', () => bringToFront(win));
   const onStats = () => {
     if (!_win || _win.classList.contains('window-minimized')) return;
+    followLook();
     drawNow();
     if (!_win.querySelector('.fsapp-pg.is-dragging')) {
       const focusIn = _win.querySelector('[data-fsapp-pages]')?.contains(document.activeElement);
@@ -701,5 +785,6 @@ export function _resetFrontScreenAppForTesting() {
   _win = null;
   _cfg = {};
   _brightnessOk = true;
+  _prefs = {};
   _dragFrom = '';
 }

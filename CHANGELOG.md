@@ -162,6 +162,10 @@ Virtual Machines: a machine's page shows disk and network beside processor and m
 
 Virtual Machines Settings: Make new machines can be every adult (nobody's role changes; kids and guests never), and Show advanced adds CPU threads kept for the NAS and the screen scaling and keyboard layout new machines get. Every default leaves things as they were.
 
+Front screen: "Turn off when idle" (off by default) turns the front screen off after 10 minutes, 30 minutes or an hour with no button press, sign-in, card copy or warning; any of them brings it back.
+
+Front screen: Colours can be "Same as Appearance", the first administrator's theme and accent on the screen.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
