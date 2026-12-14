@@ -141,6 +141,9 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     shownIntro: null,
     hls: /** @type {string | null} */ (null), // the NAS's HLS session while one plays
     hlsSeq: 0,
+    hlsJs: /** @type {{destroy: () => void, recover: () => boolean} | null} */ (null), // hls.js playing it
+    hlsRenewed: false, // an ended session was replaced once since the film last played
+    hlsAt: 0, // the second the HLS playlist was asked to start from
   };
   const sid = Math.random().toString(36).slice(2, 10); // this player's live stream: a seek replaces only it
   if (S.audio && tracks.length && S.audio !== tracks.find((a) => a.default) && S.audio !== tracks[0]) {
@@ -268,6 +271,8 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     S.hlsSeq++;
     const id = S.hls;
     S.hls = null;
+    S.hlsJs?.destroy();
+    S.hlsJs = null;
     if (id) api.delete(`/api/fs/hls/${encodeURIComponent(id)}`, keepalive ? { keepalive: true } : {}).catch(() => {});
   }
 
@@ -288,8 +293,50 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       return;
     }
     S.hls = r.session;
+    if (p.engine === 'hlsjs') {
+      attachHlsJs(signedUrl(src), at, my);
+      return;
+    }
     media.src = signedUrl(src);
     if (S.wantPlay) playMedia();
+  }
+
+  /** Browsers without HLS of their own (Firefox, older Chromium) play the playlist through hls.js, loaded
+   *  now; it starts at the second asked for, so the NAS makes no piece before it. */
+  async function attachHlsJs(src, at, my) {
+    /** @type {{destroy: () => void, recover: () => boolean} | null} */
+    let engine = null;
+    try {
+      const { playHls } = await import('./hls-engine.js');
+      engine = await playHls(media, src, { at, onFatal: hlsFailed });
+    } catch (err) {
+      console.warn('hls.js unavailable, streaming live instead:', err);
+    }
+    if (S.destroyed || my !== S.hlsSeq) {
+      engine?.destroy();
+      return;
+    }
+    if (!engine) {
+      hlsFailed({ status: 0 });
+      return;
+    }
+    S.hlsJs = engine;
+    if (S.pendingSeek === at) S.pendingSeek = 0; // hls.js starts there itself
+    if (S.wantPlay) playMedia();
+  }
+
+  /** The HLS playlist can't go on: a session that ended while the film stood (the NAS drops one after
+   *  minutes unused) is made again once from the same second; anything else streams live from there. */
+  function hlsFailed(e = { status: 0 }) {
+    if (S.destroyed || S.plan.kind !== 'hls') return;
+    const at = (media.currentTime || 0) > 0 ? now() : S.pendingSeek || S.hlsAt;
+    if (e.status === 404 && !S.hlsRenewed) {
+      S.hlsRenewed = true;
+      applyPlan(S.plan, at, S.wantPlay);
+      return;
+    }
+    S.choice = { ...S.choice, live: true };
+    applyPlan(plan(), at, S.wantPlay);
   }
 
   function applyPlan(p, at, play) {
@@ -320,6 +367,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
         // jsdom: the src is gone either way
       }
       S.pendingSeek = at > 0.5 ? at : 0;
+      S.hlsAt = at;
       startHls(p, at);
     } else {
       S.restarting = false;
@@ -365,8 +413,13 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     if (S.destroyed || !media.getAttribute('src')) return;
     const k = S.plan.kind;
     if (k === 'direct' && fallback()) return;
-    if (k === 'file' || k === 'hls') {
-      S.choice = { ...S.choice, live: true }; // the kept copy or the playlist failed: stream it live
+    if (k === 'hls') {
+      if (S.hlsJs?.recover()) return; // hls.js tries a picture it couldn't decode once more
+      hlsFailed();
+      return;
+    }
+    if (k === 'file') {
+      S.choice = { ...S.choice, live: true }; // the kept copy failed: stream it live
       applyPlan(plan(), now(), S.wantPlay);
       return;
     }
@@ -672,7 +725,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     card.hidden = true;
     root.classList.remove('is-asking');
     S.awaitingResume = false;
-    if (S.plan.kind === 'live') applyPlan(S.plan, at, true);
+    if (S.plan.kind === 'live' || S.plan.kind === 'hls') applyPlan(S.plan, at, true);
     else {
       if (at) {
         if (media.readyState >= 1) media.currentTime = at;
@@ -809,6 +862,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   media.addEventListener('seeking', () => cancelNext()); // dragged back to watch again: no next film
   media.addEventListener('playing', () => {
     S.restarting = false;
+    S.hlsRenewed = false;
     status('');
     root.classList.add('has-played');
   });
@@ -1155,8 +1209,8 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   if (resumeAt && ctx.from === 'resume') {
     applyPlan(startPlan, resumeAt, true);
   } else if (resumeAt) {
-    if (startPlan.kind === 'live') {
-      S.plan = startPlan;
+    if (startPlan.kind === 'live' || startPlan.kind === 'hls') {
+      S.plan = startPlan; // nothing is converted until the answer: then it starts where it should
     } else {
       applyPlan(startPlan, 0, false);
     }

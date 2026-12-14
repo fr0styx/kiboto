@@ -154,6 +154,8 @@ Calendar: at most 20,000 events and tasks each. Past that a phone's new item is 
 
 Image: it now carries Chromaprint's fpcalc 1.6.2, Google's libultrahdr 2.0.2 (as ultrahdr_app) and vainfo beside the VA-API video drivers, each pinned to its version and checked against its checksum when the image is built, ready for audio fingerprints, HDR photos and GPU video. Their licences are in the third-party list.
 
+Videos: browsers that can't play HLS themselves (Firefox, older Chrome and Edge) play a film whose picture the NAS converts as HLS through the hls.js player built into Kiboto (Safari keeps its own), so seeking jumps straight to the right place instead of restarting the conversion; a resumed film starts converting at the place, not from the start. If it can't play that way, the film streams as before.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

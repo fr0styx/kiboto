@@ -1,0 +1,8 @@
+hls.js
+Copyright (c) 2017 Dailymotion (http://www.dailymotion.com)
+
+Parts of hls.js (src/remux/mp4-generator.js and src/demux/exp-golomb.ts) are derived from the
+HLS library for video.js (https://github.com/videojs/videojs-contrib-hls), also under the
+Apache License 2.0: Copyright (c) 2013-2015 Brightcove.
+
+hls.light.min.mjs in this folder is npm hls.js 1.7.5, dist/hls.light.min.mjs, unchanged.

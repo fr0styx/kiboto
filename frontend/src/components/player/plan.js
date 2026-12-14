@@ -1,7 +1,8 @@
 /**
  * How the player plays a file: as it is (direct), as a converted copy the server keeps (file), as a
- * live conversion that restarts on every seek (live), or as HLS where the browser plays it natively
- * (hls). Pure functions, so the choice can be tested without a browser.
+ * live conversion that restarts on every seek (live), or as HLS (hls): natively where the browser
+ * plays HLS itself, else through hls.js (hls-engine.js). Pure functions, so the choice can be tested
+ * without a browser.
  */
 import { t } from '../../i18n.js';
 import {
@@ -73,6 +74,26 @@ export function nativeHls(probe) {
   );
 }
 
+const pageMediaSource = () =>
+  typeof window !== 'undefined' ? /** @type {any} */ (window).ManagedMediaSource || window.MediaSource : null;
+
+/** Whether hls.js can play the NAS's HLS here: Media Source Extensions with H.264 and AAC. */
+export function mseHls(ms = pageMediaSource()) {
+  try {
+    return Boolean(
+      ms && typeof ms.isTypeSupported === 'function' && ms.isTypeSupported('video/mp4; codecs="avc1.42E01E,mp4a.40.2"')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** How this browser plays HLS: 'native', 'hlsjs' (Media Source Extensions) or null. */
+export function hlsEngine(probe, ms = pageMediaSource()) {
+  if (nativeHls(probe)) return 'native';
+  return mseHls(ms) ? 'hlsjs' : null;
+}
+
 /**
  * The plan for this file and these choices.
  * choice: {audio: stream index, burn: stream index, q, channels, night, force: true after direct play failed,
@@ -80,7 +101,7 @@ export function nativeHls(probe) {
  * Night mode never makes a file convert: a kept copy or the file as it is goes through the browser's
  * compressor (night.js); only a conversion made anyway carries it to the NAS.
  */
-export function choosePlan(info, name, path, choice = {}, probe, family) {
+export function choosePlan(info, name, path, choice = {}, probe, family, ms = pageMediaSource()) {
   const direct = { kind: 'direct', src: directUrl(path), reasons: [], tryDirect: false };
   if (!info || !info.video) return direct;
   const reasons = playReasons(info, name, probe, family);
@@ -112,11 +133,13 @@ export function choosePlan(info, name, path, choice = {}, probe, family) {
       return { kind: 'file', src: convertedUrl(path, mode), mode, reasons, opts };
     }
   }
-  // HLS where the browser plays it itself: Safari always (it can't play a live MP4 stream it can't
-  // seek in), others when the picture is converted anyway. The session is made when it plays.
-  const hlsHere = nativeHls(probe) && ((family || browserFamily()) === 'safari' || mode === 'full');
+  // HLS: Safari always (it can't play a live MP4 stream it can't seek in), others when the picture
+  // is converted anyway, natively or through hls.js. A sound-only conversion stays a live stream (it
+  // keeps the picture as it is; the NAS's HLS converts the picture too). The session is made when it plays.
+  const engine = hlsEngine(probe, ms);
+  const hlsHere = engine && ((family || browserFamily()) === 'safari' || mode === 'full');
   if (!choice.live && hlsOffered(info) && hlsHere) {
-    return { kind: 'hls', mode: 'full', reasons, opts: { ...opts, mode: 'full' } };
+    return { kind: 'hls', engine, mode: 'full', reasons, opts: { ...opts, mode: 'full' } };
   }
   return { kind: 'live', mode, reasons, opts, prepare: plain ? convertedUrl(path, mode) : null };
 }

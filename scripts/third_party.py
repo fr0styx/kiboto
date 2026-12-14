@@ -65,10 +65,20 @@ VENDORED = [
         "frontend/vendor/guacamole-common-js/guacamole-common.js",
         "f20bc31886ba5ab65f42dae6915728f4a24825773fd61823c0c6db194b157edd",
     ),
+    (
+        "hls.js",
+        "1.7.5",
+        "Apache-2.0",
+        "hls.js (npm hls.js 1.7.5, dist/hls.light.min.mjs)",
+        "frontend/vendor/hlsjs/hls.light.min.mjs",
+        "963b9f6d1ada1a71db6b57eaa548c1b71f48a4c249940b2a0b487b1f668c98ba",
+    ),
 ]
 VENDORED_NOTICE = [
     "guacamole-common-js: Apache Guacamole. Copyright 2020 The Apache Software Foundation.",
     "This product includes software developed at The Apache Software Foundation (https://www.apache.org/).",
+    "hls.js: Copyright (c) 2017 Dailymotion (http://www.dailymotion.com).",
+    "hls.js derives parts from videojs-contrib-hls: Copyright (c) 2013-2015 Brightcove.",
 ]
 
 
