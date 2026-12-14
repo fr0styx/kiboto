@@ -641,7 +641,8 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
 
   function checkIntro() {
     if (!video) return;
-    const intro = S.restarting || !root.classList.contains('has-played') ? null : introAt(chapters, now());
+    const intro =
+      S.restarting || !root.classList.contains('has-played') ? null : introAt(chapters, now(), info && info.intro);
     const skip = $('.kbp-skip');
     skip.hidden = !intro;
     if (intro && S.shownIntro !== intro) {
@@ -651,7 +652,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   }
   $('.kbp-skip').addEventListener('click', (e) => {
     e.stopPropagation();
-    const intro = introAt(chapters, now());
+    const intro = introAt(chapters, now(), info && info.intro);
     if (intro) seekTo(intro.end);
   });
 

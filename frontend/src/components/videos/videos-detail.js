@@ -4,8 +4,9 @@
  * genres), the plot, then ONE primary button (Resume at 41:12 / Play), at most two more (Play from
  * the start while resuming; My list) and a "⋯" with the rest (Mark watched, Family lists…, Show in
  * File Explorer, Download, Find subtitles online… and the copy to watch offline, each only when the
- * person may use it). An episode says "S2 E4 · title" and links to all episodes of its show. The
- * file's facts (file, folder, size, picture, sound…) sit in a collapsed Details section. With Hide
+ * person may use it; an episode's Mark the intro…). An episode says "S2 E4 · title" and links to all
+ * episodes of its show. The file's facts (file, folder, size, intro, picture, sound…) sit in a
+ * collapsed Details section. With Hide
  * spoilers on, an unwatched episode's plot and its own frame stay hidden.
  *
  * GET /api/videos/item reads only the NAS's records. The file's tracks (picture, sound, subtitles,
@@ -101,7 +102,8 @@ export function playsLine(data) {
 /**
  * What the detail page's "⋯" holds (vidui-b): Mark watched, Family lists… (only with a family list
  * the person may change), Show in File Explorer, Download, Find subtitles online… (only while a
- * subtitle account is set) and the copy to watch offline (only while an administrator has it on).
+ * subtitle account is set), Mark the intro… (episodes, vidcv-f) and the copy to watch offline (only
+ * while an administrator has it on).
  */
 export function detailEntries(d, lists) {
   const p = (d.item || {}).progress || null;
@@ -115,6 +117,7 @@ export function detailEntries(d, lists) {
     { act: 'files', label: t('vapp.show_in_files', 'Show in Files') },
     { act: 'download', label: t('vdet.download', 'Download') },
     d.subtitles_online ? { act: 'subs', label: t('vmeta.find_subs', 'Find subtitles online…') } : null,
+    (d.item || {}).kind === 'episode' ? { act: 'intro', label: t('vintro.menu', 'Mark the intro…') } : null,
     ...offlineEntries(d.offline),
   ].filter(Boolean);
 }
@@ -127,6 +130,7 @@ function factsOf(d, info) {
     [t('vdet.folder', 'Folder'), d.folder],
     it.size ? [t('vdet.size', 'Size'), formatBytes(it.size, { decimals: 1 })] : null,
     it.seen ? [t('vdet.added', 'Added'), formatDate(it.seen)] : null,
+    d.intro ? [t('vintro.label', 'Intro'), `${clock(d.intro.start)}–${clock(d.intro.end)}`] : null,
     ...trackFacts(info),
   ].filter(Boolean);
 }

@@ -548,6 +548,14 @@ export function createHome(host, get = (u) => api.get(u)) {
     openSubs({ root: root(), path: it.path, title: cardTitle(it), opener });
   }
 
+  /** "Mark the intro…" on an episode's page: its dialog loads only when asked for; the page reads again after. */
+  async function markIntro(opener) {
+    const it = st.data && st.data.item;
+    if (!it) return;
+    const { openIntro } = await import('./videos-intro.js');
+    openIntro({ root: root(), path: it.path, title: cardTitle(it), intro: st.data.intro, opener, done: refresh });
+  }
+
   // ---- marks and lists --------------------------------------------------------------------------
 
   const MARKED = {
@@ -761,6 +769,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     else if (act === 'files') host.files(st.data.folder || null);
     else if (act === 'download') host.download?.(it.path, it.name);
     else if (act === 'subs') findSubs(anchor);
+    else if (act === 'intro') markIntro(anchor);
     else if (OFFLINE_ACTS[act]) offline(OFFLINE_ACTS[act]);
   }
 

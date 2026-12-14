@@ -61,10 +61,17 @@ const INTRO = /^(intro|opening|op|opening credits|vorspann|générique|generique
 
 export const isIntro = (title) => INTRO.test(String(title || '').trim());
 
-/** The intro chapter being played, when it has an end to skip to. */
-export function introAt(chapters, time) {
+/**
+ * The intro being played, when it has an end to skip to. An intro marked by hand (range = the file's
+ * details' `intro`, source "marked") is the only one; without one, a chapter named as the intro, else
+ * one found by comparing the season's episodes (source "found").
+ */
+export function introAt(chapters, time, range = null) {
+  const r = range && Number(range.end) > Number(range.start) ? range : null;
+  const inRange = r && time >= r.start && r.end > time + 1 ? r : null;
+  if (r && r.source === 'marked') return inRange;
   const c = chapterAt(chapters, time);
-  return c && isIntro(c.title) && c.end > time + 1 ? c : null;
+  return (c && isIntro(c.title) && c.end > time + 1 ? c : null) || inRange;
 }
 
 /** Marks for the scrub bar: [{pct, title}] (not the first chapter at 0). */

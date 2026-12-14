@@ -39831,6 +39831,119 @@
     "title": "InternetSpeedMeasureResponse",
     "type": "object"
    },
+   "IntroIn": {
+    "properties": {
+     "end": {
+      "exclusiveMinimum": 0.0,
+      "maximum": 7800.0,
+      "title": "End",
+      "type": "number"
+     },
+     "path": {
+      "maxLength": 4096,
+      "title": "Path",
+      "type": "string"
+     },
+     "start": {
+      "maximum": 7200.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "type": "number"
+     }
+    },
+    "required": [
+     "path",
+     "start",
+     "end"
+    ],
+    "title": "IntroIn",
+    "type": "object"
+   },
+   "IntroOut": {
+    "properties": {
+     "intro": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/IntroRange"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "intro"
+    ],
+    "title": "IntroOut",
+    "type": "object"
+   },
+   "IntroRange": {
+    "properties": {
+     "end": {
+      "title": "End",
+      "type": "number"
+     },
+     "source": {
+      "description": "\"marked\" (by hand) or \"found\" (by comparing the season's episodes)",
+      "title": "Source",
+      "type": "string"
+     },
+     "start": {
+      "title": "Start",
+      "type": "number"
+     }
+    },
+    "required": [
+     "start",
+     "end",
+     "source"
+    ],
+    "title": "IntroRange",
+    "type": "object"
+   },
+   "IntrosIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "IntrosIn",
+    "type": "object"
+   },
+   "IntrosOut": {
+    "properties": {
+     "found": {
+      "title": "Found",
+      "type": "integer"
+     },
+     "marked": {
+      "title": "Marked",
+      "type": "integer"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "ready": {
+      "description": "fpcalc is on this machine; without it nothing is compared and the setting is not offered",
+      "title": "Ready",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on",
+     "ready",
+     "found",
+     "marked"
+    ],
+    "title": "IntrosOut",
+    "type": "object"
+   },
    "JobCancelled": {
     "properties": {
      "id": {
@@ -133914,9 +134027,144 @@
     ]
    }
   },
+  "/api/v1/videos/intro": {
+   "delete": {
+    "description": "Removes the video's mark; `intro` is what is left (one found by comparing episodes) or null.",
+    "operationId": "delete_intro_api_v1_videos_intro_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IntroOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Intro",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Marks where the video's intro starts and ends (seconds), for everyone who may watch it; a mark\nwins over an intro that was found. At most ten minutes long.",
+    "operationId": "put_intro_api_v1_videos_intro_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IntroIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IntroOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Intro",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/intros": {
+   "put": {
+    "description": "Turns finding intros on or off for the household: each season's episodes are compared while\ntheir drives are awake, one season at a time. Off by default.",
+    "operationId": "put_intros_api_v1_videos_intros_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IntrosIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IntrosOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Intros",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/videos/item": {
    "get": {
-    "description": "A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index\nand the person's records hold, and whether its drive sleeps (then the page says the file's\ntracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,\nand what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: \"tmdb\") when the\nhousehold turned online details on; .nfo values win. `subtitles_online` says whether subtitles\ncan be searched online. `offline` is the person's copy to watch offline and its job ({copy,\njob}), null while an administrator has those copies off. Nothing is read from the video's drive.",
+    "description": "A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index\nand the person's records hold, and whether its drive sleeps (then the page says the file's\ntracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,\nand what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: \"tmdb\") when the\nhousehold turned online details on; .nfo values win. `subtitles_online` says whether subtitles\ncan be searched online. `offline` is the person's copy to watch offline and its job ({copy,\njob}), null while an administrator has those copies off. `intro` is where Skip intro jumps from and\nto ({start, end, source: \"marked\" | \"found\"}) or null. Nothing is read from the video's drive.",
     "operationId": "videos_item_api_v1_videos_item_get",
     "parameters": [
      {
@@ -133965,7 +134213,7 @@
   },
   "/api/v1/videos/library": {
    "get": {
-    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the\nhousehold's online services and people's age limits (Videos P2). For the person's own part of\nVideo settings: `adult` (kids and guests can't keep their own online keys, make family lists or\nstart Watch together) and `my_limit`, the age limit an administrator set for them, or null.\n`offline_on` says whether copies to watch offline are on (GET /api/videos/offline lists them).",
+    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the\nhousehold's online services and people's age limits (Videos P2). For the person's own part of\nVideo settings: `adult` (kids and guests can't keep their own online keys, make family lists or\nstart Watch together) and `my_limit`, the age limit an administrator set for them, or null.\n`offline_on` says whether copies to watch offline are on (GET /api/videos/offline lists them).\n`intros` ({on, ready, found, marked}) is finding intros, for those who set the online services.",
     "operationId": "videos_library_api_v1_videos_library_get",
     "responses": {
      "200": {

@@ -464,6 +464,16 @@ def _fresh_vm_restarts_and_graphs(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_intro_pass(monkeypatch):
+    """When one test's intro pass ran does not hold back the next test's (video_intros._LAST), and no
+    test starts the real fpcalc: a test that reads fingerprints puts its own fake runner there."""
+    from backend.services import video_intros
+
+    monkeypatch.setattr(video_intros, "_LAST", {"at": 0.0})
+    monkeypatch.setattr(video_intros, "RUNNER", lambda path, **_kw: None)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_offline_copies(monkeypatch):
     """No copy-to-watch-offline job of one test waits in the next (video_offline), nor in the Jobs
     centre, and no test starts its real worker: tests run the queue with run_next()."""

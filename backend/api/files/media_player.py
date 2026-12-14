@@ -30,6 +30,7 @@ from backend.services import (
     thumbs,
     tmdb,
     trickplay,
+    video_intros,
     video_pipeline,
 )
 from backend.services.path_access import check_user_path_access
@@ -240,6 +241,7 @@ def enrich(info: dict[str, Any], target: str, principal: AuthenticatedPrincipal)
         out["conversion"] = video_compat.capabilities()  # encoder, GPU decoding, tone mapping
         out["hls"] = keep and bool(info.get("duration"))  # POST /fs/hls makes a session for it
         out["subtitle_search"] = search_on(username)
+        out["intro"] = video_intros.intro_for(target)  # Skip intro: marked by hand or found (vidcv-f)
     return out
 
 

@@ -17,6 +17,7 @@
  * GET /api/videos/online and /api/videos/ratings) feed it; none of them reads a folder, so opening the
  * page wakes no drive.
  */
+import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { bindLibrary, foldersHtml } from './videos-library.js';
@@ -238,6 +239,27 @@ export function savePref(el, save = savePrefs) {
   return save({ [name]: el.value });
 }
 
+/** For administrators, once fpcalc may run here: finding intros (vidcv-f), off until turned on. */
+export function introsHtml(ix) {
+  return html`<div class="vonl-card">
+    <label class="vonl-check"><input type="checkbox" data-vset-intros ${ix.on ? 'checked' : ''}> ${t('vset.intros', 'Find intros in TV shows')}</label>
+    <p class="vapp-note is-top">${t('vset.intros_text', 'Kiboto compares the first ten minutes of the episodes of each season, one season at a time and only while their drive is awake, and offers Skip intro where they share an opening. Anyone who may watch an episode can also mark its intro from its page.')}</p>
+    <p class="vonl-status" role="status" aria-live="polite" data-vset-intros-said>${ix.on ? t('vset.intros_found', 'Intros found: {n}', { n: ix.found || 0 }) : ''}</p>
+  </div>`;
+}
+
+/** Turns finding intros on or off from its box; the box goes back when the NAS refuses. */
+export async function saveIntros(el, http = api) {
+  const said = el.closest('.vonl-card')?.querySelector('[data-vset-intros-said]');
+  try {
+    await http.put('/api/videos/intros', { on: el.checked });
+    if (said) said.textContent = t('vonl.saved', 'Saved.');
+  } catch (err) {
+    el.checked = !el.checked;
+    if (said) said.textContent = /** @type {any} */ (err)?.message || '';
+  }
+}
+
 /** The person's own way of browsing: Hide spoilers (off unless they turn it on). view = their Videos view. */
 export function browseHtml(view) {
   return html`<div class="vonl-card">
@@ -286,6 +308,8 @@ export function sectionsFor(d) {
     });
   if (lib.can_set_online)
     house.push({ id: 'sharing', title: t('vset.sharing', 'Sharing at home'), body: sharingBody() });
+  if (lib.can_set_online && lib.intros && lib.intros.ready)
+    house.push({ id: 'intros', title: t('player.skip_intro', 'Skip intro'), body: introsHtml(lib.intros) });
   if (d.offline && d.offline.can_set)
     house.push({ id: 'offline', title: t('voff.sec_house', 'Copies to watch offline'), body: capHtml(d.offline) });
   if (d.gpu && d.gpu.chip) house.push({ id: 'gpu', title: t('vgpu.title', 'Converting videos'), body: gpuHtml(d.gpu) });
@@ -396,6 +420,7 @@ export function bindSettings(host) {
       if (said) said.textContent = t('vonl.saved', 'Saved.');
       return;
     }
+    if (el.matches?.('[data-vset-intros]')) return void saveIntros(/** @type {any} */ (el));
     if (!el.matches?.('[data-vset-pref]')) return;
     savePref(el);
     const said = host.body.querySelector('[data-vset-pref-said]');

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1350 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1353 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1542,6 +1542,9 @@ request and response schemas.
 | `GET` | `/api/v1/videos/gpu` | `system:config` | Whether conversions use the graphics chip, what its last test found and whether one is passed in |
 | `PUT` | `/api/v1/videos/gpu` | `system:config` | Turns the graphics chip off, or on after a 5-second test clip passes on it (decoding, converting or both) |
 | `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why, can_manage, limited}): `up_next` has one card… |
+| `DELETE` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Removes the video's mark; `intro` is what is left (one found by comparing episodes) or null |
+| `PUT` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Marks where the video's intro starts and ends (seconds), for everyone who may watch it; a mark wins over an intro that was found |
+| `PUT` | `/api/v1/videos/intros` | `system:config` | Turns finding intros on or off for the household: each season's episodes are compared while their drives are awake, one season at a time |
 | `GET` | `/api/v1/videos/item` | any of `shares:read`, `storage:read`, `system:view` | A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index and the person's records hold, and whether its… |
 | `GET` | `/api/v1/videos/library` | any of `shares:read`, `storage:read`, `system:view` | Where the videos come from: the folders Kib reads (for Videos, Photos and search together) with each one's number of videos, state (readi… |
 | `PUT` | `/api/v1/videos/library/kind` | `ai:manage` | What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home videos, or auto (guess again) |

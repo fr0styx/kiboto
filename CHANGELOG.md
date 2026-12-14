@@ -312,6 +312,10 @@ Photos: People can keep a birthday for a named person (optional, only for memori
 
 Photos: JPEG photos with an HDR gain map (Ultra HDR, as recent phones save them) keep their HDR in thumbnails and the viewer on screens and browsers that show HDR, made once with libultrahdr while the drive is awake. Elsewhere photos look exactly as before, and the original file is never changed.
 
+Videos: anyone who may watch an episode can mark where its intro starts and ends (⋯ → Mark the intro… on its page); the player then shows Skip intro there for everyone who may watch it, and the intro is listed under Details.
+
+Videos: administrators can turn on Find intros in TV shows (Video settings → Skip intro, off until turned on). Kiboto then compares the first ten minutes of each season's episodes with Chromaprint, one season at a time, at idle priority and only while their drive is awake, and offers Skip intro where they share an opening; an intro marked by hand still wins.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

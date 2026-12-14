@@ -102,6 +102,7 @@ READ_LIKE = {
     "/api/v1/videos/captions": "captions Kib makes for a video they may read: saved next to it only where they may write, else in their own data",
     "/api/v1/videos/offline": "a phone-sized copy of a video they may play, kept in their own folder in Kiboto's data, never in a media folder",
     "/api/v1/videos/marks": "their own watched marks, kept by path; no file is touched",
+    "/api/v1/videos/intro": "the household's Skip intro mark for a video they may watch, kept in Kiboto's data; no file is touched",
     "/api/v1/videos/lists": "their own My list; family lists only for adults (role checked); no file is touched",
     "/api/v1/videos/lists/{list_id}": "renames or deletes a family list: adults only (role checked); no file is touched",
     "/api/v1/videos/lists/{list_id}/items": "videos they may open in My list or, for adults, a family list; no file is touched",

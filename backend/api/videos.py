@@ -25,6 +25,7 @@ from backend.services import (
     ai_access,
     auto_captions,
     video_catalog,
+    video_intros,
     video_library,
     video_lists,
     video_ratings,
@@ -223,7 +224,8 @@ def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
     and what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: "tmdb") when the
     household turned online details on; .nfo values win. `subtitles_online` says whether subtitles
     can be searched online. `offline` is the person's copy to watch offline and its job ({copy,
-    job}), null while an administrator has those copies off. Nothing is read from the video's drive."""
+    job}), null while an administrator has those copies off. `intro` is where Skip intro jumps from and
+    to ({start, end, source: "marked" | "found"}) or null. Nothing is read from the video's drive."""
     target = clean_path(path)
     readable = indexed_path_checker(principal)
     if not video_library.is_video(target) or video_library._left_out(target) or not readable(target):
@@ -243,6 +245,7 @@ def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
         "details": details,
         "subtitles_online": _subtitles_on(principal),
         "offline": _offline(principal, target),
+        "intro": video_intros.intro_for(target),
     }
 
 
@@ -293,16 +296,19 @@ def videos_library(principal: AuthenticatedPrincipal = Depends(get_current_princ
     household's online services and people's age limits (Videos P2). For the person's own part of
     Video settings: `adult` (kids and guests can't keep their own online keys, make family lists or
     start Watch together) and `my_limit`, the age limit an administrator set for them, or null.
-    `offline_on` says whether copies to watch offline are on (GET /api/videos/offline lists them)."""
+    `offline_on` says whether copies to watch offline are on (GET /api/videos/offline lists them).
+    `intros` ({on, ready, found, marked}) is finding intros, for those who set the online services."""
     from backend.services import video_offline
 
+    config = bool(principal.is_system or principal.has_any_scope("system:config"))
     return {
         **video_sources.library(indexed_path_checker(principal), can_manage(principal)),
-        "can_set_online": bool(principal.is_system or principal.has_any_scope("system:config")),
+        "can_set_online": config,
         "can_set_limits": bool(principal.is_system or principal.has_any_scope("users:write")),
         "adult": video_lists.adult(principal.role_id),
         "my_limit": video_ratings.own_limit(_user(principal)),
         "offline_on": video_offline.enabled(),
+        "intros": video_intros.public() if config else None,
     }
 
 

@@ -372,6 +372,18 @@ def _run_media_sweep(now: float) -> None:
         logger.warning("[Scheduler] Media clean-up failed: %s", e)
 
 
+def _run_intros(now: float) -> None:
+    """Skip intro: one season's episodes compared while their drives are awake (video_intros; off
+    until an administrator turns it on, and only where fpcalc may run)."""
+    try:
+        from backend.services import video_intros
+
+        if video_intros.due():
+            on_its_own("intros", video_intros.tick, now)
+    except (OSError, ValueError) as e:
+        logger.warning("[Scheduler] Finding intros failed: %s", e)
+
+
 _LAST_ROUTE_CHECK = {"at": 0.0}
 ROUTE_CHECK_S = 600
 
@@ -873,6 +885,7 @@ def _run_scheduled_tasks():
         _run_usb_disks()
         _run_upload_sweep(now)
         _run_media_sweep(now)
+        _run_intros(now)
         _run_route_check(now)
         _run_user_scripts(now)
         _run_smb_hours()
