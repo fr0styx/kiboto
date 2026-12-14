@@ -186,7 +186,7 @@ describe('Drive Health window, rebuilt', () => {
     route();
     await dh.openDriveHealth('sdb');
     await flush();
-    document.querySelector('.dh-report-row [data-dh-print]').click();
+    document.querySelector('.dh-menu-list [data-dh-print]').click();
     // the print page loads lazily: wait for it rather than for a fixed number of ticks (slow under load)
     const frame = await vi.waitFor(
       () => {

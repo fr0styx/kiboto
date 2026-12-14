@@ -154,11 +154,11 @@ describe('Drive Health', () => {
     const win = document.getElementById('drive-health-window');
     expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdc&days=30');
     expect(win.querySelector('#dh-about').textContent).toContain('3.6 years left');
-    // the temperature and history are part of the page's story: open, drawn from the same read
-    const details = win.querySelector('#dh-history');
-    expect(details.open).toBe(true);
-    expect(details.querySelector('.dh-history-body').textContent).toContain('No readings stored yet');
-    expect(api.get.mock.calls.filter(([u]) => u.startsWith('/api/drives/history'))).toHaveLength(1);
+    // the temperature card is drawn at once (today's readings); About keeps the 30-day read
+    const card = win.querySelector('#dh-history');
+    expect(card.querySelector('.dh-history-body').textContent).toContain('No readings stored yet');
+    expect(api.get.mock.calls.filter(([u]) => u === '/api/drives/history?dev=sdc&days=30')).toHaveLength(1);
+    expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdc&days=1');
   });
 
   it('leaves a sleeping drive asleep when the wake is not confirmed', async () => {
@@ -223,7 +223,7 @@ describe('Drive Health', () => {
     const win = document.getElementById('drive-health-window');
     expect(api.get).toHaveBeenCalledWith('/api/disk_detail?dev=sdb');
     expect(api.get.mock.calls.some(([u]) => u.includes('wake=true'))).toBe(false);
-    expect(win.querySelector('.dh-note').textContent).toContain('it was not woken');
+    expect(win.querySelector('.dh-asleep-chip').textContent).toContain('Asleep · readings from');
     win.querySelector('[data-dh-wake]').click();
     await flush();
     expect(api.get).toHaveBeenCalledWith('/api/disk_detail?dev=sdb&wake=true');

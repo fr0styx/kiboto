@@ -7,16 +7,19 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { labelText } from './drive-health-report.js';
 
-/** The bays and M.2 slots with the drive in each: [{label, dev}] (dev '' for an empty bay). */
+/** The bays and M.2 slots with the drive in each: [{label, dev, kind}] (dev '' for an empty bay,
+ *  kind 'bay' or 'm2'). */
 export function baySlots(config) {
   if (!config || !Array.isArray(config.bays) || !config.bays.length) return [];
   const bays = config.bays.map((b) => ({
     label: b.custom_label || t('dhp.bay_n', 'Bay {n}', { n: b.slot_index }),
     dev: (b.is_populated && b.disk && b.disk.dev) || '',
+    kind: 'bay',
   }));
   const m2 = (config.nvme_slots || []).map((s) => ({
     label: t('dhp.m2_n', 'M.2 slot {n}', { n: s.slot_index }),
     dev: (s.disk && s.disk.dev) || '',
+    kind: 'm2',
   }));
   return [...bays, ...m2];
 }

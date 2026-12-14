@@ -164,7 +164,7 @@ function gapBands(svg, runs, map, now, gap) {
     if (x2 - x1 > 56) {
       const label = svgEl('text', {
         x: r1((x1 + x2) / 2),
-        y: LAYOUT.top + 14,
+        y: LAYOUT.top + map.h - 6, // at the foot: the limit lines' labels sit at the top
         'text-anchor': 'middle',
         class: 'dh-tc-tick',
       });

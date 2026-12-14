@@ -171,22 +171,19 @@ describe('the head card', () => {
     ]);
   });
 
-  it('puts the sentence, what to do and every line that applies in one card', () => {
+  it('puts every line that applies in one card for the technical details (the verdict leads the page)', () => {
     const box = el(S.summaryCardHtml(HEALTH, null));
-    expect(box.querySelector('.dh-sentence').textContent).toBe('The drive keeps replacing worn-out sectors');
-    expect(box.querySelector('.dh-todo').textContent).toContain('Copy what matters');
+    expect(box.querySelector('.dh-sentence')).toBeNull();
     expect([...box.querySelectorAll('[data-dh-line]')].map((li) => li.dataset.dhLine)).toEqual([
       'risk',
       'model',
       'signals',
     ]);
     expect(box.querySelector('.dh-badge')).not.toBeNull();
-    // an older server: the sentence and what to do, nothing else
-    const old = el(
+    // an older server: nothing to add
+    expect(
       S.summaryCardHtml({ verdict: 'ok', label: 'Healthy', summary: 'No sign of trouble.', findings: [] }, null)
-    );
-    expect(old.querySelector('.dh-todo').textContent).toContain('Nothing to do.');
-    expect(old.querySelector('.dh-lines, .dh-score, .dh-badge')).toBeNull();
+    ).toBe('');
   });
 
   it('leads with the most severe finding still counted', () => {
@@ -573,7 +570,7 @@ describe('history over 7, 30 or 90 days', () => {
     expect(box.textContent).toContain('Readings are kept for 45 days.');
   });
 
-  it('switches between 7, 30 and 90 days, reading each range once', async () => {
+  it('opens on today and switches to 30 and 90 days, reading each range once', async () => {
     api.get.mockReset();
     api.get.mockImplementation(async (url) => {
       if (url.startsWith('/api/drives/history'))
@@ -583,15 +580,17 @@ describe('history over 7, 30 or 90 days', () => {
     const host = document.createElement('div');
     document.body.append(host);
     await H.mountHistory(host, { dev: 'sdb', serial: 'B', limits: [], first: null, isCurrent: () => true });
-    expect(host.querySelector('[data-dh-range="30"]').getAttribute('aria-pressed')).toBe('true');
-    host.querySelector('[data-dh-range="7"]').click();
-    await flush();
-    await flush();
-    expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdb&days=7');
-    expect(host.querySelector('[data-dh-range="7"]').getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[data-dh-range="1"]').getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[data-dh-range="1"]').textContent).toBe('Today');
+    expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdb&days=1');
     host.querySelector('[data-dh-range="30"]').click();
     await flush();
-    expect(api.get.mock.calls.filter(([u]) => u === '/api/drives/history?dev=sdb&days=30')).toHaveLength(1);
+    await flush();
+    expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdb&days=30');
+    expect(host.querySelector('[data-dh-range="30"]').getAttribute('aria-pressed')).toBe('true');
+    host.querySelector('[data-dh-range="1"]').click();
+    await flush();
+    expect(api.get.mock.calls.filter(([u]) => u === '/api/drives/history?dev=sdb&days=1')).toHaveLength(1);
     host.remove();
   });
 });

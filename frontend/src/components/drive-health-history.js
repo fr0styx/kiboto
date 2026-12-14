@@ -1,7 +1,7 @@
 /**
  * Drive Health, History: charts with dates and units of a drive's temperature (with its warm and
  * too-hot limits), every error counter that ever moved, an SSD's wear and the data written, over
- * 7, 30 or 90 days. All from the stored readings: no drive is woken for them.
+ * today, 30 or 90 days. All from the stored readings: no drive is woken for them.
  *
  * Temperature and counters come from /api/drives/history (by device), wear and data written from
  * the stored values (/api/drives/attributes, by serial). A server that keeps fewer days answers
@@ -13,7 +13,7 @@ import { t } from '../i18n.js';
 import { formatNumber } from '../format.js';
 import { timeChart } from './drive-charts.js';
 
-export const RANGES = [7, 30, 90];
+export const RANGES = [1, 30, 90]; // today, a month, all that is kept (90 days)
 
 export const COUNTER_NAMES = {
   reallocated_sectors: () => t('dh.r_realloc', 'Replaced sectors'),
@@ -101,7 +101,7 @@ function counterCharts(box, h, days, width) {
   }
   if (!names.length) {
     const p = note(t('dh.h_clean', 'No error counter has moved in this time.'));
-    p.className = 'dh-allgood';
+    p.className = 'dh-hint';
     box.append(p);
   }
 }
@@ -156,11 +156,14 @@ export function historyBody(h, opts = {}) {
   return box;
 }
 
-/** The 7 / 30 / 90-day switch. */
+const rangeWord = (d) =>
+  d === 1 ? t('dhh.today', 'Today') : t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: d });
+
+/** The Today / 30 / 90-day switch. */
 export const rangeSwitchHtml = (days) =>
   `<div class="dh-range" role="group" aria-label="${escapeHtml(t('dhp.range', 'Time shown'))}" data-i18n-aria-label="dhp.range">${RANGES.map(
     (d) =>
-      `<button type="button" class="btn-pill-toggle is-small${d === days ? ' active' : ''}" data-dh-range="${d}" aria-pressed="${d === days}">${escapeHtml(t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: d }))}</button>`
+      `<button type="button" class="btn-pill-toggle is-small${d === days ? ' active' : ''}" data-dh-range="${d}" aria-pressed="${d === days}">${escapeHtml(rangeWord(d))}</button>`
   ).join('')}</div>`;
 
 /**
@@ -217,5 +220,5 @@ export function mountHistory(host, ctx) {
     const days = Number(btn.getAttribute('data-dh-range'));
     draw(days).then(() => /** @type {HTMLElement | null} */ (host.querySelector(`[data-dh-range="${days}"]`))?.focus());
   });
-  return draw(30);
+  return draw(ctx.days || 1);
 }

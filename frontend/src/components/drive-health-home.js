@@ -108,10 +108,16 @@ export function tempWords(d) {
   return t('dhh.temp_at', '{temp} at {time}', { temp: c, time: formatTime(d.reading_ts) });
 }
 
-export function tempHtml(d) {
+const THERM = raw(
+  '<svg class="dh-therm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></svg>'
+);
+
+/** The temperature words with a moon for a sleeping drive; `therm` adds a thermometer to an awake one. */
+export function tempHtml(d, therm = false) {
   const words = tempWords(d);
   if (!words) return '';
-  return html`<span class="dh-temp${d.asleep ? ' is-asleep' : ''}">${d.asleep ? MOON : ''}${words}</span>`;
+  const icon = d.asleep ? MOON : therm ? THERM : '';
+  return html`<span class="dh-temp${d.asleep ? ' is-asleep' : ''}">${icon}${words}</span>`;
 }
 
 /** The one-line reason on a tile or card: the server's summary, or what a sleeping drive's last
@@ -180,31 +186,10 @@ export function checkedWords(ts, now = Date.now() / 1000) {
   return t('dhh.checked_on', 'Checked on {date}', { date: formatDate(ts, { day: 'numeric', month: 'short' }) });
 }
 
-/** "Asleep and left asleep: 2", or ''. */
+/** "2 asleep, left asleep", or ''. */
 export function asleepWords(drives) {
   const n = (drives || []).filter((d) => d.asleep).length;
-  return n ? t('dhh.left_asleep', 'Asleep and left asleep: {n}', { n }) : '';
-}
-
-// --- the home page ---
-
-/** A bay tile (a button that opens the drive), or an empty bay. */
-function tileHtml(slot, d, bays) {
-  if (!d)
-    return html`<li><div class="dh-tile is-empty">
-      <span class="dh-tile-bay">${slot.label}</span>
-      <span class="dh-tile-kind">${t('dhp.bay_empty', 'Empty')}</span>
-      <span class="dh-hint">${t('dhh.empty_bay', 'Room for a spare or a bigger pool')}</span>
-    </div></li>`;
-  const v = look(d);
-  const kind = [kindWord(d), d.role ? roleText(d.role) : ''].filter(Boolean).join(' · ');
-  return html`<li><button type="button" class="dh-tile ${v.cls}" data-dh-dev="${d.dev}">
-    <span class="dh-tile-bay">${driveName(d, bays)}</span>
-    <span class="dh-tile-kind">${kind}</span>
-    ${pillHtml(d)}
-    <span class="dh-tile-reason">${reasonWords(d)}</span>
-    ${tempHtml(d)}
-  </button></li>`;
+  return n ? t('dhh.left_asleep', '{n} asleep, left asleep', { n }) : '';
 }
 
 let _roleText = (r) => r;
@@ -214,26 +199,197 @@ export function setRoleText(fn) {
 }
 const roleText = (r) => _roleText(r);
 
-/** The bays in the box with the drive in each, then the drives in no bay. */
-export function baysHtml(drives, config, bays) {
+// --- pools: which pool a drive is in, and whether another drive holds a full copy of it ---
+
+const COPY_LAYOUTS = new Set(['mirror', 'raid1', 'raid1c3', 'raid1c4']);
+const WHOLE_DRIVE = /^(nvme\d+n\d+|x?vd[a-z]+|sd[a-z]+)/;
+
+/** dev -> {name, copies, others} from /api/storage/pools: `copies` when every member is a full copy
+ *  (a mirror, RAID 1), `others` the pool's other drives. Empty when the pools are not known. */
+export function poolIndex(data) {
+  const out = new Map();
+  for (const p of (data && data.pools) || []) {
+    const devs = (p.members || [])
+      .map((m) => (WHOLE_DRIVE.exec(String(m.device || '').replace(/^\/dev\//, '')) || [''])[0])
+      .filter(Boolean);
+    const layout = String(p.fs_profile || '')
+      .toLowerCase()
+      .split('+')
+      .filter(Boolean);
+    const copies = p.pool_type === 'md_raid1' || (layout.length > 0 && layout.every((l) => COPY_LAYOUTS.has(l)));
+    for (const dev of devs) out.set(dev, { name: p.name, copies, others: devs.filter((o) => o !== dev) });
+  }
+  return out;
+}
+
+const byDev = (drives, dev) => (drives || []).find((d) => d.dev === dev) || { dev, model: '' };
+
+/** "Tank · copy of Bay 2" for one half of a two-drive mirror, else the pool's name, else the role. */
+export function poolWords(d, ctx) {
+  const p = ctx.pools && ctx.pools.get(d.dev);
+  if (!p) return d.role ? roleText(d.role) : '';
+  if (p.copies && p.others.length === 1)
+    return t('dhh.pool_copy', '{pool} · copy of {name}', {
+      pool: p.name,
+      name: driveName(byDev(ctx.drives, p.others[0]), ctx.bays),
+    });
+  return p.name;
+}
+
+/** The drive that holds a full copy of `d` and shows no warning sign, by name, or ''. */
+export function safeCopy(d, ctx) {
+  const p = d && ctx.pools && ctx.pools.get(d.dev);
+  if (!p || !p.copies || p.others.length !== 1) return '';
+  const other = (ctx.drives || []).find((o) => o.dev === p.others[0]);
+  return other && ['is-ok', 'is-asleep'].includes(look(other).cls) ? driveName(other, ctx.bays) : '';
+}
+
+/** "Your files are safe for now: Bay 1 holds a full copy of Bay 2.", or '' when that is not known. */
+export function safeWords(d, ctx) {
+  const other = safeCopy(d, ctx);
+  return other
+    ? t('dhh.safe', 'Your files are safe for now: {other} holds a full copy of {name}.', {
+        other,
+        name: driveName(d, ctx.bays),
+      })
+    : '';
+}
+
+// --- the home page ---
+
+const ICON = (path) =>
+  raw(`<svg class="dh-hbtn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`);
+export const ICONS = {
+  refresh: ICON('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7'),
+  report: ICON('M12 4v11m-5-5 5 5 5-5M5 20h14'),
+  gear: ICON(
+    'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'
+  ),
+  clock: ICON('M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z'),
+  warn: ICON('M12 3l10 18H2zM12 10v4M12 17v.5'),
+  ok: ICON('M5 12l5 5 9-10'),
+  moon: ICON('M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z'),
+  back: ICON('M15 18l-6-6 6-6'),
+  more: ICON('M5 12h.01M12 12h.01M19 12h.01'),
+  light: ICON('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'),
+};
+
+/** The page's own head: "Drives", when they were checked and how many sleep, and its buttons. */
+export function homeHeadHtml(ctx) {
+  const fresh = [checkedWords(ctx.checked), asleepWords(ctx.drives)].filter(Boolean).join(' · ');
+  const label = t('dhh.refresh', 'Check awake drives');
+  const gear = ctx.canSettings
+    ? html`<button type="button" class="dh-hbtn dh-ibtn" data-dh-nav="settings" aria-label="${t('dhh.settings', 'Settings')}" data-i18n-aria-label="dhh.settings" title="${t('dhh.settings', 'Settings')}" data-i18n-title="dhh.settings">${ICONS.gear}</button>`
+    : '';
+  return html`<div class="dh-phead">
+    <h3 class="dh-title dh-ptitle" id="dh-detail-title" tabindex="-1">${t('dh.drives', 'Drives')}</h3>
+    <span class="dh-phead-fresh">${fresh ? html`${ICONS.clock}${fresh}` : ''}</span>
+    <span class="dh-phead-acts">
+      <button type="button" class="dh-hbtn dh-refresh" data-dh-act="refresh" title="${t('dhh.refresh_hint', 'Reads the drives that are awake; a sleeping drive is left asleep')}" data-i18n-title="dhh.refresh_hint">${ICONS.refresh}<span class="dh-hbtn-text">${label}</span></button>
+      <button type="button" class="dh-hbtn" data-dh-act="export">${ICONS.report}<span class="dh-hbtn-text">${t('dh.export', 'Save a report')}</span></button>
+      ${gear}
+    </span>
+  </div>`;
+}
+
+const ORDER = ['is-now', 'is-soon', 'is-watch', 'is-unknown', 'is-asleep', 'is-ok'];
+/** The drives, the one that needs a look most first (bay order otherwise kept). */
+export function byNeed(drives) {
+  return (drives || [])
+    .map((d, i) => [d, i])
+    .sort(([a, i], [b, j]) => ORDER.indexOf(look(a).cls) - ORDER.indexOf(look(b).cls) || i - j)
+    .map(([d]) => d);
+}
+
+/** The banner across the top: the household sentence, whether the files are safe, "See Bay 2". */
+export function bannerHtml(ctx) {
+  const drives = ctx.drives || [];
+  const cls = householdClass(drives);
+  const worst = byNeed(drives)[0];
+  const act = worst && ['is-now', 'is-soon', 'is-watch'].includes(look(worst).cls) ? worst : null;
+  const safe = act && look(act).cls !== 'is-watch' ? safeWords(act, ctx) : '';
+  return html`<div class="dh-banner ${cls}">
+    ${cls === 'is-ok' ? ICONS.ok : ICONS.warn}
+    <p class="dh-banner-text">${householdSentence(drives, ctx.bays)}${safe ? ` ${safe}` : ''}</p>
+    ${act ? html`<button type="button" class="dh-pbtn" data-dh-dev="${act.dev}">${t('dhh.see', 'See {name}', { name: driveName(act, ctx.bays) })}</button>` : ''}
+  </div>`;
+}
+
+/** A bay as a drive caddy (a button that opens the drive), or an empty bay. */
+function caddyHtml(slot, d, ctx) {
+  if (!d)
+    return html`<li><div class="dh-tile dh-caddy is-empty">
+      <span class="dh-tile-top"><span class="dh-tile-bay">${slot.label}</span><span class="dh-led" aria-hidden="true"></span></span>
+      <span class="dh-slots" aria-hidden="true"></span>
+      <span class="dh-empty-mark" aria-hidden="true">+</span>
+      <span class="dh-tile-kind">${t('dhp.bay_empty', 'Empty')}</span>
+      <span class="dh-hint">${t('dhh.empty_bay', 'Room for a spare or a bigger pool')}</span>
+    </div></li>`;
+  const v = look(d);
+  const name = driveName(d, ctx.bays);
+  const note =
+    v.asleep && v.cls !== 'is-asleep' ? html`<span class="dh-tile-note"> · ${t('dh.asleep', 'Asleep')}</span>` : '';
+  return html`<li><button type="button" class="dh-tile dh-caddy ${v.cls}" data-dh-dev="${d.dev}">
+    <span class="dh-tile-top"><span class="dh-tile-bay">${name}${note}</span><span class="dh-led" aria-hidden="true"></span></span>
+    <span class="dh-slots" aria-hidden="true"></span>
+    <span class="dh-tile-kind">${kindWord(d)}</span>
+    <span class="dh-tile-role">${poolWords(d, ctx)}</span>
+    <span class="dh-tile-foot">${pillHtml(d)}<span class="dh-tile-reason">${reasonWords(d)}</span>${tempHtml(d, true)}</span>
+  </button></li>`;
+}
+
+/** A drive outside the bays (an M.2 slot inside, a USB disk) as a slim strip under them. */
+function stripHtml(label, d, ctx) {
+  const v = look(d);
+  const role = poolWords(d, ctx);
+  return html`<li><button type="button" class="dh-strip ${v.cls}" data-dh-dev="${d.dev}">
+    ${label ? html`<span class="dh-strip-where">${label}</span>` : ''}
+    <span class="dh-strip-name"><strong>${label ? kindWord(d) || driveName(d, ctx.bays) : driveName(d, ctx.bays)}</strong>${role ? html`<span class="dh-tile-role"> · ${role}</span>` : ''}</span>
+    ${pillHtml(d)}${tempHtml(d)}
+  </button></li>`;
+}
+
+/** The front of the NAS: its bays as caddies in a row, then the M.2 slots and other drives as strips. */
+export function baysHtml(drives, config, bays, ctx = {}) {
+  const c = { ...ctx, drives, bays };
   const slots = baySlots(config);
-  const byDev = new Map((drives || []).map((d) => [d.dev, d]));
-  const placed = slots.filter((s) => s.dev && byDev.has(s.dev));
-  const loose = (drives || []).filter((d) => !placed.some((s) => s.dev === d.dev));
-  const grid = placed.length
-    ? html`<section class="dh-section dh-home-bays">
-        <h4>${t('dhh.front', 'Front of the box')}</h4>
-        <p class="dh-hint">${t('dhh.front_hint', 'Choose a drive to open it.')}</p>
-        <ul class="dh-tiles">${slots.map((s) => tileHtml(s, s.dev ? byDev.get(s.dev) : null, bays))}</ul>
-      </section>`
-    : '';
-  const rest = loose.length
-    ? html`<section class="dh-section">
-        <h4>${placed.length ? t('dhh.not_in_bay', 'Not in a bay') : t('dhh.your_drives', 'Your drives')}</h4>
-        <ul class="dh-tiles">${loose.map((d) => tileHtml({ label: '', dev: d.dev }, d, bays))}</ul>
-      </section>`
-    : '';
-  return html`${grid}${rest}`;
+  const devs = new Map((drives || []).map((d) => [d.dev, d]));
+  const front = slots.filter((s) => s.kind !== 'm2');
+  const placed = new Set(slots.filter((s) => s.dev && devs.has(s.dev)).map((s) => s.dev));
+  const usb = (d) => d.transport === 'usb' || d.kind === 'usb';
+  const strips = [
+    ...slots
+      .filter((s) => s.kind === 'm2' && devs.has(s.dev))
+      .map((s) => [t('dhh.inside', 'Inside · {slot}', { slot: s.label }), devs.get(s.dev)]),
+    ...(drives || []).filter((d) => !placed.has(d.dev)).map((d) => [usb(d) ? 'USB' : '', d]),
+  ];
+  const tiles = placed.size
+    ? front.map((s) => caddyHtml(s, s.dev ? devs.get(s.dev) : null, c))
+    : (drives || []).filter((d) => !usb(d)).map((d) => caddyHtml({ label: '' }, d, c));
+  const rest = placed.size ? strips : strips.filter(([, d]) => usb(d));
+  return html`<section class="dh-box dh-home-bays" aria-labelledby="dh-front-h">
+    <div class="dh-box-head">
+      <h4 id="dh-front-h">${placed.size ? t('dhh.front', 'Front of the NAS') : t('dhh.your_drives', 'Your drives')}</h4>
+      <span class="dh-hint">· ${t('dhh.front_hint', 'Choose a drive to open it.')}</span>
+    </div>
+    <ul class="dh-tiles">${tiles}</ul>
+    ${rest.length ? html`<ul class="dh-strips">${rest.map(([label, d]) => stripHtml(label, d, c))}</ul>` : ''}
+  </section>`;
+}
+
+/** The colours and their words, and that backups still matter. */
+export function legendHtml() {
+  const items = [
+    ['is-ok', t('dh.label.ok', 'Healthy')],
+    ['is-watch', t('dh.label.watch', 'Keep an eye on it')],
+    ['is-soon', t('dh.label.soon_replace', 'Replace soon')],
+    ['is-asleep', t('dh.asleep', 'Asleep')],
+    ['is-unknown', t('dhh.cant_read', 'Can’t read')],
+  ];
+  return html`<div class="dh-legend">
+    <ul class="dh-legend-list">${items.map(([cls, word]) => html`<li class="${cls}"><span class="dh-led" aria-hidden="true"></span>${word}</li>`)}</ul>
+    <span class="dh-hint dh-backups">${t('dhh.backups', 'Even a drive with no warning signs can fail without warning. Keep backups.')}</span>
+  </div>`;
 }
 
 /** The warning and too-hot levels of a drive: its own limit, else the usual ones for its kind. */
@@ -245,27 +401,41 @@ export function limitsOf(d, limits, notes) {
   return [Number(l[0]), Number(l[1])];
 }
 
-/** Temperature now: a bar per drive, the warning level as a tick; a sleeping drive shows its last
- *  reading, greyed, with its time. */
+const pct = (v, top) => Math.max(0, Math.min(100, Math.round((v / top) * 1000) / 10));
+
+/** Temperature now: a bar per drive with a tick at its warning level, warmest first; a sleeping
+ *  drive shows its last reading, greyed, with its time; a drive that shares none says so. */
 export function tempsHtml(drives, bays, limits, notes) {
-  const rows = (drives || [])
+  const all = drives || [];
+  const rows = all
     .filter((d) => d.temp != null)
     .sort((a, b) => Number(Boolean(a.asleep)) - Number(Boolean(b.asleep)) || b.temp - a.temp);
+  const none = all.filter((d) => d.temp == null && !d.asleep);
   if (!rows.length) return '';
   const top = Math.max(60, ...rows.map((d) => limitsOf(d, limits, notes)[1] + 5));
-  return html`<section class="dh-section">
-    <h4>${t('dhh.temps', 'Temperature now')}</h4>
+  return html`<section class="dh-box dh-temps-card" aria-labelledby="dh-temps-h">
+    <div class="dh-box-head"><h4 id="dh-temps-h">${t('dhh.temps', 'Temperature now')}</h4><span class="dh-hint">${t('dhh.tick', 'tick = warning limit')}</span></div>
     <ul class="dh-temps">
       ${rows.map((d) => {
         const [warn, hot] = limitsOf(d, limits, notes);
         const cls = d.asleep ? 'is-asleep' : d.temp >= hot ? 'is-now' : d.temp >= warn ? 'is-watch' : 'is-ok';
         return html`<li class="dh-temp-row ${cls}">
           <span class="dh-temp-name">${driveName(d, bays)}</span>
-          <meter class="dh-temp-bar" min="0" max="${top}" low="${warn}" high="${hot}" optimum="0" value="${Math.round(d.temp)}"
-            aria-label="${t('dhh.temp_of', 'Temperature of {name}', { name: driveName(d, bays) })}"></meter>
+          <svg class="dh-tbar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <rect class="dh-tbar-track" width="100" height="10" rx="5"></rect>
+            <rect class="dh-tbar-fill" width="${pct(d.temp, top)}" height="10" rx="5"></rect>
+            <rect class="dh-tbar-tick" x="${pct(warn, top)}" y="0" width="1.5" height="10"></rect>
+          </svg>
           <span class="dh-temp-val">${tempHtml(d)}</span>
         </li>`;
       })}
+      ${none.map(
+        (d) => html`<li class="dh-temp-row is-none">
+          <span class="dh-temp-name">${driveName(d, bays)}</span>
+          <svg class="dh-tbar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="dh-tbar-track" width="100" height="10" rx="5"></rect></svg>
+          <span class="dh-temp-val dh-hint">${t('dhh.no_temp', 'not shared')}</span>
+        </li>`
+      )}
     </ul>
     <p class="dh-hint">
       ${t('dhh.temps_hint', 'A sleeping drive shows its last reading and its time. The fans follow the warmest drive.')}
@@ -284,39 +454,100 @@ export function changesHtml(events, bays, eventText) {
     ? html`<ul class="dh-changes">
         ${rows.map(
           (e) => html`<li class="dh-change is-${e.kind || 'note'}">
-            <span class="dh-change-who">${e.name || ''}</span>
-            <span class="dh-change-text">${eventText(e)}</span>
+            <span class="dh-led" aria-hidden="true"></span>
+            <span class="dh-change-text"><strong class="dh-change-who">${e.name || ''}</strong> ${eventText(e)}</span>
             <span class="dh-when">${formatDate(e.ts, { weekday: 'short', day: 'numeric', month: 'short' })} ${formatTime(e.ts)}</span>
           </li>`
         )}
       </ul>`
     : html`<p class="dh-hint">${t('dhh.no_changes', 'Nothing has changed in the last 30 days.')}</p>`;
-  return html`<section class="dh-section">
-    <h4>${t('dhh.changes', 'What changed lately')}</h4>
-    <p class="dh-hint">${t('dhh.changes_hint', 'Alerts are sent once, and again only when something changes.')}</p>
+  return html`<section class="dh-box dh-changes-card" aria-labelledby="dh-changes-h">
+    <div class="dh-box-head"><h4 id="dh-changes-h">${t('dhh.changes', 'What changed lately')}</h4><span class="dh-hint">${t('dhh.changes_hint', 'Alerts are sent once, and again only when something changes.')}</span></div>
     ${body}
   </section>`;
 }
 
-/** The automatic checks in a line, with the promise that a sleeping drive is skipped. */
-export function checksHtml(scheduleLine) {
-  if (!scheduleLine) return '';
-  return html`<section class="dh-section">
-    <h4>${t('dhh.auto', 'Automatic checks')}</h4>
-    <p>${scheduleLine}</p>
-    <p class="dh-hint">${t('dhh.auto_skip', 'A drive that is asleep then is skipped, never woken.')}</p>
+/** When a test planned as {every, day, day_kind, hour} runs next after `now` (unix seconds), or null. */
+export function nextRun(when, now = Date.now() / 1000) {
+  if (!when || !['daily', 'weekly', 'monthly'].includes(when.every)) return null;
+  const at = new Date(now * 1000);
+  at.setMinutes(0, 0, 0);
+  at.setHours(Number(when.hour) || 0);
+  for (let i = 0; i < 62; i++) {
+    const fits =
+      when.every === 'daily' ||
+      (when.every === 'weekly' && (at.getDay() + 6) % 7 === Number(when.day)) ||
+      (when.every === 'monthly' && at.getDate() === Number(when.day));
+    if (fits && at.getTime() / 1000 > now) return at.getTime() / 1000;
+    at.setDate(at.getDate() + 1);
+  }
+  return null;
+}
+
+const dayTime = (ts) => `${formatDate(ts, { day: 'numeric', month: 'short' })}, ${formatTime(ts)}`;
+
+/** The automatic checks: the last quick one, a full check owed by a drive that slept through it,
+ *  and the next one, with the promise that a sleeping drive is skipped. */
+export function checksHtml(sched, drives = [], bays = new Map(), now = Date.now() / 1000) {
+  if (!sched) return '';
+  const lines = [];
+  const last = Number(sched.last_short_run) || 0;
+  if (last)
+    lines.push([
+      'ok',
+      t('dhh.auto_last', 'Quick check on {date}.', { date: formatDate(last, { day: 'numeric', month: 'short' }) }),
+    ]);
+  const owed = Object.keys(sched.long_owed || {})
+    .filter((dev) => (drives || []).some((d) => d.dev === dev))
+    .map((dev) => driveName(byDev(drives, dev), bays));
+  if (owed.length)
+    lines.push([
+      'moon',
+      t('dhh.auto_owed', 'Asleep at the last full check: {names}. Each is checked once it is awake.', {
+        names: listOf(owed),
+      }),
+    ]);
+  const full = nextRun(sched.extended_test_when, now);
+  const quick = nextRun(sched.short_test_when, now);
+  if (full)
+    lines.push([
+      'clock',
+      t('dhh.auto_full', 'Full check next on {when}. Drives asleep then are skipped, never woken.', {
+        when: dayTime(full),
+      }),
+    ]);
+  else if (quick)
+    lines.push([
+      'clock',
+      t('dhh.auto_quick', 'Quick check next on {when}. Drives asleep then are skipped, never woken.', {
+        when: dayTime(quick),
+      }),
+    ]);
+  else lines.push(['clock', t('dhh.auto_skip', 'A drive that is asleep then is skipped, never woken.')]);
+  return html`<section class="dh-box dh-auto-card" aria-labelledby="dh-auto-h">
+    <h4 id="dh-auto-h">${t('dhh.auto', 'Automatic checks')}</h4>
+    <ul class="dh-auto">${lines.map(([icon, text]) => html`<li class="is-${icon}">${ICONS[icon]}<span>${text}</span></li>`)}</ul>
   </section>`;
 }
 
-/** The whole home page. `ctx`: drives, config (bay map), bays, limits, notes, events, eventText,
- *  scheduleLine. */
+/** The whole home page. `ctx`: drives, config (bay map), bays, pools, limits, notes, events,
+ *  eventText, schedule, checked, canSettings. */
 export function homeHtml(ctx) {
   const drives = ctx.drives || [];
-  if (!drives.length) return html`<p class="dh-empty">${t('dh.no_drives', 'No drives found.')}</p>`;
-  return html`<h3 class="dh-title" id="dh-detail-title" tabindex="-1">${t('dhh.overview', 'Overview')}</h3>
-    ${baysHtml(drives, ctx.config, ctx.bays)}
-    ${tempsHtml(drives, ctx.bays, ctx.limits, ctx.notes)}
-    ${ctx.events ? changesHtml(ctx.events, ctx.bays, ctx.eventText) : ''}
-    ${checksHtml(ctx.scheduleLine)}
-    <p class="dh-hint dh-backups">${t('dhh.backups', 'Even a drive with no warning signs can fail without warning. Keep backups.')}</p>`;
+  if (!drives.length) return html`${homeHeadHtml(ctx)}<p class="dh-empty">${t('dh.no_drives', 'No drives found.')}</p>`;
+  return html`${homeHeadHtml(ctx)}
+    ${bannerHtml(ctx)}
+    <div class="dh-home-grid">
+      <div class="dh-home-main">
+        ${baysHtml(drives, ctx.config, ctx.bays, ctx)}
+        ${legendHtml()}
+        ${ctx.events ? changesHtml(ctx.events, ctx.bays, ctx.eventText) : ''}
+      </div>
+      <aside class="dh-home-side">
+        ${tempsHtml(drives, ctx.bays, ctx.limits, ctx.notes)}
+        ${checksHtml(ctx.schedule, drives, ctx.bays)}
+        <p class="dh-home-more"><button type="button" class="dh-link" data-dh-nav="compare" data-dh-compare>${t('dh.compare_open', 'Compare all drives')}</button></p>
+        <div id="dh-home-retired"></div>
+      </aside>
+    </div>`;
 }

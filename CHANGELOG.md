@@ -126,6 +126,10 @@ Photos on a phone: the Library opens with a big "Library" title beside Select (a
 
 Activity: the window can be maximized from its green button; on a phone its switch reads "Mine", and the Activity and Videos windows no longer show their title strip under the phone's top bar.
 
+Drive Health's overview shows the front of the NAS as caddies with each drive's pool, a banner that says whether another drive holds a full copy of a failing one, temperature bars with each drive's warning limit and the automatic checks.
+
+A drive's page in Drive Health leads with a verdict card, puts the signs that matter beside the temperature and the checks, and folds the technical details and About this drive; the temperature opens on today.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

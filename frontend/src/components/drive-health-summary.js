@@ -1,6 +1,6 @@
 /**
- * Drive Health: the top of a drive's page. The verdict in one sentence and what to do, the 0-100
- * score with why it is not 100, how its risk compares with drives in large fleets, what its model
+ * Drive Health: how a drive compares, for its technical details (the verdict and what to do lead
+ * the page itself). The 0-100 score with why it is not 100, how its risk compares with drives in large fleets, what its model
  * is known for, how long an SSD's rated writes last, and its warranty.
  *
  * Every part is drawn only when the server sends it (score, risk, model_note, forecast, signals,
@@ -9,7 +9,6 @@
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatDate, formatNumber } from '../format.js';
-import { findingText, summaryText } from './drive-health-report.js';
 
 const SEVERITY = { now: 3, soon: 2, watch: 1, ok: 0 };
 
@@ -181,29 +180,32 @@ export function signalLines(s) {
   ];
 }
 
-/** The whole head card: sentence, what to do, score, and the lines under it that apply. */
-export function summaryCardHtml(health, notes) {
-  const lead = leadFinding(health);
-  const todo = lead
-    ? findingText(lead, 'action')
-    : health.verdict === 'unknown'
-      ? t('dhp.todo_unknown', 'Wait for its first reading, or press "Read now".')
-      : t('dhp.todo_none', 'Nothing to do.');
-  const lines = [
+/** The lines under a verdict that apply (risk, model, forecast, trends, signals), as [kind, html]. */
+function outlookLines(health) {
+  return [
     ['risk', escapeHtml(riskLine(health.risk))],
     ['model', modelNoteHtml(health.model_note)],
     ['forecast', escapeHtml(forecastLine(health.forecast))],
     ...trendLines(health.trends).map((line) => ['trend', escapeHtml(line)]),
     ...signalLines(health.signals).map((line) => ['signals', escapeHtml(line)]),
   ].filter(([, html]) => html);
+}
+
+/**
+ * How the drive compares, for "Technical details": the score with why it is not 100, its risk, its
+ * model, its forecast, the trends and signals, and the warranty badge; '' when none is sent. The
+ * verdict itself and what to do lead the page (the verdict card), so they are not repeated here.
+ */
+export function summaryCardHtml(health, notes) {
+  const lines = outlookLines(health);
   const badge = warrantyBadge(warrantyInfo(health, notes));
+  const score = scoreHtml(health);
+  if (!lines.length && !badge && !score) return '';
   return `<div class="dh-summary">
     <div class="dh-summary-main">
-      <p class="dh-sentence">${escapeHtml(summaryText(health) || t('dhp.no_reading', 'No reading of this drive yet.'))}</p>
-      <p class="dh-todo"><strong>${escapeHtml(t('dh.what_to_do', 'What to do:'))}</strong> ${escapeHtml(todo)}</p>
       ${lines.length ? `<ul class="dh-lines">${lines.map(([k, html]) => `<li data-dh-line="${k}">${html}</li>`).join('')}</ul>` : ''}
       ${badge ? `<div class="dh-badges">${badge}</div>` : ''}
     </div>
-    ${scoreHtml(health)}
+    ${score}
   </div>`;
 }

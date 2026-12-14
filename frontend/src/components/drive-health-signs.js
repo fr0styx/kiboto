@@ -92,20 +92,19 @@ function rowHtml(r) {
 
 /** The section: the rows, a calm line when all are at zero (never a promise), and why these. */
 export function signsHtml(rows) {
-  const head = html`<h4>${t('dhh.signs', 'The signs that matter')}</h4>`;
+  const title = html`<h4>${t('dhh.signs', 'The signs that matter')}</h4>`;
   if (!rows.length)
-    return html`${head}
+    return html`${title}
       <p class="dh-hint">
         ${t('dhh.signs_later', 'Shown after the drive has been read while awake; a sleeping drive keeps its last reading.')}
       </p>`;
   const calm = rows.every((r) => r.level === 'ok');
-  return html`${head}
-    <p class="dh-hint">${t('dhh.signs_hint', 'For each of these, 0 is what you want.')}</p>
+  return html`<div class="dh-box-head">${title}<span class="dh-hint">${t('dhh.signs_hint', 'For each of these, 0 is what you want.')}</span></div>
     <ul class="dh-signs">
       ${rows.map(rowHtml)}
     </ul>
     ${calm ? html`<p class="dh-allgood">${t('dhh.signs_calm', 'No warning signs in these readings.')}</p>` : ''}
-    <p class="dh-hint">
+    <p class="dh-hint dh-signs-why">
       ${t(
         'dhh.signs_why',
         'Why these: in large public drive studies, drives showing these signs failed far more often. Some drives fail with no sign at all, so backups still matter.'

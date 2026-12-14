@@ -1,10 +1,11 @@
 /* Drive Health (components/drive-health.js): the drives on the left, the chosen one on the right. */
-.drive-health-window { width: min(980px, 94vw); height: min(680px, 86vh); display: flex; flex-direction: column; }
+.drive-health-window { width: min(1240px, 96vw); height: min(820px, 88vh); display: flex; flex-direction: column; }
 /* the glass of every window (Appearance's see-through); the cards, tiles and pills on it are opaque */
 .drive-health-window > .os-window-header { background: transparent; border-bottom: 1px solid var(--kb-line-8); gap: var(--kb-space-2); }
-.dh-body { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; flex: 1; min-height: 0; }
-.dh-side { border-right: 1px solid var(--track); padding: 12px; overflow-y: auto; }
-.dh-detail { padding: 16px 20px; overflow-y: auto; }
+/* one page across the window; the list of drives at the side is the phone's first view only */
+.dh-body { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; }
+.dh-side { display: none; padding: 12px; overflow-y: auto; }
+.dh-detail { padding: 16px 20px; overflow-y: auto; container-type: inline-size; }
 .dh-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dh-card {
   width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; text-align: left;
@@ -20,9 +21,11 @@
 .dh-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; border: 1.5px solid transparent; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; background: var(--track); color: var(--kb-text); }
 /* the word always beside the colour: Healthy green, Keep an eye on it an amber outline, Replace soon filled
    amber (both amber on purpose, SET-09), red only for failing or too hot, Asleep grey, Can't read dashed */
-.dh-pill.is-ok { background: color-mix(in srgb, var(--ok2) 18%, var(--card)); color: var(--kb-text-ok, var(--ok2)); }
+.dh-pill.is-ok { background: color-mix(in srgb, var(--ok) 18%, var(--card)); color: var(--kb-text-ok, var(--ok)); }
 .dh-pill.is-watch { background: var(--card); border-color: var(--warn); color: var(--kb-text-warn, var(--warn)); }
-.dh-pill.is-soon { background: var(--warn); color: #111; }
+.dh-pill.is-soon { background: var(--warn); }
+/* dark ink on amber in every theme: the Replace soon pill and the page's amber buttons */
+.dh-pill.is-soon, .dh-pbtn { color: var(--kb-badge-new-ink); }
 .dh-pill.is-now { background: var(--crit); color: var(--kb-text-strong); }
 .dh-pill.is-asleep { background: var(--track); color: var(--kb-text-soft, var(--muted)); }
 .dh-pill.is-unknown { background: var(--card); border-color: var(--muted); border-style: dashed; color: var(--kb-text-soft, var(--muted)); }
@@ -56,10 +59,6 @@
 .dh-readings td { padding: 4px 0; font-variant-numeric: tabular-nums; }
 .dh-raw { margin-top: 10px; max-height: 280px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--card); font-size: var(--kb-fs-xs); user-select: text; }
 .dh-empty { color: var(--muted); }
-@media (max-width: 768px) {
-  .dh-body { grid-template-columns: 1fr; }
-  .dh-side { border-right: 0; border-bottom: 1px solid var(--track); max-height: 40vh; }
-}
 
 /* Drive Health revamp: the fleet line, the outlook notes, the schedule and the history charts */
 .dh-fleet-line { margin: 0 0 var(--kb-space-2); font-size: var(--kb-fs-xs); color: var(--muted); }
@@ -232,7 +231,7 @@ button.dh-bay:hover, button.dh-bay:focus-visible { background: var(--card-hi); }
 /* Phone: the list and a drive's page are two views; Back (or the button on the page) returns */
 /* a phone page is opaque (56-phone.css): the window's see-through background let the launcher show through */
 :root body.phone-shell .drive-health-window .dh-body { grid-template-columns: minmax(0, 1fr); background: var(--bg); }
-:root body.phone-shell .drive-health-window .dh-side { max-height: none; border-bottom: 0; }
+:root body.phone-shell .drive-health-window .dh-side { display: block; max-height: none; border-bottom: 0; }
 :root body.phone-shell .drive-health-window:not(.dh-show-detail) .dh-detail { display: none; }
 :root body.phone-shell .drive-health-window.dh-show-detail .dh-side { display: none; }
 :root body.phone-shell .drive-health-window .dh-detail { padding: 12px 16px; }

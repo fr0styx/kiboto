@@ -130,7 +130,7 @@ describe('Drive Health home: words and looks', () => {
     expect(home.checkedWords(NOW - 600, NOW)).toBe('Checked 10 min ago');
     expect(home.checkedWords(NOW - 3 * 3600, NOW)).toMatch(/^Checked at /);
     expect(home.checkedWords(NOW - 3 * 86400, NOW)).toMatch(/^Checked on /);
-    expect(home.asleepWords(ALL)).toBe('Asleep and left asleep: 1');
+    expect(home.asleepWords(ALL)).toBe('1 asleep, left asleep');
   });
 
   it('allows an action only to the rights the server checks', () => {
@@ -145,7 +145,7 @@ describe('Drive Health home: words and looks', () => {
     expect(home.may(home.RIGHTS.alerts)).toBe(true);
   });
 
-  it('draws the bays with each drive, an empty bay, and the drives in no bay', () => {
+  it('draws the front of the NAS: a caddy per bay, an empty bay, the M.2 slot and other drives as strips', () => {
     const bays = home.bayIndex(BAYS);
     const box = document.createElement('div');
     box.innerHTML = home.homeHtml({
@@ -158,19 +158,27 @@ describe('Drive Health home: words and looks', () => {
     const tiles = [...box.querySelectorAll('.dh-home-bays .dh-tile')];
     expect(tiles.map((t) => t.querySelector('.dh-tile-bay').textContent)).toEqual([
       'Bay 1',
-      'Bay 2',
+      'Bay 2 · Asleep', // a sleeping drive with a problem keeps its word; the bay says it sleeps
       'Bay 3',
       'Bay 4',
-      'M.2 slot 1',
     ]);
+    const strips = [...box.querySelectorAll('.dh-strip')];
+    expect(strips.map((s) => s.querySelector('.dh-strip-where')?.textContent || '')).toEqual([
+      'Inside · M.2 slot 1',
+      '',
+    ]);
+    expect(strips[0].getAttribute('data-dh-dev')).toBe('nvme0n1');
+    expect(strips[1].textContent).toContain('USB Disk');
     expect(tiles[1].className).toContain('is-soon');
     expect(tiles[1].getAttribute('data-dh-dev')).toBe('sdb');
     expect(tiles[3].className).toContain('is-empty');
     expect(tiles[3].tagName).toBe('DIV'); // an empty bay opens nothing
-    expect(box.textContent).toContain('Not in a bay');
+    expect(box.querySelector('.dh-legend').textContent).toContain('Keep an eye on it');
     expect(box.textContent).toContain('Temperature now');
-    const rows = [...box.querySelectorAll('.dh-temp-row')];
+    const rows = [...box.querySelectorAll('.dh-temp-row:not(.is-none)')];
     expect(rows[rows.length - 1].className).toContain('is-asleep'); // sleeping drives last, greyed
+    // a drive that shares no temperature says so, last
+    expect(box.querySelector('.dh-temp-row.is-none').textContent).toContain('not shared');
     expect(rows.find((r) => r.textContent.includes('Bay 3')).className).toContain('is-watch'); // 47 °C, warning at 45
   });
 
@@ -228,10 +236,15 @@ describe('Drive Health home: the window', () => {
     expect(pane.textContent).toContain('Automatic checks');
     expect(pane.textContent).toContain('never woken');
     expect(win.querySelector('#dh-list').textContent).not.toMatch(/\bsd[a-d]\b/);
-    expect(win.querySelector('#drive-health-refresh').textContent).toContain('Check awake drives');
-    expect(win.querySelector('#drive-health-export').textContent).toContain('Save a report');
-    expect(win.querySelector('#dh-checked').textContent).toMatch(/^Checked/);
-    expect(win.querySelector('#dh-fresh').textContent).toContain('Asleep and left asleep: 1');
+    // the page's own head: its title, when the drives were read, its buttons; the window's title bar
+    // keeps only the window buttons, the green one included
+    expect(pane.querySelector('#dh-detail-title').textContent).toBe('Drives');
+    expect(pane.querySelector('[data-dh-act="refresh"]').textContent).toContain('Check awake drives');
+    expect(pane.querySelector('[data-dh-act="export"]').textContent).toContain('Save a report');
+    expect(pane.querySelector('.dh-phead-fresh').textContent).toMatch(/^Checked .* · 1 asleep, left asleep$/);
+    expect(win.querySelector('.os-window-header .dh-hbtn')).toBeNull();
+    expect(win.querySelector('#drive-health-max')).not.toBeNull();
+    expect(win.querySelector('#drive-health-title').textContent).toBe('Drive Health');
     // a tile opens the drive; Overview comes back
     pane.querySelector('.dh-tile[data-dh-dev="sda"]').click();
     await flush();
@@ -250,15 +263,16 @@ describe('Drive Health home: the window', () => {
     api.get.mockImplementation((url, o) =>
       url === '/api/drives/health?refresh=1' ? new Promise((r) => (release = () => r({ drives: ALL }))) : plain(url, o)
     );
-    const btn = document.getElementById('drive-health-refresh');
+    const btn = document.querySelector('#dh-detail [data-dh-act="refresh"]');
     btn.click();
     await flush(1);
     expect(btn.disabled).toBe(true);
     expect(btn.textContent).toContain('Checking…');
     release();
     await flush();
-    expect(btn.disabled).toBe(false);
-    expect(btn.textContent).toContain('Check awake drives');
+    const again = document.querySelector('#dh-detail [data-dh-act="refresh"]'); // the page is drawn again
+    expect(again.disabled).toBe(false);
+    expect(again.textContent).toContain('Check awake drives');
     const urls = api.get.mock.calls.map(([u]) => u);
     expect(urls.some((u) => u.includes('wake'))).toBe(false);
   });

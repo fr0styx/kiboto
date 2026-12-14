@@ -294,8 +294,8 @@ describe('a drive’s page', () => {
     await dh.openDriveHealth('sdb');
     await flush(6);
     const p = page();
-    expect(p.querySelector('[data-dh-test="short"]').textContent).toBe('Quick check');
-    expect(p.querySelector('[data-dh-test="long"]').textContent).toBe('Full check');
+    expect(p.querySelector('[data-dh-test="short"]').textContent).toBe('Quick check · 2 min');
+    expect(p.querySelector('[data-dh-test="long"]').textContent).toBe('Full check · hours');
     expect(p.querySelector('[data-dh-find]')).not.toBeNull();
     expect(p.querySelector('[data-dh-notes]')).not.toBeNull();
   });
