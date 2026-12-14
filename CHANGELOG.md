@@ -390,6 +390,8 @@ Front panel, Activity, Jobs, My apps and Notification settings came back from th
 
 On a phone, the copy button and front light controls in Front panel and the Hardware panel now show their real settings and work.
 
+Virtual machines: stopping or restarting Kiboto's container waits for running machines again, so they get their time to shut down, and "Save them as they are" brings them back where they were.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

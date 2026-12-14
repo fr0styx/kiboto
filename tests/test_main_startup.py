@@ -357,6 +357,35 @@ def test_machines_are_asked_once_and_main_waits_for_them(monkeypatch):
     main.main()  # returns: the thread is done
 
 
+def test_a_stop_signal_waits_for_the_machines_before_the_process_ends(monkeypatch):
+    """uvicorn raises the stop signal again as soon as serving ends (Server.capture_signals), which ends the
+    process before main() could wait. Found on Companion: docker stop left a saved machine unrecorded and
+    cut off machines given time to shut down (vmtrial-save, 14 Dec). The wait happens inside the signal
+    capture, before uvicorn hands the signal back."""
+    import signal
+    import threading
+
+    order = []
+    done = threading.Event()
+
+    def machines():
+        time.sleep(0.3)
+        order.append("machines off")
+        done.set()
+
+    monkeypatch.setattr(main, "_MACHINES_ON_EXIT", threading.Thread(target=machines, daemon=True))
+    main._MACHINES_ON_EXIT.start()
+    before = signal.signal(signal.SIGUSR1, lambda *a: order.append("signal handed back"))
+    try:
+        server = main.ZettServer.__new__(main.ZettServer)
+        server._captured_signals = []
+        with server.capture_signals():
+            server._captured_signals.append(signal.SIGUSR1)  # as if a stop signal came while serving
+    finally:
+        signal.signal(signal.SIGUSR1, before)
+    assert done.is_set() and order == ["machines off", "signal handed back"]
+
+
 def test_main_configures_uvicorn(monkeypatch):
     seen = {}
     monkeypatch.setenv("PORT", "9090")

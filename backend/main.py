@@ -1432,6 +1432,18 @@ class ZettServer(uvicorn.Server):
             logger.debug("[LCD] shutdown animation skipped", exc_info=True)
         super().handle_exit(sig, frame)
 
+    @contextlib.contextmanager
+    def capture_signals(self):
+        """Wait for the virtual machines before the stop signal is handed back. uvicorn raises a caught
+        SIGTERM again as soon as serving ends, which ends the process right there: main()'s own wait came
+        too late, so docker stop cut machines off and left a save unrecorded (vmtrial-save, 14 Dec)."""
+        with super().capture_signals():
+            try:
+                yield
+            finally:
+                if _MACHINES_ON_EXIT is not None:
+                    _MACHINES_ON_EXIT.join()  # ends when the machines are off, or after the wait they are given
+
     async def startup(self, sockets=None):
         """The web port takes HTTPS and plain HTTP (backend/web_front.py): uvicorn's own protocol,
         handed each connection with or without TLS. Without built-in HTTPS, uvicorn's own start."""
@@ -1484,8 +1496,8 @@ def main():
     port = int(os.environ.get("PORT", "8082"))
     logger.info("Kiboto dashboard starting on :%s (version %s)", port, __version__)
     ZettServer(server_config(app, port)).run()
-    if _MACHINES_ON_EXIT is not None:
-        _MACHINES_ON_EXIT.join()  # ends when the machines are off, or after the wait they are given
+    if _MACHINES_ON_EXIT is not None:  # a stop without a signal; with one, ZettServer.capture_signals waited
+        _MACHINES_ON_EXIT.join()
 
 
 if __name__ == "__main__":
