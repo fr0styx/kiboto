@@ -13,6 +13,7 @@
  * notifcv-b: Files' own kinds under its row (Hide kinds), Backup's failures only (Change), the hour of
  * the daily summary, each of the person's devices with the Kiboto app (paused or getting pushes; a
  * kid's phone waits for an adult to add it), the kids' phones an adult adds, and Find a setting.
+ * notifcv-c: each of Files' kinds has its own bell tick too (the bell leaves out what is unticked).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -56,11 +57,11 @@ export function rowOf(choices, app) {
   };
 }
 
-/** A kind's ticks: its own, else its app's row (in the bell always as its app is). */
+/** A kind's ticks: its own, else its app's row (notifcv-c: the bell too). */
 export function kindOf(choices, kind) {
   const app = rowOf(choices, 'files');
   const own = choices.kinds?.[kind] || {};
-  return { bell: app.bell, phone: own.phone ?? app.phone, email: own.email ?? app.email };
+  return { bell: own.bell ?? app.bell, phone: own.phone ?? app.phone, email: own.email ?? app.email };
 }
 
 /** Why a box cannot be changed ('' when it can). */
@@ -114,10 +115,7 @@ function tableHtml(choices, user = me()) {
   const kid = isKid(user);
   const ways = WAY_NAMES();
   const box = (app, way, on, kind = '') => {
-    const why =
-      kind && way === 'bell'
-        ? t('notifc.lock_kind', 'Shows in the bell with Files and sharing.')
-        : lockedWhy(app, way, kid);
+    const why = lockedWhy(app, way, kid);
     const name = kind
       ? KIND_NAMES()[kind]
       : app === 'files'
@@ -277,7 +275,7 @@ export function readForMe(box, choices = myChoices()) {
   box.querySelectorAll('.ncs-tick[data-ncs-kind]').forEach((el) => {
     const input = /** @type {HTMLInputElement} */ (el);
     const kind = input.dataset.ncsKind || '';
-    if (input.dataset.ncsWay === 'bell') return;
+    if (input.disabled && input.dataset.ncsWay !== 'bell') return;
     kinds[kind] = { ...kindOf(choices, kind), ...(kinds[kind] || {}), [input.dataset.ncsWay || '']: input.checked };
   });
   const val = (k) => /** @type {HTMLInputElement | null} */ (box.querySelector(`[data-ncs="${k}"]`))?.value;

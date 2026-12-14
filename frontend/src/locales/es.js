@@ -16451,7 +16451,6 @@ export default {
   "notifc.k_upload": "Llegaron archivos por mi enlace de subida",
   "notifc.hide_kinds": "Ocultar tipos",
   "notifc.show_kinds": "Mostrar tipos",
-  "notifc.lock_kind": "Aparece en la campana con Archivos y compartir.",
   "notifc.failed_only": "Solo los fallidos",
   "notifc.summary_at": "Un resumen al día, a las",
   "notifc.summary_hour": "La hora del resumen diario",

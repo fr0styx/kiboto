@@ -68,8 +68,7 @@ describe('Files’ kinds and Backup', () => {
       'Files came in through my upload link',
     ]);
     const bell = tick(win, '[data-ncs-kind="files_shared"][data-ncs-way="bell"]');
-    expect(bell.disabled && bell.checked).toBe(true);
-    expect(bell.title).toBe('Shows in the bell with Files and sharing.');
+    expect(!bell.disabled && bell.checked).toBe(true); // notifcv-c: a bell tick of its own
     const fold = /** @type {HTMLElement} */ (win.querySelector('[data-ncs="kinds"]'));
     expect(fold.textContent).toBe('Hide kinds');
     fold.click();
@@ -96,6 +95,38 @@ describe('Files’ kinds and Backup', () => {
     await vi.waitFor(() => expect(lastNotif()?.kinds?.files_shared?.email).toBe(true));
     expect(lastNotif().apps.files.email).toBe(true);
     expect(settings.kindOf({ apps: {}, kinds: {} }, 'files_shared')).toEqual({ bell: true, phone: true, email: false });
+  });
+
+  it('a kind has its own bell tick: it starts as Files, saves alone, follows Files, and the bell obeys', async () => {
+    const off = { ...MEMBER, preferences: { notif: { apps: { files: { bell: false, phone: true, email: false } } } } };
+    const win = await open(off);
+    const shared = tick(win, '[data-ncs-kind="files_shared"][data-ncs-way="bell"]');
+    expect(shared.checked).toBe(false); // it starts with the Files row's tick
+    shared.checked = true;
+    change(shared);
+    await vi.waitFor(() => expect(lastNotif()?.kinds?.files_shared?.bell).toBe(true));
+    expect(lastNotif().apps.files.bell).toBe(false); // the row stays
+    expect(lastNotif().kinds.files_upload.bell).toBe(false);
+    const files = tick(win, '[data-ncs-app="files"][data-ncs-way="bell"]:not([data-ncs-kind])');
+    files.checked = true;
+    change(files);
+    expect(tick(win, '[data-ncs-kind="files_upload"][data-ncs-way="bell"]').checked).toBe(true);
+    await vi.waitFor(() => expect(lastNotif()?.kinds?.files_upload?.bell).toBe(true));
+    expect(
+      settings.kindOf({ apps: { files: { bell: true } }, kinds: { files_upload: { bell: false } } }, 'files_upload')
+        .bell
+    ).toBe(false);
+    const bell = await import('../components/dock/notifications.js');
+    const upload = { id: 7, level: 'warning', kind: 'files_received', link: 'files', title: 'Files received' };
+    const choose = (kinds, files = true) => ({ apps: { files: { bell: files } }, kinds });
+    expect(bell.subKindOf(upload)).toBe('files_upload');
+    expect(bell.subKindOf({ details: { alert: 'files_shared' } })).toBe('files_shared');
+    expect(bell.subKindOf({ kind: 'constructor' })).toBe('');
+    expect(bell.hiddenFromBell(upload, choose({ files_upload: { bell: false } }))).toBe(true);
+    expect(bell.hiddenFromBell(upload, choose({ files_shared: { bell: false } }))).toBe(false);
+    expect(bell.hiddenFromBell(upload, choose({ files_upload: { bell: true } }, false))).toBe(false); // its own wins
+    expect(bell.hiddenFromBell(upload, choose({}, false))).toBe(true); // else the Files row
+    expect(bell.hiddenFromBell({ ...upload, kind: 'fm_copy' }, choose({ files_upload: { bell: false } }))).toBe(false);
   });
 
   it('Backup › Change switches between every backup and failures only', async () => {

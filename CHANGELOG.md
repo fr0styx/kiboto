@@ -102,6 +102,8 @@ Files: when names are already taken, the question says how many and what is bein
 
 Activity: the e-mail about a new device is now the Sign-ins row's E-mail tick in the Notification Center; Activity's settings link there, and the old choice moved over by itself.
 
+Notification Center: each kind under Files (a folder shared with me, files through my upload link) has its own In the bell tick; it starts as the Files row was.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

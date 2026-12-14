@@ -16451,7 +16451,6 @@ export default {
   "notifc.k_upload": "Über meinen Upload-Link sind Dateien angekommen",
   "notifc.hide_kinds": "Arten ausblenden",
   "notifc.show_kinds": "Arten zeigen",
-  "notifc.lock_kind": "Erscheint in der Glocke mit Dateien und Freigaben.",
   "notifc.failed_only": "Nur fehlgeschlagene",
   "notifc.summary_at": "Eine Zusammenfassung pro Tag, um",
   "notifc.summary_hour": "Die Uhrzeit der täglichen Zusammenfassung",

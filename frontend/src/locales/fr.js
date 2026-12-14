@@ -16451,7 +16451,6 @@ export default {
   "notifc.k_upload": "Des fichiers sont arrivés par mon lien d’envoi",
   "notifc.hide_kinds": "Masquer les types",
   "notifc.show_kinds": "Afficher les types",
-  "notifc.lock_kind": "S’affiche dans la cloche avec Fichiers et partage.",
   "notifc.failed_only": "Échecs seulement",
   "notifc.summary_at": "Un résumé par jour, à",
   "notifc.summary_hour": "L’heure du résumé quotidien",

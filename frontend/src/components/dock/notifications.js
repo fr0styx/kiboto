@@ -34,10 +34,22 @@ export function appOfEvent(e) {
   return APP_OF_ALERT[alert] || APP_OF_LINK[e?.link] || 'other';
 }
 
-/** Whether the person took an app out of their bell, or put this entry off for now (notifcv-a). */
+// Files' own kinds (notif_prefs.SUBKINDS), by the entry's alert kind or the name of its text
+const SUBKIND_OF = new Map([
+  ['files_shared', 'files_shared'],
+  ['files_upload', 'files_upload'],
+  ['files_received', 'files_upload'],
+]);
+
+/** The kind of its app an entry is, with its own bell tick ('' for none). */
+export const subKindOf = (e) => SUBKIND_OF.get(e?.details?.alert) || SUBKIND_OF.get(e?.kind) || '';
+
+/** Whether the person took an app or one of its kinds out of their bell (a kind's own tick wins, as
+ *  notif_prefs.channel_on), or put this entry off for now (notifcv-a, notifcv-c). */
 export function hiddenFromBell(e, choices = globalThis.kibotoUser?.preferences?.notif) {
   if (!choices) return false;
-  if (choices.apps?.[appOfEvent(e)]?.bell === false) return true;
+  const own = choices.kinds?.[subKindOf(e)]?.bell;
+  if (typeof own === 'boolean' ? !own : choices.apps?.[appOfEvent(e)]?.bell === false) return true;
   return Number(choices.snooze?.[getEventKey(e)] || 0) > Date.now() / 1000;
 }
 

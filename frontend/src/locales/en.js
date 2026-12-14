@@ -16451,7 +16451,6 @@ export default {
   "notifc.k_upload": "Files came in through my upload link",
   "notifc.hide_kinds": "Hide kinds",
   "notifc.show_kinds": "Show kinds",
-  "notifc.lock_kind": "Shows in the bell with Files and sharing.",
   "notifc.failed_only": "Failed only",
   "notifc.summary_at": "One summary a day, at",
   "notifc.summary_hour": "The hour of the daily summary",

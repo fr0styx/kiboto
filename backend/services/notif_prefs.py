@@ -17,6 +17,8 @@ notifcv-b: Files has two kinds a person ticks on their own (a folder shared with
 in through their upload link), Backup can tell only of failures, the daily summary goes out at the
 hour each person picks, and quiet hours and that hour are read in the person's own time zone. The
 Sign-ins row's E-mail tick is the one switch for the e-mail about a new device (it was Activity's).
+
+notifcv-c: each of Files' kinds has its own bell tick as well; it starts as the Files row's was.
 """
 
 import functools
@@ -57,6 +59,7 @@ HELD_FILE = os.path.join(DATA_DIR, "notification_held.json")
 HELD_MAX = 50
 SUMMARY_HOUR = 8  # the daily summary goes out at 08:00 unless the person picks another hour
 SIGNIN_MAIL_MARKER = os.path.join(DATA_DIR, "notif_signin_mail_moved.json")
+KIND_BELL_MARKER = os.path.join(DATA_DIR, "notif_kind_bells.json")
 ADMIN_ROLES = ("superadmin", "admin")
 SYSTEM_VIEW = "system:view"
 
@@ -426,4 +429,57 @@ def migrate_signin_mail_once(db_path: str | None = None) -> int:
     changed = migrate_signin_mail(db_path)
     atomic_write_json(SIGNIN_MAIL_MARKER, {"at": time.time(), "changed": changed})
     logger.info("[Notify] the new-device e-mail of %s accounts moved to the Notification Center", changed)
+    return changed
+
+
+def _kind_bells(prefs: dict[str, Any]) -> bool:
+    """Gives each of Files' kinds the ticks it had from the Files row, the bell's included, wherever
+    it has none of its own; True when it changed (a tick the person set on a kind stays theirs)."""
+    notif = prefs.get("notif")
+    apps = notif.get("apps") if isinstance(notif, dict) and not notif.get("seeded") else None
+    if not isinstance(notif, dict) or not isinstance(apps, dict) or not isinstance(apps.get("files"), dict):
+        return False
+    held = notif.get("kinds")
+    kinds: dict[str, Any] = held if isinstance(held, dict) else {}
+    changed = False
+    for kind in SUBKINDS:
+        row = kinds.get(kind)
+        own: dict[str, Any] = row if isinstance(row, dict) else {}
+        if all(isinstance(own.get(way), bool) for way in CHANNELS):
+            continue
+        kinds[kind] = {way: channel_on(notif, "files", way, kind) for way in CHANNELS}
+        changed = True
+    if changed:
+        notif["kinds"] = kinds
+    return changed
+
+
+def migrate_kind_bells(db_path: str | None = None) -> int:
+    """Each of Files' kinds starts with the person's Files row's ticks, its bell tick included (safe
+    to run again). How many accounts changed."""
+    from backend.users_db import update_user_profile, users_db_session
+
+    with users_db_session(db_path, readonly=True) as conn:
+        rows = conn.execute(
+            "SELECT id, preferences_json FROM users WHERE preferences_json LIKE '%\"files\"%'"
+        ).fetchall()
+    changed = 0
+    for row in rows:
+        try:
+            prefs = json.loads(row["preferences_json"] or "{}")
+        except ValueError:
+            continue
+        if isinstance(prefs, dict) and _kind_bells(prefs):
+            update_user_profile(row["id"], preferences=prefs, db_path=db_path)
+            changed += 1
+    return changed
+
+
+def migrate_kind_bells_once(db_path: str | None = None) -> int:
+    """At start: the step above, unless it ran on this install already."""
+    if os.path.exists(KIND_BELL_MARKER):
+        return 0
+    changed = migrate_kind_bells(db_path)
+    atomic_write_json(KIND_BELL_MARKER, {"at": time.time(), "changed": changed})
+    logger.info("[Notify] Files' kinds of %s accounts got their own bell tick", changed)
     return changed

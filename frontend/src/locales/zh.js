@@ -16451,7 +16451,6 @@ export default {
   "notifc.k_upload": "有文件通过我的上传链接送达",
   "notifc.hide_kinds": "隐藏类别",
   "notifc.show_kinds": "显示类别",
-  "notifc.lock_kind": "随“文件与共享”显示在铃铛中。",
   "notifc.failed_only": "仅失败的",
   "notifc.summary_at": "每天一份摘要，时间",
   "notifc.summary_hour": "每日摘要的时间",
