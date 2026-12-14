@@ -30,6 +30,20 @@ COPY packaging/rclone/ /fetch/
 RUN sh /fetch/fetch.sh "$TARGETARCH" /out
 
 # =========================================================================
+# Stage 1c: Kiboto's media programs (IMGDEPS)
+# =========================================================================
+# Chromaprint's fpcalc (audio fingerprints) from its makers' release, and Google's libultrahdr (HDR
+# photos with a gain map) built from its release source into one program, ultrahdr_app. Each download
+# must match the SHA-256 pinned in packaging/media/pin.env before anything of it is used. Built on
+# the image's own processor (each architecture builds on a runner of its own), so both programs run
+# here once to say their version. No APT_DAY: the build tools never reach the image.
+FROM debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS media-tools
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl cmake make g++ libjpeg62-turbo-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY packaging/media/ /media/
+RUN sh /media/fetch-fpcalc.sh /out && sh /media/build-ultrahdr.sh /out
+
+# =========================================================================
 # Stage 2: Production runtime image
 # =========================================================================
 # Debian 13, the system Kiboto OS runs on, with Debian's own Python (3.13): the Python environment in
@@ -116,18 +130,20 @@ ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/lib/chromium/chromium-headless-shel
 WORKDIR /app
 
 # Intel Quick Sync for converting videos browsers can't play (iPhone HEVC): the VA-API
-# driver and the oneVPL GPU runtime. Used only when /dev/dri is passed to the container.
+# driver and the oneVPL GPU runtime, and vainfo to check the driver opens the GPU (IMGDEPS).
+# Used only when /dev/dri is passed to the container. amd64 only: Intel makes no arm64 GPU.
 ARG TARGETARCH
 RUN if [ "$TARGETARCH" = "amd64" ]; then \
       sed -i "s/^Components: main$/Components: main contrib non-free non-free-firmware/" /etc/apt/sources.list.d/debian.sources \
-      && apt-get update && apt-get install -y --no-install-recommends intel-media-va-driver-non-free libmfx-gen1.2 libvpl2 \
+      && apt-get update && apt-get install -y --no-install-recommends intel-media-va-driver-non-free libmfx-gen1.2 libvpl2 vainfo \
       && rm -rf /var/lib/apt/lists/*; \
     fi
 
-# VARIANT=full (default) adds virtual machines (QEMU, OVMF, swtpm) and the front
-# LCD renderer (headless Chromium and fonts). VARIANT=core leaves them out: a
-# smaller image for servers without the LCD that don't run VMs. Published as
-# the -core tags (latest-core, edge-core, …).
+# VARIANT=full (default) adds virtual machines (QEMU, OVMF, swtpm), the front
+# LCD renderer (headless Chromium and fonts) and Mesa's VA-API drivers for AMD and other
+# GPUs, with vainfo (in core they would add 47 MB with the LLVM they need). VARIANT=core
+# leaves them out: a smaller image for servers without the LCD that don't run VMs.
+# Published as the -core tags (latest-core, edge-core, …).
 ARG VARIANT=full
 ENV KIBOTO_IMAGE_VARIANT=${VARIANT}
 RUN if [ "$VARIANT" = "full" ]; then \
@@ -158,6 +174,7 @@ RUN if [ "$VARIANT" = "full" ]; then \
         libasound2 \
         libgl1-mesa-dri \
         mesa-va-drivers \
+        vainfo \
         fonts-liberation \
         fonts-noto-cjk \
         fonts-noto-color-emoji \
@@ -219,6 +236,10 @@ COPY packaging/ ./packaging/
 # Kiboto's own rclone goes with its code (backend/rclone_bin.py): an update and the install script
 # copy packaging/ to a machine of its own, so the same checked program runs there too
 COPY --from=rclone-fetch /out/rclone ./packaging/bin/rclone
+# and its media programs the same way (packaging/media): fpcalc, ultrahdr_app and their licences
+# (licences/ beside them). The VA-API packages above must be the upstream versions pin.env names.
+COPY --from=media-tools /out/ ./packaging/bin/
+RUN sh packaging/media/check-debian.sh "$TARGETARCH" "$VARIANT"
 COPY static/ ./static/
 
 # Persist build commit into filesystem for non-Docker-socket runtime inspection
@@ -228,9 +249,9 @@ RUN if [ -n "$BUILD_COMMIT" ]; then echo "$BUILD_COMMIT" > /app/.git_commit; fi
 COPY --from=frontend-builder /build/static/ ./static/
 
 # The third-party packages in this image and their licences, served at /third-party-licences.txt
-# (and copied to a machine Kiboto runs with the rest of static/)
+# (and copied to a machine Kiboto runs with the rest of static/), with the programs pin.env pins
 COPY scripts/third_party.py package-lock.json /tmp/licences/
-RUN python3 /tmp/licences/third_party.py /tmp/licences/package-lock.json > /app/static/third-party-licences.txt \
+RUN python3 /tmp/licences/third_party.py /tmp/licences/package-lock.json /app/packaging/media/pin.env > /app/static/third-party-licences.txt \
     && rm -rf /tmp/licences
 
 # every 60 s with a bare interpreter (-S -I: no site packages to scan); the app caches its own

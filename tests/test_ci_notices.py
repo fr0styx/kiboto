@@ -278,3 +278,31 @@ def test_a_run_without_logs_is_scanned_by_its_jobs_and_never_started_runs_are_pa
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     cn.main(["--no-issue"])
     assert scanned == [1]
+
+
+def test_newer_media_programs_than_the_image_ships_are_said_not_raised(monkeypatch, tmp_path):
+    """IMGDEPS: fpcalc and libultrahdr are pinned in packaging/media/pin.env; a newer release is said."""
+    pin_path = ROOT / "packaging" / "media" / "pin.env"
+    pin = pin_path.read_text()
+    shipped = {name: (repo, version) for name, repo, version in cn.media_pins(pin)}
+    assert set(shipped) == {"fpcalc", "libultrahdr"}
+    assert shipped["fpcalc"][0] == "acoustid/chromaprint" and shipped["libultrahdr"][0] == "google/libultrahdr"
+    assert cn.media_pins("FPCALC_SHA256_AMD64=ab\n") == []
+
+    class GH:
+        def __init__(self, newer):
+            self.newer = newer
+
+        def latest_release(self, repo):
+            for _name, (r, version) in shipped.items():
+                if r == repo:
+                    major, minor, _patch = cn.version_tuple(version)
+                    return f"v{major}.{minor + 1}.0" if self.newer else version
+            return None
+
+    monkeypatch.setattr(cn, "latest_node", lambda major: None)
+    behind = [line for line in cn.check_versions(GH(True)) if line.startswith(("fpcalc ", "libultrahdr "))]
+    assert len(behind) == 2 and all("packaging/media/pin.env" in line for line in behind)
+    assert f"fpcalc {shipped['fpcalc'][1]} → " in behind[0]
+    assert not [line for line in cn.check_versions(GH(False)) if line.startswith(("fpcalc ", "libultrahdr "))]
+    assert pin_path.read_text() == pin

@@ -153,7 +153,10 @@ def test_the_image_says_what_it_is_made_of_and_where_debians_sources_are():
     assert "https://github.com/fr0styx/kiboto/issues" in notice and "Source request" in notice
     with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
         docker = f.read()
-    assert "third_party.py /tmp/licences/package-lock.json > /app/static/third-party-licences.txt" in docker
+    assert (
+        "third_party.py /tmp/licences/package-lock.json /app/packaging/media/pin.env > /app/static/third-party-licences.txt"
+        in docker
+    )
 
 
 @pytest.mark.skipif(not shutil.which("sh"), reason="no shell")

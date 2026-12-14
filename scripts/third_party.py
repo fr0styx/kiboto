@@ -1,12 +1,13 @@
 """Lists the third-party packages bundled in Kiboto's image, with their licences.
 
-    python scripts/third_party.py [package-lock.json] > third-party-licences.txt
+    python scripts/third_party.py [package-lock.json [packaging/media/pin.env]] > third-party-licences.txt
 
 Run at image build time (Dockerfile), so the list is always that image's: the Python packages
 installed in it (from their metadata), the frontend packages compiled into its pages (from
-package-lock.json, those that are not development tools), and the operating system's Debian
-packages with their versions (dpkg), with where Debian publishes their source and the project's
-written offer for the GPL source, as the install USB image's NOTICE.txt makes it."""
+package-lock.json, those that are not development tools), the programs fetched or built for it
+(the versions packaging/media/pin.env pins), and the operating system's Debian packages with their
+versions (dpkg), with where Debian publishes their source and the project's written offer for the
+GPL source, as the install USB image's NOTICE.txt makes it."""
 
 from __future__ import annotations
 
@@ -71,6 +72,49 @@ VENDORED_NOTICE = [
 ]
 
 
+# Programs fetched or built when the image is built (packaging/media, IMGDEPS), kept in
+# packaging/bin with their licence texts in packaging/bin/licences: name, the pin.env key of its
+# version, licence, where its source is ({v} is the version).
+PROGRAMS = [
+    (
+        "fpcalc (Chromaprint)",
+        "FPCALC_VERSION",
+        "LGPL-2.1-or-later: Chromaprint's own code is MIT, FFmpeg's audio part built in is LGPL-2.1-or-later",
+        "the makers' Linux build, https://github.com/acoustid/chromaprint/releases/tag/v{v}"
+        " (its FFmpeg: https://github.com/acoustid/ffmpeg-build)",
+    ),
+    (
+        "ultrahdr_app (libultrahdr)",
+        "ULTRAHDR_VERSION",
+        "Apache-2.0 and MIT, with libjpeg-turbo built in (IJG, BSD-3-Clause, Zlib)",
+        "built from https://github.com/google/libultrahdr/releases/tag/v{v}",
+    ),
+]
+PROGRAMS_NOTICE = [
+    "libultrahdr: This product includes Gain Map technology under license by Adobe.",
+    "libjpeg-turbo: This software is based in part on the work of the Independent JPEG Group.",
+    "ultrahdr_app and the amd64 fpcalc have the GNU C Library (LGPL-2.1-or-later) built in; the",
+    "written offer above covers its source too.",
+]
+
+
+def read_pin(path: str) -> dict[str, str]:
+    """The KEY=value lines of a pin.env file."""
+    with open(path, encoding="utf-8") as f:
+        pairs = [line.strip().split("=", 1) for line in f if "=" in line and not line.lstrip().startswith("#")]
+    return {k: v for k, v in pairs}
+
+
+def programs(pin: dict[str, str]) -> list[tuple[str, str, str, str]]:
+    """The fetched and built programs with the versions pinned: name, version, licence, source."""
+    rows = []
+    for name, key, licence, source in PROGRAMS:
+        version = pin.get(key, "").removeprefix("v")
+        if version:
+            rows.append((name, version, licence, source.format(v=version)))
+    return rows
+
+
 def debian_packages() -> list[tuple[str, str]]:
     """The image's Debian packages and their versions; none where there is no dpkg (a test)."""
     if not shutil.which("dpkg-query"):
@@ -108,6 +152,7 @@ def render(
     python: list[tuple[str, str, str]],
     frontend: list[tuple[str, str, str]],
     debian: list[tuple[str, str]] | None = None,
+    built: list[tuple[str, str, str, str]] | None = None,
 ) -> str:
     out = [
         "Third-party software in this Kiboto image",
@@ -126,6 +171,10 @@ def render(
         for name, version, licence, source, _, digest in VENDORED
     ]
     out += [*VENDORED_NOTICE, ""]
+    built = built or []
+    out += [f"Programs fetched or built for this image ({len(built)}), in packaging/bin", ""]
+    out += [f"{name} {version}: {licence}, {source}" for name, version, licence, source in built]
+    out += [*(PROGRAMS_NOTICE if built else []), ""]
     debian = debian or []
     out += [f"Debian packages ({len(debian)}), with the versions to find their source by", ""]
     out += [f"{name} {version}" for name, version in debian]
@@ -135,7 +184,8 @@ def render(
 
 def main(argv: list[str]) -> int:
     frontend = frontend_packages(argv[1]) if len(argv) > 1 else []
-    sys.stdout.write(render(python_packages(), frontend, debian_packages()))
+    built = programs(read_pin(argv[2])) if len(argv) > 2 else []
+    sys.stdout.write(render(python_packages(), frontend, debian_packages(), built))
     return 0
 
 

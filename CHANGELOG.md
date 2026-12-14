@@ -152,6 +152,8 @@ Photos: the On this day cards over the Library show the date and how many photos
 
 Calendar: at most 20,000 events and tasks each. Past that a phone's new item is refused with a clear reason, and the Calendar window says the same.
 
+Image: it now carries Chromaprint's fpcalc 1.6.2, Google's libultrahdr 2.0.2 (as ultrahdr_app) and vainfo beside the VA-API video drivers, each pinned to its version and checked against its checksum when the image is built, ready for audio fingerprints, HDR photos and GPU video. Their licences are in the third-party list.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

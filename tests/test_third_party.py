@@ -94,3 +94,28 @@ def test_vendored_code_is_listed_with_its_licence_and_matches_its_digest():
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
         assert (ROOT / path).with_name("LICENSE").is_file() and (ROOT / path).with_name("NOTICE").is_file()
     assert "The Apache Software Foundation" in text
+
+
+def test_the_programs_fetched_or_built_for_the_image_are_listed_at_their_pinned_versions(tmp_path, capsys):
+    pin_path = ROOT / "packaging" / "media" / "pin.env"
+    pin = tp.read_pin(str(pin_path))
+    rows = tp.programs(pin)
+    assert [r[0] for r in rows] == ["fpcalc (Chromaprint)", "ultrahdr_app (libultrahdr)"]
+    fpcalc, ultrahdr = rows
+    assert fpcalc[1] == pin["FPCALC_VERSION"].removeprefix("v") and "LGPL-2.1-or-later" in fpcalc[2]
+    assert f"chromaprint/releases/tag/v{fpcalc[1]}" in fpcalc[3]
+    assert ultrahdr[1] == pin["ULTRAHDR_VERSION"].removeprefix("v") and "Apache-2.0" in ultrahdr[2]
+    assert f"libultrahdr/releases/tag/v{ultrahdr[1]}" in ultrahdr[3]
+    assert tp.programs({}) == []
+
+    text = tp.render([], [], [], rows)
+    assert "Programs fetched or built for this image (2)" in text
+    assert f"fpcalc (Chromaprint) {fpcalc[1]}: LGPL-2.1-or-later" in text
+    assert "Gain Map technology under license by Adobe" in text and "Independent JPEG Group" in text
+    assert "Programs fetched or built for this image (0)" in tp.render([], [])
+    assert "Adobe" not in tp.render([], [])
+
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(json.dumps({"packages": {}}))
+    assert tp.main(["third_party.py", str(lock), str(pin_path)]) == 0
+    assert f"ultrahdr_app (libultrahdr) {ultrahdr[1]}" in capsys.readouterr().out

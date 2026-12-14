@@ -6,7 +6,8 @@ Run by .github/workflows/ci-notices.yml after each CI run on main and weekly. It
     similar notices (lint warnings and known noise are skipped);
   * compares each action in .github/workflows to its latest release;
   * compares versions Dependabot does not update (Trivy's `version:` input, .nvmrc, the rclone
-    Kiboto ships in packaging/rclone/pin.env) to the latest releases. Nothing is raised by itself.
+    Kiboto ships in packaging/rclone/pin.env, fpcalc and libultrahdr in packaging/media/pin.env)
+    to the latest releases. Nothing is raised by itself.
 
 The findings go to the job summary and to one issue titled "CI update notices", which is
 updated when they change and closed when there are none. Accepted notices can be silenced
@@ -229,6 +230,23 @@ def rclone_pin(pin_text: str) -> str | None:
     return m.group(1) if m else None
 
 
+# The media programs the image fetches or builds (packaging/media/pin.env): name, repository, key
+MEDIA_PINS = (
+    ("fpcalc", "acoustid/chromaprint", "FPCALC_VERSION"),
+    ("libultrahdr", "google/libultrahdr", "ULTRAHDR_VERSION"),
+)
+
+
+def media_pins(pin_text: str) -> list[tuple[str, str, str]]:
+    """The media programs Kiboto ships and their pinned versions: name, repository, version."""
+    rows = []
+    for name, repo, key in MEDIA_PINS:
+        m = re.search(rf"^{key}=(v[\d.]+)\s*$", pin_text, re.M)
+        if m:
+            rows.append((name, repo, m.group(1)))
+    return rows
+
+
 def check_versions(gh: GitHub) -> list[str]:
     behind: list[str] = []
     seen: set[tuple[str, str]] = set()
@@ -255,6 +273,14 @@ def check_versions(gh: GitHub) -> list[str]:
             behind.append(
                 f"rclone {rclone} → {latest} (packaging/rclone/pin.env: the version and both SHA-256, "
                 "after reading its changelog; never raised by itself)"
+            )
+    media = ROOT / "packaging" / "media" / "pin.env"
+    for name, repo, current in media_pins(media.read_text()) if media.exists() else []:
+        latest = gh.latest_release(repo)
+        if latest and is_behind(current, latest):
+            behind.append(
+                f"{name} {current} → {latest} (packaging/media/pin.env: the version and its SHA-256, "
+                "after reading its release notes; never raised by itself)"
             )
     nvmrc = ROOT / ".nvmrc"
     if nvmrc.exists():
