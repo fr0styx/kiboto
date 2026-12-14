@@ -166,7 +166,7 @@ def test_an_adult_phone_reads_its_calendars_events_and_tasks(client, auth_header
     comps = [c.get("name") for c in _prop(tree, mine, "c:supported-calendar-component-set")]
     assert comps == ["VEVENT", "VTODO"]
     privs = [p[0].tag for p in _prop(tree, fam, "d:current-user-privilege-set")]
-    assert "{DAV:}read" in privs and "{DAV:}write" not in privs
+    assert "{DAV:}read" in privs and "{DAV:}write" in privs  # an adult changes Family (step 4)
     assert _prop(tree, mine, "cs:getctag").text and _prop(tree, mine, "d:sync-token").text.startswith(
         caldav_view.SYNC_NS
     )
@@ -267,7 +267,11 @@ def test_a_kid_reads_family_and_their_own_and_nobody_elses(client, auth_headers)
     for h in _hrefs(tree):
         if h != home:
             privs = [p[0].tag for p in _prop(tree, h, "d:current-user-privilege-set")]
-            assert privs == ["{DAV:}read", "{DAV:}read-current-user-privilege-set"]
+            looks = ["{DAV:}read", "{DAV:}read-current-user-privilege-set"]
+            mine = _prop(tree, h, "d:displayname").text == "My calendar"
+            assert privs == looks + (
+                ["{DAV:}write", "{DAV:}write-content", "{DAV:}bind", "{DAV:}unbind"] if mine else []
+            )
     # Sam's principal and calendar home answer 404 to the kid's phone
     assert _dav(phone, "PROPFIND", f"/dav/principals/{sam['id']}/", auth, PROPS).status_code == 404
     assert _dav(phone, "PROPFIND", f"/dav/calendars/{sam['id']}/", auth, PROPS, depth="1").status_code == 404
@@ -346,11 +350,13 @@ def test_writes_are_refused_and_requests_are_limited(client, auth_headers):
     auth = _basic(sam["username"], _password(client, sam_h))
     phone = _phone_client()
     r = phone.options("/dav/")
-    assert r.status_code == 200 and "calendar-access" in r.headers["dav"] and "PUT" not in r.headers["allow"]
+    assert r.status_code == 200 and "calendar-access" in r.headers["dav"] and "PROPPATCH" not in r.headers["allow"]
     cal = f"/dav/calendars/{sam['id']}/{ev['calendar']}/"
-    for method in ("PUT", "DELETE", "PROPPATCH", "MKCALENDAR", "MOVE"):
+    for method in ("PROPPATCH", "MKCALENDAR", "MOVE"):
         r = _dav(phone, method, f"{cal}{ev['id']}.ics", auth, "BEGIN:VCALENDAR")
         assert r.status_code == 403 and b"need-privileges" in r.content, method
+    r = _dav(phone, "PUT", f"{cal}{ev['id']}.ics", auth, "BEGIN:VCALENDAR", **{"Content-Type": "text/calendar"})
+    assert r.status_code == 403 and b"valid-calendar-data" in r.content
     assert phone.get(cal, headers=auth).status_code == 405
     assert _dav(phone, "PROPFIND", cal, auth, PROPS, depth="infinity").status_code == 403
     assert _dav(phone, "PROPFIND", cal, auth, "x" * (1024 * 1024 + 1)).status_code == 413

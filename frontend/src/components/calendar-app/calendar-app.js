@@ -142,6 +142,35 @@ export async function load() {
   return true;
 }
 
+/** While phones sync, how often the open window looks for changes made elsewhere (ADR 0026). */
+export const LIVE_MS = 20000;
+let liveTimer = 0;
+
+/** Something is being looked at or typed: a drawer, a menu, Settings or a field. */
+function busy() {
+  const a = document.activeElement;
+  const typing = !!a && !!win()?.contains(a) && a.matches('input, textarea, select');
+  return state.page !== 'main' || !!state.layer || !!state.menu || typing;
+}
+
+/**
+ * A phone (or someone else at home) changed the calendars: while phones sync and the window shows
+ * its page with nothing open over it, the days shown are read again and drawn only when they changed.
+ * @returns {Promise<boolean>} whether a change was drawn
+ */
+export async function liveTick() {
+  const w = win();
+  if (!w || !state.data?.phones || document.hidden || w.classList.contains('window-minimized') || busy()) return false;
+  const seq = state.seq;
+  const [start, end] = loadRange();
+  const data = await api.get(`/api/calendar/overview?start=${start}&end=${end}`).catch(() => null);
+  if (!data || seq !== state.seq || !win() || busy()) return false;
+  if (JSON.stringify(data) === JSON.stringify(state.data)) return false;
+  state.data = data;
+  render();
+  return true;
+}
+
 /* ---------- drawing ---------- */
 
 function barHtml() {
@@ -723,6 +752,8 @@ export function closeCalendarApp() {
   const w = win();
   if (!w) return;
   hide('close');
+  clearInterval(liveTimer);
+  liveTimer = 0;
   w.remove(); // the next open reads everything again
   state.data = null;
   state.layer = '';
@@ -803,6 +834,7 @@ export function openCalendarApp(opts = {}) {
   state.day = day;
   state.mini = day;
   const ready = load();
+  if (!liveTimer) liveTimer = window.setInterval(liveTick, LIVE_MS);
   if (opts?.view === 'settings') ready.then(() => openSettings());
   return w;
 }

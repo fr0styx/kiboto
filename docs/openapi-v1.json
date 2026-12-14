@@ -50207,6 +50207,12 @@
       "title": "Notes",
       "type": "array"
      },
+     "phones": {
+      "default": false,
+      "description": "Whether phones sync calendars (they may change them too)",
+      "title": "Phones",
+      "type": "boolean"
+     },
      "prefs": {
       "additionalProperties": true,
       "title": "Prefs",

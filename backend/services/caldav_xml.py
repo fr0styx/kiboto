@@ -168,3 +168,10 @@ def multistatus(responses: list[str], after: str = "") -> bytes:
 def error(ns: str, name: str) -> bytes:
     """The body of a refusal that names the rule it broke (a precondition, RFC 4918 §16)."""
     return f'<?xml version="1.0" encoding="utf-8"?>\n<d:error {NAMESPACES}>{prop(ns, name)}</d:error>'.encode()
+
+
+def error_href(ns: str, name: str, path: str) -> bytes:
+    """A refusal naming the resource that is in the way (CalDAV no-uid-conflict, RFC 4791 §5.3.2.1)."""
+    return (
+        f'<?xml version="1.0" encoding="utf-8"?>\n<d:error {NAMESPACES}>{prop(ns, name, href(path))}</d:error>'.encode()
+    )

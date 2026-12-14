@@ -67,7 +67,7 @@ export function phonesCard() {
     : t('calx.phones_off', 'Phones don’t sync here yet. An administrator turns it on under Household.');
   const make = d.on && !phones.made && !phones.form;
   return html`<section class="calx-card is-wide" data-calx-card="phones computers iphone android davx password tailscale"><div class="calx-ch"><h3>${t('calx.phones', 'Your phones and computers')}</h3><span class="calx-hint calx-ico">${icon('home')}${t('calx.phones_where', 'At home, and away through Tailscale only')}</span></div>
-    <p class="calx-hint">${t('calx.phones_intro', 'Your calendars, the shared ones you’re in, and your tasks appear in the phone’s own calendar app. For now phones only read them: make changes here.')}</p>
+    <p class="calx-hint">${t('calx.phones_intro', 'Your calendars, the shared ones you’re in, and your tasks appear in the phone’s own calendar app. Changes made there show here too.')}</p>
     <div class="calx-steps">
       <div><h4>${t('calx.iphone', 'iPhone or iPad')}</h4><ol>${step(1, t('calx.ios_1', 'Make a password for the phone below.'))}${step(2, t('calx.ios_2', 'Get the set-up file and open it on the iPhone: Settings › Profile downloaded › Install.'))}${step(3, t('calx.ios_3', 'Type the phone password once when it asks.'))}</ol>
         <button type="button" class="calx-btn" disabled title="${LATER()}">${icon('download')}${t('calx.get_file', 'Get the set-up file')}</button>

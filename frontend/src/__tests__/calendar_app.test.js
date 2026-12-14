@@ -1102,6 +1102,27 @@ describe('minimizing and closing', () => {
     expect(win()).toBeNull();
   });
 
+  it('while phones sync, a change made on a phone shows without a reload, never over an open drawer', async () => {
+    await openAt();
+    const reads = () => gets().filter((u) => u.startsWith('/api/calendar/overview')).length;
+    const before = reads();
+    expect(await C.liveTick()).toBe(false); // phones don't sync: nothing is read
+    expect(reads()).toBe(before);
+    ov = overview({ phones: true });
+    await C.load();
+    expect(await C.liveTick()).toBe(false); // read, nothing changed, nothing drawn again
+    ov.events.push({ ...EVENTS()[2], id: 'e-phone', title: 'Dentist from the phone' });
+    q('.calx-grid').setAttribute('data-was', '1');
+    click('[data-calx="new"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(await C.liveTick()).toBe(false); // the editor is open
+    expect(text('.calx-grid')).not.toContain('Dentist from the phone');
+    q('[data-calx="close-editor"], [data-calx="close-layer"]').click();
+    expect(await C.liveTick()).toBe(true);
+    expect(text('.calx-grid')).toContain('Dentist from the phone');
+    expect(q('.calx-grid').getAttribute('data-was')).toBeNull();
+  });
+
   it('a day that is not one is ignored', () => {
     C.openCalendarApp({ day: 'soon' });
     expect(C.state.day).toBe('2026-12-10');

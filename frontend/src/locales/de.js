@@ -16304,7 +16304,7 @@ export default {
   "calx.notify_pref_hint": "Aus: nur Ihre Telefone erinnern Sie. An: auch Kibotos Glocke und Ihre eigenen Benachrichtigungswege.",
   "calx.phones": "Ihre Telefone und Computer",
   "calx.phones_where": "Zu Hause und unterwegs nur über Tailscale",
-  "calx.phones_intro": "Ihre Kalender, die geteilten, in denen Sie sind, und Ihre Aufgaben erscheinen in der Kalender-App des Telefons. Vorerst lesen Telefone sie nur: Ändern Sie sie hier.",
+  "calx.phones_intro": "Ihre Kalender, die geteilten, in denen Sie sind, und Ihre Aufgaben erscheinen in der Kalender-App des Telefons. Änderungen dort erscheinen auch hier.",
   "calx.iphone": "iPhone oder iPad",
   "calx.ios_1": "Erstellen Sie unten ein Passwort für das Telefon.",
   "calx.ios_2": "Laden Sie die Einrichtungsdatei und öffnen Sie sie auf dem iPhone: Einstellungen › Profil geladen › Installieren.",

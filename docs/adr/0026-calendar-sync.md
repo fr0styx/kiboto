@@ -1,8 +1,9 @@
 # ADR 0026: Phones sync calendars with Kiboto itself (CalDAV)
 
 - **Status:** Accepted. Step 1 built (14 Dec 2026): phone passwords and the household switch.
-  Step 2 built (14 Dec 2026): the read-only CalDAV server at `/dav/`. Phone writes, the iPhone
-  set-up file and invitations are later steps
+  Step 2 built (14 Dec 2026): the read-only CalDAV server at `/dav/`. Step 4 built (14 Dec 2026):
+  phones make, change and delete events and tasks (`PUT`, `DELETE`). The iPhone set-up file and
+  invitations are later steps
 - **Date:** 2026-12-14
 - **Decides:** how a phone's own calendar app reads (and later changes) the calendars, events and
   tasks of Kiboto's Calendar, who sees what, and how a phone signs in
@@ -59,10 +60,25 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
   `sync-token` the journal's number, so `sync-collection` (RFC 6578) answers what changed and went
   since. A token older than the journal answers 403 `valid-sync-token` and the phone reads the
   calendar again from the start.
-- **Changes (later step).** The rule for two changes of the same event: the newest change Kiboto
+- **Changes (step 4).** The rule for two changes of the same event: the newest change Kiboto
   received wins. A phone's write carries `If-Match` with the ETag it read; when the event changed in
-  between, the write is refused (412) and the phone reads it again. Until that step every write
-  (`PUT`, `DELETE`, `PROPPATCH`, `MKCALENDAR`, `MOVE`, `COPY`) answers 403.
+  between, the write is refused (412) and the phone reads it again; `If-None-Match: *` only makes a
+  new one. `PUT` of one event or task (`services/caldav_write.py`, read by
+  `services/ical_store_in.py`) goes into a calendar the person may change in the window: their own,
+  Family and the shared calendars they are in, but a kid only looks at Family and shared ones (403
+  `need-privileges`); `current-user-privilege-set` says `write` where writing is allowed. The object's
+  name is the item's id; the phone's UID is kept and written back. An event keeps its times (in the
+  household's zone), repeat, dates taken out, dates changed on their own (`RECURRENCE-ID` copies,
+  a `CANCELLED` one is a date taken out) and alerts as reminders, so what Kiboto wrote comes back
+  unchanged; attendees, attachments and other properties are not kept, and the `PUT` then gives no
+  ETag, so the phone reads what Kiboto kept. Refused (403 with the CalDAV precondition): not
+  iCalendar, other components, several UIDs or kinds in one object, extra dates (`RDATE`,
+  `EXRULE`), a repeat Kiboto does not work out, a repeating task, a UID already in the calendar, an
+  attachment over 1 MB; a body over 1 MB answers 413. `DELETE` moves the item to Recently deleted
+  (30 days, put back from Calendar's Settings). A `PUT` of an item's name into another calendar of
+  the person's, with the same UID, moves it there. `PROPPATCH`, `MKCALENDAR`, `MOVE` and `COPY`
+  still answer 403. The Calendar window reads the week again every 20 seconds while it is open and
+  phones sync, so a phone's change shows without a reload.
 - **Alerts.** Reminders go to phones as `VALARM`s; Kiboto itself notifies only those who chose
   "Also notify me from Kiboto" (decision 8).
 

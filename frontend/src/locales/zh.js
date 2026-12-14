@@ -16304,7 +16304,7 @@ export default {
   "calx.notify_pref_hint": "关闭：只有你的手机提醒你。开启：Kiboto 的铃铛和你自己的提醒方式也会提醒。",
   "calx.phones": "你的手机和电脑",
   "calx.phones_where": "在家里，以及只通过 Tailscale 在外面",
-  "calx.phones_intro": "你的日历、你所在的共享日历以及你的任务会出现在手机自带的日历应用中。目前手机只能查看：请在这里修改。",
+  "calx.phones_intro": "你的日历、你所在的共享日历以及你的任务会出现在手机自带的日历应用中。在手机上做的修改也会显示在这里。",
   "calx.iphone": "iPhone 或 iPad",
   "calx.ios_1": "在下面为这部手机生成一个密码。",
   "calx.ios_2": "获取设置文件并在 iPhone 上打开：设置 › 已下载描述文件 › 安装。",

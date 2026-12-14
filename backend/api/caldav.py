@@ -1,15 +1,16 @@
-"""Phones read the calendars at /dav/ (CalDAV, RFC 4791; ADR 0026, step 2: read only).
+"""Phones read and change the calendars at /dav/ (CalDAV, RFC 4791; ADR 0026, steps 2 and 4).
 
     /.well-known/caldav                          -> /dav/ (RFC 6764)
     /dav/                                        who is signed in (current-user-principal)
     /dav/principals/<account id>/                the person: their calendar home
     /dav/calendars/<account id>/                 their calendar home: one calendar each
     /dav/calendars/<account id>/<calendar id>/   a calendar: its events and tasks, ctag, sync-token
-    /dav/calendars/<account id>/<calendar id>/<item id>.ics   one event or task (GET, with its ETag)
+    /dav/calendars/<account id>/<calendar id>/<item id>.ics   one event or task (GET, PUT, DELETE)
 
 Read: OPTIONS, PROPFIND (Depth 0 or 1), REPORT (calendar-query with a time-range,
-calendar-multiget, sync-collection), GET and HEAD. Every write answers 403 until phones may change
-events (a later step).
+calendar-multiget, sync-collection), GET and HEAD. Write: PUT and DELETE of one event or task in a
+calendar the person may change (services/caldav_write.py), with If-Match / If-None-Match; every
+other write (PROPPATCH, MKCALENDAR, MOVE, COPY) answers 403.
 
 Before anything else: while the household switch "Let phones sync calendars" is off every address
 here answers 404; it answers over HTTPS only, and only to the home network and Tailscale (403
@@ -36,7 +37,7 @@ from fastapi.responses import Response
 
 from backend import rate_limit
 from backend.config import logger
-from backend.services import caldav_view, calendar_devices, ical_items, ical_tz
+from backend.services import caldav_view, caldav_write, calendar_devices, ical_items, ical_tz
 from backend.services import caldav_xml as X
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import Who
@@ -45,6 +46,7 @@ router = APIRouter(include_in_schema=False)
 
 ROOT = "/dav/"
 READS = ("OPTIONS", "GET", "HEAD", "PROPFIND", "REPORT")
+CHANGES = ("PUT", "DELETE")
 WRITES = ("PUT", "DELETE", "PROPPATCH", "MKCALENDAR", "MKCOL", "MOVE", "COPY", "POST", "LOCK", "UNLOCK", "ACL")
 MAX_BODY = 1024 * 1024
 MAX_HREFS = 500
@@ -224,6 +226,10 @@ def _where(ctx: Ctx, path: str) -> tuple[str, list[str]] | None:
 READ_ONLY = X.prop(X.DAV, "privilege", X.prop(X.DAV, "read")) + X.prop(
     X.DAV, "privilege", X.prop(X.DAV, "read-current-user-privilege-set")
 )
+# events and tasks may be made, changed and deleted; the calendar's own properties are not changed
+READ_WRITE = READ_ONLY + "".join(
+    X.prop(X.DAV, "privilege", X.prop(X.DAV, p)) for p in ("write", "write-content", "bind", "unbind")
+)
 REPORTS = "".join(
     X.prop(X.DAV, "supported-report", X.prop(X.DAV, "report", X.prop(ns, name)))
     for ns, name in ((X.CALDAV, "calendar-multiget"), (X.CALDAV, "calendar-query"), (X.DAV, "sync-collection"))
@@ -232,17 +238,19 @@ COMPONENTS = '<c:comp name="VEVENT"/><c:comp name="VTODO"/>'
 Props = dict[tuple[str, str], Callable[[], str]]
 
 
-def _common(ctx: Ctx) -> Props:
+def _common(ctx: Ctx, cal: dict[str, Any] | None = None) -> Props:
+    """What every resource answers; a calendar and its items say write where the person may change it."""
+    rights = READ_WRITE if cal and cs.can_change(cal, ctx.who) else READ_ONLY
     return {
         (X.DAV, "current-user-principal"): lambda: X.href(ctx.principal),
-        (X.DAV, "current-user-privilege-set"): lambda: READ_ONLY,
+        (X.DAV, "current-user-privilege-set"): lambda: rights,
         (X.DAV, "owner"): lambda: X.href(ctx.principal),
     }
 
 
 def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
     """The properties a resource has, each worked out only when asked for."""
-    props = _common(ctx)
+    props = _common(ctx, cs.calendar(ctx.store, parts[2]) if kind in ("calendar", "item") else None)
     me = X.text(ctx.names.get(ctx.who.uid, ""))
     if kind == "root":
         props[(X.DAV, "resourcetype")] = lambda: X.prop(X.DAV, "collection")
@@ -265,6 +273,7 @@ def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
         props[(X.CS, "getctag")] = lambda: X.text(caldav_view.ctag(ctx.store, cal.get("id", "")))
         props[(X.DAV, "sync-token")] = lambda: X.text(caldav_view.sync_token(ctx.store))
         props[(X.DAV, "supported-report-set")] = lambda: REPORTS
+        props[(X.CALDAV, "max-resource-size")] = lambda: str(MAX_BODY)
     elif kind == "item":
         found = caldav_view.find(ctx.store, ctx.who, parts[2], parts[3][: -len(".ics")])
         item_kind, item = found or ("event", {})
@@ -428,7 +437,7 @@ def report(ctx: Ctx, kind: str, parts: list[str], root: X.Node | None) -> Respon
 def _options() -> Response:
     return Response(
         status_code=200,
-        headers={"DAV": "1, 3, calendar-access", "Allow": ", ".join(READS), "Content-Length": "0"},
+        headers={"DAV": "1, 3, calendar-access", "Allow": ", ".join((*READS, *CHANGES)), "Content-Length": "0"},
     )
 
 
@@ -461,7 +470,44 @@ async def _body(request: Request) -> bytes | None:
     return bytes(out)
 
 
+def _item_path(ctx: Ctx, path: str) -> tuple[str, str] | None:
+    """(calendar id, item name) of an item's path in the person's own calendar home, or None."""
+    parts = [urllib.parse.unquote(p) for p in path.split("/") if p]
+    if len(parts) != 5 or parts[:2] != ["dav", "calendars"] or parts[2] != ctx.who.uid:
+        return None
+    if not parts[4].endswith(".ics") or len(parts[4]) <= len(".ics"):
+        return None
+    return parts[3], parts[4][: -len(".ics")]
+
+
+def change(ctx: Ctx, method: str, path: str, body: bytes) -> Response:
+    """PUT makes or changes an event or task; DELETE moves it to Recently deleted."""
+    target = _item_path(ctx, path)
+    if target is None:
+        return Response(status_code=404) if _where(ctx, path) is None else _refused(405)
+    cal_id, name = target
+    if_match = ctx.request.headers.get("if-match", "").strip()
+    try:
+        if method == "DELETE":
+            caldav_write.delete(ctx.who, cal_id, name, if_match, ctx.zone)
+            return Response(status_code=204)
+        kind = ctx.request.headers.get("content-type", "text/calendar").split(";")[0].strip().lower()
+        if kind != "text/calendar":
+            return _refused(415, X.CALDAV, "supported-calendar-data")
+        none_match = ctx.request.headers.get("if-none-match", "").strip()
+        done = caldav_write.put(ctx.who, cal_id, name, body, if_match, none_match, ctx.zone)
+    except caldav_write.Refused as e:
+        if e.href:
+            return _xml(X.error_href(e.ns, e.name, f"{ctx.cal_path(cal_id)}{e.href}"), e.status)
+        return _refused(e.status, e.ns, e.name)
+    same = caldav_write.same_text(done, body, ctx.zone)
+    tag = caldav_view.etag(done.item, done.kind, ctx.zone) if same else ""
+    return Response(status_code=done.status, headers={"ETag": tag} if tag else None)
+
+
 def _answer(ctx: Ctx, method: str, path: str, body: bytes, depth: str) -> Response:
+    if method in CHANGES:
+        return change(ctx, method, path, body)
     where = _where(ctx, path)
     if where is None:
         return Response(status_code=404)
@@ -491,14 +537,14 @@ async def dav(request: Request, path: str = "") -> Response:
     person, refused = await asyncio.to_thread(_sign_in, request)
     if person is None:
         return refused or Response(status_code=401, headers={"WWW-Authenticate": REALM})
-    if method not in READS:
+    if method not in READS and method not in CHANGES:
         return _refused(403, X.DAV, "need-privileges")
     depth = (request.headers.get("depth") or "0").strip().lower()
     if method in ("PROPFIND", "REPORT") and depth not in ("0", "1"):
         return _refused(403, X.DAV, "propfind-finite-depth")
     body = await _body(request)
     if body is None:
-        return Response(status_code=413)
+        return _refused(413, X.CALDAV, "max-resource-size") if method == "PUT" else Response(status_code=413)
     ctx = await asyncio.to_thread(_ctx, request, person, store)
     return await asyncio.to_thread(_answer, ctx, method, "/" + path, body, depth)
 

@@ -312,13 +312,19 @@ def _rule_text(rrule: str, clock: str, zone_name: str) -> str:
     return ";".join(parts)
 
 
+def _item_uid(item: dict[str, Any]) -> str:
+    """The UID a phone gave the item when it made it (CalDAV PUT), else Kiboto's own."""
+    uid = str(item.get("uid") or "")
+    return uid if uid and ical.valid_uid(uid) else _uid(str(item.get("id") or ""))
+
+
 def _store_event(e: dict[str, Any], zone_name: str, stamp: str) -> ical.Component | None:
     try:
         dt.date.fromisoformat(str(e.get("date") or ""))
     except ValueError:
         return None
     ev = ical.Component("VEVENT")
-    ev.add("UID", _uid(str(e.get("id") or "")))
+    ev.add("UID", _item_uid(e))
     ev.add("DTSTAMP", stamp)
     clock = str(e.get("time") or "")
     _when("DTSTART", e["date"], clock, zone_name, ev)
@@ -344,7 +350,7 @@ def _store_event(e: dict[str, Any], zone_name: str, stamp: str) -> ical.Componen
 
 def _store_task(t: dict[str, Any], stamp: str) -> ical.Component:
     todo = ical.Component("VTODO")
-    todo.add("UID", _uid(str(t.get("id") or "")))
+    todo.add("UID", _item_uid(t))
     todo.add("DTSTAMP", stamp)
     todo.add_text("SUMMARY", str(t.get("title") or "Task"))
     if t.get("due"):

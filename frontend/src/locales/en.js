@@ -16304,7 +16304,7 @@ export default {
   "calx.notify_pref_hint": "Off: only your phones alert you. On: Kiboto’s bell and your own alert ways too.",
   "calx.phones": "Your phones and computers",
   "calx.phones_where": "At home, and away through Tailscale only",
-  "calx.phones_intro": "Your calendars, the shared ones you’re in, and your tasks appear in the phone’s own calendar app. For now phones only read them: make changes here.",
+  "calx.phones_intro": "Your calendars, the shared ones you’re in, and your tasks appear in the phone’s own calendar app. Changes made there show here too.",
   "calx.iphone": "iPhone or iPad",
   "calx.ios_1": "Make a password for the phone below.",
   "calx.ios_2": "Get the set-up file and open it on the iPhone: Settings › Profile downloaded › Install.",

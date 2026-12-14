@@ -599,7 +599,12 @@ def restore(store: dict[str, Any], item_id: str, who: Who) -> dict[str, Any]:
     if not calendar(store, str(found["item"].get("calendar") or "")):
         found["item"]["calendar"] = personal_of(store, who.uid)["id"]  # its calendar went too: My calendar
     store["deleted"] = [d for d in store.get("deleted", []) if d is not found]
-    store.setdefault(KIND_LIST[found["kind"]], []).append(found["item"])
+    item = found["item"]
+    if any(i.get("id") == item.get("id") for key in KIND_LIST.values() for i in store.get(key, [])):
+        # a phone made an item of the same name since: this one comes back as a new one beside it
+        item["id"] = new_id()
+        item.pop("uid", None)
+    store.setdefault(KIND_LIST[found["kind"]], []).append(item)
     return found
 
 

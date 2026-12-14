@@ -136,6 +136,8 @@ Drive Health's Settings are laid out as cards with switches, the monthly report 
 
 On a phone, Drive Health's list starts with the drives in miniature and the drive that needs a look most, opened up with what to do and its light.
 
+Calendar: while phones sync, the open Calendar window shows a change made on a phone within 20 seconds, without a reload.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -221,6 +223,8 @@ Calendar: phone passwords. Each person makes a calendar-only password per phone 
 Calendar: administrators turn "Let phones sync calendars" on in Calendar's Household settings (off by default).
 
 Calendar: phones read your calendars and tasks in their own calendar app (CalDAV, at /dav/), with a phone password, at home and through Tailscale. Kids see Family to look at only; guests get no calendars. Phones changing events come in a later update.
+
+Calendar: phones make, change and delete events and tasks over CalDAV in the calendars the person may change in Kiboto (kids only look at Family and shared calendars). A change made in Kiboto in between is not overwritten: the phone reads it again first. A deleted item waits 30 days in Recently deleted.
 
 #### Security
 

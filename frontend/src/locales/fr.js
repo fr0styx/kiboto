@@ -16304,7 +16304,7 @@ export default {
   "calx.notify_pref_hint": "Désactivé : seuls vos téléphones vous alertent. Activé : aussi la cloche de Kiboto et vos propres moyens d’alerte.",
   "calx.phones": "Vos téléphones et ordinateurs",
   "calx.phones_where": "À la maison, et à l’extérieur via Tailscale uniquement",
-  "calx.phones_intro": "Vos calendriers, les calendriers partagés dont vous faites partie et vos tâches apparaissent dans l’app calendrier du téléphone. Pour l’instant, les téléphones les lisent seulement : faites les modifications ici.",
+  "calx.phones_intro": "Vos calendriers, les calendriers partagés dont vous faites partie et vos tâches apparaissent dans l’app calendrier du téléphone. Les modifications faites là-bas apparaissent aussi ici.",
   "calx.iphone": "iPhone ou iPad",
   "calx.ios_1": "Créez ci-dessous un mot de passe pour le téléphone.",
   "calx.ios_2": "Récupérez le fichier de configuration et ouvrez-le sur l’iPhone : Réglages › Profil téléchargé › Installer.",

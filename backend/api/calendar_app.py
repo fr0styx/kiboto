@@ -45,6 +45,7 @@ class OverviewOut(_Out):
     prefs: dict[str, Any]
     deleted: int
     me: dict[str, Any]
+    phones: bool = Field(default=False, description="Whether phones sync calendars (they may change them too)")
 
 
 class EventOut(_Out):
@@ -316,6 +317,7 @@ def _overview(store: dict[str, Any], who: Who, lo: dt.date, hi: dt.date) -> dict
         "prefs": cs.prefs_of(store, who.uid),
         "deleted": len(cs.deleted_for(store, who)),
         "me": me,
+        "phones": cs.phones_on(store),
     }
 
 
