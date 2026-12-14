@@ -19,7 +19,9 @@ DOOR_WAIT_SECS = 600  # one question to the host door covers this long, so its l
 
 def _next_lcd_page() -> None:
     """A press of the front button with nothing to copy: the LCD's next page, in the activity log."""
-    new_page = Z_STATE.cycle_lcd_page()
+    from backend.services.front_screen import turn_page
+
+    new_page = turn_page(1)  # among the pages the Front screen app shows
     add_event(
         "info",
         "LCD Page Switched",

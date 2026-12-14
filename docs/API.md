@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1311 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1312 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1383,6 +1383,7 @@ request and response schemas.
 | `GET` | `/api/v1/lcd/splash/{which}/preview.gif` | any of `hardware:read`, `system:view` | What would play, as a GIF for the page (made from the frames that play) |
 | `GET` | `/api/v1/screen` | any of `hardware:read`, `system:view` | Screen State |
 | `POST` | `/api/v1/screen` | `system:config` | Post Screen State |
+| `POST` | `/api/v1/screen/seen` | any of `hardware:read`, `system:view` | Someone opened the warnings in Kiboto: a warning the front screen held lets go of it |
 | `POST` | `/api/v1/state` | any of `system:config`, `shares:user_write` | Post State |
 | `GET` | `/api/v1/system/about` | signed in | Returns high-level system information, current version, chassis twin, and runtime stats |
 | `GET` | `/api/v1/system/disks` | any of `storage:read`, `system:view` | Compatibility endpoint returning physical disks discovered via HAL |

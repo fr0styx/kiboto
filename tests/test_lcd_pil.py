@@ -50,13 +50,13 @@ def test_rotation_is_clockwise():
 
 def test_empty_or_odd_stats_still_draw():
     for stats in ({}, None, {"cpu": {"temp": "n/a"}, "disks": [None, 3], "fans": [{"rpm": None}]}):
-        for page in range(4):
+        for page in range(5):  # 4: the clock page (frontcv-a)
             assert lcd_pil.render_frame(stats, page).size == (640, 172)
 
 
 def test_page_comes_from_stats_and_wraps():
     a = lcd_pil.render_frame({**STATS, "lcd": {"page": 1}}, now=datetime(2026, 1, 1))
-    b = lcd_pil.render_frame(STATS, 5, now=datetime(2026, 1, 1))
+    b = lcd_pil.render_frame(STATS, 6, now=datetime(2026, 1, 1))  # five pages: 6 is the second
     assert a.tobytes() == b.tobytes()
 
 

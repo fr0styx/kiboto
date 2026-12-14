@@ -46,7 +46,12 @@ describe('Which tabs and who sees the button', () => {
   });
 
   it('lists only the hardware the machine has', () => {
-    expect(hardwareSections(ZETTLAB)).toEqual(['cooling', 'lights', 'screen', 'copies']);
+    // with a front screen Kiboto drives, the light, the screen and the copy button are in the Front
+    // screen app (frontcv-a): the panel keeps Cooling
+    expect(hardwareSections(ZETTLAB)).toEqual(['cooling']);
+    const noScreen = { ...ZETTLAB, peripherals: { led_ready: true, led_port: '/dev/ttyACM0' } };
+    expect(hardwareSections(noScreen)).toEqual(['cooling', 'lights', 'copies']);
+    expect(hardwareSections({ ...noScreen, hardware: { has_lcd: true } })).toEqual(['cooling']);
     expect(hardwareSections({ fans: [1200], fan_control: { driver_mode: 'hwmon' } })).toEqual(['cooling']);
     // the D4: fans the kernel drives, readings only, still a Cooling tab
     expect(hardwareSections({ fans: [2500, 3000], fan_control: { driver_mode: 'none' } })).toEqual(['cooling']);

@@ -102,9 +102,10 @@ def get_screen_state():
         "power": True,
         "brightness": 100,
         "night_mode": False,
-        "night_start": "23:00",
+        # the Front screen app's night (owner, 13 Dec): 22:00 to 07:00 at 15 %, once it is turned on
+        "night_start": "22:00",
         "night_end": "07:00",
-        "night_brightness": 10,
+        "night_brightness": 15,
     }
     if os.path.exists(SCREEN_STATE_FILE):
         with contextlib.suppress(json.JSONDecodeError, OSError):
@@ -165,8 +166,8 @@ def get_effective_brightness():
     if not _normalize_power(cfg.get("power", True)):
         return 0
     brightness = cfg.get("brightness", 100)
-    if cfg.get("night_mode") and is_in_time_window(cfg.get("night_start", "23:00"), cfg.get("night_end", "07:00")):
-        return int(cfg.get("night_brightness", 10))
+    if cfg.get("night_mode") and is_in_time_window(cfg.get("night_start", "22:00"), cfg.get("night_end", "07:00")):
+        return int(cfg.get("night_brightness", 15))
     return int(brightness)
 
 

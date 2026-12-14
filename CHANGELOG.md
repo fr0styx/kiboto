@@ -94,6 +94,8 @@ Files: the Bin is its own page: items by the day they were deleted, where each w
 
 Files: emptying the Bin asks one plain question that says how many items, how much space and whose they are, with a tick to empty only what you deleted.
 
+Front screen: the page speed is now kept after a restart, and the copy button's page turn skips pages you took off.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -123,6 +125,8 @@ Calendar: its own Settings behind the gear (your calendars and links, week start
 Virtual Machines: Settings is a page of cards: the memory the NAS keeps (automatic or a fixed amount), the network, copy and paste, backup plan and automatic snapshots new machines get, how long machines get to shut down with the NAS, which machines start with it (and a switch to start none), where machines live and who may use them. Every default leaves things as they were.
 
 Files: administrators can delete chosen items in the Bin for good; only administrators can delete Bin items for good.
+
+Front screen: a new app for the small screen on the front. It shows the screen live with previous, pause and next; you tick which pages turn and drag them into order (a big clock page is new, off until ticked); and it holds the screen's on/off, brightness, page speed, style and colours. Two new switches, both off until you turn them on: dim to 15 % from 22:00 to 07:00 and show the clock, and let a drive, storage or backup warning jump to the front and stay until someone opens the bell. The front light and copy button settings moved into the app too; Settings › Hardware & power links to it, and old links and Settings search open it there. Listed only on machines with a front screen Kiboto can drive.
 
 #### Security
 

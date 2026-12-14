@@ -4,7 +4,6 @@
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { bringToFront } from './window-drag.js';
 import { APP_VIEWS, appById, canonicalAppId, movedTo } from '../../app-registry.js';
@@ -50,10 +49,13 @@ export const KNOWN_APPS = {
       }
     },
   }),
+  // the Front screen app (front-screen-app.js, frontcv-a), loaded on first use; the screen itself
+  // (?mode=lcd) still shows the old window
   console: registered('console', {
-    launch: () => {
-      openConsoleWindow();
-    },
+    launch: (/** @type {any} */ opts = null) =>
+      import('../front-screen-app.js')
+        .then((m) => m.openFrontScreenApp(opts && typeof opts === 'object' ? opts : {}))
+        .catch((err) => console.error('Could not open Front screen:', err)),
   }),
   // Drive Health: its window registers as 'drive-health'; a pin stored as 'smart' reads as this one
   'drive-health': registered('drive-health', {

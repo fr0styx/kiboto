@@ -1493,6 +1493,10 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
         return refused
     prefs.update(changes)
     update_user_profile(user["id"], preferences=prefs)
+    if "events_seen" in changes:  # every entry marked read: a warning the front screen held lets go
+        from backend.services.front_screen import mark_seen
+
+        mark_seen(min(float(changes["events_seen"]), time.time()))
     return {"preferences": prefs, "advanced": advanced_for({**user, "preferences": prefs})}
 
 

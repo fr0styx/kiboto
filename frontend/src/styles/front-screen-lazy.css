@@ -1,0 +1,105 @@
+/* Front screen (front-screen-app.js, frontcv-a): the app's window, built to the FrontScreen board. Loads with the
+   app, never with the page. Tokens only: the window follows Appearance's glass, its cards sit on it. */
+
+.fsapp { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 300px; display: none; flex-direction: column; overflow: hidden; }
+.fsapp-title-ic { width: 14px; height: 14px; }
+.fsapp-svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fsapp [hidden] { display: none; }
+
+/* the title line: the name, what the app is for, "changes show at once", the screen's state */
+.fsapp-top { display: flex; align-items: center; gap: 14px; padding: 14px 20px 10px; flex-shrink: 0; flex-wrap: wrap; }
+.fsapp-h1 { margin: 0; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); }
+.fsapp-line { min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.fsapp-live { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.fsapp-live .fsapp-svg { width: 14px; height: 14px; color: var(--ok); }
+.fsapp-pill { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 11px; border-radius: 13px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; }
+.fsapp-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.fsapp-pill.is-off { background: var(--kb-glaze-8); color: var(--kb-text-muted); }
+
+/* Screen / Front light / Copy button */
+.fsapp-tabs { display: flex; gap: 4px; padding: 0 20px 10px; flex-shrink: 0; }
+.fsapp-tab { min-height: 32px; min-width: 24px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.fsapp-tab[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; }
+.fsapp-tab:focus-visible, .fsapp-icon-btn:focus-visible, .fsapp-grip:focus-visible, .fsapp-link:focus-visible, .fsapp-seg-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.fsapp-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 20px 18px; container: fsapp-body / inline-size; }
+.fsapp-screen:not([hidden]) { display: flex; gap: 18px; align-items: flex-start; }
+.fsapp-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.fsapp-side { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; }
+
+.fsapp-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
+.fsapp-card h2, .fsapp-sec-head h2 { margin: 0; font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); }
+.fsapp-card-head, .fsapp-sec-head { display: flex; align-items: center; gap: 10px; }
+.fsapp-note { min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.fsapp-small { display: block; margin: 0; font-size: var(--kb-fs-sm); line-height: 1.35; color: var(--kb-text-muted); }
+.fsapp-label { font-size: var(--kb-fs); font-weight: 600; color: var(--kb-text-strong); }
+.fsapp-row > .fsapp-label { white-space: nowrap; }
+.fsapp-val { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--kb-fs-sm); color: var(--kb-text); }
+.fsapp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fsapp-tr { display: flex; align-items: flex-start; gap: 12px; }
+.fsapp-tr > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fsapp-switch { flex-shrink: 0; }
+.fsapp-range { width: 100%; }
+.fsapp-select { min-height: 32px; min-width: 0; max-width: 170px; font-weight: 700; }
+
+/* Showing now: the screen itself, scaled to the card */
+.fsapp-steps { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
+.fsapp-icon-btn { display: grid; place-items: center; width: 34px; height: 34px; min-width: 24px; flex-shrink: 0; padding: 0; border: 1px solid var(--kb-line-18); border-radius: 10px; background: none; color: var(--kb-text); cursor: pointer; }
+.fsapp-icon-btn:hover { border-color: var(--brand); }
+.fsapp-icon-btn[aria-pressed="true"] { border-color: var(--brand); color: var(--lt-ink-brand, var(--brand)); }
+.fsapp-icon-btn:disabled { opacity: 0.5; cursor: default; }
+.fsapp-frame { position: relative; overflow: hidden; padding: 16px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-5); box-sizing: content-box; }
+.fsapp-fit { --fsapp-scale: 1; transform: scale(var(--fsapp-scale)); transform-origin: top left; width: max-content; }
+.fsapp-fit #screen { margin: 0; border-radius: 6px; box-shadow: none; pointer-events: none; }
+.fsapp-foot-note { margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+
+/* the pages: a mini picture, the name and its sentence, Show, and a handle to drag */
+.fsapp-pages { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.fsapp-pg { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
+.fsapp-pg.is-now { border-color: color-mix(in srgb, var(--brand) 60%, transparent); }
+.fsapp-pg.is-off .fsapp-mini, .fsapp-pg.is-off .fsapp-pg-text { opacity: 0.6; }
+.fsapp-pg.is-dragging { opacity: 0.5; }
+.fsapp-mini { display: grid; grid-template-columns: 1fr 84px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--kb-shade-40); min-height: 56px; box-sizing: border-box; }
+.fsapp-mini-label { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--kb-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fsapp-mini-value { grid-row: 2; font-size: var(--kb-fs-lg); font-weight: 800; color: var(--lt-ink-brand, var(--brand)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fsapp-mini-value.is-ok { color: var(--ok); }
+.fsapp-mini-value.is-warn { color: var(--warn); }
+.fsapp-mini-bars { grid-row: 1 / 3; grid-column: 2; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+.fsapp-mini-bars i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--brand) var(--w, 60%), var(--kb-line-18) var(--w, 60%)); }
+.fsapp-mini-bars i:nth-child(2) { --w: 40%; }
+.fsapp-mini-bars i:nth-child(3) { --w: 75%; }
+.fsapp-mini-value.is-warn ~ .fsapp-mini-bars i { background: linear-gradient(90deg, var(--warn) var(--w, 60%), var(--kb-line-18) var(--w, 60%)); }
+.fsapp-pg.is-off .fsapp-mini-bars i { background: var(--kb-line-18); }
+.fsapp-pg.is-off .fsapp-mini-value { color: var(--kb-text-muted); }
+.fsapp-pg-row { display: flex; align-items: flex-start; gap: 6px; }
+.fsapp-grip { display: grid; place-items: center; width: 24px; height: 24px; min-width: 24px; flex-shrink: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--kb-text-muted); cursor: grab; }
+.fsapp-grip:disabled { cursor: default; opacity: 0.5; }
+.fsapp-grip .fsapp-svg { width: 14px; height: 14px; }
+.fsapp-pg-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fsapp-pg-name { font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
+
+/* Style: Cards / Big and clear */
+.fsapp-seg { display: flex; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
+.fsapp-seg-btn { min-height: 28px; min-width: 24px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.fsapp-seg-btn[aria-checked="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; }
+.fsapp-link { align-self: flex-start; min-height: 28px; min-width: 24px; padding: 0; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; text-align: left; cursor: pointer; }
+
+/* More, and the Front light and Copy button tabs: the Hardware page's own sections, moved in */
+.fsapp-more { border: 1px solid var(--kb-line-8); border-radius: 14px; padding: 10px 16px; }
+.fsapp-more > summary { min-height: 28px; display: flex; align-items: center; font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
+.fsapp-moved .mgmt-tab-pane { display: block; }
+.fsapp-more [data-layout-card-id="sec-backlight"], .fsapp-more [data-layout-card-id="sec-lcd-style"], .fsapp-more [data-layout-card-id="sec-preview"], .fsapp-more #hw-screen-power { display: none; }
+
+/* a narrow window: one column; a phone: 44 px targets */
+@container fsapp-body (max-width: 900px) {
+  .fsapp-screen:not([hidden]) { flex-direction: column; align-items: stretch; }
+  .fsapp-side { width: 100%; }
+}
+@media (max-width: 768px) {
+  .fsapp-top { padding: 12px 16px 6px; }
+  .fsapp-body { padding: 0 16px 16px; }
+  .fsapp-card-head, .fsapp-sec-head { flex-wrap: wrap; }
+  .fsapp-tab, .fsapp-icon-btn, .fsapp-seg-btn, .fsapp-link { min-height: 44px; }
+  .fsapp-icon-btn { width: 44px; }
+  .fsapp-grip { width: 44px; height: 44px; }
+}

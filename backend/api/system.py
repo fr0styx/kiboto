@@ -290,15 +290,47 @@ async def disk_locate_endpoint(
     return await asyncio.to_thread(locate_disk, dev, duration, True)
 
 
+def _screen_answer(st: dict) -> dict:
+    """The screen's settings with the Front screen app's page list filled in (front_screen.py)."""
+    from backend.services import front_screen
+
+    out = {k: v for k, v in st.items() if k != "seen_upto"}
+    out.update(
+        page_order=front_screen.page_order(st),
+        pages_off=front_screen.pages_off(st),
+        warnings_front=bool(st.get("warnings_front")),
+        cycle_seconds=front_screen.cycle_seconds(st),
+    )
+    return out
+
+
 @router.get("/screen", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
 def screen_state():
-    return get_screen_state()
+    return _screen_answer(get_screen_state())
 
 
 @router.post("/screen", dependencies=[Depends(require_scope("system:config"))])
 async def post_screen_state(req: ScreenConfigRequest):
-    data = req.model_dump(exclude_unset=True)
-    return await asyncio.to_thread(save_screen_state, data)
+    from backend.services import front_screen
+
+    data = front_screen.settings_update(req.model_dump(exclude_unset=True))
+    return _screen_answer(await asyncio.to_thread(save_screen_state, data))
+
+
+class ScreenSeenAnswer(BaseModel):
+    held: str  # what still holds the front screen: "warning", "night" or ""
+
+
+@router.post(
+    "/screen/seen",
+    response_model=ScreenSeenAnswer,
+    dependencies=[Depends(require_scope("hardware:read", "system:view"))],
+)
+def post_screen_seen() -> dict[str, Any]:
+    """Someone opened the warnings in Kiboto: a warning the front screen held lets go of it."""
+    from backend.services import front_screen
+
+    return front_screen.mark_seen()
 
 
 @router.post(
@@ -618,14 +650,13 @@ def post_state(req: StateRequest):
 
 @router.get("/lcd/page", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
 def get_lcd_page():
-    return {
-        "page": Z_STATE.current_lcd_page,
-        "cycle_seconds": Z_STATE.lcd_cycle_seconds,
-    }
+    from backend.services import front_screen
+
+    return front_screen.lcd_stats()
 
 
 @router.get("/lcd/preview.png", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
-def get_lcd_preview(page: int | None = Query(None, ge=0, le=3), theme: str | None = Query(None, max_length=20)):
+def get_lcd_preview(page: int | None = Query(None, ge=0, le=4), theme: str | None = Query(None, max_length=20)):
     """The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG."""
     from backend.services import lcd_pil
 
@@ -640,24 +671,26 @@ def get_lcd_preview(page: int | None = Query(None, ge=0, le=3), theme: str | Non
 
 @router.post("/lcd/page", dependencies=[Depends(require_scope("system:config", "hardware:fans"))])
 def post_lcd_page(req: LcdPageRequest):
+    from backend.services import front_screen
+
     if req.page is not None:
-        Z_STATE.set_lcd_page(req.page)
+        Z_STATE.set_lcd_page(req.page, count=len(front_screen.PAGES))
     if req.cycle_seconds is not None:
         with Z_STATE.lock:
             Z_STATE.lcd_cycle_seconds = req.cycle_seconds
             Z_STATE.last_lcd_cycle_time = time.time()
+        save_screen_state({"cycle_seconds": req.cycle_seconds})  # kept across a restart
         Z_STATE.ui_wake.set()
-    return {
-        "status": "ok",
-        "page": Z_STATE.current_lcd_page,
-        "cycle_seconds": Z_STATE.lcd_cycle_seconds,
-    }
+    if req.hold is not None:
+        front_screen.pause(req.hold)
+    return {"status": "ok", **front_screen.lcd_stats()}
 
 
 @router.post("/lcd/cycle", dependencies=[Depends(require_scope("system:config", "hardware:fans"))])
 def post_lcd_cycle():
-    new_page = Z_STATE.cycle_lcd_page()
-    return {"status": "ok", "page": new_page}
+    from backend.services import front_screen
+
+    return {"status": "ok", "page": front_screen.turn_page(1)}
 
 
 class LcdSplashChoice(BaseModel):

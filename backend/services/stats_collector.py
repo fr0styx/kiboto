@@ -68,7 +68,7 @@ from backend.hardware.storage import (
 from backend.hardware.unraid import read_unraid_status
 from backend.hardware.ups import read_ups_status
 from backend.ignored_errors import ignored
-from backend.services import memory_watch
+from backend.services import front_screen, memory_watch
 from backend.services.alert_rules import evaluate_system_alerts
 from backend.services.broadcaster import broadcaster
 from backend.services.copy_engine import check_media_slot_transitions, read_media_slots
@@ -561,10 +561,7 @@ def _build_payload(
         "unraid": read_unraid_status(),
         "docker": docker_list,
         "ups": (ups_stat := read_ups_status()),
-        "lcd": {
-            "page": Z_STATE.current_lcd_page,
-            "cycle_seconds": Z_STATE.lcd_cycle_seconds,
-        },
+        "lcd": front_screen.lcd_stats(),
         "client_preferences": (
             Z_STATE.client_preferences
             if Z_STATE.client_preferences is not None
@@ -666,10 +663,8 @@ def stats_collector_daemon():
             disks = read_disk_temps_and_io()
             net = read_network_rates()
 
-            # Auto-cycle LCD page if interval configured
-            if Z_STATE.lcd_cycle_seconds > 0:
-                if (time.time() - Z_STATE.last_lcd_cycle_time) >= Z_STATE.lcd_cycle_seconds:
-                    Z_STATE.cycle_lcd_page()
+            # the front screen's page: held for a warning or the night, else turned when due (front_screen.py)
+            front_screen.tick()
 
             bad = [d for d in disks if d.get("health") in ("warn", "crit")]
             has_crit = any(d.get("health") == "crit" for d in disks)
@@ -852,13 +847,13 @@ def collect():
                 "uptime": "0s",
                 "disks": [],
                 "unraid": read_unraid_status(),
-                "lcd": {"page": Z_STATE.current_lcd_page, "cycle_seconds": Z_STATE.lcd_cycle_seconds},
+                "lcd": front_screen.lcd_stats(),
             }
         )
         data["events"] = events_snapshot()
         data["security"] = {"is_default_password": is_using_default_password(), "people_rev": _people_rev()}
         if "lcd" not in data:
-            data["lcd"] = {"page": Z_STATE.current_lcd_page, "cycle_seconds": Z_STATE.lcd_cycle_seconds}
+            data["lcd"] = front_screen.lcd_stats()
         if "unraid" not in data:
             data["unraid"] = read_unraid_status()
     return data

@@ -148,7 +148,7 @@ export function mayFind(item, user = currentUser(), doc = document) {
   if (item.flags & ADMIN && !isAdministrator(user)) return false;
   if (item.flags & HIDDEN_TAB) {
     const tab = /** @type {HTMLElement | null} */ (liveTab(item.pane, doc));
-    if (tab && tab.hidden) return false;
+    if (tab && tab.hidden && !tab.hasAttribute('data-in-app')) return false; // in the Front screen app (frontcv-a)
   }
   return true;
 }

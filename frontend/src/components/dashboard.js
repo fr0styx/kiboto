@@ -1151,6 +1151,7 @@ export function hardwareSections(s) {
   const slots = s?.media_slots || {};
   const out = [];
   if (fans.length && (s?.fan_control?.driver_mode !== 'none' || fans.some((rpm) => rpm > 0))) out.push('cooling');
+  if (p.fb_active || h.has_lcd) return out; // the light, the screen and the copy button are in the Front screen app
   if (p.led_ready || h.has_mcu || p.led_port) out.push('lights');
   if (p.fb_active || h.has_lcd || s?.lcd?.page !== undefined) out.push('screen');
   if (slots.sd?.dev || slots.tf?.dev || h.has_copy_button) out.push('copies');
@@ -1205,20 +1206,31 @@ export function initLcdPageDots() {
   });
 }
 
+let _seenSent = '';
 export function updateLcdPages(s) {
   initLcdPageDots();
   if (typeof window !== 'undefined') window.updateLcdPages = updateLcdPages;
 
+  // a warning the front screen holds lets go once someone has the bell open (front_screen.py)
+  const held = s.lcd?.held === 'warning' ? String(s.lcd.warning || '1') : '';
+  const looking = ['notif-center-panel', 'phone-alerts-page'].some((id) => $(id)?.getClientRects().length);
+  if (held && held !== _seenSent && !state.isLcdDirect && looking) {
+    _seenSent = held; // once per warning, not on every tick
+    api.post('/api/screen/seen', {}).catch(() => {});
+  }
   // Skip DOM reconstruction if console window is minimized or closed (unless in lcd-direct hardware mode)
   if (!state.isLcdDirect) {
     const consoleOverlay = $('console-modal-overlay');
     const isVisible =
-      consoleOverlay &&
-      consoleOverlay.classList.contains('open') &&
-      !consoleOverlay.classList.contains('window-minimized') &&
-      consoleOverlay.style.display !== 'none';
+      (consoleOverlay &&
+        consoleOverlay.classList.contains('open') &&
+        !consoleOverlay.classList.contains('window-minimized') &&
+        consoleOverlay.style.display !== 'none') ||
+      $('screen')?.closest('.fsapp.open'); // the Front screen app's live preview (front-screen-app.js)
     if (!isVisible) return;
   }
+  // the clock page, the pages that turn and a held warning, drawn by code loaded when the screen needs it
+  if (s.lcd?.pages) import('./lcd-hold.js').then((m) => m.drawHold(s)).catch(() => {});
 
   // Sync active page from server if changed
   if (s.lcd && typeof s.lcd.page === 'number' && s.lcd.page !== _currentLcdPageIndex) {

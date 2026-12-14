@@ -126,6 +126,11 @@ class ScreenConfigRequest(BaseModel):
     night_start: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
     night_end: str | None = Field(default=None, pattern=r"^\d{1,2}:\d{2}$")
     night_brightness: int | None = Field(default=None, ge=0, le=100)
+    # the Front screen app (frontcv-a, backend/services/front_screen.py): the pages that turn, in order,
+    # those taken off, and whether a drive or backup warning holds the screen until someone has looked
+    page_order: list[str] | None = Field(default=None, max_length=12)
+    pages_off: list[str] | None = Field(default=None, max_length=12)
+    warnings_front: bool | None = None
 
 
 class ButtonConfigRequest(BaseModel):
@@ -195,8 +200,9 @@ class StateRequest(BaseModel):
 
 
 class LcdPageRequest(BaseModel):
-    page: int | None = Field(default=None, ge=0, le=3)
+    page: int | None = Field(default=None, ge=0, le=4)  # 4: the clock page (front_screen.PAGES)
     cycle_seconds: int | None = Field(default=None, ge=0, le=300)
+    hold: bool | None = None  # the Front screen app's pause: the page stays a while, or turns again
 
 
 class SystemProfileRequest(BaseModel):

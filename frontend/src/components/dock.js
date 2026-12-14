@@ -130,12 +130,9 @@ export function initDockSystem() {
   const consoleHeader = document.querySelector('#console-window .chassis-panel-header');
   if (consoleModal) makeDraggable(consoleModal, consoleHeader, 'console');
 
+  // a pinned Front screen is the app (front-screen-app.js), registered when it opens like other apps
   const consoleOverlay = document.getElementById('console-modal-overlay');
-  if (consoleOverlay && DockManager.isPinned('console')) {
-    DockManager.register('console', consoleOverlay, '#i-screen', t('dock.kiboto', 'Front screen'), true);
-  } else {
-    DockManager.render();
-  }
+  DockManager.render();
 
   window.addEventListener('kiboto:lang-changed', () => {
     if (DockManager.windows['console']) {

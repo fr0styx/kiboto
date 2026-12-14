@@ -623,7 +623,13 @@ export function updateManagementTelemetry(stats) {
       const has = m.hardwarePresent(stats);
       document.getElementById('mgmt-pane-hardware-led')?.classList.toggle('hw-absent', !has.led);
       document.getElementById('mgmt-pane-hardware-lcd')?.classList.toggle('hw-absent', !has.lcd);
-      showHardwareTabs(has);
+      const inApp = frontScreenHere(stats);
+      showHardwareTabs(inApp ? { ...has, lcd: false, led: false, copy: false } : has);
+      for (const id of ['lcd', 'led', 'copy']) {
+        // still found by Settings search, which opens them in the app
+        const tab = document.getElementById(`mgmt-tab-hw-${id}`);
+        if (tab) tab.toggleAttribute('data-in-app', inApp && has[id]);
+      }
       m.renderHardwareOverview(
         stats,
         { processor: processorWords(stats.cpu), graphics: stats.gpu ? graphicsWords(stats.gpu) : '' },
@@ -662,6 +668,15 @@ export function prepareHardwarePage() {
   // Card copies in the Hardware panel: its page never opens there, so the history never loaded
   fetchAndRenderCopyHistory();
 }
+
+/** A machine with a front screen Kiboto drives: its screen, light and copy button are set in the
+ *  Front screen app (front-screen-app.js, owner 13 Dec), so the Hardware page links there. */
+export function frontScreenHere(stats = state.latestStats) {
+  return Boolean(stats?.peripherals?.fb_active || stats?.hardware?.has_lcd);
+}
+
+/** A Hardware page section (or an old address of one) that lives in the Front screen app. */
+export const FRONT_SCREEN_PANE = /hardware-(led|lcd|copy)|mgmt-pane-copy/;
 
 /** The Hardware page's tabs for the hardware this machine has. A section opened straight from a link
  *  stays open: its tab is only not offered in the bar. */
@@ -1086,6 +1101,10 @@ export function initManagement() {
     if (NOTIF_PANES[pane || '']) {
       // the alerts' settings are the Notification Center's own (notifcv-a): For me, or the household's
       import('./notif-center/settings.js').then((m) => m.openNotifSettings(NOTIF_PANES[pane || ''])).catch(() => {});
+      return true;
+    }
+    if (section === 'mgmt-sec-hardware' && FRONT_SCREEN_PANE.test(pane || '') && frontScreenHere()) {
+      import('./front-screen-app.js').then((m) => m.openFrontScreenApp({ pane }));
       return true;
     }
     if (section === 'mgmt-sec-vms') {

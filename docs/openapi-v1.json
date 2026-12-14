@@ -39624,10 +39624,21 @@
       ],
       "title": "Cycle Seconds"
      },
+     "hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hold"
+     },
      "page": {
       "anyOf": [
        {
-        "maximum": 3.0,
+        "maximum": 4.0,
         "minimum": 0.0,
         "type": "integer"
        },
@@ -66677,6 +66688,36 @@
       ],
       "title": "Night Start"
      },
+     "page_order": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 12,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Order"
+     },
+     "pages_off": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 12,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pages Off"
+     },
      "power": {
       "anyOf": [
        {
@@ -66690,6 +66731,17 @@
        }
       ],
       "title": "Power"
+     },
+     "warnings_front": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Warnings Front"
      }
     },
     "title": "ScreenConfigRequest",
@@ -66722,6 +66774,19 @@
      }
     },
     "title": "ScreenPreset",
+    "type": "object"
+   },
+   "ScreenSeenAnswer": {
+    "properties": {
+     "held": {
+      "title": "Held",
+      "type": "string"
+     }
+    },
+    "required": [
+     "held"
+    ],
+    "title": "ScreenSeenAnswer",
     "type": "object"
    },
    "ScriptIn": {
@@ -104660,7 +104725,7 @@
       "schema": {
        "anyOf": [
         {
-         "maximum": 3,
+         "maximum": 4,
          "minimum": 0,
          "type": "integer"
         },
@@ -116127,6 +116192,38 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/screen/seen": {
+   "post": {
+    "description": "Someone opened the warnings in Kiboto: a warning the front screen held lets go of it.",
+    "operationId": "post_screen_seen_api_v1_screen_seen_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreenSeenAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Post Screen Seen",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "hardware:read",
+     "system:view"
     ]
    }
   },

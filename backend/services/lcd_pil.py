@@ -1,8 +1,8 @@
 """
 The front LCD drawn with Pillow, without a browser.
 
-The Chromium renderer screenshots the web dashboard. This one draws the same four
-pages (overview, drive bays, network, array) straight from the cached stats, so the
+The Chromium renderer screenshots the web dashboard. This one draws the same five
+pages (overview, drive bays, network, array, clock) straight from the cached stats, so the
 image needs no Chromium (about 600 MiB) and a frame costs a few milliseconds.
 
 The screen is 640×172 landscape; the framebuffer is mounted portrait, so frames are
@@ -26,7 +26,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 640, 172
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
-PAGE_NAMES = ("Overview", "Drive bays", "Network", "Array")
+PAGE_NAMES = ("Overview", "Drive bays", "Network", "Array", "Clock")
 
 # Same palettes as the web LCD themes (frontend/src/styles/02-lcd-themes.css, 03-performance-a11y.css).
 THEMES: dict[str, dict[str, str]] = {
@@ -276,20 +276,26 @@ def _header(draw, stats, page, c, now):
     f_name = font("bold", 21)
     _text(draw, (12, 17), name, f_name, c["fg"], max_w=180, anchor="lm")
     x = 12 + min(180, _w(draw, name, f_name)) + 10
+    lcd = stats.get("lcd") or {}
     status = str(stats.get("status") or "OK")
     sc = _status_color(status, c)
+    if lcd.get("held") == "warning" and lcd.get("warning"):
+        # a warning the Front screen app holds on the screen until someone looks (front_screen.py)
+        status, sc = _fit(draw, str(lcd["warning"]), font("bold", 11), 150), c["crit"]
     f_st = font("bold", 11)
     sw = _w(draw, status, f_st) + 28
     draw.rounded_rectangle((x, 7, x + sw, 27), radius=10, fill=c["card"], outline=sc)
     draw.ellipse((x + 8, 13, x + 16, 21), fill=sc)
     draw.text((x + 20, 17), status, font=f_st, fill=sc, anchor="lm")
 
-    draw.text((WIDTH / 2, 17), _clock(stats.get("layout"), now), font=font("bold", 24), fill=c["fg"], anchor="mm")
+    if page != PAGE_NAMES.index("Clock"):  # the clock page has its own, big
+        draw.text((WIDTH / 2, 17), _clock(stats.get("layout"), now), font=font("bold", 24), fill=c["fg"], anchor="mm")
 
     f_dot = font("bold", 9)
-    for i in range(len(PAGE_NAMES)):
-        x0 = WIDTH - 12 - (len(PAGE_NAMES) - i) * 18
-        on = i == page
+    shown = [p for p in (lcd.get("pages") or range(len(PAGE_NAMES) - 1)) if isinstance(p, int)]
+    for i, p in enumerate(shown):  # a dot for each page that turns, in the order chosen
+        x0 = WIDTH - 12 - (len(shown) - i) * 18
+        on = p == page
         draw.rounded_rectangle(
             (x0, 10, x0 + 14, 24),
             radius=3,
@@ -715,7 +721,14 @@ def _page_array(draw, stats, c):
         _bar(draw, (24, y1 + 36, WIDTH - 24, y1 + 40), _num(copy.get("progress")), c["ok"], c)
 
 
-_PAGES = (_page_overview, _page_bays, _page_network, _page_array)
+def _page_clock(draw, stats, c, now: datetime | None = None):
+    """The clock page: the time, big, and the day (the night's page, frontcv-a)."""
+    now = now or datetime.now()
+    draw.text((WIDTH / 2, 92), _clock(stats.get("layout"), now), font=font("mono_bold", 76), fill=c["fg"], anchor="mm")
+    draw.text((WIDTH / 2, 150), now.strftime("%a %d %b"), font=font("regular", 17), fill=c["muted"], anchor="mm")
+
+
+_PAGES = (_page_overview, _page_bays, _page_network, _page_array, _page_clock)
 
 
 def render_frame(
@@ -734,7 +747,10 @@ def render_frame(
     if page == 0 and str((stats.get("layout") or {}).get("style") or "classic") == "streamline":
         draw_page = _page_streamline  # the layout chosen in Settings > Screen Dashboard Style
     try:
-        draw_page(draw, stats, c)
+        if draw_page is _page_clock:
+            _page_clock(draw, stats, c, now)
+        else:
+            draw_page(draw, stats, c)
     except Exception as exc:  # a bad value must not blank the screen
         _text(draw, (12, 90), f"Display error: {exc}", font("regular", 11), c["crit"], max_w=WIDTH - 24, anchor="lm")
     return img

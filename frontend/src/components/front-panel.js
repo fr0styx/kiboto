@@ -101,6 +101,20 @@ export async function renderHardwarePower(doc = document, stats = state.latestSt
   if (screen && parts.screen && !screen.firstChild) screen.append(await screenRow('hw-screen-on'));
 }
 
+/** "The screen, the front light and the copy button are set in Front screen", with a button to it. */
+function appLink() {
+  const wrap = Object.assign(document.createElement('div'), { className: 'front-panel-row front-panel-app' });
+  const text = Object.assign(document.createElement('span'), { className: 'front-panel-desc' });
+  text.textContent = t('fscr.moved', 'The screen, the front light and the copy button are set in Front screen.');
+  const open = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary' });
+  open.textContent = t('dock.open_app', 'Open');
+  open.setAttribute('aria-label', `${t('dock.open_app', 'Open')}: ${t('dock.kiboto', 'Front screen')}`);
+  open.dataset.openFrontScreen = '';
+  open.addEventListener('click', () => import('./front-screen-app.js').then((m) => m.openFrontScreenApp()));
+  wrap.append(text, open);
+  return wrap;
+}
+
 export async function renderFrontPanel(
   mount = document.getElementById('general-front-panel'),
   stats = state.latestStats
@@ -117,7 +131,9 @@ export async function renderFrontPanel(
   const kids = [title];
   if (parts.light) kids.push(await lightRow('front-light-on'));
   if (parts.screen) kids.push(await screenRow('front-screen-on'));
-  // on top of the Hardware page now: the colours, brightness and night times are the sections below it
+  // on top of the Hardware page now: the colours, brightness and night times are the sections below it,
+  // or, on a machine with a front screen, in the Front screen app (frontcv-a): a link to it
+  if (stats?.peripherals?.fb_active || stats?.hardware?.has_lcd) kids.push(appLink());
   mount.replaceChildren(...kids);
   mount.hidden = false;
   return true;

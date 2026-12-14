@@ -354,7 +354,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(items.length).toBe(2);
   });
 
-  it('opens and visibly restores Kiboto console window when openConsoleWindow() is triggered', () => {
+  it('opens and visibly restores Kiboto console window when openConsoleWindow() is triggered', async () => {
     DockManager.windows = {};
     DockManager.activeId = null;
 
@@ -400,11 +400,14 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(DockManager.isPinned('console')).toBe(true);
     expect(dock.querySelector('[data-window-id="console"]').classList.contains('pinned-closed')).toBe(true);
 
-    // Reopen console via KNOWN_APPS.console.launch()
-    KNOWN_APPS.console.launch();
-    expect(overlay.classList.contains('open')).toBe(true);
-    expect(win.classList.contains('window-minimized')).toBe(false);
+    // The pinned Front screen opens the Front screen app (frontcv-a), not the old console window
+    await KNOWN_APPS.console.launch();
+    const app = document.getElementById('fsapp-window');
+    expect(app.classList.contains('open')).toBe(true);
+    expect(DockManager.windows['console'].el).toBe(app);
     expect(dock.querySelector('[data-window-id="console"]').classList.contains('pinned-closed')).toBe(false);
+    DockManager.closeWindow('console'); // its own close: the app's window goes
+    expect(document.getElementById('fsapp-window')).toBeNull();
   });
 
   it('toggles console window maximize and restore with proportional scaling transform and restores previous position', () => {

@@ -1,7 +1,8 @@
 /** The apps the dock knows, the File Explorer window switcher and the dock item menu. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../components/dock/console-window.js', () => ({ openConsoleWindow: vi.fn() }));
+const openFrontScreenApp = vi.fn();
+vi.mock('../components/front-screen-app.js', () => ({ openFrontScreenApp }));
 vi.mock('../components/dock/window-drag.js', () => ({ bringToFront: vi.fn() }));
 const inspector = vi.fn();
 vi.mock('../components/container-modal.js', () => ({ openContainerInspector: inspector }));
@@ -19,7 +20,6 @@ vi.mock('../components/dock/dock-manager.js', () => ({
 const { KNOWN_APPS, toggleFmWindowSwitcher, showDockItemContextMenu } = await import('../components/dock/apps.js');
 const { DockManager } = await import('../components/dock/dock-manager.js');
 const { bringToFront } = await import('../components/dock/window-drag.js');
-const { openConsoleWindow } = await import('../components/dock/console-window.js');
 const { KibotoEventBus } = await import('../event-bus.js');
 const { setLanguage } = await import('../i18n.js');
 
@@ -98,8 +98,10 @@ describe('known apps', () => {
     expect(window.openManagementWindow.mock.calls).toEqual([[null], ['mgmt-pane-ups']]);
     KNOWN_APPS.kib.launch();
     expect(window.openManagementWindow).toHaveBeenLastCalledWith('mgmt-sec-ai-rag', 'mgmt-pane-ai-rag');
-    KNOWN_APPS.console.launch();
-    expect(openConsoleWindow).toHaveBeenCalled();
+    await KNOWN_APPS.console.launch(); // the Front screen app (frontcv-a)
+    expect(openFrontScreenApp).toHaveBeenCalledWith({});
+    await KNOWN_APPS.console.launch({ tab: 'light' });
+    expect(openFrontScreenApp).toHaveBeenLastCalledWith({ tab: 'light' });
     KNOWN_APPS['drive-health'].launch('sda');
     expect(emit).toHaveBeenCalledWith('modal:smart:open', 'sda');
     // the inspector's module is loaded on first use: the dock imports it, never waits for the global
