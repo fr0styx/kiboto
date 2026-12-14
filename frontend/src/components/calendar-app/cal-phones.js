@@ -2,7 +2,9 @@
  * Calendar on phones (ADR 0026): the "Your phones and computers" card of Calendar's Settings, and
  * the household's "Let phones sync calendars" switch. A phone password is made here, shown once,
  * listed with when and from which address it was last used, and removed here. Phones sign in at
- * /dav/ with the user name and a phone password, never the account password.
+ * /dav/ with the user name and a phone password, never the account password. "Get the set-up file"
+ * and "Set up an iPhone" download the iPhone set-up file (.mobileconfig): this address, the user
+ * name and /dav/, never a password; the iPhone asks for a phone password once.
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
@@ -17,7 +19,7 @@ export const phones = {
   form: false,
 };
 
-const LATER = () => t('calx.with_sync', 'Comes in a later Calendar update.');
+const PROFILE = '/api/calendar/phones/profile';
 
 /** Reads the switch, the user name and the person's phone passwords. */
 export async function loadPhones() {
@@ -48,7 +50,7 @@ function madeBox() {
   if (!m) return '';
   return html`<div class="calx-sform" role="status"><strong>${m.name}</strong><code class="calx-addr" data-calx-made>${m.password}</code>
     <p class="calx-hint">${t('calx.shown_once', 'Type it on the phone now. It is not shown again.')}</p>
-    <div class="calx-formrow"><button type="button" class="calx-btn" data-calx-phone="copy">${t('tokens.copy', 'Copy')}</button><button type="button" class="calx-btn is-primary" data-calx-phone="done">${t('btn.done', 'Done')}</button></div></div>`;
+    <div class="calx-formrow"><button type="button" class="calx-btn" data-calx-phone="copy">${t('tokens.copy', 'Copy')}</button><button type="button" class="calx-btn" data-calx-phone="profile">${icon('download')}${t('calx.set_up_iphone', 'Set up an iPhone')}</button><button type="button" class="calx-btn is-primary" data-calx-phone="done">${t('btn.done', 'Done')}</button></div></div>`;
 }
 
 function nameForm() {
@@ -70,8 +72,8 @@ export function phonesCard() {
     <p class="calx-hint">${t('calx.phones_intro', 'Your calendars, the shared ones you’re in, and your tasks appear in the phone’s own calendar app. Changes made there show here too.')}</p>
     <div class="calx-steps">
       <div><h4>${t('calx.iphone', 'iPhone or iPad')}</h4><ol>${step(1, t('calx.ios_1', 'Make a password for the phone below.'))}${step(2, t('calx.ios_2', 'Get the set-up file and open it on the iPhone: Settings › Profile downloaded › Install.'))}${step(3, t('calx.ios_3', 'Type the phone password once when it asks.'))}</ol>
-        <button type="button" class="calx-btn" disabled title="${LATER()}">${icon('download')}${t('calx.get_file', 'Get the set-up file')}</button>
-        <p class="calx-hint">${t('calx.ios_manual', 'Until the set-up file comes: on the iPhone, Settings › Calendar › Calendar Accounts › Add Account › Other › Add CalDAV Account, with the address, your user name and the phone password.')}</p></div>
+        <button type="button" class="calx-btn" data-calx-phone="profile"${d.on ? '' : html` disabled title="${off}"`}>${icon('download')}${t('calx.get_file', 'Get the set-up file')}</button>
+        <p class="calx-hint">${t('calx.ios_unsigned', 'iOS calls the file “Not signed”: this NAS made it. It holds no password, only this address and your user name.')}</p></div>
       <div><h4>${t('calx.android', 'Android')}</h4><ol>${step(1, t('calx.and_1', 'Install DAVx⁵ from the Play Store or F-Droid.'))}${step(2, t('calx.and_2', 'Make a password for the phone below.'))}${step(3, t('calx.and_3', 'In DAVx⁵ add an account with this address, sign in with your name and the phone password, tick calendars and tasks.'))}</ol>
         <p class="calx-hint">${t('calx.address', 'Address:')}</p><code class="calx-addr">${address}</code>
         ${d.user ? html`<p class="calx-hint">${t('calx.user_name', 'User name:')}</p><code class="calx-addr">${d.user}</code>` : ''}</div>
@@ -110,6 +112,10 @@ export async function onPhoneClick(btn) {
   if (what === 'done') {
     phones.made = null;
     return true;
+  }
+  if (what === 'profile') {
+    await act(() => api.downloadBlob(PROFILE, 'Kiboto calendars.mobileconfig'));
+    return false;
   }
   if (what === 'copy') {
     const ok = await act(() => navigator.clipboard.writeText(phones.made?.password || ''));

@@ -2,6 +2,7 @@
 export default {
   "aask.already": "Vous avez déjà demandé cette app.",
   "auth.choose_own_pw": "Choisissez votre propre mot de passe pour continuer.",
+  "calx.office_link": "Ajoutez d’abord son calendrier familial sous Mes calendriers › Ajouter un lien… (dans la suite bureautique : Calendrier › Partager › Copier le lien d’abonnement).",
   "calx.phones_off": "Les téléphones ne se synchronisent pas encore ici. Un administrateur l’active dans Foyer.",
   "common.cancel": "Annuler",
   "confirm.cancel": "Annuler",
@@ -41,8 +42,10 @@ export default {
   "err.calendar_bad_day": "Ce n’est pas un jour.",
   "err.calendar_bad_window": "Calendrier lit au plus 62 jours à la fois.",
   "err.calendar_no_guests": "Les invités n’ont pas de calendrier.",
+  "err.calendar_office_unread": "Le calendrier familial de la suite bureautique n’a pas pu être lu pour l’instant. Rien n’a été copié.",
   "err.calendar_person_only": "Calendrier est réservé aux personnes connectées avec leur propre compte.",
   "err.calendar_phones_full": "Au plus 20 mots de passe de téléphone par personne. Supprimez d’abord celui que vous n’utilisez plus.",
+  "err.calendar_profile_where": "Ouvrez Kiboto à son adresse https:// à la maison ou via Tailscale, puis récupérez le fichier de configuration.",
   "err.chunk_changed": "Une partie de cet envoi a changé après son arrivée. Renvoyez-la.",
   "err.chunk_checksum": "Une partie de l’envoi est arrivée endommagée. Renvoyez-la.",
   "err.confirmation_required": "Veuillez d'abord confirmer.",

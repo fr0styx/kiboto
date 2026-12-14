@@ -6,7 +6,9 @@ Adheres strictly to AGENTS.md §1.2 Spindown-Safe and §1.4 Cryptographic Securi
 """
 
 import asyncio
+import dataclasses
 import datetime as dt
+import http.client
 import logging
 import time
 import urllib.request
@@ -17,8 +19,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.errors import ApiError
 from backend.logging_config import one_line
-from backend.services import calendar_store, family_dav, ical_items
+from backend.services import calendar_store, family_dav, ical, ical_items
 from backend.services.ssrf_guard import validate_public_url
 
 logger = logging.getLogger(__name__)
@@ -81,6 +84,28 @@ def _feed_target(url: str) -> tuple[str | None, str, str]:
     return (url if is_safe else None), "public", err_msg
 
 
+def _fetch_text(raw_url: str, where: str) -> str:
+    """The calendar text at a feed's address (safe_fetch, at most 10 MB). Raises on an answer that
+    is not 200."""
+    from backend.services.safe_fetch import safe_fetch
+
+    status, hdrs, body = safe_fetch(
+        raw_url,
+        context=where,
+        headers={
+            "User-Agent": "Kiboto-Calendar/1.0 (Home Cloud OS; +https://kiboto.local)",
+            "Accept": "text/calendar, text/plain, */*",
+        },
+        timeout=12,
+        max_bytes=10 * 1024 * 1024,
+    )
+    if status != 200:
+        raise ValueError(f"HTTP {status}")
+    ctype = hdrs.get("content-type", "")
+    charset = ctype.split("charset=", 1)[1].split(";")[0].strip() if "charset=" in ctype else "utf-8"
+    return body.decode(charset or "utf-8", errors="replace")
+
+
 async def _sync_single_feed(feed: dict[str, Any]) -> list[dict[str, Any]]:
     """
     Fetches and parses a single calendar feed securely.
@@ -93,27 +118,8 @@ async def _sync_single_feed(feed: dict[str, Any]) -> list[dict[str, Any]]:
         feed["error"] = f"Security blocked: {err_msg}"
         return []
 
-    def _do_fetch() -> str:
-        from backend.services.safe_fetch import safe_fetch
-
-        status, hdrs, body = safe_fetch(
-            raw_url,
-            context=where,
-            headers={
-                "User-Agent": "Kiboto-Calendar/1.0 (Home Cloud OS; +https://kiboto.local)",
-                "Accept": "text/calendar, text/plain, */*",
-            },
-            timeout=12,
-            max_bytes=10 * 1024 * 1024,
-        )
-        if status != 200:
-            raise ValueError(f"HTTP {status}")
-        ctype = hdrs.get("content-type", "")
-        charset = ctype.split("charset=", 1)[1].split(";")[0].strip() if "charset=" in ctype else "utf-8"
-        return body.decode(charset or "utf-8", errors="replace")
-
     try:
-        ics_text = await asyncio.to_thread(_do_fetch)
+        ics_text = await asyncio.to_thread(_fetch_text, raw_url, where)
         events = _parse_ics_content(
             ics_text,
             feed_id=feed["id"],
@@ -386,6 +392,63 @@ async def sync_all_calendar_feeds(principal: AuthenticatedPrincipal = Depends(ge
         "total_events": total,
         "feeds": [_public_item(f) for f in feeds],
     }
+
+
+class OfficeCopyIn(BaseModel):
+    feed_id: str = Field(
+        ..., min_length=1, max_length=64, description="The caller's own link to the office suite's family calendar"
+    )
+
+
+class OfficeCopyOut(BaseModel):
+    status: str = "ok"
+    events: int = Field(description="Events that came into Family")
+    tasks: int = Field(description="Tasks that came into Family")
+    already: int = Field(description="Events and tasks whose UID was in Family already, left as they are")
+    skipped: int = Field(description="Events and tasks Kiboto cannot keep, not copied")
+
+
+@router.post("/office-copy", response_model=OfficeCopyOut, dependencies=[Depends(require_scope("system:config"))])
+async def copy_office_family_calendar(
+    body: OfficeCopyIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Copies the office suite's family calendar into Kiboto's Family calendar once (administrators;
+    ADR 0026 step 5). It reads the office suite's own subscription link, which the caller added as a
+    link in Calendar: read only, no password. Safe to run again: an event or task whose UID is in
+    Family already (or in its Recently deleted) stays as it is."""
+    from backend.services import calendar_office_copy
+
+    who = calendar_store.who_of(principal)  # an administrator: the route asks for system:config
+    if not who.uid:
+        raise ApiError(403, "Calendar is for people signed in to Kiboto.", "calendar_person_only")
+    async with _calendar_lock:
+        store = await asyncio.to_thread(_load_calendar_store)
+    feed = next((f for f in store.get("feeds", []) if f.get("id") == body.feed_id and _is_mine(f, principal)), None)
+    if not feed:
+        raise ApiError(404, "Calendar feed not found", "not_found")
+    url = await asyncio.to_thread(family_dav.family_calendar_url, str(feed.get("url") or ""))
+    if not url:
+        raise ApiError(409, "This link is not the office suite's family calendar on this NAS.", "calendar_not_office")
+    try:
+        text = await asyncio.to_thread(_fetch_text, url, "lan")
+        cal = ical.parse(text, ical.FEED_LIMITS, lenient=True)
+    except (OSError, ValueError, http.client.HTTPException) as exc:  # stopped, moved or not a calendar: nothing copied
+        logger.warning("[Calendar] the office suite's family calendar was not read: %s", one_line(exc))
+        raise ApiError(
+            502, "The office suite's family calendar could not be read just now.", "calendar_office_unread"
+        ) from None
+    try:
+        counts = await asyncio.to_thread(calendar_office_copy.copy, cal, who)
+    except calendar_store.CalendarError as e:
+        raise ApiError(e.status, str(e), e.code) from e
+    logger.info(
+        "[Calendar] copied the office suite's family calendar: %d events, %d tasks, %d already here, %d not kept",
+        counts.events,
+        counts.tasks,
+        counts.already,
+        counts.skipped,
+    )
+    return {"status": "ok", **dataclasses.asdict(counts)}
 
 
 # -------------------------------------------------------------------------

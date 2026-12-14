@@ -92,7 +92,7 @@ def from_home_or_tailnet(request: Request) -> bool:
     return any(addr in ipaddress.ip_network(net) for net in (v4 if addr.version == 4 else v6))
 
 
-def _secure(request: Request) -> bool:
+def secure_request(request: Request) -> bool:
     from backend.auth import request_is_https
 
     peer = request.client.host if request.client else ""
@@ -102,7 +102,7 @@ def _secure(request: Request) -> bool:
 def _gate(request: Request, store: dict[str, Any]) -> Response | None:
     if not cs.phones_on(store):
         return Response(status_code=404)
-    if not _secure(request) or not from_home_or_tailnet(request):
+    if not secure_request(request) or not from_home_or_tailnet(request):
         return Response(status_code=403)
     return None
 

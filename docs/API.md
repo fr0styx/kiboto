@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1335 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1337 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -221,11 +221,13 @@ request and response schemas.
 | `POST` | `/api/v1/calendar/feeds` | any of `system:config`, `shares:user_write` | Adds a new calendar provider feed (e.g |
 | `DELETE` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Removes one of the caller's calendar feeds and cleans up its cached events |
 | `GET` | `/api/v1/calendar/household` | `system:config` | The shared calendars with their people, for administrators (no events), and the people |
+| `POST` | `/api/v1/calendar/office-copy` | `system:config` | Copies the office suite's family calendar into Kiboto's Family calendar once (administrators; ADR 0026 step 5) |
 | `GET` | `/api/v1/calendar/overview` | signed in | What the window draws for the days start..end (at most 62): the person's calendars (their own, the shared ones they are in), every date o… |
 | `GET` | `/api/v1/calendar/people` | signed in | The people at home one may invite or add to a shared calendar: names and adult or kid |
 | `GET` | `/api/v1/calendar/phones` | signed in | Whether phones may sync, the user name a phone signs in with, the address, and the person's own phone passwords (names, when and from whi… |
 | `POST` | `/api/v1/calendar/phones` | any of `system:config`, `shares:user_write` | A phone password for one phone: it opens the person's calendars and tasks at /dav/ and nothing else |
 | `PATCH` | `/api/v1/calendar/phones/household` | `system:config` | Turns "Let phones sync calendars" on or off for the household |
+| `GET` | `/api/v1/calendar/phones/profile` | signed in | The iPhone set-up file (.mobileconfig): a CalDAV account at this server's address as the browser reached it, over HTTPS, with the person'… |
 | `DELETE` | `/api/v1/calendar/phones/{token_id}` | any of `system:config`, `shares:user_write` | Removes one of the person's phone passwords: that phone stops syncing at its next try |
 | `GET` | `/api/v1/calendar/prefs` | signed in | The person's own Calendar settings |
 | `PATCH` | `/api/v1/calendar/prefs` | any of `system:config`, `shares:user_write` | Changes the person's own settings: week start, day start, holidays, week numbers, the reminder new events get, Also notify me from Kiboto… |

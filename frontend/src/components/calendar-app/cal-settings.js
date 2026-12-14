@@ -4,8 +4,9 @@
  * phone or computer gets the calendars (steps over the encrypted address only). Household, for
  * administrators: the shared calendars and their people (never their events), who may use
  * Calendar, and the office suite's family calendar. Every change saves at once.
- * Phone passwords and the household's switch for phones are cal-phones.js (ADR 0026); the iPhone
- * set-up file and the office suite copy come later: their buttons say so.
+ * Phone passwords, the iPhone set-up file and the household's switch for phones are cal-phones.js
+ * (ADR 0026). The office suite card copies its family calendar into Family once, read from the
+ * administrator's own link to it (the office suite's subscription link).
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
@@ -22,9 +23,8 @@ export const ui = {
   /** @type {any} */ household: null,
   /** @type {any} */ office: null,
   find: '',
+  /** @type {{events: number, tasks: number, already: number, skipped: number} | null} */ copied: null,
 };
-
-const LATER = () => t('calx.with_sync', 'Comes in a later Calendar update.');
 
 function seg(name, value, choices) {
   return html`<div class="calx-seg" role="group">${choices.map(
@@ -170,11 +170,28 @@ function whoCard() {
   </section>`;
 }
 
-function officeCard() {
+function officeCard(state) {
   if (!ui.office?.installed) return '';
+  const link = (state.feedList || []).find((f) => f.provider === 'family');
+  const why = link
+    ? ''
+    : t(
+        'calx.office_link',
+        'First add its family calendar under My calendars › Add a link… (in the office suite: Calendar › Share › Copy subscription link).'
+      );
+  const c = ui.copied;
+  const done = c
+    ? t('calx.office_done', 'Came in: {n}. Already in Family: {same}. Not kept: {skipped}.', {
+        n: c.events + c.tasks,
+        same: c.already,
+        skipped: c.skipped,
+      })
+    : '';
   return html`<section class="calx-card" data-calx-card="office suite copy family"><h3>${t('calx.office', 'From the office suite')}</h3>
     <p class="calx-hint">${t('calx.office_intro', 'Copy the office suite’s family calendar into Kiboto’s Family calendar once; the office suite keeps its own.')}</p>
-    <button type="button" class="calx-btn" disabled title="${LATER()}">${t('calx.office_copy', 'Copy its events')}</button>
+    ${why ? html`<p class="calx-hint">${why}</p>` : ''}
+    <button type="button" class="calx-btn" data-calx="office-copy" data-id="${link?.id || ''}"${link ? '' : html` disabled title="${why}"`}>${t('calx.office_copy', 'Copy its events')}</button>
+    ${done ? html`<p class="calx-hint" role="status" data-calx-copied>${done}</p>` : ''}
     <p class="calx-hint">${t('calx.office_only', 'Shown only while the office suite app is installed.')}</p>
   </section>`;
 }
@@ -197,7 +214,7 @@ export function settingsHtml(state) {
       ${
         admin
           ? html`<h3 class="calx-sec" id="calx-sec-house">${t('actv.household', 'Household')} <span class="calx-hint">${t('calx.house_line', 'Shared calendars and who may use Calendar. Only administrators can change these; others don’t see this part.')}</span></h3>
-          <div class="calx-cards">${sharedCard(state)}${whoCard()}${officeCard()}</div>`
+          <div class="calx-cards">${sharedCard(state)}${whoCard()}${officeCard(state)}</div>`
           : ''
       }
     </div>`;
@@ -224,6 +241,21 @@ export async function loadHousehold(state) {
   ]);
   ui.household = house;
   ui.office = office;
+}
+
+/** Copies the office suite's family calendar into Family (administrators); true when it came in. */
+export async function copyOffice(btn) {
+  const feedId = btn?.dataset.id || '';
+  if (!feedId) return false;
+  btn.disabled = true; // one copy at a time
+  try {
+    ui.copied = await api.post('/api/calendar/office-copy', { feed_id: feedId });
+    return true;
+  } catch (err) {
+    showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+    btn.disabled = false;
+    return false;
+  }
 }
 
 /** Saves one of the person's settings at once. */

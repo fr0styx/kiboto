@@ -234,6 +234,10 @@ Calendar: phones make, change and delete events and tasks over CalDAV in the cal
 
 Photos: a photo's Details name the shared albums that hold it, only those you made or were invited to.
 
+Calendar: an iPhone set-up file. In Calendar's Settings, "Get the set-up file" (or "Set up an iPhone" beside a phone password just made) gives a profile with this server's address over HTTPS, your user name and /dav/; it holds no password, so the iPhone asks for the phone password once. iOS shows it as not signed.
+
+Calendar: administrators can copy the office suite's family calendar into Kiboto's Family calendar once, from Calendar's Household settings. Kiboto reads the office suite's subscription link added as a link in Calendar (read only, no password), says how many events and tasks came in, and brings nothing twice when run again.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -2,8 +2,9 @@
 
 - **Status:** Accepted. Step 1 built (14 Dec 2026): phone passwords and the household switch.
   Step 2 built (14 Dec 2026): the read-only CalDAV server at `/dav/`. Step 4 built (14 Dec 2026):
-  phones make, change and delete events and tasks (`PUT`, `DELETE`). The iPhone set-up file and
-  invitations are later steps
+  phones make, change and delete events and tasks (`PUT`, `DELETE`). Step 5 built (14 Dec 2026):
+  the iPhone set-up file and the one copy of the office suite's family calendar. Invitations are a
+  later step
 - **Date:** 2026-12-14
 - **Decides:** how a phone's own calendar app reads (and later changes) the calendars, events and
   tasks of Kiboto's Calendar, who sees what, and how a phone signs in
@@ -79,6 +80,26 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
   the person's, with the same UID, moves it there. `PROPPATCH`, `MKCALENDAR`, `MOVE` and `COPY`
   still answer 403. The Calendar window reads the week again every 20 seconds while it is open and
   phones sync, so a phone's change shows without a reload.
+- **The iPhone set-up file (step 5).** Calendar › Settings › Your phones and computers gives a
+  configuration profile (`GET /api/calendar/phones/profile`, `services/calendar_profile.py`): one
+  CalDAV account at this server's address as the browser reached it, HTTPS on, the person's user
+  name and `/dav/`. It holds no password (owner, decision 15): installing it, the iPhone asks for a
+  phone password once. It is made only over HTTPS, from home or Tailscale and while phones may sync
+  (409 otherwise), so it never points a phone at plain HTTP. It is not signed (iOS says so) and it
+  carries no certificate: a phone that does not trust this server's certificate yet trusts it as
+  Settings › HTTPS explains ("Trust this NAS on your devices").
+- **The office suite's family calendar, copied once (step 5).** Where the office suite app is
+  installed, an administrator copies its family calendar into Family from Calendar's Household
+  settings (owner, decision 13; `POST /api/calendar/office-copy`, `services/calendar_office_copy.py`).
+  Kiboto reads it only through the read-only path the household already set up: the office suite's
+  own subscription link (`family_dav.family_calendar_url`), which the administrator added as a link
+  in Calendar; no password is asked for or kept, and there is no live link afterwards. Each event
+  (with its changed dates) and task is read as a phone's `PUT` is, so what Kiboto cannot keep is
+  counted and left out. Safe to run twice: an event or task whose UID is in Family, or in its
+  Recently deleted, stays as it is. At most 5000 new items per copy.
+- **The old family-calendar profile.** The office suite's own iPhone profile (NFEAT-7) asks for
+  HTTPS too (`CalDAVUseSSL`/`CardDAVUseSSL` true, its encrypted address only, since caldav0); it stays
+  for the office suite's calendar and contacts beside Kiboto's own set-up file.
 - **Alerts.** Reminders go to phones as `VALARM`s; Kiboto itself notifies only those who chose
   "Also notify me from Kiboto" (decision 8).
 
@@ -94,4 +115,6 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
 
 - A phone password is a second way into a person's calendars: it is listed with the person's other
   ways in ("This wasn't me") and removed with the account.
-- An iPhone has to trust Kiboto's own certificate (its set-up file, a later step, carries it).
+- An iPhone has to trust Kiboto's own certificate when Kiboto serves its own (not a Let's Encrypt
+  or Tailscale one). The set-up file does not carry it: putting the certificate authority in the
+  file, so one install does both, is left for the owner to decide.

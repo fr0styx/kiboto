@@ -54,6 +54,21 @@ const MESSAGES = {
   calendar_bad_day: () => t('err.calendar_bad_day', 'That is not a day.'),
   calendar_phones_off: () =>
     t('calx.phones_off', 'Phones don’t sync here yet. An administrator turns it on under Household.'),
+  calendar_profile_where: () =>
+    t(
+      'err.calendar_profile_where',
+      'Open Kiboto at its https:// address at home or through Tailscale, then get the set-up file.'
+    ),
+  calendar_not_office: () =>
+    t(
+      'calx.office_link',
+      'First add its family calendar under My calendars › Add a link… (in the office suite: Calendar › Share › Copy subscription link).'
+    ),
+  calendar_office_unread: () =>
+    t(
+      'err.calendar_office_unread',
+      'The office suite’s family calendar could not be read just now. Nothing was copied.'
+    ),
   calendar_phones_full: () =>
     t('err.calendar_phones_full', 'At most 20 phone passwords each. Remove one you no longer use first.'),
   bad_request: () => t('err.bad_request', "The server couldn't use that request."),

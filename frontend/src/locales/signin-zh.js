@@ -2,6 +2,7 @@
 export default {
   "aask.already": "你已经申请过这个应用。",
   "auth.choose_own_pw": "请设置你自己的密码以继续。",
+  "calx.office_link": "请先在 我的日历 › 添加链接… 里添加它的家庭日历（在办公套件里：日历 › 共享 › 复制订阅链接）。",
   "calx.phones_off": "这里的手机还不能同步。管理员可以在“家庭”下开启。",
   "common.cancel": "取消",
   "confirm.cancel": "取消",
@@ -41,8 +42,10 @@ export default {
   "err.calendar_bad_day": "这不是一个日期。",
   "err.calendar_bad_window": "日历一次最多读取 62 天。",
   "err.calendar_no_guests": "访客没有日历。",
+  "err.calendar_office_unread": "暂时无法读取办公套件的家庭日历。没有复制任何内容。",
   "err.calendar_person_only": "日历只供用自己的账户登录的人使用。",
   "err.calendar_phones_full": "每人最多 20 个手机密码。请先删除一个不再使用的。",
+  "err.calendar_profile_where": "请在家里或通过 Tailscale 用 https:// 地址打开 Kiboto，然后再获取设置文件。",
   "err.chunk_changed": "这次上传的一部分在到达后发生了变化。请重新发送。",
   "err.chunk_checksum": "上传的一部分到达时已损坏。请重新发送。",
   "err.confirmation_required": "请先确认此操作。",

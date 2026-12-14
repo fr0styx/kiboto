@@ -314,6 +314,11 @@ def read_object(body: bytes, before: dict[str, Any] | None = None) -> Parsed:
         cal = ical.parse(body, LIMITS)
     except ical.ICalError as e:
         raise NotKept("valid-calendar-data", str(e)) from e
+    return read_calendar(cal, before)
+
+
+def read_calendar(cal: ical.Component, before: dict[str, Any] | None = None) -> Parsed:
+    """The one event or task (with its changed dates) in a calendar already read. Raises NotKept."""
     kind, uid, comps = _components(cal)
     zones = _Zones(cal)
     try:

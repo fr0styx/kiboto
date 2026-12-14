@@ -520,6 +520,7 @@ async function onSettingsClick(el, act) {
     return render();
   }
   if (act === 'export') return S.exportIcs();
+  if (act === 'office-copy') return (await S.copyOffice(el.closest('[data-calx]'))) ? load() : undefined;
   const phoneBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-phone]'));
   if (phoneBtn) {
     if (await P.onPhoneClick(phoneBtn)) render();

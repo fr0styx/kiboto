@@ -49482,6 +49482,59 @@
     "title": "OfferIn",
     "type": "object"
    },
+   "OfficeCopyIn": {
+    "properties": {
+     "feed_id": {
+      "description": "The caller's own link to the office suite's family calendar",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Feed Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "feed_id"
+    ],
+    "title": "OfficeCopyIn",
+    "type": "object"
+   },
+   "OfficeCopyOut": {
+    "properties": {
+     "already": {
+      "description": "Events and tasks whose UID was in Family already, left as they are",
+      "title": "Already",
+      "type": "integer"
+     },
+     "events": {
+      "description": "Events that came into Family",
+      "title": "Events",
+      "type": "integer"
+     },
+     "skipped": {
+      "description": "Events and tasks Kiboto cannot keep, not copied",
+      "title": "Skipped",
+      "type": "integer"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "tasks": {
+      "description": "Tasks that came into Family",
+      "title": "Tasks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "events",
+     "tasks",
+     "already",
+     "skipped"
+    ],
+    "title": "OfficeCopyOut",
+    "type": "object"
+   },
    "OfflineIn": {
     "properties": {
      "path": {
@@ -87581,6 +87634,50 @@
     ]
    }
   },
+  "/api/v1/calendar/office-copy": {
+   "post": {
+    "description": "Copies the office suite's family calendar into Kiboto's Family calendar once (administrators;\nADR 0026 step 5). It reads the office suite's own subscription link, which the caller added as a\nlink in Calendar: read only, no password. Safe to run again: an event or task whose UID is in\nFamily already (or in its Recently deleted) stays as it is.",
+    "operationId": "copy_office_family_calendar_api_v1_calendar_office_copy_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfficeCopyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfficeCopyOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Copy Office Family Calendar",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/calendar/overview": {
    "get": {
     "description": "What the window draws for the days start..end (at most 62): the person's calendars (their own,\nthe shared ones they are in), every date of their events in those days (repeats worked out),\nevents they are invited to, their open tasks, the day notes, their settings and how many items\nwait in Recently deleted. Administrators see no calendar they are not in.",
@@ -87774,6 +87871,30 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/calendar/phones/profile": {
+   "get": {
+    "description": "The iPhone set-up file (.mobileconfig): a CalDAV account at this server's address as the\nbrowser reached it, over HTTPS, with the person's user name and /dav/. It holds no password: the\niPhone asks for a phone password once. Made only over HTTPS, from home or Tailscale, while\nphones may sync; never for plain HTTP, where a phone would send its password unencrypted.",
+    "operationId": "calendar_phone_profile_api_v1_calendar_phones_profile_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-apple-aspen-config": {}
+      },
+      "description": "The set-up file"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar Phone Profile",
+    "tags": [
+     "Calendar & Notes"
     ]
    }
   },

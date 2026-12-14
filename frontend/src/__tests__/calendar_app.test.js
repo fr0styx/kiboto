@@ -10,7 +10,7 @@ import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../api.js', () => ({
-  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), put: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), put: vi.fn(), downloadBlob: vi.fn() },
   auth: { getToken: () => 'tok' },
   pageHeaders: () => ({ 'X-Page': '1' }),
 }));
@@ -814,8 +814,11 @@ describe('Settings', () => {
     expect(text('[data-calx-card~="calendars"]')).toContain('School terms');
     expect(text('[data-calx-card~="calendars"]')).toContain('Recently deleted: 3');
     expect(text('.calx-addr')).toMatch(/^https:\/\/.*\/dav\/$/);
-    expect(q('[data-calx-card~="phones"] .calx-btn').disabled).toBe(true);
-    expect(q('[data-calx-card~="phones"] .calx-btn').title).toBe('Comes in a later Calendar update.');
+    expect(q('[data-calx-phone="profile"]').disabled).toBe(true);
+    expect(q('[data-calx-phone="profile"]').title).toBe(
+      'Phones don’t sync here yet. An administrator turns it on under Household.'
+    );
+    expect(text('[data-calx-card~="phones"]')).toContain('iOS calls the file “Not signed”');
     click('[data-calx-pref="week_start"][data-value="sun"]');
     await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { week_start: 'sun' }));
     await vi.waitFor(() =>
@@ -880,6 +883,9 @@ describe('Settings', () => {
     expect(text('[data-calx-card~="shared"]')).toContain('Everyone at home · kids look only · guests never');
     expect(text('[data-calx-card~="shared"]')).toContain('Sam, Alex and Den · made by Sam');
     expect(text('[data-calx-card~="office"]')).toContain('Copy its events');
+    // no link to the office suite's family calendar yet: the card says how to add it
+    expect(q('[data-calx="office-copy"]').disabled).toBe(true);
+    expect(q('[data-calx="office-copy"]').title).toContain('Copy subscription link');
     click('[data-calx-stab="house"]');
     expect(q('[data-calx-stab="house"]').getAttribute('aria-pressed')).toBe('true');
     click('[data-calx-form="shared"]');
@@ -964,6 +970,17 @@ describe('Settings', () => {
     expect(api.post).toHaveBeenCalledWith('/api/calendar/phones', { name: 'Sam’s iPhone' });
     expect(text(card)).toContain('Calendar only · not used yet');
     expect(q('[data-calx-phone="add"]').disabled).toBe(true);
+    // the iPhone set-up file, beside the password just made and in the iPhone steps
+    expect(qa('[data-calx-phone="profile"]').length).toBe(2);
+    expect(text('.calx-sform [data-calx-phone="profile"]')).toBe('Set up an iPhone');
+    click('.calx-sform [data-calx-phone="profile"]');
+    await vi.waitFor(() =>
+      expect(api.downloadBlob).toHaveBeenCalledWith('/api/calendar/phones/profile', 'Kiboto calendars.mobileconfig')
+    );
+    expect(q('[data-calx-made]')).not.toBeNull(); // the password stays shown to type
+    api.downloadBlob.mockRejectedValueOnce(new Error('Open Kiboto at its https:// address.'));
+    click('.calx-steps [data-calx-phone="profile"]');
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Open Kiboto at its https:// address.', 'error'));
     click('[data-calx-phone="copy"]');
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('abcd-efgh-ijkm-npqr'));
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Copied', 'success'));
@@ -1010,6 +1027,36 @@ describe('Settings', () => {
     api.patch.mockRejectedValueOnce(new Error('nope'));
     click('[data-calx-phone="switch"]');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('nope', 'error'));
+  });
+
+  it('Household: copies the office suite’s family calendar once, from the administrator’s own link to it', async () => {
+    const base = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) =>
+      url.startsWith('/api/calendar/feeds')
+        ? { feeds: [{ id: 'f-office', name: 'Office family', color: 'amber', provider: 'family', last_synced: 1 }] }
+        : base(url)
+    );
+    api.post.mockImplementation(async (url) =>
+      url === '/api/calendar/office-copy' ? { status: 'ok', events: 40, tasks: 2, already: 3, skipped: 1 } : {}
+    );
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx="office-copy"]')).not.toBeNull());
+    expect(q('[data-calx="office-copy"]').disabled).toBe(false);
+    expect(text('[data-calx-card~="office"]')).not.toContain('Copy subscription link');
+    const before = gets().length;
+    click('[data-calx="office-copy"]');
+    await vi.waitFor(() => expect(text('[data-calx-copied]')).toBe('Came in: 42. Already in Family: 3. Not kept: 1.'));
+    expect(api.post).toHaveBeenCalledWith('/api/calendar/office-copy', { feed_id: 'f-office' });
+    expect(gets().length).toBeGreaterThan(before); // the calendars are read again
+    api.post.mockRejectedValueOnce(new Error('The office suite could not be read just now.'));
+    click('[data-calx="office-copy"]');
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('The office suite could not be read just now.', 'error')
+    );
+    expect(q('[data-calx="office-copy"]').disabled).toBe(false);
+    expect(await S.copyOffice(null)).toBe(false);
+    S.ui.copied = null;
   });
 
   it('Find a setting hides the other cards; Back and Escape leave Settings', async () => {

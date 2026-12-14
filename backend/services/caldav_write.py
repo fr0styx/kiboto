@@ -80,7 +80,7 @@ def _conditions(here: tuple[str, dict[str, Any]] | None, if_match: str, if_none_
         raise Refused(412)
 
 
-def _apply(item: dict[str, Any], kind: str, fields: dict[str, Any], uid: str) -> bool:
+def apply_fields(item: dict[str, Any], kind: str, fields: dict[str, Any], uid: str) -> bool:
     """The phone's fields onto the item; whether anything Kiboto keeps changed."""
     before = dict(item)
     item.update(fields)
@@ -116,7 +116,7 @@ def put(
             _may_take(store, who, found, parsed)
             kind, item = found
             item["calendar"] = cal["id"]  # a phone moves an event to another calendar as a new PUT
-            changed = _apply(item, kind, parsed.fields, parsed.uid)
+            changed = apply_fields(item, kind, parsed.fields, parsed.uid)
             logger.info("[CalDAV] a phone %s %s %s", "changed" if changed else "sent unchanged", kind, name)
             return Done(204, item, kind)
         same = next((i for k, i in caldav_view.items(store, cal["id"]) if uid_of(i) == parsed.uid), None)
@@ -124,7 +124,7 @@ def put(
             raise Refused(403, CALDAV, "no-uid-conflict", f"{same['id']}.ics")
         now = time.time()
         item = {"id": name, "calendar": cal["id"], "by": who.uid, "created_at": now, "updated_at": now}
-        _apply(item, parsed.kind, parsed.fields, parsed.uid)
+        apply_fields(item, parsed.kind, parsed.fields, parsed.uid)
         item["updated_at"] = now
         store.setdefault(caldav_view.KINDS[parsed.kind], []).append(item)
         logger.info("[CalDAV] a phone added %s %s", parsed.kind, name)

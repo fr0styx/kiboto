@@ -5,6 +5,8 @@
     POST   /calendar/phones            a new phone password, shown this once
     DELETE /calendar/phones/{id}       removes one of them
     PATCH  /calendar/phones/household  "Let phones sync calendars" (administrators; off by default)
+    GET    /calendar/phones/profile    the iPhone set-up file: this address over HTTPS, the user name,
+                                       /dav/, no password (step 5; services/calendar_profile.py)
 
 The phones themselves sign in at /dav/ (backend/api/caldav.py) with the user name and a phone
 password (backend/services/calendar_devices.py); the account password never opens /dav/.
@@ -16,7 +18,8 @@ import asyncio
 import sqlite3
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.calendar_app import MANAGE, WRITE
@@ -24,12 +27,13 @@ from backend.api.calendar_app import who_or_refuse as _who
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.services import calendar_devices
+from backend.services import calendar_devices, calendar_profile
 from backend.services import calendar_store as cs
 
 router = APIRouter(prefix="/calendar/phones", tags=["Calendar & Notes"])
 
 DAV_PATH = "/dav/"
+WHERE = "Open Kiboto at its https:// address at home or through Tailscale, then get the set-up file."
 
 
 class PhoneIn(BaseModel):
@@ -84,6 +88,41 @@ async def calendar_phones(principal: AuthenticatedPrincipal = Depends(get_curren
     store = await asyncio.to_thread(cs.load)
     items = await asyncio.to_thread(calendar_devices.listing, who.uid)
     return {"on": cs.phones_on(store), "user": principal.username, "path": DAV_PATH, "passwords": items}
+
+
+@router.get(
+    "/profile",
+    response_class=Response,
+    responses={200: {"content": {"application/x-apple-aspen-config": {}}, "description": "The set-up file"}},
+)
+async def calendar_phone_profile(request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The iPhone set-up file (.mobileconfig): a CalDAV account at this server's address as the
+    browser reached it, over HTTPS, with the person's user name and /dav/. It holds no password: the
+    iPhone asks for a phone password once. Made only over HTTPS, from home or Tailscale, while
+    phones may sync; never for plain HTTP, where a phone would send its password unencrypted."""
+    from backend.api.caldav import from_home_or_tailnet, secure_request
+
+    who = _who(principal)
+    refuse_unless_person(principal)
+    store = await asyncio.to_thread(cs.load)
+    if not cs.phones_on(store):
+        raise ApiError(
+            409, "Phones don't sync calendars here yet. An administrator can turn it on.", "calendar_phones_off"
+        )
+    if not secure_request(request):  # HTTPS, or Tailscale's own HTTPS in front on this machine
+        raise ApiError(409, WHERE, "calendar_profile_where")
+    host = calendar_profile.valid_address(request.url.hostname)
+    if not host or not from_home_or_tailnet(request):
+        raise ApiError(409, WHERE, "calendar_profile_where")
+    data = calendar_profile.ios_profile(host, request.url.port, principal.username, who.uid)
+    return Response(
+        content=data,
+        media_type="application/x-apple-aspen-config",
+        headers={
+            "Content-Disposition": 'attachment; filename="Kiboto calendars.mobileconfig"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.post("", response_model=PhoneMadeOut, dependencies=[Depends(require_scope(*WRITE))])
