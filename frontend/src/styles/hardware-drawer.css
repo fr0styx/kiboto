@@ -101,6 +101,11 @@
 .hwd #hw-facts-moved {
   display: none; /* the facts links lead to other Settings pages: they belong on the page */
 }
+/* "Open Front panel" above a section the Front panel app holds too (frontcv-c) */
+.hwd-app-link {
+  margin: 4px 0 12px;
+  min-width: 24px;
+}
 .hwd-group > .mgmt-tab-pane + .mgmt-tab-pane {
   margin-top: 18px;
   padding-top: 14px;

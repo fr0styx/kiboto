@@ -18,12 +18,12 @@ describe('network settings states (NUX-20)', () => {
 
   it('says when there is no history or replication yet, and when it could not load', async () => {
     document.body.innerHTML = `
-      <table><tbody id="copy-history-tbody"></tbody></table>
+      <ul id="copy-history-list"></ul>
       <table><tbody id="replication-jobs-tbody"></tbody></table>
       <table><tbody id="replication-history-tbody"></tbody></table>`;
     const get = vi.spyOn(api, 'get').mockResolvedValue([]);
     await fetchAndRenderCopyHistory();
-    expect(byId('copy-history-tbody').textContent).toBe('No imports recorded yet.');
+    expect(byId('copy-history-list').textContent).toBe('No card copies yet.');
     get.mockResolvedValue({ jobs: [], history: [] });
     await fetchAndRenderReplication();
     expect(byId('replication-jobs-tbody').textContent).toContain('No replication jobs yet.');
@@ -31,7 +31,7 @@ describe('network settings states (NUX-20)', () => {
 
     get.mockRejectedValue(new Error('timeout'));
     await fetchAndRenderCopyHistory();
-    expect(byId('copy-history-tbody').textContent).toBe('Could not load the history: timeout');
+    expect(byId('copy-history-list').textContent).toBe('Could not load the history: timeout');
     get.mockResolvedValue(null); // a request that fails is answered empty; an empty answer is the failure left
     await fetchAndRenderReplication();
     expect(byId('replication-jobs-tbody').textContent).toMatch(/^Could not load the replication jobs: /);

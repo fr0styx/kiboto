@@ -84,7 +84,6 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
 
       expect(ledLockBtn.textContent).toContain('Locked');
       expect(fanLockBtn.textContent).toContain('Locked');
-      expect(copyLockBtn.textContent).toContain('Locked');
       expect(layoutLockBtn.textContent).toContain('Locked');
 
       expect(ledContainer.classList.contains('locked')).toBe(true);
@@ -103,11 +102,10 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
       expect(fanContainer.classList.contains('locked')).toBe(true);
       expect(localStorage.getItem('lcd_fans_cards_locked')).toBe(null);
 
-      // Unlock Copy tab
+      // the Copy button tab is no longer rearranged (frontcv-c): the card slot, then its settings
       copyLockBtn.click();
-      expect(copyLockBtn.textContent).toContain('Reorder');
-      expect(copyContainer.classList.contains('locked')).toBe(false);
-      expect(localStorage.getItem('lcd_copy_cards_locked')).toBe('false');
+      expect(copyContainer.classList.contains('locked')).toBe(true);
+      expect(localStorage.getItem('lcd_copy_cards_locked')).toBe(null);
     });
 
     it('restores custom card arrangement from localStorage across LED, Fans, and Copy tabs', () => {
@@ -133,7 +131,7 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
       const copyCards = Array.from(document.querySelectorAll('#btn-sections-container .draggable-card')).map(
         (c) => c.dataset.btnCardId
       );
-      expect(copyCards).toEqual(['sec-autoingest', 'sec-copybtn']);
+      expect(copyCards).toEqual(['sec-copybtn', 'sec-autoingest']); // a saved copy order no longer applies (frontcv-c)
     });
   });
 

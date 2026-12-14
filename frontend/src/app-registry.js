@@ -260,11 +260,23 @@ export const APPS = [
   {
     id: 'console',
     kind: 'app',
-    title: () => t('dock.kiboto', 'Front screen'),
-    subtitle: () => t('sp.lcd_sub', 'Preview of the front screen'),
+    title: () => t('front.title', 'Front panel'),
+    subtitle: () => t('sp.lcd_sub', 'The front screen, front light and copy button'),
     icon: '#i-screen',
     group: 'system',
-    keywords: ['lcd', 'display', 'screen', 'twin', 'front'],
+    // "Front panel" since frontcv-c (it was "Front screen"): the old name, the light and the copy button find it too
+    keywords: [
+      'lcd',
+      'display',
+      'screen',
+      'front screen',
+      'twin',
+      'front',
+      'panel',
+      'light bar',
+      'copy button',
+      'sd card',
+    ],
     needs: 'lcd',
     windowId: 'console',
     desktop: false, // no desktop icon (setui-c): Start, where a front display can be driven, and search

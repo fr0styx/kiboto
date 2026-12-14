@@ -35,7 +35,7 @@ describe('Start and search', () => {
     const [item] = model.absentItems(APPS, gate(false), say);
     expect(item).toMatchObject({ key: 'console', listed: false, absent: true });
     expect(item.sub).toBe('This machine has no front display.');
-    expect(item.label()).toBe('Front screen, This machine has no front display.');
+    expect(item.label()).toBe('Front panel, This machine has no front display.');
     item.open();
     expect(say).toHaveBeenCalledWith('This machine has no front display.');
     expect(model.absentItems(APPS, gate(true), say)).toEqual([]); // listed as usual there

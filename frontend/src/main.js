@@ -109,7 +109,7 @@ function loadSettings() {
   _settingsMod ||= ensureDrawerDom()
     .then(() => import('./components/settings.js'))
     .then((m) => {
-      m.initSettings();
+      m.initSettingsOnce();
       // the drawer's live screen preview follows the dashboard from now on
       try {
         applyDashboardLayout();

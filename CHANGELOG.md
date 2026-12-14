@@ -162,6 +162,10 @@ Videos: an HDR film is converted to a normal picture for screens that don't show
 
 Kiboto OS: Kiboto's web user also joins the system's render group (and no other new one), so Videos can use the graphics chip without root; an existing install gets it at its next start after the update.
 
+The Front screen app is now called Front panel; search still finds it by front screen, light bar, copy button or SD card.
+
+Front panel › Copy button: the button and card slot, the copy settings and Recent copies are now tidy cards with short hints, in a window or on a phone.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -316,6 +320,8 @@ Videos: anyone who may watch an episode can mark where its intro starts and ends
 
 Videos: administrators can turn on Find intros in TV shows (Video settings → Skip intro, off until turned on). Kiboto then compares the first ten minutes of each season's episodes with Chromaprint, one season at a time, at idle priority and only while their drive is awake, and offers Skip intro where they share an opening; an intro marked by hand still wins.
 
+The Hardware panel shows the Front screen, Front light and Copy button sections again on machines that have them, with a button to open Front panel.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -369,6 +375,10 @@ Jobs on a phone no longer shows its title strip under the phone's top bar.
 Drive Health: the drives inside the NAS (M.2 slots) no longer squeeze their name to one word per line or run a long pool name under the verdict; empty bays are quieter and long names end in "…" with the full name on hover.
 
 Videos: picture subtitles (Blu-ray PGS and DVD VobSub) drawn in by the NAS failed to start with the current video library, and would have been drawn without their colours; they now show in their own colours, sized to the picture.
+
+Front panel, Activity, Jobs, My apps and Notification settings came back from the Dock after being minimized only by closing and opening them again.
+
+On a phone, the copy button and front light controls in Front panel and the Hardware panel now show their real settings and work.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

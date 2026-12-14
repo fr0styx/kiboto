@@ -700,79 +700,72 @@
     </div>
   </div>
 
-  <div id="tab-buttons" class="drawer-tab-content">
-    <div class="tab-sub-header">
-      <span class="sub-title" data-i18n="settings.chassis_hw_bindings">Chassis hardware bindings</span>
-      <button id="btn-cards-lock-btn" data-sample class="btn-lock-toggle" title="Lock or Unlock Section Order" data-i18n-title="ui.lock_or_unlock_section_order">🔒 Locked</button>
-    </div>
-    
-    <div id="btn-sections-container" class="drawer-cards-flow locked">
-      <div class="draggable-card drawer-card drw-x-9" data-btn-card-id="sec-copybtn">
-        <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-storage"/></svg><span id="btn-copy-title" data-i18n="settings.copy_btn_title">Front COPY button</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <div class="drw-row-3">
-            <span class="drw-xs-bold-3" id="btn-copy-status-text" data-sample>ENABLED</span>
-            <label class="switch">
-            <input type="checkbox" id="btn-copy-toggle" aria-labelledby="btn-copy-title">
-            <span class="toggle-slider"></span>
-            </label>
+  <!-- Copy button (frontcv-c): the card slot and its buttons, then how a copy is made. Shown in the
+       Front panel app, the top-bar Hardware panel and Settings › Hardware & power; the copies are below. -->
+  <div id="tab-buttons" class="drawer-tab-content cpb">
+    <div class="cpb-grid">
+      <section class="cpb-card" aria-labelledby="btn-copy-title">
+        <div class="cpb-head">
+          <h3 class="cpb-title" id="btn-copy-title" data-i18n="settings.tab_buttons_title">Copy button</h3>
+          <span class="cpb-state" id="btn-copy-status-text"></span>
+          <label class="switch cpb-switch"><input type="checkbox" id="btn-copy-toggle" aria-labelledby="btn-copy-title" aria-describedby="btn-copy-desc"><span class="toggle-slider"></span></label>
+        </div>
+        <p class="cpb-hint" id="btn-copy-desc" data-i18n="settings.copy_btn_desc">Press the copy button on the front to copy the photos and videos on a memory card.</p>
+        <div class="cpb-slot" data-copy-options>
+          <div class="cpb-row">
+            <label class="cpb-label" id="btn-copy-src-label" for="btn-copy-src" data-i18n="settings.media_slot">Card slot</label>
+            <span id="media-slot-info-badge" class="cpb-badge" data-sample>Slots empty</span>
+          </div>
+          <select id="btn-copy-src" class="tz-text-input cpb-select" aria-labelledby="btn-copy-src-label">
+            <option value="sd" data-i18n="dr.sd_4_0_slot">SD 4.0 Slot</option>
+            <option value="tf" data-i18n="dr.tf_4_0_slot_microsd">TF 4.0 Slot (MicroSD)</option>
+          </select>
+          <div class="cpb-actions">
+            <button id="btn-media-rescan" type="button" class="btn-pill-toggle cpb-btn" title="Rescan and re-detect inserted cards" data-i18n-title="ui.rescan_and_re_detect_inserted"><span aria-hidden="true">🔄</span> <span data-i18n="ui.scan">Scan</span></button>
+            <button id="btn-media-copy-now" type="button" class="btn-pill-toggle cpb-btn" title="Copy the inserted card now" data-i18n-title="ui.start_media_ingest_now_from"><span aria-hidden="true">▶</span> <span data-i18n="media.copy_now">Copy now</span></button>
+            <button id="btn-media-eject" type="button" class="btn-pill-toggle is-danger cpb-btn" title="Safely unmount and eject card" data-i18n-title="ui.safely_unmount_and_eject_card"><span aria-hidden="true">⏏</span> <span data-i18n="media.eject_btn">Eject</span></button>
           </div>
         </div>
-        <div class="card-instruction" data-i18n="settings.copy_btn_desc">Press the COPY button on the front of the server to copy photos and videos from an inserted SD card.</div>
-        
-        <div class="drw-box-4" id="btn-copy-options">
-          <div class="slider-row drw-x-10">
-            <div class="drw-row-10">
-              <span class="slider-label drw-xs-bold-4" id="btn-copy-src-label" data-i18n="settings.media_slot">Card slot</span>
-              <div class="drw-row-11">
-                <span id="media-slot-info-badge" class="suite-badge drw-xs-2" data-sample>Slots empty</span>
-                <button id="btn-media-rescan" type="button" class="btn-pill-toggle is-small drw-x-11" title="Rescan and re-detect inserted cards" data-i18n-title="ui.rescan_and_re_detect_inserted"><span aria-hidden="true">🔄</span> <span data-i18n="ui.scan">Scan</span></button>
-                <button id="btn-media-copy-now" type="button" class="btn-pill-toggle is-small" title="Copy the inserted card now" data-i18n-title="ui.start_media_ingest_now_from" style="margin: 0;"><span aria-hidden="true">▶</span> <span data-i18n="media.copy_now">Copy now</span></button>
-                <button id="btn-media-eject" type="button" class="btn-pill-toggle is-danger is-small drw-x-11" title="Safely unmount and eject card" data-i18n-title="ui.safely_unmount_and_eject_card"><span aria-hidden="true">⏏</span> <span data-i18n="media.eject_btn">Eject</span></button>
-              </div>
-            </div>
-            <select id="btn-copy-src" class="tz-text-input drw-size-5" aria-labelledby="btn-copy-src-label">
-              <option value="sd" data-i18n="dr.sd_4_0_slot">SD 4.0 Slot</option>
-              <option value="tf" data-i18n="dr.tf_4_0_slot_microsd">TF 4.0 Slot (MicroSD)</option>
-            </select>
-          </div>
-          
-          <div class="slider-row drw-x-12">
-            <span class="slider-label drw-xs-bold-4" data-i18n="settings.dest_path">Copy to this folder</span>
-            <div class="drw-row-12">
-              <input type="text" id="btn-copy-dst" class="tz-text-input drw-mono" placeholder="/mnt/user/" aria-label="/mnt/user/">
-              <button id="btn-browse-dst" class="btn-pill-toggle drw-size-6"><span aria-hidden="true">📁</span> <span data-i18n="settings.browse">Browse</span></button>
-            </div>
-          </div>
-          
+      </section>
 
-          <div class="slider-row drw-row-13">
-            <div class="drw-col-3">
-              <span class="slider-label drw-xs-bold-4" id="btn-copy-exif-label" data-i18n="settings.auto_sort_exif">Sort by the date the photo was taken</span>
-              <span class="drw-xs-muted-3" id="btn-copy-exif-desc" data-i18n="settings.auto_sort_exif_desc">Organize copied photos into YYYY:MM:DD subfolders automatically.</span>
+      <section class="cpb-card" aria-labelledby="btn-copy-set-title">
+        <h3 class="cpb-title" id="btn-copy-set-title" data-i18n="dock.settings">Settings</h3>
+        <div class="cpb-rows" id="btn-copy-options" data-copy-options>
+          <div class="cpb-field">
+            <label class="cpb-label" id="btn-copy-dst-label" for="btn-copy-dst" data-i18n="settings.dest_path">Copy to this folder</label>
+            <div class="cpb-path">
+              <input type="text" id="btn-copy-dst" class="tz-text-input cpb-input" placeholder="/mnt/user/" aria-labelledby="btn-copy-dst-label">
+              <button id="btn-browse-dst" type="button" class="btn-pill-toggle cpb-btn"><span aria-hidden="true">📁</span> <span data-i18n="settings.browse">Browse</span></button>
             </div>
-            <label class="switch"><input type="checkbox" id="btn-copy-exif" aria-labelledby="btn-copy-exif-label" aria-describedby="btn-copy-exif-desc" checked><span class="toggle-slider"></span></label>
           </div>
 
-          <div class="slider-row drw-row-13">
-            <div class="drw-col-3">
-              <span class="slider-label drw-xs-bold-4" id="btn-copy-auto-ingest-label" data-i18n="settings.auto_ingest">Copy automatically</span>
-              <span class="drw-xs-muted-3" id="btn-copy-auto-ingest-desc" data-i18n="settings.auto_ingest_desc">Start copying as soon as an SD or microSD card is inserted.</span>
+          <div class="cpb-tr">
+            <div>
+              <span class="cpb-label" id="btn-copy-exif-label" data-i18n="settings.auto_sort_exif">Sort by date taken</span>
+              <span class="cpb-hint" id="btn-copy-exif-desc" data-i18n="settings.auto_sort_exif_desc">Photos go into year, month and day folders, by the date each was taken.</span>
             </div>
-            <label class="switch"><input type="checkbox" id="btn-copy-auto-ingest" aria-labelledby="btn-copy-auto-ingest-label" aria-describedby="btn-copy-auto-ingest-desc"><span class="toggle-slider"></span></label>
+            <label class="switch cpb-switch"><input type="checkbox" id="btn-copy-exif" aria-labelledby="btn-copy-exif-label" aria-describedby="btn-copy-exif-desc" checked><span class="toggle-slider"></span></label>
           </div>
 
-          <div class="slider-row drw-row-13">
-            <div class="drw-col-3">
-              <span class="slider-label drw-xs-bold-4" id="btn-copy-require-confirm-label" data-i18n="settings.ingest_prompt">Ask before copying</span>
-              <span class="drw-xs-muted-3" id="btn-copy-require-confirm-desc" data-i18n="settings.ingest_prompt_desc">Show confirmation dialog before starting card copy.</span>
+          <div class="cpb-tr">
+            <div>
+              <span class="cpb-label" id="btn-copy-auto-ingest-label" data-i18n="settings.auto_ingest">Copy automatically</span>
+              <span class="cpb-hint" id="btn-copy-auto-ingest-desc" data-i18n="settings.auto_ingest_desc">Start copying as soon as an SD or microSD card is inserted.</span>
             </div>
-            <label class="switch"><input type="checkbox" id="btn-copy-require-confirm" aria-labelledby="btn-copy-require-confirm-label" aria-describedby="btn-copy-require-confirm-desc" checked><span class="toggle-slider"></span></label>
+            <label class="switch cpb-switch"><input type="checkbox" id="btn-copy-auto-ingest" aria-labelledby="btn-copy-auto-ingest-label" aria-describedby="btn-copy-auto-ingest-desc"><span class="toggle-slider"></span></label>
           </div>
 
-          <div class="slider-row drw-x-12">
-            <span class="slider-label drw-xs-bold-4" id="btn-copy-collision-label" data-i18n="settings.collision_rule">If a file with the same name is already there</span>
-            <select id="btn-copy-collision" class="tz-text-input drw-size-5" aria-labelledby="btn-copy-collision-label">
+          <div class="cpb-tr">
+            <div>
+              <span class="cpb-label" id="btn-copy-require-confirm-label" data-i18n="settings.ingest_prompt">Ask before copying</span>
+              <span class="cpb-hint" id="btn-copy-require-confirm-desc" data-i18n="settings.ingest_prompt_desc">Kiboto asks you first, each time a copy is about to start.</span>
+            </div>
+            <label class="switch cpb-switch"><input type="checkbox" id="btn-copy-require-confirm" aria-labelledby="btn-copy-require-confirm-label" aria-describedby="btn-copy-require-confirm-desc" checked><span class="toggle-slider"></span></label>
+          </div>
+
+          <div class="cpb-field">
+            <label class="cpb-label" id="btn-copy-collision-label" for="btn-copy-collision" data-i18n="settings.collision_rule">If a file with the same name is already there</label>
+            <select id="btn-copy-collision" class="tz-text-input cpb-select" aria-labelledby="btn-copy-collision-label">
               <option value="skip" selected data-i18n="settings.collision_skip">Keep the one that is there</option>
               <option value="overwrite" data-i18n="settings.collision_overwrite">Replace it with the card's copy</option>
               <option value="ask" data-i18n="settings.collision_ask">Ask me each time</option>
@@ -780,7 +773,7 @@
           </div>
           <p class="copy-overwrite-warn" id="btn-copy-overwrite-warn" role="status" hidden></p>
         </div>
-      </div>
+      </section>
     </div>
   </div>
 

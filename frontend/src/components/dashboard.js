@@ -1151,7 +1151,7 @@ export function hardwareSections(s) {
   const slots = s?.media_slots || {};
   const out = [];
   if (fans.length && (s?.fan_control?.driver_mode !== 'none' || fans.some((rpm) => rpm > 0))) out.push('cooling');
-  if (p.fb_active || h.has_lcd) return out; // the light, the screen and the copy button are in the Front screen app
+  // the light, the screen and the copy button stay here where the Front panel app holds them too (frontcv-c)
   if (p.led_ready || h.has_mcu || p.led_port) out.push('lights');
   if (p.fb_active || h.has_lcd || s?.lcd?.page !== undefined) out.push('screen');
   if (slots.sd?.dev || slots.tf?.dev || h.has_copy_button) out.push('copies');
@@ -1172,7 +1172,14 @@ export function showHardwareButton(s) {
   if (!btn.dataset.wired) {
     btn.dataset.wired = '1';
     btn.addEventListener('click', () =>
-      import('./hardware-drawer.js').then((m) => m.openHardwareDrawer(hardwareSections(state.lastStats || s)))
+      import('./hardware-drawer.js').then((m) => {
+        const now = state.lastStats || s;
+        m.openHardwareDrawer(
+          hardwareSections(now),
+          null,
+          Boolean(now?.peripherals?.fb_active || now?.hardware?.has_lcd)
+        );
+      })
     );
   }
 }

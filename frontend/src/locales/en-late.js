@@ -779,7 +779,6 @@ export default {
   "dock.palette_desc": "Press Cmd+K to find apps, files and settings",
   "dock.palette_open": "Open search",
   "dock.power": "Power / Restart",
-  "dock.settings": "Settings",
   "dock.uf_security": "Sign-in security",
   "docker.bulk_delete_confirm": "Remove these apps: {names}? A copy of each app’s set-up and folders is kept under Backup first. Their folders stay where they are.",
   "dr.auto_dynamic": "Automatic",

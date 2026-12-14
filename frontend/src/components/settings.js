@@ -189,6 +189,23 @@ export function renderClockSummary(changed) {
   });
 }
 
+let _initDone = false;
+/**
+ * initSettings once per page. The desktop runs it while idle (main.js); a phone never does, so the
+ * Front panel and Hardware panel run it when they show the front light or the copy button (frontcv-c).
+ * @returns {boolean} true the first time
+ */
+export function initSettingsOnce() {
+  if (_initDone) return false;
+  _initDone = true;
+  initSettings();
+  return true;
+}
+/** Tests only: lets initSettingsOnce run again. */
+export function _resetSettingsInitForTesting() {
+  _initDone = false;
+}
+
 export function initSettings() {
   if (
     state.isLcdDirect ||
@@ -430,14 +447,7 @@ export function initSettings() {
   // the Advanced fold. The curve is drawn again when the fold opens (it had no width while closed).
   document.getElementById('fan-advanced')?.addEventListener('toggle', () => window.dispatchEvent(new Event('resize')));
 
-  // 4. Front Panel COPY Button Cards
-  setupCardContainerReordering({
-    containerId: 'btn-sections-container',
-    lockBtnId: 'btn-cards-lock-btn',
-    storageOrderKey: 'lcd_copy_card_order',
-    storageLockKey: 'lcd_copy_cards_locked',
-    idAttr: 'btnCardId',
-  });
+  // 4. Copy button: no longer rearranged (frontcv-c): the card slot, then its settings
 
   // --- Screen Backlight & Night Dimming ---
   // the front screen and copy button are read only for an account that may (kidview)
@@ -624,11 +634,16 @@ export function initSettings() {
   // Card copy off: its settings stay visible but inactive. `inert` takes them out of
   // the tab order and the accessibility tree (an inactive control has no contrast
   // requirement), so the dimming no longer reads as low-contrast text.
+  // The card slot's row (Scan, Copy now, Eject) sits in its own card since frontcv-c: both go together.
   function setCopyOptionsActive(on) {
     if (!btnCopyOptions) return;
-    btnCopyOptions.toggleAttribute('inert', !on);
-    btnCopyOptions.style.opacity = on ? '1' : '0.45';
-    btnCopyOptions.style.transition = 'opacity 0.2s ease';
+    const parts = new Set([btnCopyOptions, ...document.querySelectorAll('[data-copy-options]')]);
+    for (const part of parts) {
+      const el = /** @type {HTMLElement} */ (part);
+      el.toggleAttribute('inert', !on);
+      el.style.opacity = on ? '1' : '0.45';
+      el.style.transition = 'opacity 0.2s ease';
+    }
   }
 
   async function loadButtonConfig() {

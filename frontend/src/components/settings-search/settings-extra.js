@@ -108,7 +108,7 @@ export const DRAWN = [
   ['mgmt-pane-hardware-fans-slot', 'settings.zero_rpm_title', 'Fans stop while the drives sleep', '', ''],
   ['mgmt-pane-hardware-led-slot', 'setx.m_led', 'Light bar colour and effect', '', ''],
   ['mgmt-pane-hardware-lcd-slot', 'setx.m_lcd', 'What the front screen shows', '', ''],
-  ['mgmt-pane-hardware-copy-slot', 'mgmt.copy_sec_title', 'SD card copies', '', ''],
+  ['mgmt-pane-hardware-copy-slot', 'mgmt.copy_sec_title', 'Recent copies', '', ''],
   ['mgmt-chassis-twin-mount', 'setx.m_locate', 'Find a drive in its bay', '', ''],
   ['mgmt-storage-topo-mount', 'setx.m_scrub', 'Check a pool for damage (scrub)', '', ''],
   ['kept-copies-mount', 'kept.title', 'Kept copies', '', ''],

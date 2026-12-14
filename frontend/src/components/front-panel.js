@@ -101,14 +101,14 @@ export async function renderHardwarePower(doc = document, stats = state.latestSt
   if (screen && parts.screen && !screen.firstChild) screen.append(await screenRow('hw-screen-on'));
 }
 
-/** "The screen, the front light and the copy button are set in Front screen", with a button to it. */
+/** "The screen, the front light and the copy button are set in Front panel", with a button to it. */
 function appLink() {
   const wrap = Object.assign(document.createElement('div'), { className: 'front-panel-row front-panel-app' });
   const text = Object.assign(document.createElement('span'), { className: 'front-panel-desc' });
-  text.textContent = t('fscr.moved', 'The screen, the front light and the copy button are set in Front screen.');
+  text.textContent = t('fscr.moved', 'The screen, the front light and the copy button are set in Front panel.');
   const open = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary' });
   open.textContent = t('dock.open_app', 'Open');
-  open.setAttribute('aria-label', `${t('dock.open_app', 'Open')}: ${t('dock.kiboto', 'Front screen')}`);
+  open.setAttribute('aria-label', `${t('dock.open_app', 'Open')}: ${t('front.title', 'Front panel')}`);
   open.dataset.openFrontScreen = '';
   open.addEventListener('click', () => import('./front-screen-app.js').then((m) => m.openFrontScreenApp()));
   wrap.append(text, open);

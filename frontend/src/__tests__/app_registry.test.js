@@ -227,7 +227,7 @@ describe('every launcher maps to one registry entry', () => {
     for (const n of names) expect(registryNames, n || '').toContain(n);
     expect(names).toContain('App Center'); // the installed apps and the catalog, one entry
     expect(names).not.toContain('App catalog');
-    expect(names).toContain('Front screen');
+    expect(names).toContain('Front panel');
     expect(names).toContain('Kib'); // the window; "Ask Kib" is the chat inside it
     expect(names).toContain('Files');
     expect(names).toContain('Drive Health');

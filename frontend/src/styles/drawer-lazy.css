@@ -10,3 +10,49 @@
 :is(#hysteresis-badge, #zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge)[data-tone="crit"] { color: var(--kb-text-crit); border-color: var(--kb-text-crit); }
 :is(#zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge)[data-tone="plain"] { color: var(--kb-text-muted); }
 #fan-preset-modal-overlay input[data-tone="crit"] { border-color: var(--kb-text-crit); }
+
+/* Copy button and Recent copies (frontcv-c): cards with a title, label + short hint rows, switches on the
+   right, one control height; the card slot beside its settings where there is room. Shown in the Front
+   panel app, the Hardware panel and Settings › Hardware & power. */
+.cpb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; width: 100%; }
+.cpb-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 16px 14px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); box-sizing: border-box; }
+.cpb-head { display: flex; align-items: center; gap: 10px; }
+.cpb-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); }
+.cpb-state { font-size: var(--kb-fs-sm); font-weight: 700; }
+.cpb-hint { display: block; margin: 0; font-size: var(--kb-fs-sm); line-height: 1.35; color: var(--kb-text-muted); }
+.cpb-label { font-size: var(--kb-fs); font-weight: 600; color: var(--kb-text-strong); }
+.cpb-switch { flex-shrink: 0; }
+.cpb-slot, .cpb-rows { display: flex; flex-direction: column; gap: 12px; }
+.cpb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cpb-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border: 1px solid var(--kb-line-8); border-radius: 12px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-muted); white-space: nowrap; }
+.cpb-select, .cpb-input { width: 100%; min-width: 0; min-height: 32px; box-sizing: border-box; }
+.cpb-input { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--kb-fs-sm); }
+.cpb-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cpb-btn { min-height: 32px; min-width: 24px; flex-shrink: 0; }
+.cpb-field { display: flex; flex-direction: column; gap: 6px; }
+.cpb-path { display: flex; gap: 8px; }
+.cpb-path .cpb-input { flex: 1 1 auto; }
+.cpb-tr { display: flex; align-items: flex-start; gap: 12px; }
+.cpb-tr > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cpb-rows .copy-overwrite-warn { margin: 0; }
+
+/* Recent copies: one line per copy, wrapping on a narrow window */
+.cpb-history { margin-top: 14px; }
+.cpb-runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; }
+.cpb-run { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; padding: 9px 2px; border-top: 1px solid var(--kb-line-8); }
+.cpb-run:first-child { border-top: 0; }
+.cpb-run-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cpb-run-when { font-size: var(--kb-fs); font-weight: 600; color: var(--kb-text-strong); }
+.cpb-run-what { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.cpb-run-end { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cpb-run-state { font-size: var(--kb-fs-sm); font-weight: 700; }
+.cpb-run-state[data-tone="ok"], .cpb-run-check.is-ok { color: var(--kb-text-ok); }
+.cpb-run-state[data-tone="warn"] { color: var(--kb-text-warn); }
+.cpb-run-state[data-tone="crit"], .cpb-run-none.is-crit { color: var(--kb-text-crit); }
+.cpb-run-check { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.cpb-run-none { padding: 12px 2px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+
+@media (max-width: 768px) {
+  .cpb-select, .cpb-input, .cpb-btn { min-height: 44px; }
+  .cpb-path { flex-wrap: wrap; }
+}

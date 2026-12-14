@@ -10,6 +10,7 @@ import { initNetworkPortsInspector, fetchListeningPorts } from '../network-manag
 import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
 import { t } from '../../i18n.js';
+import { html } from '../../html.js';
 import { serverSaid } from '../../server-text.js';
 import { stateBlock } from '../state-block.js';
 import { showNetDialog, hideNetDialog } from './net-dialog.js';
@@ -21,47 +22,61 @@ import { formatBytes as formatSize, formatDateTime, formatFixed } from '../../fo
 import { hideAdminOnly } from '../../admin-only.js';
 import { setIconLabel } from '../../ui/primitives.js';
 
+/** How a card copy ended, in Recent copies: a tone for its colour and its word. */
+function copyEnd(status) {
+  if (status === 'success') return { tone: 'ok', word: t('jobs.status_done', 'Done') };
+  if (status === 'aborted') return { tone: 'warn', word: t('jobs.status_cancelled', 'Cancelled') };
+  return { tone: 'crit', word: t('jobs.status_error', 'Failed') };
+}
+
+/**
+ * One card copy in Recent copies (frontcv-c; a table before): when, how many files, how much and how
+ * long, from which slot to which folder, and how it ended with the checksum note.
+ * @param {{ts: number, source?: string, dest?: string, files_count?: number, total_bytes?: number,
+ *   duration_sec?: number, status?: string, checksum_verified?: boolean}} item
+ */
+export function copyRunRow(item) {
+  const end = copyEnd(item.status);
+  const dest = item.dest ? item.dest.split('/').filter(Boolean).pop() || item.dest : '/';
+  const what = [
+    t('fmdet.n_files', '{n, plural, one {# file} other {# files}}', { n: item.files_count || 0 }),
+    formatSize(item.total_bytes || 0, { fixed: true }),
+    item.duration_sec ? `${formatFixed(item.duration_sec, 1)} s` : '--',
+  ].join(' · ');
+  const check = item.checksum_verified
+    ? t('cpb.checked', 'Checked (SHA-256)')
+    : item.status === 'success'
+      ? t('cpb.not_checked', 'Not checked')
+      : '';
+  return html`<li class="cpb-run">
+    <div class="cpb-run-main">
+      <span class="cpb-run-when">${formatDateTime(new Date(item.ts * 1000))}</span>
+      <span class="cpb-run-what">${what} · ${(item.source || 'sd').toUpperCase()} → <span title="${item.dest || '/'}">${dest}</span></span>
+    </div>
+    <div class="cpb-run-end">
+      <span class="cpb-run-state" data-tone="${end.tone}">${end.word}</span>
+      ${check ? html`<span class="cpb-run-check ${item.checksum_verified ? 'is-ok' : ''}">${item.checksum_verified ? '✓ ' : ''}${check}</span>` : ''}
+    </div>
+  </li>`;
+}
+
+/** Recent copies: the last 30 card copies, newest first (GET /api/copy/history). */
 export async function fetchAndRenderCopyHistory() {
-  const tbody = document.getElementById('copy-history-tbody');
-  if (!tbody) return;
+  const list = document.getElementById('copy-history-list');
+  if (!list) return;
+  const note = (/** @type {string} */ cls, /** @type {string} */ words) =>
+    html`<li class="cpb-run-none ${cls}">${words}</li>`;
   try {
     const history = await api.get('/api/copy/history?limit=30');
-    if (!history || history.length === 0) {
-      tbody.innerHTML =
-        '<tr><td class="nw-muted-center" colspan="7">' + t('net.no_imports', 'No imports recorded yet.') + '</td></tr>';
-      return;
-    }
-    tbody.innerHTML = history
-      .map((item) => {
-        const d = new Date(item.ts * 1000);
-        const timeStr = formatDateTime(d);
-        const sizeMB = formatFixed(item.total_bytes / (1024 * 1024), 1);
-        const durStr = item.duration_sec ? `${formatFixed(item.duration_sec, 1)}s` : '--';
-        const isSuccess = item.status === 'success';
-        const statusColor = isSuccess ? 'var(--ok2)' : item.status === 'aborted' ? 'var(--warn)' : 'var(--crit)';
-        const checksumBadge = item.checksum_verified
-          ? '<span class="checksum-badge">✓ SHA-256</span>'
-          : '<span class="nw-xs-muted">' + t('ci.none', 'None') + '</span>';
-        const destName = item.dest ? item.dest.split('/').filter(Boolean).pop() || item.dest : '/';
-
-        return `
-        <tr>
-          <td class="nw-xs-muted-mono">${timeStr}</td>
-          <td><strong>${(item.source || 'sd').toUpperCase()}</strong></td>
-          <td class="nw-x" title="${escapeHtml(item.dest)}">${escapeHtml(destName)}</td>
-          <td>${item.files_count || 0}</td>
-          <td>${sizeMB} MB</td>
-          <td>${durStr}</td>
-          <td>
-            <span style="font-weight:700; color:${statusColor}; text-transform:uppercase; margin-right:6px;">${escapeHtml(item.status)}</span>
-            ${checksumBadge}
-          </td>
-        </tr>
-      `;
-      })
-      .join('');
+    list.innerHTML = String(
+      !history || history.length === 0
+        ? note('', t('net.no_imports', 'No card copies yet.'))
+        : html`${history.map((item) => copyRunRow(item))}`
+    );
   } catch (e) {
-    tbody.innerHTML = `<tr><td class="nw-crit-center" colspan="7">${escapeHtml(t('net.history_failed', 'Could not load the history: {error}', { error: e.message }))}</td></tr>`;
+    list.innerHTML = String(
+      note('is-crit', t('net.history_failed', 'Could not load the history: {error}', { error: e.message }))
+    );
   }
 }
 

@@ -114,6 +114,22 @@ describe('card copy off: its settings are inactive, not only faded', () => {
     expect($('btn-copy-options').hasAttribute('inert')).toBe(true);
   });
 
+  it('rests the card slot buttons with the settings while card copy is off (frontcv-c: two cards)', async () => {
+    document.body.innerHTML =
+      FIXTURE + '<div id="slot-part" data-copy-options><button id="btn-media-copy-now"></button></div>';
+    vi.spyOn(api, 'get').mockResolvedValue({ enabled: false });
+    vi.spyOn(api, 'post').mockResolvedValue({});
+    const settings = await import('../components/settings.js');
+    settings.initSettings();
+    await vi.waitFor(() => expect($('slot-part').hasAttribute('inert')).toBe(true));
+    expect($('btn-copy-options').hasAttribute('inert')).toBe(true);
+    change($('btn-copy-toggle'), (el) => {
+      el.checked = true;
+    });
+    expect($('slot-part').hasAttribute('inert')).toBe(false);
+    expect($('slot-part').style.opacity).toBe('1');
+  });
+
   it('does nothing when the page has no settings block', async () => {
     document.body.innerHTML = FIXTURE.replace('<div id="btn-copy-options"></div>', '');
     vi.spyOn(api, 'get').mockResolvedValue({ enabled: true });

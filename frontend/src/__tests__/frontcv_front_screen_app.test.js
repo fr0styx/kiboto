@@ -285,7 +285,7 @@ describe('Settings › Hardware links to the app, and search still finds what mo
     document.body.append(mount);
     await renderFrontPanel(mount, STATS());
     const open = /** @type {HTMLElement} */ (mount.querySelector('[data-open-front-screen]'));
-    expect(mount.textContent).toContain('The screen, the front light and the copy button are set in Front screen.');
+    expect(mount.textContent).toContain('The screen, the front light and the copy button are set in Front panel.');
     open.click();
     await vi.waitFor(() => expect(document.getElementById(app.WIN_ID)?.classList.contains('open')).toBe(true));
     await renderFrontPanel(mount, { hardware: { has_mcu: true } });
@@ -449,5 +449,101 @@ describe('Front screen follow-up (frontcv-b): turn off when idle, colours same a
     state.latestStats = STATS();
     applyLcdTheme('appearance', '', true);
     expect(state.lcdTheme).toBe('cyber');
+  });
+});
+
+describe('Front panel (frontcv-c): the name, the Dock and the Hardware panel', () => {
+  it('is called Front panel in its title bar, its heading and the dock, under its old ids', async () => {
+    const w = await opened();
+    expect(w.querySelector('.os-window-title')?.textContent).toBe('Front panel');
+    expect(w.querySelector('#fsapp-title')?.textContent).toBe('Front panel');
+    expect(app.WIN_ID).toBe('fsapp-window'); // saved windows, pins and links still find it
+    expect(app.DOCK_ID).toBe('console');
+    expect(DockManager.windows.console.title).toBe('Front panel');
+  });
+
+  it('comes back from the Dock after its own minimize button, in front', async () => {
+    document.head.innerHTML = '<style>.fsapp { display: none; }</style>'; // its sheet hides it until opened
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="os-dock-container"><div id="os-dock" class="os-dock"></div></div>'
+    );
+    const w = await opened();
+    expect(getComputedStyle(w).display).not.toBe('none');
+    /** @type {HTMLElement} */ (w.querySelector('[data-fsw="min"]')).click();
+    expect(getComputedStyle(w).display).toBe('none');
+    expect(DockManager.windows.console.minimized).toBe(true);
+    const item = /** @type {HTMLElement} */ (document.querySelector('#os-dock .dock-item[data-window-id="console"]'));
+    item.click();
+    expect(DockManager.windows.console.minimized).toBe(false);
+    expect(getComputedStyle(w).display).not.toBe('none');
+    expect(w.classList.contains('open')).toBe(true);
+    expect(DockManager.activeId).toBe('console');
+    document.head.innerHTML = '';
+  });
+
+  it('wires the copy button on a phone when its tab opens, once per page, with the real state', async () => {
+    const settings = await import('../components/settings.js');
+    settings._resetSettingsInitForTesting();
+    const init = vi.spyOn(settings, 'initSettingsOnce');
+    KibotoEventBus.emit('session:user', { username: 'sam', role: 'admin', scopes: ['*'] });
+    document.body.classList.add('phone-shell'); // the phone layout never loads settings.js while idle
+    document.getElementById('mgmt-pane-hardware-copy')?.insertAdjacentHTML(
+      'beforeend',
+      `<input type="checkbox" id="btn-copy-toggle"><span id="btn-copy-status-text"></span>
+       <span id="media-slot-info-badge"></span>
+       <div id="btn-copy-options" data-copy-options><input type="checkbox" id="btn-copy-exif"></div>`
+    );
+    get.mockImplementation(async (/** @type {string} */ url) =>
+      url === '/api/buttons' ? { enabled: true, use_exif: true } : url === '/api/screen' ? { ...CFG } : {}
+    );
+    state.latestStats.media_slots = { sd: { dev: 'sdb', size: 64e9 } }; // read before the slot was on the page
+    const w = await opened({ tab: 'copy' });
+    await vi.waitFor(() => expect(q('#btn-copy-toggle').checked).toBe(true));
+    await vi.waitFor(() => expect(document.getElementById('media-slot-info-badge')?.textContent).toBe('SD: 64.0 GB'));
+    expect(document.getElementById('btn-copy-status-text')?.textContent).toBe('On');
+    expect(q('#btn-copy-options').hasAttribute('inert')).toBe(false);
+    const reads = get.mock.calls.filter(([url]) => url === '/api/buttons').length;
+    app.showTab('light', w);
+    app.showTab('copy', w);
+    await vi.waitFor(() => expect(init).toHaveBeenCalledTimes(2)); // the copy tab already holds its sections
+    expect(init.mock.results.map((r) => r.value)).toEqual([true, false]);
+    expect(get.mock.calls.filter(([url]) => url === '/api/buttons')).toHaveLength(reads);
+    document.body.classList.remove('phone-shell');
+  });
+
+  it('wires the Hardware panel’s light and copy sections the same way', async () => {
+    const settings = await import('../components/settings.js');
+    settings._resetSettingsInitForTesting();
+    const init = vi.spyOn(settings, 'initSettingsOnce');
+    const hw = await import('../components/hardware-drawer.js');
+    await hw.openHardwareDrawer(['cooling'], null, true);
+    expect(init).not.toHaveBeenCalled(); // the fans need nothing from it
+    hw.closeHardwareDrawer();
+    await hw.openHardwareDrawer(['lights', 'copies'], 'copies', true);
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(init.mock.results[0].value).toBe(true);
+    hw.closeHardwareDrawer();
+  });
+
+  it('takes its sections back from the Hardware panel, and the panel gives them back to it', async () => {
+    const hw = await import('../components/hardware-drawer.js');
+    const copy = () => document.getElementById('mgmt-pane-hardware-copy');
+    // the panel opened while the app shows the Copy button tab: closing it puts them back in the app
+    const w = await opened({ tab: 'copy' });
+    await vi.waitFor(() => expect(copy()?.closest('#fsapp-pane-copy')).not.toBeNull());
+    await hw.openHardwareDrawer(['copies'], null, true);
+    expect(copy()?.closest('#hw-drawer')).not.toBeNull();
+    hw.closeHardwareDrawer();
+    expect(copy()?.closest('#fsapp-pane-copy')).not.toBeNull();
+    // the panel holds them when the app asks for them: it closes first, so one place has them
+    app._resetFrontScreenAppForTesting();
+    w.remove();
+    await hw.openHardwareDrawer(['lights', 'copies'], 'copies', true);
+    expect(copy()?.closest('#hw-drawer')).not.toBeNull();
+    await app.movePanes('copy', await opened({ tab: 'screen' }));
+    expect(hw.isOpen()).toBe(false);
+    expect(copy()?.closest('#fsapp-pane-copy')).not.toBeNull();
+    expect(document.getElementById('mgmt-pane-hardware-led')?.closest('#hw-drawer')).toBeNull();
   });
 });

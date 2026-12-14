@@ -46,12 +46,17 @@ describe('Which tabs and who sees the button', () => {
   });
 
   it('lists only the hardware the machine has', () => {
-    // with a front screen Kiboto drives, the light, the screen and the copy button are in the Front
-    // screen app (frontcv-a): the panel keeps Cooling
-    expect(hardwareSections(ZETTLAB)).toEqual(['cooling']);
+    // with a front screen Kiboto drives, the Front panel app holds the light, the screen and the copy
+    // button, and the panel shows them too (frontcv-c: the owner missed them there)
+    expect(hardwareSections(ZETTLAB)).toEqual(['cooling', 'lights', 'screen', 'copies']);
     const noScreen = { ...ZETTLAB, peripherals: { led_ready: true, led_port: '/dev/ttyACM0' } };
     expect(hardwareSections(noScreen)).toEqual(['cooling', 'lights', 'copies']);
-    expect(hardwareSections({ ...noScreen, hardware: { has_lcd: true } })).toEqual(['cooling']);
+    expect(hardwareSections({ ...noScreen, hardware: { has_lcd: true } })).toEqual([
+      'cooling',
+      'lights',
+      'screen',
+      'copies',
+    ]);
     expect(hardwareSections({ fans: [1200], fan_control: { driver_mode: 'hwmon' } })).toEqual(['cooling']);
     // the D4: fans the kernel drives, readings only, still a Cooling tab
     expect(hardwareSections({ fans: [2500, 3000], fan_control: { driver_mode: 'none' } })).toEqual(['cooling']);
@@ -91,7 +96,7 @@ describe('The panel', () => {
     document.getElementById('elsewhere').focus();
     expect(await openHardwareDrawer(['cooling', 'lights', 'copies'])).toBe(true);
     const tabs = [...document.querySelectorAll('.hwd-tab')].map((b) => b.textContent);
-    expect(tabs).toEqual(['Cooling and fans', 'Lights', 'Card copies']);
+    expect(tabs).toEqual(['Cooling and fans', 'Front light', 'Copy button']); // the Front panel app's words
     const drawer = document.getElementById('hw-drawer');
     expect(drawer.hidden).toBe(false);
     expect(drawer.getAttribute('role')).toBe('dialog');
@@ -123,7 +128,7 @@ describe('The panel', () => {
     await openHardwareDrawer(['cooling', 'lights', 'copies'], 'lights');
     const sel = () => document.querySelector('.hwd-tab[aria-selected="true"]').dataset.tab;
     expect(sel()).toBe('lights');
-    expect(document.getElementById('hwd-title').textContent).toBe('Lights');
+    expect(document.getElementById('hwd-title').textContent).toBe('Front light');
     document.getElementById('hwd-tab-copies').click();
     expect(sel()).toBe('copies');
     const list = document.querySelector('.hwd-tabs');
@@ -214,6 +219,33 @@ describe('The panel', () => {
     await openHardwareDrawer(['cooling']);
     expect(document.getElementById('mgmt-pane-hardware-fans-slot').contains(fans)).toBe(true);
     expect(document.getElementById('hw-drawer').contains(fans)).toBe(true);
+  });
+
+  it('lists the Front panel sections in its order, each with a button to the app on such a machine', async () => {
+    const opened = vi.fn();
+    vi.doMock('../components/front-screen-app.js', () => ({ openFrontScreenApp: opened }));
+    await openHardwareDrawer(['copies', 'screen', 'lights', 'cooling'], 'copies', true);
+    expect([...document.querySelectorAll('.hwd-tab')].map((b) => b.dataset.tab)).toEqual([
+      'cooling',
+      'screen',
+      'lights',
+      'copies',
+    ]);
+    const links = [...document.querySelectorAll('.hwd-app-link')];
+    expect(links.map((b) => b.closest('.hwd-group').dataset.tab)).toEqual(['screen', 'lights', 'copies']);
+    expect(links[0].textContent).toBe('Open Front panel');
+    const lcd = document.getElementById('mgmt-pane-hardware-lcd');
+    expect(lcd.closest('#hw-drawer')).not.toBeNull(); // the same section the app shows, not a copy
+    links[2].click();
+    expect(isOpen()).toBe(false); // the sections go back first, then the app opens on the same tab
+    expect(lcd.closest('#hw-drawer')).toBeNull();
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledWith({ tab: 'copy' }));
+    vi.doUnmock('../components/front-screen-app.js');
+  });
+
+  it('has no button to the app on a machine without one', async () => {
+    await openHardwareDrawer(['cooling', 'lights', 'copies']);
+    expect(document.querySelectorAll('.hwd-app-link')).toHaveLength(0);
   });
 
   it('opens nothing without hardware', async () => {

@@ -13,7 +13,7 @@ describe("copy and replication history show numbers in the reader's language (UX
   });
 
   it('card copy history: size and duration, and -- for a copy with no duration', async () => {
-    document.body.innerHTML = "<table><tbody id='copy-history-tbody'></tbody></table>";
+    document.body.innerHTML = "<ul id='copy-history-list'></ul>"; // Recent copies, a list since frontcv-c
     api.get.mockResolvedValue([
       {
         ts: 1767225600,
@@ -29,12 +29,10 @@ describe("copy and replication history show numbers in the reader's language (UX
     const { fetchAndRenderCopyHistory } = await import('../components/management/network.js');
     await setLanguage('de');
     await fetchAndRenderCopyHistory();
-    const rows = [...document.querySelectorAll('#copy-history-tbody tr')].map((r) =>
-      r.textContent.replace(/\s+/g, ' ')
-    );
+    const rows = [...document.querySelectorAll('#copy-history-list li')].map((r) => r.textContent.replace(/\s+/g, ' '));
     expect(rows[0]).toContain('1,5 MB');
-    expect(rows[0]).toMatch(/2,[23]s/);
-    expect(rows[1]).toContain('0,0 MB');
+    expect(rows[0]).toMatch(/2,[23] s/);
+    expect(rows[1]).toContain('0 B');
     expect(rows[1]).toContain('--');
   });
 

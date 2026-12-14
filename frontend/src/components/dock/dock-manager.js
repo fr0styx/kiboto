@@ -336,7 +336,10 @@ export const DockManager = {
             ) || el;
       if (winEl) {
         winEl.classList.remove('window-minimized');
-        winEl.style.removeProperty('display');
+        // a window inside an overlay shows again by its own sheet; a window that is its own dock entry
+        // keeps the display set above: apps whose sheet hides them until opened (Front panel,
+        // Activity, Jobs, My apps, Notification settings) stayed hidden when it was taken off here
+        if (winEl !== el) winEl.style.removeProperty('display');
         bringToFront(winEl);
         applySavedBounds(winEl, id);
       }

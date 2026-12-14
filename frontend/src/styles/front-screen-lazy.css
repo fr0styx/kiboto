@@ -104,3 +104,6 @@
   .fsapp-icon-btn { width: 44px; }
   .fsapp-grip { width: 44px; height: 44px; }
 }
+
+/* Copy button (frontcv-c): the tab names it, so the moved sections' own headings rest; the cards carry the titles */
+#fsapp-pane-copy .mgmt-card-intro { display: none; }

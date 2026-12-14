@@ -1,6 +1,8 @@
 /**
- * Front screen (frontcv-a): the app for the small screen on the front of the NAS, built to the
- * FrontScreen board. One window with three tabs:
+ * Front panel (frontcv-a; "Front screen" until frontcv-c): the app for the small screen, the light and
+ * the copy button on the front of the NAS, built to the FrontScreen board. Its dock id stays 'console'
+ * and its window id 'fsapp-window', so pins, saved windows and old links still find it. One window
+ * with three tabs:
  *
  * - Screen: what the screen shows now (the live screen itself, moved into the window while it is open,
  *   with previous / pause / next), the pages with a sentence each, a Show switch and drag order, and
@@ -153,16 +155,16 @@ function shell() {
   const idle = IDLE.map(([v, w]) => html`<option value="${v}">${w()}</option>`);
   return html`<div id="${WIN_ID}" class="os-window fsapp" role="dialog" aria-labelledby="fsapp-title" data-tab="screen">
     <div class="os-window-header">
-      <div class="os-window-title"><svg class="ic fsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span>${t('dock.kiboto', 'Front screen')}</span></div>
+      <div class="os-window-title"><svg class="ic fsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span>${t('front.title', 'Front panel')}</span></div>
       <div class="os-window-controls">${ctl('min', 'min-btn', t('window.minimize', 'Minimize'))}${ctl('close', 'close-btn', t('window.close', 'Close'))}</div>
     </div>
     <div class="fsapp-top">
-      <h1 class="fsapp-h1" id="fsapp-title">${t('dock.kiboto', 'Front screen')}</h1>
+      <h1 class="fsapp-h1" id="fsapp-title">${t('front.title', 'Front panel')}</h1>
       <span class="fsapp-line">${t('fscr.line', 'The small screen on the front of this NAS: what it shows, and when')}</span>
       <span class="fsapp-live">${svg(PATHS.check)}${t('fscr.at_once', 'Changes show on the screen at once')}</span>
       <span class="fsapp-pill" data-fsapp-pill></span>
     </div>
-    <nav class="fsapp-tabs" role="tablist" aria-label="${t('dock.kiboto', 'Front screen')}" data-i18n-aria-label="dock.kiboto">${tabButton('screen', t('cshare.screen', 'Screen'))}${tabButton('light', t('front.light', 'Front light'))}${tabButton('copy', t('hwo.tab_copy', 'Copy button'))}</nav>
+    <nav class="fsapp-tabs" role="tablist" aria-label="${t('front.title', 'Front panel')}" data-i18n-aria-label="front.title">${tabButton('screen', t('cshare.screen', 'Screen'))}${tabButton('light', t('front.light', 'Front light'))}${tabButton('copy', t('hwo.tab_copy', 'Copy button'))}</nav>
     <div class="fsapp-body">
       <div class="fsapp-pane fsapp-screen" id="fsapp-pane-screen" role="tabpanel" aria-labelledby="fsapp-tab-screen">
         <div class="fsapp-main">
@@ -619,10 +621,23 @@ function putScreenBack() {
   _screenHome = null;
 }
 
+/** Wires the front light and copy button controls once per page (settings.js, a lazy chunk). */
+export function wireSettings() {
+  return import('./settings.js').then((m) => m.initSettingsOnce()).catch(() => false);
+}
+
+/** Fills the card slot from the last stats: a phone read them before the slot was on the page. */
+function showCardSlots() {
+  return import('./dashboard.js').then((m) => m.updateMediaSlots(state.latestStats?.media_slots)).catch(() => {});
+}
+
 /** Moves the Hardware page's sections for a tab into the window (management-window.html). */
 export async function movePanes(tab, win = _win) {
   const slot = win?.querySelector(`[data-fsapp-slot="${tab}"]`);
   if (!slot || slot.childElementCount) return false;
+  // the top-bar Hardware panel shows the same sections (frontcv-c): it gives them back first
+  if (document.getElementById('hw-drawer')?.querySelector('[id^="mgmt-pane-"]'))
+    await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
   const { ensureManagementDom } = await import('../management-dom.js');
   await ensureManagementDom();
   const mgmt = await import('./management.js').catch(() => null);
@@ -636,6 +651,10 @@ export async function movePanes(tab, win = _win) {
     slot.append(pane);
     pane.style.display = '';
   }
+  // their switches and the card slot are wired by settings.js: the desktop loads it while idle, a
+  // phone only here (frontcv-c), else they showed sample values and did nothing
+  if (tab === 'copy' || tab === 'light') await wireSettings();
+  if (tab === 'copy') await showCardSlots();
   if (tab === 'copy') import('./management/network.js').then((m) => m.fetchAndRenderCopyHistory()).catch(() => {});
   if (tab === 'screen') import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard()).catch(() => {});
   return true;
@@ -757,7 +776,7 @@ export function openFrontScreenApp(opts = {}) {
   const win = ensureWindow();
   const d = /** @type {any} */ (window).DockManager;
   if (d) {
-    if (d.windows?.[DOCK_ID]?.el !== win) d.register(DOCK_ID, win, ICON, t('dock.kiboto', 'Front screen'));
+    if (d.windows?.[DOCK_ID]?.el !== win) d.register(DOCK_ID, win, ICON, t('front.title', 'Front panel'));
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => hide(win, 'close');
     d.restore?.(DOCK_ID);
   }

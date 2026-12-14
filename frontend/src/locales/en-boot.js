@@ -512,7 +512,6 @@ export default {
   "settings.appearance_reset": "Your look is back to its defaults.",
   "settings.backlight_desc": "Control the physical front LCD display brightness and scheduled nighttime dimming.",
   "settings.backup_desc": "A settings backup holds people and passwords, shares, apps’ settings, cloud keys and the look of the desktop. It is always encrypted with a passphrase you choose. An uploaded backup is checked and kept ready; it is applied when Kiboto restarts.",
-  "settings.copy_btn_title": "Front copy button",
   "settings.cpu_hold_label": "Anti-flutter hold delay",
   "settings.language_desc": "Select your preferred language for the Web Studio desktop and hardware management controls.",
   "settings.reset_accent": "↺ Back to the theme colour",

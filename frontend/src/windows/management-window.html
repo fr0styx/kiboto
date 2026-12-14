@@ -1699,37 +1699,18 @@
               </div>
             </div>
 
-            <!-- Card copies, beside the Copy button (SET-22 Storage 2, decision ST6) -->
+            <!-- Card copies, beside the Copy button (SET-22 Storage 2, decision ST6); a list since frontcv-c -->
             <div id="mgmt-pane-copy" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro" style="display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-storage"/></svg> <span data-i18n="mgmt.copy_sec_title">SD card copies</span></div>
-                  <div class="mgmt-card-intro-desc" data-i18n="mgmt.copy_sec_desc">Persistent audit logs of card reader imports with SHA-256 integrity verification.</div>
+              <section class="cpb-card cpb-history" aria-labelledby="copy-history-title">
+                <div class="cpb-head">
+                  <h3 class="cpb-title" id="copy-history-title" data-i18n="mgmt.copy_sec_title">Recent copies</h3>
+                  <button type="button" class="btn-pill-toggle cpb-btn" id="btn-refresh-copy-history" title="Refresh card copies" data-i18n-title="ui.refresh_ingest_history"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
                 </div>
-                <div style="display: flex; gap: 8px;">
-                  <button class="btn-pill-toggle" id="btn-refresh-copy-history" title="Refresh card copies" data-i18n-title="ui.refresh_ingest_history"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
-                </div>
-              </div>
-              <div class="mgmt-detail-body">
-                <div class="copy-history-wrap kb-box" data-side-scroll tabindex="0" role="region" aria-label="SD card copies" data-i18n-aria-label="mgmt.copy_sec_title" style="overflow-x: auto; max-height: 400px;">
-                  <table class="copy-history-table">
-                    <thead>
-                      <tr>
-                        <th data-i18n="mgmt.tbl_datetime">Date / time</th>
-                        <th data-i18n="mgmt.tbl_source">Source</th>
-                        <th data-i18n="mgmt.tbl_dest">Destination</th>
-                        <th data-i18n="mgmt.tbl_files">Files</th>
-                        <th data-i18n="mgmt.tbl_size">Size</th>
-                        <th data-i18n="mgmt.tbl_duration">Duration</th>
-                        <th data-i18n="mgmt.tbl_status">Status & checksum</th>
-                      </tr>
-                    </thead>
-                    <tbody id="copy-history-tbody">
-                      <tr><td class="kb-muted" colspan="7" data-i18n="mw.loading_copy_history" style="text-align: center; padding: 16px;">Loading copy history...</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                <p class="cpb-hint" data-i18n="mgmt.copy_sec_desc">Newest first. A tick means each file was checked against the card after copying.</p>
+                <ul class="cpb-runs" id="copy-history-list" aria-labelledby="copy-history-title">
+                  <li class="cpb-run-none" data-i18n="mw.loading_copy_history">Loading copy history...</li>
+                </ul>
+              </section>
             </div>
           </div>
 

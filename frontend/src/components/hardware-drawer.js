@@ -5,13 +5,16 @@
 import '../styles/hardware-drawer.css'; // loads with the panel, not on every page
 import { t } from '../i18n.js';
 import { ensureManagementDom } from '../management-dom.js';
+import { state } from '../state.js';
 
-/** Each tab and the Hardware page sections it shows (management-window.html). */
+/** Each tab and the Hardware page sections it shows (management-window.html), in the Front panel
+ *  app's order and words after Cooling (frontcv-c). The Front panel app moves the same sections in
+ *  while it is open: one set of controls, wherever it shows. */
 export const TABS = {
   cooling: { label: ['hwd.tab_cooling', 'Cooling and fans'], panes: ['mgmt-pane-unraid', 'mgmt-pane-hardware-fans'] },
-  lights: { label: ['hwd.tab_lights', 'Lights'], panes: ['mgmt-pane-hardware-led'] },
-  screen: { label: ['hwd.tab_screen', 'Front screen'], panes: ['mgmt-pane-hardware-lcd'] },
-  copies: { label: ['hwd.tab_copies', 'Card copies'], panes: ['mgmt-pane-hardware-copy', 'mgmt-pane-copy'] },
+  screen: { label: ['hwd.tab_screen', 'Front screen'], panes: ['mgmt-pane-hardware-lcd'], app: 'screen' },
+  lights: { label: ['front.light', 'Front light'], panes: ['mgmt-pane-hardware-led'], app: 'light' },
+  copies: { label: ['hwo.tab_copy', 'Copy button'], panes: ['mgmt-pane-hardware-copy', 'mgmt-pane-copy'], app: 'copy' },
 };
 
 let _open = null; // { tabs, active, moved: [{ pane, marker }], returnFocus, onKey }
@@ -165,11 +168,24 @@ function pageNote() {
   page.prepend(note);
 }
 
+/** "Open Front panel" at the top of a section the app holds too: the panel closes (its sections go
+ *  back) and the app opens on the same tab, with the pages and the live screen the panel has not. */
+function appLink(tab) {
+  const btn = el('button', { type: 'button', className: 'btn-pill-toggle hwd-app-link' });
+  btn.textContent = t('hwd.open_app', 'Open Front panel');
+  btn.addEventListener('click', () => {
+    closeHardwareDrawer();
+    import('./front-screen-app.js').then((m) => m.openFrontScreenApp({ tab })).catch(() => {});
+  });
+  return btn;
+}
+
 /**
  * Opens the panel with a tab for each of `sections` (ids of TABS, in that order), on `tab` or the
- * first. Nothing opens when the list is empty.
+ * first. Nothing opens when the list is empty. `hasApp`: the machine has the Front panel app (a front
+ * screen Kiboto drives), so its sections carry a button to it.
  */
-export async function openHardwareDrawer(sections, tab = null) {
+export async function openHardwareDrawer(sections, tab = null, hasApp = false) {
   const tabs = Object.keys(TABS).filter((id) => (sections || []).includes(id));
   if (!tabs.length) return false;
   if (_open) closeHardwareDrawer();
@@ -178,6 +194,12 @@ export async function openHardwareDrawer(sections, tab = null) {
   if (mgmt && typeof mgmt.prepareHardwarePage === 'function') {
     await Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {});
   }
+  // the screen style, light and copy controls are wired by settings.js: the desktop loads it while
+  // idle, a phone only here (frontcv-c), else they showed sample values and did nothing
+  if (tabs.some((id) => id !== 'cooling'))
+    await import('./settings.js').then((m) => m.initSettingsOnce()).catch(() => false);
+  if (tabs.includes('copies'))
+    await import('./dashboard.js').then((m) => m.updateMediaSlots(state.latestStats?.media_slots)).catch(() => {});
   const drawer = shell();
   const tablist = drawer.querySelector('.hwd-tabs');
   const body = document.getElementById('hwd-panel');
@@ -194,6 +216,7 @@ export async function openHardwareDrawer(sections, tab = null) {
     tablist.append(btn);
     const group = el('div', { className: 'hwd-group' });
     group.dataset.tab = id;
+    if (TABS[id].app && hasApp) group.append(appLink(TABS[id].app));
     for (const paneId of TABS[id].panes) {
       const pane = document.getElementById(paneId);
       if (!pane) continue;

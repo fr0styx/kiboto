@@ -266,8 +266,8 @@
  "frontend/src/components/management/network.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 8,
-  "templates": 6
+  "styles": 7,
+  "templates": 5
  },
  "frontend/src/components/management/power-check.js": {
   "buttons": 0,
@@ -554,13 +554,13 @@
  "frontend/src/windows/drawer.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 40,
+  "styles": 39,
   "templates": 0
  },
  "frontend/src/windows/management-window.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 295,
+  "styles": 291,
   "templates": 0
  }
 }
