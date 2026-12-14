@@ -20,6 +20,7 @@ or test is sent as an alert. Nothing changes for a machine until a person puts i
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 import uuid
@@ -271,10 +272,19 @@ def source_of(vm_id: str) -> tuple[str, str]:
     raise PlanRefused("The machine's dataset is on no pool Kiboto knows.")
 
 
+PLAIN_FOLDER = (
+    "It is in a plain folder, not a dataset or subvolume of its own: the pool can't take a snapshot of it "
+    "alone, so the plan can't copy it until it is moved into one from its Backups tab."
+)
+
+
 def machine_problems(vm: dict[str, Any]) -> list[str]:
-    """Why a machine can't be copied whole: a disk outside its own folder, or a linked clone's base."""
+    """Why a machine can't be copied whole: it lives in a plain folder (no snapshot of it alone can
+    be taken), a disk outside its own folder, or a linked clone's base."""
     home = vm_places.path_of(vm["id"])
     out = []
+    if vm_places.managed() and vm_places.kind(home) == "folder":
+        out.append(PLAIN_FOLDER)
     if vm.get("disk_base"):
         out.append("It is a linked clone: its shared base disk is outside its folder.")
     disks = [str(vm.get("disk_path") or os.path.join(home, "disk.qcow2"))]
@@ -329,6 +339,77 @@ def repl(op: str, job: dict[str, Any], **args: Any) -> Any:
 
         args["remote_id"] = remote_id_for(job)
     return door.via(op, here, job=job, **args)
+
+
+# ---- an encrypted pool: its key must be loaded when a plan runs ----
+
+KEY_NOT_LOADED = re.compile(r"key (?:is )?not loaded|keystatus|key load error", re.IGNORECASE)
+
+
+def pool_flags() -> dict[str, dict[str, bool]]:
+    """Each pool here by id: whether it is encrypted, locked now (its key not loaded) and unlocked
+    at start-up by this NAS. {} where plans don't run (not Kiboto OS) or the pools can't be read."""
+    try:
+        if not vm_places.managed():
+            return {}
+        from backend.hardware.pal_storage import get_storage_platform
+
+        return {
+            str(p.id): {
+                "encrypted": bool(getattr(p, "encrypted", False)),
+                "locked": bool(getattr(p, "locked", False)),
+                "auto_unlock": bool(getattr(p, "auto_unlock", False)),
+            }
+            for p in get_storage_platform().list_pools()
+        }
+    except (OSError, RuntimeError, ValueError, AttributeError):
+        logger.debug("[VM plans] the pools' encryption is not known", exc_info=True)
+        return {}
+
+
+def _local_target(plan: dict[str, Any]) -> str:
+    t = plan.get("target") or {}
+    return str(t.get("pool") or "") if t.get("type", "local") == "local" else ""
+
+
+def notes(plan: dict[str, Any], pools: dict[str, dict[str, bool]] | None = None) -> list[str]:
+    """What the plan's card says of its target when it is made and after: an encrypted pool's key
+    must be loaded whenever the plan runs."""
+    pool = _local_target(plan)
+    flags = (pools if pools is not None else pool_flags()).get(pool) if pool else None
+    if not flags or not flags["encrypted"]:
+        return []
+    if flags["locked"]:
+        return [
+            f"{pool} is encrypted and locked now: unlock it on the Storage page before the plan runs, or its runs fail."
+        ]
+    if flags["auto_unlock"]:
+        return [f"{pool} is encrypted: its key must be loaded when the plan runs. This NAS loads it at start-up."]
+    return [
+        f"{pool} is encrypted: its key must be loaded when the plan runs. After a restart it stays locked "
+        "until it is unlocked on the Storage page, and runs fail meanwhile."
+    ]
+
+
+def locked_reason(plan: dict[str, Any], pools: dict[str, dict[str, bool]]) -> str:
+    """Why no machine of the plan can be copied now: the target pool here, or the machines' own
+    pool, is encrypted and its key is not loaded. "" when neither is."""
+    for pool in (_local_target(plan), source_pool_of_machines() if pools else ""):
+        if pool and (pools.get(pool) or {}).get("locked"):
+            return f"{pool} is encrypted and its key is not loaded: unlock it on the Storage page, then back up again."
+    return ""
+
+
+def plain_error(text: str, plan: dict[str, Any]) -> str:
+    """A run's error in plain words: the storage tools' "key not loaded" (an encrypted pool, here or
+    on another NAS, locked when the copy was received) says which pool and what to do."""
+    if not KEY_NOT_LOADED.search(text):
+        return text
+    t = plan.get("target") or {}
+    pool = str(t.get("pool") or "")
+    if t.get("type", "local") != "local":
+        return f"Pool {pool} on {t.get('host')} is encrypted and its key is not loaded: unlock it there, then back up again."
+    return f"{pool} is encrypted and its key is not loaded: unlock it on the Storage page, then back up again."
 
 
 # ---- one run ----
@@ -421,14 +502,17 @@ def run_plan(plan_id: str, now: float | None = None, call: Callable | None = Non
     _set(plan_id, last_status="running", last_run=now)
     vms = {str(v.get("id")): v for v in all_machines()}
     errors: dict[str, str] = {}
+    locked = locked_reason(plan, pool_flags())  # asked once, before any machine: none is copied then
     for vm_id in plan.get("vms") or []:
         try:
             vm = vms.get(vm_id)
             if vm is None:
                 raise PlanRefused("The machine no longer exists.")
+            if locked:
+                raise PlanRefused(locked)
             _machine_done(plan_id, vm, back_up_machine(plan, vm, call))
-        except (OSError, RuntimeError, ValueError) as e:
-            errors[vm_id] = str(e)[:300]
+        except (OSError, RuntimeError, ValueError, LookupError) as e:  # LookupError: an answer missing a field
+            errors[vm_id] = (str(e) if isinstance(e, PlanRefused) else plain_error(str(e), plan))[:300]
             _set_machine(plan_id, vm_id, last_error=errors[vm_id], last_try=now)
             logger.warning("[VM plans] %s: %s was not backed up: %s", plan.get("name"), vm_id, e)
     status = "ok" if not errors else ("failed" if len(errors) == len(plan.get("vms") or []) else "partly")
@@ -725,7 +809,11 @@ def restore_async(
 # ---- what the page shows ----
 
 
-def view(plan: dict[str, Any], vms: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+def view(
+    plan: dict[str, Any],
+    vms: dict[str, dict[str, Any]] | None = None,
+    pools: dict[str, dict[str, bool]] | None = None,
+) -> dict[str, Any]:
     vms = vms if vms is not None else {str(v.get("id")): v for v in all_machines()}
     machines = []
     for vm_id in plan.get("vms") or []:
@@ -741,7 +829,7 @@ def view(plan: dict[str, Any], vms: dict[str, dict[str, Any]] | None = None) -> 
             }
         )
     out = {k: v for k, v in plan.items() if k != "machines"}
-    out.update(machines=machines, running=plan.get("id") in _RUNNING)
+    out.update(machines=machines, running=plan.get("id") in _RUNNING, notes=notes(plan, pools))
     return out
 
 

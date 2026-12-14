@@ -15,6 +15,7 @@ import {
   testWords,
   howWords,
   planHtml,
+  planWarnings,
   placeHtml,
   topHtml,
 } from '../components/vm/backup-plans.js';
@@ -144,6 +145,27 @@ describe('scheduled machine backups (ADR 0015)', () => {
       '/api/vms/backup-plans',
       expect.objectContaining({ target: { type: 'remote_ssh', host: 'nas2', user: 'root', port: 22, pool: 'tank' } })
     );
+  });
+
+  it("a saved plan says at once that an encrypted pool's key must be loaded and which machine can't be copied", async () => {
+    const note = 'usb is encrypted: its key must be loaded when the plan runs.';
+    const plain = 'It is in a plain folder, not a dataset or subvolume of its own.';
+    const saved = { ...PLAN, notes: [note], machines: [{ ...PLAN.machines[0], problems: [plain] }] };
+    expect(planWarnings(saved)).toEqual([note, `web: ${plain}`]);
+    expect(planWarnings(undefined)).toEqual([]);
+    const card = document.createElement('div');
+    card.innerHTML = planHtml(saved);
+    expect(card.querySelector('[data-plan-note]').textContent).toBe(note);
+    api.post.mockResolvedValueOnce({ plan: saved });
+    openPlanEditor(null, { targets: { pools: [{ id: 'usb', name: 'usb', fs: 'zfs' }], remotes: [] } }, vmState.list[0]);
+    document.querySelector('#modal-vm-plan [data-x="save"]').click();
+    await flush();
+    expect(showToast).toHaveBeenCalledWith(`Plan web nightly saved. ${note} web: ${plain}`, 'warning');
+    api.put.mockResolvedValueOnce({ plan: PLAN });
+    openPlanEditor(PLAN, { targets: { pools: [{ id: 'usb', name: 'usb', fs: 'zfs' }], remotes: [] } }, vmState.list[0]);
+    document.querySelector('#modal-vm-plan [data-x="save"]').click();
+    await flush();
+    expect(showToast).toHaveBeenLastCalledWith('Plan Nightly saved.', 'success');
   });
 
   it('a plan needs a name and a machine', () => {

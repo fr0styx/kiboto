@@ -1759,11 +1759,14 @@ def start_warnings(target_vm: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _refuse_if_still_stopping(err_msg: str | None) -> None:
     """A start right after Force off, while the last run's unit is still going down: a 409 in plain
-    words (try again), not a failed start; nothing is recorded as the machine's error."""
-    from backend.services import vm_unit, vm_view
+    words (try again), not a failed start; nothing is recorded as the machine's error. So is one
+    the engine refused because a move or restore of the machine began after the start checks."""
+    from backend.services import vm_start_checks, vm_unit, vm_view
 
     if err_msg == vm_unit.STILL_STOPPING:
         raise vm_view.refusal(409, err_msg, "vm_still_stopping", "srv.vmx_still_stopping")
+    if vm_start_checks.is_held_text(err_msg):
+        raise ShownServerError(str(err_msg), status_code=409, error="vm_start_refused")
 
 
 async def _start(vm_id: str, target_vm: dict[str, Any], vnc_port: int) -> dict[str, Any]:

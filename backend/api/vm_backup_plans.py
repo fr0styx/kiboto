@@ -84,8 +84,9 @@ def list_backup_plans():
     ok, why = plans.availability()
     rows = plans.list_plans()
     vms = {str(v.get("id")): v for v in plans.all_machines()}
+    pools = plans.pool_flags() if rows else {}
     return {
-        "plans": [plans.view(p, vms) for p in rows],
+        "plans": [plans.view(p, vms, pools) for p in rows],
         "available": ok,
         "why_not": why,
         "targets": plans.targets() if ok else {"pools": [], "remotes": [], "machines_pool": ""},

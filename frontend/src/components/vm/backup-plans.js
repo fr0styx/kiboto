@@ -95,6 +95,7 @@ export function planHtml(plan) {
       ${plan.running ? html`<span class="kb-tag kb-tag--plain">${t('vbp.running', 'Running…')}</span>` : ''}
       ${plan.enabled === false ? html`<span class="kb-tag kb-tag--plain">${t('vbp.paused', 'Paused')}</span>` : ''}
       <span class="vmx-muted">${targetWords(plan.target)}</span>
+      ${(plan.notes || []).map((n) => html`<span class="vmx-warn" data-plan-note>${n}</span>`)}
       <span class="vmx-muted">${scheduleWords(plan)}</span>
       <ul class="vmx-plan-machines">${(plan.machines || []).map(machineLine)}</ul>
       <span class="vmx-muted">${testWords(plan)}${shot}</span>
@@ -107,6 +108,17 @@ export function planHtml(plan) {
       <button type="button" class="btn-pill-toggle is-small is-danger" data-plan-act="delete">${t('vm.delete', 'Delete')}</button>
     </div>
   </li>`;
+}
+
+/**
+ * What a saved plan should say at once (the server's words): its target's notes (an encrypted pool's
+ * key must be loaded when it runs) and each machine's problems (one in a plain folder can't be copied).
+ * @param {any} plan
+ * @returns {string[]}
+ */
+export function planWarnings(plan) {
+  const machines = (plan?.machines || []).flatMap((m) => (m.problems || []).map((p) => `${m.name}: ${p}`));
+  return [...(plan?.notes || []), ...machines];
 }
 
 /** On ZFS, the machines' folder when it is a plain folder: what is in it, and the move into a dataset. */
@@ -436,9 +448,12 @@ export function openPlanEditor(plan, data, vm, after = () => {}, draft = null) {
       return;
     }
     try {
-      if (plan) await api.put(`/api/vms/backup-plans/${encodeURIComponent(plan.id)}`, body);
-      else await api.post('/api/vms/backup-plans', body);
-      showToast(t('vbp.ed_saved', 'Plan {name} saved.', { name: body.name }), 'success');
+      const res = plan
+        ? await api.put(`/api/vms/backup-plans/${encodeURIComponent(plan.id)}`, body)
+        : await api.post('/api/vms/backup-plans', body);
+      const warn = planWarnings(/** @type {any} */ (res)?.plan);
+      const saved = t('vbp.ed_saved', 'Plan {name} saved.', { name: body.name });
+      showToast([saved, ...warn].join(' '), warn.length ? 'warning' : 'success');
       close();
       after(body);
     } catch (err) {
