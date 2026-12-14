@@ -564,9 +564,12 @@ def start_prune_job(
         for old in [k for k, j in _PRUNE_JOBS.items() if j["state"] != "running"]:
             del _PRUNE_JOBS[old]  # keep only the newest finished job
         _PRUNE_JOBS[job["id"]] = job
+        # 14 Dec: copied under the lock BEFORE the job's thread starts; copying afterwards raced the thread's first
+        # update ("dictionary changed size during iteration" on the NAS test run)
+        first = _job_snapshot(job)
     opts = {"all_images": all_images}
     threading.Thread(target=_run_prune_job, args=(job, opts), name="docker-prune", daemon=True).start()
-    return _job_snapshot(job), True
+    return first, True
 
 
 def _update(job: dict[str, Any], **kw: Any) -> None:

@@ -244,6 +244,8 @@ Virtual Machines Settings on Kiboto OS: a machine whose disks were moved to anot
 
 Videos: a show or film with only a portrait poster no longer shows as a narrow strip beside a cut-off title in a wide tile; the poster is shown whole over a blurred copy of itself.
 
+Apps: starting a Docker cleanup could now and then fail with an error instead of showing its progress.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 
