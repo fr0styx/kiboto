@@ -5,7 +5,6 @@ export default {
   "activity.file": "File",
   "activity.intro": "Who deleted, moved, renamed, restored or uploaded what in Files or through the API. Kept for 90 days.",
   "activity.load_failed": "Couldn't load the file activity.",
-  "activity.more": "Older",
   "activity.none": "Nothing in the last 90 days matches.",
   "activity.search": "Search a file or folder",
   "activity.title": "File activity",

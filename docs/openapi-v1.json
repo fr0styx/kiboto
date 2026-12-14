@@ -20579,6 +20579,35 @@
       "title": "Leaving Soon",
       "type": "number"
      },
+     "meters": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Meters"
+     },
+     "others_private": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "number"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Others Private"
+     },
      "rules": {
       "$ref": "#/components/schemas/FsTrashListResponseRules"
      },
@@ -20600,6 +20629,17 @@
    "FsTrashListResponseItemsItem": {
     "additionalProperties": true,
     "properties": {
+     "count": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Count"
+     },
      "deleted_at": {
       "anyOf": [
        {
@@ -20610,6 +20650,28 @@
        }
       ],
       "title": "Deleted At"
+     },
+     "deleted_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deleted By"
+     },
+     "deleted_by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deleted By Name"
      },
      "id": {
       "anyOf": [
@@ -20643,6 +20705,17 @@
        }
       ],
       "title": "Leaves At"
+     },
+     "mine": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mine"
      },
      "name": {
       "anyOf": [
@@ -20752,6 +20825,35 @@
      }
     },
     "title": "FsTrashListResponseRules",
+    "type": "object"
+   },
+   "FsTrashPurgeResponse": {
+    "additionalProperties": true,
+    "description": "POST /fs/trash/purge",
+    "properties": {
+     "purged_count": {
+      "title": "Purged Count",
+      "type": "number"
+     },
+     "results": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Results",
+      "type": "array"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "purged_count",
+     "results",
+     "status"
+    ],
+    "title": "FsTrashPurgeResponse",
     "type": "object"
    },
    "FsTrashRestoreResponse": {
@@ -70997,6 +71099,24 @@
     "title": "TracingOut",
     "type": "object"
    },
+   "TrashPurgeRequest": {
+    "properties": {
+     "item_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Item Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "item_ids"
+    ],
+    "title": "TrashPurgeRequest",
+    "type": "object"
+   },
    "TrashRestoreRequest": {
     "properties": {
      "item_id": {
@@ -101497,6 +101617,51 @@
      }
     },
     "summary": "Fs Trash Empty",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/trash/purge": {
+   "post": {
+    "description": "Deletes chosen bin items for good (administrators only; the page always asks first). A bin on\na sleeping drive is not looked in, so its items answer not_found and the drive sleeps on.",
+    "operationId": "fs_trash_purge_api_v1_fs_trash_purge_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrashPurgeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FsTrashPurgeResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Trash Purge",
     "tags": [
      "File System & Shares"
     ],

@@ -106,6 +106,7 @@ _VOLATILE = {
     "created_at",
     "expires_at",
     "deleted_at",
+    "cap",  # the Recycle Bin meter: 10 % of the drive, so it follows the test machine's disk (13 Dec)
     "updated_at",
     "started_at",
     "finished_at",

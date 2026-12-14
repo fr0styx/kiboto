@@ -90,6 +90,10 @@ Settings: the household's alert channels, kinds of alert and reports moved into 
 
 Calendar: your earlier notes, reminders and tasks move once into your My calendar.
 
+Files: the Bin is its own page: items by the day they were deleted, where each was, who deleted it and when it goes, with Put back on every row and filters for what you deleted and what goes this week.
+
+Files: emptying the Bin asks one plain question that says how many items, how much space and whose they are, with a tick to empty only what you deleted.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -118,9 +122,13 @@ Calendar: its own Settings behind the gear (your calendars and links, week start
 
 Virtual Machines: Settings is a page of cards: the memory the NAS keeps (automatic or a fixed amount), the network, copy and paste, backup plan and automatic snapshots new machines get, how long machines get to shut down with the NAS, which machines start with it (and a switch to start none), where machines live and who may use them. Every default leaves things as they were.
 
+Files: administrators can delete chosen items in the Bin for good; only administrators can delete Bin items for good.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
+
+Files: items deleted from someone's own folder show in the Bin only to that person; administrators see only how many there are and their size.
 
 #### Fixed
 

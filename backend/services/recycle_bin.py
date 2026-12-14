@@ -546,21 +546,35 @@ def locate(ident: str) -> tuple[str, str] | None:
             continue
         if not share and item_id(b, name) != name:
             continue
+        if asleep(b):
+            continue  # its items are not listed, and looking for one would wake the drive (NREL-16)
         if os.path.lexists(os.path.join(b, "files", name)) or os.path.lexists(os.path.join(b, name)):
             return b, name
     return None
 
 
-def original_path(recycle_dir: str, name: str) -> str:
+BY_LINE = "X-Kiboto-DeletedBy="  # who deleted it: Kiboto's own line in the note (bincv-a)
+
+
+def note_of(recycle_dir: str, name: str) -> tuple[str, str]:
+    """(where the item was, who deleted it) from its note; ("", "") for an item with no note, as one
+    deleted over the network (Samba's recycle module writes none) has."""
     info = os.path.join(recycle_dir, "info", f"{name}.trashinfo")
+    path, by = "", ""
     try:
         with open(info, encoding="utf-8") as f:
             for line in f:
                 if line.startswith("Path="):
-                    return line.split("=", 1)[1].strip()
+                    path = line.split("=", 1)[1].strip()
+                elif line.startswith(BY_LINE):
+                    by = line[len(BY_LINE) :].strip()
     except OSError:
-        return ""
-    return ""
+        return "", ""
+    return path, by
+
+
+def original_path(recycle_dir: str, name: str) -> str:
+    return note_of(recycle_dir, name)[0]
 
 
 def total_bytes() -> int:
@@ -574,10 +588,12 @@ def move_to_bin(
     original: str | None = None,
     rename_only: bool = False,
     name: str | None = None,
+    by: str = "",
 ) -> str | None:
     """Moves `path` into a Recycle Bin and returns its id there. None when there is no bin for it,
     or (rename_only) when it is on another filesystem than the bin and would have to be copied.
-    `name` asks for that entry name (a photo's sidecar beside its photo); None when it is taken."""
+    `name` asks for that entry name (a photo's sidecar beside its photo); None when it is taken.
+    `by` is the account that deleted it, kept in the note for the bin's "Deleted by"."""
     recycle_dir = recycle_dir or bin_for(path)
     if not recycle_dir:
         return None
@@ -595,7 +611,10 @@ def move_to_bin(
         # too), so it is not left for every account on the machine to read
         fd = os.open(info, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
+            who = "".join(c for c in by if c.isprintable())  # one line: an account name only
             f.write(f"[Trash Info]\nPath={original or path}\nDeletionDate={stamp}\n")
+            if who:
+                f.write(f"{BY_LINE}{who}\n")
     except OSError as err:
         logger.warning(f"[Recycle Bin] Could not write {info}: {err}")
     dest = os.path.join(files_dir, name)

@@ -307,6 +307,8 @@ export class FmSidebarTree {
     this.roots = [];
     this.remotes = [];
     this.expandedPaths = new Set([fmHome()]);
+    /** @type {(() => string) | null} the Bin's count, set by the window (fm-bin-view.js) */
+    this.binMeta = null;
     // A mount or folder that came or went (also seen by the stats feed): the 15 s cache of the
     // roots would show the sidebar as it was, so it is dropped first.
     this._onMountChanged = () => {
@@ -419,7 +421,8 @@ export class FmSidebarTree {
           <span class="fm-tree-label">${escapeHtml(label)}</span>${meta}
         </div>`;
     const at = (p) => !atHome && here === p;
-    const inside = (p) => !atHome && (here === p || here.startsWith(`${p}/`));
+    const inBin = here.includes('/.RecycleBin');
+    const inside = (p) => !atHome && !inBin && (here === p || here.startsWith(`${p}/`)); // the bin is its own place
     const view = (attr, icon, label, active = false, hint = '', count = '') => `
         <div class="fm-tree-item${active ? ' active' : ''}" ${attr} role="button" tabindex="0"${hint}>
           <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
@@ -530,7 +533,7 @@ export class FmSidebarTree {
       )}
 
       <div class="fm-tree-group fm-tree-bin">
-        ${place(`${base}/.RecycleBin`, I('bin'), t('fmside.bin', 'Bin'), !atHome && here.includes('.RecycleBin'))}
+        ${place(`${base}/.RecycleBin`, I('bin'), t('fmside.bin', 'Bin'), !atHome && here.includes('.RecycleBin'), this.binMeta?.() ? `<span class="fm-tree-count">${escapeHtml(this.binMeta())}</span>` : '')}
       </div>
     `;
 

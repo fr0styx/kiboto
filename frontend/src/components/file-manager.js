@@ -32,7 +32,7 @@ import {
   filesChoices,
 } from './fm-view-prefs.js';
 import { setIconLabel } from '../ui/primitives.js';
-import { binColumns, binBar, goesSoon } from './fm-bin-view.js';
+import { binMeta, binSearch, goesSoon, leaveBin, showBin } from './fm-bin-view.js';
 import { kindOf, kindIcon, relativeDate, absoluteDate, daysLeft } from './fm-kinds.js';
 import { partBar } from './fm-part-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
@@ -572,6 +572,7 @@ export class FileManagerWindow {
     if (treeContainer) {
       this.sidebarTree?.destroy();
       this.sidebarTree = new FmSidebarTree(this, treeContainer);
+      this.sidebarTree.binMeta = binMeta; // "12 items" beside Bin, once a bin page was read
     }
     if (this.viewport) this.marqueeController = new FmMarqueeController(this);
     if (!this.contextMenu) this.contextMenu = new FmContextMenu(this);
@@ -1803,6 +1804,7 @@ export class FileManagerWindow {
   }
 
   handleSearchInput(val) {
+    if (this._inBin) return binSearch(this, val); // the bin's page looks through its own items
     this.searchQuery = (val || '').trim();
     this.lastSearch = this.searchQuery;
     this._serverSearch = null; // typing narrows this folder's list again
@@ -1832,6 +1834,7 @@ export class FileManagerWindow {
   }
 
   async executeBackendSearch(query) {
+    if (this._inBin) return binSearch(this, query);
     const q = (query || '').trim();
     clearTimeout(this._liveTimer);
     if (!q && !narrowing(this.pane.filters)) return; // a filter searches without words
@@ -2383,6 +2386,7 @@ export class FileManagerWindow {
     const keepView = Boolean(opts.keepView);
     if (path === FM_HOME) {
       this._stuck = null;
+      leaveBin(this);
       await showHome(this, isNavigatingHistory); // Home: no folder is read (filesui-a)
       return;
     }
@@ -2442,25 +2446,15 @@ export class FileManagerWindow {
       if (this.pathInput) this.pathInput.value = this.currentPath;
       this._inBin = Boolean(res.recycle_bin);
       this.windowEl?.classList.toggle('fm-in-bin', this._inBin);
-      binColumns(this, this._inBin); // "From" and "Deleted" in the Recycle Bin (NUX-17)
-      binBar(this, this._inBin, () => this.loadPath(this.currentPath, true), {
-        rules: res.bin_rules,
-        soon: res.leaving_soon,
-      });
+      if (this._inBin) {
+        // the Bin is its own page (bincv-a): the list holds nothing Ctrl+A or Delete could reach
+        this.allEntries = [];
+        this.total = 0;
+        showBin(this);
+      } else leaveBin(this);
       partBar(this, res, (whole) => this.loadPath(whole)); // a pool's part of a shared folder (Unraid)
       ownVersionsBar(this, res, () => import('./snapshot-browser.js').then((m) => m.openOwnVersions())); // E3
       imageBar(this, res); // inside a disc image: read-only (ADR 0022)
-      if (res.recycle_bin && res.bins_asleep > 0 && this._binsAsleepShown !== res.bins_asleep && !background) {
-        this._binsAsleepShown = res.bins_asleep;
-        showToast(
-          t(
-            'fm.bins_asleep',
-            '{count, plural, one {# Recycle Bin is} other {# Recycle Bins are}} on a sleeping disk and not shown, so the disk stays asleep. They appear once it wakes.',
-            { count: res.bins_asleep }
-          ),
-          'info'
-        );
-      }
 
       // Update folder title in header
       if (this.titleFolderSpan) {
@@ -3933,6 +3927,12 @@ export class FileManagerWindow {
     if (restored && back.length) announceChange(parentsOf(back.map((f) => f.original_path)));
     if (restored) loadLabels(true); // its label comes back with it, even when no label was left
     return restored;
+  }
+
+  /** Items put back from the bin's page: the folders they went back to reload, and their labels. */
+  binChanged(paths) {
+    announceChange(parentsOf(paths));
+    loadLabels(true);
   }
 
   /** UX-6: a toast with Undo that brings the items back from the Recycle Bin. */

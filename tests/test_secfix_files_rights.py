@@ -1,5 +1,5 @@
 """File Explorer rights (Files audit, 9 Dec): a person clears only their own finished transfers,
-deletes for good only from their own private folder's bin, the folder list and transfer stream
+leaves Delete for good to an administrator (bincv-a), the folder list and transfer stream
 need a files scope, a shared file's download counts once however many pieces a player asks for,
 and one file over 20 GB can be uploaded in pieces."""
 
@@ -120,11 +120,13 @@ def test_a_family_member_cannot_delete_from_a_shared_bin_for_good(client, as_rol
     assert r.status_code == 403 and os.path.exists(item)
 
 
-def test_own_bin_and_an_admin_delete_for_good(client, as_role, bins):
+def test_only_an_admin_deletes_for_good_even_in_ones_own_bin(client, as_role, bins):
+    """The owner's decision (bincv-a): Delete for good is for administrators only; a person puts
+    their own items back, and the bin lets them go after its days."""
     own = os.path.join(bins["own"], "old.txt")
     r = client.post("/api/fs/delete", json={"path": own}, headers=as_role("share_user", "alice"))
-    assert r.status_code == 200, r.text
-    assert not os.path.exists(own)
+    assert r.status_code == 403 and r.json()["error"] == "bin_admin_only", r.text
+    assert os.path.exists(own)
     shared = os.path.join(bins["shared"], "old.txt")
     r = client.post("/api/fs/delete", json={"path": shared}, headers=as_role("storage_admin", "sam"))
     assert r.status_code == 200, r.text

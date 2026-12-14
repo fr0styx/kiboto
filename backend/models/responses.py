@@ -211,6 +211,14 @@ class FsTrashEmptyResponse(_Doc):
     status: str
 
 
+class FsTrashPurgeResponse(_Doc):
+    """POST /fs/trash/purge"""
+
+    purged_count: float
+    results: list[dict[str, Any]]
+    status: str
+
+
 class FsUploadCancelResponse(_Doc):
     """DELETE /fs/upload/{upload_id}"""
 
@@ -2151,6 +2159,10 @@ class FsTrashListResponseItemsItem(_Doc):
     path: str | None = None
     root_path: str | None = None
     size: float | None = None
+    count: float | None = None
+    deleted_by: str | None = None
+    deleted_by_name: str | None = None
+    mine: bool | None = None
 
 
 class FsTrashListResponseRules(_Doc):
@@ -2168,6 +2180,8 @@ class FsTrashListResponse(_Doc):
     leaving_soon: float
     rules: FsTrashListResponseRules
     total: float
+    others_private: dict[str, float] | None = None
+    meters: list[dict[str, Any]] | None = None
 
 
 class FsTrickplayResponse(_Doc):
@@ -9685,6 +9699,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /fs/transfers/{task_id}/pause": FsPauseTransferResponse,
     "POST /fs/transfers/{task_id}/resume": FsResumeTransferResponse,
     "POST /fs/transfers/{task_id}/undo": FsUndoTransferResponse,
+    "POST /fs/trash/purge": FsTrashPurgeResponse,
     "POST /fs/trash/restore": FsTrashRestoreResponse,
     "POST /fs/upload": FsUploadResponse,
     "POST /fs/upload/chunk": FsUploadChunkResponse,

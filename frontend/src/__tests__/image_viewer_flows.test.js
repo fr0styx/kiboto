@@ -103,8 +103,10 @@ describe('detail past the screen copy', () => {
     expect(chip().hidden).toBe(false);
     expect(chip().textContent).toBe(t('iv.src_screen'));
     q('#ql-zoom-in').click();
-    await tick(200);
-    expect(imgSrc()).toBe('/api/fs/download?path=%2Fmnt%2Fuser%2FPhotos%2Fa.jpg');
+    // the detail waits 160 ms for the zoom to settle, then loads: wait for it, not a fixed time (a busy machine)
+    await vi.waitFor(() => expect(imgSrc()).toBe('/api/fs/download?path=%2Fmnt%2Fuser%2FPhotos%2Fa.jpg'), {
+      timeout: 5000,
+    });
     expect(chip().textContent).toBe(t('iv.src_original'));
     expect(q('#quicklook-zoom-pill').textContent).toMatch(/^\d+%$/);
     // the pill goes back to fit
@@ -124,8 +126,10 @@ describe('detail past the screen copy', () => {
     layout();
     q('#ql-zoom-in').click();
     q('#ql-zoom-in').click();
-    await tick(200);
-    expect(imgSrc()).toContain('/api/fs/image?path=%2Fmnt%2Fuser%2FPhotos%2FIMG_1.HEIC&size=full');
+    await vi.waitFor(
+      () => expect(imgSrc()).toContain('/api/fs/image?path=%2Fmnt%2Fuser%2FPhotos%2FIMG_1.HEIC&size=full'),
+      { timeout: 5000 }
+    );
     expect(chip().textContent).toBe(t('iv.src_full', '', { format: 'HEIC' }));
     q('#ql-nav-next').click(); // the arrow keys pan a zoomed photo
     await tick();
@@ -133,9 +137,8 @@ describe('detail past the screen copy', () => {
     layout();
     q('#ql-zoom-in').click();
     q('#ql-zoom-in').click();
-    await tick(200);
     // the full size and the plain preview both failed: the screen copy stays and says so
-    expect(chip().textContent).toBe(t('iv.src_failed'));
+    await vi.waitFor(() => expect(chip().textContent).toBe(t('iv.src_failed')), { timeout: 5000 });
   });
 
   it('on mobile data a big original is loaded only when the person says so', async () => {
@@ -147,8 +150,7 @@ describe('detail past the screen copy', () => {
     layout();
     q('#ql-zoom-in').click();
     q('#ql-zoom-in').click();
-    await tick(200);
-    expect(toast.showConfirmToast).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(toast.showConfirmToast).toHaveBeenCalledTimes(1), { timeout: 5000 });
     expect(imgSrc()).toContain('max_dim='); // nothing loaded before the answer
     const [, , ok, no] = vi.mocked(toast.showConfirmToast).mock.calls[0];
     no();
@@ -174,8 +176,9 @@ describe('detail past the screen copy', () => {
     layout();
     q('#ql-zoom-in').click();
     q('#ql-zoom-in').click();
-    await tick(200);
-    expect(request).toHaveBeenCalledWith('/api/fs/image/tiles?path=x', { method: 'GET' });
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith('/api/fs/image/tiles?path=x', { method: 'GET' }), {
+      timeout: 5000,
+    });
     expect(q('#quicklook-viewport canvas.iv-tiles')).not.toBeNull();
     expect(chip().textContent).toBe(t('iv.src_tiles'));
     // turning hides the tiles (they don't turn)
@@ -190,8 +193,7 @@ describe('detail past the screen copy', () => {
     layout();
     q('#ql-zoom-in').click();
     q('#ql-zoom-in').click();
-    await tick(200);
-    expect(imgSrc()).toContain('/api/fs/download?path=');
+    await vi.waitFor(() => expect(imgSrc()).toContain('/api/fs/download?path='), { timeout: 5000 });
   });
 
   it('1:1 shows one photo pixel per screen pixel and Z goes back and forth', async () => {

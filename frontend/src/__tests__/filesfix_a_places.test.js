@@ -129,30 +129,6 @@ describe('place names (filesfix-a)', () => {
     expect(wherePath('/mnt/user/Documents/Tax')).toBe('Shared folders › Documents › Tax');
     expect(wherePath('/mnt/disk1/old')).toBe('/mnt/disk1/old'); // in no named place: its path
   });
-
-  it('the Recycle Bin’s From column says where an item was in place names, the path on hover', async () => {
-    folders['/mnt/user/.RecycleBin'] = {
-      current: '/mnt/user/.RecycleBin',
-      recycle_bin: true,
-      dirs: [
-        {
-          name: 'tax.pdf',
-          path: '/mnt/user/.RecycleBin/tax.pdf',
-          is_dir: false,
-          size: 5,
-          mtime: 1,
-          deleted_at: 1,
-          original_path: '/mnt/user/Documents/tax.pdf',
-        },
-      ],
-      can_write: true,
-    };
-    const win = await openAt('/mnt/user/.RecycleBin');
-    await until(() => win.list.querySelector('.fm-row[data-name="tax.pdf"]'));
-    const from = /** @type {HTMLElement} */ (win.list.querySelector('.fm-row[data-name="tax.pdf"] .fm-col-type'));
-    expect(from.textContent.trim()).toBe('Shared folders › Documents');
-    expect(from.getAttribute('title')).toBe('/mnt/user/Documents/tax.pdf');
-  });
 });
 
 describe('a search of everywhere (filesfix-a)', () => {

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { mayEmpty, goesSoon, binNote } from '../components/fm-bin-view.js';
+import { mayEmpty, goesSoon } from '../components/fm-bin-view.js';
 import { daysLeft } from '../components/fm-kinds.js';
 import { FmContextMenu } from '../components/file-manager-helpers.js';
 import { FileManagerWindow } from '../components/file-manager.js';
@@ -37,16 +37,6 @@ describe('the Recycle Bin in the File Explorer (SET-05)', () => {
     expect(mayEmpty({ scopes: ['storage:admin'] })).toBe(true);
     expect(mayEmpty({ scopes: ['shares:read', 'shares:user_write'] })).toBe(false);
     expect(mayEmpty(null)).toBe(false);
-  });
-
-  it('says both rules, and how many items go in the next 7 days', () => {
-    const rules = { keep_days: 30, max_percent_of_disk: 10, min_days: 1, soon_days: 7 };
-    expect(binNote(rules, 0)).toBe(
-      'Items stay here for 30 days after they are deleted, then they go for good. A bin that grows past 10% of its drive lets its oldest items go sooner, but never within a day.'
-    );
-    expect(binNote(rules, 3)).toMatch(/never within a day\. 3 items go in the next 7 days\.$/);
-    expect(binNote(rules, 1)).toMatch(/1 item goes in the next 7 days\.$/);
-    expect(binNote()).toContain('30 days'); // an older server that sends no rules
   });
 
   it('knows which items go soon, and says when', () => {

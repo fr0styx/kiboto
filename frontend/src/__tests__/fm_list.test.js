@@ -126,40 +126,6 @@ describe('the cleaner list', () => {
     expect(fm.fileList.some((f) => f.name === '.secret')).toBe(false);
   });
 
-  it('the Recycle Bin shows where each item was, in a wide From column sorted by it', async () => {
-    api.get.mockResolvedValue({
-      current: '/mnt/user/.RecycleBin',
-      recycle_bin: true,
-      roots: [],
-      dirs: [
-        {
-          name: 'b.txt',
-          path: '/bin/b',
-          is_dir: false,
-          size: 1,
-          mtime: 2,
-          original_path: '/mnt/user/Zed/b.txt',
-          trash_id: 'b',
-        },
-        {
-          name: 'a.txt',
-          path: '/bin/a',
-          is_dir: false,
-          size: 1,
-          mtime: 1,
-          original_path: '/mnt/user/Alpha/a.txt',
-          trash_id: 'a',
-        },
-      ],
-    });
-    await fm.loadPath('/mnt/user/.RecycleBin');
-    expect(fm.windowEl.classList.contains('fm-in-bin')).toBe(true); // the column is wide here
-    expect(fm.colType.textContent).toContain('From');
-    fm.setSort('type', 'asc');
-    expect(fm.fileList.map((f) => f.name)).toEqual(['a.txt', 'b.txt']); // by where they were
-    expect(rowOf('a.txt').querySelector('.fm-col-type').textContent).toBe('/mnt/user/Alpha');
-  });
-
   it('a narrow window (a phone) shows the rows as cards', () => {
     Object.defineProperty(fm.windowEl, 'clientWidth', { value: 390, configurable: true });
     fm.renderViewport();

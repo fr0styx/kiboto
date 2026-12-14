@@ -170,6 +170,7 @@
   "frontend/src/__tests__/batch7_differentiators.test.js": 0.07,
   "frontend/src/__tests__/batch9_frontend_hardening.test.js": 0.07,
   "frontend/src/__tests__/bell_keyboard.test.js": 0.08,
+  "frontend/src/__tests__/bincv_a_bin_page.test.js": 0.31,
   "frontend/src/__tests__/block_queues_dialog.test.js": 0.06,
   "frontend/src/__tests__/block_raid_dm_dialog.test.js": 0.08,
   "frontend/src/__tests__/block_topology_dialog.test.js": 0.12,
@@ -433,6 +434,7 @@
   "frontend/src/__tests__/iscsi_card.test.js": 0.12,
   "frontend/src/__tests__/job_error_keys.test.js": 0.07,
   "frontend/src/__tests__/jobs_centre.test.js": 0.27,
+  "frontend/src/__tests__/jobscv_jobs_app.test.js": 0.58,
   "frontend/src/__tests__/kernel_diag_dialog.test.js": 0.06,
   "frontend/src/__tests__/kib_answer_details.test.js": 0.08,
   "frontend/src/__tests__/kib_buddy.test.js": 0.07,
@@ -528,7 +530,6 @@
   "frontend/src/__tests__/nux15_container_inspector.test.js": 0.19,
   "frontend/src/__tests__/nux15_mc_lists.test.js": 0.28,
   "frontend/src/__tests__/nux15_viewer_classes.test.js": 0.05,
-  "frontend/src/__tests__/nux17_bin_view.test.js": 0.07,
   "frontend/src/__tests__/nux18_kids_rules.test.js": 0.11,
   "frontend/src/__tests__/nux19_overview_names.test.js": 0.06,
   "frontend/src/__tests__/nux1_error_causes.test.js": 0.06,
@@ -1058,6 +1059,5 @@
   "frontend/src/__tests__/window_focus.test.js": 0.25,
   "frontend/src/__tests__/window_restore_reload.test.js": 0.22,
   "frontend/src/__tests__/zero_rpm_fan_control.test.js": 0.07,
-  "frontend/src/__tests__/zero_vpn_step_keys.test.js": 0.06,
-  "frontend/src/__tests__/jobscv_jobs_app.test.js": 0.58
+  "frontend/src/__tests__/zero_vpn_step_keys.test.js": 0.06
 }

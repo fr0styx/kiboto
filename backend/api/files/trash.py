@@ -3,14 +3,17 @@
 Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
+import contextlib
 import os
 import shutil
+import sqlite3
 import time
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from backend import owned
+from backend import owned, places
 from backend.api.files.common import _contained, record_activity
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
@@ -32,43 +35,105 @@ class TrashRestoreRequest(BaseModel):
     target_path: str | None = None
 
 
+class TrashPurgeRequest(BaseModel):
+    item_ids: list[str] = Field(min_length=1, max_length=1000)
+
+
+def _shown_name(item: dict, orig: str) -> str:
+    name = os.path.basename(orig) if orig else item["name"]
+    head = item["name"].split("_", 1)
+    if not orig and len(head) == 2 and head[0].replace("-", "").isdigit():
+        name = head[1]
+    return name
+
+
+def _names() -> Callable[[str], str]:
+    """An account name's display name, each looked up once per listing ("" when unknown)."""
+    seen: dict[str, str] = {}
+
+    def name_of(user: str) -> str:
+        if user and user not in seen:
+            try:
+                from backend.users_db import get_user_by_username
+
+                row = get_user_by_username(user) or {}
+                seen[user] = str(row.get("display_name") or row.get("username") or user)
+            except (OSError, ValueError, LookupError, RuntimeError, sqlite3.Error):
+                logger.debug("[FS] no display name for a bin item's deleter", exc_info=True)
+                seen[user] = user
+        return seen.get(user, "")
+
+    return name_of
+
+
+def _private_to_other(principal: AuthenticatedPrincipal, *paths: str) -> bool:
+    """True for an item from another person's own private folder: only that person sees it, even an
+    administrator, who sees only how many there are and their size (the owner's decision, bincv-a)."""
+    me = (getattr(principal, "username", "") or "").lower()
+    for p in paths:
+        owner = places.home_owner(os.path.realpath(p)) if p else None
+        if owner and owner != me:
+            return True
+    return False
+
+
+def _entry(b: str, item: dict, orig: str, by: str, goes: dict, me: str, name_of: Callable[[str], str]) -> dict:
+    is_dir = os.path.isdir(item["path"]) and not os.path.islink(item["path"])
+    count = 0
+    if is_dir:
+        with contextlib.suppress(OSError):
+            count = len(os.listdir(item["path"]))  # the drive is awake: its bin is being listed
+    return {
+        "id": recycle_bin.item_id(b, item["name"]),
+        "name": _shown_name(item, orig),
+        "original_path": orig,
+        "path": item["path"],
+        "is_dir": is_dir,
+        "size": 0 if is_dir else item["size"],
+        "count": count,
+        "deleted_at": int(item["deleted_at"]),
+        "leaves_at": int(goes.get(item["name"], 0)),  # when it goes for good, as far as known now
+        "root_path": os.path.dirname(b),
+        "deleted_by": by,  # "" when not known (deleted over the network, or replaced by a copy)
+        "deleted_by_name": name_of(by),
+        "mine": bool(by) and by.lower() == me,
+    }
+
+
 def _listing(principal: AuthenticatedPrincipal) -> dict:
-    out, sleeping = [], []
+    out, sleeping, meters = [], [], []
+    hidden = {"items": 0, "bytes": 0}
     may_read = indexed_path_checker(principal)  # from the stored path: the disk is not asked
+    me, name_of = (getattr(principal, "username", "") or "").lower(), _names()
     for b in recycle_bin.all_bins():
         if recycle_bin.asleep(b):
-            if may_read(os.path.dirname(b)):  # a folder this person can't open is not even named
+            if may_read(os.path.dirname(b)) and not _private_to_other(principal, b):
+                # a folder this person can't open is not even named
                 sleeping.append({"root_path": os.path.dirname(b), "items": recycle_bin.known_items(b)})
             continue  # opening the bin never wakes a disk (NREL-16)
         try:
             recycle_bin.auto_empty(b)  # the bin is in use: it drops what it should no longer keep
         except Exception:
             logger.debug(f"[FS] auto-empty of {b} skipped", exc_info=True)
-        root = os.path.dirname(b)
         held = recycle_bin.items(b)
         goes = recycle_bin.leaving(b, held)
-        for item in held:
-            orig = recycle_bin.original_path(b, item["name"])
-            if not user_can_access_path(orig or item["path"], principal):
-                continue
-            name = os.path.basename(orig) if orig else item["name"]
-            head = item["name"].split("_", 1)
-            if not orig and len(head) == 2 and head[0].replace("-", "").isdigit():
-                name = head[1]
-            is_dir = os.path.isdir(item["path"]) and not os.path.islink(item["path"])
-            out.append(
+        if held:
+            meters.append(
                 {
-                    "id": recycle_bin.item_id(b, item["name"]),
-                    "name": name,
-                    "original_path": orig,
-                    "path": item["path"],
-                    "is_dir": is_dir,
-                    "size": 0 if is_dir else item["size"],
-                    "deleted_at": int(item["deleted_at"]),
-                    "leaves_at": int(goes.get(item["name"], 0)),  # when it goes for good, as far as known now
-                    "root_path": root,
+                    "root_path": os.path.dirname(b),
+                    "bytes": sum(i["size"] for i in held),
+                    "cap": recycle_bin.share_cap(b),
                 }
             )
+        for item in held:
+            orig, by = recycle_bin.note_of(b, item["name"])
+            if _private_to_other(principal, b, orig):
+                hidden["items"] += 1
+                hidden["bytes"] += item["size"]
+                continue
+            if not user_can_access_path(orig or item["path"], principal):
+                continue
+            out.append(_entry(b, item, orig, by, goes, me, name_of))
     out.sort(key=lambda x: x["deleted_at"], reverse=True)
     soon = time.time() + recycle_bin.SOON_DAYS * 86400
     return {
@@ -83,6 +148,9 @@ def _listing(principal: AuthenticatedPrincipal) -> dict:
             "min_days": recycle_bin.MIN_KEEP_SECS // 86400,
             "soon_days": recycle_bin.SOON_DAYS,
         },
+        # what Empty also removes: other people's own items, as a count and a size (admins only)
+        "others_private": hidden if _is_files_admin(principal) else {"items": 0, "bytes": 0},
+        "meters": meters if _is_files_admin(principal) else [],
     }
 
 
@@ -168,6 +236,52 @@ async def fs_trash_restore(
     await asyncio.to_thread(
         record_activity, "restore", str(res.get("path") or req.item_id), principal, detail="from the Recycle Bin"
     )
+    return res
+
+
+def _purge_one(ident: str, principal: AuthenticatedPrincipal) -> str:
+    """Deletes one bin item for good; returns where it was. Raises FileNotFoundError for an item no
+    bin holds, or one this person may not see (another's own file, a folder they can't open)."""
+    found = recycle_bin.locate(ident.strip()) if ident.strip() and "/" not in ident else None
+    if not found:
+        raise FileNotFoundError(ident)
+    b, name = found
+    orig = recycle_bin.note_of(b, name)[0]
+    in_files = os.path.join(b, "files", name)
+    path = in_files if os.path.lexists(in_files) else os.path.join(b, name)
+    if _private_to_other(principal, b, orig) or not user_can_access_path(orig or path, principal):
+        raise FileNotFoundError(ident)  # not told apart from a missing one: its name stays private
+    st = os.lstat(os.path.dirname(path))
+    recycle_bin._remove(b, {"name": name, "path": path, "folder_id": (st.st_dev, st.st_ino)})
+    return orig or path
+
+
+def _purge(ids: list[str], principal: AuthenticatedPrincipal) -> dict:
+    results, gone = [], []
+    for ident in dict.fromkeys(ids):
+        try:
+            gone.append(_purge_one(ident, principal))
+            results.append({"id": ident, "ok": True})
+        except FileNotFoundError:
+            results.append({"id": ident, "ok": False, "error": "not_found"})
+        except OSError as e:
+            logger.warning("[FS] Could not delete a bin item for good: %s", e)
+            results.append({"id": ident, "ok": False, "error": "failed"})
+    return {
+        "status": "ok" if len(gone) == len(results) else "partial",
+        "purged_count": len(gone),
+        "results": results,
+        "paths": gone,
+    }
+
+
+@router.post("/fs/trash/purge", dependencies=[Depends(require_scope("shares:manage", "storage:admin"))])
+async def fs_trash_purge(req: TrashPurgeRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes chosen bin items for good (administrators only; the page always asks first). A bin on
+    a sleeping drive is not looked in, so its items answer not_found and the drive sleeps on."""
+    res = await asyncio.to_thread(_purge, req.item_ids, principal)
+    for path in res.pop("paths"):
+        await asyncio.to_thread(record_activity, "delete_permanent", path, principal, detail="from the Recycle Bin")
     return res
 
 

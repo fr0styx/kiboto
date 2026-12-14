@@ -1,5 +1,5 @@
-// Files (filesui-b): the Recycle Bin is a place in Files (not an app in Start), emptying it says
-// which bins on sleeping drives were left, every kind of file has its icon, dates read as people
+// Files (filesui-b): the Recycle Bin is a place in Files (not an app in Start),
+// every kind of file has its icon, dates read as people
 // say them, and the icon view has a size slider.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -19,7 +19,7 @@ vi.mock('../api.js', () => ({
 const { showToast } = await import('../toast.js');
 const { api } = await import('../api.js');
 const { APPS, APP_VIEWS, appById } = await import('../app-registry.js');
-const { emptyAll } = await import('../components/fm-bin-view.js');
+
 const { kindOf, kindIcon, relativeDate, absoluteDate, daysLeft } = await import('../components/fm-kinds.js');
 const { applyIconSize, installSizeSlider } = await import('../components/fm-statusbar.js');
 
@@ -47,21 +47,6 @@ describe('the Recycle Bin is a place in Files', () => {
     APP_VIEW_OPENERS.fm.bin();
     expect(w.openRecycleBin).toHaveBeenCalled();
     delete w.openRecycleBin;
-  });
-
-  it('Empty all says how many bins on sleeping drives were left as they are', async () => {
-    api.delete.mockResolvedValueOnce({ status: 'ok', purged_count: 3, skipped_asleep: 2 });
-    const done = vi.fn();
-    emptyAll(done);
-    await vi.waitFor(() => expect(done).toHaveBeenCalled());
-    expect(showToast).toHaveBeenCalledWith(
-      'Emptied. 2 bins are on sleeping drives and were left as they are; they are emptied once the drives are up.',
-      'info'
-    );
-    api.delete.mockResolvedValueOnce({ status: 'ok', purged_count: 3, skipped_asleep: 0 });
-    emptyAll(done);
-    await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(2));
-    expect(showToast).toHaveBeenLastCalledWith('Recycle Bin emptied. The space is free again.', 'success');
   });
 
   it('each item says how many days it has left', () => {

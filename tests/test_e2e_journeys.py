@@ -516,8 +516,8 @@ def test_an_upload_onto_a_taken_name_asks(journey_folder, tmp_path):
 
 @pytest.mark.parametrize("width,height", [(1440, 900), (390, 844)])
 def test_a_deleted_file_comes_back_from_the_bin_with_one_tap(journey_folder, width, height):
-    """SET-05: each row of the Recycle Bin has a "···" whose menu starts with Restore, on a computer
-    and on a phone, and the bin says how long items stay. Restore was reachable only by right-click."""
+    """SET-05, bincv-a: the Bin is its own page in Files. Each row says who deleted it and has Put back,
+    on a computer and on a phone, and the page says how long items stay."""
     from playwright.sync_api import sync_playwright
 
     gone = os.path.join(journey_folder, "restore-me.txt")
@@ -530,29 +530,21 @@ def test_a_deleted_file_comes_back_from_the_bin_with_one_tap(journey_folder, wid
         assert deleted.status == 200 and not os.path.exists(gone), deleted.text()
         bins = page.evaluate(KEYED_TRASH)
         mine = next(i for i in bins["items"] if str(i.get("original_path", "")).endswith("/restore-me.txt"))
+        assert mine["mine"] is True and mine["deleted_by"], mine  # who deleted it is recorded
         bin_folder = mine["path"][: mine["path"].index("/.RecycleBin") + len("/.RecycleBin")]
-        _open_files_at(page, bin_folder, os.path.basename(mine["path"]))
-
+        page.evaluate(f"() => window.openFileManager && window.openFileManager({json.dumps(bin_folder)})")
         window = page.locator(".file-manager-window").last
-        note = window.locator(".fm-bin-note").inner_text()
-        assert "30 days" in note and "10%" in note and "never within a day" in note
-        row = window.locator(
-            f".fm-row[data-path={json.dumps(mine['path'])}], .fm-grid-card[data-path={json.dumps(mine['path'])}]"
-        ).first
+        row = window.locator(f".fmbin-row[data-path={json.dumps(mine['path'])}]")
+        row.wait_for(timeout=10000)
         assert "restore-me.txt" in row.inner_text()  # the name it had, not the stored one
-        acts = row.evaluate(
-            "(r) => [...r.querySelectorAll('.fm-act-btn')].filter((b) => b.getClientRects().length).map((b) => b.dataset.act)"
-        )
-        assert acts == ["more"], acts  # one labelled "···": Restore, Get info and Delete for good are in its menu
-        row.locator("[data-act=more]").click()
-        # a computer shows the row's menu under it; a phone a sheet with Restore first
-        page.locator(
-            "#fm-context-menu .fm-ctx-item[data-act=restore], .sheet-action-item:has-text('Restore')"
-        ).first.click()
+        rules = window.locator(".fmbin-rules").inner_text()
+        assert "30" in rules, rules
+        assert row.locator(".fmbin-av").count() == 1  # the deleter's initial
+        row.locator("[data-bin-act=restore]").click()
         deadline = time.time() + 8
         while not os.path.exists(gone) and time.time() < deadline:
             time.sleep(0.3)
-        assert os.path.exists(gone), "Restore did not bring the file back"
+        assert os.path.exists(gone), "Put back did not bring the file back"
         browser.close()
 
 

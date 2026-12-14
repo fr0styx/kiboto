@@ -9,7 +9,6 @@ import { movedUnderOwnName, clashesWithFolder, deletePaths, DELETE_BATCH } from 
 import { askConflicts, replacedText } from '../components/fm-conflict-dialog.js';
 import { transferCenter } from '../components/transfer-center.js';
 import { lastUndo, rememberUndo, forgetUndo } from '../components/fm-undo.js';
-import { binBar } from '../components/fm-bin-view.js';
 import { imageBar } from '../components/fm-disc-image.js';
 import { contentBar } from '../components/fm-content-search.js';
 import { liveBar } from '../components/fm-live.js';
@@ -165,7 +164,7 @@ function pane(box) {
 }
 
 describe('UI-4: each strip keeps its own class, looked for in its own pane', () => {
-  it('the Recycle Bin opens after a disc image, live or text-search strip was shown', async () => {
+  it('a disc image, live, part and text-search strip each keep their own class', () => {
     const fm = pane(document.createElement('div'));
     document.body.append(fm.windowEl);
     imageBar(fm, { disc_image: { label: 'DEBIAN', format: 'iso9660' } });
@@ -173,19 +172,11 @@ describe('UI-4: each strip keeps its own class, looked for in its own pane', () 
     partBar(fm, { whole_folder: { path: '/mnt/user/v', on: 'cache' } }, vi.fn());
     ownVersionsBar(fm, { own_folder: true }, vi.fn());
     contentBar(fm, { text_index: { state: 'none', covered: false } }, null);
-    const bin = binBar(fm, true, vi.fn(), {});
-    expect(bin.classList.contains('fm-bin-bar')).toBe(true);
-    expect(bin.querySelector('.fm-bin-note').textContent).toContain('days');
-    expect(fm.windowEl.querySelectorAll('.fm-bin-bar')).toHaveLength(1);
-    // outside the bin the bar hides only itself
-    binBar(fm, false, vi.fn());
-    expect(bin.hidden).toBe(true);
     for (const cls of ['fm-image-bar', 'fm-live-bar', 'fm-part-bar', 'fm-own-versions']) {
       const strip = fm.windowEl.querySelector(`.${cls}`);
       expect(strip.classList.contains('fm-strip')).toBe(true);
       expect(strip.hidden).toBe(false);
     }
-    await bin.ready;
   });
 
   it('in split view one pane never finds or hides the other pane’s strip', () => {

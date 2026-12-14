@@ -213,7 +213,7 @@ const MESSAGES = {
   bin_admin_only: () =>
     t(
       'err.bin_admin_only',
-      "Only an administrator can delete items in a shared folder's Recycle Bin for good. You can still restore them."
+      'Only an administrator can delete items in the Recycle Bin for good. You can still restore them.'
     ),
   terms_not_accepted: () =>
     t(

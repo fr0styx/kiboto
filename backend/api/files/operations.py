@@ -107,6 +107,7 @@ async def rename_item(req: RenameRequest, principal: AuthenticatedPrincipal, lis
     await asyncio.to_thread(_observe, "rename", target_unresolved, principal, new_path=dst)
     try:
         sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved, listed)
+        deleter = principal.username or ""  # the bin says who deleted it (bincv-a)
         await asyncio.to_thread(os.rename, target_unresolved, dst)
         await asyncio.to_thread(photo_sidecars.carry, sidecars, dst)  # a photo's .xmp takes the new name too
         await asyncio.to_thread(record_activity, "rename", target_unresolved, principal, target=dst)
@@ -204,15 +205,16 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
             exc.error = "too_large_for_bin"  # type: ignore[attr-defined]  # read by the error handler
             raise exc
         sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved, listed)
+        deleter = principal.username or ""  # the bin says who deleted it (bincv-a)
         # a rename, never a copy: deleting a big folder must not first copy it to another disk (NREL-13)
         dest_name = await asyncio.to_thread(
-            recycle_bin.move_to_bin, target_unresolved, recycle_dir, target_unresolved, True
+            recycle_bin.move_to_bin, target_unresolved, recycle_dir, target_unresolved, True, None, deleter
         )
         if dest_name is None:
             recycle_dir = recycle_bin.same_disk_bin(target_unresolved) or ""
             dest_name = (
                 await asyncio.to_thread(
-                    recycle_bin.move_to_bin, target_unresolved, recycle_dir, target_unresolved, True
+                    recycle_bin.move_to_bin, target_unresolved, recycle_dir, target_unresolved, True, None, deleter
                 )
                 if recycle_dir
                 else None
@@ -243,17 +245,12 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
 
 def _refuse_bin_delete(target: str, principal: AuthenticatedPrincipal) -> None:
     """Deleting an item for good from a Recycle Bin takes the right that empties the bin: an
-    administrator's, or the bin's owner's for the one in their own private folder. A shared
-    folder's bin holds other people's deleted items, which only an administrator removes."""
-    if files_admin(principal):  # the scopes that may empty the bins (DELETE /fs/trash/empty)
-        return
-    from backend import places
-
-    owner = places.home_owner(os.path.realpath(target))
-    if not owner or owner != (principal.username or "").lower():
+    administrator's (the owner's decision, bincv-a: everyone else puts items back, and the bin lets
+    them go after its days)."""
+    if not files_admin(principal):  # the scopes that may empty the bins (DELETE /fs/trash/empty)
         raise ApiError(
             403,
-            "Only an administrator can delete items in a shared folder's Recycle Bin for good. You can still restore them.",
+            "Only an administrator can delete items in the Recycle Bin for good. You can still restore them.",
             "bin_admin_only",
         )
 

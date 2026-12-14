@@ -1,137 +1,572 @@
-// The File Explorer's Recycle Bin view (NUX-17): each item says where it was, the date column
-// says when it was deleted, and a bar says how long items stay, with "Empty all" for those who
-// may empty the bins (typed confirmation: it covers every share, for everyone).
+// The Bin inside File Explorer (the board FilesBin, bincv-a): its own page in the window's main pane,
+// like Home. Items are grouped by the day they were deleted; each says where it was, who deleted it
+// and when it goes for good, with Put back on every row. Delete for good on chosen items and Empty
+// are for administrators only, and both always ask. Items from someone's own files show only to
+// that person (the server leaves them out; an administrator gets their count and size for the Empty
+// question). A bin on a sleeping drive is never read: the page names it and says it shows once awake.
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { showConfirmToast, showToast } from '../toast.js';
+import { html, raw } from '../html.js';
+import { formatBytes, formatDate } from '../format.js';
+import { showActionToast, showDangerConfirm, showToast } from '../toast.js';
 import { hasScope } from '../route-access.js';
-import { newStrip, paneStrip } from './fm-strip.js';
+import { kindWord } from './file-kind.js';
+import { kindIcon, kindOf } from './fm-kinds.js';
+import { folderLabel, wherePath } from './fm-breadcrumbs.js';
+import { currentUser } from './fm-view-prefs.js';
+import { watchSideScroll } from '../side-scroll.js';
 
-function setLabel(col, key, fallback) {
-  if (!col) return;
-  const label = col.querySelector('.fm-col-label');
-  if (label) {
-    // the key goes with the words, so a language pass keeps "From" in the bin
-    label.setAttribute('data-i18n', key);
-    label.textContent = t(key, fallback);
-    return;
-  }
-  const node = [...col.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim());
-  if (node) node.nodeValue = `${t(key, fallback)} `;
-}
+const DAY = 86400;
+const SOON_DAYS = 7;
+let lastCount = /** @type {number | null} */ (null); // the sidebar's "12 items", once the bin was read
 
-/** Type → From and Modified → Deleted while the bin is open; back again elsewhere. */
-export function binColumns(fm, inBin) {
-  if (inBin) {
-    setLabel(fm.colType, 'fm.col_from', 'From');
-    setLabel(fm.colMtime, 'fm.col_deleted', 'Deleted');
-  } else {
-    setLabel(fm.colType, 'fm.col_type', 'Type');
-    setLabel(fm.colMtime, 'fm.col_mtime', 'Changed');
-  }
-}
-
-/** Who may empty every bin. The rights are read the way the server reads them: the storage
- *  administrator holds "shares:*", which a look for the exact words missed (SET-05). */
+/** Who may empty the bins and delete chosen items for good: the scopes the server checks. */
 export function mayEmpty(user) {
   const scopes = (user && user.scopes) || [];
   return hasScope(scopes, 'shares:manage') || hasScope(scopes, 'storage:admin');
 }
 
-const DAY = 86400;
-
 /**
  * True for an item of the bin that goes for good within the next `days` days.
  * @param {{ leaves_at?: number }} file
  */
-export function goesSoon(file, days = 7, now = Date.now() / 1000) {
+export function goesSoon(file, days = SOON_DAYS, now = Date.now() / 1000) {
   const at = Number(file && file.leaves_at) || 0;
   return at > 0 && at <= now + days * DAY;
 }
 
-/**
- * What the bar says: both rules, and how many items go in the next days.
- * @param {{ keep_days?: number, max_percent_of_disk?: number, soon_days?: number }} rules
- * @param {number} soon
- */
-export function binNote(rules = {}, soon = 0) {
-  const days = rules.keep_days || 30;
-  const percent = rules.max_percent_of_disk || 10;
-  const text = t(
-    'fm.bin_note',
-    'Items stay here for {days} days after they are deleted, then they go for good. A bin that grows past {percent}% of its drive lets its oldest items go sooner, but never within a day.',
-    { days, percent }
-  );
-  if (!soon) return text;
-  return `${text} ${t('fm.bin_soon', '{count, plural, one {# item goes in the next {days} days.} other {# items go in the next {days} days.}}', { count: soon, days: rules.soon_days || 7 })}`;
+/** "30 days left" (soon ones are marked by the row), "Tomorrow", "Goes within a day"; '' when unknown. */
+export function goesText(file, now = Date.now() / 1000) {
+  const at = Number(file && file.leaves_at) || 0;
+  if (!at) return '';
+  const left = (at - now) / DAY;
+  if (left < 1) return t('fm.bin_goes_today', 'Goes within a day');
+  if (left < 2) return t('jobsapp.tomorrow', 'Tomorrow');
+  const days = Math.ceil(left); // deleted an hour ago, kept 30 days: "30 days left"
+  return t('fmdate.days_left', '{n, plural, one {# day left} other {# days left}}', { n: days });
 }
 
-export function emptyAll(onDone) {
-  const word = t('fm.empty_word', 'EMPTY');
-  showConfirmToast(
-    t('fm.empty_bins_title', 'Empty every Recycle Bin'),
-    t(
-      'fm.empty_bins_msg',
-      "This permanently deletes what the Recycle Bin of every share holds, for everyone. It can't be undone. Type {word} to confirm.",
-      { word }
-    ),
-    async () => {
+function startOfDay(sec) {
+  const d = new Date(sec * 1000);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000;
+}
+
+/** The day group an item's deletion falls in: today, earlier this month, last month, older. */
+export function dayGroup(ts, now = Date.now() / 1000) {
+  const n = new Date(now * 1000);
+  const month = new Date(n.getFullYear(), n.getMonth(), 1).getTime() / 1000;
+  const before = new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime() / 1000;
+  if (ts >= startOfDay(now)) return 'today';
+  if (ts >= month) return 'month';
+  if (ts >= before) return 'last';
+  return 'older';
+}
+
+function groupTitle(key, now) {
+  if (key === 'today')
+    return [t('fmsrch.today', 'Today'), formatDate(now, { weekday: 'short', day: 'numeric', month: 'short' }, '')];
+  if (key === 'month') return [t('fmbin.this_month', 'Earlier this month'), ''];
+  if (key === 'last') return [t('fmbin.last_month', 'Last month'), ''];
+  return [t('activity.more', 'Older'), ''];
+}
+
+/** "Household › Recipes": the last two places of where it was, the whole path on hover. */
+function wasIn(item) {
+  const dir = String(item.original_path || '').replace(/\/[^/]*$/, '');
+  if (!dir) return '';
+  return wherePath(dir).split(' › ').slice(-2).join(' › ');
+}
+
+/** The deleter's initial and name: "You", a name, or "Over the network" when nobody is recorded. */
+function whoCell(item) {
+  const name = item.mine ? t('fmdet.you', 'You') : item.deleted_by_name || item.deleted_by || '';
+  const words = name || (item.original_path ? '–' : t('fmbin.network', 'Over the network'));
+  const tint = item.mine ? 0 : ([...String(item.deleted_by || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 4) + 1;
+  const initial = name ? [...(item.deleted_by_name || item.deleted_by || name)][0].toUpperCase() : '';
+  return html`${initial ? html`<span class="fmbin-av" data-tint="${tint}" aria-hidden="true">${initial}</span>` : ''}<span class="fmbin-who-name">${words}</span>`;
+}
+
+function sizeLine(item) {
+  if (item.is_dir)
+    return `${t('fm.kind_folder', 'Folder')} · ${t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: item.count || 0 })}`;
+  return `${formatBytes(item.size || 0)} · ${kindWord(item)}`;
+}
+
+function svg(d, size = 16) {
+  return raw(
+    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`
+  );
+}
+const ICON = {
+  undo: 'M3 12a9 9 0 1 0 3-6.7 M3 4v5h5',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',
+  bin: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
+  check: 'M5 12l5 5 9-10',
+  close: 'M18 6L6 18M6 6l12 12',
+};
+
+/** What the page shows after the chips, the search and the sort. */
+export function shownItems(state, now = Date.now() / 1000) {
+  const q = String(state.query || '')
+    .trim()
+    .toLowerCase();
+  let items = (state.data?.items || []).filter(
+    (i) =>
+      (state.filter !== 'mine' || i.mine) &&
+      (state.filter !== 'soon' || goesSoon(i, SOON_DAYS, now)) &&
+      (!state.from || i.root_path === state.from) &&
+      (!q || `${i.name} ${i.original_path || ''}`.toLowerCase().includes(q))
+  );
+  const by = {
+    new: (a, b) => b.deleted_at - a.deleted_at,
+    old: (a, b) => a.deleted_at - b.deleted_at,
+    big: (a, b) => (b.size || 0) - (a.size || 0),
+  }[state.sort || 'new'];
+  items = [...items].sort(by);
+  return items;
+}
+
+function stateOf(fm) {
+  if (!fm._bin) fm._bin = { data: null, filter: 'all', from: '', sort: 'new', query: '', sel: new Set() };
+  return fm._bin;
+}
+
+function mainPane(fm) {
+  return /** @type {HTMLElement | null} */ (fm.viewport?.closest('.fm-main-pane') || null);
+}
+
+function chip(value, label, on) {
+  return html`<button type="button" class="fmbin-chip" data-bin-filter="${value}" aria-pressed="${on ? 'true' : 'false'}">${label}</button>`;
+}
+
+function rowHtml(item, sel, now) {
+  const kind = kindOf(item);
+  const goes = goesText(item, now);
+  const label = t('fmw.select_named', 'Select {name}', { name: item.name });
+  return html`<li class="fmbin-row${sel ? ' is-selected' : ''}" data-bin-id="${item.id}" data-bin-name="${item.name}" data-path="${item.path}" aria-selected="${sel ? 'true' : 'false'}">
+      <label class="fmbin-ck"><input type="checkbox" data-bin-check="${item.id}" aria-label="${label}"${raw(sel ? ' checked' : '')} /></label>
+      <span class="fmbin-kind" data-kind="${kind}">${raw(kindIcon(kind, 17))}</span>
+      <span class="fmbin-name"><span class="fmbin-title" title="${item.name}">${item.name}</span><span class="fmbin-sub">${sizeLine(item)}</span></span>
+      <span class="fmbin-was" title="${item.original_path || ''}">${wasIn(item)}</span>
+      <span class="fmbin-who">${whoCell(item)}</span>
+      <span class="fmbin-goes${goesSoon(item, SOON_DAYS, now) ? ' is-soon' : ''}">${goes}</span>
+      <span class="fmbin-act"><button type="button" class="fmbin-back" data-bin-act="restore" data-bin-item="${item.id}">${t('fmbin.put_back', 'Put back')}</button></span>
+    </li>`;
+}
+
+function listHtml(state, items, now) {
+  if (!items.length)
+    return html`<p class="fmbin-none">${state.data?.items?.length ? t('fmsrch.no_match', 'Nothing matches these filters.') : t('fmbin.empty', 'The bin is empty.')}</p>`;
+  if (state.sort === 'big')
+    return html`<ul class="fmbin-list">${items.map((i) => rowHtml(i, state.sel.has(i.id), now))}</ul>`;
+  const groups = new Map();
+  for (const i of items) {
+    const key = dayGroup(i.deleted_at, now);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i);
+  }
+  return [...groups].map(([key, rows]) => {
+    const [title, sub] = groupTitle(key, now);
+    return html`<h3 class="fmbin-day"><span>${title}</span>${sub ? html`<span class="fmbin-day-sub">${sub}</span>` : ''}</h3>
+        <ul class="fmbin-list">${rows.map((i) => rowHtml(i, state.sel.has(i.id), now))}</ul>`;
+  });
+}
+
+/** "How the bin works": the rules in words, the fullest bin's share of its drive, a link to Settings. */
+function rulesHtml(data) {
+  const rules = data?.rules || {};
+  const days = rules.keep_days || 30;
+  const percent = rules.max_percent_of_disk || 10;
+  const meter = [...(data?.meters || [])].filter((m) => m.cap > 0).sort((a, b) => b.bytes / b.cap - a.bytes / a.cap)[0];
+  const pct = meter ? Math.min(100, Math.max(meter.bytes ? 5 : 0, Math.round((meter.bytes / meter.cap) * 20) * 5)) : 0;
+  const line = (icon, text) => html`<li>${svg(ICON[icon])}<span>${text}</span></li>`;
+  return html`<section class="fmbin-card" aria-label="${t('fmbin.how', 'How the bin works')}" data-i18n-aria-label="fmbin.how">
+      <h3 class="fmbin-card-title">${t('fmbin.how', 'How the bin works')}</h3>
+      <ul class="fmbin-rules">
+        ${line('undo', t('fmbin.rule_undo', 'Deleted things wait here {days} days, and you get Undo for 10 seconds.', { days }))}
+        ${line('clock', t('fmbin.rule_days', 'After {days} days they go for good, on their own. Each row says when.', { days }))}
+        ${line('shield', t('fmbin.rule_ask', 'Emptying always asks first. What was in someone’s own files shows only to them.'))}
+        ${line('moon', t('fmbin.rule_awake', 'Old items go only while their drive is awake anyway.'))}
+      </ul>
+      <div class="fmbin-meter">
+        ${
+          meter
+            ? html`<div class="fmbin-meter-top"><span>${t('fmbin.meter', 'Bin in {name}', { name: folderLabel(meter.root_path) })}</span><span class="fmbin-mono">${t('fmbin.of', '{used} of {cap}', { used: formatBytes(meter.bytes), cap: formatBytes(meter.cap) })}</span></div>
+          <span class="fm-store-bar"><span class="fm-store-fill" data-pct="${pct}"></span></span>`
+            : ''
+        }
+        <span class="fmbin-note">${t('fmbin.cap', 'Up to {percent} % of a drive. Past that, the oldest go first.', { percent })}</span>
+      </div>
+      <button type="button" class="fmbin-link" data-bin-act="settings">${t('fmbin.settings', 'Change in Files › Settings ›')}</button>
+    </section>`;
+}
+
+function asleepNote(data) {
+  const names = (data?.asleep || []).map((b) => folderLabel(b.root_path));
+  if (!names.length) return '';
+  return html`<span class="fmbin-asleep">${svg(ICON.moon, 13)}${names.map((name) => t('fmbin.asleep', 'Bin in {name} shows when awake', { name })).join(' · ')}</span>`;
+}
+
+/** The selection row: always there, so selecting moves nothing; its actions show once items are chosen. */
+function selHtml(state, items, admin) {
+  const chosen = (state.data?.items || []).filter((i) => state.sel.has(i.id));
+  const bytes = chosen.reduce((a, i) => a + (i.size || 0), 0);
+  const all = items.length > 0 && items.every((i) => state.sel.has(i.id));
+  const words = chosen.length
+    ? `${t('fm.selected_count', '{count} selected', { count: chosen.length })} · ${formatBytes(bytes)}`
+    : `${t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: items.length })}`;
+  return html`<div class="fmbin-sel${chosen.length ? ' has-sel' : ''}" role="toolbar" aria-label="${t('fm.selection_actions', 'Selection actions')}" data-i18n-aria-label="fm.selection_actions">
+      <label class="fmbin-ck"><input type="checkbox" data-bin-all aria-label="${t('ui.select_all', 'Select all')}" data-i18n-aria-label="ui.select_all"${raw(all ? ' checked' : '')} /></label>
+      <span class="fmbin-sel-words" aria-live="polite">${words}</span>
+      <span class="fmbin-sel-acts">
+        <button type="button" class="fmbin-primary" data-bin-act="restore-sel">${svg(ICON.undo, 14)}${t('fmbin.put_back', 'Put back')}</button>
+        ${admin ? html`<button type="button" class="fmbin-danger" data-bin-act="purge-sel">${t('fmbin.forgood_ask', 'Delete for good…')}</button>` : ''}
+        <button type="button" class="fmbin-x" data-bin-act="clear" aria-label="${t('fmkeys.clear', 'Clear the selection')}" data-i18n-aria-label="fmkeys.clear" title="${t('fmkeys.clear', 'Clear the selection')}" data-i18n-title="fmkeys.clear">${svg(ICON.close, 14)}</button>
+      </span>
+    </div>`;
+}
+
+function fromOptions(state) {
+  const roots = [...new Set((state.data?.items || []).map((i) => i.root_path).filter(Boolean))];
+  const opt = (value, label) =>
+    html`<option value="${value}"${raw(state.from === value ? ' selected' : '')}>${label}</option>`;
+  return [
+    opt('', t('fmbin.from_all', 'From: all places')),
+    ...roots.map((r) => opt(r, t('fmbin.from', 'From: {name}', { name: folderLabel(r) }))),
+  ];
+}
+
+function sortOptions(state) {
+  const opt = (value, label) =>
+    html`<option value="${value}"${raw((state.sort || 'new') === value ? ' selected' : '')}>${label}</option>`;
+  return [
+    opt('new', t('fmbin.sort_new', 'Sort: newest first')),
+    opt('old', t('fmbin.sort_old', 'Sort: oldest first')),
+    opt('big', t('fmbin.sort_big', 'Sort: largest first')),
+  ];
+}
+
+/** Draws the page from what the bin view last read. */
+export function drawBin(fm, now = Date.now() / 1000) {
+  const pane = mainPane(fm);
+  if (!pane) return null;
+  const state = stateOf(fm);
+  let box = /** @type {HTMLElement | null} */ (pane.querySelector(':scope > .fmbin'));
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'fmbin';
+    pane.prepend(box);
+    wire(fm, box);
+  }
+  const data = state.data || { items: [] };
+  const items = shownItems(state, now);
+  const soon = (data.items || []).filter((i) => goesSoon(i, SOON_DAYS, now)).length;
+  const admin = mayEmpty(currentUser());
+  box.innerHTML = html`<div class="fmbin-chips" role="toolbar" aria-label="${t('space.show', 'Show')}" data-i18n-aria-label="space.show">
+      ${chip('all', t('fmbin.all', 'Everything I may see'), state.filter === 'all')}
+      ${chip('mine', t('fmbin.mine', 'Deleted by me'), state.filter === 'mine')}
+      ${chip('soon', t('fmbin.soon', 'Goes this week · {n}', { n: soon }), state.filter === 'soon')}
+      <span class="fmbin-sep" aria-hidden="true"></span>
+      <select class="fmbin-chip fmbin-select" data-bin-from aria-label="${t('fmbin.from_all', 'From: all places')}" data-i18n-aria-label="fmbin.from_all">${fromOptions(state)}</select>
+      <select class="fmbin-chip fmbin-select" data-bin-sort aria-label="${t('fmbin.sort_new', 'Sort: newest first')}" data-i18n-aria-label="fmbin.sort_new">${sortOptions(state)}</select>
+      ${asleepNote(data)}
+    </div>
+    ${selHtml(state, items, admin)}
+    <div class="fmbin-body">
+      <div class="fmbin-main">
+        <div class="fmbin-head" aria-hidden="true"><span></span><span></span><span>${t('fm.col_name', 'Name')}</span><span>${t('fmbin.was_in', 'Was in')}</span><span>${t('fmbin.by', 'Deleted by')}</span><span>${t('fmbin.goes', 'Goes for good')}</span><span></span></div>
+        ${listHtml(state, items, now)}
+      </div>
+      <aside class="fmbin-side">${rulesHtml(data)}</aside>
+    </div>`;
+  const all = /** @type {HTMLInputElement | null} */ (box.querySelector('[data-bin-all]'));
+  if (all) all.indeterminate = !all.checked && items.some((i) => state.sel.has(i.id)); // some, not all, chosen
+  headerCount(fm, data);
+  watchSideScroll(/** @type {HTMLElement | null} */ (box.querySelector('.fmbin-chips'))); // a phone scrolls the chips
+  return box;
+}
+
+/** The window's head in the bin: "Bin" large with how many items and their size; Empty for admins. */
+function headerCount(fm, data) {
+  const head = fm.windowEl?.querySelector('.fm-head');
+  if (!head) return;
+  let title = /** @type {HTMLElement | null} */ (head.querySelector('.fmbin-headline'));
+  if (!title) {
+    title = document.createElement('span');
+    title.className = 'fmbin-headline';
+    head.querySelector('.fm-path-container')?.after(title);
+  }
+  const items = data.items || [];
+  const bytes = items.reduce((a, i) => a + (i.size || 0), 0);
+  title.innerHTML = html`<span class="fmbin-h1">${t('fmside.bin', 'Bin')}</span><span class="fmbin-count">${t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: items.length })} · ${formatBytes(bytes)}</span>`;
+  let empty = /** @type {HTMLButtonElement | null} */ (head.querySelector('.fmbin-empty'));
+  if (!empty) {
+    empty = document.createElement('button');
+    empty.type = 'button';
+    empty.className = 'fmbin-empty';
+    empty.dataset.binAct = 'empty';
+    empty.setAttribute('aria-haspopup', 'dialog');
+    empty.addEventListener('click', () => askEmpty(fm));
+    (head.querySelector('.fm-settings-btn') || head.lastElementChild)?.before(empty);
+  }
+  empty.innerHTML = html`${svg(ICON.bin)}<span>${t('fmbin.empty_ask', 'Empty the bin…')}</span>`;
+  empty.setAttribute('aria-label', t('fmbin.empty_ask', 'Empty the bin…')); // a phone shows the icon alone
+  empty.hidden = !mayEmpty(currentUser()) || !items.length;
+  if (fm.searchInput) {
+    fm.searchInput.placeholder = t('fmbin.search', 'Search the bin');
+    fm.searchInput.setAttribute('aria-label', fm.searchInput.placeholder);
+  }
+}
+
+function wire(fm, box) {
+  box.addEventListener('click', (e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    const state = stateOf(fm);
+    const f = /** @type {HTMLElement | null} */ (el.closest('[data-bin-filter]'));
+    if (f) {
+      state.filter = f.dataset.binFilter || 'all';
+      drawBin(fm);
+      return;
+    }
+    const act = /** @type {HTMLElement | null} */ (el.closest('[data-bin-act]'));
+    if (!act) return;
+    const chosen = () => (state.data?.items || []).filter((i) => state.sel.has(i.id));
+    const kind = act.dataset.binAct;
+    if (kind === 'restore')
+      putBack(
+        fm,
+        (state.data?.items || []).filter((i) => i.id === act.dataset.binItem)
+      );
+    else if (kind === 'restore-sel') putBack(fm, chosen());
+    else if (kind === 'purge-sel') askForGood(fm, chosen());
+    else if (kind === 'clear') {
+      state.sel.clear();
+      drawBin(fm);
+    } else if (kind === 'settings') import('./fm-settings.js').then((m) => m.openFilesSettings(fm));
+  });
+  box.addEventListener('change', (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    const state = stateOf(fm);
+    if (el.dataset.binCheck) {
+      if (el.checked) state.sel.add(el.dataset.binCheck);
+      else state.sel.delete(el.dataset.binCheck);
+    } else if (el.hasAttribute('data-bin-all')) {
+      for (const i of shownItems(state)) {
+        if (el.checked) state.sel.add(i.id);
+        else state.sel.delete(i.id);
+      }
+    } else if (el.hasAttribute('data-bin-from')) state.from = el.value;
+    else if (el.hasAttribute('data-bin-sort')) state.sort = el.value;
+    else return;
+    drawBin(fm);
+  });
+  box.addEventListener('keydown', (e) => {
+    const state = stateOf(fm);
+    if (e.key === 'Delete' && state.sel.size && mayEmpty(currentUser())) {
+      e.preventDefault();
+      askForGood(
+        fm,
+        (state.data?.items || []).filter((i) => state.sel.has(i.id))
+      );
+    }
+  });
+}
+
+/** Reads the bin again and draws it (an item put back or deleted, the window opened at the bin). */
+export async function loadBin(fm) {
+  const state = stateOf(fm);
+  try {
+    state.data = await api.get('/api/fs/trash');
+  } catch (err) {
+    state.data = state.data || { items: [] };
+    showToast(err.message, 'error');
+  }
+  const ids = new Set((state.data.items || []).map((i) => i.id));
+  for (const id of [...state.sel]) if (!ids.has(id)) state.sel.delete(id);
+  lastCount = (state.data.items || []).length;
+  fm.sidebarTree?.render?.();
+  return fm._inBin ? drawBin(fm) : null;
+}
+
+/** Opens the page in place of the list (the window is at a bin). */
+export function showBin(fm) {
+  const pane = mainPane(fm);
+  pane?.classList.add('fm-at-bin');
+  fm.windowEl?.classList.add('fm-bin-win');
+  stateOf(fm).query = fm.searchInput?.value || '';
+  drawBin(fm);
+  return loadBin(fm);
+}
+
+/** Leaves the bin for a folder: the list comes back. */
+export function leaveBin(fm) {
+  const pane = mainPane(fm);
+  if (!pane?.classList.contains('fm-at-bin')) return;
+  pane.classList.remove('fm-at-bin');
+  pane.querySelector(':scope > .fmbin')?.remove();
+  fm.windowEl?.classList.remove('fm-bin-win');
+  fm.windowEl?.querySelectorAll('.fm-head .fmbin-headline, .fm-head .fmbin-empty').forEach((el) => el.remove());
+  if (fm._bin) fm._bin.sel.clear();
+}
+
+/** The search box in the bin looks through the bin's items, on this page. */
+export function binSearch(fm, query) {
+  stateOf(fm).query = query || '';
+  drawBin(fm);
+}
+
+/** The sidebar's count beside Bin, once the bin was read in this page. */
+export function binMeta() {
+  return lastCount === null ? '' : t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: lastCount });
+}
+
+/** Puts items back where they were; one item's toast says where, with "Open the folder". */
+export async function putBack(fm, items) {
+  let back = 0;
+  let last = null;
+  for (const item of items) {
+    try {
+      last = await api.post('/api/fs/trash/restore', { item_id: item.id });
+      back++;
+    } catch (err) {
+      showToast(t('toast.restore_failed', 'Restore failed: {error}', { error: err.message }), 'error');
+    }
+  }
+  if (!back) return 0;
+  const dir = String(last?.path || '').replace(/\/[^/]*$/, '');
+  if (back === 1 && dir)
+    showActionToast(
+      t('fmbin.back_in', '“{name}” is back in {folder}', {
+        name: String(last.path).split('/').pop(),
+        folder: folderLabel(dir),
+      }),
+      t('fmbin.open_folder', 'Open the folder'),
+      () => fm.loadPath(dir),
+      10000
+    );
+  else
+    showToast(
+      t('fm.restored_count', '{count, plural, one {Restored # item} other {Restored # items}}', { count: back }),
+      'success'
+    );
+  fm.binChanged?.(items.map((i) => i.original_path).filter(Boolean));
+  await loadBin(fm);
+  return back;
+}
+
+/** Deletes chosen items for good, after asking (administrators only; the server checks too). */
+export function askForGood(fm, items) {
+  if (!items.length) return;
+  showDangerConfirm(
+    t('fm.delete_for_good_title', '{count, plural, one {Delete # item for good?} other {Delete # items for good?}}', {
+      count: items.length,
+    }),
+    t('fmbin.forgood_msg', '{size}. This can’t be undone.', {
+      size: formatBytes(items.reduce((a, i) => a + (i.size || 0), 0)),
+    }),
+    () =>
+      purge(
+        fm,
+        items.map((i) => i.id)
+      ),
+    null,
+    { okText: t('fm.delete_for_good', 'Delete for good'), cancelText: t('fmbin.keep', 'Keep them') }
+  );
+}
+
+async function purge(fm, ids) {
+  try {
+    const res = await api.post('/api/fs/trash/purge', { item_ids: ids });
+    const missed = (res?.results || []).filter((r) => !r.ok).length;
+    if (missed) showToast(t('fmbin.some_failed', 'Some items could not be deleted for good.'), 'error');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+  stateOf(fm).sel.clear();
+  await loadBin(fm);
+}
+
+/** People named in the Empty question: "you, Alex and Den" (a deleter nobody recorded is left out). */
+export function whoseWords(items) {
+  const names = [];
+  if (items.some((i) => i.mine)) names.push(t('wtg.g_you', 'you'));
+  for (const i of items) {
+    const n = !i.mine && (i.deleted_by_name || i.deleted_by);
+    if (n && !names.includes(n)) names.push(n);
+  }
+  if (!names.length) return '';
+  try {
+    return new Intl.ListFormat(document.documentElement.lang || undefined, { type: 'conjunction' }).format(names);
+  } catch {
+    return names.join(', ');
+  }
+}
+
+/** The plain Empty question (the owner's decision): how many, how big, whose; no word to type. */
+export function askEmpty(fm) {
+  const data = stateOf(fm).data || { items: [] };
+  const items = data.items || [];
+  const hidden = data.others_private || { items: 0, bytes: 0 };
+  const count = items.length + (hidden.items || 0);
+  const bytes = items.reduce((a, i) => a + (i.size || 0), 0) + (hidden.bytes || 0);
+  const mine = items.filter((i) => i.mine);
+  const whose = whoseWords(items);
+  let msg = whose
+    ? t('fmbin.empty_msg', '{size}, deleted by {people}. This can’t be undone.', {
+        size: formatBytes(bytes),
+        people: whose,
+      })
+    : t('fmbin.forgood_msg', '{size}. This can’t be undone.', { size: formatBytes(bytes) });
+  if (hidden.items)
+    msg += ` ${t('fmbin.empty_private', 'Also from people’s own files: {count} ({size}).', {
+      count: t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: hidden.items }),
+      size: formatBytes(hidden.bytes || 0),
+    })}`;
+  const tick =
+    mine.length && mine.length < count
+      ? {
+          label: t('fmbin.only_mine', 'Only what I deleted ({count})', {
+            count: t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: mine.length }),
+          }),
+        }
+      : undefined;
+  showDangerConfirm(
+    t('fm.delete_for_good_title', '{count, plural, one {Delete # item for good?} other {Delete # items for good?}}', {
+      count,
+    }),
+    msg,
+    async (answer) => {
+      if (answer?.ticked) {
+        await purge(
+          fm,
+          mine.map((i) => i.id)
+        );
+        return;
+      }
       try {
         const res = await api.delete('/api/fs/trash/empty', { confirmed: true });
-        // a bin on a sleeping drive is never woken to be emptied (filesui-b): the person is told
-        showToast(
-          res?.skipped_asleep
-            ? t(
-                'fm.empty_skipped',
-                '{n, plural, one {Emptied. One bin is on a sleeping drive and was left as it is; it is emptied once the drive is up.} other {Emptied. # bins are on sleeping drives and were left as they are; they are emptied once the drives are up.}}',
-                { n: res.skipped_asleep }
-              )
-            : t('toast.trash_emptied_storage_reclaimed', 'Recycle Bin emptied. The space is free again.'),
-          res?.skipped_asleep ? 'info' : 'success'
-        );
-        onDone();
+        // a bin on a sleeping drive is never woken to be emptied: it is emptied once the drive is up
+        if (res?.skipped_asleep)
+          showToast(t('fmbin.empty_asleep', 'Emptied. A bin on a sleeping drive is emptied once it wakes.'), 'info');
+        else
+          showToast(
+            t('toast.trash_emptied_storage_reclaimed', 'Recycle Bin emptied. The space is free again.'),
+            'success'
+          );
       } catch (err) {
         showToast(err.message, 'error');
       }
+      stateOf(fm).sel.clear();
+      await loadBin(fm);
     },
     null,
-    { destructive: true, typeToConfirm: word, okText: t('fm.empty_bins', 'Empty all Recycle Bins'), allowHtml: false }
+    {
+      okText: t('fm.delete_for_good', 'Delete for good'),
+      cancelText: t('fmbin.keep', 'Keep them'),
+      tick,
+      allowHtml: false,
+    }
   );
-}
-
-/** The bar above the list in the bin: how long items stay, how many go soon, and Empty all. */
-export function binBar(fm, inBin, onEmptied, info = {}) {
-  const found = paneStrip(fm, 'fm-bin-bar');
-  const header = found.header;
-  /** @type {any} */
-  let bar = found.bar;
-  if (!inBin) {
-    if (bar) bar.hidden = true;
-    return null;
-  }
-  if (!bar && header) {
-    bar = newStrip(header, 'fm-bin-bar', '');
-    const note = document.createElement('span');
-    note.className = 'fm-bin-note';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-pill-toggle is-small is-danger fm-bin-empty';
-    btn.addEventListener('click', () => emptyAll(onEmptied));
-    bar.append(note, btn);
-  }
-  if (!bar) return null;
-  bar.hidden = false;
-  bar.querySelector('.fm-bin-note').textContent = binNote(info.rules, info.soon);
-  bar.classList.toggle('has-soon', Boolean(info.soon));
-  const btn = /** @type {HTMLButtonElement} */ (bar.querySelector('.fm-bin-empty'));
-  btn.textContent = t('fm.empty_bins', 'Empty all Recycle Bins');
-  btn.hidden = true; // until the account's rights are known
-  // session.js is loaded when needed: the File Explorer stays importable on its own
-  bar.ready = import('./session.js').then(
-    (m) => {
-      btn.hidden = !mayEmpty(m.getCurrentUser());
-    },
-    () => {}
-  );
-  return bar;
 }

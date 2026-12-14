@@ -3,7 +3,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { FileManagerWindow, openMediaOrganizerModal } from '../components/file-manager.js';
-import { binColumns } from '../components/fm-bin-view.js';
 import { versionsHtml } from '../components/file-versions.js';
 
 const page = readFileSync(resolve(__dirname, '..', 'components/file-manager.js'), 'utf8');
@@ -41,7 +40,7 @@ describe('sorting in the File Explorer (SET-05)', () => {
     expect(page).not.toContain('fm-sort-indicator');
   });
 
-  it('the arrow is on the column that sorts, and the bin keeps "From" and "Deleted"', () => {
+  it('the arrow is on the column that sorts', () => {
     const fm = Object.create(FileManagerWindow.prototype);
     Object.assign(fm, {
       colName: header('Name'),
@@ -51,14 +50,10 @@ describe('sorting in the File Explorer (SET-05)', () => {
       currentSortBy: 'mtime',
       currentSortDir: 'desc',
     });
-    binColumns(fm, true);
     fm.updateSortHeaderUI();
     expect(fm.colMtime.querySelector('.fm-sort-icon').textContent).toBe(' ▼');
     expect(fm.colName.querySelector('.fm-sort-icon').textContent).toBe('');
-    expect(fm.colType.textContent.trim()).toBe('From');
-    expect(fm.colMtime.getAttribute('aria-label')).toBe('Deleted (Descending)');
-    binColumns(fm, false);
-    expect(fm.colType.textContent.trim()).toBe('Type');
+    expect(fm.colMtime.getAttribute('aria-label')).toMatch(/\(Descending\)$/);
   });
 });
 

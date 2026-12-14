@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1310 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1311 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -535,6 +535,7 @@ request and response schemas.
 | `POST` | `/api/v1/fs/transfers/{task_id}/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Undoes a transfer a restart interrupted: copies to the Recycle Bin, moved items back |
 | `GET` | `/api/v1/fs/trash` | any of `shares:read`, `storage:read`, `system:view` | What the Recycle Bins hold, newest first; each person sees what they may open |
 | `DELETE` | `/api/v1/fs/trash/empty` | any of `shares:manage`, `storage:admin` | Permanently deletes everything in every Recycle Bin |
+| `POST` | `/api/v1/fs/trash/purge` | any of `shares:manage`, `storage:admin` | Deletes chosen bin items for good (administrators only; the page always asks first) |
 | `POST` | `/api/v1/fs/trash/restore` | any of `shares:user_write`, `storage:write`, `storage:admin` | Restores an item where it was (or into target_path), never over an existing one |
 | `GET` | `/api/v1/fs/trickplay` | any of `shares:read`, `storage:read`, `system:view` | {vtt_url} of the video's seek previews; 404 while they are being made (asking starts that) |
 | `GET` | `/api/v1/fs/trickplay/sheet` | any of `shares:read`, `storage:read`, `system:view` | One sheet of seek previews (JPEG) |

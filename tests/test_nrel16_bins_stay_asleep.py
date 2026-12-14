@@ -2,6 +2,7 @@
 
 import os
 import time
+from types import SimpleNamespace
 
 from backend.services import recycle_bin
 
@@ -54,7 +55,8 @@ def test_listing_names_sleeping_bins(monkeypatch):
     monkeypatch.setattr(recycle_bin, "known_items", lambda b: 4)
     monkeypatch.setattr(recycle_bin, "items", lambda b: (_ for _ in ()).throw(AssertionError("read")))
     monkeypatch.setattr(trash, "indexed_path_checker", lambda p: lambda path: True)
-    out = trash._listing(object())
+    nobody = SimpleNamespace(username="sam", has_scope=lambda scope: False)  # the listing asks who is looking
+    out = trash._listing(nobody)
     assert out["items"] == [] and out["asleep"] == [{"root_path": "/mnt/user/a", "items": 4}]
 
 

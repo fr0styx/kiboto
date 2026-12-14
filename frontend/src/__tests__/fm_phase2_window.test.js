@@ -26,7 +26,8 @@ const listing = (path) => ({
 });
 
 vi.mock('../api.js', () => ({
-  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  // put answers like the server: the view's debounced save calls .catch on it (fm-view-prefs.js)
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(async () => ({})), delete: vi.fn() },
   auth: { getToken: vi.fn().mockReturnValue('t') },
   ApiError: class ApiError extends Error {},
 }));
