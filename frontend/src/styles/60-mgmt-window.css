@@ -289,6 +289,100 @@
 .mgmt-home-row-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mgmt-home-row-name { color: var(--kb-text-strong); font-weight: 600; }
 .mgmt-home-row-line { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); overflow-wrap: anywhere; }
+/* setcv-a (the SettingsHome board): the account card's big picture, Everything as cards in three
+   columns with an icon box, a dot for how each part stands and a chevron */
+.mgmt-home-avatar.is-big { width: 56px; height: 56px; font-size: var(--kb-fs-title, 15px); }
+.mgmt-home-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border: 0; border-radius: 0; overflow: visible; }
+@container mgmtpane (max-width: 720px) { .mgmt-home-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container mgmtpane (max-width: 480px) { .mgmt-home-rows { grid-template-columns: minmax(0, 1fr); } }
+.mgmt-home-rows > .mgmt-home-row { border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); min-height: 56px; }
+.mgmt-home-rows > .mgmt-home-row:first-child { border-top: 1px solid var(--kb-line-10); }
+.mgmt-home-rows > .mgmt-home-row:hover { background: var(--kb-line-8); }
+.mgmt-home-row-ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.mgmt-home-row-text { flex: 1 1 auto; }
+.mgmt-home-row-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.mgmt-home-row-line[data-tone]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-ok); vertical-align: 1px; }
+.mgmt-home-row-line[data-tone="warn"]::before { background: var(--kb-text-warn); }
+.mgmt-home-chev, .sth-chev { flex: none; width: 7px; height: 7px; margin-inline-end: 4px; border-top: 2px solid var(--kb-text-muted); border-right: 2px solid var(--kb-text-muted); transform: rotate(45deg); }
+/* the sidebar: the "Ctrl K" hint in the search field, and a mark that asks for a look */
+.mgmt-search-kbd { flex: none; padding: 1px 5px; border: 1px solid var(--kb-line-14); border-radius: 4px; font: inherit; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.mgmt-sidebar-search:focus-within .mgmt-search-kbd { display: none; }
+.mgmt-sidebar-badge.is-look { background: color-mix(in srgb, var(--kb-text-warn) 22%, transparent); color: var(--kb-text-warn); border-radius: 999px; padding: 1px 7px; }
+/* the board's sidebar: regular names, the open page's name stronger */
+.mgmt-sidebar-item:not(.active) { font-weight: 500; }
+/* a group of one page (Storage) looks open while one of its older pages, out of sight, is */
+.mgmt-sidebar-item[data-more-pages].is-open:not(.active) { color: var(--kb-text-strong); }
+
+/* Settings › Storage as one page (setcv-a, the SettingsPage board; storage-home.js) */
+/* the pane's display is set inline (block or none), so its parts are spaced by margin */
+.sth > * + * { margin-top: 16px; }
+.sth-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sth-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sth-crumb { align-self: flex-start; min-height: 24px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); cursor: pointer; }
+.sth-crumb { color: var(--kb-text-accent); font-weight: 600; }
+.sth-crumb:hover { color: var(--kb-text-strong); }
+.sth-title { margin: 0; font-size: 22px; font-weight: 700; color: var(--kb-text-strong); }
+.sth-line, .sth-saves, .sth-muted { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.sth-head-acts { display: flex; align-items: center; gap: 12px; }
+.sth-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.sth-col, .sth-part { display: flex; flex-direction: column; gap: 10px; }
+.sth-col { gap: 18px; }
+.sth-h { margin: 0; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.sth-box, .sth-card, .sth-erase { border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.sth-box { display: flex; flex-direction: column; }
+.sth-pools { margin: 0; padding: 0; list-style: none; }
+.sth-pools > li + li { border-top: 1px solid var(--kb-line-8); }
+.sth-pool, .sth-link, .sth-more > summary { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; box-sizing: border-box; }
+.sth-pool:hover, .sth-link:hover, .sth-more > summary:hover { background: var(--kb-line-5); }
+.sth-pool-ic { flex: none; width: 34px; height: 34px; padding: 8px; box-sizing: border-box; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.sth-erase-ic { flex: none; width: 20px; height: 20px; }
+.sth-pool-text, .sth-link-text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.sth-pool-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sth-pool-head strong, .sth-link-text strong { color: var(--kb-text-strong); font-weight: 600; }
+.sth-bar { display: block; height: 6px; border-radius: 3px; background: var(--kb-line-10); overflow: hidden; }
+.sth-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--kb-text-accent); }
+.sth-bar[data-tone="idle"] > span { background: var(--kb-text-muted); }
+/* how a pool or a check stands: muted words after a dot of its tone */
+.sth-pool-state, .sth-scrub-said { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.sth-pool-state::before, .sth-scrub::before { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-muted); vertical-align: 1px; }
+:is(.sth-pool-state, .sth-scrub)[data-tone="ok"]::before { background: var(--kb-text-ok); }
+:is(.sth-pool-state, .sth-scrub)[data-tone="warn"]::before { background: var(--kb-text-warn); }
+.sth-pool-acts { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--kb-line-8); }
+.sth-pool-acts:not(:has(button:not([hidden]))) { display: none; }
+.sth-empty { padding: 12px 14px; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.sth-links > * + * { border-top: 1px solid var(--kb-line-8); }
+.sth-more > summary { list-style: none; }
+.sth-more > summary::-webkit-details-marker { display: none; }
+.sth-more > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-inline-end: 4px; border-right: 2px solid var(--kb-text-muted); border-bottom: 2px solid var(--kb-text-muted); transform: rotate(45deg); }
+.sth-more[open] > summary::after { transform: rotate(-135deg); }
+.sth-more-acts { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 14px 12px; }
+.sth-erase { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-color: color-mix(in srgb, var(--kb-text-crit) 45%, transparent); }
+.sth-erase .sth-erase-ic, .sth-erase strong { color: var(--kb-text-crit); }
+.sth-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.sth-card[hidden] { display: none; }
+/* Keeping drives well with neither card for this person: no heading over nothing */
+.sth-part:has(> .sth-card):not(:has(> .sth-card:not([hidden]))) { display: none; }
+.sth-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sth-card-title { margin: 0; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.sth-note { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--kb-glaze-6); font-size: var(--kb-fs-xs); color: var(--kb-text-strong); }
+.sth-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.sth-field[hidden] { display: none; }
+.sth-field > span:last-child:not(:first-child) { color: var(--kb-text-strong); }
+.sth-field > span { white-space: nowrap; }
+.sth-field select, .sth-erase select { width: auto; max-width: 60%; flex: 0 1 auto; }
+.sth-scrubs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sth-scrub { display: flex; align-items: center; gap: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.sth-scrub-said { flex: 1 1 auto; }
+/* the cards' switch: a checkbox drawn as the boards' toggle (as Files' settings draw it) */
+.sth-switch { position: relative; flex: none; width: 40px; height: 22px; margin: 0; border: 0; border-radius: 11px; background: var(--kb-line-20); cursor: pointer; appearance: none; transition: background 0.15s; }
+.sth-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background: var(--kb-text-strong); transition: transform 0.15s; }
+.sth-switch:checked { background: rgb(var(--c-primary-rgb)); }
+.sth-switch:checked::after { transform: translateX(18px); background: var(--accent-contrast-fg); }
+.sth-switch:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 2px; }
+.sth-switch:disabled { opacity: 0.6; cursor: default; }
+@container mgmtpane (max-width: 760px) { .sth-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1024px) { .mgmt-home-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sth-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .mgmt-home-rows { grid-template-columns: minmax(0, 1fr); } }
 .mgmt-home-ini { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); background: var(--kb-line-10); }
 /* the tablet's rail shows the same dots; a phone's strip of names puts a group's pages in the row after it */
 @media (min-width: 769px) and (max-width: 1024px) {

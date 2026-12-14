@@ -1,9 +1,9 @@
 {
   "important": 3197,
   "buttonClasses": 60,
-  "inlineStyles": 840,
+  "inlineStyles": 839,
   "emojiIcons": 2,
-  "colours": 2164,
+  "colours": 2162,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -79,7 +79,7 @@
     "frontend/src/components/management/network.js": 12,
     "frontend/src/components/management/security.js": 6,
     "frontend/src/components/management/system.js": 18,
-    "frontend/src/components/management/ups.js": 13,
+    "frontend/src/components/management/ups.js": 11,
     "frontend/src/components/metrics-chart.js": 23,
     "frontend/src/components/metrics-view.js": 4,
     "frontend/src/components/phone-backup.js": 2,

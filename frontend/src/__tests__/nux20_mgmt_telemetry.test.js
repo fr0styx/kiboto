@@ -51,7 +51,7 @@ describe('Mission Control telemetry words (NUX-20)', () => {
     expect(text('mgmt-npu-accel')).toBe('AI acceleration ready');
     expect(text('mgmt-npu-frameworks-list')).toBe('CPU fallback');
     expect(text('mgmt-hub-storage-pill')).toBe('1 Drive');
-    expect(text('mgmt-sidebar-storage-badge')).toBe('1 Drive');
+    expect(text('mgmt-sidebar-storage-badge')).toBe(''); // the mark counts drives that need a look (setcv-a)
     expect(text('mgmt-hub-vms-pill')).toBe('0 Running');
     expect(text('mgmt-sidebar-vms-badge')).toBe('1 VM');
   });

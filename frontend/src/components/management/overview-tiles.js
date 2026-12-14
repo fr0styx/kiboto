@@ -1,16 +1,16 @@
 /**
  * The Overview after its status box (SET-20, Overview 5; setui-a): the lines of the Storage, Apps,
- * Backup and Hardware & power rows of its group list, each read from what the page already has (the
- * live readings and the copies answer, so no drive wakes), the rest of the page (settings-home.js),
- * then Getting started for whoever sets the NAS up.
+ * Backup, Network and Hardware & power cards of its group list, each read from what the page already
+ * has (the live readings and the copies answer, so no drive wakes), then the rest of the page
+ * (settings-home.js). Getting started left the Overview (setcv-a): System › Restart or shut down
+ * and the desktop open it.
  */
-import { api } from '../../api.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { formatDateTime } from '../../format.js';
+import { formatDateTime, formatPercent } from '../../format.js';
 import { t } from '../../i18n.js';
 import { state } from '../../state.js';
 import { coolingLine } from '../hw-status.js';
-import { drawRows, renderHome } from './settings-home.js';
+import { drawRows, networkLine, renderHome } from './settings-home.js';
 import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
 
 const HEALTHY = new Set(['', 'ok', 'passed', 'healthy', 'good', 'standby']);
@@ -67,6 +67,14 @@ export function backupLine(p) {
   return t('ov.tile_backup_when', 'Newest copy outside: {when}', { when: formatDateTime(p.last_good * 1000) });
 }
 
+/** "UPS 100 % · Quiet · 34 °C": the UPS's charge and, where Kiboto drives the fans, how they run. */
+export function hardwareLine(stats) {
+  const pct = stats?.ups?.available ? stats.ups.battery_charge_pct : null;
+  return [pct != null ? t('setcv.ups_pct', 'UPS {pct}', { pct: formatPercent(pct) }) : '', coolingLine(stats)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 function setLine(root, id, text) {
   const el = root.getElementById(id);
   if (el && text) el.textContent = text;
@@ -76,51 +84,27 @@ export function updateHubTiles(stats, root = document) {
   if (!stats) return;
   setLine(root, 'mgmt-hub-storage-line', storageLine(stats));
   setLine(root, 'mgmt-hub-apps-line', appsLine(stats));
-  setLine(root, 'mgmt-hub-cooling-line', coolingLine(stats)); // Hardware & power's line, where Kiboto drives the fans
+  setLine(root, 'mgmt-hub-cooling-line', hardwareLine(stats)); // Hardware & power's line
+  setLine(root, 'mgmt-home-line-network', networkLine(stats));
 }
 
 let _listening = false;
 /** Fills the Storage and Apps tiles now and with every live reading after. */
 export function installHubTiles(root = document) {
   drawRows(root); // the rows whose lines these are (setui-a)
-  updateHubTiles(state.lastStats, root);
+  updateHubTiles(state.latestStats, root);
   if (_listening) return;
   _listening = true;
   KibotoEventBus.on('stats:updated', (stats) => updateHubTiles(stats, root));
 }
 
-/** Getting started on the Overview is for whoever sets the NAS up (overview decision 5). */
-export function setsUp(user = /** @type {any} */ (globalThis).kibotoUser) {
-  const scopes = (user && user.scopes) || [];
-  return !user || ['*', 'system:*', 'system:config'].some((x) => scopes.includes(x));
-}
-
-/** The Backup row's line, the Overview's tiles and lists (setui-a) and Getting started, after the
- *  status box has its answer. */
+/** The Backup row's line and the Overview's tiles and lists (setui-a), after the status box has its answer. */
 export async function renderHubExtras(root, protection, summary = null, watching = null) {
+  drawRows(root); // the lines' rows, if the Overview's first answer came before them
   setLine(root, 'mgmt-hub-backup-line', backupLine(protection));
   _driveIssues = driveIssues(summary);
-  updateHubTiles(state.lastStats, root);
-  Promise.resolve(watching)
+  updateHubTiles(state.latestStats, root);
+  await Promise.resolve(watching)
     .then((watch) => renderHome(root, { summary, protection, watch }))
     .catch(() => {});
-  const box = root.getElementById('mgmt-hub-getting-started');
-  if (!box) return;
-  let data = null;
-  if (setsUp()) data = await api.get('/api/setup/checklist').catch(() => null);
-  const checklistHtml = /** @type {any} */ (window).gettingStartedHtml; // set by getting-started.js (first load)
-  if (!data || data.complete || !(data.items || []).length || typeof checklistHtml !== 'function') {
-    box.hidden = true;
-    return;
-  }
-  box.innerHTML = checklistHtml(data).replace('id="gs-heading"', 'id="gs-hub-heading"');
-  box.querySelector('[data-gs-hide]')?.remove(); // hidden on the desktop is not hidden here
-  box.hidden = false;
-  if (!box.dataset.wired) {
-    box.dataset.wired = '1';
-    box.addEventListener('click', (e) => {
-      const open = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-gs-open]'));
-      if (open) /** @type {any} */ (window).openManagementSection?.(open.dataset.gsOpen);
-    });
-  }
 }

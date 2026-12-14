@@ -198,10 +198,12 @@ export function extractSettingsIndex(html) {
   for (const [target, pane, key, en] of LEFT_PAGES)
     if (inWin.some((el) => attr(el, 'id') === target))
       pages.push({ target, pane, route: '', words: [key, en], group: ['setx.apps', 'Apps'], el: null });
-  // the group button of a page under it (aria-controls names the pages' box), or the page itself
+  // the group button of a page under it (aria-controls names the pages' box; data-more-pages the
+  // older pages of a group that is one page now, setcv-a), or the page itself
   function groupOf(el) {
     const box = up(el, (p) => hasClass(p, 'mgmt-sidebar-pages'));
-    return box ? inWin.find((b) => attr(b, 'aria-controls') === attr(box, 'id')) : null;
+    const id = box && attr(box, 'id');
+    return id ? inWin.find((b) => attr(b, 'aria-controls') === id || attr(b, 'data-more-pages') === id) : null;
   }
   const tabs = inWin
     .filter((el) => hasClass(el, 'mgmt-inner-tab'))

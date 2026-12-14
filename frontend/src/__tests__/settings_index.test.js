@@ -47,7 +47,9 @@ describe('the index (built from the markup)', () => {
     const pages = entries.filter((e) => e[0] === 'p').map((e) => e[1]);
     // and the pages that left the sidebar for an app, still found under Apps (setui-b)
     expect(pages).toEqual([
-      ...pageKeys.filter((k) => k !== 'mgmt.sidebar_overview' && k !== 'mgmt.sidebar_search'),
+      ...pageKeys.filter(
+        (k) => !['mgmt.sidebar_overview', 'mgmt.sidebar_search', 'mgmt.sidebar_notifications'].includes(k)
+      ), // Notifications: a link to its app's settings (setcv-a), found as the app's page below
       'mgmt.sidebar_kib',
       'mgmt.sidebar_activity',
       'mgmt.sidebar_notifications', // the Notification Center's Settings (notifcv-a)

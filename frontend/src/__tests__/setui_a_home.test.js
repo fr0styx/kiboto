@@ -14,6 +14,7 @@ import {
   drawRows,
   drawTiles,
   drivesTile,
+  forgetLines,
   openPage,
   paintAccount,
   renderChanges,
@@ -39,10 +40,10 @@ function realHub() {
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
 afterEach(() => {
+  forgetLines();
   vi.restoreAllMocks();
   vi.useRealTimers();
   state.latestStats = null;
-  state.lastStats = null;
 });
 
 describe('the four tiles say what needs a look, in words', () => {
@@ -122,12 +123,18 @@ describe('the Overview drawn from the real markup', () => {
   });
 
   it('draws the tiles and lines, counts what needs a look and opens pages; nothing is read twice', async () => {
-    state.lastStats = { disks: [{}, {}, {}] };
     vi.useFakeTimers({ toFake: ['Date'] }); // the alert tile counts this week's alerts from the clock
     vi.setSystemTime(NOW * 1000);
-    state.latestStats = { events: [{ level: 'warning', title: 'UPS on battery', ts: NOW - 60 }] };
+    state.latestStats = { disks: [{}, {}, {}], events: [{ level: 'warning', title: 'UPS on battery', ts: NOW - 60 }] };
     const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url === '/api/users') return { users: [{}, {}, {}, {}], total: 4 };
+      if (url === '/api/system/about') return { version: '2.1.3', edition: 'Kiboto OS' };
+      if (url === '/api/auth/sessions')
+        return { sessions: [{ user_agent: 'a' }, { user_agent: 'a' }, { user_agent: 'b' }] };
+      if (url === '/api/network/remote-access') return { state: 'Running' };
+      if (url === '/api/security/firewall') return { enabled: true, possible: true };
+      if (url === '/api/notifications/notifications/me') return { route: { email: 'sam@example.com' } };
+      if (url === '/api/storage/shares') return { shares: [{}, {}] };
       if (String(url).startsWith('/api/activity'))
         return {
           items: [
@@ -149,8 +156,23 @@ describe('the Overview drawn from the real markup', () => {
     expect(byId('mgmt-home-updates-big').textContent).toBe('Kiboto 2.1.4 is ready');
     expect(byId('mgmt-home-look-count').textContent).toBe('4 of 4');
     expect(byId('mgmt-home-line-people').textContent).toBe('4 people');
-    expect(byId('mgmt-home-line-system').textContent).toBe('Kiboto 2.1.4 is ready');
-    expect(get.mock.calls.map((c) => String(c[0]).split('?')[0]).sort()).toEqual(['/api/activity', '/api/users']);
+    expect(byId('mgmt-home-line-system').textContent).toBe('Kiboto OS 2.1.3 · Kiboto 2.1.4 is ready');
+    expect(byId('mgmt-home-line-system').dataset.tone).toBe('warn');
+    expect(byId('mgmt-home-line-away').textContent).toBe('Tailscale on');
+    expect(byId('mgmt-home-line-security').textContent).toBe('Security check passed · Firewall on');
+    expect(byId('mgmt-home-line-notifications').textContent).toBe('E-mail');
+    expect(byId('mgmt-home-line-folders').textContent).toBe('2 folders');
+    expect(byId('mgmt-home-account-line').textContent).toContain('signed in on 2 devices');
+    expect(get.mock.calls.map((c) => String(c[0]).split('?')[0]).sort()).toEqual([
+      '/api/activity',
+      '/api/auth/sessions',
+      '/api/network/remote-access',
+      '/api/notifications/notifications/me',
+      '/api/security/firewall',
+      '/api/storage/shares',
+      '/api/system/about',
+      '/api/users',
+    ]);
     // Changed lately: changes only, each opening its page; one whose area has no page cannot be clicked
     const changes = [...document.querySelectorAll('#mgmt-home-changes-list .mgmt-home-change')];
     expect(byId('mgmt-home-changes').hidden).toBe(false);
@@ -186,7 +208,10 @@ describe('the Overview drawn from the real markup', () => {
     expect(byId('mgmt-home-t-backup').hidden).toBe(true);
     expect(byId('mgmt-home-t-alerts').hidden).toBe(false);
     expect(byId('mgmt-home-changes').hidden).toBe(true);
-    expect(get).not.toHaveBeenCalled();
+    // only their own: where they are signed in, their alerts, the version, the remote and firewall state
+    // (system:view); never the people, the folders or the record
+    const asked = get.mock.calls.map((c) => String(c[0]).split('?')[0]);
+    for (const not of ['/api/users', '/api/activity']) expect(asked).not.toContain(not);
     expect(byId('mgmt-home-look-count').textContent).toBe('all fine');
   });
 
@@ -203,7 +228,9 @@ describe('the Overview drawn from the real markup', () => {
     expect(byId('mgmt-hub-cooling-line').closest('[data-home-group]')?.getAttribute('data-home-group')).toBe(
       'hardware'
     );
-    expect(byId('mgmt-home-line-away').textContent).toBe('Reaching this NAS from outside');
+    expect(byId('mgmt-home-line-away').textContent).toBe(''); // no fixed sentence: empty until its answer (setcv-a)
+    expect(document.querySelectorAll('.mgmt-home-row .mgmt-home-row-ic svg').length).toBe(rows.length);
+    expect(document.querySelectorAll('.mgmt-home-row .mgmt-home-chev').length).toBe(rows.length);
     expect(drawTiles()).toBe(true);
     expect(drawTiles()).toBe(false);
     expect(byId('mgmt-home-t-backup').dataset.route).toBe('backup');

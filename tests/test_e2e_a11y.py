@@ -90,7 +90,8 @@ PANES = [
     "mgmt-pane-language",
     # the rest of Settings (18 Nov: a sweep of every page in every theme found 33 issues these
     # panes did not cover; each opens like the ones above, in dark and in light)
-    "mgmt-sec-storage",
+    "mgmt-sec-storage",  # Storage as one page (setcv-a)
+    "mgmt-pane-chassis-twin",  # its Drives and pools, now a page behind it
     "mgmt-sec-away",
     "mgmt-sec-ups",
     "mgmt-pane-unraid",

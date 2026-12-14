@@ -1,7 +1,7 @@
 /**
  * Protection jobs (B12a, REL-12): backups, snapshots and monthly scrubs in one list, each with
  * whether it is fine, failed, overdue, run by the host, or off. The monthly check's switch lives on
- * Storage › Drive care (setui-b: one place for each setting); Backup's list links there.
+ * Settings › Storage (setcv-a: one place for each setting); Backup's list links there.
  */
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
@@ -31,7 +31,7 @@ const label = (map, key) => (map[key] || (() => key))();
 function toggleHtml(j) {
   if (j.kind !== 'scrub' || !(j.status === 'off' || j.enabled)) return '';
   const name = t('prot.scrub_switch', 'Check {pool} for errors once a month', { pool: j.name });
-  return html`<input type="checkbox" role="switch" data-scrub-pool="${j.id}" aria-label="${name}" ${j.enabled ? 'checked' : ''}>`;
+  return html`<input type="checkbox" role="switch" class="sth-switch" data-scrub-pool="${j.id}" aria-label="${name}" ${j.enabled ? 'checked' : ''}>`;
 }
 
 /** The reason under a state, said once and in the page's language: the server's English reason for a
@@ -84,18 +84,28 @@ export async function renderProtectionJobs(card) {
   }
   const jobs = data.jobs || [];
   const checks = jobs.some((j) => j.kind === 'scrub')
-    ? html`<p class="kb-muted">${t('setb.scrub_elsewhere', 'The monthly check of each pool is turned on or off under Storage › Drive care.')}
-        <button type="button" class="btn-pill-toggle is-small" data-settings-open="storage/care">${t('setb.open_drive_care', 'Open Drive care')}</button></p>`
+    ? html`<p class="kb-muted">${t('setb.scrub_elsewhere', 'The monthly check of each pool is turned on or off under Settings › Storage.')}
+        <button type="button" class="btn-pill-toggle is-small" data-settings-open="storage">${t('mgmt.sidebar_storage', 'Storage')}</button></p>`
     : '';
   card.innerHTML = html`<h4 class="my-alerts-title" aria-level="3">${t('prot.title', 'What protects your data')}</h4>${jobsHtml(jobs)}${checks}`;
   card
     .querySelector('[data-settings-open]')
-    ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('settings/storage/care'));
+    ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('settings/storage'));
+}
+
+/** One pool's monthly check: its name, how it stands, when it last ran, and its switch where Kiboto runs it. */
+function scrubRowHtml(j, single) {
+  const last = j.last_ok
+    ? t('setcv.last_check', 'Last check: {when}', { when: formatDateTime(Number(j.last_ok) * 1000) })
+    : '';
+  const said = [single ? '' : j.name, label(STATUS, j.status), whyText(j), last].filter(Boolean).join(' · ');
+  return html`<li class="sth-scrub" data-tone="${j.status === 'ok' ? 'ok' : j.status === 'off' ? 'idle' : 'warn'}"><span class="sth-scrub-said">${said}</span>${single ? '' : toggleHtml(j)}</li>`;
 }
 
 /**
- * Storage › Drive care: each pool's monthly check for errors and its switch (it was in Backup's
- * More). Hidden for someone who may not see the list, and where no pool can be checked.
+ * Settings › Storage › Keeping drives well (setcv-a): the monthly health check of each pool, its
+ * switch (in the card's head when there is one pool), when it runs and when it last ran. Hidden for
+ * someone who may not see the list, and where no pool can be checked.
  */
 export async function renderScrubCard(card = document.getElementById('storage-scrub-card')) {
   if (!card) return false;
@@ -109,9 +119,11 @@ export async function renderScrubCard(card = document.getElementById('storage-sc
   const checks = (data.jobs || []).filter((j) => j.kind === 'scrub');
   card.hidden = !checks.length;
   if (!checks.length) return false;
-  card.innerHTML = html`<div class="sec-row"><span class="sec-row-sm-bold-strong">${t('setb.scrub_title', 'Monthly check for errors')}</span></div>
-    <p class="kb-muted">${t('setb.scrub_desc', 'Reads every drive of a pool once a month and repairs what it can. It wakes the drives while it runs.')}</p>
-    ${jobsHtml(checks, { switches: true })}`;
+  const single = checks.length === 1;
+  card.innerHTML = html`<div class="sth-card-head"><h4 class="sth-card-title" id="scrub-title">${t('setb.scrub_title', 'Monthly health check')}</h4>${single ? toggleHtml(checks[0]) : ''}</div>
+    <p class="sth-muted">${t('setb.scrub_desc', 'Reads every drive of a pool once a month and repairs what it can. It wakes the drives while it runs.')}</p>
+    <p class="sth-field"><span>${t('setcv.when', 'When')}</span><span>${t('setcv.scrub_when', 'Once a month, at night')}</span></p>
+    <ul class="sth-scrubs">${checks.map((j) => scrubRowHtml(j, single))}</ul>`;
   import('../backup-needs.js').then((m) => m.applyNeeds(card)).catch(() => {}); // the switch needs storage:admin (SET-21, B9)
   wireScrubSwitches(card, () => renderScrubCard(card));
   return true;

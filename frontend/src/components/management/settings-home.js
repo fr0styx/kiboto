@@ -1,15 +1,16 @@
 /**
- * Settings' Overview (setui-a): the account card, four tiles of what needs a look (updates, drive
- * health, the last backup, alerts), every group with a line about it, and what people changed lately.
- * Everything comes from answers the page already reads (the status box's status and protection, the
- * daily update check, the live readings' events) or one read of the activity record for those who
- * may read it, so nothing new polls and no drive wakes.
+ * Settings' Overview (setui-a; setcv-a: the SettingsHome board): the account card, four tiles of what
+ * needs a look (updates, drive health, the last backup, alerts), every group as a card with a live
+ * line about it, and what people changed lately. The tiles come from answers the page already reads
+ * (the status box's status and protection, the daily update check, the live readings' events); the
+ * cards' lines from a few small reads this person may make, at most once in five minutes. No drive
+ * is read for any of it.
  */
 import { api } from '../../api.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { eventView, eventWhen, needsALook } from '../../event-view.js';
 import { formatDateTime } from '../../format.js';
-import { t } from '../../i18n.js';
+import { getLanguage, SUPPORTED_LANGUAGES, t } from '../../i18n.js';
 import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { formatRole, paintAvatar } from '../session.js';
@@ -44,8 +45,20 @@ export function openPage(page) {
   return /** @type {any} */ (window).openManagementSection?.(`settings/${page}`);
 }
 
-/** The card of the person signed in: picture, name, role and whether two-step sign-in is on. */
-export function paintAccount(root = document, user = currentUser()) {
+/** "signed in on 3 devices": the person's sessions, one per device (as My activity counts them). */
+export function devicesLine(sessions) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  const n = new Set(list.map((x) => String(x?.user_agent || x?.id || ''))).size;
+  return n
+    ? t('setcv.signed_in_on', 'signed in on {devices}', {
+        devices: t('actv.n_devices', '{n, plural, one {# device} other {# devices}}', { n }),
+      })
+    : '';
+}
+
+/** The card of the person signed in: picture, name, role, whether two-step sign-in is on, and on how
+ *  many devices they are signed in (once that answer is in). */
+export function paintAccount(root = document, user = currentUser(), devices = '') {
   const card = el(root, 'mgmt-home-account');
   if (!card) return false;
   card.hidden = !user;
@@ -56,7 +69,8 @@ export function paintAccount(root = document, user = currentUser()) {
   const twoStep = user.mfa_enabled
     ? t('setx.two_step_on', 'two-step sign-in on')
     : t('setx.two_step_off', 'two-step sign-in off');
-  if (line) line.textContent = [formatRole(user.role_id || user.role || ''), twoStep].filter(Boolean).join(' · ');
+  if (line)
+    line.textContent = [formatRole(user.role_id || user.role || ''), twoStep, devices].filter(Boolean).join(' · ');
   const pic = el(root, 'mgmt-home-avatar');
   if (pic) paintAvatar(pic, user);
   return true;
@@ -159,7 +173,7 @@ export function updatesTile(watch) {
 
 /** Storage health: the status box's verdict on the drives (driveCounts), beside the drives the
  *  readings list. A drive Kiboto couldn't read is said as such, never "healthy" (drivewords-1). */
-export function drivesTile(summary, stats = state.lastStats, user = currentUser()) {
+export function drivesTile(summary, stats = state.latestStats, user = currentUser()) {
   const counts = driveCounts(summary);
   if (!counts) return { shown: false };
   const disks = Array.isArray(stats?.disks) ? stats.disks.length : 0;
@@ -249,37 +263,33 @@ export function countLine(root = document) {
   return warn;
 }
 
-// each group's line until the page knows more (the rows of Storage, Apps, Backup and Hardware & power
-// keep the ids the Overview's tiles had, so overview-tiles.js fills them from the live readings)
-const GROUP_LINES = {
-  you: ['setx.you_line', 'Your account, look, language and notifications'],
-  people: ['setx.people_line', 'Who uses this NAS and what each may do'],
-  storage: ['setx.storage_line', 'Drives, pools and cloud drives', 'mgmt-hub-storage-line'],
-  folders: ['setx.folders_line', 'Folders on the network and who may open them'],
-  backup: ['setx.backup_line', 'Copies, snapshots and restores', 'mgmt-hub-backup-line'],
-  apps: ['setx.apps_line', 'Kib, virtual machines and Performance', 'mgmt-hub-apps-line'],
-  network: ['setx.network_line', 'Addresses, services and sharing on the network'],
-  away: ['setx.away_line', 'Reaching this NAS from outside'],
-  security: ['setx.security_line', 'The security check, sign-in and connections'],
-  notifications: ['setx.notifications_line', 'Where alerts go and which ones'],
-  hardware: ['setx.hardware_line', 'Fans, lights, front screen and power', 'mgmt-hub-cooling-line'],
-  system: ['setx.system_line', 'Version, updates and this machine'],
+// the line ids overview-tiles.js fills from the live readings (Storage, Apps, Backup, Hardware & power);
+// every other group's line is mgmt-home-line-<group>. No line is a fixed sentence (setcv-a): each is
+// empty until its answer is in
+const LINE_IDS = {
+  storage: 'mgmt-hub-storage-line',
+  backup: 'mgmt-hub-backup-line',
+  apps: 'mgmt-hub-apps-line',
+  hardware: 'mgmt-hub-cooling-line',
 };
 
-/** Everything: one row per group of the sidebar, in its order, with its icon, name and a line. */
+/** Everything: one card per group of the sidebar, in its order, with its icon, name and a live line. */
 export function drawRows(root = document) {
   const box = el(root, 'mgmt-home-rows');
   if (!box || box.querySelector('.mgmt-home-row')) return false;
   for (const g of root.querySelectorAll('.mgmt-sidebar-item[data-settings-group]')) {
     const group = /** @type {HTMLElement} */ (g).dataset.settingsGroup || '';
-    const [lineKey, lineEn, lineId] = GROUP_LINES[group] || ['', ''];
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'mgmt-home-row';
     row.dataset.homeGroup = group;
     row.dataset.settingsOpen = group;
+    const ic = document.createElement('span');
+    ic.className = 'mgmt-home-row-ic';
+    ic.setAttribute('aria-hidden', 'true');
     const icon = g.querySelector('.mgmt-sidebar-svg');
-    if (icon) row.append(icon.cloneNode(true));
+    if (icon) ic.append(icon.cloneNode(true));
+    row.append(ic);
     const text = document.createElement('span');
     text.className = 'mgmt-home-row-text';
     const name = document.createElement('span');
@@ -290,13 +300,12 @@ export function drawRows(root = document) {
     if (nameKey) name.setAttribute('data-i18n', nameKey);
     const line = document.createElement('span');
     line.className = 'mgmt-home-row-line';
-    line.id = lineId || `mgmt-home-line-${group}`;
-    if (lineKey) {
-      line.setAttribute('data-i18n', lineKey);
-      line.textContent = t(lineKey, lineEn);
-    }
+    line.id = LINE_IDS[group] || `mgmt-home-line-${group}`;
     text.append(name, line);
-    row.append(text);
+    const chev = document.createElement('span');
+    chev.className = 'mgmt-home-chev';
+    chev.setAttribute('aria-hidden', 'true');
+    row.append(text, chev);
     box.append(row);
   }
   return true;
@@ -313,27 +322,180 @@ export function syncRows(root = document) {
   }
 }
 
-function setRowLine(root, id, text) {
+/** A card's line, and its dot: ok (green), warn (amber) or none. */
+export function setRowLine(root, id, text, tone = '') {
   const line = el(root, id);
-  if (line && text) line.textContent = text;
+  if (!line || !text) return;
+  line.textContent = text;
+  line.title = text; // a line too long for its card ends in "…": the whole of it on hover
+  if (tone) line.dataset.tone = tone;
+  else delete line.dataset.tone;
 }
 
-/** Lines that need no extra read: People from its count, System from the daily check. */
-export function paintRowLines(root, { watch = null, people = null } = {}) {
-  if (people != null)
+const unit = (n, u) =>
+  new Intl.NumberFormat(getLanguage(), { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(n);
+
+/** "Lagoon theme · English · lock after 4h": this person's look, language and auto-lock. */
+export function youLine(theme = state.desktopTheme || 'lagoon', lang = getLanguage(), lockMs = lockAfter()) {
+  const name = t('look.theme_' + theme, theme.charAt(0).toUpperCase() + theme.slice(1));
+  const h = lockMs / 3600000;
+  const lock =
+    lockMs > 0
+      ? t('setcv.lock_after', 'lock after {time}', {
+          time:
+            h >= 24
+              ? unit(Math.round(h / 24), 'day')
+              : h >= 1
+                ? unit(Math.round(h), 'hour')
+                : unit(Math.round(lockMs / 60000), 'minute'),
+        })
+      : '';
+  return [
+    t('setcv.theme_named', '{theme} theme', { theme: name }),
+    SUPPORTED_LANGUAGES.find((l) => l.code === lang)?.name || '',
+    lock,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function lockAfter() {
+  const raw = globalThis.localStorage?.getItem('kiboto_auto_lock_timeout_ms');
+  return raw == null ? 4 * 3600000 : Number(raw) || 0; // auth.js's default: 4 hours
+}
+
+/** "4 people · Kid: 1 · Guest: 1". */
+export function peopleLine(users) {
+  const list = Array.isArray(users) ? users : users?.users || [];
+  const roles = ['kid', 'guest']
+    .map((r) => [r, list.filter((u) => (u.role_id || u.role) === r).length])
+    .filter(([, n]) => n)
+    .map(([r, n]) => t('setcv.role_n', '{role}: {n}', { role: formatRole(String(r)), n }));
+  return [
+    t('setx.people_count', '{count, plural, one {# person} other {# people}}', { count: list.length }),
+    ...roles,
+  ].join(' · ');
+}
+
+/** "Firewall on" or "Firewall off". */
+const onOff = (what, on) => (on ? t('setcv.is_on', '{what} on', { what }) : t('setcv.is_off', '{what} off', { what }));
+
+/** "Reachable from outside" through Tailscale, or not. */
+export function awayLine(ra) {
+  if (!ra || !ra.state) return '';
+  return onOff('Tailscale', ra.state === 'Running');
+}
+
+/** [line, tone]: the security check's findings (from the status answer) and the firewall. */
+export function securityLine(summary, fw) {
+  const look = (summary?.items || []).find((i) => i.kind === 'security_look');
+  const parts = [
+    summary
+      ? look
+        ? t('setcv.findings', 'Security check: {n} to look at', { n: look.subject || '' })
+        : t('setcv.check_ok', 'Security check passed')
+      : '',
+    fw && fw.possible !== false ? onOff(t('fw.title', 'Firewall'), Boolean(fw.enabled)) : '',
+  ].filter(Boolean);
+  return [parts.join(' · '), summary ? (look ? 'warn' : 'ok') : ''];
+}
+
+/** "E-mail and phone · Quiet from 22:00 to 07:00": where this person's alerts go. */
+export function notificationsLine(route, user = currentUser()) {
+  if (!route) return '';
+  const to = [
+    route.email ? t('notifc.col_email', 'E-mail') : '',
+    route.ntfy_topic ? t('notifc.col_phone', 'Phone') : '',
+  ].filter(Boolean);
+  const prefs = /** @type {any} */ (user)?.preferences?.notif?.quiet;
+  return [
+    to.length ? to.join(' · ') : t('notifc.col_bell', 'In the bell'),
+    prefs?.on
+      ? t('notifc.quiet_from', 'Quiet from {start} to {end}', {
+          start: prefs.start || '22:00',
+          end: prefs.end || '07:00',
+        })
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** "Kiboto OS 2.1.3 · Kiboto 2.1.4 is ready": the version running and the daily check's answer. */
+export function systemLine(about, watch) {
+  const running = about?.version ? `${about.edition || 'Kiboto'} ${about.version}` : '';
+  const said = watch
+    ? watch.available
+      ? t('setx.t_update_ready', 'Kiboto {version} is ready', { version: watch.latest || '' })
+      : t('setx.t_up_to_date', 'Up to date')
+    : '';
+  return [running, said].filter(Boolean).join(' · ');
+}
+
+/** "192.0.2.20 · ↓ 1.2 MB/s ↑ 20 KB/s": the address and the traffic now, from the live readings. */
+export function networkLine(stats = state.latestStats) {
+  if (!stats?.ip) return '';
+  const net = stats.net || {};
+  return [stats.ip, net.rx || net.tx ? `↓ ${net.rx || '0'} ↑ ${net.tx || '0'}` : ''].filter(Boolean).join(' · ');
+}
+
+const LINES_EVERY_MS = 5 * 60 * 1000;
+let _linesAt = 0;
+/** The next drawing reads the cards' lines again (a new sign-in; tests). */
+export const forgetLines = () => {
+  _linesAt = 0;
+};
+
+/**
+ * The cards' lines that need a read of their own, each only for who may make it; at most once in
+ * five minutes (the Overview's status is read every minute).
+ */
+export async function paintRowLines(
+  root,
+  { watch = null, summary = null, protection = null } = {},
+  user = currentUser()
+) {
+  setRowLine(root, 'mgmt-home-line-you', youLine());
+  setRowLine(root, 'mgmt-home-line-network', networkLine());
+  const counts = driveCounts(summary);
+  if (counts) {
+    const storage = el(root, 'mgmt-hub-storage-line');
+    if (storage) storage.dataset.tone = counts.look + counts.unread ? 'warn' : 'ok';
+  }
+  const backup = el(root, 'mgmt-hub-backup-line');
+  if (backup && protection?.level) backup.dataset.tone = protection.level === 'none' ? 'warn' : 'ok';
+  const system = hasScope(user?.scopes, 'system:view');
+  if (Date.now() - _linesAt < LINES_EVERY_MS) return false;
+  _linesAt = Date.now();
+  const get = (ok, url) => (ok ? api.get(url).catch(() => null) : Promise.resolve(null));
+  const [sessions, people, shares, away, fw, alerts, about] = await Promise.all([
+    get(Boolean(user), '/api/auth/sessions'),
+    get(Boolean(user) && canOpen('people', user), '/api/users'),
+    get(Boolean(user) && canOpen('folders', user), '/api/storage/shares'),
+    get(system, '/api/network/remote-access'),
+    get(system, '/api/security/firewall'),
+    get(Boolean(user), '/api/notifications/notifications/me'),
+    get(Boolean(user), '/api/system/about'),
+  ]);
+  paintAccount(root, user, devicesLine(sessions?.sessions));
+  if (people) setRowLine(root, 'mgmt-home-line-people', peopleLine(people));
+  const folders = Array.isArray(shares) ? shares : shares?.shares;
+  if (Array.isArray(folders))
     setRowLine(
       root,
-      'mgmt-home-line-people',
-      t('setx.people_count', '{count, plural, one {# person} other {# people}}', { count: people })
+      'mgmt-home-line-folders',
+      t('offsite.folders_n', '{n, plural, one {# folder} other {# folders}}', { n: folders.length })
     );
-  if (watch)
-    setRowLine(
-      root,
-      'mgmt-home-line-system',
-      watch.available
-        ? t('setx.t_update_ready', 'Kiboto {version} is ready', { version: watch.latest || '' })
-        : t('setx.t_up_to_date', 'Up to date')
-    );
+  setRowLine(root, 'mgmt-home-line-away', awayLine(away));
+  setRowLine(root, 'mgmt-home-line-security', ...securityLine(system ? summary : null, fw));
+  setRowLine(root, 'mgmt-home-line-notifications', notificationsLine(alerts?.route, user));
+  setRowLine(
+    root,
+    'mgmt-home-line-system',
+    systemLine(about, system ? watch : null),
+    watch ? (watch.available ? 'warn' : 'ok') : ''
+  );
+  return true;
 }
 
 // a change in words, as the Activity app says it (activity-rows.js entrySentence; not imported, so the
@@ -440,14 +602,7 @@ export async function renderHome(root = document, { summary = null, protection =
   countLine(root);
   drawRows(root);
   syncRows(root);
-  let people = null;
-  if (user && canOpen('people', user))
-    // nothing is asked before the account is known
-    people = await api
-      .get('/api/users')
-      .then((r) => (Array.isArray(r) ? r : r?.users || []).length)
-      .catch(() => null);
-  paintRowLines(root, { watch, people });
+  await paintRowLines(root, { watch, summary, protection }, user).catch(() => false);
   await renderChanges(root, user);
   return true;
 }

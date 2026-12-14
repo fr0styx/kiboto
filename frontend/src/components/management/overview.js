@@ -9,7 +9,7 @@ import { t } from '../../i18n.js';
 import { ROUTES } from '../../router.js';
 import { announceChange } from '../../a11y.js';
 import { currentUser } from '../../route-access.js';
-import { setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
+import { markStorage, setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
 
 const MESSAGES = {
   drive_failing: () =>
@@ -187,9 +187,11 @@ export async function renderStatusSummary(root = document) {
       if (btn && ROUTES[btn.dataset.ovOpen]) ROUTES[btn.dataset.ovOpen]();
     });
   }
-  // "checking" stands where the answer will: the page no longer jumps when it arrives
+  // the box is read as before (the tiles, the Storage mark and the screen reader's sentence use its
+  // answer) but shows only when the status can't be read: the tiles of Needs a look say the rest
+  // (setcv-a: the box's list repeated them)
   if (!box.dataset.read) box.innerHTML = statusBoxHtml(statusState({}));
-  box.hidden = false;
+  box.hidden = true;
   keepStatusCurrent(root);
   const [summaryRes, protectionRes] = await Promise.allSettled([
     api.get('/api/system/status-summary'),
@@ -199,6 +201,7 @@ export async function renderStatusSummary(root = document) {
     // no box read as "nothing wrong": it now says that the status is not known, and why
     const state = statusState({ error: summaryRes.reason });
     box.innerHTML = statusBoxHtml(state);
+    box.hidden = false;
     delete box.dataset.read;
     announceChange('status-summary', statusSaid(state));
     hubTiles()
@@ -212,6 +215,8 @@ export async function renderStatusSummary(root = document) {
   const protection = protectionRes.status === 'fulfilled' ? protectionRes.value : null;
   box.dataset.read = '1';
   box.innerHTML = statusHtml(summary, protection) + protectionHtml(protection);
+  box.hidden = true;
+  markStorage(summary, root); // the Storage mark in the sidebar
   hubTiles()
     .then((m) => m.renderHubExtras(root, protection, summary, watching))
     .catch(() => {});

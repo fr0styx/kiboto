@@ -54,15 +54,16 @@ export function renderUpsTelemetry(ups) {
       upsPill.style.color = '';
     }
   }
+  // the sidebar's Power mark is plain (setcv-a): a 1 when the UPS needs a look (on battery, low,
+  // or unreadable), nothing when all is well; the sentence says which on hover and to a screen reader
   const sideUpsBadge = document.getElementById('mgmt-sidebar-ups-badge');
   if (sideUpsBadge) {
-    sideUpsBadge.textContent = upsVal;
+    const look = ['cut', 'look', 'unreadable'].includes(state);
+    sideUpsBadge.textContent = '1';
     sideUpsBadge.title = upsWords;
     sideUpsBadge.setAttribute('aria-label', upsWords);
-    sideUpsBadge.style.display = ups.available || isPermErr ? 'inline-block' : 'none';
-    // the colour follows the state each time: it stayed red after a USB access error had gone (SET-15, Power B9)
-    sideUpsBadge.style.background = isPermErr ? 'rgba(235,87,87,0.2)' : '';
-    sideUpsBadge.style.color = isPermErr ? 'var(--err, #eb5757)' : '';
+    sideUpsBadge.classList.add('is-look');
+    sideUpsBadge.style.display = look ? 'inline-block' : 'none';
   }
 
   const statusEl = document.getElementById('mgmt-ups-status');

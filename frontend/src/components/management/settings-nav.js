@@ -36,7 +36,11 @@ export function groupOf(entry, root = document) {
   if (!entry) return null;
   if (entry.hasAttribute('data-settings-group')) return entry;
   const pages = entry.closest('.mgmt-sidebar-pages');
-  return pages ? root.querySelector(`${ITEM}[aria-controls="${pages.id}"]`) : null;
+  // a group of one page keeps its older pages out of sight (Storage, setcv-a): they open by address
+  // and from the page's own links, and the group stands for them
+  return pages
+    ? root.querySelector(`${ITEM}[aria-controls="${pages.id}"], ${ITEM}[data-more-pages="${pages.id}"]`)
+    : null;
 }
 
 /** The pages of a group, in order; a group of one page is its own page. */
@@ -135,8 +139,8 @@ export function syncPageHead(entry, group, hub, root = document) {
     head.append(line, saves);
     content.prepend(head);
   }
-  head.hidden = hub;
-  if (hub) return head;
+  head.hidden = hub || entry.hasAttribute('data-own-head'); // a page that draws its own head (Storage)
+  if (head.hidden) return head;
   const name = /** @type {HTMLElement | null} */ (group)?.dataset.settingsGroup || '';
   const row = name ? root.querySelector(`.mgmt-home-row[data-home-group="${name}"] .mgmt-home-row-line`) : null;
   const line = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-line'));

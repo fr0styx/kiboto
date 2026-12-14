@@ -24,11 +24,12 @@
                its pages under it. Each page has its own address, #/settings/<group>/<page> (settings-nav.js) -->
           <!-- SET-20: every page, tab and setting by name (settings-search/), Ctrl/Cmd+F from anywhere in the window -->
           <div class="mgmt-sidebar-search" role="search">
-            <label class="mgmt-search-label" for="mgmt-search-input" title="Search settings" data-i18n-title="mgmt.sidebar_search">
+            <label class="mgmt-search-label" for="mgmt-search-input" title="Find a setting" data-i18n-title="mgmt.sidebar_search">
               <svg class="mgmt-sidebar-svg" aria-hidden="true"><use href="#i-search"/></svg>
-              <span class="sr-only" data-i18n="mgmt.sidebar_search">Search settings</span>
+              <span class="sr-only" data-i18n="mgmt.sidebar_search">Find a setting</span>
             </label>
-            <input type="search" id="mgmt-search-input" class="mgmt-search-input" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+F Meta+F" autocomplete="off" spellcheck="false" placeholder="Search settings" data-i18n-placeholder="mgmt.sidebar_search">
+            <input type="search" id="mgmt-search-input" class="mgmt-search-input" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+K Meta+K Control+F Meta+F" autocomplete="off" spellcheck="false" placeholder="Find a setting" data-i18n-placeholder="mgmt.sidebar_search">
+            <kbd class="mgmt-search-kbd" id="mgmt-search-kbd" aria-hidden="true" translate="no">Ctrl K</kbd>
           </div>
           <button class="mgmt-sidebar-item active" aria-current="page" data-mgmt-target="management-hub-view" data-settings-page="overview" title="Overview" data-i18n-title="mgmt.sidebar_overview">
             <svg class="mgmt-sidebar-svg"><use href="#i-grid"/></svg>
@@ -54,10 +55,12 @@
             <svg class="mgmt-sidebar-svg"><use href="#i-users"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_people">People</span>
           </button>
-          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="storage" aria-expanded="false" aria-controls="mgmt-pages-storage" title="Storage" data-i18n-title="mgmt.sidebar_storage">
+          <!-- setcv-a: Storage is one page (SettingsPage board); its older pages below stay out of sight and open by
+               address (#/settings/storage/drives …) and from the page's links -->
+          <button class="mgmt-sidebar-item" data-settings-group="storage" data-settings-page="storage/storage" data-own-head data-more-pages="mgmt-pages-storage" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-storage-home" data-route="storage" title="Storage" data-i18n-title="mgmt.sidebar_storage">
             <svg class="mgmt-sidebar-svg"><use href="#i-disk"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_storage">Storage</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-storage-badge" data-sample style="display: none;">Drives</span>
+            <span class="mgmt-sidebar-badge is-look" id="mgmt-sidebar-storage-badge" hidden></span>
           </button>
           <div class="mgmt-sidebar-pages" id="mgmt-pages-storage" role="group" hidden>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="storage/drives" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-chassis-twin" data-route="storage">
@@ -86,7 +89,6 @@
           <button class="mgmt-sidebar-item" data-settings-group="network" data-settings-page="network/network" data-mgmt-target="mgmt-sec-network" data-route="network" title="Network" data-i18n-title="mgmt.sidebar_network">
             <svg class="mgmt-sidebar-svg"><use href="#i-net"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_network">Network</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-net-badge" data-sample style="display: none;">—</span>
           </button>
           <button class="mgmt-sidebar-item" data-settings-group="away" data-settings-page="away/away" data-mgmt-target="mgmt-sec-away" data-mgmt-pane="mgmt-pane-network-wireguard" data-route="away" title="Away from home" data-i18n-title="mgmt.sidebar_away">
             <svg class="mgmt-sidebar-svg"><use href="#i-globe"/></svg>
@@ -105,6 +107,11 @@
               <span class="mgmt-sidebar-text" data-i18n="setb.page_keys">Keys and company sign-in</span>
             </button>
           </div>
+          <!-- setcv-a: Notifications as the board's twelfth group; its settings are the Notification Center's (notifcv-a) -->
+          <button class="mgmt-sidebar-item" data-settings-group="notifications" data-mgmt-action="notif-settings" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
+            <svg class="mgmt-sidebar-svg"><use href="#i-bell"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_notifications">Notifications</span>
+          </button>
           <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="hardware" aria-expanded="false" aria-controls="mgmt-pages-hardware" title="Hardware &amp; power" data-i18n-title="setx.hardware">
             <svg class="mgmt-sidebar-svg"><use href="#i-bolt"/></svg>
@@ -122,7 +129,7 @@
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="system" aria-expanded="false" aria-controls="mgmt-pages-system" title="System" data-i18n-title="setx.system">
             <svg class="mgmt-sidebar-svg"><use href="#i-management"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="setx.system">System</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-update-badge" hidden data-i18n="updates.mark">Update</span>
+            <span class="mgmt-sidebar-badge is-look" id="mgmt-sidebar-update-badge" hidden data-i18n="updates.mark">Update</span>
           </button>
           <div class="mgmt-sidebar-pages" id="mgmt-pages-system" role="group" hidden>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="system/about" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-about" data-route="general">
@@ -149,11 +156,12 @@
 
       <section class="mgmt-content-pane" id="mgmt-content-pane">
         <div id="management-hub-view" class="management-hub-grid">
-          <!-- setui-a: the Overview (settings-home.js): who is signed in, the status box, what needs a look,
-               every group with a line about it, what changed lately and Getting started -->
-          <h2 class="mgmt-hub-heading" data-i18n="mgmt.sidebar_overview">Overview</h2>
+          <!-- setui-a, setcv-a: the Overview (settings-home.js): who is signed in, what needs a look, every
+               group with a live line about it and what changed lately. Getting started is in System ›
+               Restart or shut down and on the desktop; the status box shows only when it can't say -->
+          <h2 class="mgmt-hub-heading sr-only" data-i18n="mgmt.sidebar_overview">Overview</h2>
           <section id="mgmt-home-account" class="mgmt-home-account kb-card kb-card--boxed" aria-labelledby="mgmt-home-name" hidden>
-            <span class="mgmt-home-avatar" id="mgmt-home-avatar" aria-hidden="true"></span>
+            <span class="mgmt-home-avatar is-big" id="mgmt-home-avatar" aria-hidden="true"></span>
             <span class="mgmt-home-who"><strong id="mgmt-home-name"></strong><span class="mgmt-home-note" id="mgmt-home-account-line"></span></span>
             <span class="mgmt-home-acts">
               <button type="button" class="btn-pill-toggle" data-settings-open="you/account" data-i18n="account.title">My account</button>
@@ -175,7 +183,6 @@
             <p class="mgmt-home-note" data-i18n="setx.changed_desc">By anyone at home. Each one opens its page.</p>
             <ul class="mgmt-home-changes" id="mgmt-home-changes-list"></ul>
           </section>
-          <section id="mgmt-hub-getting-started" class="mgmt-hub-gs getting-started-card" aria-labelledby="gs-hub-heading" hidden></section>
         </div>
 
         <div id="management-detail-container" style="display: none;">
@@ -2049,7 +2056,20 @@
 
 
           <div id="mgmt-sec-storage" class="mgmt-detail-card" style="display: none;">
-            <div id="mgmt-pane-chassis-twin" class="mgmt-tab-pane" style="display: block;">
+            <!-- Storage as one page (setcv-a, SettingsPage board): management/storage-home.js draws the summary,
+                 the pools and Erase a pool; the two cards of Keeping drives well draw themselves -->
+            <div id="mgmt-pane-storage-home" class="mgmt-tab-pane sth" style="display: block;">
+              <header class="sth-head" id="sth-head"></header>
+              <div class="sth-grid">
+                <div class="sth-col" id="sth-main-mount"></div>
+                <section class="sth-part" aria-labelledby="sth-care-h">
+                  <h3 class="sth-h" id="sth-care-h" data-i18n="setcv.care">Keeping drives well</h3>
+                  <section id="drive-sleep-card" class="sth-card" data-admin-only hidden></section>
+                  <section id="storage-scrub-card" class="sth-card" data-admin-only hidden></section>
+                </section>
+              </div>
+            </div>
+            <div id="mgmt-pane-chassis-twin" class="mgmt-tab-pane" style="display: none;">
               <section id="storage-summary" class="storage-summary" aria-live="polite" hidden></section>
               <div class="mgmt-card-intro kb-row mw-between">
                 <div>
@@ -2116,10 +2136,8 @@
             <div id="mgmt-pane-storage-care" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
                 <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-disk"/></svg> <span data-i18n="setb.page_care">Drive care</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setb.care_desc">Let the drives sleep, check them for errors once a month, move old files to slower drives, and keep the key to an encrypted system disk.</div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.care_desc">Move old files to slower drives, and keep the key to an encrypted system disk.</div>
               </div>
-              <section id="drive-sleep-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-              <section id="storage-scrub-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
               <section id="tiering-card" class="invite-card" aria-labelledby="tiering-title" hidden></section>
               <section id="recovery-key-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
             </div>
@@ -3290,6 +3308,7 @@
                 <section id="power-switch" class="pwc" hidden></section>
                 <div class="sec-box-3" data-admin-only>
                   <button type="button" id="btn-launch-setup-wizard" class="btn-pill-toggle"><span data-i18n="mgmt.sec_wizard">Run the first setup again</span></button>
+                  <button type="button" id="btn-open-getting-started" class="btn-pill-toggle" data-i18n="gs.title">Getting started</button>
                 </div>
               </div>
             </div>

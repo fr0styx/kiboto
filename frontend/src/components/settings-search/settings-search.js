@@ -30,7 +30,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
   const list = /** @type {HTMLElement} */ (host.querySelector('.sset-list'));
   const status = /** @type {HTMLElement} */ (host.querySelector('.sset-status'));
   const empty = /** @type {HTMLElement} */ (host.querySelector('.sset-empty'));
-  list.setAttribute('aria-label', t('mgmt.sidebar_search', 'Search settings'));
+  list.setAttribute('aria-label', t('mgmt.sidebar_search', 'Find a setting'));
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-controls', list.id);

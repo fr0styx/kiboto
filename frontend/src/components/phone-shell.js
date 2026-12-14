@@ -116,7 +116,7 @@ export function launcherHtml() {
   const health = `<section class="phone-health" aria-label="${escapeHtml(t('overview.status_label', 'Status'))}" data-i18n-aria-label="overview.status_label" hidden></section>`;
   const title = `<h2 id="phone-settings-title" class="phone-settings-title" data-i18n="mgmt.sidebar_system">${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}</h2>`;
   // "Search settings" (SET-20): its code loads when the field is first used (wireSettingsSearch)
-  const label = escapeHtml(t('mgmt.sidebar_search', 'Search settings'));
+  const label = escapeHtml(t('mgmt.sidebar_search', 'Find a setting'));
   const search = `<div class="phone-settings-search" role="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="phone-settings-search" role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${label}" aria-label="${label}" data-i18n-placeholder="mgmt.sidebar_search" data-i18n-aria-label="mgmt.sidebar_search"></div><div class="phone-settings-results" id="phone-settings-results" hidden></div>`;
   return `${health}${statusHtml()}<div class="phone-widgets" id="phone-widgets"></div><section class="phone-settings" aria-labelledby="phone-settings-title">${title}${search}<nav class="phone-launcher-grid" data-i18n-aria-label="mgmt.sidebar_system" aria-label="${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}">${TILES()
     .map(

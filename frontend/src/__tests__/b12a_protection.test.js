@@ -47,20 +47,20 @@ describe('B12a (REL-12): what protects your data', () => {
     await vi.waitFor(() => expect(sw.checked).toBe(false));
   });
 
-  it('the switch is on Storage › Drive care only; Backup’s list says so and opens it (setui-b)', async () => {
+  it('the switch is on Settings › Storage only; Backup’s list says so and opens it (setui-b, setcv-a)', async () => {
     api.get.mockResolvedValue({ jobs: JOBS });
     await installProtectionJobs(document.getElementById('m'));
     const m = /** @type {HTMLElement} */ (document.getElementById('m'));
     expect(m.querySelector('[data-scrub-pool]')).toBeNull();
-    expect(m.textContent).toContain('Storage › Drive care');
+    expect(m.textContent).toContain('Settings › Storage');
     window.openManagementSection = vi.fn();
-    /** @type {HTMLElement} */ (m.querySelector('[data-settings-open="storage/care"]')).click();
-    expect(window.openManagementSection).toHaveBeenCalledWith('settings/storage/care');
+    /** @type {HTMLElement} */ (m.querySelector('[data-settings-open="storage"]')).click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('settings/storage');
     delete window.openManagementSection;
     const card = /** @type {HTMLElement} */ (document.getElementById('storage-scrub-card'));
     expect(await renderScrubCard()).toBe(true);
     expect(card.hidden).toBe(false);
-    expect(card.querySelectorAll('tbody tr')).toHaveLength(2); // the checks only, no backup row
+    expect(card.querySelectorAll('.sth-scrub')).toHaveLength(2); // the checks only, no backup row
     api.get.mockResolvedValue({ jobs: JOBS.slice(0, 1) });
     expect(await renderScrubCard()).toBe(false); // no pool to check: no card
     expect(card.hidden).toBe(true);

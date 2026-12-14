@@ -195,7 +195,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     expect(engineEl.textContent).toBe('Btrfs subvolumes');
   });
 
-  it('updates live network interface count on Hub pill and sidebar badge', () => {
+  it('updates live network interface count on the Hub pill; the sidebar has no such mark (setcv-a)', () => {
     const hubPill = document.createElement('span');
     hubPill.id = 'mgmt-hub-net-pill';
     hubPill.textContent = '-';
@@ -222,8 +222,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     updateManagementTelemetry(mockStats);
 
     expect(hubPill.textContent).toBe('2 Active');
-    expect(sideBadge.textContent).toBe('2 Active');
-    expect(sideBadge.style.display).toBe('inline-block');
+    expect(sideBadge.textContent).toBe('-'); // no "2 Active" jargon in the sidebar
   });
 
   it('updates live VM count on Hub pill and sidebar badge (Pillar 4 Telemetry)', () => {
@@ -265,8 +264,9 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     expect(SUBPANE_MAP['telemetry']).toEqual({ section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' });
 
     // Pillar 2: Storage & Disks
-    expect(SUBPANE_MAP['storage']).toEqual({ section: 'mgmt-sec-storage', pane: 'mgmt-pane-chassis-twin' });
-    expect(SUBPANE_MAP['mgmt-sec-storage']).toEqual({ section: 'mgmt-sec-storage', pane: 'mgmt-pane-chassis-twin' });
+    // Storage opens on its one page (setcv-a)
+    expect(SUBPANE_MAP['storage']).toEqual({ section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-home' });
+    expect(SUBPANE_MAP['mgmt-sec-storage']).toEqual({ section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-home' });
     expect(SUBPANE_MAP['mgmt-pane-storage-shares']).toEqual({
       section: 'mgmt-sec-shares',
       pane: 'mgmt-pane-storage-shares',

@@ -40,8 +40,16 @@ export const DRAWN = [
   ['nut-server-mount', 'nut.title', 'UPS for your other computers (NUT server)', '', ''],
   ['power-schedule-card', 'ps.title', 'Switch off at night', '', ''],
   ['heat-shutdown-card', 'heat.title', 'Switch off when too hot', '', ''],
+  // Settings › Storage (setcv-a): its pools, links and Erase a pool
+  [
+    'sth-main-mount',
+    'setcv.erase',
+    'Erase a pool',
+    'setcv.erase_line',
+    'Deletes every file on it and frees its drives. Can’t be undone.',
+  ],
   ['drive-sleep-card', 'hdsleep.title', 'Let hard drives sleep', '', ''],
-  ['storage-scrub-card', 'setb.scrub_title', 'Monthly check for errors', '', ''],
+  ['storage-scrub-card', 'setb.scrub_title', 'Monthly health check', '', ''],
   ['tiering-card', 'tier.title', 'Old files move to the slower drives', '', ''],
   ['iscsi-card', 'iscsi.title', 'Disks for other computers (iSCSI)', '', ''],
   [

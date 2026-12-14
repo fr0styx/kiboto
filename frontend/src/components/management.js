@@ -175,8 +175,10 @@ export const SUBPANE_MAP = {
   'mgmt-pane-metrics': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-metrics' },
 
   // --- Pillar 2: Storage & Disks ---
-  'storage': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-chassis-twin' },
-  'mgmt-sec-storage': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-chassis-twin' },
+  // Storage opens on its one page (setcv-a); the drive bays and pools stay a page of their own
+  'storage': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-home' },
+  'mgmt-sec-storage': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-home' },
+  'mgmt-pane-storage-home': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-home' },
   'mgmt-pane-chassis-twin': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-chassis-twin' },
   'mgmt-pane-chassis': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-topo' },
   'mgmt-sec-pools': { section: 'mgmt-sec-storage', pane: 'mgmt-pane-storage-topo' },
@@ -510,13 +512,7 @@ export function updateManagementTelemetry(stats) {
       storagePill.textContent = t('mgx.drives', '{count, plural, one {# Drive} other {# Drives}}', {
         count: stats.disks.length,
       });
-    const sideStorageBadge = document.getElementById('mgmt-sidebar-storage-badge');
-    if (sideStorageBadge) {
-      sideStorageBadge.textContent = t('mgx.drives', '{count, plural, one {# Drive} other {# Drives}}', {
-        count: stats.disks.length,
-      });
-      sideStorageBadge.style.display = 'inline-block';
-    }
+    // the sidebar's Storage mark is the drives that need a look (status-box.js markStorage, setcv-a)
 
     // Live update Disks Inventory table if currently rendered
     const diskTbody = document.getElementById('mgmt-disks-inventory-tbody');
@@ -572,12 +568,7 @@ export function updateManagementTelemetry(stats) {
     }
 
     const netPill = document.getElementById('mgmt-hub-net-pill');
-    if (netPill) netPill.textContent = ifaceLabel;
-    const sideNetBadge = document.getElementById('mgmt-sidebar-net-badge');
-    if (sideNetBadge) {
-      sideNetBadge.textContent = ifaceLabel;
-      sideNetBadge.style.display = 'inline-block';
-    }
+    if (netPill) netPill.textContent = ifaceLabel; // the sidebar has no mark for it (setcv-a: no jargon)
   }
 
   // Update Virtual Machines pill in Hub and Left Sidebar
@@ -741,8 +732,9 @@ export function showPanes(card, panes) {
 }
 
 /**
- * The sidebar's "Search settings" field: its code and index load on first focus; Ctrl/Cmd+F anywhere
- * in the window puts the focus in it.
+ * The sidebar's "Find a setting" field: its code and index load on first focus; Ctrl/Cmd+K (as its
+ * hint says, setcv-a) or Ctrl/Cmd+F anywhere in the window puts the focus in it. Outside the window
+ * Ctrl/Cmd+K stays Start's search.
  * @param {HTMLElement} win
  */
 export function wireSettingsSearch(win) {
@@ -753,8 +745,10 @@ export function wireSettingsSearch(win) {
   input.addEventListener('focus', () => load().catch((err) => console.error('Search settings did not load:', err)), {
     once: true,
   });
+  const kbd = win.querySelector('#mgmt-search-kbd');
+  if (kbd && /Mac|iPhone|iPad/.test(navigator.platform || '')) kbd.textContent = '⌘ K';
   win.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'f') return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !['f', 'k'].includes(e.key.toLowerCase())) return;
     e.preventDefault();
     input.focus();
     input.select();
@@ -1385,6 +1379,11 @@ export function initManagement() {
       const targetId = item.dataset.mgmtTarget;
       if (item.dataset.mgmtAction === 'files') {
         if (typeof window.openFileManager === 'function') window.openFileManager();
+        return;
+      }
+      if (item.dataset.mgmtAction === 'notif-settings') {
+        // the alerts' settings are the Notification Center's own (notifcv-a); the sidebar names them (setcv-a)
+        openInApp('mgmt-sec-system-group', 'mgmt-pane-notifications');
         return;
       }
       if (targetId === 'management-hub-view') {

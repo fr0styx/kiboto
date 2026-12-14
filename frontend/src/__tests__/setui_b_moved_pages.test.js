@@ -12,6 +12,7 @@ vi.mock('../components/drive-sleep-card.js', () => ({ renderDriveSleepCard: () =
 vi.mock('../components/tiering-card.js', () => ({ renderTieringCard: () => drawn.push('tiering') }));
 vi.mock('../components/recovery-key-card.js', () => ({ renderRecoveryKeyCard: () => drawn.push('rkey') }));
 vi.mock('../components/management/protection.js', () => ({ renderScrubCard: () => drawn.push('scrub') }));
+vi.mock('../components/management/storage-home.js', () => ({ renderStorageHome: () => drawn.push('storage') }));
 vi.mock('../components/management/machine-card.js', () => ({ renderMachineCard: () => drawn.push('machine') }));
 vi.mock('../components/management/scripts-card.js', () => ({ renderScriptsCard: () => drawn.push('scripts') }));
 vi.mock('../components/management/power-switch.js', () => ({
@@ -30,10 +31,14 @@ describe('pages moved into their group (setui-b)', () => {
     document.body.innerHTML = '<div id="power-switch"></div><button id="btn-launch-setup-wizard"></button>';
   });
 
-  it('Drive care draws drive sleep, the monthly check, slower drives and the recovery key', async () => {
+  it('Drive care draws slower drives and the recovery key; Storage’s own page drive sleep and the monthly check (setcv-a)', async () => {
     expect(loadMovedPage('mgmt-pane-storage-care')).toBe(true);
     await flush();
-    expect(drawn.sort()).toEqual(['rkey', 'scrub', 'sleep', 'tiering']);
+    expect(drawn.sort()).toEqual(['rkey', 'tiering']);
+    drawn.length = 0;
+    expect(loadMovedPage('mgmt-pane-storage-home')).toBe(true);
+    await flush();
+    expect(drawn.sort()).toEqual(['scrub', 'sleep', 'storage']);
   });
 
   it('System’s pages draw This machine’s parts, the scripts and the restart switch', async () => {
@@ -62,8 +67,8 @@ describe('pages moved into their group (setui-b)', () => {
   it('each moved card is in one place, inside the page that draws it', () => {
     const d = new DOMParser().parseFromString(MW, 'text/html');
     const home = {
-      'drive-sleep-card': 'mgmt-pane-storage-care',
-      'storage-scrub-card': 'mgmt-pane-storage-care',
+      'drive-sleep-card': 'mgmt-pane-storage-home',
+      'storage-scrub-card': 'mgmt-pane-storage-home',
       'tiering-card': 'mgmt-pane-storage-care',
       'recovery-key-card': 'mgmt-pane-storage-care',
       'sec-scripts': 'mgmt-pane-sys-services',

@@ -30,6 +30,7 @@ CUT_OFF = """(root) => {
   const out = [];
   for (const el of (root || document).querySelectorAll(sel)) {
     if (!el.offsetParent || !el.textContent.trim()) continue;
+    if (el.closest('.sr-only')) continue;  // read aloud only: clipped on purpose
     const st = getComputedStyle(el);
     const clips = st.overflow === 'hidden' || st.overflowX === 'hidden' || st.textOverflow === 'ellipsis' || st.whiteSpace === 'nowrap';
     if (clips && el.scrollWidth > el.clientWidth + 2) out.push((el.id ? '#' + el.id + ' ' : '') + el.textContent.trim().slice(0, 40));

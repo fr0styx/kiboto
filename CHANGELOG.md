@@ -106,6 +106,14 @@ Notification Center: each kind under Files (a folder shared with me, files throu
 
 Photos on a phone: the viewer's buttons are a bar at the bottom, and Photos' own Library, Collections and Search bar replaces the phone's tab bar while Photos is open, so there is one bar instead of two.
 
+Settings: Storage is one page now: how full the pools are, how many drives need a check or sleep, the pools with their bars, Add a pool and Look for pools, links to faster and slower drives, cloud drives, encryption and the drive bays, Let hard drives sleep (with how many drives sleep now), the monthly health check, Back to defaults and Erase a pool. Opening it never wakes a drive.
+
+Settings: the Overview shows each group as a card with a live line (your theme and auto-lock, how many people, folders, the address, Tailscale, the firewall, where your alerts go, the UPS, the version) and on how many devices you are signed in. The list of problems under the account card is gone: the tiles of Needs a look say the same.
+
+Settings: the search field is called Find a setting and Ctrl+K (Cmd+K on a Mac) puts the cursor in it. Notifications is back in the sidebar and opens its own settings; the marks beside Storage and Power are plain numbers.
+
+Getting started opens from Settings › System › Restart or shut down (and from the desktop), no longer from the Overview.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -201,6 +209,8 @@ Update all no longer tries to update the stopped copies an update keeps for goin
 Files: in a narrow window the filter buttons (Photos, Videos, Changed, Size, Person, where to look) wrap onto a second line instead of running off the edge.
 
 Calendar: the event editor's time fields show the whole time on a 12-hour clock.
+
+Settings: the Overview's lines for Storage, Apps and Hardware & power were empty until the next live reading arrived.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

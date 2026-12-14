@@ -26,6 +26,18 @@ export function driveCounts(summary) {
   return { look: drives.length - unread, unread };
 }
 
+/** The Storage mark in Settings' sidebar (setcv-a): the drives that need a look or couldn't be read,
+ *  as a plain number; none when all are fine. Unchanged until the status answer is in. */
+export function markStorage(summary, root = document) {
+  const counts = driveCounts(summary);
+  const badge = root.getElementById ? root.getElementById('mgmt-sidebar-storage-badge') : null;
+  if (!badge || !counts) return null;
+  const n = counts.look + counts.unread;
+  badge.textContent = String(n);
+  badge.hidden = !n;
+  return n;
+}
+
 /** "2 drives need a look". */
 export const drivesLook = (count) =>
   t('ov.tile_drives_bad', '{count, plural, one {# drive needs a look} other {# drives need a look}}', { count });

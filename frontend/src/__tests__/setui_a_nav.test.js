@@ -129,7 +129,7 @@ describe('the page addresses', () => {
       pane: 'mgmt-pane-connections',
     });
     expect(pageEntry('settings/you')?.getAttribute('data-settings-page')).toBe('you/account');
-    expect(pageEntry('storage/nothing')?.getAttribute('data-settings-page')).toBe('storage/drives'); // a page that moved
+    expect(pageEntry('storage/nothing')?.getAttribute('data-settings-page')).toBe('storage/storage'); // a page that moved: Storage's one page (setcv-a)
     expect(settingsTarget('settings/overview')?.hub).toBe(true);
     expect(settingsTarget('management-hub-view')?.hub).toBe(true);
     expect(settingsTarget('settings/no-such')?.hub).toBe(true); // an unknown name: the Overview, not a blank page

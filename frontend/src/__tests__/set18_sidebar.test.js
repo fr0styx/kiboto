@@ -9,7 +9,7 @@ const html = readFileSync(resolve(__dirname, '../windows/management-window.html'
 const nav = () => html.slice(html.indexOf('<nav class="mgmt-sidebar-nav"'), html.indexOf('</nav>'));
 
 describe('the sidebar (SET-18; regrouped by setui-a)', () => {
-  it('has Overview and the eleven groups in order, in four clusters; Files, Apps, Calendar and Notifications are apps of their own', () => {
+  it('has Overview and the twelve groups in order, in four clusters (setcv-a: Notifications is back, opening its app’s settings)', () => {
     const keys = [...nav().matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
     // the first row is the search field (SET-20), not an entry
     expect(nav().indexOf('id="mgmt-search-input"')).toBeLessThan(nav().indexOf('mgmt-sidebar-item'));
@@ -24,6 +24,7 @@ describe('the sidebar (SET-18; regrouped by setui-a)', () => {
       'network',
       'away',
       'security',
+      'notifications',
       'hardware',
       'system',
     ]);

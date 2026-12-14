@@ -15,7 +15,6 @@ PAGES = ("frontend/src/windows/management-window.html", "frontend/index.html")
 # prompts and "still looking" words that are true before anything is known; adding to this list
 # is a claim that the text is no reading
 PROMPTS = {
-    "mgmt-sidebar-storage-badge": "Drives",
     "mgmt-sidebar-ups-badge": "Power",
     "tailscale-status-badge": "Checking...",
     "btn-jump-to-2fa": "Configure 2FA →",
