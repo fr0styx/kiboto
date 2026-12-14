@@ -2,7 +2,8 @@
  * Calendar's event editor (calcv-a): a drawer over the week with the title, when (all day or from
  * and to), where, the repeat (every day, week on chosen days, month or year, until a day or a
  * number of times), the reminders (minutes before, or some days before at a time) and "Also notify
- * me from Kiboto", the people at home invited (their answers), which calendar it is in, and notes. Saving a change to a repeating event asks
+ * me from Kiboto", the people at home invited (their answers) and the people invited by e-mail (caldav4: the organizer, an adult,
+ * while outgoing mail is set up; Kiboto tracks no answer from them), which calendar it is in, and notes. Saving a change to a repeating event asks
  * "This one / This and later ones / All of them"; deleting goes to Recently deleted for 30 days.
  * Someone who may only look (a kid on Family, an invited person) sees it read only and answers.
  */
@@ -25,6 +26,7 @@ import {
   faceClass,
   initials,
   daysBefore,
+  keyOf,
   minutesOf,
   remindAt,
   remindOrder,
@@ -39,6 +41,8 @@ export const draft = {
   scope: 'one',
   occ: '',
   /** @type {any[]} */ people: [],
+  /** inviting by e-mail: ok, kid, no_mail or no_reply_to (GET /api/calendar/people) */
+  mail: 'ok',
   /** @type {HTMLElement | null} */ back: null,
   /** the "N days before, at HH:MM" reminder whose days and time show below the chips ("1d@09:00") */
   atEdit: '',
@@ -79,6 +83,7 @@ export function newForm(state, day, time = '') {
     reminders: prefs.remind_default >= 0 ? [prefs.remind_default] : [],
     notify_me: Boolean(prefs.notify_kiboto),
     invitees: [],
+    outside: [],
     calendar: main?.id || '',
   };
 }
@@ -108,6 +113,7 @@ export function formOf(ev, shown) {
     reminders: [...(ev.reminders || [])],
     notify_me: Boolean(ev.notify_me),
     invitees: (ev.invitees || []).map((i) => ({ ...i })),
+    outside: (ev.outside || []).map((o) => ({ ...o })),
     calendar: ev.calendar,
   };
 }
@@ -142,8 +148,12 @@ export function bodyOf(form) {
     reminders: [...form.reminders],
     notify_me: Boolean(form.notify_me),
     invitees: form.invitees.map((i) => i.user),
+    outside: (form.outside || []).map((o) => o.email),
   };
 }
+
+/** Whether it looks like an e-mail address (the server checks it properly). */
+export const MAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /* ---------- markup ---------- */
 
@@ -225,9 +235,33 @@ function pill(answer) {
   return html`<span class="calx-pill is-${found[0]}">${t(found[1], found[2])}</span>`;
 }
 
-function peopleHtml(f, ro, me, maker) {
+/** Someone invited by e-mail: the address, whether the invitation went, and no answer (Kiboto tracks none). */
+function mailRow(o, ro) {
+  const sub = o.failed
+    ? t('calx.mail_failed', 'The invitation could not be sent')
+    : o.sent_at
+      ? t('calx.mail_sent', 'Invitation sent {day}', { day: dayShort(keyOf(new Date(o.sent_at * 1000))) })
+      : t('calx.mail_new', 'The invitation goes when you save');
+  const off = ro
+    ? ''
+    : html`<button type="button" class="calx-ib is-tiny" data-calx-unmail="${o.email}" aria-label="${t('calx.uninvite', 'Take {name} off the list', { name: o.email })}">${icon('x')}</button>`;
+  return html`<li class="calx-person"><span class="calx-face is-mail" aria-hidden="true">@</span><span class="calx-pn"><strong>${o.email}</strong><span class="calx-hint">${sub}</span></span><span class="calx-pill is-mail">${t('calx.by_mail', 'Invited by e-mail')}</span>${off}</li>`;
+}
+
+/** The field to invite by e-mail, or why one cannot (only the organizer, an adult, with outgoing mail set up). */
+function mailAdd(f, ro, organizer) {
+  if (ro || !organizer || draft.mail === 'kid' || (f.outside || []).length >= 50) return '';
+  if (draft.mail === 'no_mail')
+    return html`<p class="calx-hint">${t('calx.mail_off', 'To invite people by e-mail, an administrator sets up outgoing mail in Settings › Notifications.')}</p>`;
+  if (draft.mail === 'no_reply_to')
+    return html`<p class="calx-hint">${t('calx.mail_no_reply', 'To invite people by e-mail, add your e-mail address in My account: their answers go there.')}</p>`;
+  return html`<input class="calx-in calx-mailin" type="email" data-calx-field="invite_mail" maxlength="254" placeholder="${t('calx.invite_mail_ph', 'Or type an e-mail address')}" aria-label="${t('calx.invite_mail', 'Invite by e-mail')}" data-i18n-aria-label="calx.invite_mail" />`;
+}
+
+function peopleHtml(f, ro, me, maker, organizer) {
   const known = new Map(draft.people.map((p) => [p.id, p]));
   const makerName = maker ? maker : me.name;
+  const outside = f.outside || [];
   const rows = [
     html`<li class="calx-person"><span class="calx-face ${faceClass(makerName)}" aria-hidden="true">${initials(makerName)}</span><span class="calx-pn"><strong>${maker && maker !== me.name ? makerName : t('calx.you_named', '{name} (you)', { name: me.name })}</strong><span class="calx-hint">${t('calx.made_it', 'Made this event')}</span></span>${pill('yes')}</li>`,
     ...f.invitees.map((i) => {
@@ -235,27 +269,33 @@ function peopleHtml(f, ro, me, maker) {
       const mine = i.user === me.id;
       return html`<li class="calx-person"><span class="calx-face ${faceClass(i.user)}" aria-hidden="true">${initials(name)}</span><span class="calx-pn"><strong>${mine ? t('calx.you_named', '{name} (you)', { name }) : name}</strong><span class="calx-hint">${t('calx.at_home', 'At home')}</span></span>${pill(i.answer || '')}${ro ? '' : html`<button type="button" class="calx-ib is-tiny" data-calx-uninvite="${i.user}" aria-label="${t('calx.uninvite', 'Take {name} off the list', { name })}">${icon('x')}</button>`}</li>`;
     }),
+    ...outside.map((o) => mailRow(o, ro || !organizer)),
   ];
+  const kid = draft.mail === 'kid';
   const left = draft.people.filter((p) => p.id !== me.id && !f.invitees.some((i) => i.user === p.id));
-  const add =
-    ro || !left.length
+  const pick =
+    ro || kid || !left.length
       ? ''
       : html`<select class="calx-invite" data-calx-field="invite" aria-label="${t('calx.invite', 'Invite someone at home')}" data-i18n-aria-label="calx.invite"><option value="">${t('calx.invite', 'Invite someone at home')}</option>${left.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</select>`;
+  const byMail = kid ? '' : mailAdd(f, ro, organizer);
+  const add = pick || byMail ? html`<div class="calx-addrow">${pick}${byMail}</div>` : '';
   const mine = f.invitees.find((i) => i.user === me.id);
   const answer = mine
     ? html`<div class="calx-line"><span class="calx-lab">${t('calx.your_answer', 'Your answer')}</span><div class="calx-seg" role="group" aria-label="${t('calx.your_answer', 'Your answer')}" data-i18n-aria-label="calx.your_answer">${ANSWERS.map(([a, key, words]) => html`<button type="button" class="calx-seg-b${mine.answer === a ? ' is-on' : ''}" data-calx-answer="${a}" aria-pressed="${mine.answer === a ? 'true' : 'false'}">${t(key, words)}</button>`)}</div></div>`
     : '';
-  if (!f.invitees.length && ro) return '';
+  const any = f.invitees.length || outside.length;
+  if (!any && (ro || kid)) return '';
   return html`<div class="calx-erow"><span class="calx-eic">${icon('users')}</span><div class="calx-efill">
     <div class="calx-line"><strong>${t('calx.invited', 'Invited')}</strong><span class="calx-hint">${answerLine(f.invitees.length ? [{ answer: 'yes' }, ...f.invitees] : [])}</span></div>
-    ${f.invitees.length ? html`<ul class="calx-people">${rows}</ul>` : ''}${answer}${add}
-    ${ro ? '' : html`<p class="calx-hint">${t('calx.invite_note', 'People at home get a notification and answer here. Invitations by e-mail come with phone sync.')}</p>`}
+    ${any ? html`<ul class="calx-people">${rows}</ul>` : ''}${answer}${add}
+    ${ro || kid ? '' : html`<p class="calx-hint">${t('calx.invite_note', 'People at home get a notification and answer here. People invited by e-mail get an e-mail and answer you by e-mail.')}</p>`}
   </div></div>`;
 }
 
 function calendarRowHtml(state, f, ro) {
   const cals = ro ? (state.data?.calendars || []).filter((c) => c.id === f.calendar) : changeable(state);
   const cal = (state.data?.calendars || []).find((c) => c.id === f.calendar);
+  if (ro && !cal) return ''; // invited from a calendar one does not see: nothing to pick or name
   let who = '';
   if (cal?.kind === 'personal') who = t('calx.who_personal', 'Only you see it.');
   else if (cal?.family) who = t('calx.who_family', 'Everyone at home sees it; kids only look.');
@@ -272,10 +312,16 @@ export function drawerHtml(state) {
   const me = state.data?.me || {};
   const ro = Boolean(ev && !ev.can_change);
   const cal = (state.data?.calendars || []).find((c) => c.id === f.calendar);
-  const kind = cal?.kind === 'shared' ? t('calx.shared', 'Shared') : t('calx.own', 'Only you');
+  // invited to an event in a calendar one does not see: say who invited, not whose calendar
+  const kind =
+    !cal && ev?.invited
+      ? t('calx.invited_by', 'Invited by {name}', { name: ev.invited.by || ev.by || '' })
+      : cal?.kind === 'shared'
+        ? t('calx.shared', 'Shared')
+        : t('calx.own', 'Only you');
   const dis = ro ? html` disabled` : '';
   const head = html`<div class="calx-dhd">
-      <p class="calx-kicker ${colourClass(cal?.colour)}"><span class="calx-dot ${colourClass(cal?.colour)}" aria-hidden="true"></span>${calName(cal)} · ${kind}</p>
+      <p class="calx-kicker ${colourClass(cal?.colour)}"><span class="calx-dot ${colourClass(cal?.colour)}" aria-hidden="true"></span>${cal ? html`${calName(cal)} · ` : ''}${kind}</p>
       <input class="calx-title-in" data-calx-field="title" maxlength="256" value="${f.title}" placeholder="${t('calx.title_ph', 'What is it?')}" aria-label="${t('calx.title', 'Title')}" data-i18n-aria-label="calx.title"${dis} />
       <button type="button" class="calx-ib calx-dclose" data-calx="close-editor" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn">${icon('x')}</button></div>`;
   const when = html`<div class="calx-erow"><span class="calx-eic">${icon('clock')}</span><div class="calx-efill">
@@ -297,10 +343,10 @@ export function drawerHtml(state) {
     : html`${repeats ? html`<div class="calx-dft is-scope"><span class="calx-lab">${t('calx.save_for', 'Save the change for')}</span><div class="calx-seg" role="group" aria-label="${t('calx.save_for', 'Save the change for')}" data-i18n-aria-label="calx.save_for">${scope('one', 'calx.this_one', 'This one')}${scope('later', 'calx.this_later', 'This and later ones')}${scope('all', 'calx.all_of_them', 'All of them')}</div></div>` : ''}
       <div class="calx-dft">${ev ? html`<button type="button" class="calx-btn is-danger" data-calx="delete">${t('calx.delete', 'Delete')}</button><span class="calx-hint calx-grow">${t('calx.delete_note_30', 'Deleted events stay in Recently deleted for 30 days.')}</span>` : html`<span class="calx-grow"></span>`}
         <button type="button" class="calx-btn" data-calx="close-editor">${t('mw.cancel', 'Cancel')}</button>
-        <button type="button" class="calx-btn is-primary" data-calx="save">${f.invitees.length ? t('calx.save_tell', 'Save and tell people') : t('calx.save', 'Save')}</button></div>`;
+        <button type="button" class="calx-btn is-primary" data-calx="save">${f.invitees.length || (f.outside || []).length ? t('calx.save_tell', 'Save and tell people') : t('calx.save', 'Save')}</button></div>`;
   return html`<div class="calx-scrim" data-calx="close-editor"></div>
     <aside class="calx-drawer" role="dialog" aria-modal="true" aria-label="${f.title || t('calx.new_event', 'New event')}" data-calx-drawer>
-      ${head}<div class="calx-dbody">${when}${repeatHtml(f, ro)}${remindersHtml(f, ro)}${peopleHtml(f, ro, me, ev?.by)}${calendarRowHtml(state, f, ro)}${notes}</div>
+      ${head}<div class="calx-dbody">${when}${repeatHtml(f, ro)}${remindersHtml(f, ro)}${peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer))}${calendarRowHtml(state, f, ro)}${notes}</div>
       <div class="calx-dfoot">${foot}</div>
     </aside>`;
 }
@@ -344,6 +390,18 @@ export function readField(el) {
     const p = draft.people.find((x) => x.id === v);
     if (p) f.invitees.push({ user: p.id, name: p.name, answer: '' });
     return true;
+  } else if (name === 'invite_mail') {
+    const mail = String(v || '')
+      .trim()
+      .toLowerCase();
+    if (!mail) return false;
+    if (!MAIL_RE.test(mail)) {
+      showToast(t('calx.bad_mail', 'That is not an e-mail address.'), 'error');
+      return false;
+    }
+    f.outside = f.outside || [];
+    if (!f.outside.some((o) => o.email === mail)) f.outside.push({ email: mail, sent_at: 0, failed: false });
+    return true;
   } else if (name === 'calendar') {
     f.calendar = v;
     return true;
@@ -370,7 +428,7 @@ export function clickInDrawer(el) {
   const f = draft.form;
   const b = /** @type {HTMLElement | null} */ (
     el.closest(
-      '[data-calx-switch],[data-calx-wd],[data-calx-ends],[data-calx-unremind],[data-calx-atedit],[data-calx-uninvite],[data-calx-scope]'
+      '[data-calx-switch],[data-calx-wd],[data-calx-ends],[data-calx-unremind],[data-calx-atedit],[data-calx-uninvite],[data-calx-unmail],[data-calx-scope]'
     )
   );
   if (!b || /** @type {HTMLButtonElement} */ (b).disabled) return false;
@@ -395,11 +453,33 @@ export function clickInDrawer(el) {
   } else if (d.calxUnremind) f.reminders = f.reminders.filter((m) => String(m) !== d.calxUnremind);
   else if (d.calxAtedit) draft.atEdit = draft.atEdit === d.calxAtedit ? '' : d.calxAtedit;
   else if (d.calxUninvite) f.invitees = f.invitees.filter((i) => i.user !== d.calxUninvite);
+  else if (d.calxUnmail) f.outside = (f.outside || []).filter((o) => o.email !== d.calxUnmail);
   else if (d.calxScope) draft.scope = d.calxScope;
   return true;
 }
 
+// what the server refuses about inviting, in the reader's language (calendar_invites.check)
+const REFUSED = {
+  calendar_kid_invite: () => t('calx.err_kid_invite', 'Kids can’t invite people.'),
+  calendar_mail_organizer: () =>
+    t('calx.err_mail_organizer', 'Only the person who made this event invites people by e-mail.'),
+  calendar_no_mail: () =>
+    t(
+      'calx.mail_off',
+      'To invite people by e-mail, an administrator sets up outgoing mail in Settings › Notifications.'
+    ),
+  calendar_no_reply_to: () =>
+    t(
+      'calx.mail_no_reply',
+      'To invite people by e-mail, add your e-mail address in My account: their answers go there.'
+    ),
+  calendar_too_many_outside: () => t('calx.err_too_many', 'At most 50 people by e-mail for one event.'),
+  calendar_bad_email: () => t('calx.bad_mail', 'That is not an e-mail address.'),
+};
+
 function said(err) {
+  const known = REFUSED[err?.error || err?.body?.error];
+  if (known) return known();
   return err?.message || err?.detail || t('calx.not_saved', 'That could not be saved.');
 }
 
@@ -411,6 +491,13 @@ export async function saveDraft() {
     if (Boolean(ev.notify_me) === Boolean(f.notify_me)) return true;
     await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}`, { notify_me: f.notify_me });
     return true;
+  }
+  // an address typed but not yet taken (the Save click came before its change)
+  const pending = /** @type {HTMLInputElement | null} */ (
+    document.querySelector('[data-calx-drawer] [data-calx-field="invite_mail"]')
+  );
+  if (pending?.value.trim() && !(f.outside || []).some((o) => o.email === pending.value.trim().toLowerCase())) {
+    if (!readField(pending)) return false;
   }
   const body = bodyOf(f);
   if (!body.title) {

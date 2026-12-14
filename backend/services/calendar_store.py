@@ -10,7 +10,9 @@ reading it never wakes a drive), next to the outside calendars (feeds) it held b
                 by ical_rrule, owner decision 10), dates taken out of it, single dates changed on
                 their own, reminders (minutes before, all day counting from 09:00; or "N days before at
                 HH:MM", written "1d@09:00", in the reminded person's time zone), who asked Kiboto to
-                notify them too (owner decision 8), and the people at home invited with their answers
+                notify them too (owner decision 8), the people at home invited with their answers,
+                and the people invited by e-mail ("outside", calendar_invites; "seq" counts the
+                changes they were sent; store["invite_mail"] keeps when each e-mail went)
     tasks       a title, a due day or none, done or not
     day_notes   a few lines on one day of one calendar
     deleted     what was deleted, kept 30 days (owner decision 11) so it can be put back
@@ -461,8 +463,8 @@ def checked_reminders(values: Any) -> list[int | str]:
 
 
 def checked_invitees(values: Any, keep: list[dict[str, Any]], known: dict[str, str], me: str) -> list[dict[str, Any]]:
-    """People at home, each once, with the answer they gave kept; e-mail invitations come with phone
-    sync (calcv-b), so an address is refused here rather than kept and never sent."""
+    """People at home, each once, with the answer they gave kept. People outside the household are
+    invited by e-mail address (calendar_invites.checked_outside), never here."""
     before = {i.get("user"): i.get("answer", "") for i in keep}
     out = []
     for v in values or []:
@@ -505,7 +507,8 @@ def change_event(
         ev["updated_at"] = now
         return ev
     # "This and later ones": the series ends the day before; a new one starts at this date
-    later = {k: v for k, v in ev.items() if k not in ("overrides", "exdates")}
+    # a new series: its own UID and its own count of changes (iTIP), not the phone's or the old one's
+    later = {k: v for k, v in ev.items() if k not in ("overrides", "exdates", "uid", "seq")}
     later.update({"id": new_id(), "date": occ, "created_at": now, "updated_at": now})
     span = length_of(ev)
     later["end_date"] = _at(ev, occ, span)["end_date"]

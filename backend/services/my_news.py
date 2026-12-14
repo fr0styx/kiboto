@@ -2,7 +2,8 @@
 came in through your upload link", next to the household's entries.
 
 notifications.tell_about_me writes one line here for the person it tells, when the kind is one of
-Files' own (notif_prefs.SUBKINDS) and the person's In the bell tick for it is on. Each person's lines
+Files' own (notif_prefs.SUBKINDS) or an invitation to an event (caldav4), and the person's In the
+bell tick for it is on. Each person's lines
 are theirs only: the API reads and marks the caller's own, never anyone else's. A line is kept 30
 days, at most PER_PERSON per person, in notification_mine.json in the data folder (the system disk,
 never a pool). A person's lines go when their account is deleted.
@@ -22,7 +23,9 @@ from backend.fsutil import atomic_write_json, json_locked, read_json
 FEED_FILE = os.path.join(DATA_DIR, "notification_mine.json")
 KEEP_S = 30 * 86400
 PER_PERSON = 100
-LINKS = {"files_shared": "files", "files_upload": "files"}
+LINKS = {"files_shared": "files", "files_upload": "files", "calendar_invite": "calendar"}
+# besides Files' own kinds: an invitation to an event (calendar_invites.tell), by the Calendar row's tick
+OTHER_KINDS = ("calendar_invite",)
 
 
 def _key(username: str) -> str:
@@ -41,7 +44,7 @@ def wanted(username: str, kind: str) -> bool:
     In the bell tick for it on (on unless they took it off)."""
     from backend.services import notif_prefs
 
-    if kind not in notif_prefs.SUBKINDS or not _key(username):
+    if kind not in (*notif_prefs.SUBKINDS, *OTHER_KINDS) or not _key(username):
         return False
     user = notif_prefs.user_of(username)
     if not notif_prefs.may_get(user, kind):

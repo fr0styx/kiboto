@@ -40,7 +40,7 @@ SUBS_FILE = os.path.join(DATA_DIR, "push_subscriptions.json")
 CONTACT = SETTINGS.push_contact
 _lock = threading.Lock()
 TEST = "test"  # a test the person sent themself: never held, and a kid's added phone gets it too
-KID_KINDS = ("calendar", "files_shared", TEST)
+KID_KINDS = ("calendar", "calendar_invite", "files_shared", TEST)
 KEPT = ("paused", "linked_by", "linked_at")  # a device's own settings, kept when it subscribes again
 
 

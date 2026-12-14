@@ -10987,6 +10987,15 @@
       "title": "Notify Me",
       "type": "boolean"
      },
+     "outside": {
+      "description": "People outside the household, by e-mail address: each gets an invitation e-mail (the organizer only, an adult, while outgoing mail is set up; at most 50)",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 60,
+      "title": "Outside",
+      "type": "array"
+     },
      "reminders": {
       "description": "Minutes before (30), or \"N days before, at HH:MM\" written 1d@09:00 (1 to 7 days)",
       "items": {
@@ -11164,6 +11173,22 @@
        }
       ],
       "title": "Notify Me"
+     },
+     "outside": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 60,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "People outside the household, by e-mail address: each gets an invitation e-mail (the organizer only, an adult, while outgoing mail is set up; at most 50)",
+      "title": "Outside"
      },
      "reminders": {
       "anyOf": [
@@ -51901,6 +51926,12 @@
    "PeopleOut": {
     "additionalProperties": true,
     "properties": {
+     "mail": {
+      "default": "ok",
+      "description": "Inviting by e-mail: ok, kid (kids invite nobody), no_mail (outgoing mail not set up) or no_reply_to (no account e-mail for the answers)",
+      "title": "Mail",
+      "type": "string"
+     },
      "people": {
       "items": {
        "additionalProperties": true,
@@ -87932,7 +87963,7 @@
   },
   "/api/v1/calendar/people": {
    "get": {
-    "description": "The people at home one may invite or add to a shared calendar: names and adult or kid.",
+    "description": "The people at home one may invite or add to a shared calendar: names and adult or kid; and\nwhether the person may invite by e-mail (mail).",
     "operationId": "calendar_people_api_v1_calendar_people_get",
     "responses": {
      "200": {

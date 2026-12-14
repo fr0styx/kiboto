@@ -333,7 +333,10 @@ export async function openEditor(id = '', occ = '', day = '', time = '') {
   E.draft.back = /** @type {HTMLElement | null} */ (document.activeElement);
   E.draft.people = await api
     .get('/api/calendar/people')
-    .then((r) => r.people || [])
+    .then((r) => {
+      E.draft.mail = r.mail || 'ok';
+      return r.people || [];
+    })
     .catch(() => []);
   state.layer = 'editor';
   state.menu = null;
@@ -505,7 +508,11 @@ async function onLayerClick(el, act) {
   if (restoreBtn) return restore(restoreBtn.dataset.calxRestore || '');
   const ans = /** @type {HTMLElement | null} */ (el.closest('[data-calx-answer]'));
   if (ans && E.draft.ev) {
-    await E.answer(ans.dataset.calxAnswer).catch((err) => showToast(err?.message || '', 'error'));
+    const ok = await E.answer(ans.dataset.calxAnswer).then(
+      () => true,
+      (err) => showToast(err?.message || '', 'error')
+    );
+    if (ok) load(); // a yes shows it plain, a no takes it out of the views behind
     return renderLayer();
   }
   if (state.layer === 'editor' && E.clickInDrawer(el)) renderLayer();

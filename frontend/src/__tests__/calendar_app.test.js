@@ -601,6 +601,7 @@ describe('the event editor', () => {
         reminders: [30],
         notify_me: false,
         invitees: ['u-alex'],
+        outside: [],
       })
     );
   });
@@ -690,6 +691,8 @@ describe('the event editor', () => {
     click('[data-calx-ev="e-look"]');
     await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
     expect(q('[data-calx-drawer] [data-calx-field="title"]').disabled).toBe(true);
+    expect(text('.calx-kicker')).toBe('Invited by Den'); // a calendar Sam does not see
+    expect(q('[data-calx-drawer] [data-calx-field="calendar"]')).toBeNull();
     expect(q('[data-calx-switch="all_day"]').title).toBe('You can look at this event but not change it.');
     expect(text('[data-calx="save"]')).toBe('Done');
     expect(q('[data-calx-unremind]')).toBeNull();
@@ -698,6 +701,8 @@ describe('the event editor', () => {
       expect(api.post).toHaveBeenCalledWith('/api/calendar/events/e-look/answer', { answer: 'maybe' })
     );
     await vi.waitFor(() => expect(q('[data-calx-answer="maybe"]').getAttribute('aria-pressed')).toBe('true'));
+    // the views behind follow the answer (a no takes it out of them)
+    await vi.waitFor(() => expect(gets().filter((u) => u.startsWith('/api/calendar/overview')).length).toBe(2));
     click('[data-calx-switch="notify"]');
     click('[data-calx="save"]');
     await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/events/e-look', { notify_me: true }));
@@ -1173,5 +1178,115 @@ describe('minimizing and closing', () => {
   it('a day that is not one is ignored', () => {
     C.openCalendarApp({ day: 'soon' });
     expect(C.state.day).toBe('2026-12-10');
+  });
+});
+
+describe('invitations (caldav4)', () => {
+  const OUT = { email: 'coach@example.org', sent_at: new Date(2026, 11, 7, 12).getTime() / 1000, failed: false };
+
+  it('the organizer invites by e-mail: a typed address is checked, listed, taken off and sent', async () => {
+    await openAt();
+    click('[data-calx="new"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(q('[data-calx-field="invite_mail"]').placeholder).toBe('Or type an e-mail address');
+    change('[data-calx-drawer] [data-calx-field="title"]', 'Match');
+    change('[data-calx-field="invite_mail"]', 'not an address');
+    expect(showToast).toHaveBeenCalledWith('That is not an e-mail address.', 'error');
+    change('[data-calx-field="invite_mail"]', ' Coach@Example.org ');
+    change('[data-calx-field="invite_mail"]', 'ref@example.org');
+    change('[data-calx-field="invite_mail"]', 'coach@example.org'); // once only
+    expect(E.draft.form.outside.map((o) => o.email)).toEqual(['coach@example.org', 'ref@example.org']);
+    expect(text('.calx-people')).toContain('Invited by e-mail');
+    expect(text('.calx-people')).toContain('The invitation goes when you save');
+    expect(text('[data-calx="save"]')).toBe('Save and tell people');
+    click('[data-calx-unmail="ref@example.org"]');
+    // an address typed and not yet taken goes with the save
+    q('[data-calx-field="invite_mail"]').value = 'ana@example.org';
+    click('[data-calx="save"]');
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/api/calendar/events',
+        expect.objectContaining({ title: 'Match', outside: ['coach@example.org', 'ana@example.org'] })
+      )
+    );
+  });
+
+  it('says why one cannot invite by e-mail, and kids get no invite controls', async () => {
+    api.get.mockImplementation(async (url) =>
+      url.startsWith('/api/calendar/overview')
+        ? structuredClone(ov)
+        : url.startsWith('/api/calendar/people')
+          ? { people: [SAM, ALEX], mail: 'no_mail' }
+          : {}
+    );
+    await openAt();
+    click('[data-calx="new"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(q('[data-calx-field="invite_mail"]')).toBeNull();
+    expect(text('[data-calx-drawer]')).toContain('an administrator sets up outgoing mail');
+    E.draft.mail = 'no_reply_to';
+    C.renderLayer();
+    expect(text('[data-calx-drawer]')).toContain('add your e-mail address in My account');
+    E.draft.mail = 'kid';
+    C.renderLayer();
+    expect(q('[data-calx-field="invite"]')).toBeNull();
+    expect(q('[data-calx-field="invite_mail"]')).toBeNull();
+    expect(q('.calx-people')).toBeNull();
+  });
+
+  it('shows who was invited by e-mail, whether it went, and nobody else may change that list', async () => {
+    full['e-train'].organizer = true;
+    full['e-train'].outside = [OUT, { email: 'ref@example.org', sent_at: 0, failed: true }];
+    await openAt();
+    click('[data-calx-ev="e-train"][data-occ="2026-12-09"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    const rows = qa('.calx-person').map((r) => r.textContent.replace(/\s+/g, ' ').trim());
+    expect(rows.find((r) => r.includes('coach@example.org'))).toMatch(/Invitation sent 7 Dec 2026.*Invited by e-mail/);
+    expect(rows.find((r) => r.includes('ref@example.org'))).toContain('The invitation could not be sent');
+    expect(q('[data-calx-unmail="coach@example.org"]')).not.toBeNull();
+    C.closeCalendarApp();
+    full['e-train'].organizer = false;
+    await openAt();
+    click('[data-calx-ev="e-train"][data-occ="2026-12-09"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(q('[data-calx-unmail]')).toBeNull();
+    expect(q('[data-calx-field="invite_mail"]')).toBeNull();
+  });
+
+  it('the server’s refusals read in words', async () => {
+    api.post.mockRejectedValueOnce(Object.assign(new Error('x'), { error: 'calendar_too_many_outside' }));
+    await openAt();
+    click('[data-calx="new"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    change('[data-calx-drawer] [data-calx-field="title"]', 'Match');
+    click('[data-calx="save"]');
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('At most 50 people by e-mail for one event.', 'error')
+    );
+  });
+
+  it('an invitation not answered, or a maybe, is faded and marked Invited; a yes is not', async () => {
+    ov.events.push({
+      id: 'e-fam',
+      calendar: 'c-fam',
+      title: 'Lunch',
+      date: '2026-12-13',
+      time: '',
+      end_date: '2026-12-13',
+      repeats: false,
+      invited: { answer: 'maybe', by: 'Den' },
+    });
+    await openAt();
+    const look = q('[data-calx-ev="e-look"]');
+    expect(look.classList.contains('is-asked')).toBe(true);
+    expect(look.textContent).toContain('Invited · ');
+    expect(look.getAttribute('aria-label')).toMatch(/^Invited, Den’s match/);
+    const chip = q('.calx-chip[data-calx-ev="e-fam"]');
+    expect(chip.classList.contains('is-asked')).toBe(true);
+    expect(chip.textContent).toBe('Invited · Lunch');
+    C.closeCalendarApp();
+    ov.events.at(-1).invited.answer = 'yes';
+    await openAt();
+    expect(q('.calx-chip[data-calx-ev="e-fam"]').classList.contains('is-asked')).toBe(false);
   });
 });

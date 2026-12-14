@@ -24,6 +24,7 @@ const PLACE_NAMES = {
   alerts: ['events.place.alerts', 'Notifications'],
   apps: ['dock.containers', 'App Center'],
   backup: ['mgmt.sidebar_backup', 'Backup'],
+  calendar: ['mgmt.sidebar_calendar', 'Calendar'], // an invitation in the person's own news
   cards: ['mgmt.sidebar_copy', 'Card copies'],
   drives: ['dh.title', 'Drive Health'],
   events: ['mgmt.sidebar_events', 'Event Log'],

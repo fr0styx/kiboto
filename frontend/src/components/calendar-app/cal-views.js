@@ -92,22 +92,31 @@ function dayHead(key, today) {
   return html`<button type="button" class="calx-dhead${on ? ' is-today' : ''}" data-calx-day="${key}" title="${dayLong(key)}"${on ? html` aria-current="date"` : ''}><span class="calx-dname">${weekdayShort(key)}</span><span class="calx-dnum">${dateOf(key).getDate()}</span></button>`;
 }
 
+/** An invitation not answered yet (or a maybe): drawn faded and marked Invited (owner, 14 Dec). */
+export const asked = (e) => Boolean(e?.invited) && ['', 'maybe'].includes(e.invited.answer || '');
+
+/** "Invited · " before what an invitation says. */
+const invitedMark = (e) => (asked(e) ? `${t('calx.invited_mark', 'Invited')} · ` : '');
+
 function allDayChip(e) {
   const tag = e.kind === 'event' ? 'button' : 'span';
   const attrs = e.kind === 'event' ? html` type="button" data-calx-ev="${e.id}" data-occ="${e.occ || ''}"` : '';
-  return html`<${tag}${attrs} class="calx-chip ${colourClass(e.colour)}" title="${e.title}">${e.title}</${tag}>`;
+  const words = `${invitedMark(e)}${e.title}`;
+  return html`<${tag}${attrs} class="calx-chip ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" title="${words}">${words}</${tag}>`;
 }
 
 function block(p) {
   const e = p.ev;
   // a short one says when it starts; the place only when there is room
-  const sub = p.height < 45 ? e.time : [timeRange(e), e.location].filter(Boolean).join(' · ');
-  const label = [e.title, timeRange(e), e.location, e.calLabel].filter(Boolean).join(', ');
+  const sub = invitedMark(e) + (p.height < 45 ? e.time : [timeRange(e), e.location].filter(Boolean).join(' · '));
+  const label = [asked(e) ? t('calx.invited_mark', 'Invited') : '', e.title, timeRange(e), e.location, e.calLabel]
+    .filter(Boolean)
+    .join(', ');
   const body = html`<span class="calx-ev-t"><span class="calx-ev-name">${e.title}</span>${e.repeats ? icon('repeat', 'calx-ev-rep') : ''}</span><span class="calx-ev-s">${sub}</span>`;
   const pos = html`data-top="${p.top}" data-h="${p.height}" data-col="${p.col}" data-cols="${p.cols}"`;
   if (e.kind !== 'event')
     return html`<div class="calx-ev is-ro ${colourClass(e.colour)}" ${pos} title="${label}">${body}</div>`;
-  return html`<button type="button" class="calx-ev ${colourClass(e.colour)}${e.invited && !e.invited.answer ? ' is-asked' : ''}" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" ${pos} aria-label="${label}">${body}</button>`;
+  return html`<button type="button" class="calx-ev ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" ${pos} aria-label="${label}">${body}</button>`;
 }
 
 /**
@@ -167,7 +176,7 @@ export function monthHtml(state, today) {
 /* ---------- the list (and the phone's agenda) ---------- */
 
 function agendaRow(e) {
-  const sub = [e.calLabel, e.location].filter(Boolean).join(' · ');
+  const sub = invitedMark(e) + [e.calLabel, e.location].filter(Boolean).join(' · ');
   const time = e.time
     ? html`<span class="calx-at"><span>${e.time}</span><span>${e.end_time || ''}</span></span>`
     : html`<span class="calx-at"><span>${t('calx.all_day', 'All day')}</span></span>`;

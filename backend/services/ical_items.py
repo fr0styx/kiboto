@@ -344,6 +344,8 @@ def _store_event(e: dict[str, Any], zone_name: str, stamp: str) -> ical.Componen
         ev.add("RRULE", _rule_text(str(e["rrule"]), clock, zone_name))
         for day in e.get("exdates") or []:
             _when("EXDATE", day, clock, zone_name, ev)
+    if e.get("seq"):  # an event invited to by e-mail counts its changes (iTIP, RFC 5546)
+        ev.add("SEQUENCE", str(int(e["seq"])))
     ev.children += _store_alarms(e, summary, bool(clock))
     return ev
 
@@ -404,10 +406,69 @@ def _override(item: dict[str, Any], occ: str, zone_name: str, stamp: str) -> ica
     return ev
 
 
-def object_text(item: dict[str, Any], kind: str, zone_name: str | None = None) -> str:
+def _cn(name: str) -> list[tuple[str, list[str]]]:
+    name = " ".join(str(name or "").split())[:100]
+    return [("CN", [name])] if name else []
+
+
+def add_people(ev: ical.Component, people: dict[str, Any] | None) -> None:
+    """ORGANIZER and ATTENDEE lines (invitations, ADR 0026 step 8): people = {"organizer": (name,
+    address), "attendees": [(name, address, PARTSTAT, RSVP)]}; RFC 6638 wants them in every copy."""
+    if not people:
+        return
+    name, addr = people["organizer"]
+    ev.add("ORGANIZER", addr, _cn(name))
+    for name, addr, partstat, rsvp in people.get("attendees") or []:
+        params = [*_cn(name), ("ROLE", ["REQ-PARTICIPANT"]), ("PARTSTAT", [partstat])]
+        ev.add("ATTENDEE", addr, params + ([("RSVP", ["TRUE"])] if rsvp else []))
+
+
+def _event_object(
+    item: dict[str, Any], zone_name: str, stamp: str, people: dict[str, Any] | None
+) -> list[ical.Component]:
+    """The event and its RECURRENCE-ID copies, with the household's VTIMEZONE first when it is timed."""
+    master = _store_event(item, zone_name, stamp)
+    if master is None:
+        raise ValueError("not an event")
+    own = sorted((item.get("overrides") or {}).keys())
+    copies = [c for c in (_override(item, occ, zone_name, stamp) for occ in own) if c is not None]
+    for comp in (master, *copies):
+        add_people(comp, people)
+    out = []
+    if item.get("time"):
+        years = [int(str(d)[:4]) for d in [item["date"], *own] if str(d)[:4].isdigit()]
+        out.append(_zone_block(zone_name, min(years), max(years) + (5 if item.get("rrule") else 1)))
+    return [*out, master, *copies]
+
+
+def itip_text(
+    item: dict[str, Any], method: str, people: dict[str, Any], zone_name: str | None = None, now: float = 0.0
+) -> str:
+    """The event as an iTIP message (RFC 5546) for an e-mail invitation: METHOD:REQUEST (an invitation
+    or its update, its SEQUENCE counting the changes) or METHOD:CANCEL; no reminders (VALARM)."""
+    zone_name = zone_name if zone_name and ical_tz.known_name(zone_name) else ical_tz.household_zone_name()
+    stamp = dt.datetime.fromtimestamp(now or 0, dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    cal = ical.Component("VCALENDAR")
+    cal.add("PRODID", PRODID)
+    cal.add("VERSION", "2.0")
+    cal.add("CALSCALE", "GREGORIAN")
+    cal.add("METHOD", method)
+    comps = _event_object(item, zone_name, stamp, people)
+    for comp in comps:
+        if comp.name == "VEVENT":
+            comp.children = [c for c in comp.children if c.name != "VALARM"]
+            comp.add("STATUS", "CANCELLED" if method == "CANCEL" else "CONFIRMED")
+    cal.children += comps
+    return ical.serialize(cal)
+
+
+def object_text(
+    item: dict[str, Any], kind: str, zone_name: str | None = None, people: dict[str, Any] | None = None
+) -> str:
     """One event (its repeat, the dates taken out, and each date changed on its own as a
     RECURRENCE-ID copy) or one task, as the calendar object a phone reads at /dav/. DTSTAMP is when
-    the item last changed, so the text stays the same until it changes; no METHOD (RFC 4791)."""
+    the item last changed, so the text stays the same until it changes; no METHOD (RFC 4791).
+    `people` names who is invited (add_people)."""
     zone_name = zone_name if zone_name and ical_tz.known_name(zone_name) else ical_tz.household_zone_name()
     changed = float(item.get("updated_at") or item.get("created_at") or 0)
     stamp = dt.datetime.fromtimestamp(changed, dt.UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -418,13 +479,5 @@ def object_text(item: dict[str, Any], kind: str, zone_name: str | None = None) -
     if kind == "task":
         cal.children.append(_store_task(item, stamp))
         return ical.serialize(cal)
-    master = _store_event(item, zone_name, stamp)
-    if master is None:
-        raise ValueError("not an event")
-    own = sorted((item.get("overrides") or {}).keys())
-    copies = [c for c in (_override(item, occ, zone_name, stamp) for occ in own) if c is not None]
-    if item.get("time"):
-        years = [int(str(d)[:4]) for d in [item["date"], *own] if str(d)[:4].isdigit()]
-        cal.children.append(_zone_block(zone_name, min(years), max(years) + (5 if item.get("rrule") else 1)))
-    cal.children += [master, *copies]
+    cal.children += _event_object(item, zone_name, stamp, people)
     return ical.serialize(cal)

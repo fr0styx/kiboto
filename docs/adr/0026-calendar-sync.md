@@ -102,6 +102,44 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
   for the office suite's calendar and contacts beside Kiboto's own set-up file.
 - **Alerts.** Reminders go to phones as `VALARM`s; Kiboto itself notifies only those who chose
   "Also notify me from Kiboto" (decision 8).
+- **Invitations (step 8; `services/calendar_invites.py`, `services/calendar_imip.py`).** People at
+  home are invited by account: the event shows in their Calendar at once, faded and marked
+  "Invited" until they say yes, and they answer Yes / Maybe / No; No takes it out of their own views
+  (search still finds it, so they can change their mind); the organizer, the person who made the
+  event, sees each answer. Kids are invited and answer but invite nobody; guests have no calendar
+  and are never invited. An invitation is a Calendar notification kind (`calendar_invite`): the bell,
+  phone push and the person's own routes, by their Notification settings, kids included. People
+  outside the household are invited by e-mail address: Kiboto sends each an iMIP message (RFC 6047)
+  through its own outgoing mail (Settings › Notifications), written with Python's own `email` and
+  `smtplib`: a short text, and the event as `METHOD:REQUEST` both inline and as `invite.ics`, with
+  Reply-To the organizer's account e-mail. Only an adult organizer invites by e-mail, only while
+  outgoing mail is set up and they have an account e-mail, at most 50 addresses an event; Kiboto
+  tracks no answer from them (the editor shows "Invited by e-mail" and whether the message went).
+  Each message names only the organizer and that one person, and carries no reminders. A change of
+  what the event says sends them an update (`REQUEST`, `SEQUENCE` one higher); taking someone off
+  the list, deleting the event or a date of it sends `CANCEL` (or an update with the date taken
+  out). Each batch of sends writes one security-log line (`calendar.invite_mail`, shown in Activity)
+  with counts only. The sends run after the save, in the background. Deleting a whole calendar,
+  restoring an event from Recently deleted and the end of a 30-day wait send no e-mail.
+- **Invitations on phones (RFC 6638, as far as iPhone and DAVx5 need it).** Kiboto schedules
+  itself: `OPTIONS` says `calendar-auto-schedule`, and the principal answers
+  `calendar-user-address-set` (the person's address at home `mailto:p-<account id>@kiboto.home.arpa`
+  first, RFC 8375's home-network name, then their account e-mail if any, then the principal),
+  `calendar-user-type` `INDIVIDUAL`, `schedule-inbox-URL` and `schedule-outbox-URL`. The inbox is
+  always empty (invitations arrive straight in a calendar); a free-busy question `POST`ed to the
+  outbox gets "5.3 not supported" for everyone asked. Each event carries its `ORGANIZER` and
+  `ATTENDEE`s (people at home by their address at home with their `PARTSTAT`, people outside by
+  e-mail with `NEEDS-ACTION`). A phone that writes an event with `ATTENDEE`s is its person inviting
+  them, by the same rules as the window (a kid's is refused with `403 need-privileges`); an event
+  without any `ATTENDEE` leaves the people invited as they were. An event someone is invited to in a
+  calendar they do not read shows on their phone in a calendar of its own, **Invitations**
+  (`/dav/calendars/<id>/invited/`, listed while it holds something). There, and in a calendar they
+  may only look at (a kid's Family), writing the event back is their answer: only their own
+  `PARTSTAT` is taken, and deleting it says no. What phones show: iOS shows the people with their
+  answers, an organizer's phone can add and remove people (each change goes through Kiboto), and
+  an invitee's iPhone shows Accept / Maybe / Decline on events where it finds its own address;
+  DAVx5 hands the event to the phone's calendar app, which shows the attendees and, in most apps,
+  the person's own answer. Neither shows the "Invited by e-mail" status.
 
 ## Limits
 

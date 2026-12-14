@@ -8,8 +8,10 @@ CalDAV resources, for one person, by the store's own rules (calendar_store.reada
     ctag / sync_token / changes      from the store's change journal (calendar_store.journal)
     in_range(item, kind, lo, hi)     whether a calendar-query's time-range takes it
 
-Day notes and outside links (feeds) are not synced; events of calendars the person is not in, where
-they are only invited, come with invitations (a later step).
+Day notes and outside links (feeds) are not synced. Events of calendars the person does not read,
+where they are invited (and have not said no), are in one more calendar of theirs, Invitations
+(INVITED, ADR 0026 step 8): there they answer, and nothing else changes. Every event someone is
+invited to names its organizer and attendees (people_of) as RFC 6638 phones show them.
 """
 
 from __future__ import annotations
@@ -23,7 +25,9 @@ from backend.services import calendar_store as cs
 from backend.services.calendar_store import Who
 
 SYNC_NS = "https://kiboto.net/ns/sync/"
-FORMAT = "1"  # the iCalendar Kiboto writes for one item; a new one changes every ETag
+# the iCalendar Kiboto writes for one item; a new one changes every ETag (2: organizer and attendees)
+FORMAT = "2"
+INVITED = "invited"  # the calendar of events one is invited to from calendars one does not read
 KINDS = {"event": "events", "task": "tasks"}
 COLOURS = {
     "teal": "#33CDB8FF",
@@ -48,8 +52,29 @@ def calendars(store: dict[str, Any], who: Who) -> list[dict[str, Any]]:
 
 
 def readable(store: dict[str, Any], who: Who, cal_id: str) -> dict[str, Any] | None:
+    if cal_id == INVITED:
+        return {"id": INVITED, "kind": INVITED} if who.uid and who.kind != "guest" else None
     cal = cs.calendar(store, cal_id)
     return cal if cal and cs.can_read(cal, who) else None
+
+
+def answer_of(ev: dict[str, Any], uid: str) -> str | None:
+    """The person's answer to an invitation ('' not yet), or None when they are not invited."""
+    mine = next((i for i in ev.get("invitees") or [] if i.get("user") == uid), None)
+    return None if mine is None else str(mine.get("answer") or "")
+
+
+def invited(store: dict[str, Any], who: Who) -> list[dict[str, Any]]:
+    """The events the person is invited to in calendars they do not read, but those they said no to."""
+    out = []
+    for ev in store.get("events", []):
+        answer = answer_of(ev, who.uid)
+        if answer is None or answer == "no" or not ev.get("id"):
+            continue
+        cal = cs.calendar(store, str(ev.get("calendar") or ""))
+        if not cal or not cs.can_read(cal, who):
+            out.append(ev)
+    return out
 
 
 def items(store: dict[str, Any], cal_id: str) -> list[tuple[str, dict[str, Any]]]:
@@ -60,10 +85,47 @@ def items(store: dict[str, Any], cal_id: str) -> list[tuple[str, dict[str, Any]]
     return out
 
 
+def items_for(store: dict[str, Any], who: Who, cal_id: str) -> list[tuple[str, dict[str, Any]]]:
+    """items(), and for Invitations the events the person is invited to there."""
+    if cal_id == INVITED:
+        return [("event", e) for e in invited(store, who)] if who.kind != "guest" else []
+    return items(store, cal_id)
+
+
 def find(store: dict[str, Any], who: Who, cal_id: str, item_id: str) -> tuple[str, dict[str, Any]] | None:
     if not readable(store, who, cal_id):
         return None
-    return next(((k, i) for k, i in items(store, cal_id) if i.get("id") == item_id), None)
+    return next(((k, i) for k, i in items_for(store, who, cal_id) if i.get("id") == item_id), None)
+
+
+def invited_tag(store: dict[str, Any], who: Who, zone: str) -> str:
+    """Invitations' ctag and sync-token: changes whenever one of its events does, or one comes or goes."""
+    marks = sorted((e["id"], etag(e, "event", zone)) for e in invited(store, who))
+    return hashlib.sha256(json.dumps(marks).encode("utf-8")).hexdigest()[:24]
+
+
+PARTSTAT = {"yes": "ACCEPTED", "maybe": "TENTATIVE", "no": "DECLINED", "": "NEEDS-ACTION"}
+
+
+def people_of(ev: dict[str, Any], names: dict[str, str]) -> dict[str, Any] | None:
+    """Who an event names when someone is invited (ical_items.add_people): the organizer (who made
+    it), also as the first attendee, then the people at home with their answers and the people
+    invited by e-mail. People at home are named by their address at home, never their own e-mail."""
+    from backend.services import calendar_invites
+
+    if not ev.get("invitees") and not ev.get("outside"):
+        return None
+    org = str(ev.get("by") or "")
+    me = (names.get(org, ""), calendar_invites.address(org))
+    attendees = [(*me, "ACCEPTED", False)]
+    for i in ev.get("invitees") or []:
+        answer = str(i.get("answer") or "")
+        uid = str(i.get("user") or "")
+        attendees.append(
+            (names.get(uid, ""), calendar_invites.address(uid), PARTSTAT.get(answer, "NEEDS-ACTION"), not answer)
+        )
+    attendees += [("", f"mailto:{m}", "NEEDS-ACTION", False) for m in ev.get("outside") or []]
+    return {"organizer": me, "attendees": attendees}
 
 
 def etag(item: dict[str, Any], kind: str, zone: str) -> str:

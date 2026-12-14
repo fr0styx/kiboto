@@ -6,11 +6,20 @@
     /dav/calendars/<account id>/                 their calendar home: one calendar each
     /dav/calendars/<account id>/<calendar id>/   a calendar: its events and tasks, ctag, sync-token
     /dav/calendars/<account id>/<calendar id>/<item id>.ics   one event or task (GET, PUT, DELETE)
+    /dav/calendars/<account id>/invited/         Invitations: events of calendars they do not read
+    /dav/calendars/<account id>/inbox/ and outbox/   RFC 6638's scheduling inbox and outbox
 
 Read: OPTIONS, PROPFIND (Depth 0 or 1), REPORT (calendar-query with a time-range,
 calendar-multiget, sync-collection), GET and HEAD. Write: PUT and DELETE of one event or task in a
 calendar the person may change (services/caldav_write.py), with If-Match / If-None-Match; every
 other write (PROPPATCH, MKCALENDAR, MOVE, COPY) answers 403.
+
+Invitations (RFC 6638, as far as iPhone and DAVx5 need it; ADR 0026 step 8): Kiboto schedules
+itself (DAV: calendar-auto-schedule), so a phone only writes the event with its ATTENDEEs and Kiboto
+tells the people at home and e-mails the others (calendar_invites). The principal names its addresses
+(calendar-user-address-set: the address at home, the account e-mail, the principal) and an inbox and
+outbox; the inbox stays empty (invitations are delivered straight into Invitations or the calendar
+they are in), and the outbox answers a free-busy question with "not supported" for everyone.
 
 Before anything else: while the household switch "Let phones sync calendars" is off every address
 here answers 404; it answers over HTTPS only, and only to the home network and Tailscale (403
@@ -37,7 +46,7 @@ from fastapi.responses import Response
 
 from backend import rate_limit
 from backend.config import logger
-from backend.services import caldav_view, caldav_write, calendar_devices, ical_items, ical_tz
+from backend.services import caldav_view, caldav_write, calendar_devices, calendar_invites, ical_items, ical_tz
 from backend.services import caldav_xml as X
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import Who
@@ -46,6 +55,7 @@ router = APIRouter(include_in_schema=False)
 
 ROOT = "/dav/"
 READS = ("OPTIONS", "GET", "HEAD", "PROPFIND", "REPORT")
+SCHEDULING = ("inbox", "outbox")
 CHANGES = ("PUT", "DELETE")
 WRITES = ("PUT", "DELETE", "PROPPATCH", "MKCALENDAR", "MKCOL", "MOVE", "COPY", "POST", "LOCK", "UNLOCK", "ACL")
 MAX_BODY = 1024 * 1024
@@ -179,6 +189,8 @@ class Ctx:
     def cal_name(self, cal: dict[str, Any]) -> str:
         from backend import i18n
 
+        if cal.get("kind") == caldav_view.INVITED:
+            return i18n.t("alert.cal_dav_invited", "Invitations", lang=self.lang)
         if cal.get("main"):
             return i18n.t("calx.my_calendar", "My calendar", lang=self.lang)
         if cal.get("family"):
@@ -211,6 +223,8 @@ def _where(ctx: Ctx, path: str) -> tuple[str, list[str]] | None:
         return None
     if len(parts) == 2:
         return "home", parts
+    if len(parts) == 3 and parts[2] in SCHEDULING:
+        return parts[2], parts
     if not caldav_view.readable(ctx.store, ctx.who, parts[2]):
         return None
     if len(parts) == 3:
@@ -238,9 +252,21 @@ COMPONENTS = '<c:comp name="VEVENT"/><c:comp name="VTODO"/>'
 Props = dict[tuple[str, str], Callable[[], str]]
 
 
+# Invitations: an invited person answers there (write-content, unbind), never adds (no bind)
+ANSWER_ONLY = READ_ONLY + "".join(
+    X.prop(X.DAV, "privilege", X.prop(X.DAV, p)) for p in ("write", "write-content", "unbind")
+)
+
+
+def _rights(ctx: Ctx, cal: dict[str, Any] | None) -> str:
+    if cal and cal.get("kind") == caldav_view.INVITED:
+        return ANSWER_ONLY
+    return READ_WRITE if cal and cs.can_change(cal, ctx.who) else READ_ONLY
+
+
 def _common(ctx: Ctx, cal: dict[str, Any] | None = None) -> Props:
     """What every resource answers; a calendar and its items say write where the person may change it."""
-    rights = READ_WRITE if cal and cs.can_change(cal, ctx.who) else READ_ONLY
+    rights = _rights(ctx, cal)
     return {
         (X.DAV, "current-user-principal"): lambda: X.href(ctx.principal),
         (X.DAV, "current-user-privilege-set"): lambda: rights,
@@ -250,8 +276,11 @@ def _common(ctx: Ctx, cal: dict[str, Any] | None = None) -> Props:
 
 def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
     """The properties a resource has, each worked out only when asked for."""
-    props = _common(ctx, cs.calendar(ctx.store, parts[2]) if kind in ("calendar", "item") else None)
+    cal = caldav_view.readable(ctx.store, ctx.who, parts[2]) if kind in ("calendar", "item") else None
+    props = _common(ctx, cal)
     me = X.text(ctx.names.get(ctx.who.uid, ""))
+    if kind in SCHEDULING:
+        return {**props, **_scheduling_props(ctx, kind)}
     if kind == "root":
         props[(X.DAV, "resourcetype")] = lambda: X.prop(X.DAV, "collection")
         props[(X.DAV, "displayname")] = lambda: "Kiboto"
@@ -260,18 +289,21 @@ def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
         props[(X.DAV, "displayname")] = lambda: me
         props[(X.DAV, "principal-URL")] = lambda: X.href(ctx.principal)
         props[(X.CALDAV, "calendar-home-set")] = lambda: X.href(ctx.home)
-        props[(X.CALDAV, "calendar-user-address-set")] = lambda: X.href(ctx.principal)
+        props[(X.CALDAV, "calendar-user-address-set")] = lambda: "".join(X.href(a) for a in _addresses(ctx))
+        props[(X.CALDAV, "calendar-user-type")] = lambda: "INDIVIDUAL"
+        props[(X.CALDAV, "schedule-inbox-URL")] = lambda: X.href(f"{ctx.home}inbox/")
+        props[(X.CALDAV, "schedule-outbox-URL")] = lambda: X.href(f"{ctx.home}outbox/")
     elif kind == "home":
         props[(X.DAV, "resourcetype")] = lambda: X.prop(X.DAV, "collection")
         props[(X.DAV, "displayname")] = lambda: me
     elif kind == "calendar":
-        cal = cs.calendar(ctx.store, parts[2]) or {}
+        cal = cal or {}
         props[(X.DAV, "resourcetype")] = lambda: X.prop(X.DAV, "collection") + X.prop(X.CALDAV, "calendar")
         props[(X.DAV, "displayname")] = lambda: X.text(ctx.cal_name(cal))
         props[(X.APPLE, "calendar-color")] = lambda: caldav_view.colour(cal)
         props[(X.CALDAV, "supported-calendar-component-set")] = lambda: COMPONENTS
-        props[(X.CS, "getctag")] = lambda: X.text(caldav_view.ctag(ctx.store, cal.get("id", "")))
-        props[(X.DAV, "sync-token")] = lambda: X.text(caldav_view.sync_token(ctx.store))
+        props[(X.CS, "getctag")] = lambda: X.text(_ctag(ctx, cal.get("id", "")))
+        props[(X.DAV, "sync-token")] = lambda: X.text(_sync_token(ctx, cal.get("id", "")))
         props[(X.DAV, "supported-report-set")] = lambda: REPORTS
         props[(X.CALDAV, "max-resource-size")] = lambda: str(MAX_BODY)
     elif kind == "item":
@@ -281,8 +313,53 @@ def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
         props[(X.DAV, "getetag")] = lambda: X.text(caldav_view.etag(item, item_kind, ctx.zone))
         comp = "VTODO" if item_kind == "task" else "VEVENT"
         props[(X.DAV, "getcontenttype")] = lambda: f"text/calendar; charset=utf-8; component={comp}"
-        props[(X.CALDAV, "calendar-data")] = lambda: X.text(ical_items.object_text(item, item_kind, ctx.zone))
+        props[(X.CALDAV, "calendar-data")] = lambda: X.text(_object_text(ctx, item, item_kind))
     return props
+
+
+def _object_text(ctx: Ctx, item: dict[str, Any], kind: str) -> str:
+    people = caldav_view.people_of(item, ctx.names) if kind == "event" else None
+    return ical_items.object_text(item, kind, ctx.zone, people)
+
+
+def _addresses(ctx: Ctx) -> list[str]:
+    """The person's calendar addresses: at home first (what Kiboto names them by), their account
+    e-mail, their principal."""
+    from backend.services import calendar_imip
+    from backend.users_db import get_user_by_id
+
+    out = [calendar_invites.address(ctx.who.uid)]
+    mail = calendar_imip.clean_email((get_user_by_id(ctx.who.uid) or {}).get("email"))
+    if mail:
+        out.append(f"mailto:{mail}")
+    return [*out, ctx.principal]
+
+
+def _scheduling_props(ctx: Ctx, kind: str) -> Props:
+    """The scheduling inbox and outbox (RFC 6638): collections that hold nothing."""
+    box = "schedule-inbox" if kind == "inbox" else "schedule-outbox"
+    privilege = "schedule-deliver" if kind == "inbox" else "schedule-send"
+    return {
+        (X.DAV, "resourcetype"): lambda: X.prop(X.DAV, "collection") + X.prop(X.CALDAV, box),
+        (X.DAV, "displayname"): lambda: kind,
+        (X.DAV, "current-user-privilege-set"): lambda: (
+            READ_ONLY + X.prop(X.DAV, "privilege", X.prop(X.CALDAV, privilege))
+        ),
+        (X.CS, "getctag"): lambda: "0",
+        (X.DAV, "sync-token"): lambda: X.text(f"{caldav_view.SYNC_NS}{kind}-0"),
+    }
+
+
+def _ctag(ctx: Ctx, cal_id: str) -> str:
+    if cal_id == caldav_view.INVITED:
+        return caldav_view.invited_tag(ctx.store, ctx.who, ctx.zone)
+    return caldav_view.ctag(ctx.store, cal_id)
+
+
+def _sync_token(ctx: Ctx, cal_id: str) -> str:
+    if cal_id == caldav_view.INVITED:
+        return f"{caldav_view.SYNC_NS}{caldav_view.INVITED}-{caldav_view.invited_tag(ctx.store, ctx.who, ctx.zone)}"
+    return caldav_view.sync_token(ctx.store)
 
 
 ALLPROP_SKIP = {(X.CALDAV, "calendar-data")}
@@ -317,14 +394,14 @@ def _members(ctx: Ctx, kind: str, parts: list[str]) -> list[tuple[str, str, list
     if kind == "root":
         return [(ctx.principal, "principal", ["principals", ctx.who.uid])]
     if kind == "home":
-        return [
-            (ctx.cal_path(c["id"]), "calendar", ["calendars", ctx.who.uid, c["id"]])
-            for c in caldav_view.calendars(ctx.store, ctx.who)
-        ]
+        cals = [c["id"] for c in caldav_view.calendars(ctx.store, ctx.who)]
+        if caldav_view.invited(ctx.store, ctx.who):  # Invitations shows while it holds something
+            cals.append(caldav_view.INVITED)
+        return [(ctx.cal_path(c), "calendar", ["calendars", ctx.who.uid, c]) for c in cals]
     if kind == "calendar":
         return [
             (f"{ctx.cal_path(parts[2])}{i['id']}.ics", "item", [*parts[:3], f"{i['id']}.ics"])
-            for _k, i in caldav_view.items(ctx.store, parts[2])
+            for _k, i in caldav_view.items_for(ctx.store, ctx.who, parts[2])
         ]
     return []
 
@@ -369,7 +446,7 @@ def _query_filter(root: X.Node, zone: str) -> tuple[set[str], dt.date | None, dt
 
 def _item_answers(ctx: Ctx, cal_id: str, ids: list[str] | None, wanted: list[tuple[str, str]] | None) -> list[str]:
     out = []
-    for _k, item in caldav_view.items(ctx.store, cal_id):
+    for _k, item in caldav_view.items_for(ctx.store, ctx.who, cal_id):
         if ids is None or item["id"] in ids:
             parts = ["calendars", ctx.who.uid, cal_id, f"{item['id']}.ics"]
             out.append(_propstat(f"{ctx.cal_path(cal_id)}{item['id']}.ics", _props(ctx, "item", parts), wanted))
@@ -380,7 +457,9 @@ def calendar_query(ctx: Ctx, parts: list[str], root: X.Node) -> Response:
     wanted, _ = _wanted(root)
     kinds, lo, hi = _query_filter(root, ctx.zone)
     ids = [
-        i["id"] for k, i in caldav_view.items(ctx.store, parts[2]) if k in kinds and caldav_view.in_range(i, k, lo, hi)
+        i["id"]
+        for k, i in caldav_view.items_for(ctx.store, ctx.who, parts[2])
+        if k in kinds and caldav_view.in_range(i, k, lo, hi)
     ]
     return _xml(X.multistatus(_item_answers(ctx, parts[2], ids, wanted)))
 
@@ -408,6 +487,11 @@ def sync_collection(ctx: Ctx, parts: list[str], root: X.Node) -> Response:
     cal_id = parts[2]
     if not token:
         answers = _item_answers(ctx, cal_id, None, wanted)
+    elif cal_id == caldav_view.INVITED:
+        # Invitations has no journal of its own: the phone's token is current, or it reads all again
+        if token != _sync_token(ctx, cal_id):
+            return _refused(403, X.DAV, "valid-sync-token")
+        answers = []
     else:
         found = caldav_view.changes(ctx.store, cal_id, token)
         if found is None:
@@ -415,13 +499,16 @@ def sync_collection(ctx: Ctx, parts: list[str], root: X.Node) -> Response:
         changed, went = found
         answers = _item_answers(ctx, cal_id, changed, wanted)
         answers += [X.gone(f"{ctx.cal_path(cal_id)}{i}.ics") for i in went]
-    after = X.prop(X.DAV, "sync-token", X.text(caldav_view.sync_token(ctx.store)))
+    after = X.prop(X.DAV, "sync-token", X.text(_sync_token(ctx, cal_id)))
     return _xml(X.multistatus(answers, after))
 
 
 def report(ctx: Ctx, kind: str, parts: list[str], root: X.Node | None) -> Response:
     if root is None:
         return _refused(400)
+    if kind in SCHEDULING:  # nothing is ever delivered to the inbox: every report is empty
+        token = X.prop(X.DAV, "sync-token", X.text(f"{caldav_view.SYNC_NS}{kind}-0"))
+        return _xml(X.multistatus([], token if root.name == "sync-collection" else ""))
     if root.ns == X.CALDAV and root.name == "calendar-multiget" and kind in ("home", "calendar"):
         return calendar_multiget(ctx, root)
     if kind == "calendar" and root.ns == X.CALDAV and root.name == "calendar-query":
@@ -437,7 +524,11 @@ def report(ctx: Ctx, kind: str, parts: list[str], root: X.Node | None) -> Respon
 def _options() -> Response:
     return Response(
         status_code=200,
-        headers={"DAV": "1, 3, calendar-access", "Allow": ", ".join((*READS, *CHANGES)), "Content-Length": "0"},
+        headers={
+            "DAV": "1, 3, calendar-access, calendar-auto-schedule",  # gitleaks:allow (WebDAV compliance classes)
+            "Allow": ", ".join((*READS, *CHANGES, "POST")),
+            "Content-Length": "0",
+        },
     )
 
 
@@ -449,7 +540,7 @@ def get_item(ctx: Ctx, parts: list[str], head: bool) -> Response:
     tag = caldav_view.etag(item, item_kind, ctx.zone)
     if ctx.request.headers.get("if-none-match", "").strip() in (tag, "*"):
         return Response(status_code=304, headers={"ETag": tag})
-    body = ical_items.object_text(item, item_kind, ctx.zone).encode("utf-8")
+    body = _object_text(ctx, item, item_kind).encode("utf-8")
     headers = {"ETag": tag}
     if head:
         headers["Content-Length"] = str(len(body))
@@ -489,7 +580,7 @@ def change(ctx: Ctx, method: str, path: str, body: bytes) -> Response:
     if_match = ctx.request.headers.get("if-match", "").strip()
     try:
         if method == "DELETE":
-            caldav_write.delete(ctx.who, cal_id, name, if_match, ctx.zone)
+            calendar_invites.deliver(caldav_write.delete(ctx.who, cal_id, name, if_match, ctx.zone), ctx.who)
             return Response(status_code=204)
         kind = ctx.request.headers.get("content-type", "text/calendar").split(";")[0].strip().lower()
         if kind != "text/calendar":
@@ -500,14 +591,47 @@ def change(ctx: Ctx, method: str, path: str, body: bytes) -> Response:
         if e.href:
             return _xml(X.error_href(e.ns, e.name, f"{ctx.cal_path(cal_id)}{e.href}"), e.status)
         return _refused(e.status, e.ns, e.name)
-    same = caldav_write.same_text(done, body, ctx.zone)
+    calendar_invites.deliver(done.work, ctx.who)
+    same = caldav_write.same_text(done, body, ctx.zone, ctx.names)
     tag = caldav_view.etag(done.item, done.kind, ctx.zone) if same else ""
     return Response(status_code=done.status, headers={"ETag": tag} if tag else None)
+
+
+def outbox_post(ctx: Ctx, path: str, body: bytes) -> Response:
+    """A phone asks the outbox when people are free (VFREEBUSY): Kiboto keeps no free-busy, so each
+    person asked gets "not supported" (RFC 6638 §6.1.4, request status 5.3). Kiboto sends the
+    invitations itself (calendar-auto-schedule), so nothing else is posted here."""
+    where = _where(ctx, path)
+    if where is None or where[0] != "outbox":
+        return _refused(403, X.DAV, "need-privileges")
+    from backend.services import ical
+
+    try:
+        cal = ical.parse(body)
+    except ical.ICalError:
+        return _refused(400)
+    if cal.value("METHOD").upper() != "REQUEST" or not cal.subs("VFREEBUSY"):
+        return _refused(403, X.CALDAV, "valid-scheduling-message")
+    asked = [p.value for p in cal.subs("VFREEBUSY")[0].all("ATTENDEE")][: calendar_invites.MAX_OUTSIDE]
+    answers = "".join(
+        X.prop(
+            X.CALDAV,
+            "response",
+            X.prop(X.CALDAV, "recipient", X.href(a)) + X.prop(X.CALDAV, "request-status", "5.3;No scheduling support"),
+        )
+        for a in asked
+    )
+    return _xml(
+        f'<?xml version="1.0" encoding="utf-8"?><c:schedule-response {X.NAMESPACES}>{answers}</c:schedule-response>'.encode(),
+        200,
+    )
 
 
 def _answer(ctx: Ctx, method: str, path: str, body: bytes, depth: str) -> Response:
     if method in CHANGES:
         return change(ctx, method, path, body)
+    if method == "POST":
+        return outbox_post(ctx, path, body)
     where = _where(ctx, path)
     if where is None:
         return Response(status_code=404)
@@ -537,7 +661,7 @@ async def dav(request: Request, path: str = "") -> Response:
     person, refused = await asyncio.to_thread(_sign_in, request)
     if person is None:
         return refused or Response(status_code=401, headers={"WWW-Authenticate": REALM})
-    if method not in READS and method not in CHANGES:
+    if method not in READS and method not in CHANGES and method != "POST":
         return _refused(403, X.DAV, "need-privileges")
     depth = (request.headers.get("depth") or "0").strip().lower()
     if method in ("PROPFIND", "REPORT") and depth not in ("0", "1"):

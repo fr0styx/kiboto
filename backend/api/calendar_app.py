@@ -4,7 +4,8 @@ household's shared calendars (administrators: their name and people, never their
 
 The store and its rules are backend/services/calendar_store.py; the outside calendars (feeds), the
 .ics export and the desktop widget's list stay in backend/api/calendar.py. Phones syncing over
-CalDAV are backend/api/caldav.py and calendar_phones.py (ADR 0026); e-mail invitations come later.
+CalDAV are backend/api/caldav.py and calendar_phones.py (ADR 0026); who may invite whom, and what
+happens after (people at home told, e-mails to people outside), is services/calendar_invites.py.
 """
 
 from __future__ import annotations
@@ -18,9 +19,8 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.config import logger
 from backend.errors import ApiError
-from backend.logging_config import one_line
+from backend.services import calendar_imip, calendar_invites
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import CalendarError, Who
 
@@ -66,6 +66,11 @@ class CalendarOut(_Out):
 
 class PeopleOut(_Out):
     people: list[dict[str, Any]]
+    mail: str = Field(
+        default="ok",
+        description="Inviting by e-mail: ok, kid (kids invite nobody), no_mail (outgoing mail not set up) "
+        "or no_reply_to (no account e-mail for the answers)",
+    )
 
 
 class DeletedOut(_Out):
@@ -94,6 +99,10 @@ class RepeatIn(BaseModel):
 
 
 REMINDERS = 'Minutes before (30), or "N days before, at HH:MM" written 1d@09:00 (1 to 7 days)'
+OUTSIDE = (
+    "People outside the household, by e-mail address: each gets an invitation e-mail (the organizer only, "
+    "an adult, while outgoing mail is set up; at most 50)"
+)
 
 
 class EventIn(BaseModel):
@@ -110,6 +119,7 @@ class EventIn(BaseModel):
     reminders: list[StrictInt | StrictStr] = Field(default_factory=list, max_length=8, description=REMINDERS)
     notify_me: bool = Field(default=False, description="Also notify me from Kiboto (decision 8)")
     invitees: list[str] = Field(default_factory=list, max_length=60, description="People at home, by account id")
+    outside: list[StrictStr] = Field(default_factory=list, max_length=60, description=OUTSIDE)
 
 
 class EventPatch(BaseModel):
@@ -126,6 +136,7 @@ class EventPatch(BaseModel):
     reminders: list[StrictInt | StrictStr] | None = Field(default=None, max_length=8, description=REMINDERS)
     notify_me: bool | None = None
     invitees: list[str] | None = Field(default=None, max_length=60)
+    outside: list[StrictStr] | None = Field(default=None, max_length=60, description=OUTSIDE)
 
 
 class AnswerIn(BaseModel):
@@ -234,7 +245,9 @@ def _cal_out(cal: dict[str, Any], who: Who, store: dict[str, Any], names: dict[s
     return out
 
 
-def _event_view(ev: dict[str, Any], occ: dict[str, Any] | None, who: Who, names: dict[str, str]) -> dict[str, Any]:
+def _event_view(
+    ev: dict[str, Any], occ: dict[str, Any] | None, who: Who, names: dict[str, str], sent: dict[str, Any] | None = None
+) -> dict[str, Any]:
     out = {
         k: ev.get(k) for k in ("id", "calendar", "title", "date", "time", "end_date", "end_time", "location", "notes")
     }
@@ -252,6 +265,16 @@ def _event_view(ev: dict[str, Any], occ: dict[str, Any] | None, who: Who, names:
     if mine is not None:
         out["invited"] = {"answer": mine.get("answer", ""), "by": names.get(str(ev.get("by") or ""), "")}
     out["by"] = names.get(str(ev.get("by") or ""), "")
+    out["organizer"] = str(ev.get("by") or "") == who.uid
+    mail = sent or {}
+    out["outside"] = [
+        {
+            "email": m,
+            "sent_at": float((mail.get(m) or {}).get("at") or 0),
+            "failed": (mail.get(m) or {}).get("ok") is False,
+        }
+        for m in ev.get("outside") or []
+    ]
     return out
 
 
@@ -287,8 +310,12 @@ def _overview(store: dict[str, Any], who: Who, lo: dt.date, hi: dt.date) -> dict
     ids = {c["id"] for c in cals}
     events = []
     for ev in store.get("events", []):
-        if ev.get("calendar") in ids or any(i.get("user") == who.uid for i in ev.get("invitees") or []):
-            events += [_event_view(ev, occ, who, names) for occ in cs.occurrences(ev, lo, hi)]
+        answer = next((i.get("answer", "") for i in ev.get("invitees") or [] if i.get("user") == who.uid), None)
+        if answer == "no" and ev.get("by") != who.uid:
+            continue  # an invitation they said no to leaves their view (owner, 14 Dec)
+        if ev.get("calendar") in ids or answer is not None:
+            sent = calendar_imip.status(store, str(ev.get("id")))
+            events += [_event_view(ev, occ, who, names, sent) for occ in cs.occurrences(ev, lo, hi)]
     events.sort(key=lambda e: (e["date"], e["time"] or "", e["title"]))
     week_ago = time.time() - 14 * 86400
     tasks = [
@@ -338,9 +365,13 @@ async def calendar_overview(
 
 @router.get("/people", response_model=PeopleOut)
 async def calendar_people(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """The people at home one may invite or add to a shared calendar: names and adult or kid."""
-    _who(principal)
-    return {"people": await asyncio.to_thread(cs.people)}
+    """The people at home one may invite or add to a shared calendar: names and adult or kid; and
+    whether the person may invite by e-mail (mail)."""
+    who = _who(principal)
+    return {
+        "people": await asyncio.to_thread(cs.people),
+        "mail": await asyncio.to_thread(calendar_invites.mail_state, who),
+    }
 
 
 @router.get("/search", response_model=SearchOut)
@@ -412,19 +443,24 @@ def _event_fields(body: dict[str, Any], given: set[str], ev: dict[str, Any] | No
     return fields
 
 
-def _set_people(ev: dict[str, Any], body: dict[str, Any], given: set[str], who: Who) -> list[str]:
-    """notify_me and the invitees; returns the people newly invited (to tell them)."""
+def _set_people(ev: dict[str, Any], body: dict[str, Any], given: set[str], who: Who) -> None:
+    """notify_me, the people at home invited and the people invited by e-mail (an address of an
+    account at home invites that person). Who may invite whom is calendar_invites.check."""
     if "notify_me" in given:
         others = [u for u in ev.get("notify") or [] if u != who.uid]
         ev["notify"] = others + ([who.uid] if body.get("notify_me") else [])
-    if "invitees" not in given:
-        return []
-    known = cs.names()
-    before = {i.get("user") for i in ev.get("invitees") or []}
-    ev["invitees"] = cs.checked_invitees(
-        body.get("invitees"), ev.get("invitees") or [], known, str(ev.get("by") or who.uid)
-    )
-    return [i["user"] for i in ev["invitees"] if i["user"] not in before]
+    if not given & {"invitees", "outside"}:
+        return
+    outside, extra = calendar_invites.checked_outside(body.get("outside"), calendar_invites.emails())
+    if "invitees" in given or extra:
+        values = (
+            list(body.get("invitees") or []) if "invitees" in given else [i["user"] for i in ev.get("invitees") or []]
+        )
+        ev["invitees"] = cs.checked_invitees(
+            values + extra, ev.get("invitees") or [], cs.names(), str(ev.get("by") or who.uid)
+        )
+    if "outside" in given and (outside or ev.get("outside")):
+        ev["outside"] = outside
 
 
 @router.get("/events/{event_id}", response_model=EventOut)
@@ -436,7 +472,7 @@ async def calendar_event(event_id: str, principal: AuthenticatedPrincipal = Depe
         ev = _event_or_404(store, event_id, who)
     except CalendarError as e:
         raise _refusal(e) from e
-    out = _event_view(ev, None, who, cs.names())
+    out = _event_view(ev, None, who, cs.names(), calendar_imip.status(store, event_id))
     out["repeat"] = cs.repeat_of(ev.get("rrule") or "")
     cal = cs.calendar(store, str(ev.get("calendar") or ""))
     out["can_change"] = bool(cal and cs.can_change(cal, who))
@@ -450,18 +486,19 @@ async def calendar_add_event(body: EventIn, principal: AuthenticatedPrincipal = 
     who = _who(principal)
     data = body.model_dump()
 
-    def add(store: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    def add(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
         cal = _target(store, body.calendar, who)
         now = time.time()
         ev = {"id": cs.new_id(), "calendar": cal["id"], "by": who.uid, "created_at": now, "updated_at": now}
         ev.update({"rrule": "", "exdates": [], "overrides": {}, "reminders": [], "notify": [], "invitees": []})
         ev.update(_event_fields(data, set(data) - ({"all_day", "repeat"} - body.model_fields_set), None))
-        told = _set_people(ev, data, {"notify_me", "invitees"}, who)
+        _set_people(ev, data, {"notify_me", "invitees", "outside"}, who)
+        calendar_invites.check(None, ev, who)
         store.setdefault("events", []).append(ev)
-        return ev, told
+        return ev, [calendar_invites.settle(None, ev, who)]
 
-    ev, told = await _do(add)
-    _tell(ev, told, who)
+    ev, works = await _do(add)
+    await asyncio.to_thread(calendar_invites.deliver, works, who)
     return {"event": _event_view(ev, None, who, cs.names())}
 
 
@@ -481,7 +518,7 @@ async def calendar_change_event(
     given = body.model_fields_set
     data = body.model_dump()
 
-    def change(store: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    def change(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
         ev = _event_or_404(store, event_id, who)
         cal = cs.calendar(store, str(ev.get("calendar") or ""))
         if not cal or not cs.can_change(cal, who):
@@ -489,14 +526,20 @@ async def calendar_change_event(
                 raise CalendarError(403, "You can look at this event but not change it.", "calendar_look_only")
             _set_people(ev, data, given, who)  # one's own "also notify me" on an event one may only see
             return ev, []
+        before = calendar_invites.snap(ev)
         fields = _event_fields(data, given, cs.when_of(ev, occ))
         if body.calendar is not None and body.calendar != ev.get("calendar"):
             fields["calendar"] = cs.changeable_or_refuse(store, body.calendar, who)["id"]
         held = cs.change_event(store, ev, fields, scope, occ)
-        return held, _set_people(held, data, given, who)
+        _set_people(held, data, given, who)
+        calendar_invites.check(before, held, who)
+        works = [calendar_invites.settle(before, ev, who)]
+        if held is not ev:  # "This and later ones": a new series, invited anew by e-mail
+            works.append(calendar_invites.settle(None, held, who, told_since=before))
+        return held, works
 
-    ev, told = await _do(change)
-    _tell(ev, told, who)
+    ev, works = await _do(change)
+    await asyncio.to_thread(calendar_invites.deliver, works, who)
     return {"event": _event_view(ev, None, who, cs.names())}
 
 
@@ -510,12 +553,17 @@ async def calendar_delete_event(
     """Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted)."""
     who = _who(principal)
 
-    def remove(store: dict[str, Any]) -> str:
+    def remove(store: dict[str, Any]) -> tuple[str, list[calendar_invites.Work]]:
         ev = _event_or_404(store, event_id, who)
         cs.changeable_or_refuse(store, str(ev.get("calendar") or ""), who)
-        return cs.delete_event(store, ev, scope, occ, who.uid)
+        before = calendar_invites.snap(ev)
+        what = cs.delete_event(store, ev, scope, occ, who.uid)
+        # a cancel (or a date taken out) reaches the people invited by e-mail; at home it is gone at once
+        return what, [calendar_invites.settle(before, None if what == "all" else ev, who)]
 
-    return {"deleted": await _do(remove)}
+    what, works = await _do(remove)
+    await asyncio.to_thread(calendar_invites.deliver, works, who)
+    return {"deleted": what}
 
 
 @router.post("/events/{event_id}/answer", response_model=EventOut, dependencies=[Depends(require_scope(*WRITE))])
@@ -535,30 +583,6 @@ async def calendar_answer(
 
     ev = await _do(answer)
     return {"event": _event_view(ev, None, who, cs.names())}
-
-
-def _tell(ev: dict[str, Any], people: list[str], who: Who) -> None:
-    """Tells the newly invited people at home (their browsers and phones, their own alert route)."""
-    if not people:
-        return
-    from backend import i18n
-    from backend.services import calendar_reminders, notifications, web_push
-    from backend.users_db import get_user_by_id
-
-    inviter = cs.names().get(who.uid, "")
-    zone = calendar_reminders.household_zone()
-    for uid in people:
-        user = get_user_by_id(uid) or {}
-        if user.get("status") != "active":
-            continue
-        username = str(user.get("username") or "")
-        lang = notifications.person_language(username)
-        title = i18n.t("alert.cal_invite", "{name} invited you: {title}", {"name": inviter, "title": ev["title"]}, lang)
-        body = calendar_reminders.when_text(ev, zone, time.time(), lang)
-        try:
-            web_push.notify(title[:120], body, level="normal", url=f"/#/calendar/{ev['date']}", users=[username])
-        except (OSError, ValueError, RuntimeError) as e:
-            logger.warning("[Calendar] invitation not pushed: %s", one_line(e))
 
 
 # --- tasks and day notes --------------------------------------------------------------------------

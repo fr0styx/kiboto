@@ -224,7 +224,7 @@ request and response schemas.
 | `GET` | `/api/v1/calendar/household` | `system:config` | The shared calendars with their people, for administrators (no events), and the people |
 | `POST` | `/api/v1/calendar/office-copy` | `system:config` | Copies the office suite's family calendar into Kiboto's Family calendar once (administrators; ADR 0026 step 5) |
 | `GET` | `/api/v1/calendar/overview` | signed in | What the window draws for the days start..end (at most 62): the person's calendars (their own, the shared ones they are in), every date o… |
-| `GET` | `/api/v1/calendar/people` | signed in | The people at home one may invite or add to a shared calendar: names and adult or kid |
+| `GET` | `/api/v1/calendar/people` | signed in | The people at home one may invite or add to a shared calendar: names and adult or kid; and whether the person may invite by e-mail (mail) |
 | `GET` | `/api/v1/calendar/phones` | signed in | Whether phones may sync, the user name a phone signs in with, the address, and the person's own phone passwords (names, when and from whi… |
 | `POST` | `/api/v1/calendar/phones` | any of `system:config`, `shares:user_write` | A phone password for one phone: it opens the person's calendars and tasks at /dav/ and nothing else |
 | `PATCH` | `/api/v1/calendar/phones/household` | `system:config` | Turns "Let phones sync calendars" on or off for the household |

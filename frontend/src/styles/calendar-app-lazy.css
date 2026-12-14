@@ -127,7 +127,8 @@ span.calx-chip { cursor: default; }
 .calx-ev { position: absolute; top: var(--top); left: calc(3px + (100% - 6px) * var(--col, 0) / var(--cols, 1)); width: calc((100% - 6px) / var(--cols, 1) - 2px); height: var(--h); min-height: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 0; padding: 3px 6px 3px 9px; overflow: hidden; border: 0; border-radius: 6px; line-height: 1.25; background: color-mix(in srgb, var(--cal) 20%, var(--kb-surface, transparent)); box-shadow: inset 3px 0 0 var(--cal); color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
 .calx-ev:hover, .calx-ev:focus-visible { background: color-mix(in srgb, var(--cal) 32%, var(--kb-surface, transparent)); }
 .calx-ev.is-ro { cursor: default; }
-.calx-ev.is-asked { outline: 1px dashed var(--cal); outline-offset: -1px; }
+/* an invitation not answered yet: faded and dashed; its words keep their full contrast */
+.calx-ev.is-asked, .calx-chip.is-asked { background: color-mix(in srgb, var(--cal) 7%, var(--kb-surface, transparent)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cal) 45%, transparent); outline: 1px dashed var(--cal); outline-offset: -1px; }
 .calx-ev-t { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--kb-fs-sm); font-weight: 700; }
 .calx-ev-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .calx-ev-rep { width: 12px; height: 12px; margin-left: auto; color: var(--kb-text-soft); }
@@ -203,6 +204,7 @@ span.calx-chip { cursor: default; }
 .calx-eic { display: inline-grid; place-items: center; flex: none; width: 18px; height: 36px; color: var(--kb-text-soft); }
 .calx-efill { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .calx-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.calx-efill.calx-line { flex-direction: row; }
 .calx-line.is-split { flex-wrap: nowrap; justify-content: space-between; }
 .calx-lab { min-width: 36px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
 .calx-rs { flex: 1 1 200px; color: var(--kb-text-strong); }
@@ -230,6 +232,10 @@ span.calx-chip { cursor: default; }
 .calx-pill.is-maybe { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--kb-text-warn, var(--warn)); }
 .calx-pill.is-no { background: color-mix(in srgb, var(--crit) 22%, transparent); color: var(--kb-text-crit, var(--crit)); }
 .calx-pill.is-open { background: var(--kb-glaze-6); color: var(--kb-text-soft); }
+.calx-pill.is-mail { background: var(--kb-glaze-6); color: var(--kb-text-soft); }
+.calx-face.is-mail { background: var(--kb-glaze-6); color: var(--kb-text-strong); }
+.calx-addrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.calx-addrow > * { flex: 1 1 200px; min-width: 0; }
 .calx-dfoot { display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--kb-line-10); }
 .calx-dft { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .calx-dft .calx-hint { flex: 1 1 120px; min-width: 0; }

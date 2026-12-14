@@ -23,6 +23,7 @@ const WORDS = {
   ],
   'auth.login.outside_hours': ['signin.hours', '{user} tried to sign in outside their hours'],
   'auth.logout': ['signin.out', '{user} signed out'],
+  'calendar.invite_mail': ['seclog.cal_mail', '{user} sent calendar invitations by e-mail'],
   'audit.exported': ['signin.exported', '{user} saved the security log as a file'],
   'activity.exported': ['signin.activity_exported', '{user} saved the activity as a file'],
   'auth.mfa.enabled': ['signin.mfa_on', '{user} turned on two-step sign-in'],

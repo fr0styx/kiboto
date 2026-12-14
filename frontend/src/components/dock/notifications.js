@@ -49,6 +49,7 @@ const APP_OF_LINK = { backup: 'backup', drives: 'drives', storage: 'drives', pow
 Object.assign(APP_OF_LINK, { apps: 'apps', ai: 'kib', files: 'files', shares: 'files', users: 'signins' });
 const APP_OF_ALERT = { smart: 'drives', storage: 'drives', ups: 'power', temp: 'power', fan: 'power' };
 Object.assign(APP_OF_ALERT, { container: 'apps', backup: 'backup', camera: 'cameras', security: 'signins' });
+APP_OF_ALERT.calendar_invite = 'calendar'; // an invitation in the person's own news (caldav4)
 
 /** The app an entry belongs to: by its alert kind, else by the place it leads to, else Kiboto's own. */
 export function appOfEvent(e) {

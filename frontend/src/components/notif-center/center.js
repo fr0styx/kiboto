@@ -129,9 +129,10 @@ const time = (ts) => formatTime(new Date(Number(ts) * 1000), undefined, '');
 /** A tint by an entry's level: red for a problem, amber for a look. */
 const tintOf = (look, app) => (look === 'error' ? 'bad' : look === 'warning' ? 'warn' : APPS()[app]?.tint || 'ok');
 
-/** A person's own news reads as one line, its sentence ("Sam shared “House projects” with you"); [title, sub]. */
+/** A person's own news reads as one line, its sentence ("Sam shared “House projects” with you"); [title, sub].
+ *  An invitation keeps its two: "Sam invited you: Football training" over when it is. */
 export function wordsOf(e, view) {
-  if (!e?.mine || !view.message) return [view.title, view.message];
+  if (!e?.mine || !view.message || e.details?.alert === 'calendar_invite') return [view.title, view.message];
   return [String(view.message).replace(/[.。]$/, ''), ''];
 }
 

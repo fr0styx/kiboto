@@ -13,8 +13,9 @@ same time as one it had keeps the way it had it ("1d@09:00" stays that, not 1440
 What Kiboto cannot keep is refused (NotKept, named by its CalDAV precondition): not iCalendar,
 another component (VJOURNAL), events and tasks or several UIDs in one object, a copy without its
 event, a repeat Kiboto does not work out, extra dates (RDATE, EXRULE), a repeating task, an
-attachment over MAX_ATTACH. Other properties (attendees, URL, categories, attachments, the phone's
-own X- lines) are not kept; the phone reads the event again and sees what Kiboto keeps.
+attachment over MAX_ATTACH. The organizer and attendees are read apart (Parsed.organizer, .attendees)
+for invitations (calendar_invites); other properties (URL, categories, attachments, the phone's own
+X- lines) are not kept; the phone reads the event again and sees what Kiboto keeps.
 """
 
 from __future__ import annotations
@@ -49,6 +50,25 @@ class Parsed:
     kind: str
     uid: str
     fields: dict[str, Any] = field(default_factory=dict)
+    # an event's ORGANIZER and its ATTENDEEs as (address, PARTSTAT): invitations (ADR 0026 step 8)
+    organizer: str = ""
+    attendees: list[tuple[str, str]] = field(default_factory=list)
+    has_attendees: bool = False
+
+
+MAX_ATTENDEES = 200
+
+
+def _people(comp: ical.Component, parsed: Parsed) -> None:
+    """The organizer and the attendees a phone wrote, each address once (the first PARTSTAT kept)."""
+    parsed.organizer = comp.value("ORGANIZER").strip()
+    seen = set()
+    for prop in comp.all("ATTENDEE")[:MAX_ATTENDEES]:
+        addr = prop.value.strip()
+        if addr and addr.lower() not in seen:
+            seen.add(addr.lower())
+            parsed.attendees.append((addr, (prop.param("PARTSTAT") or "NEEDS-ACTION").upper()))
+    parsed.has_attendees = bool(comp.all("ATTENDEE"))
 
 
 def _bad(why: str) -> NotKept:
@@ -326,7 +346,9 @@ def read_calendar(cal: ical.Component, before: dict[str, Any] | None = None) -> 
             if len(comps) > 1:
                 raise _bad("a task does not repeat")
             return Parsed(kind, uid, _task(comps[0], zones, before or {}))
-        return Parsed(kind, uid, _event(comps, zones, before or {}))
+        parsed = Parsed(kind, uid, _event(comps, zones, before or {}))
+        _people(next(c for c in comps if c.get("RECURRENCE-ID") is None), parsed)
+        return parsed
     except (ValueError, OverflowError) as e:
         if isinstance(e, NotKept):
             raise

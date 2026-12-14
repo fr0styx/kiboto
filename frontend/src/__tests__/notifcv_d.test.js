@@ -171,3 +171,36 @@ describe('my own news in the bell', () => {
     expect(center.wordsOf({ mine: true }, { title: 'T', message: '' })).toEqual(['T', '']);
   });
 });
+
+describe('an invitation to an event in the bell (caldav4)', () => {
+  const INVITE = {
+    id: 'me-cc03',
+    ts: NOW - 60,
+    level: 'info',
+    link: 'calendar',
+    title: 'Sam invited you: Football training',
+    message: 'Mon 7 Dec, 18:00',
+    mine: true,
+    details: {
+      alert: 'calendar_invite',
+      title_key: 'alert.cal_invite',
+      params: { name: 'Sam', title: 'Football training' },
+    },
+  };
+
+  it('sits under Calendar, keeps its two lines and leads to Calendar', async () => {
+    const { eventPlace } = await import('../event-view.js');
+    expect(bell.appOfEvent(INVITE)).toBe('calendar');
+    expect(center.wordsOf(INVITE, { title: INVITE.title, message: INVITE.message })).toEqual([
+      INVITE.title,
+      INVITE.message,
+    ]);
+    expect(eventPlace(INVITE).route).toBe('calendar');
+  });
+
+  it('the e-mails it sent read as one Activity line', async () => {
+    const { signinSentence } = await import('../components/history-signins.js');
+    const row = { event_type: 'calendar.invite_mail', actor_username: 'sam', details: { count: 2 } };
+    expect(signinSentence(row)).toBe('sam sent calendar invitations by e-mail');
+  });
+});

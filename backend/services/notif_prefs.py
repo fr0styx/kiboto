@@ -37,7 +37,7 @@ from backend.fsutil import atomic_write_json, json_locked, read_json
 # Sign-ins, Calendar and Files are about the person themself; Kib's news shows in the bell only.
 APPS: dict[str, tuple[str, ...]] = {
     "signins": ("security", "signins"),
-    "calendar": ("calendar",),
+    "calendar": ("calendar", "calendar_invite"),
     "files": ("files", "files_shared", "files_upload"),
     "kib": ("kib",),
     "backup": ("backup",),

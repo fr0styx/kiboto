@@ -260,6 +260,12 @@ Drive Health: an alert when an SSD has less than 10 % of its life left, once per
 
 Drive Health: an alert when a drive goes missing or a new one appears (off by default, with its own switch under All drive alerts). A sleeping drive is never missing; a drive whose storage pool already alerts says so.
 
+Calendar: invitations. People at home you invite see the event in their Calendar at once, faded and marked Invited, with Going, Maybe and Can't come (Can't come takes it out of their view), and you see each answer. Kids can be invited and answer, but never invite anyone. An invitation is a Calendar notification: in the bell and on phones, by each person's Notification settings.
+
+Calendar: invite people outside the household by e-mail address. Each gets an invitation e-mail with the event attached (their calendar app shows Yes, Maybe, No), sent through Kiboto's own outgoing mail with the answers going to your own e-mail address, and an update or a cancel when you change or delete the event. Only adults who made the event, only while outgoing mail is set up, at most 50 addresses an event; the editor shows whether each invitation went, and Activity records how many went.
+
+Calendar on phones: invitations sync both ways. An event's people show on the phone with their answers, people added on a phone are invited as in Calendar (a kid's phone may not invite), and an invitation shows on the invited person's phone with Accept, Maybe and Decline; events in calendars they do not see sit in a calendar of their own, Invitations.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
