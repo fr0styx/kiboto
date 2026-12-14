@@ -170,6 +170,10 @@ Drive Health: the home's "Front of the NAS" is a drawing of the box. Each bay is
 
 Drive Health: "Replace soon" is red now, on the pill, the banner, the drive's verdict card and the replace guide; filled red stays for failing or too hot.
 
+Drive Health on a phone: under the drawn front, each drive that needs a look has a card with its small picture, its verdict, why and its temperature, worst first; the other drives are chips with their light and word ("All drives: N" when all are fine). Each opens the drive. A drive's "What to do" and "Light up" are on its own page.
+
+Drive Health: the sentence at the top now names the drives that need a look, then "Nothing else shows a warning sign." A USB disk whose case hides its readings no longer counts as a warning.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

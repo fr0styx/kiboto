@@ -110,16 +110,11 @@ export function tempWords(d) {
   return t('dhh.temp_at', '{temp} at {time}', { temp: c, time: formatTime(d.reading_ts) });
 }
 
-const THERM = raw(
-  '<svg class="dh-therm" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></svg>'
-);
-
-/** The temperature words with a moon for a sleeping drive; `therm` adds a thermometer to an awake one. */
-export function tempHtml(d, therm = false) {
+/** The temperature words, with a moon for a sleeping drive. */
+export function tempHtml(d) {
   const words = tempWords(d);
   if (!words) return '';
-  const icon = d.asleep ? MOON : therm ? THERM : '';
-  return html`<span class="dh-temp${d.asleep ? ' is-asleep' : ''}">${icon}${words}</span>`;
+  return html`<span class="dh-temp${d.asleep ? ' is-asleep' : ''}">${d.asleep ? MOON : ''}${words}</span>`;
 }
 
 /** The one-line reason on a tile or card: the server's summary, or what a sleeping drive's last
@@ -141,27 +136,39 @@ function listOf(names) {
 }
 
 /** One sentence about every drive, worst first, by bay. */
-export function householdSentence(drives, bays) {
+/** The household sentence, as the boards say it (DrivesFront): a bold lead, "These drives need a look: Bay 4 and
+ * M.2 slot 2.", then "Nothing else shows a warning sign." Drives to replace now keep their own explicit words first.
+ * A USB disk that can't be read is no warning sign (its case hides the readings), as its chip says. */
+export function householdParts(drives, bays) {
   const all = drives || [];
-  if (!all.length) return t('dh.no_drives', 'No drives found.');
-  const by = (pick) => all.filter(pick).map((d) => driveName(d, bays));
+  if (!all.length) return { lead: '', rest: t('dh.no_drives', 'No drives found.') };
+  const cls = (d) => look(d).cls;
+  const now = byNeed(all.filter((d) => cls(d) === 'is-now'));
+  const need = byNeed(
+    all.filter((d) => cls(d) === 'is-soon' || cls(d) === 'is-watch' || (cls(d) === 'is-unknown' && !isUsb(d)))
+  );
+  if (!now.length && !need.length)
+    return {
+      lead: '',
+      rest:
+        all.length === 1
+          ? t('dhh.s_one_fine', 'The drive shows no warning signs.')
+          : t('dhh.s_all_fine', 'No drive shows warning signs.'),
+    };
+  const names = (list) => listOf(list.map((d) => driveName(d, bays)));
   const parts = [];
-  const now = by((d) => look(d).cls === 'is-now');
-  const soon = by((d) => look(d).cls === 'is-soon');
-  const watch = by((d) => look(d).cls === 'is-watch');
-  const unread = by((d) => look(d).cls === 'is-unknown');
-  if (now.length) parts.push(t('dhh.s_now', 'Needs attention now: {names}.', { names: listOf(now) }));
-  if (soon.length) parts.push(t('dhh.s_soon', 'Replace soon: {names}.', { names: listOf(soon) }));
-  if (watch.length) parts.push(t('dhh.s_watch', 'Keep an eye on: {names}.', { names: listOf(watch) }));
-  if (unread.length) parts.push(t('dhh.s_unread', 'Not read yet: {names}.', { names: listOf(unread) }));
-  const fine = all.length - now.length - soon.length - watch.length - unread.length;
-  if (!parts.length)
-    return all.length === 1
-      ? t('dhh.s_one_fine', 'The drive shows no warning signs.')
-      : t('dhh.s_all_fine', 'No drive shows warning signs.');
-  if (fine === 1) parts.push(t('dhh.s_other_one', 'The other drive shows no warning signs.'));
-  else if (fine > 1) parts.push(t('dhh.s_others', 'The other {n} show no warning signs.', { n: fine }));
-  return parts.join(' ');
+  if (now.length) parts.push(t('dhh.s_now', 'Needs attention now: {names}.', { names: names(now) }));
+  if (need.length === 1) parts.push(t('dhh.s_look_one', '{name} needs a look.', { name: driveName(need[0], bays) }));
+  else if (need.length) parts.push(t('dhh.s_look_n', 'These drives need a look: {names}.', { names: names(need) }));
+  const rest =
+    all.length > now.length + need.length ? t('dhh.s_nothing_else', 'Nothing else shows a warning sign.') : '';
+  return { lead: parts.join(' '), rest };
+}
+
+/** The household sentence as one string (the phone's overall line, screen readers). */
+export function householdSentence(drives, bays) {
+  const p = householdParts(drives, bays);
+  return [p.lead, p.rest].filter(Boolean).join(' ');
 }
 
 /** The verdict class of the sentence's border: the worst drive's. */
@@ -311,9 +318,10 @@ export function bannerHtml(ctx) {
   const worst = byNeed(drives)[0];
   const act = worst && ['is-now', 'is-soon', 'is-watch'].includes(look(worst).cls) ? worst : null;
   const safe = act && look(act).cls !== 'is-watch' ? safeWords(act, ctx) : '';
+  const sentence = householdParts(drives, ctx.bays);
   return html`<div class="dh-banner ${cls}">
     ${cls === 'is-ok' ? ICONS.ok : ICONS.warn}
-    <p class="dh-banner-text">${householdSentence(drives, ctx.bays)}${safe ? ` ${safe}` : ''}</p>
+    <p class="dh-banner-text">${sentence.lead ? html`<strong>${sentence.lead}</strong> ` : ''}${sentence.rest}${safe ? ` ${safe}` : ''}</p>
     ${act ? html`<button type="button" class="dh-pbtn" data-dh-dev="${act.dev}">${t('dhh.see', 'See {name}', { name: driveName(act, ctx.bays) })}</button>` : ''}
   </div>`;
 }
@@ -461,6 +469,28 @@ function usbHtml(d, ctx) {
   </button></li>`;
 }
 
+/** Where each drive is drawn, in the order the case holds them: `sleds` the bays ([slot, drive or null],
+ *  then a drive in no bay that is neither NVMe nor USB; with no bay map every such drive), `inside` the
+ *  M.2 sticks (an NVMe drive in no known slot after them), `usb` the disks plugged in by USB.
+ *  @returns {{ front: any[], sleds: any[][], inside: any[][], usb: any[] }} */
+function placeDrives(drives, config, bays) {
+  const slots = baySlots(config);
+  const devs = new Map((drives || []).map((d) => [d.dev, d]));
+  const front = slots.filter((s) => s.kind !== 'm2');
+  const placed = new Set(slots.filter((s) => s.dev && devs.has(s.dev)).map((s) => s.dev));
+  const loose = (drives || []).filter((d) => !placed.has(d.dev));
+  const inside = [
+    ...slots.filter((s) => s.kind === 'm2' && devs.has(s.dev)).map((s) => [s, devs.get(s.dev)]),
+    ...loose.filter((d) => !isUsb(d) && isNvme(d)).map((d) => [{ label: driveName(d, bays) }, d]),
+  ];
+  const extra = loose.filter((d) => !isUsb(d) && !isNvme(d));
+  const sleds = [
+    ...front.map((s) => [s, s.dev ? devs.get(s.dev) || null : null]),
+    ...extra.map((d, i) => [{ label: driveName(d, bays), slot: front.length + i + 1 }, d]),
+  ];
+  return { front, sleds, inside, usb: loose.filter(isUsb) };
+}
+
 /** The front of the NAS, drawn: the bays as sleds in the case, then the M.2 sticks inside it grouped by
  *  pool and the disks plugged in by USB. `ctx.phone` draws the phone's small sleds. A drive in no bay
  *  that is neither NVMe nor USB gets a sled after the bays; with no bay map every such drive does.
@@ -471,22 +501,8 @@ function usbHtml(d, ctx) {
 export function baysHtml(drives, config, bays, ctx = {}) {
   /** @type {any} */
   const c = { ...ctx, drives, bays };
-  const slots = baySlots(config);
-  const devs = new Map((drives || []).map((d) => [d.dev, d]));
-  const front = slots.filter((s) => s.kind !== 'm2');
-  const placed = new Set(slots.filter((s) => s.dev && devs.has(s.dev)).map((s) => s.dev));
-  const loose = (drives || []).filter((d) => !placed.has(d.dev));
-  const usb = loose.filter(isUsb);
-  const inside = [
-    ...slots.filter((s) => s.kind === 'm2' && devs.has(s.dev)).map((s) => [s, devs.get(s.dev)]),
-    ...loose.filter((d) => !isUsb(d) && isNvme(d)).map((d) => [{ label: driveName(d, bays) }, d]),
-  ];
-  const extra = loose.filter((d) => !isUsb(d) && !isNvme(d));
-  const sleds = [
-    ...front.map((s) => [s, s.dev ? devs.get(s.dev) : null]),
-    ...extra.map((d, i) => [{ label: driveName(d, bays), slot: front.length + i + 1 }, d]),
-  ];
-  const used = front.filter((s) => s.dev && devs.has(s.dev)).length;
+  const { front, sleds, inside, usb } = placeDrives(drives, config, bays);
+  const used = sleds.filter(([s, d]) => d && s.kind).length;
   const cols = sleds.length <= 6 ? sleds.length : Math.ceil(sleds.length / 2);
   const one = c.phone ? miniHtml : sledHtml;
   const usbLabel = c.phone ? 'USB' : t('dhh.usb_plugged', 'Plugged in by USB');
@@ -511,6 +527,107 @@ export function baysHtml(drives, config, bays, ctx = {}) {
         : ''
     }
   </section>`;
+}
+
+// --- the phone's home under the drawn front (board DrivesFrontPhone): "Needs a look", then the other drives ---
+
+const NEEDS_LOOK = ['is-now', 'is-soon', 'is-watch', 'is-unknown'];
+
+/** Whether a drive gets a "Needs a look" card: a warning sign, or no reading. A USB disk whose case hides
+ *  its readings is no news (the board's "USB Can't read" chip); a USB disk with a warning sign is. */
+const needsLook = (part, d) => NEEDS_LOOK.includes(look(d).cls) && !(part === 'usb' && look(d).cls === 'is-unknown');
+
+/** A drive's small picture on its card: the phone's sled, its M.2 stick (a hot one with its heat), the USB disk. */
+function lookPic(part, d, hot) {
+  if (part === 'm2') return stick(hot);
+  return part === 'usb' ? art('dhf-art is-usb', 'usb', '0 0 64 84') : art('dhf-art', 'mini', '0 0 54 100');
+}
+
+/** What a card or a chip says aloud: the drive's whole label, and "Testing" while a self-test runs. */
+const spoken = (name, d, ctx) =>
+  [driveLabel(name, d, ctx), d.active_test ? t('dh.testing', 'Testing') : ''].filter(Boolean).join('. ');
+const testingHtml = (d) => (d.active_test ? html`<span class="dh-asleep">${t('dh.testing', 'Testing')}</span>` : '');
+
+/** A "Needs a look" card: the drive's picture, its name with size and pool, the verdict word with its icon,
+ *  the one-line reason and the temperature (past its limit: the limit too). The whole card opens the drive. */
+function lookCardHtml(/** @type {any[]} */ [part, name, d], /** @type {any} */ ctx) {
+  const { v, st, cls } = stateOf(d);
+  const what = [part === 'm2' ? sizeOf(d) : kindWord(d), poolName(d, ctx)].filter(Boolean).join(' · ');
+  const temp = tempLine(d, ctx);
+  // past its limit: "71 °C, limit 70 °C", the reading itself in the verdict's colour
+  const [pre, post = ''] = temp.hot
+    ? t('dhh.temp_limit', '{temp}, limit {limit}', {
+        temp: '\u0001',
+        limit: degrees(limitsOf(d, ctx.limits, ctx.notes)[0]),
+      }).split('\u0001')
+    : ['', ''];
+  const words = tempWords(d);
+  const deg = words ? html`${pre}<span class="dhl-deg${temp.hot ? ' is-hot' : ''}">${words}</span>${post}` : '';
+  const why = noDot(reasonWords(d));
+  return html`<li><button type="button" class="dhl-card ${cls}" data-dh-dev="${d.dev}" aria-label="${spoken(name, d, ctx)}">
+    <span class="dhl-pic">${lookPic(part, d, temp.hot)}</span>
+    <span class="dhl-text">
+      <span class="dhl-name">${name}${what ? html` <span class="dhl-what">· ${what}</span>` : ''}${testingHtml(d)}</span>
+      <span class="dhl-word">${icon(VERDICT_ICON[st])}${v.word}</span>
+      ${why || deg ? html`<span class="dhl-why">${why}${why && deg ? ' · ' : ''}${deg}</span>` : ''}
+    </span>
+  </button></li>`;
+}
+
+/** A chip of "The other N": the light (with the moon while asleep), the drive's short name and its word. */
+function lookChipHtml(/** @type {any[]} */ [, name, d, short], /** @type {any} */ ctx) {
+  const { v, cls } = stateOf(d);
+  // the spoken name starts with what the chip shows ("USB · Elements 5TB: ...")
+  const said = name.toLowerCase().includes(short.toLowerCase()) ? name : `${short} · ${name}`;
+  return html`<li><button type="button" class="dhl-chip ${cls}" data-dh-dev="${d.dev}" aria-label="${spoken(said, d, ctx)}">
+    <span class="dhl-chip-in">${v.asleep ? moon() : ''}${lens()}<span class="dhl-chip-name" title="${short}">${short}</span><span class="dhl-chip-word">${v.word}</span>${testingHtml(d)}</span>
+  </button></li>`;
+}
+
+/**
+ * The phone's home under the drawn front: "Needs a look", a picture card for each drive with a warning sign
+ * or no reading (worst first), then "The other N" as chips in the order the case holds them ("All drives: N"
+ * when none needs a look). Every drive is on one or the other; each opens its page.
+ * @param {any[]} drives
+ * @param {any} config
+ * @param {Map<string, any>} bays
+ * @param {{ pools?: any, limits?: any, notes?: any }} [ctx]
+ */
+export function looksHtml(drives, config, bays, ctx = {}) {
+  /** @type {any} */
+  const c = { ...ctx, drives, bays };
+  const { sleds, inside, usb } = placeDrives(drives, config, bays);
+  // [part, name, drive, the chip's short name], as the case holds them
+  const all = [
+    ...sleds.filter(([, d]) => d).map(([s, d]) => ['sled', driveName(d, bays) || s.label, d]),
+    ...inside.map(([s, d]) => [
+      'm2',
+      s.label || driveName(d, bays),
+      d,
+      s.slot != null ? t('dhh.slot_n', 'Slot {n}', { n: s.slot }) : '',
+    ]),
+    ...usb.map((d) => ['usb', driveName(d, bays), d, usb.length === 1 ? 'USB' : '']),
+  ].map(([part, name, d, short]) => [part, name, d, short || name]);
+  const rank = (d) => ORDER.indexOf(look(d).cls);
+  const cards = all.filter(([p, , d]) => needsLook(p, d)).sort((a, b) => rank(a[2]) - rank(b[2]));
+  const rest = all.filter(([p, , d]) => !needsLook(p, d));
+  const n = rest.length;
+  const restHead = cards.length
+    ? n === 1
+      ? t('dhh.other_one', 'The other drive')
+      : t('dhh.other_n', 'The other {n}', { n })
+    : t('dhh.all_n', 'All drives: {n}', { n });
+  return html`${
+    cards.length
+      ? html`<section class="dhl" aria-labelledby="dhl-look-h"><h4 id="dhl-look-h">${t('dhh.needs_look', 'Needs a look')}</h4>
+        <ul class="dhl-cards">${cards.map((x) => lookCardHtml(x, c))}</ul></section>`
+      : ''
+  }${
+    n
+      ? html`<section class="dhl" aria-labelledby="dhl-rest-h"><h4 id="dhl-rest-h">${restHead}</h4>
+        <ul class="dhl-chips">${rest.map((x) => lookChipHtml(x, c))}</ul></section>`
+      : ''
+  }`;
 }
 
 /**
@@ -610,8 +727,9 @@ export function tempsHtml(drives, bays, limits, notes) {
   </section>`;
 }
 
-/** What changed lately across the drives: the newest few events, each with its drive's name. */
-export function changesHtml(events, bays, eventText) {
+/** What changed lately across the drives: the newest few events, each with its drive's name. `id` names
+ *  the heading (the phone's list has its own copy beside the home page). */
+export function changesHtml(events, bays, eventText, id = 'dh-changes-h') {
   const rows = (events || [])
     .filter((e) => e && e.ts)
     .sort((a, b) => b.ts - a.ts)
@@ -627,8 +745,8 @@ export function changesHtml(events, bays, eventText) {
         )}
       </ul>`
     : html`<p class="dh-hint">${t('dhh.no_changes', 'Nothing has changed in the last 30 days.')}</p>`;
-  return html`<section class="dh-box dh-changes-card" aria-labelledby="dh-changes-h">
-    <div class="dh-box-head"><h4 id="dh-changes-h">${t('dhh.changes', 'What changed lately')}</h4><span class="dh-hint">${t('dhh.changes_hint', 'Alerts are sent once, and again only when something changes.')}</span></div>
+  return html`<section class="dh-box dh-changes-card" aria-labelledby="${id}">
+    <div class="dh-box-head"><h4 id="${id}">${t('dhh.changes', 'What changed lately')}</h4><span class="dh-hint">${t('dhh.changes_hint', 'Alerts are sent once, and again only when something changes.')}</span></div>
     ${body}
   </section>`;
 }

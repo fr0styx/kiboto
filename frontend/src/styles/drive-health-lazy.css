@@ -39,7 +39,6 @@
 }
 .dh-nav-btn:hover, .dh-nav-btn:focus-visible { background: var(--card); }
 .dh-nav-btn[aria-current="page"] { background: var(--card-hi); border-color: var(--kb-text-accent); }
-.dh-card-side .dh-temp { font-size: var(--kb-fs-xs); color: var(--muted); }
 .dh-temp { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .dh-temp.is-asleep { color: var(--muted); }
 .dh-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-2); }
@@ -293,13 +292,43 @@ button.dhf-sled:hover .dhf-open, button.dhf-sled:focus-visible .dhf-open { displ
 .dhf.is-phone .dhf-usb { flex-direction: column; justify-content: center; gap: 2px; height: calc(100% - 19px); padding: 4px 2px; }
 .dhf.is-phone .dhf-usb > .dhf-art { width: 30px; height: 40px; }
 .dhf.is-phone .dhf-usb-text { align-items: center; }
+/* the phone's home under the drawn front (DrivesFrontPhone): Needs a look as picture cards, the other drives as
+   chips (a 30 px chip in a 44 px button), then What changed lately */
+.dhl, .dhl-cards { display: flex; flex-direction: column; gap: 8px; margin: var(--kb-space-3) 0 0; }
+.dhl h4 { margin: 0; font-size: var(--kb-fs-title); }
+.dhl-cards, .dhl-chips { list-style: none; margin: 0; padding: 0; }
+.dhl-chips { display: flex; flex-wrap: wrap; column-gap: 5px; }
+.dhl-card {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 14px; font: inherit; text-align: left;
+  border: 1px solid color-mix(in srgb, var(--led) 60%, transparent); background: var(--card); color: var(--kb-text); cursor: pointer;
+}
+.dhl-card.st-cant { border-color: var(--kb-line-strong, var(--track)); }
+.dhl-pic { display: flex; justify-content: center; width: 44px; flex: none; }
+.dhl-pic .dhf-art { width: 31px; height: 58px; overflow: visible; }
+.dhl-pic .dhf-art.is-usb { width: 30px; height: 40px; }
+.dhl-pic .dhf-m2 { width: 50px; height: 15px; }
+.dhl-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; flex: 1; min-width: 0; }
+.dhl-name { font-size: var(--kb-fs-title); font-weight: 700; overflow-wrap: anywhere; }
+.dhl-what { font-size: var(--kb-fs-xs); font-weight: 400; color: var(--kb-text-muted, var(--muted)); }
+.dhl-word { display: flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 9px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--led-ring); color: var(--word); font-size: var(--kb-fs-xs); font-weight: 700; }
+.dhl-word .dhf-ic { margin: 0; }
+.dhl-why { font-size: var(--kb-fs-xs); line-height: 17px; color: var(--kb-text-soft, var(--kb-text)); }
+.dhl-deg { font-variant-numeric: tabular-nums; }
+.dhl-deg.is-hot { color: var(--word); font-weight: 700; }
+.dhl-chip { display: flex; align-items: center; max-width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--kb-text); font: inherit; cursor: pointer; }
+.dhl-chip-in { display: flex; align-items: center; gap: 4px; min-width: 0; height: 30px; padding: 0 10px 0 7px; border-radius: 15px; background: var(--card-hi); font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; }
+.dhl-chip-in .dhf-lens { width: 16px; height: 10px; }
+.dhl-chip-name { overflow: hidden; text-overflow: ellipsis; }
+.dhl-chip-word { font-weight: 400; color: var(--word); }
+.dhl-card:hover, .dhl-card:focus-visible, .dhl-chip:focus-visible .dhl-chip-in { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.dhl-chip:focus-visible { outline: none; }
+.dh-list > .dh-changes-card { margin-top: var(--kb-space-3); }
 /* the colours' legend draws the same lights; the moon beside a sleeping drive's */
 .dh-legend-list .dhf-lens { width: 18px; height: 11px; }
 .dhf-moonic { width: 10px; height: 10px; flex: none; margin-right: -2px; }
 .dh-led { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--muted); }
 .dh-change.is-test .dh-led { background: var(--ok); }
 .dh-change.is-verdict .dh-led, .dh-change.is-first_error .dh-led, .dh-change.is-temperature .dh-led, .dh-change.is-heat .dh-led { background: var(--warn); }
-.dh-therm { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
 .dh-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--kb-space-4); font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
 .dh-legend-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px var(--kb-space-3); }
 .dh-legend-list li { display: inline-flex; align-items: center; gap: 6px; }
@@ -420,21 +449,12 @@ button.dhf-sled:hover .dhf-open, button.dhf-sled:focus-visible .dhf-open { displ
 .dh-overall .dh-mini { gap: 5px; }
 .dh-overall .dh-mini li { flex: 1 0 auto; height: 30px; padding: 0 4px; }
 .dh-overall .dh-mini li.is-wide { min-width: 34px; }
-.dh-lead { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; border-radius: 10px; border: 1.5px solid var(--kb-line-strong, var(--track)); background: var(--card); }
-.dh-lead.is-watch { border-color: var(--warn); }
-.dh-lead.is-soon, .dh-lead.is-now { border-color: var(--crit); }
-.dh-lead > .dh-card { border: 0; background: none; }
-.dh-lead-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
-.dh-lead-actions > * { justify-content: center; }
 :root body.phone-shell .drive-health-window .dh-phonebar-text { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
 :root body.phone-shell .drive-health-window .dh-phonebar .dh-ptitle { font-size: var(--kb-fs-heading); font-weight: 700; }
 :root body.phone-shell .drive-health-window .dh-phonebar .dh-hbtn { border-radius: 50%; }
 :root body.phone-shell .drive-health-window.dh-show-detail .dh-phonebar { display: none; }
 :root body.phone-shell .drive-health-window .dh-fresh { display: none; }
-:root body.phone-shell .drive-health-window .dh-card-name { font-size: var(--kb-fs-title); }
 :root body.phone-shell .drive-health-window .dh-overall { padding: 12px 14px; border: 1px solid var(--kb-line-strong, var(--track)); border-left-width: 4px; }
-:root body.phone-shell .drive-health-window .dh-lead-actions > * { min-height: 44px; width: auto; height: auto; padding: 0 12px; }
-:root body.phone-shell .drive-health-window .dh-lead-actions .dh-hbtn { border-radius: var(--kb-radius); }
 
 /* Settings, to its board (DriveSettings): the household's settings as cards flowing in columns, on/off as
    switches, the links out in an Advanced list */

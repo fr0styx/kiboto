@@ -114,7 +114,10 @@ describe('Drive health home, to the board', () => {
     const box = document.createElement('div');
     box.innerHTML = String(home.bannerHtml(ctx));
     expect(box.querySelector('.dh-banner').className).toContain('is-soon');
-    expect(box.textContent).toContain('Replace soon: Bay 2.');
+    expect(box.querySelector('.dh-banner-text strong').textContent).toMatch(
+      /^These drives need a look: Bay 2\b|^Bay 2 needs a look\.$/
+    );
+    expect(box.textContent).not.toContain('Replace soon: Bay 2.');
     expect(box.textContent).toContain('Bay 1 holds a full copy of Bay 2.');
     const see = box.querySelector('[data-dh-dev]');
     expect(see.textContent).toBe('See Bay 2');
@@ -305,16 +308,6 @@ describe('Drive health home, to the board', () => {
     expect(box.querySelector('.dhf-bays').className).toContain('dhf-cols-1');
   });
 
-  it('a phone card shows a thermometer by an awake drive’s temperature and a moon by a sleeping one’s', () => {
-    const box = document.createElement('ul');
-    box.innerHTML = dh.driveCardHtml(D.ok, false, new Map()) + dh.driveCardHtml(D.soon, false, new Map());
-    const [awake, asleep] = [...box.querySelectorAll('.dh-card-side')];
-    expect(awake.querySelector('.dh-therm')).not.toBeNull();
-    expect(awake.textContent).toContain('38 °C');
-    expect(asleep.querySelector('.dh-therm')).toBeNull();
-    expect(asleep.querySelector('.dh-temp .dh-moon')).not.toBeNull();
-  });
-
   it('a sled keeps a long pool or bay name in a title; a long verdict word marks the sled', () => {
     const long = 'Films, Music and Backups (Main Array 01)';
     const config = {
@@ -334,6 +327,146 @@ describe('Drive health home, to the board', () => {
     expect(sled.querySelector('.dhf-name').getAttribute('title')).toBe('Parity');
     expect(sled.className).not.toContain('is-long');
     expect(box.querySelector('.dhf-sled[data-dh-dev="sdc"]').className).toContain('is-long'); // "Keep an eye on it"
+  });
+});
+
+describe('Drive health phone: Needs a look and the other drives (DrivesFrontPhone)', () => {
+  // the board's drives: Bay 1 healthy, Bay 2 asleep, Bay 4 an SSD to keep an eye on, three M.2 sticks (slot 2
+  // running hot), a USB disk whose case hides its readings
+  const ok = { verdict: 'ok', label_key: 'ok', label: 'Healthy' };
+  const watch = { verdict: 'watch', label_key: 'watch', label: 'Keep an eye on it' };
+  const CONFIG = {
+    bays: [1, 2, 3, 4].map((n) => ({
+      slot_index: n,
+      is_populated: n !== 3,
+      disk: n !== 3 ? { dev: `sd${'abcd'[n - 1]}` } : null,
+    })),
+    nvme_slots: [1, 2, 3].map((n) => ({ slot_index: n, disk: { dev: `nvme${n - 1}n1` } })),
+  };
+  const BOARD = [
+    { dev: 'sda', kind: 'hdd', capacity_bytes: 8e12, temp: 36, ...ok },
+    { dev: 'sdb', kind: 'hdd', capacity_bytes: 8e12, temp: 31, asleep: true, reading_ts: NOW - 3600, ...ok },
+    { dev: 'sdd', kind: 'ssd', capacity_bytes: 1e12, temp: 44, summary: 'Wearing faster than usual', ...watch },
+    { dev: 'nvme0n1', kind: 'nvme', capacity_bytes: 1e12, temp: 41, ...ok },
+    { dev: 'nvme1n1', kind: 'nvme', capacity_bytes: 1e12, temp: 71, summary: 'Running hot.', ...watch },
+    { dev: 'nvme2n1', kind: 'nvme', capacity_bytes: 256e9, temp: 38, ...ok },
+    { dev: 'sde', model: 'Elements 5TB', transport: 'usb', verdict: 'unknown', capacity_bytes: 5e12 },
+  ];
+  const POOLS3 = home.poolIndex({
+    pools: [
+      { name: 'Apps', pool_type: 'btrfs', fs_profile: 'single', members: [{ device: 'sdd1' }] },
+      {
+        name: 'Den (Cache Pool)',
+        pool_type: 'btrfs',
+        fs_profile: 'raid1',
+        members: [{ device: 'nvme0n1p1' }, { device: 'nvme1n1p1' }],
+      },
+    ],
+  });
+  const draw = (drives, config = CONFIG, ctx = { pools: POOLS3, limits: { nvme: [70, 80] } }) => {
+    const box = document.createElement('div');
+    box.innerHTML = String(home.looksHtml(drives, config, home.bayIndex(config), ctx));
+    return box;
+  };
+  const heads = (box) => [...box.querySelectorAll('.dhl h4')].map((h) => h.textContent);
+
+  it('a card per drive that needs a look, worst first, each with its picture, word, reason and temperature', () => {
+    const soon = {
+      ...BOARD[0],
+      verdict: 'soon',
+      label_key: 'soon_replace',
+      label: 'Replace soon',
+      summary: 'Moved spots',
+    };
+    const box = draw([soon, ...BOARD.slice(1)]);
+    expect(heads(box)).toEqual(['Needs a look', 'The other 4']);
+    const cards = [...box.querySelectorAll('.dhl-card')];
+    expect(cards.map((c) => c.dataset.dhDev)).toEqual(['sda', 'sdd', 'nvme1n1']); // Replace soon first, then by place
+    expect(cards.every((c) => c.tagName === 'BUTTON' && c.getAttribute('aria-label'))).toBe(true);
+    const [bay1, bay4, slot2] = cards;
+    expect(bay1.className).toContain('st-soon');
+    expect(bay1.querySelector('.dhl-word use').getAttribute('href')).toBe('#dhf-i-soon');
+    expect(bay4.querySelector('.dhl-pic use').getAttribute('href')).toBe('#dhf-mini'); // the small sled
+    expect(bay4.querySelector('.dhl-name').textContent).toBe('Bay 4 · 1 TB SSD · Apps');
+    expect(bay4.querySelector('.dhl-word').textContent).toBe('Keep an eye on it');
+    expect(bay4.querySelector('.dhl-why').textContent).toBe('Wearing faster than usual · 44 °C');
+    // the hot stick: the stick with its heat, the temperature past its limit in the word's colour
+    expect(slot2.querySelector('.dhl-pic use[href="#dhf-heat"]')).not.toBeNull();
+    expect(slot2.querySelector('.dhl-name').textContent).toBe('M.2 slot 2 · 1 TB · Den (Cache Pool)');
+    expect(slot2.querySelector('.dhl-why').textContent).toBe('Running hot · 71 °C, limit 70 °C');
+    expect(slot2.querySelector('.dhl-deg').className).toContain('is-hot');
+    expect(slot2.querySelector('.dhl-deg').textContent).toBe('71 °C'); // the reading in the word's colour, the limit plain
+    expect(slot2.getAttribute('aria-label')).toBe(
+      'M.2 slot 2: 1 TB NVMe drive · Den (Cache Pool) · copy of M.2 slot 1. Keep an eye on it. Running hot. 71 °C'
+    );
+  });
+
+  it('the other drives as chips in the order they sit: light, name, word; the USB disk that hides its readings too', () => {
+    const box = draw(BOARD);
+    expect(heads(box)).toEqual(['Needs a look', 'The other 5']);
+    const chips = [...box.querySelectorAll('.dhl-chip')];
+    expect(
+      chips.map((c) => [c.querySelector('.dhl-chip-name').textContent, c.querySelector('.dhl-chip-word').textContent])
+    ).toEqual([
+      ['Bay 1', 'Healthy'],
+      ['Bay 2', 'Asleep'],
+      ['Slot 1', 'Healthy'],
+      ['Slot 3', 'Healthy'],
+      ['USB', 'Can’t read'],
+    ]);
+    expect(chips[1].querySelector('.dhf-moonic')).not.toBeNull(); // asleep: the moon by its light
+    expect(chips[0].querySelector('.dhf-moonic')).toBeNull();
+    expect(chips.every((c) => c.querySelector('.dhf-lens'))).toBe(true);
+    expect(chips[4].className).toContain('st-cant');
+    expect(chips[4].getAttribute('aria-label')).toBe('USB · Elements 5TB: 5 TB drive. Can’t read'); // starts with what it shows
+    // every drive is on the phone once, as a card or a chip
+    const devs = [...box.querySelectorAll('[data-dh-dev]')].map((b) => b.dataset.dhDev).sort();
+    expect(devs).toEqual(BOARD.map((d) => d.dev).sort());
+  });
+
+  it('a drive that cannot be read is news unless it is a USB disk; a USB disk with a warning sign gets a card', () => {
+    const lost = { dev: 'sda', kind: 'hdd', error: 'no answer', verdict: 'unknown' };
+    const usb = { ...BOARD[6], ...watch, summary: 'Errors over its cable' };
+    const box = draw([lost, usb, { dev: 'sdz', model: 'Other USB', transport: 'usb', ...ok }]);
+    const cards = [...box.querySelectorAll('.dhl-card')];
+    expect(cards.map((c) => c.dataset.dhDev)).toEqual(['sde', 'sda']); // Keep an eye on it before Can't read
+    expect(cards[0].querySelector('.dhl-pic use').getAttribute('href')).toBe('#dhf-usb');
+    expect(cards[1].querySelector('.dhl-word').textContent).toBe('Can’t read');
+    // two USB disks: each chip goes by its name, not "USB"
+    expect(box.querySelector('.dhl-chip .dhl-chip-name').textContent).toBe('Other USB');
+    expect(heads(box)).toEqual(['Needs a look', 'The other drive']);
+  });
+
+  it('a sleeping drive with a warning sign keeps its word and the moon; a running self-test says Testing', () => {
+    const box = draw([
+      { ...BOARD[2], asleep: true, reading_ts: NOW - 600 },
+      { ...BOARD[0], active_test: { test_type: 'short' } },
+    ]);
+    const card = box.querySelector('.dhl-card');
+    expect(card.className).toContain('st-watch');
+    expect(card.className).toContain('is-sleeping'); // the light keeps its colour; the drawing gets the moon
+    expect(card.querySelector('.dhl-why').textContent).toMatch(/^Wearing faster than usual · 44 °C at \d\d:50/);
+    const chip = box.querySelector('.dhl-chip');
+    expect(chip.querySelector('.dh-asleep').textContent).toBe('Testing');
+    expect(chip.getAttribute('aria-label')).toMatch(/\. Testing$/);
+  });
+
+  it('all healthy: no "Needs a look", the chips read "All drives: N"; long names keep a title', () => {
+    const long = 'Films, Music and Backups (Main Array 01)';
+    const config = {
+      bays: [{ slot_index: 1, is_populated: true, custom_label: long, disk: { dev: 'sda' } }],
+      nvme_slots: [],
+    };
+    const fine = BOARD.slice(0, 2);
+    let box = draw(fine);
+    expect(heads(box)).toEqual(['All drives: 2']);
+    expect(box.querySelector('.dhl-card')).toBeNull();
+    box = draw([BOARD[0]], config);
+    expect(heads(box)).toEqual(['All drives: 1']);
+    const name = box.querySelector('.dhl-chip-name');
+    expect(name.textContent).toBe(long);
+    expect(name.getAttribute('title')).toBe(long);
+    expect(String(home.looksHtml([], null, new Map()))).toBe('');
   });
 });
 

@@ -48,8 +48,6 @@ import {
   miniBaysHtml,
   nextRun,
   poolIndex,
-  poolWords,
-  byNeed,
   safeWords,
   checkedWords,
   driveName,
@@ -61,10 +59,10 @@ import {
   may,
   pillHtml,
   RIGHTS,
-  reasonWords,
   setRoleText,
   shownSerial,
-  tempHtml,
+  looksHtml,
+  changesHtml,
 } from './drive-health-home.js';
 import { readBays } from './drive-health-bays.js';
 import { ioSectionHtml, mountIo, mountWear, signRows, signsHtml, wearHtml } from './drive-health-signs.js';
@@ -118,6 +116,7 @@ let _limits = null; // the usual warning and too-hot levels per kind, from the s
 let _checked = null; // when the drives were last read (unix seconds)
 let _intervals = null; // how often awake drives are read (seconds), for Settings
 let _loadFailed = false; // the last read of the list failed: the list says so, with Try again
+let _events = null; // what changed lately across the drives (30 days), for the home page and the phone's list
 
 const VERDICT_CLASS = { ok: 'is-ok', watch: 'is-watch', soon: 'is-soon', now: 'is-now', unknown: 'is-unknown' };
 const verdictClass = (v) => VERDICT_CLASS[v] || 'is-unknown';
@@ -132,28 +131,6 @@ function shortWhen(ts, now = Date.now() / 1000) {
   return sameDay
     ? formatTime(ts)
     : `${formatDate(ts, { weekday: 'short', day: 'numeric', month: 'short' })}, ${formatTime(ts)}`;
-}
-
-/** A drive in the list: its bay, its kind and role, the verdict word, the reason and the temperature. */
-export function driveCardHtml(d, selected, bays = _bays, lead = false) {
-  const pool = poolWords(d, { drives: _drives, bays, pools: _pools });
-  const meta = [kindWord(d), pool || roleWord(d.role)].filter(Boolean).join(' · ');
-  const testing = d.active_test ? `<span class="dh-asleep">${escapeHtml(t('dh.testing', 'Testing'))}</span>` : '';
-  const card = `<button type="button" class="dh-card" data-dh-dev="${escapeHtml(d.dev)}"${selected ? ' aria-current="true"' : ''}>
-    <span class="dh-card-main">
-      <span class="dh-card-name">${escapeHtml(driveName(d, bays))}</span>
-      <span class="dh-card-meta">${escapeHtml(meta)}${testing}</span>
-      <span class="dh-card-summary">${escapeHtml(reasonWords(d))}</span>
-    </span>
-    <span class="dh-card-side">${pillHtml(d)}${tempHtml(d, true)}</span>
-  </button>`;
-  if (!lead) return `<li>${card}</li>`;
-  // the drive that needs a look most, opened up: what to do, and its light
-  const bay = bays.get(d.dev)?.label;
-  const light = may(RIGHTS.locate)
-    ? `<button type="button" class="dh-hbtn" data-dh-find="${escapeHtml(d.dev)}">${escapeHtml(bay ? t('dhh.light_bay', 'Light up {bay}', { bay }) : t('dhh.light', 'Light up this drive'))}</button>`
-    : '';
-  return `<li class="dh-lead ${look(d).cls}">${card}<div class="dh-lead-actions"><button type="button" class="dh-pbtn" data-dh-dev="${escapeHtml(d.dev)}">${escapeHtml(t('dhr.todo', 'What to do'))}</button>${light}</div></li>`;
 }
 
 /** The one sentence about every drive, its border the worst drive's verdict; under it the phone's
@@ -534,19 +511,12 @@ function renderList() {
     overall.innerHTML = overallHtml({ drives: _drives });
     announceChange('drive-health', overall.textContent.trim()); // UX-28: only when it changes
   }
+  // the phone's home under the drawn front: Needs a look, the other drives, what changed lately
   if (list)
     list.innerHTML = _loadFailed
-      ? failedHtml(t('dh.load_failed', 'Could not read the drives.'), 'list', 'li')
-      : byNeed(_drives)
-          .map((d, i) =>
-            driveCardHtml(
-              d,
-              _view === 'drive' && d.dev === _selected,
-              _bays,
-              i === 0 && look(d).cls !== 'is-ok' && look(d).cls !== 'is-asleep'
-            )
-          )
-          .join('');
+      ? failedHtml(t('dh.load_failed', 'Could not read the drives.'), 'list')
+      : String(looksHtml(_drives, _bayConfig, _bays, { pools: _pools, limits: _limits, notes: _notes })) +
+        (_events && _drives.length ? String(changesHtml(_events, _bays, reasonText, 'dhl-changes-h')) : '');
   renderFresh();
   markNav();
 }
@@ -606,8 +576,6 @@ export async function loadDrives(refresh = false) {
   }
 }
 
-let _events = null; // what changed lately across the drives (30 days), for the home page
-
 /** The home page in the right-hand pane: the bays, the temperatures, what changed, the checks. */
 function renderHome() {
   const pane = _win?.querySelector('#dh-detail');
@@ -650,6 +618,7 @@ export async function showHome() {
   _schedule = schedule || _schedule;
   _events = drives.flatMap((d) => (timelines[d.serial] || []).map((e) => ({ ...e, name: driveName(d, _bays) })));
   renderHome();
+  renderList();
 }
 
 const onPhone = () => typeof document !== 'undefined' && document.body.classList.contains('phone-shell');
@@ -805,7 +774,7 @@ function windowHtml() {
       <aside class="dh-side">
         <div id="dh-overall"></div>
         <p id="dh-fresh" class="dh-fresh"></p>
-        <ul id="dh-list" class="dh-list" aria-label="${label('dh.drives', 'Drives')}" data-i18n-aria-label="dh.drives"></ul>
+        <div id="dh-list" class="dh-list"></div>
         <nav class="dh-nav" aria-label="${label('dhh.more', 'More')}">
           <button type="button" class="dh-nav-btn" data-dh-nav="home">${label('dhh.overview', 'Overview')}</button>
           <button type="button" class="dh-nav-btn" data-dh-nav="compare" data-dh-compare>${label('dh.compare_open', 'Compare all drives')}</button>
@@ -843,7 +812,7 @@ function onWindowClick(e) {
   if (retry) return void (retry.dataset.dhRetry === 'detail' && _selected ? loadDetail(_selected) : loadDrives(true));
   if (target.closest('[data-dh-tests-all]')) return void showAllTests();
   const find = /** @type {HTMLElement | null} */ (target.closest('[data-dh-find]'));
-  if (find) return void findDrive(find.dataset.dhFind || _selected);
+  if (find) return void findDrive(_selected);
   if (target.closest('[data-dh-wake]')) return void loadDetail(_selected, true);
   if (target.closest('[data-dh-print]')) return void printCurrent();
   if (target.closest('[data-dh-report]')) return void openReport('drive');

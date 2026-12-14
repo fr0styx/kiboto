@@ -1,8 +1,8 @@
 // Drive health to its boards (DriveReplace, DriveSettings, DrivesPhone): the replacement guide fills
 // the Drive Health window with its steps down the side and the front of the NAS on the bay step;
 // Settings is a page of cards with an Advanced list; on a phone the list starts with a big "Drives",
-// the sentence with the bays in miniature, and the drive that needs a look most opened up with
-// "What to do" and its light. Nothing here wakes a drive.
+// the sentence with the drawn front, then a card per drive that needs a look and the others as chips.
+// Nothing here wakes a drive.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), request: vi.fn() } }));
@@ -207,7 +207,7 @@ describe('Settings and the phone, to the boards', () => {
     expect(document.getElementById('dh-set-report').hidden).toBe(true);
   });
 
-  it('on a phone: "Drives" with its last check, the bays in miniature, the drive that needs a look first and opened up', async () => {
+  it('on a phone: "Drives" with its last check, the drawn front, a card for the drive that needs a look, chips for the rest', async () => {
     document.body.classList.add('phone-shell');
     route();
     window.openDriveReplace = vi.fn();
@@ -223,20 +223,24 @@ describe('Settings and the phone, to the boards', () => {
     expect(front.querySelectorAll('.dhf-bays > li')).toHaveLength(3);
     expect(front.querySelectorAll('.dhf-stick')).toHaveLength(1);
     expect(front.querySelectorAll('.dhf-usb')).toHaveLength(1);
-    const cards = [...win.querySelectorAll('#dh-list > li')];
-    expect(cards[0].className).toContain('dh-lead');
-    expect(cards[0].querySelector('.dh-card-name').textContent).toBe('Bay 2');
-    expect(cards[0].querySelector('.dh-card-meta').textContent).toBe('8 TB hard drive · Tank · copy of Bay 1');
-    expect(cards.slice(1).some((li) => li.className.includes('dh-lead'))).toBe(false);
-    // its light, for that drive, without opening it
-    cards[0].querySelector('[data-dh-find]').click();
+    const cards = [...win.querySelectorAll('#dh-list .dhl-card')];
+    expect(cards.map((c) => c.dataset.dhDev)).toEqual(['sdb']);
+    expect(cards[0].querySelector('.dhl-name').textContent).toBe('Bay 2 · 8 TB hard drive · Tank');
+    expect(cards[0].getAttribute('aria-label')).toContain(
+      'Bay 2: 8 TB hard drive · Tank · copy of Bay 1. Replace soon'
+    );
+    // the USB disk whose case hides its readings is no news: a chip with the others, in the order they sit
+    const chips = [...win.querySelectorAll('#dh-list .dhl-chip')];
+    expect(chips.map((c) => c.querySelector('.dhl-chip-name').textContent)).toEqual(['Bay 1', 'Slot 1', 'USB']);
+    expect(win.querySelector('#dhl-rest-h').textContent).toBe('The other 3');
+    // the card opens its page, and its light is there
+    cards[0].click();
+    await flush();
+    expect(win.classList.contains('dh-show-detail')).toBe(true);
+    win.querySelector('#dh-detail [data-dh-find]').click();
     await flush();
     expect(chassis.triggerLocateDisk).toHaveBeenCalledWith('sdb');
     expect(api.get.mock.calls.some(([u]) => u.includes('wake'))).toBe(false);
-    // "What to do" opens its page
-    cards[0].querySelector('.dh-lead-actions [data-dh-dev]').click();
-    await flush();
-    expect(win.classList.contains('dh-show-detail')).toBe(true);
     // Replace this drive hands the guide the bays with this drive and its mirror marked
     dh.syncHooks(document.getElementById('dh-detail'), { replace: true });
     document.querySelector('[data-dh-hook="replace"]').click();

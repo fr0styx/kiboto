@@ -111,10 +111,14 @@ describe('Drive Health home: words and looks', () => {
     expect(home.tempWords(D.ok)).toBe('38 °C');
   });
 
-  it('says every drive in one sentence, worst first', () => {
+  it('says which drives need a look, worst first, as the board does (a USB disk that cannot be read is no warning)', () => {
     const bays = home.bayIndex(BAYS);
     expect(home.householdSentence(ALL, bays)).toBe(
-      'Replace soon: Bay 2. Keep an eye on: Bay 3. Not read yet: USB Disk. The other 2 show no warning signs.'
+      'These drives need a look: Bay 2, Bay 3, and USB Disk. Nothing else shows a warning sign.'
+    );
+    // a disk plugged in by USB that can't be read is no warning sign (its case hides the readings), as its chip says
+    expect(home.householdSentence([D.ok, D.watch, { ...D.usb, transport: 'usb' }], bays)).toBe(
+      'Bay 3 needs a look. Nothing else shows a warning sign.'
     );
     expect(home.householdClass(ALL)).toBe('is-soon');
     expect(home.householdSentence([D.ok], bays)).toBe('The drive shows no warning signs.');
@@ -240,6 +244,9 @@ describe('Drive Health home: the window', () => {
     expect(pane.textContent).toContain('Automatic checks');
     expect(pane.textContent).toContain('never woken');
     expect(win.querySelector('#dh-list').textContent).not.toMatch(/\bsd[a-d]\b/);
+    // the phone's list has its own What changed lately (its own heading id: no clash with the page's)
+    expect(win.querySelector('#dh-list .dh-changes-card').getAttribute('aria-labelledby')).toBe('dhl-changes-h');
+    expect(win.querySelector('#dh-list .dh-change-who').textContent).toBe('Bay 2');
     // the page's own head: its title, when the drives were read, its buttons; the window's title bar
     // keeps only the window buttons, the green one included
     expect(pane.querySelector('#dh-detail-title').textContent).toBe('Drives');
@@ -254,7 +261,6 @@ describe('Drive Health home: the window', () => {
     pane.querySelector('.dhf-sled[data-dh-dev="sda"]').click();
     await flush();
     expect(pane.dataset.view).toBe('drive');
-    expect(win.querySelector('#dh-list [data-dh-dev="sda"]').getAttribute('aria-current')).toBe('true');
     win.querySelector('[data-dh-nav="home"]').click();
     await flush();
     expect(pane.dataset.view).toBe('home');

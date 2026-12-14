@@ -16,10 +16,14 @@ const { api } = await import('../api.js');
 const { showToast } = await import('../toast.js');
 const { KibotoEventBus } = await import('../event-bus.js');
 const dh = await import('../components/drive-health.js');
+const home = await import('../components/drive-health-home.js');
 const { statusHtml } = await import('../components/management/overview.js');
 const { setLanguage } = await import('../i18n.js');
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+// the phone's home under the drawn front: the Needs a look cards and the other drives' chips
+const looks = (drives) =>
+  Object.assign(document.createElement('div'), { innerHTML: String(home.looksHtml(drives, null, new Map())) });
 
 const FINDING_NOW = {
   code: 'unreadable_sectors',
@@ -90,7 +94,7 @@ describe('Drive Health', () => {
     expect(dh.overallHtml({ drives: [] })).toContain('No drives found');
     const one = dh.overallHtml(DRIVES);
     expect(one).toContain('Needs attention now: Old Disk.');
-    expect(one).toContain('The other drive shows no warning signs.');
+    expect(one).toContain('Nothing else shows a warning sign.');
     expect(one).toContain('is-now');
     const fine = DRIVES.drives.map((d) => ({ ...d, verdict: 'ok', findings: [] }));
     expect(dh.overallHtml({ drives: fine })).toContain('No drive shows warning signs.');
@@ -99,14 +103,15 @@ describe('Drive Health', () => {
   });
 
   it('shows each drive with its verdict word and marks sleeping ones without waking them', () => {
-    const card = dh.driveCardHtml(DRIVES.drives[1], false);
-    expect(card).toContain('is-asleep');
-    expect(card).toContain('Asleep');
-    expect(card).toContain('No warning signs when last checked.');
-    const shown = Object.assign(document.createElement('ul'), { innerHTML: card }).textContent;
-    expect(shown).not.toContain('sdb'); // a drive goes by its bay or model, not its device name
-    expect(shown).toContain('Sleepy Disk');
-    expect(dh.driveCardHtml(DRIVES.drives[0], true)).toContain('aria-current="true"');
+    const box = looks(DRIVES.drives);
+    const chip = box.querySelector('.dhl-chip[data-dh-dev="sdb"]');
+    expect(chip.className).toContain('st-sleep');
+    expect(chip.querySelector('.dhl-chip-word').textContent).toBe('Asleep');
+    expect(chip.querySelector('.dhf-moonic')).not.toBeNull();
+    expect(chip.getAttribute('aria-label')).toContain('No warning signs when last checked');
+    expect(box.textContent).not.toContain('sdb'); // a drive goes by its bay or model, not its device name
+    expect(box.textContent).toContain('Sleepy Disk');
+    expect(box.querySelector('.dhl-card[data-dh-dev="sdc"]').textContent).toContain('Replace now');
   });
 
   it('gives every finding a reason, what to do and a button that does it', () => {
@@ -119,8 +124,9 @@ describe('Drive Health', () => {
   });
 
   it('escapes text that comes from the drive', () => {
-    const html = dh.driveCardHtml({ ...DRIVES.drives[0], model: '<img src=x onerror=alert(1)>' }, false);
-    expect(html).not.toContain('<img');
+    const box = looks([{ ...DRIVES.drives[0], model: '<img src=x onerror=alert(1)>' }]);
+    expect(box.querySelector('img')).toBeNull();
+    expect(box.querySelector('.dhl-name').textContent).toContain('<img src=x onerror=alert(1)>');
   });
 
   it('opens on the overview, lists all drives, and a drive opens with its details', async () => {
@@ -128,7 +134,13 @@ describe('Drive Health', () => {
     await dh.openDriveHealth();
     const win = document.getElementById('drive-health-window');
     expect(win.hidden).toBe(false);
-    expect(win.querySelectorAll('#dh-list .dh-card').length).toBe(2); // the first one opened up with What to do
+    // the phone's list: Old Disk needs a look (a card), Sleepy Disk is the other (a chip)
+    expect(
+      [...win.querySelectorAll('#dh-list [data-dh-dev]')].map((b) => [b.className.split(' ')[0], b.dataset.dhDev])
+    ).toEqual([
+      ['dhl-card', 'sdc'],
+      ['dhl-chip', 'sdb'],
+    ]);
     expect(win.querySelector('#dh-overall').textContent).toContain('Needs attention now: Old Disk.');
     expect(win.querySelector('#dh-detail').dataset.view).toBe('home');
     expect(win.querySelector('[data-dh-nav="home"]').getAttribute('aria-current')).toBe('page');
@@ -269,7 +281,7 @@ describe('Drive Health', () => {
     document.querySelector('#dh-list [data-dh-retry]').click();
     for (let i = 0; i < 3; i++) await flush();
     expect(api.get).toHaveBeenCalledWith('/api/drives/health?refresh=1');
-    expect(document.querySelectorAll('#dh-list .dh-card').length).toBe(2);
+    expect(document.querySelectorAll('#dh-list [data-dh-dev]').length).toBe(2);
   });
 
   it('opens from everything that opened the old S.M.A.R.T. window', async () => {
@@ -401,7 +413,7 @@ describe("Drive Health in the reader's language", () => {
     const html = dh.findingHtml(warm);
     expect(html).toContain('Das Laufwerk läuft warm');
     expect(html).toContain('Jetzt 55 °C; unter 50 °C ist besser');
-    const card = dh.driveCardHtml(
+    const card = looks([
       {
         dev: 'sdc',
         verdict: 'now',
@@ -411,8 +423,7 @@ describe("Drive Health in the reader's language", () => {
         summary_key: 'unreadable_sectors',
         summary_params: { n: 3 },
       },
-      false
-    );
+    ]).textContent;
     expect(card).toContain('Jetzt austauschen');
     expect(card).toContain('Teile der Platte konnten nicht gelesen werden');
     const ov = statusHtml({
@@ -438,7 +449,7 @@ describe("Drive Health in the reader's language", () => {
       'A new rule'
     );
     expect(
-      dh.driveCardHtml({ dev: 'sdc', verdict: 'watch', label: 'Keep an eye on it', summary: 'Server words' }, false)
+      looks([{ dev: 'sdc', verdict: 'watch', label: 'Keep an eye on it', summary: 'Server words' }]).textContent
     ).toContain('Server words');
   });
 });
