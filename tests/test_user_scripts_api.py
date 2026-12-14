@@ -78,7 +78,8 @@ def test_the_whole_life_of_a_script(client, auth_headers, fresh, monkeypatch):
     assert changed.status_code == 200 and changed.json()["scripts"][0]["body"] == "echo changed"
     assert client.post(f"/api/scripts/{sid}/run", headers=auth_headers).json()["status"] == "started"
     end = time.time() + 20
-    while time.time() < end and not us.last_run(sid):
+    # the result is kept a moment before the script stops counting as running: wait for both
+    while time.time() < end and (not us.last_run(sid) or sid in us.running()):
         time.sleep(0.05)
     runs = client.get(f"/api/scripts/{sid}/runs", headers=auth_headers).json()
     assert runs["running"] is None and runs["runs"][0]["output"] == "changed\n" and runs["runs"][0]["how"] == "by_hand"
