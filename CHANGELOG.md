@@ -220,6 +220,8 @@ Calendar: phone passwords. Each person makes a calendar-only password per phone 
 
 Calendar: administrators turn "Let phones sync calendars" on in Calendar's Household settings (off by default).
 
+Calendar: phones read your calendars and tasks in their own calendar app (CalDAV, at /dav/), with a phone password, at home and through Tailscale. Kids see Family to look at only; guests get no calendars. Phones changing events come in a later update.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

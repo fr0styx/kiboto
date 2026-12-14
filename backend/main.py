@@ -1277,6 +1277,11 @@ app.add_middleware(RedirectToHttps)
 # WebDAV streaming reverse proxy
 app.include_router(webdav_proxy_router)
 
+# Phones read the calendars at /dav/ (CalDAV, ADR 0026); off until the household turns it on
+from backend.api.caldav import router as caldav_router  # noqa: E402
+
+app.include_router(caldav_router)
+
 # The family portal: everything under /portal, its own sessions (ADR 0007)
 from backend.api.portal import router as portal_router  # noqa: E402
 

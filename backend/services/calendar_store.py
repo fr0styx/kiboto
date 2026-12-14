@@ -15,6 +15,8 @@ reading it never wakes a drive), next to the outside calendars (feeds) it held b
     day_notes   a few lines on one day of one calendar
     deleted     what was deleted, kept 30 days (owner decision 11) so it can be put back
     prefs       each person's own look: week start, day start, holidays, week numbers, reminders
+    sync        the change journal phones sync from (CalDAV, ADR 0026): which events and tasks
+                changed, moved or went, numbered, the last SYNC_KEEP of them
 
 Nobody reads another person's own calendars, administrators included (decision 5). An
 administrator manages a shared calendar's name and people but sees its events only as one of its
@@ -25,6 +27,8 @@ calendar (migrate(), safe to run twice); the old list stays in the file for one 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
 import os
 import re
 import threading
@@ -142,10 +146,12 @@ def transact(change: Callable[[dict[str, Any]], Any]) -> Any:
     what `change(store)` returned. The reminder look is told something changed."""
     with locked_json(DATA_FILE):
         store = _read()
+        before = marks(store)
         if _needs_move(store):
             migrate(store, first_admin())
         purge_deleted(store, time.time())
         out = change(store)
+        journal(store, before)
         os.makedirs(os.path.dirname(DATA_FILE) or ".", exist_ok=True)
         atomic_write_json(DATA_FILE, store)
     changed()
@@ -598,6 +604,56 @@ def restore(store: dict[str, Any], item_id: str, who: Who) -> dict[str, Any]:
 
 
 # --- phones (CalDAV, ADR 0026) --------------------------------------------------------------------
+
+SYNC_KEEP = 4000  # changes the journal remembers; a phone that synced before them reads all again
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:20]
+
+
+def marks(store: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """Each event and task (by id) and each calendar ("cal:" + id): its calendar and a digest of it."""
+    out: dict[str, tuple[str, str]] = {}
+    for key in ("events", "tasks"):
+        for item in store.get(key) or []:
+            if item.get("id"):
+                out[str(item["id"])] = (str(item.get("calendar") or ""), _digest(item))
+    for cal in store.get("calendars") or []:
+        if cal.get("id"):
+            out["cal:" + str(cal["id"])] = (str(cal["id"]), _digest(cal))
+    return out
+
+
+def journal(store: dict[str, Any], before: dict[str, tuple[str, str]]) -> int:
+    """Writes what changed since `before` (marks) to the store's change journal: one new number for
+    the change, and for each event or task that changed, moved or went, which calendar it is (or
+    was) in and whether it went. Returns how many lines it wrote."""
+    after = marks(store)
+    lines = []
+    for key in sorted(before.keys() | after.keys()):
+        was, now = before.get(key), after.get(key)
+        if was == now:
+            continue
+        if was and (not now or now[0] != was[0]):
+            lines.append((was[0], key, 1))
+        if now:
+            lines.append((now[0], key, 0))
+    if not lines:
+        return 0
+    sync = store.setdefault("sync", {})
+    sync.setdefault("epoch", uuid.uuid4().hex[:10])
+    seq = int(sync.get("seq") or 0) + 1
+    sync["seq"] = seq
+    log = list(sync.get("log") or []) + [[seq, cal, key, went] for cal, key, went in lines]
+    if len(log) > SYNC_KEEP:
+        sync["floor"] = int(log[-SYNC_KEEP - 1][0])  # a token before this cannot be answered
+        log = log[-SYNC_KEEP:]
+    sync["log"] = log
+    cals = sync.setdefault("cals", {})
+    for cal, _key, _went in lines:
+        cals[cal] = seq
+    return len(lines)
 
 
 def phones_on(store: dict[str, Any]) -> bool:

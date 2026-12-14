@@ -5,11 +5,13 @@ feed_items()   a subscribed feed (Google, school, holidays) as the items /api/ca
                replacing the start it changed, each time moved from its own zone into the household's.
 export_text()  a person's notes and reminders as one .ics file: escaped text, folded lines, timed items
                with TZID and the household zone's VTIMEZONE, all-day items as VALUE=DATE.
+object_text()  one event or task of Calendar's store as the calendar object a phone reads (/dav/).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import re
 import uuid
 from typing import Any
@@ -297,6 +299,19 @@ def _when(prop: str, day: str, clock: str, zone_name: str, ev: ical.Component) -
         ev.add(prop, dt.date.fromisoformat(day).strftime("%Y%m%d"), [("VALUE", ["DATE"])])
 
 
+def _rule_text(rrule: str, clock: str, zone_name: str) -> str:
+    """The stored rule as written for a timed event: RFC 5545 asks a UTC time for UNTIL when DTSTART has
+    a zone, so the last day's end in the household's zone becomes UTC (phones refuse a date there)."""
+    parts = rrule.split(";")
+    for n, part in enumerate(parts):
+        key, _, value = part.partition("=")
+        if clock and key.upper() == "UNTIL" and re.fullmatch(r"\d{8}", value):
+            zone = ical_tz.iana_zone(zone_name) or dt.UTC
+            last = dt.datetime.combine(dt.datetime.strptime(value, "%Y%m%d").date(), dt.time(23, 59, 59), zone)
+            parts[n] = "UNTIL=" + last.astimezone(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    return ";".join(parts)
+
+
 def _store_event(e: dict[str, Any], zone_name: str, stamp: str) -> ical.Component | None:
     try:
         dt.date.fromisoformat(str(e.get("date") or ""))
@@ -320,7 +335,7 @@ def _store_event(e: dict[str, Any], zone_name: str, stamp: str) -> ical.Componen
         if e.get(key):
             ev.add_text(prop, str(e[key]))
     if e.get("rrule"):
-        ev.add("RRULE", str(e["rrule"]))
+        ev.add("RRULE", _rule_text(str(e["rrule"]), clock, zone_name))
         for day in e.get("exdates") or []:
             _when("EXDATE", day, clock, zone_name, ev)
     ev.children += _store_alarms(e, summary, bool(clock))
@@ -363,4 +378,47 @@ def export_store(
     if years:
         cal.children.append(ical_tz.vtimezone(zone_name, min(years), max(years) + 1))
     cal.children += made + [_store_task(t, stamp) for t in tasks if t.get("title")]
+    return ical.serialize(cal)
+
+
+# --- one item as a phone reads it (CalDAV, ADR 0026) ----------------------------------------------
+
+
+@functools.lru_cache(maxsize=64)
+def _zone_block(name: str, first: int, last: int) -> ical.Component:
+    return ical_tz.vtimezone(name, first, last)  # only read: shared by every object that names it
+
+
+def _override(item: dict[str, Any], occ: str, zone_name: str, stamp: str) -> ical.Component | None:
+    """One date of a repeating event changed on its own, as a copy with its RECURRENCE-ID."""
+    fields = {**item, **calendar_store.when_of(item, occ), "rrule": "", "exdates": []}
+    ev = _store_event(fields, zone_name, stamp)
+    if ev is not None:
+        _when("RECURRENCE-ID", occ, str(item.get("time") or ""), zone_name, ev)
+    return ev
+
+
+def object_text(item: dict[str, Any], kind: str, zone_name: str | None = None) -> str:
+    """One event (its repeat, the dates taken out, and each date changed on its own as a
+    RECURRENCE-ID copy) or one task, as the calendar object a phone reads at /dav/. DTSTAMP is when
+    the item last changed, so the text stays the same until it changes; no METHOD (RFC 4791)."""
+    zone_name = zone_name if zone_name and ical_tz.known_name(zone_name) else ical_tz.household_zone_name()
+    changed = float(item.get("updated_at") or item.get("created_at") or 0)
+    stamp = dt.datetime.fromtimestamp(changed, dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    cal = ical.Component("VCALENDAR")
+    cal.add("VERSION", "2.0")
+    cal.add("PRODID", PRODID)
+    cal.add("CALSCALE", "GREGORIAN")
+    if kind == "task":
+        cal.children.append(_store_task(item, stamp))
+        return ical.serialize(cal)
+    master = _store_event(item, zone_name, stamp)
+    if master is None:
+        raise ValueError("not an event")
+    own = sorted((item.get("overrides") or {}).keys())
+    copies = [c for c in (_override(item, occ, zone_name, stamp) for occ in own) if c is not None]
+    if item.get("time"):
+        years = [int(str(d)[:4]) for d in [item["date"], *own] if str(d)[:4].isdigit()]
+        cal.children.append(_zone_block(zone_name, min(years), max(years) + (5 if item.get("rrule") else 1)))
+    cal.children += [master, *copies]
     return ical.serialize(cal)

@@ -4,7 +4,7 @@ household's shared calendars (administrators: their name and people, never their
 
 The store and its rules are backend/services/calendar_store.py; the outside calendars (feeds), the
 .ics export and the desktop widget's list stay in backend/api/calendar.py. Phones syncing over
-CalDAV, phone passwords and e-mail invitations are the next step (calcv-b).
+CalDAV are backend/api/caldav.py and calendar_phones.py (ADR 0026); e-mail invitations come later.
 """
 
 from __future__ import annotations

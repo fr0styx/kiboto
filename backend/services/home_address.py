@@ -28,6 +28,21 @@ def on_app_bridge(address: str) -> bool:
     return any(ip.version == n.version and ip in n for n in ssrf_guard.container_networks())
 
 
+def straight(ip: str, headers: Any, peer: str = "") -> bool:
+    """Whether a request came the way one from home does: never through Tailscale Funnel or
+    Cloudflare, through a proxy only when it is a trusted one, and never as a plain tunnel from a
+    container bridge (see from_home). Says nothing about the address itself."""
+    from backend.auth import is_ip_in_trusted_proxies
+
+    names = {str(k).lower() for k in headers.keys()}
+    if any(h in names for h in FROM_INTERNET):
+        return False
+    if any(h in names for h in PROXIED):
+        return is_ip_in_trusted_proxies(str(peer or ""))
+    came_from = str(peer or ip or "")
+    return not on_app_bridge(came_from) or is_ip_in_trusted_proxies(came_from)
+
+
 def from_home(ip: str, headers: Any, peer: str = "") -> bool:
     """Home network, a VPN or the tailnet; never the internet: never through Tailscale Funnel or
     Cloudflare, and never through a proxy that is not a trusted one (`peer`, the address that
@@ -36,18 +51,8 @@ def from_home(ip: str, headers: Any, peer: str = "") -> bool:
     from any other peer is taken as outside; so is one with no proxy header at all from an address
     on a container bridge (a plain TCP tunnel such as frp, rathole, newt or ngrok's tcp mode says
     nothing), unless that address is a trusted proxy. `ip` is the visitor (client_ip)."""
-    from backend.auth import is_ip_in_trusted_proxies
-
-    names = {str(k).lower() for k in headers.keys()}
-    if any(h in names for h in FROM_INTERNET):
+    if not straight(ip, headers, peer):
         return False
-    if any(h in names for h in PROXIED):
-        if not is_ip_in_trusted_proxies(str(peer or "")):
-            return False
-    else:
-        came_from = str(peer or ip or "")
-        if on_app_bridge(came_from) and not is_ip_in_trusted_proxies(came_from):
-            return False
     try:
         return not ipaddress.ip_address(str(ip or "").split("%")[0]).is_global
     except ValueError:

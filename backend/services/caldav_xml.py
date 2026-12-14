@@ -1,0 +1,170 @@
+"""The XML of CalDAV (RFC 4918 WebDAV, RFC 4791 CalDAV, RFC 6578 sync) for /dav/ (ADR 0026).
+
+Requests are read with Python's own expat parser, namespaces resolved, and anything that could make a
+small body cost much refused before it is read: a document type (so no entity is ever declared or
+expanded, and nothing outside the body is fetched), more than MAX_DEPTH levels, more than
+MAX_ELEMENTS elements or MAX_TEXT characters of text. No outside library (defusedxml is only a
+development tool here).
+
+Answers are written as text with every value escaped: `prop(ns, name, inner)` for one property,
+`response(href, found, missing)` for one resource, `multistatus(...)` around them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from xml.parsers import expat
+from xml.sax.saxutils import escape, quoteattr
+
+DAV = "DAV:"
+CALDAV = "urn:ietf:params:xml:ns:caldav"
+CS = "http://calendarserver.org/ns/"
+APPLE = "http://apple.com/ns/ical/"
+PREFIXES = {DAV: "d", CALDAV: "c", CS: "cs", APPLE: "ic"}
+NAMESPACES = " ".join(f'xmlns:{p}="{ns}"' for ns, p in PREFIXES.items())
+
+MAX_DEPTH = 32
+MAX_ELEMENTS = 5000
+MAX_TEXT = 256 * 1024
+
+
+class XmlError(ValueError):
+    """The body is not XML /dav/ reads (malformed, a document type, or over a limit)."""
+
+
+@dataclass
+class Node:
+    ns: str
+    name: str
+    attrs: dict[str, str] = field(default_factory=dict)
+    children: list[Node] = field(default_factory=list)
+    text: str = ""
+
+    def find(self, ns: str, name: str) -> Node | None:
+        return next((c for c in self.children if c.ns == ns and c.name == name), None)
+
+    def all(self, ns: str, name: str) -> list[Node]:
+        return [c for c in self.children if c.ns == ns and c.name == name]
+
+    def walk(self, ns: str, name: str) -> list[Node]:
+        """Every element of that name at any depth below this one."""
+        out = []
+        for c in self.children:
+            if c.ns == ns and c.name == name:
+                out.append(c)
+            out += c.walk(ns, name)
+        return out
+
+
+def _split(qname: str) -> tuple[str, str]:
+    ns, sep, local = qname.rpartition(" ")
+    return (ns, local) if sep else ("", qname)
+
+
+def _refuse(*_args: object) -> None:
+    raise XmlError("Document types and entities are not accepted.")
+
+
+def _refuse_ref(*_args: object) -> int:
+    raise XmlError("Document types and entities are not accepted.")
+
+
+def parse(body: bytes) -> Node | None:
+    """The root element of a request body; None for an empty one."""
+    if not body.strip():
+        return None
+    parser = expat.ParserCreate(namespace_separator=" ")
+    parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+    parser.StartDoctypeDeclHandler = _refuse
+    parser.EntityDeclHandler = _refuse
+    parser.UnparsedEntityDeclHandler = _refuse
+    parser.ExternalEntityRefHandler = _refuse_ref
+    stack: list[Node] = []
+    root: list[Node] = []
+    count = [0, 0]  # elements, characters of text
+
+    def start(qname: str, attrs: dict[str, str]) -> None:
+        count[0] += 1
+        if count[0] > MAX_ELEMENTS or len(stack) >= MAX_DEPTH:
+            raise XmlError("The request is too large.")
+        ns, name = _split(qname)
+        node = Node(ns, name, {_split(k)[1]: v for k, v in attrs.items()})
+        if stack:
+            stack[-1].children.append(node)
+        else:
+            root.append(node)
+        stack.append(node)
+
+    def end(_qname: str) -> None:
+        stack.pop()
+
+    def text(data: str) -> None:
+        count[1] += len(data)
+        if count[1] > MAX_TEXT:
+            raise XmlError("The request is too large.")
+        if stack:
+            stack[-1].text += data
+
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = text
+    try:
+        parser.Parse(body, True)
+    except expat.ExpatError as e:
+        raise XmlError(f"Not XML: {e}") from e
+    return root[0] if root else None
+
+
+# --- answers -------------------------------------------------------------------------------------
+
+
+def tag(ns: str, name: str) -> tuple[str, str]:
+    """The opening and closing tag text of an element: a known namespace by its prefix, any other
+    declared on the element itself."""
+    prefix = PREFIXES.get(ns)
+    if prefix:
+        return f"<{prefix}:{name}", f"</{prefix}:{name}>"
+    if not ns:
+        return f"<{name}", f"</{name}>"
+    return f"<x:{name} xmlns:x={quoteattr(ns)}", f"</x:{name}>"
+
+
+def prop(ns: str, name: str, inner: str = "") -> str:
+    """One property; `inner` is XML already escaped (use text() for plain words)."""
+    open_, close = tag(ns, name)
+    return f"{open_}/>" if not inner else f"{open_}>{inner}{close}"
+
+
+def text(value: str) -> str:
+    return escape(str(value))
+
+
+def href(path: str) -> str:
+    return f"<d:href>{escape(path)}</d:href>"
+
+
+def response(path: str, found: list[str], missing: list[tuple[str, str]]) -> str:
+    """A resource's properties: those it has (200) and those it does not (404)."""
+    parts = [f"<d:response>{href(path)}"]
+    if found:
+        parts.append(f"<d:propstat><d:prop>{''.join(found)}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>")
+    if missing:
+        names = "".join(prop(ns, name) for ns, name in missing)
+        parts.append(f"<d:propstat><d:prop>{names}</d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>")
+    parts.append("</d:response>")
+    return "".join(parts)
+
+
+def gone(path: str, status: str = "404 Not Found") -> str:
+    """A resource named in a report that is not there (any more)."""
+    return f"<d:response>{href(path)}<d:status>HTTP/1.1 {status}</d:status></d:response>"
+
+
+def multistatus(responses: list[str], after: str = "") -> bytes:
+    body = f'<?xml version="1.0" encoding="utf-8"?>\n<d:multistatus {NAMESPACES}>{"".join(responses)}{after}</d:multistatus>'
+    return body.encode("utf-8")
+
+
+def error(ns: str, name: str) -> bytes:
+    """The body of a refusal that names the rule it broke (a precondition, RFC 4918 §16)."""
+    return f'<?xml version="1.0" encoding="utf-8"?>\n<d:error {NAMESPACES}>{prop(ns, name)}</d:error>'.encode()
