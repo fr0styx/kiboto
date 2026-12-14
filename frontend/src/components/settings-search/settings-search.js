@@ -1,18 +1,74 @@
 /**
- * "Search settings" (SET-20): the field at the top of the Settings sidebar, and the same at the top of
- * the phone's Settings list. Results come as you type (a combobox with a listbox): each says the
- * setting's name, its page › tab and a line about it. Arrow keys and Enter, or a click, open it where
- * it lives, highlighted; Escape clears. Loaded when the field is first used.
+ * "Find a setting" (SET-20): the field at the top of the Settings sidebar (and of the Overview on a
+ * phone, setcv-b), and the same at the top of the phone's Settings list. Results come as you type (a
+ * combobox with a listbox): each says the setting's name with the icon of its group or app, its way
+ * there, its value when it is on screen already, and the app it opens in. Arrow keys and Enter (the
+ * first is chosen), or a click, open it where it lives, highlighted; Escape clears. In the Settings
+ * window the results drop under the field (the SettingsApps board) and the page stays as it is.
+ * Loaded when the field is first used.
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { imeSafe } from '../search-match.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { openStart } from '../start/start-button.js';
-import { mayFind, openSettingsResult, searchSettings, settingsEntries } from './settings-index.js';
+import { anchorOf, isDrawn, mayFind, openSettingsResult, searchSettings, settingsEntries } from './settings-index.js';
+import { APP_ICONS } from './settings-extra.js';
 import '../../styles/settings-search-lazy.css';
 
 const MAX = 40;
+
+/** The sidebar icon of the group that holds a page (its own for a group of one page), or ''. */
+export function groupIcon(item, doc = document) {
+  const items = [...doc.querySelectorAll('.mgmt-sidebar-item')].map((el) => /** @type {HTMLElement} */ (el));
+  const entry =
+    items.find((b) => item.pane && b.dataset.mgmtPane === item.pane) ||
+    items.find((b) => item.section && b.dataset.mgmtTarget === item.section && !b.dataset.mgmtPane);
+  const box = entry?.closest('.mgmt-sidebar-pages');
+  const group = box
+    ? doc.querySelector(
+        `.mgmt-sidebar-item[aria-controls="${box.id}"], .mgmt-sidebar-item[data-more-pages="${box.id}"]`
+      )
+    : entry;
+  return group?.querySelector('.mgmt-sidebar-svg use')?.getAttribute('href') || '';
+}
+
+/** The icon of a result: its app's, else its group's, else the Settings window's. */
+export function iconOf(item, doc = document) {
+  return (item.open?.app && APP_ICONS[item.open.app]) || groupIcon(item, doc) || '#i-management';
+}
+
+/** What a setting is set to, when its one control is drawn already (no request for it): On or Off, the
+ *  option chosen, the words in a field. '' for a page, an app's settings, or a part not drawn yet. */
+export function valueOf(item, doc = document) {
+  if (item.kind !== 's' || !item.anchor) return '';
+  const el = anchorOf(item, doc);
+  if (!el || !isDrawn(el)) return '';
+  const all = el.matches('input, select')
+    ? [el]
+    : [...el.querySelectorAll('input:not([type="hidden"]):not([type="password"]):not([type="search"]), select')];
+  if (all.length !== 1) return '';
+  const ctl = /** @type {HTMLInputElement | HTMLSelectElement} */ (all[0]);
+  if (ctl instanceof HTMLSelectElement) return ctl.selectedOptions[0]?.textContent?.trim() || '';
+  if (ctl.type === 'checkbox' || ctl.type === 'radio')
+    return ctl.checked ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off');
+  if (ctl.type === 'password') return '';
+  return ctl.value.length <= 24 ? ctl.value : '';
+}
+
+const arrow = html`<svg class="sset-chip-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>`;
+
+/** One result: the icon, its name and way, its value and the app it opens in. */
+function rowHtml(r, i, base, doc) {
+  const value = valueOf(r, doc);
+  return html`<li role="option" id="${base}-opt-${i}" class="sset-row" aria-selected="false" data-i="${i}">
+    <span class="sset-ic" aria-hidden="true"><svg class="ic"><use href="${iconOf(r, doc)}"/></svg></span>
+    <span class="sset-text"><span class="sset-name">${r.name}</span>${r.path ? html`<span class="sset-path">${r.path}</span>` : ''}${
+      r.sub ? html`<span class="sset-desc">${r.sub}</span>` : ''
+    }</span>${value ? html`<span class="sset-val">${value}</span>` : ''}${
+      r.app ? html`<span class="sset-chip">${r.app}${arrow}</span>` : ''
+    }</li>`;
+}
 
 /**
  * Wires a search field to a results list drawn into `host`.
@@ -23,7 +79,8 @@ const MAX = 40;
 export function attachSettingsSearch(input, host, hooks = {}) {
   const doc = input.ownerDocument;
   const base = input.id || 'sset';
-  host.innerHTML = html`<p class="sset-status" role="status" aria-live="polite"></p>
+  host.innerHTML = html`<div class="sset-head"><p class="sset-status" role="status" aria-live="polite"></p>
+      <span class="sset-hint" aria-hidden="true">${t('setcv.enter_first', 'Enter opens the first')}</span></div>
     <ul class="sset-list" id="${base}-list" role="listbox"></ul>
     <div class="sset-empty" hidden><p class="sset-empty-text"></p>
       <button type="button" class="btn-pill-toggle sset-start">${t('sset.try_start', 'Search files and apps instead')}</button></div>`;
@@ -67,13 +124,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
       q,
       all.filter((item) => mayFind(item, undefined, doc))
     ).slice(0, MAX);
-    list.innerHTML = html`${results.map(
-      (r, i) =>
-        html`<li role="option" id="${base}-opt-${i}" class="sset-row" aria-selected="false" data-i="${i}">
-          <span class="sset-name">${r.name}</span>${r.path ? html`<span class="sset-path">${r.path}</span>` : ''}${
-            r.sub ? html`<span class="sset-desc">${r.sub}</span>` : ''
-          }</li>`
-    )}`;
+    list.innerHTML = html`${results.map((r, i) => rowHtml(r, i, base, doc))}`;
     empty.hidden = results.length > 0;
     if (!results.length)
       /** @type {HTMLElement} */ (empty.querySelector('.sset-empty-text')).textContent = t(
@@ -152,62 +203,63 @@ export function attachSettingsSearch(input, host, hooks = {}) {
     if (input.value.trim()) draw(input.value.trim());
   });
   if (input.value.trim()) update(input.value);
-  return { update, clear, open, results: () => results };
+  return { update, clear, open, hide: () => show(false), results: () => results };
 }
 
 /**
- * The Settings window's field: while there are words in it, the results take the content pane's
- * place, and the page that was open comes back when it is cleared.
+ * A field of the Settings window (the sidebar's, and the Overview's on a phone): while there are words
+ * in it, the results drop under it over the page (setcv-b, the SettingsApps board), and the page stays
+ * as it is. A click elsewhere folds them; the field's focus with words in it shows them again.
  * @param {HTMLInputElement} input
  */
 export function mountWindowSearch(input, doc = document) {
   if (input.dataset.ssetReady) return null;
   input.dataset.ssetReady = '1';
-  const pane = doc.getElementById('mgmt-content-pane');
-  if (!pane) return null;
-  const view = doc.createElement('div');
-  view.id = 'mgmt-search-view';
-  view.className = 'sset-view';
-  view.hidden = true;
-  pane.prepend(view);
+  const win = /** @type {HTMLElement} */ (input.closest('#management-window') || doc.body);
+  const drop = doc.createElement('div');
+  drop.id = input.id === 'mgmt-search-input' ? 'mgmt-search-view' : `${input.id}-drop`;
+  drop.className = 'sset-view sset-drop';
+  drop.hidden = true;
+  win.append(drop);
+  const field = /** @type {HTMLElement} */ (input.closest('.mgmt-sidebar-search, .mgmt-phone-search') || input);
+  // under the field, as wide as the board's (480 px) where the window has room, never past its edge
+  const place = () => {
+    const box = field.getBoundingClientRect();
+    const frame = win.getBoundingClientRect();
+    drop.style.top = `${Math.round(box.bottom - frame.top + 6)}px`;
+    drop.style.left = `${Math.round(box.left - frame.left)}px`;
+    drop.style.width = `${Math.round(Math.max(box.width, Math.min(480, frame.right - box.left - 16)))}px`;
+  };
   // where the field is only its magnifier (a tablet's icon rail), the words typed show above the results
   const echo = () => {
-    const q = view.querySelector('.sset-query');
+    const q = drop.querySelector('.sset-query');
     if (q) q.textContent = input.value.trim() ? `“${input.value.trim()}”` : '';
   };
   input.addEventListener('input', echo);
-  /** @type {Map<string, string>} */
-  const was = new Map();
-  const api = attachSettingsSearch(input, view, {
+  const api = attachSettingsSearch(input, drop, {
     onShow(on) {
-      view.hidden = !on;
-      input.closest('.mgmt-sidebar-search')?.classList.toggle('has-query', on);
-      for (const id of ['management-hub-view', 'management-detail-container']) {
-        const el = doc.getElementById(id);
-        if (!el) continue;
-        if (on) {
-          was.set(id, el.style.display);
-          el.style.display = 'none';
-        } else if (was.has(id)) {
-          el.style.display = was.get(id) || '';
-          was.delete(id);
-        }
-      }
-      if (on) pane.scrollTop = 0;
+      drop.hidden = !on;
+      field.classList.toggle('has-query', on);
+      if (on) place();
       echo();
     },
   });
-  // a page opened while words are typed (the sidebar, a Start result, a link): the results give way to it, and
-  // the page shown before the search is not put back over it (OS10-UI-13)
+  // a click or tap anywhere else folds the results (the words stay); back in the field they show again
+  doc.addEventListener('pointerdown', (e) => {
+    const at = /** @type {Node} */ (e.target);
+    if (!drop.hidden && !drop.contains(at) && !field.contains(at)) api.hide();
+  });
+  input.addEventListener('focus', () => {
+    if (input.value.trim()) api.update(input.value);
+  });
+  // a page opened while words are typed (the sidebar, a Start result, a link): the search is done
   KibotoEventBus.on('mgmt:page-shown', () => {
-    if (!input.value.trim()) return;
-    was.clear();
-    api.clear();
+    if (input.value.trim()) api.clear();
   });
   const q = doc.createElement('p');
   q.className = 'sset-query';
   q.setAttribute('aria-hidden', 'true'); // the field itself says it to a screen reader
-  view.prepend(q);
+  drop.prepend(q);
   echo();
   return api;
 }

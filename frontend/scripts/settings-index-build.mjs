@@ -267,7 +267,12 @@ export function extractSettingsIndex(html) {
   // the sidebar's entries in order: each page, and each group of several pages, found as its first page
   for (const el of inWin.filter((x) => hasClass(x, 'mgmt-sidebar-item'))) {
     const page = pages.find((p) => p.el === el);
-    if (page) add('p', page.words, place(page.target, page.pane || page.target), null, null);
+    if (page) {
+      const before = out.entries.length;
+      add('p', page.words, place(page.target, page.pane || page.target), null, null);
+      // a page for administrators only (Updates, setcv-b): found only by them
+      if (out.entries.length > before && has(el, 'data-admin-only')) out.entries[before][7] |= 1;
+    }
     const box = attr(el, 'aria-controls') && byId.get(attr(el, 'aria-controls'));
     const first = box && pages.find((p) => up(p.el, (x) => x === box));
     if (first) add('p', words(el), place(first.target, first.pane || first.target), null, null);

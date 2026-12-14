@@ -116,6 +116,10 @@ Getting started opens from Settings › System › Restart or shut down (and fro
 
 App Center: an app's page says which place it keeps its data on, and an app that ran out of memory says so.
 
+Settings › Apps shows each app as a card with its icon, who it is for, a live line and Open settings, with a link to who can open each app. Home Assistant is one card that says whether it is connected; its form opens in a dialog.
+
+Settings: Find a setting shows its results under the field, with each setting's icon, its current value where it is on screen and the app it opens in; the page stays as it is. On a phone the Settings overview starts with a big title and its own Find a setting field.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -191,6 +195,10 @@ App Center's Settings: keep the old version 1, 7 or 30 days after an update, tid
 Virtual Machines Settings: When the NAS shuts down can now Save them as they are (off until chosen): each machine is paused and kept in its disk, and goes on where it was when the NAS is back. One that can't be saved is shut down instead, and its page says why.
 
 Virtual Machines Settings on Kiboto OS: Where machines live › Change picks the pool for new machines and can move the disks of machines made before, as a job you can follow and cancel. Each disk is copied while its machine is off and checked before it is used; the old copies stay until the machine has started from the new place, then Remove the old copies deletes them. New disc images can go to another pool too.
+
+Settings: the sidebar names more pages: Desktop and Start, My notifications and My data under You; Firewall, Company sign-in and Remote shell under Security; Cooling, Night and schedules and CPU power mode under Hardware & power; Updates under System.
+
+Storage: the monthly health check can run on the first Saturday, the first Sunday or a chosen day of the month, at a chosen hour. Until it is changed it runs as before, 30 days after the last check at three at night.
 
 #### Security
 

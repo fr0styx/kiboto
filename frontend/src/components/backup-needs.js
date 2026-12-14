@@ -25,6 +25,7 @@ export const NEEDS = [
   ['#btn-backup-download', ['*']],
   ['.bk-upload', ['*']],
   ['[data-scrub-pool]', ['storage:admin']],
+  ['[data-scrub-when]', ['storage:admin']], // when the monthly checks run (setcv-b)
 ];
 
 /** Marks what this account can't use; nothing while the account isn't known yet. */

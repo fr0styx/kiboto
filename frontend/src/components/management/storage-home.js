@@ -202,7 +202,7 @@ function openLink(target) {
  * Back to defaults: drive sleep off and each pool's monthly check as it came (on for pools of SSDs
  * only, off where it would wake hard drives), after a question. Only what this person may change.
  */
-export async function backToDefaults(pools, jobs, ask = askDefaults) {
+export async function backToDefaults(pools, jobs, ask = askDefaults, when = null) {
   if (!(await ask())) return false;
   const done = [];
   if (may('system:power')) done.push(api.put('/api/system/drive-sleep', { minutes: 0 }));
@@ -213,6 +213,9 @@ export async function backToDefaults(pools, jobs, ask = askDefaults) {
       if (Boolean(j.enabled) !== ssd)
         done.push(api.put(`/api/protection/scrub/${encodeURIComponent(j.id)}`, { enabled: ssd }));
     }
+  // and when the checks run, as it came (setcv-b): 30 days after the last check, at three at night
+  if (may('storage:admin') && when && (when.day !== 'rolling' || when.hour !== 3))
+    done.push(api.put('/api/protection/scrub-schedule', { day: 'rolling', hour: 3 }));
   const res = await Promise.allSettled(done);
   const failed = res.find((r) => r.status === 'rejected');
   if (failed)
@@ -296,6 +299,7 @@ export function drawFrame(root = document) {
 
 let _pools = /** @type {any[]} */ ([]);
 let _jobs = /** @type {any[]} */ ([]);
+let _when = /** @type {any} */ (null);
 
 function wire(root) {
   const pane = el(root, 'mgmt-pane-storage-home');
@@ -326,7 +330,11 @@ function wire(root) {
           .catch(() => {});
     }
     if (target.closest('#sth-defaults'))
-      backToDefaults(_pools, _jobs).then((changed) => changed && renderStorageHome(root));
+      backToDefaults(_pools, _jobs, undefined, _when).then((changed) => {
+        if (!changed) return;
+        renderStorageHome(root);
+        import('./protection.js').then((m) => m.renderScrubCard()).catch(() => {}); // its switches and When
+      });
   });
 }
 
@@ -345,6 +353,7 @@ export async function renderStorageHome(root = document) {
   const summary = summaryRes.status === 'fulfilled' ? summaryRes.value : null;
   _pools = Array.isArray(data?.pools) ? data.pools : [];
   _jobs = jobsRes.status === 'fulfilled' ? jobsRes.value?.jobs || [] : [];
+  _when = jobsRes.status === 'fulfilled' ? jobsRes.value?.scrub_when || null : null;
   const line = el(root, 'sth-line');
   if (line) line.textContent = summaryLine(_pools, summary);
   if (data) drawPools(root, data, platformRes.status === 'fulfilled' ? platformRes.value : null);

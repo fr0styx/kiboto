@@ -86,7 +86,7 @@ describe('the page addresses', () => {
     const table = {
       'mgmt-pane-account': 'you/account',
       'mgmt-sec-wallpaper': 'you/look',
-      'mgmt-pane-dock': 'you/look',
+      'mgmt-pane-dock': 'you/desktop', // its own page since setcv-b (SettingsMap)
       timezone: 'you/language',
       'mgmt-pane-users': 'people/people',
       'mgmt-pane-storage-topo': 'storage/drives',

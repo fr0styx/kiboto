@@ -70,7 +70,7 @@ export const DRAWN = [
     'setb.open_settings',
     'Open settings',
     'setb.apps_desc',
-    'Each app keeps its own settings. Open them from here.',
+    'Each app keeps its own settings. Open them here or from inside the app; nothing is set in two places.',
   ],
   [
     'wake-on-lan-card',
@@ -247,6 +247,19 @@ export const APP_SETTINGS = [
   ],
 ];
 
+// the icon of each app above, beside its results (setcv-b): the dock's own
+export const APP_ICONS = {
+  containers: '#i-docker',
+  photos: '#i-camera',
+  videos: '#i-video',
+  'drive-health': '#i-disk',
+  vm: '#i-vm',
+  fm: '#i-storage',
+  activity: '#i-activity',
+  notif: '#i-bell',
+  kib: '#i-kib',
+};
+
 // more words that find an entry, by its name key: technical names and the words people type
 export const SYNONYMS = {
   'mgmt.sidebar_shared_folders': 'smb, samba, cifs, nfs, afp, time machine, network drive, share',
@@ -294,7 +307,7 @@ export const SYNONYMS = {
   'mgmt.sidebar_kib': 'ai, kib settings, assistant, models',
   'mgmt.sidebar_activity': 'event log, events, history, activity, monitor',
   'setx.apps': 'app center, containers, docker, apps and ai',
-  'setx.security_check': 'security check, security and access, sign-in',
+  'sec.advisor_title': 'security check, security and access, sign-in, protection',
   'mgmt.sidebar_appearance': 'look, theme, wallpaper',
   'setx.m_scrub': 'scrub, pool check, data errors, bit rot',
   'setx.m_locate': 'locate, blink, which drive, bay light',

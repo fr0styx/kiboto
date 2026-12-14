@@ -326,6 +326,7 @@ SUBJECTS: dict[str, tuple[str, str]] = {
     "/api/storage/replication": ("s_replica", "Changed a copy of folders to another NAS"),
     "/api/storage/scrub": ("s_scrub", "Changed the storage check (scrub)"),
     "/api/protection/scrub": ("s_scrub", "Changed the storage check (scrub)"),
+    "/api/protection/scrub-schedule": ("s_scrub", "Changed the storage check (scrub)"),
     "/api/storage/system-disk": ("s_system_disk", "Changed the system disk"),
     "/api/snapshots": ("s_snapshots", "Changed snapshots"),
     "/api/encrypted-folders": ("s_encrypted", "Changed an encrypted folder"),

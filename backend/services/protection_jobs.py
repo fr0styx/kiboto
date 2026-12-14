@@ -25,7 +25,8 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 
 SCRUB_EVERY_S = 30 * 86400
 SCRUB_OVERDUE_S = 2 * 31 * 86400
-SCRUB_HOUR = 3  # local time; the scheduler starts a due scrub in this hour
+SCRUB_HOUR = 3  # local time; the scheduler starts a due scrub in this hour (the household may move it)
+SCRUB_GAP_S = 20 * 86400  # on a fixed day of the month: never a second check this soon after the last
 OWNED = ("zettos", "generic_linux")
 HOST_NAMES = {
     "unraid": "Unraid",
@@ -74,6 +75,65 @@ def set_scrub(pool_id: str, enabled: bool) -> dict[str, Any]:
         data[pool_id] = entry
         atomic_write_json(_scrub_file(), data)
     return entry
+
+
+def _when_file() -> str:
+    return os.path.join(config.DATA_DIR, "scrub_when.json")
+
+
+def valid_day(day: str) -> bool:
+    """rolling (30 days after the last check), the first Saturday or Sunday, or a day of the month (1-28)."""
+    return day in ("rolling", "first-sat", "first-sun") or (day.isdigit() and 1 <= int(day) <= 28)
+
+
+def scrub_when() -> dict[str, Any]:
+    """When the monthly checks run (setcv-b): the day and the hour, for every pool. Unset, as
+    before the setting existed: 30 days after a pool's last check, at three at night."""
+    data = read_json(_when_file(), {}) or {}
+    data = data if isinstance(data, dict) else {}
+    day, hour = str(data.get("day") or "rolling"), data.get("hour")
+    ok_hour = isinstance(hour, int) and not isinstance(hour, bool) and 0 <= hour <= 23
+    return {"day": day if valid_day(day) else "rolling", "hour": hour if ok_hour else SCRUB_HOUR}
+
+
+def set_scrub_when(day: str, hour: int) -> dict[str, Any]:
+    if not valid_day(day) or not 0 <= int(hour) <= 23:
+        raise ValueError("no such time")
+    with locked_json(_when_file()):
+        atomic_write_json(_when_file(), {"day": day, "hour": int(hour), "changed_at": time.time()})
+    return scrub_when()
+
+
+def _on_day(wday: int, mday: int, day: str) -> bool:
+    """Whether a date (weekday 0 = Monday, day of the month) is the check's day."""
+    if day == "rolling":
+        return True
+    if day in ("first-sat", "first-sun"):
+        return mday <= 7 and wday == (5 if day == "first-sat" else 6)
+    return mday == int(day)
+
+
+def scrub_due(now: float, since: float, when: dict[str, Any]) -> bool:
+    """Whether a pool last checked (or started) at `since` is due at `now`, in the check's hour."""
+    lt = time.localtime(now)
+    if lt.tm_hour != when["hour"]:
+        return False
+    if when["day"] == "rolling":
+        return now - since >= SCRUB_EVERY_S
+    return now - since >= SCRUB_GAP_S and _on_day(lt.tm_wday, lt.tm_mday, when["day"])
+
+
+def next_scrub(now: float, since: float, when: dict[str, Any]) -> float:
+    """When a pool's check runs next: the first hour after `now` that scrub_due says yes to."""
+    import datetime as dt
+
+    start = max(now, since + (SCRUB_EVERY_S if when["day"] == "rolling" else SCRUB_GAP_S))
+    day = dt.datetime.fromtimestamp(start).replace(hour=when["hour"], minute=0, second=0, microsecond=0)
+    for _ in range(80):  # a first weekend day or a day of the month comes within two months
+        if day.timestamp() > start and _on_day(day.weekday(), day.day, when["day"]):
+            return day.timestamp()
+        day = (day + dt.timedelta(days=1)).replace(hour=when["hour"])
+    return day.timestamp()
 
 
 def needs_wake_confirmation(pool: Any) -> bool:
@@ -272,13 +332,15 @@ _scrub_looked: dict[str, str] = {}  # pool -> the scrub hour it was last looked 
 
 
 def run_scrubs_due(now: float | None = None) -> list[str]:
-    """From the scheduler every minute: in the scrub hour, start the scrubs that are due. Each
+    """From the scheduler every minute: in the scrub hour, start the scrubs that are due (on the
+    household's day, scrub_when). Each
     pool is looked at once in that hour, not every minute (a zpool or btrfs process each time),
     and not at all while its last start is recent (NPERF-6)."""
     from backend.hardware.pal_storage import get_storage_platform
 
     now = now or time.time()
-    if time.localtime(now).tm_hour != SCRUB_HOUR:
+    when = scrub_when()
+    if time.localtime(now).tm_hour != when["hour"]:
         return []
     adapter = get_storage_platform()
     if _platform(adapter) not in OWNED or not getattr(adapter.get_capabilities(), "can_trigger_scrub", False):
@@ -296,12 +358,15 @@ def run_scrubs_due(now: float | None = None) -> list[str]:
                 continue
             entry = dict(settings.get(p.id) or {})
             hour = time.strftime("%Y-%m-%d %H", time.localtime(now))
-            if _scrub_looked.get(p.id) == hour or now - float(entry.get("last_started") or 0) < SCRUB_EVERY_S:
+            if _scrub_looked.get(p.id) == hour or not scrub_due(now, float(entry.get("last_started") or 0), when):
                 continue
             _scrub_looked[p.id] = hour
             last = adapter.scrub_result(p) or {}
             done = float(last.get("finished_at") or 0)
-            if now - max(done, float(entry.get("last_started") or 0)) < SCRUB_EVERY_S or last.get("state") == "running":
+            if (
+                not scrub_due(now, max(done, float(entry.get("last_started") or 0)), when)
+                or last.get("state") == "running"
+            ):
                 continue
             res = adapter.trigger_scrub(p.id, "start")  # the storage layer finds the pool and its kind
             entry["last_started"] = now

@@ -1,6 +1,7 @@
 /**
- * Home Assistant (RES-5): the card in Network → File Sharing Services that sends Kiboto's health to
- * Home Assistant as sensors, through the MQTT broker Home Assistant uses (MQTT discovery).
+ * Home Assistant (RES-5): the card that sends Kiboto's health to Home Assistant as sensors, through
+ * the MQTT broker Home Assistant uses (MQTT discovery). On Settings › Apps (setcv-b) it is one line
+ * with Change or Set up, and the form opens in a dialog.
  */
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
@@ -8,6 +9,8 @@ import { escapeHtml } from '../../utils.js';
 import { formatDateTime } from '../../format.js';
 import { showToast } from '../../toast.js';
 import { cardTrouble } from './card-state.js';
+import { html, raw } from '../../html.js';
+import { iconHtml } from '../../icons.js';
 
 export function haStatus(cfg) {
   const st = cfg?.status || {};
@@ -54,10 +57,11 @@ export function haFormValues(form) {
   return out;
 }
 
-export async function loadHomeAssistantCard() {
-  const grid = document.getElementById('notif-ha-grid') || document.getElementById('network-services-grid'); // on Notifications since SET-24
+export async function loadHomeAssistantCard(
+  grid = document.getElementById('notif-ha-grid') || document.getElementById('network-services-grid') // on Notifications since SET-24
+) {
   if (!grid) return;
-  let card = document.getElementById('ha-card');
+  let card = /** @type {HTMLElement | null} */ (grid.querySelector('#ha-card'));
   if (!card) {
     card = document.createElement('div');
     card.id = 'ha-card';
@@ -115,4 +119,70 @@ export async function loadHomeAssistantCard() {
       render(await api.get('/api/integrations/home-assistant'));
     }
   });
+}
+
+/** [words, tone] of the Apps page's Home Assistant line: connected and what was sent, or not. */
+export function haLinkLine(cfg) {
+  if (!cfg?.enabled) return [t('chassis.not_connected', 'Not connected'), 'idle'];
+  const said = haStatus(cfg);
+  if (cfg.status?.last_ok === false) return [said, 'warn'];
+  return [`${t('net.connected', 'Connected')} · ${said}`, 'ok'];
+}
+
+/** The Home Assistant card of Settings › Apps (SettingsApps board): its icon, name, line and Change
+ *  (or Set up), which opens the form in a dialog. The answer is read once; the dialog reads it again. */
+export async function renderHaLink(grid = document.getElementById('notif-ha-grid')) {
+  if (!grid) return false;
+  let cfg;
+  try {
+    cfg = await api.get('/api/integrations/home-assistant');
+  } catch {
+    grid.closest('.apps-links')?.setAttribute('hidden', ''); // no right to it, or no answer
+    return false;
+  }
+  const [line, tone] = haLinkLine(cfg);
+  const name = t('ha.title', 'Home Assistant');
+  const act = cfg?.enabled ? t('myac.change', 'Change') : t('sec.action_configure', 'Set up');
+  grid.innerHTML = String(html`<div class="apps-card" data-ha-link>
+    <span class="apps-card-ic" aria-hidden="true">${raw(iconHtml('house', 'ic'))}</span>
+    <span class="apps-card-text"><strong class="apps-card-name">${name}</strong><span class="apps-card-line" data-tone="${tone}">${line}</span></span>
+    <button type="button" class="btn-pill-toggle apps-card-btn" id="ha-link-change" aria-label="${act}: ${name}">${act}</button>
+  </div>`);
+  grid.querySelector('#ha-link-change')?.addEventListener('click', () => openHaDialog(() => renderHaLink(grid)));
+  return true;
+}
+
+/** The form of Home Assistant in a dialog; `after` runs when it closes (the line says what changed). */
+export function openHaDialog(after = () => {}) {
+  document.getElementById('ha-dialog')?.remove();
+  const dlg = document.createElement('dialog');
+  dlg.id = 'ha-dialog';
+  dlg.className = 'drive-guide ha-dialog';
+  dlg.setAttribute('closedby', 'any');
+  dlg.setAttribute('aria-labelledby', 'ha-dialog-title');
+  dlg.innerHTML = String(html`<h2 id="ha-dialog-title" class="drive-guide-title">${t('ha.title', 'Home Assistant')}</h2>
+    <div class="nsv-grid" id="ha-dialog-grid"></div>
+    <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-ha-close>${t('dg.close', 'Close')}</button></div>`);
+  document.body.appendChild(dlg);
+  dlg.addEventListener('close', () => {
+    dlg.remove();
+    after();
+  });
+  dlg.querySelector('[data-ha-close]')?.addEventListener('click', () => {
+    if (dlg.open && typeof dlg.close === 'function') dlg.close(); // its close event tidies up
+    else {
+      dlg.remove();
+      after();
+    }
+  });
+  // Escape closes the dialog only, not the Settings window behind it (whose own keys may take it first)
+  dlg.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    /** @type {HTMLElement} */ (dlg.querySelector('[data-ha-close]')).click();
+  });
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+  return loadHomeAssistantCard(/** @type {HTMLElement} */ (dlg.querySelector('#ha-dialog-grid'))).then(() => dlg);
 }

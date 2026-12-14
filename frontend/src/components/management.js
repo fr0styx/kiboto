@@ -732,7 +732,7 @@ export function showPanes(card, panes) {
 }
 
 /**
- * The sidebar's "Find a setting" field: its code and index load on first focus; Ctrl/Cmd+K (as its
+ * The sidebar's "Find a setting" field (and the phone Overview's, setcv-b): its code and index load on first focus; Ctrl/Cmd+K (as its
  * hint says, setcv-a) or Ctrl/Cmd+F anywhere in the window puts the focus in it. Outside the window
  * Ctrl/Cmd+K stays Start's search.
  * @param {HTMLElement} win
@@ -740,11 +740,18 @@ export function showPanes(card, panes) {
 export function wireSettingsSearch(win) {
   const input = /** @type {HTMLInputElement | null} */ (win.querySelector('#mgmt-search-input'));
   if (!input || input.dataset.ssetWired) return;
-  input.dataset.ssetWired = '1';
-  const load = () => import('./settings-search/settings-search.js').then((m) => m.mountWindowSearch(input));
-  input.addEventListener('focus', () => load().catch((err) => console.error('Search settings did not load:', err)), {
-    once: true,
-  });
+  // the sidebar's field, and the phone Overview's (setcv-b): each drops its results under itself
+  for (const field of [input, win.querySelector('#mgmt-phone-search')]) {
+    if (!field) continue;
+    /** @type {HTMLElement} */ (field).dataset.ssetWired = '1';
+    const load = () =>
+      import('./settings-search/settings-search.js').then((m) =>
+        m.mountWindowSearch(/** @type {HTMLInputElement} */ (field))
+      );
+    field.addEventListener('focus', () => load().catch((err) => console.error('Search settings did not load:', err)), {
+      once: true,
+    });
+  }
   const kbd = win.querySelector('#mgmt-search-kbd');
   if (kbd && /Mac|iPhone|iPad/.test(navigator.platform || '')) kbd.textContent = '⌘ K';
   win.addEventListener('keydown', (e) => {
@@ -1159,6 +1166,7 @@ export function initManagement() {
     }
     const named = desiredSubPane ? document.getElementById(desiredSubPane) : null;
     const scrollTo = named && !named.classList.contains('mgmt-tab-pane') ? named : null; // a section of a one-page pane (SET-24)
+    const askedPart = desiredSubPane; // a part with an entry of its own is that entry's page (setcv-b, SettingsMap)
     if (scrollTo) desiredSubPane = scrollTo.closest('.mgmt-tab-pane')?.id || desiredSubPane;
     const home = (scrollTo || named)?.closest('.mgmt-detail-card');
     if (home && home.id !== targetId) targetId = home.id; // a pane that moved to its own page
@@ -1222,7 +1230,7 @@ export function initManagement() {
     document.querySelectorAll('.mgmt-category-tab').forEach((t) => t.classList.remove('active'));
     if (targetTab) targetTab.classList.add('active');
 
-    const currentEntry = highlightEntry(targetId, desiredSubPane);
+    const currentEntry = highlightEntry(targetId, scrollTo ? askedPart : desiredSubPane);
     if (currentEntry && typeof currentEntry.scrollIntoView === 'function') {
       try {
         currentEntry.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
@@ -1379,6 +1387,10 @@ export function initManagement() {
       const targetId = item.dataset.mgmtTarget;
       if (item.dataset.mgmtAction === 'files') {
         if (typeof window.openFileManager === 'function') window.openFileManager();
+        return;
+      }
+      if (item.dataset.mgmtAction === 'my-alerts') {
+        openInApp('mgmt-sec-system-group', 'mgmt-pane-my-alerts'); // My notifications: For me (setcv-b)
         return;
       }
       if (item.dataset.mgmtAction === 'notif-settings') {

@@ -208,7 +208,7 @@ def _owns_pools() -> bool:
 
 def _pool_scrubs(now: float) -> list[dict[str, Any]]:
     """Each pool's monthly check where Kiboto owns the pools (jobscv-b): 30 days after its last
-    start or end, in the scrub hour. Its saved settings and the last result ZFS or btrfs keep
+    start or end (or on the household's day), in the scrub hour. Its saved settings and the last result ZFS or btrfs keep
     (no drive is read); a pool whose check is off is left out."""
     from backend.hardware.pal_storage import get_storage_platform
     from backend.services import protection_jobs as pj
@@ -217,6 +217,7 @@ def _pool_scrubs(now: float) -> list[dict[str, Any]]:
     if pj._platform(adapter) not in pj.OWNED or not getattr(adapter.get_capabilities(), "can_trigger_scrub", False):
         return []
     settings = pj.scrub_settings()
+    when = pj.scrub_when()  # the household's day and hour (setcv-b)
     out = []
     for pool in adapter.list_pools():
         if pool.fs_type not in ("zfs", "btrfs") or not pj.scrub_enabled(pool, settings):
@@ -229,7 +230,7 @@ def _pool_scrubs(now: float) -> list[dict[str, Any]]:
                 "storage_check",
                 "jobs.cu.scrub_pool",
                 f"Check {pool.name} for hidden errors",
-                next_at(max(now, since + pj.SCRUB_EVERY_S), pj.SCRUB_HOUR),
+                pj.next_scrub(now, since, when),
                 "monthly",
                 "storage",
                 title_params={"pool": pool.name},

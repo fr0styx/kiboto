@@ -1073,5 +1073,6 @@
   "frontend/src/__tests__/window_restore_reload.test.js": 0.22,
   "frontend/src/__tests__/zero_rpm_fan_control.test.js": 0.07,
   "frontend/src/__tests__/zero_vpn_step_keys.test.js": 0.06,
-  "frontend/src/__tests__/jobscv_b_jobs_app.test.js": 0.52
+  "frontend/src/__tests__/jobscv_b_jobs_app.test.js": 0.52,
+  "frontend/src/__tests__/setcv_b_settings.test.js": 1.58
 }

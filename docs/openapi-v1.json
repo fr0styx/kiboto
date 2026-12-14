@@ -67864,6 +67864,28 @@
     "title": "ScrubSwitch",
     "type": "object"
    },
+   "ScrubWhen": {
+    "description": "rolling: 30 days after a pool's last check (as before); first-sat / first-sun: the first\nSaturday or Sunday of the month; 1-28: that day of the month. The hour is the NAS's local time.",
+    "properties": {
+     "day": {
+      "pattern": "^(rolling|first-sat|first-sun|[1-9]|1[0-9]|2[0-8])$",
+      "title": "Day",
+      "type": "string"
+     },
+     "hour": {
+      "maximum": 23.0,
+      "minimum": 0.0,
+      "title": "Hour",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "day",
+     "hour"
+    ],
+    "title": "ScrubWhen",
+    "type": "object"
+   },
    "SearchOut": {
     "additionalProperties": true,
     "properties": {
@@ -116236,6 +116258,50 @@
      "backup:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/protection/scrub-schedule": {
+   "put": {
+    "description": "When every pool's monthly check runs: no drive is touched until then.",
+    "operationId": "set_scrub_schedule_api_v1_protection_scrub_schedule_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScrubWhen"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScrubWhen"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Scrub Schedule",
+    "tags": [
+     "backup"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
     ]
    }
   },

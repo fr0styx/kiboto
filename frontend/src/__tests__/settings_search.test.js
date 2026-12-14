@@ -5,7 +5,7 @@ import { KibotoEventBus } from '../event-bus.js';
 
 vi.mock('../components/start/start-button.js', () => ({ openStart: vi.fn() }));
 const { openStart } = await import('../components/start/start-button.js');
-const { attachSettingsSearch, mountWindowSearch, mountPhoneSearch } =
+const { attachSettingsSearch, mountWindowSearch, mountPhoneSearch, valueOf, iconOf } =
   await import('../components/settings-search/settings-search.js');
 
 beforeEach(() => {
@@ -78,7 +78,8 @@ describe('the field', () => {
     const ss = attachSettingsSearch(input, host);
     type('firewall');
     /** @type {HTMLElement} */ (host.querySelector('[role="option"]')).click();
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-security');
+    // the Firewall has its own entry in the sidebar (setcv-b): Settings opens Security there
+    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-system-group', 'firewall-card');
     type('zzqqxx');
     expect(ss.results()).toEqual([]);
     expect(host.querySelector('.sset-empty').hidden).toBe(false);
@@ -90,49 +91,61 @@ describe('the field', () => {
 });
 
 describe('where the field lives', () => {
-  it('in the Settings window the results take the content pane, and the page comes back', () => {
-    document.body.innerHTML = `<div class="mgmt-sidebar-search"><input id="mgmt-search-input"></div>
-      <section id="mgmt-content-pane"><div id="management-hub-view"></div><div id="management-detail-container" style="display: block;"></div></section>`;
+  it('in the Settings window the results drop under the field, and the page stays (setcv-b)', () => {
+    document.body.innerHTML = `<div id="management-window"><div class="mgmt-sidebar-search"><input id="mgmt-search-input"></div>
+      <section id="mgmt-content-pane"><div id="management-hub-view"></div><div id="management-detail-container" style="display: block;"></div></section></div>`;
     const input = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-search-input'));
     expect(mountWindowSearch(input)).not.toBeNull();
     expect(mountWindowSearch(input)).toBeNull(); // once
     input.value = 'tint';
     input.dispatchEvent(new Event('input'));
-    const view = document.getElementById('mgmt-search-view');
+    const view = /** @type {HTMLElement} */ (document.getElementById('mgmt-search-view'));
     expect(view.hidden).toBe(false);
-    expect(document.getElementById('management-detail-container').style.display).toBe('none');
-    expect(document.querySelector('.mgmt-sidebar-search').classList.contains('has-query')).toBe(true);
-    expect(view.querySelector('.sset-query').textContent).toBe('“tint”'); // shown where the field is a magnifier
+    expect(view.parentElement?.id).toBe('management-window'); // over the page, not in its place
+    expect(view.classList.contains('sset-drop')).toBe(true);
+    expect(view.style.top).toMatch(/px$/);
+    expect(document.getElementById('management-detail-container')?.style.display).toBe('block');
+    expect(document.querySelector('.mgmt-sidebar-search')?.classList.contains('has-query')).toBe(true);
+    expect(view.querySelector('.sset-query')?.textContent).toBe('“tint”'); // shown where the field is a magnifier
+    expect(view.querySelector('.sset-hint')?.textContent).toBe('Enter opens the first');
+    expect(view.querySelector('.sset-row .sset-ic use')?.getAttribute('href')).toMatch(/^#i-/);
+    // a click elsewhere folds the results; the words stay, and the field shows them again
+    document.getElementById('management-hub-view')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(view.hidden).toBe(true);
+    expect(input.value).toBe('tint');
+    input.dispatchEvent(new Event('focus'));
+    expect(view.hidden).toBe(false);
     input.value = '';
     input.dispatchEvent(new Event('input'));
     expect(view.hidden).toBe(true);
-    expect(document.getElementById('management-detail-container').style.display).toBe('block');
   });
 
-  it('a page opened while words are typed clears the search and stays shown (OS10-UI-13)', () => {
-    document.body.innerHTML = `<div class="mgmt-sidebar-search"><input id="mgmt-search-input"></div>
-      <section id="mgmt-content-pane"><div id="management-hub-view" style="display: grid;"></div><div id="management-detail-container" style="display: none;"></div></section>`;
+  it('a page opened while words are typed clears the search (OS10-UI-13)', () => {
+    document.body.innerHTML = `<div id="management-window"><div class="mgmt-sidebar-search"><input id="mgmt-search-input"></div>
+      <section id="mgmt-content-pane"><div id="management-hub-view" style="display: grid;"></div></section></div>`;
     const input = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-search-input'));
     mountWindowSearch(input);
-    const hub = document.getElementById('management-hub-view');
-    const detail = document.getElementById('management-detail-container');
     input.value = 'smb';
     input.dispatchEvent(new Event('input'));
-    expect(hub.style.display).toBe('none');
-    // Storage clicked in the sidebar: showSection says so first, then shows the page
+    expect(document.getElementById('management-hub-view')?.style.display).toBe('grid');
     KibotoEventBus.emit('mgmt:page-shown');
-    detail.style.display = 'block';
-    expect(document.getElementById('mgmt-search-view').hidden).toBe(true);
+    expect(document.getElementById('mgmt-search-view')?.hidden).toBe(true);
     expect(input.value).toBe('');
-    expect(hub.style.display).toBe('none'); // the Overview from before the search is not put back
-    expect(detail.style.display).toBe('block');
-    input.value = 'smb';
-    input.dispatchEvent(new Event('input'));
-    input.value = '';
-    input.dispatchEvent(new Event('input'));
-    expect(detail.style.display).toBe('block'); // clearing now brings back Storage
     KibotoEventBus.emit('mgmt:page-shown'); // nothing typed: nothing to do
-    expect(detail.style.display).toBe('block');
+    expect(input.value).toBe('');
+  });
+
+  it('a result says its value when its control is on screen, and the app it opens in', () => {
+    document.body.innerHTML = `<input id="q"><div id="h"></div>
+      <div id="mgmt-pane-dock" class="mgmt-tab-pane"><label><input type="checkbox" id="dock-autohide-toggle" checked></label></div>`;
+    const item = { kind: 's', anchor: '#dock-autohide-toggle', pane: 'mgmt-pane-dock', section: 'mgmt-sec-wallpaper' };
+    const box = /** @type {HTMLElement} */ (document.getElementById('dock-autohide-toggle'));
+    expect(valueOf(/** @type {any} */ (item))).toBe('On');
+    box.checked = false;
+    expect(valueOf(/** @type {any} */ (item))).toBe('Off');
+    expect(valueOf(/** @type {any} */ ({ kind: 'p', anchor: '' }))).toBe('');
+    expect(iconOf(/** @type {any} */ ({ open: { app: 'photos' } }))).toBe('#i-camera');
+    expect(iconOf(/** @type {any} */ ({ pane: 'nowhere', section: 'nowhere' }))).toBe('#i-management');
   });
 
   it('on the phone the results take the tiles’ place', () => {

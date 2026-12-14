@@ -48,8 +48,14 @@ describe('the index (built from the markup)', () => {
     // and the pages that left the sidebar for an app, still found under Apps (setui-b)
     expect(pages).toEqual([
       ...pageKeys.filter(
-        (k) => !['mgmt.sidebar_overview', 'mgmt.sidebar_search', 'mgmt.sidebar_notifications'].includes(k)
-      ), // Notifications: a link to its app's settings (setcv-a), found as the app's page below
+        (k) =>
+          ![
+            'mgmt.sidebar_overview',
+            'mgmt.sidebar_search',
+            'mgmt.sidebar_notifications',
+            'setcv.page_my_alerts',
+          ].includes(k)
+      ), // Notifications and My notifications: links to the Notification Center's settings (setcv-a, setcv-b)
       'mgmt.sidebar_kib',
       'mgmt.sidebar_activity',
       'mgmt.sidebar_notifications', // the Notification Center's Settings (notifcv-a)
@@ -97,7 +103,7 @@ describe('the index (built from the markup)', () => {
     const autohide = all.find((i) => i.anchor === '#dock-autohide-toggle');
     expect(autohide).toMatchObject({
       name: 'Hide the dock',
-      path: 'You › Appearance › Desktop', // the way from the sidebar's group (setui-a)
+      path: 'You › Desktop and Start › Desktop', // the way from the sidebar's group (setui-a; its own page, setcv-b)
       section: 'mgmt-sec-wallpaper',
     });
     expect(autohide.sub).toMatch(/slides away/);

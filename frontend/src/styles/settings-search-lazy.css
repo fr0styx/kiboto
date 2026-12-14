@@ -38,10 +38,10 @@
 }
 .sset-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   min-height: 44px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 2px solid transparent;
   border-radius: 10px;
   cursor: pointer;
@@ -58,6 +58,92 @@
 .sset-name {
   font-weight: 700;
   color: var(--kb-text-strong);
+}
+/* a result: its group's or app's icon, its name and way, its value, and the app it opens in (setcv-b) */
+.sset-ic {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-accent);
+}
+.sset-ic .ic {
+  width: 16px;
+  height: 16px;
+}
+.sset-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.sset-path {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sset-val {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+}
+.sset-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--kb-glaze-8);
+  color: var(--kb-text-accent);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sset-chip-ic {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sset-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 8px;
+}
+.sset-hint {
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+}
+.sset-head:has(.sset-status:empty) {
+  display: none;
+}
+/* the Settings window's results drop under the field, over the page (the SettingsApps board) */
+.sset-drop {
+  position: absolute;
+  z-index: 20;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--kb-line-14);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 22px 50px var(--kb-shade-40);
 }
 .sset-path,
 .sset-desc,

@@ -33,6 +33,7 @@ const RANK = { p: 0, a: 0, t: 1, g: 2, s: 3 };
  * @property {string} route the place whose rights it needs
  * @property {number} flags
  * @property {{app?: string, view?: string, page?: string}} [open] how an app's settings open (kind 'a')
+ * @property {string} [app] the name of the app whose own settings it opens (kind 'a', setcv-b)
  */
 
 const sameName = (a, b) => Boolean(b) && fold(a).trim() === fold(b).trim();
@@ -124,6 +125,7 @@ function appEntries(english) {
       route,
       flags: place ? Number(mounts[String(how.mount)][1]) : 0,
       open: place ? undefined : how,
+      app: how.app ? app : undefined, // the chip that says the app it opens in
     };
   });
 }

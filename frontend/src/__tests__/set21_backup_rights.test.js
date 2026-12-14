@@ -5,7 +5,7 @@ const PAGE = `<div id="p">
   <button data-off="connect"></button><button data-off="everything"></button><button data-off="backup"></button>
   <button data-rd="all"></button><button data-rd="file"></button>
   <div data-off-usb></div><button id="btn-backup-download"></button><div class="bk-upload"></div>
-  <input data-scrub-pool="p1"></div>`;
+  <input data-scrub-pool="p1"><span data-scrub-when></span></div>`;
 const hiddenOnes = (root) =>
   [...root.querySelectorAll('[data-no-access]')].map(
     (e) =>

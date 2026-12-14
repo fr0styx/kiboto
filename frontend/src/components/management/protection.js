@@ -6,7 +6,7 @@
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
-import { formatDateTime } from '../../format.js';
+import { formatDateTime, formatTime } from '../../format.js';
 import { showToast } from '../../toast.js';
 
 const CARD_ID = 'protection-jobs-card';
@@ -102,10 +102,72 @@ function scrubRowHtml(j, single) {
   return html`<li class="sth-scrub" data-tone="${j.status === 'ok' ? 'ok' : j.status === 'off' ? 'idle' : 'warn'}"><span class="sth-scrub-said">${said}</span>${single ? '' : toggleHtml(j)}</li>`;
 }
 
+/** The days the monthly check can run on (setcv-b): 30 days after the last check (as before the
+ *  choice existed), the first Saturday or Sunday of the month, or a day of the month. */
+export function whenDays(saved = 'rolling') {
+  const days = [
+    ['rolling', t('setcv.after_last', '30 days after the last check')],
+    ['first-sat', t('setcv.first_sat', 'First Saturday')],
+    ['first-sun', t('setcv.first_sun', 'First Sunday')],
+    ...['1', '15', saved]
+      .filter((d, i, all) => /^\d+$/.test(d) && all.indexOf(d) === i)
+      .map((d) => [d, t('setcv.month_day', 'Day {n} of the month', { n: d })]),
+  ];
+  return days;
+}
+
+/** An hour of the day in the reader's way of writing times (03:00, 3:00 AM). */
+const hourText = (h) => formatTime(new Date(2026, 0, 1, Number(h), 0));
+
+/** "First Sunday, 02:00": when the checks run, said in a line; today's default keeps its words. */
+export function whenText(when) {
+  const day = String(when?.day || 'rolling');
+  const hour = Number.isInteger(when?.hour) ? when.hour : 3;
+  if (day === 'rolling' && hour === 3) return t('setcv.scrub_when', 'Once a month, at night');
+  const name = whenDays(day).find(([d]) => d === day)?.[1] || day;
+  return `${name}, ${hourText(hour)}`;
+}
+
+/** The When row: the line, and two lists to change it for whoever may (storage:admin, backup-needs.js). */
+function whenHtml(when) {
+  const day = String(when?.day || 'rolling');
+  const hour = Number.isInteger(when?.hour) ? when.hour : 3;
+  const label = t('setcv.when', 'When');
+  return html`<div class="sth-field sth-when-row"><span>${label}</span><span class="sth-when-said">${whenText(when)}</span>
+    <span class="sth-when" data-scrub-when>
+      <select data-when-day aria-label="${label}: ${t('phs.day', 'Day')}">${whenDays(day).map(
+        ([v, words]) => html`<option value="${v}" ${v === day ? 'selected' : ''}>${words}</option>`
+      )}</select>
+      <select data-when-hour aria-label="${label}: ${t('tp.hour', 'Hour')}">${Array.from(
+        { length: 24 },
+        (_, h) => html`<option value="${h}" ${h === hour ? 'selected' : ''}>${hourText(h)}</option>`
+      )}</select>
+    </span></div>`;
+}
+
+/** Saves a new day or hour; on a refusal the lists go back to what was saved. */
+function wireWhen(card, redraw) {
+  const day = /** @type {HTMLSelectElement | null} */ (card.querySelector('[data-when-day]'));
+  const hour = /** @type {HTMLSelectElement | null} */ (card.querySelector('[data-when-hour]'));
+  if (!day || !hour) return;
+  const save = async () => {
+    day.disabled = hour.disabled = true;
+    try {
+      await api.put('/api/protection/scrub-schedule', { day: day.value, hour: Number(hour.value) });
+    } catch (err) {
+      showToast(t('prot.save_failed', 'Could not change it: {error}', { error: err?.message || '' }), 'error');
+    }
+    await redraw();
+  };
+  day.addEventListener('change', save);
+  hour.addEventListener('change', save);
+}
+
 /**
  * Settings › Storage › Keeping drives well (setcv-a): the monthly health check of each pool, its
- * switch (in the card's head when there is one pool), when it runs and when it last ran. Hidden for
- * someone who may not see the list, and where no pool can be checked.
+ * switch (in the card's head when there is one pool), when it runs (setcv-b: a day and an hour the
+ * household picks, where Kiboto runs the checks) and when it last ran. Hidden for someone who may not
+ * see the list, and where no pool can be checked.
  */
 export async function renderScrubCard(card = document.getElementById('storage-scrub-card')) {
   if (!card) return false;
@@ -120,12 +182,15 @@ export async function renderScrubCard(card = document.getElementById('storage-sc
   card.hidden = !checks.length;
   if (!checks.length) return false;
   const single = checks.length === 1;
+  // where Kiboto runs the checks itself (not the host, not without its tools), their day can be chosen
+  const ours = checks.some((j) => j.status !== 'host_owned' && j.status !== 'unavailable');
   card.innerHTML = html`<div class="sth-card-head"><h4 class="sth-card-title" id="scrub-title">${t('setb.scrub_title', 'Monthly health check')}</h4>${single ? toggleHtml(checks[0]) : ''}</div>
     <p class="sth-muted">${t('setb.scrub_desc', 'Reads every drive of a pool once a month and repairs what it can. It wakes the drives while it runs.')}</p>
-    <p class="sth-field"><span>${t('setcv.when', 'When')}</span><span>${t('setcv.scrub_when', 'Once a month, at night')}</span></p>
+    ${ours ? whenHtml(data.scrub_when) : html`<p class="sth-field"><span>${t('setcv.when', 'When')}</span><span>${t('setcv.scrub_when', 'Once a month, at night')}</span></p>`}
     <ul class="sth-scrubs">${checks.map((j) => scrubRowHtml(j, single))}</ul>`;
   import('../backup-needs.js').then((m) => m.applyNeeds(card)).catch(() => {}); // the switch needs storage:admin (SET-21, B9)
   wireScrubSwitches(card, () => renderScrubCard(card));
+  wireWhen(card, () => renderScrubCard(card));
   return true;
 }
 

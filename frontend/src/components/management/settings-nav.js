@@ -184,6 +184,8 @@ export function syncSettingsNav(entry, root = document, win = window) {
     if (pages) pages.hidden = !open;
   });
   const hub = entry.getAttribute('data-mgmt-target') === HUB;
+  // the Overview on a phone has its own big title (setcv-b): the window's strip steps aside
+  root.getElementById?.('management-window')?.classList.toggle('is-hub', hub);
   const title = root.getElementById ? root.getElementById('management-header-title-text') : null;
   const name = hub ? t('mgmt.title', 'Settings') : entry.querySelector('.mgmt-sidebar-text')?.textContent?.trim();
   if (title && name) title.textContent = name;

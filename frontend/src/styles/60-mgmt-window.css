@@ -370,6 +370,13 @@
 .sth-field > span:last-child:not(:first-child) { color: var(--kb-text-strong); }
 .sth-field > span { white-space: nowrap; }
 .sth-field select, .sth-erase select { width: auto; max-width: 60%; flex: 0 1 auto; }
+/* the monthly check's When (setcv-b): a day and an hour for whoever may change them, else the line */
+.sth-when-row { flex-wrap: wrap; }
+.sth-when { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.sth-when[hidden] { display: none; }
+.sth-field .sth-when select { max-width: none; }
+.sth-when-said { color: var(--kb-text-strong); }
+.sth-when-row:has(> .sth-when:not([hidden])) > .sth-when-said { display: none; }
 .sth-scrubs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .sth-scrub { display: flex; align-items: center; gap: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .sth-scrub-said { flex: 1 1 auto; }
@@ -383,6 +390,42 @@
 @container mgmtpane (max-width: 760px) { .sth-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1024px) { .mgmt-home-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sth-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .mgmt-home-rows { grid-template-columns: minmax(0, 1fr); } }
+/* Settings › Apps (setcv-b, the SettingsApps board): a card per app in two columns with its icon, who
+   it is for, a live line and Open settings; Who can open each app; Home Assistant as one card */
+.apps-page > * + * { margin-top: 14px; }
+.apps-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.apps-access { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-height: 24px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-accent); cursor: pointer; white-space: nowrap; }
+.apps-access[hidden], .apps-links[hidden], .apps-card-line[hidden] { display: none; }
+.apps-access:hover { color: var(--kb-text-strong); }
+.apps-access .sth-chev { border-color: currentColor; }
+.apps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin: 0; padding: 0; list-style: none; }
+@container mgmtpane (max-width: 720px) { .apps-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .apps-grid { grid-template-columns: minmax(0, 1fr); } }
+.apps-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); }
+.apps-card-ic { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.apps-card-ic .ic { width: 22px; height: 22px; }
+.apps-card-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.apps-card-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.apps-card-name { color: var(--kb-text-strong); font-weight: 700; }
+.apps-card-who { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); white-space: nowrap; }
+.apps-card-line { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apps-card-line[data-tone]::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--kb-text-ok); vertical-align: 1px; }
+.apps-card-line[data-tone="warn"]::before { background: var(--kb-text-warn); }
+.apps-card-line[data-tone="idle"]::before { background: var(--kb-text-muted); }
+.apps-card-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 24px; white-space: nowrap; }
+.apps-card-arrow { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.apps-links { display: flex; flex-direction: column; gap: 8px; }
+/* the form in its dialog: the dialog's title names it, so the card's own icon and name step aside */
+.ha-dialog .nsv-row-4 .nsv-fs18, .ha-dialog .nsv-row-4 strong { display: none; }
+/* a phone's Overview (setcv-b, the SettingsPhone board): a big title and Find a setting at the top, and
+   no window strip saying "Settings" over them (it steps out of the flow: its own rules win over a plain display) */
+.mgmt-phone-head { display: none; }
+body.phone-shell .mgmt-phone-head { display: flex; flex-direction: column; gap: 12px; grid-column: 1 / -1; }
+.mgmt-phone-title { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2; color: var(--kb-text-strong); }
+.mgmt-phone-search { display: flex; align-items: center; gap: 10px; height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-line-5); color: var(--kb-text-muted); }
+.mgmt-phone-search:focus-within { outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
+.mgmt-phone-search-input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: 16px; outline: none; }
+body.phone-shell #management-window.is-hub .management-window-header { position: absolute; clip-path: inset(50%); pointer-events: none; }
 .mgmt-home-ini { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); background: var(--kb-line-10); }
 /* the tablet's rail shows the same dots; a phone's strip of names puts a group's pages in the row after it */
 @media (min-width: 769px) and (max-width: 1024px) {

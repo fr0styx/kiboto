@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 const vmSettings = vi.hoisted(() => vi.fn());
 vi.mock('../components/vm-manager.js', () => ({ openVmManagerSettings: vmSettings }));
 const ha = vi.hoisted(() => vi.fn());
-vi.mock('../components/management/home-assistant.js', () => ({ loadHomeAssistantCard: ha }));
+vi.mock('../components/management/home-assistant.js', () => ({ renderHaLink: ha }));
 const answers = vi.hoisted(() => /** @type {Record<string, any>} */ ({}));
 vi.mock('../api.js', () => ({
   api: {
@@ -75,9 +75,18 @@ describe('Settings › Apps', () => {
     expect(status('containers')?.textContent).toBe('3 apps installed');
     expect(status('vm')?.textContent).toBe('2 machines, 1 running');
     expect(status('kib')?.textContent).toBe('Kib is off');
-    expect(/** @type {HTMLElement} */ (status('photos')).hidden).toBe(true); // no live line: only what it holds
-    expect(document.querySelector('[data-app-open="photos"]')?.textContent).toBe('Open settings');
-    expect(document.querySelector('[data-app-open="performance"]')?.textContent).toBe('Open Performance');
+    expect(/** @type {HTMLElement} */ (status('photos')).hidden).toBe(true); // no answer: no line
+    expect(status('performance')?.textContent).toBe('Nothing to set here'); // the board's words (setcv-b)
+    expect(status('performance')?.getAttribute('data-tone')).toBe('idle');
+    expect(document.querySelector('[data-app-open="photos"]')?.textContent?.trim()).toBe('Open settings');
+    expect(document.querySelector('[data-app-open="photos"]')?.getAttribute('aria-label')).toBe(
+      'Open settings: Photos'
+    );
+    expect(document.querySelector('[data-app-row="videos"] .apps-card-who')?.textContent).toBe('everyone');
+    expect(document.querySelector('[data-app-row="vm"] .apps-card-who')?.textContent).toBe('admins');
+    expect(document.querySelector('[data-app-row="kib"] .apps-card-who')?.textContent).toBe('adults');
+    expect(/** @type {HTMLElement} */ (document.getElementById('apps-access-link')).hidden).toBe(false);
+    await flush();
     expect(ha).toHaveBeenCalled();
   });
 
@@ -86,7 +95,8 @@ describe('Settings › Apps', () => {
     const ids = [...document.querySelectorAll('[data-app-row]')].map((r) => r.getAttribute('data-app-row'));
     expect(ids).toEqual(['videos', 'photos', 'fm', 'notif', 'drive-health', 'kib', 'calendar']); // Drive Health reads for storage:read; everyone has their own notifications
     expect(ha).not.toHaveBeenCalled();
-    expect(/** @type {HTMLElement} */ (document.getElementById('notif-ha-grid')).hidden).toBe(true);
+    expect(/** @type {HTMLElement} */ (document.querySelector('.apps-links')).hidden).toBe(true);
+    expect(/** @type {HTMLElement} */ (document.getElementById('apps-access-link')).hidden).toBe(true);
     // a status line that cannot be read stays away
     expect(/** @type {HTMLElement} */ (document.querySelector('[data-app-row="kib"] [data-app-status]')).hidden).toBe(
       true
@@ -121,6 +131,48 @@ describe('Settings › Apps', () => {
     await flush();
     expect(vmSettings).toHaveBeenCalled();
     for (const k of ['openKibWindow', 'openManagementWindow', 'openManagementSection']) delete w[k];
+    emit.mockRestore();
+  });
+
+  it('the live lines (setcv-b): videos and photos held, drives to check, and Kib', async () => {
+    answers['/api/videos/library'] = { total: 12 };
+    answers['/api/photos/overview'] = { photos: 1 };
+    answers['/api/system/status-summary'] = { items: [{ kind: 'drive_hot' }, { kind: 'drive_unreadable' }] };
+    answers['/api/ai/status'] = { enabled: true };
+    await renderAppsPage(document, ADMIN);
+    const status = (id) => document.querySelector(`[data-app-row="${id}"] [data-app-status]`);
+    expect(status('videos')?.textContent).toBe('12 videos');
+    expect(status('photos')?.textContent).toBe('1 photo');
+    expect(status('drive-health')?.textContent).toBe('2 to check');
+    expect(status('drive-health')?.getAttribute('data-tone')).toBe('warn');
+    expect(status('kib')?.hasAttribute('hidden')).toBe(false);
+    answers['/api/system/status-summary'] = { items: [] };
+    await renderAppsPage(document, ADMIN);
+    expect(status('drive-health')?.textContent).toBe('All drives are fine');
+  });
+
+  it('Who can open each app opens App Center’s list, and the crumb goes back to the Overview', async () => {
+    const { openAppAccess } = await import('../components/management/apps-page.js');
+    const emit = vi.spyOn(KibotoEventBus, 'emit');
+    const w = /** @type {any} */ (window);
+    w.openManagementSection = vi.fn();
+    await renderAppsPage(document, ADMIN);
+    const win = document.createElement('div');
+    win.id = 'containers-manager-window';
+    win.innerHTML = '<button data-aps-access aria-expanded="false"></button>';
+    const toggled = vi.fn();
+    /** @type {HTMLElement} */ (win.firstElementChild).addEventListener('click', toggled);
+    document.body.append(win);
+    expect(await openAppAccess()).toBe(true);
+    expect(emit).toHaveBeenCalledWith('app:open', { id: 'containers', view: 'settings' });
+    expect(toggled).toHaveBeenCalledTimes(1);
+    /** @type {HTMLElement} */ (win.firstElementChild).setAttribute('aria-expanded', 'true');
+    /** @type {HTMLElement} */ (document.getElementById('apps-access-link')).click();
+    await flush();
+    expect(toggled).toHaveBeenCalledTimes(1); // already open: left open
+    /** @type {HTMLElement} */ (document.getElementById('apps-crumb')).click();
+    expect(w.openManagementSection).toHaveBeenCalledWith('settings/overview');
+    delete w.openManagementSection;
     emit.mockRestore();
   });
 
