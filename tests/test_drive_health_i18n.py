@@ -102,6 +102,10 @@ def every_finding():
     for readings, grew, careful in more:
         for f in dh.findings_for(readings, grew, None, NOW, careful):
             out.setdefault(f["key"], f)
+    # an SSD past the household's written-data warning (Drive Health › Settings › SSD limits, drivecv-d)
+    written = dh.read_smartctl(nvme(data_units_written=400_000_000))  # 204.8 TB
+    for f in dh.findings_for(written, {}, None, NOW, False, {"life_warn_pct": 20, "written_tb_warn": 150}):
+        out.setdefault(f["key"], f)
     return out
 
 

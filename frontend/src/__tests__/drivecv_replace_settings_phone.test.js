@@ -96,6 +96,7 @@ describe('the replacement guide in the Drive Health window', () => {
       others: 'Bay 1: Healthy',
       size: 'At least as large as this one: 8 TB or more.',
       bay: 'Bay 2',
+      swap: '',
       rebuild: '',
     });
     const box = document.createElement('div');
@@ -187,7 +188,7 @@ describe('Settings and the phone, to the boards', () => {
     expect(links).toEqual([
       'Drive sleep | Open Power settings ›',
       'Where they sit | Storage ›',
-      'Readings kept | 90 days',
+      'Readings kept | 90 days, then one a day for a year',
     ]);
     window.openManagementSection = vi.fn();
     p.querySelector('#dh-set-sleep [data-dh-open="bays"]').click();

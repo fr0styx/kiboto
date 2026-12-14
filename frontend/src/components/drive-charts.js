@@ -82,7 +82,7 @@ export function niceTicks(lo, hi, count = 4, minStep = 0) {
 /** Midnight ticks across from..to (unix seconds), no more than `max` of them. */
 export function dayTicks(from, to, max = 6) {
   const days = Math.max(1, Math.round((to - from) / DAY));
-  const every = [1, 2, 7, 14, 30].find((n) => days / n <= max) || 30;
+  const every = [1, 2, 7, 14, 30, 61].find((n) => days / n <= max) || 61;
   const start = new Date(from * 1000);
   start.setHours(0, 0, 0, 0);
   const out = [];
@@ -311,7 +311,8 @@ function valuesTable(points, title, fmt) {
  * A chart to read values from, as a <figure>. `points` are [unix seconds, value]; `days` is the
  * time shown, ending `now`. Options: title (says what it shows), unit ("°C", "TB", "%"), limits
  * ([{value, label, className}] dashed lines), step (counters: a staircase), zeroBased, digits,
- * className, width and height (the drawing's own units; it scales to the page).
+ * className, width and height (the drawing's own units; it scales to the page), and `low`: a
+ * second, fainter line under the first (a year's daily lowest temperature under its highest).
  */
 export function timeChart(points, opts = {}) {
   const {
@@ -327,6 +328,7 @@ export function timeChart(points, opts = {}) {
     width = 600,
     height = 180,
     gap = 0,
+    low = null,
   } = opts;
   const fig = document.createElement('figure');
   fig.className = `dh-tchart ${className}`.trim();
@@ -347,7 +349,8 @@ export function timeChart(points, opts = {}) {
     return fig;
   }
   const box = { width, height };
-  const range = valueRange(pts, limits, zeroBased, step ? 1 : 0);
+  const lows = (low || []).filter(([ts]) => ts >= from - 1 && ts <= now + DAY).sort((a, b) => a[0] - b[0]);
+  const range = valueRange([...pts, ...lows], limits, zeroBased, step ? 1 : 0);
   const map = mapper(box, from, now, range.lo, range.hi);
   const svg = svgEl('svg', {
     viewBox: `0 0 ${width} ${height}`,
@@ -361,6 +364,9 @@ export function timeChart(points, opts = {}) {
   limitLines(svg, map, limits, range.lo, range.hi, fmt);
   const runs = splitRuns(pts, gap);
   if (gap) gapBands(svg, runs, map, now, gap);
+  for (const run of splitRuns(lows, gap))
+    if (run.length > 1)
+      svg.append(svgEl('path', { d: linePath(run, map, step), class: 'dh-chart-line is-low', fill: 'none' }));
   for (const run of runs) {
     if (run.length === 1)
       svg.append(svgEl('circle', { cx: r1(map.x(run[0][0])), cy: r1(map.y(run[0][1])), r: 3, class: 'dh-chart-dot' }));

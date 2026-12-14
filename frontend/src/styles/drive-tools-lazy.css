@@ -70,3 +70,4 @@
 :root body.phone-shell .drive-health-window .rg-view { padding: 12px 16px; }
 .rg-view .rg-nav { justify-content: space-between; }
 .rg-head .dh-dhead-text { flex: 1; min-width: 12em; }
+.rg-to-h { margin: 12px 0 4px; font-size: var(--kb-fs-sm); }

@@ -397,3 +397,4 @@ button.dh-set-link:hover .dh-hint, button.dh-set-link:focus-visible .dh-hint { c
 .dh-set-none { margin: var(--kb-space-2) 0; }
 :root body.phone-shell .drive-health-window .dh-set-find { width: 100%; margin-left: 0; }
 :root body.phone-shell .drive-health-window .dh-seg-b, :root body.phone-shell .drive-health-window .dh-seg-o span { min-height: 44px; }
+.dh-tc .dh-chart-line.is-low { opacity: 0.5; stroke-width: 1.5; }

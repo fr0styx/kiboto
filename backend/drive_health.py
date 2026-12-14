@@ -103,6 +103,7 @@ def critical_for(dev: str, nvme: bool) -> int:
 
 
 OLD_HDD_HOURS = 5 * 365 * 24  # five years powered on
+LIFE_WARN_PCT = 20  # an SSD with this much life left says "Keep an eye on it" (drive_wear_limits)
 TREND_DAYS = 30
 TEST_STALE_DAYS = 35  # no self-test for longer than this (a monthly schedule plus slack)
 
@@ -643,9 +644,13 @@ def _rules_cable(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, i
             )
 
 
-def _rules_wear(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, int], days: int) -> None:
-    """findings_for's rules: NVMe and SSD wear."""
+def _rules_wear(
+    out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, int], days: int, wear: dict[str, Any]
+) -> None:
+    """findings_for's rules: NVMe and SSD wear, warned at the household's SSD limits (`wear`:
+    drive_wear_limits.limits(), life left in % and terabytes written)."""
     nv = r.get("nvme") or {}
+    life_warn = int(wear.get("life_warn_pct") or LIFE_WARN_PCT)
     if nv:
         cw = int(nv.get("critical_warning") or 0)
         if cw & 0x01 or (
@@ -715,7 +720,7 @@ def _rules_wear(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, in
                 )
             )
         used = nv.get("percentage_used")
-        if isinstance(used, int) and used >= 80:
+        if isinstance(used, int) and used >= 100 - life_warn:
             past = used >= 100
             out.append(
                 _f(
@@ -749,7 +754,7 @@ def _rules_wear(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, in
             )
     for aid, name in ((231, "SSD_Life_Left"), (233, "Media_Wearout_Indicator"), (177, "Wear_Leveling_Count")):
         a = (r.get("attributes") or {}).get(aid)
-        if a and isinstance(a.get("value"), int) and a["value"] <= 20 and not nv:
+        if a and isinstance(a.get("value"), int) and a["value"] <= life_warn and not nv:
             attr = a.get("name") or name
             out.append(
                 _f(
@@ -764,6 +769,39 @@ def _rules_wear(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, in
                 )
             )
             break
+    _rule_written(out, r, wear.get("written_tb_warn"))
+
+
+def written_tb(r: dict[str, Any]) -> float | None:
+    """Terabytes an SSD has written: an NVMe drive's data units, else a SATA SSD's attribute 241
+    when it counts LBAs (512 bytes each); None for a hard drive or when the drive does not say."""
+    if r.get("protocol") != "nvme" and r.get("rotation_rpm") != 0:
+        return None
+    if isinstance(r.get("written_bytes"), (int, float)):
+        return r["written_bytes"] / 1e12
+    a = (r.get("attributes") or {}).get(241) or {}
+    if "lba" in str(a.get("name") or "").lower() and isinstance(a.get("raw"), int):
+        return a["raw"] * 512 / 1e12
+    return None
+
+
+def _rule_written(out: list[dict[str, Any]], r: dict[str, Any], limit: Any) -> None:
+    """An SSD that has written the household's warning amount or more (off unless one is set)."""
+    tb = written_tb(r)
+    if not isinstance(limit, int) or tb is None or tb < limit:
+        return
+    out.append(
+        _f(
+            "ssd_written",
+            WATCH,
+            REPLACE,
+            "The SSD has written a lot",
+            f"{int(tb)} TB written; your warning is at {limit} TB.",
+            "Plan a replacement.",
+            params={"tb": int(tb), "limit": limit},
+            written_tb=round(tb, 1),
+        )
+    )
 
 
 def _rules_error_log(out: list[dict[str, Any]], r: dict[str, Any], days: int) -> None:
@@ -1023,8 +1061,14 @@ def findings_for(
     tests: list[dict[str, Any]] | None = None,
     now: float | None = None,
     careful: bool = False,
+    wear: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Every rule that applies to these readings, most severe first; `careful` warns earlier."""
+    """Every rule that applies to these readings, most severe first; `careful` warns earlier;
+    `wear`: the SSD limits (the household's saved ones when not given)."""
+    if wear is None:
+        from backend import drive_wear_limits
+
+        wear = drive_wear_limits.limits()
     grew = grew or {}
     now = now or time.time()
     out: list[dict[str, Any]] = []
@@ -1038,7 +1082,7 @@ def findings_for(
     else:
         _rules_sectors(out, *_sas_at_home(out, r, grew, sas, days), days)
     _rules_cable(out, r, grew, days)
-    _rules_wear(out, r, grew, days)
+    _rules_wear(out, r, grew, days, wear)
     _rules_error_log(out, r, days)
     _rules_scsi(out, r, grew, days, careful)
     _rules_heat(out, r, nvme)
@@ -1287,6 +1331,35 @@ def history_view(samples: list[dict[str, Any]]) -> dict[str, Any]:
             counters[key] = {"points": series, "first": series[0][1], "last": series[-1][1]}
     span = (samples[-1]["ts"] - samples[0]["ts"]) / 86400 if len(samples) > 1 else 0
     return {"temp": temp, "counters": counters, "days": round(span, 1), "samples": len(samples)}
+
+
+def daily_view(daily: list[dict[str, Any]], recent: dict[str, Any]) -> dict[str, Any]:
+    """The History charts over a year, from the daily summary (db.get_smart_daily): each day's
+    highest temperature (points) and lowest (low), an SSD's wear and data written per day. The
+    error counters are `recent`'s (history_view of the last 90 days: the full readings)."""
+    highs = [(int(d["ts"]), float(d["temp_max"])) for d in daily if d.get("temp_max") not in (None, 0)]
+    lows = [(int(d["ts"]), float(d["temp_min"])) for d in daily if d.get("temp_min") not in (None, 0)]
+    temp = None
+    if highs:
+        mids = [(lo + hi) / 2 for (_, lo), (_, hi) in zip(lows, highs, strict=False)] or [v for _, v in highs]
+        temp = {
+            "points": highs,
+            "low": lows,
+            "min": min(v for _, v in lows) if lows else min(v for _, v in highs),
+            "max": max(v for _, v in highs),
+            "avg": round(sum(mids) / len(mids), 1),
+            "now": highs[-1][1],
+        }
+    span = (daily[-1]["ts"] - daily[0]["ts"]) / 86400 if len(daily) > 1 else 0
+    return {
+        "temp": temp,
+        "counters": recent.get("counters") or {},
+        "wear": [(int(d["ts"]), d["wear"]) for d in daily if d.get("wear") is not None],
+        "written": [(int(d["ts"]), d["written_tb"]) for d in daily if d.get("written_tb") is not None],
+        "days": round(span, 1),
+        "samples": len(daily),
+        "daily": True,
+    }
 
 
 HOURS_PER_YEAR = 8766

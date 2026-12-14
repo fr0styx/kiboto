@@ -114,7 +114,9 @@ def test_drive_health_for_me_follows_the_account(client):
     )
     assert r.status_code == 200, r.text
     assert r.json()["preferences"]["drives"] == {"unit": "f", "technical": True, "range": 30}
-    # only the choices the page offers ("1 year" is not kept)
-    bad = client.put("/api/auth/me/preferences", json={"drives": {"range": 365}}, headers=headers)
+    # only the choices the page offers: Today, 30, 90 days and a year (drivecv-d)
+    year = client.put("/api/auth/me/preferences", json={"drives": {"range": 365}}, headers=headers)
+    assert year.status_code == 200 and year.json()["preferences"]["drives"]["range"] == 365
+    bad = client.put("/api/auth/me/preferences", json={"drives": {"range": 180}}, headers=headers)
     assert bad.status_code == 422
     assert client.put("/api/auth/me/preferences", json={"drives": {"unit": "k"}}, headers=headers).status_code == 422

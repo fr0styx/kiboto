@@ -1,11 +1,13 @@
 /**
  * Drive Health, History: charts with dates and units of a drive's temperature (with its warm and
  * too-hot limits), every error counter that ever moved, an SSD's wear and the data written, over
- * today, 30 or 90 days. All from the stored readings: no drive is woken for them.
+ * today, 30 or 90 days, or a year. All from the stored readings: no drive is woken for them.
  *
  * Temperature and counters come from /api/drives/history (by device), wear and data written from
- * the stored values (/api/drives/attributes, by serial). A server that keeps fewer days answers
- * with what it has, and the chart says so.
+ * the stored values (/api/drives/attributes, by serial). A year comes from the daily summary the
+ * server keeps (each day's highest and lowest temperature, wear and data written), its error
+ * counters from the last 90 days. A server that keeps fewer days answers with what it has, and
+ * the chart says so.
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
@@ -14,7 +16,8 @@ import { formatNumber } from '../format.js';
 import { timeChart } from './drive-charts.js';
 import { inUnit, myDrivePrefs, unitMark, unitText } from './drive-health-prefs.js';
 
-export const RANGES = [1, 30, 90]; // today, a month, all that is kept (90 days)
+export const RANGES = [1, 30, 90, 365]; // today, a month, every reading kept (90 days), a year (one a day)
+const DAY = 86400;
 
 export const COUNTER_NAMES = {
   reallocated_sectors: () => t('dh.r_realloc', 'Replaced sectors'),
@@ -107,8 +110,10 @@ function counterCharts(box, h, days, width) {
   }
 }
 
-function lifeCharts(box, attrs, days, width) {
-  const wear = wearSeries(attrs);
+function lifeCharts(box, attrs, days, width, h = null) {
+  // a year: the daily summary's wear and data written (the stored values go back 90 days)
+  const daily = Boolean(h && h.daily);
+  const wear = daily ? h.wear || [] : wearSeries(attrs);
   if (wear.length) {
     const title = t('dhp.h_wear', 'Rated writes used: {a}% to {b}%', {
       a: formatNumber(wear[0][1]),
@@ -116,7 +121,7 @@ function lifeCharts(box, attrs, days, width) {
     });
     box.append(timeChart(wear, { title, unit: '%', days, width, zeroBased: true, height: 120 }));
   }
-  const written = writtenSeries(attrs);
+  const written = daily ? h.written || [] : writtenSeries(attrs);
   if (written.length) {
     const added = written[written.length - 1][1] - written[0][1];
     const title = t('dhp.h_written', 'Data written: {total} TB in all, {added} TB in this time', {
@@ -143,6 +148,15 @@ export function historyBody(h, opts = {}) {
   }
   if (kept && kept < days)
     box.append(note(t('dhp.h_kept', 'Readings are kept for {n, plural, one {# day} other {# days}}.', { n: kept })));
+  if (h.daily)
+    box.append(
+      note(
+        t(
+          'dhh.h_daily',
+          'A year shows each day’s highest and lowest temperature. The error counts cover the last 90 days.'
+        )
+      )
+    );
   if (h.temp) {
     const title = unitText(
       t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
@@ -152,22 +166,37 @@ export function historyBody(h, opts = {}) {
       })
     );
     // in the person's unit (°C or °F): the readings and the limit lines alike
-    const points = (h.temp.points || []).map(([ts, v]) => [ts, v == null ? v : inUnit(v)]);
+    const conv = (list) => (list || []).map(([ts, v]) => [ts, v == null ? v : inUnit(v)]);
     const lines = limits.map((l) => ({ ...l, value: inUnit(l.value) }));
     // a stretch of two hours without a reading shows as "not read": a sleeping drive is not read
+    // (a year: a day without a row); a year draws each day's lowest reading under its highest
     box.append(
-      timeChart(points, { title, unit: unitMark(), days, limits: lines, width, className: 'is-temp', gap: 7200 })
+      timeChart(conv(h.temp.points), {
+        title,
+        unit: unitMark(),
+        days,
+        limits: lines,
+        width,
+        className: 'is-temp',
+        gap: h.daily ? 2 * DAY : 7200,
+        low: h.daily ? conv(h.temp.low) : null,
+      })
     );
   }
   counterCharts(box, h, days, width);
-  lifeCharts(box, attrs, days, width);
+  lifeCharts(box, attrs, days, width, h);
   return box;
 }
 
-const rangeWord = (d) =>
-  d === 1 ? t('dhh.today', 'Today') : t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: d });
+/** "Today", "30 days", "1 year": a range's name on its button. */
+export const rangeWord = (d) =>
+  d === 1
+    ? t('dhh.today', 'Today')
+    : d === 365
+      ? t('dhh.year', '1 year')
+      : t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: d });
 
-/** The Today / 30 / 90-day switch. */
+/** The Today / 30 / 90-day / 1-year switch. */
 export const rangeSwitchHtml = (days) =>
   `<div class="dh-range" role="group" aria-label="${escapeHtml(t('dhp.range', 'Time shown'))}" data-i18n-aria-label="dhp.range">${RANGES.map(
     (d) =>

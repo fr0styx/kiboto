@@ -1310,7 +1310,7 @@ class DrivePrefs(BaseModel):
 
     unit: Literal["c", "f"] = Field(default="c", description="Temperatures in °C or °F.")
     technical: bool = Field(default=False, description="A drive's Technical details open by themselves.")
-    range: Literal[1, 30, 90] = Field(default=1, description="The days a drive's charts start with.")
+    range: Literal[1, 30, 90, 365] = Field(default=1, description="The days a drive's charts start with.")
 
 
 class KibPrefs(BaseModel):

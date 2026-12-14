@@ -6,6 +6,7 @@ where it runs); beside Unraid, TrueNAS and the like, that system's steps (the pa
 
 Only records are read (the pool list, the bay map, the last verdict): no drive is woken."""
 
+import os
 import time
 from typing import Any
 
@@ -157,6 +158,109 @@ def _spares(adapter: Any, pool: Any, replaceable: bool, dev: str, size: int) -> 
     return free, {"running": False, "percent": None}, 0
 
 
+def hot_swap_said(name: str) -> bool | None:
+    """Whether the host says the drive's port takes a drive out while it runs: the kernel marks a
+    hot-plug capable port (AHCI's hot-plug bit, a hot-plug PCIe slot, USB) "removable" on the
+    device it hangs from, the flag lsblk shows as HOTPLUG. True when one says "removable", False
+    when they say "fixed", None when none says (the guide then asks to shut down first: never a
+    guess). Reads sysfs only: no drive is woken."""
+    base = os.path.realpath(drive_check.HOST_SYS)
+    path = os.path.realpath(os.path.join(drive_check.HOST_SYS, "block", name))
+    said = None
+    while path.startswith(base + os.sep) and path != base:
+        word = drive_check._read(os.path.join(path, "removable")).strip()
+        if word == "removable":
+            return True
+        if word == "fixed":
+            said = False
+        path = os.path.dirname(path)
+    return said
+
+
+def take_out(name: str, bay: dict[str, Any] | None) -> dict[str, Any]:
+    """How the drive comes out: {"how": "hot_swap" | "power_off", "host_says": True | False | None}.
+    Hot-swap only where the host says the port supports it; an M.2 drive always after a shutdown."""
+    said = hot_swap_said(name)
+    hot = said is True and (bay or {}).get("kind") != "m2"
+    return {"how": "hot_swap" if hot else "power_off", "host_says": said}
+
+
+TEST_RATE_MIN_SECS = 1800  # a full check shorter than this says little about the drive's speed
+TEST_RATE_MAX_AGE = 365 * 86400
+# bytes per second a rebuild usually manages when no full check of the pool's drives was timed:
+# (slow, fast) for hard drives, SATA SSDs and NVMe drives
+USUAL_RATES = {"hdd": (80e6, 200e6), "ssd": (200e6, 450e6), "nvme": (400e6, 1500e6)}
+SLOWER = 2.0  # a rebuild runs up to this much slower than the drive's own full read (other work, layout)
+
+
+def _rebuild_bytes(pool: Any, size: int) -> int:
+    """What the new drive is filled with: the whole drive for an md array or an Unraid parity
+    array (they copy every sector), else the drive's share of the pool's used space."""
+    kind = str(getattr(pool, "pool_type", "") or "").lower()
+    profile = str(getattr(pool, "fs_profile", "") or "").lower()
+    members = len(getattr(pool, "members", None) or []) or 1
+    used = int(getattr(pool, "used_bytes", 0) or 0)
+    if kind.startswith("md_") or profile.startswith("parity-") or used <= 0:
+        return size
+    tolerance = can_lose(pool)
+    part = profile.split("+")[0]
+    if part.startswith(("mirror", "raid1")):  # every block on tolerance + 1 drives
+        share = used * (tolerance + 1) / members
+    else:  # parity layouts: the data spread over the drives that are not parity
+        share = used / max(1, members - tolerance)
+    return int(min(size or share, share))
+
+
+def _measured_rate(devs: list[str]) -> tuple[float, str] | None:
+    """(bytes per second, dev) from the newest passed full check of one of these drives that
+    Kiboto timed: its size over the time it took."""
+    from backend.db import get_smart_test_history
+
+    now = time.time()
+    best: tuple[float, float, str] | None = None
+    for dev in devs:
+        size = drive_check.size_bytes(dev)
+        for run in get_smart_test_history(dev, 10) if size else []:
+            long = any(w in str(run.get("test_type") or "").lower() for w in ("long", "extended"))
+            secs = float(run.get("duration_sec") or 0)
+            ts = float(run.get("ts") or 0)
+            if not (long and run.get("passed") and secs >= TEST_RATE_MIN_SECS and now - ts <= TEST_RATE_MAX_AGE):
+                continue
+            if best is None or ts > best[0]:
+                best = (ts, size / secs, dev)
+    return (best[1], best[2]) if best else None
+
+
+def _kind(name: str) -> str:
+    if name.startswith("nvme"):
+        return "nvme"
+    rot = drive_check._read(os.path.join(drive_check.HOST_SYS, "block", name, "queue", "rotational")).strip()
+    return "ssd" if rot == "0" else "hdd"
+
+
+def rebuild_estimate(pool: Any | None, name: str, size: int) -> dict[str, Any] | None:
+    """About how long the rebuild onto the new drive takes, as a range: {low_s, high_s, bytes,
+    basis}. From what the pool fills it with and how fast its drives read in their last timed full
+    check ("check"), else the usual speed of this kind of drive ("usual"). None without a copy to
+    rebuild from. Records only: no drive is read."""
+    if pool is None or can_lose(pool) == 0:
+        return None
+    amount = _rebuild_bytes(pool, size)
+    if amount <= 0:
+        return None
+    members = {str(getattr(m, "device", "")).removeprefix("/dev/") for m in pool.members or []}
+    devs = [name] + [
+        d["dev"] for d in drive_check.drives() if d["dev"] != name and members & set(drive_check.parts(d["dev"]))
+    ]
+    measured = _measured_rate(devs)
+    if measured:
+        fast, slow, basis = measured[0], measured[0] / SLOWER, "check"
+    else:
+        slow, fast = USUAL_RATES[_kind(name)]
+        basis = "usual"
+    return {"low_s": int(amount / fast), "high_s": int(amount / slow), "bytes": amount, "basis": basis}
+
+
 def build(dev: str) -> dict[str, Any]:
     """Everything the replacement guide shows for this drive. LookupError: no such drive."""
     from backend.hardware.pal_storage import get_storage_platform
@@ -172,6 +276,7 @@ def build(dev: str) -> dict[str, Any]:
     pool = pool_of(name, adapter.list_pools())
     can_replace = pool is not None and replaceable(pool, caps)
     spares, progress, used = _spares(adapter, pool, can_replace, name, size)
+    bay = bay_of(name)
     return {
         "dev": name,
         "serial": ident.get("serial", ""),
@@ -179,7 +284,9 @@ def build(dev: str) -> dict[str, Any]:
         "size_bytes": size,
         "verdict": (Z_STATE.smart.snapshot("verdicts").get(name) or {}).get("verdict", "unknown"),
         "system": drive_check.in_use(name) == "os",
-        "bay": bay_of(name),
+        "bay": bay,
+        "take_out": take_out(name, bay),
+        "rebuild": rebuild_estimate(pool, name, size),
         "platform": caps.platform.value,
         "managed": bool(caps.can_destroy_pools and not caps.is_observer_mode),
         "pool": pool_row(pool) if pool is not None else None,

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1339 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1341 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -434,6 +434,8 @@ request and response schemas.
 | `POST` | `/api/v1/drives/retired/forget` | any of `storage:write`, `storage:admin` | Drops the record of a drive that was taken out |
 | `GET` | `/api/v1/drives/spare-copy/settings` | any of `storage:read`, `system:view` | Whether Kiboto copies a failing drive to a checked spare by itself, and whether this person may change that (administrators only) |
 | `PUT` | `/api/v1/drives/spare-copy/settings` | `*` | Turns copying to a checked spare by itself on or off |
+| `GET` | `/api/v1/drives/ssd-limits` | any of `storage:read`, `system:view` | The SSD limits Drive Health warns at, for the whole machine: life left (%) and data written (TB, off unless set) |
+| `PUT` | `/api/v1/drives/ssd-limits` | `storage:admin` | Sets the SSD limits |
 | `GET` | `/api/v1/drives/strictness` | any of `storage:read`, `system:view` | How strict Drive Health is for the whole machine: "home" (the usual thresholds) or "careful" (earlier warnings; docs/STORAGE.md says what… |
 | `PUT` | `/api/v1/drives/strictness` | `storage:admin` | Sets how strict Drive Health is |
 | `POST` | `/api/v1/drives/{dev}/burn-in` | `storage:admin` | Starts the full check of a drive that is not in use: SMART, long self-test, full read, long self-test, SMART again, then a result and a c… |

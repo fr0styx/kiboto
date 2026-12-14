@@ -35,6 +35,7 @@ STALE_SECS = 2 * 3600  # a reading this young is shown at once while a fresh one
 MAX_PARALLEL = 4
 ORDER = {"now": 0, "soon": 1, "watch": 2, "unknown": 3, "ok": 4}
 HISTORY_MAX_DAYS = 90  # smart_history keeps 90 days
+DAILY_MAX_DAYS = 365  # longer than that, the daily summary (smart_daily, kept 400 days) answers
 _inflight: dict[str, Any] = {"task": None}
 
 
@@ -207,7 +208,18 @@ def drive_history(dev: str, days: int = 30) -> dict[str, Any]:
     dev = dev.removeprefix("/dev/")
     if not DRIVE_NAME_RE.fullmatch(dev):  # virtio disks (vda) too; never a partition
         raise HTTPException(status_code=400, detail="Invalid device parameter.")
-    days = max(1, min(int(days), HISTORY_MAX_DAYS))
+    days = max(1, min(int(days), DAILY_MAX_DAYS))
+    if days > HISTORY_MAX_DAYS:  # a year: one row a day, the error counters from the full 90 days
+        from backend.db import get_smart_daily
+        from backend.drive_health import daily_view
+
+        recent = get_smart_history_samples(dev, days=HISTORY_MAX_DAYS, bucket_secs=HISTORY_MAX_DAYS * 86400 // 120)
+        return {
+            "dev": dev,
+            "days": days,
+            "history": daily_view(get_smart_daily(dev, days), drive_health.history_view(recent)),
+            "life": drive_health.life_outlook(recent),
+        }
     samples = get_smart_history_samples(dev, days=days, bucket_secs=max(3600, days * 86400 // 120))
     return {
         "dev": dev,
@@ -379,3 +391,49 @@ def save_drive_strictness(req: DriveStrictness) -> dict[str, Any]:
     for d in _disks():
         forget_smart_detail(str(d["dev"]))
     return {"mode": saved}
+
+
+class SsdLimits(BaseModel):
+    life_warn_pct: int = Field(ge=10, le=50, description="Warn once an SSD has this much of its life left (%).")
+    written_tb_warn: int | None = Field(
+        default=None, ge=1, le=100_000, description="Warn once an SSD has written this many TB; null: off."
+    )
+
+
+class SsdLimitsView(SsdLimits):
+    defaults: SsdLimits = Field(description="What Drive Health uses when nothing is saved.")
+
+
+def _ssd_limits_view(saved: dict[str, Any]) -> SsdLimitsView:
+    from backend import drive_wear_limits
+
+    return SsdLimitsView(**saved, defaults=SsdLimits(**drive_wear_limits.DEFAULTS))
+
+
+@router.get(
+    "/drives/ssd-limits",
+    response_model=SsdLimitsView,
+    dependencies=[Depends(require_scope("storage:read", "system:view"))],
+)
+def drive_ssd_limits() -> SsdLimitsView:
+    """The SSD limits Drive Health warns at, for the whole machine: life left (%) and data
+    written (TB, off unless set). Nothing is read from a drive."""
+    from backend import drive_wear_limits
+
+    return _ssd_limits_view(drive_wear_limits.limits())
+
+
+@router.put("/drives/ssd-limits", response_model=SsdLimitsView, dependencies=[Depends(require_scope("storage:admin"))])
+def save_drive_ssd_limits(req: SsdLimits) -> SsdLimitsView:
+    """Sets the SSD limits. The kept readings are dropped, so the next opening judges every drive
+    again (a sleeping drive on its stored history, never woken)."""
+    from backend import drive_wear_limits
+    from backend.hardware.disks import forget_smart_detail
+
+    try:
+        saved = drive_wear_limits.save(req.life_warn_pct, req.written_tb_warn)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    for d in _disks():
+        forget_smart_detail(str(d["dev"]))
+    return _ssd_limits_view(saved)

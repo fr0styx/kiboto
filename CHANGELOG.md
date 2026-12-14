@@ -272,6 +272,12 @@ Calendar on phones: invitations sync both ways. An event's people show on the ph
 
 App Center Settings: administrators choose who installs apps (administrators and app managers, or adults too, who then install plain apps of Kiboto's own catalog from My apps), who a new app opens for, where new apps can be reached from (home only, or also your private network) and whether Kiboto's sign-in stands in front of new apps (on). Apps already installed keep what they have.
 
+Drive Health: SSD limits in Settings, the life left (20 % unless changed) and, off unless set, the terabytes written at which an SSD says Keep an eye on it.
+
+Drive Health: charts over a year, from a daily summary of each drive's lowest and highest temperature, wear and data written kept for 400 days; no drive is read for it.
+
+Drive Health: the replacement guide says whether a drive comes out while the NAS runs (only where the host says its port allows it) or after a shutdown, and about how long the rebuild takes.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -19,6 +19,10 @@
  * by themselves, the charts' starting range; drive-health-prefs.js) and the household's settings as
  * cards that flow in columns, the links out (drive sleep, bay layout) in an Advanced card last.
  *
+ * SSD limits (drivecv-d): the life left and the data written an SSD is warned at ("Keep an eye on
+ * it"), for the whole machine (/api/drives/ssd-limits); storage administrators change them, every
+ * drive is judged again after a change. The defaults are what Drive Health always did.
+ *
  * Alerts: "All drive alerts" (notify_on_smart) over one switch per kind of drive alert the alert
  * code tells apart (a verdict gets worse, a check fails, a drive gets too hot, an SSD under 10 %
  * life left, a drive gone missing or a new one: notifications.DRIVE_ALERT_KINDS); a kind's switch
@@ -34,7 +38,7 @@ import { mountAutoSetting } from './drive-health-spare.js';
 import { mountScheduleEditor } from './drive-health-schedule.js';
 import { scheduleText } from './drive-health-tests.js';
 import { fromUnit, inUnit, myDrivePrefs, saveMyDrives, unitMark, unitText } from './drive-health-prefs.js';
-import { RANGES } from './drive-health-history.js';
+import { RANGES, rangeWord } from './drive-health-history.js';
 
 /** "about every minute", "every 30 min": how often a drive is read, from seconds. */
 export function everyWords(sec) {
@@ -182,6 +186,7 @@ export function settingsHtml(ctx) {
         : ''
     }
     ${section('dh-set-temps', t('dhh.st_temps', 'Temperature limits'), limitsHtml(ctx.limits, null, false))}
+    <div class="dh-section dh-set dh-box" id="dh-set-ssd" hidden></div>
     ${section(
       'dh-set-sleep',
       t('people.advanced', 'Advanced'),
@@ -197,12 +202,71 @@ export function settingsHtml(ctx) {
           </button>
         </li>
         <li class="dh-set-link">
-          <span>${t('dhh.st_kept', 'Readings kept')}</span><span class="dh-hint">${t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: 90 })}</span>
+          <span>${t('dhh.st_kept', 'Readings kept')}</span><span class="dh-hint">${t('dhh.st_kept_v', '90 days, then one a day for a year')}</span>
         </li>
       </ul>`
     )}
     </div>
     <p class="dh-hint dh-set-none" id="dh-set-none" hidden>${t('acv.find_none', 'No setting matches.')}</p>`;
+}
+
+export const SSD_URL = '/api/drives/ssd-limits';
+
+/** The SSD limits card: life left (%) and data written (TB, empty: off); inputs for those who may change them. */
+export function ssdLimitsHtml(cfg, canChange) {
+  const life = cfg.life_warn_pct;
+  const tb = cfg.written_tb_warn;
+  const off = t('dhs.off', 'Off');
+  return html`<h4>${t('dhh.st_ssd', 'SSD limits')}</h4>
+    <table class="dh-readings dh-set-limits">
+      <tbody>
+        <tr>
+          <th scope="row"><label for="dh-set-life">${t('dhh.st_ssd_life', 'Warn when life left is at')}</label></th>
+          <td>${canChange ? html`<input type="number" id="dh-set-life" min="10" max="50" step="1" value="${life}" /> %` : `${life} %`}</td>
+        </tr>
+        <tr>
+          <th scope="row"><label for="dh-set-tbw">${t('dhh.st_ssd_tbw', 'Warn when it has written')}</label></th>
+          <td>${canChange ? html`<input type="number" id="dh-set-tbw" min="1" max="100000" step="1" value="${tb ?? ''}" placeholder="${off}" /> TB` : tb != null ? `${tb} TB` : off}</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="dh-hint">
+      ${t('dhh.st_ssd_hint', 'An SSD past either one says “Keep an eye on it”. Usual: 20 %, and no written-data warning (leave it empty).')}
+    </p>`;
+}
+
+/** Reads the SSD limits into their card and saves a change at once; `onSaved()` after it was kept. */
+export async function mountSsdLimits(host, canChange, onSaved) {
+  if (!host) return;
+  const cfg = await api.get(SSD_URL).catch(() => null);
+  if (!cfg || typeof cfg.life_warn_pct !== 'number') return;
+  let current = cfg;
+  host.hidden = false;
+  host.innerHTML = String(ssdLimitsHtml(current, canChange));
+  host.addEventListener('change', async (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (!['dh-set-life', 'dh-set-tbw'].includes(el.id)) return;
+    const n = Math.round(Number(el.value));
+    const next =
+      el.id === 'dh-set-life'
+        ? { ...current, life_warn_pct: Math.max(10, Math.min(50, Number.isFinite(n) ? n : current.life_warn_pct)) }
+        : { ...current, written_tb_warn: el.value.trim() === '' ? null : Math.max(1, Math.min(100000, n || 1)) };
+    try {
+      const saved = await api.put(SSD_URL, {
+        life_warn_pct: next.life_warn_pct,
+        written_tb_warn: next.written_tb_warn,
+      });
+      current = saved && typeof saved.life_warn_pct === 'number' ? saved : next;
+      showToast(t('dhk.saved', 'Saved. The drives are judged again.'), 'success');
+      onSaved?.();
+    } catch (err) {
+      showToast(
+        t('dh.ack_failed', 'Could not change that: {error}', { error: /** @type {Error} */ (err)?.message || '' }),
+        'error'
+      );
+    }
+    host.innerHTML = String(ssdLimitsHtml(current, canChange));
+  });
 }
 
 /** The kinds of drive alert the alert code tells apart, each with its household switch. */
@@ -231,9 +295,6 @@ function headHtml() {
 /** One choice of a For me row: a radio drawn as a segment. */
 const seg = (name, value, on, label) =>
   html`<label class="dh-seg-o"><input type="radio" name="${name}" value="${value}"${on ? raw(' checked') : ''} /><span>${label}</span></label>`;
-
-const rangeWord = (d) =>
-  d === 1 ? t('dhh.today', 'Today') : t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: d });
 
 /** For me: the person's own settings, one strip across the top (saved with their account). */
 export function forMeHtml(p) {
@@ -435,5 +496,6 @@ export async function mountSettings(pane, ctx) {
         spare.insertAdjacentHTML('afterbegin', String(html`<h4>${t('dhh.st_spare', 'Copy to a spare')}</h4>`));
     }),
     ctx.canConfig ? mountNotify(pane, ctx, ctx.onLimits) : null,
+    mountSsdLimits(pane.querySelector('#dh-set-ssd'), Boolean(ctx.canAdmin), () => ctx.rejudge?.()),
   ]);
 }

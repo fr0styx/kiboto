@@ -10743,7 +10743,8 @@
       "enum": [
        1,
        30,
-       90
+       90,
+       365
       ],
       "title": "Range",
       "type": "integer"
@@ -69281,6 +69282,71 @@
     "title": "SpareCopyRequest",
     "type": "object"
    },
+   "SsdLimits": {
+    "properties": {
+     "life_warn_pct": {
+      "description": "Warn once an SSD has this much of its life left (%).",
+      "maximum": 50.0,
+      "minimum": 10.0,
+      "title": "Life Warn Pct",
+      "type": "integer"
+     },
+     "written_tb_warn": {
+      "anyOf": [
+       {
+        "maximum": 100000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Warn once an SSD has written this many TB; null: off.",
+      "title": "Written Tb Warn"
+     }
+    },
+    "required": [
+     "life_warn_pct"
+    ],
+    "title": "SsdLimits",
+    "type": "object"
+   },
+   "SsdLimitsView": {
+    "properties": {
+     "defaults": {
+      "$ref": "#/components/schemas/SsdLimits",
+      "description": "What Drive Health uses when nothing is saved."
+     },
+     "life_warn_pct": {
+      "description": "Warn once an SSD has this much of its life left (%).",
+      "maximum": 50.0,
+      "minimum": 10.0,
+      "title": "Life Warn Pct",
+      "type": "integer"
+     },
+     "written_tb_warn": {
+      "anyOf": [
+       {
+        "maximum": 100000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Warn once an SSD has written this many TB; null: off.",
+      "title": "Written Tb Warn"
+     }
+    },
+    "required": [
+     "life_warn_pct",
+     "defaults"
+    ],
+    "title": "SsdLimitsView",
+    "type": "object"
+   },
    "SshAdminKeysRequest": {
     "properties": {
      "current_password": {
@@ -96406,6 +96472,80 @@
     ],
     "x-required-scopes": [
      "*"
+    ]
+   }
+  },
+  "/api/v1/drives/ssd-limits": {
+   "get": {
+    "description": "The SSD limits Drive Health warns at, for the whole machine: life left (%) and data\nwritten (TB, off unless set). Nothing is read from a drive.",
+    "operationId": "drive_ssd_limits_api_v1_drives_ssd_limits_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SsdLimitsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Drive Ssd Limits",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Sets the SSD limits. The kept readings are dropped, so the next opening judges every drive\nagain (a sleeping drive on its stored history, never woken).",
+    "operationId": "save_drive_ssd_limits_api_v1_drives_ssd_limits_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SsdLimits"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SsdLimitsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Save Drive Ssd Limits",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
     ]
    }
   },

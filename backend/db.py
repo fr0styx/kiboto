@@ -238,6 +238,19 @@ def init_db():
             ensure_columns(conn, "history.db")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_smart_history_dev_ts ON smart_history(dev, ts DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_smart_history_serial ON smart_history(serial, ts DESC)")
+            # one row per drive per day (UTC) for the 1-year charts: kept DAILY_KEEP_DAYS, from the
+            # samples smart_history stores (no extra reading of any drive)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS smart_daily (
+                    day INTEGER NOT NULL,
+                    dev TEXT NOT NULL,
+                    temp_min REAL,
+                    temp_max REAL,
+                    wear INTEGER,
+                    written_tb REAL,
+                    PRIMARY KEY (day, dev)
+                )
+            """)
             # every S.M.A.R.T. value of a drive over time, by serial (Drive Health: "Every value")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS smart_attributes (
@@ -599,6 +612,7 @@ def _newest_serial(conn: sqlite3.Connection, dev: str) -> str | None:
 
 def _move_rows(conn: sqlite3.Connection, src: str, dst: str) -> None:
     conn.execute("UPDATE OR REPLACE smart_history SET dev = ? WHERE dev = ?", (dst, src))
+    conn.execute("UPDATE OR REPLACE smart_daily SET dev = ? WHERE dev = ?", (dst, src))
     for d in (src, dst):
         _SMART_STORED.pop((DB_PATH, d), None)
         _SERIAL_AT.pop((DB_PATH, d), None)
@@ -666,6 +680,71 @@ def _smart_row_due(conn: sqlite3.Connection, ts: int, dev: str, temp: float | No
     return ts - last_ts >= SMART_HISTORY_EVERY_SECS or ts < last_ts
 
 
+DAILY_KEEP_DAYS = 400  # the daily summary (smart_daily) is kept this long: a year's charts and some room
+_DAILY_UPSERT = """
+    INSERT INTO smart_daily (day, dev, temp_min, temp_max, wear, written_tb) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(day, dev) DO UPDATE SET
+        temp_min = MIN(COALESCE(temp_min, excluded.temp_min), COALESCE(excluded.temp_min, temp_min)),
+        temp_max = MAX(COALESCE(temp_max, excluded.temp_max), COALESCE(excluded.temp_max, temp_max)),
+        wear = MAX(COALESCE(wear, excluded.wear), COALESCE(excluded.wear, wear)),
+        written_tb = MAX(COALESCE(written_tb, excluded.written_tb), COALESCE(excluded.written_tb, written_tb))
+"""
+
+
+def _num_or_none(v: Any) -> float | None:
+    try:
+        return None if v is None or isinstance(v, bool) else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _note_daily(conn: sqlite3.Connection, ts: int, dev: str, temp: float | None, metrics: dict) -> None:
+    """Folds a stored sample into its day's row: the lowest and highest temperature, an NVMe drive's
+    wear (% used) and the terabytes written so far."""
+    used = _num_or_none(metrics.get("nvme_used"))
+    t = round(temp, 1) if temp is not None else None
+    conn.execute(
+        _DAILY_UPSERT,
+        (ts // 86400, dev, t, t, None if used is None else int(used), _num_or_none(metrics.get("tbw_tb"))),
+    )
+
+
+def note_daily_wear(ts: int, serial: str, used_pct: int) -> None:
+    """A SATA SSD's wear (% used, from its life-left value) into its day's row, found by its serial."""
+    serial = str(serial or "").strip()
+    if not serial:
+        return
+    try:
+        with history_session() as conn:
+            row = conn.execute(
+                "SELECT dev FROM smart_history WHERE serial = ? ORDER BY ts DESC LIMIT 1", (serial,)
+            ).fetchone()
+            if row:
+                conn.execute(_DAILY_UPSERT, (ts // 86400, row[0], None, None, int(used_pct), None))
+    except sqlite3.Error:
+        logger.info("backend.db.note_daily_wear: not stored for %s", serial, exc_info=True)
+
+
+def get_smart_daily(dev: str, days: int = 365) -> list[dict]:
+    """A drive's daily summary over `days` days, oldest first: {ts (the day's noon, UTC), temp_min,
+    temp_max, wear, written_tb}. From stored rows only."""
+    since = (int(time.time()) - days * 86400) // 86400
+    try:
+        with history_session() as c:
+            rows = c.execute(
+                "SELECT day, temp_min, temp_max, wear, written_tb FROM smart_daily "
+                "WHERE dev = ? AND day >= ? ORDER BY day ASC",
+                (dev, since),
+            ).fetchall()
+    except sqlite3.Error:
+        logger.debug("backend.db.get_smart_daily: none for %s", dev, exc_info=True)
+        return []
+    return [
+        {"ts": day * 86400 + 43200, "temp_min": lo, "temp_max": hi, "wear": wear, "written_tb": tb}
+        for day, lo, hi, wear, tb in rows
+    ]
+
+
 def log_smart_metrics(ts: int, dev: str, temp: float | None, metrics: dict, power_on_hours: int = 0, serial: str = ""):
     """Stores a SMART sample when it adds something (see _smart_row_due); prunes rows older than 90 days hourly.
     With the drive's serial (given, or in metrics), its history follows it to another device name."""
@@ -708,8 +787,10 @@ def log_smart_metrics(ts: int, dev: str, temp: float | None, metrics: dict, powe
                 ),
             )
             _SMART_STORED[(DB_PATH, dev)] = (ts, counters, round(temp, 1) if temp is not None else None)
+            _note_daily(conn, ts, dev, temp, metrics)
             if ts - _SMART_PRUNED.get(DB_PATH, 0) >= 3600:  # rows older than 90 days, hourly
                 conn.execute("DELETE FROM smart_history WHERE ts < ?", (ts - 7776000,))
+                conn.execute("DELETE FROM smart_daily WHERE day < ?", (ts // 86400 - DAILY_KEEP_DAYS,))
                 _SMART_PRUNED[DB_PATH] = ts
     except Exception as db_e:
         logger.info(f"[Kiboto] DB Log SMART History Error: {db_e}")
@@ -879,7 +960,22 @@ def log_smart_attributes(ts: int, serial: str, rows: list[dict]) -> bool:
         logger.info("backend.db.log_smart_attributes: not stored for %s", serial, exc_info=True)
         return False
     _ATTRS_STORED[key] = (ts, raws)
+    left = _life_left(rows)
+    if left is not None:
+        note_daily_wear(ts, serial, 100 - left)
     return True
+
+
+WEAR_ATTRS = ("231", "233", "177")  # a SATA SSD's life left (%), the first one it has
+
+
+def _life_left(rows: list[dict]) -> int | None:
+    by_attr = {str(r.get("attr")): _int_or_none(r.get("value")) for r in rows}
+    for aid in WEAR_ATTRS:
+        v = by_attr.get(aid)
+        if v is not None and 0 <= v <= 100:
+            return v
+    return None
 
 
 def get_smart_attribute_history(serial: str, days: int = 30) -> dict[str, dict]:

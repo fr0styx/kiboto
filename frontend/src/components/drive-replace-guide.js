@@ -10,6 +10,11 @@
  * Opened from Drive Health, the guide fills the Drive Health window: the steps down the side with a
  * line each, the step shown beside them with what the pool's copies mean and the size rule, and the
  * front of the NAS on the bay step. Elsewhere it is a dialog.
+ *
+ * Taking it out (drivecv-d): while the NAS runs only where the host says the drive's port can be
+ * swapped live (the guide's take_out), else after a shutdown; never guessed. The rebuild's time is
+ * a range ("about 7–12 h") from what the pool copies onto the new drive and how fast its drives
+ * read in their last timed full check, else the usual speed of that kind of drive (rebuild).
  */
 import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
@@ -242,15 +247,73 @@ function bayStepHtml(guide) {
     </div>`;
 }
 
-/** Putting the new drive in: next to the old one where there is room. */
+/** "about 7–12 h", "about 40–60 min", "about 3–4 days": a time range from seconds, always two ends. */
+export function aboutRange(lo, hi) {
+  const [a0, b0] = [Math.max(0, Number(lo) || 0), Math.max(0, Number(hi) || 0)];
+  const [div, key, words] =
+    b0 < 7200
+      ? [60, 'rg.about_min', 'about {a}–{b} min']
+      : a0 >= 72 * 3600
+        ? [86400, 'rg.about_days', 'about {a}–{b} days']
+        : [3600, 'rg.about_h', 'about {a}–{b} h'];
+  const a = Math.max(1, Math.round(a0 / div));
+  const b = Math.max(a + 1, Math.round(b0 / div));
+  return t(key, words, { a, b });
+}
+
+/** How long the rebuild takes and what that is worked out from; '' when the server does not say. */
+export function rebuildSaid(guide) {
+  const r = guide && guide.rebuild;
+  if (!r || r.high_s == null) return '';
+  const size = sizeOf(r.bytes);
+  const time = t('rg.rebuild_time', 'The rebuild takes {about}.', { about: aboutRange(r.low_s, r.high_s) });
+  const why =
+    r.basis === 'check'
+      ? t(
+          'rg.rebuild_check',
+          'From the {size} it copies and how fast the pool’s drives read in their last full check.',
+          { size }
+        )
+      : t('rg.rebuild_usual', 'From the {size} it copies and the usual speed of this kind of drive.', { size });
+  return `${time} ${why}`;
+}
+
+/** How the drive comes out: while the NAS runs where the host says its port allows it, else after a shutdown. */
+export function takeOutHtml(guide) {
+  const place = placeSaid(guide.bay) || guide.dev;
+  const how = guide.take_out || { how: 'power_off', host_says: null };
+  const keep = (guide.others || []).map((o) => placeSaid(o.bay) || o.dev).join(', ');
+  const steps =
+    how.how === 'hot_swap'
+      ? [
+          t('rg.to_hot', 'Pull {place} while the NAS runs: the host says its port can be swapped live.', { place }),
+          t('rg.to_in', 'Slide the new drive in.'),
+        ]
+      : [
+          how.host_says === false
+            ? t('rg.to_off_no', 'Shut the NAS down first: the host says its port cannot be swapped while it runs.')
+            : t('rg.to_off', 'Shut the NAS down first: the host does not say its port can be swapped while it runs.'),
+          t('rg.to_pull', 'Pull {place} and slide the new drive in.', { place }),
+          t('rg.to_start', 'Start the NAS again.'),
+        ];
+  return html`<h4 class="rg-to-h">${t('rg.to_title', 'Taking it out')}</h4>
+    <ol class="drive-guide-steps rg-take-out" data-rg-how="${how.how}">
+      ${steps.map((x) => html`<li>${x}</li>`)}
+    </ol>
+    ${keep ? html`<p class="dh-hint">${t('rg.to_keep', 'Don’t pull {places}: the pool’s files are kept there.', { places: keep })}</p>` : ''}`;
+}
+
+/** Putting the new drive in: next to the old one where there is room, else in its place. */
 function swapHtml(guide) {
-  if (!guide.pool || !guide.replaceable) return stepsHtml(guide);
+  if (!guide.pool) return takeOutHtml(guide);
+  if (!guide.replaceable) return stepsHtml(guide);
   return html`${copyHtml(guide)}<p>
       ${t(
-        'rg.swap',
-        'Put the new drive in a free bay and keep the old one in until the rebuild has finished. With no free bay, shut the server down, swap the drives and start it again.'
+        'rg.swap_first',
+        'Put the new drive in a free bay and keep the old one in until the rebuild has finished. With no free bay, take the old one out first.'
       )}
-    </p>`;
+    </p>
+    ${takeOutHtml(guide)}`;
 }
 
 /** The steps, in order: [key, title, body]. */
@@ -279,7 +342,7 @@ const STEPS = (guide, arrived) => [
   [
     'rebuild',
     t('rg.s_rebuild', 'Rebuild'),
-    html`${guide.pool && guide.replaceable ? stepsHtml(guide) : ''}${afterHtml(guide, arrived)}`,
+    html`${guide.pool && guide.replaceable ? stepsHtml(guide) : ''}${rebuildSaid(guide) ? html`<p class="rg-rebuild-time">${rebuildSaid(guide)}</p>` : ''}${afterHtml(guide, arrived)}`,
   ],
 ];
 
@@ -299,7 +362,14 @@ export function stepLines(guide) {
     others,
     size: t('rg.size_min', 'At least as large as this one: {size} or more.', { size: sizeOf(guide.size_bytes) }),
     bay: placeSaid(guide.bay),
-    rebuild: progressText(guide.progress) || '',
+    swap: guide.take_out
+      ? guide.take_out.how === 'hot_swap'
+        ? t('rg.rail_hot', 'While the NAS runs')
+        : t('rg.rail_off', 'After a shutdown')
+      : '',
+    rebuild:
+      progressText(guide.progress) ||
+      (guide.rebuild && guide.rebuild.high_s != null ? aboutRange(guide.rebuild.low_s, guide.rebuild.high_s) : ''),
   };
 }
 
