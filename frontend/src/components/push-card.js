@@ -63,7 +63,24 @@ export async function deviceIdOf(endpoint) {
     .slice(0, 16);
 }
 
-/** Your devices that get notifications, each with a way to stop them there (a lost phone, an old browser). */
+/** What a device of the person gets now: pushes, nothing (paused), or (a kid's phone) nothing until an
+ *  adult adds it; what waits for the app to check in is counted. */
+export function deviceState(d, kid = false) {
+  if (d.paused) return t('jobs.status_paused', 'Paused');
+  if (kid && !d.linked_by) return t('push.kid_wait', 'Waiting for an adult to add it');
+  const words = kid
+    ? t('push.kid_added', 'Added by {name}: Calendar and shared folders', { name: d.linked_by })
+    : t('push.gets', 'Gets pushes');
+  return d.waiting ? `${words} · ${t('push.waiting', 'Waiting for the app: {n}', { n: d.waiting })}` : words;
+}
+
+/** Pauses a device, or lets it get pushes again. */
+export async function setPaused(id, paused) {
+  return api.put(`/api/push/devices/${encodeURIComponent(id)}`, { paused });
+}
+
+/** Your devices that get notifications, each with a way to pause them or stop them there (a lost phone,
+ *  an old browser). */
 export async function renderPushDevices(host, sub) {
   const devices = await api.get('/api/push/devices').catch(() => null);
   if (!Array.isArray(devices) || !devices.length) return;
@@ -80,6 +97,24 @@ export async function renderPushDevices(host, sub) {
     name.textContent = deviceName(d.ua);
     const meta = Object.assign(document.createElement('span'), { className: 'kb-sub' });
     meta.textContent = t('push.since', 'Since {date}', { date: formatDate(Number(d.created) * 1000) });
+    const kid = String(/** @type {any} */ (globalThis).kibotoUser?.role_id || '') === 'kid';
+    const state = Object.assign(document.createElement('span'), {
+      className: `push-device-state${d.paused || (kid && !d.linked_by) ? '' : ' is-on'}`,
+      textContent: deviceState(d, kid),
+    });
+    const pause = Object.assign(document.createElement('button'), { type: 'button', className: 'ncx-sw push-pause' });
+    pause.append(document.createElement('span'));
+    pause.setAttribute('role', 'switch');
+    pause.setAttribute('aria-checked', d.paused ? 'false' : 'true');
+    pause.setAttribute('aria-label', `${t('push.gets', 'Gets pushes')}: ${name.textContent}`);
+    pause.addEventListener('click', async () => {
+      try {
+        await setPaused(d.id, !d.paused);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+      renderPushCard();
+    });
     li.append(name);
     if (d.id === mine) {
       li.append(
@@ -89,7 +124,7 @@ export async function renderPushDevices(host, sub) {
         })
       );
     }
-    li.append(meta);
+    li.append(meta, state, pause);
     const remove = Object.assign(document.createElement('button'), {
       type: 'button',
       className: 'btn-pill-toggle is-small',

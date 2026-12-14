@@ -143,3 +143,32 @@
 .ncs-house-note { margin: 0 0 4px; }
 #ncs-house #mgmt-pane-notifications .mgmt-detail-body { padding: 0; }
 
+
+/* notifcv-b: Find a setting, Files' kinds and Backup's Change, the summary's hour, each device with the
+   app (what it gets, a switch), and the kids' phones an adult adds */
+.ncs-find { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 220px; min-width: 140px; min-height: 32px; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: 8px; background: var(--kb-glaze-3); color: var(--kb-text-muted); }
+.ncs-find input { flex: 1; min-width: 0; min-height: 30px; padding: 0; border: 0; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); outline: none; }
+.ncs-find:focus-within { border-color: var(--brand); }
+.ncs-miss { display: none; }
+.ncs-link { min-width: 24px; min-height: 24px; padding: 0 2px; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.ncs-link:hover, .ncs-link:focus-visible { text-decoration: underline; }
+.ncs-kind th[scope="row"] { padding-left: 38px; font-weight: 700; color: var(--kb-text); }
+.ncs-kind { background: color-mix(in srgb, var(--brand) 5%, transparent); }
+.ncs-radio select { min-height: 32px; margin-left: 4px; }
+.ncs-bar .ncx-grow { flex: 1; }
+.ncs #push-device-card .push-devices { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
+.ncs #push-device-card .push-device-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ncs #push-device-card .push-device { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 8px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.ncs #push-device-card .push-device > * { grid-column: 1; }
+.ncs #push-device-card .push-device-name { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text); }
+.ncs #push-device-card .push-device .kb-tag { justify-self: start; }
+.ncs #push-device-card .push-device .push-pause { grid-column: 2; grid-row: 1 / span 3; align-self: center; min-width: 40px; min-height: 24px; }
+:root body.phone-shell .ncs-find { flex-basis: 100%; }
+.ncs #push-device-card .push-device .btn-pill-toggle { grid-column: 3; grid-row: 1 / span 3; align-self: center; margin-inline-start: 0; }
+.ncs #push-device-card .push-device-state { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.ncs #push-device-card .push-device-state.is-on { font-weight: 700; color: var(--ss-aurora-4); }
+.ncs-kids { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
+.ncs-kids[hidden] { display: none; }
+.ncs-kids-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ncs-kid { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.ncs-kid-t { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text); }

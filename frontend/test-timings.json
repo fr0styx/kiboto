@@ -509,6 +509,7 @@
   "frontend/src/__tests__/nfs_tag_truth.test.js": 0.07,
   "frontend/src/__tests__/nfs_zfs_rename.test.js": 0.14,
   "frontend/src/__tests__/njob2_kinds.test.js": 0.15,
+  "frontend/src/__tests__/notifcv_b.test.js": 0.71,
   "frontend/src/__tests__/notifcv_center.test.js": 0.62,
   "frontend/src/__tests__/notification_center.test.js": 0.41,
   "frontend/src/__tests__/notifications_ui.test.js": 0.17,

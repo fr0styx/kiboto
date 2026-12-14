@@ -141,11 +141,11 @@ def previous_signin(user_id: str, db_path: str | None = None) -> dict[str, Any] 
 
 
 def wants_mail(username: str) -> bool:
-    """Whether the person asked for an e-mail too (Activity → Settings → For me)."""
-    from backend.users_db import get_user_by_username
+    """Whether the person asked for an e-mail too: the Sign-ins row's E-mail tick in the Notification
+    Center (notifcv-b; Activity's own switch moved there)."""
+    from backend.services.notif_prefs import signin_mail
 
-    prefs = (get_user_by_username(username) or {}).get("preferences") or {}
-    return bool(((prefs.get("activity") or {}) if isinstance(prefs, dict) else {}).get("mail_new_device"))
+    return signin_mail(username)
 
 
 def mail_person(username: str, params: dict[str, str]) -> bool:

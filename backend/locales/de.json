@@ -94,6 +94,8 @@
  "alert.fan_stall.title": "Ein Lüfter steht still",
  "alert.files_home.msg": "Eine Datei ({size} Bytes) ist über Ihren Link zum Senden von Dateien in {folder} angekommen.",
  "alert.files_home.title": "Dateien empfangen",
+ "alert.folder_shared.msg": "{by} hat „{folder}“ für Sie freigegeben.",
+ "alert.folder_shared.title": "Ein Ordner wurde für Sie freigegeben",
  "alert.git_stack_new.msg": "{app}: Commit {commit} ({message}) enthält eine neue Version ihrer Compose-Datei. Öffnen Sie die App, um sie anzuwenden.",
  "alert.git_stack_new.title": "{app}: eine neue Version ihrer Compose-Datei",
  "alert.git_stack_waits.msg": "{app}: Commit {commit} ({message}) wartet auf Sie, weil: {reason}. Öffnen Sie die App, um ihn anzuwenden.",

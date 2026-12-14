@@ -100,6 +100,8 @@ Files: the share sheet shows a folder's items and size, the link made before as 
 
 Files: when names are already taken, the question says how many and what is being brought from where, and shows both items as cards with a picture, size and date: tick the one to keep, or both to keep both, with the new name said. Replace is no longer red.
 
+Activity: the e-mail about a new device is now the Sign-ins row's E-mail tick in the Notification Center; Activity's settings link there, and the old choice moved over by itself.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -137,6 +139,14 @@ Files: an administrator sharing something in a shared folder adds a person or a 
 Files Settings, for you: photo folders open as a grid and a rename asks before changing a name ending (both on unless turned off), hide name endings, dates as a plain date, pictures always or not over a size, folder sizes as items or none, and copy, move or ask when dragging to another drive.
 
 Files Settings, household: who may make links, a switch for search inside files with the shared folders it reads, the largest single upload and how long unfinished uploads are kept.
+
+Notifications: each phone or computer with the Kiboto app is listed with what it gets and a switch to pause it. A push the phone's push service did not take waits on the NAS (up to 30, for a week) and shows when the app opens.
+
+Notifications: an adult can add a kid's phone in the Notification Center's Settings; it then gets pushes for Calendar and for folders shared with the kid, nothing else.
+
+Notifications: each person picks the hour of the daily summary (08:00 unless changed); it and quiet hours follow the person's own time zone.
+
+Notifications: Files has its own kinds (a folder shared with me, files that came in through my upload link), each with its own bell, phone and e-mail ticks; Backup can send failures only; the Settings have a Find a setting box.
 
 #### Security
 

@@ -325,7 +325,7 @@ export function forMeHtml(prefs, household) {
     }
     <fieldset class="actset-cell actset-row"><legend><b>${t('actv.times_as', 'Show times as')}</b><small>${t('actv.times_sub', '"2 hours ago" for today, dates after.')}</small></legend>
       <span class="actset-seg">${segment('times', 'friendly', prefs.times, t('actv.friendly', 'Friendly'))}${segment('times', 'exact', prefs.times, t('actv.times_exact', 'Exact'))}</span></fieldset>
-    <label class="actset-cell actset-switch"><span><b>${t('actv.mail_too', 'Email me too')}</b><small>${t('actv.mail_sub', 'When my account signs in on a new device. The bell always tells you.')}</small></span><input type="checkbox" role="switch" name="mail_new_device" ${prefs.mail_new_device ? 'checked' : ''}></label>
+    <div class="actset-cell actset-switch"><span><b>${t('actv.mail_too', 'Email me too')}</b><small>${t('actv.mail_sub', 'When my account signs in on a new device. The bell always tells you.')}</small></span><button type="button" class="actlog-btn actset-to-notif" data-open-notif>${t('actv.mail_where', 'Change in Notifications')}</button></div>
   </section>`;
 }
 
@@ -466,6 +466,11 @@ function settingsToolsHtml(household) {
     <label class="actlog-search actset-find">${svgIcon('search')}<input type="search" placeholder="${t('actv.find_setting', 'Find a setting')}" aria-label="${t('actv.find_setting', 'Find a setting')}" data-i18n-aria-label="actv.find_setting"></label>`;
 }
 
+/** The Notification Center's Settings › For me, where the Sign-ins row's E-mail tick is. */
+export function openNotifForMe() {
+  return import('./notif-center/settings.js').then((m) => m.openNotifSettings('me'));
+}
+
 /** Shows only the cards and lines whose words hold what was typed (Find a setting). */
 function findSetting(host, words) {
   const q = words.trim().toLocaleLowerCase();
@@ -504,13 +509,14 @@ export async function renderActivitySettingsPage(host, opts = {}) {
     }`;
   host.querySelector('.actset-me')?.addEventListener('change', (ev) => {
     const el = /** @type {HTMLInputElement} */ (ev.target);
-    const change = el.name === 'mail_new_device' ? { mail_new_device: el.checked } : { [el.name]: el.value };
-    saveMyPrefs(change)
+    saveMyPrefs({ [el.name]: el.value })
       .then(() => showToast(t('actv.saved', 'Saved'), 'success'))
       .catch((err) =>
         showToast(t('actlog.save_failed', "Couldn't save: {error}", { error: err?.message || '' }), 'error')
       );
   });
+  // the e-mail about a new device is one switch: the Sign-ins row's E-mail tick in the Notification Center
+  host.querySelector('[data-open-notif]')?.addEventListener('click', () => openNotifForMe());
   const bar = tools || host;
   bar
     .querySelector('.actset-find input')

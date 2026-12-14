@@ -1293,7 +1293,6 @@ class ActivityPrefs(BaseModel):
     times: Literal["friendly", "exact"] = Field(
         default="friendly", description='Times as "2 hours ago" today, or exact.'
     )
-    mail_new_device: bool = Field(default=False, description="Also e-mail when the account signs in on a new device.")
     # what the person marked "This was me" in Needs a look (keys from GET /api/activity/mine/attention)
     ok: list[str] = Field(default_factory=list, max_length=40)
 
@@ -1400,6 +1399,11 @@ class NotifPrefs(BaseModel):
     quiet: NotifQuiet = Field(default_factory=NotifQuiet)
     summary: Literal["each", "daily"] = Field(default="each", description="Each alert as it happens, or one a day.")
     lang: Literal["", "en", "de", "es", "fr", "zh"] = Field(default="", description='"" writes in their own language.')
+    summary_hour: int = Field(default=8, ge=0, le=23, description="The hour the daily summary goes out (their zone).")
+    tz: str = Field(default="", max_length=64, description="Their browser's time zone when they saved (or none).")
+    # Files' own kinds ("files_shared", "files_upload"), each with its own ticks under the Files row
+    kinds: dict[str, NotifRow] = Field(default_factory=dict, max_length=4)
+    backup: Literal["all", "failed"] = Field(default="all", description="Backups that went well too, or failures only.")
     # bell entries put off ("Remind me next week", "Snooze"): the entry's key -> until when (seconds)
     snooze: dict[str, float] = Field(default_factory=dict, max_length=60)
 
@@ -1412,6 +1416,23 @@ class NotifPrefs(BaseModel):
         if unknown:
             raise ValueError(f"Not an app of the Notification Center: {', '.join(unknown[:3])}")
         return v
+
+    @field_validator("kinds")
+    @classmethod
+    def _known_kinds(cls, v: dict[str, NotifRow]) -> dict[str, NotifRow]:
+        from backend.services.notif_prefs import SUBKINDS
+
+        unknown = [k for k in v if k not in SUBKINDS]
+        if unknown:
+            raise ValueError(f"Not a kind of the Notification Center: {', '.join(unknown[:3])}")
+        return v
+
+    @field_validator("tz")
+    @classmethod
+    def _a_zone(cls, v: str) -> str:
+        from backend.services.identity import known_timezone
+
+        return v if not v or known_timezone(v) else ""
 
     @field_validator("snooze")
     @classmethod

@@ -321,15 +321,15 @@ describe('My activity', () => {
   });
 
   it('a person’s own settings come with defaults and are saved with their account', async () => {
-    expect(myPrefs(null)).toMatchObject({ open: 'mine', times: 'friendly', mail_new_device: false, ok: [] });
+    expect(myPrefs(null)).toEqual({ open: 'mine', times: 'friendly', ok: [] });
     const user = { preferences: { activity: { times: 'exact' } } };
     expect(myPrefs(user).times).toBe('exact');
     const put = vi.spyOn(api, 'put').mockResolvedValue({});
-    await saveMyPrefs({ mail_new_device: true }, user);
+    await saveMyPrefs({ open: 'household' }, user);
     expect(put).toHaveBeenCalledWith('/api/auth/me/preferences', {
-      activity: expect.objectContaining({ times: 'exact', mail_new_device: true }),
+      activity: expect.objectContaining({ times: 'exact', open: 'household' }),
     });
-    expect(user.preferences.activity.mail_new_device).toBe(true);
+    expect(user.preferences.activity.open).toBe('household');
     expect(isKid(KID)).toBe(true);
     expect(isKid(ADMIN)).toBe(false);
   });
@@ -515,11 +515,13 @@ describe('Activity → Settings', () => {
 
   it('its parts: For me, what is recorded, keep times, who sees, folders', () => {
     const box = document.createElement('div');
-    box.innerHTML = forMeHtml({ open: 'household', times: 'exact', mail_new_device: true }, true);
+    box.innerHTML = forMeHtml({ open: 'household', times: 'exact' }, true);
     expect(/** @type {HTMLInputElement} */ (box.querySelector('[name="open"][value="household"]')).checked).toBe(true);
     expect(/** @type {HTMLInputElement} */ (box.querySelector('[name="times"][value="exact"]')).checked).toBe(true);
-    expect(/** @type {HTMLInputElement} */ (box.querySelector('[name="mail_new_device"]')).checked).toBe(true);
-    box.innerHTML = forMeHtml({ open: 'mine', times: 'friendly', mail_new_device: false }, false);
+    // the e-mail about a new device is the Notification Center's Sign-ins tick: a way there, no switch here
+    expect(box.querySelector('[name="mail_new_device"]')).toBeNull();
+    expect(box.querySelector('[data-open-notif]')?.textContent).toBe('Change in Notifications');
+    box.innerHTML = forMeHtml({ open: 'mine', times: 'friendly' }, false);
     expect(box.querySelector('[name="open"]')).toBeNull();
     box.innerHTML = recordedHtml(OPTIONS, false);
     expect(box.textContent).toContain('Never');

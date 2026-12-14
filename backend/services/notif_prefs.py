@@ -12,12 +12,21 @@ always get through quiet hours and the daily summary.
 
 What waits for the morning is kept in notification_held.json (at most HELD_MAX per person) and sent
 by notif_held.flush from the scheduler. This module sends nothing itself.
+
+notifcv-b: Files has two kinds a person ticks on their own (a folder shared with them, files that came
+in through their upload link), Backup can tell only of failures, the daily summary goes out at the
+hour each person picks, and quiet hours and that hour are read in the person's own time zone. The
+Sign-ins row's E-mail tick is the one switch for the e-mail about a new device (it was Activity's).
 """
 
+import functools
+import json
 import os
 import sqlite3
 import time
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
@@ -27,7 +36,7 @@ from backend.fsutil import atomic_write_json, json_locked, read_json
 APPS: dict[str, tuple[str, ...]] = {
     "signins": ("security", "signins"),
     "calendar": ("calendar",),
-    "files": ("files",),
+    "files": ("files", "files_shared", "files_upload"),
     "kib": ("kib",),
     "backup": ("backup",),
     "drives": ("smart", "storage"),
@@ -37,6 +46,8 @@ APPS: dict[str, tuple[str, ...]] = {
     "other": ("copy", "health", "general"),
 }
 PERSONAL_APPS = ("signins", "calendar", "files", "kib")
+# the kinds a person ticks on their own rows, under their app's row
+SUBKINDS = ("files_shared", "files_upload")
 BELL_ONLY = ("kib",)
 CHANNELS = ("bell", "phone", "email")
 URGENT_LEVELS = ("critical", "alert", "error")
@@ -44,7 +55,8 @@ URGENT_LEVELS = ("critical", "alert", "error")
 SCHOOL_NIGHTS = (6, 0, 1, 2, 3)
 HELD_FILE = os.path.join(DATA_DIR, "notification_held.json")
 HELD_MAX = 50
-SUMMARY_HOUR = 8  # the daily summary goes out at 08:00
+SUMMARY_HOUR = 8  # the daily summary goes out at 08:00 unless the person picks another hour
+SIGNIN_MAIL_MARKER = os.path.join(DATA_DIR, "notif_signin_mail_moved.json")
 ADMIN_ROLES = ("superadmin", "admin")
 SYSTEM_VIEW = "system:view"
 
@@ -63,10 +75,15 @@ def defaults(app: str) -> dict[str, bool]:
 
 
 def saved(user: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The choices a person saved (their account's preferences["notif"]), else None."""
+    """The choices a person saved (their account's preferences["notif"]), else None. Choices that
+    only hold the e-mail about a new device moved over from Activity ("seeded") are not saved ones.
+    "tz" is the zone their own clock is set to, else the one their browser had when they saved."""
     prefs = (user or {}).get("preferences") or {}
     notif = prefs.get("notif") if isinstance(prefs, dict) else None
-    return notif if isinstance(notif, dict) else None
+    if not isinstance(notif, dict) or notif.get("seeded"):
+        return None
+    own = prefs.get("timezone")
+    return {**notif, "tz": own} if own and own != "auto" else notif
 
 
 def user_of(username: str) -> dict[str, Any] | None:
@@ -80,10 +97,14 @@ def user_of(username: str) -> dict[str, Any] | None:
         return None
 
 
-def channel_on(prefs: dict[str, Any], app: str, channel: str) -> bool:
-    """Whether a row's box is ticked; Kib's phone and e-mail never are (it sends nothing there)."""
+def channel_on(prefs: dict[str, Any], app: str, channel: str, kind: str = "") -> bool:
+    """Whether a row's box is ticked; Kib's phone and e-mail never are (it sends nothing there).
+    A kind with its own row (SUBKINDS) follows that row, else its app's."""
     if app in BELL_ONLY and channel != "bell":
         return False
+    sub = (prefs.get("kinds") or {}).get(kind) if kind in SUBKINDS else None
+    if isinstance(sub, dict) and isinstance(sub.get(channel), bool):
+        return bool(sub[channel])
     row = (prefs.get("apps") or {}).get(app)
     base = defaults(app)
     if isinstance(row, dict) and isinstance(row.get(channel), bool):
@@ -111,8 +132,27 @@ def quiet_window(prefs: dict[str, Any]) -> tuple[int, int, str] | None:
     return start, end, "school" if q.get("days") == "school" else "every"
 
 
+@functools.lru_cache(maxsize=64)
+def _zone(name: str) -> ZoneInfo | None:
+    try:
+        return ZoneInfo(name) if name else None
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def local_clock(prefs: dict[str, Any] | None, now: float) -> tuple[int, int, int]:
+    """(minute of the day, second, weekday with Monday 0) in the person's zone (prefs["tz"]), else
+    the NAS's own clock."""
+    tz = _zone(str((prefs or {}).get("tz") or ""))
+    if tz is not None:
+        dt = datetime.fromtimestamp(now, tz)
+        return dt.hour * 60 + dt.minute, dt.second, dt.weekday()
+    lt = time.localtime(now)
+    return lt.tm_hour * 60 + lt.tm_min, lt.tm_sec, lt.tm_wday
+
+
 def quiet_now(prefs: dict[str, Any] | None, now: float | None = None) -> bool:
-    """Whether it is the person's quiet time now (the NAS's own clock). A window over midnight
+    """Whether it is the person's quiet time now (in their own zone). A window over midnight
     belongs to the evening it starts on; on school nights only Sunday to Thursday evenings count."""
     now = time.time() if now is None else now
     if quiet_until(prefs) > now:
@@ -121,15 +161,14 @@ def quiet_now(prefs: dict[str, Any] | None, now: float | None = None) -> bool:
     if not win:
         return False
     start, end, days = win
-    lt = time.localtime(now)
-    minute = lt.tm_hour * 60 + lt.tm_min
-    started = lt.tm_wday
+    minute, _sec, weekday = local_clock(prefs, now)
+    started = weekday
     if start < end:
         inside = start <= minute < end
     else:
         inside = minute >= start or minute < end
         if minute < end:
-            started = (lt.tm_wday - 1) % 7  # the night began yesterday evening
+            started = (weekday - 1) % 7  # the night began yesterday evening
     return inside and (days == "every" or started in SCHOOL_NIGHTS)
 
 
@@ -150,18 +189,22 @@ def quiet_ends(prefs: dict[str, Any], now: float) -> float:
     win = quiet_window(prefs)
     if not win or not quiet_now(prefs, now):
         return now
-    lt = time.localtime(now)
-    minute = lt.tm_hour * 60 + lt.tm_min
+    minute, sec, _day = local_clock(prefs, now)
     wait = (win[1] - minute) % 1440 or 1440
-    return now - lt.tm_sec + wait * 60
+    return now - sec + wait * 60
 
 
-def summary_due(hour: int, now: float) -> float:
-    """The next moment the daily summary goes out: today at `hour`, else tomorrow."""
-    lt = time.localtime(now)
-    minute = lt.tm_hour * 60 + lt.tm_min
+def summary_hour(prefs: dict[str, Any] | None) -> int:
+    """The hour the person's daily summary goes out (0-23, else 08:00)."""
+    hour = (prefs or {}).get("summary_hour")
+    return hour if isinstance(hour, int) and not isinstance(hour, bool) and 0 <= hour < 24 else SUMMARY_HOUR
+
+
+def summary_due(hour: int, now: float, prefs: dict[str, Any] | None = None) -> float:
+    """The next moment the daily summary goes out: today at `hour` (the person's zone), else tomorrow."""
+    minute, sec, _day = local_clock(prefs, now)
     wait = (hour * 60 - minute) % 1440 or 1440
-    return now - lt.tm_sec + wait * 60
+    return now - sec + wait * 60
 
 
 def always_through(kind: str, level: str) -> bool:
@@ -172,8 +215,11 @@ def always_through(kind: str, level: str) -> bool:
 
 
 def decide(prefs: dict[str, Any], app: str, channel: str, kind: str, level: str, now: float) -> str:
-    """ "send", "hold" (until the quiet time ends or the summary goes out) or "drop" (not ticked)."""
-    if not channel_on(prefs, app, channel):
+    """ "send", "hold" (until the quiet time ends or the summary goes out) or "drop" (not ticked, or
+    a backup that went well for someone who asked for failures only)."""
+    if not channel_on(prefs, app, channel, kind):
+        return "drop"
+    if app == "backup" and prefs.get("backup") == "failed" and channel != "bell" and level in ("info", "normal"):
         return "drop"
     if always_through(kind, level):
         return "send"
@@ -187,13 +233,11 @@ def decide(prefs: dict[str, Any], app: str, channel: str, kind: str, level: str,
 def release_at(prefs: dict[str, Any], now: float) -> float:
     """When something held for a person goes out."""
     if prefs.get("summary") == "daily":
-        return max(summary_due(SUMMARY_HOUR, now), quiet_ends(prefs, now))
+        return max(summary_due(summary_hour(prefs), now, prefs), quiet_ends(prefs, now))
     return quiet_ends(prefs, now)
 
 
 def _scopes(user: dict[str, Any]) -> list[str]:
-    import json
-
     from backend.users_db import get_role
 
     role = get_role(str(user.get("role_id") or "")) or {}
@@ -226,7 +270,7 @@ def hold(username: str, item: dict[str, Any]) -> int:
     data = read_json(HELD_FILE, {}) or {}
     people = data.setdefault("people", {})
     items = [i for i in people.get(username) or [] if isinstance(i, dict)]
-    items.append({k: item.get(k) for k in ("title", "body", "level", "url", "via", "to", "until", "at")})
+    items.append({k: item.get(k) for k in ("title", "body", "level", "url", "via", "to", "until", "at", "kind")})
     people[username] = items[-HELD_MAX:]
     atomic_write_json(HELD_FILE, data)
     return len(people[username])
@@ -284,7 +328,7 @@ def push_audience(users: list[str], kind: str, level: str, message: dict[str, An
         if what == "send":
             out.append(name)
         elif what == "hold":
-            hold(name, {**message, "via": "push", "at": now, "until": release_at(prefs, now)})
+            hold(name, {**message, "via": "push", "kind": kind, "at": now, "until": release_at(prefs, now)})
     return out
 
 
@@ -325,3 +369,61 @@ def language_of(username: str) -> str:
     prefs = saved(user_of(username)) or {}
     lang = prefs.get("lang")
     return lang if lang in ("en", "de", "es", "fr", "zh") else ""
+
+
+def signin_mail(username: str) -> bool:
+    """Whether the person gets an e-mail when their account signs in on a new device: the Sign-ins
+    row's E-mail tick in the Notification Center, the one switch for it (off unless ticked)."""
+    prefs = (user_of(username) or {}).get("preferences") or {}
+    notif = prefs.get("notif") if isinstance(prefs, dict) else None
+    row = ((notif or {}).get("apps") or {}).get("signins") if isinstance(notif, dict) else None
+    return isinstance(row, dict) and row.get("email") is True
+
+
+def _moved(prefs: dict[str, Any]) -> bool:
+    """Moves Activity's old "Email me too" into the Sign-ins row's E-mail tick; True when it changed."""
+    activity = prefs.get("activity")
+    if not isinstance(activity, dict) or "mail_new_device" not in activity:
+        return False
+    wanted = activity.pop("mail_new_device") is True
+    notif = prefs.get("notif")
+    if wanted and not isinstance(notif, dict):
+        # not the person's saved choices: everything else stays as it was before they save any
+        prefs["notif"] = {"apps": {"signins": {"email": True}}, "seeded": True}
+    elif wanted and isinstance(notif, dict):
+        apps = notif.setdefault("apps", {})
+        row = apps.setdefault("signins", {}) if isinstance(apps, dict) else None
+        if isinstance(row, dict):
+            row.setdefault("email", True)  # a tick the person set in the Center stays theirs
+    return True
+
+
+def migrate_signin_mail(db_path: str | None = None) -> int:
+    """Once (and safe to run again): each account's Activity "Email me too" becomes its Sign-ins
+    E-mail tick, and the old setting goes. How many accounts changed."""
+    from backend.users_db import update_user_profile, users_db_session
+
+    with users_db_session(db_path, readonly=True) as conn:
+        rows = conn.execute(
+            "SELECT id, preferences_json FROM users WHERE preferences_json LIKE '%mail_new_device%'"
+        ).fetchall()
+    changed = 0
+    for row in rows:
+        try:
+            prefs = json.loads(row["preferences_json"] or "{}")
+        except ValueError:
+            continue
+        if isinstance(prefs, dict) and _moved(prefs):
+            update_user_profile(row["id"], preferences=prefs, db_path=db_path)
+            changed += 1
+    return changed
+
+
+def migrate_signin_mail_once(db_path: str | None = None) -> int:
+    """At start: the move above, unless it ran on this install already."""
+    if os.path.exists(SIGNIN_MAIL_MARKER):
+        return 0
+    changed = migrate_signin_mail(db_path)
+    atomic_write_json(SIGNIN_MAIL_MARKER, {"at": time.time(), "changed": changed})
+    logger.info("[Notify] the new-device e-mail of %s accounts moved to the Notification Center", changed)
+    return changed

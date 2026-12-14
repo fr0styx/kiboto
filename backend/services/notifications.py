@@ -1121,7 +1121,7 @@ def test_person(username: str) -> dict[str, bool]:
     route = get_routes().get(username) or {}
     out: dict[str, bool] = {}
     try:
-        sent = web_push.notify(title, body, users=[username])
+        sent = web_push.notify(title, body, users=[username], kind=web_push.TEST)
         if sent:
             out["phone"] = any(200 <= s < 300 for s in sent.values())
     except (OSError, ValueError, RuntimeError, KeyError, TypeError):  # one channel's failure: the others still go
@@ -1133,6 +1133,42 @@ def test_person(username: str) -> dict[str, bool]:
     if email and cfg.get("smtp_host"):
         out["email"] = bool(_dispatch_apprise(mail_only(cfg, email), title, body, "info"))
     return out
+
+
+def tell_about_me(
+    username: str,
+    kind: str,
+    title: str,
+    message: str,
+    level: str = "info",
+    text: dict[str, Any] | None = None,
+    url: str = "/",
+    mail_without_choices: bool = False,
+) -> bool:
+    """News about the person themself (notifcv-b: a folder shared with them, files that came in
+    through their upload link): a push to their phones by their Phone tick, and their own ntfy topic
+    and e-mail by their choices. Without saved choices the e-mail goes only when the news always
+    went by e-mail (`mail_without_choices`, notify_person). True when something went out."""
+    from backend.services import notif_prefs, web_push
+
+    if not username:
+        return False
+    words = in_language(title, message, text, person_language(username)) if text else (title, message)
+    sent = False
+    try:
+        res = web_push.notify(words[0], words[1], level=level, url=url, users=[username], kind=kind)
+        sent = any(200 <= s < 300 for s in res.values())
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):  # the e-mail still goes
+        logger.warning("[Notify] the push to %s failed", username, exc_info=True)
+    ways = notif_prefs.ways(username, get_routes().get(username) or {}, kind, level)
+    if ways is None:
+        return (notify_person(username, title, message, level, text=text) or sent) if mail_without_choices else sent
+    try:
+        _send_ways(load_notification_config(), username, ways, words[0], words[1], level)
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        logger.warning("[Notify] news for %s failed", username, exc_info=True)
+        return sent
+    return sent or any(to and what != "drop" for to, what in ways.values())
 
 
 def _account_email(username: str) -> str:

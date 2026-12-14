@@ -359,8 +359,9 @@ def test_this_week_counts_the_household(client, auth_headers):
 
 def test_activity_for_me_settings_follow_the_account(client):
     headers, _u = _signed_in("ax_pref")
-    prefs = {"open": "household", "times": "exact", "mail_new_device": True, "ok": ["s:4", "w:9"]}
-    r = client.put("/api/auth/me/preferences", json={"activity": prefs}, headers=headers)
+    prefs = {"open": "household", "times": "exact", "ok": ["s:4", "w:9"]}
+    # the e-mail about a new device is the Notification Center's Sign-ins tick now: an old page's switch is ignored
+    r = client.put("/api/auth/me/preferences", json={"activity": {**prefs, "mail_new_device": True}}, headers=headers)
     assert r.status_code == 200, r.text
     assert r.json()["preferences"]["activity"] == prefs
     assert (
@@ -380,6 +381,8 @@ def test_a_new_device_mails_only_people_who_asked(monkeypatch):
     from backend.users_db import update_user_profile
 
     update_user_profile(user["id"], preferences={"activity": {"mail_new_device": True}})
+    assert known_devices.wants_mail("ax_mail") is False  # Activity's old switch counts no more
+    update_user_profile(user["id"], preferences={"notif": {"apps": {"signins": {"email": True}}}})
     assert known_devices.wants_mail("ax_mail") is True
     assert known_devices.mail_person("ax_mail", {"device": "Firefox on Android", "ip": "198.51.100.9"}) is True
     assert sent[0][0] == "ax_mail" and sent[0][1]["text"]["title_key"] == "alert.new_device.title"

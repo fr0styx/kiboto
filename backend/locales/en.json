@@ -94,6 +94,8 @@
  "alert.fan_stall.title": "A fan has stopped",
  "alert.files_home.msg": "A file ({size} bytes) arrived in {folder} through your send-me-files link.",
  "alert.files_home.title": "Files received",
+ "alert.folder_shared.msg": "{by} shared “{folder}” with you.",
+ "alert.folder_shared.title": "A folder was shared with you",
  "alert.git_stack_new.msg": "{app}: commit {commit} ({message}) has a new version of its Compose file. Open the app to apply it.",
  "alert.git_stack_new.title": "{app}: a new version of its Compose file",
  "alert.git_stack_waits.msg": "{app}: commit {commit} ({message}) waits for you, because {reason}. Open the app to apply it.",

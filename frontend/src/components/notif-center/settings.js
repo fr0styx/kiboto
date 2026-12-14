@@ -9,6 +9,10 @@
  * Household (administrators): the household's channels, kinds of alert and reports. That part keeps
  * its markup and code from Settings (management/notifications.js); the window takes the pane in.
  * The server checks every right itself: this window only decides what to draw.
+ *
+ * notifcv-b: Files' own kinds under its row (Hide kinds), Backup's failures only (Change), the hour of
+ * the daily summary, each of the person's devices with the Kiboto app (paused or getting pushes; a
+ * kid's phone waits for an adult to add it), the kids' phones an adult adds, and Find a setting.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -17,12 +21,17 @@ import { showToast } from '../../toast.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { ensureManagementDom } from '../../management-dom.js';
 import { APPS, icon, myChoices, saveChoices } from './center.js';
+import { deviceName } from '../push-card.js';
 
 export const WIN_ID = 'notif-settings-window';
 const DOCK_ID = 'notif-settings';
 const HOUSE_PANE = 'mgmt-pane-notifications';
 const PERSONAL = ['signins', 'calendar', 'files', 'kib'];
 const HOUSEHOLD = ['backup', 'drives', 'power', 'apps', 'cameras', 'other'];
+/** Files' own kinds, each a row under Files (the server's notif_prefs.SUBKINDS). */
+const KINDS = ['files_shared', 'files_upload'];
+let kindsShown = true;
+let findWords = '';
 const dm = () => /** @type {any} */ (window).DockManager;
 const me = () => /** @type {any} */ (globalThis).kibotoUser;
 const scopesOf = (user = me()) => user?.scopes || user?.user?.scopes || [];
@@ -47,6 +56,13 @@ export function rowOf(choices, app) {
   };
 }
 
+/** A kind's ticks: its own, else its app's row (in the bell always as its app is). */
+export function kindOf(choices, kind) {
+  const app = rowOf(choices, 'files');
+  const own = choices.kinds?.[kind] || {};
+  return { bell: app.bell, phone: own.phone ?? app.phone, email: own.email ?? app.email };
+}
+
 /** Why a box cannot be changed ('' when it can). */
 export function lockedWhy(app, way, kid = isKid()) {
   if (app === 'signins' && way === 'bell') return t('notifc.lock_signins', 'Sign-ins always show in the bell.');
@@ -60,7 +76,6 @@ export function lockedWhy(app, way, kid = isKid()) {
 const DESCRIBE = () => ({
   signins: t('notifc.d_signins', 'Wrong passwords, new devices'),
   calendar: t('notifc.d_calendar', 'Reminders, invitations'),
-  files: t('notifc.d_files', 'Shared with me, upload links'),
   kib: t('notifc.d_kib', 'Finished reading, answers ready'),
   backup: t('notifc.d_backup', 'Failed or finished'),
   drives: t('notifc.d_drives', 'Failing drives, space running out'),
@@ -70,29 +85,58 @@ const DESCRIBE = () => ({
   other: t('notifc.d_other', 'Updates, card copies, health'),
 });
 
+/** The names of Files' own kinds. */
+const KIND_NAMES = () => ({
+  files_shared: t('notifc.k_shared', 'Someone shares a folder with me'),
+  files_upload: t('notifc.k_upload', 'Files came in through my upload link'),
+});
+
+const WAY_NAMES = () => ({
+  bell: t('notifc.col_bell', 'In the bell'),
+  phone: t('notifc.col_phone', 'Phone'),
+  email: t('notifc.col_email', 'E-mail'),
+});
+
+/** The line under a row's name: what it covers, who sees it, and Files' and Backup's own buttons. */
+function subHtml(app, choices) {
+  if (app === 'files')
+    return html`<button type="button" class="ncs-link" data-ncs="kinds" aria-expanded="${kindsShown ? 'true' : 'false'}">${kindsShown ? t('notifc.hide_kinds', 'Hide kinds') : t('notifc.show_kinds', 'Show kinds')}</button>`;
+  const what =
+    app === 'backup' && choices.backup === 'failed' ? t('notifc.failed_only', 'Failed only') : DESCRIBE()[app] || '';
+  const who = HOUSEHOLD.includes(app) && app !== 'backup' ? t('notifc.admins', 'Admins') : '';
+  const words = html`<span class="ncs-app-d">${[what, who].filter(Boolean).join(' · ')}</span>`;
+  if (app !== 'backup') return words;
+  return html`${words}<button type="button" class="ncs-link" data-ncs="backup">${t('myac.change', 'Change')}</button>`;
+}
+
 function tableHtml(choices, user = me()) {
   const apps = APPS();
   const kid = isKid(user);
-  const box = (app, way, on) => {
-    const why = lockedWhy(app, way, kid);
-    const name = {
-      bell: t('notifc.col_bell', 'In the bell'),
-      phone: t('notifc.col_phone', 'Phone'),
-      email: t('notifc.col_email', 'E-mail'),
-    }[way];
-    return html`<td><input type="checkbox" class="ncs-tick" data-ncs-app="${app}" data-ncs-way="${way}" aria-label="${apps[app].name}: ${name}"${on && !(why && way !== 'bell') ? ' checked' : ''}${why ? html` disabled title="${why}"` : ''}></td>`;
+  const ways = WAY_NAMES();
+  const box = (app, way, on, kind = '') => {
+    const why =
+      kind && way === 'bell'
+        ? t('notifc.lock_kind', 'Shows in the bell with Files and sharing.')
+        : lockedWhy(app, way, kid);
+    const name = kind
+      ? KIND_NAMES()[kind]
+      : app === 'files'
+        ? t('notifc.files_row', 'Files and sharing')
+        : apps[app].name;
+    const off = why && way !== 'bell';
+    return html`<td><input type="checkbox" class="ncs-tick" data-ncs-app="${app}" data-ncs-way="${way}"${kind ? html` data-ncs-kind="${kind}"` : ''} aria-label="${name}: ${ways[way]}"${on && !off ? ' checked' : ''}${why ? html` disabled title="${why}"` : ''}></td>`;
   };
-  const described = DESCRIBE();
-  const sub = (app) => {
-    const what = described[app] || '';
-    const who = HOUSEHOLD.includes(app) ? t('notifc.admins', 'Admins') : '';
-    return html`<span class="ncs-app-d">${[what, who].filter(Boolean).join(' · ')}</span>`;
-  };
+  const kinds = () =>
+    KINDS.map((kind) => {
+      const r = kindOf(choices, kind);
+      return html`<tr class="ncs-kind"${kindsShown ? '' : ' hidden'}><th scope="row"><span class="ncs-app-n">${KIND_NAMES()[kind]}</span></th>${box('files', 'bell', r.bell, kind)}${box('files', 'phone', r.phone, kind)}${box('files', 'email', r.email, kind)}</tr>`;
+    });
   return html`<table class="ncs-table">
-    <thead><tr><th scope="col">${t('notifc.col_what', 'What')}</th><th scope="col">${t('notifc.col_bell', 'In the bell')}</th><th scope="col">${t('notifc.col_phone', 'Phone')}</th><th scope="col">${t('notifc.col_email', 'E-mail')}</th></tr></thead>
+    <thead><tr><th scope="col">${t('notifc.col_what', 'What')}</th><th scope="col">${ways.bell}</th><th scope="col">${ways.phone}</th><th scope="col">${ways.email}</th></tr></thead>
     <tbody>${rowsFor(user).map((app) => {
       const r = rowOf(choices, app);
-      return html`<tr><th scope="row"><span class="ncs-app"><span class="ncx-gic is-${apps[app].tint}">${icon(apps[app].icon)}</span><span class="ncs-app-t"><span class="ncs-app-n">${apps[app].name}</span>${sub(app)}</span></span></th>${box(app, 'bell', r.bell)}${box(app, 'phone', r.phone)}${box(app, 'email', r.email)}</tr>`;
+      const name = app === 'files' ? t('notifc.files_row', 'Files and sharing') : apps[app].name;
+      return html`<tr><th scope="row"><span class="ncs-app"><span class="ncx-gic is-${apps[app].tint}">${icon(apps[app].icon)}</span><span class="ncs-app-t"><span class="ncs-app-n">${name}</span>${subHtml(app, choices)}</span></span></th>${box(app, 'bell', r.bell)}${box(app, 'phone', r.phone)}${box(app, 'email', r.email)}</tr>${app === 'files' ? kinds() : ''}`;
     })}</tbody></table>
     <p class="ncx-note">${t('notifc.table_note', 'Phones that sync the calendar ring by themselves; Phone here adds Kiboto’s own push.')}</p>`;
 }
@@ -113,11 +157,20 @@ function quietHtml(choices) {
   </section>`;
 }
 
+/** "08:00" for 8. */
+const hourText = (h) => `${String(h).padStart(2, '0')}:00`;
+
 function oftenHtml(choices) {
   const radio = (v, words) =>
-    html`<label class="ncs-radio"><input type="radio" name="ncs-summary" data-ncs="summary" value="${v}"${choices.summary === v ? ' checked' : ''}> ${words}</label>`;
+    html`<input type="radio" name="ncs-summary" data-ncs="summary" value="${v}"${choices.summary === v ? ' checked' : ''}> ${words}`;
+  const hours = Array.from(
+    { length: 24 },
+    (_, h) => html`<option value="${h}"${choices.summary_hour === h ? ' selected' : ''}>${hourText(h)}</option>`
+  );
   return html`<section class="ncs-card" aria-labelledby="ncs-often-h"><h3 id="ncs-often-h" class="ncs-h">${t('alerts.digest_title', 'How often')}</h3>
-    ${radio('each', t('notifc.each', 'Each one as it happens'))}${radio('daily', t('notifc.daily', 'One summary a day, at 08:00'))}
+    <label class="ncs-radio">${radio('each', t('notifc.each', 'Each one as it happens'))}</label>
+    <div class="ncs-radio"><label class="ncs-radio">${radio('daily', t('notifc.summary_at', 'One summary a day, at'))}</label>
+      <select data-ncs="summary-hour" data-i18n-aria-label="notifc.summary_hour" aria-label="${t('notifc.summary_hour', 'The hour of the daily summary')}">${hours}</select></div>
     <p class="ncx-note">${t('notifc.urgent_note', 'Urgent ones still come at once.')}</p></section>`;
 }
 
@@ -137,7 +190,51 @@ function whereHtml(choices, route, kid) {
     </form>`
     }
     <label class="ncs-row">${t('alerts.language', 'Write alerts in')}<select data-ncs="lang"><option value="">${t('notifc.my_language', 'My language')}</option>${langs}</select></label>
+    <div class="ncs-kids" data-ncs-kids hidden></div>
   </section>`;
+}
+
+/** An adult's list of the kids' phones with the Kiboto app: each one added (Calendar and folders
+ *  shared with the kid reach it) or waiting for an adult. */
+export function kidsHtml(kids) {
+  const rows = kids.flatMap((k) =>
+    k.devices.map((d) => {
+      const name = `${k.display_name || k.username} · ${deviceName(d.ua)}`;
+      const on = Boolean(d.linked_by);
+      const words = on ? t('push.remove', 'Remove') : t('icon.add', 'Add');
+      return html`<li class="ncs-kid"><span class="ncs-kid-t"><b>${name}</b><span class="ncx-note">${
+        on
+          ? t('push.kid_added', 'Added by {name}: Calendar and shared folders', { name: d.linked_by })
+          : t('push.kid_wait', 'Waiting for an adult to add it')
+      }</span></span><button type="button" class="ncx-sec" data-ncs-kid="${k.username}" data-ncs-dev="${d.id}" data-ncs-on="${on ? '1' : ''}" aria-label="${words}: ${name}">${words}</button></li>`;
+    })
+  );
+  return html`<h4 class="ncs-h">${t('notifc.kids_phones', 'Kids’ phones')}</h4><ul class="ncs-kids-list">${rows}</ul>`;
+}
+
+/** The kids' phones part, for an adult whose household has kids with the app (hidden otherwise). */
+export async function drawKids(box) {
+  const host = /** @type {HTMLElement | null} */ (box.querySelector('[data-ncs-kids]'));
+  if (!host || isKid() || ['guest', 'kid'].includes(String(me()?.role_id || ''))) return false;
+  const kids = await api.get('/api/push/kids').catch(() => []);
+  const any = Array.isArray(kids) && kids.some((k) => k.devices?.length);
+  host.hidden = !any;
+  host.innerHTML = any ? kidsHtml(kids) : '';
+  return any;
+}
+
+/** Adds a kid's phone, or takes it off again. */
+export async function linkKid(btn, box) {
+  const kid = btn.dataset.ncsKid || '';
+  const dev = btn.dataset.ncsDev || '';
+  try {
+    await api.put(`/api/push/kids/${encodeURIComponent(kid)}/devices/${encodeURIComponent(dev)}`, {
+      linked: !btn.dataset.ncsOn,
+    });
+  } catch (err) {
+    showToast(/** @type {any} */ (err)?.message || String(err), 'error');
+  }
+  return drawKids(box);
 }
 
 /** For me: the table, quiet hours, how often, where. */
@@ -151,6 +248,20 @@ export async function drawForMe(box) {
     <div class="ncs-g-where">${whereHtml(choices, mine.route || {}, kid)}</div></div>`;
   /** @type {any} */ (box)._route = mine.route || {};
   import('../push-card.js').then((m) => m.renderPushCard()).catch(() => {});
+  drawKids(box).catch(() => {});
+  const win = box.closest('.ncs');
+  if (win && findWords) findSetting(/** @type {HTMLElement} */ (win), findWords);
+}
+
+/** Find a setting: shows only the rows and cards of the open part whose words hold what was typed. */
+export function findSetting(win, words) {
+  findWords = words;
+  const q = words.trim().toLocaleLowerCase();
+  const view = win.querySelector(`#ncs-${win.dataset.view === 'house' ? 'house' : 'me'}`);
+  view?.querySelectorAll('.ncs-table tbody tr, .ncs-card, .ncs-g-mid > *, .mgmt-detail-body > *').forEach((el) => {
+    const hit = !q || Boolean(el.textContent?.toLocaleLowerCase().includes(q));
+    /** @type {HTMLElement} */ (el).classList.toggle('ncs-miss', !hit);
+  });
 }
 
 /** Reads the For me part into the choices to save. */
@@ -159,14 +270,25 @@ export function readForMe(box, choices = myChoices()) {
   box.querySelectorAll('.ncs-tick').forEach((el) => {
     const input = /** @type {HTMLInputElement} */ (el);
     const app = input.dataset.ncsApp || '';
-    if (input.disabled && input.dataset.ncsWay !== 'bell') return;
+    if ((input.disabled && input.dataset.ncsWay !== 'bell') || input.dataset.ncsKind) return;
     apps[app] = { ...rowOf(choices, app), ...(apps[app] || {}), [input.dataset.ncsWay || '']: input.checked };
+  });
+  const kinds = { ...(choices.kinds || {}) };
+  box.querySelectorAll('.ncs-tick[data-ncs-kind]').forEach((el) => {
+    const input = /** @type {HTMLInputElement} */ (el);
+    const kind = input.dataset.ncsKind || '';
+    if (input.dataset.ncsWay === 'bell') return;
+    kinds[kind] = { ...kindOf(choices, kind), ...(kinds[kind] || {}), [input.dataset.ncsWay || '']: input.checked };
   });
   const val = (k) => /** @type {HTMLInputElement | null} */ (box.querySelector(`[data-ncs="${k}"]`))?.value;
   const sw = box.querySelector('[data-ncs="quiet-on"]');
   const summary = /** @type {HTMLInputElement | null} */ (box.querySelector('[data-ncs="summary"]:checked'));
+  const hour = Number(val('summary-hour'));
   return {
     apps,
+    kinds,
+    summary_hour: Number.isInteger(hour) && hour >= 0 && hour < 24 ? hour : choices.summary_hour,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
     quiet: {
       ...choices.quiet,
       on: sw?.getAttribute('aria-checked') === 'true',
@@ -177,6 +299,35 @@ export function readForMe(box, choices = myChoices()) {
     summary: summary?.value === 'daily' ? 'daily' : 'each',
     lang: val('lang') || '',
   };
+}
+
+/** Files' row ticked or unticked: its kinds follow (each can then be changed on its own). */
+function cascade(box, input) {
+  box.querySelectorAll(`.ncs-tick[data-ncs-kind][data-ncs-way="${input.dataset.ncsWay}"]`).forEach((el) => {
+    /** @type {HTMLInputElement} */ (el).checked = input.checked;
+  });
+}
+
+/** Hide kinds / Show kinds under Files. */
+export function showKinds(box, shown) {
+  kindsShown = shown;
+  box.querySelectorAll('.ncs-kind').forEach((row) => {
+    /** @type {HTMLElement} */ (row).hidden = !shown;
+  });
+  const btn = box.querySelector('[data-ncs="kinds"]');
+  if (btn) {
+    btn.setAttribute('aria-expanded', shown ? 'true' : 'false');
+    btn.textContent = shown ? t('notifc.hide_kinds', 'Hide kinds') : t('notifc.show_kinds', 'Show kinds');
+  }
+}
+
+/** Backup › Change: failures only, or every backup that ran. */
+export async function changeBackup(box) {
+  const now = myChoices();
+  await saveChoices({ backup: now.backup === 'failed' ? 'all' : 'failed' }).catch(() =>
+    showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error')
+  );
+  return drawForMe(box);
 }
 
 let saving = Promise.resolve();
@@ -282,9 +433,10 @@ function windowHtml() {
       <button type="button" class="ncx-ico" data-ncs="back" title="${t('notifc.back', 'Back to the notifications')}" data-i18n-title="notifc.back" aria-label="${t('notifc.back', 'Back to the notifications')}" data-i18n-aria-label="notifc.back">${icon('back')}</button>
       <h2 class="ncx-h">${t('actv.settings', 'Settings')}</h2>
       <div class="ncx-seg ncs-tabs" role="tablist" aria-label="${t('notifc.settings', 'Notification settings')}" data-i18n-aria-label="notifc.settings">${tab('me', 'setb.for_me', 'For me')}${tab('house', 'setb.household', 'Household')}</div>
-      <span class="ncx-grow"></span>
       <span class="ncs-saved">${icon('check')}${t('notifc.saved_at_once', 'Changes save at once')}</span>
+      <span class="ncx-grow"></span>
       <button type="button" class="ncx-sec" data-ncs="test">${t('notifc.test_me', 'Send me a test')}</button>
+      <label class="ncs-find">${icon('search')}<input type="search" data-ncs-find data-i18n-placeholder="actv.find_setting" placeholder="${t('actv.find_setting', 'Find a setting')}" data-i18n-aria-label="actv.find_setting" aria-label="${t('actv.find_setting', 'Find a setting')}"></label>
     </div>
     <div class="ncs-body" data-scrollable="true">
       <div id="ncs-me" class="ncs-view" role="tabpanel" data-ncs-pane="me"></div>
@@ -320,6 +472,11 @@ function ensureWindow() {
       return void (/** @type {any} */ (window).toggleNotificationCenter?.());
     }
     if (act === 'test') return void sendMeATest();
+    const meBox = /** @type {HTMLElement} */ (w.querySelector('#ncs-me'));
+    if (act === 'kinds') return showKinds(meBox, !kindsShown);
+    if (act === 'backup') return void changeBackup(meBox);
+    const kid = /** @type {HTMLElement | null} */ (el.closest('[data-ncs-kid]'));
+    if (kid) return void linkKid(kid, meBox);
     if (act === 'quiet-on') {
       const on = el.closest('[data-ncs]')?.getAttribute('aria-checked') !== 'true';
       el.closest('[data-ncs]')?.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -328,10 +485,19 @@ function ensureWindow() {
   });
   const meBox = /** @type {HTMLElement} */ (win.querySelector('#ncs-me'));
   meBox.addEventListener('change', (ev) => {
-    const form = /** @type {HTMLElement} */ (ev.target).closest('[data-ncs-ways]');
+    const el = /** @type {HTMLInputElement} */ (ev.target);
+    const form = el.closest('[data-ncs-ways]');
     if (form) return void saveWays(/** @type {HTMLFormElement} */ (form), meBox);
+    if (el.dataset.ncs === 'summary-hour') {
+      const daily = /** @type {HTMLInputElement | null} */ (meBox.querySelector('[data-ncs="summary"][value="daily"]'));
+      if (daily) daily.checked = true; // picking the hour means one summary a day
+    }
+    if (el.dataset.ncsApp === 'files' && !el.dataset.ncsKind) cascade(meBox, el);
     saveForMe(meBox);
   });
+  win
+    .querySelector('[data-ncs-find]')
+    ?.addEventListener('input', (ev) => findSetting(w, /** @type {HTMLInputElement} */ (ev.target).value));
   meBox.addEventListener('submit', (ev) => ev.preventDefault());
   /** @type {any} */ (win).pageBack = () => false;
   makeDraggable(win, win.querySelector('.os-window-header'));

@@ -94,6 +94,8 @@
  "alert.fan_stall.title": "Un ventilador se ha parado",
  "alert.files_home.msg": "Un archivo ({size} bytes) llegó a {folder} a través de tu enlace para enviar archivos.",
  "alert.files_home.title": "Archivos recibidos",
+ "alert.folder_shared.msg": "{by} compartió «{folder}» contigo.",
+ "alert.folder_shared.title": "Se compartió una carpeta contigo",
  "alert.git_stack_new.msg": "{app}: el commit {commit} ({message}) trae una nueva versión de su archivo Compose. Abre la app para aplicarla.",
  "alert.git_stack_new.title": "{app}: una nueva versión de su archivo Compose",
  "alert.git_stack_waits.msg": "{app}: el commit {commit} ({message}) te espera, porque {reason}. Abre la app para aplicarlo.",

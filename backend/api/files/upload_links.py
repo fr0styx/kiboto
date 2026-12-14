@@ -38,6 +38,7 @@ from backend.fsutil import move_to_free_name
 from backend.services import malware_scan, outside_page
 
 DEFAULT_LIMIT_MB = 5 * 1024
+TOLD_AFTER_S = 600  # files closer together than this are one batch: the maker hears of the first
 FREE_MARGIN = 1024**3  # leave at least this much free on the disk
 CHUNK = 1 << 20
 
@@ -276,21 +277,27 @@ def in_a_home(path: str) -> bool:
 
 
 def note(item: dict[str, Any], name: str, size: int, ip: str) -> None:
+    """A file came in through a send-me-files link: the household's log names it (never in a private
+    folder), and the link's maker is told once per batch (notifcv-b: the first file after TOLD_AFTER_S
+    of quiet), by push and by their own choices for "Files came in through my upload link"."""
     from backend.state import add_event, event_text
 
     label = item.get("label") or os.path.basename(str(item.get("path") or ""))
-    if in_a_home(str(item.get("path") or "")):
-        # what arrives in a private folder is never in the household's event log, and no file name
-        # is written anywhere (OS10-SEC-15): only the maker is told, the size and the folder
-        from backend.services.notifications import alert_text, notify_person
+    home = in_a_home(str(item.get("path") or ""))
+    if time.time() - float(item.get("last_received_at") or 0) > TOLD_AFTER_S:
+        # no file name: what arrives in a private folder is written nowhere (OS10-SEC-15)
+        from backend.services.notifications import alert_text, tell_about_me
 
-        notify_person(
+        tell_about_me(
             str(item.get("created_by") or ""),
+            "files_upload",
             "Files received",
             f"A file ({size:,} bytes) arrived in {label} through your send-me-files link.",
             "info",
             text=alert_text("files_home", size=f"{size:,}", folder=label),
+            mail_without_choices=home,  # a private folder's maker was always told by e-mail
         )
+    if home:
         logger.info("[UploadLink] a file (%s bytes) arrived in a private folder from %s", size, ip)
         return
     add_event(

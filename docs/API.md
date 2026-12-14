@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1313 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1317 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -884,8 +884,12 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/push/devices` | signed in | Devices |
+| `POST` | `/api/v1/push/check-in` | signed in | The Kiboto app on a phone checks in (when it opens, and after a push): what waited for this device comes now and waits no more |
+| `GET` | `/api/v1/push/devices` | signed in | Your devices with the Kiboto app's pushes: paused or not, how many pushes wait for the app to check in, and (a kid's phone) which adult a… |
 | `DELETE` | `/api/v1/push/devices/{device_id}` | signed in | Stops notifications to one of your devices (a lost phone, an old browser) |
+| `PUT` | `/api/v1/push/devices/{device_id}` | signed in | Pauses one of your devices, or lets it get pushes again (Notification Center › Where you get them) |
+| `GET` | `/api/v1/push/kids` | signed in | The kids' phones with the Kiboto app, for an adult: which ones an adult added (they get pushes for Calendar and for folders shared with t… |
+| `PUT` | `/api/v1/push/kids/{username}/devices/{device_id}` | signed in | An adult adds a kid's phone (Calendar and folders shared with the kid reach it), or takes it off |
 | `POST` | `/api/v1/push/subscribe` | signed in | Subscribe |
 | `POST` | `/api/v1/push/test` | any of `system:config`, `users:read`, `system:view` | Test Push |
 | `POST` | `/api/v1/push/unsubscribe` | signed in | Unsubscribe |

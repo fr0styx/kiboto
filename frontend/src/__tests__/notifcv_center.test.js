@@ -235,7 +235,14 @@ describe('the Settings', () => {
     answers['/api/notifications/notifications/me'] = { route: { ntfy_topic: 'alex-phone', email: '' } };
     const win = await settings.openNotifSettings();
     const rows = [...win.querySelectorAll('#ncs-me tbody tr')].map((r) => r.querySelector('.ncs-app-n')?.textContent);
-    expect(rows).toEqual(['Sign-ins', 'Calendar', 'Files', 'Kib']);
+    expect(rows).toEqual([
+      'Sign-ins',
+      'Calendar',
+      'Files and sharing',
+      'Someone shares a folder with me',
+      'Files came in through my upload link',
+      'Kib',
+    ]);
     // each row says what it covers; the household's rows say who gets them
     expect(win.querySelector('#ncs-me tbody tr .ncs-app-d')?.textContent).toBe('Wrong passwords, new devices');
     const box = (app, way) =>

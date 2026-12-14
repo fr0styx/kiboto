@@ -460,12 +460,6 @@
    "ActivityPrefs": {
     "description": "Activity's \"For me\" settings (Activity \u2192 Settings), on every device.",
     "properties": {
-     "mail_new_device": {
-      "default": false,
-      "description": "Also e-mail when the account signs in on a new device.",
-      "title": "Mail New Device",
-      "type": "boolean"
-     },
      "ok": {
       "items": {
        "type": "string"
@@ -4054,6 +4048,38 @@
      }
     },
     "title": "ChassisBayMapRequest",
+    "type": "object"
+   },
+   "CheckIn": {
+    "properties": {
+     "device": {
+      "description": "The id of this device (GET /push/devices).",
+      "pattern": "^[0-9a-f]{16}$",
+      "title": "Device",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device"
+    ],
+    "title": "CheckIn",
+    "type": "object"
+   },
+   "CheckInOut": {
+    "properties": {
+     "messages": {
+      "description": "Pushes its push service did not take, oldest first.",
+      "items": {
+       "$ref": "#/components/schemas/WaitingPush"
+      },
+      "title": "Messages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "messages"
+    ],
+    "title": "CheckInOut",
     "type": "object"
    },
    "CheckInviteResponse": {
@@ -9373,6 +9399,38 @@
      "timezone"
     ],
     "title": "DetectedZoneIn",
+    "type": "object"
+   },
+   "DeviceChange": {
+    "properties": {
+     "paused": {
+      "description": "True: this device gets no pushes until it is turned on again.",
+      "title": "Paused",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "paused"
+    ],
+    "title": "DeviceChange",
+    "type": "object"
+   },
+   "DeviceOut": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "paused"
+    ],
+    "title": "DeviceOut",
     "type": "object"
    },
    "DisableDefaultAdminEndpointResponse": {
@@ -39645,6 +39703,98 @@
     "title": "KibSees",
     "type": "object"
    },
+   "KidDevice": {
+    "properties": {
+     "created": {
+      "default": 0,
+      "title": "Created",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "linked_by": {
+      "default": "",
+      "description": "The adult who added this phone; empty: it gets no pushes.",
+      "title": "Linked By",
+      "type": "string"
+     },
+     "ua": {
+      "default": "",
+      "title": "Ua",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "KidDevice",
+    "type": "object"
+   },
+   "KidLink": {
+    "properties": {
+     "linked": {
+      "description": "True adds the phone; False takes it off again.",
+      "title": "Linked",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "linked"
+    ],
+    "title": "KidLink",
+    "type": "object"
+   },
+   "KidLinkOut": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "linked_by": {
+      "title": "Linked By",
+      "type": "string"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "id",
+     "linked_by"
+    ],
+    "title": "KidLinkOut",
+    "type": "object"
+   },
+   "KidPhones": {
+    "properties": {
+     "devices": {
+      "items": {
+       "$ref": "#/components/schemas/KidDevice"
+      },
+      "title": "Devices",
+      "type": "array"
+     },
+     "display_name": {
+      "default": "",
+      "title": "Display Name",
+      "type": "string"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "devices"
+    ],
+    "title": "KidPhones",
+    "type": "object"
+   },
    "KitIn": {
     "properties": {
      "kit": {
@@ -48173,6 +48323,24 @@
       "title": "Apps",
       "type": "object"
      },
+     "backup": {
+      "default": "all",
+      "description": "Backups that went well too, or failures only.",
+      "enum": [
+       "all",
+       "failed"
+      ],
+      "title": "Backup",
+      "type": "string"
+     },
+     "kinds": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/NotifRow"
+      },
+      "maxProperties": 4,
+      "title": "Kinds",
+      "type": "object"
+     },
      "lang": {
       "default": "",
       "description": "\"\" writes in their own language.",
@@ -48206,6 +48374,21 @@
        "daily"
       ],
       "title": "Summary",
+      "type": "string"
+     },
+     "summary_hour": {
+      "default": 8,
+      "description": "The hour the daily summary goes out (their zone).",
+      "maximum": 23.0,
+      "minimum": 0.0,
+      "title": "Summary Hour",
+      "type": "integer"
+     },
+     "tz": {
+      "default": "",
+      "description": "Their browser's time zone when they saved (or none).",
+      "maxLength": 64,
+      "title": "Tz",
       "type": "string"
      }
     },
@@ -76999,6 +77182,55 @@
      "key"
     ],
     "title": "VmUsbKeyRequest",
+    "type": "object"
+   },
+   "WaitingPush": {
+    "properties": {
+     "body": {
+      "default": "",
+      "title": "Body",
+      "type": "string"
+     },
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "level": {
+      "default": "normal",
+      "title": "Level",
+      "type": "string"
+     },
+     "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+     },
+     "ts": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       }
+      ],
+      "default": 0,
+      "title": "Ts"
+     },
+     "url": {
+      "default": "/",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "title": "WaitingPush",
     "type": "object"
    },
    "WallpaperRenameRequest": {
@@ -115098,8 +115330,50 @@
     ]
    }
   },
+  "/api/v1/push/check-in": {
+   "post": {
+    "description": "The Kiboto app on a phone checks in (when it opens, and after a push): what waited for this\ndevice comes now and waits no more. Only one of your own devices.",
+    "operationId": "check_in_api_v1_push_check_in_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CheckIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CheckInOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Check In",
+    "tags": [
+     "Push notifications"
+    ]
+   }
+  },
   "/api/v1/push/devices": {
    "get": {
+    "description": "Your devices with the Kiboto app's pushes: paused or not, how many pushes wait for the app to\ncheck in, and (a kid's phone) which adult added it.",
     "operationId": "devices_api_v1_push_devices_get",
     "responses": {
      "200": {
@@ -115175,6 +115449,159 @@
      }
     },
     "summary": "Remove Device",
+    "tags": [
+     "Push notifications"
+    ]
+   },
+   "put": {
+    "description": "Pauses one of your devices, or lets it get pushes again (Notification Center \u203a Where you get them).",
+    "operationId": "change_device_api_v1_push_devices__device_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "device_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Device Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Change Device",
+    "tags": [
+     "Push notifications"
+    ]
+   }
+  },
+  "/api/v1/push/kids": {
+   "get": {
+    "description": "The kids' phones with the Kiboto app, for an adult: which ones an adult added (they get pushes\nfor Calendar and for folders shared with the kid only) and which wait for one.",
+    "operationId": "kids_phones_api_v1_push_kids_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/KidPhones"
+         },
+         "title": "Response Kids Phones Api V1 Push Kids Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Kids Phones",
+    "tags": [
+     "Push notifications"
+    ]
+   }
+  },
+  "/api/v1/push/kids/{username}/devices/{device_id}": {
+   "put": {
+    "description": "An adult adds a kid's phone (Calendar and folders shared with the kid reach it), or takes it off.",
+    "operationId": "link_kid_phone_api_v1_push_kids__username__devices__device_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Username",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "device_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Device Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KidLink"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KidLinkOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Link Kid Phone",
     "tags": [
      "Push notifications"
     ]

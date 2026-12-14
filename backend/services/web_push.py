@@ -10,12 +10,17 @@ The push service only sees ciphertext.
 Only signed-in users subscribe; alerts go to admins' devices, and to each person as their
 Notification Center choices say (notif_prefs). Subscriptions the push service reports as gone
 (404/410) are dropped.
+
+Each subscription is one device of the Kiboto app (notifcv-b): its person can pause it, and what its
+push service did not take waits for it in push_queue until the app checks in. A kid's phone gets
+pushes only once an adult added it, and then only for Calendar and for folders shared with the kid.
 """
 
 import base64
 import hashlib
 import json
 import os
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -28,11 +33,15 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
 from backend.config import DATA_DIR, SETTINGS, logger
 from backend.fsutil import atomic_write_json
+from backend.services import push_queue
 
 KEY_FILE = os.path.join(DATA_DIR, "vapid.json")
 SUBS_FILE = os.path.join(DATA_DIR, "push_subscriptions.json")
 CONTACT = SETTINGS.push_contact
 _lock = threading.Lock()
+TEST = "test"  # a test the person sent themself: never held, and a kid's added phone gets it too
+KID_KINDS = ("calendar", "files_shared", TEST)
+KEPT = ("paused", "linked_by", "linked_at")  # a device's own settings, kept when it subscribes again
 
 
 def b64u(data: bytes) -> str:
@@ -129,6 +138,7 @@ def subscribe(username: str, sub: dict[str, Any], user_agent: str = "") -> None:
             "auth": keys["auth"],
             "ua": user_agent[:120],
             "created": time.time(),
+            **{k: held[k] for k in KEPT if held and k in held},
         }
         _save_subs(subs)
 
@@ -139,6 +149,7 @@ def unsubscribe(endpoint: str, username: str | None = None) -> bool:
         if endpoint in subs and (username is None or subs[endpoint]["user"] == username):
             del subs[endpoint]
             _save_subs(subs)
+            push_queue.drop([device_id(endpoint)])
             return True
     return False
 
@@ -151,6 +162,7 @@ def forget_person(username: str) -> int:
         kept = {e: v for e, v in subs.items() if v.get("user") != username}
         if len(kept) != len(subs):
             _save_subs(kept)
+            push_queue.drop([device_id(e) for e in subs if e not in kept])
     return len(subs) - len(kept)
 
 
@@ -170,6 +182,58 @@ def remove_device(dev_id: str, username: str) -> bool:
 
 def subscriptions(username: str | None = None) -> list[dict[str, Any]]:
     return [{"endpoint": e, **v} for e, v in _load_subs().items() if username is None or v["user"] == username]
+
+
+def _change(dev_id: str, username: str, change: dict[str, Any]) -> bool:
+    """Sets (or with None removes) a device's own settings; only a device of `username` is found."""
+    with _lock:
+        subs = _load_subs()
+        for endpoint, sub in subs.items():
+            if sub.get("user") == username and device_id(endpoint) == dev_id:
+                for k, v in change.items():
+                    if v is None:
+                        sub.pop(k, None)
+                    else:
+                        sub[k] = v
+                _save_subs(subs)
+                return True
+    return False
+
+
+def set_paused(dev_id: str, username: str, paused: bool) -> bool:
+    """Pauses one of a person's devices (no pushes, nothing kept for it) or lets it get them again."""
+    changed = _change(dev_id, username, {"paused": True if paused else None})
+    if changed and paused:
+        push_queue.drop([dev_id])
+    return changed
+
+
+def link_kid(dev_id: str, kid: str, by: str, on: bool) -> bool:
+    """An adult adds a kid's phone (it then gets Calendar and shared folders) or takes it off again."""
+    return _change(
+        dev_id, kid, {"linked_by": by, "linked_at": time.time()} if on else {"linked_by": None, "linked_at": None}
+    )
+
+
+def roles() -> dict[str, str]:
+    """{username: role_id} of every account ({} when the accounts cannot be read)."""
+    try:
+        from backend.users_db import list_users
+
+        return {str(u.get("username") or ""): str(u.get("role_id") or "") for u in list_users()}
+    except (sqlite3.Error, OSError):  # an unreadable account list must not stop an alert
+        logger.debug("web_push: the accounts could not be read", exc_info=True)
+        return {}
+
+
+def device_gets(sub: dict[str, Any], kind: str, role: str) -> bool:
+    """Whether one device takes a push of this kind: not when its person paused it; a kid's phone only
+    once an adult added it, and then only for Calendar, folders shared with the kid and a test."""
+    if sub.get("paused"):
+        return False
+    if role == "kid":
+        return bool(sub.get("linked_by")) and kind in KID_KINDS
+    return True
 
 
 def encrypt(payload: bytes, p256dh: str, auth: str) -> bytes:
@@ -207,13 +271,22 @@ def notify(
     users: list[str] | None = None,
     client: httpx.Client | None = None,
     kind: str = "",
+    held: bool = False,
 ) -> dict[str, int]:
     """Sends to the devices of `users` (default: all admins). Returns status per endpoint.
     `kind` (an alert kind, or signins/calendar/files) follows each person's own choices
     (notif_prefs): their Phone tick, their quiet time and their daily summary; without users, the
-    household's alert goes to who may get it and chose to."""
-    msg = {"title": title[:120], "body": body[:400], "level": level, "url": url, "ts": int(time.time())}
-    if kind:
+    household's alert goes to who may get it and chose to. `held`: it already waited for those
+    choices (notif_held). What a device's push service does not take waits in push_queue."""
+    msg = {
+        "id": os.urandom(6).hex(),
+        "title": title[:120],
+        "body": body[:400],
+        "level": level,
+        "url": url,
+        "ts": int(time.time()),
+    }
+    if kind and not held and kind != TEST:
         from backend.services import notif_prefs
 
         named = users is not None
@@ -224,8 +297,9 @@ def notify(
 
         users = [u["username"] for u in list_users() if u.get("role_id") in ("superadmin", "admin")]
     out: dict[str, int] = {}
+    role_of = roles()
     for sub in subscriptions():
-        if sub["user"] not in users:
+        if sub["user"] not in users or not device_gets(sub, kind, role_of.get(sub["user"], "")):
             continue
         try:
             status = send(sub, msg, client=client)
@@ -235,4 +309,6 @@ def notify(
         out[sub["endpoint"][:60]] = status
         if status in (404, 410):
             unsubscribe(sub["endpoint"])
+        elif not 200 <= status < 300:
+            push_queue.put(device_id(sub["endpoint"]), msg)  # the app takes it when it checks in
     return out

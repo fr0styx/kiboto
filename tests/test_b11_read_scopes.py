@@ -33,6 +33,7 @@ ANY_SIGNED_IN = {
     "/api/v1/network/speedtest/ping": "the speed of their own link to the NAS",
     "/api/v1/network/speedtest/download": "the speed of their own link to the NAS (random bytes)",
     "/api/v1/push/devices": "their own phones",
+    "/api/v1/push/kids": "the kids' phones an adult may add (adults only, checked in the route)",
     "/api/v1/push/vapid-public-key": "the key their phone subscribes with",
     "/api/v1/immich": "their own Immich link",
     "/api/v1/jobs": "their own jobs",

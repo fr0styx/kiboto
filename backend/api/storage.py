@@ -582,8 +582,11 @@ def get_share_who() -> dict[str, Any]:
     return who_can_open(list_users(), platform)
 
 
-@router.put("/share-access", dependencies=[Depends(require_scope("shares:manage"))])
-def put_share_access(req: ShareAccessUpdate) -> dict[str, Any]:
+@router.put("/share-access")
+def put_share_access(
+    req: ShareAccessUpdate,
+    principal: AuthenticatedPrincipal = Depends(require_scope("shares:manage")),  # noqa: B008
+) -> dict[str, Any]:
     from backend.services.share_access import load_config, save_config
 
     current = load_config()
@@ -598,14 +601,30 @@ def put_share_access(req: ShareAccessUpdate) -> dict[str, Any]:
     from backend.services.samba_engine import refresh_access
 
     refresh_access()  # SMB follows share access (SEC-28)
+    _tell_who_was_given(current, saved, principal)
     return saved
+
+
+def _tell_who_was_given(before: dict[str, Any], after: dict[str, Any], principal: AuthenticatedPrincipal) -> None:
+    """Each person newly given a shared folder hears of it (notifcv-b); never stops the change."""
+    from backend.services import share_news
+
+    try:
+        given = share_news.newly_given(before, after)
+        if given:
+            share_news.tell(given, principal.username)
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        logger.warning("[Storage] the people given a shared folder could not be told", exc_info=True)
 
 
 SHARE_LEVELS = {"rw": "write", "ro": "read", "deny": "none"}  # the create dialog's words, in share access
 
 
-@router.post("/shares", dependencies=[Depends(require_scope("shares:manage"))])
-def create_storage_share(req: StorageShareCreateRequest) -> dict[str, Any]:
+@router.post("/shares")
+def create_storage_share(
+    req: StorageShareCreateRequest,
+    principal: AuthenticatedPrincipal = Depends(require_scope("shares:manage")),  # noqa: B008
+) -> dict[str, Any]:
     """
     Creates a new network share. In Observer Mode (e.g. Unraid, TrueNAS),
     shares must be created via the host WebGUI or configuration files.
@@ -662,6 +681,7 @@ def create_storage_share(req: StorageShareCreateRequest) -> dict[str, Any]:
 
         grant_many(req.name, people)  # Shares R4: the one access list, for the network and Files
         refresh_access()
+        _tell_who_was_given({}, {"shares": {req.name: {"users": people}}}, principal)
     if req.timemachine:
         # no default snapshots: Time Machine deletes its own old backups to make room, and a
         # snapshot would keep what it deleted until the pool is full

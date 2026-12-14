@@ -94,6 +94,8 @@
  "alert.fan_stall.title": "有风扇停转了",
  "alert.files_home.msg": "一个文件（{size} 字节）已通过你的发送文件链接到达 {folder}。",
  "alert.files_home.title": "已收到文件",
+ "alert.folder_shared.msg": "{by} 与你共享了“{folder}”。",
+ "alert.folder_shared.title": "有人与你共享了一个文件夹",
  "alert.git_stack_new.msg": "{app}：提交 {commit}（{message}）包含其 Compose 文件的新版本。打开应用即可应用。",
  "alert.git_stack_new.title": "{app}：其 Compose 文件有新版本",
  "alert.git_stack_waits.msg": "{app}：提交 {commit}（{message}）在等你处理，原因：{reason}。打开应用即可应用。",

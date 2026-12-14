@@ -90,8 +90,9 @@ describe('your devices with notifications (E12)', () => {
     expect(items[0].textContent).toContain('Chrome on Android');
     expect(items[0].textContent).toContain('This device');
     expect(items[1].textContent).not.toContain('This device');
-    expect(items[1].querySelector('button').getAttribute('aria-label')).toBe('Remove: Firefox on Windows');
-    items[1].querySelector('button').click();
+    const remove = /** @type {HTMLElement} */ (items[1].querySelector('.btn-pill-toggle'));
+    expect(remove.getAttribute('aria-label')).toBe('Remove: Firefox on Windows');
+    remove.click();
     await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/push/devices/aaaaaaaaaaaaaaaa'));
   });
 

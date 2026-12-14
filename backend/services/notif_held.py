@@ -53,7 +53,9 @@ def flush(now: float | None = None) -> dict[str, int]:
             try:
                 if via == "push":
                     url = str(group[0].get("url") or "/") if len(group) == 1 else "/"
-                    web_push.notify(title, body, level=level, url=url, users=[username])
+                    kinds = {str(i.get("kind") or "") for i in group}
+                    kind = kinds.pop() if len(kinds) == 1 else ""  # a kid's added phone takes its own kinds only
+                    web_push.notify(title, body, level=level, url=url, users=[username], kind=kind, held=True)
                 elif via == "ntfy" and to:
                     notifications._dispatch_ntfy({**cfg, "ntfy_topic": to}, title, body, level)
                 elif via == "email" and to and cfg.get("smtp_host"):

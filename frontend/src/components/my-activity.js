@@ -232,7 +232,7 @@ export async function goTo(go, before = null) {
 /** The person's own Activity settings (Activity → Settings → For me). */
 export function myPrefs(user = /** @type {any} */ (globalThis).kibotoUser) {
   const prefs = (user && (user.preferences || user.user?.preferences)) || {};
-  return { open: 'mine', times: 'friendly', mail_new_device: false, ok: [], ...(prefs.activity || {}) };
+  return { open: 'mine', times: 'friendly', ok: [], ...(prefs.activity || {}) };
 }
 
 /** Keeps the person's Activity settings with their account (and in the copy this page holds). */

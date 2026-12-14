@@ -282,6 +282,12 @@ def _startup_databases(_data_key_problem: Any) -> Any:
     import sqlite3
 
     try:
+        from backend.services.notif_prefs import migrate_signin_mail_once
+
+        migrate_signin_mail_once()  # Activity's new-device e-mail is the Sign-ins E-mail tick now
+    except (OSError, ValueError, sqlite3.Error) as e:
+        logger.error("[Main] Could not move the new-device e-mail setting: %s", e)
+    try:
         from backend.services.share_link_owners import forget_orphans_once
 
         forget_orphans_once()  # share links of people deleted before their links went with them

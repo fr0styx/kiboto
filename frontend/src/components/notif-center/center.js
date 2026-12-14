@@ -38,6 +38,7 @@ export const PATHS = {
   mail: 'M3 5h18v14H3z M3 6l9 7 9-7',
   check: 'M5 12l5 5L20 7',
   back: 'M15 6l-6 6 6 6',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
 };
 
 /** An inline line icon. */
@@ -67,6 +68,10 @@ export function myChoices(user = /** @type {any} */ (globalThis).kibotoUser) {
     apps: { ...(n.apps || {}) },
     quiet: { on: false, start: '22:00', end: '07:00', days: 'every', until: 0, ...(n.quiet || {}) },
     summary: n.summary === 'daily' ? 'daily' : 'each',
+    summary_hour: Number.isInteger(n.summary_hour) ? n.summary_hour : 8,
+    tz: n.tz || '',
+    kinds: { ...(n.kinds || {}) },
+    backup: n.backup === 'failed' ? 'failed' : 'all',
     lang: n.lang || '',
     snooze: { ...(n.snooze || {}) },
   };

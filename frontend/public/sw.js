@@ -130,6 +130,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.mode === 'navigate') {
+    if (event.waitUntil) event.waitUntil(checkIn().catch(() => 0)); // the app opens: anything waiting?
     event.respondWith(
       fetch(req).catch(
         () =>
@@ -271,6 +272,46 @@ async function receiveShare(request) {
   return Response.redirect(`/?shared=${saved}&failed=${failed}`, 303);
 }
 
+function showPush(msg) {
+  return self.registration.showNotification(msg.title || 'Kiboto', {
+    body: msg.body || '',
+    icon: '/img/icon-192.png',
+    badge: '/img/icon-192.png',
+    tag: msg.tag || msg.id || undefined,
+    requireInteraction: msg.level === 'critical',
+    data: { url: msg.url || '/' },
+  });
+}
+
+// Pushes this phone's push service did not take wait on the NAS (notifcv-b): the app checks in when
+// it opens (at most once a minute) and after every push, and shows what waited.
+const CHECK_IN_EVERY = 60 * 1000;
+let lastCheckIn = 0;
+
+/** The id the NAS gives this device: the first 16 hex digits of its push address's SHA-256. */
+async function deviceId(endpoint) {
+  const sum = await self.crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(sum), (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 16);
+}
+
+/** Asks the NAS for what waits for this device and shows it; how many there were. */
+async function checkIn(force = false, now = Date.now()) {
+  if (!force && now - lastCheckIn < CHECK_IN_EVERY) return 0;
+  lastCheckIn = now;
+  const manager = self.registration && self.registration.pushManager;
+  const sub = manager ? await manager.getSubscription().catch(() => null) : null;
+  if (!sub || !self.crypto || !self.crypto.subtle) return 0;
+  keyHeaders = await readPageKey();
+  const res = await postJson('/api/push/check-in', { device: await deviceId(sub.endpoint) }).catch(() => null);
+  if (!res || !res.ok) return 0;
+  const body = await res.json().catch(() => ({}));
+  const waiting = Array.isArray(body.messages) ? body.messages : [];
+  for (const msg of waiting) await showPush(msg);
+  return waiting.length;
+}
+
 // Alerts from the NAS (M1): the server encrypts them for this browser
 self.addEventListener('push', (event) => {
   let msg;
@@ -279,16 +320,7 @@ self.addEventListener('push', (event) => {
   } catch (e) {
     msg = { title: 'Kiboto', body: event.data ? event.data.text() : '' };
   }
-  event.waitUntil(
-    self.registration.showNotification(msg.title || 'Kiboto', {
-      body: msg.body || '',
-      icon: '/img/icon-192.png',
-      badge: '/img/icon-192.png',
-      tag: msg.tag || undefined,
-      requireInteraction: msg.level === 'critical',
-      data: { url: msg.url || '/' },
-    })
-  );
+  event.waitUntil(showPush(msg).then(() => checkIn(true).catch(() => 0)));
 });
 
 self.addEventListener('notificationclick', (event) => {
