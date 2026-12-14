@@ -1057,6 +1057,21 @@
       ],
       "title": "Image Cleanup"
      },
+     "install_by": {
+      "anyOf": [
+       {
+        "enum": [
+         "admins",
+         "adults"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Install By"
+     },
      "keep_days": {
       "anyOf": [
        {
@@ -1072,6 +1087,47 @@
        }
       ],
       "title": "Keep Days"
+     },
+     "new_open": {
+      "anyOf": [
+       {
+        "enum": [
+         "admins",
+         "everyone"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New Open"
+     },
+     "new_reach": {
+      "anyOf": [
+       {
+        "enum": [
+         "home",
+         "private"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New Reach"
+     },
+     "new_sign_in": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "New Sign In"
      },
      "others_may_ask": {
       "anyOf": [
@@ -1151,6 +1207,15 @@
       "title": "Image Cleanup",
       "type": "string"
      },
+     "install_by": {
+      "description": "who installs apps: administrators and app managers, or also every adult (Kiboto's catalog)",
+      "enum": [
+       "admins",
+       "adults"
+      ],
+      "title": "Install By",
+      "type": "string"
+     },
      "keep_days": {
       "description": "days an updated app's old version is kept to go back to",
       "enum": [
@@ -1160,6 +1225,29 @@
       ],
       "title": "Keep Days",
       "type": "integer"
+     },
+     "new_open": {
+      "description": "who may open an app installed from now on",
+      "enum": [
+       "admins",
+       "everyone"
+      ],
+      "title": "New Open",
+      "type": "string"
+     },
+     "new_reach": {
+      "description": "where an app installed from now on can be reached from: home, or also the private network",
+      "enum": [
+       "home",
+       "private"
+      ],
+      "title": "New Reach",
+      "type": "string"
+     },
+     "new_sign_in": {
+      "description": "Kiboto's sign-in stands in front of an app installed from now on",
+      "title": "New Sign In",
+      "type": "boolean"
      },
      "others_may_ask": {
       "description": "adults who may not install apps may ask for one",
@@ -1195,7 +1283,11 @@
      "tidy_on_remove",
      "image_cleanup",
      "others_may_ask",
-     "alerts"
+     "alerts",
+     "install_by",
+     "new_open",
+     "new_reach",
+     "new_sign_in"
     ],
     "title": "AppCenterSettingsOut",
     "type": "object"
@@ -2186,6 +2278,12 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "self_install": {
+      "default": false,
+      "description": "an adult may install it themself (when adults install)",
+      "title": "Self Install",
+      "type": "boolean"
      }
     },
     "required": [
@@ -47873,6 +47971,12 @@
       "title": "Can Ask",
       "type": "boolean"
      },
+     "can_install": {
+      "default": false,
+      "description": "an adult who installs plain catalog apps themself (Who may install: Adults)",
+      "title": "Can Install",
+      "type": "boolean"
+     },
      "requests": {
       "items": {
        "$ref": "#/components/schemas/AppRequestOut"
@@ -68325,6 +68429,45 @@
     "title": "SelectWallpaperResponse",
     "type": "object"
    },
+   "SelfInstallIn": {
+    "properties": {
+     "app_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "App Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "title": "SelfInstallIn",
+    "type": "object"
+   },
+   "SelfInstallOut": {
+    "properties": {
+     "app_id": {
+      "title": "App Id",
+      "type": "string"
+     },
+     "app_name": {
+      "title": "App Name",
+      "type": "string"
+     },
+     "started": {
+      "description": "the install runs as the person's job (Jobs shows it)",
+      "title": "Started",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "app_id",
+     "app_name",
+     "started"
+    ],
+    "title": "SelfInstallOut",
+    "type": "object"
+   },
    "ServiceIn": {
     "properties": {
      "enabled": {
@@ -83766,6 +83909,50 @@
     ]
    }
   },
+  "/api/v1/apps/install": {
+   "post": {
+    "description": "An adult installs an app of Kiboto's catalog themself, while the household lets adults\ninstall (App Center \u2192 Settings \u2192 Who may install). Only apps that ask for nothing an\nadministrator must allow, with the install's defaults; 403 otherwise, and for everyone while\nadministrators install.",
+    "operationId": "post_self_install_api_v1_apps_install_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SelfInstallIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SelfInstallOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Self Install",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/apps/mine": {
    "get": {
     "description": "The apps shared with the signed-in person (every app for an administrator): name, state,\nthe address to open, their level (\"open\", \"look_after\", \"admin\") and what they may do; the\naddress of its logo (\"\" without one), and the catalog's category and tags when its image is\nin the catalog.",
@@ -83871,7 +84058,7 @@
   },
   "/api/v1/apps/requests/catalog": {
    "get": {
-    "description": "The catalog's apps to ask for: name, a line about each and its category.",
+    "description": "The catalog's apps to ask for: name, a line about each and its category, and whether an\nadult may install it themself while adults install apps.",
     "operationId": "get_askable_apps_api_v1_apps_requests_catalog_get",
     "responses": {
      "200": {
@@ -91047,7 +91234,7 @@
     ]
    },
    "put": {
-    "description": "Changes the fields sent; the others stay as they are.",
+    "description": "Changes the fields sent; the others stay as they are. Who installs apps and what a new app\nis open to are for administrators only.",
     "operationId": "put_app_center_settings_api_v1_docker_app_center_settings_put",
     "requestBody": {
      "content": {

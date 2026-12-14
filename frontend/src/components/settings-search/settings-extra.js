@@ -162,7 +162,7 @@ export const APP_SETTINGS = [
     '{app} settings',
     'dock.containers',
     'App Center',
-    'app updates, automatic updates, catalog, docker, registry',
+    'app updates, automatic updates, catalog, docker, registry, who may install, new apps, sign-in in front',
     { app: 'containers', view: 'settings' },
   ],
   [

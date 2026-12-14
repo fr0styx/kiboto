@@ -280,6 +280,9 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 .aps-select { position: relative; display: inline-flex; flex: none; }
 .aps-select .aps-set-select { padding-right: 30px; appearance: none; font-weight: 700; cursor: pointer; }
 .aps-select-ic { position: absolute; right: 10px; top: 50%; width: 12px; height: 12px; transform: translateY(-50%) rotate(90deg); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* a choice whose words are long (who may install, who a new app opens for, where it is reached from): the select under its name */
+.aps-set-line.aps-set-stack { flex-direction: column; align-items: flex-start; gap: 6px; }
+.aps-set-stack .aps-select, .aps-set-stack .aps-set-select { max-width: 100%; }
 /* the page's head: back, title, For me / Household, Find a setting */
 .aps-set-parts { margin-left: 8px; }
 .aps-set-parts .aps-seg[aria-pressed='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); font-weight: 700; }

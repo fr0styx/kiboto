@@ -163,10 +163,10 @@ def test_the_access_overview_is_for_administrators(files, client, auth_headers, 
 def test_an_adult_asks_and_the_household_is_told(client, auth_headers, told):
     jo = _login(client, "joasks", "share_user")
     mine = client.get("/api/apps/requests/mine", headers=jo)
-    assert mine.status_code == 200 and mine.json() == {"can_ask": True, "requests": []}
+    assert mine.status_code == 200 and mine.json() == {"can_ask": True, "can_install": False, "requests": []}
     listed = client.get("/api/apps/requests/catalog", headers=jo).json()["apps"]
     jf = next(a for a in listed if a["id"] == "jellyfin")
-    assert set(jf) == {"id", "name", "description", "category"}
+    assert set(jf) == {"id", "name", "description", "category", "self_install"}
     res = client.post("/api/apps/requests", json={"app_id": "jellyfin", "note": "for  movies"}, headers=jo)
     assert res.status_code == 200, res.text
     req = res.json()["request"]

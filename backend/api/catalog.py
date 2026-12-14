@@ -446,6 +446,13 @@ async def post_docker_catalog_deploy(
         for event in follow(
             events(), "app_install", f"Installing {name}", title_id="jobs.t.app_install", title_params={"name": name}
         ):
+            if event.get("step") == "success" and event.get("container_name"):
+                from backend.services import app_access_new
+
+                try:  # the household's defaults for new apps; the minute's look tries again
+                    app_access_new.adopt(str(event["container_name"]))
+                except (OSError, ValueError) as e:
+                    logger.warning("[AppCatalog] the new app's access was not set yet: %s", e)
             yield json.dumps(event) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")

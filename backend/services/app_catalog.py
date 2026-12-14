@@ -1664,9 +1664,14 @@ def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | No
 def password_reasons_for(app_id: str) -> tuple[str, list[str]]:
     """The app's name and what in it needs an admin's password on Kiboto OS (the host's network,
     NET_ADMIN, a device…), told before the install starts; the exact request is judged again then."""
+    app = get_catalog_app(app_id) or {}
+    return str(app.get("name") or app_id), password_reasons(app)
+
+
+def password_reasons(app: dict[str, Any]) -> list[str]:
+    """What in a catalog app needs an admin's password on Kiboto OS (empty on the Companion)."""
     from backend.services import elevation_password
 
-    app = get_catalog_app(app_id) or {}
     host: dict[str, Any] = {}
     if app.get("host_network"):
         host["NetworkMode"] = "host"
@@ -1678,7 +1683,7 @@ def password_reasons_for(app_id: str) -> tuple[str, list[str]]:
     if devices:
         host["Devices"] = [{"PathOnHost": d, "PathInContainer": d} for d in devices]
     probe = {"Image": str(app.get("image") or ""), "HostConfig": host}
-    return str(app.get("name") or app_id), elevation_password.needs([probe])
+    return elevation_password.needs([probe])
 
 
 def _password_refusal(service_name: str, create_body: dict[str, Any], reauth: Any) -> dict[str, Any] | None:

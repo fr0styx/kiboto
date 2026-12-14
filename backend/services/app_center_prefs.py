@@ -12,6 +12,17 @@ keeps what Kiboto did before:
 - others_may_ask: adults who may not install apps may ask for one (on).
 - alerts: which news about apps reaches the household ("crash", "updates", "password", "guard",
   "git"; all on).
+
+Who may install and what a new app starts with (appcv-c; administrators change these, ACCESS):
+
+- install_by: "admins" (administrators and app managers, as before) or "adults" (also every adult,
+  from Kiboto's own catalog only, in My apps: app_self_install.py).
+- new_open: who may open an app installed from now on, "admins" (until shared, as before) or
+  "everyone" in the household.
+- new_reach: where a new app can be reached from, "home" (as before) or "private" (also the
+  private network); never the internet.
+- new_sign_in: Kiboto's sign-in stands in front of a new app (on), where Kiboto can put it there.
+Apps already installed keep what they have (app_access_new.py).
 """
 
 from __future__ import annotations
@@ -29,12 +40,22 @@ DEFAULT_KEEP_DAYS = 7
 CLEANUPS = ("off", "daily", "weekly")
 CLEANUP_HOUR = 4
 ALERTS = ("crash", "updates", "password", "guard", "git")
+INSTALL_BY = ("admins", "adults")
+NEW_OPEN = ("admins", "everyone")
+NEW_REACH = ("home", "private")
 DEFAULTS: dict[str, Any] = {
     "keep_days": DEFAULT_KEEP_DAYS,
     "tidy_on_remove": False,
     "image_cleanup": "off",
     "others_may_ask": True,
+    "install_by": "admins",
+    "new_open": "admins",
+    "new_reach": "home",
+    "new_sign_in": True,
 }
+# the choices only administrators change: who installs, and what a new app is open to
+ACCESS = ("install_by", "new_open", "new_reach", "new_sign_in")
+_CHOICES = {"install_by": INSTALL_BY, "new_open": NEW_OPEN, "new_reach": NEW_REACH}
 
 
 def _path() -> str:
@@ -55,6 +76,8 @@ def read() -> dict[str, Any]:
         "image_cleanup": cleanup if cleanup in CLEANUPS else "off",
         "others_may_ask": data.get("others_may_ask") is not False,
         "alerts": {k: alerts.get(k) is not False for k in ALERTS},
+        **{k: data.get(k) if data.get(k) in ok else DEFAULTS[k] for k, ok in _CHOICES.items()},
+        "new_sign_in": data.get("new_sign_in") is not False,
     }
 
 
@@ -65,7 +88,12 @@ def checked(fields: dict[str, Any]) -> dict[str, Any]:
         if fields["keep_days"] not in KEEP_DAYS or isinstance(fields["keep_days"], bool):
             raise ValueError("The old version is kept 1, 7 or 30 days.")
         out["keep_days"] = int(fields["keep_days"])
-    for key in ("tidy_on_remove", "others_may_ask"):
+    for key, ok in _CHOICES.items():
+        if key in fields:
+            if fields[key] not in ok:
+                raise ValueError(f"{key} is {' or '.join(ok)}.")
+            out[key] = fields[key]
+    for key in ("tidy_on_remove", "others_may_ask", "new_sign_in"):
         if key in fields:
             if not isinstance(fields[key], bool):
                 raise ValueError(f"{key} is on or off.")
@@ -103,6 +131,10 @@ def keep_days() -> int:
 
 def others_may_ask() -> bool:
     return bool(read()["others_may_ask"])
+
+
+def install_by() -> str:
+    return str(read()["install_by"])
 
 
 def alert_on(kind: str) -> bool:

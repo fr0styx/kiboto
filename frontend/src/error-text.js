@@ -270,6 +270,10 @@ const MESSAGES = {
       "That sign-in can't be saved: check the registry address, the user name and the password."
     ),
   app_center_bad_setting: () => t('err.app_bad_setting', "That value can't be used for App Center."),
+  app_center_admins_only: () => t('actv.admins_only', 'Only administrators can change this.'),
+  app_install_not_yours: () => t('aask.needs_admin', 'An administrator installs this app. Ask for it instead.'),
+  app_install_needs_admin: () => t('aask.needs_admin', 'An administrator installs this app. Ask for it instead.'),
+  app_install_there: () => t('aask.there', 'This app is installed already.'),
   invalid_app_id: () => t('err.app_bad_id', 'That is not an app of the catalog.'),
   invalid_request_id: () => t('err.app_bad_request_id', 'That request for an app was not found.'),
   app_request_installs: () =>

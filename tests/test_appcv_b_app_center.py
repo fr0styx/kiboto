@@ -59,6 +59,10 @@ def test_choices_never_saved_are_what_kiboto_did_before():
         "image_cleanup": "off",
         "others_may_ask": True,
         "alerts": {k: True for k in prefs.ALERTS},
+        "install_by": "admins",
+        "new_open": "admins",
+        "new_reach": "home",
+        "new_sign_in": True,
     }
     v = acs.view()
     assert (v["way_back_days"], v["keep_days"], v["image_cleanup"], v["others_may_ask"]) == (7, 7, "off", True)

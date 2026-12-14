@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1338 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1339 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -324,10 +324,11 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/apps/install` | `system:view` | An adult installs an app of Kiboto's catalog themself, while the household lets adults install (App Center → Settings → Who may install) |
 | `GET` | `/api/v1/apps/mine` | signed in | The apps shared with the signed-in person (every app for an administrator): name, state, the address to open, their level ("open", "look_… |
 | `GET` | `/api/v1/apps/requests` | `containers:manage` | Requests for apps that wait for an answer, oldest first |
 | `POST` | `/api/v1/apps/requests` | `system:view` | Asks for an app: the household's App managers and administrators are told and approve or decline it |
-| `GET` | `/api/v1/apps/requests/catalog` | `system:view` | The catalog's apps to ask for: name, a line about each and its category |
+| `GET` | `/api/v1/apps/requests/catalog` | `system:view` | The catalog's apps to ask for: name, a line about each and its category, and whether an adult may install it themself while adults instal… |
 | `GET` | `/api/v1/apps/requests/mine` | `system:view` | The signed-in adult's own requests (open ones, and answered ones of the last days), and whether they ask at all (someone who installs app… |
 | `POST` | `/api/v1/apps/requests/{request_id}/approve` | `containers:manage` | Approves a request and tells the person who asked |
 | `POST` | `/api/v1/apps/requests/{request_id}/decline` | `containers:manage` | Declines a request and tells the person who asked |

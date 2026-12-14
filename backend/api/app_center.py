@@ -8,6 +8,8 @@
   as only they change it).
 - /apps/requests: Ask to install (backend/services/app_requests.py). Adults who may not install ask;
   kids and guests may not (system:view, which they lack); App managers and administrators answer.
+- /apps/install: an adult installs a plain app of Kiboto's catalog themself, only while an
+  administrator lets adults install (backend/services/app_self_install.py).
 """
 
 from __future__ import annotations
@@ -19,9 +21,10 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from backend.api.pool_first import pool_first
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.services import app_center_prefs, app_center_settings, app_registries, app_requests
+from backend.services import app_center_prefs, app_center_settings, app_registries, app_requests, app_self_install
 
 router = APIRouter(tags=["Docker Containers & Stacks"])
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
@@ -51,6 +54,14 @@ class AppCenterSettingsOut(BaseModel):
     )
     others_may_ask: bool = Field(description="adults who may not install apps may ask for one")
     alerts: dict[str, bool] = Field(description="the household's news about apps: crash, updates, password, guard, git")
+    install_by: Literal["admins", "adults"] = Field(
+        description="who installs apps: administrators and app managers, or also every adult (Kiboto's catalog)"
+    )
+    new_open: Literal["admins", "everyone"] = Field(description="who may open an app installed from now on")
+    new_reach: Literal["home", "private"] = Field(
+        description="where an app installed from now on can be reached from: home, or also the private network"
+    )
+    new_sign_in: bool = Field(description="Kiboto's sign-in stands in front of an app installed from now on")
 
 
 class AppCenterSettingsIn(BaseModel):
@@ -62,6 +73,10 @@ class AppCenterSettingsIn(BaseModel):
     image_cleanup: Literal["off", "daily", "weekly"] | None = None
     others_may_ask: bool | None = None
     alerts: dict[str, bool] | None = Field(default=None, max_length=8)
+    install_by: Literal["admins", "adults"] | None = None
+    new_open: Literal["admins", "everyone"] | None = None
+    new_reach: Literal["home", "private"] | None = None
+    new_sign_in: bool | None = None
 
 
 class RegistryIn(BaseModel):
@@ -113,11 +128,15 @@ class AskableAppOut(BaseModel):
     name: str
     description: str
     category: str
+    self_install: bool = Field(default=False, description="an adult may install it themself (when adults install)")
 
 
 class MyAppRequestsOut(BaseModel):
     can_ask: bool = Field(
         description="false for someone who installs apps themself, and for everyone while asking is turned off"
+    )
+    can_install: bool = Field(
+        default=False, description="an adult who installs plain catalog apps themself (Who may install: Adults)"
     )
     requests: list[AppRequestOut]
 
@@ -133,6 +152,16 @@ class AppRequestIn(BaseModel):
 
 class AppRequestDecisionOut(BaseModel):
     request: AppRequestOut
+
+
+class SelfInstallIn(BaseModel):
+    app_id: str = Field(min_length=1, max_length=128)
+
+
+class SelfInstallOut(BaseModel):
+    app_id: str
+    app_name: str
+    started: bool = Field(description="the install runs as the person's job (Jobs shows it)")
 
 
 def _refused(e: app_requests.RequestError) -> ApiError:
@@ -160,8 +189,12 @@ async def get_app_center_settings() -> dict[str, Any]:
     dependencies=[Depends(require_scope("containers:manage"))],
     response_model=AppCenterSettingsOut,
 )
-async def put_app_center_settings(req: AppCenterSettingsIn) -> dict[str, Any]:
-    """Changes the fields sent; the others stay as they are."""
+async def put_app_center_settings(
+    req: AppCenterSettingsIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+) -> dict[str, Any]:
+    """Changes the fields sent; the others stay as they are. Who installs apps and what a new app
+    is open to are for administrators only."""
     fields: dict[str, Any] = {}
     if req.default_policy is not None:
         fields["default_policy"] = req.default_policy
@@ -169,9 +202,13 @@ async def put_app_center_settings(req: AppCenterSettingsIn) -> dict[str, Any]:
         fields["check_hour"] = None
     elif req.check_hour is not None:
         fields["check_hour"] = req.check_hour
-    for key in ("keep_days", "tidy_on_remove", "image_cleanup", "others_may_ask", "alerts"):
+    for key in ("keep_days", "tidy_on_remove", "image_cleanup", "others_may_ask", "alerts", *app_center_prefs.ACCESS):
         if getattr(req, key) is not None:
             fields[key] = getattr(req, key)
+    if any(k in fields for k in app_center_prefs.ACCESS) and not principal.has_scope("system:config"):
+        raise ApiError(
+            403, "Only administrators change who installs apps and who a new app is for.", "app_center_admins_only"
+        )
     try:
         return await asyncio.to_thread(app_center_settings.change, fields)
     except ValueError as e:
@@ -266,7 +303,12 @@ async def get_my_app_requests(principal: AuthenticatedPrincipal = Depends(get_cu
     whether they ask at all (someone who installs apps does not)."""
     mine = await asyncio.to_thread(app_requests.mine, principal.username or "")
     may = await asyncio.to_thread(app_center_prefs.others_may_ask)
-    return {"can_ask": may and not _installs(principal) and bool(principal.username), "requests": mine}
+    can_install = await asyncio.to_thread(app_self_install.may_install, principal)
+    return {
+        "can_ask": may and not _installs(principal) and bool(principal.username),
+        "can_install": can_install and not principal.is_api_token,
+        "requests": mine,
+    }
 
 
 @router.get(
@@ -275,8 +317,34 @@ async def get_my_app_requests(principal: AuthenticatedPrincipal = Depends(get_cu
     response_model=AskableOut,
 )
 async def get_askable_apps() -> dict[str, Any]:
-    """The catalog's apps to ask for: name, a line about each and its category."""
-    return {"apps": await asyncio.to_thread(app_requests.askable)}
+    """The catalog's apps to ask for: name, a line about each and its category, and whether an
+    adult may install it themself while adults install apps."""
+    apps = await asyncio.to_thread(app_requests.askable)
+    plain = await asyncio.to_thread(app_self_install.installable_ids)
+    return {"apps": [{**a, "self_install": a["id"] in plain} for a in apps]}
+
+
+@router.post(
+    "/apps/install",
+    dependencies=[Depends(require_scope("system:view")), Depends(pool_first)],
+    response_model=SelfInstallOut,
+    status_code=202,
+)
+async def post_self_install(
+    req: SelfInstallIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """An adult installs an app of Kiboto's catalog themself, while the household lets adults
+    install (App Center → Settings → Who may install). Only apps that ask for nothing an
+    administrator must allow, with the install's defaults; 403 otherwise, and for everyone while
+    administrators install."""
+    if not _ID.match(req.app_id):
+        raise ApiError(400, "Invalid app id", "invalid_app_id")
+    if principal.is_api_token or principal.is_system:
+        raise ApiError(403, "Only a person signed in to Kiboto can install an app here.", "app_request_people_only")
+    try:
+        return await asyncio.to_thread(app_self_install.start, principal, req.app_id)
+    except app_self_install.InstallRefused as e:
+        raise ApiError(e.status, str(e), e.code) from None
 
 
 @router.post(

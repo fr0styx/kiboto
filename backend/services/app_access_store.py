@@ -277,6 +277,34 @@ def set_flag(name: str) -> None:
         atomic_write_json(_path(), data)
 
 
+EXISTING_FLAG = "new_app_defaults"
+
+
+def remember_existing(names: list[str], now: float) -> bool:
+    """Once (appcv-c): the apps here now, and the time, so that the household's defaults for new
+    apps never change an app installed before. True when this call recorded them."""
+    with locked_json(_path()):
+        data = _read()
+        kept = data.get("done")
+        done: dict[str, Any] = dict(kept) if isinstance(kept, dict) else {}
+        if done.get(EXISTING_FLAG):
+            return False
+        data["existing"] = {"names": sorted({n for n in names if NAME.match(n)}), "since": now}
+        data["done"] = {**done, EXISTING_FLAG: True}
+        atomic_write_json(_path(), data)
+    return True
+
+
+def existing() -> tuple[set[str], float]:
+    """The apps that were here when the defaults for new apps began, and when that was."""
+    raw = _read().get("existing")
+    raw = raw if isinstance(raw, dict) else {}
+    names = raw.get("names")
+    since = raw.get("since")
+    kept = {str(n) for n in names} if isinstance(names, list) else set()
+    return kept, float(since) if isinstance(since, (int, float)) and not isinstance(since, bool) else 0.0
+
+
 def migrate(private_names: list[str]) -> list[str]:
     """Once: the named apps keep being reachable from the private network. Returns those recorded."""
     with locked_json(_path()):

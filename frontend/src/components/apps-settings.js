@@ -10,6 +10,9 @@
  * are what Kiboto did before): the person's own app alerts, the days the old version is kept, the
  * cleanup (admins), Kiboto's own catalog, Ask to install, the Apps firewall tick (admins) and the
  * five kinds of news about apps the household hears.
+ * appcv-c: who may install (administrators and app managers, or adults too), who a new app opens for,
+ * where new apps can be reached from and Kiboto's sign-in in front of new apps; administrators
+ * change these four, and apps already installed keep what they have.
  */
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
@@ -170,29 +173,59 @@ function upkeepHtml() {
   </section>`;
 }
 
-/** Who may install: what is true (administrators and app managers; other adults may ask), and the
- *  table of who can open each app, opened from its link (administrators). */
+const opt = (v, words) => html`<option value="${v}">${words}</option>`;
+
+/** A select of the household's choices about access (appcv-c): administrators change it, others see it. */
+const accessSelect = (id, field, label, options) =>
+  html`<label class="aps-set-line aps-set-stack" for="${id}"><span class="aps-set-words"><span class="aps-set-name">${label}</span></span>
+      ${selectWrap(html`<select id="${id}" class="aps-set-select" data-aps-pref="${field}" data-aps-admin-only>${options}</select>`)}</label>`;
+
+/** Who may install (administrators and app managers, or adults too), whether others may ask, who a
+ *  new app opens for, and the table of who can open each app, opened from its link (administrators). */
 function whoHtml() {
   return html`<section class="aps-set-card" aria-labelledby="aps-set-ask">
       <h4 class="aps-set-card-title" id="aps-set-ask">${t('apset.ask', 'Who may install')}</h4>
-      <div class="aps-set-kv"><span class="aps-set-name">${t('acv.install_apps', 'Install apps')}</span><span class="aps-set-val">${t('acv.install_who', 'Administrators and app managers')}</span></div>
+      ${accessSelect(
+        'aps-set-install',
+        'install_by',
+        t('acv.install_apps', 'Install apps'),
+        html`${opt('admins', t('acv.install_who', 'Administrators and app managers'))}${opt('adults', t('fmcfg.who_adults', 'Adults'))}`
+      )}
       ${row(
         t('acv.may_ask', 'Others may ask for an app'),
         t('acv.may_ask_note', 'Adults who don’t install apps. Requests reach you as a notification.'),
         html`<input type="checkbox" role="switch" id="aps-set-may-ask" class="aps-switch" data-aps-pref="others_may_ask" aria-label="${t('acv.may_ask', 'Others may ask for an app')}" data-i18n-aria-label="acv.may_ask" checked>`
       )}
-      <p class="aps-set-note">${t('apset.ask_note', 'Administrators and app managers install apps. Other adults may ask for one: the request reaches you as a notification, and you approve or decline it here. Kids and guests can’t ask.')}</p>
+      ${accessSelect(
+        'aps-set-new-open',
+        'new_open',
+        t('acv.new_open', 'A new app opens for'),
+        html`${opt('admins', t('appaccess.who_admins', 'Only administrators'))}${opt('everyone', t('apset.who_all', 'Everyone'))}`
+      )}
+      <p class="aps-set-note">${t('acv.new_note', 'For apps installed from now on. Apps already here keep theirs; change one on its own Settings.')}</p>
       <button type="button" class="aps-set-go aps-set-admin" data-aps-access aria-expanded="false" aria-controls="aps-set-access-card">${t('acv.see_access', 'See who can open each app')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
     </section>`;
 }
 
-/** The network: where its settings live (Settings › Away from home), as a link. */
+/** The network: where new apps can be reached from, the firewall's Apps tick, Kiboto's sign-in in
+ *  front of new apps, and where public links live (Settings › Away from home). */
 function networkHtml() {
   return html`<section class="aps-set-card aps-set-admin" aria-labelledby="aps-set-net">
       <h4 class="aps-set-card-title" id="aps-set-net">${t('acv.network', 'Network')}</h4>
-      <p class="aps-set-note">${t('acv.network_note', 'New apps open on your home network. Reaching them from outside is set up in Away from home.')}</p>
+      ${accessSelect(
+        'aps-set-new-reach',
+        'new_reach',
+        t('acv.new_reach', 'New apps can be reached from'),
+        html`${opt('home', t('appaccess.home', 'Home only'))}${opt('private', t('appaccess.private', 'Your private network'))}`
+      )}
       <div class="aps-set-line" id="aps-set-outside-line" hidden><span class="aps-set-words"><span class="aps-set-name" id="aps-set-outside-l">${t('acv.outside', 'Outside may reach app ports')}</span><span class="aps-set-note">${t('acv.outside_note', 'Opens their ports in the firewall.')}</span></span>
         <input type="checkbox" role="switch" id="aps-set-outside" class="aps-switch" aria-labelledby="aps-set-outside-l"></div>
+      ${row(
+        t('acv.sign_in_front', 'Kiboto sign-in in front'),
+        t('acv.sign_in_front_note', 'For new apps. Safer, but some phone apps and links stop working.'),
+        html`<input type="checkbox" role="switch" id="aps-set-sign-in" class="aps-switch" data-aps-pref="new_sign_in" data-aps-admin-only aria-label="${t('acv.sign_in_front', 'Kiboto sign-in in front')}" data-i18n-aria-label="acv.sign_in_front" checked>`
+      )}
+      <p class="aps-set-note" id="aps-set-sign-in-fw" hidden>${t('appaccess.why.no_firewall', "This needs Kiboto's firewall turned on, under Security.")}</p>
       <button type="button" class="aps-set-go" data-aps-goto="mgmt-pane-network-wireguard">${t('acv.away_go', 'Public links: Away from home')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
     </section>`;
 }
@@ -344,12 +377,17 @@ export function showHousehold(win, s) {
   if (hour) hour.value = s.check_hour == null ? '' : String(s.check_hour);
   const val = (sel, v) => {
     const el = /** @type {HTMLInputElement | null} */ (win.querySelector(sel));
-    if (el && v !== undefined) el.type === 'checkbox' ? (el.checked = Boolean(v)) : (el.value = String(v));
+    if (el && v !== undefined)
+      el.type === 'checkbox' ? (el.checked = Boolean(v)) : (el.value = el.dataset.apsWas = String(v));
   };
   val('#aps-set-keep', s.keep_days ?? s.way_back_days);
   val('#aps-set-tidy', s.tidy_on_remove);
   val('#aps-set-cleanup', s.image_cleanup);
   val('#aps-set-may-ask', s.others_may_ask);
+  val('#aps-set-install', s.install_by);
+  val('#aps-set-new-open', s.new_open);
+  val('#aps-set-new-reach', s.new_reach);
+  val('#aps-set-sign-in', s.new_sign_in);
   for (const [kind] of ALERT_KINDS())
     val(`[data-aps-alert="${kind}"]`, s.alerts ? s.alerts[kind] !== false : undefined);
   const place = placeWords(s.data_folder);
@@ -410,7 +448,11 @@ async function savePref(el) {
   const input = /** @type {HTMLInputElement} */ (el);
   const field = input.dataset.apsPref || '';
   const value = input.type === 'checkbox' ? input.checked : field === 'keep_days' ? Number(input.value) : input.value;
-  if (!(await saveHousehold({ [field]: value })) && input.type === 'checkbox') input.checked = !input.checked;
+  const saved = await saveHousehold({ [field]: value });
+  if (input.type === 'checkbox') {
+    if (!saved) input.checked = !input.checked;
+  } else if (!saved && input.dataset.apsWas !== undefined) input.value = input.dataset.apsWas;
+  else input.dataset.apsWas = input.value;
 }
 
 async function saveAlert(el) {
@@ -561,6 +603,16 @@ export function showOutside(win, fw) {
   input.disabled = !fw?.enabled;
   input.title = fw?.enabled ? '' : t('acv.fw_off', 'Turn on the firewall in Settings › Security first.');
   /** @type {any} */ (input)._fw = fw;
+  const needs = /** @type {HTMLElement | null} */ (win.querySelector('#aps-set-sign-in-fw'));
+  if (needs) needs.hidden = Boolean(fw?.enabled && fw?.possible);
+}
+
+/** The household's choices about access are an administrator's: others see them, unchangeable. */
+export function lockAccess(win, admin) {
+  for (const el of /** @type {NodeListOf<HTMLInputElement>} */ (win.querySelectorAll('[data-aps-admin-only]'))) {
+    el.disabled = !admin;
+    el.title = admin ? '' : t('actv.admins_only', 'Only administrators can change this.');
+  }
 }
 
 async function saveOutside(input) {
@@ -587,6 +639,7 @@ async function saveOutside(input) {
 export async function renderAppsSettings(win, ctx) {
   showMine(win, ctx);
   if (!ctx.manage) return;
+  lockAccess(win, ctx.admin);
   const mount = win.querySelector('#aps-community-mount');
   import('./catalog-community.js') // the community catalog's switch, off by default (C11)
     .then((m) => m.renderCommunitySwitch(ctx.reloadCatalog, mount))

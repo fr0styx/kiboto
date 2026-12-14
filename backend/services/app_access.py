@@ -77,6 +77,11 @@ def _containers() -> list[dict[str, Any]]:
         return []
 
 
+def containers() -> list[dict[str, Any]]:
+    """The containers Docker lists now (empty when it does not answer)."""
+    return _containers()
+
+
 def resolve(name: str, containers: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
     """The app's container: by its name, else the container of a stack of that name that has a web
     page (a running one first)."""

@@ -266,6 +266,8 @@ Calendar: invite people outside the household by e-mail address. Each gets an in
 
 Calendar on phones: invitations sync both ways. An event's people show on the phone with their answers, people added on a phone are invited as in Calendar (a kid's phone may not invite), and an invitation shows on the invited person's phone with Accept, Maybe and Decline; events in calendars they do not see sit in a calendar of their own, Invitations.
 
+App Center Settings: administrators choose who installs apps (administrators and app managers, or adults too, who then install plain apps of Kiboto's own catalog from My apps), who a new app opens for, where new apps can be reached from (home only, or also your private network) and whether Kiboto's sign-in stands in front of new apps (on). Apps already installed keep what they have.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -74,6 +74,8 @@ READ_LIKE = {
     "/api/v1/screen/seen": "someone looked at the warnings; the front screen lets go of one it held (frontcv-a)",
     "/api/v1/push/test": "a test message to their own devices",
     "/api/v1/apps/requests": "an adult's own request for an app; installs nothing, kids, guests and tokens refused in the route",
+    "/api/v1/apps/install": "an adult installs a plain app of Kiboto's catalog only while an administrator lets adults "
+    "install (app_self_install.may_install); kids, guests and tokens refused",
     "/api/v1/docker/updates/check": "looks up newer images; changes nothing",
     "/api/v1/fs/checksum": "reads a file",
     "/api/v1/fs/duplicates/scan": "looks for identical files where they may read; keeps only their own result (D3)",
