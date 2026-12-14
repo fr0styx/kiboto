@@ -44,8 +44,11 @@ import {
   bayIndex,
   ICONS,
   look,
+  miniBaysHtml,
   nextRun,
   poolIndex,
+  poolWords,
+  byNeed,
   safeWords,
   checkedWords,
   driveName,
@@ -129,23 +132,31 @@ function shortWhen(ts, now = Date.now() / 1000) {
 }
 
 /** A drive in the list: its bay, its kind and role, the verdict word, the reason and the temperature. */
-export function driveCardHtml(d, selected, bays = _bays) {
-  const meta = [kindWord(d), roleWord(d.role)].filter(Boolean).join(' · ');
+export function driveCardHtml(d, selected, bays = _bays, lead = false) {
+  const pool = poolWords(d, { drives: _drives, bays, pools: _pools });
+  const meta = [kindWord(d), pool || roleWord(d.role)].filter(Boolean).join(' · ');
   const testing = d.active_test ? `<span class="dh-asleep">${escapeHtml(t('dh.testing', 'Testing'))}</span>` : '';
-  return `<li><button type="button" class="dh-card" data-dh-dev="${escapeHtml(d.dev)}"${selected ? ' aria-current="true"' : ''}>
+  const card = `<button type="button" class="dh-card" data-dh-dev="${escapeHtml(d.dev)}"${selected ? ' aria-current="true"' : ''}>
     <span class="dh-card-main">
       <span class="dh-card-name">${escapeHtml(driveName(d, bays))}</span>
       <span class="dh-card-meta">${escapeHtml(meta)}${testing}</span>
       <span class="dh-card-summary">${escapeHtml(reasonWords(d))}</span>
     </span>
     <span class="dh-card-side">${pillHtml(d)}${tempHtml(d)}</span>
-  </button></li>`;
+  </button>`;
+  if (!lead) return `<li>${card}</li>`;
+  // the drive that needs a look most, opened up: what to do, and its light
+  const bay = bays.get(d.dev)?.label;
+  const light = may(RIGHTS.locate)
+    ? `<button type="button" class="dh-hbtn" data-dh-find="${escapeHtml(d.dev)}">${escapeHtml(bay ? t('dhh.light_bay', 'Light up {bay}', { bay }) : t('dhh.light', 'Light up this drive'))}</button>`
+    : '';
+  return `<li class="dh-lead ${look(d).cls}">${card}<div class="dh-lead-actions"><button type="button" class="dh-pbtn" data-dh-dev="${escapeHtml(d.dev)}">${escapeHtml(t('dhr.todo', 'What to do'))}</button>${light}</div></li>`;
 }
 
 /** The one sentence about every drive, its border the worst drive's verdict. */
 export function overallHtml(data, bays = _bays) {
   const drives = (data && data.drives) || [];
-  return `<p class="dh-overall ${drives.length ? householdClass(drives) : ''}">${escapeHtml(householdSentence(drives, bays))}</p>`;
+  return `<div class="dh-overall ${drives.length ? householdClass(drives) : ''}"><p class="dh-overall-text">${escapeHtml(householdSentence(drives, bays))}</p>${drives.length ? miniBaysHtml(drives, _bayConfig, bays) : ''}</div>`;
 }
 
 // What a finding's button does, by the kind of advice it gives (a test only for whoever may run one)
@@ -290,7 +301,7 @@ function sleepNoteHtml(health, asleep) {
 function actionsHtml(drive, bays = _bays) {
   const bay = bays.get(drive.dev)?.label;
   const light = may(RIGHTS.locate)
-    ? `<button type="button" class="dh-hbtn" data-dh-find title="${escapeHtml(t('dhh.light_hint', 'Uses the bay light; it does not wake the drive'))}" data-i18n-title="dhh.light_hint">${ICONS.light}${escapeHtml(bay ? t('dhh.light_bay', 'Light up {bay}', { bay }) : t('dhh.light', 'Light up this drive'))}</button>`
+    ? `<button type="button" class="dh-hbtn" data-dh-find title="${escapeHtml(t('dhh.light_hint', 'Uses the bay light; a sleeping drive is woken only if you say so'))}" data-i18n-title="dhh.light_hint">${ICONS.light}${escapeHtml(bay ? t('dhh.light_bay', 'Light up {bay}', { bay }) : t('dhh.light', 'Light up this drive'))}</button>`
     : '';
   return `<div class="dh-hooks" id="dh-hooks">
     ${light}
@@ -517,7 +528,16 @@ function renderList() {
   if (list)
     list.innerHTML = _loadFailed
       ? failedHtml(t('dh.load_failed', 'Could not read the drives.'), 'list', 'li')
-      : _drives.map((d) => driveCardHtml(d, _view === 'drive' && d.dev === _selected)).join('');
+      : byNeed(_drives)
+          .map((d, i) =>
+            driveCardHtml(
+              d,
+              _view === 'drive' && d.dev === _selected,
+              _bays,
+              i === 0 && look(d).cls !== 'is-ok' && look(d).cls !== 'is-asleep'
+            )
+          )
+          .join('');
   renderFresh();
   markNav();
 }
@@ -525,7 +545,8 @@ function renderList() {
 /** "Checked 10 min ago" in the title bar (in the phone's bar under it), and how many sleep. */
 function renderFresh() {
   const words = checkedWords(_checked);
-  _win?.querySelectorAll('#dh-checked, #dh-phone-checked').forEach((el) => (el.textContent = words));
+  const phone = _win?.querySelector('#dh-phone-checked');
+  if (phone) phone.textContent = [words, asleepWords(_drives)].filter(Boolean).join(' · ');
   const fresh = _win?.querySelector('#dh-fresh');
   if (fresh)
     fresh.innerHTML = [
@@ -746,7 +767,6 @@ async function runTest(kind, confirmed = false) {
 }
 
 const REFRESH_ICON = String(ICONS.refresh);
-const REPORT_ICON = String(ICONS.report);
 const DISK_ICON =
   '<svg class="dh-title-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M16 15h1"/></svg>';
 
@@ -762,22 +782,23 @@ function windowHtml() {
       </div>
     </div>
     <div class="dh-phonebar">
-      <span class="dh-checked" id="dh-phone-checked" aria-live="off"></span>
+      <div class="dh-phonebar-text">
+        <span class="dh-ptitle" role="heading" aria-level="2" data-i18n="dh.drives">${label('dh.drives', 'Drives')}</span>
+        <span class="dh-checked" id="dh-phone-checked" aria-live="off"></span>
+      </div>
       <button type="button" class="dh-hbtn dh-refresh" data-dh-act="refresh" title="${label('dhh.refresh_hint', 'Reads the drives that are awake; a sleeping drive is left asleep')}" data-i18n-title="dhh.refresh_hint">${REFRESH_ICON}<span class="dh-hbtn-text" data-i18n="dhh.refresh">${label('dhh.refresh', 'Check awake drives')}</span></button>
-      <button type="button" class="dh-hbtn" data-dh-act="export">${REPORT_ICON}<span class="dh-hbtn-text" data-i18n="dh.export">${label('dh.export', 'Save a report')}</span></button>
+      ${may(RIGHTS.admin) || may(RIGHTS.alerts) ? `<button type="button" class="dh-hbtn" data-dh-nav="settings">${ICONS.sliders}<span class="dh-hbtn-text" data-i18n="dhh.settings">${label('dhh.settings', 'Settings')}</span></button>` : ''}
     </div>
     <p id="dh-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="dh-body">
       <aside class="dh-side">
         <div id="dh-overall"></div>
         <p id="dh-fresh" class="dh-fresh"></p>
-        <nav class="dh-nav" aria-label="${label('dh.title', 'Drive Health')}">
-          <button type="button" class="dh-nav-btn" data-dh-nav="home">${label('dhh.overview', 'Overview')}</button>
-        </nav>
         <ul id="dh-list" class="dh-list" aria-label="${label('dh.drives', 'Drives')}" data-i18n-aria-label="dh.drives"></ul>
         <nav class="dh-nav" aria-label="${label('dhh.more', 'More')}">
+          <button type="button" class="dh-nav-btn" data-dh-nav="home">${label('dhh.overview', 'Overview')}</button>
           <button type="button" class="dh-nav-btn" data-dh-nav="compare" data-dh-compare>${label('dh.compare_open', 'Compare all drives')}</button>
-          ${may(RIGHTS.admin) || may(RIGHTS.alerts) ? `<button type="button" class="dh-nav-btn" data-dh-nav="settings">${label('dhh.settings', 'Settings')}</button>` : ''}
+          <button type="button" class="dh-nav-btn" data-dh-act="export">${label('dh.export', 'Save a report')}</button>
         </nav>
         <div id="dh-retired"></div>
       </aside>
@@ -799,7 +820,8 @@ function onWindowClick(e) {
   if (target.closest('[data-dh-wake-no]')) return void hideWakeConfirm();
   if (target.closest('[data-dh-io]')) return void mountIo(_win?.querySelector('#dh-io'), _selected);
   const hook = /** @type {HTMLElement | null} */ (target.closest('[data-dh-hook]'));
-  if (hook) return void (hook.dataset.dhHook === 'check' ? win.openDriveCheck : win.openDriveReplace)?.(_selected);
+  if (hook?.dataset.dhHook === 'replace') return void openGuide(_selected);
+  if (hook) return void win.openDriveCheck?.(_selected);
   if (target.closest('[data-dh-back]')) return void (onPhone() ? showDetailView(false) : showHome());
   const act = /** @type {HTMLElement | null} */ (target.closest('[data-dh-act]'))?.dataset.dhAct;
   if (act === 'refresh') return void checkAwake();
@@ -809,7 +831,8 @@ function onWindowClick(e) {
   const retry = /** @type {HTMLElement | null} */ (target.closest('[data-dh-retry]'));
   if (retry) return void (retry.dataset.dhRetry === 'detail' && _selected ? loadDetail(_selected) : loadDrives(true));
   if (target.closest('[data-dh-tests-all]')) return void showAllTests();
-  if (target.closest('[data-dh-find]')) return void findDrive(_selected);
+  const find = /** @type {HTMLElement | null} */ (target.closest('[data-dh-find]'));
+  if (find) return void findDrive(find.dataset.dhFind || _selected);
   if (target.closest('[data-dh-wake]')) return void loadDetail(_selected, true);
   if (target.closest('[data-dh-print]')) return void printCurrent();
   if (target.closest('[data-dh-report]')) return void openReport('drive');
@@ -820,6 +843,15 @@ function onWindowClick(e) {
   const open = /** @type {HTMLElement | null} */ (target.closest('[data-dh-open]'));
   if (open?.dataset.dhOpen === 'fans') win.openDrawer?.('tab-fans');
   if (open?.dataset.dhOpen === 'bays') win.openManagementSection?.('mgmt-sec-storage');
+}
+
+/** The replacement guide in this window, with the front of the NAS: this drive and the pool's others marked. */
+function openGuide(dev) {
+  const marks = new Map([[dev, t('rg.mark_this', 'This one')]]);
+  for (const other of _pools.get(dev)?.others || []) marks.set(other, t('rg.mark_keep', 'Keep in'));
+  return /** @type {any} */ (window).openDriveReplace?.(dev, {
+    bays: String(miniBaysHtml(_drives, _bayConfig, _bays, marks)),
+  });
 }
 
 /** The window's green button: fill the desktop, or back to the size it had. */

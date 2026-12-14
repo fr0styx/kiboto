@@ -271,6 +271,7 @@ export const ICONS = {
   moon: ICON('M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z'),
   back: ICON('M15 18l-6-6 6-6'),
   more: ICON('M5 12h.01M12 12h.01M19 12h.01'),
+  sliders: ICON('M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'),
   light: ICON('M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'),
 };
 
@@ -375,6 +376,35 @@ export function baysHtml(drives, config, bays, ctx = {}) {
     <ul class="dh-tiles">${tiles}</ul>
     ${rest.length ? html`<ul class="dh-strips">${rest.map(([label, d]) => stripHtml(label, d, c))}</ul>` : ''}
   </section>`;
+}
+
+/**
+ * The front of the NAS in miniature: a square per bay (its number), then "M.2" and "USB", each in its
+ * drive's colour; `marks` (dev -> word) writes a word into a drive's square (the replacement guide's
+ * "Pull this one"). Pictures only: the sentence beside it says the same in words.
+ */
+export function miniBaysHtml(drives, config, bays, marks = new Map()) {
+  const slots = baySlots(config);
+  const devs = new Map((drives || []).map((d) => [d.dev, d]));
+  const placed = new Set(slots.filter((s) => s.dev && devs.has(s.dev)).map((s) => s.dev));
+  const cell = (label, d, kind = '') => {
+    const mark = d ? marks.get(d.dev) : '';
+    const cls = [d ? look(d).cls : 'is-empty', kind, mark ? 'is-marked' : ''].filter(Boolean).join(' ');
+    return html`<li class="${cls}"><span class="dh-mini-label">${label}</span>${mark ? html`<span class="dh-mini-mark">${mark}</span>` : ''}</li>`;
+  };
+  const cells = [
+    ...slots.map((s) =>
+      cell(
+        s.kind === 'm2' ? 'M.2' : String(s.slot ?? s.label),
+        s.dev ? devs.get(s.dev) : null,
+        s.kind === 'm2' ? 'is-wide' : ''
+      )
+    ),
+    ...(drives || [])
+      .filter((d) => !placed.has(d.dev))
+      .map((d) => cell(d.transport === 'usb' || d.kind === 'usb' ? 'USB' : driveName(d, bays), d, 'is-wide is-loose')),
+  ];
+  return cells.length ? html`<ul class="dh-mini" aria-hidden="true">${cells}</ul>` : '';
 }
 
 /** The colours and their words, and that backups still matter. */

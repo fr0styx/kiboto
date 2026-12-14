@@ -124,7 +124,7 @@ describe('a drive’s page and the phone', () => {
     expect(document.querySelector('#dh-newcheck [data-dc-act="start"]')).not.toBeNull();
   });
 
-  it('the phone’s bar under the title holds "Check awake drives", "Save a report" and the last check', async () => {
+  it('the phone’s bar under the title holds "Drives", the last check and "Check awake drives"', async () => {
     await dh.openDriveHealth();
     await flush();
     const bar = document.querySelector('.dh-phonebar');

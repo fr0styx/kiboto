@@ -130,7 +130,8 @@ describe('Drive Health window, rebuilt', () => {
     hook('check').click();
     hook('replace').click();
     expect(window.openDriveCheck).toHaveBeenCalledWith('sdb');
-    expect(window.openDriveReplace).toHaveBeenCalledWith('sdb');
+    // with the front of the NAS for its bay step
+    expect(window.openDriveReplace).toHaveBeenCalledWith('sdb', { bays: expect.any(String) });
   });
 
   it('shows the timeline when the server has one, and none on an older server', async () => {

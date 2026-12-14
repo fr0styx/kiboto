@@ -6,10 +6,14 @@
  * already has: the pool's own "Replace a drive" where Kiboto runs the pools (drive-replace.js), the
  * other system's steps beside Unraid or TrueNAS (drive-guide.js). Loaded on demand
  * (window.openDriveReplace, set in direct-loaders.js).
+ *
+ * Opened from Drive Health, the guide fills the Drive Health window: the steps down the side with a
+ * line each, the step shown beside them with what the pool's copies mean and the size rule, and the
+ * front of the NAS on the bay step. Elsewhere it is a dialog.
  */
 import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
 import { formatBytes } from '../format.js';
 import { editionLine } from '../edition-line.js';
@@ -285,36 +289,72 @@ export function firstStep(guide) {
   return guide && (copying || progressText(guide.progress)) ? 6 : 0;
 }
 
+/** The line under each step's name in the window's list of steps: what it found, where known. */
+export function stepLines(guide) {
+  const others = (guide.others || [])
+    .map((o) => `${placeSaid(o.bay) || o.dev}: ${t(`dh.label.${o.verdict}`, verdictWord(o.verdict))}`)
+    .join(' · ');
+  return {
+    backup: guide.pool ? guide.pool.name : '',
+    others,
+    size: t('rg.size_min', 'At least as large as this one: {size} or more.', { size: sizeOf(guide.size_bytes) }),
+    bay: placeSaid(guide.bay),
+    rebuild: progressText(guide.progress) || '',
+  };
+}
+
+const CHECK = html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12l5 5 9-10"/></svg>`;
+
+/** The steps down the side of the window, each with its line; the ones before the shown step ticked. */
+function railHtml(steps, at, lines) {
+  return html`<ol class="rg-stepper rg-rail">
+    ${steps.map(
+      ([key, title], i) =>
+        html`<li class="${i < at ? 'is-done' : i === at ? 'is-current' : ''}">
+          <button type="button" class="rg-stepper-btn" data-rg-step="${i}" aria-current="${i === at ? 'step' : 'false'}">
+            <span class="rg-stepper-n">${i < at ? CHECK : i + 1}</span>
+            <span class="rg-rail-text"><span class="rg-rail-title">${title}</span>${lines[key] ? html`<span class="rg-rail-line">${lines[key]}</span>` : ''}</span>
+          </button>
+        </li>`
+    )}
+  </ol>`;
+}
+
+/** Beside the step: what the pool's copies mean for the files now, and the size rule. */
+function sideHtml(guide) {
+  const risky = ['no_copy', 'none_left', 'one_left'].includes(guide.redundancy?.key);
+  return html`<aside class="rg-side">
+    <p class="rg-card ${risky ? 'is-warn' : 'is-ok'}">${redundancySaid(guide)}</p>
+    <p class="rg-card">${t('rg.size_bigger', 'A bigger drive works; the extra room is used only once every drive of the pool is that big.')}</p>
+  </aside>`;
+}
+
 /**
  * The guide's body for an answer of GET /api/drives/{dev}/replace-guide, as a stepper: the steps
  * named in a row, one step shown, Back and Next. `arrived`: the new drives found since it opened
- * (GET /api/drives/arrivals); `step`: the step shown (0-6).
+ * (GET /api/drives/arrivals); `step`: the step shown (0-6). `view` (in the Drive Health window):
+ * {bays}, the front of the NAS for the bay step; the steps then run down the side with a line each.
  */
-export function bodyHtml(guide, arrived = null, step = firstStep(guide)) {
+export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = null) {
   const urgent = urgencySaid(guide.verdict);
   const steps = STEPS(guide, arrived);
   const at = Math.max(0, Math.min(steps.length - 1, step));
-  return html`${urgent ? html`<p class="bi-warn" role="note">${urgent}</p>` : ''}
-    <ol class="rg-stepper">
-      ${steps.map(
-        ([, title], i) =>
-          html`<li>
-            <button type="button" class="rg-stepper-btn" data-rg-step="${i}" aria-current="${i === at ? 'step' : 'false'}">
-              <span class="rg-stepper-n">${i + 1}</span> ${title}
-            </button>
-          </li>`
-      )}
-    </ol>
-    ${steps.map(
-      ([key, title, body], i) =>
-        html`<section class="rg-step" data-rg-key="${key}" aria-labelledby="rg-h-${key}" ${i === at ? '' : 'hidden'}>
-          <h3 id="rg-h-${key}" tabindex="-1">
-            ${t('rg.step_of', 'Step {n} of {all}: {title}', { n: i + 1, all: steps.length, title })}
-          </h3>
-          ${body}
-        </section>`
-    )}
-    <div class="drive-guide-actions rg-nav">
+  const sections = steps.map(
+    ([key, title, body], i) =>
+      html`<section class="rg-step" data-rg-key="${key}" aria-labelledby="rg-h-${key}" ${i === at ? '' : 'hidden'}>
+        ${
+          view
+            ? html`<p class="rg-eyebrow">${t('rg.step_count', 'Step {n} of {all}', { n: i + 1, all: steps.length })}</p>
+                <h3 id="rg-h-${key}" tabindex="-1">${title}</h3>
+                ${key === 'bay' && view.bays ? html`<div class="rg-bays">${raw(view.bays)}</div>` : ''}`
+            : html`<h3 id="rg-h-${key}" tabindex="-1">
+                ${t('rg.step_of', 'Step {n} of {all}: {title}', { n: i + 1, all: steps.length, title })}
+              </h3>`
+        }
+        ${body}
+      </section>`
+  );
+  const nav = html`<div class="drive-guide-actions rg-nav">
       <button
         type="button"
         class="btn-pill-toggle"
@@ -336,6 +376,36 @@ export function bodyHtml(guide, arrived = null, step = firstStep(guide)) {
         ${t('rg.next', 'Next')}
       </button>
     </div>`;
+  if (view)
+    return html`<div class="rg-grid">
+      ${railHtml(steps, at, stepLines(guide))}
+      <div class="rg-main">
+        <div class="rg-main-cols">
+          <div class="rg-main-step">${sections}</div>
+          ${sideHtml(guide)}
+        </div>
+        ${nav}
+      </div>
+    </div>`;
+  return html`${urgent ? html`<p class="bi-warn" role="note">${urgent}</p>` : ''}
+    <ol class="rg-stepper">
+      ${steps.map(
+        ([, title], i) =>
+          html`<li>
+            <button type="button" class="rg-stepper-btn" data-rg-step="${i}" aria-current="${i === at ? 'step' : 'false'}">
+              <span class="rg-stepper-n">${i + 1}</span> ${title}
+            </button>
+          </li>`
+      )}
+    </ol>
+    ${sections}
+    ${nav}`;
+}
+
+/** The Drive Health window the guide fills, when it is open. */
+function healthWindow() {
+  const win = document.getElementById('drive-health-window');
+  return win && !win.hidden && win.style.display !== 'none' && win.querySelector('.dh-body') ? win : null;
 }
 
 async function locate(dev, button) {
@@ -343,12 +413,16 @@ async function locate(dev, button) {
   await triggerLocateDisk(dev, button);
 }
 
-/** Opens the replacement guide for a drive. Returns the dialog. */
-export async function openReplaceGuide(dev) {
+/**
+ * Opens the replacement guide for a drive: in the Drive Health window when it is open (`opts.bays`:
+ * the front of the NAS with this drive marked, for the bay step), else as a dialog. Returns its root.
+ */
+export async function openReplaceGuide(dev, opts = {}) {
   document.getElementById('drive-replace-guide-dialog')?.remove();
-  const dlg = document.createElement('dialog');
+  const win = healthWindow();
+  const dlg = /** @type {HTMLDialogElement} */ (document.createElement(win ? 'section' : 'dialog')); // a section has no showModal/close: checked below
   dlg.id = 'drive-replace-guide-dialog';
-  dlg.className = 'drive-guide dt-dialog';
+  dlg.className = win ? 'rg-view' : 'drive-guide dt-dialog';
   dlg.setAttribute('aria-labelledby', 'rg-title');
   let timer = null;
   let watch = null;
@@ -365,9 +439,27 @@ export async function openReplaceGuide(dev) {
     if (watch) clearTimeout(watch);
     if (typeof dlg.close === 'function' && dlg.open) dlg.close();
     dlg.remove();
+    win?.classList.remove('dh-guiding');
+    opts.onClose?.();
+  };
+  const viewHead = () => {
+    const place = (guide && placeSaid(guide.bay)) || '';
+    const urgent = guide ? urgencySaid(guide.verdict) : '';
+    return html`<div class="dh-dhead rg-head">
+      <button type="button" class="dh-back dh-hbtn dh-ibtn" data-rg-close aria-label="${t('dg.close', 'Close')}" data-i18n-aria-label="dg.close">${raw('<svg class="dh-hbtn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 18l-6-6 6-6"/></svg>')}</button>
+      <div class="dh-dhead-text">
+        <h2 id="rg-title" class="dh-ptitle" tabindex="-1">${place ? t('rg.title_place', 'Replace the drive in {place}', { place }) : t('rg.title', 'Replace this drive')}</h2>
+        <p class="dh-sub">${urgent} ${t('rg.nothing_yet', 'Stop at any step: nothing changes until you choose it.')}</p>
+      </div>
+      <button type="button" class="dh-hbtn" data-rg-close>${t('dg.close', 'Close')}</button>
+    </div>`;
   };
   const draw = (error = '') => {
-    dlg.innerHTML = html`<h2 id="rg-title" class="drive-guide-title">${t('rg.title', 'Replace this drive')}</h2>
+    dlg.innerHTML = win
+      ? html`${viewHead()}
+          ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), { bays: opts.bays || '' }) : html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`}
+          <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<h2 id="rg-title" class="drive-guide-title">${t('rg.title', 'Replace this drive')}</h2>
       ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide)) : ''}
       <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
       <div class="drive-guide-actions">
@@ -439,6 +531,17 @@ export async function openReplaceGuide(dev) {
     e.preventDefault();
     close();
   });
+  if (win) {
+    dlg.addEventListener('keydown', (e) => {
+      if (/** @type {KeyboardEvent} */ (e).key === 'Escape') close();
+    });
+    win.querySelector('.dh-body')?.after(dlg);
+    win.classList.add('dh-guiding');
+    draw();
+    /** @type {HTMLElement | null} */ (dlg.querySelector('#rg-title'))?.focus();
+    await refresh();
+    return dlg;
+  }
   document.body.append(dlg);
   draw();
   if (typeof dlg.showModal === 'function') dlg.showModal();

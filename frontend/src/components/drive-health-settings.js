@@ -13,9 +13,12 @@
  *
  * Each part shows only for the rights the server checks for it; a server without a setting leaves
  * its part out. Nothing here reads a drive.
+ *
+ * Laid out as its board (DriveSettings): a back button and the title, then the household's settings
+ * as cards that flow in columns, the links out (drive sleep, bay layout) in an Advanced card last.
  */
 import { api } from '../api.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { DIGEST_URL, openNotifications } from './drive-health-digest.js';
@@ -52,10 +55,14 @@ const locked = (label, hint) =>
     <p class="dh-hint">${hint}</p>`;
 
 const section = (id, title, body) =>
-  html`<section class="dh-section dh-set" id="${id}">
+  html`<section class="dh-section dh-set dh-box" id="${id}">
     <h4>${title}</h4>
     ${body}
   </section>`;
+
+const BACK = raw(
+  '<svg class="dh-hbtn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 18l-6-6 6-6"/></svg>'
+);
 
 /** The temperature limits per kind of drive: the hard drive warning level can be changed. */
 export function limitsHtml(limits, warn, canChange) {
@@ -98,8 +105,14 @@ export function limitsHtml(limits, warn, canChange) {
  */
 export function settingsHtml(ctx) {
   const reading = readingWords(ctx.intervals);
-  return html`<h3 class="dh-title" id="dh-detail-title" tabindex="-1">${t('dhh.settings', 'Settings')}</h3>
-    <p class="dh-hint">${t('dhh.st_intro', 'For every drive in this machine.')}</p>
+  return html`<div class="dh-dhead">
+      <button type="button" class="dh-back dh-hbtn dh-ibtn" data-dh-back aria-label="${t('dhp.back', 'All drives')}" data-i18n-aria-label="dhp.back">${BACK}</button>
+      <div class="dh-dhead-text">
+        <h3 class="dh-title dh-ptitle" id="dh-detail-title" tabindex="-1">${t('dhh.settings', 'Settings')}</h3>
+        <p class="dh-sub">${t('dhh.st_intro', 'For every drive in this machine.')}</p>
+      </div>
+    </div>
+    <div class="dh-set-grid">
     ${section(
       'dh-set-read',
       t('dhh.st_read', 'Reading the drives'),
@@ -126,8 +139,8 @@ export function settingsHtml(ctx) {
           )
         : ''
     }
-    ${ctx.canAdmin ? html`<div class="dh-section dh-set" id="dh-set-strict" hidden></div>` : ''}
-    <div class="dh-section dh-set" id="dh-set-spare" hidden></div>
+    ${ctx.canAdmin ? html`<div class="dh-section dh-set dh-box" id="dh-set-strict" hidden></div>` : ''}
+    <div class="dh-section dh-set dh-box" id="dh-set-spare" hidden></div>
     ${
       ctx.canConfig
         ? html`${section(
@@ -139,23 +152,39 @@ export function settingsHtml(ctx) {
                 ${t('dhh.changes_hint', 'Alerts are sent once, and again only when something changes.')}
                 ${t('dhh.st_ack_hint', '“I know about this” on a drive’s finding quiets it until it changes.')}
               </p>
-              <label class="dh-set-switch"><input type="checkbox" data-dh-set="drive_digest" disabled />
-                ${t('alerts.drive_digest', 'Send a drive report on the 1st of each month')}</label>
-              <button type="button" class="btn-pill-toggle is-small" data-dh-set-notif>
+              <button type="button" class="dh-link" data-dh-set-notif>
                 ${t('dhh.st_where', 'Where alerts go: Notifications')}
               </button>`
+          )}
+          ${section(
+            'dh-set-report',
+            t('dhh.st_report', 'Monthly drive report'),
+            html`<label class="dh-set-switch"><input type="checkbox" data-dh-set="drive_digest" disabled />
+              ${t('alerts.drive_digest', 'Send a drive report on the 1st of each month')}</label>`
           )}`
         : ''
     }
     ${section('dh-set-temps', t('dhh.st_temps', 'Temperature limits'), limitsHtml(ctx.limits, null, false))}
     ${section(
       'dh-set-sleep',
-      t('dhh.st_sleep', 'Drive sleep'),
-      html`<p>${t('dhh.st_sleep_text', 'When hard drives go to sleep is set with the rest of the power settings.')}</p>
-        <button type="button" class="btn-pill-toggle is-small" data-dh-set-power>
-          ${t('dhh.st_sleep_open', 'Open Power settings')}
-        </button>`
-    )}`;
+      t('people.advanced', 'Advanced'),
+      html`<ul class="dh-set-links">
+        <li>
+          <button type="button" class="dh-set-link" data-dh-set-power title="${t('dhh.st_sleep_text', 'When hard drives go to sleep is set with the rest of the power settings.')}" data-i18n-title="dhh.st_sleep_text">
+            <span>${t('dhh.st_sleep', 'Drive sleep')}</span><span class="dh-hint">${t('dhh.st_sleep_open', 'Open Power settings')} ›</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="dh-set-link" data-dh-open="bays">
+            <span>${t('dhp.bays_title', 'Where they sit')}</span><span class="dh-hint">${t('mgmt.sidebar_storage', 'Storage')} ›</span>
+          </button>
+        </li>
+        <li class="dh-set-link">
+          <span>${t('dhh.st_kept', 'Readings kept')}</span><span class="dh-hint">${t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: 90 })}</span>
+        </li>
+      </ul>`
+    )}
+    </div>`;
 }
 
 /** Saves one notification setting: the whole settings as read, with the one change (the route
@@ -170,7 +199,7 @@ async function saveNotify(change) {
 async function mountNotify(pane, ctx, onLimits) {
   const cfg = await api.get(DIGEST_URL).catch(() => null);
   if (!cfg) {
-    pane.querySelector('#dh-set-alerts')?.setAttribute('hidden', '');
+    pane.querySelectorAll('#dh-set-alerts, #dh-set-report').forEach((el) => el.setAttribute('hidden', ''));
     return;
   }
   pane.querySelectorAll('[data-dh-set]').forEach((el) => {

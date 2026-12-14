@@ -130,6 +130,12 @@ Drive Health's overview shows the front of the NAS as caddies with each drive's 
 
 A drive's page in Drive Health leads with a verdict card, puts the signs that matter beside the temperature and the checks, and folds the technical details and About this drive; the temperature opens on today.
 
+Drive Health's "Replace this drive" guide fills the Drive Health window with its steps down the side, what the pool's copies mean beside each step and the front of the NAS on the bay step.
+
+Drive Health's Settings are laid out as cards with switches, the monthly report on its own and an Advanced list of links.
+
+On a phone, Drive Health's list starts with the drives in miniature and the drive that needs a look most, opened up with what to do and its light.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

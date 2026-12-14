@@ -302,3 +302,67 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-temps-card .dh-temp-row { padding-block: 5px; }
 .dh-home-more .dh-link { font-size: var(--kb-fs-sm); }
 .dh-temps-card .dh-link, .dh-home-more .dh-link, .dh-schedule .dh-link { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* The phone, to its board (DrivesPhone): a big "Drives" with round buttons, the sentence with the bays in
+   miniature, the drives by need with the first one opened up (what to do, its light) */
+.dh-mini { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
+.dh-mini li {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 30px; height: 26px; padding: 0 6px;
+  border-radius: var(--kb-radius-sm); border: 1.5px solid transparent; background: var(--track); font-size: var(--kb-fs-xs); font-weight: 700;
+}
+.dh-mini li.is-wide { min-width: 40px; }
+.dh-mini li.is-ok { background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--kb-text-ok, var(--ok)); }
+.dh-mini li.is-watch { background: var(--card); border-color: var(--warn); color: var(--kb-text-warn, var(--warn)); }
+.dh-mini li.is-soon { background: var(--warn); color: var(--kb-badge-new-ink); }
+.dh-mini li.is-now { background: var(--crit); color: var(--kb-text-strong); }
+.dh-mini li.is-asleep { color: var(--kb-text-soft, var(--muted)); }
+.dh-mini li.is-empty, .dh-mini li.is-unknown { background: none; border: 1.5px dashed var(--kb-line-strong, var(--track)); color: var(--muted); }
+.dh-mini li.is-marked { height: auto; min-height: 26px; padding: 4px 8px; outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
+.dh-mini-mark { font-size: var(--kb-fs-xs); font-weight: 600; }
+.dh-overall-text { margin: 0; }
+.dh-lead { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; border-radius: 10px; border: 1.5px solid var(--kb-line-strong, var(--track)); background: var(--card); }
+.dh-lead.is-soon, .dh-lead.is-watch { border-color: var(--warn); }
+.dh-lead.is-now { border-color: var(--crit); }
+.dh-lead > .dh-card { border: 0; background: none; }
+.dh-lead-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
+.dh-lead-actions > * { justify-content: center; }
+:root body.phone-shell .drive-health-window .dh-phonebar-text { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
+:root body.phone-shell .drive-health-window .dh-phonebar .dh-ptitle { font-size: var(--kb-fs-heading); font-weight: 700; }
+:root body.phone-shell .drive-health-window .dh-phonebar .dh-hbtn { border-radius: 50%; }
+:root body.phone-shell .drive-health-window.dh-show-detail .dh-phonebar { display: none; }
+:root body.phone-shell .drive-health-window .dh-fresh { display: none; }
+:root body.phone-shell .drive-health-window .dh-overall { padding: 12px 14px; border: 1px solid var(--kb-line-strong, var(--track)); border-left-width: 4px; }
+:root body.phone-shell .drive-health-window .dh-lead-actions > * { min-height: 44px; width: auto; height: auto; padding: 0 12px; }
+:root body.phone-shell .drive-health-window .dh-lead-actions .dh-hbtn { border-radius: var(--kb-radius); }
+
+/* Settings, to its board (DriveSettings): the household's settings as cards flowing in columns, on/off as
+   switches, the links out in an Advanced list */
+.dh-set-grid { columns: 4 260px; column-gap: var(--kb-space-3); font-size: var(--kb-fs-sm); }
+.dh-set-grid > .dh-set { display: block; break-inside: avoid; margin: 0 0 var(--kb-space-3); }
+.dh-set-grid > .dh-set[hidden] { display: none; }
+.dh-set-grid .dh-set h4 { font-size: var(--kb-fs-sm); }
+.dh-set-grid input[type='checkbox'] {
+  appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0; border-radius: 999px;
+  background: var(--kb-line-strong, var(--track)); cursor: pointer; transition: background 0.15s;
+}
+.dh-set-grid input[type='checkbox']::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--kb-text); transition: transform 0.15s;
+}
+.dh-set-grid input[type='checkbox']:checked { background: var(--ok2); }
+.dh-set-grid input[type='checkbox']:checked::after { transform: translateX(16px); }
+.dh-set-grid input[type='checkbox']:disabled { cursor: default; opacity: 0.7; }
+.dh-set-grid input[type='checkbox']:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 2px; }
+.dh-set-switch, .dh-set-lock { align-items: center; justify-content: space-between; flex-direction: row-reverse; }
+.dh-set-links { list-style: none; margin: 0; padding: 0; }
+.dh-set-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; padding: 0; border: 0; border-top: 1px solid var(--kb-line-8); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); text-align: left; }
+button.dh-set-link { cursor: pointer; }
+button.dh-set-link:hover .dh-hint, button.dh-set-link:focus-visible .dh-hint { color: var(--kb-text-accent); }
+.dh-set-links li:first-child > .dh-set-link, .dh-set-links > li.dh-set-link:first-child { border-top: 0; }
+.dh-set .dhs-row select { min-height: 32px; }
+.dh-set .dh-set-limits input { min-height: 28px; }
+.dh-set-grid p { margin: 6px 0 0; }
+.dh-set-grid .dh-set-limits input { width: 4em; }
+.dh-set-grid .dh-set-limits td { white-space: nowrap; }
+.dh-set-grid #dh-set-spare label { display: flex; align-items: center; gap: var(--kb-space-2); }
+.dh-set-grid .dh-set-limits td, .dh-set-grid .dh-set-limits th { padding-right: 10px; }
+.dh-set .dh-link { display: inline-flex; align-items: center; min-height: 24px; }

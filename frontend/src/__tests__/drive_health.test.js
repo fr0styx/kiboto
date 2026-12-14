@@ -128,7 +128,7 @@ describe('Drive Health', () => {
     await dh.openDriveHealth();
     const win = document.getElementById('drive-health-window');
     expect(win.hidden).toBe(false);
-    expect(win.querySelectorAll('#dh-list [data-dh-dev]').length).toBe(2);
+    expect(win.querySelectorAll('#dh-list .dh-card').length).toBe(2); // the first one opened up with What to do
     expect(win.querySelector('#dh-overall').textContent).toContain('Needs attention now: Old Disk.');
     expect(win.querySelector('#dh-detail').dataset.view).toBe('home');
     expect(win.querySelector('[data-dh-nav="home"]').getAttribute('aria-current')).toBe('page');
@@ -269,7 +269,7 @@ describe('Drive Health', () => {
     document.querySelector('#dh-list [data-dh-retry]').click();
     for (let i = 0; i < 3; i++) await flush();
     expect(api.get).toHaveBeenCalledWith('/api/drives/health?refresh=1');
-    expect(document.querySelectorAll('#dh-list [data-dh-dev]').length).toBe(2);
+    expect(document.querySelectorAll('#dh-list .dh-card').length).toBe(2);
   });
 
   it('opens from everything that opened the old S.M.A.R.T. window', async () => {
