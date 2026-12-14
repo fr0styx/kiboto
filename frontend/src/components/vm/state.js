@@ -33,6 +33,8 @@ export const LIGHT_FIELDS = [
   'shutdown_waited_seconds',
   'turn_off_offered',
   'paused_at',
+  'save_failed',
+  'moved_from',
   'last_on_at',
   'restarting',
   'restart_how',

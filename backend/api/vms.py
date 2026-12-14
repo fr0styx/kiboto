@@ -892,6 +892,11 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
             from backend.services import vm_view
 
             raise vm_view.refusal(409, str(e), "vm_preset_missing", e.text_key, e.params) from e
+    if not fields.get("disk_path"):  # at the place Where machines live › Change chose (vm_move)
+        from backend.services import vm_move
+
+        if place := vm_move.new_disk_path(fields["id"]):
+            fields["disk_path"] = place
     return fields
 
 

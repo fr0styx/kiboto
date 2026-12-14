@@ -28,6 +28,8 @@ _LIGHT_KEYS = (
     "turn_off_offered",
     "paused_at",
     "last_on_at",
+    "save_failed",
+    "moved_from",
 )
 _ERROR_KINDS = (
     (re.compile(r"exited abnormally with return code (-?\d+)"), "srv.vmx_err_exit", "code"),

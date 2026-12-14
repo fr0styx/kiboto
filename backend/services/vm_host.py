@@ -429,14 +429,16 @@ def iso_folder() -> str:
     Nothing is made, listed or written (the telemetry that carries it is read every 30 s)."""
     from backend.services import pool_places
 
-    return pool_places.iso_dir(DATA_DIR) or VM_ISO_DIR or os.path.join(DATA_DIR, "isos")
+    return _images_place() or pool_places.iso_dir(DATA_DIR) or VM_ISO_DIR or os.path.join(DATA_DIR, "isos")
 
 
 def _get_target_iso_dir() -> str:
     """Returns the primary writable directory for storing ISO images."""
     from backend.services import pool_places
 
-    candidates = [d for d in [pool_places.iso_dir(DATA_DIR)] if d]  # with the machines, on a pool
+    candidates = [
+        d for d in [_images_place(), pool_places.iso_dir(DATA_DIR)] if d
+    ]  # the chosen place, or with the machines
     if VM_ISO_DIR and VM_ISO_DIR not in candidates:
         candidates.append(VM_ISO_DIR)
     for d in [
@@ -458,6 +460,14 @@ def _get_target_iso_dir() -> str:
     return fallback
 
 
+def _images_place() -> str:
+    """Where new disc images go when VM Settings › Where machines live chose a place ("" else);
+    the images kept before stay where they are, and are still listed."""
+    from backend.services import vm_household
+
+    return vm_household.read()["images_place"]
+
+
 def iso_dirs() -> list[str]:
     """Every folder installer images are kept in: the scan reads these and a delete may act in them.
     The delete check had its own list without VM_ISO_DIR, where downloads and uploads go by
@@ -466,6 +476,7 @@ def iso_dirs() -> list[str]:
 
     dirs: list[str] = []
     for d in [
+        _images_place(),
         pool_places.iso_dir(DATA_DIR),
         VM_ISO_DIR,
         "/mnt/user/isos",

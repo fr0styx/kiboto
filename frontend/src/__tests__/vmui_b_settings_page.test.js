@@ -144,12 +144,17 @@ describe('the board’s cards', () => {
     expect(/** @type {HTMLSelectElement} */ ($('select[data-house="shutdown_wait_s"]')).value).toBe('120');
   });
 
-  it('"Save them as they are" is shown off with the reason, not as a working choice', async () => {
+  it('"Save them as they are" is a working choice, off until chosen (vmcv-c)', async () => {
     await openVmSettings();
-    const save = /** @type {HTMLInputElement} */ ($('input[name="vmset-down"][value="save"]'));
-    expect(save.disabled).toBe(true);
-    expect(save.title).toBe('Not offered yet');
-    expect(save.dataset.house).toBeUndefined();
+    const save = /** @type {HTMLInputElement} */ ($('input[name="vmset-shutdown_mode"][value="save"]'));
+    expect(save.disabled).toBe(false);
+    expect(save.checked).toBe(false);
+    expect(/** @type {HTMLInputElement} */ ($('input[name="vmset-shutdown_mode"][value="shutdown"]')).checked).toBe(
+      true
+    );
+    expect($('[data-card="shutdown"]').textContent).toContain('One that can’t be saved is shut down instead.');
+    change(save, true);
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/vms/household', { shutdown_mode: 'save' }));
   });
 
   it('every household control saves its own value', async () => {

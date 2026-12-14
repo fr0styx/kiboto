@@ -12,6 +12,11 @@ vm_makers.py reads it at sign-in), so nobody's role changes. Show advanced adds 
 threads kept for the NAS (0: automatic, machines may use every thread, as before), and the screen
 scaling and keyboard layout NEW machines get; a machine made earlier keeps its own.
 
+When the NAS shuts down, machines are shut down (the default) or, with shutdown_mode "save", saved
+as they are and started where they were (vm_qemu.shut_down_all). disks_place and images_place are
+where NEW machines' disks and new disc images go ("": where they always went); the machines made
+before move only when a person moves them (vm_move).
+
 Nothing here restarts the NAS or reads a pool: the file lives in Kiboto's data folder.
 """
 
@@ -34,6 +39,7 @@ SCALES = ("fit", "actual")
 # "": the layout of the person's own language, as before; else the console's key maps (console-extras.js)
 KEYBOARDS = ("", "en-us", "en-gb", "de", "de-ch", "fr", "es", "it", "nl", "pt", "sv")
 CPU_KEPT = (0, 64)
+SHUTDOWN_MODES = ("shutdown", "save")
 DEFAULTS: dict[str, Any] = {
     "memory": "auto",
     "memory_gb": 0.0,
@@ -47,6 +53,9 @@ DEFAULTS: dict[str, Any] = {
     "cpu_kept": 0,
     "screen_scale": "fit",
     "keyboard_layout": "",
+    "shutdown_mode": "shutdown",
+    "disks_place": "",
+    "images_place": "",
 }
 _CHOICES: dict[str, tuple[tuple[Any, ...], str]] = {
     "memory": (MEMORY_MODES, "Memory is automatic or a fixed amount."),
@@ -54,6 +63,7 @@ _CHOICES: dict[str, tuple[tuple[Any, ...], str]] = {
     "makers": (MAKERS, "Machines are made by administrators, or by adults too."),
     "screen_scale": (SCALES, "New machines' screens fit the window or show at actual size."),
     "keyboard_layout": (KEYBOARDS, "Pick a keyboard layout the screen can type in."),
+    "shutdown_mode": (SHUTDOWN_MODES, "Machines are shut down or saved as they are."),
 }
 
 
@@ -96,6 +106,12 @@ def _checked(key: str, value: Any) -> Any:
         if not MEMORY_GB[0] <= float(value) <= MEMORY_GB[1]:
             raise Refused(f"The memory the NAS keeps is from {MEMORY_GB[0]:g} to {MEMORY_GB[1]:g} GB.")
         return round(float(value), 1)
+    if key in ("disks_place", "images_place"):
+        # a folder (the route offers only those on a pool here), or "" for where they always went
+        ok = isinstance(value, str) and (value == "" or (value.startswith("/") and len(value) < 1024))
+        if not ok or (value and (os.path.normpath(value) != value or "\x00" in value)):
+            raise Refused("Pick a place for machines on a pool.")
+        return value
     if key == "shutdown_wait_s":
         if value not in WAITS or isinstance(value, bool):
             raise Refused("Machines get 60, 120, 180, 300 or 600 seconds to shut down.")
@@ -157,6 +173,11 @@ def machine_threads(host_threads: int) -> list[int]:
     if kept <= 0 or kept >= host_threads:
         return []
     return list(range(kept, host_threads))
+
+
+def saves_at_shutdown() -> bool:
+    """Machines are saved as they are when the NAS shuts down (off by default)."""
+    return read()["shutdown_mode"] == "save"
 
 
 def for_new_screen() -> dict[str, str]:

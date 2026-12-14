@@ -27,7 +27,7 @@ import { mayManageVms, mayOpenConsole } from './rights.js';
 import { mountVmBackups } from './backups.js';
 import { mountDevices, mountSnapshots } from './page-sections.js';
 import { loadUsage, usageView } from './usage.js';
-import { pendingHtml, runPending } from './pending.js';
+import { pendingHtml, runPending, savedNoteHtml } from './pending.js';
 import { isRunning, liveStats, stateBadge, uptimeWords } from './words.js';
 
 export const SECTIONS = ['overview', 'snapshots', 'backups', 'devices', 'settings'];
@@ -171,7 +171,7 @@ async function drawSection(root, vm) {
 function drawPending(root, vm) {
   const slot = /** @type {HTMLElement | null} */ (root.querySelector('[data-page-pending]'));
   if (!slot) return;
-  const markup = String(pendingHtml(vm));
+  const markup = String(pendingHtml(vm)) + String(savedNoteHtml(vm));
   if (slot.dataset.drawn === markup) return;
   slot.dataset.drawn = markup;
   slot.innerHTML = markup;

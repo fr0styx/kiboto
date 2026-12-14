@@ -11,7 +11,7 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
-import { formatTime } from '../../format.js';
+import { formatBytes, formatTime } from '../../format.js';
 import { showToast } from '../../toast.js';
 import { formatRole } from '../role-names.js';
 import { vmState } from './state.js';
@@ -24,6 +24,7 @@ import { backupFacts, noBackupWords } from './library.js';
 import { openPlanEditor } from './backup-plans.js';
 import { openAllBackups } from './backups.js';
 import { LAYOUTS } from './layouts.js';
+import { oldCopiesHtml, openPlaceDialog, removeOldCopies } from './move-place.js';
 
 const errText = (err) => err?.message || err?.detail || '';
 const root = () => /** @type {HTMLElement | null} */ (document.getElementById('vm-settings'));
@@ -59,13 +60,12 @@ const card = (id, title, body) =>
  * @param {{ value: string, label: string, note: string, disabled?: string }[]} choices
  * @param {boolean} admin
  * @param {string} label
- * @param {boolean} [house] a household setting (the shutdown choice is not one yet)
  */
-function radios(name, value, choices, admin, label, house = true) {
+function radios(name, value, choices, admin, label) {
   return html`<div class="vmset-radios" role="radiogroup" aria-label="${label}">
     ${choices.map(
       (c) => html`<label class="vmset-radio${c.value === value ? ' is-on' : ''}"
-        ><input type="radio" name="vmset-${name}" value="${c.value}" ${house ? html`data-house="${name}"` : ''} ${c.value === value ? 'checked' : ''}
+        ><input type="radio" name="vmset-${name}" value="${c.value}" data-house="${name}" ${c.value === value ? 'checked' : ''}
           ${c.disabled ? html`disabled title="${c.disabled}"` : off(admin)} />
         <span class="vmset-radio-text"><span class="vmset-label">${c.label}</span><span class="vmx-hint">${c.note}</span></span></label
       >`
@@ -166,18 +166,33 @@ function place(path) {
   return html`<b class="vmset-path" title="${path}">${parts.slice(-2).join(' › ') || path}</b>`;
 }
 
-function whereCard(house, tel) {
+/** "Change" in a place's box: for an administrator, where the server offers pools to choose from. */
+function changeButton(which, house, admin) {
+  if (!admin || !house.choices?.places?.length) return '';
+  return html`<button type="button" class="btn-pill-toggle is-small vmset-change" data-set="${which}">${t('vmcv.change', 'Change')}</button>`;
+}
+
+/** The pool's free space from its last reading, when the place is one of the pools offered. */
+function freeAt(house, key, path) {
+  const c = (house.choices?.places || []).find((p) => p[key] === path);
+  return c?.space ? t('vmmv.free', '{size} free', { size: formatBytes(c.space.free) }) : '';
+}
+
+function whereCard(house, tel, admin) {
   const images = house.places?.images || isoDir(tel);
   const count = Array.isArray(vmState.isos) && vmState.isos.length ? vmState.isos.length : null;
   return card(
     'where',
     t('vmhs.where', 'Where machines live'),
     html`<div class="vmset-field"><span class="vmset-label">${t('vmhs.where_new', 'New machines')}</span>
-        <span class="vmset-place">${place(house.places?.machines)}<span class="vmx-hint">${house.places?.machines || ''}</span></span></div>
+        <span class="vmset-place">${place(house.places?.machines)}<span class="vmx-hint">${
+          freeAt(house, 'machines', house.places?.machines) || house.places?.machines || ''
+        }</span>${changeButton('where-machines', house, admin)}</span></div>
       <div class="vmset-field"><span class="vmset-label">${t('vmset.discs', 'Disc images folder')}</span>
         <span class="vmset-place">${place(images)}<span class="vmx-hint">${
           count === null ? images : t('vmhs.images', 'Images: {n}', { n: count })
-        }</span></span></div>
+        }</span>${changeButton('where-images', house, admin)}</span></div>
+      ${oldCopiesHtml(house.places?.old_copies, admin)}
       <span class="vmx-hint vmset-moon">${t('vmhs.awake', 'A running machine keeps its pool’s drives awake.')}</span>`
   );
 }
@@ -225,8 +240,8 @@ function shutdownCard(house, admin) {
     'shutdown',
     t('vmhs.down', 'When the NAS shuts down'),
     html`${radios(
-      'down',
-      'shutdown',
+      'shutdown_mode',
+      s.shutdown_mode || 'shutdown',
       [
         {
           value: 'shutdown',
@@ -236,13 +251,14 @@ function shutdownCard(house, admin) {
         {
           value: 'save',
           label: t('vmhs.down_save', 'Save them as they are'),
-          note: t('vmhs.down_save_note', 'Not offered yet: Kiboto can’t keep a machine’s memory through a shutdown.'),
-          disabled: t('vmhs.down_save_why', 'Not offered yet'),
+          note: t(
+            'vmhs.down_save_on',
+            'Each machine is paused and kept in its disk, and goes on where it was when the NAS is back. One that can’t be saved is shut down instead.'
+          ),
         },
       ],
       admin,
-      t('vmhs.down', 'When the NAS shuts down'),
-      false
+      t('vmhs.down', 'When the NAS shuts down')
     )}
       <label class="vmset-line"><span class="vmset-label">${t('vmhs.down_after', 'Then turn off after')}</span>
         <select class="vmx-input vmset-select" data-house="shutdown_wait_s" ${off(admin)}>
@@ -553,7 +569,7 @@ export function householdHtml(data, admin, sharer) {
     return html`<p class="vmx-hint" role="status">${t('vmhs.loading', 'Reading the settings…')}</p>`;
   const d = /** @type {any} */ (data);
   return html`<div class="vmset-grid">
-    <div class="vmset-col">${memoryCard(d.house, admin)} ${whereCard(d.house, d.tel)}</div>
+    <div class="vmset-col">${memoryCard(d.house, admin)} ${whereCard(d.house, d.tel, admin)}</div>
     <div class="vmset-col">${networkCard(d.house, admin)} ${shutdownCard(d.house, admin)}</div>
     <div class="vmset-col">${startCard(d.house, admin)} ${whoCard(d.house, admin)} ${advancedCard(d, admin)}</div>
     <div class="vmset-col">${screenCard(d, admin, sharer)} ${backupsCard(d, admin)}</div>
@@ -724,6 +740,12 @@ function onClick(el, target) {
   if (act === 'backups') return void openAllBackups();
   if (act === 'order') return void import('../start-order.js').then((m) => m.openStartOrder());
   if (act === 'recommend') return recommend(el);
+  if (act === 'where-machines' || act === 'where-images') {
+    const again = async () => draw(el, await readAll());
+    return void openPlaceDialog(act === 'where-machines' ? 'machines' : 'images', shown.house, again);
+  }
+  if (act === 'old-copies')
+    return removeOldCopies(shown.house?.places?.old_copies, async () => draw(el, await readAll()));
   if (act === 'nobackup') {
     closeVmSettings();
     return void openMachinePage(btn?.dataset.vm || '', 'backups');

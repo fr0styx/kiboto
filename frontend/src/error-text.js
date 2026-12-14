@@ -157,6 +157,10 @@ const MESSAGES = {
   vm_restart_failed: () => t('err.vm_restart_failed', "The virtual machine didn't restart. Try again in a moment."),
   vm_plan_gone: () => t('err.vm_plan_gone', 'That backup plan is gone. Choose another one.'),
   vm_household_refused: () => t('err.vm_household_refused', "That setting can't be saved like this."),
+  vm_place_not_offered: () => t('err.vm_place_not_offered', 'Pick a place on a pool.'),
+  vm_move_refused: () => t('err.vm_move_refused', 'A machine can’t move there now. Open the list again to see why.'),
+  vm_old_copies_kept: () =>
+    t('err.vm_old_copies_kept', 'The old copies stay until the machine has started from its new place.'),
   vm_disk_format: () =>
     t('err.vm_disk_format', "The virtual machine's disk isn't in the format its settings say, so it wasn't started."),
   faces_off: () => t('err.faces_off', 'People in photos is off on this NAS.'),

@@ -393,6 +393,8 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
     import subprocess
 
     run = run or subprocess.run
+    if folder := os.path.dirname(disk_path):  # a folder of its own at the household's place (vm_move)
+        os.makedirs(folder, exist_ok=True)
     size = f"{int(target_vm.get('disk_size_gb', 32) or 32)}G"
     # in the format the machine says it reads (QEMU opens it with that format): a raw machine got a
     # qcow2 file, and its system saw the qcow2 container itself as a disk of a few hundred KiB

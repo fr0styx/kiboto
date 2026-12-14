@@ -7,6 +7,7 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { formatDate } from '../../format.js';
 import { showToast } from '../../toast.js';
 import { vmState } from './state.js';
 import { mayManageVms } from './rights.js';
@@ -79,6 +80,31 @@ export function pendingHtml(vm, manage = mayManageVms()) {
   </div>`;
 }
 
+/** The machine could not be saved as it was at the last NAS shutdown and was shut down instead
+ *  (VM Settings › When the NAS shuts down › Save them as they are): why, until it is dismissed. */
+export function savedNoteHtml(vm, manage = mayManageVms()) {
+  const note = vm?.save_failed;
+  if (!note) return '';
+  const words = {
+    pci: t('vmpd.ns_pci', 'A device passed through to it (a graphics card or another PCI card) can’t be saved.'),
+    disk: t('vmpd.ns_disk', 'Its disk is not a qcow2 image, which is where a saved machine is kept.'),
+    extra_disk: t('vmpd.ns_extra', 'One of its extra disks is not a qcow2 image, so the machine can’t be saved.'),
+  };
+  const why = words[note.code] || note.why || '';
+  const when = note.at ? formatDate(note.at * 1000, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  return html`<div class="vmpg-pending is-note" role="status">
+    <p><strong>${t('vmpd.not_saved', 'Not saved when the NAS shut down ({when}):', { when })}</strong> ${why} ${t(
+      'vmpd.shut_instead',
+      'It was shut down instead.'
+    )}</p>
+    ${
+      manage
+        ? html`<div class="vmpg-pending-acts"><button type="button" class="btn-pill-toggle is-small" data-pending="save-ok">${t('vmd.dismiss', 'Dismiss')}</button></div>`
+        : ''
+    }
+  </div>`;
+}
+
 /**
  * Runs a banner button for the machine: Undo changes or Shut down and apply, then reads the list again.
  * @param {string} vmId
@@ -87,7 +113,8 @@ export function pendingHtml(vm, manage = mayManageVms()) {
 export async function runPending(vmId, which) {
   const id = encodeURIComponent(vmId);
   try {
-    if (which === 'undo') {
+    if (which === 'save-ok') await api.post(`/api/vms/${id}/save-note/dismiss`, {});
+    else if (which === 'undo') {
       await api.post(`/api/vms/${id}/undo-changes`, {});
       showToast(t('vmpd.undone', 'The changes were undone.'), 'success');
     } else {

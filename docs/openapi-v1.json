@@ -38847,6 +38847,30 @@
       ],
       "title": "Cpu Kept"
      },
+     "disks_place": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disks Place"
+     },
+     "images_place": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Images Place"
+     },
      "keyboard_layout": {
       "anyOf": [
        {
@@ -38919,6 +38943,18 @@
        }
       ],
       "title": "Screen Scale"
+     },
+     "shutdown_mode": {
+      "anyOf": [
+       {
+        "pattern": "^(shutdown|save)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shutdown Mode"
      },
      "shutdown_wait_s": {
       "anyOf": [
@@ -47382,6 +47418,116 @@
     "title": "ModelSelectRequest",
     "type": "object"
    },
+   "MoveBody": {
+    "additionalProperties": false,
+    "properties": {
+     "ids": {
+      "items": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Ids",
+      "type": "array"
+     },
+     "to": {
+      "description": "A place from the household's choices.",
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "To",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to",
+     "ids"
+    ],
+    "title": "MoveBody",
+    "type": "object"
+   },
+   "MoveList": {
+    "properties": {
+     "machines": {
+      "items": {
+       "$ref": "#/components/schemas/MoveMachine"
+      },
+      "title": "Machines",
+      "type": "array"
+     },
+     "to": {
+      "title": "To",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to"
+    ],
+    "title": "MoveList",
+    "type": "object"
+   },
+   "MoveMachine": {
+    "properties": {
+     "bytes": {
+      "default": 0,
+      "description": "The size of its own disk files.",
+      "title": "Bytes",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "refusal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why it can't move there now, in plain words.",
+      "title": "Refusal"
+     },
+     "why": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The same as a code: running, copying, old_copies, linked, has_links, no_disk, there, space.",
+      "title": "Why"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "MoveMachine",
+    "type": "object"
+   },
+   "MoveReply": {
+    "properties": {
+     "job_id": {
+      "description": "The Jobs entry that copies, checks and switches the disks.",
+      "title": "Job Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "MoveReply",
+    "type": "object"
+   },
    "MoveVmPlaceResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/place/move",
@@ -48654,6 +48800,17 @@
     "title": "NotePatch",
     "type": "object"
    },
+   "NoteReply": {
+    "properties": {
+     "vm": {
+      "additionalProperties": true,
+      "title": "Vm",
+      "type": "object"
+     }
+    },
+    "title": "NoteReply",
+    "type": "object"
+   },
    "NotifPrefs": {
     "description": "The person's own notification choices (Notification Center \u203a Settings \u203a For me, notifcv-a).",
     "properties": {
@@ -49524,6 +49681,18 @@
      }
     },
     "title": "OidcSettings",
+    "type": "object"
+   },
+   "OldCopiesReply": {
+    "properties": {
+     "removed": {
+      "default": 0,
+      "description": "How many old disk files were deleted.",
+      "title": "Removed",
+      "type": "integer"
+     }
+    },
+    "title": "OldCopiesReply",
     "type": "object"
    },
    "OnlineLookupResponse": {
@@ -133968,7 +134137,7 @@
     ]
    },
    "put": {
-    "description": "Changes the household's settings for every machine (administrators only). A backup plan for\nnew machines must exist. makers \"adults\" lets every adult make machines (backend/vm_makers.py);\ncpu_kept, screen_scale and keyboard_layout are Show advanced's.",
+    "description": "Changes the household's settings for every machine (administrators only). A backup plan for\nnew machines must exist. makers \"adults\" lets every adult make machines (backend/vm_makers.py);\ncpu_kept, screen_scale and keyboard_layout are Show advanced's. disks_place and images_place\nmust be places the page offers (a pool here), or \"\" for where they always went.",
     "operationId": "put_household_api_v1_vms_household_put",
     "requestBody": {
      "content": {
@@ -134002,6 +134171,93 @@
      }
     },
     "summary": "Put Household",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/household/moves": {
+   "get": {
+    "description": "The machines and whether each can move its disks to `to` now (the move dialog's list).",
+    "operationId": "list_moves_api_v1_vms_household_moves_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "to",
+      "required": true,
+      "schema": {
+       "title": "To",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Moves",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Moves the chosen machines' disks to a new place, as one Jobs entry (each machine only while\nit is off; its old disks stay until it has started from there once).",
+    "operationId": "move_disks_api_v1_vms_household_moves_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MoveBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Move Disks",
     "tags": [
      "Virtual Machines"
     ],
@@ -135818,6 +136074,55 @@
     ]
    }
   },
+  "/api/v1/vms/{vm_id}/old-copies/remove": {
+   "post": {
+    "description": "Deletes the old copies of a machine's disks once it has started from its new place.",
+    "operationId": "remove_old_copies_api_v1_vms__vm_id__old_copies_remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OldCopiesReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Old Copies",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/{vm_id}/place": {
    "get": {
     "description": "Whether the machine has a dataset or subvolume of its own, and whether it can be moved into one.",
@@ -136019,6 +136324,56 @@
      }
     },
     "summary": "Restart Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/save-note/dismiss": {
+   "post": {
+    "description": "Takes away the note that the machine could not be saved at the last NAS shutdown.",
+    "operationId": "dismiss_save_note_api_v1_vms__vm_id__save_note_dismiss_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NoteReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Dismiss Save Note",
     "tags": [
      "Virtual Machines"
     ],

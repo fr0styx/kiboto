@@ -42,6 +42,9 @@ class HouseholdBody(BaseModel):
     cpu_kept: int | None = Field(None, ge=0, le=64)
     screen_scale: str | None = Field(None, pattern="^(fit|actual)$")
     keyboard_layout: str | None = Field(None, max_length=8)
+    shutdown_mode: str | None = Field(None, pattern="^(shutdown|save)$")
+    disks_place: str | None = Field(None, max_length=1024)
+    images_place: str | None = Field(None, max_length=1024)
 
 
 def _memory(settings: dict[str, Any]) -> dict[str, Any]:
@@ -120,8 +123,8 @@ def _advanced(tel_bridges: list[str]) -> dict[str, Any]:
 
 
 def household_view() -> dict[str, Any]:
-    from backend.config import DATA_DIR
-    from backend.services import pool_places, vm_backup_plans, vm_host, vm_net, vm_qemu
+    import backend.api.vm_move as move_api
+    from backend.services import vm_backup_plans, vm_host, vm_move, vm_net, vm_qemu
 
     settings = vm_household.read()
     vms = vm_qemu.load_vms()
@@ -133,10 +136,15 @@ def household_view() -> dict[str, Any]:
             "shutdown_wait_s": list(vm_household.WAITS),
             "keyboard_layout": list(vm_household.KEYBOARDS),
             "host_threads": vm_host.host_threads(),
+            "places": move_api.place_choices(),
         },
         "memory": _memory(settings),
         "home_network": any(n.get("kind") == "home" for n in nets),
-        "places": {"machines": pool_places.vms_root(DATA_DIR), "images": vm_host.iso_folder()},
+        "places": {
+            "machines": vm_move.disks_place(),
+            "images": vm_host.iso_folder(),
+            "old_copies": move_api.old_copies(vms),
+        },
         "starts": _starts(vms),
         "makers": makers,
         "users": users,
@@ -155,8 +163,14 @@ async def get_household():
 async def put_household(body: HouseholdBody):
     """Changes the household's settings for every machine (administrators only). A backup plan for
     new machines must exist. makers "adults" lets every adult make machines (backend/vm_makers.py);
-    cpu_kept, screen_scale and keyboard_layout are Show advanced's."""
+    cpu_kept, screen_scale and keyboard_layout are Show advanced's. disks_place and images_place
+    must be places the page offers (a pool here), or "" for where they always went."""
     changes = body.model_dump(exclude_none=True)
+    import backend.api.vm_move as move_api
+
+    for key, kind in (("disks_place", "machines"), ("images_place", "images")):
+        if key in changes and not await asyncio.to_thread(move_api.offered, kind, changes[key]):
+            raise ApiError(400, "Pick a place on a pool.", "vm_place_not_offered")
     if changes.get("backup_plan"):
         from backend.services import vm_backup_plans
 

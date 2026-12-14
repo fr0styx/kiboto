@@ -295,9 +295,20 @@
 .vmset-num { display: inline-flex; align-items: center; gap: 6px; }
 .vmset-num input { width: 80px; min-height: 32px; }
 .vmset-select { min-height: 32px; max-width: 100%; }
-.vmset-place { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--kb-glaze-5); min-width: 0; }
+.vmset-place { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--kb-glaze-5); min-width: 0; }
 .vmset-path { overflow-wrap: anywhere; color: var(--kb-text-strong); }
 .vmset-place .vmx-hint { overflow-wrap: anywhere; }
+/* Where machines live › Change (vmcv-c): the button in a place's box, the old copies kept after a move */
+.vmset-place > .vmset-change { grid-column: 2; grid-row: 1 / span 2; }
+.vmmv-old { gap: 4px; }
+.vmmv-h { margin: 14px 0 4px; font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
+.vmmv-list { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; }
+.vmmv-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px; border-radius: 10px; cursor: pointer; }
+.vmmv-row input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--brand); }
+.vmmv-row .vmx-hint { margin-left: auto; text-align: right; }
+.vmmv-row.is-off { cursor: default; }
+.vmmv-row.is-off input { opacity: 0.45; }
+.vmpg-pending.is-note { border-color: var(--kb-glaze-15); background: var(--kb-glaze-5); }
 .vmset-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--brand); }
 .vmset-bar-nas { flex: none; width: 0; border-right: 2px solid var(--bg); background: var(--kb-text-soft); }
 .vmset-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }

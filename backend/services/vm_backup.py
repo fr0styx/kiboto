@@ -730,6 +730,7 @@ def _new_identity(cfg: dict[str, Any], name: str | None, taken: set[str]) -> dic
     for key in (
         *("vnc_port", "start_again", "shutdown_asked_at", "loadvm_next_start", "last_error", "cloning"),
         *("disk_base", "linked_clone", "place_kept", "replaced_kept", "restore_kept"),
+        *("moved_from", "save_failed", "saved_at"),
     ):
         out.pop(key, None)
     return out

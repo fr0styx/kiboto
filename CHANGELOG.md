@@ -188,6 +188,10 @@ App Center: an app's panel has Start with the NAS, Restart if it stops (it gives
 
 App Center's Settings: keep the old version 1, 7 or 30 days after an update, tidy up when removing an app, clean up unused images every day or on Sundays at 04:00 (only while the apps' drive is awake), turn Kiboto's own catalog or asking for apps off, choose which news about apps the admins hear, and turn your own app alerts on or off.
 
+Virtual Machines Settings: When the NAS shuts down can now Save them as they are (off until chosen): each machine is paused and kept in its disk, and goes on where it was when the NAS is back. One that can't be saved is shut down instead, and its page says why.
+
+Virtual Machines Settings on Kiboto OS: Where machines live › Change picks the pool for new machines and can move the disks of machines made before, as a job you can follow and cancel. Each disk is copied while its machine is off and checked before it is used; the old copies stay until the machine has started from the new place, then Remove the old copies deletes them. New disc images can go to another pool too.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

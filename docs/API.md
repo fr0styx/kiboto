@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1325 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1329 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1582,6 +1582,8 @@ request and response schemas.
 | `GET` | `/api/v1/vms/disk-images` | any of `vms:read`, `system:config` | Ready-made disks a new machine can start from (VMs decision 5) |
 | `GET` | `/api/v1/vms/household` | any of `vms:read`, `system:config` | The Virtual Machines Settings page: the household's settings and what the page shows |
 | `PUT` | `/api/v1/vms/household` | `system:config` | Changes the household's settings for every machine (administrators only) |
+| `GET` | `/api/v1/vms/household/moves` | `system:config` | The machines and whether each can move its disks to `to` now (the move dialog's list) |
+| `POST` | `/api/v1/vms/household/moves` | `system:config` | Moves the chosen machines' disks to a new place, as one Jobs entry (each machine only while it is off; its old disks stay until it has st… |
 | `POST` | `/api/v1/vms/import` | any of `vms:manage`, `system:config` | A new machine from a file in the ISO folders: OVA or OVF (VMware, VirtualBox), or a disk (vmdk, vdi, vhdx, qcow2, raw), its format read f… |
 | `GET` | `/api/v1/vms/iommu-groups` | any of `vms:read`, `system:config` | Scans Linux host sysfs /sys/kernel/iommu_groups to report IOMMU isolation groups and PCI devices |
 | `DELETE` | `/api/v1/vms/isos` | any of `vms:manage`, `system:config` | Delete Iso Image |
@@ -1618,10 +1620,12 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/eject` | any of `vms:manage`, `system:config` | Takes the installer disc out and boots from the disk: at once in a running machine (the monitor's eject), and for every start after |
 | `GET` | `/api/v1/vms/{vm_id}/error` | any of `vms:read`, `system:config` | Returns the last recorded QEMU error or startup failure log for a virtual machine |
 | `POST` | `/api/v1/vms/{vm_id}/export` | any of `vms:manage`, `system:config` | Writes the machine into the ISO folder's exports as an OVA (for VMware, VirtualBox, Proxmox) or qcow2 disks, as a job ({"job_id", "path"}) |
+| `POST` | `/api/v1/vms/{vm_id}/old-copies/remove` | `system:config` | Deletes the old copies of a machine's disks once it has started from its new place |
 | `GET` | `/api/v1/vms/{vm_id}/place` | any of `vms:read`, `system:config` | Whether the machine has a dataset or subvolume of its own, and whether it can be moved into one |
 | `POST` | `/api/v1/vms/{vm_id}/place/move` | any of `vms:manage`, `system:config` | Moves a machine that is off into a dataset or subvolume of its own (a person's yes), as a job |
 | `POST` | `/api/v1/vms/{vm_id}/resize-disk` | any of `vms:manage`, `system:config` | Grows a machine's disk (qcow2/raw): with qemu-img while it is off, through QEMU (QMP block_resize) while it runs |
 | `POST` | `/api/v1/vms/{vm_id}/restart` | any of `vms:manage`, `system:config` | Restarts the target virtual machine |
+| `POST` | `/api/v1/vms/{vm_id}/save-note/dismiss` | any of `vms:manage`, `system:config` | Takes away the note that the machine could not be saved at the last NAS shutdown |
 | `GET` | `/api/v1/vms/{vm_id}/screenshot` | any of `vms:read`, `system:config` | A picture of the machine's screen, for its card (asked every few seconds while shown) |
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:manage`, `system:config` | Remove the scheduled snapshot policy for a VM |
 | `GET` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:read`, `system:config` | Return the scheduled snapshot retention policy for a VM |

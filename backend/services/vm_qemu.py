@@ -1088,12 +1088,21 @@ def _running_or_held(vm_id: str, vm: dict[str, Any] | None = None) -> tuple[bool
 
 def _keep_started_with(vm_id: str, target_vm: dict[str, Any]) -> None:
     """What the machine started with, kept with it: a setting changed while it runs is then shown as
-    waiting for a restart, and Undo changes puts it back (vm_pending)."""
-    from backend.services import vm_pending
+    waiting for a restart, and Undo changes puts it back (vm_pending). A machine that started from
+    its save at the last NAS shutdown drops that save once QEMU has read it (vm_save), and one that
+    started from the place its disks moved to may have its old copies removed (vm_move)."""
+    from backend.services import vm_pending, vm_save
 
     kept = vm_pending.started_with(target_vm)
     target_vm["started_with"] = kept
-    save_fields(vm_id, {"started_with": kept}, ("paused_at",))
+    fields: dict[str, Any] = {"started_with": kept}
+    if snap := target_vm.pop("loadvm_next_start", None):  # the snapshot's memory is back: once
+        fields["loadvm_next_start"] = None
+        vm_save.after_start(vm_id, str(snap), _qmp_command)
+    mf = target_vm.get("moved_from")
+    if isinstance(mf, dict) and not mf.get("started"):  # its old copies may go now (Remove the old copies)
+        fields["moved_from"] = target_vm["moved_from"] = {**mf, "started": True}
+    save_fields(vm_id, fields, ("paused_at",))
 
 
 def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
@@ -1222,9 +1231,6 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             with contextlib.suppress(OSError):
                 os.remove(err_log_path)
         target_vm["last_error"] = None
-        if target_vm.pop("loadvm_next_start", None):  # the snapshot's memory is back: once
-            save_fields(vm_id, {"loadvm_next_start": None})
-
         if proc is not None:
             t = threading.Thread(target=_drain_stderr, args=(proc, full_log_path, err_log_path, vm_id), daemon=True)
             t.start()
@@ -1399,11 +1405,14 @@ def shut_down_all(
     A machine still running after the wait is turned off, which is written to Activity; with
     turn_off false it is left to whoever ends Kiboto. With come_back the machines are started again
     at Kiboto's next start. The answer names the machines that shut down and those turned off.
-    The wait is the Settings page's "Then turn off after" (vm_household; SHUTDOWN_GRACE by default)."""
-    if wait_secs is None:
-        from backend.services import vm_household
+    The wait is the Settings page's "Then turn off after" (vm_household; SHUTDOWN_GRACE by default).
+    With "Save them as they are" chosen there, a machine that comes back is saved instead (vm_save);
+    one that can't be saved is shut down as usual."""
+    from backend.services import vm_household
 
+    if wait_secs is None:
         wait_secs = float(vm_household.shutdown_wait())
+    saving = come_back and vm_household.saves_at_shutdown()
     asked = []
     for vm in _load_vms():
         vm_id = vm.get("id")
@@ -1416,6 +1425,8 @@ def shut_down_all(
             # unit (cleanly), and the machine comes back after the restart as before
             if come_back:
                 save_fields(vm_id, {"start_again": True})
+            continue
+        if saving and _saved_as_is(vm):
             continue
         if vm.get("state") == "paused":
             _qmp_command(vm_id, "cont")  # a frozen machine hears nothing
@@ -1455,6 +1466,35 @@ def shut_down_all(
         save_fields(m["id"], {"state": "stopped", "uptime_seconds": 0}, ("shutdown_asked_at",))
     logger.info("[VMs] before Kiboto ends: shut down %s, turned off %s", done["shut_down"], done["turned_off"])
     return done
+
+
+def _saved_as_is(vm: dict[str, Any]) -> bool:
+    """Saves a machine as it is for "Save them as they are" (vm_save). False, with the reason in
+    Activity and on the machine, when it could not be: it is then shut down as usual."""
+    from backend.services import vm_save
+
+    vm_id, name = str(vm["id"]), str(vm.get("name") or vm["id"])
+    try:
+        vm_save.save(vm, _qmp_command, _is_qemu_process_alive, lambda i: _sync_cleanup_qemu_process(i, force=True))
+    except vm_save.NotSaved as e:
+        save_fields(vm_id, vm_save.failed_fields(e))
+        logger.warning("[VMs] %s was not saved as it was, and is shut down instead: %s", name, e)
+        add_event(
+            "warning",
+            "VM Not Saved",
+            f"VM '{name}' could not be saved, so it is shut down: {e}",
+            event_text("vm_not_saved", name=name, why=str(e)),
+        )
+        return False
+    _forget_process(vm_id)
+    save_fields(vm_id, vm_save.saved_fields(), ("shutdown_asked_at", "save_failed", "paused_at", "started_with"))
+    add_event(
+        "info",
+        "VM Saved",
+        f"VM '{name}' was saved and goes on from there at its next start.",
+        event_text("vm_saved", name=name),
+    )
+    return True
 
 
 def machines_first(come_back: bool = True, keep_own_units: bool = False) -> None:
