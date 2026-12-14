@@ -200,6 +200,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     },
   };
   const subs = video ? createSubtitles(P) : null;
+  if (subs) cleanups.push(() => subs.destroy()); // styled subtitles' worker and canvas
 
   function plan() {
     return choosePlan(info, ctx.name, ctx.path, S.choice, probe);

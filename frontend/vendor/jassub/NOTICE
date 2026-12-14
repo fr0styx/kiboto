@@ -1,0 +1,22 @@
+JASSUB 2.5.38 (https://github.com/ThaUnknown/jassub, npm package "jassub")
+Copyright (c) 2021-2022 JASSUB contributors
+Copyright (c) 2017-2021 JavascriptSubtitlesOctopus contributors
+MIT licence, in LICENSE.
+
+default.woff2 is Liberation Sans 2.00.5 as JASSUB ships it, SIL Open Font License 1.1, in LICENSE.
+
+The libass WebAssembly build and its worker glue are in wasm/ with their own LICENSE and NOTICE.
+abslink 1.3.1 (Apache-2.0) is in abslink/ with its own LICENSE and NOTICE.
+
+Kiboto's changes to the files as published on npm:
+- jassub.js: the source map comment is removed; the import of rvfc-polyfill is removed (it is
+  GPL-3.0, and every browser that can draw styled subtitles has requestVideoFrameCallback);
+  abslink is imported from ./abslink/; the WebAssembly check uses WebAssembly.validate instead
+  of compiling a module in the page, because the page's Content-Security-Policy allows no
+  WebAssembly compile there (the worker compiles libass).
+- jassub.d.ts is Kiboto's own: type declarations for the type check.
+- debug.js is Kiboto's own stand-in: JASSUB's debug output (and its "throughput" dependency)
+  is not included.
+- worker/: abslink is imported from ../abslink/; lfa-ponyfill is replaced by
+  worker/no-remote-fonts.js, so no fonts are ever fetched from the internet; the WebGPU
+  renderer is left out.

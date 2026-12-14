@@ -899,6 +899,23 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "fs_subtitle_font",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "index",
+    "path",
+    "principal"
+   ],
+   "path": "/fs/subtitles/font",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_media_art",
    "methods": [
     "GET"

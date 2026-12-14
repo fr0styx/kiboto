@@ -2,21 +2,27 @@
  * The subtitles a person sees: the CC menu (C key toggles), the look (size, background, position),
  * the sync offset (Z earlier, X later) and online search when the NAS has it turned on.
  * Cues sit on the media element's clock: file time + sync - where a converted stream started.
+ * Styled tracks (ASS/SSA) are drawn with their own fonts and places by JASSUB (styled-subs.js), so
+ * the look settings don't apply to them; where JASSUB can't run, their words show like any track.
  */
 import { api, pageHeaders } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { signedUrl } from '../../signed-url.js';
 import { SUB_BGS, SUB_POSITIONS, SUB_SIZES, cycle, savePrefs, syncFor } from './prefs.js';
 import { closeMenu, openMenu } from './menu.js';
+import { canStyle, fontUrls, startStyled } from './styled-subs.js';
 import {
   choiceLabel,
   fillTrack,
+  kindLabel,
   langName,
   normLang,
   parseVtt,
   pickInitial,
   sidecarChoice,
   sidecarsFromNames,
+  styledUrl,
   subtitleChoices,
   subtitleUrl,
 } from './subtitles.js';
@@ -78,6 +84,11 @@ export function createSubtitles(P) {
     lastOn: null,
     tracks: new Map(),
     cues: new Map(),
+    raw: new Map(), // ASS/SSA text by choice
+    /** @type {{setOffset: (s: number) => void, destroy: () => void} | null} */
+    styled: null, // JASSUB drawing the current choice
+    seq: 0, // counts selections: a styled start that finishes after another choice is dropped
+    over: false,
   };
   let sync = syncFor(P.prefs, P.path);
   /** more entries for the list (Make captions): {items(): menu items, shown(): bool} */
@@ -92,9 +103,40 @@ export function createSubtitles(P) {
   }
 
   function refresh() {
+    if (st.styled) st.styled.setOffset(-shift());
     const track = st.tracks.get(st.current);
     const cues = st.cues.get(st.current);
     if (track && cues) fillTrack(track, cues, shift(), P.prefs.subPos);
+  }
+
+  function stopStyled() {
+    st.styled?.destroy();
+    st.styled = null;
+  }
+
+  /** Draws choice `c` with its styles; false when that can't be done here (then its words show). */
+  async function showStyled(c, seq) {
+    const url = styledUrl(c);
+    if (!url || !canStyle(P.media)) return false;
+    try {
+      if (!st.raw.has(c.id)) {
+        const r = await fetch(url, { credentials: 'same-origin', headers: pageHeaders() });
+        if (!r.ok) throw new Error(String(r.status));
+        st.raw.set(c.id, await r.text());
+      }
+      if (seq !== st.seq) return true; // another choice came meanwhile
+      const fonts = fontUrls(P.info && P.info.fonts, (u) => signedUrl(u));
+      const ctl = await startStyled(/** @type {HTMLVideoElement} */ (P.media), st.raw.get(c.id), {
+        fonts,
+        offset: -shift(),
+      });
+      if (seq !== st.seq || st.over) ctl.destroy();
+      else st.styled = ctl;
+      return true;
+    } catch (err) {
+      console.warn('Styled subtitles unavailable, showing their words instead:', err);
+      return false;
+    }
   }
 
   function trackFor(c) {
@@ -118,6 +160,22 @@ export function createSubtitles(P) {
     return cues;
   }
 
+  /** Shows choice `c` as cues on a text track; false when they couldn't be loaded. */
+  async function showWords(c, id) {
+    try {
+      const cues = await cuesFor(c);
+      if (st.current !== id) return true;
+      const tr = trackFor(c);
+      if (tr) {
+        fillTrack(tr, cues, shift(), P.prefs.subPos);
+        tr.mode = 'showing';
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function hideAll() {
     st.tracks.forEach((tr) => {
       tr.mode = 'disabled';
@@ -136,7 +194,9 @@ export function createSubtitles(P) {
     if (!c) return;
     const wasBurn = P.choice.burn != null;
     st.current = id;
+    const seq = ++st.seq;
     hideAll();
+    stopStyled();
     if (c.kind === 'image') {
       P.replan({ burn: c.index });
       if (!quiet)
@@ -147,17 +207,14 @@ export function createSubtitles(P) {
       if (wasBurn) P.replan({ burn: null });
       if (c.kind !== 'off') {
         st.lastOn = id;
-        try {
-          const cues = await cuesFor(c);
-          if (st.current !== id) return;
-          const tr = trackFor(c);
-          if (tr) {
-            fillTrack(tr, cues, shift(), P.prefs.subPos);
-            tr.mode = 'showing';
+        const styled = await showStyled(c, seq);
+        if (seq !== st.seq) return;
+        if (!styled) {
+          if (!(await showWords(c, id))) {
+            if (!quiet) P.announce(t('player.subs_failed', "These subtitles couldn't be loaded."));
+            return;
           }
-        } catch {
-          if (!quiet) P.announce(t('player.subs_failed', "These subtitles couldn't be loaded."));
-          return;
+          if (st.current !== id) return;
         }
       }
       if (!quiet)
@@ -233,6 +290,7 @@ export function createSubtitles(P) {
       title: t('video.subtitles', 'Subtitles'),
       items: st.choices.map((c) => ({
         label: choiceLabel(c),
+        hint: kindLabel(c),
         checked: st.current === c.id,
         onSelect: () => select(c.id),
       })),
@@ -307,7 +365,7 @@ export function createSubtitles(P) {
           : []),
       ],
     };
-    return [list, look, timing];
+    return st.styled ? [list, timing] : [list, look, timing]; // a styled track keeps its own look
   }
 
   function menu(btn, focusKey = null) {
@@ -397,8 +455,16 @@ export function createSubtitles(P) {
     }
   }
 
+  /** The player closed: JASSUB's worker and canvas go with it. */
+  function destroy() {
+    st.over = true;
+    st.seq++;
+    stopStyled();
+  }
+
   return {
     init,
+    destroy,
     refresh,
     toggle,
     nudge,
@@ -410,6 +476,9 @@ export function createSubtitles(P) {
     showButton,
     get current() {
       return st.current;
+    },
+    get styled() {
+      return Boolean(st.styled);
     },
     get choices() {
       return st.choices;

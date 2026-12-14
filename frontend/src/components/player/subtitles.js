@@ -1,6 +1,6 @@
 /**
  * Subtitles: the choices a file offers (files next to it, text tracks inside it, picture tracks the
- * NAS can draw in), WebVTT parsing, and putting cues on a text track at the right time. A converted
+ * NAS can draw in) and what each is made of, WebVTT parsing, and putting cues on a text track at the right time. A converted
  * stream starts at the second it was asked for, so its cues are moved by that start (the sync bug).
  */
 import { t } from '../../i18n.js';
@@ -110,8 +110,30 @@ export function choiceLabel(c) {
   let label = parts.join(' · ') || t('player.subs_track', 'Track {n}', { n: (c.index ?? 0) + 1 });
   if (c.forced) label += ` (${t('player.forced', 'forced')})`;
   if (c.kind === 'side') label += ` · ${t('player.subs_file', 'file')}`;
-  if (c.kind === 'image') label += ` · ${t('player.subs_drawn', 'drawn in by the NAS')}`;
   return label;
+}
+
+/** The address of a choice's ASS/SSA as written (styles and all), or '' when it has none. */
+export function styledUrl(c) {
+  const u = c && c.raw_url;
+  return typeof u === 'string' && u.startsWith('/api/fs/subtitles?') ? u : '';
+}
+
+/** What a choice is made of: 'styled' (ASS/SSA), 'picture' (PGS, VobSub: the NAS draws them in),
+ *  'text' (SRT, WebVTT, words only) or '' for off. */
+export function subtitleKind(c) {
+  if (!c || c.kind === 'off') return '';
+  if (c.kind === 'image') return 'picture';
+  const fmt = String(c.format || c.codec || '').toLowerCase();
+  return styledUrl(c) || fmt === 'ass' || fmt === 'ssa' ? 'styled' : 'text';
+}
+
+/** The kind, as the subtitles menu shows it beside each choice. */
+export function kindLabel(c) {
+  const kind = subtitleKind(c);
+  if (kind === 'styled') return t('player.kind_styled', 'Styled');
+  if (kind === 'picture') return t('player.kind_picture', 'Picture');
+  return kind ? t('player.kind_text', 'Plain text') : '';
 }
 
 /** Where the WebVTT for a choice comes from: the address the NAS gave, else one made from the path. */

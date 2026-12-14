@@ -1,0 +1,7 @@
+abslink 1.3.1 (https://github.com/ThaUnknown/abslink, npm package "abslink"), a message-passing
+helper that JASSUB uses between the page and its worker. It is derived from Comlink
+(https://github.com/GoogleChromeLabs/comlink, by Google LLC, also Apache-2.0).
+Apache License 2.0, in LICENSE.
+
+Kiboto's changes to the files as published on npm: the source map comments are removed, and
+w3c.js (the package's adapters/w3c.js) imports ./abslink.js instead of the package name.

@@ -103802,6 +103802,60 @@
     ]
    }
   },
+  "/api/v1/fs/subtitles/font": {
+   "get": {
+    "description": "A font the video carries as an attachment (index = its stream), for drawing its styled ASS/SSA\nsubtitles in the page. Read from the file each time; nothing is kept.",
+    "operationId": "fs_subtitle_font_api_v1_fs_subtitles_font_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "index",
+      "required": true,
+      "schema": {
+       "title": "Index",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Subtitle Font",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/subtitles/search": {
    "post": {
     "description": "Subtitles OpenSubtitles has for this video in a language (by the file's hash and name).",

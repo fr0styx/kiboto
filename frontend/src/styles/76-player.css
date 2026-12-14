@@ -15,6 +15,8 @@
 .kbp-player.has-backdrop .kbp-backdrop { opacity: 1; }
 .kbp-player.has-played[data-kind="video"] .kbp-backdrop { opacity: 0; }
 .kbp-player .quicklook-video-element { position: relative; z-index: 1; }
+/* styled subtitles (player/styled-subs.js): JASSUB's canvas over the picture, under the controls */
+.kbp-player canvas.JASSUB { z-index: 1; }
 .kbp-player .quicklook-video-center-btn,
 .kbp-player .quicklook-video-badge { z-index: 13; }
 

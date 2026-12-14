@@ -292,6 +292,10 @@ App Center: a grace time on power loss: with a UPS, apps stop after 30 seconds t
 
 App Center: per app, stop it while its data is backed up (off for every app); an app that does not start again afterwards is now an alert.
 
+Videos: styled subtitles inside a film (ASS/SSA signs, songs, positions and colours) are drawn with their styles in the player by libass (JASSUB, kept in Kiboto and loaded only when such a track is chosen), with the film's own fonts or a bundled fallback font; nothing is fetched from the internet, and a browser that can't draw them shows the words as before.
+
+Videos: the subtitles menu says of each track whether it is styled, a picture or plain text.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -343,6 +347,8 @@ Apps: starting a Docker cleanup could now and then fail with an error instead of
 Jobs on a phone no longer shows its title strip under the phone's top bar.
 
 Drive Health: the drives inside the NAS (M.2 slots) no longer squeeze their name to one word per line or run a long pool name under the verdict; empty bays are quieter and long names end in "…" with the full name on hover.
+
+Videos: picture subtitles (Blu-ray PGS and DVD VobSub) drawn in by the NAS failed to start with the current video library, and would have been drawn without their colours; they now show in their own colours, sized to the picture.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

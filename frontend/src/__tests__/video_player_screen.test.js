@@ -177,13 +177,21 @@ describe('video player screen', () => {
     const menu = q('.kbp-menu');
     expect(menu.getAttribute('role')).toBe('menu');
     expect(cc.getAttribute('aria-expanded')).toBe('true');
-    const items = [...menu.querySelectorAll('[role="menuitemradio"]')].map((b) => b.textContent.trim());
-    expect(items.slice(0, 4)).toEqual(['Off', 'German · Deutsch · file', 'English', 'French · drawn in by the NAS']);
+    const radios = [...menu.querySelectorAll('[role="menuitemradio"]')];
+    const label = (b) => b.querySelector('.kbp-menu-label').textContent.trim();
+    expect(radios.slice(0, 4).map(label)).toEqual(['Off', 'German · Deutsch · file', 'English', 'French']);
+    // each track says what it is made of: words only, or pictures the NAS draws in
+    expect(radios.slice(0, 4).map((b) => b.querySelector('.kbp-menu-hint')?.textContent || '')).toEqual([
+      '',
+      'Plain text',
+      'Plain text',
+      'Picture',
+    ]);
     // the file next to the video shows on its own (as before); focus starts on the chosen one
-    expect(document.activeElement.textContent.trim()).toBe('German · Deutsch · file');
+    expect(label(document.activeElement)).toBe('German · Deutsch · file');
     expect(document.activeElement.getAttribute('aria-checked')).toBe('true');
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-    expect(document.activeElement.textContent.trim()).toBe('English');
+    expect(label(document.activeElement)).toBe('English');
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(q('.kbp-menu')).toBeNull();
     expect(document.activeElement).toBe(cc);

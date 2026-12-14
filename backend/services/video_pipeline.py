@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 from dataclasses import dataclass
 from fractions import Fraction
@@ -319,32 +320,81 @@ class Picture:
         return self._scaler.reformat(frame, self.w, self.h, self.pix, interpolation="BILINEAR")
 
 
-def bitmap_rgba(rect) -> Any:
-    """A picture subtitle's rectangle (palette indices + RGBA palette) as a PIL RGBA image."""
+def bitmap_rgba(rect, colours: list | None = None) -> Any:
+    """A picture subtitle's rectangle (palette indices + RGBA palette) as a PIL RGBA image. The
+    palette is the rectangle's second plane when PyAV lists it, else `colours` (RGBA tuples, read
+    from the track by picture_palette.py); without either the rectangle is transparent."""
     from PIL import Image
 
     w, h = int(rect.width), int(rect.height)
     planes = list(rect.planes)
-    idx, pal = bytes(planes[0]), bytes(planes[1]) if len(planes) > 1 else b""
+    idx = bytes(planes[0])
     stride = len(idx) // h if h else w
     img = Image.frombytes("P", (w, h), idx, "raw", "P", stride, 1)
-    pal = pal.ljust(1024, b"\x00")[:1024]
-    # ffmpeg keeps each colour as a native-endian 0xAARRGGBB word: B, G, R, A in memory
-    rgba = b"".join(bytes((pal[i + 2], pal[i + 1], pal[i], pal[i + 3])) for i in range(0, 1024, 4))
+    if len(planes) > 1:
+        pal = bytes(planes[1]).ljust(1024, b"\x00")[:1024]
+        # ffmpeg keeps each colour as a native-endian 0xAARRGGBB word: B, G, R, A in memory
+        rgba = b"".join(bytes((pal[i + 2], pal[i + 1], pal[i], pal[i + 3])) for i in range(0, 1024, 4))
+    else:
+        rgba = b"".join(bytes(c) for c in (list(colours or []) + [(0, 0, 0, 0)] * 256)[:256])
     img.putpalette(rgba, "RGBA")
     return img.convert("RGBA")
+
+
+_VOBSUB_SIZE = re.compile(rb"size:\s*(\d+)\s*x\s*(\d+)", re.I)
+_PGS = ("hdmv_pgs_subtitle", "pgssub")
+_VOBSUB = ("dvd_subtitle", "dvdsub")
+
+
+def picture_canvas(stream) -> tuple[int, int]:
+    """The picture size a subtitle track's rectangles are placed in: the decoder's (older PyAV),
+    a DVD (VobSub) track's "size:" line, else the film's own picture; (0, 0) when none is known.
+    A Blu-ray track says its own with each display set (picture_palette.PgsPalettes.size)."""
+    cc = stream.codec_context
+    w, h = int(getattr(cc, "width", 0) or 0), int(getattr(cc, "height", 0) or 0)
+    if w and h:
+        return w, h
+    m = _VOBSUB_SIZE.search(bytes(getattr(cc, "extradata", None) or b""))
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    from backend.services import media_info
+
+    container = getattr(stream, "container", None)
+    film = media_info.main_video(container) if container is not None else None
+    if film is not None:
+        return int(film.codec_context.width or 0), int(film.codec_context.height or 0)
+    return 0, 0
 
 
 class Burner:
     """Keeps the picture subtitle on screen and draws it into frames that fall inside its time."""
 
     def __init__(self, stream, out_w: int, out_h: int, base: float):
+        from backend.services import picture_palette
+
         self.stream, self.base = stream, base
-        cc = stream.codec_context
-        self.src_w, self.src_h = (cc.width or 0), (cc.height or 0)
+        self.src_w, self.src_h = picture_canvas(stream)
+        codec = getattr(stream.codec_context, "name", "") or ""
+        self.pgs = picture_palette.PgsPalettes() if codec in _PGS else None
+        extradata = bytes(getattr(stream.codec_context, "extradata", None) or b"")
+        self.dvd = picture_palette.vobsub_palette(extradata) if codec in _VOBSUB else None
+        self.colours: list | None = None
+        self.stop: float | None = None  # a DVD subtitle's own "off after" (seconds)
         self.out_w, self.out_h = out_w, out_h
         self.overlay: Any = None
         self.start = self.end = 0.0
+
+    def _read_colours(self, data: bytes) -> None:
+        from backend.services import picture_palette
+
+        if self.pgs is not None:
+            self.pgs.packet(data)
+            if all(self.pgs.size):  # each display set says the picture it was made for (often 1920×1080)
+                self.src_w, self.src_h = self.pgs.size
+            self.colours = self.pgs.colours()
+        elif self.dvd is not None:
+            colours, self.stop = picture_palette.spu_info(data, self.dvd)
+            self.colours = colours or self.colours
 
     def packet(self, packet) -> None:
         import av
@@ -352,6 +402,8 @@ class Burner:
 
         if packet.pts is None:
             return
+        if self.pgs is not None or self.dvd is not None:
+            self._read_colours(bytes(packet))
         t = float(packet.pts * packet.time_base) - self.base
         try:
             rects = self.stream.decode(packet)
@@ -364,17 +416,30 @@ class Burner:
             return
         self.overlay = self._layer(rects)
         self.start = t
-        self.end = t + float(packet.duration * packet.time_base) if packet.duration else float("inf")
+        if packet.duration:
+            self.end = t + float(packet.duration * packet.time_base)
+        else:
+            self.end = t + self.stop if self.stop else float("inf")
 
     def _layer(self, rects):
+        """The rectangles on their canvas, fitted into the output picture with its shape kept (a
+        1920×1080 subtitle canvas over a film cropped to 1920×800 shrinks to fit, centred)."""
         from PIL import Image
 
-        canvas_w = self.src_w or max(int(r.x) + int(r.width) for r in rects)
-        canvas_h = self.src_h or max(int(r.y) + int(r.height) for r in rects)
+        canvas_w = max(self.src_w, *(int(r.x) + int(r.width) for r in rects))
+        canvas_h = max(self.src_h, *(int(r.y) + int(r.height) for r in rects))
         layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
         for r in rects:
-            layer.alpha_composite(bitmap_rgba(r), (int(r.x), int(r.y)))
-        return layer.resize((self.out_w, self.out_h), Image.Resampling.BILINEAR)
+            layer.alpha_composite(bitmap_rgba(r, self.colours), (int(r.x), int(r.y)))
+        scale = min(self.out_w / canvas_w, self.out_h / canvas_h)
+        w, h = max(1, round(canvas_w * scale)), max(1, round(canvas_h * scale))
+        if (w, h) == (self.out_w, self.out_h):
+            return layer.resize((w, h), Image.Resampling.BILINEAR)
+        out = Image.new("RGBA", (self.out_w, self.out_h), (0, 0, 0, 0))
+        out.alpha_composite(
+            layer.resize((w, h), Image.Resampling.BILINEAR), ((self.out_w - w) // 2, (self.out_h - h) // 2)
+        )
+        return out
 
     def draw(self, frame, t: float, pix: str):
         if self.overlay is None or not (self.start <= t < self.end):

@@ -58,6 +58,39 @@ def frontend_packages(lock_path: str) -> list[tuple[str, str, str]]:
 # comes from, and the SHA-256 of the file the pages are built from (tests/test_third_party.py checks it).
 VENDORED = [
     (
+        "JASSUB",
+        "2.5.38",
+        "MIT",
+        "JASSUB (npm jassub 2.5.38, dist/jassub.js and dist/worker; Kiboto's changes in its NOTICE)",
+        "frontend/vendor/jassub/jassub.js",
+        "10fdd135facebceac0fc9c01cace5e2a356e057e9ebb426c463b0f4f84c15ea3",
+    ),
+    (
+        "JASSUB libass WebAssembly",
+        "2.5.38",
+        "LGPL-2.1-or-later AND (FTL OR GPL-2.0-or-later) AND MIT AND MIT-Modern-Variant AND ISC AND NTP AND Zlib AND BSL-1.0",
+        "libass, FreeType, FriBidi, HarfBuzz, Expat, Brotli as JASSUB 2.5.38 builds them (npm jassub, dist/wasm, "
+        "also jassub-worker-modern.wasm, the build for newer browsers); source: https://github.com/ThaUnknown/jassub tag v2.5.38",
+        "frontend/vendor/jassub/wasm/jassub-worker.wasm",
+        "314197e1d0ea9baca8b8605247f02a61789fd835c700c2d426de2d872829d3ab",
+    ),
+    (
+        "Liberation Sans",
+        "2.00.5",
+        "OFL-1.1",
+        "the fallback subtitle font JASSUB ships (npm jassub 2.5.38, dist/default.woff2)",
+        "frontend/vendor/jassub/default.woff2",
+        "886929903707c5bb28b07cd2eed69921b3d5ef5c49c73a0dd1e187ebf6546a4c",
+    ),
+    (
+        "abslink",
+        "1.3.1",
+        "Apache-2.0",
+        "abslink (npm abslink 1.3.1, src/abslink.js, src/types.js, adapters/w3c.js), used by JASSUB",
+        "frontend/vendor/jassub/abslink/abslink.js",
+        "f63dc9e81851891ea4a2109d1f6b76505c58713c6527eb84239941d12870dc4e",
+    ),
+    (
         "guacamole-common-js",
         "1.6.0",
         "Apache-2.0",
@@ -75,6 +108,9 @@ VENDORED = [
     ),
 ]
 VENDORED_NOTICE = [
+    "JASSUB: Copyright (c) 2021-2022 JASSUB contributors; Copyright (c) 2017-2021 JavascriptSubtitlesOctopus contributors.",
+    "Portions of this software are copyright (c) The FreeType Project (www.freetype.org). All rights reserved.",
+    "Liberation Sans: Digitized data copyright (c) 2010 Google Corporation. Copyright (c) 2012 Red Hat, Inc.",
     "guacamole-common-js: Apache Guacamole. Copyright 2020 The Apache Software Foundation.",
     "This product includes software developed at The Apache Software Foundation (https://www.apache.org/).",
     "hls.js: Copyright (c) 2017 Dailymotion (http://www.dailymotion.com).",

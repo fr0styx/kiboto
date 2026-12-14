@@ -202,6 +202,12 @@ def enrich(info: dict[str, Any], target: str, principal: AuthenticatedPrincipal)
         for s in info.get("subtitle_streams") or []
     ]
     out["sidecar_subtitles"] = _sidecars(target, username) if info.get("video") else []
+    # the film's own fonts, for its styled subtitles (loaded by the page only when one is shown)
+    out["fonts"] = (
+        [{**f, "url": url("/fs/subtitles/font", path=target, index=f["index"])} for f in info.get("fonts") or []]
+        if info.get("video")
+        else []
+    )
     version = _version(target)
     for kind in media_art.KINDS:
         found = media_art.source(target, kind, username, info)
@@ -327,6 +333,29 @@ def fs_subtitles(
             raise HTTPException(status_code=404, detail="No such saved subtitle")
         return _from_file(os.path.join(folder, saved), offset, False)
     return _from_file(target, offset, bool(raw))
+
+
+MAX_FONT_BYTES = 32 * 1024 * 1024  # one font; CJK fonts reach 20 MB
+
+
+@router.get("/fs/subtitles/font", dependencies=[READ])
+def fs_subtitle_font(
+    path: str, index: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Response:
+    """A font the video carries as an attachment (index = its stream), for drawing its styled ASS/SSA
+    subtitles in the page. Read from the file each time; nothing is kept."""
+    target = readable_file(path, principal)
+    try:
+        data, mime = media_info.font_data(target, index)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail="No such font") from e  # JASSUB's worker asks; nobody reads it
+    if len(data) > MAX_FONT_BYTES:
+        raise HTTPException(status_code=413, detail="This font is too large")
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 # --- art ----------------------------------------------------------------------------------------

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1345 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1346 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -536,6 +536,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/stream/compat/start` | any of `shares:read`, `storage:read`, `system:view` | {start}: the second of the file where /fs/stream/compat with the same path, start and mode really begins (copy mode lands on the keyframe… |
 | `GET` | `/api/v1/fs/subtitles` | any of `shares:read`, `storage:read`, `system:view` | Subtitles as WebVTT: a text track inside the video (stream=N), a subtitle file next to it (path=the file) or one saved from OpenSubtitles… |
 | `POST` | `/api/v1/fs/subtitles/download` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Saves a found subtitle as name.<language>.srt in Kiboto's data folder, kept by the video's path for everyone who may open it (nothing is… |
+| `GET` | `/api/v1/fs/subtitles/font` | any of `shares:read`, `storage:read`, `system:view` | A font the video carries as an attachment (index = its stream), for drawing its styled ASS/SSA subtitles in the page |
 | `POST` | `/api/v1/fs/subtitles/search` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Subtitles OpenSubtitles has for this video in a language (by the file's hash and name) |
 | `POST` | `/api/v1/fs/thumbs/prefetch` | any of `shares:read`, `storage:read`, `system:view` | Queues a folder's photo and video thumbnails, so they are ready before they scroll into view (NPERF-8) |
 | `POST` | `/api/v1/fs/transfer` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Transfer |
