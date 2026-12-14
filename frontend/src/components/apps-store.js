@@ -36,6 +36,8 @@ import {
   startHereHtml,
 } from './apps-home.js';
 import { appPageHtml } from './apps-page.js';
+import { api } from '../api.js';
+import { placeWords } from './apps-settings.js';
 import { installOf } from './app-installs.js';
 import { emptyStateHtml } from './empty-state.js';
 import '../styles/apps-store-lazy.css'; // the tabs, Discover and the app page (tokens only)
@@ -478,8 +480,24 @@ export function refreshPage(win) {
       portUser: portUserOf(app, state.box),
       catCount: (_data.apps || []).filter((a) => categoryOf(a) === categoryOf(app)).length,
       asks: (_data.asks || []).filter((r) => r.app_id === app.id),
+      dataPlace: _place,
     })
   );
+}
+
+let _place = null; // where apps keep their data ({name, where}), read once for the app pages
+
+/** Reads where apps keep their data (App Center's Settings) once, then draws the page again. */
+function readPlace(win) {
+  if (_place) return;
+  api
+    .get('/api/docker/app-center/settings', { ttlMs: 60000 })
+    .then((s) => {
+      if (!s?.data_folder) return;
+      _place = placeWords(s.data_folder);
+      refreshPage(win);
+    })
+    .catch(() => {}); // someone who may not read it: the page keeps its general line
 }
 
 /**
@@ -497,6 +515,7 @@ export function openAppPage(win, id, { push = true } = {}) {
   _pageId = id;
   showTab(win, 'discover');
   refreshPage(win);
+  readPlace(win);
   main.hidden = true;
   listChrome(win, false);
   wrap.hidden = false;
@@ -599,4 +618,5 @@ export function _resetStoreForTesting() {
   _featured = -1;
   _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
   _on = {};
+  _place = null;
 }

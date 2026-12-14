@@ -7,8 +7,11 @@
   hours from the start, as before.
 - Sign-ins to image registries (private images, Docker Hub's pull limit): app_registries, written
   and never read back.
-- What is shown and not changed here: the days an update can be undone (app_way_back) and the
-  folder where apps keep their data (app_catalog.default_storage_root).
+- The choices other parts of Kiboto follow (app_center_prefs): the days an update can be undone,
+  tidying up on removal, the scheduled cleanup of unused images, Ask to install and the household's
+  news about apps.
+- What is shown and not changed here: the folder where apps keep their data
+  (app_catalog.default_storage_root).
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from typing import Any
 
 from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, json_locked, read_json
-from backend.services import app_registries
+from backend.services import app_center_prefs, app_registries
 
 SETTINGS_FILE = os.path.join(DATA_DIR, "app_center.json")
 POLICIES = ("notify", "auto", "off")
@@ -56,16 +59,16 @@ def _data_folder() -> str:
 
 
 def view() -> dict[str, Any]:
-    from backend.services.app_way_back import WAY_BACK_DAYS
-
     policy, chosen = default_policy()
+    prefs = app_center_prefs.read()
     return {
         "default_policy": policy,
         "default_chosen": chosen,
         "check_hour": check_hour(),
-        "way_back_days": WAY_BACK_DAYS,
+        "way_back_days": prefs["keep_days"],
         "data_folder": _data_folder(),
         "registries": app_registries.registries(),
+        **prefs,
     }
 
 
@@ -78,7 +81,9 @@ def _save_hour(hour: int | None) -> None:
 
 
 def change(fields: dict[str, Any]) -> dict[str, Any]:
-    """Saves the fields sent (default_policy, check_hour); a field not sent stays as it is."""
+    """Saves the fields sent (default_policy, check_hour and app_center_prefs' choices); a field
+    not sent stays as it is."""
+    prefs = app_center_prefs.checked({k: fields[k] for k in (*app_center_prefs.DEFAULTS, "alerts") if k in fields})
     if "default_policy" in fields:
         policy = str(fields["default_policy"] or "")
         if policy not in POLICIES:
@@ -91,6 +96,8 @@ def change(fields: dict[str, Any]) -> dict[str, Any]:
         if hour is not None and (not isinstance(hour, int) or isinstance(hour, bool) or not 0 <= hour <= 23):
             raise ValueError("The hour must be 0 to 23.")
         _save_hour(hour)
+    if prefs:
+        app_center_prefs.save(prefs)
     return view()
 
 

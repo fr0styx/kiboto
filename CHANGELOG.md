@@ -114,6 +114,8 @@ Settings: the search field is called Find a setting and Ctrl+K (Cmd+K on a Mac) 
 
 Getting started opens from Settings › System › Restart or shut down (and from the desktop), no longer from the Overview.
 
+App Center: an app's page says which place it keeps its data on, and an app that ran out of memory says so.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -182,6 +184,10 @@ Photos: a photo opens in Photos' own viewer over the whole window, with Favourit
 
 Notification Center: each person's bell also lists their own news (a folder shared with them, files that came in through their upload link), kept 30 days and read on every device; the badge and Mark all read cover it.
 
+App Center: an app's panel has Start with the NAS, Restart if it stops (it gives up after 5 tries) and Show on desktop, with who can open it, its data folder and its newest backup, each one click away, and Logs, Terminal and Remove… under Advanced.
+
+App Center's Settings: keep the old version 1, 7 or 30 days after an update, tidy up when removing an app, clean up unused images every day or on Sundays at 04:00 (only while the apps' drive is awake), turn Kiboto's own catalog or asking for apps off, choose which news about apps the admins hear, and turn your own app alerts on or off.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -211,6 +217,8 @@ Files: in a narrow window the filter buttons (Photos, Videos, Changed, Size, Per
 Calendar: the event editor's time fields show the whole time on a 12-hour clock.
 
 Settings: the Overview's lines for Storage, Apps and Hardware & power were empty until the next live reading arrived.
+
+App Center: a long reason under a stopped app's name no longer runs over its name.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

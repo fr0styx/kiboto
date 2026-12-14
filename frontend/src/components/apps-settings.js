@@ -6,12 +6,17 @@
  * network · what the admins are told and an Advanced list (registry sign-ins as one row that opens
  * its form). Every value is read from the server; a setting Kiboto does not have is not drawn as a
  * switch, only as a link to where it lives. A password is written and never shown again.
+ * appcv-b: the switches and selects the board draws, each one a setting the code follows (defaults
+ * are what Kiboto did before): the person's own app alerts, the days the old version is kept, the
+ * cleanup (admins), Kiboto's own catalog, Ask to install, the Apps firewall tick (admins) and the
+ * five kinds of news about apps the household hears.
  */
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
 import { iconSvg } from './apps-icons.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
+import { formatDateTime } from '../format.js';
 import { appsDockerNetsHtml, installAppsDockerNets } from './apps-docker-nets.js';
 
 const POLICIES = ['notify', 'auto', 'off'];
@@ -21,7 +26,7 @@ export function policyWords(p) {
   if (p === 'auto')
     return [
       t('apset.pol_auto', 'Install them by themselves'),
-      t('apset.pol_auto_note', 'Each app is backed up first and can go back for 7 days.'),
+      t('apset.pol_auto_note', 'Each app is backed up first and can go back to the version before.'),
     ];
   if (p === 'off')
     return [t('apset.pol_off', "Don't look for them"), t('apset.pol_off_note', 'Apps stay on the version they have.')];
@@ -53,6 +58,11 @@ function meHtml() {
       t('apset.view_note', 'On every device you sign in to.'),
       html`<div class="aps-segs" role="radiogroup" id="aps-set-view" aria-label="${t('apset.view', 'Show my apps as')}" data-i18n-aria-label="apset.view">${view('table', t('apv.view_table', 'List'))}${view('cards', t('apv.view_cards', 'Cards'))}</div>`
     )}
+    ${row(
+      t('acv.tell_me', 'Tell me about my apps'),
+      t('acv.tell_me_note', 'App alerts in your bell and on your phone. Notifications has more choices.'),
+      html`<input type="checkbox" role="switch" id="aps-set-tellme" class="aps-switch" aria-label="${t('acv.tell_me', 'Tell me about my apps')}" data-i18n-aria-label="acv.tell_me">`
+    )}
   </section>`;
 }
 
@@ -66,18 +76,23 @@ function updatesHtml() {
   return html`<section class="aps-set-card" aria-labelledby="aps-set-upd">
     <h4 class="aps-set-card-title" id="aps-set-upd">${t('mgmt.docker_filter_updates', 'Updates')}</h4>
     <div role="radiogroup" class="aps-set-choices" aria-labelledby="aps-set-upd">${POLICIES.map(choice)}</div>
-    <p class="aps-set-note">${t('apset.updates_note', 'An app with its own "Update automatically" does that instead.')}</p>
+    <p class="aps-set-note">${t('apset.own_auto_note', 'An app with its own "Update automatically" does that instead.')}</p>
     <label class="aps-set-line" for="aps-set-hour"><span class="aps-set-words"><span class="aps-set-name">${t('apset.hour', 'Look for new versions at')}</span></span>
       ${selectWrap(html`<select id="aps-set-hour" class="aps-set-select">${hours}</select>`)}</label>
-    <p class="aps-set-note" id="aps-set-wayback"></p>
+    <div class="aps-set-kv"><span class="aps-set-name">${t('acv.backup_first', 'Back up its data first')}</span><span class="aps-set-val">${t('acv.always', 'Always')}</span></div>
+    <label class="aps-set-line" for="aps-set-keep"><span class="aps-set-words"><span class="aps-set-name">${t('acv.keep_old', 'Keep the old version')}</span></span>
+      ${selectWrap(html`<select id="aps-set-keep" class="aps-set-select" data-aps-pref="keep_days"><option value="1">${t('acv.keep_1', '1 day')}</option><option value="7">${t('acv.keep_7', '7 days')}</option><option value="30">${t('acv.keep_30', '30 days')}</option></select>`)}</label>
   </section>`;
 }
 
 function placesHtml() {
   return html`<section class="aps-set-card" aria-labelledby="aps-set-src">
       <h4 class="aps-set-card-title" id="aps-set-src">${t('apset.sources', 'Where apps come from')}</h4>
-      <p class="aps-set-note">${t('apset.sources_note', 'Kiboto checked every app of its own catalog. It has not checked apps from other sources.')}</p>
+      <div class="aps-set-line" id="aps-set-catalog-line" hidden><span class="aps-set-words"><span class="aps-set-name" id="aps-set-catalog-l">${t('acv.catalog', 'Kiboto catalog')}</span><span class="aps-set-note" id="aps-set-catalog-n"></span></span>
+        <input type="checkbox" role="switch" id="aps-set-catalog" class="aps-switch" aria-labelledby="aps-set-catalog-l"></div>
       <div id="aps-community-mount"></div>
+      <p class="aps-set-warnbox">${iconSvg('warn', 'aps-set-warn-ic')}<span>${t('apset.sources_note', 'Kiboto checked every app of its own catalog. It has not checked apps from other sources.')}</span></p>
+      <p class="aps-set-note aps-set-when" id="aps-set-src-when" hidden></p>
     </section>
     <section class="aps-set-card" aria-labelledby="aps-set-data">
       <h4 class="aps-set-card-title" id="aps-set-data">${t('apset.data', 'Where app data lives')}</h4>
@@ -115,29 +130,43 @@ function registriesHtml() {
   </section>`;
 }
 
+/** The household's news about apps, one switch each (app_center_prefs.ALERTS); all on until changed. */
+export const ALERT_KINDS = () => [
+  ['crash', t('acv.al_crash', 'An app crashes or keeps restarting')],
+  ['updates', t('apset.al_new', 'New versions of your apps')],
+  ['password', t('apset.al_held', 'App updates that wait for your password')],
+  ['guard', t('acv.al_guard', 'An app’s folders could not be put back after an update')],
+  ['git', t('apset.al_git', 'Apps that follow a Git repository')],
+];
+
 function alertsHtml() {
-  const kinds = [
-    t('apset.al_crash', 'An app crashes, keeps restarting or Docker stops answering'),
-    t('apset.al_new', 'New versions of your apps'),
-    t('apset.al_held', 'App updates that wait for your password'),
-    t('apset.al_db', 'A database that needs an upgrade'),
-    t('apset.al_git', 'Apps that follow a Git repository'),
-    t('apset.al_guard', 'An app’s data guard'),
-  ];
+  const line = ([kind, words]) =>
+    html`<div class="aps-set-line"><span class="aps-set-words"><span class="aps-set-name" id="aps-set-al-${kind}">${words}</span></span>
+      <input type="checkbox" role="switch" class="aps-switch" data-aps-alert="${kind}" aria-labelledby="aps-set-al-${kind}" checked></div>`;
   return html`<section class="aps-set-card aps-set-admin" aria-labelledby="aps-set-al">
     <h4 class="aps-set-card-title" id="aps-set-al">${t('acv.tell_admins', 'Tell the admins when')}</h4>
-    <ul class="aps-set-kinds">${kinds.map((k) => html`<li>${iconSvg('check', 'aps-set-kind-ic')}<span>${k}</span></li>`)}</ul>
-    <p class="aps-set-note">${t('acv.alerts_how', 'One switch covers all of these, with how they arrive (bell, email, phone):')}</p>
+    <div class="aps-set-alerts">${ALERT_KINDS().map(line)}</div>
+    <p class="aps-set-note">${t('acv.alerts_arrive', 'How they arrive (bell, email, phone):')}</p>
     <button type="button" class="aps-set-go" data-aps-goto="mgmt-pane-notifications">${t('acv.notifications_go', 'Notifications')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
   </section>`;
 }
 
-/** Clean up: an experts' tool (appui-b: kept out of the household view), so the whole card is. */
+/** Clean up (administrators, appcv-b): tidying up on removal, the schedule for unused images (only
+ *  while the apps' drive is awake), and Free up space… now. */
 function upkeepHtml() {
-  return html`<section class="aps-set-card aps-set-experts" aria-labelledby="aps-set-keep">
-    <h4 class="aps-set-card-title" id="aps-set-keep">${t('acv.clean_up', 'Clean up')}</h4>
+  const every = (v, words) => html`<option value="${v}">${words}</option>`;
+  return html`<section class="aps-set-card aps-set-admin" aria-labelledby="aps-set-clean">
+    <h4 class="aps-set-card-title" id="aps-set-clean">${t('acv.clean_up', 'Clean up')}</h4>
+    ${row(
+      t('acv.tidy', 'Tidy up when removing an app'),
+      t('acv.tidy_note', 'Its downloaded app files go too.'),
+      html`<input type="checkbox" role="switch" id="aps-set-tidy" class="aps-switch" data-aps-pref="tidy_on_remove" aria-label="${t('acv.tidy', 'Tidy up when removing an app')}" data-i18n-aria-label="acv.tidy">`
+    )}
+    <label class="aps-set-line" for="aps-set-cleanup"><span class="aps-set-words"><span class="aps-set-name">${t('acv.unused', 'Unused images')}</span></span>
+      ${selectWrap(html`<select id="aps-set-cleanup" class="aps-set-select" data-aps-pref="image_cleanup">${every('off', t('acv.clean_off', 'When I ask'))}${every('daily', t('acv.clean_daily', 'Every day, 04:00'))}${every('weekly', t('acv.clean_weekly', 'Sundays, 04:00'))}</select>`)}</label>
+    <p class="aps-set-note aps-set-moon">${iconSvg('M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', 'aps-set-moon-ic')}<span>${t('acv.clean_awake', 'Only while the Apps disk is already awake.')}</span></p>
     <p class="aps-set-note">${t('apset.prune_note', 'Free up space removes images and leftovers no app uses. You choose what goes first.')}</p>
-    <div class="aps-set-btns"><button type="button" class="aps-pill aps-set-experts" id="btn-cw-prune">${t('apset.prune', 'Free up space…')}</button></div>
+    <div class="aps-set-btns"><button type="button" class="aps-pill" id="btn-cw-prune">${t('apset.prune', 'Free up space…')}</button></div>
   </section>`;
 }
 
@@ -147,7 +176,11 @@ function whoHtml() {
   return html`<section class="aps-set-card" aria-labelledby="aps-set-ask">
       <h4 class="aps-set-card-title" id="aps-set-ask">${t('apset.ask', 'Who may install')}</h4>
       <div class="aps-set-kv"><span class="aps-set-name">${t('acv.install_apps', 'Install apps')}</span><span class="aps-set-val">${t('acv.install_who', 'Administrators and app managers')}</span></div>
-      <div class="aps-set-kv"><span class="aps-set-name">${t('acv.may_ask', 'Others may ask for an app')}</span><span class="aps-set-val">${t('acv.may_ask_who', 'Adults')}</span></div>
+      ${row(
+        t('acv.may_ask', 'Others may ask for an app'),
+        t('acv.may_ask_note', 'Adults who don’t install apps. Requests reach you as a notification.'),
+        html`<input type="checkbox" role="switch" id="aps-set-may-ask" class="aps-switch" data-aps-pref="others_may_ask" aria-label="${t('acv.may_ask', 'Others may ask for an app')}" data-i18n-aria-label="acv.may_ask" checked>`
+      )}
       <p class="aps-set-note">${t('apset.ask_note', 'Administrators and app managers install apps. Other adults may ask for one: the request reaches you as a notification, and you approve or decline it here. Kids and guests can’t ask.')}</p>
       <button type="button" class="aps-set-go aps-set-admin" data-aps-access aria-expanded="false" aria-controls="aps-set-access-card">${t('acv.see_access', 'See who can open each app')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
     </section>`;
@@ -158,6 +191,8 @@ function networkHtml() {
   return html`<section class="aps-set-card aps-set-admin" aria-labelledby="aps-set-net">
       <h4 class="aps-set-card-title" id="aps-set-net">${t('acv.network', 'Network')}</h4>
       <p class="aps-set-note">${t('acv.network_note', 'New apps open on your home network. Reaching them from outside is set up in Away from home.')}</p>
+      <div class="aps-set-line" id="aps-set-outside-line" hidden><span class="aps-set-words"><span class="aps-set-name" id="aps-set-outside-l">${t('acv.outside', 'Outside may reach app ports')}</span><span class="aps-set-note">${t('acv.outside_note', 'Opens their ports in the firewall.')}</span></span>
+        <input type="checkbox" role="switch" id="aps-set-outside" class="aps-switch" aria-labelledby="aps-set-outside-l"></div>
       <button type="button" class="aps-set-go" data-aps-goto="mgmt-pane-network-wireguard">${t('acv.away_go', 'Public links: Away from home')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
     </section>`;
 }
@@ -169,6 +204,7 @@ function advancedHtml() {
       <ul class="aps-set-advs">
         <li><button type="button" class="aps-set-adv" data-aps-regs aria-expanded="false" aria-controls="aps-set-regs-card"><span class="aps-set-adv-t">${t('apset.regs', 'Registry sign-ins')}</span><span class="aps-set-adv-v" id="aps-set-regs-n"></span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
         <li><button type="button" class="aps-set-adv" id="btn-cw-restore"><span class="aps-set-adv-t">${t('apv.restore', 'Restore an app')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
+        <li><button type="button" class="aps-set-adv" data-aps-order><span class="aps-set-adv-t">${t('acv.start_order', 'Start order of apps and machines')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
         <li class="aps-set-experts"><button type="button" class="aps-set-adv" id="btn-cw-stacks"><span class="aps-set-adv-t">${t('cw.stacks', 'Compose stacks')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
         <li class="aps-set-admin"><button type="button" class="aps-set-adv" data-aps-goto="mgmt-pane-security"><span class="aps-set-adv-t">${t('ascan.title', 'Known weaknesses in app images')}</span><span class="aps-set-adv-v">${t('aps.set_in_security', 'Settings › Security')}</span>${iconSvg('chevron', 'aps-set-go-ic')}</button></li>
       </ul>
@@ -239,18 +275,29 @@ export function registriesListHtml(regs) {
   );
 }
 
+const reachWords = () => ({
+  home: t('apset.at_home', 'At home'),
+  private: t('apset.at_private', 'Private network'),
+  public: t('apset.at_public', 'Public link'),
+});
+
+/** Who may open an app ("Everyone", "Administrators", the people and groups picked). */
+function whoWords(r) {
+  if (r.who === 'everyone') return t('apset.who_all', 'Everyone');
+  if (r.who === 'some')
+    return [...(r.people || []), ...(r.groups || [])].join(', ') || t('apset.who_admins', 'Administrators');
+  return t('apset.who_admins', 'Administrators');
+}
+
+/** An app's access in a few words for its panel: who, and from where ("Everyone · At home"). */
+export function accessWords(r) {
+  return `${whoWords(r)} · ${reachWords()[r.mode] || r.mode}`;
+}
+
 /** Who can open and who looks after each app, from the server's overview and the apps installed. */
 export function accessTableHtml(names, overview) {
-  const reach = {
-    home: t('apset.at_home', 'At home'),
-    private: t('apset.at_private', 'Private network'),
-    public: t('apset.at_public', 'Public link'),
-  };
-  const who = (r) => {
-    if (r.who === 'everyone') return t('apset.who_all', 'Everyone');
-    if (r.who === 'some') return [...r.people, ...r.groups].join(', ') || t('apset.who_admins', 'Administrators');
-    return t('apset.who_admins', 'Administrators');
-  };
+  const reach = reachWords();
+  const who = whoWords;
   const rows = names.map((name) => {
     const r = overview.apps?.[name] ||
       overview.default || {
@@ -266,10 +313,22 @@ export function accessTableHtml(names, overview) {
   return html`<table class="aps-set-table"><thead><tr><th scope="col">${t('apset.col_app', 'Installed app')}</th><th scope="col">${t('apset.col_open', 'Who can open it')}</th><th scope="col">${t('apset.col_care', 'Who looks after it')}</th><th scope="col">${t('apset.col_reach', 'Reached from')}</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+/** The person's own row "Apps" of the Notification Center (notif_prefs: bell and phone unless changed). */
+export function myAppAlerts(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const prefs = (user && (user.preferences || user.user?.preferences)) || {};
+  const row = prefs.notif?.apps?.apps;
+  return row && typeof row === 'object' ? row : { bell: true, phone: true, email: false };
+}
+
+/** Whether "Tell me about my apps" is on: the row sends somewhere. */
+export const tellsMe = (row) => Boolean(row.bell || row.phone || row.email);
+
 /** The person's own switches as they are now. */
 export function showMine(win, { details, view }) {
   const box = /** @type {HTMLInputElement | null} */ (win.querySelector('#aps-set-details'));
   if (box) box.checked = Boolean(details);
+  const tell = /** @type {HTMLInputElement | null} */ (win.querySelector('#aps-set-tellme'));
+  if (tell) tell.checked = tellsMe(myAppAlerts());
   for (const b of win.querySelectorAll('[data-aps-view]')) {
     const on = /** @type {HTMLElement} */ (b).dataset.apsView === view;
     b.setAttribute('aria-checked', String(on));
@@ -283,13 +342,16 @@ export function showHousehold(win, s) {
     r.checked = r.value === s.default_policy;
   const hour = /** @type {HTMLSelectElement | null} */ (win.querySelector('#aps-set-hour'));
   if (hour) hour.value = s.check_hour == null ? '' : String(s.check_hour);
-  const back = win.querySelector('#aps-set-wayback');
-  if (back)
-    back.textContent = t(
-      'apset.wayback',
-      'After an update, an app can go back to the version before for {days} days.',
-      { days: s.way_back_days }
-    );
+  const val = (sel, v) => {
+    const el = /** @type {HTMLInputElement | null} */ (win.querySelector(sel));
+    if (el && v !== undefined) el.type === 'checkbox' ? (el.checked = Boolean(v)) : (el.value = String(v));
+  };
+  val('#aps-set-keep', s.keep_days ?? s.way_back_days);
+  val('#aps-set-tidy', s.tidy_on_remove);
+  val('#aps-set-cleanup', s.image_cleanup);
+  val('#aps-set-may-ask', s.others_may_ask);
+  for (const [kind] of ALERT_KINDS())
+    val(`[data-aps-alert="${kind}"]`, s.alerts ? s.alerts[kind] !== false : undefined);
   const place = placeWords(s.data_folder);
   const folder = win.querySelector('#aps-set-folder');
   if (folder) {
@@ -324,6 +386,37 @@ function showPart(win, part) {
     b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.apsPart === part));
   const target = win.querySelector(part === 'home' ? '#aps-settings .aps-set-home' : '#aps-settings .aps-set-me');
   target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+}
+
+/** "Tell me about my apps": the person's "Apps" row in the Notification Center, all off or on as
+ *  Kiboto starts it (bell and phone; their e-mail tick kept). */
+async function saveTellMe(input) {
+  const was = myAppAlerts();
+  const next = input.checked
+    ? { bell: true, phone: true, email: Boolean(was.email) }
+    : { bell: false, phone: false, email: false };
+  try {
+    const m = await import('./notif-center/center.js');
+    await m.saveChoices({ apps: { ...m.myChoices().apps, apps: next } });
+    showToast(t('apset.saved', 'Saved.'), 'success');
+  } catch (err) {
+    input.checked = !input.checked;
+    showToast(err instanceof Error ? err.message : String(err), 'error');
+  }
+}
+
+/** A household switch or select of app_center_prefs, saved at once; put back when refused. */
+async function savePref(el) {
+  const input = /** @type {HTMLInputElement} */ (el);
+  const field = input.dataset.apsPref || '';
+  const value = input.type === 'checkbox' ? input.checked : field === 'keep_days' ? Number(input.value) : input.value;
+  if (!(await saveHousehold({ [field]: value })) && input.type === 'checkbox') input.checked = !input.checked;
+}
+
+async function saveAlert(el) {
+  const input = /** @type {HTMLInputElement} */ (el);
+  if (!(await saveHousehold({ alerts: { [input.dataset.apsAlert || '']: input.checked } })))
+    input.checked = !input.checked;
 }
 
 async function saveHousehold(body) {
@@ -378,7 +471,7 @@ function onViewKeys(e, hooks) {
  * Wires the page once.
  * @param {HTMLElement} win
  * @param {{ onBack: () => unknown, onDetails: (on: boolean) => unknown, onView: (v: string) => unknown,
- *   restore: () => unknown, prune: () => unknown, stacks: () => unknown }} hooks
+ *   restore: () => unknown, prune: () => unknown, stacks: () => unknown, reloadCatalog?: () => unknown }} hooks
  */
 export function bindAppsSettings(win, hooks) {
   const panel = win && win.querySelector('#aps-settings');
@@ -394,6 +487,11 @@ export function bindAppsSettings(win, hooks) {
     if (el.name === 'aps-set-policy') saveHousehold({ default_policy: el.value });
     if (el.id === 'aps-set-hour')
       saveHousehold(el.value === '' ? { every_day: true } : { check_hour: Number(el.value) });
+    if (el.dataset?.apsPref) savePref(el);
+    if (el.dataset?.apsAlert) saveAlert(el);
+    if (el.id === 'aps-set-tellme') saveTellMe(el);
+    if (el.id === 'aps-set-catalog') saveCatalog(el, hooks);
+    if (el.id === 'aps-set-outside') saveOutside(el);
   });
   const find = /** @type {HTMLInputElement | null} */ (panel.querySelector('#aps-set-find'));
   find?.addEventListener('input', () => findSetting(win, find.value));
@@ -409,6 +507,7 @@ export function bindAppsSettings(win, hooks) {
     '[data-aps-regs]': (b) => toggleCard(win, b, 'aps-set-regs-card'),
     '[data-aps-access]': (b) => toggleCard(win, b, 'aps-set-access-card'),
     '[data-aps-part]': (b) => showPart(win, b.dataset.apsPart),
+    '[data-aps-order]': () => import('./start-order.js').then((m) => m.openStartOrder()),
     '#btn-cw-restore': () => hooks.restore(),
     '#btn-cw-prune': () => hooks.prune(),
     '#btn-cw-stacks': () => hooks.stacks(),
@@ -420,6 +519,63 @@ export function bindAppsSettings(win, hooks) {
       if (hit) return fn(/** @type {HTMLElement} */ (hit));
     }
   });
+}
+
+/** Kiboto's own catalog as a switch with its count, and when the community apps were last fetched. */
+export function showSources(win, sources) {
+  const own = sources.find((x) => x.id === 'builtin');
+  const line = /** @type {HTMLElement | null} */ (win.querySelector('#aps-set-catalog-line'));
+  if (line && own) {
+    line.hidden = false;
+    /** @type {HTMLInputElement} */ (win.querySelector('#aps-set-catalog')).checked = own.enabled !== false;
+    const n = win.querySelector('#aps-set-catalog-n');
+    if (n) n.textContent = t('acv.catalog_note', 'Apps checked by Kiboto: {count}', { count: own.item_count || 0 });
+  }
+  const other = sources.find((x) => x.id !== 'builtin' && x.enabled && x.last_synced);
+  const when = /** @type {HTMLElement | null} */ (win.querySelector('#aps-set-src-when'));
+  if (when) {
+    when.hidden = !other;
+    when.textContent = other ? t('acv.src_updated', 'Updated {when}', { when: formatDateTime(other.last_synced) }) : '';
+  }
+}
+
+async function saveCatalog(input, hooks) {
+  try {
+    await api.post('/api/docker/catalog/sources/builtin/toggle', { enabled: input.checked });
+    showToast(t('apset.saved', 'Saved.'), 'success');
+    hooks.reloadCatalog?.();
+  } catch (err) {
+    input.checked = !input.checked;
+    showToast(err instanceof Error ? err.message : String(err), 'error');
+  }
+}
+
+/** "Outside may reach app ports": the Apps tick of the firewall (Settings › Security), shown where
+ *  Kiboto runs the firewall; while it is off every port is open, so the switch waits for it. */
+export function showOutside(win, fw) {
+  const line = /** @type {HTMLElement | null} */ (win.querySelector('#aps-set-outside-line'));
+  const input = /** @type {HTMLInputElement | null} */ (win.querySelector('#aps-set-outside'));
+  if (!line || !input) return;
+  line.hidden = !fw?.possible;
+  input.checked = fw?.outside?.apps === true;
+  input.disabled = !fw?.enabled;
+  input.title = fw?.enabled ? '' : t('acv.fw_off', 'Turn on the firewall in Settings › Security first.');
+  /** @type {any} */ (input)._fw = fw;
+}
+
+async function saveOutside(input) {
+  const fw = input._fw || {};
+  try {
+    const next = await api.put('/api/security/firewall', {
+      enabled: Boolean(fw.enabled),
+      outside: { apps: input.checked },
+    });
+    input._fw = next;
+    showToast(t('apset.saved', 'Saved.'), 'success');
+  } catch (err) {
+    input.checked = !input.checked;
+    showToast(err instanceof Error ? err.message : String(err), 'error');
+  }
 }
 
 /**
@@ -435,7 +591,11 @@ export async function renderAppsSettings(win, ctx) {
   import('./catalog-community.js') // the community catalog's switch, off by default (C11)
     .then((m) => m.renderCommunitySwitch(ctx.reloadCatalog, mount))
     .catch(() => {});
-  const reads = [api.get('/api/docker/app-center/settings').then((s) => showHousehold(win, s))];
+  const reads = [
+    api.get('/api/docker/app-center/settings').then((s) => showHousehold(win, s)),
+    api.get('/api/docker/catalog/sources').then((list) => showSources(win, Array.isArray(list) ? list : [])),
+  ];
+  if (ctx.admin) reads.push(api.get('/api/security/firewall').then((fw) => showOutside(win, fw)));
   if (ctx.admin)
     reads.push(
       api.get('/api/docker/app-center/access').then((o) => {

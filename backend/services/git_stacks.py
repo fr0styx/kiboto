@@ -553,8 +553,12 @@ def _has_volumes(text: str, services: list[str]) -> bool:
 
 
 def tell(app: str, commit: str, message: str, why: str = "") -> None:
-    """The household hears of a new version of the app's Compose file."""
+    """The household hears of a new version of the app's Compose file (unless it chose not to)."""
+    from backend.services.app_center_prefs import alert_on
     from backend.services.notifications import alert_text, send_notification
+
+    if not alert_on("git"):
+        return
 
     short = commit[:7]
     if why:

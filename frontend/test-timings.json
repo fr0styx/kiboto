@@ -69,6 +69,7 @@
   "frontend/src/__tests__/appc_sections.test.js": 0.18,
   "frontend/src/__tests__/appc_widget_move.test.js": 0.2,
   "frontend/src/__tests__/appcv_a_app_center.test.js": 0.9,
+  "frontend/src/__tests__/appcv_b_app_center.test.js": 1.26,
   "frontend/src/__tests__/appearance_revamp_studio.test.js": 0.3,
   "frontend/src/__tests__/appqw_duplicates_roles.test.js": 0.06,
   "frontend/src/__tests__/appqw_links_roles.test.js": 0.15,

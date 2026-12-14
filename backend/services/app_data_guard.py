@@ -376,6 +376,7 @@ def settle(app: str, guard: dict[str, Any] | None, back: bool) -> str:
 
 
 def _tell_kept(app: str, guard: dict[str, Any], where: str) -> None:
+    from backend.services.app_center_prefs import alert_on
     from backend.services.notifications import alert_text, send_notification
 
     if guard.get("snapshots"):
@@ -391,6 +392,8 @@ def _tell_kept(app: str, guard: dict[str, Any], where: str) -> None:
             "restore the app from it there."
         )
     logger.error("[Apps] %s: the folders did not all go back; the copy from before the update stays: %s", app, where)
+    if not alert_on("guard"):  # App Center → Settings → Tell the admins when; the log line above stays
+        return
     try:
         send_notification(
             title=f"{app}: its folders were not put back",

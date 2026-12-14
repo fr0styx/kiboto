@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
+from backend.services.app_center_prefs import alert_on
 
 _TOLD: dict[str, str] = {}  # app name -> the condition last told ("" = well)
 _DOCKER = {"misses": 0, "told": False}
@@ -84,7 +85,9 @@ def look(
         if condition == was:
             continue
         _TOLD[name] = condition
-        if condition:
+        if condition and not alert_on("crash"):  # App Center → Settings → Tell the admins when
+            logger.info("[Apps] %s needs a look; the household chose not to hear of it", name)
+        elif condition:
             what = _WORDS.get(condition, condition)
             _send(send)(
                 f"{name} needs a look",

@@ -135,6 +135,10 @@ def ask(username: str, app_id: str, note: str = "") -> dict[str, Any]:
     """Records a request and tells the household. 409 when this person has one open for the app."""
     if not username:
         raise RequestError(403, "app_request_people_only", "Only a person signed in to Kiboto can ask for an app.")
+    from backend.services.app_center_prefs import others_may_ask
+
+    if not others_may_ask():
+        raise RequestError(403, "app_request_off", "Asking for apps is turned off in App Center's Settings.")
     name = _app_name(app_id)
     now = time.time()
     items = _read(now)

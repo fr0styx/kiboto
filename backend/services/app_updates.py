@@ -79,11 +79,16 @@ _SAID = {
 }
 
 
+# the choice in App Center → Settings → Tell the admins when that each kind follows
+_CHOICE = {"": "updates", "password": "password", "database": "updates"}
+
+
 def _tell(waiting: dict[str, list[str]]) -> None:
+    from backend.services.app_center_prefs import alert_on
     from backend.services.notifications import alert_text, send_notification
 
     for hold, apps in waiting.items():
-        if not apps:
+        if not apps or not alert_on(_CHOICE.get(hold, "updates")):
             continue
         alert, title, message = _SAID[hold]
         names = ", ".join(apps)

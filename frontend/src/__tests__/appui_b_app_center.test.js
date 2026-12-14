@@ -109,15 +109,16 @@ describe('Installed', () => {
     cm._setCwUpdatesCacheForTesting(null);
   });
 
-  it('keeps Clean up out of the household view: not on the page, not in "⋯"', () => {
+  it('keeps Clean up out of Installed and "⋯"; on Settings it is a card for administrators (appcv-b)', () => {
     cm.initContainersManager();
     expect($('#aps-installed').textContent).not.toContain('Clean up');
     expect(cm.cwMoreItems().map((i) => i.key)).not.toContain('prune');
     localStorage.setItem('kiboto_apps_details', '1');
     expect(cm.cwMoreItems().map((i) => i.key)).toContain('prune');
-    // its button on Settings is an experts' tool, hidden in the simple view
-    expect($('#btn-cw-prune').classList.contains('aps-set-experts')).toBe(true);
-    expect(css).toContain('#containers-manager-window.cw-simple .aps-set-experts { display: none; }');
+    localStorage.removeItem('kiboto_apps_details');
+    // its card on Settings is shown to administrators, in the simple view too
+    expect($('#btn-cw-prune').closest('.aps-set-card')?.classList.contains('aps-set-admin')).toBe(true);
+    expect($('#btn-cw-prune').closest('.aps-set-experts')).toBeNull();
   });
 
   it('"⋯" is a short menu with menu and menuitem roles, grouped, and leads to Settings', () => {
@@ -226,7 +227,7 @@ describe("App Center's Settings", () => {
     expect($('.aps-side [data-aps-tab="installed"]').getAttribute('aria-current')).toBe('page');
   });
 
-  it("shows the household's stored values; the way back as text; the data folder read-only", async () => {
+  it("shows the household's stored values; the days of the way back as a select; the data folder read-only", async () => {
     document.body.innerHTML = `<div id="w">${String(aset.settingsHtml())}</div>`;
     const w = /** @type {HTMLElement} */ (document.getElementById('w'));
     aset.showHousehold(w, {
@@ -240,7 +241,7 @@ describe("App Center's Settings", () => {
       /** @type {HTMLInputElement} */ (w.querySelector('input[name="aps-set-policy"][value="auto"]')).checked
     ).toBe(true);
     expect(/** @type {HTMLSelectElement} */ (w.querySelector('#aps-set-hour')).value).toBe('4');
-    expect(w.querySelector('#aps-set-wayback')?.textContent).toContain('7 days');
+    expect(/** @type {HTMLSelectElement} */ (w.querySelector('#aps-set-keep')).value).toBe('7');
     expect(w.querySelector('#aps-set-folder')?.tagName).not.toBe('INPUT');
     expect(w.querySelector('#aps-set-folder')?.textContent).toBe('appdata'); // its name, not a raw path (appcv-a)
     expect(w.querySelector('#aps-set-folder-where')?.textContent).toBe('In /srv');
@@ -313,12 +314,13 @@ describe("App Center's Settings", () => {
     expect(css).toContain('#containers-manager-window:not(.aps-admin) .aps-set-admin');
   });
 
-  it('alerts are one switch: the page lists what it covers and leads to Notifications', () => {
+  it('the admins are told of five kinds of news about apps, each its own switch, and how in Notifications', () => {
     document.body.innerHTML = `<div id="w">${String(aset.settingsHtml())}</div>`;
-    const kinds = [...document.querySelectorAll('.aps-set-kinds li')].map((li) => li.textContent);
+    const kinds = [...document.querySelectorAll('.aps-set-alerts .aps-set-name')].map((li) => li.textContent);
     expect(kinds).toContain('New versions of your apps');
-    expect(kinds.length).toBeGreaterThan(3);
-    expect(document.querySelector('.aps-set-kinds input')).toBeNull();
+    expect(kinds).toHaveLength(5);
+    expect(document.querySelectorAll('.aps-set-alerts input[data-aps-alert]')).toHaveLength(5);
+    expect(document.querySelector('.aps-set-admin [data-aps-goto="mgmt-pane-notifications"]')).not.toBeNull();
   });
 });
 
@@ -373,12 +375,12 @@ describe("an app's own Settings page", () => {
     expect(appset.closeAppSettings()).toBe(false);
   });
 
-  it('lists who can open it, Git and start order, pin, folder, notes, and the configuration for experts', () => {
+  it('lists Git and start order, pin, folder, notes, and the configuration for experts (who can open it is a row)', () => {
     /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', scopes: ['*'], preferences: {} };
     localStorage.setItem('kiboto_apps_details', '1');
     window.openAppAccess = vi.fn();
     const labels = cm.cwAppItems(box('solo')).map((i) => i.label);
-    expect(labels).toContain('Who can open it');
+    expect(labels).not.toContain('Who can open it');
     expect(labels).toContain('Edit configuration');
     expect(labels).toContain('Details and log');
     localStorage.removeItem('kiboto_apps_details');

@@ -1,6 +1,7 @@
 """An app's way back to the version before its last update (E3).
 
-After an update the old containers stay, stopped and renamed, for WAY_BACK_DAYS: go_back puts them
+After an update the old containers stay, stopped and renamed, for the household's days (App Center →
+Settings → Keep the old version: 1, 7 or 30; WAY_BACK_DAYS until chosen): go_back puts them
 back (and sets the app to tell about new versions, so the next day does not update it again), and
 when the days are over expire removes them. put_back and drop_old do the container work, also for
 a whole-app update that fails half way (whole_app).
@@ -15,6 +16,7 @@ from typing import Any
 
 from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.services.app_center_prefs import keep_days
 from backend.services.way_back_names import KEPT
 
 logger = logging.getLogger(__name__)
@@ -79,7 +81,7 @@ def remember_way_back(
     now: float | None = None,
     guard: dict[str, Any] | None = None,
 ) -> None:
-    """After an update: the old containers of `app` are kept for WAY_BACK_DAYS, and with them what
+    """After an update: the old containers of `app` are kept for the household's days, and with them what
     kept its folders first (safe_update: snapshots, dropped when the days are over)."""
     parts = [_part(r) for r in done if r.get("old_id") and r.get("new_id")]
     if not parts:
@@ -91,7 +93,7 @@ def remember_way_back(
         now_ids = {p[k] for p in parts for k in ("old_id", "new_id")}
         drop_old([p for p in old.get("parts") or [] if isinstance(p, dict) and p.get("old_id") not in now_ids])
         _drop_guard(old.get("data_guard"))
-    records[app] = {"at": at, "until": at + WAY_BACK_DAYS * 86400, "parts": parts, "backup_id": backup_id}
+    records[app] = {"at": at, "until": at + keep_days() * 86400, "parts": parts, "backup_id": backup_id}
     if guard and guard.get("kind") in ("snapshot", "backup"):
         records[app]["data_guard"] = guard
     atomic_write_json(WAY_BACK_FILE, records)
@@ -212,7 +214,7 @@ def go_back(app: str, now: float | None = None, with_data: bool = False) -> dict
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
 def expire(now: float | None = None) -> list[str]:
-    """The ways back older than WAY_BACK_DAYS: their old containers go. Returns the apps."""
+    """The ways back past their days: their old containers go. Returns the apps."""
     at = time.time() if now is None else now
     records = read_json(WAY_BACK_FILE, {}) or {}
     gone = [app for app, r in records.items() if not isinstance(r, dict) or r.get("until", 0) <= at]
@@ -229,7 +231,7 @@ def expire(now: float | None = None) -> list[str]:
 
 def _drop_stray_copies(records: dict[str, Any], at: float) -> list[str]:
     """Kept copies no way back remembers (made before E3, or a record lost) stay for ever: once
-    older than WAY_BACK_DAYS, stopped, and their app is there, they go as a remembered one would."""
+    older than the household's days, stopped, and their app is there, they go as a remembered one would."""
     from backend.services.container_mutator import docker_request
 
     kept = {
@@ -247,13 +249,14 @@ def _drop_stray_copies(records: dict[str, Any], at: float) -> list[str]:
     if st != 200 or not isinstance(rows, list):
         return []
     names = {str((r.get("Names") or [""])[0]).lstrip("/") for r in rows if isinstance(r, dict)}
+    days = keep_days()
     dropped: list[str] = []
     for r in rows:
         if not isinstance(r, dict):
             continue
         name = str((r.get("Names") or [""])[0]).lstrip("/")
         m = _KEPT.match(name)
-        if not m or r.get("State") == "running" or int(m.group("ts")) + WAY_BACK_DAYS * 86400 > at:
+        if not m or r.get("State") == "running" or int(m.group("ts")) + days * 86400 > at:
             continue
         cid = str(r.get("Id") or "")
         if m.group("base") not in names or name in kept or any(cid.startswith(k) for k in kept if k):

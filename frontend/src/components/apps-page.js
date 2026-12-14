@@ -303,7 +303,14 @@ function beforeHtml(app, state) {
       t('acv.b_shares_sub', 'Its settings stay in a folder of its own'),
       'ok',
     ]);
-  else if (foldersOf(app).length)
+  // where its own settings and data go, once App Center's data place is known (the board's line)
+  if (foldersOf(app).length && state.dataPlace)
+    items.push([
+      t('acv.b_on', 'Keeps its data on {place}', { place: state.dataPlace.name }),
+      state.dataPlace.where || t('acv.b_own', 'Keeps its data in a folder of its own'),
+      'ok',
+    ]);
+  else if (foldersOf(app).length && !shares.length)
     items.push([
       t('acv.b_own', 'Keeps its data in a folder of its own'),
       t('acv.b_own_sub', 'In App Center’s app data place, set in its Settings'),
@@ -338,7 +345,7 @@ function beforeHtml(app, state) {
 /**
  * The page of one app.
  * @param {any} app the catalog entry
- * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string, backName?: string, asks?: Array<any>, blurb?: string, portUser?: string, catCount?: number }} state
+ * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string, backName?: string, asks?: Array<any>, blurb?: string, portUser?: string, catCount?: number, dataPlace?: { name: string, where: string } | null }} state
  */
 export function appPageHtml(app, state = {}) {
   const parts = Object.keys(app.stack_services || {});

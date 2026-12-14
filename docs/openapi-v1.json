@@ -991,6 +991,21 @@
    },
    "AppCenterSettingsIn": {
     "properties": {
+     "alerts": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "boolean"
+        },
+        "maxProperties": 8,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Alerts"
+     },
      "check_hour": {
       "anyOf": [
        {
@@ -1025,6 +1040,60 @@
       "description": "true: no hour, every 24 hours from the start",
       "title": "Every Day",
       "type": "boolean"
+     },
+     "image_cleanup": {
+      "anyOf": [
+       {
+        "enum": [
+         "off",
+         "daily",
+         "weekly"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Cleanup"
+     },
+     "keep_days": {
+      "anyOf": [
+       {
+        "enum": [
+         1,
+         7,
+         30
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keep Days"
+     },
+     "others_may_ask": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Others May Ask"
+     },
+     "tidy_on_remove": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tidy On Remove"
      }
     },
     "title": "AppCenterSettingsIn",
@@ -1032,6 +1101,14 @@
    },
    "AppCenterSettingsOut": {
     "properties": {
+     "alerts": {
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "description": "the household's news about apps: crash, updates, password, guard, git",
+      "title": "Alerts",
+      "type": "object"
+     },
      "check_hour": {
       "anyOf": [
        {
@@ -1064,6 +1141,31 @@
       "title": "Default Policy",
       "type": "string"
      },
+     "image_cleanup": {
+      "description": "images no app uses are deleted at 04:00 (weekly: Sundays), only while their drive is awake",
+      "enum": [
+       "off",
+       "daily",
+       "weekly"
+      ],
+      "title": "Image Cleanup",
+      "type": "string"
+     },
+     "keep_days": {
+      "description": "days an updated app's old version is kept to go back to",
+      "enum": [
+       1,
+       7,
+       30
+      ],
+      "title": "Keep Days",
+      "type": "integer"
+     },
+     "others_may_ask": {
+      "description": "adults who may not install apps may ask for one",
+      "title": "Others May Ask",
+      "type": "boolean"
+     },
      "registries": {
       "items": {
        "$ref": "#/components/schemas/RegistryOut"
@@ -1071,8 +1173,13 @@
       "title": "Registries",
       "type": "array"
      },
+     "tidy_on_remove": {
+      "description": "Remove app also deletes its downloaded image, ticked to begin with",
+      "title": "Tidy On Remove",
+      "type": "boolean"
+     },
      "way_back_days": {
-      "description": "days an update can be undone (fixed)",
+      "description": "days an update can be undone (keep_days)",
       "title": "Way Back Days",
       "type": "integer"
      }
@@ -1083,7 +1190,12 @@
      "check_hour",
      "way_back_days",
      "data_folder",
-     "registries"
+     "registries",
+     "keep_days",
+     "tidy_on_remove",
+     "image_cleanup",
+     "others_may_ask",
+     "alerts"
     ],
     "title": "AppCenterSettingsOut",
     "type": "object"
@@ -47497,7 +47609,7 @@
    "MyAppRequestsOut": {
     "properties": {
      "can_ask": {
-      "description": "false for someone who installs apps themself",
+      "description": "false for someone who installs apps themself, and for everyone while asking is turned off",
       "title": "Can Ask",
       "type": "boolean"
      },

@@ -130,6 +130,9 @@ def check_port_available(port: int, proto: str = "tcp", host: str = "0.0.0.0") -
     return avail
 
 
+ON_FAILURE_TRIES = 5  # an app that keeps failing stops after this many starts and is told about
+
+
 def update_container_resources(
     cid: str,
     memory_mb: int | None = None,
@@ -162,13 +165,19 @@ def update_container_resources(
         valid_policies = ["no", "always", "unless-stopped", "on-failure"]
         if restart_policy not in valid_policies:
             raise ValueError(f"restart_policy must be one of {valid_policies}")
-        payload["RestartPolicy"] = {"Name": restart_policy}
+        policy: dict[str, Any] = {"Name": restart_policy}
+        if restart_policy == "on-failure":  # App Center: "After 5 tries it stops and tells you"
+            policy["MaximumRetryCount"] = ON_FAILURE_TRIES
+        payload["RestartPolicy"] = policy
 
     if not payload:
         return {"status": "no_changes", "message": "No resource limits specified to update."}
 
     status, resp = _docker_request("POST", f"/containers/{cid}/update", body=payload)
     if status == 200:
+        from backend.hardware.docker_stats import forget_answers
+
+        forget_answers()
         return {
             "status": "success",
             "message": "Container resource limits updated successfully with zero downtime.",

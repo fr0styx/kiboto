@@ -793,6 +793,15 @@ def missing_bind_folder(inspect: dict[str, Any]) -> str:
     return ""
 
 
+def forget_answers() -> None:
+    """The next list is read fresh from Docker: a change made (its restart policy) shows at once."""
+    global _CACHED_CONTAINERS, _LAST_DOCKER_POLL
+    _CACHED_CONTAINERS = []
+    _LAST_DOCKER_POLL = 0.0
+    with _INSPECT_LOCK:
+        _CONTAINER_INSPECT_CACHE.clear()
+
+
 def folder_refusal(container_id: str) -> dict[str, Any] | None:
     """The refused start's answer (as start_refused gives it) when one of the app's bind folders on
     the storage is gone, else None. The refusal is remembered for the details window."""

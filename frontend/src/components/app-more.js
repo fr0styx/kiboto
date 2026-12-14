@@ -46,7 +46,7 @@ export function updateQuestionHtml(name, facts, wholeApp = false) {
     ? html`<p class="cw-upd-line"><a class="cw-upd-link" href="${facts.changelog_url}" target="_blank" rel="noopener noreferrer">${t('apv.upd_changelog', 'Read what changed')} ↗</a></p>`
     : html`<p class="cw-upd-line cw-upd-muted">${t('apv.upd_no_changelog', 'The app does not say what changed.')}</p>`;
   return html`<p class="cw-upd-line">${t('apv.upd_from_to', '{name}: from {from} to {to}.', { name, from, to })}</p>
-    ${facts.major_jump ? html`<p class="cw-upd-line cw-upd-warn" role="note">⚠ ${t('apv.upd_major', 'This is a new major version. It can change how the app works or need steps of its own; read what changed first. A copy is made before the update, and you can go back for 7 days.')}</p>` : ''}
+    ${facts.major_jump ? html`<p class="cw-upd-line cw-upd-warn" role="note">⚠ ${t('apv.upd_major', 'This is a new major version. It can change how the app works or need steps of its own; read what changed first. A copy is made before the update, and you can go back to the version before.')}</p>` : ''}
     ${facts.pinned ? html`<p class="cw-upd-line cw-upd-muted">${t('apv.upd_pinned', 'This app is held at {tag}: it only gets newer builds of that version.', { tag: facts.pinned === true ? from : facts.pinned })}</p>` : ''}
     ${link}
     <p class="cw-upd-line cw-upd-muted">${keeps}</p>`;

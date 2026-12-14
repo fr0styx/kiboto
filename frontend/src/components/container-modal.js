@@ -1770,6 +1770,17 @@ export function openContainerDeleteModal(cid, cname, imageRef = '', onDeleted = 
   document.getElementById('cdm-cid').textContent = (cid || '').slice(0, 12);
   const imgLabel = document.getElementById('cdm-image-tag');
   if (imgLabel) imgLabel.textContent = imageRef ? `(${imageRef})` : '';
+  // App Center → Settings → Tidy up when removing an app: the downloaded files go too, ticked to begin with
+  const imgBox = /** @type {HTMLInputElement | null} */ (document.getElementById('cdm-image'));
+  if (imgBox) {
+    imgBox.checked = false;
+    api
+      .get('/api/docker/app-center/settings', { ttlMs: 5000 })
+      .then((s) => {
+        if (s?.tidy_on_remove) imgBox.checked = true;
+      })
+      .catch(() => {});
+  }
 
   modal.classList.add('open');
   modal.style.display = 'flex';

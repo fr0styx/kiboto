@@ -89,6 +89,7 @@ import { fitAppsColumns } from './apps-columns-fit.js';
 import { appsDetailsOn, saveAppsDetails } from './apps-details-pref.js';
 import { bindAppsSettings, renderAppsSettings, settingsHtml, showMine } from './apps-settings.js';
 import { appSettingsOpen, closeAppSettings, openAppSettings } from './apps-app-settings.js';
+import { panelParts } from './apps-panel.js';
 import { onAskClick, readAsks, showAsks } from './apps-requests.js';
 import { bindRoving, rovingRows } from './apps-roving.js';
 import { checkSaid, updateAllSaid } from './app-updates-said.js';
@@ -961,12 +962,16 @@ function renderInstalledHead(list) {
     return;
   }
   const view = conditionView(ended);
+  const info = condInfo(ended);
+  // the stop's reason in a few words, as the board says it: memory, else the condition's own sentence
+  const why =
+    info.oom || ['out_of_memory', 'oom'].includes(ended.reason) ? t('acv.oom', 'It ran out of memory.') : view.why;
   const id = String(ended.id || '');
   const start = canManageApps()
     ? html`<button type="button" class="aps-pill aps-pill-warn btn-container-act" data-id="${id}" data-name="${ended.name}" data-action="start">${t('acv.start_again', 'Start again')}</button>`
     : '';
   const next = String(
-    html`${iconSvg('warn', 'aps-inst-banner-ic')}<p class="aps-inst-banner-t"><strong>${t('acv.stopped_itself', '{name} stopped by itself', { name: ended.name })}</strong> ${view.why || ''}</p>
+    html`${iconSvg('warn', 'aps-inst-banner-ic')}<p class="aps-inst-banner-t"><strong>${t('acv.stopped_itself', '{name} stopped by itself', { name: ended.name })}</strong> ${why || ''}</p>
       <button type="button" class="aps-pill btn-docker-name-link" data-id="${id}" data-name="${ended.name}" aria-label="${t('acv.why_named', 'Why did {name} stop?', { name: ended.name })}">${t('acv.why', 'Why?')}</button>${start}`
   );
   if (banner.innerHTML !== next) banner.innerHTML = next;
@@ -1763,13 +1768,14 @@ function cwTailItems(row) {
   return items;
 }
 
-/** An app's own Settings page: who can open it, Git, start order, pin, folder, notes, its parts'
- *  details and, with the Docker details, its configuration (each only where this server has it). */
+/** An app's own Settings page, below its panel rows (who can open it is a row there): Git, start
+ *  order, pin, folder, notes, its parts' details and, with the Docker details, its configuration
+ *  (each only where this server has it). */
 export function cwAppItems(row) {
   const key = appKey(row);
   const manage = canManageApps();
   /** @type {Array<{ icon: string, label: string, onClick: () => unknown }>} */
-  const items = [...accessItems(key)];
+  const items = [];
   if (manage) items.push(...sourceItems(row)); // follow a Git repository, start order (ADR 0011, 0012)
   if (layoutSupported()) {
     items.push({
@@ -1843,7 +1849,25 @@ function openCwAppSettings(row) {
   _cwChosenKey = appKey(row);
   for (const tr of containersWindow.querySelectorAll('#cw-docker-containers-tbody tr[data-drag-key]'))
     tr.classList.toggle('is-chosen', /** @type {HTMLElement} */ (tr).dataset.dragKey === _cwChosenKey);
+  const key = appKey(row);
+  const access = accessItems(key)[0];
+  const parts = panelParts(row, {
+    key,
+    isApp: isAppRow(row),
+    canManage: canManageApps(),
+    experts: appsDetailsOn(),
+    host: window.location.hostname,
+    openAccess: access ? access.onClick : null,
+    openFiles: (path) => /** @type {any} */ (window).openFileManager?.(path),
+    openRestore: openAppRestore,
+    openInspector: openContainerInspector,
+    openStack: openStackModal,
+    remove: () =>
+      isAppRow(row) ? onAppRowAct(row, 'delete') : openContainerDeleteModal(row.id, row.name, row.image, reloadCw),
+    refresh: () => loadContainersData().then(() => refreshAppSettings(cwRowByKey(key) || row)),
+  });
   return openAppSettings(containersWindow, row, {
+    ...parts,
     state: view.word,
     why: view.why || statusLine(row),
     look: view.look,
@@ -2113,6 +2137,11 @@ function cwRowById(cid) {
   );
 }
 
+/** The row of an app by its key, as the list has it now (after a reload its rows are new). */
+function cwRowByKey(key) {
+  return [..._cwFilteredList, ...cwCountedList()].find((x) => appKey(x) === key) || null;
+}
+
 /** Clicks in the list (the table body or the cards): stack pills, the row's buttons, the app's name. */
 function onCwListClick(e) {
   const target = /** @type {HTMLElement} */ (e.target);
@@ -2330,6 +2359,10 @@ const SETTINGS_HOOKS = {
   restore: () => openAppRestore(),
   prune: openCwPrune,
   stacks: openCwStacks,
+  reloadCatalog: () => {
+    _cwCatalogApps = [];
+    return loadCwCatalogData();
+  },
 };
 
 /** The Settings page as it is now. */
@@ -2345,10 +2378,7 @@ function renderCwSettings() {
       .map((c) => String(c.stack || c.name || ''))
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b)),
-    reloadCatalog: () => {
-      _cwCatalogApps = [];
-      return loadCwCatalogData();
-    },
+    reloadCatalog: SETTINGS_HOOKS.reloadCatalog,
   });
 }
 

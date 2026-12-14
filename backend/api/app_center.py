@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.services import app_center_settings, app_registries, app_requests
+from backend.services import app_center_prefs, app_center_settings, app_registries, app_requests
 
 router = APIRouter(tags=["Docker Containers & Stacks"])
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
@@ -41,15 +41,27 @@ class AppCenterSettingsOut(BaseModel):
     )
     default_chosen: bool = Field(description="the household chose the default (else Kiboto's: notify)")
     check_hour: int | None = Field(description="the hour of the daily look for new versions; null: every 24 h")
-    way_back_days: int = Field(description="days an update can be undone (fixed)")
+    way_back_days: int = Field(description="days an update can be undone (keep_days)")
     data_folder: str = Field(description="where apps keep their data (chosen by Kiboto)")
     registries: list[RegistryOut]
+    keep_days: Literal[1, 7, 30] = Field(description="days an updated app's old version is kept to go back to")
+    tidy_on_remove: bool = Field(description="Remove app also deletes its downloaded image, ticked to begin with")
+    image_cleanup: Literal["off", "daily", "weekly"] = Field(
+        description="images no app uses are deleted at 04:00 (weekly: Sundays), only while their drive is awake"
+    )
+    others_may_ask: bool = Field(description="adults who may not install apps may ask for one")
+    alerts: dict[str, bool] = Field(description="the household's news about apps: crash, updates, password, guard, git")
 
 
 class AppCenterSettingsIn(BaseModel):
     default_policy: Literal["notify", "auto", "off"] | None = None
     check_hour: int | None = Field(default=None, ge=0, le=23)
     every_day: bool = Field(default=False, description="true: no hour, every 24 hours from the start")
+    keep_days: Literal[1, 7, 30] | None = None
+    tidy_on_remove: bool | None = None
+    image_cleanup: Literal["off", "daily", "weekly"] | None = None
+    others_may_ask: bool | None = None
+    alerts: dict[str, bool] | None = Field(default=None, max_length=8)
 
 
 class RegistryIn(BaseModel):
@@ -104,7 +116,9 @@ class AskableAppOut(BaseModel):
 
 
 class MyAppRequestsOut(BaseModel):
-    can_ask: bool = Field(description="false for someone who installs apps themself")
+    can_ask: bool = Field(
+        description="false for someone who installs apps themself, and for everyone while asking is turned off"
+    )
     requests: list[AppRequestOut]
 
 
@@ -155,6 +169,9 @@ async def put_app_center_settings(req: AppCenterSettingsIn) -> dict[str, Any]:
         fields["check_hour"] = None
     elif req.check_hour is not None:
         fields["check_hour"] = req.check_hour
+    for key in ("keep_days", "tidy_on_remove", "image_cleanup", "others_may_ask", "alerts"):
+        if getattr(req, key) is not None:
+            fields[key] = getattr(req, key)
     try:
         return await asyncio.to_thread(app_center_settings.change, fields)
     except ValueError as e:
@@ -248,7 +265,8 @@ async def get_my_app_requests(principal: AuthenticatedPrincipal = Depends(get_cu
     """The signed-in adult's own requests (open ones, and answered ones of the last days), and
     whether they ask at all (someone who installs apps does not)."""
     mine = await asyncio.to_thread(app_requests.mine, principal.username or "")
-    return {"can_ask": not _installs(principal) and bool(principal.username), "requests": mine}
+    may = await asyncio.to_thread(app_center_prefs.others_may_ask)
+    return {"can_ask": may and not _installs(principal) and bool(principal.username), "requests": mine}
 
 
 @router.get(

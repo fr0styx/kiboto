@@ -639,6 +639,7 @@ def _run_watchers(now: float) -> None:
     _maybe_warn_quotas(now)
     _maybe_watch_security(now)
     _maybe_check_app_updates(now)
+    _maybe_clean_app_images(now)
     _maybe_watch_door(now)
     _maybe_cover_new_drives(now)
     _maybe_remind_kept_copies(now)
@@ -747,6 +748,50 @@ def _maybe_check_app_updates(now: float) -> None:
             _APP_UPDATES["running"] = False
 
     threading.Thread(target=run, daemon=True, name="app-updates").start()
+
+
+_APP_IMAGES = {"at": 0.0}
+
+
+def _apps_disk_asleep() -> bool:
+    """Whether the drive under the apps' data folder, or under Docker's own folder, is known to be
+    asleep (asked without waking it)."""
+    from backend.services.app_catalog import default_storage_root
+    from backend.services.container_mutator import docker_request
+    from backend.services.sleep_wait import path_asleep
+
+    places = []
+    try:
+        places.append(default_storage_root())
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] no apps' data folder", exc_info=True)
+    try:
+        st, info = docker_request("GET", "/info")
+        if st == 200 and isinstance(info, dict):
+            places.append(str(info.get("DockerRootDir") or ""))
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] Docker did not say where it keeps images", exc_info=True)
+    return any(p and path_asleep(p) for p in places)
+
+
+def _maybe_clean_app_images(now: float) -> None:
+    """At 04:00 every day or on Sundays, as chosen in App Center → Settings (off until then): the
+    images no app uses are deleted, as "Free up space…" does, but only while the apps' drive is
+    already awake; a sleeping one is left for the next day."""
+    from backend.services.app_center_prefs import cleanup_due
+
+    if not cleanup_due(now, _APP_IMAGES["at"]):
+        return
+    _APP_IMAGES["at"] = now
+    try:
+        if _apps_disk_asleep():
+            logger.info("[Scheduler] the apps' drive sleeps: unused images are left for the next time")
+            return
+        from backend.services.docker_cleanup import start_prune_job
+
+        start_prune_job(prune_images=True, all_images=True, prune_networks=False, prune_build_cache=False)
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] cleanup of unused images failed", exc_info=True)
 
 
 SECURITY_WATCH_EVERY_SECS = 3600
