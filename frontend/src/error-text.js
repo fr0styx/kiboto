@@ -152,6 +152,8 @@ const MESSAGES = {
   vm_force_off_failed: () =>
     t('err.vm_force_off_failed', 'The virtual machine is still running. Try again in a moment.'),
   vm_restart_failed: () => t('err.vm_restart_failed', "The virtual machine didn't restart. Try again in a moment."),
+  vm_plan_gone: () => t('err.vm_plan_gone', 'That backup plan is gone. Choose another one.'),
+  vm_household_refused: () => t('err.vm_household_refused', "That setting can't be saved like this."),
   vm_disk_format: () =>
     t('err.vm_disk_format', "The virtual machine's disk isn't in the format its settings say, so it wasn't started."),
   faces_off: () => t('err.faces_off', 'People in photos is off on this NAS.'),

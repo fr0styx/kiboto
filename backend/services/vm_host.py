@@ -30,7 +30,7 @@ from backend.auth import AuthenticatedPrincipal, get_current_principal, require_
 from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
 from backend.fsutil import atomic_write_json, read_json, resolve_within
-from backend.services import vm_store
+from backend.services import vm_household, vm_store
 from backend.services.vm_engine import QmpEngine
 from backend.state import Z_STATE, add_event
 
@@ -119,10 +119,12 @@ def calculate_vm_budget(
 
     With available_bytes (real_available_bytes), the headroom is also held to what is really free
     less the same reserve: a NAS busy with its own work has less room than its size says. The old
-    figure stays the most it can be.
+    figure stays the most it can be. "A fixed amount" on the Settings page (vm_household) replaces
+    the automatic reserve.
     """
     total_ram_gb = total_ram_bytes / (1024**3)
-    host_reserve_gb = max(2.0, round(0.10 * total_ram_gb, 2))
+    fixed = vm_household.kept_gb(total_ram_gb)  # "A fixed amount" on the Settings page
+    host_reserve_gb = fixed if fixed is not None else max(2.0, round(0.10 * total_ram_gb, 2))
     safe_max_vm_ram_gb = max(0.0, round(total_ram_gb - host_reserve_gb, 2))
 
     # Allocated RAM in currently running VMs
@@ -147,7 +149,12 @@ def calculate_vm_budget(
         "budget_basis": basis,
         "total_host_ram_gb": round(total_ram_gb, 2),
         "host_reserve_gb": host_reserve_gb,
-        "host_reserve_pct": 10.0 if total_ram_gb >= 20.0 else round((host_reserve_gb / total_ram_gb) * 100, 1),
+        "host_reserve_pct": (
+            10.0
+            if fixed is None and total_ram_gb >= 20.0
+            else round((host_reserve_gb / max(total_ram_gb, 0.01)) * 100, 1)
+        ),
+        "reserve_mode": "auto" if fixed is None else "fixed",
         "safe_max_vm_ram_gb": safe_max_vm_ram_gb,
         "safe_slider_max_gb": safe_slider_max_gb,
         "allocated_vm_ram_gb": allocated_vm_ram_gb,

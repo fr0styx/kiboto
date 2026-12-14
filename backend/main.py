@@ -566,6 +566,11 @@ def autostart_vms():
 
         vm_qemu.adopt_running()  # machines in their own units ran on while Kiboto was away (A15)
         vm_backup.sweep_interrupted()  # a backup cut off by the restart: its snapshot and folder
+        from backend.services import vm_household
+
+        if vm_household.start_none():  # "Don't start any machines": they stay off until it is turned off
+            logger.info('[VM Autostart] No machine starts: "Don\'t start any machines" is on')
+            return
         vms = vms_api._load_vms()
         # "Start with the NAS" in its order and with its wait, and what Kiboto itself shut down
         for vm in vm_qemu.autostart_plan(vms, skip=start_order.vm_ids()):

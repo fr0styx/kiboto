@@ -299,8 +299,10 @@ class Machines:
         self._start = start
 
     def wants_start(self, vm_id: str) -> bool:
-        from backend.services import vm_qemu, vm_view
+        from backend.services import vm_household, vm_qemu, vm_view
 
+        if vm_household.start_none():  # "Don't start any machines" (maintenance)
+            return False
         vm = next((v for v in vm_qemu.load_vms() if str(v.get("id")) == vm_id), None)
         return bool(vm) and (vm_view.autostart_view(vm)["on"] or bool(vm.get("start_again")))
 

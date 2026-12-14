@@ -9189,6 +9189,150 @@ class PutVmSnapshotScheduleResponse(_Doc):
 
 
 # Route ("METHOD /path" under /api/v1) -> its response schema
+
+
+class GetHouseholdResponseAdvanced(_Doc):
+    bridges: list[str] | None = None
+    cards_kept: float | None = None
+    uplinks: list[str] | None = None
+
+
+class GetHouseholdResponseChoices(_Doc):
+    shutdown_wait_s: list[float] | None = None
+
+
+class GetHouseholdResponseMakersItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+
+
+class GetHouseholdResponseMemory(_Doc):
+    auto_kept_gb: float | None = None
+    kept_gb: float | None = None
+    machines_gb: float | None = None
+    mode: str | None = None
+    total_gb: float | None = None
+
+
+class GetHouseholdResponsePlaces(_Doc):
+    images: str | None = None
+    machines: str | None = None
+
+
+class GetHouseholdResponsePlansItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+
+
+class GetHouseholdResponseSettings(_Doc):
+    auto_snapshots: bool | None = None
+    backup_plan: str | None = None
+    clipboard: bool | None = None
+    memory: str | None = None
+    memory_gb: float | None = None
+    network: str | None = None
+    shutdown_wait_s: float | None = None
+    start_none: bool | None = None
+
+
+class GetHouseholdResponseStartsItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+    ready: bool | None = None
+    then_wait_s: float | None = None
+
+
+class GetHouseholdResponseUsersItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+
+
+class GetHouseholdResponse(_Doc):
+    """GET /vms/household"""
+
+    advanced: GetHouseholdResponseAdvanced | None = None
+    choices: GetHouseholdResponseChoices | None = None
+    home_network: bool | None = None
+    makers: list[GetHouseholdResponseMakersItem] | None = None
+    memory: GetHouseholdResponseMemory | None = None
+    places: GetHouseholdResponsePlaces | None = None
+    plans: list[GetHouseholdResponsePlansItem] | None = None
+    settings: GetHouseholdResponseSettings | None = None
+    starts: list[GetHouseholdResponseStartsItem] | None = None
+    users: list[GetHouseholdResponseUsersItem] | None = None
+
+
+class PutHouseholdResponseAdvanced(_Doc):
+    bridges: list[str] | None = None
+    cards_kept: float | None = None
+    uplinks: list[str] | None = None
+
+
+class PutHouseholdResponseChoices(_Doc):
+    shutdown_wait_s: list[float] | None = None
+
+
+class PutHouseholdResponseMakersItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+
+
+class PutHouseholdResponseMemory(_Doc):
+    auto_kept_gb: float | None = None
+    kept_gb: float | None = None
+    machines_gb: float | None = None
+    mode: str | None = None
+    total_gb: float | None = None
+
+
+class PutHouseholdResponsePlaces(_Doc):
+    images: str | None = None
+    machines: str | None = None
+
+
+class PutHouseholdResponsePlansItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+
+
+class PutHouseholdResponseSettings(_Doc):
+    auto_snapshots: bool | None = None
+    backup_plan: str | None = None
+    clipboard: bool | None = None
+    memory: str | None = None
+    memory_gb: float | None = None
+    network: str | None = None
+    shutdown_wait_s: float | None = None
+    start_none: bool | None = None
+
+
+class PutHouseholdResponseStartsItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+    ready: bool | None = None
+    then_wait_s: float | None = None
+
+
+class PutHouseholdResponseUsersItem(_Doc):
+    id: str | None = None
+    name: str | None = None
+
+
+class PutHouseholdResponse(_Doc):
+    """PUT /vms/household"""
+
+    advanced: PutHouseholdResponseAdvanced
+    choices: PutHouseholdResponseChoices
+    home_network: bool
+    makers: list[PutHouseholdResponseMakersItem]
+    memory: PutHouseholdResponseMemory
+    places: PutHouseholdResponsePlaces
+    plans: list[PutHouseholdResponsePlansItem]
+    settings: PutHouseholdResponseSettings
+    starts: list[PutHouseholdResponseStartsItem]
+    users: list[PutHouseholdResponseUsersItem]
+
+
 ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /ai/apps/keys/{token_id}": DeleteAppKeyResponse,
     "DELETE /auth/me/avatar": RemoveMyAvatarResponse,
@@ -9702,4 +9846,6 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "PUT /vms/backup-plans/{plan_id}": UpdateBackupPlanResponse,
     "PUT /vms/{vm_id}": UpdateVmResponse2,
     "PUT /vms/{vm_id}/snapshot-schedule": PutVmSnapshotScheduleResponse,
+    "GET /vms/household": GetHouseholdResponse,
+    "PUT /vms/household": PutHouseholdResponse,
 }

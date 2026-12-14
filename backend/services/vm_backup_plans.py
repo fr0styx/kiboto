@@ -205,6 +205,19 @@ def update(plan_id: str, data: dict[str, Any]) -> dict[str, Any]:
     return got
 
 
+def add_machine(plan_id: str, vm_id: str) -> bool:
+    """Puts a new machine in a plan (the household's plan for new machines). False when the plan
+    is gone; its target was checked when the plan was kept, so nothing else is asked."""
+
+    def join(p: dict[str, Any]) -> None:
+        vms = p.setdefault("vms", [])
+        if vm_id not in vms:
+            vms.append(vm_id)
+        p.setdefault("machines", {}).setdefault(vm_id, {"job_id": str(uuid.uuid4())})
+
+    return _change(plan_id, join) is not None
+
+
 def delete(plan_id: str) -> bool:
     """The plan goes; its copies stay where they are (the page says so)."""
     with locked_json(PLANS_FILE):

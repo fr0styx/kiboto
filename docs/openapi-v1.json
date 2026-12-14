@@ -28353,6 +28353,522 @@
     "title": "GetHostIpConfigEndpointResponseTrial",
     "type": "object"
    },
+   "GetHouseholdResponse": {
+    "additionalProperties": true,
+    "description": "GET /vms/household",
+    "properties": {
+     "advanced": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GetHouseholdResponseAdvanced"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "choices": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GetHouseholdResponseChoices"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "home_network": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Home Network"
+     },
+     "makers": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/GetHouseholdResponseMakersItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Makers"
+     },
+     "memory": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GetHouseholdResponseMemory"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "places": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GetHouseholdResponsePlaces"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "plans": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/GetHouseholdResponsePlansItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plans"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GetHouseholdResponseSettings"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "starts": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/GetHouseholdResponseStartsItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Starts"
+     },
+     "users": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/GetHouseholdResponseUsersItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Users"
+     }
+    },
+    "title": "GetHouseholdResponse",
+    "type": "object"
+   },
+   "GetHouseholdResponseAdvanced": {
+    "additionalProperties": true,
+    "properties": {
+     "bridges": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bridges"
+     },
+     "cards_kept": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cards Kept"
+     },
+     "uplinks": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uplinks"
+     }
+    },
+    "title": "GetHouseholdResponseAdvanced",
+    "type": "object"
+   },
+   "GetHouseholdResponseChoices": {
+    "additionalProperties": true,
+    "properties": {
+     "shutdown_wait_s": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shutdown Wait S"
+     }
+    },
+    "title": "GetHouseholdResponseChoices",
+    "type": "object"
+   },
+   "GetHouseholdResponseMakersItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "GetHouseholdResponseMakersItem",
+    "type": "object"
+   },
+   "GetHouseholdResponseMemory": {
+    "additionalProperties": true,
+    "properties": {
+     "auto_kept_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Kept Gb"
+     },
+     "kept_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kept Gb"
+     },
+     "machines_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Machines Gb"
+     },
+     "mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mode"
+     },
+     "total_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Gb"
+     }
+    },
+    "title": "GetHouseholdResponseMemory",
+    "type": "object"
+   },
+   "GetHouseholdResponsePlaces": {
+    "additionalProperties": true,
+    "properties": {
+     "images": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Images"
+     },
+     "machines": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Machines"
+     }
+    },
+    "title": "GetHouseholdResponsePlaces",
+    "type": "object"
+   },
+   "GetHouseholdResponsePlansItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "GetHouseholdResponsePlansItem",
+    "type": "object"
+   },
+   "GetHouseholdResponseSettings": {
+    "additionalProperties": true,
+    "properties": {
+     "auto_snapshots": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Snapshots"
+     },
+     "backup_plan": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backup Plan"
+     },
+     "clipboard": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clipboard"
+     },
+     "memory": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory"
+     },
+     "memory_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory Gb"
+     },
+     "network": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Network"
+     },
+     "shutdown_wait_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shutdown Wait S"
+     },
+     "start_none": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start None"
+     }
+    },
+    "title": "GetHouseholdResponseSettings",
+    "type": "object"
+   },
+   "GetHouseholdResponseStartsItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "ready": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ready"
+     },
+     "then_wait_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Then Wait S"
+     }
+    },
+    "title": "GetHouseholdResponseStartsItem",
+    "type": "object"
+   },
+   "GetHouseholdResponseUsersItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "GetHouseholdResponseUsersItem",
+    "type": "object"
+   },
    "GetInvitesResponse": {
     "additionalProperties": true,
     "description": "GET /invites",
@@ -37763,6 +38279,109 @@
      }
     },
     "title": "HostPowersPassword",
+    "type": "object"
+   },
+   "HouseholdBody": {
+    "additionalProperties": false,
+    "description": "The settings to change; those left out stay as they are.",
+    "properties": {
+     "auto_snapshots": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Snapshots"
+     },
+     "backup_plan": {
+      "anyOf": [
+       {
+        "pattern": "^([a-f0-9]{12})?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backup Plan"
+     },
+     "clipboard": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clipboard"
+     },
+     "memory": {
+      "anyOf": [
+       {
+        "pattern": "^(auto|fixed)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory"
+     },
+     "memory_gb": {
+      "anyOf": [
+       {
+        "maximum": 1024.0,
+        "minimum": 1.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory Gb"
+     },
+     "network": {
+      "anyOf": [
+       {
+        "pattern": "^(private|home)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Network"
+     },
+     "shutdown_wait_s": {
+      "anyOf": [
+       {
+        "maximum": 600.0,
+        "minimum": 60.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shutdown Wait S"
+     },
+     "start_none": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start None"
+     }
+    },
+    "title": "HouseholdBody",
     "type": "object"
    },
    "HouseholdOut": {
@@ -61048,6 +61667,464 @@
      }
     },
     "title": "PutHealthSignalResponsePreviewDetails",
+    "type": "object"
+   },
+   "PutHouseholdResponse": {
+    "additionalProperties": true,
+    "description": "PUT /vms/household",
+    "properties": {
+     "advanced": {
+      "$ref": "#/components/schemas/PutHouseholdResponseAdvanced"
+     },
+     "choices": {
+      "$ref": "#/components/schemas/PutHouseholdResponseChoices"
+     },
+     "home_network": {
+      "title": "Home Network",
+      "type": "boolean"
+     },
+     "makers": {
+      "items": {
+       "$ref": "#/components/schemas/PutHouseholdResponseMakersItem"
+      },
+      "title": "Makers",
+      "type": "array"
+     },
+     "memory": {
+      "$ref": "#/components/schemas/PutHouseholdResponseMemory"
+     },
+     "places": {
+      "$ref": "#/components/schemas/PutHouseholdResponsePlaces"
+     },
+     "plans": {
+      "items": {
+       "$ref": "#/components/schemas/PutHouseholdResponsePlansItem"
+      },
+      "title": "Plans",
+      "type": "array"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/PutHouseholdResponseSettings"
+     },
+     "starts": {
+      "items": {
+       "$ref": "#/components/schemas/PutHouseholdResponseStartsItem"
+      },
+      "title": "Starts",
+      "type": "array"
+     },
+     "users": {
+      "items": {
+       "$ref": "#/components/schemas/PutHouseholdResponseUsersItem"
+      },
+      "title": "Users",
+      "type": "array"
+     }
+    },
+    "required": [
+     "advanced",
+     "choices",
+     "home_network",
+     "makers",
+     "memory",
+     "places",
+     "plans",
+     "settings",
+     "starts",
+     "users"
+    ],
+    "title": "PutHouseholdResponse",
+    "type": "object"
+   },
+   "PutHouseholdResponseAdvanced": {
+    "additionalProperties": true,
+    "properties": {
+     "bridges": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bridges"
+     },
+     "cards_kept": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cards Kept"
+     },
+     "uplinks": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uplinks"
+     }
+    },
+    "title": "PutHouseholdResponseAdvanced",
+    "type": "object"
+   },
+   "PutHouseholdResponseChoices": {
+    "additionalProperties": true,
+    "properties": {
+     "shutdown_wait_s": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shutdown Wait S"
+     }
+    },
+    "title": "PutHouseholdResponseChoices",
+    "type": "object"
+   },
+   "PutHouseholdResponseMakersItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "PutHouseholdResponseMakersItem",
+    "type": "object"
+   },
+   "PutHouseholdResponseMemory": {
+    "additionalProperties": true,
+    "properties": {
+     "auto_kept_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Kept Gb"
+     },
+     "kept_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kept Gb"
+     },
+     "machines_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Machines Gb"
+     },
+     "mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mode"
+     },
+     "total_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Gb"
+     }
+    },
+    "title": "PutHouseholdResponseMemory",
+    "type": "object"
+   },
+   "PutHouseholdResponsePlaces": {
+    "additionalProperties": true,
+    "properties": {
+     "images": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Images"
+     },
+     "machines": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Machines"
+     }
+    },
+    "title": "PutHouseholdResponsePlaces",
+    "type": "object"
+   },
+   "PutHouseholdResponsePlansItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "PutHouseholdResponsePlansItem",
+    "type": "object"
+   },
+   "PutHouseholdResponseSettings": {
+    "additionalProperties": true,
+    "properties": {
+     "auto_snapshots": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto Snapshots"
+     },
+     "backup_plan": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backup Plan"
+     },
+     "clipboard": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clipboard"
+     },
+     "memory": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory"
+     },
+     "memory_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Memory Gb"
+     },
+     "network": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Network"
+     },
+     "shutdown_wait_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shutdown Wait S"
+     },
+     "start_none": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start None"
+     }
+    },
+    "title": "PutHouseholdResponseSettings",
+    "type": "object"
+   },
+   "PutHouseholdResponseStartsItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "ready": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ready"
+     },
+     "then_wait_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Then Wait S"
+     }
+    },
+    "title": "PutHouseholdResponseStartsItem",
+    "type": "object"
+   },
+   "PutHouseholdResponseUsersItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "PutHouseholdResponseUsersItem",
     "type": "object"
    },
    "PutMyAlertsResponse": {
@@ -131019,6 +132096,80 @@
     ],
     "x-required-scopes": [
      "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/household": {
+   "get": {
+    "description": "The Virtual Machines Settings page: the household's settings and what the page shows.",
+    "operationId": "get_household_api_v1_vms_household_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GetHouseholdResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Household",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Changes the household's settings for every machine (administrators only). A backup plan for\nnew machines must exist.",
+    "operationId": "put_household_api_v1_vms_household_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HouseholdBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PutHouseholdResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Household",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
      "system:config"
     ]
    }

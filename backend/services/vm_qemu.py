@@ -1372,7 +1372,7 @@ async def async_stop_qemu(vm_id: str, force: bool = False) -> bool:
 
 
 def shut_down_all(
-    wait_secs: float = SHUTDOWN_GRACE, come_back: bool = True, turn_off: bool = True, keep_own_units: bool = False
+    wait_secs: float | None = None, come_back: bool = True, turn_off: bool = True, keep_own_units: bool = False
 ) -> dict[str, list[str]]:
     """Asks every running machine to shut down and waits for them, before Kiboto restarts, updates
     or turns the NAS off. Nothing did: the machines were killed with Kiboto, and only those set to
@@ -1380,7 +1380,12 @@ def shut_down_all(
 
     A machine still running after the wait is turned off, which is written to Activity; with
     turn_off false it is left to whoever ends Kiboto. With come_back the machines are started again
-    at Kiboto's next start. The answer names the machines that shut down and those turned off."""
+    at Kiboto's next start. The answer names the machines that shut down and those turned off.
+    The wait is the Settings page's "Then turn off after" (vm_household; SHUTDOWN_GRACE by default)."""
+    if wait_secs is None:
+        from backend.services import vm_household
+
+        wait_secs = float(vm_household.shutdown_wait())
     asked = []
     for vm in _load_vms():
         vm_id = vm.get("id")

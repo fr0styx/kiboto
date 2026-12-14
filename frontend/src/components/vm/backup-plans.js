@@ -402,12 +402,20 @@ export function readEditor(modal) {
   };
 }
 
-/** Makes or changes a plan. */
-export function openPlanEditor(plan, data, vm, after = () => {}) {
+/**
+ * Makes or changes a plan. `draft` fills in a new plan (the Settings page's recommended plan);
+ * `after` gets the plan as it was sent.
+ * @param {any} plan
+ * @param {any} data
+ * @param {any} vm
+ * @param {(body?: any) => void} [after]
+ * @param {any} [draft]
+ */
+export function openPlanEditor(plan, data, vm, after = () => {}, draft = null) {
   const { modal, close } = openVmDialog({
     id: 'modal-vm-plan',
     title: plan ? t('vbp.ed_edit', 'Edit backup plan') : t('vbp.ed_new', 'New backup plan'),
-    body: editorHtml(plan, data?.targets, vm),
+    body: editorHtml(plan || draft, data?.targets, vm),
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('common.cancel', 'Cancel')}</button>
       <button type="button" class="btn-pill-toggle is-small is-primary" data-x="save">${t('vbp.ed_save', 'Save')}</button>`,
     wide: true,
@@ -432,7 +440,7 @@ export function openPlanEditor(plan, data, vm, after = () => {}) {
       else await api.post('/api/vms/backup-plans', body);
       showToast(t('vbp.ed_saved', 'Plan {name} saved.', { name: body.name }), 'success');
       close();
-      after();
+      after(body);
     } catch (err) {
       showToast(t('vbp.failed', 'It did not work: {error}', { error: err.message || err.detail }), 'error');
     }

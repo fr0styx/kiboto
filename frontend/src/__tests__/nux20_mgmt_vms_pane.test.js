@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 const settingsOpened = vi.hoisted(() => vi.fn());
 vi.mock('../components/vm-manager.js', () => ({ openVmManagerSettings: settingsOpened }));
 const { initManagement } = await import('../components/management.js');
-const { householdHtml } = await import('../components/vm/settings-page.js');
+const { hostHtml } = await import('../components/vm/settings-page.js');
 const { APP_ROWS } = await import('../components/management/apps-page.js');
 const { api } = await import('../api.js');
 
@@ -35,26 +35,18 @@ describe('Settings → Virtual machines (NUX-20, vmui-b, setui-b)', () => {
     }
   });
 
-  it('the host facts are in the app’s Household settings, in translatable words', () => {
+  it('the host facts are in the app’s settings under Show advanced, in translatable words', () => {
     const box = document.createElement('div');
     box.innerHTML = String(
-      householdHtml(
-        { kvm: { substate: 'active' }, tel: { cpu_capacity: { host_threads: 8 }, vhost_net: true, bridges: ['br0'] } },
-        true,
-        true
+      hostHtml(
+        { kvm: { substate: 'active' }, cpu_capacity: { host_threads: 8 }, vhost_net: true, bridges: ['br0'] },
+        { uplinks: ['eth0'], cards_kept: 0 }
       )
     );
     const text = box.textContent || '';
-    for (const w of [
-      'Hardware virtualization',
-      'Processor threads',
-      '8',
-      'Faster networking (vhost-net)',
-      'Supported',
-      'br0',
-    ])
+    for (const w of ['Processor threads', '8', 'Faster networking (vhost-net)', 'Supported', 'br0', 'eth0'])
       expect(text).toContain(w);
-    box.innerHTML = String(householdHtml({ tel: {} }, false, false));
+    box.innerHTML = String(hostHtml({}, {}));
     expect(box.textContent).not.toContain('undefined');
     expect(box.querySelector('#vmset-host')).toBeNull(); // nothing said: no facts row
   });

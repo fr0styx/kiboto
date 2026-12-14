@@ -809,11 +809,18 @@ def get_host_usb_devices():
 
 
 def _wants_home(req: VmCreateRequest) -> bool:
-    """Whether a new machine's catalog entry or preset asks for the home network (vm_catalog)."""
-    from backend.services import vm_catalog
+    """Whether a new machine's catalog entry or preset asks for the home network (vm_catalog), or
+    the household chose "On my home network" for new machines (vm_household)."""
+    from backend.services import vm_catalog, vm_household
 
     entry = vm_catalog.entry(req.catalog_id or "") or {}
-    return entry.get("network") == "home" or req.preset == "home_assistant"
+    return entry.get("network") == "home" or req.preset == "home_assistant" or vm_household.wants_home()
+
+
+def _household() -> dict[str, Any]:
+    from backend.services import vm_household
+
+    return vm_household.read()
 
 
 def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
@@ -858,7 +865,10 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "tpm_enabled": bool(req.tpm_enabled),
         "usb_passthrough": usb_checked(req.usb_passthrough or []),
         "pci_passthrough": vm_host._sanitize_pci_list(req.pci_passthrough),
-        "clipboard_channel": bool(req.clipboard_channel),
+        # left out: the household's "Copy and paste" for new machines (vm_household), off by default
+        "clipboard_channel": bool(req.clipboard_channel)
+        if "clipboard_channel" in req.model_fields_set
+        else _household()["clipboard"],
         "cloud_image_id": req.cloud_image_id or (req.catalog_id if req.cloud_init else None),
         "catalog_id": req.catalog_id,
         "created_at": int(time.time()),
@@ -957,6 +967,9 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
         raise _vm_failure("The machine's folder was not made, so the machine was not created", e) from e
     vms.append(new_vm)
     vm_qemu._save_vms(vms)
+    from backend.api.vm_household import for_new_machine
+
+    for_new_machine(new_vm["id"])  # the household's backup plan and snapshots for new machines
 
     add_event(
         "info",

@@ -262,24 +262,65 @@
 .vmpg-snap-form, .vmpg-usb-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .vmpg-snap-form[hidden] { display: none; }
 .vmpg-snap-form input, .vmpg-usb-add select { flex: 1; min-width: 160px; min-height: 32px; }
-/* Virtual Machines settings (vmui-b): a full-width page with back, For me above Household */
-.vmset { display: flex; flex-direction: column; gap: 12px; }
-.vmset-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.vmset-head h3 { margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
-.vmset-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--kb-line-10); }
-.vmset-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 260px; }
+/* Virtual Machines settings as its board (VMSettings): a header with back, the hardware check and
+   Show advanced; cards in four columns that fold to fewer in a narrow window. Tokens only. */
+.vmset { display: flex; flex-direction: column; gap: 14px; }
+.vmset-top { display: flex; align-items: center; gap: 12px 14px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--kb-line-8); }
+.vmset-top h3 { margin: 0; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
+.vmset-back { width: 36px; min-width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 10px; }
+.vmset-kvm { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--kb-glaze-5); font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.vmset-adv { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
+.vmset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; align-items: start; }
+.vmset-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.vmset-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; border-radius: 14px; min-width: 0; font-size: var(--kb-fs-sm); }
+.vmset-card .vmx-hint { font-size: var(--kb-fs-xs); line-height: 1.35; }
+.vmset-h { margin: 0; font-size: var(--kb-fs-title); font-weight: 700; color: var(--kb-text-strong); }
 .vmset-label { font-weight: 600; color: var(--kb-text-strong); }
-.vmset-path { overflow-wrap: anywhere; }
-/* the host's facts (setui-b: from Settings' Virtual machine host tab) */
-.vmset-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0 0; font-size: var(--kb-fs-xs); }
+.vmset-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.vmset-row { display: flex; align-items: flex-start; gap: 12px; }
+.vmset-sep { padding-top: 8px; border-top: 1px solid var(--kb-line-8); }
+.vmset-radios { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.vmset-radio { display: flex; align-items: flex-start; gap: 10px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
+.vmset-radio.is-on { background: var(--kb-glaze-5); }
+.vmset-radio input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--brand); }
+.vmset-radio input:disabled { cursor: default; }
+.vmset-radio-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.vmset-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.vmset-field { display: flex; flex-direction: column; gap: 6px; }
+.vmset-num { display: inline-flex; align-items: center; gap: 6px; }
+.vmset-num input { width: 80px; min-height: 32px; }
+.vmset-select { min-height: 32px; max-width: 100%; }
+.vmset-place { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--kb-glaze-5); min-width: 0; }
+.vmset-path { overflow-wrap: anywhere; color: var(--kb-text-strong); }
+.vmset-place .vmx-hint { overflow-wrap: anywhere; }
+.vmset-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--brand); }
+.vmset-bar-nas { flex: none; width: 0; border-right: 2px solid var(--bg); background: var(--kb-text-soft); }
+.vmset-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.vmset-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.vmset-order { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.vmset-order li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 6px 10px; box-sizing: border-box; border-radius: 10px; background: var(--kb-glaze-5); }
+.vmset-order b { flex: 1 1 7em; min-width: 0; overflow-wrap: anywhere; }
+.vmset-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 10px; background: var(--kb-glaze-10); font-size: var(--kb-fs-xs); font-weight: 700; }
+.vmset-note { display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--kb-line-14); font-size: var(--kb-fs-sm); }
+.vmset-top .vmset-who { font-size: var(--kb-fs-sm); }
+.vmset-link { display: flex; align-items: center; gap: 8px; }
+.vmset-link > span { flex: 1; min-width: 0; }
+.vmset-start { align-self: flex-start; }
+.vmset-card > .vmx-link { align-self: flex-start; text-align: left; }
+#vm-manager-window .vmset-warn { color: var(--kb-text-warn); }
+.vmset-you { font-style: italic; }
+/* switches: a track with a knob, from a checkbox with role="switch" */
+.vmset .vmset-switch { appearance: none; position: relative; flex: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: var(--kb-glaze-15); cursor: pointer; transition: background 0.15s; }
+.vmset-switch::before { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 9px; background: var(--kb-text-soft); transition: transform 0.15s, background 0.15s; }
+.vmset-switch:checked { background: var(--brand); }
+.vmset-switch:checked::before { transform: translateX(16px); background: var(--bg); }
+.vmset-switch:disabled { opacity: 0.5; cursor: default; }
+.vmset-switch:focus-visible, .vmset-radio input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* the host's facts (Show advanced) */
+.vmset-host { display: flex; flex-direction: column; gap: 6px; }
+.vmset-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 2px 12px; margin: 0; font-size: var(--kb-fs-xs); }
 .vmset-facts dt { color: var(--kb-text-muted); }
-.vmset-facts dd { margin: 0; overflow-wrap: anywhere; }
-.vmset-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
-.vmset-switch input { width: 20px; height: 20px; accent-color: var(--kb-text-accent); }
-.vmset-state { font-weight: 600; }
-.vmset-can { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
-.vmset-sub { padding-left: 12px; border-left: 2px solid var(--kb-line-10); }
-.vmset-links h5 { margin: 6px 0 2px; font-size: var(--kb-fs-xs); }
+.vmset-facts dd { margin: 0; overflow-wrap: break-word; color: var(--kb-text-strong); }
 .vmset-gear { display: inline-flex; align-items: center; justify-content: center; }
 
 /* ---------- the library as its board (VMLibrary): title and counts, search, Backups, "⋯", the gear and

@@ -17,6 +17,7 @@ export const vmState = {
   openPage: null,
   /** @type {null | { last: Map<string, number>, covered: Set<string>, count: Map<string, number> }} each machine's newest backup (library.js backupFacts) */
   backups: null,
+  homeForNew: false, // the household gives new machines the home network (Virtual Machines settings)
   loaded: false, // the first read of the list has answered (the library shows tiles, not placeholders)
 };
 

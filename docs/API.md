@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1308 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1310 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1567,6 +1567,8 @@ request and response schemas.
 | `GET` | `/api/v1/vms/devices/pci` | any of `vms:read`, `system:config` | The PCI devices as the hardware groups them, with names, what each is used for, why one can't go to a machine, warnings, the checklist of… |
 | `POST` | `/api/v1/vms/devices/pci/{slot}/reserve` | `system:config` | "Keep this card for machines from the start" (off by default): vfio-pci claims the card and the rest of its group before their own driver… |
 | `GET` | `/api/v1/vms/disk-images` | any of `vms:read`, `system:config` | Ready-made disks a new machine can start from (VMs decision 5) |
+| `GET` | `/api/v1/vms/household` | any of `vms:read`, `system:config` | The Virtual Machines Settings page: the household's settings and what the page shows |
+| `PUT` | `/api/v1/vms/household` | `system:config` | Changes the household's settings for every machine (administrators only) |
 | `POST` | `/api/v1/vms/import` | any of `vms:manage`, `system:config` | A new machine from a file in the ISO folders: OVA or OVF (VMware, VirtualBox), or a disk (vmdk, vdi, vhdx, qcow2, raw), its format read f… |
 | `GET` | `/api/v1/vms/iommu-groups` | any of `vms:read`, `system:config` | Scans Linux host sysfs /sys/kernel/iommu_groups to report IOMMU isolation groups and PCI devices |
 | `DELETE` | `/api/v1/vms/isos` | any of `vms:manage`, `system:config` | Delete Iso Image |

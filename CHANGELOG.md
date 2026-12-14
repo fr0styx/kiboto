@@ -116,6 +116,8 @@ Calendar: deleted events, tasks and notes stay in Recently deleted for 30 days a
 
 Calendar: its own Settings behind the gear (your calendars and links, week start, day start, holidays, week numbers, the default reminder, and for administrators the shared calendars and who may use Calendar).
 
+Virtual Machines: Settings is a page of cards: the memory the NAS keeps (automatic or a fixed amount), the network, copy and paste, backup plan and automatic snapshots new machines get, how long machines get to shut down with the NAS, which machines start with it (and a switch to start none), where machines live and who may use them. Every default leaves things as they were.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -659,8 +659,9 @@ function chooseDefaults(s) {
   s.network = defaultNetwork(vmState.networks, wantsHome(s)); // private unless it needs the home network
 }
 
-/** A machine that needs the home network: its catalog entry says so, or it is Home Assistant OS. */
-export const wantsHome = (s) => s.choice === 'haos' || s.entry?.network === 'home';
+/** A machine that goes on the home network: its catalog entry says so, it is Home Assistant OS, or
+ *  the household chose "On my home network" for new machines (Virtual Machines settings). */
+export const wantsHome = (s) => s.choice === 'haos' || s.entry?.network === 'home' || vmState.homeForNew === true;
 
 /** How Linux inside opens a shared folder: the server's own command, else the 9p one. */
 function shareHint(share) {
@@ -690,6 +691,14 @@ async function loadUsb() {
   return Array.isArray(plain) ? plain : [];
 }
 
+/** The network the household gives new machines (GET /api/vms/household); an older server has none. */
+async function readHomeForNew() {
+  const house = await Promise.resolve()
+    .then(() => api.get('/api/vms/household'))
+    .catch(() => null);
+  vmState.homeForNew = house?.settings?.network === 'home';
+}
+
 async function loadData(s) {
   const [catalog, , shares, usb, nets] = await Promise.all([
     api.get('/api/vms/catalog').catch(() => []),
@@ -697,6 +706,7 @@ async function loadData(s) {
     loadShares(),
     loadUsb(),
     vmState.networks.length ? Promise.resolve(vmState.networks) : api.get('/api/vms/networks').catch(() => []),
+    readHomeForNew(),
   ]);
   if (!vmState.telemetry) {
     // opened from Settings before the VM window read the host's numbers (VMs report 18)
