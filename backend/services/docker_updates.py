@@ -6,6 +6,7 @@ individual container updates, and batch 'Update All' functionality with automate
 """
 
 import base64
+import contextvars
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import socket
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
@@ -20,6 +22,7 @@ from backend import legacy_names, product
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json
 from backend.services.container_mutator import _docker_request, pull_container_image, recreate_container
+from backend.services.way_back_names import is_kept_copy
 
 # Container update policy configuration persistence
 DOCKER_POLICIES_FILE = os.path.join(DATA_DIR, "docker_update_policies.json")
@@ -84,6 +87,11 @@ _update_lock = threading.Lock()
 class UpdateRunning(ValueError):
     """This container (or its app) is being updated already: a second update at the same time
     stopped and renamed the same containers, and a way back could restore the wrong copy."""
+
+
+class KeptCopy(ValueError):
+    """The container is the copy an earlier update kept as the way back (way_back_names): it is
+    never updated on its own. An update of one took its app's ports (13 Dec)."""
 
 
 class DatabaseUpgradeWaiting(RuntimeError):
@@ -401,10 +409,29 @@ def _check_image_of(c: dict) -> dict[str, Any]:
 _NO_ANSWER = ("error", "unknown", "auth_required", "not_found")
 
 
+def _count_updates(known: dict[str, Any]) -> int:
+    """How many containers have a new version (an entry is keyed by name and by id: one each)."""
+    return len({str(e.get("name")) for e in known.values() if isinstance(e, dict) and e.get("has_update")})
+
+
+def without_kept_copies(status: dict[str, Any]) -> dict[str, Any]:
+    """The update answer without the copies updates keep as the way back, under their own name or
+    under an entry that has one; the count follows."""
+    known = status.get("containers")
+    if not isinstance(known, dict):
+        return status
+    shown = {
+        k: e for k, e in known.items() if not is_kept_copy(k) and not is_kept_copy(str((e or {}).get("name") or ""))
+    }
+    if len(shown) == len(known):
+        return status
+    return {**status, "containers": shown, "updates_available_count": _count_updates(shown)}
+
+
 def get_cached_update_status() -> dict[str, Any]:
     """Returns the current cached update status without making remote calls."""
     with _update_lock:
-        return dict(_update_cache)
+        return without_kept_copies(dict(_update_cache))
 
 
 def check_all_container_updates(force: bool = False) -> dict[str, Any]:
@@ -428,8 +455,6 @@ def check_all_container_updates(force: bool = False) -> dict[str, Any]:
             return {**_update_cache, "checked": False, "reason": "docker"}
 
         # a kept copy (the way back after an update) is the old version on purpose: never an update
-        from backend.services.way_back_names import is_kept_copy
-
         to_check = [
             c for c in containers if not is_kept_copy(((c.get("Names") or [""])[0]) if isinstance(c, dict) else "")
         ]
@@ -521,12 +546,57 @@ def update_single_container(
         raise ValueError(f"Container '{cid}' not found.")
 
     orig_name = inspect_data.get("Name", "").lstrip("/")
+    if is_kept_copy(orig_name):
+        raise KeptCopy(kept_copy_said(orig_name))
     if not claim_update(f"container:{orig_name}"):
         raise UpdateRunning(f"{orig_name} is being updated already.")
     try:
-        return _update_claimed(cid, inspect_data, orig_name, keep_backup, reauth, database_ok)
+        res = _update_claimed(cid, inspect_data, orig_name, keep_backup, reauth, database_ok)
+        updated_now(orig_name, str(inspect_data.get("Id") or ""), str((res or {}).get("new_id") or ""))
+        return res
     finally:
         release_update(f"container:{orig_name}")
+
+
+def kept_copy_said(name: str) -> str:
+    return f"{name} is the copy an update kept to go back to. It is not updated on its own."
+
+
+# where an update says its steps (safe_update sets it for its job's bar): ("getting", image) before
+# the pull, ("restarting", name) before the container is made again
+STEP: contextvars.ContextVar[Callable[[str, str], object] | None] = contextvars.ContextVar("update_step", default=None)
+
+
+def _step(kind: str, value: str) -> None:
+    say = STEP.get()
+    if say is not None:
+        say(kind, value)
+
+
+def updated_now(name: str, old_id: str, new_id: str) -> None:
+    """After an update the old container is the kept copy (renamed, under the old id) and a new one
+    answers to the name: the old id's entry goes, and the name's entry is the new container's, up
+    to date (it runs what was just pulled). Before, the old id kept its entry, so the kept copy was
+    listed with an Update button beside the app."""
+    old_ids = {old_id, old_id[:12]} - {""}
+    with _update_lock:
+        known = dict(_update_cache.get("containers") or {})
+        before = known.get(name) or next((known[i] for i in old_ids if i in known), None)
+        for key in [k for k, e in known.items() if k == name or k in old_ids or is_kept_copy(k)]:
+            known.pop(key, None)
+        for key in [k for k, e in known.items() if isinstance(e, dict) and e.get("name") == name]:
+            known.pop(key, None)
+        if before:
+            entry = {k: v for k, v in before.items() if k not in ("update", "database_upgrade")}
+            entry.update(name=name, id=new_id[:12], has_update=False, status="up_to_date")
+            if before.get("remote_digest"):
+                entry["local_digest"] = before["remote_digest"]
+            known[name] = entry
+            if entry["id"]:
+                known[entry["id"]] = entry
+        _update_cache["containers"] = known
+        if "updates_available_count" in _update_cache:
+            _update_cache["updates_available_count"] = _count_updates(known)
 
 
 def _update_claimed(
@@ -552,6 +622,7 @@ def _update_claimed(
     if was_pinned:
         img = _update_target(img)
     _refuse_database_jump(orig_name, inspect_data.get("Config", {}).get("Image", ""), img, database_ok)
+    _step("getting", img)
     logger.info("[Docker Updates] Pulling newest image for '%s' (%s)...", orig_name, img)
     pull_container_image(img, timeout=240.0)
     if was_pinned:
@@ -559,6 +630,7 @@ def _update_claimed(
 
     logger.info("[Docker Updates] Recreating container '%s' with new image layers...", orig_name)
     was_running = bool((inspect_data.get("State") or {}).get("Running"))
+    _step("restarting", orig_name)
     res = recreate_container(
         cid,
         image=img,
@@ -569,19 +641,8 @@ def _update_claimed(
         reauth=reauth,
     )
 
-    res = {**(res or {}), "was_running": was_running}  # the safe update waits for its health only then
-
-    # Invalidate / update cache for this container
-    with _update_lock:
-        entry = _update_cache.get("containers", {}).get(orig_name)
-        if entry is not None:
-            had_update = bool(entry.get("has_update"))
-            entry["has_update"] = False
-            entry["status"] = "up_to_date"
-            if had_update:  # the count only goes down for a container that was counted
-                _update_cache["updates_available_count"] = max(0, _update_cache.get("updates_available_count", 1) - 1)
-
-    return res
+    # the safe update waits for its health only then; the update check's entry follows in updated_now
+    return {**(res or {}), "was_running": was_running}
 
 
 def check_database_jump(inspect_data: dict[str, Any], database_ok: bool = False) -> None:
@@ -626,8 +687,6 @@ def update_all_containers() -> dict[str, Any]:
     Applies updates to all containers that have an update available.
     Skips the toolkit container itself to prevent host disconnection.
     """
-    from backend.services.way_back_names import is_kept_copy
-
     check_status = check_all_container_updates(force=True)
     containers = check_status.get("containers", {})
 

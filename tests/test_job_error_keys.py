@@ -10,7 +10,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_finish_keeps_the_error_key_and_values():
-    job = job_manager.register("app_update", "Update shop", title_id="jobs.t.app_update", title_params={"name": "shop"})
+    job = job_manager.register(
+        "app_update", "Updating shop", title_id="jobs.d.app_updating", title_params={"name": "shop"}
+    )
     job_manager.finish(
         job.id,
         "error",

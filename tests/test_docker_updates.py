@@ -184,6 +184,7 @@ def test_update_clears_the_cached_update_and_counts_it_once(mock_inspect, mock_r
     from backend.services import docker_updates
 
     entry = {"name": "dozzle", "id": "old1", "has_update": True, "status": "update_available"}
+    other = {"name": "kuma", "id": "kuma1", "has_update": True, "status": "update_available"}
     monkeypatch.setattr(
         docker_updates,
         "_update_cache",
@@ -191,14 +192,16 @@ def test_update_clears_the_cached_update_and_counts_it_once(mock_inspect, mock_r
             "checked_at": 1,
             "total_containers": 2,
             "updates_available_count": 2,
-            "containers": {"dozzle": entry, "old1": entry},
+            "containers": {"dozzle": entry, "old1": entry, "kuma": other, "kuma1": other},
         },
     )
     mock_inspect.return_value = {"Id": "old1", "Name": "/dozzle", "Config": {"Image": "amir20/dozzle:latest"}}
     mock_recreate.return_value = {"status": "success", "new_id": "new1"}
     update_single_container("dozzle")
     status = docker_updates.get_cached_update_status()
-    assert status["containers"]["dozzle"]["has_update"] is False and status["containers"]["old1"]["has_update"] is False
+    # the old id is the kept copy's now (appupd): its entry goes, the new container's is up to date
+    assert status["containers"]["dozzle"]["has_update"] is False and "old1" not in status["containers"]
+    assert status["containers"]["new1"] is status["containers"]["dozzle"]
     assert status["updates_available_count"] == 1
     # updating it again (already up to date) does not lower the count of the others
     update_single_container("dozzle")

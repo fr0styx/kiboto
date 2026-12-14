@@ -144,6 +144,12 @@ class JobManager:
                 reg.job.percent = 100.0
             self._remember(reg.job.to_dict())
 
+    def forget(self, job_id: str) -> None:
+        """Drops a registered job without a line in Finished: it stopped to ask the person first and
+        changed nothing (an app update waiting for an admin's password)."""
+        with self._lock:
+            self._jobs.pop(job_id, None)
+
     # --- listing and cancelling ---------------------------------------------------------
     def list(self, owner: str | None = None, everyone: bool = False) -> dict[str, list[dict[str, Any]]]:
         """Active jobs and recent history; `everyone` (admins) also sees other people's and system jobs."""

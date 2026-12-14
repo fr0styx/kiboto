@@ -392,6 +392,12 @@ On a phone, the copy button and front light controls in Front panel and the Hard
 
 Virtual machines: stopping or restarting Kiboto's container waits for running machines again, so they get their time to shut down, and "Save them as they are" brings them back where they were.
 
+App Center: after an update, the copy kept to go back no longer shows in Updates with its own Update button, and it can't be updated on its own.
+
+App Center: Updates refreshes by itself while and after apps are updated, without Check now.
+
+Jobs: updating one app from its Update button shows in Jobs with its steps, and Update all says how many apps it updates.
+
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private
 

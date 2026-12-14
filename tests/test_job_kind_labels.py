@@ -24,6 +24,7 @@ WRAPPERS = {
     ("backend/services/vm_backup_plans.py", "_start"),
     ("backend/services/snapshot_service.py", "_in_a_job"),
     ("backend/services/jobs_waits.py", "waiting"),  # its _TITLES map; checked by test_jobs_waits_kinds below
+    ("backend/services/update_runs.py", "_register"),
 }
 # Calls of those helpers: name -> (module the name is defined in or imported from, kind position).
 CALLERS = {
@@ -32,6 +33,7 @@ CALLERS = {
     "_job": ("backend.services.vm_clone", 0),
     "_start": ("backend.services.vm_backup_plans", 1),
     "_in_a_job": ("backend.services.snapshot_service", 0),
+    "_register": ("backend.services.update_runs", 0),
 }
 
 

@@ -113,11 +113,23 @@ export function mergeApps(list) {
   return out;
 }
 
+/** A copy an update kept as the way back ("<name>.backup.<unix seconds>", way_back_names.py): it is
+ *  never an app with an update of its own (an update of one took its app's ports). */
+export const isKeptCopy = (/** @type {unknown} */ name) =>
+  /^.+\.backup\.\d{9,11}$/.test(String(name || '').replace(/^\//, ''));
+
+/** What the update check says for one container: none for a kept copy, which the check leaves
+ *  out, even when its old id still has the app's entry. */
+export function partUpdateInfo(part, cache) {
+  if (!part || isKeptCopy(part.name)) return undefined;
+  const known = cache?.containers || {};
+  return known[part.name] || known[part.id];
+}
+
 /** Whether any part of an app has a newer image, from the update check's cache, and whether one
  * of them moves a database to another major version (it then waits for the person). */
 export function appUpdateInfo(app, cache) {
-  const known = cache?.containers || {};
-  const entries = app.parts.map((p) => known[p.name] || known[p.id]).filter(Boolean);
+  const entries = app.parts.map((p) => partUpdateInfo(p, cache)).filter(Boolean);
   const has = entries.some((e) => e.has_update);
   const db = entries.some((e) => e.has_update && e.database_upgrade);
   return db ? { has_update: has, database_upgrade: true } : { has_update: has };

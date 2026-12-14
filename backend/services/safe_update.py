@@ -169,7 +169,7 @@ def update_container_safely(
     RolledBack when it was taken back, and what update_single_container raises before. `bar`
     (update_progress.Slice) is its part of a job's bar: the copy and each step are said on it."""
     from backend.services.app_way_back import remember_way_back
-    from backend.services.docker_updates import check_database_jump, update_single_container
+    from backend.services.docker_updates import STEP, check_database_jump, update_single_container
     from backend.services.update_progress import AppSteps
 
     steps = AppSteps(bar)
@@ -182,9 +182,11 @@ def update_container_safely(
     before = (str(info.get("Id") or ""), str((info.get("State") or {}).get("StartedAt") or ""))
     confirmed = (True,) if database_ok else ()
     got: dict[str, Any] | None = None
+    said = STEP.set(steps.step)  # getting the new version, then restarting it, on the job's bar
     try:
         got = update_single_container(name, True, reauth, *confirmed) or {}
     finally:
+        STEP.reset(said)
         if got is None:  # it failed: when it got as far as running the new version, the data goes back
             failed_after(name, before, guard)
     res: dict[str, Any] = got or {}

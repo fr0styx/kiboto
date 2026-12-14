@@ -113,6 +113,7 @@ import {
   mergeApps,
   offerStartFix,
   partIds,
+  partUpdateInfo,
   runAppAction,
 } from './app-rows.js';
 import { watchSideScroll } from '../side-scroll.js';
@@ -590,8 +591,17 @@ export function refreshCwUpdatesStatus() {
     .then((res) => {
       _cwUpdatesCache = res;
       updateCwUpdatesUI(res?.updates_available_count || 0);
+      // Updates on screen follows: an update that ended (here, from Jobs or by itself) leaves it
+      if (containersWindow && currentTab() === 'updates') renderCwUpdates();
     })
     .catch(() => {});
+}
+
+/** An update came to an end, however it ended: the check's answer and the list are read again,
+ *  so Updates drops what was updated without a Check now. */
+async function cwAfterUpdate() {
+  await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
+  renderContainersWindowTable(_cwContainersList);
 }
 
 export function startCwAutoRefresh() {
@@ -765,12 +775,11 @@ function confirmUpdateAll(btn) {
       try {
         const done = await api.post('/api/docker/updates/apply-all');
         await updateAllFollowed(done);
-        await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
-        renderContainersWindowTable(_cwContainersList);
       } catch (err) {
         showToast(t('toast.batch_update_failed', 'Batch update failed: {error}', { error: err.message }), 'error');
       } finally {
         btn.disabled = false;
+        await cwAfterUpdate();
       }
     },
     null,
@@ -1474,7 +1483,14 @@ async function updateAllFollowed(done) {
     return;
   }
   showToast(t('apv.update_all_running', 'Updating your apps; it shows in Jobs.'), 'info');
-  const report = await followUpdateJob(id);
+  let ended = 0; // each app that ends leaves Updates at once, not only after the last one
+  const report = await followUpdateJob(id, {
+    progress: (r) => {
+      const now = (Array.isArray(r?.apps) ? r.apps : []).filter((a) => !['waiting', 'running'].includes(a.status));
+      if (now.length > ended && !r.finished) refreshCwUpdatesStatus();
+      ended = Math.max(ended, now.length);
+    },
+  });
   if (!report) {
     const end = await followJob(id); // a server without the update report: the job's own end
     if (end.status === 'done') showToast(t('apv.update_all_done', 'All updates are installed.'), 'success');
@@ -1751,7 +1767,7 @@ export function getCwFilteredContainerIds() {
 /** What the update check says for a row; an app row has an update when any part has one. */
 function cwUpdateInfo(c) {
   if (isAppRow(c)) return appUpdateInfo(c, _cwUpdatesCache);
-  return _cwUpdatesCache?.containers?.[c.name] || _cwUpdatesCache?.containers?.[c.id];
+  return partUpdateInfo(c, _cwUpdatesCache);
 }
 
 const reloadCw = () => loadContainersData();
@@ -2064,16 +2080,16 @@ function cwUpdateOne(cid, cname, actBtn) {
         'success'
       );
       markCwContainerUpdated(cname, cid);
-      await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
-      renderContainersWindowTable(_cwContainersList);
+      await cwAfterUpdate();
     } catch (err) {
       // a password dialog closed with Cancel: nothing changed, nothing to say
       if (/** @type {any} */ (err)?.error === 'update_rolled_back') {
         // the new version did not hold up: the old one runs again, with its folders as they were
         showToast(rolledBackSaid(err, cname), 'warn');
-        await loadContainersData();
+        await cwAfterUpdate();
       } else if (/** @type {any} */ (err)?.body?.error !== 'cancelled') {
         showToast(t('toast.update_failed', 'Update failed: {error}', { error: err.message }), 'error');
+        await cwAfterUpdate(); // it may have ended on the server all the same (a long copy)
       }
       cwBusy(actBtn, false, before);
     }

@@ -208,6 +208,7 @@ class AppSteps:
     def __init__(self, where: Slice | None):
         self.where = where
         self.meter = CopyMeter(where) if where else None
+        self._part = (0, 1)  # which part is being updated, of how many
 
     def _rest(self) -> Slice | None:
         if not self.where or not self.meter:
@@ -219,9 +220,22 @@ class AppSteps:
             self.where.say(0.0, "Keeping a copy first", "jobs.d.app_copy_first", {})
 
     def updating(self, i: int, count: int, name: str) -> None:
+        self._part = (i, max(1, count))
         rest = self._rest()
         if rest:
             rest.say(UPDATE_SHARE * i / max(1, count), f"Updating {name}", "jobs.d.app_updating", {"name": name})
+
+    def step(self, kind: str, value: str) -> None:
+        """A step inside a part's update (docker_updates.STEP): getting its new version, then
+        making it again and starting it."""
+        rest = self._rest()
+        i, count = self._part
+        if not rest:
+            return
+        if kind == "getting":
+            rest.say(UPDATE_SHARE * (i + 0.1) / count, f"Getting {value}", "jobs.d.apply_getting", {"image": value})
+        elif kind == "restarting":
+            rest.say(UPDATE_SHARE * (i + 0.6) / count, f"Restarting {value}…", "appact.restart_doing", {"name": value})
 
     def checking(self) -> None:
         rest = self._rest()

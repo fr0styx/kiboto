@@ -1082,5 +1082,6 @@
   "frontend/src/__tests__/setcv_b_settings.test.js": 1.58,
   "frontend/src/__tests__/drivecv_b_settings.test.js": 0.22,
   "frontend/src/__tests__/appcv_c_access.test.js": 0.3,
-  "frontend/src/__tests__/appcv_d_more.test.js": 0.28
+  "frontend/src/__tests__/appcv_d_more.test.js": 0.28,
+  "frontend/src/__tests__/appupd_updates_refresh.test.js": 0.4
 }

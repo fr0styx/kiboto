@@ -1208,8 +1208,6 @@ export default {
   "jobs.t.ai_index": "Indexing files for AI search",
   "jobs.t.app_install": "Installing {name}",
   "jobs.t.app_scan": "Check apps for known weaknesses",
-  "jobs.t.app_update": "Update {name}",
-  "jobs.t.apps_update_all": "Update all apps",
   "jobs.t.archive_extract": "Unpack an archive into {dest}",
   "jobs.t.backup": "Backup: {name}",
   "jobs.t.captions": "Describing photos for search",

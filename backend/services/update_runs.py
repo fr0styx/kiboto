@@ -255,6 +255,17 @@ def _finish(job_id: str, lines: list[dict[str, Any]]) -> None:
     )
 
 
+def _register(kind: str, apps: list[str], owner: str | None) -> Any:
+    """An update's job in Jobs, titled "Updating dozzle" or "Updating 2 apps"."""
+    from backend.services.jobs import job_manager
+
+    if len(apps) == 1:
+        title, key, params = f"Updating {apps[0]}", "jobs.d.app_updating", {"name": apps[0]}
+    else:
+        title, key, params = f"Updating {len(apps)} apps", "jobs.t.apps_updating", {"count": len(apps)}
+    return job_manager.register(kind, title, owner=owner, title_id=key, title_params=params)
+
+
 def start_update_all(owner: str | None = None, only: list[str] | None = None, kind: str = "manual") -> dict[str, Any]:
     """Every app with a new version (or those in `only`), one after the other, as one job."""
     from backend.services.docker_updates import claim_update, release_update
@@ -268,9 +279,7 @@ def start_update_all(owner: str | None = None, only: list[str] | None = None, ki
     if not claim_update(ALL_KEY):
         return {"status": "already_updating", "job_id": None, "apps": []}
     names = [a for a, _ in apps]
-    job = job_manager.register(
-        "apps_update_all", "Update all apps", owner=owner, title_id="jobs.t.apps_update_all", title_params={}
-    )
+    job = _register("apps_update_all", names, owner)
     _open(job.id, kind, names)
     # each app's slice of the bar weighs as its copy will, so a big app does not hold the bar at one place
     bar = Bar(job.id, copy_weights([[str(p.get("name") or "") for p in info.get("parts") or []] for _, info in apps]))
@@ -298,9 +307,7 @@ def start_container_job(
     from backend.services.safe_update import RUN_LOCK
     from backend.services.update_progress import Bar
 
-    job = job_manager.register(
-        "app_update", f"Update {name}", owner=owner, title_id="jobs.t.app_update", title_params={"name": name}
-    )
+    job = _register("app_update", [name], owner)
     _open(job.id, "single", [name])
 
     def run() -> None:
@@ -312,3 +319,46 @@ def start_container_job(
 
     threading.Thread(target=run, daemon=True, name=f"app-update-{name}").start()
     return {"status": "started", "job_id": job.id, "job": job.id, "apps": [name]}
+
+
+def update_now(name: str, owner: str | None = None, database_ok: bool = False, reauth: Any = None) -> dict[str, Any]:
+    """One container's safe update from its Update button while the page waits for the answer. It
+    is a job in Jobs the whole time ("Updating dozzle", its steps on the bar) and ends there as done
+    or failed; before, only "Update all" was. What stops to ask the person (a database's major
+    version, an admin's password) changed nothing: it is raised with no line left in Finished."""
+    from backend.services import safe_update
+    from backend.services.container_mutator import admin_needed_errors
+    from backend.services.docker_updates import DatabaseUpgradeWaiting, KeptCopy, UpdateRunning, kept_copy_said
+    from backend.services.elevation_password import PasswordRefused
+    from backend.services.jobs import job_manager
+    from backend.services.update_progress import Bar
+    from backend.services.way_back_names import is_kept_copy
+
+    app = str(safe_update.inspect(name).get("Name") or "").lstrip("/") or name  # the page sends its id
+    if is_kept_copy(app):
+        raise KeptCopy(kept_copy_said(app))
+    job = _register("app_update", [app], owner)
+    _open(job.id, "single", [app])
+    line: dict[str, Any] = _line(app, "failed", "it stopped")
+    asked = False
+    try:
+        res = safe_update.update_container_safely(name, database_ok, reauth, bar=Bar(job.id).part(0))
+        line = _line(app, "updated")
+        return res
+    except safe_update.RolledBack as e:
+        line = _line(app, "rolled_back", str(e.outcome.get("reason") or ""), str(e.outcome.get("log_tail") or ""))
+        raise
+    except (DatabaseUpgradeWaiting, KeptCopy, UpdateRunning, PasswordRefused, *admin_needed_errors()):
+        asked = True
+        raise
+    except _FAILS as e:
+        line = _failed_line(app, e)
+        raise
+    finally:
+        if asked:
+            job_manager.forget(job.id)
+            with _LOCK:
+                _REPORTS.pop(job.id, None)
+        else:
+            _note(job.id, line)
+            _finish(job.id, _close(job.id))

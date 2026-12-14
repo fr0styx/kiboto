@@ -559,6 +559,14 @@ def _database_waiting(app: str, databases: list[dict[str, Any]]):
     )
 
 
+def _kept_copy(app: str):
+    """The 409 for an update of a copy an earlier update kept as the way back."""
+    from backend.errors import error_response
+    from backend.services.docker_updates import kept_copy_said
+
+    return error_response(409, kept_copy_said(app), error="kept_copy", text=said("update_kept_copy", app=app))
+
+
 @router.post(
     "/docker/containers/{container_id}/update-image",
     dependencies=[Depends(require_scope("containers:manage"))],
@@ -574,8 +582,11 @@ async def post_docker_container_update_image(
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
     from backend.api.elevation_auth import check_person
     from backend.services import elevation_password, safe_update, update_runs
-    from backend.services.docker_updates import DatabaseUpgradeWaiting, UpdateRunning
+    from backend.services.docker_updates import DatabaseUpgradeWaiting, KeptCopy, UpdateRunning
+    from backend.services.way_back_names import is_kept_copy
 
+    if is_kept_copy(container_id):  # the way back of an earlier update: updating it took its app's ports
+        return _kept_copy(container_id)
     body = req or DockerContainerUpdateRequest()
     reauth = (
         await asyncio.to_thread(check_person, principal, body.current_password, body.mfa_code)
@@ -592,8 +603,13 @@ async def post_docker_container_update_image(
         )
     try:
         # the safe update: its folders kept first, its health watched after, back when it fails
+        # a job in Jobs while it runs, as Update all (update_runs.update_now)
         res = await asyncio.to_thread(
-            safe_update.update_container_safely, container_id, body.confirm_database_upgrade, reauth
+            update_runs.update_now,
+            container_id,
+            getattr(principal, "username", None),
+            body.confirm_database_upgrade,
+            reauth,
         )
         elevation_password.used(reauth)
         return res
@@ -617,6 +633,8 @@ async def post_docker_container_update_image(
         raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
     except UpdateRunning as e:
         raise ApiError(409, str(e), "app_updating", text=said("app_updating", app=container_id)) from None
+    except KeptCopy:
+        return _kept_copy(container_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
