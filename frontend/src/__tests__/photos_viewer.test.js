@@ -142,6 +142,23 @@ describe('opening from the grid', () => {
 });
 
 describe('the viewer', () => {
+  it('asks for the HDR picture only on a screen that shows HDR', () => {
+    const saved = window.matchMedia;
+    try {
+      host();
+      pv.openViewer([photo(1)], 0);
+      expect(vw().querySelector('[data-vw-img]').getAttribute('src')).not.toContain('hdr=1');
+      btn('back').click();
+      window.matchMedia = /** @type {any} */ ((q) => ({ matches: q === '(dynamic-range: high)' }));
+      host();
+      pv.openViewer([photo(1)], 0);
+      expect(vw().querySelector('[data-vw-img]').getAttribute('src')).toMatch(/max_dim=\d+.*&hdr=1$/);
+      btn('back').click();
+    } finally {
+      window.matchMedia = saved;
+    }
+  });
+
   it('shows the date and place, the words of the board and the arrows that lead somewhere', async () => {
     host();
     document.getElementById('tile').focus();

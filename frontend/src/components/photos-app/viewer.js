@@ -9,7 +9,7 @@ import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
 import { showToast, showActionToast, showConfirmToast } from '../../toast.js';
-import { photosApi, thumbUrl, errorText } from './api.js';
+import { photosApi, thumbUrl, errorText, hdrScreen } from './api.js';
 import {
   screenUrl,
   getMeta,
@@ -159,7 +159,7 @@ function createViewer(host, list, start) {
     const picture = isPicture(p.name);
     root.classList.toggle('is-video', !picture);
     img.removeAttribute('src');
-    img.src = picture ? screenUrl(p, screenMax()) : thumbUrl(p) || '';
+    img.src = picture ? screenUrl(p, screenMax(), hdrScreen()) : thumbUrl(p) || '';
     img.alt = p.name;
     root.setAttribute('aria-label', whenText(p));
     $('[data-vw-when]').textContent = whenText(p);
@@ -338,7 +338,7 @@ function createViewer(host, list, start) {
     S.changed.add('turn');
     if (p !== current()) return;
     S.rotation = 0;
-    img.src = screenUrl(p, screenMax());
+    img.src = screenUrl(p, screenMax(), hdrScreen());
     paint();
   }
 

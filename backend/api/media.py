@@ -1636,17 +1636,25 @@ async def confirm_ai_action(
 )
 def get_cached_thumbnail(
     file_id: int,
+    hdr: int | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> Response:
-    """Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O."""
+    """Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.
+    `hdr` (Photos on a screen that shows HDR): a photo with a gain map comes as an Ultra HDR JPEG
+    of the same size, made once while its drive is awake (services/photo_hdr.py)."""
     rag = get_rag_engine()
     try:
         blob, media_type = rag.get_thumbnail(file_id, principal=principal)
-        return Response(
-            content=blob,
-            media_type=media_type,
-            headers={"Cache-Control": "private, max-age=86400"},
-        )
+        cache = "private, max-age=86400"
+        if hdr:
+            from backend.services import photo_hdr
+
+            made, final = photo_hdr.index_picture(file_id, principal)
+            if made is not None:
+                blob, media_type = made, "image/jpeg"
+            elif not final:
+                cache = "private, max-age=300"  # asked again later: the HDR picture may be made then
+        return Response(content=blob, media_type=media_type, headers={"Cache-Control": cache})
     except KeyError:
         raise HTTPException(status_code=404, detail="Thumbnail not found") from None
     except PermissionError:

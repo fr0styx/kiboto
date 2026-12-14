@@ -55254,6 +55254,199 @@
     "title": "PhotosMapResponsePointsItemCover",
     "type": "object"
    },
+   "PhotosMemoriesResponse": {
+    "additionalProperties": true,
+    "description": "GET /photos/memories",
+    "properties": {
+     "memories": {
+      "items": {
+       "$ref": "#/components/schemas/PhotosMemoriesResponseMemoriesItem"
+      },
+      "title": "Memories",
+      "type": "array"
+     }
+    },
+    "required": [
+     "memories"
+    ],
+    "title": "PhotosMemoriesResponse",
+    "type": "object"
+   },
+   "PhotosMemoriesResponseMemoriesItem": {
+    "additionalProperties": true,
+    "properties": {
+     "age": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age"
+     },
+     "count": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Count"
+     },
+     "cover": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover"
+     },
+     "edge": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Edge"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
+     "month": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Month"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "place": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place"
+     },
+     "theme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Theme"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "title": "PhotosMemoriesResponseMemoriesItem",
+    "type": "object"
+   },
+   "PhotosMemoryPhotosResponse": {
+    "additionalProperties": true,
+    "description": "GET /photos/memories/photos",
+    "properties": {
+     "days": {
+      "items": {
+       "$ref": "#/components/schemas/PhotosAlbumResponseDaysItem"
+      },
+      "title": "Days",
+      "type": "array"
+     },
+     "group": {
+      "title": "Group",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "next_offset": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Offset"
+     },
+     "offset": {
+      "title": "Offset",
+      "type": "number"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     }
+    },
+    "required": [
+     "days",
+     "group",
+     "key",
+     "offset",
+     "total"
+    ],
+    "title": "PhotosMemoryPhotosResponse",
+    "type": "object"
+   },
    "PhotosOnThisDayResponse": {
     "additionalProperties": true,
     "description": "GET /photos/on-this-day",
@@ -55781,6 +55974,17 @@
    "PhotosPeopleResponsePeopleItem": {
     "additionalProperties": true,
     "properties": {
+     "birthday": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Birthday"
+     },
      "count": {
       "anyOf": [
        {
@@ -55873,6 +56077,18 @@
    },
    "PhotosPersonIn": {
     "properties": {
+     "birthday": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Birthday"
+     },
      "hidden": {
       "anyOf": [
        {
@@ -55904,6 +56120,17 @@
     "additionalProperties": true,
     "description": "PUT /photos/people/{person_id}",
     "properties": {
+     "birthday": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Birthday"
+     },
      "hidden": {
       "anyOf": [
        {
@@ -84205,7 +84432,7 @@
   },
   "/api/v1/ai/thumbnail/{file_id}": {
    "get": {
-    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.",
+    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.\n`hdr` (Photos on a screen that shows HDR): a photo with a gain map comes as an Ultra HDR JPEG\nof the same size, made once while its drive is awake (services/photo_hdr.py).",
     "operationId": "get_cached_thumbnail_api_v1_ai_thumbnail__file_id__get",
     "parameters": [
      {
@@ -84215,6 +84442,22 @@
       "schema": {
        "title": "File Id",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "hdr",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Hdr"
       }
      }
     ],
@@ -102385,7 +102628,7 @@
   },
   "/api/v1/fs/preview/image": {
    "get": {
-    "description": "Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and\nvideo frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.\nA request that names the file's version (v, its modification time) is kept by the browser for\na year: an edited file gets a new address (NPERF-8). A video over the person's age limit is\nrefused (403), its frames too. A thumbnail from a sleeping drive is refused (409) unless `wake`\nsays the person chose pictures of files \"Always\" (Files' Settings, filescv-c).",
+    "description": "Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and\nvideo frames, cached on disk (backend/services/thumbs.py). Other files are served as they are.\nA request that names the file's version (v, its modification time) is kept by the browser for\na year: an edited file gets a new address (NPERF-8). A video over the person's age limit is\nrefused (403), its frames too. A thumbnail from a sleeping drive is refused (409) unless `wake`\nsays the person chose pictures of files \"Always\" (Files' Settings, filescv-c). `hdr` (Photos'\nviewer on a screen that shows HDR): a JPEG with a gain map comes as an Ultra HDR JPEG of the\nscreen's size instead (services/photo_hdr.py); every other file as without it.",
     "operationId": "fs_preview_image_api_v1_fs_preview_image_get",
     "parameters": [
      {
@@ -102459,6 +102702,22 @@
         }
        ],
        "title": "Wake"
+      }
+     },
+     {
+      "in": "query",
+      "name": "hdr",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Hdr"
       }
      }
     ],
@@ -111040,7 +111299,7 @@
   },
   "/api/v1/media/thumbnail/{file_id}": {
    "get": {
-    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.",
+    "description": "Streams the NVMe-cached WebP micro-thumbnail from rag_index.db with zero array disk I/O.\n`hdr` (Photos on a screen that shows HDR): a photo with a gain map comes as an Ultra HDR JPEG\nof the same size, made once while its drive is awake (services/photo_hdr.py).",
     "operationId": "get_cached_thumbnail_api_v1_media_thumbnail__file_id__get",
     "parameters": [
      {
@@ -111050,6 +111309,22 @@
       "schema": {
        "title": "File Id",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "hdr",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Hdr"
       }
      }
     ],
@@ -116679,6 +116954,147 @@
     ]
    }
   },
+  "/api/v1/photos/memories": {
+   "get": {
+    "description": "Memories beside On this day and trips: a month with many photos at one place, a named\nperson's birthday (only when the household set it in People) and themed sets from Kib's labels.\nFrom the index alone, as the person: none when they turned Memories off.",
+    "operationId": "photos_memories_api_v1_photos_memories_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "date",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotosMemoriesResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Memories",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/memories/photos": {
+   "get": {
+    "description": "A memory's photos by day (its key from GET /photos/memories), read again as the person.",
+    "operationId": "photos_memory_photos_api_v1_photos_memories_photos_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "maxLength": 300,
+       "title": "Key",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "date",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotosMemoryPhotosResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Memory Photos",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/photos/on-this-day": {
    "get": {
     "description": "Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year; with\n`year`, only that year, with every photo of the day (a memory opened in the viewer).",
@@ -116902,7 +117318,7 @@
     ]
    },
    "put": {
-    "description": "Names a person for the whole household, or hides them from People. A name another person\nhas puts the two together only when that person is in photos the namer may open too (else it\nis a plain rename, and nothing tells of the other). Kids and guests can't.",
+    "description": "Names a person for the whole household, or hides them from People. A name another person\nhas puts the two together only when that person is in photos the namer may open too (else it\nis a plain rename, and nothing tells of the other). A birthday (\"YYYY-MM-DD\", \"MM-DD\", \"\" to\nclear) is the household's too, for birthday memories. Kids and guests can't.",
     "operationId": "photos_person_put_api_v1_photos_people__person_id__put",
     "parameters": [
      {

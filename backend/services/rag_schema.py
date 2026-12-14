@@ -297,6 +297,8 @@ CREATE TABLE IF NOT EXISTS pdf_ocr (
 """
 
 # Faces found in photos by the Photos app (photo_faces.py): off until an administrator turns it on.
+# A named person's birthday ("YYYY-MM-DD", or "MM-DD" without the year) is set by the household,
+# never guessed; it goes with the person.
 # Kept in the index (encrypted with it when the install has a data key) and gone with the photo.
 FACES = """
 CREATE TABLE IF NOT EXISTS photo_faces (
@@ -323,6 +325,10 @@ CREATE TABLE IF NOT EXISTS photo_face_people (
     faces INTEGER NOT NULL DEFAULT 0,
     named_by TEXT NOT NULL DEFAULT '',
     updated_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS photo_face_birthdays (
+    person_id INTEGER PRIMARY KEY,
+    birthday TEXT NOT NULL
 );
 """
 

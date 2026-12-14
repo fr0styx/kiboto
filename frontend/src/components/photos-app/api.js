@@ -26,6 +26,10 @@ export const photosApi = {
   // `year`: that year alone, with every photo of the day (a memory opened in the viewer)
   onThisDay: (date = '', /** @type {string|number} */ year = '') =>
     api.get(`/api/photos/on-this-day?${query({ date, year })}`),
+  // a month at one place, a birthday, a themed set (photo_memories.py); a memory's photos by its key
+  memories: () => api.get('/api/photos/memories'),
+  memoryPhotos: (/** @type {string} */ key, offset = 0) =>
+    api.get(`/api/photos/memories/photos?${query({ key, offset, limit: PAGE })}`),
   albums: () => api.get('/api/photos/albums'),
   album: (/** @type {string} */ kind, /** @type {string} */ key, offset = 0) =>
     api.get(`/api/photos/album?${query({ kind, key, offset, limit: PAGE })}`),
@@ -97,8 +101,18 @@ export function thumbUrl(p) {
  * `v` changes when the index makes the picture again (its new edge), so the browser does not keep
  * showing the older one it cached.
  */
-export const coverUrl = (/** @type {string|number} */ id, /** @type {string|number|undefined} */ v = '') =>
-  signedUrl(`/api/media/thumbnail/${enc(String(id))}${v ? `?v=${enc(String(v))}` : ''}`);
+export const coverUrl = (/** @type {string|number} */ id, /** @type {string|number|undefined} */ v = '') => {
+  const q = query({ v: v || '', hdr: hdrScreen() ? 1 : '' });
+  return signedUrl(`/api/media/thumbnail/${enc(String(id))}${q ? `?${q}` : ''}`);
+};
+
+/**
+ * Whether this screen shows high dynamic range: only then are HDR photos (a gain map) asked for
+ * as HDR pictures (backend/services/photo_hdr.py). Elsewhere every picture is the one shown before.
+ */
+export function hdrScreen() {
+  return Boolean(globalThis.matchMedia?.('(dynamic-range: high)')?.matches);
+}
 
 /** What went wrong, in the reader's language when the server named the reason. */
 export function errorText(/** @type {any} */ err) {

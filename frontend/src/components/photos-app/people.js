@@ -228,14 +228,27 @@ function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx, /*
   );
 }
 
-async function namePerson(/** @type {() => any} */ again, /** @type {number} */ pid, /** @type {HTMLElement} */ btn) {
+/** The name form's birthday: a full date the date field shows ("" for none, or a day kept without
+ *  its year, which the field can't show and Save then leaves as it is). */
+export const birthdayValue = (/** @type {any} */ who) =>
+  String(who?.birthday || '').length === 10 ? who.birthday : '';
+
+async function namePerson(
+  /** @type {() => any} */ again,
+  /** @type {number} */ pid,
+  /** @type {HTMLElement} */ btn,
+  /** @type {any} */ who = null
+) {
   const li = btn.closest('.pa-person');
   if (!li || li.querySelector('form')) return;
+  const day = birthdayValue(who);
   li.insertAdjacentHTML(
     'beforeend',
     html`<form class="pa-name-form">
       <input type="text" maxlength="60" class="pa-input" data-i18n-aria-label="photos.name_label" aria-label="${t('photos.name_label', 'Name for everyone on this NAS')}"
-        placeholder="${t('photos.name_label', 'Name for everyone on this NAS')}" />
+        placeholder="${t('photos.name_label', 'Name for everyone on this NAS')}" value="${who?.name || ''}" />
+      <label class="pa-bday"><span>${t('phm.birthday_label', 'Birthday, for memories (optional)')}</span>
+        <input type="date" class="pa-input" data-bday value="${day}" /></label>
       <button type="submit" class="btn-pill-toggle is-primary is-small">${t('photos.save', 'Save')}</button>
       <button type="button" class="btn-pill-toggle is-ghost is-small" data-name-cancel>${t('photos.cancel', 'Cancel')}</button>
     </form>`
@@ -258,8 +271,10 @@ async function namePerson(/** @type {() => any} */ again, /** @type {number} */ 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     let keep = pid;
+    const bday = /** @type {HTMLInputElement} */ (form.querySelector('[data-bday]')).value;
     try {
-      const res = await photosApi.setPerson(pid, { name: input.value });
+      // the birthday only when it changed: a day kept without its year stays as it is
+      const res = await photosApi.setPerson(pid, { name: input.value, ...(bday !== day ? { birthday: bday } : {}) });
       if (res?.merged) showToast(t('photos.merged', 'Put together with {name}.', { name: res.name }), 'success');
       keep = Number(res?.person_id) || pid;
     } catch (err) {
@@ -348,12 +363,15 @@ export async function renderPeople(/** @type {any} */ ctx) {
       });
     })
   );
-  box
-    .querySelectorAll('[data-name-pid]')
-    .forEach((el) =>
-      el.addEventListener('click', () =>
-        namePerson(again, Number(/** @type {HTMLElement} */ (el).dataset.namePid), /** @type {HTMLElement} */ (el))
+  box.querySelectorAll('[data-name-pid]').forEach((el) =>
+    el.addEventListener('click', () =>
+      namePerson(
+        again,
+        Number(/** @type {HTMLElement} */ (el).dataset.namePid),
+        /** @type {HTMLElement} */ (el),
+        people.find((p) => p.person_id === Number(/** @type {HTMLElement} */ (el).dataset.namePid))
       )
-    );
+    )
+  );
   return { st, people: shown };
 }

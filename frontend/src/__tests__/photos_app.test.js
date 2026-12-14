@@ -281,6 +281,42 @@ describe('people', () => {
     main.remove();
   });
 
+  it('gives a person a birthday beside their name, sent only when it changed', async () => {
+    answers['/api/photos/faces'] = { enabled: true, model: 'm' };
+    answers['/api/photos/people'] = {
+      people: [
+        { person_id: 5, name: 'Sam', count: 2, cover: { file_id: 12 }, birthday: '2015-03-14' },
+        { person_id: 6, name: 'Den', count: 2, cover: { file_id: 13 }, birthday: '03-14' },
+      ],
+    };
+    answers['PUT /api/photos/people/5'] = { person_id: 5, name: 'Sam', merged: false };
+    answers['PUT /api/photos/people/6'] = { person_id: 6, name: 'Den', merged: false };
+    const main = document.createElement('div');
+    document.body.appendChild(main);
+    await people.renderPeople(ctxOf(main, { overview: { is_admin: false, can_name: true } }));
+    main.querySelector('[data-name-pid="5"]').click();
+    let form = main.querySelector('.pa-name-form');
+    expect(form.querySelector('input').value).toBe('Sam'); // the name as it is, to keep or change
+    const day = /** @type {HTMLInputElement} */ (form.querySelector('[data-bday]'));
+    expect([day.type, day.value]).toEqual(['date', '2015-03-14']);
+    expect(form.querySelector('.pa-bday span').textContent).toBe('Birthday, for memories (optional)');
+    day.value = '2015-03-15';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(calls.some((c) => c[0] === 'PUT')).toBe(true));
+    expect(calls.find((c) => c[0] === 'PUT')[2]).toEqual({ name: 'Sam', birthday: '2015-03-15' });
+    await vi.waitFor(() => expect(main.querySelector('[data-name-pid="6"]')).not.toBeNull());
+    // a birthday kept without its year can't be shown in the field: Save leaves it as it is
+    main.querySelector('[data-name-pid="6"]').click();
+    form = main.querySelector('.pa-name-form');
+    expect(form.querySelector('[data-bday]').value).toBe('');
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(calls.filter((c) => c[0] === 'PUT')).toHaveLength(2));
+    expect(calls.filter((c) => c[0] === 'PUT')[1][2]).toEqual({ name: 'Den' });
+    expect(people.birthdayValue({ birthday: '2015-03-14' })).toBe('2015-03-14');
+    expect(people.birthdayValue(null)).toBe('');
+    main.remove();
+  });
+
   it('leaves out the people this person hid, with a way to see them and show one again', async () => {
     let hidden = [4, 9];
     answers['/api/photos/faces'] = { enabled: true, model: 'm' };

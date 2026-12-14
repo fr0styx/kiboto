@@ -65,12 +65,19 @@ export function bumpVersion(/** @type {string} */ path) {
 // The addresses below are for the browser to load by itself: each is signed with the page key (ADR 0025).
 
 /** A screen-sized copy (WebP from the server, kept by the browser when the version is known). */
-export function screenUrl(/** @type {{path: string, mtime?: number|string}} */ item, /** @type {number} */ maxDim) {
+export function screenUrl(
+  /** @type {{path: string, mtime?: number|string}} */ item,
+  /** @type {number} */ maxDim,
+  hdr = false
+) {
   const p = item.path;
   const v = versionOf(item);
   if (/\.(gif|svg|ico)$/i.test(p)) return signedUrl(`/api/fs/download?path=${enc(p)}${v ? `&v=${enc(v)}` : ''}`);
   const dim = Math.max(320, Math.min(4096, Math.round(maxDim)));
-  return signedUrl(`/api/fs/preview/image?path=${enc(p)}&max_dim=${dim}${v ? `&v=${enc(v)}` : ''}`);
+  // hdr (Photos on a screen that shows HDR): a photo with a gain map comes as an HDR picture
+  return signedUrl(
+    `/api/fs/preview/image?path=${enc(p)}&max_dim=${dim}${v ? `&v=${enc(v)}` : ''}${hdr ? '&hdr=1' : ''}`
+  );
 }
 
 /** The thumbnail address File Explorer uses (same address, same browser cache). */

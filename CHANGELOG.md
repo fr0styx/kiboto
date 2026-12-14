@@ -306,6 +306,12 @@ Videos: an administrator can turn on "Use the graphics chip" in Video settings â
 
 Kiboto OS: the install adds vainfo and the VA-API video drivers (Intel's from Debian, with Quick Sync's runtime, and Mesa's), so a machine of its own can convert videos on its GPU; an update adds them to an existing install.
 
+Photos: more memories beside On this day: a month with many photos at one place ("Rome in June"), a named person's birthday once a birthday is set for them in People ("Sam turns 9"), and Winter walks, Snow days, Beach days and Sunsets from the labels Kib already gives photos. They come from the index only, so no sleeping drive wakes, and each person sees only photos they may open.
+
+Photos: People can keep a birthday for a named person (optional, only for memories).
+
+Photos: JPEG photos with an HDR gain map (Ultra HDR, as recent phones save them) keep their HDR in thumbnails and the viewer on screens and browsers that show HDR, made once with libultrahdr while the drive is awake. Elsewhere photos look exactly as before, and the original file is never changed.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

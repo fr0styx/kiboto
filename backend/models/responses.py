@@ -3077,6 +3077,37 @@ class PhotosOnThisDayResponse(_Doc):
     years: list[PhotosOnThisDayResponseYearsItem]
 
 
+class PhotosMemoriesResponseMemoriesItem(_Doc):
+    age: float | None = None
+    count: float | None = None
+    cover: float | None = None
+    edge: float | None = None
+    key: str | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    kind: str | None = None
+    month: str | None = None
+    name: str | None = None
+    place: str | None = None
+    theme: str | None = None
+    year: float | None = None
+
+
+class PhotosMemoriesResponse(_Doc):
+    """GET /photos/memories"""
+
+    memories: list[PhotosMemoriesResponseMemoriesItem]
+
+
+class PhotosMemoryPhotosResponse(_Doc):
+    """GET /photos/memories/photos"""
+
+    days: list[PhotosAlbumResponseDaysItem]
+    group: str
+    key: str  # gitleaks:allow (a field name and its type, not a secret)
+    next_offset: Any | None = None
+    offset: float
+    total: float
+
+
 class PhotosOverviewResponseFaces(_Doc):
     enabled: bool | None = None
     model: Any | None = None
@@ -3119,6 +3150,7 @@ class PhotosPeopleResponsePeopleItemCover(_Doc):
 
 
 class PhotosPeopleResponsePeopleItem(_Doc):
+    birthday: str | None = None
     count: float | None = None
     cover: PhotosPeopleResponsePeopleItemCover | None = None
     hidden_by_me: bool | None = None
@@ -8877,6 +8909,7 @@ class PhotosFacesPutResponse(_Doc):
 class PhotosPersonPutResponse(_Doc):
     """PUT /photos/people/{person_id}"""
 
+    birthday: str | None = None
     hidden: bool | None = None
     merged: bool
     name: str
@@ -9567,6 +9600,8 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /photos/folders": PhotosFoldersResponse,
     "GET /photos/invitees": PhotosInviteesResponse,
     "GET /photos/map": PhotosMapResponse,
+    "GET /photos/memories": PhotosMemoriesResponse,
+    "GET /photos/memories/photos": PhotosMemoryPhotosResponse,
     "GET /photos/on-this-day": PhotosOnThisDayResponse,
     "GET /photos/overview": PhotosOverviewResponse,
     "GET /photos/people": PhotosPeopleResponse,

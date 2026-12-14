@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1348 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1350 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -879,6 +879,8 @@ request and response schemas.
 | `GET` | `/api/v1/photos/in-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums that hold one photo (the viewer's Details), of those this person sees in Albums: the ones they made or are invited to |
 | `GET` | `/api/v1/photos/invitees` | any of `shares:user_write`, `files:write`, `storage:admin` | The people and groups an album can be shared with (names only), for those who make and change albums: guests and read-only tokens don't g… |
 | `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees (the person's level of detail unless given), for the app's offline map |
+| `GET` | `/api/v1/photos/memories` | any of `shares:read`, `storage:read`, `system:view` | Memories beside On this day and trips: a month with many photos at one place, a named person's birthday (only when the household set it i… |
+| `GET` | `/api/v1/photos/memories/photos` | any of `shares:read`, `storage:read`, `system:view` | A memory's photos by day (its key from GET /photos/memories), read again as the person |
 | `GET` | `/api/v1/photos/on-this-day` | any of `shares:read`, `storage:read`, `system:view` | Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year; with `year`, only that year, with every photo of th… |
 | `GET` | `/api/v1/photos/overview` | any of `shares:read`, `storage:read`, `system:view` | What the app starts from: whether Kib's index is there and how many photos it holds for this person, how many of them are their favourite… |
 | `GET` | `/api/v1/photos/people` | any of `shares:read`, `storage:read`, `system:view` | The people in photos this person may open (hidden=true: the people someone hid) |

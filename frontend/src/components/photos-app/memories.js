@@ -1,11 +1,14 @@
 // Photos' Memories: a row of cards at the top of the Library ("On this day · 2019", a trip such as
-// "Lunenburg · March 2025") and the Memories collection with all of them. Everything comes from what
-// the app already has: On this day's years (GET /api/photos/on-this-day) and the timeline's months
-// with their places and covers. No face or place is worked out for it, no drive is read, and every
-// cover is a small copy Kib's index keeps. A trip is a month whose most named place is not the one
-// most months name (home). An On this day card ("On this day", "8 Dec 2019 · 14 photos"; on a
-// phone "On this day · 2019") opens that day's photos in the viewer; a trip opens its month in the
-// grid, with Back. Only photos the person may open are in them: the server reads them as the person.
+// "Lunenburg · March 2025", "Garden in June", "Sam turns 9", "Winter walks") and the Memories
+// collection with all of them. They come from what Kib's index already holds: On this day's years
+// (GET /api/photos/on-this-day), the timeline's months with their places and covers, and the
+// server's other memories (GET /api/photos/memories: a month with many photos at one place, a
+// birthday the household set in People, themed sets from Kib's labels). No face or place is worked
+// out for it, no drive is read, and every cover is a small copy Kib's index keeps. A trip is a
+// month whose most named place is not the one most months name (home). An On this day card ("On
+// this day", "8 Dec 2019 · 14 photos"; on a phone "On this day · 2019") opens that day's photos in
+// the viewer; the others open their photos in the grid, with Back. Only photos the person may open
+// are in them: the server reads them as the person.
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
@@ -19,7 +22,7 @@ export const MAX_TRIPS = 3;
  * `short`: the title on a phone, where the card has no second line; `parts`: the second line's
  * pieces, each kept whole when it wraps; `items`, `year` and `day` (today, YYYY-MM-DD): an On this
  * day card's photos, for the viewer.
- * @typedef {{kind: 'day'|'trip', key: string, title: string, short: string, sub: string, parts?: string[],
+ * @typedef {{kind: 'day'|'trip'|'place'|'birthday'|'theme', key: string, title: string, short: string, sub: string, parts?: string[],
  *   cover: number|null, edge: number, count: number, load: (offset: number) => Promise<any>,
  *   items?: any[], year?: number, day?: string}} Memory
  */
@@ -73,8 +76,56 @@ export function monthLoader(/** @type {MonthInfo} */ m, /** @type {number} */ at
   };
 }
 
-/** Every memory from On this day's answer and the months (On this day first). */
-export function memoriesFrom(/** @type {any} */ otd, /** @type {MonthInfo[]} */ months) {
+/** A server memory's title: "Garden in June", "Sam turns 9" (or "Sam's birthday" without the
+ *  year of birth), "Winter walks". */
+export function moreTitle(/** @type {any} */ m) {
+  if (m.kind === 'place') {
+    const month = formatDate(`${m.month}-01T12:00:00`, { month: 'long' }, '');
+    return t('phm.place_month', '{place} in {month}', { place: m.place, month });
+  }
+  if (m.kind === 'birthday')
+    return m.age
+      ? t('phm.turns', '{name} turns {age}', { name: m.name, age: m.age })
+      : t('phm.birthday', "{name}'s birthday", { name: m.name });
+  const themes = /** @type {Record<string, () => string>} */ ({
+    winter_walks: () => t('phm.winter_walks', 'Winter walks'),
+    snow_days: () => t('phm.snow_days', 'Snow days'),
+    beach_days: () => t('phm.beach_days', 'Beach days'),
+    sunsets: () => t('phm.sunsets', 'Sunsets'),
+  });
+  return themes[m.theme]?.() || '';
+}
+
+/** The server's memories as cards ("2024 · 38 photos"), without a month at a place a trip shows. */
+export function moreFrom(/** @type {any[]} */ more, /** @type {Set<string>} */ trips = new Set()) {
+  /** @type {Memory[]} */ const out = [];
+  for (const m of more || []) {
+    const title = moreTitle(m);
+    if (!title || !m.key || (m.kind === 'place' && trips.has(`${m.month}|${m.place}`))) continue;
+    const many = t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: m.count });
+    out.push({
+      kind: m.kind,
+      key: String(m.key),
+      title,
+      short: title,
+      sub: `${m.year} · ${many}`,
+      parts: [String(m.year), many],
+      cover: m.cover ?? null,
+      edge: Number(m.edge) || 0,
+      count: Number(m.count) || 0,
+      load: (/** @type {number} */ o) => photosApi.memoryPhotos(String(m.key), o),
+    });
+  }
+  return out;
+}
+
+/** Every memory from On this day's answer, the months and the server's other memories (On this
+ *  day first, then trips, a month at a place, birthdays and themes, as the boards draw them). */
+export function memoriesFrom(
+  /** @type {any} */ otd,
+  /** @type {MonthInfo[]} */ months,
+  /** @type {any[]} */ more = []
+) {
   /** @type {Memory[]} */ const out = [];
   const md = String(otd?.date || '');
   for (const y of otd?.skipped ? [] : otd?.years || []) {
@@ -101,7 +152,9 @@ export function memoriesFrom(/** @type {any} */ otd, /** @type {MonthInfo[]} */ 
       day: md.length === 5 && Number.isFinite(now) ? `${now}-${md}` : '',
     });
   }
+  const trips = new Set();
   for (const { m, at } of tripsOf(months)) {
+    trips.add(`${m.key}|${m.places[0]}`);
     out.push({
       kind: 'trip',
       key: `trip:${m.key}`,
@@ -114,21 +167,27 @@ export function memoriesFrom(/** @type {any} */ otd, /** @type {MonthInfo[]} */ 
       load: monthLoader(m, at),
     });
   }
-  return out;
+  return [...out, ...moreFrom(more, trips)];
+}
+
+/** The server's other memories; none when they can't be read (the rest still show). */
+export async function loadMore() {
+  try {
+    return (await photosApi.memories())?.memories || [];
+  } catch {
+    return []; // On this day and the trips still show
+  }
 }
 
 /** The memories for this person: none when they turned Memories off. */
 export async function loadMemories(/** @type {any} */ prefs, /** @type {MonthInfo[]} */ months) {
   if (prefs?.memories === false) return [];
-  let otd = null;
-  if (prefs?.on_this_day !== false) {
-    try {
-      otd = await photosApi.onThisDay();
-    } catch {
-      otd = null; // On this day could not be read: the trips still show
-    }
-  }
-  return memoriesFrom(otd, months);
+  const [otd, more] = await Promise.all([
+    // On this day could not be read: the trips and the others still show
+    prefs?.on_this_day !== false ? photosApi.onThisDay().catch(() => null) : null,
+    loadMore(),
+  ]);
+  return memoriesFrom(otd, months, more);
 }
 
 /** An On this day card's photos for the viewer: every photo of that day, read again as the person

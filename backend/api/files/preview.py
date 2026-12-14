@@ -222,6 +222,7 @@ async def fs_preview_image(
     max_dim: int | None = None,
     v: str | None = None,
     wake: int | None = None,
+    hdr: int | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and
@@ -229,7 +230,9 @@ async def fs_preview_image(
     A request that names the file's version (v, its modification time) is kept by the browser for
     a year: an edited file gets a new address (NPERF-8). A video over the person's age limit is
     refused (403), its frames too. A thumbnail from a sleeping drive is refused (409) unless `wake`
-    says the person chose pictures of files "Always" (Files' Settings, filescv-c).
+    says the person chose pictures of files "Always" (Files' Settings, filescv-c). `hdr` (Photos'
+    viewer on a screen that shows HDR): a JPEG with a gain map comes as an Ultra HDR JPEG of the
+    screen's size instead (services/photo_hdr.py); every other file as without it.
     """
     from backend.api.files.media_player import check_rating
 
@@ -260,6 +263,15 @@ async def fs_preview_image(
     if etag in (request.headers.get("if-none-match") or ""):
         # the browser already has this picture: no thumbnail read, no bytes sent (PERF-26)
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": _cache_control(v)})
+    cache = _cache_control(v)
+    if hdr and max_dim and not thumb:
+        hdr_tag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}:hdr".encode()).hexdigest()}"'
+        if hdr_tag in (request.headers.get("if-none-match") or ""):
+            return Response(status_code=304, headers={"ETag": hdr_tag, "Cache-Control": cache})
+        made, final = await asyncio.to_thread(_hdr_picture, target, limit)
+        if made is not None:
+            return Response(content=made, media_type="image/jpeg", headers={"Cache-Control": cache, "ETag": hdr_tag})
+        cache = cache if final else LATER  # asked again later: the HDR picture may be made then
     data = await asyncio.to_thread(_thumb, target, limit)
     if data is None:
         if kind == "image" and not is_heif:
@@ -268,7 +280,7 @@ async def fs_preview_image(
     return Response(
         content=data,
         media_type="image/webp",
-        headers={"Cache-Control": _cache_control(v), "ETag": etag},
+        headers={"Cache-Control": cache, "ETag": etag},
     )
 
 
@@ -284,6 +296,17 @@ def _drive_asleep(path: str) -> bool:
         return False
 
 
+def _hdr_picture(target: str, limit: int) -> tuple[bytes | None, bool]:
+    """The viewer's HDR picture of a photo with a gain map, and whether that answer stays; None
+    (the usual picture) for any other file. A photo whose drive sleeps is not read for it."""
+    from backend.services import photo_hdr
+
+    if not photo_hdr.program():
+        return None, True
+    st = os.stat(target)
+    return photo_hdr.picture(target, st.st_size, st.st_mtime_ns, limit, asleep=_drive_asleep(target))
+
+
 def _thumb(target: str, limit: int) -> bytes | None:
     """A thumbnail; from a cloud folder at most two at a time (ADR 0021)."""
     try:
@@ -291,6 +314,9 @@ def _thumb(target: str, limit: int) -> bytes | None:
             return thumbs.get(target, limit)
     except remote_guard.RemoteBusy:
         raise HTTPException(status_code=503, detail="Busy making other pictures from this cloud folder.") from None
+
+
+LATER = "private, max-age=300"  # a picture that may be made better soon (an HDR one, photo_hdr)
 
 
 def _cache_control(version: str | None) -> str:

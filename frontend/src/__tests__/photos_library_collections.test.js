@@ -353,6 +353,114 @@ describe('Memories', () => {
     expect(app.S.memories).toBeNull();
   });
 
+  const MORE = [
+    {
+      kind: 'place',
+      key: 'place:2026-07:Lunenburg',
+      place: 'Lunenburg',
+      month: '2026-07',
+      year: 2026,
+      count: 30,
+      cover: 5,
+      edge: 512,
+    },
+    {
+      kind: 'place',
+      key: 'place:2024-06:Halifax',
+      place: 'Halifax',
+      month: '2024-06',
+      year: 2024,
+      count: 38,
+      cover: 6,
+      edge: 512,
+    },
+    { kind: 'birthday', key: 'birthday:4:2023', name: 'Sam', age: 9, year: 2023, count: 52, cover: 7, edge: 0 },
+    { kind: 'birthday', key: 'birthday:5:2022', name: 'Den', age: null, year: 2022, count: 3, cover: null, edge: 0 },
+    {
+      kind: 'theme',
+      key: 'theme:winter_walks:2022',
+      theme: 'winter_walks',
+      year: 2022,
+      count: 21,
+      cover: 8,
+      edge: 512,
+    },
+    { kind: 'theme', key: 'theme:parties:2022', theme: 'parties', year: 2022, count: 9, cover: 8, edge: 512 },
+  ];
+
+  it('adds a month at one place, birthdays and themed sets as the boards name them', () => {
+    const list = mem.memoriesFrom(null, mem.monthsOf({ months: TRIP }), MORE);
+    // a month at a place a trip card shows already is left out; a theme this app has no words for too
+    expect(list.map((m) => [m.kind, m.title, m.short, m.sub, m.cover])).toEqual([
+      ['trip', 'Lunenburg', 'Lunenburg', 'July 2026', 5],
+      ['place', 'Halifax in June', 'Halifax in June', '2024 · 38 photos', 6],
+      ['birthday', 'Sam turns 9', 'Sam turns 9', '2023 · 52 photos', 7],
+      ['birthday', "Den's birthday", "Den's birthday", '2022 · 3 photos', null],
+      ['theme', 'Winter walks', 'Winter walks', '2022 · 21 photos', 8],
+    ]);
+    expect(list[2].parts).toEqual(['2023', '52 photos']);
+    expect(mem.moreTitle({ kind: 'theme', theme: 'sunsets' })).toBe('Sunsets');
+    expect(mem.moreTitle({ kind: 'theme', theme: 'snow_days' })).toBe('Snow days');
+    expect(mem.moreTitle({ kind: 'theme', theme: 'beach_days' })).toBe('Beach days');
+    expect(mem.moreFrom([{ kind: 'place', place: 'Rome', month: '2024-06', year: 2024, count: 2 }])).toEqual([]); // no key
+  });
+
+  it('opens a server memory in the grid with Back, and the rest show when it can’t be read', async () => {
+    library(TRIP);
+    answers['/api/photos/on-this-day'] = { date: '12-08', years: [] };
+    answers['/api/photos/memories'] = { memories: MORE };
+    answers['/api/photos/memories/photos'] = {
+      key: 'theme:winter_walks:2022',
+      total: 1,
+      next_offset: null,
+      days: [{ date: '2022-01-04', count: 1, items: [photo(8)] }],
+    };
+    await open();
+    await vi.waitFor(() => expect(view().querySelectorAll('.pa-mem')).toHaveLength(5));
+    const walks = /** @type {HTMLElement} */ (view().querySelector('[data-mem="4"]'));
+    expect(walks.dataset.memKind).toBe('theme');
+    walks.click();
+    await flush();
+    expect(calls.map((c) => c[1])).toContain(
+      '/api/photos/memories/photos?key=theme%3Awinter_walks%3A2022&offset=0&limit=300'
+    );
+    expect(view().querySelector('.pa-title').textContent).toBe('Winter walks');
+    expect(tiles()).toHaveLength(1);
+    view().querySelector('[data-pa-back]').click();
+    await flush();
+    expect(app.S.view).toBe('timeline');
+
+    app.S.memories = null;
+    answers['/api/photos/memories'] = new Error('down');
+    expect((await mem.loadMemories(PREFS, mem.monthsOf({ months: TRIP }))).map((m) => m.kind)).toEqual(['trip']);
+  });
+
+  it('lists the server memories in the Memories collection too', async () => {
+    library(TRIP);
+    answers['/api/photos/on-this-day'] = { date: '12-08', years: [] };
+    answers['/api/photos/memories'] = { memories: MORE.slice(2, 3) };
+    await open();
+    click(item('memories'));
+    await vi.waitFor(() => expect(view().querySelectorAll('.pa-mem-grid .pa-mem')).toHaveLength(2));
+    expect(view().querySelector('[data-mem="1"] .pa-mem-t').textContent).toBe('Sam turns 9');
+  });
+
+  it('asks for HDR pictures only on a screen that shows HDR', async () => {
+    const api = await import('../components/photos-app/api.js');
+    const saved = window.matchMedia;
+    try {
+      window.matchMedia = /** @type {any} */ ((q) => ({ matches: q === '(dynamic-range: high)' }));
+      expect(api.hdrScreen()).toBe(true);
+      expect(api.coverUrl(9, 512)).toBe('/api/media/thumbnail/9?v=512&hdr=1');
+      expect(api.coverUrl(9)).toBe('/api/media/thumbnail/9?hdr=1');
+      window.matchMedia = /** @type {any} */ (() => ({ matches: false }));
+      expect(api.coverUrl(9, 512)).toBe('/api/media/thumbnail/9?v=512');
+      expect(api.coverUrl(9)).toBe('/api/media/thumbnail/9');
+    } finally {
+      window.matchMedia = saved;
+    }
+  });
+
   it('is left out when there is none, and the switch in the view options keeps the choice', async () => {
     answers['/api/photos/on-this-day'] = { years: [] };
     await open();
@@ -374,6 +482,7 @@ describe('Memories', () => {
     calls.length = 0;
     await open({}, { memories: false });
     expect(calls.some((c) => c[1].startsWith('/api/photos/on-this-day'))).toBe(false);
+    expect(calls.some((c) => c[1].startsWith('/api/photos/memories'))).toBe(false);
     expect(view().querySelector('.pa-memories')).toBeNull();
   });
 });

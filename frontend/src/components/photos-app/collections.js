@@ -6,7 +6,7 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { errorText, photosApi } from './api.js';
 import { emptyHtml } from './grid.js';
-import { bindCards, cardHtml, memoriesFrom, monthsOf } from './memories.js';
+import { bindCards, cardHtml, loadMore, memoriesFrom, monthsOf } from './memories.js';
 import { label, tilesHtml } from './nav.js';
 
 /**
@@ -54,17 +54,19 @@ export async function renderMemories(/** @type {Ctx} */ ctx, /** @type {(m: any)
   const prefs = ctx.prefs();
   /** @type {any} */ let otd;
   let months = ctx.months();
+  /** @type {any[]} */ let more;
   try {
-    [otd, months] = await Promise.all([
+    [otd, months, more] = await Promise.all([
       prefs?.on_this_day === false ? null : photosApi.onThisDay(),
       months || photosApi.months().then(monthsOf),
+      loadMore(),
     ]);
   } catch (err) {
     if (ctx.isCurrent(my)) box.innerHTML = String(note(errorText(err), 'alert'));
     return null;
   }
   if (!ctx.isCurrent(my)) return null;
-  const list = memoriesFrom(otd, months || []);
+  const list = memoriesFrom(otd, months || [], more);
   const empty = otd?.skipped
     ? t('phs.otd_skipped', 'You chose to skip this day. Change it in Photo settings.')
     : t(

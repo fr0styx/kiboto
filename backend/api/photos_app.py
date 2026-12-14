@@ -26,6 +26,7 @@ from backend.services import (
     photo_faces,
     photo_folders,
     photo_library,
+    photo_memories,
     photo_screen,
     photo_settings,
     public_links,
@@ -148,6 +149,45 @@ async def photos_on_this_day(
     want = p["year_albums"] and year is None  # one year's photos for the viewer need no year albums
     years = await asyncio.to_thread(photo_library.years, principal) if want else []
     return {**found, "skipped": skipped, "year_albums": years}
+
+
+def _today(date: str | None) -> datetime.date:
+    try:
+        return datetime.date.fromisoformat(date) if date else datetime.date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="date is YYYY-MM-DD") from None
+
+
+@router.get("/photos/memories", dependencies=[READ])
+async def photos_memories(date: str | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Memories beside On this day and trips: a month with many photos at one place, a named
+    person's birthday (only when the household set it in People) and themed sets from Kib's labels.
+    From the index alone, as the person: none when they turned Memories off."""
+    day = _today(date)
+    p = await asyncio.to_thread(photo_settings.prefs, _user(principal))
+    if not p["memories"]:
+        return {"memories": []}
+    found = await asyncio.to_thread(photo_memories.memories, principal, day, set(p["hidden_people"]))
+    return {"memories": found}
+
+
+@router.get("/photos/memories/photos", dependencies=[READ])
+async def photos_memory_photos(
+    key: str = Query(max_length=300),
+    date: str | None = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=200, ge=1, le=photo_library.MAX_PAGE),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """A memory's photos by day (its key from GET /photos/memories), read again as the person."""
+    day = _today(date)
+    p = await asyncio.to_thread(photo_settings.prefs, _user(principal))
+    try:
+        return await asyncio.to_thread(
+            photo_memories.photos, principal, key, day, offset, limit, set(p["hidden_people"])
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @router.get("/photos/albums", dependencies=[READ])
@@ -317,6 +357,8 @@ class PhotosForgetIn(BaseModel):
 class PhotosPersonIn(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     hidden: bool | None = None
+    # "YYYY-MM-DD", "MM-DD" without the year, "" to clear (only for birthday memories)
+    birthday: str | None = Field(default=None, max_length=10)
 
 
 @router.get("/photos/faces", dependencies=[READ])
@@ -422,7 +464,13 @@ async def photos_person_put(
 ):
     """Names a person for the whole household, or hides them from People. A name another person
     has puts the two together only when that person is in photos the namer may open too (else it
-    is a plain rename, and nothing tells of the other). Kids and guests can't."""
+    is a plain rename, and nothing tells of the other). A birthday ("YYYY-MM-DD", "MM-DD", "" to
+    clear) is the household's too, for birthday memories. Kids and guests can't."""
+    if req.birthday is not None:
+        try:
+            photo_faces.birthday_of(req.birthday)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
     await asyncio.to_thread(_faces_on)
     if principal.role_id in NO_NAMING_ROLES:
         raise ApiError(403, "Kids and guests can't name or hide people.", "faces_guest")
@@ -439,6 +487,9 @@ async def photos_person_put(
         if req.hidden is not None:
             await asyncio.to_thread(photo_faces.hide_person, out["person_id"], req.hidden)
             out["hidden"] = req.hidden
+        if req.birthday is not None:
+            set_day = await asyncio.to_thread(photo_faces.set_birthday, out["person_id"], req.birthday)
+            out = {**set_day, **out}
     except KeyError:
         raise ApiError(404, "This person is not in photos you can open.", "person_not_found") from None
     return out

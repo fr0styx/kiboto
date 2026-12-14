@@ -21,6 +21,7 @@ with it when the install has a data key) and faces close enough are put together
 
 from __future__ import annotations
 
+import datetime
 import json
 import math
 import os
@@ -468,6 +469,11 @@ def _tidy(conn: Any) -> None:
         "DELETE FROM photo_face_people WHERE person_id NOT IN (SELECT DISTINCT person_id FROM photo_faces "
         "WHERE person_id IS NOT NULL)"
     )
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photo_face_birthdays'").fetchone():
+        # a person who is gone takes their birthday along
+        conn.execute(
+            "DELETE FROM photo_face_birthdays WHERE person_id NOT IN (SELECT person_id FROM photo_face_people)"
+        )
     conn.execute(
         "UPDATE photo_face_people SET faces = (SELECT COUNT(*) FROM photo_faces pf "
         "WHERE pf.person_id = photo_face_people.person_id)"
@@ -484,7 +490,7 @@ def forget_all(delete_model: bool = False) -> None:
     the downloaded face model goes too."""
 
     def drop(conn: Any) -> None:
-        for table in ("photo_faces", "photo_face_scans", "photo_face_people"):
+        for table in ("photo_faces", "photo_face_scans", "photo_face_people", "photo_face_birthdays"):
             conn.execute(f"DELETE FROM {table}")
 
     _save({**settings(), "enabled": False}, forgets=True)  # first: a batch being read now stores nothing
@@ -533,11 +539,18 @@ def people(principal: Any, hidden: bool = False) -> list[dict[str, Any]]:
         if "cover" not in entry and r["has_thumb"]:
             box = json.loads(r["box_json"] or "[]")
             entry["cover"] = {"file_id": int(r["file_id"]), "box": box if len(box) == 4 else None}
+    born = birthdays()
     out = []
     for e in by.values():
         if e["faces"] >= MIN_FACES or e["name"]:
             out.append(
-                {"person_id": e["person_id"], "name": e["name"], "count": len(e["files"]), "cover": e.get("cover")}
+                {
+                    "person_id": e["person_id"],
+                    "name": e["name"],
+                    "count": len(e["files"]),
+                    "cover": e.get("cover"),
+                    "birthday": born.get(e["person_id"], ""),
+                }
             )
     out.sort(key=lambda p: (not p["name"], -p["count"], p["name"].lower()))
     return out
@@ -591,6 +604,8 @@ def name_person(person_id: int, name: str, by: str, may_join: Callable[[int], bo
             )
             return {"person_id": person_id, "name": name, "merged": False}
         keep = int(other["person_id"])
+        # the birthday of the one named first stays; the other's comes along when it had none
+        conn.execute("UPDATE OR IGNORE photo_face_birthdays SET person_id = ? WHERE person_id = ?", (keep, person_id))
         conn.execute("UPDATE photo_faces SET person_id = ? WHERE person_id = ?", (keep, person_id))
         conn.execute("DELETE FROM photo_face_people WHERE person_id = ?", (person_id,))
         _recentre(conn, keep)
@@ -616,6 +631,57 @@ def hide_person(person_id: int, hidden: bool) -> None:
             raise KeyError(person_id)
 
     _write(do)
+
+
+def birthday_of(text: str | None) -> str:
+    """A birthday as it is kept: "YYYY-MM-DD", or "MM-DD" when the year is not known; "" for none.
+    ValueError for anything that is not a real day (29 February counts, with or without a year)."""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    year = "2000"  # a leap year: "02-29" without a year is a real birthday
+    day = text
+    if len(text) == 10:
+        year, day = text[:4], text[5:]
+    if len(day) != 5 or not year.isdigit() or int(year) < 1850:
+        raise ValueError("a birthday is YYYY-MM-DD or MM-DD")
+    datetime.date.fromisoformat(f"{year}-{day}")  # ValueError when there is no such day
+    return text
+
+
+def birthdays() -> dict[int, str]:
+    """{person_id: birthday} for the people whose birthday the household set."""
+    conn = photo_index._conn(_engine())
+    if conn is None:
+        return {}
+    try:
+        found = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photo_face_birthdays'")
+        if found.fetchone() is None:
+            return {}
+        return {int(r[0]): str(r[1]) for r in conn.execute("SELECT person_id, birthday FROM photo_face_birthdays")}
+    finally:
+        conn.close()
+
+
+def set_birthday(person_id: int, birthday: str) -> dict[str, Any]:
+    """Sets (or with "" clears) a person's birthday for the household; KeyError for no such person."""
+    day = birthday_of(birthday)
+
+    def do(conn: Any) -> dict[str, Any]:
+        row = conn.execute("SELECT name FROM photo_face_people WHERE person_id = ?", (person_id,)).fetchone()
+        if row is None:
+            raise KeyError(person_id)
+        if day:
+            conn.execute(
+                "INSERT INTO photo_face_birthdays (person_id, birthday) VALUES (?, ?) "
+                "ON CONFLICT(person_id) DO UPDATE SET birthday = excluded.birthday",
+                (person_id, day),
+            )
+        else:
+            conn.execute("DELETE FROM photo_face_birthdays WHERE person_id = ?", (person_id,))
+        return {"person_id": person_id, "name": row["name"] or "", "merged": False, "birthday": day}
+
+    return _write(do)
 
 
 def _counts() -> dict[str, int]:

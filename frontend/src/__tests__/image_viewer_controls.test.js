@@ -587,6 +587,11 @@ describe('the photo endpoints', () => {
     expect(photoApi.screenUrl({ path: '/p/a.gif' }, 800)).toBe('/api/fs/download?path=%2Fp%2Fa.gif');
     expect(photoApi.thumbAddress({ path: '/p/a.svg' })).toBe('/api/fs/download?path=%2Fp%2Fa.svg');
     expect(photoApi.screenUrl({ path: '/p/a.jpg' }, 100)).toBe('/api/fs/preview/image?path=%2Fp%2Fa.jpg&max_dim=320');
+    // Photos on a screen that shows HDR; a GIF comes whole either way
+    expect(photoApi.screenUrl({ path: '/p/a.jpg' }, 100, true)).toBe(
+      '/api/fs/preview/image?path=%2Fp%2Fa.jpg&max_dim=320&hdr=1'
+    );
+    expect(photoApi.screenUrl({ path: '/p/a.gif' }, 800, true)).toBe('/api/fs/download?path=%2Fp%2Fa.gif');
     photoApi.bumpVersion('/p/a.jpg');
     expect(photoApi.versionOf({ path: '/p/a.jpg', mtime: 1 })).toMatch(/^k/);
     expect(photoApi.motionUrl('/p/a.jpg')).toBe('/api/fs/photo/motion?path=%2Fp%2Fa.jpg');
