@@ -3,7 +3,8 @@
 Only the index (rag_index.db) is read, never a drive: the answers come back while the disks sleep.
 A photo the index hasn't seen has no insights (None); a folder it hasn't seen has no rows. Only
 what the asking person may open is returned (the index's own access rules, then a check of each
-path without touching the disk).
+path without touching the disk), and never a picture from a folder another program made (a media
+server's preview sheets, a NAS's thumbnails): the next index pass removes those entries.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
+from backend.services import generated_folders
 
 SIMILAR_BITS = 6  # perceptual hashes this close count as the same scene
 MAX_LISTED = 20
@@ -53,7 +55,7 @@ def _query(sql: str, params: list[Any], principal: Any) -> list[sqlite3.Row]:
     finally:
         conn.close()
     readable: Callable[[str], bool] = engine._post_rbac_checker(principal)
-    return [r for r in rows if readable(r["canonical_path"])]
+    return [r for r in rows if readable(r["canonical_path"]) and not generated_folders.file_inside(r["canonical_path"])]
 
 
 def thumb_of(path: str) -> bytes | None:

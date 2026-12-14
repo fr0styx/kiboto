@@ -19,7 +19,7 @@ import os
 from typing import Any
 
 from backend.config import logger
-from backend.services import photo_formats, photo_index
+from backend.services import generated_folders, photo_formats, photo_index
 
 NEAR_BITS = 5
 PAIRWISE_LIMIT = 1500  # above this many photos only exact hash matches are grouped
@@ -58,6 +58,8 @@ def _unindexed(folder: str, known: set[str]) -> tuple[list[dict[str, Any]], int]
     from backend.services import photo_timeline, thumbs
 
     rows, pending = [], 0
+    if generated_folders.inside(folder):
+        return rows, pending  # a media server's preview sheets are not copies of photos
     with os.scandir(folder) as it:
         paths = sorted(e.path for e in it if e.is_file(follow_symlinks=False) and not e.name.startswith("."))
     for path in paths:

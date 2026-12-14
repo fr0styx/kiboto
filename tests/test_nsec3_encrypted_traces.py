@@ -37,7 +37,16 @@ def test_the_index_never_walks_into_one():
     assert rag_engine_indexing.in_encrypted("/mnt/encrypted/Taxes/a.pdf")
     assert not rag_engine_indexing.in_encrypted("/mnt/user/Family/a.pdf")
     assert rag_engine_indexing.left_out("/mnt/encrypted/Taxes/a.pdf")  # the walk asks left_out, which asks it
-    assert "or left_out(child_path)" in inspect.getsource(rag_engine_indexing)
+
+    class Entry:  # an ordinary folder name, so only the path can make the walk pass it by
+        name = "2021"
+
+        def is_dir(self, follow_symlinks=True):
+            return True
+
+    assert rag_engine_indexing.not_read("/mnt/encrypted/Taxes/2021", Entry())
+    assert not rag_engine_indexing.not_read("/mnt/user/Family/2021", Entry())
+    assert "not_read(child_path, entry)" in inspect.getsource(rag_engine_indexing)
 
 
 # --- FM-1: media caches keep nothing of a file inside an open encrypted folder ----------------

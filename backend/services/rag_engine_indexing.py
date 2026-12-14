@@ -31,6 +31,7 @@ from backend.logging_config import (  # noqa: F401
     sanitize_string,
 )
 from backend.services import (  # noqa: F401
+    generated_folders,
     rag_cjk,
     rag_standby,
 )
@@ -83,6 +84,21 @@ def left_out(path: str) -> bool:
     """Never indexed: an open encrypted folder's files, and anything in a cloud folder or on another
     server (ADR 0021), which would be pulled over the internet or the network file by file."""
     return in_encrypted(path) or under_remotes(path)
+
+
+def made_by_a_program(entry: os.DirEntry[str]) -> bool:
+    """A folder another program made beside the household's files (a media server's previews, a
+    NAS's thumbnails, a recycle bin). The listing already says what it is: no disk is asked again."""
+    try:
+        return generated_folders.generated(entry.name) and entry.is_dir(follow_symlinks=False)
+    except OSError:
+        return False
+
+
+def not_read(path: str, entry: os.DirEntry[str]) -> bool:
+    """What the walk passes by, and forgets what it learned there before: a protected folder, one
+    left out (left_out) and a folder another program made."""
+    return is_protected(path) or left_out(path) or made_by_a_program(entry)
 
 
 def refused_root(norm_root: str, cfg: dict[str, Any]) -> dict[str, Any] | None:
@@ -734,13 +750,13 @@ class RagIndexingMixin:
                 hi = bisect.bisect_left(sorted_paths, prefix[:-1] + "0")
                 return [existing_map[p] for p in sorted_paths[lo:hi]]
 
-            def _clean_dir(current_dir: str, kept_names: set[str]) -> None:
+            def _clean_dir(current_dir: str, kept_names: set[str], listed: bool) -> None:
                 """The index entries of a fully scanned folder that are gone: its files not seen
                 this run, and everything under subfolders that no longer exist (AI-34)."""
                 for r in by_dir.get(current_dir, []):
                     if int(r["file_id"]) not in seen_file_ids:
                         stale_ids.add(int(r["file_id"]))
-                if not kept_names or os.path.normpath(current_dir) in ("/mnt/user", "/mnt/storage"):
+                if not listed or os.path.normpath(current_dir) in ("/mnt/user", "/mnt/storage"):
                     return  # an empty listing may be an unmounted pool; a union root, a stopped array
                 prefix = current_dir.rstrip("/") + "/"
                 for r in _under(prefix):
@@ -841,7 +857,7 @@ class RagIndexingMixin:
                         continue
 
                     child_path = os.path.join(current_dir, name)
-                    if os.path.normpath(child_path) in excl_set or is_protected(child_path) or left_out(child_path):
+                    if os.path.normpath(child_path) in excl_set or not_read(child_path, entry):
                         kept_names.discard(name)  # excluded now: what was learned there goes
                         continue
 
@@ -946,7 +962,7 @@ class RagIndexingMixin:
                         time.sleep(0.002)
 
                 if complete and not stopped_early:
-                    _clean_dir(current_dir, kept_names)
+                    _clean_dir(current_dir, kept_names, bool(entries))
 
             if os.path.isfile(norm_root):
                 if not _wait_if_paused_or_stopped():

@@ -18,6 +18,8 @@ Settings: a drive Kiboto can't read is now called that on the Overview, the Stor
 
 VMs: a backup plan to an encrypted pool says that pool's key must be loaded when the plan runs, and a run that finds it locked fails with that reason instead of an unclear error. A machine still in a plain folder is flagged when its plan is made, and starting a machine while its folder is being moved says why instead of failing with a server error.
 
+Photos: pictures inside folders other programs make beside your files (a media server's video preview sheets, other NAS systems' thumbnail and recycle folders, Plex bundles, snapshot folders) no longer show in the library, Look-alikes, Memories, Places, Things, Folders or search. Kib's index stops reading those folders and forgets what it read there on its next pass; the files themselves are left alone.
+
 #### Changed
 
 App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.

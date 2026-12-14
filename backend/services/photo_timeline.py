@@ -27,7 +27,7 @@ from typing import Any
 
 from backend import config
 from backend.config import logger
-from backend.services import photo_formats, photo_index
+from backend.services import generated_folders, photo_formats, photo_index
 
 SCAN_TTL = 600.0
 MAX_FILES = 50_000
@@ -89,7 +89,7 @@ def _walk(folder: str, recursive: bool):
                     yield e.path
         return
     for root, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not generated_folders.generated(d)]
         for name in files:
             if not name.startswith("."):
                 yield os.path.join(root, name)
@@ -201,5 +201,5 @@ def timeline(folder: str, recursive: bool, principal: Any, offset: int, limit: i
             [r["path"], r["taken_at"] or local_as_camera(r["mtime"]), "index" if r["taken_at"] else "mtime"]
             for r in rows
         ]
-    items = [i for i in items if readable(i[0])]
+    items = [i for i in items if readable(i[0]) and not generated_folders.file_inside(i[0])]
     return {"folder": folder, "recursive": recursive, "state": state, "source": source, **_page(items, offset, limit)}
