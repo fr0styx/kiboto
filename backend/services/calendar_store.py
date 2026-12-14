@@ -17,6 +17,7 @@ reading it never wakes a drive), next to the outside calendars (feeds) it held b
     day_notes   a few lines on one day of one calendar
     deleted     what was deleted, kept 30 days (owner decision 11) so it can be put back
     prefs       each person's own look: week start, day start, holidays, week numbers, reminders
+    looks       each person's own colour and order of the calendars on their phones (calendar_looks)
     sync        the change journal phones sync from (CalDAV, ADR 0026): which events and tasks
                 changed, moved or went, numbered, the last SYNC_KEEP of them
 

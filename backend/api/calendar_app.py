@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.services import calendar_imip, calendar_invites
+from backend.services import calendar_imip, calendar_invites, calendar_looks
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import CalendarError, Who
 
@@ -798,8 +798,9 @@ async def calendar_change_own(
             raise CalendarError(404, "Calendar not found", "calendar_not_found")
         if body.name is not None:
             cal["name"] = body.name.strip()
-        if body.colour is not None:
+        if body.colour is not None and body.colour != cal.get("colour"):
             cal["colour"] = _colour(body.colour)
+            calendar_looks.forget_colour(store, who.uid, cal_id)  # their phones follow the window's
         return _cal_out(cal, who, store, {})
 
     return {"calendar": await _do(change)}

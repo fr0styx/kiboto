@@ -351,7 +351,7 @@ def test_writes_are_refused_and_requests_are_limited(client, auth_headers):
     auth = _basic(sam["username"], _password(client, sam_h))
     phone = _phone_client()
     r = phone.options("/dav/")
-    assert r.status_code == 200 and "calendar-access" in r.headers["dav"] and "PROPPATCH" not in r.headers["allow"]
+    assert r.status_code == 200 and "calendar-access" in r.headers["dav"] and "MKCALENDAR" not in r.headers["allow"]
     cal = f"/dav/calendars/{sam['id']}/{ev['calendar']}/"
     for method in ("PROPPATCH", "MKCALENDAR", "MOVE"):
         r = _dav(phone, method, f"{cal}{ev['id']}.ics", auth, "BEGIN:VCALENDAR")

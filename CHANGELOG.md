@@ -326,6 +326,8 @@ Videos: administrators can turn on Find intros in TV shows (Video settings → S
 
 The Hardware panel shows the Front screen, Front light and Copy button sections again on machines that have them, with a button to open Front panel.
 
+Calendar on phones: a calendar recoloured or moved in a phone's calendar list keeps its colour and place, for that person alone; nobody else's phone or Calendar changes. It works on the calendars the person may change (kids keep Kiboto's colour on Family and shared calendars). On your own calendars, Kiboto's Calendar takes the nearest of its colours.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

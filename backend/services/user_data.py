@@ -124,7 +124,8 @@ def _part(name: str, fn, user: dict[str, Any]) -> Any:
 
 def _calendar(user: dict[str, Any]) -> dict[str, Any]:
     """Their own calendars with every event, task and day note in them, what they wrote in the
-    shared ones, and their outside calendars (feeds)."""
+    shared ones, their own colour and order of calendars on phones, and their outside calendars
+    (feeds)."""
     from backend.services import calendar_store
 
     store = calendar_store.load()
@@ -147,6 +148,7 @@ def _calendar(user: dict[str, Any]) -> dict[str, Any]:
         "tasks": theirs("tasks"),
         "day_notes": theirs("day_notes"),
         "prefs": calendar_store.prefs_of(store, str(uid or "")),
+        "phone_looks": (store.get("looks") or {}).get(str(uid or ""), {}),
         "feeds": feeds,
         "feed_events": [e for e in store.get("feed_events", []) if e.get("feed_id") in feed_ids],
     }

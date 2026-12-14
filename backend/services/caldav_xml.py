@@ -156,6 +156,25 @@ def response(path: str, found: list[str], missing: list[tuple[str, str]]) -> str
     return "".join(parts)
 
 
+STATUS = {200: "200 OK", 403: "403 Forbidden", 409: "409 Conflict", 424: "424 Failed Dependency"}
+
+
+def patched(path: str, results: list[tuple[str, str, int, str]]) -> str:
+    """A PROPPATCH's answer for one resource (RFC 4918 §9.2): each property (ns, name, status, the
+    precondition it broke or "") grouped by status and precondition, in the order first named."""
+    groups: dict[tuple[int, str], list[str]] = {}
+    for ns, name, status, broke in results:
+        groups.setdefault((status, broke), []).append(prop(ns, name))
+    parts = [f"<d:response>{href(path)}"]
+    for (status, broke), names in groups.items():
+        said = f"<d:error>{prop(DAV, broke)}</d:error>" if broke else ""
+        parts.append(
+            f"<d:propstat><d:prop>{''.join(names)}</d:prop><d:status>HTTP/1.1 {STATUS[status]}</d:status>{said}</d:propstat>"
+        )
+    parts.append("</d:response>")
+    return "".join(parts)
+
+
 def gone(path: str, status: str = "404 Not Found") -> str:
     """A resource named in a report that is not there (any more)."""
     return f"<d:response>{href(path)}<d:status>HTTP/1.1 {status}</d:status></d:response>"

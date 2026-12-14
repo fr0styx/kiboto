@@ -4,7 +4,7 @@
   Step 2 built (14 Dec 2026): the read-only CalDAV server at `/dav/`. Step 4 built (14 Dec 2026):
   phones make, change and delete events and tasks (`PUT`, `DELETE`). Step 5 built (14 Dec 2026):
   the iPhone set-up file and the one copy of the office suite's family calendar. Invitations are a
-  later step
+  later step. A phone's own colour and order of a calendar (`PROPPATCH`) built 14 Dec 2026.
 - **Date:** 2026-12-14
 - **Decides:** how a phone's own calendar app reads (and later changes) the calendars, events and
   tasks of Kiboto's Calendar, who sees what, and how a phone signs in
@@ -85,9 +85,24 @@ step 0), repeats too (`ical_rrule.py`, no python-dateutil).
   `EXRULE`), a repeat Kiboto does not work out, a repeating task, a UID already in the calendar, an
   attachment over 1 MB; a body over 1 MB answers 413. `DELETE` moves the item to Recently deleted
   (30 days, put back from Calendar's Settings). A `PUT` of an item's name into another calendar of
-  the person's, with the same UID, moves it there. `PROPPATCH`, `MKCALENDAR`, `MOVE` and `COPY`
-  still answer 403. The Calendar window reads the week again every 20 seconds while it is open and
+  the person's, with the same UID, moves it there. `MKCALENDAR`, `MOVE` and `COPY` still answer
+  403; `PROPPATCH` sets only a calendar's colour and order (below). The Calendar window reads the week again every 20 seconds while it is open and
   phones sync, so a phone's change shows without a reload.
+- **A calendar's colour and order, each person's own.** A phone recolours or moves a calendar with
+  `PROPPATCH` of Apple's `calendar-color` and `calendar-order` (`set` or `remove`), on a calendar
+  the person may change: their own, and Family and the shared calendars they are in unless they are
+  a kid. Both are kept for that person alone (`looks` in the store, `services/calendar_looks.py`),
+  never on the calendar, so nobody else's phone or window changes; a calendar with none answers its
+  Kiboto colour and its place in Kiboto's list. Colours are kept as `#RRGGBBAA`. The request is kept
+  whole or not at all (RFC 4918 §9.2): any other property is refused (403
+  `cannot-modify-protected-property`, but the calendar's name sent back unchanged passes), a value
+  that is not a colour or a whole number answers 409, and the rest then 424. A kid on Family or a
+  shared calendar, and anyone on Invitations, gets 403 `need-privileges` for each property inside
+  the multistatus; `PROPPATCH` of anything but a calendar answers 403. The Calendar window has a
+  colour per calendar, not per person: on the person's own calendars a phone's colour also picks
+  the nearest of the window's seven, and choosing another there gives the phones the window's
+  again; on shared calendars the window keeps the administrator's colour. The window has no order
+  of its own.
 - **The iPhone set-up file (step 5).** Calendar › Settings › Your phones and computers gives a
   configuration profile (`GET /api/calendar/phones/profile`, `services/calendar_profile.py`): one
   CalDAV account at this server's address as the browser reached it, HTTPS on, the person's user

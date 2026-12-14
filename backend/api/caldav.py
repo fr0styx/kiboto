@@ -11,8 +11,11 @@
 
 Read: OPTIONS, PROPFIND (Depth 0 or 1), REPORT (calendar-query with a time-range,
 calendar-multiget, sync-collection), GET and HEAD. Write: PUT and DELETE of one event or task in a
-calendar the person may change (services/caldav_write.py), with If-Match / If-None-Match; every
-other write (PROPPATCH, MKCALENDAR, MOVE, COPY) answers 403.
+calendar the person may change (services/caldav_write.py), with If-Match / If-None-Match; PROPPATCH
+of a calendar's colour and order (Apple's calendar-color and calendar-order), kept for that person
+alone (services/calendar_looks.py), on a calendar they may change: anywhere else each property is
+refused inside the multistatus (403 need-privileges), all or nothing (RFC 4918 §9.2). Every other
+write (MKCALENDAR, MOVE, COPY) answers 403.
 
 Invitations (RFC 6638, as far as iPhone and DAVx5 need it; ADR 0026 step 8): Kiboto schedules
 itself (DAV: calendar-auto-schedule), so a phone only writes the event with its ATTENDEEs and Kiboto
@@ -46,7 +49,15 @@ from fastapi.responses import Response
 
 from backend import rate_limit
 from backend.config import logger
-from backend.services import caldav_view, caldav_write, calendar_devices, calendar_invites, ical_items, ical_tz
+from backend.services import (
+    caldav_view,
+    caldav_write,
+    calendar_devices,
+    calendar_invites,
+    calendar_looks,
+    ical_items,
+    ical_tz,
+)
 from backend.services import caldav_xml as X
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import Who
@@ -57,6 +68,7 @@ ROOT = "/dav/"
 READS = ("OPTIONS", "GET", "HEAD", "PROPFIND", "REPORT")
 SCHEDULING = ("inbox", "outbox")
 CHANGES = ("PUT", "DELETE")
+LOOKS = "PROPPATCH"  # a calendar's colour and order, the person's own
 WRITES = ("PUT", "DELETE", "PROPPATCH", "MKCALENDAR", "MKCOL", "MOVE", "COPY", "POST", "LOCK", "UNLOCK", "ACL")
 MAX_BODY = 1024 * 1024
 MAX_HREFS = 500
@@ -245,7 +257,8 @@ def _where(ctx: Ctx, path: str) -> tuple[str, list[str]] | None:
 READ_ONLY = X.prop(X.DAV, "privilege", X.prop(X.DAV, "read")) + X.prop(
     X.DAV, "privilege", X.prop(X.DAV, "read-current-user-privilege-set")
 )
-# events and tasks may be made, changed and deleted; the calendar's own properties are not changed
+# events and tasks may be made, changed and deleted, and the person's own colour and order of the
+# calendar set (DAV:write holds write-properties); its name and the rest of it are not changed
 READ_WRITE = READ_ONLY + "".join(
     X.prop(X.DAV, "privilege", X.prop(X.DAV, p)) for p in ("write", "write-content", "bind", "unbind")
 )
@@ -305,7 +318,8 @@ def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
         cal = cal or {}
         props[(X.DAV, "resourcetype")] = lambda: X.prop(X.DAV, "collection") + X.prop(X.CALDAV, "calendar")
         props[(X.DAV, "displayname")] = lambda: X.text(ctx.cal_name(cal))
-        props[(X.APPLE, "calendar-color")] = lambda: caldav_view.colour(cal)
+        props[(X.APPLE, "calendar-color")] = lambda: calendar_looks.colour(ctx.store, ctx.who.uid, cal)
+        props[(X.APPLE, "calendar-order")] = lambda: str(_order(ctx, cal.get("id", "")))
         props[(X.CALDAV, "supported-calendar-component-set")] = lambda: COMPONENTS
         props[(X.CS, "getctag")] = lambda: X.text(_ctag(ctx, cal.get("id", "")))
         props[(X.DAV, "sync-token")] = lambda: X.text(_sync_token(ctx, cal.get("id", "")))
@@ -353,6 +367,12 @@ def _scheduling_props(ctx: Ctx, kind: str) -> Props:
         (X.CS, "getctag"): lambda: "0",
         (X.DAV, "sync-token"): lambda: X.text(f"{caldav_view.SYNC_NS}{kind}-0"),
     }
+
+
+def _order(ctx: Ctx, cal_id: str) -> int:
+    """The person's own order of a calendar, else where Kiboto lists it (Invitations last)."""
+    ids = [c["id"] for c in caldav_view.calendars(ctx.store, ctx.who)] + [caldav_view.INVITED]
+    return calendar_looks.order(ctx.store, ctx.who.uid, cal_id, ids.index(cal_id) if cal_id in ids else len(ids))
 
 
 def _ctag(ctx: Ctx, cal_id: str) -> str:
@@ -523,6 +543,66 @@ def report(ctx: Ctx, kind: str, parts: list[str], root: X.Node | None) -> Respon
     return _refused(403, X.DAV, "supported-report")
 
 
+# --- a calendar's colour and order, the person's own (PROPPATCH) ----------------------------------
+
+LOOK_PROPS = {(X.APPLE, "calendar-color"): "colour", (X.APPLE, "calendar-order"): "order"}
+CHECKS: dict[str, Callable[[str], Any]] = {
+    "colour": calendar_looks.checked_colour,
+    "order": calendar_looks.checked_order,
+}
+
+
+def _asked(root: X.Node | None) -> list[tuple[str, str, str | None]] | None:
+    """(ns, name, value; None takes it away) of each property a propertyupdate sets or removes, in
+    its order; None when the body is not one."""
+    if root is None or root.ns != X.DAV or root.name != "propertyupdate":
+        return None
+    out: list[tuple[str, str, str | None]] = []
+    for step in root.children:
+        prop = step.find(X.DAV, "prop") if step.ns == X.DAV and step.name in ("set", "remove") else None
+        if prop is None:
+            return None
+        out += [(p.ns, p.name, p.text if step.name == "set" else None) for p in prop.children]
+    return out or None
+
+
+def _look(ctx: Ctx, cal: dict[str, Any], may: bool, ns: str, name: str, value: str | None) -> tuple[int, str, Any]:
+    """(status, precondition broken, (field, value) to keep or None) for one property."""
+    field = LOOK_PROPS.get((ns, name))
+    if not may:
+        return 403, "need-privileges", None
+    if field is None:  # the name as it is now is taken as it is (iOS may send it back unchanged)
+        same = (ns, name) == (X.DAV, "displayname") and value is not None and value.strip() == ctx.cal_name(cal)
+        return (200, "", None) if same else (403, "cannot-modify-protected-property", None)
+    if value is None:
+        return 200, "", (field, None)
+    checked = CHECKS[field](value)
+    return (200, "", (field, checked)) if checked is not None else (409, "", None)
+
+
+def proppatch(ctx: Ctx, path: str, parts: list[str], root: X.Node | None) -> Response:
+    """A phone recolours or moves a calendar for its person: all of it is kept, or none of it (the
+    rest then answer 424). Kids on Family and shared calendars, and Invitations, answer 403."""
+    asked = _asked(root)
+    if asked is None:
+        return _refused(400)
+    cal = caldav_view.readable(ctx.store, ctx.who, parts[2]) or {}
+    may = cal.get("kind") != caldav_view.INVITED and cs.can_change(cal, ctx.who)
+    answers = [_look(ctx, cal, may, ns, name, value) for ns, name, value in asked]
+    whole = all(status == 200 for status, _b, _c in answers)
+    changes = [change for _s, _b, change in answers if change is not None]
+    if whole and changes:
+        whole = cs.transact(lambda s: calendar_looks.keep(s, ctx.who, parts[2], changes))
+        if not whole:  # their rights changed in between
+            answers = [(403, "need-privileges", None)] * len(asked)
+    results = [
+        (ns, name, status if status != 200 or whole else 424, broke)
+        for (ns, name, _v), (status, broke, _c) in zip(asked, answers, strict=True)
+    ]
+    own = path if path.endswith("/") else path + "/"
+    return _xml(X.multistatus([X.patched(own, results)]))
+
+
 # --- the routes ----------------------------------------------------------------------------------
 
 
@@ -531,7 +611,7 @@ def _options() -> Response:
         status_code=200,
         headers={
             "DAV": "1, 3, calendar-access, calendar-auto-schedule",  # gitleaks:allow (WebDAV compliance classes)
-            "Allow": ", ".join((*READS, *CHANGES, "POST")),
+            "Allow": ", ".join((*READS, *CHANGES, LOOKS, "POST")),
             "Content-Length": "0",
         },
     )
@@ -645,6 +725,8 @@ def _answer(ctx: Ctx, method: str, path: str, body: bytes, depth: str) -> Respon
     if where is None:
         return Response(status_code=404)
     kind, parts = where
+    if method == LOOKS and kind != "calendar":  # no other resource has properties a phone sets
+        return _refused(403, X.DAV, "need-privileges")
     if method in ("GET", "HEAD"):
         if kind != "item":
             return Response(status_code=405, headers={"Allow": "OPTIONS, PROPFIND, REPORT"})
@@ -655,6 +737,8 @@ def _answer(ctx: Ctx, method: str, path: str, body: bytes, depth: str) -> Respon
         return _refused(400)
     if method == "PROPFIND":
         return propfind(ctx, path, kind, parts, root, depth)
+    if method == LOOKS:
+        return proppatch(ctx, path, parts, root)
     return report(ctx, kind, parts, root)
 
 
@@ -670,7 +754,7 @@ async def dav(request: Request, path: str = "") -> Response:
     person, refused = await asyncio.to_thread(_sign_in, request)
     if person is None:
         return refused or Response(status_code=401, headers={"WWW-Authenticate": REALM})
-    if method not in READS and method not in CHANGES and method != "POST":
+    if method not in READS and method not in CHANGES and method not in (LOOKS, "POST"):
         return _refused(403, X.DAV, "need-privileges")
     depth = (request.headers.get("depth") or "0").strip().lower()
     if method in ("PROPFIND", "REPORT") and depth not in ("0", "1"):
