@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -1411,6 +1412,7 @@ class RcloneEngine:
                     text=True,
                     bufsize=1,
                 )
+                self._procs()[job_id] = proc
 
                 if proc.stdout:
                     for raw_line in iter(proc.stdout.readline, ""):
@@ -1454,12 +1456,35 @@ class RcloneEngine:
                 job["completed_at"] = time.time()
                 job["status"] = "error"
                 job["error"] = str(e)
+            self._procs().pop(job_id, None)
 
             _tell_sync_done(job, action, src, dst, job_id)
 
         t = threading.Thread(target=_run_sync, daemon=True, name=f"RcloneSync-{job_id}")
         t.start()
         return job
+
+    def _procs(self) -> dict[str, subprocess.Popen]:
+        """Running copies' processes by job, for pause_sync (made on first use)."""
+        return self.__dict__.setdefault("_proc_table", {})
+
+    def pause_sync(self, job_id: str, on: bool) -> bool:
+        """Holds a running copy where it is (`on`) or lets it go on (jobscv-b): its process is
+        stopped and continued (SIGSTOP / SIGCONT), never ended, so nothing it copied starts over.
+        The time it is held is kept in `paused_s`, so a wait for it can leave it out."""
+        job, proc = self._sync_jobs.get(job_id), self._procs().get(job_id)
+        want, now = ("running", "paused") if on else ("paused", "running")
+        if job is None or proc is None or proc.poll() is not None or job.get("status") != want:
+            return False
+        proc.send_signal(signal.SIGSTOP if on else signal.SIGCONT)
+        if on:
+            job["paused_at"] = time.time()
+        else:
+            job["paused_s"] = (
+                float(job.get("paused_s") or 0) + time.time() - float(job.pop("paused_at", 0) or time.time())
+            )
+        job["status"] = now
+        return True
 
     def get_sync_job(self, job_id: str) -> dict[str, Any] | None:
         """Returns specific tracked synchronization job by ID."""

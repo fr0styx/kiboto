@@ -15,6 +15,7 @@ import { html } from '../../html.js';
 import { t, getLanguage } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { formatTime } from '../../format.js';
+import { backupAdvice } from '../backup-advice.js';
 import '../../styles/notif-lazy.css';
 
 /** Line icons of the board (24-px paths, drawn with the stroke). */
@@ -170,14 +171,23 @@ export function needsCards(events, ctx, signins = [], choices = myChoices(), now
     const place = ctx.eventPlace(e);
     const job = e?.details?.params?.job_id;
     const acts = [];
-    if (app === 'backup' && job && view.look === 'error' && mayRunBackups())
-      acts.push({ act: 'retry', label: t('common.try_again', 'Try again'), primary: true, job: String(job) });
-    acts.push({
-      act: 'open',
-      label: place.label,
-      short: t('dock.open_app', 'Open'),
-      primary: !acts.length,
-    });
+    // a failed backup's reason gives its advice and the button that fits it (jobscv-b)
+    const advice = app === 'backup' && view.look === 'error' ? backupAdvice(e?.details?.params?.reason || '') : null;
+    if (advice?.act === 'open') acts.push({ act: 'open', label: advice.label, primary: true });
+    else if (app === 'backup' && job && view.look === 'error' && mayRunBackups())
+      acts.push({
+        act: 'retry',
+        label: advice?.label || t('common.try_again', 'Try again'),
+        primary: true,
+        job: String(job),
+      });
+    if (!acts.some((a) => a.act === 'open'))
+      acts.push({
+        act: 'open',
+        label: place.label,
+        short: t('dock.open_app', 'Open'),
+        primary: !acts.length,
+      });
     acts.push(
       app === 'drives'
         ? {
@@ -194,7 +204,7 @@ export function needsCards(events, ctx, signins = [], choices = myChoices(), now
       icon: apps[app]?.icon || 'app',
       app: apps[app]?.name || place.name,
       title: view.title,
-      sub: view.message,
+      sub: advice && !String(view.message).includes(advice.todo) ? `${view.message} ${advice.todo}` : view.message,
       time: time(view.when),
       event: e,
       acts: acts.slice(0, 2),

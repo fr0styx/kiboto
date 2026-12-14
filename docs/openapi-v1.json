@@ -39144,6 +39144,11 @@
       "title": "Can Cancel",
       "type": "boolean"
      },
+     "can_pause": {
+      "default": false,
+      "title": "Can Pause",
+      "type": "boolean"
+     },
      "can_start_now": {
       "default": false,
       "title": "Can Start Now",
@@ -39227,6 +39232,36 @@
        }
       ],
       "title": "Percent"
+     },
+     "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+     },
+     "retry": {
+      "default": "",
+      "title": "Retry",
+      "type": "string"
+     },
+     "retry_with": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Retry With",
+      "type": "object"
+     },
+     "skipped": {
+      "default": [],
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Skipped",
+      "type": "array"
+     },
+     "skipped_n": {
+      "default": 0,
+      "title": "Skipped N",
+      "type": "integer"
      },
      "started_at": {
       "anyOf": [
@@ -104988,6 +105023,141 @@
      }
     },
     "summary": "Dismiss Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/api/v1/jobs/{job_id}/pause": {
+   "post": {
+    "description": "Holds a running job where it is: backups, the thumbnail and face passes, and a scrub where its\nfile system keeps the place. Nothing is stopped or starts over. Your own jobs; administrators any.",
+    "operationId": "pause_job_api_v1_jobs__job_id__pause_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobCancelled"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Pause Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/api/v1/jobs/{job_id}/resume": {
+   "post": {
+    "description": "Lets a paused job go on from where it was.",
+    "operationId": "resume_job_api_v1_jobs__job_id__resume_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobCancelled"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Resume Job",
+    "tags": [
+     "Jobs"
+    ]
+   }
+  },
+  "/api/v1/jobs/{job_id}/retry-skipped": {
+   "post": {
+    "description": "Starts a job for only what a partly done backup or app update left out (Files' copies and\nmoves are sent again through Files' own transfer, with its checks). Answers the new job's id.",
+    "operationId": "retry_skipped_api_v1_jobs__job_id__retry_skipped_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobStarted"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Retry Skipped",
     "tags": [
      "Jobs"
     ]

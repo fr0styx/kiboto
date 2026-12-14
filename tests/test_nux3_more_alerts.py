@@ -59,7 +59,8 @@ def test_the_alert_sites_pass_their_keys():
     assert failed["text"] == {
         "title_key": "alert.backup_failed.title",
         "msg_key": "alert.backup_failed.msg",
-        "params": {"name": "Docs", "error": "disk full", "job_id": "j1"},  # the bell's Try again runs that job
+        # the bell's Try again runs that job; the reason picks its advice and button (jobscv-b)
+        "params": {"name": "Docs", "error": "disk full", "job_id": "j1", "reason": "target_full"},
     }
     assert backup_engine._backup_notice({}, "j2", "p", snapshot="s1")["message"].endswith("Snapshot: s1")
     assert stats_collector._text("fan_stall", fans="pwm1") == {

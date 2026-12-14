@@ -19,7 +19,7 @@ from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 
 ACTIVE = ("queued", "running", "paused")
-FINAL = ("done", "error", "cancelled")
+FINAL = ("done", "error", "cancelled", "partial")  # partial: done, but some files or apps were skipped (jobscv-b)
 HISTORY_FILE = os.path.join(DATA_DIR, "jobs_history.json")
 HISTORY_KEEP = 100
 CLEARED_FILE = os.path.join(DATA_DIR, "jobs_cleared.json")  # ids someone cleared, so sources don't bring them back
@@ -53,15 +53,29 @@ class Job:
     wait: str = ""
     # "Start now (wakes it)": a job held for sleeping drives that may be started at once (jobs_waits)
     can_start_now: bool = False
+    # jobscv-b: a partly done job's skipped items ({path, error, code; to and name for files}, at most
+    # SKIPPED_SHOWN), how many in all, and how "Retry skipped" redoes them ("files", "backup", "apps")
+    skipped: list[dict[str, Any]] = field(default_factory=list)
+    skipped_n: int = 0
+    retry: str = ""
+    retry_with: dict[str, Any] = field(default_factory=dict)
+    # why a backup failed, as a code the page gives advice for (backup_reasons.REASONS)
+    reason: str = ""
+    # Pause and Resume keep its place (POST /api/jobs/{id}/pause, /resume); never by stopping it
+    can_pause: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+SKIPPED_SHOWN = 100
 
 
 @dataclass
 class _Registered:
     job: Job
     cancel: Callable[[], Any] | None = None
+    pause: Callable[[bool], bool] | None = None  # pause(True) holds it where it is, pause(False) goes on
 
 
 @dataclass
@@ -81,6 +95,7 @@ class JobManager:
         cancel: Callable[[], Any] | None = None,
         title_id: str = "",
         title_params: dict[str, Any] | None = None,
+        pause: Callable[[bool], bool] | None = None,
     ) -> Job:
         job = Job(
             id=f"job:{uuid.uuid4().hex[:10]}",
@@ -91,9 +106,10 @@ class JobManager:
             owner=owner,
             started_at=time.time(),
             can_cancel=cancel is not None,
+            can_pause=pause is not None,
         )
         with self._lock:
-            self._jobs[job.id] = _Registered(job, cancel)
+            self._jobs[job.id] = _Registered(job, cancel, pause)
         return job
 
     def update(self, job_id: str, **fields: Any) -> None:
@@ -111,13 +127,19 @@ class JobManager:
         error: str | None = None,
         error_id: str = "",
         error_params: dict[str, Any] | None = None,
+        **more: Any,
     ) -> None:
+        """Ends a registered job; `more` sets other fields of its last state (a partly done job's
+        skipped, skipped_n, retry)."""
         with self._lock:
             reg = self._jobs.pop(job_id, None)
             if not reg:
                 return
             reg.job.status, reg.job.error, reg.job.finished_at, reg.job.can_cancel = status, error, time.time(), False
-            reg.job.error_id, reg.job.error_params = error_id, dict(error_params or {})
+            reg.job.error_id, reg.job.error_params, reg.job.can_pause = error_id, dict(error_params or {}), False
+            for k, v in more.items():
+                if hasattr(reg.job, k):
+                    setattr(reg.job, k, v)
             if status == "done":
                 reg.job.percent = 100.0
             self._remember(reg.job.to_dict())
@@ -161,6 +183,36 @@ class JobManager:
         if not job or not job.can_cancel or not (everyone or job.owner == owner):
             return False
         return bool(canceller(job_id.split(":", 1)[1]))
+
+    def pause(
+        self, job_id: str, on: bool, owner: str | None = None, may: Callable[[tuple[str, ...]], bool] | None = None
+    ) -> bool:
+        """Holds a job where it is (`on`) or lets it go on (jobscv-b). A registered job's own pause, or
+        its source's (PAUSERS), which may ask for scopes of its own (`may` answers for the person).
+        Only the person's own job, or any when `owner` is None (an administrator). Never stops one."""
+        with self._lock:
+            reg = self._jobs.get(job_id)
+        if reg:
+            if reg.pause is None or not (owner is None or reg.job.owner == owner):
+                return False
+            return bool(reg.pause(on))
+        prefix, _, rest = job_id.partition(":")
+        pauser, scopes = PAUSERS.get(prefix, (None, ()))
+        lister = SOURCES.get(prefix, (None, None))[0]
+        if pauser is None or lister is None:
+            return False
+        job = next((j for j in lister() if j.id == job_id), None)
+        if job is None or not job.can_pause or not (owner is None or job.owner == owner):
+            return False
+        if scopes and not (may and may(scopes)):
+            return False
+        return bool(pauser(rest, on))
+
+    def finished(self, job_id: str) -> dict[str, Any] | None:
+        """One finished job of the history (a partly done one, for Retry skipped)."""
+        with self._lock:
+            self._load_history()
+            return next((dict(j) for j in self._history if j.get("id") == job_id), None)
 
     def clear_history(self, owner: str | None = None, everyone: bool = False) -> int:
         """Removes the finished jobs this person sees from the history (an administrator's: all of
@@ -253,6 +305,23 @@ def _transfers() -> list[Job]:
         status = _TRANSFER_STATUS.get(str(t.get("status")), "running")
         n = len(t.get("sources") or [])
         action = str(t.get("action") or "")
+        failed = int((t.get("result") or {}).get("failed") or 0)
+        partly: dict[str, Any] = {}
+        if status == "done" and failed and action in ("copy", "move"):
+            status = "partial"  # some items could not go: listed, with where each was going (jobscv-b)
+            partly = {
+                "skipped": transfer_manager.skipped_of(str(t["id"]))[:SKIPPED_SHOWN],
+                "skipped_n": failed,
+                "retry": "files",
+                "retry_with": {"action": action, "policy": str(t.get("collision_policy") or "merge")},
+            }
+            total = int(t.get("total_files") or 0)
+            if total >= failed:  # "3 of 41 files couldn't be copied to Den" (the server says it in English too)
+                place = os.path.basename(str(t.get("destination") or "").rstrip("/")) or str(t.get("destination") or "")
+                verb = "moved" if action == "move" else "copied"
+                partly["title"] = f"{failed} of {total} files couldn’t be {verb} to {place}"
+                partly["title_id"] = f"jobs.w.partly_{action}"
+                partly["title_params"] = {"n": failed, "all": total, "place": place}
         # a zip being made read "Transfer 2 items to /folder" (SET-13)
         title = {
             "move": f"Move {n} item(s) to {t.get('destination')}",
@@ -260,13 +329,17 @@ def _transfers() -> list[Job]:
             "archive_create": f"Make an archive from {n} item(s)",
             "archive_extract": f"Unpack an archive into {t.get('destination')}",
         }.get(action, f"Transfer {n} item(s) to {t.get('destination')}")
+        words = {
+            "title": title,
+            "title_id": f"jobs.t.{action}" if action in _TRANSFER_TITLES else "jobs.t.transfer",
+            "title_params": {"n": n, "dest": t.get("destination") or ""},
+        }
+        words.update({k: partly.pop(k) for k in ("title", "title_id", "title_params") if k in partly})
         out.append(
             Job(
                 id=f"transfer:{t['id']}",
                 kind="transfer",
-                title=title,
-                title_id=f"jobs.t.{action}" if action in _TRANSFER_TITLES else "jobs.t.transfer",
-                title_params={"n": n, "dest": t.get("destination") or ""},
+                **words,
                 status=status,
                 owner=t.get("owner"),
                 percent=t.get("percent"),
@@ -275,6 +348,7 @@ def _transfers() -> list[Job]:
                 finished_at=t.get("completed_at"),
                 error=t.get("error"),
                 can_cancel=status in ACTIVE,
+                **partly,
             )
         )
     return out
@@ -386,20 +460,39 @@ def _backups(now: float | None = None) -> list[Job]:
         ended = float(j.get("last_run_at") or 0)
         if status is None or (status != "running" and now - ended > BACKUP_RECENT_S):
             continue
+        partly: dict[str, Any] = {}
+        if status == "error" and j.get("last_skipped"):
+            status = "partial"  # the rest was copied; these files were not (jobscv-b)
+            partly = {
+                "skipped": list(j["last_skipped"])[:SKIPPED_SHOWN],
+                "skipped_n": int(j.get("last_skipped_n") or len(j["last_skipped"])),
+                "retry": "backup",
+            }
+        if status == "running" and j.get("paused"):
+            status = "paused"
         out.append(
             Job(
-                id=f"backup:{j['id']}" if status == "running" else f"backup:{j['id']}:{int(ended)}",
+                id=f"backup:{j['id']}" if status in ACTIVE else f"backup:{j['id']}:{int(ended)}",
                 kind="backup",
                 title=f"Backup: {name}",
                 title_id="jobs.t.backup",
                 title_params={"name": name},
                 status=status,
                 started_at=j.get("last_started_at"),
-                finished_at=None if status == "running" else ended,
-                error=j.get("last_error") if status == "error" else None,
+                finished_at=None if status in ACTIVE else ended,
+                error=j.get("last_error") if status in ("error", "partial") else None,
+                reason=str(j.get("last_reason") or "") if status in ("error", "partial") else "",
+                can_pause=status in ("running", "paused") and bool(j.get("run_sync")),
+                **partly,
             )
         )
     return out
+
+
+def _pause_backup(job_id: str, on: bool) -> bool:
+    from backend.services.backup_engine import pause_run
+
+    return pause_run(job_id, on)
 
 
 # prefix -> (list jobs, cancel by id or None)
@@ -445,9 +538,14 @@ SOURCES: dict[str, tuple[Callable[[], list[Job]], Callable[[str], bool] | None]]
     "copy": (_media_import, _cancel_media_import),
     "reindex": (_reindex, None),
     "sync": (_cloud_syncs, None),
-    "backup": (_backups, None),
+    "backup": (_backups, None),  # Pause: PAUSERS
     "aiindex": (_ai_index, _cancel_ai_index),
 }  # thumb_prefetch adds "thumbs" itself (it imports this module, not the other way round)
+
+# prefix -> (pause(id, on) of that source's job, the scopes it asks besides the job's own rule)
+PAUSERS: dict[str, tuple[Callable[[str, bool], bool], tuple[str, ...]]] = {
+    "backup": (_pause_backup, ("backup:write", "backup:manage", "system:config")),
+}
 
 job_manager = JobManager()
 
@@ -468,11 +566,24 @@ class PassReport:
     """A background pass in the Jobs centre: listed from its first piece of work, shown as paused
     while it waits, and moved to the history when it runs out of work."""
 
-    def __init__(self, kind: str, title: str, title_id: str) -> None:
+    def __init__(self, kind: str, title: str, title_id: str, pausable: bool = False) -> None:
         self.kind, self.title, self.title_id = kind, title, title_id
         self.job_id: str | None = None
         self._progress: tuple[str, float | None] = ("", None)
         self._progress_at = 0.0
+        # Jobs' Pause (jobscv-b): a pass whose loop looks at `held` between two steps may be paused
+        self.pausable = pausable
+        self.held = threading.Event()
+
+    def hold(self, on: bool) -> bool:
+        """Pause (`on`) or Resume from Jobs: the loop finishes its step and waits while held."""
+        if on:
+            self.held.set()
+        else:
+            self.held.clear()
+        if self.job_id is not None:
+            job_manager.update(self.job_id, status="paused" if on else "running", wait="")
+        return True
 
     def note(
         self, state: str, progress: Callable[[], tuple[str, float | None]], worked: tuple[str, ...] = ("done",)
@@ -482,13 +593,15 @@ class PassReport:
         the pass works, and once more when its row ends, so the row keeps the final count."""
         if state in worked:
             if self.job_id is None:
-                self.job_id = job_manager.register(self.kind, self.title, title_id=self.title_id).id
+                pause = self.hold if self.pausable else None
+                self.job_id = job_manager.register(self.kind, self.title, title_id=self.title_id, pause=pause).id
                 self._progress_at = 0.0
             now = time.time()
             if now - self._progress_at >= PROGRESS_EVERY_S:
                 self._progress, self._progress_at = progress(), now
             detail, percent = self._progress
-            job_manager.update(self.job_id, status="running", detail=detail, percent=percent, wait="")
+            status = "paused" if self.held.is_set() else "running"
+            job_manager.update(self.job_id, status=status, detail=detail, percent=percent, wait="")
         elif state in PAUSED_WHY:
             if self.job_id is not None:
                 job_manager.update(self.job_id, status="paused", detail=PAUSED_WHY[state], wait=state)

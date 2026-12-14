@@ -8,7 +8,7 @@ disk anything. Imported by the Jobs API, which adds these sources to the list.
 import time
 from typing import Any
 
-from backend.services.jobs import SOURCES, Job
+from backend.services.jobs import PAUSERS, SOURCES, Job
 
 _PRUNE = {"running": "running", "done": "done", "done_with_errors": "done", "cancelled": "cancelled"}
 _MODEL = {
@@ -202,7 +202,7 @@ def _zfs_blocks(text: str) -> dict[str, str]:
     return blocks
 
 
-def _check_job(pool: str, scan: dict[str, Any]) -> Job:
+def _check_job(pool: str, scan: dict[str, Any], pausable: bool = False) -> Job:
     secs = scan.get("seconds_left")
     resilver = scan.get("kind") == "resilver"
     return Job(
@@ -211,6 +211,8 @@ def _check_job(pool: str, scan: dict[str, Any]) -> Job:
         title=f"Rebuilding {pool}" if resilver else f"Checking {pool} for errors",
         title_id="jobs.t.resilver_pool" if resilver else "jobs.t.scrub_pool",
         title_params={"pool": pool},
+        status="paused" if scan.get("state") == "paused" else "running",
+        can_pause=pausable and not resilver,  # a rebuild is never paused: the pool waits for it
         percent=scan.get("percent"),
         detail=f"About {max(1, round(secs / 60))} minutes left" if secs else "",
         detail_id="jobs.d.minutes_left" if secs else "",
@@ -227,14 +229,17 @@ def _pool_checks(adapter: Any, now: float | None = None) -> list[Job]:
     if now - _POOL_CHECKS["at"] < POOL_CHECKS_CACHE_SECS:
         return list(_POOL_CHECKS["jobs"])
     jobs: list[Job] = []
+    pausable = bool(getattr(adapter, "SCRUB_PAUSE", False))
     run = getattr(adapter, "_run_cmd", None)  # a platform that runs no commands of its own has no pools to ask
     code, out, _ = run(["zpool", "status"]) if run else (1, "", "")
     for pool, block in (_zfs_blocks(out) if code == 0 else {}).items():
         scan = parse_zpool_scan(block)
-        if scan and scan.get("state") == "running":
-            jobs.append(_check_job(pool, scan))
+        if scan and scan.get("state") in ("running", "paused"):
+            jobs.append(_check_job(pool, scan, pausable))
     from backend.hardware.pal import pool_registry
+    from backend.services import scrub_pause
 
+    held = scrub_pause.held()
     for row in pool_registry.load():
         if row.get("fs_type") != "btrfs" or row.get("ejected") or not hasattr(adapter, "scrub_result_of"):
             continue
@@ -243,7 +248,10 @@ def _pool_checks(adapter: Any, now: float | None = None) -> list[Job]:
         except (OSError, ValueError, RuntimeError):
             continue
         if scan.get("state") == "running":
-            jobs.append(_check_job(str(row["name"]), scan))
+            jobs.append(_check_job(str(row["name"]), scan, pausable))
+        elif row["name"] in held and scan.get("state") in scrub_pause.BTRFS_STOPPED:
+            # btrfs pauses a scrub by cancelling it: one paused from Jobs shows as paused, with Resume
+            jobs.append(_check_job(str(row["name"]), {**scan, "state": "paused"}, pausable))
     _POOL_CHECKS.update(at=now, jobs=jobs)
     return list(jobs)
 
@@ -271,6 +279,38 @@ def _storage_checks() -> list[Job]:
     ]
 
 
+def _faces() -> list[Job]:
+    """People in photos reading faces (jobscv-b: with Pause); only while it runs, nothing is loaded to look."""
+    from backend.services import photo_faces
+
+    if not photo_faces.running():
+        return []
+    return [
+        Job(
+            id="faces:read",
+            kind="faces",
+            title="Finding faces in photos for People",
+            title_id="jobs.w.faces",
+            status="paused" if photo_faces.HELD.is_set() else "running",
+            can_pause=True,
+        )
+    ]
+
+
+def _pause_faces(_id: str, on: bool) -> bool:
+    from backend.services import photo_faces
+
+    return photo_faces.hold(on)
+
+
+def _pause_check(job_id: str, on: bool) -> bool:
+    """storage:check:<pool>'s scrub, paused or resumed where its file system keeps the place."""
+    from backend.services import scrub_pause
+
+    kind, _, pool = job_id.partition(":")
+    return kind == "check" and bool(pool) and scrub_pause.pause(pool, on)
+
+
 SOURCES.update(
     {
         "prune": (_docker_cleanup, _cancel_prune),
@@ -278,5 +318,12 @@ SOURCES.update(
         "iso": (_iso_downloads, _cancel_iso),
         "smart": (_smart_tests, None),
         "storage": (_storage_checks, None),
+        "faces": (_faces, None),
+    }
+)
+PAUSERS.update(
+    {
+        "storage": (_pause_check, ("storage:admin",)),  # the scopes of Storage's own scrub button
+        "faces": (_pause_faces, ()),
     }
 )

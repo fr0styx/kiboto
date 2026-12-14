@@ -356,6 +356,17 @@ def _fresh_hardware_state():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_job_pauses():
+    """A pause one test set on the thumbnail pass or the face reading does not hold the next test's
+    (jobscv-b)."""
+    yield
+    from backend.services import photo_faces, thumb_prefetch
+
+    photo_faces.HELD.clear()
+    thumb_prefetch.HELD.clear()
+
+
+@pytest.fixture(autouse=True)
 def _fresh_cast_reservations(monkeypatch):
     """No device stays reserved for a film one test was sending (cast_session._starting)."""
     from backend.services import cast_session

@@ -36,7 +36,7 @@ def parse_zpool_scan(text: str) -> dict[str, Any] | None:
             continue
         if "none requested" in line:
             return {"state": "never", "errors": 0, "finished_at": None}
-        if "in progress" in line:
+        if "in progress" in line or "scrub paused" in line:
             block = [line]
             for more in lines[i + 1 :]:
                 if not more.startswith(("\t", " ")) or more.strip().endswith(":") or ":" in more.split()[0]:
@@ -44,7 +44,7 @@ def parse_zpool_scan(text: str) -> dict[str, Any] | None:
                 block.append(more.strip())
             kind = "resilver" if "resilver" in line else "scrub"
             return {
-                "state": "running",
+                "state": "paused" if "scrub paused" in line else "running",
                 "kind": kind,
                 "errors": 0,
                 "finished_at": None,

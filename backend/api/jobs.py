@@ -38,6 +38,14 @@ class JobOut(BaseModel):
     # why it waits ("drive_asleep", "busy", ...) and whether "Start now (wakes it)" may start it (jobscv-a)
     wait: str = ""
     can_start_now: bool = False
+    # jobscv-b: a partly done job's skipped items and how Retry skipped redoes them; why a backup
+    # failed (a reason code the page gives advice for); whether Pause and Resume keep its place
+    skipped: list[dict[str, Any]] = []
+    skipped_n: int = 0
+    retry: str = ""
+    retry_with: dict[str, Any] = {}
+    reason: str = ""
+    can_pause: bool = False
 
 
 class JobList(BaseModel):
@@ -119,6 +127,64 @@ def dismiss_job(job_id: str, principal: AuthenticatedPrincipal = Depends(get_cur
     if not gone:
         raise HTTPException(status_code=404, detail="No finished job with that id that you can remove.")
     return {"cleared": 1}
+
+
+def _may(principal: AuthenticatedPrincipal):
+    return lambda scopes: bool(principal and any(principal.has_scope(s) for s in scopes))
+
+
+def _pause(job_id: str, on: bool, principal: AuthenticatedPrincipal) -> dict[str, str]:
+    owner = None if _everyone(principal) else (principal.username if principal else "")
+    if not job_manager.pause(job_id, on, owner=owner, may=_may(principal)):
+        raise HTTPException(status_code=404, detail="No job with that id that you can pause or resume.")
+    return {"status": "paused" if on else "running", "id": job_id}
+
+
+@router.post("/jobs/{job_id}/pause", response_model=JobCancelled)
+def pause_job(job_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Holds a running job where it is: backups, the thumbnail and face passes, and a scrub where its
+    file system keeps the place. Nothing is stopped or starts over. Your own jobs; administrators any."""
+    return _pause(job_id, True, principal)
+
+
+@router.post("/jobs/{job_id}/resume", response_model=JobCancelled)
+def resume_job(job_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Lets a paused job go on from where it was."""
+    return _pause(job_id, False, principal)
+
+
+# a partly done job's kind -> the scopes its own "run again" asks for
+RETRY_SCOPES = {
+    "backup": ("backup:write", "backup:manage", "system:config"),
+    "apps": ("containers:manage",),
+}
+
+
+@router.post("/jobs/{job_id}/retry-skipped", response_model=JobStarted)
+def retry_skipped(job_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Starts a job for only what a partly done backup or app update left out (Files' copies and
+    moves are sent again through Files' own transfer, with its checks). Answers the new job's id."""
+    job = job_manager.finished(job_id)
+    if not job or job.get("status") != "partial" or job.get("retry") not in RETRY_SCOPES:
+        raise HTTPException(status_code=404, detail="That job has nothing to retry from here.")
+    if not _may(principal)(RETRY_SCOPES[job["retry"]]):
+        raise HTTPException(status_code=403, detail="You may not run this again.")
+    owner = principal.username if principal else None
+    if job["retry"] == "backup":
+        from backend.services import backup_engine
+
+        try:
+            new_id = backup_engine.retry_skipped(job_id.split(":")[1], job_manager, owner)
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+        return {"status": "started", "id": new_id}
+    from backend.services import update_runs
+
+    apps = [str(s.get("path") or "") for s in job.get("skipped") or [] if s.get("path")]
+    res = update_runs.start_update_all(owner, only=apps)
+    if res.get("status") != "started":
+        raise HTTPException(status_code=409, detail="Those apps have no new version now, or apps are being updated.")
+    return {"status": "started", "id": str(res.get("job_id") or "")}
 
 
 @router.post("/jobs/{job_id}/start-now", response_model=JobStarted)

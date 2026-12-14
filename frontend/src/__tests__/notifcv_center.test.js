@@ -94,6 +94,21 @@ describe('the panel', () => {
     expect(cards[1].querySelector('.ncx-card-sub b')?.textContent).toBe('Drive Health');
   });
 
+  it('a failed backup with a reason gives its advice and the button that fits (jobscv-b)', async () => {
+    const full = { ...BACKUP, details: { alert: 'backup', params: { job_id: 'j7', reason: 'target_full' } } };
+    let panel = await panelWith([full]);
+    const card = () => /** @type {HTMLElement} */ (panel.querySelector('.ncx-card'));
+    const acts = () =>
+      [...card().querySelectorAll('[data-ncx-act]')].map((b) => [b.getAttribute('data-ncx-act'), b.textContent]);
+    expect(acts()[0]).toEqual(['open', 'Free up space']);
+    expect(card().textContent).toContain('Free up space there, then run it again.');
+    const net = { ...BACKUP, details: { alert: 'backup', params: { job_id: 'j7', reason: 'network' } } };
+    panel = await panelWith([net]);
+    expect(acts()[0]).toEqual(['retry', 'Retry now']);
+    panel = await panelWith([{ ...BACKUP, details: { alert: 'backup', params: { job_id: 'j7', reason: 'other' } } }]);
+    expect(acts()[0]).toEqual(['retry', 'Try again']);
+  });
+
   it('puts what failed before what only needs a look, however old', async () => {
     const panel = await panelWith([DRIVE, { ...BACKUP, id: 9, ts: NOW - 9000 }]);
     const titles = [...panel.querySelectorAll('.ncx-card-title')].map((c) => c.textContent);

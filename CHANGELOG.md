@@ -150,6 +150,14 @@ Notifications: each person picks the hour of the daily summary (08:00 unless cha
 
 Notifications: Files has its own kinds (a folder shared with me, files that came in through my upload link), each with its own bell, phone and e-mail ticks; Backup can send failures only; the Settings have a Find a setting box.
 
+Jobs: a backup, copy or move that left some files out, or an Update all that updated only some apps, shows as Partly done with the items left out, why, and a button that runs it again for only those.
+
+Jobs: backups to a cloud or another NAS, photo thumbnails, finding faces and a ZFS or btrfs pool's check for hidden errors can be paused and resumed where they were; a job that cannot pause says why.
+
+Jobs and notifications: a failed backup says why when it can tell (full, asleep or missing, password or key changed, network down, files changed while copying), with the button that fits.
+
+Jobs: Coming up also lists each pool's monthly check, the daily look for app updates, the nightly check and copy of Kiboto's own folder, copies to replicas and virtual machines' backup plans.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

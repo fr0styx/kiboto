@@ -636,10 +636,13 @@ def merge_directory_tree(
     else:
         stats["merged_dirs"] += 1
 
+    skips = stats.get("errors")  # a transfer's list: a file that fails is noted and the rest go on (jobscv-b)
     try:
         entries = [e for e in os.scandir(src_dir) if not is_protected(e.path)]
     except OSError as err:
         logger.error(f"[FS Transfer] Cannot scan directory {src_dir}: {err}")
+        if isinstance(skips, list):
+            skips.append({"path": src_dir, **plain_error(err)})
         return stats
 
     for entry in entries:
@@ -656,19 +659,19 @@ def merge_directory_tree(
                 stats=stats,
                 progress=progress,
             )
-        else:
-            # Transfer child file
-            result = _transfer_single_file(
-                src_child,
-                dst_child,
-                action=action,
-                policy=policy,
-                progress=progress,
-            )
-            if result in ("transferred", "renamed"):
-                stats["transferred"] += 1
-            elif result == "skipped":
-                stats["skipped"] += 1
+            continue
+        try:
+            result = _transfer_single_file(src_child, dst_child, action=action, policy=policy, progress=progress)
+        except OSError as err:
+            if not isinstance(skips, list):
+                raise
+            logger.warning("[FS Transfer] Skipped %s: %s", src_child, err)
+            skips.append({"path": src_child, **plain_error(err)})
+            continue
+        if result in ("transferred", "renamed"):
+            stats["transferred"] += 1
+        elif result == "skipped":
+            stats["skipped"] += 1
 
     if not dst_exists:
         try:
@@ -874,6 +877,9 @@ def plain_error(err: BaseException) -> dict[str, str]:
     else:
         code, words = "other", "It could not be copied or moved"
     return {"code": code, "error": words}
+
+
+SKIPPED_KEEP = 100  # the items a transfer could not copy or move, kept by name (Jobs' "Partly done")
 
 
 def said_error(err: BaseException) -> str:
@@ -1374,6 +1380,32 @@ class TransferTaskManager:
             task = self._tasks.get(task_id) or next((t for t in self._history if t.id == task_id), None)
         return None if task is None else (task.owner or "")
 
+    def skipped_of(self, task_id: str) -> list[dict[str, Any]]:
+        """The items a finished transfer could not copy or move (jobscv-b), each with where it was
+        going: `to` (the folder) and `name`, so "Retry skipped" sends exactly those there again."""
+        with self._lock:
+            task = self._tasks.get(task_id) or next((t for t in self._history if t.id == task_id), None)
+        if task is None or not task.result:
+            return []
+        out = []
+        for err in task.result.get("errors") or []:
+            path = str(err.get("path") or "")
+            for i, src in enumerate(task.sources):
+                top = src.rstrip("/\\")
+                if path == top or path.startswith(top + os.sep):
+                    target = task.target(i) + path[len(top) :]
+                    out.append(
+                        {
+                            "path": path,
+                            "to": os.path.dirname(target),
+                            "name": os.path.basename(target),
+                            "code": str(err.get("code") or "other"),
+                            "error": str(err.get("error") or ""),
+                        }
+                    )
+                    break
+        return out
+
     def list_tasks(self, owner: str | None = None) -> list[dict[str, Any]]:
         """All tasks, or only those started by `owner` when given."""
         with self._lock:
@@ -1613,7 +1645,7 @@ class TransferTaskManager:
             _tell_moved(carried, task.owner)
             task.result = {k: res.get(k) for k in ("transferred", "skipped", "merged_dirs")}
             errors = res.get("errors") or []
-            task.result["errors"] = errors[:20]
+            task.result["errors"] = errors[:SKIPPED_KEEP]
             task.result["failed"] = len(errors)
             task.processed_files = task.total_files
             task.processed_bytes = task.total_bytes

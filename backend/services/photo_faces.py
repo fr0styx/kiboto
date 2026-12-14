@@ -43,6 +43,21 @@ MAX_NAME = 60
 MAX_PEOPLE = 500
 _RUN: dict[str, threading.Thread] = {}
 _RUN_LOCK = threading.Lock()
+# Jobs' Pause (jobscv-b): the reading ends the batch it is in, lets its reader go and waits; what it
+# read stays, and Resume goes on with the photos not read yet
+HELD = threading.Event()
+HELD_LOOK_S = 5.0
+
+
+def hold(on: bool) -> bool:
+    """Pause (`on`) or Resume the reading of faces; False when nothing reads faces now."""
+    if not running():
+        return False
+    if on:
+        HELD.set()
+    else:
+        HELD.clear()
+    return True
 
 
 def _file() -> str:
@@ -352,6 +367,10 @@ def _worker(key: str) -> None:
     stops = 0
     try:
         while settings()["enabled"]:
+            if HELD.is_set():
+                face_fetch.unload()  # its memory is free while it waits; loaded again on Resume
+                time.sleep(HELD_LOOK_S)
+                continue
             if not pending(_reader_name()):
                 break  # everything is read: the model is not loaded (its files hashed, OpenCV started) for nothing
             model = face_model.current() or face_fetch.load()
@@ -378,6 +397,7 @@ def _worker(key: str) -> None:
         logger.warning("[Photos] reading faces stopped", exc_info=True)
     finally:
         face_fetch.unload()  # the reader process ends; the next run checks the files again
+        HELD.clear()  # a pause holds this run, not the next one
         with _RUN_LOCK:
             _RUN.pop(key, None)
 

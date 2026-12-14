@@ -32,6 +32,8 @@ import {
   transferAction,
   transfersNow,
 } from './jobs-centre.js';
+import { backupAdvice } from './backup-advice.js';
+import { errorWords } from './transfer-center.js';
 import '../styles/jobs-app-lazy.css';
 
 export const WIN_ID = 'jobs-app-window';
@@ -56,7 +58,9 @@ const PATHS = {
   moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   pause: 'M8 5v14 M16 5v14',
+  play: 'M7 5l12 7-12 7z',
   x: 'M18 6L6 18 M6 6l12 12',
+  full: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M12 10v4 M12 16.5h.01',
 };
 /** kind -> [icon, tint] */
 const LOOK = {
@@ -83,6 +87,7 @@ const LOOK = {
   kept_copy: ['backup', 'teal'],
   thumbnails: ['video', 'teal'],
   photo_thumbs: ['video', 'teal'],
+  faces: ['kib', 'kib'],
   video: ['video', 'teal'],
   mover: ['move', 'teal'],
   system_disk_move: ['move', 'teal'],
@@ -117,6 +122,7 @@ const KIND_APP = {
   photo_import: 'photos',
   photo_thumbs: 'photos',
   photo_vectors: 'photos',
+  faces: 'photos',
   video: 'videos',
   captions: 'videos',
   vm_download: 'vm',
@@ -133,13 +139,34 @@ const ADVICE = {
   'drive-health': ['jobsapp.todo_drives', 'Open Drive health to see how the drive is.'],
 };
 const TODO_ANY = ['jobsapp.todo_any', 'Try it again where you started it. Activity shows what happened.'];
+/** Why a running job has no Pause, in one plain line, by its kind (the rest: TODO_NO_PAUSE). */
+const NO_PAUSE = {
+  app_update: ['jobsapp.np_apps', 'Can’t pause: an app is halfway through changing.'],
+  apps_update_all: ['jobsapp.np_apps', 'Can’t pause: an app is halfway through changing.'],
+  app_install: ['jobsapp.np_apps', 'Can’t pause: an app is halfway through changing.'],
+  stack_apply: ['jobsapp.np_apps', 'Can’t pause: an app is halfway through changing.'],
+  smart_test: ['jobsapp.np_drive', 'Can’t pause: the drive runs this test by itself.'],
+  storage_check: ['jobsapp.np_pool', 'Can’t pause: this kind of pool can’t keep its place.'],
+  ai_index: ['jobsapp.np_kib', 'Can’t pause: Cancel stops it, and it goes on from there next time.'],
+  rollback: ['jobsapp.np_whole', 'Can’t pause: it has to finish to keep the files whole.'],
+  restore: ['jobsapp.np_whole', 'Can’t pause: it has to finish to keep the files whole.'],
+  model_download: ['jobsapp.np_download', 'Can’t pause: a download would start over.'],
+  vm_download: ['jobsapp.np_download', 'Can’t pause: a download would start over.'],
+};
+const TODO_NO_PAUSE = ['jobsapp.np_any', 'Can’t pause: this job does not keep its place when stopped.'];
+/** What to do about files a copy or move left out, by the plain reason's code (fs_transfer.plain_error). */
+const FILE_TODO = {
+  full: ['jobsapp.p_todo_full', 'Make room there, then copy the left-out files again.'],
+  no_permission: ['jobsapp.p_todo_rights', 'Ask an administrator for the right to write there, then try again.'],
+  gone: ['jobsapp.p_todo_gone', 'Some files or folders are not there any more. Copy the rest again.'],
+};
 
 let _win = /** @type {HTMLElement | null} */ (null);
 let _data = /** @type {any} */ (null);
 let _coming = /** @type {{items: any[], can_change: boolean} | null} */ (null);
 let _comingAt = 0;
 let _scope = 'everyone';
-let _asking = ''; // the waiting job whose "Start now" asks first
+let _asking = ''; // the waiting job whose "Start now" asks first (or the failed backup whose "Wake and retry" asks)
 let _timer = /** @type {any} */ (null);
 let _offTransfers = /** @type {any} */ (null);
 
@@ -161,13 +188,23 @@ const APP_NAMES = {
 const appName = (/** @type {string} */ id) => (APP_NAMES[id] ? t(APP_NAMES[id][0], APP_NAMES[id][1]) : '');
 const look = (/** @type {any} */ job) => LOOK[job.kind] || ['app', 'teal'];
 const actsOf = (/** @type {any} */ job) => /** @type {[string, string][]} */ (job.acts || []);
+/** Whether the person has one of these scopes (the server checks again). */
+const may = (/** @type {string[]} */ need) => {
+  const user = /** @type {any} */ (globalThis).kibotoUser;
+  const scopes = user?.scopes || user?.user?.scopes || [];
+  return scopes.includes('*') || need.some((s) => scopes.includes(s));
+};
+const BACKUP_SCOPES = ['backup:write', 'backup:manage', 'system:config'];
 
 /**
  * The jobs as the page shows them: needing a look, running (and paused by someone), waiting (with
  * why), finished today, and every finished job; Mine keeps the person's own.
  */
 export function sortJobs(data, transfers = [], { scope = 'everyone', now = Date.now() } = {}) {
-  const merged = mergeJobs(data, transfers);
+  const merged = mergeJobs(
+    data,
+    transfers.map((j) => partlyFromServer(j, data))
+  );
   const mine = scope === 'mine' && seesEveryone();
   const keep = (/** @type {any[]} */ list) => (mine ? onlyMine(list) : list);
   const since = dayStart(now);
@@ -176,13 +213,28 @@ export function sortJobs(data, transfers = [], { scope = 'everyone', now = Date.
   const byStart = (/** @type {any} */ a, /** @type {any} */ b) =>
     (a.started_at || Infinity) - (b.started_at || Infinity);
   const byEnd = (/** @type {any} */ a, /** @type {any} */ b) => (a.finished_at || 0) - (b.finished_at || 0);
+  const partly = merged.finished.filter((j) => j.status === 'partial' && (j.finished_at || 0) >= since);
   return {
-    needs: keep(needsYou(merged, now)).sort(byEnd),
+    needs: keep([...needsYou(merged, now), ...partly]).sort(byEnd),
     running: keep(merged.now.filter((j) => ['running', 'paused'].includes(j.status) && !waits(j))).sort(byStart),
     waiting: keep(merged.now.filter(waits)),
-    today: keep(merged.finished.filter((j) => j.status !== 'error' && (j.finished_at || 0) >= since)),
+    today: keep(
+      merged.finished.filter((j) => !['error', 'partial'].includes(j.status) && (j.finished_at || 0) >= since)
+    ),
     finished: keep(merged.finished).slice(0, 50),
   };
+}
+
+/**
+ * A transfer of this browser's list that left items out: the server's job of it (transfer:<id>)
+ * knows which and where each was going, so the row takes its Partly done from there.
+ */
+function partlyFromServer(job, data) {
+  const all = [...((data && data.active) || []), ...((data && data.history) || [])];
+  const server = all.find((j) => j.id === `transfer:${job.id}` && j.status === 'partial');
+  if (!server) return job;
+  const { status, title, title_id, title_params, skipped, skipped_n, retry, retry_with } = server;
+  return { ...job, status, title, title_id, title_params, skipped, skipped_n, retry, retry_with, acts: [] };
 }
 
 /** "about 4 min left" from how far it is and how long it has run, or '' too early to say. */
@@ -218,66 +270,182 @@ export function waitWhy(job) {
 const backupOf = (/** @type {any} */ job) =>
   job.kind === 'backup' && /^backup:[^:]+:\d+$/.test(job.id || '') ? job.id.split(':')[1] : '';
 
+/** The left-out items of a partly done job, a line each, and how many more the list leaves out. */
+function skippedList(job) {
+  const rows = /** @type {any[]} */ (job.skipped || []);
+  if (!rows.length) return '';
+  const more = Math.max(0, Number(job.skipped_n || 0) - rows.length);
+  const name = (/** @type {any} */ r) =>
+    String(
+      r.name ||
+        String(r.path || '')
+          .split('/')
+          .pop() ||
+        r.path
+    );
+  // a copy's or move's reason in the person's language from its code; a backup's or app's as the server says it
+  const why = (/** @type {any} */ r) => (r.code ? errorWords(r.code, r.error) : r.error || '');
+  return html`<details class="jobsapp-skipped"><summary>${t('jobsapp.p_which', 'Left out: {n}', { n: job.skipped_n || rows.length })}</summary>
+    <ul>${rows.map((r) => html`<li><span class="jobsapp-skipped-name" title="${r.path}">${name(r)}</span> <span class="jobsapp-sub">${why(r)}</span></li>`)}</ul>
+    ${more ? html`<p class="jobsapp-sub">${t('jobsapp.p_more', 'and {n} more', { n: more })}</p>` : ''}
+  </details>`;
+}
+
+/** Partly done: Why, What to do, and Retry skipped for those who may run it again. */
+function partlyParts(job) {
+  const n = Number(job.skipped_n || (job.skipped || []).length);
+  const codes = new Set((job.skipped || []).map((/** @type {any} */ r) => r.code || ''));
+  const one = codes.size === 1 ? [...codes][0] : '';
+  let todo = TODO_ANY;
+  let label = '';
+  let allowed = false;
+  if (job.retry === 'files') {
+    todo = FILE_TODO[one] || ['jobsapp.p_todo_files', 'See why in the list below, then copy the left-out files again.'];
+    label =
+      job.retry_with?.action === 'move'
+        ? t('jobsapp.p_move_again', 'Move the {n} again', { n })
+        : t('jobsapp.p_copy_again', 'Copy the {n} again', { n });
+    allowed = true; // Files checks the rights again, as for any copy
+  } else if (job.retry === 'backup') {
+    const advice = backupAdvice(job.reason || '');
+    todo = advice
+      ? ['', advice.todo]
+      : ['jobsapp.p_todo_backup', 'The rest of the backup is done. Copy the left-out files again.'];
+    label = t('jobsapp.p_backup_again', 'Back up the {n} again', { n });
+    allowed = may(BACKUP_SCOPES);
+  } else if (job.retry === 'apps') {
+    todo = ['jobsapp.p_todo_apps', 'Open App Center to read why, then update those apps again.'];
+    label = t('jobsapp.p_apps_again', 'Update the {n} again', { n });
+    allowed = may(['containers:manage']);
+  }
+  const rows = /** @type {any[]} */ (job.skipped || []);
+  const why =
+    job.retry === 'files' && one && rows[0]?.error
+      ? errorWords(one, rows[0].error)
+      : job.retry === 'backup'
+        ? t('jobsapp.p_backup_why', 'Files left out: {n}. The rest is in the backup.', { n })
+        : jobDetail(job);
+  const first = allowed
+    ? html`<button type="button" class="jobsapp-btn is-primary" data-jobsapp-retry="${job.id}">${label}</button>`
+    : '';
+  return { why, todo: todo[0] ? t(todo[0], todo[1]) : todo[1], first, list: skippedList(job) };
+}
+
+/** A failed job's What to do and first answer: a backup's by its reason, else by the app it lives in. */
+function failedParts(job, app) {
+  const acts = actsOf(job);
+  const resume = acts.find(([a]) => a === 'resume');
+  const [todoKey, todoWords] = ADVICE[app] || TODO_ANY;
+  if (resume)
+    return {
+      todo: t(todoKey, todoWords),
+      first: html`<button type="button" class="jobsapp-btn is-primary" data-act="resume" data-id="${job.id}">${resume[1]}</button>`,
+    };
+  const mayRun = backupOf(job) && seesEveryone();
+  const advice = job.kind === 'backup' ? backupAdvice(job.reason || '') : null;
+  if (!advice)
+    return {
+      todo: t(todoKey, todoWords),
+      first: mayRun
+        ? html`<button type="button" class="jobsapp-btn is-primary" data-jobsapp-again="${job.id}">${t('common.try_again', 'Try again')}</button>`
+        : '',
+    };
+  const btn =
+    advice.act === 'open'
+      ? html`<button type="button" class="jobsapp-btn is-primary" data-jobsapp-open="backup">${advice.label}</button>`
+      : !mayRun
+        ? ''
+        : advice.act === 'wake'
+          ? html`<button type="button" class="jobsapp-btn is-primary" data-jobsapp-ask="${job.id}">${advice.label}</button>`
+          : html`<button type="button" class="jobsapp-btn is-primary" data-jobsapp-again="${job.id}">${advice.label}</button>`;
+  return { todo: advice.todo, first: btn };
+}
+
 function needCard(job) {
   const app = KIND_APP[job.kind] || '';
-  const [todoKey, todoWords] = ADVICE[app] || TODO_ANY;
   const when = job.finished_at ? formatTime(job.finished_at * 1000) : '';
+  const partial = job.status === 'partial';
   const tag =
     job.status === 'interrupted'
       ? t('transfers.interrupted', 'Stopped by a restart')
-      : t('jobsapp.didnt_finish', 'Didn’t finish');
-  const why = jobDetail(job) || t('jobsapp.why_none', 'The job gave no reason.');
-  const acts = actsOf(job);
-  const resume = acts.find(([a]) => a === 'resume');
-  const tryAgain = backupOf(job) && seesEveryone();
-  const first = resume
-    ? html`<button type="button" class="jobsapp-btn is-primary" data-act="resume" data-id="${job.id}">${resume[1]}</button>`
-    : tryAgain
-      ? html`<button type="button" class="jobsapp-btn is-primary" data-jobsapp-again="${job.id}">${t('common.try_again', 'Try again')}</button>`
-      : '';
+      : partial
+        ? t('jobsapp.partly', 'Partly done')
+        : t('jobsapp.didnt_finish', 'Didn’t finish');
+  const parts = partial ? partlyParts(job) : { why: jobDetail(job), list: '', ...failedParts(job, app) };
+  const why = parts.why || t('jobsapp.why_none', 'The job gave no reason.');
   const open =
     app && appName(app)
-      ? html`<button type="button" class="jobsapp-btn${first ? '' : ' is-primary'}" data-jobsapp-open="${app}">${t('setb.open_app', 'Open {app}', { app: appName(app) })}</button>`
+      ? html`<button type="button" class="jobsapp-btn${parts.first ? '' : ' is-primary'}" data-jobsapp-open="${app}">${t('setb.open_app', 'Open {app}', { app: appName(app) })}</button>`
       : '';
-  const dismiss = acts.find(([a]) => a === 'dismiss');
+  const dismiss = actsOf(job).find(([a]) => a === 'dismiss');
   // taking the card away is the small × in its corner, so the card keeps the board's two answers
   const gone = dismiss ? dismiss[1] : t('jobsapp.dismiss', 'Got it');
   const away = dismiss
     ? html`<button type="button" class="jobsapp-x" data-act="dismiss" data-id="${job.id}" title="${gone}" aria-label="${gone}: ${jobTitle(job)}">${svg('x')}</button>`
     : html`<button type="button" class="jobsapp-x" data-jobsapp-dismiss="${job.id}" title="${gone}" aria-label="${gone}: ${jobTitle(job)}">${svg('x')}</button>`;
-  return html`<article class="jobsapp-need is-${job.status === 'interrupted' ? 'warn' : 'crit'}" data-job="${job.id}">
-    <span class="jobsapp-dot">${svg(look(job)[0])}</span>
+  const asking = _asking === job.id ? wakeAsk(job.id, 'data-jobsapp-again') : '';
+  const tone = job.status === 'interrupted' || partial ? 'warn' : 'crit';
+  return html`<article class="jobsapp-need is-${tone}" data-job="${job.id}">
+    <span class="jobsapp-dot">${svg(partial && job.retry === 'files' ? 'full' : look(job)[0])}</span>
     <div class="jobsapp-need-text">
       <span class="jobsapp-tag">${[tag, when].filter(Boolean).join(' · ')}</span>
       <h3 class="jobsapp-need-title">${jobTitle(job)}</h3>
       <p><b>${t('jobsapp.why', 'Why:')}</b> ${why}</p>
-      <p><b>${t('dh.what_to_do', 'What to do:')}</b> ${t(todoKey, todoWords)}</p>
+      <p><b>${t('dh.what_to_do', 'What to do:')}</b> ${parts.todo}</p>
+      ${parts.list}
     </div>
-    <div class="jobsapp-need-acts">${first}${open}</div>${away}
+    <div class="jobsapp-need-acts">${parts.first}${open}</div>${away}${asking}
   </article>`;
+}
+
+/** "This wakes its sleeping drives" with Not now and Wake and start; `attr` names what starts it. */
+function wakeAsk(id, attr) {
+  return html`<div class="jobsapp-ask" role="group" aria-label="${t('jobsapp.start_now', 'Start now (wakes it)')}" data-i18n-aria-label="jobsapp.start_now">
+        <p>${t('jobsapp.wake_ask', 'This wakes its sleeping drives now. They stay awake until the job is done and their sleep timer runs out.')}</p>
+        <button type="button" class="jobsapp-btn" data-jobsapp-noask>${t('dhh.not_now', 'Not now')}</button>
+        <button type="button" class="jobsapp-btn is-primary" ${attr}="${id}">${t('jobsapp.wake_start', 'Wake and start')}</button>
+      </div>`;
 }
 
 /** A running job: its sentence, progress, what it is at, Pause and Cancel. */
 function runRow(job) {
   const [icon, tint] = look(job);
   const pct = typeof job.percent === 'number' ? Math.max(0, Math.min(100, job.percent)) : null;
-  const sub = [jobDetail(job), timeLeft(job), whoStarted(job)].filter(Boolean).join(' · ');
+  const held = job.status === 'paused' ? t('jobs.status_paused', 'Paused') : '';
+  const sub = [held, jobDetail(job), held ? '' : timeLeft(job), whoStarted(job)].filter(Boolean).join(' · ');
   const name = jobTitle(job);
   const acts = actsOf(job);
+  const btn = (
+    /** @type {string} */ attr,
+    /** @type {string} */ cls,
+    /** @type {string} */ icon,
+    /** @type {string} */ words
+  ) =>
+    html`<button type="button" class="jobsapp-btn is-${cls}" ${attr}="${job.id}" aria-label="${words}: ${name}"><span class="jobsapp-btn-ic">${svg(icon)}</span><span class="jobsapp-btn-tx">${words}</span></button>`;
+  const paused = job.status === 'paused';
+  const pause = job.can_pause
+    ? paused
+      ? btn('data-jobsapp-resume', 'resume', 'play', t('transfers.resume', 'Resume'))
+      : btn('data-jobsapp-pause', 'pause', 'pause', t('transfers.pause', 'Pause'))
+    : '';
   const buttons = acts.length
     ? acts.map(
         ([act, words]) =>
-          html`<button type="button" class="jobsapp-btn is-${act}" data-act="${act}" data-id="${job.id}" aria-label="${words}: ${name}"><span class="jobsapp-btn-ic">${svg(act === 'cancel' ? 'x' : 'pause')}</span><span class="jobsapp-btn-tx">${words}</span></button>`
+          html`<button type="button" class="jobsapp-btn is-${act}" data-act="${act}" data-id="${job.id}" aria-label="${words}: ${name}"><span class="jobsapp-btn-ic">${svg(act === 'cancel' ? 'x' : act === 'resume' ? 'play' : 'pause')}</span><span class="jobsapp-btn-tx">${words}</span></button>`
       )
-    : job.can_cancel
-      ? html`<button type="button" class="jobsapp-btn is-cancel" data-jobsapp-cancel="${job.id}" aria-label="${t('jobs.cancel', 'Cancel')}: ${name}"><span class="jobsapp-btn-ic">${svg('x')}</span><span class="jobsapp-btn-tx">${t('jobs.cancel', 'Cancel')}</span></button>`
+    : [pause, job.can_cancel ? btn('data-jobsapp-cancel', 'cancel', 'x', t('jobs.cancel', 'Cancel')) : ''];
+  // a job that can't be paused says why, in one plain line (never paused by stopping it)
+  const [npKey, npWords] = NO_PAUSE[job.kind] || TODO_NO_PAUSE;
+  const noPause =
+    !acts.length && !job.can_pause && job.status === 'running'
+      ? html`<span class="jobsapp-sub jobsapp-nopause">${t(npKey, npWords)}</span>`
       : '';
   return html`<li class="jobsapp-run is-${tint}" data-job="${job.id}">
     <span class="jobsapp-dot">${svg(icon)}</span>
     <div class="jobsapp-run-main">
       <div class="jobsapp-run-head"><span class="jobsapp-run-title">${name}</span><span class="jobsapp-pct">${pct === null ? (job.status === 'paused' ? t('jobs.status_paused', 'Paused') : '') : jobPercent(pct)}</span></div>
       <div class="jobsapp-bar" role="progressbar" aria-label="${name}" aria-valuemin="0" aria-valuemax="100" ${pct === null ? '' : html`aria-valuenow="${Math.round(pct)}"`}><span class="jobsapp-fill${pct === null ? ' is-unknown' : ''}" data-pct="${pct === null ? 40 : pct}"></span></div>
-      <span class="jobsapp-sub">${sub}</span>
+      <span class="jobsapp-sub">${sub}</span>${noPause}
     </div>
     <div class="jobsapp-acts">${buttons}</div>
   </li>`;
@@ -296,13 +464,7 @@ function waitRow(job) {
     : job.can_cancel
       ? html`<button type="button" class="jobsapp-btn" data-jobsapp-cancel="${job.id}" aria-label="${t('jobs.cancel', 'Cancel')}: ${name}">${t('jobs.cancel', 'Cancel')}</button>`
       : '';
-  const ask = asking
-    ? html`<div class="jobsapp-ask" role="group" aria-label="${t('jobsapp.start_now', 'Start now (wakes it)')}" data-i18n-aria-label="jobsapp.start_now">
-        <p>${t('jobsapp.wake_ask', 'This wakes its sleeping drives now. They stay awake until the job is done and their sleep timer runs out.')}</p>
-        <button type="button" class="jobsapp-btn" data-jobsapp-noask>${t('dhh.not_now', 'Not now')}</button>
-        <button type="button" class="jobsapp-btn is-primary" data-jobsapp-start="${job.id}">${t('jobsapp.wake_start', 'Wake and start')}</button>
-      </div>`
-    : '';
+  const ask = asking ? wakeAsk(job.id, 'data-jobsapp-start') : '';
   return html`<li class="jobsapp-wait" data-job="${job.id}">
     <span class="jobsapp-dot is-muted">${svg(look(job)[0])}</span>
     <div class="jobsapp-wait-text"><span class="jobsapp-wait-title">${name}</span><span class="jobsapp-sub">${waitWhy(job)}</span></div>
@@ -463,7 +625,7 @@ async function refresh() {
 async function act(target) {
   const el = /** @type {HTMLElement | null} */ (
     target.closest(
-      '[data-jobsapp-open], [data-jobsapp-view], [data-jobsapp-cancel], [data-jobsapp-dismiss], [data-jobsapp-again], [data-jobsapp-ask], [data-jobsapp-noask], [data-jobsapp-start], [data-jobsapp], [data-scope]'
+      '[data-jobsapp-open], [data-jobsapp-view], [data-jobsapp-cancel], [data-jobsapp-dismiss], [data-jobsapp-again], [data-jobsapp-ask], [data-jobsapp-noask], [data-jobsapp-start], [data-jobsapp-pause], [data-jobsapp-resume], [data-jobsapp-retry], [data-jobsapp], [data-scope]'
     )
   );
   if (!el) return false;
@@ -488,16 +650,48 @@ async function act(target) {
   return true;
 }
 
-/** The actions the server does: cancel, take a failure off the list, try a backup again, start now. */
+/**
+ * Retry skipped: a copy or move sends the left-out items again through Files (its own checks), one
+ * transfer per folder they were going to; a backup or app update starts a job for only those.
+ */
+async function retrySkipped(id) {
+  const all = [...((_data && _data.active) || []), ...((_data && _data.history) || [])];
+  const job = all.find((j) => j.id === id || j.id === `transfer:${id}`);
+  if (job?.retry === 'files') {
+    const groups = new Map();
+    for (const r of job.skipped || []) {
+      if (!groups.has(r.to)) groups.set(r.to, []);
+      groups.get(r.to).push(r);
+    }
+    for (const [to, rows] of groups)
+      await api.post('/api/fs/transfer/async', {
+        sources: rows.map((/** @type {any} */ r) => r.path),
+        destination_dir: to,
+        action: job.retry_with?.action === 'move' ? 'move' : 'copy',
+        collision_policy: job.retry_with?.policy || 'merge',
+        target_names: rows.map((/** @type {any} */ r) => r.name),
+      });
+  } else await api.post(`/api/jobs/${encodeURIComponent(id)}/retry-skipped`, {});
+  await api.post(`/api/jobs/${encodeURIComponent(job?.id || id)}/dismiss`, {}).catch(() => {});
+  showToast(t('jobsapp.again_started', 'Started again. You get a note when it is done.'), 'success');
+}
+
+/** The actions the server does: cancel, take a failure off the list, try a backup again, start now,
+ *  pause and resume, retry what a job left out. */
 async function serverAct(d) {
-  const id = d.jobsappCancel || d.jobsappDismiss || d.jobsappAgain || d.jobsappStart || '';
+  const id =
+    d.jobsappCancel || d.jobsappDismiss || d.jobsappAgain || d.jobsappStart || d.jobsappPause || d.jobsappResume || '';
   const q = encodeURIComponent(id);
   try {
-    if (d.jobsappCancel) {
+    if (d.jobsappRetry) await retrySkipped(d.jobsappRetry);
+    else if (d.jobsappPause || d.jobsappResume)
+      await api.post(`/api/jobs/${q}/${d.jobsappPause ? 'pause' : 'resume'}`, {});
+    else if (d.jobsappCancel) {
       await api.post(`/api/jobs/${q}/cancel`, {});
       showToast(t('jobs.cancelling', 'Cancelling…'), 'info');
     } else if (d.jobsappDismiss) await api.post(`/api/jobs/${q}/dismiss`, {});
     else if (d.jobsappAgain) {
+      _asking = '';
       await api.post(`/api/backup/schedule/${encodeURIComponent(id.split(':')[1])}/run`, {});
       await api.post(`/api/jobs/${q}/dismiss`, {}).catch(() => {});
       showToast(t('jobsapp.again_started', 'Started again. You get a note when it is done.'), 'success');

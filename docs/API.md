@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1317 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1320 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -655,6 +655,9 @@ request and response schemas.
 | `POST` | `/api/v1/jobs/history/clear` | signed in | Clears your finished jobs from the Recent list; administrators clear everyone's |
 | `POST` | `/api/v1/jobs/{job_id}/cancel` | signed in | Cancel Job |
 | `POST` | `/api/v1/jobs/{job_id}/dismiss` | signed in | Removes one finished job (a failed one after a look) from your list; administrators any |
+| `POST` | `/api/v1/jobs/{job_id}/pause` | signed in | Holds a running job where it is: backups, the thumbnail and face passes, and a scrub where its file system keeps the place |
+| `POST` | `/api/v1/jobs/{job_id}/resume` | signed in | Lets a paused job go on from where it was |
+| `POST` | `/api/v1/jobs/{job_id}/retry-skipped` | signed in | Starts a job for only what a partly done backup or app update left out (Files' copies and moves are sent again through Files' own transfe… |
 | `POST` | `/api/v1/jobs/{job_id}/start-now` | signed in | Starts a run that waits for sleeping drives at once: its drives wake for it |
 
 ### LDAP

@@ -238,12 +238,20 @@ def _finish(job_id: str, lines: list[dict[str, Any]]) -> None:
         job_manager.finish(job_id, "done")
         return
     params = {"done": done, "failed": ", ".join(bad)}
+    # some apps updated and some not: partly done, with the ones left as its list (jobscv-b), and
+    # Retry skipped updates only those
+    partly = {
+        "skipped": [{"path": ln["app"], "error": str(ln.get("reason") or "")} for ln in lines if ln["app"] in bad],
+        "skipped_n": len(bad),
+        "retry": "apps",
+    }
     job_manager.finish(
         job_id,
-        "error",
+        "partial" if done else "error",
         f"Updated {done}. Not updated: {', '.join(bad)}.",
         error_id="jobs.e.apps_update_some",
         error_params=params,
+        **(partly if done else {}),
     )
 
 

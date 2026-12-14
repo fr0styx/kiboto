@@ -75,6 +75,7 @@ const KIND = {
   system_disk_move: ['jobs.kind_system_disk_move', 'System disk'],
   kept_copy: ['jobs.kind_kept_copy', 'Kept copy'],
   face_model: ['jobs.kind_model_download', 'AI model'],
+  faces: ['jobs.kind_faces', 'People in photos'],
   captions: ['jobs.kind_captions', 'Captions'],
 };
 const STATUS = {
@@ -84,6 +85,7 @@ const STATUS = {
   done: ['jobs.status_done', 'Done'],
   error: ['jobs.status_error', 'Failed'],
   cancelled: ['jobs.status_cancelled', 'Cancelled'],
+  partial: ['jobsapp.partly', 'Partly done'],
   interrupted: ['transfers.interrupted', 'Stopped by a restart'],
 };
 const label = (map, key) => (map[key] ? t(map[key][0], map[key][1]) : key);

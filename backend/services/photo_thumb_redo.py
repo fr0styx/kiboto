@@ -32,6 +32,7 @@ STEP_PAUSE_S = 2.0
 BUSY_PAUSE_S = 120.0
 PASS_PAUSE_S = 3600.0  # after a pass: photos on drives that slept are tried again
 DONE_PAUSE_S = 6 * 3600.0  # nothing left to remake
+HELD_LOOK_S = 5.0  # paused from Jobs: how often it looks whether it may go on
 LOW_PRIORITY = 19  # the thread's nice value (Linux: per thread)
 
 _PENDING_SQL = """SELECT p.file_id, f.canonical_path, f.backing_dev FROM photo_assets p
@@ -236,6 +237,10 @@ class Redo:
     def run_forever(self, sleep: Callable[[float], None] = time.sleep) -> None:
         _lower_priority()
         while True:
+            held = getattr(self.report, "held", None)
+            if held is not None and held.is_set():  # paused from Jobs (jobscv-b): it waits, nothing is lost
+                sleep(HELD_LOOK_S)
+                continue
             try:
                 state = self.step()
             except (OSError, sqlite3.Error):
@@ -271,5 +276,7 @@ def daemon(sleep: Callable[[float], None] = time.sleep) -> None:
     from backend.services.vision_queue import system_idle
 
     sleep(240)
-    report = PassReport("photo_thumbs", "Making the small pictures of photos sharper", "jobs.t.photo_thumbs")
+    report = PassReport(
+        "photo_thumbs", "Making the small pictures of photos sharper", "jobs.t.photo_thumbs", pausable=True
+    )
     Redo(get_rag_engine(), system_idle, report=report).run_forever(sleep)

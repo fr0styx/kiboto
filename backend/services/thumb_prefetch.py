@@ -171,6 +171,10 @@ def _disk_asleep(dev: str) -> bool:
     return rag_standby.is_backing_disk_in_standby(dev)
 
 
+# Jobs' Pause of the background pass (jobscv-b): it finishes the batch it is in and waits, its place kept
+HELD = threading.Event()
+
+
 class Backfill:
     """Walks the indexed photos and videos in file_id order and fills in missing thumbnails."""
 
@@ -220,18 +224,40 @@ class Backfill:
             finally:
                 conn.close()
             self.last_id = int((row or [0])[0] or 0)
-            job = job_manager.register("thumbnails", "Making photo and video thumbnails", title_id="jobs.t.thumbs")
+            job = job_manager.register(
+                "thumbnails", "Making photo and video thumbnails", title_id="jobs.t.thumbs", pause=self.hold
+            )
             self.job_id = job.id
         if self.job_id is not None:
             percent = min(99.0, 100.0 * self.cursor / self.last_id) if self.last_id else None
-            job_manager.update(self.job_id, status="running", detail=self._detail(), percent=percent)
+            status = "paused" if HELD.is_set() else "running"
+            job_manager.update(self.job_id, status=status, detail=self._detail(), percent=percent, wait="")
+
+    def hold(self, on: bool) -> bool:
+        """Pause (`on`) or Resume from Jobs (jobscv-b): the pass ends the batch it is in and waits."""
+        from backend.services.jobs import job_manager
+
+        if on:
+            HELD.set()
+        else:
+            HELD.clear()
+        if self.job_id is not None:
+            job_manager.update(self.job_id, status="paused" if on else "running", wait="")
+        return True
 
     def _paused(self) -> str:
-        """A busy NAS stops the pass for a while; its Jobs row stays and says why (NJOB-1)."""
+        """A busy NAS stops the pass for a while; its Jobs row stays and says why (NJOB-1): under
+        Waiting, with that reason. Paused from Jobs, it stays paused where it was (jobscv-b)."""
         if self.job_id is not None:
             from backend.services.jobs import job_manager
 
-            job_manager.update(self.job_id, status="paused", detail=f"{self._detail()}; waiting until the NAS is idle")
+            held = HELD.is_set()
+            job_manager.update(
+                self.job_id,
+                status="paused",
+                detail=self._detail() if held else f"{self._detail()}; waiting until the NAS is idle",
+                wait="" if held else "busy",
+            )
         return "busy"
 
     def _finish_pass(self) -> str:
@@ -251,7 +277,7 @@ class Backfill:
 
     def step(self) -> str:
         """One batch: 'busy' (try again later), 'more' or 'done' (a whole pass finished)."""
-        if not self.idle():
+        if HELD.is_set() or not self.idle():
             return self._paused()
         self._restored_step()
         rows = self.rows()

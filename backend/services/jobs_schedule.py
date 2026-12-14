@@ -1,8 +1,10 @@
 """Jobs' "Coming up" (jobscv-a): the work Kiboto does on a schedule, with when it runs next.
 
 Read from where each app keeps its schedule: backup jobs and off-site backups, snapshot schedules, the
-drives' health tests and the storage check (scheduler.get_smart_schedule), and Kib reading new and
-changed files. Only saved settings are read: nothing here starts an engine or asks a drive anything.
+drives' health tests and the storage check (scheduler.get_smart_schedule), each pool's monthly check
+(protection_jobs), the daily look for app updates, the nightly check and copy of Kiboto's own folder,
+copies to replicas, virtual machines' backup plans, and Kib reading new and changed files. Only saved
+settings are read: nothing here starts an engine or asks a drive anything.
 Times are the server's local clock, as the schedulers count them; a run that is already due (it may
 be waiting for its drives) is shown at `now`.
 """
@@ -179,7 +181,7 @@ def _drive_checks(now: float) -> list[dict[str, Any]]:
                     note="Only drives that are awake",
                 )
             )
-    if str(cfg.get("scrub_interval") or "disabled") == "monthly":
+    if str(cfg.get("scrub_interval") or "disabled") == "monthly" and not _owns_pools():
         out.append(
             _item(
                 "scrub:default",
@@ -191,6 +193,163 @@ def _drive_checks(now: float) -> list[dict[str, Any]]:
                 "storage",
                 note_id="jobs.cu.hours_long",
                 note="Takes some hours",
+            )
+        )
+    return out
+
+
+def _owns_pools() -> bool:
+    """Kiboto runs each pool's monthly check itself (protection_jobs); the old single check does not run."""
+    from backend.hardware.pal_storage import get_storage_platform
+    from backend.services import protection_jobs
+
+    return protection_jobs._platform(get_storage_platform()) in protection_jobs.OWNED
+
+
+def _pool_scrubs(now: float) -> list[dict[str, Any]]:
+    """Each pool's monthly check where Kiboto owns the pools (jobscv-b): 30 days after its last
+    start or end, in the scrub hour. Its saved settings and the last result ZFS or btrfs keep
+    (no drive is read); a pool whose check is off is left out."""
+    from backend.hardware.pal_storage import get_storage_platform
+    from backend.services import protection_jobs as pj
+
+    adapter = get_storage_platform()
+    if pj._platform(adapter) not in pj.OWNED or not getattr(adapter.get_capabilities(), "can_trigger_scrub", False):
+        return []
+    settings = pj.scrub_settings()
+    out = []
+    for pool in adapter.list_pools():
+        if pool.fs_type not in ("zfs", "btrfs") or not pj.scrub_enabled(pool, settings):
+            continue
+        last = adapter.scrub_result(pool) or {}
+        since = max(float(last.get("finished_at") or 0), float((settings.get(pool.id) or {}).get("last_started") or 0))
+        out.append(
+            _item(
+                f"scrub:{pool.id}",
+                "storage_check",
+                "jobs.cu.scrub_pool",
+                f"Check {pool.name} for hidden errors",
+                next_at(max(now, since + pj.SCRUB_EVERY_S), pj.SCRUB_HOUR),
+                "monthly",
+                "storage",
+                title_params={"pool": pool.name},
+                note_id="jobs.cu.hours_long",
+                note="Takes some hours",
+            )
+        )
+    return out
+
+
+def _app_updates(now: float) -> list[dict[str, Any]]:
+    """The daily look for new app versions: apps set to update by themselves are updated then (E2)."""
+    from backend.services import scheduler
+    from backend.services.app_center_settings import check_hour
+
+    hour = check_hour()
+    last = float(scheduler._APP_UPDATES.get("at") or 0)
+    at = next_at(now, hour) if hour is not None else _after(last, scheduler.APP_UPDATES_EVERY_SECS, now)
+    return [
+        _item(
+            "apps:updates",
+            "app_update",
+            "jobs.cu.apps",
+            "Look for new versions of the apps",
+            at,
+            "daily",
+            "containers",
+            note_id="jobs.cu.apps_note",
+            note="Apps set to update by themselves are updated",
+        )
+    ]
+
+
+def _data_folder(now: float) -> list[dict[str, Any]]:
+    """The nightly check and copy of Kiboto's own folder (data_health: seven copies kept), a day after
+    the newest copy. The copies' folder is on the system disk."""
+    import os
+
+    from backend import config
+    from backend.services import data_health
+
+    root = os.path.join(config.DATA_DIR, data_health.DAILY_SUBDIR)
+    newest = 0.0
+    if os.path.isdir(root):
+        for name in os.listdir(root):
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(root, name)))
+            except OSError:
+                continue
+    return [
+        _item(
+            "data:daily",
+            "storage_check",
+            "jobs.cu.data",
+            "Check Kiboto’s own folder and copy it",
+            _after(newest, data_health.DAILY_EVERY_SECS, now),
+            "daily",
+            "",
+            note_id="jobs.cu.data_note",
+            note="The last 7 copies are kept",
+        )
+    ]
+
+
+def _replication(now: float) -> list[dict[str, Any]]:
+    """Copies to a replica on their schedule: hourly, daily at their hour, weekly on Sundays."""
+    from backend.fsutil import read_json
+    from backend.services.replication_engine import INTERVALS, REPLICATION_JOBS_FILE
+
+    jobs = read_json(REPLICATION_JOBS_FILE, [])
+    out = []
+    for job in jobs if isinstance(jobs, list) else []:
+        if not isinstance(job, dict) or job.get("enabled") is False:
+            continue
+        every = str(job.get("schedule") or "")
+        if every not in INTERVALS:
+            continue
+        due = _after(float(job.get("last_run") or 0), INTERVALS[every] * 0.9, now)
+        at = (
+            due
+            if every == "hourly"
+            else next_at(due - 1, int(job.get("hour", 1)), weekday=6 if every == "weekly" else None)
+        )
+        name = str(job.get("name") or job.get("id") or "")
+        out.append(
+            _item(
+                f"replication:{job.get('id')}",
+                "replication",
+                "jobs.w.replication",
+                f"Copy “{name}” to its replica",
+                at,
+                every,
+                "backup",
+                title_params={"name": name},
+            )
+        )
+    return out
+
+
+def _vm_plans(now: float) -> list[dict[str, Any]]:
+    """Virtual machines' backup plans: daily at their hour, weekly on Sundays (ADR 0015)."""
+    from backend.services.vm_backup_plans import SCHEDULES, list_plans
+
+    out = []
+    for plan in list_plans():
+        every = str(plan.get("schedule") or "")
+        if every not in SCHEDULES or not plan.get("enabled", True):
+            continue
+        due = _after(float(plan.get("last_run") or 0), SCHEDULES[every] * 0.9, now)
+        name = str(plan.get("name") or plan.get("id") or "")
+        out.append(
+            _item(
+                f"vm_plan:{plan.get('id')}",
+                "vm_backup",
+                "jobs.w.vm_plan",
+                f"Back up virtual machines: “{name}”",
+                next_at(due - 1, int(plan.get("hour", 1)), weekday=6 if every == "weekly" else None),
+                every,
+                "vm",
+                title_params={"name": name},
             )
         )
     return out
@@ -240,7 +399,18 @@ def _kib(now: float) -> list[dict[str, Any]]:
     ]
 
 
-_SOURCES = (_backups, _offsite, _snapshots, _drive_checks, _kib)
+_SOURCES = (
+    _backups,
+    _offsite,
+    _snapshots,
+    _drive_checks,
+    _pool_scrubs,
+    _app_updates,
+    _data_folder,
+    _replication,
+    _vm_plans,
+    _kib,
+)
 
 
 def coming_up(now: float | None = None) -> list[dict[str, Any]]:

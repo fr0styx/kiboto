@@ -52,9 +52,9 @@
 
 /* Needs you: a card each, its colour by how bad, Why and What to do, and its two answers */
 .jobsapp-needs { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
-.jobsapp-need { position: relative; display: flex; gap: 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--job-tint) 38%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--job-tint) 7%, var(--kb-surface, transparent)); }
+.jobsapp-need { position: relative; display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--job-tint) 38%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--job-tint) 7%, var(--kb-surface, transparent)); }
 .jobsapp-need .jobsapp-dot { width: 38px; height: 38px; }
-.jobsapp-need-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.jobsapp-need-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .jobsapp-need-text p { margin: 0; font-size: var(--kb-fs-sm); line-height: 1.4; color: var(--kb-text-soft); }
 .jobsapp-need-text b { color: var(--kb-text-strong); }
 .jobsapp-tag { font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--job-tint); }
@@ -63,6 +63,15 @@
 .jobsapp-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; min-width: 24px; flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--kb-text-muted); cursor: pointer; }
 .jobsapp-x:hover, .jobsapp-x:focus-visible { background: var(--kb-glaze-8); color: var(--kb-text-strong); }
 .jobsapp-x .jobsapp-svg { width: 14px; height: 14px; }
+
+/* Partly done (jobscv-b): the left-out items, folded away until asked for */
+.jobsapp-skipped { margin-top: 2px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.jobsapp-skipped summary { display: list-item; min-height: 24px; line-height: 24px; font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
+.jobsapp-skipped summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.jobsapp-skipped ul { margin: 2px 0 0; padding-left: 18px; }
+.jobsapp-skipped li { line-height: 1.5; overflow-wrap: anywhere; }
+.jobsapp-skipped-name { color: var(--kb-text); }
+.jobsapp-skipped p { margin: 2px 0 0; }
 
 /* Running now: the sentence and its percent, the bar, what it is at · time left · who */
 .jobsapp-run { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--kb-line-8); }
@@ -83,6 +92,7 @@
 .jobsapp-wait-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .jobsapp-wait-title { font-weight: 600; color: var(--kb-text-strong); }
 .jobsapp-ask { flex: 1 0 calc(100% - 48px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px 48px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 12px; }
+.jobsapp-need .jobsapp-ask { flex-basis: calc(100% - 52px); margin: 0 0 0 52px; }
 .jobsapp-ask p { flex: 1 1 260px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
 
 /* Finished today and the whole finished list: a tick, the sentence, a note and the time */
@@ -158,8 +168,9 @@
   .jobsapp-run .jobsapp-btn-ic { display: inline-flex; }
   .jobsapp-run .jobsapp-btn-ic .jobsapp-svg { width: 16px; height: 16px; stroke-width: 2.4; }
   .jobsapp-run .jobsapp-btn-tx { display: none; }
+  .jobsapp-run .jobsapp-nopause { flex: 1 0 100%; order: 5; }
   .jobsapp-wait { min-height: 56px; border-top: 0; border-bottom: 1px solid var(--kb-line-8); }
-  .jobsapp-ask { flex-basis: 100%; margin-left: 0; }
+  .jobsapp-ask, .jobsapp-need .jobsapp-ask { flex-basis: 100%; margin-left: 0; }
   .jobsapp-cu .jobsapp-link { min-height: 44px; }
   .jobsapp-foot { display: block; flex-shrink: 0; padding: 10px 16px 18px; border-top: 1px solid var(--kb-line-8); font-size: var(--kb-fs-sm); line-height: 1.35; color: var(--kb-text-muted); }
   .jobsapp-foot:empty { display: none; }

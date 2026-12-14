@@ -229,6 +229,40 @@ def test_next_at_lands_on_its_hour_and_day():
     assert (t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour) == (2027, 1, 1, 1)
 
 
+class _Platform:
+    """A storage layer for Coming up: "unraid" runs its own checks; "generic_linux" is Kiboto's own."""
+
+    def __init__(self, name="unraid", pools=()):
+        self.name, self.pools = name, list(pools)
+
+    def get_platform_type(self):
+        return type("T", (), {"value": self.name})()
+
+    def get_capabilities(self):
+        return type("C", (), {"can_trigger_scrub": True})()
+
+    def list_pools(self):
+        return self.pools
+
+    def scrub_result(self, pool):
+        return {"finished_at": pool.finished}
+
+
+def _no_more_schedules(monkeypatch, tmp_path, platform=None):
+    """The schedules jobscv-b added to Coming up, each from an empty or known place: no pool of
+    Kiboto's own, no app hour, no replica or machine plans, a data folder copied a day ago."""
+    from backend import config
+    from backend.hardware import pal_storage
+    from backend.services import app_center_settings, replication_engine, scheduler, vm_backup_plans
+
+    monkeypatch.setattr(pal_storage, "get_storage_platform", lambda: platform or _Platform())
+    monkeypatch.setattr(app_center_settings, "SETTINGS_FILE", str(tmp_path / "app_center.json"))
+    monkeypatch.setattr(scheduler, "_APP_UPDATES", {"at": 0.0, "running": False})
+    monkeypatch.setattr(replication_engine, "REPLICATION_JOBS_FILE", str(tmp_path / "replication.json"))
+    monkeypatch.setattr(vm_backup_plans, "PLANS_FILE", str(tmp_path / "vm_plans.json"))
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+
+
 @pytest.fixture
 def schedules(monkeypatch, tmp_path):
     from backend.services import backup_engine, offsite_backup, rag_engine, scheduler, snapshot_service
@@ -273,6 +307,7 @@ def schedules(monkeypatch, tmp_path):
         "scrub_hour": 1,
     }
     monkeypatch.setattr(scheduler, "get_smart_schedule", lambda: smart)
+    _no_more_schedules(monkeypatch, tmp_path)
     cfg = tmp_path / "rag_config.json"
     cfg.write_text('{"enabled": true, "watched_paths": ["/data/Documents"]}')
     monkeypatch.setattr(rag_engine, "RAG_CONFIG_PATH", str(cfg))
@@ -291,6 +326,8 @@ def test_coming_up_lists_every_apps_schedule_soonest_first(schedules):
         "smart:short",
         "smart:long",
         "scrub:default",
+        "apps:updates",
+        "data:daily",
         "kib:read",
     }
     assert by_id["backup:b1"]["at"] == now - 3600 + 86400 and by_id["backup:b1"]["note_params"] == {"n": 7}
@@ -350,7 +387,7 @@ def _fill(words, params):
     return words
 
 
-def test_the_server_sends_the_same_english_as_the_page(schedules):
+def test_the_server_sends_the_same_english_as_the_page(schedules, monkeypatch, tmp_path):
     """English readers get these words from the server (en-late leaves jobs.w.* and jobs.cu.* out)."""
     en = _english()
     for _kind, key, words in jobs_waits._TITLES.values():
@@ -368,4 +405,17 @@ def test_the_server_sends_the_same_english_as_the_page(schedules):
                 if key:
                     seen.add(key)
                     assert _fill(en[key], item[part + "_params"]) == item[part], key
+    # where Kiboto owns the pools: each pool's own monthly check instead of the single one
+    from backend.services import protection_jobs
+
+    pool = type("P", (), {"id": "tank", "name": "Media", "fs_type": "zfs", "finished": now - 40 * 86400})()
+    _no_more_schedules(monkeypatch, tmp_path, _Platform("generic_linux", [pool]))
+    monkeypatch.setattr(protection_jobs, "scrub_enabled", lambda p, s=None: True)
+    monkeypatch.setattr(protection_jobs, "scrub_settings", lambda: {})
+    for item in jobs_schedule.coming_up(now):
+        for part in ("title", "note"):
+            key = item[part + "_id"]
+            if key:
+                seen.add(key)
+                assert _fill(en[key], item[part + "_params"]) == item[part], key
     assert {k for k in en if k.startswith("jobs.cu.")} <= seen

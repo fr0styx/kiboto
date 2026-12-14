@@ -877,6 +877,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     and managed Samba/WebDAV shares.
     """
 
+    SCRUB_PAUSE = True  # trigger_scrub pauses and resumes a ZFS or btrfs scrub (Jobs, jobscv-b)
+
     def __init__(self, pool_path: str | None = None):
         self._pool_path = pool_path or pal_base.POOL_PATH or "/mnt/storage"
 
@@ -1263,9 +1265,16 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         pool = self.resolve_pool(pool_id)
         if pool.status == "MISSING":
             raise RuntimeError(f"{pool.name} was not found: its drives are not connected, or it could not be opened.")
-        base = {"pool_id": pool.id, "pool": pool.name, "action": action if action in ("start", "cancel") else "status"}
+        acts = ("start", "cancel", "pause", "resume")
+        base = {"pool_id": pool.id, "pool": pool.name, "action": action if action in acts else "status"}
         if pool.fs_type == "zfs":
-            cmd = {"start": ["zpool", "scrub", pool.id], "cancel": ["zpool", "scrub", "-s", pool.id]}.get(action)
+            # pause and resume (Jobs, jobscv-b): ZFS keeps the scrub's place; `zpool scrub` goes on from it
+            cmd = {
+                "start": ["zpool", "scrub", pool.id],
+                "cancel": ["zpool", "scrub", "-s", pool.id],
+                "pause": ["zpool", "scrub", "-p", pool.id],
+                "resume": ["zpool", "scrub", pool.id],
+            }.get(action)
             if cmd is None:
                 _code, out, err = self._run_cmd(["zpool", "status", pool.id])
                 state = "active" if "scrub in progress" in out.lower() else "idle"
@@ -1279,8 +1288,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 "message": f"{pool.name} is {pool.fs_type}, which has no check of its own. Nothing was started.",
             }
         target = pool.mountpoint
-        if action in ("start", "cancel"):
-            answer = self._run_cmd(["btrfs", "scrub", action, target])
+        if action in acts:
+            # btrfs pauses by cancelling, which keeps the place, and `btrfs scrub resume` goes on from it
+            verb = {"pause": "cancel"}.get(action, action)
+            answer = self._run_cmd(["btrfs", "scrub", verb, target])
             return self._scrub_answer({**base, "platform": "generic_linux"}, pool, action, *answer)
         _code, out, err = self._run_cmd(["btrfs", "scrub", "status", "-d", target])
         idle = "no scrub running" in out.lower() or "not running" in out.lower()
@@ -1291,7 +1302,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         """What a start or a stop answers. The message names the pool only when it worked: it said
         "Scrub initiated on ..." also when the command had failed."""
         ok = code == 0
-        done = "started" if action == "start" else "cancelled"
+        done = {"start": "started", "pause": "paused", "resume": "resumed"}.get(action, "cancelled")
         said = f"The check of {pool.name} was {done}." if ok else f"The check of {pool.name} could not be {done}."
         return {**base, "status": done if ok else "error", "output": out or err, "message": said}
 

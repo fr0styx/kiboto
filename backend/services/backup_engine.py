@@ -26,6 +26,7 @@ from backend import legacy_names
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json, read_json_cached, resolve_within
 from backend.hardware.pal_storage import PlatformCapabilityError, get_storage_platform
+from backend.services import backup_reasons
 from backend.services.rclone_engine import get_rclone_engine
 
 # -------------------------------------------------------------------------
@@ -939,14 +940,35 @@ def _writes_frozen() -> bool:
 
 
 def _wait_for_sync(rclone: Any, sync_id: str) -> dict[str, Any]:
-    """Waits for the upload to finish and returns its final state."""
+    """Waits for the upload to finish and returns its final state. Time it spends paused (Jobs'
+    Pause) does not count towards the 48 hours."""
     deadline = time.time() + SYNC_MAX_WAIT_SECONDS
-    while time.time() < deadline:
+    while time.time() < deadline + float((rclone.get_sync_job(sync_id) or {}).get("paused_s") or 0):
         state = rclone.get_sync_job(sync_id) or {}
-        if state.get("status") != "running":
+        if state.get("status") not in ("running", "paused"):
             return state
         time.sleep(SYNC_POLL_SECONDS)
     return {"status": "error", "error": "The upload did not finish within 48 hours."}
+
+
+class PartlyDone(ValueError):
+    """An upload that copied the rest but not these files (jobscv-b): `skipped` [{path, error}], `n` in all."""
+
+    def __init__(self, message: str, skipped: list[dict[str, str]], n: int) -> None:
+        super().__init__(message)
+        self.skipped, self.n = skipped, n
+
+
+def pause_run(job_id: str, on: bool) -> bool:
+    """Holds a running backup's upload where it is, or lets it go on (Jobs' Pause, jobscv-b). The
+    upload's process is stopped and continued by the system, never ended: nothing starts over."""
+    job = next((j for j in get_backup_jobs() if j.get("id") == job_id), None)
+    if not job or job.get("last_status") != "running" or not job.get("run_sync"):
+        return False
+    if not get_rclone_engine().pause_sync(str(job["run_sync"]), on):
+        return False
+    _update_job_status(job_id, paused=bool(on))
+    return True
 
 
 @json_locked(lambda *a, **k: BACKUP_JOBS_FILE)
@@ -1240,19 +1262,24 @@ def _backup_notice(
     job: dict, job_id: str, pool_id: Any, dest: str = "", snapshot: str | None = "", error: str = ""
 ) -> dict:
     """The alert for a finished or failed backup job, with its message keys so it is written in
-    the household's language (NUX-3)."""
+    the household's language (NUX-3). A failure carries its reason (backup_reasons) and the advice
+    that fits it, so the Notification Center offers the button that fixes it (jobscv-b)."""
     from backend.services.notifications import alert_text
 
     name = job.get("name", job_id)
     if error:
+        reason = backup_reasons.reason_of(error)
+        advice = backup_reasons.ADVICE.get(reason, "")
+        # the reason rides with the alert's words; the page gives the advice in the reader's language
+        text = alert_text("backup_failed", name=name, error=error, job_id=job_id, reason=reason)
         return {
             "type": "backup",
             "title": f"Backup failed: {name}",
-            "message": f"Backup job '{name}' failed: {error}",
+            "message": f"Backup job '{name}' failed: {error}" + (f" {advice}" if advice else ""),
             "level": "error",
-            "meta": {"job_id": job_id, "error": error, "pool": pool_id},
+            "meta": {"job_id": job_id, "error": error, "pool": pool_id, "reason": reason},
             # the job's id lets the Notification Center offer "Try again"
-            "text": alert_text("backup_failed", name=name, error=error, job_id=job_id),
+            "text": text,
         }
     return {
         "type": "backup",
@@ -1298,8 +1325,10 @@ def _sync_backup_to_remote(
     remote_path: str,
     retention: int,
     history_record: dict[str, Any],
+    files: str | None = None,
 ) -> str:
-    """Copy a validated backup source to a configured rclone remote with optional crypt overlay."""
+    """Copy a validated backup source to a configured rclone remote with optional crypt overlay.
+    `files`: a list file of the paths below the source to copy, and only those (Retry skipped)."""
     source_dir = _resolve_backup_source_dir(pal, pool_id, subvol, snap_result)
     dest_target = f"{remote_name}:{remote_path}"
     rclone = get_rclone_engine()
@@ -1321,13 +1350,12 @@ def _sync_backup_to_remote(
         logger.info(f"[HYPER-BACKUP] Initialized client-side encrypted crypt overlay: {dest_target}")
 
     versions = f"{_versions_of(dest_target)}/{time.strftime('%Y%m%d-%H%M%S')}"
-    sync_job = rclone.start_sync_job(
-        src=source_dir,
-        dst=dest_target,
-        action="copy",
-        extra_flags=_copy_flags(versions),
-    )
+    flags = _copy_flags(versions)
+    if files is not None:  # Retry skipped: only these files, named below the folder (jobscv-b)
+        flags += ["--files-from-raw", files]
+    sync_job = rclone.start_sync_job(src=source_dir, dst=dest_target, action="copy", extra_flags=flags)
     history_record["rclone_job_id"] = sync_job.get("id")
+    _update_job_status(job_id, run_sync=sync_job.get("id"), paused=False)  # Jobs' Pause finds the upload
     logger.info("[HYPER-BACKUP] Dispatched Rclone offsite sync to %s (Job: %s)", dest_target, sync_job.get("id"))
     final = _wait_for_sync(rclone, str(sync_job.get("id")))
     if final.get("status") != "success":
@@ -1338,8 +1366,12 @@ def _sync_backup_to_remote(
                 f"more than {MAX_DELETE_PER_RUN} files would have been deleted from the backup; "
                 "the run stopped to protect it. Check the source folder."
             )
+        elif final.get("failed_files") and int(final.get("files_transferred") or 0) > 0:
+            skipped, n = backup_reasons.skipped_files(final["failed_files"])
+            raise PartlyDone(f"Upload to {dest_target} left out {n} file(s): {detail}", skipped, n)
         raise ValueError(f"Upload to {dest_target} did not finish: {detail}")
-    history_record["pruned_versions"] = _prune_versions(rclone, dest_target, retention)
+    if files is None:
+        history_record["pruned_versions"] = _prune_versions(rclone, dest_target, retention)
     return dest_target
 
 
@@ -1429,6 +1461,7 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
             last_success_at=job["last_run_at"],
             last_status="success",
             last_error=None,
+            **_RUN_CLEARED,
         )
 
         history_record["completed_at"] = time.time()
@@ -1449,25 +1482,124 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
 
     except Exception as e:
         logger.error("[HYPER-BACKUP] Execution error on job %s: %s", job_id, e)
-        job["last_run_at"] = time.time()
-        job["last_status"] = "error"
-        job["last_error"] = str(e)
-        _update_job_status(job_id, last_run_at=job["last_run_at"], last_status="error", last_error=str(e))
+        return _record_failure(job, job_id, pool_id, e, history_record)
 
-        history_record["completed_at"] = time.time()
-        history_record["status"] = "error"
-        history_record["error"] = str(e)
-        record_backup_history(history_record)
 
-        try:
-            from backend.services.notifications import send_notification
+# what a run that ended leaves behind of the upload it ran and of its last failure
+_RUN_CLEARED: dict[str, Any] = {
+    "run_sync": None,
+    "paused": False,
+    "last_reason": "",
+    "last_skipped": [],
+    "last_skipped_n": 0,
+}
 
-            notice = _backup_notice(job, job_id, pool_id, error=str(e))
-            send_notification({**notice, "deliver": bool(job.get("notify", True))})
-        except Exception as notify_err:
-            logger.debug(f"[HYPER-BACKUP] Failure notification dispatch error: {notify_err}")
 
-        return history_record
+def _record_failure(
+    job: dict[str, Any], job_id: str, pool_id: Any, e: Exception, history_record: dict[str, Any]
+) -> dict[str, Any]:
+    """A run that failed: its error, its reason code and, for an upload that left files out, those
+    files (Jobs shows it as Partly done with Retry skipped); then the alert."""
+    job["last_run_at"] = time.time()
+    job["last_status"] = "error"
+    job["last_error"] = str(e)
+    skipped = e.skipped if isinstance(e, PartlyDone) else []
+    _update_job_status(
+        job_id,
+        last_run_at=job["last_run_at"],
+        last_status="error",
+        last_error=str(e),
+        **{
+            **_RUN_CLEARED,
+            "last_reason": backup_reasons.reason_of(str(e)),
+            "last_skipped": skipped,
+            "last_skipped_n": e.n if isinstance(e, PartlyDone) else 0,
+        },
+    )
+
+    history_record["completed_at"] = time.time()
+    history_record["status"] = "error"
+    history_record["error"] = str(e)
+    record_backup_history(history_record)
+
+    try:
+        from backend.services.notifications import send_notification
+
+        notice = _backup_notice(job, job_id, pool_id, error=str(e))
+        send_notification({**notice, "deliver": bool(job.get("notify", True))})
+    except Exception as notify_err:
+        logger.debug(f"[HYPER-BACKUP] Failure notification dispatch error: {notify_err}")
+
+    return history_record
+
+
+def retry_skipped(job_id: str, jobs: Any, owner: str | None = None) -> str:
+    """Retry skipped (jobscv-b): copies only the files the last run left out, from the folder as it
+    is now, to the same place, as a job of its own in `jobs` (the Jobs list, passed in: the Jobs
+    service already reads backups). Returns the job's id; ValueError when there is nothing to retry
+    or the backup runs. A run that copies them all marks the backup good again."""
+    job = next((j for j in get_backup_jobs() if j.get("id") == job_id), None)
+    paths = [str(f.get("path") or "") for f in (job or {}).get("last_skipped") or [] if f.get("path")]
+    if not job or not paths or job.get("destination_type", "remote") != "remote" or not job.get("remote_name"):
+        raise ValueError("This backup has no left-out files to copy again.")
+    with _RUNNING_LOCK:
+        if job_id in _RUNNING_JOBS:
+            raise ValueError("This backup is already running.")
+        _RUNNING_JOBS.add(job_id)
+    name = str(job.get("name") or job_id)
+    reg = jobs.register(
+        "backup",
+        f"Copy the left-out files of “{name}” again",
+        owner=owner,
+        title_id="jobs.w.backup_retry",
+        title_params={"name": name},
+    )
+    threading.Thread(
+        target=_retry_run, args=(job, paths, reg.id, jobs), daemon=True, name=f"BackupRetry-{job_id}"
+    ).start()
+    return reg.id
+
+
+def _retry_run(job: dict[str, Any], paths: list[str], reg_id: str, jobs: Any) -> None:
+    job_id = str(job.get("id"))
+    said = False
+    fd, listing = tempfile.mkstemp(prefix="kiboto-retry-", suffix=".txt")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(f"{p}\n" for p in paths))
+        _sync_backup_to_remote(
+            job=job,
+            job_id=job_id,
+            pal=get_storage_platform(),
+            pool_id=job.get("source_pool", "default"),
+            subvol=checked_subvolume(job.get("source_subvolume", "")),
+            snap_result=None,
+            remote_name=str(job.get("remote_name") or "").strip(),
+            remote_path=str(job.get("remote_path") or "").strip(),
+            retention=int(job.get("retention_count", 7)),
+            history_record={},
+            files=listing,
+        )
+        now = time.time()  # a new run: the partly done one stays in the history as it was
+        _update_job_status(
+            job_id, last_status="success", last_error=None, last_run_at=now, last_success_at=now, **_RUN_CLEARED
+        )
+        jobs.finish(reg_id, "done")
+        said = True
+    except (OSError, ValueError, RuntimeError, PlatformCapabilityError) as e:
+        # the retry says why; the files stay listed (the ones still left out)
+        logger.warning("[HYPER-BACKUP] Retry of the left-out files of %s failed: %s", job_id, e)
+        more = {"last_skipped": e.skipped, "last_skipped_n": e.n} if isinstance(e, PartlyDone) else {}
+        _update_job_status(job_id, run_sync=None, paused=False, last_reason=backup_reasons.reason_of(str(e)), **more)
+        jobs.finish(reg_id, "error", str(e))
+        said = True
+    finally:
+        if not said:  # anything else: the job still ends, and the backup can run again
+            jobs.finish(reg_id, "error", "The retry stopped.")
+        with contextlib.suppress(OSError):
+            os.unlink(listing)
+        with _RUNNING_LOCK:
+            _RUNNING_JOBS.discard(job_id)
 
 
 # =========================================================================
