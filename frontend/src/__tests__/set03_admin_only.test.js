@@ -40,10 +40,8 @@ describe('an administrator’s set-up is not drawn for anyone else (SET-03)', ()
       const tag = html.match(new RegExp(`<(div|section) class="${cls}"[^>]*>`));
       expect(tag && tag[0], cls).toContain('data-admin-only');
     }
-    // a person's own things are not marked
-    expect(html.match(/<div id="push-device-card"[^>]*>/)[0]).not.toContain('data-admin-only');
-    expect(html.match(/<section class="my-alerts-card" aria-labelledby="my-alerts-title"[^>]*>/)[0]).not.toContain(
-      'data-admin-only'
-    );
+    // a person's own things are the Notification Center's For me now (notifcv-a), not in Settings' markup
+    expect(html).not.toContain('id="push-device-card"');
+    expect(html).not.toContain('id="my-alerts-mount"');
   });
 });

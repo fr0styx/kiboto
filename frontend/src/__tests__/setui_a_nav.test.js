@@ -34,8 +34,14 @@ function realSidebar() {
 // ids that leave Settings: App Center's own window, Kib's window (its settings too, setui-b), the
 // Calendar app, the Virtual Machines' settings, and Performance, a page with no sidebar entry (setui-b)
 const APP_SECTIONS = new Set(['mgmt-sec-docker', 'mgmt-sec-ai', 'mgmt-sec-vms', 'mgmt-sec-activity']);
+// and the alerts' pages: the Notification Center's own Settings (notifcv-a)
+const NOTIF_PANES = new Set(['mgmt-pane-notifications', 'mgmt-pane-my-alerts']);
 const LEAVES = (id, to) =>
-  APP_SECTIONS.has(to.section) || CALENDAR_IDS.has(id) || /ai-(chat|rag|visual)|^(chatbot|chat|rag)$/.test(id);
+  APP_SECTIONS.has(to.section) ||
+  CALENDAR_IDS.has(id) ||
+  NOTIF_PANES.has(id) ||
+  NOTIF_PANES.has(to.pane || '') ||
+  /ai-(chat|rag|visual)|^(chatbot|chat|rag)$/.test(id);
 
 /** The page an old id opens, as showSection finds it: the id's section and pane, then the sidebar's entry. */
 function landing(id) {
@@ -91,7 +97,6 @@ describe('the page addresses', () => {
       'mgmt-pane-network-wireguard': 'away/away',
       'mgmt-sec-system-group': 'security/security',
       'mgmt-pane-connections': 'security/keys',
-      'mgmt-pane-notifications': 'notifications/notifications',
       'mgmt-pane-hardware-fans': 'hardware/hardware',
       ups: 'hardware/power',
       'mgmt-pane-about': 'system/about',
@@ -100,6 +105,15 @@ describe('the page addresses', () => {
     };
     for (const [id, page] of Object.entries(table))
       expect(landing(id)?.getAttribute('data-settings-page'), id).toBe(page);
+  });
+
+  it('the alerts’ old addresses still name their panes, which open the Notification Center’s Settings', () => {
+    for (const [address, pane] of [
+      ['settings/notifications/notifications', 'mgmt-pane-notifications'],
+      ['settings/apps/notifications', 'mgmt-pane-notifications'],
+      ['settings/you/alerts', 'mgmt-pane-my-alerts'],
+    ])
+      expect(settingsTarget(address)).toEqual({ hub: false, section: 'mgmt-sec-system-group', pane });
   });
 
   it('an address names a page, a group (its first page this person may open) or the Overview', () => {

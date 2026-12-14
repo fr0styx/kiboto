@@ -134,7 +134,6 @@ describe('desktop icons and shortcuts say the name', () => {
       'hardware-desktop-icon': 'mgmt.sidebar_hardware',
       'ups-desktop-icon': 'mgmt.sidebar_ups',
       'settings-desktop-icon': 'mgmt.sidebar_security',
-      'notifications-desktop-icon': 'mgmt.sidebar_notifications',
     };
     for (const [id, key] of Object.entries(pages)) {
       expect(SETTINGS, key).toContain(`data-i18n="${key}"`);

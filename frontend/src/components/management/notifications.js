@@ -7,7 +7,6 @@ import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
-import { renderMyAlerts } from '../my-alerts.js';
 
 // ============================================================================
 // Notifications & Alert Channels Subsystem
@@ -72,7 +71,6 @@ export function renderNotificationConfigUI() {
     }
     lang.value = cfg.language || 'en';
   }
-  renderMyAlerts(document.getElementById('my-alerts-mount'));
   installSaveAtOnce();
   const frigate = document.getElementById('frigate-events-mount');
   if (frigate) import('../frigate-events.js').then((m) => m.renderFrigateEvents(frigate)); // COMP-11

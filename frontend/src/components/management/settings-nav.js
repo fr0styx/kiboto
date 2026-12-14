@@ -20,6 +20,11 @@ const LEFT = {
   'apps/kib': ['mgmt-sec-ai', 'mgmt-pane-ai-index'],
   'apps/vms': ['mgmt-sec-vms', 'mgmt-pane-vms-list'],
   'apps/performance': ['mgmt-sec-activity', 'mgmt-pane-metrics'],
+  // the alerts' pages: the Notification Center's own Settings (notifcv-a)
+  'apps/notifications': ['mgmt-sec-system-group', 'mgmt-pane-notifications'],
+  'notifications/notifications': ['mgmt-sec-system-group', 'mgmt-pane-notifications'],
+  notifications: ['mgmt-sec-system-group', 'mgmt-pane-notifications'],
+  'you/alerts': ['mgmt-sec-system-group', 'mgmt-pane-my-alerts'],
 };
 
 // a page reached from the Overview's list: on a phone, Back returns to the list (setui-c)

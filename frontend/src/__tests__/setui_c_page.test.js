@@ -52,10 +52,13 @@ describe('the line under a page name', () => {
   });
 
   it('marks the pages whose every switch saves as it changes, and Notifications drops its own line', () => {
-    for (const p of ['you/look', 'storage/care', 'notifications/notifications'])
-      expect(entry(p).hasAttribute('data-saves-now'), p).toBe(true);
+    for (const p of ['you/look', 'storage/care']) expect(entry(p).hasAttribute('data-saves-now'), p).toBe(true);
     expect(entry('network/network').hasAttribute('data-saves-now')).toBe(false);
     expect(MW).not.toContain('class="nt-saved-note"'); // its own copy of the line is gone
+    // the alerts' settings say it in the Notification Center's own bar (notifcv-a)
+    expect(readFileSync(resolve(__dirname, '../components/notif-center/settings.js'), 'utf8')).toContain(
+      'Changes save at once'
+    );
   });
 });
 

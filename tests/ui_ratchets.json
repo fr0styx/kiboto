@@ -2,7 +2,7 @@
  "frontend/index.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 69,
+  "styles": 66,
   "templates": 0
  },
  "frontend/src/a11y.js": {
@@ -116,8 +116,8 @@
  "frontend/src/components/dock/notifications.js": {
   "buttons": 0,
   "globals": 1,
-  "styles": 8,
-  "templates": 2
+  "styles": 0,
+  "templates": 0
  },
  "frontend/src/components/dock/snap-assist.js": {
   "buttons": 0,

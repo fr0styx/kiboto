@@ -61,7 +61,7 @@ describe('the Security and Notifications tabs (SET-03)', () => {
     for (const loader of [...ADMIN_LOADERS, fetchAndRenderNotificationConfig]) expect(loader).not.toHaveBeenCalled();
     expect(installMyData).not.toHaveBeenCalled(); // your data moved to My account (SET-19)
     expect(renderActivityLink).not.toHaveBeenCalled(); // the Activity timeline is for administrators and Auditors
-    expect(renderPushCard).toHaveBeenCalledTimes(1);
+    expect(renderPushCard).not.toHaveBeenCalled(); // this device's push is in the Notification Center's For me (notifcv-a)
     expect(document.getElementById('advisor').hidden).toBe(true);
     expect(document.getElementById('channels').hidden).toBe(true);
     expect(document.getElementById('push').hidden).toBe(false);
@@ -76,7 +76,7 @@ describe('the Security and Notifications tabs (SET-03)', () => {
     expect(renderApiTokens).not.toHaveBeenCalled(); // API keys moved to My account (SET-19)
     expect(renderActivityLink).toHaveBeenCalledTimes(1); // the card that opens the Activity app
     expect(renderActivitySettings).not.toHaveBeenCalled(); // syslog and alerts live in Activity → Settings
-    expect(renderPushCard).toHaveBeenCalledTimes(1);
+    expect(renderPushCard).not.toHaveBeenCalled();
     expect(document.getElementById('advisor').hidden).toBe(false);
   });
 

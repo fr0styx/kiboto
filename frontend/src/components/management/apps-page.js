@@ -88,6 +88,17 @@ export const APP_ROWS = [
     open: viewOf('activity', 'settings'), // the gear in the Activity window
   },
   {
+    id: 'notif',
+    name: () => t('notifc.title', 'Notifications'),
+    what: () =>
+      t(
+        'notifc.app_row',
+        'What reaches you where, quiet hours, and the household’s alerts: the sliders in the bell’s panel'
+      ),
+    route: '', // everyone has their own part; the household's is for administrators
+    open: viewOf('notif', 'settings'),
+  },
+  {
     id: 'drive-health',
     name: () => t('dh.title', 'Drive Health'),
     what: () => t('setb.app_drives', 'How strict the checks are, self-tests, and copying to a spare drive'),

@@ -200,6 +200,20 @@ def put_my_alerts(req: MyAlertsIn, principal: AuthenticatedPrincipal = Depends(g
         raise HTTPException(status_code=400, detail=str(e)) from None
 
 
+class MyTestOut(BaseModel):
+    sent: dict[str, bool] = Field(description="Each of the person's own ways tried (phone, ntfy, email): delivered")
+
+
+@router.post("/notifications/me/test", response_model=MyTestOut)
+def test_my_alerts(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> MyTestOut:
+    """Notification Center › Settings › Send me a test: a test to the person's own phones with the
+    Kiboto app, their ntfy topic and their e-mail (never the household's channels)."""
+    from backend.services.notifications import test_person
+
+    refuse_unless_person(principal)
+    return MyTestOut(sent=test_person(principal.username))
+
+
 class FrigateEventsIn(BaseModel):
     enabled: bool | None = None
     url: str | None = Field(default=None, max_length=200)

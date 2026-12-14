@@ -1251,7 +1251,8 @@ def _backup_notice(
             "message": f"Backup job '{name}' failed: {error}",
             "level": "error",
             "meta": {"job_id": job_id, "error": error, "pool": pool_id},
-            "text": alert_text("backup_failed", name=name, error=error),
+            # the job's id lets the Notification Center offer "Try again"
+            "text": alert_text("backup_failed", name=name, error=error, job_id=job_id),
         }
     return {
         "type": "backup",

@@ -57,7 +57,7 @@ def test_the_alert_goes_to_admins_and_the_person_hears_it_on_their_devices(monke
     monkeypatch.setattr(notifications, "send_notification", lambda **k: sent.append(k))
     monkeypatch.setattr(notifications, "alert_language", lambda: "en")
     monkeypatch.setattr(
-        web_push, "notify", lambda title, body, level="normal", users=None: pushed.append((title, body, users))
+        web_push, "notify", lambda title, body, level="normal", users=None, **_kw: pushed.append((title, body, users))
     )
     user_spaces._tell_near_full("anna", 95 * 1024**3, 100 * 1024**3, "user")
     assert sent[0]["event_type"] == "storage" and sent[0]["level"] == "warning"

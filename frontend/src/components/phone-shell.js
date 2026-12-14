@@ -207,14 +207,21 @@ function openTab(id) {
   if (awaitingPage) setTimeout(schedule, PAGE_WAIT_MS + 50);
   closeHardwarePanel();
   closeAllPages();
-  // Alerts opens the history right away (the owner, 19 Nov 2026: it used to show what needs
-  // attention with the history one more tap away; that list is on Home). Where the history
-  // cannot be opened, the list of what needs attention is what there is.
-  if (id === 'alerts') typeof ROUTES.events === 'function' ? ROUTES.events() : openAlertsPage();
+  // Alerts opens the Notification Center as a page (its board, NotifPhone): Needs you and By app,
+  // Activity one tap away. Where the bell's code is not there, the list of what needs attention.
+  if (id === 'alerts') openCenterPage();
   else if (id === 'home' || id === 'settings') showView(id);
   else if (id === 'all') showAllApps();
   else ROUTES[TAB_ROUTES[id]]?.();
   schedule();
+}
+
+/** The Notification Center as the Alerts tab's page (opens it when it is not open yet). */
+function openCenterPage() {
+  const panel = document.getElementById('notif-center-panel');
+  const toggle = /** @type {any} */ (window).toggleNotificationCenter;
+  if (!panel || typeof toggle !== 'function') return void openAlertsPage();
+  if (panel.style.display === 'none' || panel.style.display === '') toggle();
 }
 
 /** All apps: the tab is current at once; the list shows once its code is in. */

@@ -50,6 +50,7 @@ describe('the index (built from the markup)', () => {
       ...pageKeys.filter((k) => k !== 'mgmt.sidebar_overview' && k !== 'mgmt.sidebar_search'),
       'mgmt.sidebar_kib',
       'mgmt.sidebar_activity',
+      'mgmt.sidebar_notifications', // the Notification Center's Settings (notifcv-a)
     ]);
     expect(entries.filter((e) => e[0] === 't').length).toBeGreaterThanOrEqual(12); // the System card's 9 tabs (setui-a) and Storage's (setui-b) are sidebar pages now
     expect(entries.filter((e) => e[0] === 's').length).toBeGreaterThan(150);

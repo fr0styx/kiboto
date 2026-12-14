@@ -38,7 +38,7 @@ import { initSnapAssistFlyout } from './dock/snap-assist.js';
 import { initStackedViewToggle } from './dock/stacked-view.js';
 import { getActiveWindowElement, restoreWindowSnap } from './dock/snap.js';
 import { initTopbarUserPill } from './dock/user-pill.js';
-import { bringToFront, makeDraggable, makeResizable } from './dock/window-drag.js';
+import { bringToFront, makeDraggable } from './dock/window-drag.js';
 import {
   clearMobileInlineBounds,
   loadSavedWindowBounds,
@@ -216,15 +216,7 @@ export function initDockSystem() {
     document.body.appendChild(toastContainer);
   }
 
-  const notifPanel = document.getElementById('notif-center-panel');
-  const notifHeader = document.getElementById('notif-center-header');
-  const notifResizer = document.getElementById('notif-center-resizer');
-  if (notifPanel && notifHeader) {
-    makeDraggable(notifPanel, notifHeader, 'notif-center');
-  }
-  if (notifPanel && notifResizer) {
-    makeResizable(notifPanel, notifResizer, 'notif-center', { minWidth: 320, minHeight: 240 });
-  }
+  // the Notification Center is a sheet along the right edge (dock/notifications.js places it)
 
   const crModal = document.getElementById('cloud-remote-window');
   const crHeader = document.getElementById('cloud-remote-window-header');

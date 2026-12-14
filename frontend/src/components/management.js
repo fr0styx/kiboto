@@ -12,9 +12,7 @@ import {
   loadAccountPane,
   loadBackupExtras,
   loadSecurityPane,
-  loadNotificationsPane,
   loadConnectionsPane,
-  loadMyAlertsPane,
 } from './management/admin-panes.js';
 import { kibPaneFor, loadKibExtras, mayManageKib } from './management/kib-access.js';
 
@@ -81,13 +79,6 @@ import {
   setUpdateChannel,
   syncBackupJobForm,
 } from './management/system.js';
-import {
-  openChannelConfigModal,
-  saveCurrentChannelModal,
-  saveNotificationsConfig,
-  testAllNotificationChannels,
-  testSingleChannel,
-} from './management/notifications.js';
 import {
   fetchAndRenderAppBackups,
   fetchAndRenderBackupJobs,
@@ -167,6 +158,12 @@ export function setDeployButtonTone(btn, tone) {
 
 /** Calendar's old Settings page and its names: links to them open the Calendar app (D2). */
 export const CALENDAR_IDS = new Set(['mgmt-sec-calendar', 'mgmt-pane-calendar', 'calendar']);
+
+/** Settings' old Notifications pages: they open the Notification Center's Settings on this view. */
+const NOTIF_PANES = /** @type {Record<string, string>} */ ({
+  'mgmt-pane-notifications': 'house',
+  'mgmt-pane-my-alerts': 'me',
+});
 
 export const SUBPANE_MAP = {
   // --- Pillar 1: Dashboard & Telemetry ---
@@ -1037,10 +1034,6 @@ export function initManagement() {
     } else if (paneId === 'mgmt-pane-security') {
       loadSecurityPane(); // an administrator's set-up only for administrators (SET-03)
       import('./firewall-card.js').then((m) => m.renderFirewallCard()).catch(() => {}); // firewall (audit A13)
-    } else if (paneId === 'mgmt-pane-notifications') {
-      loadNotificationsPane();
-    } else if (paneId === 'mgmt-pane-my-alerts') {
-      loadMyAlertsPane(); // You › My notifications (setui-a)
     } else if (paneId === 'mgmt-pane-connections') {
       loadConnectionsPane();
     } else if (paneId === 'mgmt-pane-account') {
@@ -1090,6 +1083,11 @@ export function initManagement() {
    * @returns {boolean} true when the link went to an app
    */
   function openInApp(section, pane) {
+    if (NOTIF_PANES[pane || '']) {
+      // the alerts' settings are the Notification Center's own (notifcv-a): For me, or the household's
+      import('./notif-center/settings.js').then((m) => m.openNotifSettings(NOTIF_PANES[pane || ''])).catch(() => {});
+      return true;
+    }
     if (section === 'mgmt-sec-vms') {
       openVmSettingsPage();
       return true;
@@ -1978,38 +1976,7 @@ export function initManagement() {
     });
   }
 
-  // Notification Center triggers
-  const sendTestAlertBtn = document.getElementById('btn-send-test-alert');
-  if (sendTestAlertBtn) {
-    sendTestAlertBtn.addEventListener('click', testAllNotificationChannels);
-  }
-  const saveNotifBtn = document.getElementById('btn-save-notifications'); // gone: the fields save themselves (SET-14)
-  if (saveNotifBtn) {
-    saveNotifBtn.addEventListener('click', () => saveNotificationsConfig());
-  }
-  document.querySelectorAll('.notif-cfg-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openChannelConfigModal(btn.dataset.channel);
-    });
-  });
-  document.querySelectorAll('.notif-test-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      testSingleChannel(btn.dataset.channel);
-    });
-  });
-  const saveChannelModalBtn = document.getElementById('btn-save-channel-modal');
-  if (saveChannelModalBtn) {
-    saveChannelModalBtn.addEventListener('click', saveCurrentChannelModal);
-  }
-  const closeChannelModalBtn = document.getElementById('btn-close-channel-modal');
-  if (closeChannelModalBtn) {
-    closeChannelModalBtn.addEventListener('click', () => {
-      const m = document.getElementById('modal-notification-channel');
-      if (m) m.style.display = 'none';
-    });
-  }
+  // the alerts' buttons and the channel dialog: the Notification Center's Settings (notif-center/settings.js)
 
   // Backup jobs & snapshots event bindings
   const btnOpenBackupJob = document.getElementById('btn-open-create-backup-job');

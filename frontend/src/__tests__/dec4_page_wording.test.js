@@ -10,7 +10,6 @@ vi.mock('../toast.js', () => ({ showBottomSheet, showConfirmToast, showToast: vi
 
 const who = await import('../components/app-access-who.js');
 const del = await import('../components/management/delete-person.js');
-const alerts = await import('../components/my-alerts.js');
 const ddns = await import('../components/ddns-card.js');
 
 afterEach(() => {
@@ -65,37 +64,6 @@ describe('deleting a person says how many share links go with them', () => {
     expect(await del.shareLinksOf('lea')).toBe(0);
     get.mockResolvedValue({ not: 'a list' });
     expect(await del.shareLinksOf('lea')).toBe(0);
-  });
-});
-
-describe('my alerts offer only the kinds the role may have', () => {
-  it('a kid or guest sees why there are no kinds to tick', () => {
-    document.body.innerHTML = alerts.myAlertsHtml(
-      { ntfy_topic: 'kim', email: '', events: [], min_level: 'warning' },
-      []
-    );
-    expect(document.querySelector('input[name=events]')).toBeNull();
-    expect(document.querySelector('fieldset')).toBeNull();
-    expect(document.querySelector('.my-alerts-note').textContent).toContain(
-      'go to administrators and people who can see the system'
-    );
-    expect(document.querySelector('input[name=ntfy_topic]').value).toBe('kim'); // their own route stays
-  });
-
-  it('someone who sees the system ticks kinds as before', () => {
-    document.body.innerHTML = alerts.myAlertsHtml({ events: ['camera'] }, ['camera', 'storage']);
-    expect(document.querySelector('input[value=camera]').checked).toBe(true);
-    expect(document.querySelector('.my-alerts-note')).toBeNull();
-  });
-
-  it('the saved kinds come from the boxes the page offered', async () => {
-    const { api } = await import('../api.js');
-    get.mockResolvedValue({ route: { ntfy_topic: 'kim', events: [] }, events: [] });
-    document.body.innerHTML = '<div id="m"></div>';
-    await alerts.renderMyAlerts(document.getElementById('m'));
-    document.querySelector('[data-my-alerts]').dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
-    expect(vi.mocked(api.put).mock.calls[0][1].events).toEqual([]);
   });
 });
 

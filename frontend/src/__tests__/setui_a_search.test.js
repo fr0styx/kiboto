@@ -87,8 +87,14 @@ describe('what code draws is found, with the way to it', () => {
 describe('the apps’ own settings', () => {
   it('each app with Settings of its own is found by its name, and says where it opens', () => {
     expect(APP_SETTINGS.map((a) => a[0]).sort()).toEqual(
-      ['activity', 'containers', 'drive-health', 'fm', 'kib', 'photos', 'videos', 'vm'].sort()
+      ['activity', 'containers', 'drive-health', 'fm', 'kib', 'notif', 'photos', 'videos', 'vm'].sort()
     );
+    // the alerts' settings are the Notification Center's own (notifcv-a): found by many names
+    for (const q of ['notification settings', 'quiet hours', 'ntfy'])
+      expect(
+        find(q).some((i) => i.id === 'app|notif'),
+        q
+      ).toBe(true);
     const photos = find('photo settings').find((i) => i.kind === 'a');
     expect(photos).toMatchObject({ name: 'Photo settings', path: 'Photos › Settings', sub: 'Opens in Photos' });
     expect(find('app center').find((i) => i.kind === 'a')?.name).toBe('App Center settings');

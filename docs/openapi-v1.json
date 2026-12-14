@@ -46414,6 +46414,16 @@
        }
       ]
      },
+     "notif": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NotifPrefs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "perf_group": {
       "anyOf": [
        {
@@ -46513,6 +46523,23 @@
      "display_name"
     ],
     "title": "MyProfile",
+    "type": "object"
+   },
+   "MyTestOut": {
+    "properties": {
+     "sent": {
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "description": "Each of the person's own ways tried (phone, ntfy, email): delivered",
+      "title": "Sent",
+      "type": "object"
+     }
+    },
+    "required": [
+     "sent"
+    ],
+    "title": "MyTestOut",
     "type": "object"
    },
    "MyWaysInResponse": {
@@ -47095,6 +47122,118 @@
      }
     },
     "title": "NoteIn",
+    "type": "object"
+   },
+   "NotifPrefs": {
+    "description": "The person's own notification choices (Notification Center \u203a Settings \u203a For me, notifcv-a).",
+    "properties": {
+     "apps": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/NotifRow"
+      },
+      "maxProperties": 16,
+      "title": "Apps",
+      "type": "object"
+     },
+     "lang": {
+      "default": "",
+      "description": "\"\" writes in their own language.",
+      "enum": [
+       "",
+       "en",
+       "de",
+       "es",
+       "fr",
+       "zh"
+      ],
+      "title": "Lang",
+      "type": "string"
+     },
+     "quiet": {
+      "$ref": "#/components/schemas/NotifQuiet"
+     },
+     "snooze": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "maxProperties": 60,
+      "title": "Snooze",
+      "type": "object"
+     },
+     "summary": {
+      "default": "each",
+      "description": "Each alert as it happens, or one a day.",
+      "enum": [
+       "each",
+       "daily"
+      ],
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "title": "NotifPrefs",
+    "type": "object"
+   },
+   "NotifQuiet": {
+    "description": "Quiet hours (off unless turned on): phone and e-mail wait; urgent alerts still come.",
+    "properties": {
+     "days": {
+      "default": "every",
+      "enum": [
+       "every",
+       "school"
+      ],
+      "title": "Days",
+      "type": "string"
+     },
+     "end": {
+      "default": "07:00",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "title": "End",
+      "type": "string"
+     },
+     "on": {
+      "default": false,
+      "title": "On",
+      "type": "boolean"
+     },
+     "start": {
+      "default": "22:00",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "title": "Start",
+      "type": "string"
+     },
+     "until": {
+      "default": 0,
+      "maximum": 40000000000.0,
+      "minimum": 0.0,
+      "title": "Until",
+      "type": "number"
+     }
+    },
+    "title": "NotifQuiet",
+    "type": "object"
+   },
+   "NotifRow": {
+    "description": "One row of the Notification Center's For me table: where an app's news reaches the person.",
+    "properties": {
+     "bell": {
+      "default": true,
+      "title": "Bell",
+      "type": "boolean"
+     },
+     "email": {
+      "default": false,
+      "title": "Email",
+      "type": "boolean"
+     },
+     "phone": {
+      "default": true,
+      "title": "Phone",
+      "type": "boolean"
+     }
+    },
+    "title": "NotifRow",
     "type": "object"
    },
    "NotificationConfigModel": {
@@ -108842,6 +108981,34 @@
      }
     },
     "summary": "Put My Alerts",
+    "tags": [
+     "Notifications & Alerts"
+    ]
+   }
+  },
+  "/api/v1/notifications/notifications/me/test": {
+   "post": {
+    "description": "Notification Center \u203a Settings \u203a Send me a test: a test to the person's own phones with the\nKiboto app, their ntfy topic and their e-mail (never the household's channels).",
+    "operationId": "test_my_alerts_api_v1_notifications_notifications_me_test_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyTestOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Test My Alerts",
     "tags": [
      "Notifications & Alerts"
     ]

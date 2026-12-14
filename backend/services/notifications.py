@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import subprocess
 import time
 import urllib.parse
@@ -118,6 +119,7 @@ ROUTABLE_EVENTS = (
     "general",
 )
 _LEVEL_RANK = {"info": 0, "normal": 0, "warning": 1, "warn": 1, "critical": 2, "alert": 2, "error": 2}
+LEVEL_RANK = _LEVEL_RANK  # how serious each level is (notif_held picks the worst of a summary)
 
 # Alert tracking for deduplication: key -> {"last_sent": float, "last_level": str}
 _alert_history: dict[str, dict[str, Any]] = {}
@@ -158,11 +160,12 @@ def alert_language() -> str:
 
 
 def person_language(username: str) -> str:
-    """The language a message to one person is written in (OS10-UI-8): the one they chose for
-    Kiboto, else the household's alert language."""
+    """The language a message to one person is written in (OS10-UI-8): the one they chose for their
+    notifications (the Notification Center's "Write them in"), else for Kiboto, else the household's."""
+    from backend.services.notif_prefs import language_of
     from backend.services.outside_page import person_language as chosen
 
-    return chosen(username) or alert_language()
+    return language_of(username) or chosen(username) or alert_language()
 
 
 def load_notification_config() -> dict[str, Any]:
@@ -530,7 +533,7 @@ def send_notification(
         _queue_for_digest(str(title), str(message), level, event_type, now)
         return {"dispatched": False, "reason": "digest"}
 
-    res = _dispatch_shared(cfg, str(title), str(message), level, push_on)
+    res = _dispatch_shared(cfg, str(title), str(message), level, push_on, kind=event_type)
     if res["dispatched"]:
         if dedup_key:
             _alert_history[dedup_key] = {"last_sent": now, "last_level": level}
@@ -588,15 +591,18 @@ def _record_in_log(
     return True
 
 
-def _dispatch_shared(cfg: dict[str, Any], title: str, message: str, level: str, push_on: bool) -> dict[str, Any]:
-    """Phones, Unraid, ntfy, webhooks and Apprise: {dispatched, channels}."""
+def _dispatch_shared(
+    cfg: dict[str, Any], title: str, message: str, level: str, push_on: bool, kind: str = ""
+) -> dict[str, Any]:
+    """Phones, Unraid, ntfy, webhooks and Apprise: {dispatched, channels}. `kind` lets each person's
+    own choices (notif_prefs) decide whose phone gets the push."""
     results: dict[str, bool] = {}
 
     if push_on:
         try:
             from backend.services import web_push
 
-            sent = web_push.notify(str(title), str(message), level=level)
+            sent = web_push.notify(str(title), str(message), level=level, kind=kind)
             results["push"] = any(200 <= s < 300 for s in sent.values())
         except Exception:
             logger.warning("[Notify] Push dispatch failed", exc_info=True)
@@ -822,7 +828,9 @@ def retry_outbox(now: float | None = None) -> dict[str, list[str]]:
         if float(item.get("next_try") or 0) > now:
             keep.append(item)
             continue
-        res = _dispatch_shared(cfg, item["title"], item["message"], item.get("level", "normal"), push_on)
+        res = _dispatch_shared(
+            cfg, item["title"], item["message"], item.get("level", "normal"), push_on, kind=item.get("event_type") or ""
+        )
         if res["dispatched"]:
             if item.get("dedup_key"):
                 _alert_history[item["dedup_key"]] = {"last_sent": now, "last_level": item.get("level")}
@@ -1069,25 +1077,86 @@ def _route_to_people(
     cfg: dict[str, Any], title: str, message: str, level: str, event_type: str, text: dict[str, Any] | None = None
 ) -> list[str]:
     """Sends an alert to everyone who asked for this kind, at this level or above, each in their own
-    language when the alert has its text keys (OS10-UI-8); title and message are the English."""
+    language when the alert has its text keys (OS10-UI-8); title and message are the English. Who
+    saved choices in the Notification Center gets it as those say (notif_prefs.ways): their Phone
+    and E-mail ticks, and what their quiet time or daily summary holds waits for them."""
+    from backend.services import notif_prefs
+
     sent = []
     rank = _LEVEL_RANK.get(level, 0)
     english = (title, message)
-    for username, r in get_routes().items():
-        if event_type not in r.get("events", []) or rank < _LEVEL_RANK.get(r.get("min_level", "warning"), 1):
+    routes = get_routes()
+    for username in [*routes, *(n for n in notif_prefs.people_with_choices() if n not in routes)]:
+        r = routes.get(username) or {}
+        if rank < _LEVEL_RANK.get(r.get("min_level", "warning"), 1):
+            continue
+        ways = notif_prefs.ways(username, r, event_type, level)
+        if ways is None:  # no choices saved: the kinds their own route names
+            if event_type not in r.get("events", []):
+                continue
+            ways = {"ntfy": (r.get("ntfy_topic") or "", "send"), "email": (r.get("email") or "", "send")}
+        elif not any(to and what != "drop" for to, what in ways.values()):
             continue
         if not may_receive(username, event_type):
             continue
         title, message = in_language(*english, text, person_language(username)) if text else english
         try:
-            if r.get("ntfy_topic"):
-                _dispatch_ntfy({**cfg, "ntfy_topic": r["ntfy_topic"]}, title, message, level)
-            if r.get("email") and cfg.get("smtp_host"):
-                _dispatch_apprise(mail_only(cfg, r["email"]), title, message, level)
+            _send_ways(cfg, username, ways, title, message, level)
             sent.append(username)
         except Exception:
             logger.warning(f"[Notify] personal alert for {username} failed", exc_info=True)
     return sent
+
+
+def test_person(username: str) -> dict[str, bool]:
+    """A test to one person's own ways (Notification Center › Settings › Send me a test): the phones
+    with the Kiboto app, their own ntfy topic, their e-mail. {way: delivered}."""
+    from backend import i18n
+    from backend.services import web_push
+
+    lang = person_language(username)
+    title = i18n.text("alert.notif_test.title", "A test from Kiboto", None, lang)
+    body = i18n.text("alert.notif_test.msg", "Your notifications reach you here.", None, lang)
+    cfg = load_notification_config()
+    route = get_routes().get(username) or {}
+    out: dict[str, bool] = {}
+    try:
+        sent = web_push.notify(title, body, users=[username])
+        if sent:
+            out["phone"] = any(200 <= s < 300 for s in sent.values())
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):  # one channel's failure: the others still go
+        logger.warning("[Notify] the test push to %s failed", username, exc_info=True)
+        out["phone"] = False
+    if route.get("ntfy_topic"):
+        out["ntfy"] = bool(_dispatch_ntfy({**cfg, "ntfy_topic": route["ntfy_topic"]}, title, body, "info"))
+    email = route.get("email") or _account_email(username)
+    if email and cfg.get("smtp_host"):
+        out["email"] = bool(_dispatch_apprise(mail_only(cfg, email), title, body, "info"))
+    return out
+
+
+def _account_email(username: str) -> str:
+    try:
+        from backend.users_db import get_user_by_username
+
+        return str((get_user_by_username(username) or {}).get("email") or "")
+    except (sqlite3.Error, OSError):
+        return ""
+
+
+def _send_ways(cfg: dict[str, Any], username: str, ways: dict[str, Any], title: str, message: str, level: str) -> None:
+    """A person's own ntfy topic and e-mail: sent now, or kept for when their quiet time ends."""
+    from backend.services import notif_prefs
+
+    for via, (to, what) in ways.items():
+        if not to or what == "drop" or (via == "email" and not cfg.get("smtp_host")):
+            continue
+        if what != "send":  # "hold": what is about now, and when it may go
+            notif_prefs.hold(username, {"title": title, "body": message, "level": level, "via": via, "to": to, **what})
+        elif via == "ntfy":
+            _dispatch_ntfy({**cfg, "ntfy_topic": to}, title, message, level)
+        else:
+            _dispatch_apprise(mail_only(cfg, to), title, message, level)
 
 
 def _disk_notify_dispatch(*args: Any, **kwargs: Any) -> Any:

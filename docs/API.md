@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1285 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1286 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -783,6 +783,7 @@ request and response schemas.
 | `POST` | `/api/v1/notifications/frigate/test` | `system:config` | Whether Frigate answers at the saved address, its version and its cameras |
 | `GET` | `/api/v1/notifications/notifications/me` | signed in | This person's own alerts: where they go and which kinds (Batch 6) |
 | `PUT` | `/api/v1/notifications/notifications/me` | signed in | Put My Alerts |
+| `POST` | `/api/v1/notifications/notifications/me/test` | signed in | Notification Center › Settings › Send me a test: a test to the person's own phones with the Kiboto app, their ntfy topic and their e-mail… |
 | `POST` | `/api/v1/notifications/test` | `system:config` | Dispatch an immediate test alert across all configured channels, in the language of who sent it (else the household's) |
 | `POST` | `/api/v1/notifications/test-channel` | `system:config` | Test a specific notification channel with latency telemetry and detailed diagnostic feedback |
 

@@ -254,6 +254,13 @@ export const KNOWN_APPS = {
 /** The views an app opens at (app-registry.js APP_VIEWS: Start's search lists each as a result of its
  *  own), by app and view; each opens as the app's own way to it does. */
 export const APP_VIEW_OPENERS = {
+  // the Notification Center's own Settings (notifcv-a): the sliders in the bell's panel
+  notif: {
+    settings: () =>
+      import('../notif-center/settings.js')
+        .then((m) => m.openNotifSettings())
+        .catch((err) => console.error('Could not open the notification settings:', err)),
+  },
   fm: {
     // the links the person made: the list over the window, as its side panel's place opens it
     'shared-links': () => {

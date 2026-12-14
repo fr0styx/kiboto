@@ -249,7 +249,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(savedRaw).toContain('NVMe Temperature High');
   });
 
-  it('checking an individual event marks ONLY that specific event as checked and does not dim older events below it', () => {
+  it('checking an individual event marks ONLY that specific event as checked and does not dim older events below it', async () => {
     resetCheckedEventsState();
 
     // 4 events sorted newest to oldest (event1 is newest, event4 is oldest)
@@ -273,32 +273,19 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(isEventChecked(event3)).toBe(false);
     expect(isEventChecked(event4)).toBe(false);
 
-    // Now test DOM rendering in Notification Center
+    // Now the Notification Center (notifcv-a): the unread ones are Needs you's cards, the read one is
+    // under Earlier, by app; the others stay cards
     state.latestStats = {
       events: [event1, event2, event3, event4],
     };
+    const panel = document.getElementById('notif-center-panel');
+    panel.style.display = 'flex';
+    await renderNotificationCenter();
     const list = document.getElementById('notif-center-list');
-    list._lastRenderedSignature = null;
-    renderNotificationCenter();
-
-    const items = list.querySelectorAll('.notif-center-item');
-    expect(items.length).toBe(4);
-
-    // Item 1 (event1): not dimmed, has unread dot
-    expect(items[0].classList.contains('notif-event-checked')).toBe(false);
-    expect(items[0].querySelector('.notif-unread-dot')).not.toBeNull();
-
-    // Item 2 (event2): dimmed, no unread dot
-    expect(items[1].classList.contains('notif-event-checked')).toBe(true);
-    expect(items[1].querySelector('.notif-unread-dot')).toBeNull();
-
-    // Item 3 (event3 - chronologically older and below event2): MUST NOT be dimmed, MUST have unread dot
-    expect(items[2].classList.contains('notif-event-checked')).toBe(false);
-    expect(items[2].querySelector('.notif-unread-dot')).not.toBeNull();
-
-    // Item 4 (event4 - chronologically older and below event3): MUST NOT be dimmed, MUST have unread dot
-    expect(items[3].classList.contains('notif-event-checked')).toBe(false);
-    expect(items[3].querySelector('.notif-unread-dot')).not.toBeNull();
+    const cards = [...list.querySelectorAll('.ncx-card')].map((c) => c.querySelector('.ncx-card-title').textContent);
+    expect(cards).toEqual(['Network Link Down', 'Backup Overdue', 'Disk Pool Warning']); // what failed first
+    expect(list.querySelector('.ncx-grps').textContent).toContain('CPU Thermal Critical');
+    expect(list.querySelectorAll('.ncx-grp .ncx-count')[0].textContent).toBe('1');
   });
 
   it('renders default icons on clean initial dock startup: Dashboard Home and Notification Center', () => {
@@ -470,46 +457,45 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(clearAll.compareDocumentPosition(closeBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('memoizes notification center render to prevent re-render thrashing and blinking', () => {
+  it('memoizes notification center render to prevent re-render thrashing and blinking', async () => {
     state.latestStats = {
       events: [
         { ts: 1791395000, level: 'warning', title: 'Fan Alert', message: 'Fan 1 duty 90%' },
         { ts: 1791394900, level: 'error', title: 'Service Stalled', message: 'The indexer stopped answering' },
       ],
     };
-
+    document.getElementById('notif-center-panel').style.display = 'flex';
     const list = document.getElementById('notif-center-list');
-    list._lastRenderedSignature = null;
-    renderNotificationCenter();
+    await renderNotificationCenter();
 
-    const itemsInitial = list.querySelectorAll('.notif-center-item');
+    const itemsInitial = list.querySelectorAll('.ncx-card');
     expect(itemsInitial.length).toBe(2);
     const firstNode = itemsInitial[0];
 
     // Second call without data change should preserve exact DOM nodes (no flickering/blinking)
-    renderNotificationCenter();
-    const itemsSecond = list.querySelectorAll('.notif-center-item');
+    await renderNotificationCenter();
+    const itemsSecond = list.querySelectorAll('.ncx-card');
     expect(itemsSecond.length).toBe(2);
     expect(itemsSecond[0]).toBe(firstNode);
   });
 
-  it('handles single click via event delegation to open Event Detail modal and mark event as checked', () => {
+  it('Mark read on a card marks that event read, and a row under Earlier opens the Event Detail modal', async () => {
     window.openEventDetailModal = vi.fn();
     const testEv = { ts: 1791396000, level: 'error', title: 'Disk Offline', message: 'Disk sdc unplugged' };
     state.latestStats = { events: [testEv] };
-
+    document.getElementById('notif-center-panel').style.display = 'flex';
     const list = document.getElementById('notif-center-list');
-    list._lastRenderedSignature = null;
-    renderNotificationCenter();
+    await renderNotificationCenter();
 
-    const item = list.querySelector('.notif-center-item');
-    expect(item).not.toBeNull();
+    const read = list.querySelector('.ncx-card [data-ncx-act="read"]');
+    expect(read).not.toBeNull();
     expect(isEventChecked(testEv)).toBe(false);
-
-    // Single click
-    item.click();
-
+    read.click();
     expect(isEventChecked(testEv)).toBe(true);
+    expect(list.querySelector('.ncx-card')).toBeNull(); // moved to Earlier
+
+    list.querySelector('.ncx-grp').click(); // the group opens
+    list.querySelector('[data-ncx-open]').click();
     expect(window.openEventDetailModal).toHaveBeenCalledWith(testEv);
   });
 

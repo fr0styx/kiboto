@@ -7,8 +7,9 @@ them in data/push_subscriptions.json, per user. Alerts are encrypted for that br
 then posted to the browser vendor's push service (Google, Mozilla, Apple, Microsoft).
 The push service only sees ciphertext.
 
-Only signed-in users subscribe; alerts go to admins' devices. Subscriptions the push
-service reports as gone (404/410) are dropped.
+Only signed-in users subscribe; alerts go to admins' devices, and to each person as their
+Notification Center choices say (notif_prefs). Subscriptions the push service reports as gone
+(404/410) are dropped.
 """
 
 import base64
@@ -205,14 +206,24 @@ def notify(
     url: str = "/",
     users: list[str] | None = None,
     client: httpx.Client | None = None,
+    kind: str = "",
 ) -> dict[str, int]:
-    """Sends to the devices of `users` (default: all admins). Returns status per endpoint."""
-    if users is None:
+    """Sends to the devices of `users` (default: all admins). Returns status per endpoint.
+    `kind` (an alert kind, or signins/calendar/files) follows each person's own choices
+    (notif_prefs): their Phone tick, their quiet time and their daily summary; without users, the
+    household's alert goes to who may get it and chose to."""
+    msg = {"title": title[:120], "body": body[:400], "level": level, "url": url, "ts": int(time.time())}
+    if kind:
+        from backend.services import notif_prefs
+
+        named = users is not None
+        candidates = users if named else sorted({str(s.get("user") or "") for s in subscriptions()} - {""})
+        users = notif_prefs.push_audience(list(candidates or []), kind, level, msg, explicit=named)
+    elif users is None:
         from backend.users_db import list_users
 
         users = [u["username"] for u in list_users() if u.get("role_id") in ("superadmin", "admin")]
     out: dict[str, int] = {}
-    msg = {"title": title[:120], "body": body[:400], "level": level, "url": url, "ts": int(time.time())}
     for sub in subscriptions():
         if sub["user"] not in users:
             continue

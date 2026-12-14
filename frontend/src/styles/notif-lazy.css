@@ -1,0 +1,145 @@
+/* The Notification Center (notifcv-a): the bell's panel, its phone page and its Settings window. Loads with
+   components/notif-center/center.js. Tokens only; the panel keeps Appearance's glass, cards sit on it. */
+
+/* the tints of the apps and of a look: amber needs a look, red went wrong */
+.ncx .is-warn, .ncs .is-warn { --ncx-tint: var(--warn); }
+.ncx .is-bad, .ncs .is-bad { --ncx-tint: var(--crit); }
+.ncx .is-sign, .ncs .is-sign { --ncx-tint: color-mix(in srgb, var(--c-info-text) 60%, var(--c-neutral)); }
+.ncx .is-cal, .ncs .is-cal { --ncx-tint: var(--ss-aurora-3); }
+.ncx .is-file, .ncs .is-file { --ncx-tint: var(--brand); }
+.ncx .is-app, .ncs .is-app { --ncx-tint: color-mix(in srgb, var(--c-accent) 75%, var(--crit)); }
+.ncx .is-kib, .ncs .is-kib { --ncx-tint: var(--ss-aurora-1); }
+.ncx .is-ok, .ncs .is-ok { --ncx-tint: var(--ss-aurora-4); }
+.ncx-svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the panel: a sheet along the right edge, its parts in a column, only the middle scrolls */
+#notif-center-panel.ncx { border-radius: 14px; }
+#notif-center-panel.ncx #notif-center-list { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+.ncx-head { display: flex; align-items: center; gap: 6px; padding: 16px 12px 12px 14px; }
+.ncx-h { min-width: 0; margin: 0; overflow: hidden; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); text-overflow: ellipsis; white-space: nowrap; }
+.ncx-push { margin-left: auto; }
+.ncx-pill { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; }
+.ncx-sec, .ncx-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 24px; min-height: 30px; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ncx-sec:hover, .ncx-btn:hover, .ncx-sec:focus-visible, .ncx-btn:focus-visible { border-color: var(--brand); }
+.ncx-btn.is-primary { border-color: transparent; background: var(--brand); color: var(--bg); font-weight: 700; }
+.ncx-btn.is-danger { border-color: color-mix(in srgb, var(--crit) 60%, transparent); color: var(--crit); }
+.ncx-btn:disabled { opacity: 0.6; cursor: default; }
+.ncx-ico { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; padding: 0; border: 1px solid var(--kb-line-18); border-radius: 8px; background: none; color: var(--kb-text); cursor: pointer; }
+.ncx-ico.is-round { border-radius: 50%; }
+.ncx-ico:hover, .ncx-ico:focus-visible { border-color: var(--brand); }
+
+/* quiet hours: the moon, what they are, the switch ("Quiet now" until they end) */
+.ncx-quiet { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-3); }
+.ncx-moon { color: var(--ss-aurora-3); }
+.ncx-quiet-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ncx-quiet-t { flex: 1; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text); }
+.ncx-note { font-size: var(--kb-fs-xs); line-height: 1.35; color: var(--kb-text-muted); }
+.ncx-one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ncx-sw { position: relative; flex-shrink: 0; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: var(--kb-glaze-12); cursor: pointer; }
+.ncx-sw > span { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--kb-text-soft); transition: transform 0.15s ease; }
+.ncx-sw[aria-checked="true"] { background: var(--brand); }
+.ncx-sw[aria-checked="true"] > span { background: var(--bg); transform: translateX(16px); }
+.ncx-link { flex-shrink: 0; min-width: 24px; min-height: 28px; padding: 0 4px; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.ncx-link[aria-pressed="true"] { color: var(--ss-aurora-3); }
+
+/* the list: Needs you as cards, Earlier by app as rows that fold open */
+.ncx-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 12px; }
+.ncx-part[hidden] { display: none; }
+.ncx-sh { margin: 12px 0 8px; font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--kb-text-muted); }
+.ncx-sh.is-needs { color: var(--warn); }
+.ncx-cards, .ncx-grps, .ncx-grp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ncx-card { display: flex; gap: 10px; padding: 12px 10px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-surface, var(--kb-glaze-6)); }
+.ncx-card.is-strong { border-color: color-mix(in srgb, var(--crit) 40%, transparent); background: color-mix(in srgb, var(--crit) 7%, var(--kb-surface, transparent)); }
+.ncx-ic, .ncx-gic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--ncx-tint, var(--kb-text-soft)); background: color-mix(in srgb, var(--ncx-tint, var(--muted)) 16%, transparent); }
+.ncx-gic { width: 28px; height: 28px; border-radius: 8px; }
+.ncx-card-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ncx-card-title { font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.ncx-card-sub { font-size: var(--kb-fs-xs); line-height: 1.4; color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.ncx-card-sub b { color: var(--kb-text-soft); font-weight: 700; }
+.ncx-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ncx-dim { color: var(--kb-text-muted); font-size: var(--kb-fs-xs); }
+.ncx-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ncx-empty { margin: 4px 0 8px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.ncx-grps { gap: 2px; }
+.ncx-grp { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ncx-grp:hover, .ncx-grp:focus-visible { background: var(--kb-glaze-5); }
+.ncx-grp-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.ncx-grp-name { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text); }
+.ncx-count { min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 7px; border-radius: 11px; background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); font-weight: 700; line-height: 22px; text-align: center; color: var(--kb-text-soft); }
+.ncx-chev { color: var(--kb-text-muted); transition: transform 0.15s ease; }
+.ncx-grp[aria-expanded="true"] .ncx-chev { transform: rotate(180deg); }
+.ncx-grp-list { gap: 0; margin: 0 0 6px 46px; }
+.ncx-grp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
+.ncx-grp-row:hover, .ncx-grp-row:focus-visible { background: var(--kb-glaze-5); }
+.ncx-foot { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--kb-line-7); }
+.ncx-foot .ncx-note { flex: 1; }
+
+/* a phone: the Alerts tab's page, Needs you and By app as two parts, round buttons, a swipe for Snooze and Done */
+:root body.phone-shell #notif-center-panel.ncx { position: fixed; inset: 48px 0 calc(61px + env(safe-area-inset-bottom, 0px)) 0; width: 100%; max-width: 100%; height: auto; border: 0; border-radius: 0; background-color: var(--bg); backdrop-filter: none; }
+.ncx.is-phone .ncx-head { padding: 14px 16px 10px; }
+.ncx.is-phone .ncx-h { flex: 1; }
+.ncx.is-phone .ncx-ico { width: 44px; height: 44px; }
+.ncx.is-phone .ncx-quiet { padding: 6px 12px; }
+.ncx.is-phone .ncx-link { min-height: 44px; }
+.ncx-seg { display: flex; gap: 4px; margin: 0 16px 6px; padding: 4px; border-radius: 12px; background: var(--kb-glaze-5); }
+.ncx-seg-btn { flex: 1; min-height: 40px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.ncx-seg-btn[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.ncx-num { margin-left: 4px; color: var(--warn); }
+.ncx.is-phone .ncx-btn { flex: 1; min-height: 44px; }
+.ncx-card-wrap { position: relative; overflow: hidden; border-radius: 12px; }
+.ncx-card-wrap > .ncx-card { position: relative; touch-action: pan-y; transition: transform 0.18s ease; }
+.ncx-card-wrap.is-open > .ncx-card { transform: translateX(-152px); }
+.ncx-swipe { position: absolute; inset: 0 0 0 auto; display: flex; width: 152px; visibility: hidden; }
+.ncx-card-wrap:is(.is-open, .is-dragging) > .ncx-swipe { visibility: visible; }
+.ncx-swipe-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border: 0; background: color-mix(in srgb, var(--ss-aurora-3) 30%, var(--bg)); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.ncx-swipe-btn.is-done { background: color-mix(in srgb, var(--brand) 35%, var(--bg)); }
+.ncx-hint { margin: 10px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.ncx.is-phone .ncx-grp { min-height: 52px; }
+.ncx.is-phone .ncx-grp-row { min-height: 44px; }
+
+/* Settings: a window of its own; the bar (back, the two parts, the saved note, Send me a test), cards on the glass */
+.ncs { width: 1240px; max-width: calc(100vw - 32px); height: 760px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 280px; display: none; flex-direction: column; }
+.ncs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px 8px; }
+.ncs-bar .ncx-seg { margin: 0; }
+.ncs-bar .ncx-seg-btn { min-height: 32px; padding: 0 14px; }
+.ncs-tabs[hidden] { display: none; }
+.ncs-saved { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.ncs-saved .ncx-svg { width: 14px; height: 14px; color: var(--ss-aurora-4); }
+.ncs-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 18px 18px; container: ncs-body / inline-size; }
+.ncs-view { display: flex; flex-direction: column; gap: 12px; }
+.ncs-view[hidden] { display: none; }
+.ncs-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
+.ncs-card-head { display: flex; align-items: center; gap: 10px; }
+.ncs-card-head .ncs-h { flex: 1; }
+.ncs-h { margin: 0; font-size: var(--kb-fs); font-weight: 800; color: var(--kb-text-strong); }
+.ncs-table { width: 100%; border-collapse: collapse; font-size: var(--kb-fs-sm); }
+.ncs-table th, .ncs-table td { padding: 4px; border-bottom: 1px solid var(--kb-line-6); text-align: center; }
+.ncs-table thead th { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); white-space: nowrap; }
+.ncs-table thead th:not(:first-child) { width: 66px; }
+.ncs-table th[scope="row"], .ncs-table thead th:first-child { text-align: left; }
+.ncs-app { display: flex; align-items: center; gap: 10px; }
+.ncs-app-t { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-weight: 700; color: var(--kb-text); }
+.ncs-app-d { font-size: var(--kb-fs-xs); font-weight: 500; color: var(--kb-text-muted); }
+.ncs-table .ncx-gic { width: 24px; height: 24px; background: none; }
+.ncs-tick { width: 24px; height: 24px; margin: 0; accent-color: var(--brand); cursor: pointer; }
+.ncs-tick:disabled { cursor: not-allowed; opacity: 0.5; }
+.ncs-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.ncs-fields label, .ncs-row { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.ncs-fields label { flex: 1 1 120px; }
+.ncs-card :is(input[type="time"], input[type="email"], input:not([type]), select) { min-height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: 8px; background: var(--kb-glaze-3); color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); }
+.ncs-radio { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--kb-fs-sm); color: var(--kb-text); }
+.ncs-radio input { width: 24px; height: 24px; margin: 0; accent-color: var(--brand); }
+.ncs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.ncs-g-mid, .ncs-g-where { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container ncs-body (min-width: 760px) {
+  .ncs-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .ncs-g-table { grid-row: span 2; }
+}
+@container ncs-body (min-width: 1080px) {
+  .ncs-grid { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .ncs-g-table { grid-row: auto; }
+}
+.ncs-push .kb-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ncs-house-note { margin: 0 0 4px; }
+#ncs-house #mgmt-pane-notifications .mgmt-detail-body { padding: 0; }
+

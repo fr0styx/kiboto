@@ -255,7 +255,7 @@ def deliver(item: dict[str, Any], state: str, zone: dt.tzinfo, now: float) -> bo
     url = f"/#/calendar/{item.get('date') or ''}"
     sent = False
     try:
-        results = web_push.notify(title, body, level="normal", url=url, users=[username])
+        results = web_push.notify(title, body, level="normal", url=url, users=[username], kind="calendar")
         sent = any(200 <= s < 300 for s in results.values())
     except (OSError, ValueError, RuntimeError) as e:
         logger.warning("[Calendar] reminder push failed: %s", e)

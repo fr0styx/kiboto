@@ -86,6 +86,8 @@ Kib: its settings are in Kib's own window, under For me (your files and the fold
 
 Kib: chats not used for 90 days are deleted unless each person chooses another time; the household keeps them a year at most. Pinned chats stay. This applies straight after the update: unpinned chats not used for 90 days are deleted within the hour, and a household setting of "keep forever" becomes one year. Pin a chat first to keep it.
 
+Settings: the household's alert channels, kinds of alert and reports moved into the Notification Center's Settings (Household, for administrators); Settings › Apps has a row for it, and old links to Settings' Notifications pages open it.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -97,6 +99,10 @@ Files: a "Who can open" column and chip ("Only you" in your own folder; administ
 Files: share several selected items at once: each gets its own link with the same choices.
 
 Jobs is an app of its own: what needs you (why it stopped and what to do), what runs, what waits and why, what finished today, and Coming up, the jobs that run on a schedule. A job waiting for sleeping drives can be started now after a question; the ⇅ panel stays as the quick view with Open Jobs.
+
+Notifications: the bell opens a Notification Center. What needs you comes first as cards with their own buttons (try a failed backup again, open the page that deals with it, remind me next week about a worn drive, This was me or Sign it out for a new sign-in); what you read is folded by app under Earlier; Mark all read and Activity are one tap away. On a phone the Alerts tab shows it as two parts, and a card swipes left for Snooze and Done.
+
+Notifications: each person chooses in the Center's own Settings which apps reach them in the bell, on their phone and by e-mail, sets quiet hours (off until turned on; a failing drive, a power cut or a strange sign-in still come at once, the rest comes together when they end), picks one summary a day or each as it happens, and sends themselves a test. Kids get the bell only.
 
 #### Security
 

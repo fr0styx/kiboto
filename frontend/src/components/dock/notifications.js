@@ -1,19 +1,16 @@
 // Notifications: which events were read, checked or cleared, the dock toast and the notification centre.
 // Part of dock.js, split out by ARC-5.
 
-import { eventView, eventWhen, needsALook } from '../../event-view.js';
+import { eventPlace, eventView, eventWhen, needsALook } from '../../event-view.js';
 import { setAppBadge } from '../../pwa.js';
 import { api } from '../../api.js';
-import { ROUTES } from '../../router.js';
-import { escapeHtml } from '../../utils.js';
 import { state } from '../../state.js';
-import { t, getLanguage } from '../../i18n.js';
+import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { formatDateTime } from '../../format.js';
 import { _dockPosition } from './dock-settings.js';
 import { initWindowKeyboardShortcuts } from './shortcuts.js';
 import { bringToFront } from './window-drag.js';
-import { applySavedBounds, loadSavedWindowBounds, saveOpenWindowsState } from './window-state.js';
+import { saveOpenWindowsState } from './window-state.js';
 
 let lastReadEventTs = parseFloat(localStorage.getItem('kiboto_last_read_event_ts_v2') || '0');
 const READER_KEY = 'kiboto_events_reader'; // gitleaks:allow (a storage key name)
@@ -23,6 +20,25 @@ const READER_KEY = 'kiboto_events_reader'; // gitleaks:allow (a storage key name
  *  log is one click away, in the Event Log. */
 export function bellEvents(events = state.latestStats?.events) {
   return (Array.isArray(events) ? events : []).filter(needsALook).sort((a, b) => eventWhen(b) - eventWhen(a));
+}
+
+// the Notification Center's apps (backend/services/notif_prefs.py APPS), by the place an entry leads to
+const APP_OF_LINK = { backup: 'backup', drives: 'drives', storage: 'drives', power: 'power', hardware: 'power' };
+Object.assign(APP_OF_LINK, { apps: 'apps', ai: 'kib', files: 'files', shares: 'files', users: 'signins' });
+const APP_OF_ALERT = { smart: 'drives', storage: 'drives', ups: 'power', temp: 'power', fan: 'power' };
+Object.assign(APP_OF_ALERT, { container: 'apps', backup: 'backup', camera: 'cameras', security: 'signins' });
+
+/** The app an entry belongs to: by its alert kind, else by the place it leads to, else Kiboto's own. */
+export function appOfEvent(e) {
+  const alert = e?.details?.alert;
+  return APP_OF_ALERT[alert] || APP_OF_LINK[e?.link] || 'other';
+}
+
+/** Whether the person took an app out of their bell, or put this entry off for now (notifcv-a). */
+export function hiddenFromBell(e, choices = globalThis.kibotoUser?.preferences?.notif) {
+  if (!choices) return false;
+  if (choices.apps?.[appOfEvent(e)]?.bell === false) return true;
+  return Number(choices.snooze?.[getEventKey(e)] || 0) > Date.now() / 1000;
 }
 
 /** Read marks follow the person (SET-13): they were this browser's, so the next person on it
@@ -214,7 +230,7 @@ export function updateNotificationBadge() {
   const badge = document.getElementById('dock-notif-badge');
   if (!badge || !state.latestStats || !state.latestStats.events) return;
 
-  const unreadCount = bellEvents().filter((e) => !isEventChecked(e)).length;
+  const unreadCount = bellEvents().filter((e) => !isEventChecked(e) && !hiddenFromBell(e)).length;
   setAppBadge(unreadCount); // the installed app's icon shows it too (COMP-02)
 
   if (unreadCount > 0) {
@@ -241,13 +257,15 @@ window.toggleNotificationCenter = function () {
   if (panel.style.display === 'none' || panel.style.display === '') {
     panel.style.display = 'flex';
 
-    // Position window if bounds not yet saved
-    const saved = loadSavedWindowBounds()['notif-center'];
-    if (!saved || saved.left == null || saved.top == null) {
-      const panelW = 380;
-      const panelH = 500;
-      const defaultLeft = Math.max(20, window.innerWidth - panelW - 24);
-      const defaultTop = Math.max(56, window.innerHeight - panelH - 80);
+    if (document.body.classList.contains('phone-shell')) {
+      // a phone: the Alerts tab's page, placed by its sheet (notif-lazy.css)
+      for (const k of ['position', 'left', 'top', 'width', 'height', 'right', 'bottom']) panel.style.removeProperty(k);
+    } else {
+      // a sheet along the right edge, from under the top to above the dock (the board)
+      const panelW = Math.min(412, window.innerWidth - 24);
+      const panelH = Math.max(320, window.innerHeight - 140);
+      const defaultLeft = Math.max(12, window.innerWidth - panelW - 12);
+      const defaultTop = 48;
       panel.style.position = 'fixed';
       panel.style.margin = '0';
       panel.style.bottom = 'auto';
@@ -256,8 +274,6 @@ window.toggleNotificationCenter = function () {
       panel.style.top = `${defaultTop}px`;
       panel.style.width = `${panelW}px`;
       panel.style.height = `${panelH}px`;
-    } else {
-      applySavedBounds(panel, 'notif-center');
     }
 
     bringToFront(panel);
@@ -269,132 +285,43 @@ window.toggleNotificationCenter = function () {
   }
 };
 
+/** What the panel's code (components/notif-center/center.js, loaded when the bell opens) uses of this page. */
+export const centerContext = {
+  bellEvents: () => bellEvents(),
+  hiddenFromBell: (e, choices) => hiddenFromBell(e, choices),
+  appOfEvent,
+  getEventKey,
+  isEventChecked,
+  markEventChecked,
+  markAllRead: () => markAllRead(),
+  updateNotificationBadge,
+  eventView,
+  eventPlace,
+  openApp: (id) => KibotoEventBus.emit('app:open', { id }),
+  close: () => {
+    const panel = document.getElementById('notif-center-panel');
+    if (panel) panel.style.display = 'none';
+    saveOpenWindowsState();
+  },
+};
+
+/** Draws the panel: its code loads the first time the bell opens (never with the page). */
 export function renderNotificationCenter() {
-  const list = document.getElementById('notif-center-list');
-  if (!list || !state.latestStats || !state.latestStats.events) return;
-
-  // the bell lists only what needs a look (bellEvents); everything else is in Activity -> History
-  const events = bellEvents();
-
-  if (events.length === 0) {
-    const emptyMsg = t('notif.nothing_to_look_at', 'Nothing needs a look. Everything that happened is in Activity.');
-    const emptySig = `empty_${getLanguage()}`;
-    if (list._lastRenderedSignature === emptySig) return;
-    list._lastRenderedSignature = emptySig;
-    list.innerHTML = `<div style="padding:28px 16px; text-align:center; color:var(--muted); font-size:var(--kb-fs-xs);">${escapeHtml(emptyMsg)}</div>`;
-    return;
-  }
-
-  const visibleEvents = events.slice(0, 50);
-  const sigParts = visibleEvents.map((e) => `${getEventKey(e)}:${isEventChecked(e) ? '1' : '0'}`);
-  const currentSignature = `${getLanguage()}_${visibleEvents.length}_${sigParts.join(';')}`;
-
-  // If signature has not changed, do not touch innerHTML so hover state, transitions, and active clicks aren't lost
-  if (list._lastRenderedSignature === currentSignature) {
-    return;
-  }
-  list._lastRenderedSignature = currentSignature;
-
-  // Set up event delegation once on list to ensure single-click always works reliably
-  if (!list._clickDelegated) {
-    list._clickDelegated = true;
-    list.addEventListener('click', (ev) => {
-      const row = /** @type {HTMLElement} */ (ev.target).closest('.notif-center-item');
-      if (!row) return;
-      const eventKey = row.dataset.eventKey;
-      if (!eventKey) return;
-      const eventObj = row._eventData || (state.latestStats?.events || []).find((e) => getEventKey(e) === eventKey);
-      if (!eventObj) return;
-
-      markEventChecked(eventObj, true);
-      updateNotificationBadge();
-      renderNotificationCenter();
-
-      if (window.openEventDetailModal) {
-        window.openEventDetailModal(eventObj);
-      }
+  const panel = document.getElementById('notif-center-panel');
+  if (!panel || !state.latestStats || !state.latestStats.events) return Promise.resolve(false);
+  if (panel.style.display === 'none' || panel.style.display === '') return Promise.resolve(false);
+  return import('../notif-center/center.js')
+    .then((m) => {
+      m.renderCenter(panel, centerContext);
+      return true;
+    })
+    .catch((err) => {
+      console.warn('[Kiboto] the Notification Center could not load', err);
+      return false;
     });
-    // rows are reached and opened by keyboard too (Activity finding 25)
-    list.addEventListener('keydown', (ev) => {
-      const row = /** @type {HTMLElement | null} */ (
-        /** @type {HTMLElement} */ (ev.target).closest('.notif-center-item')
-      );
-      if (row && (ev.key === 'Enter' || ev.key === ' ')) {
-        ev.preventDefault();
-        row.click();
-      }
-    });
-  }
-
-  list.innerHTML = '';
-  visibleEvents.forEach((e) => {
-    const isChecked = isEventChecked(e);
-    const view = eventView(e); // the reader's language: the bell showed the server's English (SET-13)
-    const dt = new Date(view.when * 1000);
-    const { color, icon } = view;
-
-    const row = document.createElement('div');
-    row.className = 'notif-center-item' + (isChecked ? ' notif-event-checked' : '');
-    row.dataset.eventKey = getEventKey(e);
-    row._eventData = e;
-    row.tabIndex = 0;
-    row.setAttribute('role', 'button');
-    row.style.cssText = `padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.05); display: flex; gap: 8px; align-items: flex-start; cursor:pointer; transition: background 0.15s ease; ${isChecked ? 'opacity: 0.45; filter: grayscale(0.5); background: transparent;' : 'background: rgba(255,255,255,0.05);'}`;
-    row.innerHTML = `
-      <span class="notif-center-icon" style="font-size: 14px; margin-top:2px; flex-shrink:0;">${icon}</span>
-      <div style="display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="sr-only">${escapeHtml(view.word)}: </span><div class="notif-center-title" style="font-size:var(--kb-fs-xs); font-weight:700; color:${color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; ${isChecked ? 'opacity:0.75;' : ''}">${escapeHtml(view.title)}</div>
-          <span style="font-size:var(--kb-fs-xs); color:var(--muted); opacity:0.8; margin-left:6px; flex-shrink:0;">🔍</span>
-        </div>
-        <div class="notif-center-msg" style="font-size:var(--kb-fs-xs); color:${isChecked ? 'var(--muted)' : 'var(--kb-text-strong)'}; line-height:1.4; word-break:break-word;">${escapeHtml(view.message)}</div>
-        <div class="notif-center-when">${escapeHtml([formatDateTime(dt), view.repeated].filter(Boolean).join(' · '))}</div>
-      </div>
-      ${!isChecked ? `<div class="notif-unread-dot" style="width:6px; height:6px; border-radius:50%; background:var(--brand, #33cdb8); margin-left:auto; margin-top:6px; flex-shrink:0;"></div>` : ''}
-    `;
-    list.appendChild(row);
-  });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const markReadBtn = document.getElementById('notif-mark-read');
-  if (markReadBtn) {
-    markReadBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (markAllRead()) {
-        updateNotificationBadge();
-        renderNotificationCenter();
-      }
-    });
-  }
-
-  // "Clear all" is gone (SET-13): it hid the entries on this device only and the log kept them
-  const seeAll = document.getElementById('notif-see-all');
-  if (seeAll) {
-    seeAll.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const panel = document.getElementById('notif-center-panel');
-      if (panel) panel.style.display = 'none';
-      saveOpenWindowsState();
-      ROUTES.events?.();
-    });
-  }
-
-  const notifSettingsBtn = document.getElementById('notif-settings-btn');
-  if (notifSettingsBtn) {
-    notifSettingsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const panel = document.getElementById('notif-center-panel');
-      if (panel) {
-        panel.style.display = 'none';
-        saveOpenWindowsState();
-      }
-      if (typeof window.openManagementWindow === 'function') {
-        window.openManagementWindow('mgmt-pane-notifications');
-      }
-    });
-  }
-
   const notifCloseBtn = document.getElementById('notif-close-btn');
   if (notifCloseBtn) {
     notifCloseBtn.addEventListener('click', (e) => {

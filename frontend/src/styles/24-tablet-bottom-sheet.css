@@ -431,7 +431,7 @@ body.mobile-mode #desktop-widgets-container .cal-glance-bar {
     border-radius: 12px !important;
   }
 
-  body.mobile-mode #notif-center-panel {
+  body.mobile-mode:not(.phone-shell) #notif-center-panel {
     position: fixed !important;
     left: 50% !important;
     right: auto !important;

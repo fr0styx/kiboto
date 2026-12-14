@@ -312,6 +312,7 @@ export function extractSettingsIndex(html) {
 export const LEFT_PAGES = [
   ['mgmt-sec-ai', '', 'mgmt.sidebar_kib', 'Kib'],
   ['mgmt-sec-activity', '', 'mgmt.sidebar_activity', 'Performance'],
+  ['mgmt-sec-system-group', 'mgmt-pane-notifications', 'mgmt.sidebar_notifications', 'Notifications'],
 ];
 
 const VIRTUAL_ID = 'virtual:settings-index';

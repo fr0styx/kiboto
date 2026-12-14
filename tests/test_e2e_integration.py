@@ -310,11 +310,11 @@ def test_e2e_batch3_dom_elements():
         html = with_management_markup(f.read())
 
     assert 'id="notif-center-panel"' in html
-    assert 'id="notif-filter-bar"' in html
-    assert 'id="notif-see-all"' in html  # "Clear all" went with SET-13; the link to the Event Log came
+    # the Notification Center draws its panel when the bell opens (notifcv-a): no filter bar, no
+    # "Clear all"; Activity is its footer's link
+    assert 'id="notif-center-list"' in html
+    assert 'id="notif-filter-bar"' not in html
     assert 'id="notif-clear-all"' not in html
-    assert 'data-filter="all"' in html
-    assert 'data-filter="error"' in html
     assert 'data-scrollable="true"' in html
 
 

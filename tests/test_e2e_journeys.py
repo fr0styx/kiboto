@@ -890,7 +890,9 @@ def test_settings_navigation_at_every_width():
         _close_wizard(page)
         _open_settings(page)
         wide = page.evaluate(LAST_IN_REACH)
-        assert wide["inside"] and wide["groups"] >= 12, f"the last Settings group is out of reach on a desktop: {wide}"
+        # eleven groups: Notifications left the sidebar for the Notification Center's own Settings (notifcv-a);
+        # Settings keeps a row for it on its Apps page
+        assert wide["inside"] and wide["groups"] >= 11, f"the last Settings group is out of reach on a desktop: {wide}"
         page.context.close()
 
         # the icon rail: each group stays a button of its own

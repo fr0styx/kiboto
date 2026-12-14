@@ -48,9 +48,6 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/language" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-language">
               <span class="mgmt-sidebar-text" data-i18n="setx.language">Language and time</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/alerts" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-my-alerts">
-              <span class="mgmt-sidebar-text" data-i18n="setx.my_alerts">My notifications</span>
-            </button>
           </div>
           <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
           <button class="mgmt-sidebar-item" data-settings-group="people" data-settings-page="people/people" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-users" data-route="people" title="People" data-i18n-title="mgmt.sidebar_people">
@@ -108,10 +105,6 @@
               <span class="mgmt-sidebar-text" data-i18n="setb.page_keys">Keys and company sign-in</span>
             </button>
           </div>
-          <button class="mgmt-sidebar-item" data-settings-group="notifications" data-settings-page="notifications/notifications" data-saves-now data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-notifications" data-route="notifications" title="Notifications" data-i18n-title="mgmt.sidebar_notifications">
-            <svg class="mgmt-sidebar-svg"><use href="#i-bell"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_notifications">Notifications</span>
-          </button>
           <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="hardware" aria-expanded="false" aria-controls="mgmt-pages-hardware" title="Hardware &amp; power" data-i18n-title="setx.hardware">
             <svg class="mgmt-sidebar-svg"><use href="#i-bolt"/></svg>
@@ -2651,21 +2644,6 @@
                   <div id="frigate-events-mount"></div>
                 </section>
 
-              </div>
-            </div>
-            <!-- My notifications (setui-a): what reaches this person, under You; the household's alerts stay on Notifications -->
-            <div id="mgmt-pane-my-alerts" class="mgmt-tab-pane">
-              <div class="mgmt-card-intro">
-                <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-bell"/></svg> <span data-i18n="setx.my_alerts">My notifications</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setx.my_alerts_desc">Notifications on this device and the alerts that come just to you.</div>
-              </div>
-              <div class="mgmt-detail-body">
-                <div id="push-device-card" class="kb-card kb-card--boxed"></div>
-                <section class="my-alerts-card" aria-labelledby="my-alerts-title">
-                  <h4 id="my-alerts-title" class="my-alerts-title" data-i18n="alerts.mine_title">My alerts</h4>
-                  <p class="my-alerts-note" data-i18n="alerts.mine_desc">Alerts just for you, on your own phone or e-mail, about the things you care about.</p>
-                  <div id="my-alerts-mount"></div>
-                </section>
               </div>
             </div>
             <!-- Connections (SET-23, Settings decision 8): what other software uses to reach Kiboto; an Advanced page -->

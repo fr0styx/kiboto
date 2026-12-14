@@ -71,7 +71,6 @@ export function loadAboutPane() {
 export function loadNotificationsPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-notifications'));
   if (adminToo) fetchAndRenderNotificationConfig();
-  import('../push-card.js').then((m) => m.renderPushCard()).catch(() => {});
   return adminToo;
 }
 
@@ -94,12 +93,5 @@ export function loadBackupExtras(doc = document) {
     .catch(() => {});
   const add = doc.getElementById('btn-add-copy');
   if (add) add.onclick = () => import('../protect-nas.js').then((m) => m.openProtectGuide()).catch(() => {}); // SET-21 stage 3
-  return true;
-}
-
-/** My notifications (setui-a, You): this device's notifications and the alerts that come to this person. */
-export function loadMyAlertsPane(doc = document) {
-  import('../push-card.js').then((m) => m.renderPushCard()).catch(() => {});
-  import('../my-alerts.js').then((m) => m.renderMyAlerts(doc.getElementById('my-alerts-mount'))).catch(() => {});
   return true;
 }

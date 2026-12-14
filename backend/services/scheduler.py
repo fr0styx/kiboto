@@ -214,6 +214,12 @@ def _run_digest(now: float) -> None:
         send_digest_if_due(now)
     except Exception as e:
         logger.warning("[Scheduler] Notification digest failed: %s", e)
+    try:
+        from backend.services import notif_held
+
+        notif_held.flush(now)  # what waited for someone's quiet time or daily summary
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error) as e:
+        logger.warning("[Scheduler] Held alerts failed: %s", e)
 
 
 def _run_two_way_sync() -> None:

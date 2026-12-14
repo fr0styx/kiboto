@@ -406,6 +406,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "notification_center": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "ntp_sync": {
    "beside": "host",
    "linux": "host",

@@ -121,7 +121,7 @@ describe('the bell', () => {
     bell.resetCheckedEventsState();
     vi.clearAllMocks();
     document.body.innerHTML =
-      '<span id="dock-notif-badge"></span><div id="notif-center-list"></div><div id="events-list"></div>';
+      '<span id="dock-notif-badge"></span><div id="notif-center-panel" style="display:none"><div id="notif-center-list"></div></div><div id="events-list"></div>';
     state.latestStats = { events: [BLOCKED, BACKUP, POWER] };
   });
   afterEach(async () => {
@@ -134,16 +134,19 @@ describe('the bell', () => {
     expect(bell.bellEvents(null)).toEqual([]);
     bell.updateNotificationBadge();
     expect(document.getElementById('dock-notif-badge').textContent).toBe('2');
-    bell.renderNotificationCenter();
-    const rows = () => [...document.querySelectorAll('.notif-center-item')];
-    expect(rows().map((r) => r.querySelector('.notif-center-title').textContent)).toEqual([
+    const panel = document.getElementById('notif-center-panel');
+    panel.style.display = 'flex';
+    await bell.renderNotificationCenter();
+    const cards = () => [...document.querySelectorAll('.ncx-card')];
+    expect(cards().map((r) => r.querySelector('.ncx-card-title').textContent)).toEqual([
+      'Backup failed: Photos', // what failed comes first
       'Address blocked',
-      'Backup failed: Photos',
     ]);
-    expect(rows()[0].querySelector('.notif-center-when').textContent).toContain('3 times, the last at');
     await setLanguage('de'); // the bell kept the server's English, and the old language until the next entry
-    expect(rows()[1].querySelector('.notif-center-title').textContent).toBe('Sicherung fehlgeschlagen: Photos');
-    expect(rows()[1].querySelector('.notif-center-msg').textContent).toContain('disk full');
+    await vi.waitFor(() =>
+      expect(cards()[0].querySelector('.ncx-card-title').textContent).toBe('Sicherung fehlgeschlagen: Photos')
+    );
+    expect(cards()[0].querySelector('.ncx-card-sub').textContent).toContain('disk full');
   });
 
   it('an entry that is reported again is unread again', () => {

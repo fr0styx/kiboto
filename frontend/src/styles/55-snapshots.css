@@ -89,12 +89,8 @@ body.mobile-mode .snap-entry, body.phone-shell .snap-entry { flex: 1 1 100%; min
 .my-alerts-title { margin: 0 0 var(--kb-space-1); font-size: var(--kb-fs); }
 .my-alerts-note { color: var(--muted); font-size: var(--kb-fs-xs); }
 .digest-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-2); font-size: var(--kb-fs-sm); }
-.digest-row select, .digest-row input, .my-alerts input:not([type="checkbox"]), .my-alerts select { min-height: var(--kb-btn-h); padding: 0 var(--kb-space-2); border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-strong); background: var(--kb-shade-30); color: var(--fg); font-size: var(--kb-fs-sm); }
+.digest-row select, .digest-row input { min-height: var(--kb-btn-h); padding: 0 var(--kb-space-2); border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-strong); background: var(--kb-shade-30); color: var(--fg); font-size: var(--kb-fs-sm); }
 .digest-row input { width: 70px; }
-.my-alerts { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); align-items: flex-end; }
-.my-alerts label { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--muted); }
-.my-alerts fieldset { border: 1px solid var(--kb-line); border-radius: var(--kb-radius-sm); padding: var(--kb-space-1) var(--kb-space-2); display: flex; flex-wrap: wrap; gap: var(--kb-space-2); }
-.my-alerts .my-alerts-check { flex-direction: row; align-items: center; gap: 4px; color: var(--fg); }
 
 /* Camera alerts from Frigate (COMP-11) */
 .frigate-body { display: flex; flex-direction: column; gap: var(--kb-space-2); }

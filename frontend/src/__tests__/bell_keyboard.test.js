@@ -1,24 +1,34 @@
-// Activity finding 25: the bell's rows are reached and opened by keyboard, and say their level.
-import { describe, it, expect, vi } from 'vitest';
+// Activity finding 25, kept by the Notification Center (notifcv-a): every entry is reached and opened
+// by keyboard: its card's buttons are buttons, the groups under Earlier say whether they are open.
+import { describe, it, expect } from 'vitest';
 import { state } from '../state.js';
-import { renderNotificationCenter } from '../components/dock/notifications.js';
+import {
+  renderNotificationCenter,
+  markEventChecked,
+  resetCheckedEventsState,
+} from '../components/dock/notifications.js';
 
 describe('the bell by keyboard', () => {
-  it('rows take focus, say their level and open with Enter or Space', () => {
-    document.body.innerHTML = '<div id="notif-center-list"></div>';
+  it('cards hold real buttons, and a group under Earlier opens and says so', async () => {
+    resetCheckedEventsState();
+    document.body.innerHTML =
+      '<div id="notif-center-panel" style="display:flex"><div id="notif-center-list"></div></div>';
+    const read = { id: 2, ts: 1762800000, level: 'warning', title: 'Fan slow', message: 'fan 2', link: 'power' };
     state.latestStats = {
-      events: [{ id: 1, ts: 1762900000, level: 'critical', title: 'Drive failed', message: 'sda' }],
+      events: [
+        { id: 1, ts: 1762900000, level: 'critical', title: 'Drive failed', message: 'sda', link: 'drives' },
+        read,
+      ],
     };
-    const opened = [];
-    /** @type {any} */ (window).openEventDetailModal = (e) => opened.push(e.id);
-    renderNotificationCenter();
-    const row = /** @type {HTMLElement} */ (document.querySelector('.notif-center-item'));
-    expect(row.tabIndex).toBe(0);
-    expect(row.getAttribute('role')).toBe('button');
-    expect(row.querySelector('.sr-only')?.textContent).toMatch(/: $/);
-    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(opened).toEqual([1]);
-    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
-    expect(opened).toHaveLength(1);
+    markEventChecked(read);
+    await renderNotificationCenter();
+    const buttons = [...document.querySelectorAll('.ncx-card button')];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const b of buttons) expect(b.tagName).toBe('BUTTON');
+    const grp = /** @type {HTMLElement} */ (document.querySelector('.ncx-grp'));
+    expect(grp.getAttribute('aria-expanded')).toBe('false');
+    grp.click();
+    expect(document.querySelector('.ncx-grp').getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[data-ncx-open]')?.textContent).toContain('Fan slow');
   });
 });

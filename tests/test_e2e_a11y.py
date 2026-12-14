@@ -53,6 +53,15 @@ VIEWS = [
     ("kib-chat", "window.openKibWindow && window.openKibWindow()", "#kib-window"),
     # Kib's settings: the gear in its window (setui-b; they were a Settings page)
     ("kib-settings", "window.openKibWindow && window.openKibWindow('settings')", "#kib-settings"),
+    # the Notification Center (notifcv-a): the bell's panel, and its own Settings (the household's alerts
+    # were a Settings page; the old link opens them). The panel is closed again before the next view.
+    ("notif-center", "window.toggleNotificationCenter && window.toggleNotificationCenter()", "#notif-center-panel"),
+    (
+        "notif-settings",
+        "document.getElementById('notif-center-panel').style.display = 'none'; "
+        "window.openManagementSection && window.openManagementSection('mgmt-pane-notifications')",
+        "#notif-settings-window",
+    ),
     # Videos opens on Home: the Up next banner, rows of titled tiles and the library line. The windows
     # opened above are closed first: they open at the same spot, and the file manager's buttons would
     # sit under Videos' own (axe counts a covered button as a neighbour of the close button).
@@ -74,7 +83,6 @@ PANES = [
     "mgmt-pane-apps",  # Apps: the way into each app's settings (setui-b)
     "mgmt-pane-security",
     "mgmt-pane-users",
-    "mgmt-pane-notifications",
     "mgmt-pane-backups",
     "mgmt-pane-events",
     "mgmt-pane-about",

@@ -32,7 +32,7 @@ export const AREA_PAGE = {
   network: 'network',
   security: 'security/security',
   connections: 'security/keys',
-  notifications: 'notifications',
+  notifications: 'apps', // the Notification Center's own Settings: a row on the Apps page (notifcv-a)
   hardware: 'hardware',
   system: 'system',
 };

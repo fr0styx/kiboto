@@ -1,0 +1,540 @@
+/**
+ * The Notification Center's panel (notifcv-a), drawn into #notif-center-panel the first time the bell
+ * opens: "Needs you" as cards with their own buttons (try a backup again, open Drive health, put a drive
+ * warning off for a week, "This was me" or sign out a new device), what was read folded by app under
+ * "Earlier, by app", the quiet strip ("Quiet now" until the person's quiet hours end), Mark all read,
+ * the person's notification settings, and the way to Activity. On a phone it is the Alerts tab's page:
+ * Needs you and By app as two parts, round buttons, and a swipe left for Snooze and Done.
+ *
+ * Loaded only when the bell opens. What it needs of the page's first-load code (the bell's list and
+ * read marks, the entries' words, the routes) comes in `ctx` from components/dock/notifications.js,
+ * so this chunk imports none of the small first-load helpers (memory: first-load chunk split).
+ */
+import { api } from '../../api.js';
+import { html } from '../../html.js';
+import { t, getLanguage } from '../../i18n.js';
+import { showToast } from '../../toast.js';
+import { formatTime } from '../../format.js';
+import '../../styles/notif-lazy.css';
+
+/** Line icons of the board (24-px paths, drawn with the stroke). */
+export const PATHS = {
+  drive: 'M3 6h18v5H3z M3 13h18v5H3z M7 8.5h.01 M7 15.5h.01',
+  backup: 'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5',
+  app: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  cal: 'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4',
+  files: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M11 18h2',
+  laptop: 'M4 5h16v10H4z M2 19h20',
+  update: 'M12 3v12 M7 10l5 5 5-5 M5 21h14',
+  kib: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  camera: 'M3 7h4l2-3h6l2 3h4v12H3z M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  lock: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4',
+  moon: 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z',
+  sliders: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12 M16 4v4 M10 10v4 M18 16v4',
+  checks: 'M2 12l5 5L17 7 M12 15l2 2 8-10',
+  chevron: 'M6 9l6 6 6-6',
+  mail: 'M3 5h18v14H3z M3 6l9 7 9-7',
+  check: 'M5 12l5 5L20 7',
+  back: 'M15 6l-6 6 6 6',
+};
+
+/** An inline line icon. */
+export function icon(name, cls = 'ncx-svg') {
+  return html`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name] || PATHS.app}"/></svg>`;
+}
+
+/** The apps of the bell and the For me table: their name, icon and tint (the server's notif_prefs.APPS). */
+export const APPS = () => ({
+  signins: { name: t('actlog.cat.signins', 'Sign-ins'), icon: 'lock', tint: 'sign' },
+  calendar: { name: t('mgmt.sidebar_calendar', 'Calendar'), icon: 'cal', tint: 'cal' },
+  files: { name: t('mgmt.sidebar_files', 'Files'), icon: 'files', tint: 'file' },
+  kib: { name: t('kibw.title', 'Kib'), icon: 'kib', tint: 'kib' },
+  backup: { name: t('mgmt.sidebar_backup', 'Backup'), icon: 'backup', tint: 'ok' },
+  drives: { name: t('dh.title', 'Drive Health'), icon: 'drive', tint: 'warn' },
+  power: { name: t('notifc.app_power', 'Power and hardware'), icon: 'bolt', tint: 'warn' },
+  apps: { name: t('dock.containers', 'App Center'), icon: 'app', tint: 'app' },
+  cameras: { name: t('alerts.ev_camera', 'Cameras'), icon: 'camera', tint: 'cal' },
+  other: { name: 'Kiboto', icon: 'update', tint: 'ok' },
+});
+
+/** The person's notification choices from their account (Settings › For me), with the defaults. */
+export function myChoices(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const prefs = (user && (user.preferences || user.user?.preferences)) || {};
+  const n = prefs.notif && typeof prefs.notif === 'object' ? prefs.notif : {};
+  return {
+    apps: { ...(n.apps || {}) },
+    quiet: { on: false, start: '22:00', end: '07:00', days: 'every', until: 0, ...(n.quiet || {}) },
+    summary: n.summary === 'daily' ? 'daily' : 'each',
+    lang: n.lang || '',
+    snooze: { ...(n.snooze || {}) },
+  };
+}
+
+/** Saves the person's choices with their account (and in the copy this page holds); resolves the new ones. */
+export async function saveChoices(changes, user = /** @type {any} */ (globalThis).kibotoUser) {
+  const next = { ...myChoices(user), ...changes };
+  // keep the put-off entries that still matter, at most 60
+  const now = Date.now() / 1000;
+  next.snooze = Object.fromEntries(
+    Object.entries(next.snooze || {})
+      .filter(([, until]) => Number(until) > now)
+      .slice(-60)
+  );
+  await api.put('/api/auth/me/preferences', { notif: next });
+  if (user) {
+    const holder = user.preferences ? user : user.user?.preferences ? user.user : user;
+    holder.preferences = { ...(holder.preferences || {}), notif: next };
+  }
+  return next;
+}
+
+/** The next moment a clock time ("07:00") comes, in seconds. */
+export function nextAt(hhmm, now = Date.now()) {
+  const [h, m] = String(hhmm || '07:00')
+    .split(':')
+    .map((x) => Number(x) || 0);
+  const d = new Date(now);
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  return Math.floor(d.getTime() / 1000);
+}
+
+/** Whether "Quiet now" holds. */
+export const quietNow = (choices, now = Date.now()) => Number(choices.quiet.until || 0) * 1000 > now;
+
+/** The quiet strip's words: [title, note]. */
+export function quietWords(choices) {
+  const q = choices.quiet;
+  return [
+    t('notifc.quiet_from', 'Quiet from {start} to {end}', { start: q.start, end: q.end }),
+    q.on
+      ? t('notifc.quiet_note', 'Phone and e-mail stay silent, except urgent ones.')
+      : t('notifc.quiet_off', 'Quiet hours are off'),
+  ];
+}
+
+const time = (ts) => formatTime(new Date(Number(ts) * 1000), undefined, '');
+
+/** A tint by an entry's level: red for a problem, amber for a look. */
+const tintOf = (look, app) => (look === 'error' ? 'bad' : look === 'warning' ? 'warn' : APPS()[app]?.tint || 'ok');
+
+/** Whether the person may start a backup job again (the scopes POST /api/backup/schedule/{id}/run checks). */
+export function mayRunBackups(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const scopes = user?.scopes || user?.user?.scopes || [];
+  return ['*', 'backup:write', 'backup:manage', 'system:config'].some((s) => scopes.includes(s));
+}
+
+/**
+ * The cards of Needs you: the bell's unread entries (not put off) and the person's own sign-in items.
+ * @param {any[]} events the bell's entries that need a look, newest first
+ * @param {any} ctx the first-load helpers (isEventChecked, eventView, eventPlace, appOfEvent, getEventKey)
+ * @param {any[]} signins attention items (my-activity.js attentionItems)
+ * @param {any} choices myChoices()
+ */
+export function needsCards(events, ctx, signins = [], choices = myChoices(), now = Date.now() / 1000) {
+  const apps = APPS();
+  const out = [];
+  for (const s of signins)
+    out.push({
+      key: `signin:${s.key}`,
+      look: 'sign',
+      icon: s.kind === 'device' ? s.icon || 'phone' : 'lock',
+      app: apps.signins.name,
+      title: s.title,
+      sub: s.sub,
+      time: '',
+      signin: s,
+      acts:
+        s.kind === 'device'
+          ? [
+              { act: 'ok', label: t('actv.was_me', 'This was me') },
+              ...(s.session ? [{ act: 'signout', label: t('notifc.sign_out', 'Sign it out'), danger: true }] : []),
+            ]
+          : [
+              { act: 'ok', label: t('actv.that_was_me', 'That was me') },
+              { act: 'password', label: t('actv.change_pw', 'Change password') },
+            ],
+    });
+  for (const e of events) {
+    const key = ctx.getEventKey(e);
+    if (ctx.isEventChecked(e) || Number(choices.snooze[key] || 0) > now) continue;
+    const view = ctx.eventView(e);
+    const app = ctx.appOfEvent(e);
+    const place = ctx.eventPlace(e);
+    const job = e?.details?.params?.job_id;
+    const acts = [];
+    if (app === 'backup' && job && view.look === 'error' && mayRunBackups())
+      acts.push({ act: 'retry', label: t('common.try_again', 'Try again'), primary: true, job: String(job) });
+    acts.push({
+      act: 'open',
+      label: place.label,
+      short: t('dock.open_app', 'Open'),
+      primary: !acts.length,
+    });
+    acts.push(
+      app === 'drives'
+        ? {
+            act: 'week',
+            label: t('notifc.next_week', 'Remind me next week'),
+            short: t('notifc.next_week_short', 'Next week'),
+          }
+        : { act: 'read', label: t('notifc.mark_read', 'Mark read') }
+    );
+    out.push({
+      key,
+      look: tintOf(view.look, app),
+      strong: view.look === 'error',
+      icon: apps[app]?.icon || 'app',
+      app: apps[app]?.name || place.name,
+      title: view.title,
+      sub: view.message,
+      time: time(view.when),
+      event: e,
+      acts: acts.slice(0, 2),
+    });
+  }
+  return out.sort((a, b) => Number(Boolean(b.strong)) - Number(Boolean(a.strong))); // what failed comes first
+}
+
+/** Earlier, by app: what was read (or put off), in groups by app, the newest group first. */
+export function earlierGroups(events, ctx, choices = myChoices(), now = Date.now() / 1000) {
+  const apps = APPS();
+  const groups = new Map();
+  for (const e of events) {
+    const key = ctx.getEventKey(e);
+    if (!ctx.isEventChecked(e) && !(Number(choices.snooze[key] || 0) > now)) continue;
+    const app = ctx.appOfEvent(e);
+    if (!groups.has(app)) groups.set(app, { app, ...apps[app], items: [] });
+    const view = ctx.eventView(e);
+    groups.get(app).items.push({ key, title: view.title, time: time(view.when), event: e });
+  }
+  return [...groups.values()];
+}
+
+function cardHtml(c, phone) {
+  const btn = (a) =>
+    html`<button type="button" class="ncx-btn${a.primary ? ' is-primary' : ''}${a.danger ? ' is-danger' : ''}" data-ncx-act="${a.act}" data-key="${c.key}"${a.job ? html` data-job="${a.job}"` : ''}>${phone ? a.short || a.label : a.label}</button>`;
+  const body = html`<span class="ncx-ic is-${c.look}">${icon(c.icon)}</span>
+    <span class="ncx-card-main">
+      <span class="ncx-card-title">${c.title}</span>
+      <span class="ncx-card-sub"><b>${c.app}</b>${c.time ? html` · <span class="ncx-mono">${c.time}</span>` : ''}${c.sub ? html` · ${c.sub}` : ''}</span>
+      <span class="ncx-acts">${c.acts.map(btn)}</span>
+    </span>`;
+  if (!phone) return html`<li class="ncx-card${c.strong ? ' is-strong' : ''}" data-key="${c.key}">${body}</li>`;
+  // a phone: the card slides left over Snooze and Done
+  return html`<li class="ncx-card-wrap" data-key="${c.key}">
+    <span class="ncx-swipe" aria-hidden="true">
+      <button type="button" class="ncx-swipe-btn" data-ncx-act="snooze" data-key="${c.key}" tabindex="-1">${icon('moon')}${t('notifc.snooze', 'Snooze')}</button>
+      <button type="button" class="ncx-swipe-btn is-done" data-ncx-act="read" data-key="${c.key}" tabindex="-1">${icon('check')}${t('common.done', 'Done')}</button>
+    </span>
+    <div class="ncx-card${c.strong ? ' is-strong' : ''}">${body}</div>
+  </li>`;
+}
+
+function groupHtml(g, open) {
+  const last = g.items[0];
+  return html`<li class="ncx-grp-item">
+    <button type="button" class="ncx-grp" data-ncx-grp="${g.app}" aria-expanded="${open ? 'true' : 'false'}">
+      <span class="ncx-gic is-${g.tint}">${icon(g.icon)}</span>
+      <span class="ncx-grp-main"><span class="ncx-grp-name">${g.name}</span><span class="ncx-note ncx-one">${last.title}</span></span>
+      <span class="ncx-count">${g.items.length}</span>
+      ${icon('chevron', 'ncx-svg ncx-chev')}
+    </button>
+    ${
+      open
+        ? html`<ul class="ncx-grp-list">${g.items.map(
+            (i) =>
+              html`<li><button type="button" class="ncx-grp-row" data-ncx-open="${i.key}"><span>${i.title}</span><span class="ncx-mono ncx-dim">${i.time}</span></button></li>`
+          )}</ul>`
+        : ''
+    }
+  </li>`;
+}
+
+/** The panel's whole content. */
+export function centerHtml({ cards, groups, choices, phone = false, part = 'needs', open = new Set() }) {
+  const n = cards.length;
+  const [qTitle, qNote] = quietWords(choices);
+  const quiet = quietNow(choices);
+  const until = choices.quiet.end || '07:00';
+  const needs = n
+    ? html`<ul class="ncx-cards">${cards.map((c) => cardHtml(c, phone))}</ul>`
+    : html`<p class="ncx-empty">${t('notif.nothing_to_look_at', 'Nothing needs a look. Everything that happened is in Activity.')}</p>`;
+  const earlier = groups.length
+    ? html`<ul class="ncx-grps">${groups.map((g) => groupHtml(g, open.has(g.app)))}</ul>`
+    : html`<p class="ncx-empty">${t('notifc.earlier_none', 'Nothing read yet.')}</p>`;
+  const settingsBtn = html`<button type="button" class="ncx-ico" data-ncx="settings" title="${t('notifc.settings', 'Notification settings')}" data-i18n-title="notifc.settings" aria-label="${t('notifc.settings', 'Notification settings')}" data-i18n-aria-label="notifc.settings">${icon('sliders')}</button>`;
+  const head = phone
+    ? html`<header class="ncx-head"><h2 class="ncx-h" id="notif-center-title">${t('notifc.title', 'Notifications')}</h2>
+        <button type="button" class="ncx-ico is-round" data-ncx="read-all" title="${t('notif.mark_all_read', 'Mark all read')}" data-i18n-title="notif.mark_all_read" aria-label="${t('notif.mark_all_read', 'Mark all read')}" data-i18n-aria-label="notif.mark_all_read">${icon('checks')}</button>
+        ${settingsBtn}</header>`
+    : html`<header class="ncx-head"><h2 class="ncx-h" id="notif-center-title">${t('notifc.title', 'Notifications')}</h2>
+        ${n ? html`<span class="ncx-pill">${t('notifc.need_you', 'Needs you: {n}', { n })}</span>` : ''}
+        <button type="button" class="ncx-sec ncx-push" data-ncx="read-all">${t('notif.mark_all_read', 'Mark all read')}</button>
+        ${settingsBtn}</header>`;
+  const strip = phone
+    ? html`<div class="ncx-quiet">${icon('moon', 'ncx-svg ncx-moon')}<span class="ncx-quiet-t">${qTitle}</span>
+        <button type="button" class="ncx-link" data-ncx="quiet" aria-pressed="${quiet ? 'true' : 'false'}" title="${t('notifc.quiet_until', 'Quiet now until {time}', { time: until })}">${quiet ? t('notifc.quiet_stop', 'Not quiet') : t('notifc.quiet_now', 'Quiet now')}</button></div>`
+    : html`<div class="ncx-quiet">${icon('moon', 'ncx-svg ncx-moon')}
+        <span class="ncx-quiet-text"><span class="ncx-quiet-t">${qTitle}</span><span class="ncx-note">${qNote}</span></span>
+        <button type="button" role="switch" class="ncx-sw" data-ncx="quiet-hours" aria-checked="${choices.quiet.on ? 'true' : 'false'}" aria-label="${t('notifc.quiet_title', 'Quiet hours')}" data-i18n-aria-label="notifc.quiet_title"><span></span></button></div>`;
+  const tabs = phone
+    ? html`<div class="ncx-seg" role="tablist" aria-label="${t('notifc.title', 'Notifications')}" data-i18n-aria-label="notifc.title">
+        <button type="button" role="tab" class="ncx-seg-btn" data-ncx-part="needs" aria-selected="${part === 'needs' ? 'true' : 'false'}">${t('notifc.needs_you', 'Needs you')}${n ? html` <span class="ncx-num">${n}</span>` : ''}</button>
+        <button type="button" role="tab" class="ncx-seg-btn" data-ncx-part="apps" aria-selected="${part === 'apps' ? 'true' : 'false'}">${t('notifc.by_app', 'By app')}</button></div>`
+    : '';
+  const needsPart = html`<section class="ncx-part" data-part="needs"${phone && part !== 'needs' ? html` hidden` : ''}>
+      ${phone ? '' : html`<h3 class="ncx-sh is-needs">${t('notifc.needs_you', 'Needs you')}</h3>`}${needs}
+      ${phone && n ? html`<p class="ncx-hint">${t('notifc.swipe_hint', 'Swipe left for Snooze and Done; every row also opens on a tap.')}</p>` : ''}
+    </section>`;
+  const earlierPart = html`<section class="ncx-part" data-part="apps">
+      <h3 class="ncx-sh">${t('notifc.earlier', 'Earlier, by app')}</h3>${earlier}</section>`;
+  const foot = html`<footer class="ncx-foot"><span class="ncx-note">${phone ? t('notifc.foot_phone', 'Everything that happened stays in Activity.') : t('notifc.foot', 'What you read moves to Earlier. Everything that happened stays in Activity.')}</span>
+      <button type="button" class="ncx-link" data-ncx="activity">${t('notifc.open_activity', 'Open Activity ›')}</button></footer>`;
+  return html`${head}${strip}${tabs}<div class="ncx-body" data-scrollable="true">${needsPart}${earlierPart}</div>${foot}`;
+}
+
+// what the panel holds between draws: the phone's part, the open groups, the person's sign-in items
+const view = { part: 'needs', open: new Set(), signins: [], signinsAt: 0, sig: '' };
+const SIGNINS_EVERY_MS = 60000;
+const isPhone = () => document.body.classList.contains('phone-shell');
+
+/** The person's own sign-in items that need a look (Activity's Needs a look), read at most once a minute. */
+async function loadSignins(redraw) {
+  if (Date.now() - view.signinsAt < SIGNINS_EVERY_MS) return;
+  view.signinsAt = Date.now();
+  try {
+    const [att, mine] = await Promise.all([api.get('/api/activity/mine/attention'), import('../my-activity.js')]);
+    const kid = mine.isKid();
+    view.signins = mine.attentionItems(att, mine.myPrefs().ok, { plain: kid }).map((i) => ({ ...i, icon: i.icon }));
+  } catch {
+    view.signins = [];
+  }
+  redraw();
+}
+
+/**
+ * Draws the panel (again only when what it shows changed, so a hover or a press is not lost).
+ * @param {HTMLElement} panel #notif-center-panel
+ * @param {any} ctx the first-load helpers (components/dock/notifications.js centerContext)
+ * @param {{ force?: boolean }} [opts]
+ */
+export function renderCenter(panel, ctx, opts = {}) {
+  if (!panel) return;
+  const mount = /** @type {HTMLElement} */ (panel.querySelector('#notif-center-list'));
+  if (!mount) return;
+  panel.classList.add('ncx');
+  const phone = isPhone();
+  panel.classList.toggle('is-phone', phone);
+  const choices = myChoices();
+  const events = ctx.bellEvents().filter((e) => !ctx.hiddenFromBell(e, choices));
+  const cards = needsCards(events, ctx, view.signins, choices);
+  const groups = earlierGroups(events.slice(0, 50), ctx, choices);
+  const sig = JSON.stringify([
+    getLanguage(),
+    phone,
+    view.part,
+    [...view.open],
+    cards.map((c) => c.key + c.time),
+    groups.map((g) => g.app + g.items.length),
+    choices.quiet,
+  ]);
+  wire(panel, ctx);
+  if (!opts.force && sig === view.sig && mount.childElementCount) return;
+  view.sig = sig;
+  mount.innerHTML = centerHtml({ cards, groups, choices, phone, part: view.part, open: view.open });
+  /** @type {any} */ (mount)._cards = cards;
+  /** @type {any} */ (mount)._groups = groups;
+  loadSignins(() => renderCenter(panel, ctx));
+}
+
+function findCard(panel, key) {
+  const mount = /** @type {any} */ (panel.querySelector('#notif-center-list'));
+  return (mount?._cards || []).find((/** @type {any} */ c) => c.key === key) || null;
+}
+
+function findEvent(panel, key) {
+  const mount = /** @type {any} */ (panel.querySelector('#notif-center-list'));
+  for (const g of mount?._groups || []) for (const i of g.items) if (i.key === key) return i.event;
+  return findCard(panel, key)?.event || null;
+}
+
+/** Puts an entry off until `until` (seconds): it leaves Needs you until then. */
+async function putOff(key, until) {
+  const choices = myChoices();
+  await saveChoices({ snooze: { ...choices.snooze, [key]: until } });
+}
+
+/** "Quiet now" on (until the person's quiet hours end, 07:00 unless they chose otherwise) or off. */
+export async function toggleQuietNow(choices = myChoices()) {
+  const on = !quietNow(choices);
+  const quiet = { ...choices.quiet, until: on ? nextAt(choices.quiet.end || '07:00') : 0 };
+  await saveChoices({ quiet });
+  return on;
+}
+
+/** Opens the person's notification settings (the Notification Center's own Settings window). */
+export function openSettings(view = '') {
+  return import('./settings.js').then((m) => m.openNotifSettings(view));
+}
+
+async function onAct(panel, ctx, btn) {
+  const act = btn.dataset.ncxAct || '';
+  const key = btn.dataset.key || '';
+  const card = findCard(panel, key);
+  const redraw = () => renderCenter(panel, ctx, { force: true });
+  const done = () => {
+    if (card?.event) ctx.markEventChecked(card.event);
+    ctx.updateNotificationBadge();
+    redraw();
+  };
+  if (card?.signin) return signinAct(act, card.signin, redraw);
+  if (act === 'open') {
+    done();
+    ctx.close();
+    return card?.event ? ctx.eventPlace(card.event).open() : undefined;
+  }
+  if (act === 'read') return done();
+  if (act === 'week' || act === 'snooze') {
+    await putOff(key, Math.floor(Date.now() / 1000) + (act === 'week' ? 7 * 86400 : 3600)).catch(() =>
+      showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error')
+    );
+    ctx.updateNotificationBadge();
+    return redraw();
+  }
+  if (act === 'retry') {
+    btn.disabled = true;
+    try {
+      await api.post(`/api/backup/schedule/${encodeURIComponent(btn.dataset.job || '')}/run`, {});
+      showToast(t('notifc.backup_again', 'The backup started again. You will hear when it finishes.'), 'success');
+      done();
+    } catch (err) {
+      btn.disabled = false;
+      showToast(/** @type {any} */ (err)?.message || t('notifc.not_started', 'The backup could not start.'), 'error');
+    }
+  }
+}
+
+/** This was me, Sign it out, Change password: Activity's own steps for a sign-in that needs a look. */
+async function signinAct(act, item, redraw) {
+  const mine = await import('../my-activity.js');
+  if (act === 'ok') {
+    const keys = String(item.key).split(' ').filter(Boolean);
+    const keep = [...keys, ...mine.myPrefs().ok.filter((/** @type {string} */ k) => !keys.includes(k))].slice(0, 40);
+    view.signins = view.signins.filter((s) => s.key !== item.key);
+    redraw();
+    return mine.saveMyPrefs({ ok: keep }).catch(() => {});
+  }
+  if (act === 'signout')
+    return mine
+      .signOutSession(item.session || '', item.device || '', () => {
+        view.signinsAt = 0;
+        view.signins = view.signins.filter((s) => s.key !== item.key);
+        redraw();
+      })
+      .catch(() => showToast(t('users.sign_out_failed', 'That device could not be signed out. Try again.'), 'error'));
+  if (act === 'password') return mine.goTo('password');
+}
+
+function wire(panel, ctx) {
+  if (panel.dataset.ncxWired) return;
+  panel.dataset.ncxWired = '1';
+  panel.addEventListener('click', (ev) => {
+    const el = /** @type {HTMLElement} */ (ev.target);
+    const act = /** @type {HTMLElement | null} */ (el.closest('[data-ncx-act]'));
+    if (act) return void onAct(panel, ctx, act);
+    const what = /** @type {HTMLElement | null} */ (el.closest('[data-ncx]'))?.dataset.ncx;
+    const redraw = () => renderCenter(panel, ctx, { force: true });
+    if (what === 'read-all') {
+      ctx.markAllRead();
+      ctx.updateNotificationBadge();
+      return redraw();
+    }
+    if (what === 'settings') {
+      ctx.close();
+      return void openSettings();
+    }
+    if (what === 'activity') {
+      ctx.close();
+      return ctx.openApp('activity');
+    }
+    if (what === 'quiet-hours')
+      return void saveChoices({ quiet: { ...myChoices().quiet, on: !myChoices().quiet.on } })
+        .then(redraw)
+        .catch(() => showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error'));
+    if (what === 'quiet')
+      return void toggleQuietNow()
+        .then(redraw)
+        .catch(() => showToast(t('notifc.not_saved', 'That could not be saved. Try again.'), 'error'));
+    const part = /** @type {HTMLElement | null} */ (el.closest('[data-ncx-part]'))?.dataset.ncxPart;
+    if (part) {
+      view.part = part;
+      return redraw();
+    }
+    const grp = /** @type {HTMLElement | null} */ (el.closest('[data-ncx-grp]'))?.dataset.ncxGrp;
+    if (grp) {
+      if (view.open.has(grp)) view.open.delete(grp);
+      else view.open.add(grp);
+      return redraw();
+    }
+    const openKey = /** @type {HTMLElement | null} */ (el.closest('[data-ncx-open]'))?.dataset.ncxOpen;
+    if (openKey) {
+      const e = findEvent(panel, openKey);
+      if (e) /** @type {any} */ (window).openEventDetailModal?.(e);
+      return;
+    }
+    // a phone: a tap on a card opens the entry
+    const wrap = /** @type {HTMLElement | null} */ (el.closest('.ncx-card-wrap'));
+    if (wrap && !el.closest('button')) {
+      const e = findCard(panel, wrap.dataset.key || '')?.event;
+      if (e) /** @type {any} */ (window).openEventDetailModal?.(e);
+    }
+  });
+  wireSwipe(panel);
+}
+
+/** A phone: a card dragged left shows Snooze and Done; let go past half of them and it stays open. */
+export function wireSwipe(panel) {
+  let start = null;
+  const OPEN = -152;
+  panel.addEventListener('pointerdown', (ev) => {
+    const card = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (ev.target).closest('.ncx-card-wrap > .ncx-card')
+    );
+    if (!card || /** @type {HTMLElement} */ (ev.target).closest('button')) return;
+    start = {
+      card,
+      x: ev.clientX,
+      y: ev.clientY,
+      base: card.parentElement?.classList.contains('is-open') ? OPEN : 0,
+      dx: 0,
+    };
+  });
+  panel.addEventListener('pointermove', (ev) => {
+    if (!start) return;
+    const dx = ev.clientX - start.x;
+    if (Math.abs(ev.clientY - start.y) > Math.abs(dx) && !start.dx) {
+      start = null; // a scroll
+      return;
+    }
+    start.dx = dx;
+    start.card.parentElement?.classList.add('is-dragging'); // shows Snooze and Done underneath
+    start.card.style.transform = `translateX(${Math.min(0, Math.max(OPEN, start.base + dx))}px)`;
+  });
+  const end = () => {
+    if (!start) return;
+    const { card, base, dx } = start;
+    start = null;
+    const open = base + dx < OPEN / 2;
+    card.style.transform = '';
+    card.parentElement?.classList.remove('is-dragging');
+    card.parentElement?.classList.toggle('is-open', open);
+    card.parentElement?.querySelectorAll('.ncx-swipe-btn').forEach((b) => {
+      /** @type {HTMLElement} */ (b).tabIndex = open ? 0 : -1;
+    });
+  };
+  panel.addEventListener('pointerup', end);
+  panel.addEventListener('pointercancel', end);
+}

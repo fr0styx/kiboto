@@ -188,6 +188,7 @@ def tell_person(username: str, device: str, ip: str) -> None:
                 ),
                 level="warning",
                 users=[username],
+                kind="signins",  # a strange sign-in comes at once, quiet hours or not
             )
             if wants_mail(username):
                 mail_person(username, params)

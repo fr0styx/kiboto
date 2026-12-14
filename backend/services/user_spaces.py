@@ -685,6 +685,7 @@ def _tell_near_full(name: str, used: int, quota: int, role: str) -> None:
             ),
             level="warning",
             users=[name],
+            kind="files",
         )
     except (ImportError, OSError, ValueError):
         logger.debug("[Spaces] push to %s failed", name, exc_info=True)

@@ -1360,6 +1360,54 @@ class VideosView(BaseModel):
     spoilers: bool = False
 
 
+_HHMM = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+
+
+class NotifRow(BaseModel):
+    """One row of the Notification Center's For me table: where an app's news reaches the person."""
+
+    bell: bool = True
+    phone: bool = True
+    email: bool = False
+
+
+class NotifQuiet(BaseModel):
+    """Quiet hours (off unless turned on): phone and e-mail wait; urgent alerts still come."""
+
+    on: bool = False
+    start: str = Field(default="22:00", pattern=_HHMM)
+    end: str = Field(default="07:00", pattern=_HHMM)
+    days: Literal["every", "school"] = "every"
+    # "Quiet now" in the panel: quiet until this moment (seconds), whether or not quiet hours are on
+    until: float = Field(default=0, ge=0, le=4e10)
+
+
+class NotifPrefs(BaseModel):
+    """The person's own notification choices (Notification Center › Settings › For me, notifcv-a)."""
+
+    apps: dict[str, NotifRow] = Field(default_factory=dict, max_length=16)
+    quiet: NotifQuiet = Field(default_factory=NotifQuiet)
+    summary: Literal["each", "daily"] = Field(default="each", description="Each alert as it happens, or one a day.")
+    lang: Literal["", "en", "de", "es", "fr", "zh"] = Field(default="", description='"" writes in their own language.')
+    # bell entries put off ("Remind me next week", "Snooze"): the entry's key -> until when (seconds)
+    snooze: dict[str, float] = Field(default_factory=dict, max_length=60)
+
+    @field_validator("apps")
+    @classmethod
+    def _known_apps(cls, v: dict[str, NotifRow]) -> dict[str, NotifRow]:
+        from backend.services.notif_prefs import APPS
+
+        unknown = [k for k in v if k not in APPS]
+        if unknown:
+            raise ValueError(f"Not an app of the Notification Center: {', '.join(unknown[:3])}")
+        return v
+
+    @field_validator("snooze")
+    @classmethod
+    def _short_snooze_keys(cls, v: dict[str, float]) -> dict[str, float]:
+        return {str(k)[:80]: float(x) for k, x in v.items()}
+
+
 class MyPreferences(BaseModel):
     advanced: bool | None = None
     player: PlayerPrefs | None = None
@@ -1376,6 +1424,7 @@ class MyPreferences(BaseModel):
     perf_group: Literal["system", "disks", "network", "fans"] | None = None
     activity: ActivityPrefs | None = None
     kib: KibPrefs | None = None
+    notif: NotifPrefs | None = None
     look: LookPreference | None = None
     # the person's own clock, on every device: "auto" (their browser's zone) or a zone name
     timezone: str | None = Field(default=None, max_length=64)

@@ -25,45 +25,61 @@ describe('UX-37: phones and tablets', () => {
     setCompactBack(false);
   });
 
-  it('the Alerts tab opens the history right away', async () => {
-    document.body.innerHTML = '';
-    window.openManagementSection = vi.fn(() => {
-      const win = document.createElement('div');
-      win.id = 'management-window';
-      win.style.zIndex = '900';
-      document.body.appendChild(win);
+  /** The bell's panel as index.html has it, and the bell's toggle (dock/notifications.js), opening it after `wait` ms. */
+  const bellPanel = (wait = 0) => {
+    document.body.innerHTML = '<div id="notif-center-panel" style="display:none;"></div>';
+    const panel = /** @type {HTMLElement} */ (document.getElementById('notif-center-panel'));
+    window.toggleNotificationCenter = vi.fn(() => {
+      const open = () => {
+        panel.style.display = 'flex';
+        panel.style.zIndex = '900';
+      };
+      if (wait) setTimeout(open, wait);
+      else open();
     });
+    return panel;
+  };
+
+  it('the Alerts tab opens the Notification Center as its page (notifcv-a)', async () => {
+    window.openManagementSection = vi.fn();
+    bellPanel();
     enablePhoneShell(true);
     document.querySelector('[data-phone-tab="alerts"]').click();
     await tick();
-    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-pane-events');
+    expect(window.toggleNotificationCenter).toHaveBeenCalledTimes(1);
+    expect(window.openManagementSection).not.toHaveBeenCalled(); // not the history any more
     expect(document.getElementById('phone-alerts-page')).toBeNull(); // no page in between
-    // and the bar keeps saying where you are while the history is open
+    // and the bar keeps saying where you are while the Center is open
     expect(document.querySelector('.phone-tab.is-current').dataset.phoneTab).toBe('alerts');
     expect(document.querySelector('[data-phone-tab="alerts"]').getAttribute('aria-current')).toBe('page');
     expect(document.querySelectorAll('.phone-tab.is-current').length).toBe(1);
+    // tapped again while it is open: it stays open (the toggle is not pressed a second time)
+    document.querySelector('[data-phone-tab="alerts"]').click();
+    await tick();
+    expect(document.getElementById('notif-center-panel').style.display).not.toBe('none');
   });
 
-  it('the bar marks the tab at once, also while its page is still loading', async () => {
+  it('without the bell code the Alerts tab shows what needs attention', async () => {
     document.body.innerHTML = '';
-    // the history is loaded when it is first opened: its window comes a moment later
-    window.openManagementSection = vi.fn(() => {
-      setTimeout(() => {
-        const win = document.createElement('div');
-        win.id = 'management-window';
-        win.style.zIndex = '900';
-        document.body.appendChild(win);
-      }, 120);
-    });
+    delete window.toggleNotificationCenter;
     enablePhoneShell(true);
     document.querySelector('[data-phone-tab="alerts"]').click();
     await tick();
-    expect(document.getElementById('management-window')).toBeNull();
+    expect(document.getElementById('phone-alerts-page')).not.toBeNull();
+  });
+
+  it('the bar marks the tab at once, also while its page is still loading', async () => {
+    // the Center's code loads when it first opens: the panel shows a moment later
+    const panel = bellPanel(120);
+    enablePhoneShell(true);
+    document.querySelector('[data-phone-tab="alerts"]').click();
+    await tick();
+    expect(panel.style.display).toBe('none');
     expect(document.querySelector('.phone-tab.is-current').dataset.phoneTab).toBe('alerts'); // it showed Home here
-    await vi.waitFor(() => expect(document.getElementById('management-window')).not.toBeNull());
+    await vi.waitFor(() => expect(panel.style.display).toBe('flex'));
     await tick();
     expect(document.querySelector('.phone-tab.is-current').dataset.phoneTab).toBe('alerts');
-    document.getElementById('management-window').remove();
+    panel.style.display = 'none';
     await tick();
     await tick();
     expect(document.querySelector('.phone-tab.is-current').dataset.phoneTab).toBe('home'); // closed: back where the launcher is

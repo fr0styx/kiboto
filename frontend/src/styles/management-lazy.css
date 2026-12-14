@@ -1297,13 +1297,11 @@ dialog.drive-guide::backdrop {
 #management-window .mgmt-detail-card fieldset:not([class]) { margin: 0; min-width: 0; padding: 10px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; }
 #management-window .mgmt-detail-card fieldset > legend { padding: 0 6px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); }
 /* the invite and My alerts forms: labelled fields in a grid, like the backup forms */
-.invite-form, .my-alerts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-items: end; margin-top: 12px; }
-.invite-form > label, .my-alerts > label { gap: 4px; min-width: 0; }
-.invite-form > label :is(input, select), .my-alerts > label :is(input, select) { width: 100%; box-sizing: border-box; }
-.invite-form > fieldset, .my-alerts > fieldset { grid-column: 1 / -1; }
-.invite-form > button[type="submit"], .my-alerts > button[type="submit"] { grid-column: 1 / -1; justify-self: start; }
-.my-alerts > fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; }
-.my-alerts .my-alerts-check { gap: 8px; }
+.invite-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; align-items: end; margin-top: 12px; }
+.invite-form > label { gap: 4px; min-width: 0; }
+.invite-form > label :is(input, select) { width: 100%; box-sizing: border-box; }
+.invite-form > fieldset { grid-column: 1 / -1; }
+.invite-form > button[type="submit"] { grid-column: 1 / -1; justify-self: start; }
 /* checkboxes inside the invite form's boxes sit beside their words, not above them */
 .invite-form fieldset label:not(.invite-share) { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); }
 .invite-hours [data-invite-hours] { text-align: left; }

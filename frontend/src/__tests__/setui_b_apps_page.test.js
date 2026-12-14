@@ -48,7 +48,7 @@ describe('Settings › Apps', () => {
     page();
   });
 
-  it('lists the ten apps with their own settings, in order', () => {
+  it('lists the eleven apps with their own settings, in order', () => {
     expect(APP_ROWS.map((r) => r.id)).toEqual([
       'containers',
       'videos',
@@ -56,6 +56,7 @@ describe('Settings › Apps', () => {
       'vm',
       'fm',
       'activity',
+      'notif',
       'drive-health',
       'kib',
       'calendar',
@@ -69,7 +70,7 @@ describe('Settings › Apps', () => {
     answers['/api/ai/status'] = { enabled: false };
     expect(await renderAppsPage(document, ADMIN)).toBe(true);
     const rows = [...document.querySelectorAll('[data-app-row]')];
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
     const status = (id) => document.querySelector(`[data-app-row="${id}"] [data-app-status]`);
     expect(status('containers')?.textContent).toBe('3 apps installed');
     expect(status('vm')?.textContent).toBe('2 machines, 1 running');
@@ -83,7 +84,7 @@ describe('Settings › Apps', () => {
   it('a household member sees only the apps they open, and no household links', async () => {
     await renderAppsPage(document, MEMBER);
     const ids = [...document.querySelectorAll('[data-app-row]')].map((r) => r.getAttribute('data-app-row'));
-    expect(ids).toEqual(['videos', 'photos', 'fm', 'drive-health', 'kib', 'calendar']); // Drive Health reads for storage:read
+    expect(ids).toEqual(['videos', 'photos', 'fm', 'notif', 'drive-health', 'kib', 'calendar']); // Drive Health reads for storage:read; everyone has their own notifications
     expect(ha).not.toHaveBeenCalled();
     expect(/** @type {HTMLElement} */ (document.getElementById('notif-ha-grid')).hidden).toBe(true);
     // a status line that cannot be read stays away
@@ -112,6 +113,8 @@ describe('Settings › Apps', () => {
     expect(w.openKibWindow).toHaveBeenCalledWith('settings');
     click('activity');
     expect(emit).toHaveBeenCalledWith('app:open', { id: 'activity', view: 'settings' });
+    click('notif');
+    expect(emit).toHaveBeenCalledWith('app:open', { id: 'notif', view: 'settings' }); // the Notification Center's own (notifcv-a)
     click('performance');
     expect(w.openManagementSection).toHaveBeenCalledWith('performance');
     click('vm');
@@ -135,7 +138,7 @@ describe('Settings › Apps', () => {
     expect(loadMovedPage('mgmt-pane-apps')).toBe(true);
     await flush();
     await flush();
-    expect(document.querySelectorAll('[data-app-row]').length).toBe(10);
+    expect(document.querySelectorAll('[data-app-row]').length).toBe(11);
     document.body.innerHTML = '';
     expect(await renderAppsPage()).toBe(false);
   });

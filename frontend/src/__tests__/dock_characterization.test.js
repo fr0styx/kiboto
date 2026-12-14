@@ -32,7 +32,7 @@ const SNAP = './__snapshots__/dock';
 const DOCK_HTML = `
   <div id="os-dock-container" class="os-dock-container dock-pos-bottom"><div id="os-dock" class="os-dock active"></div></div>
   <div id="topbar-user-pill"><span id="topbar-user-name">admin</span></div>
-  <div id="notification-center"><div id="notif-center-list"></div><span id="dock-notif-badge"></span></div>
+  <div id="notif-center-panel" style="display:flex"><div id="notif-center-list"></div></div><span id="dock-notif-badge"></span>
   <div class="desktop-icons-container"></div>`;
 
 const clean = (html) =>
@@ -160,8 +160,8 @@ describe('Dock characterization (ARC-5)', () => {
         { ts: 1790000200, title: 'Pool degraded', level: 'error', message: 'sdc missing' },
       ],
     };
-    dock.renderNotificationCenter();
-    pieces.notifications = clean(document.getElementById('notification-center')?.outerHTML || '');
+    await dock.renderNotificationCenter(); // the Notification Center's panel (notifcv-a)
+    pieces.notifications = clean(document.getElementById('notif-center-panel')?.outerHTML || '');
 
     const anchor = document.getElementById('topbar-user-pill');
     await dock.toggleUserProfileFlyout(anchor);

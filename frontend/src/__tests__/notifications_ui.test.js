@@ -12,10 +12,12 @@ describe('Notifications & Multi-Channel Alerting UI Integration', () => {
     html = readIndexHtml();
   });
 
-  it('Notifications is a page of its own in the sidebar (setui-a: the System card lost its tab strip)', () => {
-    expect(html).toContain('data-settings-page="notifications/notifications"');
-    expect(html).toContain('data-mgmt-pane="mgmt-pane-notifications"');
+  it('Notifications left the sidebar: its pane opens in the Notification Center’s own Settings (notifcv-a)', () => {
+    expect(html).not.toContain('data-settings-page="notifications/notifications"');
+    expect(html).not.toContain('data-mgmt-pane="mgmt-pane-notifications"');
+    expect(html).not.toContain('data-mgmt-pane="mgmt-pane-my-alerts"');
     expect(html).not.toContain('id="mgmt-tab-notifications"');
+    expect(html).toContain('id="mgmt-pane-notifications"'); // the Household part takes it in
   });
 
   it('verifies mgmt-pane-notifications contains all 6 channel cards and master toggle', () => {
@@ -64,7 +66,10 @@ describe('Notifications & Multi-Channel Alerting UI Integration', () => {
     expect(html).toContain('id="notif-modal-channel-enable"');
     expect(html).toContain('id="notif-modal-body"');
     expect(html).toContain('id="btn-save-channel-modal"');
-    expect(html).toContain('id="notif-settings-btn"');
+    // the panel's sliders open the settings (notif-center/center.js draws them)
+    expect(fs.readFileSync(path.resolve(__dirname, '../components/notif-center/center.js'), 'utf8')).toContain(
+      'data-ncx="settings"'
+    );
   });
 
   it('verifies SUBPANE_MAP correctly routes notifications to System group', () => {
