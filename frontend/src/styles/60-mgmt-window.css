@@ -256,6 +256,8 @@
 .mgmt-sidebar-cluster { padding: 0; margin: 6px 10px; min-height: 0; border-top: 1px solid var(--kb-line-8); }
 .mgmt-sidebar-pages { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px; }
 .mgmt-sidebar-page { padding-left: 29px; font-weight: 500; min-height: 34px; }
+/* a long page name ("Restart, shut down, start over", and longer in German) takes a second line, not "…" */
+.mgmt-sidebar-page .mgmt-sidebar-text { white-space: normal; line-height: 1.25; }
 .mgmt-sidebar-group.is-open { color: var(--kb-text-strong); }
 .mgmt-sidebar-group.is-open:not(.active) { background: transparent; border-color: transparent; }
 
@@ -282,7 +284,7 @@
 .mgmt-home-act { align-self: flex-start; margin-top: auto; }
 .mgmt-home-rows, .mgmt-home-changes { display: flex; flex-direction: column; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); overflow: hidden; margin: 0; padding: 0; list-style: none; }
 .mgmt-home-row, .mgmt-home-change { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; border-top: 1px solid var(--kb-line-8); background: transparent; color: inherit; text-align: start; cursor: pointer; font: inherit; }
-.mgmt-home-rows > .mgmt-home-row:first-child, .mgmt-home-changes > li:first-child > .mgmt-home-change { border-top: 0; }
+.mgmt-home-set > .mgmt-home-row:first-child, .mgmt-home-changes > li:first-child > .mgmt-home-change { border-top: 0; }
 .mgmt-home-row:hover, .mgmt-home-change:hover:not(:disabled) { background: var(--kb-line-5); }
 .mgmt-home-change:disabled { cursor: default; }
 .mgmt-home-row .mgmt-sidebar-svg { flex: none; color: var(--kb-text-accent); }
@@ -295,9 +297,12 @@
 .mgmt-home-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border: 0; border-radius: 0; overflow: visible; }
 @container mgmtpane (max-width: 720px) { .mgmt-home-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container mgmtpane (max-width: 480px) { .mgmt-home-rows { grid-template-columns: minmax(0, 1fr); } }
-.mgmt-home-rows > .mgmt-home-row { border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); min-height: 56px; }
-.mgmt-home-rows > .mgmt-home-row:first-child { border-top: 1px solid var(--kb-line-10); }
-.mgmt-home-rows > .mgmt-home-row:hover { background: var(--kb-line-8); }
+.mgmt-home-set > .mgmt-home-row { border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-line-5); min-height: 56px; }
+.mgmt-home-set > .mgmt-home-row:first-child { border-top: 1px solid var(--kb-line-10); }
+.mgmt-home-set > .mgmt-home-row:hover { background: var(--kb-line-8); }
+/* the sidebar's clusters (settings-home.js drawRows): one card of rows each on a phone, nothing here */
+.mgmt-home-set { display: contents; }
+.mgmt-home-me { display: none; }
 .mgmt-home-row-ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
 .mgmt-home-row-text { flex: 1 1 auto; }
 .mgmt-home-row-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
@@ -426,6 +431,27 @@ body.phone-shell .mgmt-phone-head { display: flex; flex-direction: column; gap: 
 .mgmt-phone-search:focus-within { outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
 .mgmt-phone-search-input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: 16px; outline: none; }
 body.phone-shell #management-window.is-hub .management-window-header { position: absolute; clip-path: inset(50%); pointer-events: none; }
+/* polish-b, the rest of the SettingsPhone board: the account as one row, Needs a look as a sideways
+   row of small cards (each card the button; the side-scroll badge says there are more), then the
+   groups in the sidebar's clusters, a card of rows each (You is the account row) */
+body.phone-shell #mgmt-home-account, body.phone-shell .mgmt-home-count, body.phone-shell .mgmt-home-kind .ic,
+body.phone-shell #mgmt-home-all-title, body.phone-shell #mgmt-home-all-title + .mgmt-home-note,
+body.phone-shell .mgmt-home-set[data-home-set="you"] { display: none; }
+body.phone-shell .mgmt-home-me:not([hidden]) { display: flex; align-items: center; gap: 14px; grid-column: 1 / -1; width: 100%; min-height: 72px; box-sizing: border-box; padding: 12px 16px; border: 1px solid var(--kb-line-10); border-radius: 14px; background: linear-gradient(120deg, color-mix(in srgb, var(--kb-text-accent) 14%, transparent), var(--kb-line-5) 70%); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+body.phone-shell .mgmt-home-me .mgmt-home-avatar { width: 46px; height: 46px; font-size: 20px; border: 0; background: linear-gradient(135deg, var(--kb-text-accent), color-mix(in srgb, var(--kb-text-accent) 55%, var(--bg))); color: var(--accent-contrast-fg); }
+body.phone-shell .mgmt-home-me .mgmt-home-row-name { font-size: 17px; font-weight: 700; }
+body.phone-shell .mgmt-home-title { font-size: 17px; }
+body.phone-shell .mgmt-home-tiles { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+body.phone-shell .mgmt-home-tile { position: relative; flex: 0 0 168px; box-sizing: border-box; min-height: 98px; gap: 4px; padding: 10px 12px; border-radius: 14px; scroll-snap-align: start; }
+body.phone-shell .mgmt-home-tile .mgmt-home-big { line-height: 1.25; }
+body.phone-shell .mgmt-home-act { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; }
+body.phone-shell .mgmt-home-act-tx { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.phone-shell .mgmt-home-rows { display: flex; flex-direction: column; gap: 14px; }
+body.phone-shell .mgmt-home-set { display: flex; flex-direction: column; border: 1px solid var(--kb-line-10); border-radius: 14px; background: var(--kb-line-5); overflow: hidden; }
+body.phone-shell .mgmt-home-set:not(:has(> .mgmt-home-row:not([hidden]))) { display: none; }
+body.phone-shell .mgmt-home-set > .mgmt-home-row { min-height: 58px; border: 0; border-radius: 0; background: none; }
+body.phone-shell .mgmt-home-set > .mgmt-home-row:not([hidden]) ~ .mgmt-home-row { border-top: 1px solid var(--kb-line-8); }
+body.phone-shell .mgmt-home-set .mgmt-home-row-name { font-size: 15.5px; font-weight: 700; }
 .mgmt-home-ini { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); background: var(--kb-line-10); }
 /* the tablet's rail shows the same dots; a phone's strip of names puts a group's pages in the row after it */
 @media (min-width: 769px) and (max-width: 1024px) {

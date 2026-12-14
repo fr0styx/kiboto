@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1334 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1335 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -865,6 +865,7 @@ request and response schemas.
 | `POST` | `/api/v1/photos/faces/model/cancel` | `system:config` | Stops the face model download; the part fetched so far is deleted |
 | `GET` | `/api/v1/photos/favourites` | any of `shares:read`, `storage:read`, `system:view` | The person's favourite photos (the viewer's star), by day, a page at a time: only photos in the index that their library shows, so no dri… |
 | `GET` | `/api/v1/photos/folders` | any of `shares:read`, `storage:read`, `system:view` | The Folders view: the folders Photos reads (no path), or one of them with the folders below it and its own photos, from Kib's index alone… |
+| `GET` | `/api/v1/photos/in-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums that hold one photo (the viewer's Details), of those this person sees in Albums: the ones they made or are invited to |
 | `GET` | `/api/v1/photos/invitees` | any of `shares:user_write`, `files:write`, `storage:admin` | The people and groups an album can be shared with (names only), for those who make and change albums: guests and read-only tokens don't g… |
 | `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees (the person's level of detail unless given), for the app's offline map |
 | `GET` | `/api/v1/photos/on-this-day` | any of `shares:read`, `storage:read`, `system:view` | Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year |

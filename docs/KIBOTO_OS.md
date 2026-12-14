@@ -241,7 +241,7 @@ the router, or a network you share with people you do not know.
 
 ## Updates
 
-Kiboto updates itself from Settings → General → About & updates, as it does elsewhere. A new version is put beside the
+Kiboto updates itself from Settings → System → Updates, as it does elsewhere. A new version is put beside the
 running one and switched to; if it does not start, the machine goes back to the version before and
 says so. Running `install.sh` again on a machine Kiboto already runs does the same: it hands the
 version to Kiboto's updater and says how it ended. `--force` reinstalls instead, without the copy
@@ -278,7 +278,7 @@ before Debian's packages change (at most one copy every 12 hours), Kiboto keeps 
 The five newest copies stay, and the newest one made before a Kiboto update is always among them.
 To use one, choose **Kiboto: start from before an update** in the menu shown when the machine starts,
 then a copy: that start uses the copy, and the next ordinary start is the current system again.
-**Settings → This machine → Copies before updates** lists them, and **Start from this copy once**
+**Settings → System → Start from before an update** lists them, and **Start from this copy once**
 there chooses one for the next start without the menu: restart the machine when you are ready (Kiboto
 never restarts it), and the start after that is the current system again. What you change while the
 copy runs is not kept. The choice is kept on the EFI partition, where the boot menu can clear it

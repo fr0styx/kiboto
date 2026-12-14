@@ -1018,3 +1018,43 @@ def test_a_map_square_of_zero_or_less_is_clamped(client, auth_headers, lib):
     assert photo_library.album(SYSTEM, "cell", key, 0, 10, 0.0)["total"] == 2  # as a 0.1 degree square
     res = client.get("/api/photos/album", params={"kind": "cell", "key": "1:1", "cell": 0}, headers=auth_headers)
     assert res.status_code == 200 and res.json()["total"] == 0
+
+
+# ---------- the viewer's Details: the albums that hold a photo (polish-b) ----------
+
+
+def test_a_photo_names_only_the_albums_its_viewer_sees(family, private_is_hidden):
+    _engine, root = family
+    ann, ben, cat, dan = (_person(n) for n in ("ann", "ben", "cat", "dan"))
+    admin = _person("root", role="superadmin", scopes=["*"])
+    rome, diary = str(root / "rome.jpg"), str(root / "secret" / "diary.jpg")
+    zoo = photo_albums.create(ann, "zoo trip", ["ben"], [])["id"]
+    autumn = photo_albums.create(ann, "Autumn", [], ["kids"])["id"]
+    mine = photo_albums.create(cat, "Cat's own", [], [])["id"]
+    for aid, who in ((zoo, ann), (autumn, ann), (mine, cat)):
+        photo_albums.add(aid, who, [rome])
+    photo_albums.add(zoo, ann, [diary])
+
+    names = lambda who, p=rome: [a["title"] for a in photo_albums.holding(p, who)]  # noqa: E731
+    assert names(ann) == ["Autumn", "zoo trip"]  # by title, whatever its case
+    assert names(ben) == ["zoo trip"]  # invited to one only
+    assert names(dan) == ["Autumn"]  # invited through the kids group
+    assert names(cat) == ["Cat's own"]  # cat's private album shows to cat alone
+    assert names(admin) == []  # an administrator sees no one's private albums here
+    assert photo_albums.holding(rome, ann)[0] == {"id": autumn, "title": "Autumn"}
+    assert names(ann, diary) == ["zoo trip"] and names(ben, diary) == []  # ben may not open the diary
+    assert names(ann, str(root / "beach.jpg")) == []  # in no album
+    assert names(ann, "/x/../" + os.path.basename(rome)) == [] and names(ann, "") == []  # not a clean path
+
+
+def test_the_route_answers_for_the_person_asking(client, auth_headers, lib, monkeypatch):
+    _engine, root = lib
+    rome = str(root / "rome.jpg")
+    aid = client.post("/api/photos/shared-albums", json={"title": "Trip"}, headers=auth_headers).json()["id"]
+    client.post(f"/api/photos/shared-albums/{aid}/photos", json={"paths": [rome]}, headers=auth_headers)
+    got = client.get("/api/photos/in-albums", params={"path": rome}, headers=auth_headers)
+    assert got.status_code == 200 and got.json() == {"albums": [{"id": aid, "title": "Trip"}]}
+    assert client.get(
+        "/api/photos/in-albums", params={"path": str(root / "beach.jpg")}, headers=auth_headers
+    ).json() == {"albums": []}
+    assert client.get("/api/photos/in-albums", headers=auth_headers).status_code == 422

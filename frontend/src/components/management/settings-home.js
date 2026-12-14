@@ -57,12 +57,19 @@ export function devicesLine(sessions) {
 }
 
 /** The card of the person signed in: picture, name, role, whether two-step sign-in is on, and on how
- *  many devices they are signed in (once that answer is in). */
+ *  many devices they are signed in (once that answer is in). On a phone it is one row instead, the
+ *  picture and the name opening My account (polish-b, the SettingsPhone board). */
 export function paintAccount(root = document, user = currentUser(), devices = '') {
   const card = el(root, 'mgmt-home-account');
   if (!card) return false;
   card.hidden = !user;
+  const me = el(root, 'mgmt-home-me');
+  if (me) me.hidden = !user;
   if (!user) return false;
+  const meName = me?.querySelector('.mgmt-home-row-name');
+  if (meName) meName.textContent = user.display_name || user.username || '';
+  const mePic = /** @type {HTMLElement | null | undefined} */ (me?.querySelector('.mgmt-home-avatar'));
+  if (mePic) paintAvatar(mePic, user);
   const name = el(root, 'mgmt-home-name');
   if (name) name.textContent = user.display_name || user.username || '';
   const line = el(root, 'mgmt-home-account-line');
@@ -85,7 +92,7 @@ const TILES = [
   ['alerts', '#i-bell', 'setx.t_alerts', 'Alerts', 'setx.t_alerts_act', 'See alerts', ''],
 ];
 
-/** Draws the four tiles of Needs a look, hidden until each has its answer. */
+/** Draws the four tiles of Needs a look (updates, drive health, last backup, alerts), hidden until each has its answer. */
 export function drawTiles(root = document) {
   const box = el(root, 'mgmt-home-tiles');
   if (!box || box.querySelector('.mgmt-home-tile')) return false;
@@ -117,7 +124,10 @@ export function drawTiles(root = document) {
     act.type = 'button';
     act.className = 'btn-pill-toggle mgmt-home-act';
     act.id = `mgmt-home-${id}-act`;
-    act.textContent = t(actKey, actEn);
+    const words = document.createElement('span');
+    words.className = 'mgmt-home-act-tx'; // on a phone the whole tile is the button, its words read out only
+    words.textContent = t(actKey, actEn);
+    act.append(words);
     tile.append(kind, big, note, act);
     box.append(tile);
   }
@@ -142,7 +152,8 @@ function setTile(root, id, o) {
   if (btn) {
     btn.hidden = !o.act;
     btn.onclick = o.act || null;
-    if (o.actText) btn.textContent = o.actText;
+    const words = btn.querySelector('.mgmt-home-act-tx');
+    if (o.actText && words) words.textContent = o.actText;
   }
 }
 
@@ -273,11 +284,20 @@ const LINE_IDS = {
   hardware: 'mgmt-hub-cooling-line',
 };
 
-/** Everything: one card per group of the sidebar, in its order, with its icon, name and a live line. */
+/** Everything: one card per group of the sidebar, in its order, with its icon, name and a live line.
+ *  The groups come in the sidebar's clusters (a set each): a phone draws each set as one card of rows. */
 export function drawRows(root = document) {
   const box = el(root, 'mgmt-home-rows');
   if (!box || box.querySelector('.mgmt-home-row')) return false;
-  for (const g of root.querySelectorAll('.mgmt-sidebar-item[data-settings-group]')) {
+  /** @type {HTMLElement | null} */
+  let set = null;
+  for (const g of root.querySelectorAll('.mgmt-sidebar-item[data-settings-group], .mgmt-sidebar-cluster')) {
+    if (!set || g.classList.contains('mgmt-sidebar-cluster')) {
+      set = document.createElement('div');
+      set.className = 'mgmt-home-set';
+      box.append(set);
+      if (g.classList.contains('mgmt-sidebar-cluster')) continue;
+    }
     const group = /** @type {HTMLElement} */ (g).dataset.settingsGroup || '';
     const row = document.createElement('button');
     row.type = 'button';
@@ -306,8 +326,10 @@ export function drawRows(root = document) {
     chev.className = 'mgmt-home-chev';
     chev.setAttribute('aria-hidden', 'true');
     row.append(text, chev);
-    box.append(row);
+    if (!set.firstChild) set.dataset.homeSet = group;
+    set.append(row);
   }
+  for (const empty of box.querySelectorAll('.mgmt-home-set:empty')) empty.remove();
   return true;
 }
 

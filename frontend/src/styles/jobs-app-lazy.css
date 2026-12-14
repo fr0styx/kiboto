@@ -126,7 +126,6 @@
 /* a phone (and a narrow window): Now / Coming up / Finished as tabs, one part at a time, 44 px targets,
    round Pause and Cancel, the next scheduled job at the foot */
 @media (max-width: 768px) {
-  body.phone-shell .jobs-app-window > .os-window-header { display: none; }
   .jobsapp-top { flex-wrap: wrap; gap: 8px; padding: 14px 16px 6px; }
   .jobsapp-line { display: none; }
   .jobsapp-pill { display: inline-flex; }

@@ -122,7 +122,7 @@ describe('the page addresses', () => {
       section: 'mgmt-sec-storage',
       pane: 'mgmt-pane-chassis-twin',
     });
-    // a renamed page's old address (setui-b): Connections is Keys and company sign-in
+    // a renamed page's old address (setui-b): Connections is Keys for apps and scripts (polish-b)
     expect(settingsTarget('settings/security/connections')).toEqual({
       hub: false,
       section: 'mgmt-sec-system-group',
@@ -178,7 +178,7 @@ describe('the groups follow the open page and the person', () => {
     expect(group?.getAttribute('aria-expanded')).toBe('true');
     expect(document.getElementById('mgmt-pages-security')?.hidden).toBe(false);
     expect(document.getElementById('mgmt-pages-you')?.hidden).toBe(true);
-    expect(document.getElementById('management-header-title-text')?.textContent).toBe('Keys and company sign-in');
+    expect(document.getElementById('management-header-title-text')?.textContent).toBe('Keys for apps and scripts');
     expect(document.querySelector('.mgmt-title-ic use')?.getAttribute('href')).toBe('#i-shield');
     expect(location.hash).toBe('#/settings/security/keys');
     syncSettingsNav(document.querySelector('[data-mgmt-target="management-hub-view"]'));

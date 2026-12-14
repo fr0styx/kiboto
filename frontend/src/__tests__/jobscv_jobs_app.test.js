@@ -218,6 +218,8 @@ describe('the Jobs window', () => {
   it('draws Needs you, Running now, Waiting, Finished today and Coming up', async () => {
     openJobsApp();
     await vi.waitFor(() => expect(win().querySelectorAll('.jobsapp-cu').length).toBe(3));
+    // on a phone its own header (the big title, the pill, More) takes the title strip's place (polish-b)
+    expect(win().dataset.phoneHead).toBe('1');
     const need = /** @type {HTMLElement} */ (win().querySelector('.jobsapp-need'));
     expect(need.textContent).toContain('Didn’t finish');
     expect(need.textContent).toContain('The USB drive was unplugged.');

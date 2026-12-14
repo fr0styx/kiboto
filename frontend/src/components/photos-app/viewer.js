@@ -209,6 +209,10 @@ function createViewer(host, list, start) {
     getInsights(p.path)
       .then(done('insights', ['place']))
       .catch(() => {});
+    photosApi
+      .inAlbums(p.path)
+      .then((res) => done('albums', ['facts'])(res?.albums || []))
+      .catch(() => {});
     if (p.file_id)
       photosApi
         .photoPeople(p.file_id)

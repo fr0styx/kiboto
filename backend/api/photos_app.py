@@ -11,7 +11,7 @@ import secrets
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -484,6 +484,24 @@ async def photos_invitees(principal: AuthenticatedPrincipal = Depends(get_curren
         return {"users": users, "groups": sorted(people_groups.list_groups())}
 
     return await asyncio.to_thread(people)
+
+
+class PhotoAlbumRef(BaseModel):
+    id: str
+    title: str
+
+
+class PhotoInAlbumsOut(BaseModel):
+    albums: list[PhotoAlbumRef]
+
+
+@router.get("/photos/in-albums", dependencies=[READ], response_model=PhotoInAlbumsOut)
+async def photos_in_albums(
+    path: str = Query(..., max_length=4096), principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """The albums that hold one photo (the viewer's Details), of those this person sees in Albums:
+    the ones they made or are invited to. Nothing for a photo they may not open."""
+    return {"albums": await asyncio.to_thread(photo_albums.holding, path, principal)}
 
 
 @router.get("/photos/shared-albums", dependencies=[READ])

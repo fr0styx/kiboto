@@ -76,11 +76,13 @@ describe('who else can see it, as the board says it', () => {
 });
 
 describe('the phone’s Filter fold', () => {
-  it('names what is chosen, with a × only where it is not the usual', () => {
+  it('names what is chosen, each with a × (the usual 7 days too: polish-b); everything kept has no chip', () => {
     const box = document.createElement('div');
     box.innerHTML = filterSumHtml({ span: 'week', category: '', q: '' });
-    expect(box.textContent).toBe('7 days');
-    expect(box.querySelector('[data-unset]')).toBeNull();
+    expect(box.querySelector('.actlog-fchip')?.firstChild?.textContent).toBe('7 days');
+    expect(box.querySelector('[data-unset="when"]')?.getAttribute('aria-label')).toBe('Remove 7 days');
+    box.innerHTML = filterSumHtml({ span: 'all', category: '', q: '' });
+    expect(box.querySelector('.actlog-fchip')).toBeNull();
     box.innerHTML = filterSumHtml({ span: 'day', category: 'files', q: '' });
     expect([...box.querySelectorAll('.actlog-fchip')].map((c) => c.firstChild?.textContent)).toEqual([
       'Today',
@@ -112,6 +114,12 @@ describe('the phone’s Filter fold', () => {
     /** @type {HTMLButtonElement} */ (host.querySelector('[data-unset="cat"]')).click();
     await vi.waitFor(() => expect(host.querySelector('[data-unset="cat"]')).toBeNull());
     expect(String(get.mock.calls.at(-1)?.[0] || '')).not.toContain('category=');
+    // the 7 days chip's × clears the time filter: everything kept, Clear brings the 7 days back
+    expect(String(get.mock.calls.at(-1)?.[0] || '')).toContain('since=');
+    /** @type {HTMLButtonElement} */ (host.querySelector('[data-unset="when"]')).click();
+    await vi.waitFor(() => expect(host.querySelector('[data-unset="when"]')).toBeNull());
+    expect(String(get.mock.calls.at(-1)?.[0] || '')).not.toContain('since=');
+    expect(/** @type {HTMLElement} */ (host.querySelector('.actlog-clear')).hidden).toBe(false);
     // icons are drawn, never shown as their markup's text
     expect(host.querySelector('[data-filter-open] svg path')).not.toBeNull();
     expect(host.textContent).not.toContain('<svg');

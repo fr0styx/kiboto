@@ -684,7 +684,7 @@ The security check warns when an AI container publishes a port on all interfaces
 
 ### In-App Self-Updater (Web Desktop)
 Administrators can check for updates and trigger 1-click container self-updates directly from the Web Desktop:
-1. Open **Settings** → **General** → **About & updates**.
+1. Open **Settings** → **System** → **Updates**.
 2. Select your preferred channel (Kiboto keeps the choice on the server, so every browser shows it):
    - **Stable** (default): every release, as soon as its install checks have passed. There is no waiting week.
    - **Beta**: every release as soon as it is built and tested, a little before Stable.

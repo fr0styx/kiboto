@@ -1,6 +1,7 @@
 // The Photos viewer's Details (viewer.js): the caption, the people found in the photo (an unnamed one
 // can be named here), the place with a small map drawn on this NAS (only when the photo has a
-// location), the camera on one line, the file, and its folder with "Show in Files". Each part is
+// location), the camera on one line, the file, its folder with "Show in Files", and the albums that
+// hold it (those the person sees in Albums: polish-b, the PhotosViewer board). Each part is
 // drawn when its answer arrives; a caption being typed is never drawn over.
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
@@ -13,7 +14,7 @@ import { faceFit } from './people.js';
 /**
  * What the panel shows of one photo, as each answer arrives.
  * @typedef {{item: any, meta?: any, marks?: any, insights?: any, people?: any[]|null,
- *   canMark?: boolean, canName?: boolean}} InfoData
+ *   albums?: {id: string, title: string}[], canMark?: boolean, canName?: boolean}} InfoData
  */
 
 const X_ICON = raw(
@@ -121,7 +122,8 @@ function factsHtml(/** @type {InfoData} */ d) {
     <div class="pa-vi-fact"><span class="pa-vi-k">${t('vdet.folder', 'Folder')}</span>
       <span class="pa-vi-v is-mono" title="${path}">${shortFolder(path)}</span>
       <button type="button" class="btn-pill-toggle is-small pa-vi-files" data-vi-files>${t('vapp.show_in_files', 'Show in Files')}</button>
-    </div>`;
+    </div>
+    ${fact(t('phb.albums', 'Albums'), (d.albums || []).map((a) => a.title).join(', '))}`;
 }
 
 /** Puts the photo's own small picture in each face's circle, zoomed to the face. */

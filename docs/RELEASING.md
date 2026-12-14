@@ -14,7 +14,7 @@ that run finishes, the release is a pre-release on the beta channel.
 | `:latest`, `:stable`, `:X.Y` | the newest release whose promotion passed | the Stable channel (default) and Compose files that pin `:latest` |
 
 Each tag also exists with `-core` for the core image. The channel is chosen under Settings →
-General → About & updates and kept on the server; until someone chooses, `UPDATE_CHANNEL`
+System → Updates and kept on the server; until someone chooses, `UPDATE_CHANNEL`
 decides.
 
 ## Version numbers and changelog entries
@@ -48,8 +48,8 @@ decides.
    "… (beta)". A machine Kiboto runs installs only images signed for a version tag, so a push
    to main alone cannot sign what it installs (`KIBOTO_ACCEPT_MAIN_BUILDS=1` lets a test machine
    take main builds).
-3. Until its promotion finishes, the release is on the Beta channel only (Settings → General →
-   About & updates → Beta).
+3. Until its promotion finishes, the release is on the Beta channel only (Settings → System →
+   Updates → Beta).
 4. The release job's last step starts **Promote release** for the new version. It installs the
    release's install image for real, verifies the image signature, moves `:latest`, `:stable` and
    `:X.Y` to it, and marks the GitHub release as the latest, so the app's Stable channel offers it.

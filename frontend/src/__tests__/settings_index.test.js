@@ -122,7 +122,7 @@ describe('matching', () => {
     expect(names('2fa').slice(0, 3)).toEqual(expect.arrayContaining(['Two-step sign-in and passkeys']));
     expect(names('smb')[0]).toBe('Shared folders');
     expect(names('fan')).toContain('Cooling');
-    expect(find('update').map((i) => `${i.name} ${i.path}`)).toContain('Updates System › About & updates');
+    expect(find('update').map((i) => `${i.name} ${i.path}`)).toContain('Updates System › About and name');
     for (const q of ['ip', 'dhcp']) expect(names(q)[0]).toBe('Network');
   });
 

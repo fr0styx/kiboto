@@ -138,6 +138,12 @@ On a phone, Drive Health's list starts with the drives in miniature and the driv
 
 Calendar: while phones sync, the open Calendar window shows a change made on a phone within 20 seconds, without a reload.
 
+Settings on a phone: under the title and Find a setting, the account is one row that opens My account, Needs a look is a sideways row of small cards (each card opens its place, and an arrow says there are more), and the groups follow as cards of rows, as the sidebar groups them.
+
+Settings: some pages have clearer names: Keys for apps and scripts, UPS and power use (also its desktop shortcut), About and name, Start from before an update, and Restart, shut down, start over. A long page name in the sidebar takes a second line instead of being cut off.
+
+Activity on a phone: the 7 days chip has a × too; it shows everything kept.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -226,6 +232,8 @@ Calendar: phones read your calendars and tasks in their own calendar app (CalDAV
 
 Calendar: phones make, change and delete events and tasks over CalDAV in the calendars the person may change in Kiboto (kids only look at Family and shared calendars). A change made in Kiboto in between is not overwritten: the phone reads it again first. A deleted item waits 30 days in Recently deleted.
 
+Photos: a photo's Details name the shared albums that hold it, only those you made or were invited to.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -265,6 +273,8 @@ Virtual Machines Settings on Kiboto OS: a machine whose disks were moved to anot
 Videos: a show or film with only a portrait poster no longer shows as a narrow strip beside a cut-off title in a wide tile; the poster is shown whole over a blurred copy of itself.
 
 Apps: starting a Docker cleanup could now and then fail with an error instead of showing its progress.
+
+Jobs on a phone no longer shows its title strip under the phone's top bar.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

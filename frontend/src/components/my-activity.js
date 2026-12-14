@@ -474,7 +474,8 @@ export function mineToolsHtml(kid) {
 }
 
 /** On a phone the filters fold behind one Filter button; what is chosen shows beside it as
- *  chips, each with a × that puts it back. */
+ *  chips, each with a ×: the time chip's × (the usual 7 days too) shows everything kept, the
+ *  type chip's shows every type (polish-b, the ActivityPhone board). */
 export function filterSumHtml(f) {
   const word = (rows, v) => {
     const row = rows.find((r) => r[0] === v);
@@ -482,7 +483,8 @@ export function filterSumHtml(f) {
   };
   const chip = (what, label, undo) =>
     html`<span class="actlog-fchip">${label}${undo ? html`<button type="button" class="actlog-fx" data-unset="${what}" aria-label="${t('actv.unset', 'Remove {what}', { what: label })}">×</button>` : ''}</span>`;
-  return html`${chip('when', word(WHEN, f.span) || word(WHEN, 'week'), f.span !== 'week')}${f.category ? chip('cat', word(CHIPS, f.category), true) : ''}`;
+  const span = f.span === 'all' ? '' : word(WHEN, f.span) || word(WHEN, 'week');
+  return html`${span ? chip('when', span, true) : ''}${f.category ? chip('cat', word(CHIPS, f.category), true) : ''}`;
 }
 
 /** The picked dates' form under the When chips (Pick dates…). */
@@ -786,7 +788,7 @@ async function onMineClick(el, { f, load, loadSide, state, before, host, openSet
   const unset = /** @type {HTMLElement | null} */ (el.closest('[data-unset]'));
   if (unset) {
     if (unset.dataset.unset === 'when') {
-      f.span = 'week';
+      f.span = 'all';
       delete f.since;
       delete f.until;
     } else f.category = '';

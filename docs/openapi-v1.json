@@ -52031,6 +52031,24 @@
     "title": "PhonesOut",
     "type": "object"
    },
+   "PhotoAlbumRef": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title"
+    ],
+    "title": "PhotoAlbumRef",
+    "type": "object"
+   },
    "PhotoCrop": {
     "properties": {
      "h": {
@@ -52121,6 +52139,22 @@
      "destination"
     ],
     "title": "PhotoImportStart",
+    "type": "object"
+   },
+   "PhotoInAlbumsOut": {
+    "properties": {
+     "albums": {
+      "items": {
+       "$ref": "#/components/schemas/PhotoAlbumRef"
+      },
+      "title": "Albums",
+      "type": "array"
+     }
+    },
+    "required": [
+     "albums"
+    ],
+    "title": "PhotoInAlbumsOut",
     "type": "object"
    },
    "PhotoMetaIn": {
@@ -115291,6 +115325,54 @@
      }
     },
     "summary": "Photos Folders",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/in-albums": {
+   "get": {
+    "description": "The albums that hold one photo (the viewer's Details), of those this person sees in Albums:\nthe ones they made or are invited to. Nothing for a photo they may not open.",
+    "operationId": "photos_in_albums_api_v1_photos_in_albums_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "maxLength": 4096,
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoInAlbumsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos In Albums",
     "tags": [
      "Photos"
     ],

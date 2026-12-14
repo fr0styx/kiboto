@@ -640,6 +640,7 @@
   "frontend/src/__tests__/player_tap_highlight.test.js": 0.04,
   "frontend/src/__tests__/player_touch_hud.test.js": 0.15,
   "frontend/src/__tests__/player_up_next.test.js": 0.41,
+  "frontend/src/__tests__/polish_b_settings.test.js": 0.29,
   "frontend/src/__tests__/poll_while_open.test.js": 0.06,
   "frontend/src/__tests__/pool_aux_vdevs.test.js": 0.18,
   "frontend/src/__tests__/pool_btrfs_maintenance.test.js": 0.13,

@@ -408,6 +408,34 @@ describe('Details', () => {
     expect(vw().querySelector('.pa-vi-name-form')).toBeNull();
   });
 
+  it('names the albums that hold the photo, as the server lists them for this person (polish-b)', async () => {
+    host();
+    answers['/api/fs/preview'] = { size: 10, exif: {} };
+    answers['/api/photos/in-albums'] = (url) =>
+      url.includes('p1.jpg')
+        ? {
+            albums: [
+              { id: 'a', title: 'Autumn 2026' },
+              { id: 'b', title: 'Family' },
+            ],
+          }
+        : { albums: [] };
+    pv.openViewer([photo(1), photo(2)], 0);
+    btn('info').click();
+    const facts = () => /** @type {HTMLElement} */ (vw().querySelector('[data-vi="facts"]'));
+    await vi.waitFor(() => expect(facts().textContent).toContain('Autumn 2026, Family'));
+    expect(calls.some((c) => c[1] === `/api/photos/in-albums?path=${encodeURIComponent(photo(1).path)}`)).toBe(true);
+    expect([...facts().querySelectorAll('.pa-vi-k')].map((k) => k.textContent)).toContain('Albums');
+    key('ArrowRight');
+    await vi.waitFor(() =>
+      expect(
+        calls.some((c) => String(c[1]).includes('in-albums?path=%2Fmnt%2Fuser%2FPhotos%2F2026%2FOctober%2Fp2.jpg'))
+      ).toBe(true)
+    );
+    await flush();
+    expect(facts().textContent).not.toContain('Albums'); // in none: no row
+  });
+
   it('shows a guest the caption as words, and a kid the people without "Add a name"', async () => {
     host();
     overview = { can_album: false, can_link: false, can_name: false };

@@ -149,6 +149,22 @@ def mine(principal: Any) -> list[dict[str, Any]]:
     return found
 
 
+def holding(path: str, principal: Any) -> list[dict[str, str]]:
+    """The albums that hold one photo, of those the albums list shows this person (made or invited
+    to: another person's album never shows, to an administrator neither), by title. Nothing for a
+    photo the person may not open. Read from the albums file alone: no drive wakes."""
+    p = _clean(path)
+    if not p or not photo_index.readable(principal)(p):
+        return []
+    me = _user(principal)
+    found = [
+        {"id": a["id"], "title": a["title"]}
+        for a in _load().values()
+        if invited(a, me) and any(i.get("path") == p for i in a.get("items", []))
+    ]
+    return sorted(found, key=lambda a: a["title"].casefold())
+
+
 @json_locked(lambda *a, **k: _file())
 def create(principal: Any, title: str, users: list[str] | None, groups: list[str] | None) -> dict[str, Any]:
     if getattr(principal, "role_id", "") == "guest":

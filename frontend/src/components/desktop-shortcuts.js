@@ -129,7 +129,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'ups-desktop-icon',
     route: 'power',
     get name() {
-      return t('mgmt.sidebar_ups', 'Power');
+      return t('setb.page_power', 'UPS and power use'); // its page's name in the sidebar (polish-b)
     },
     get title() {
       return t('dsc.ups', 'UPS & Power Integrity');

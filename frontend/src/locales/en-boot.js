@@ -335,7 +335,6 @@ export default {
   "mgmt.nav_label": "Settings sections",
   "mgmt.network_sec_title": "Network",
   "mgmt.sidebar_ups": "Power",
-  "mgmt.subtab_about": "About & updates",
   "mgmt.system_title": "System",
   "mgmt.ups_btn_simulate": "Practice run",
   "mgmt.ups_drawer_desc": "Manage UPS drivers, battery thresholds, and automated atomic powerdown policies.",

@@ -734,7 +734,7 @@ function shell() {
     html`<button type="button" role="radio" class="jobsapp-seg" data-scope="${v}" aria-checked="false">${t(key, words)}</button>`;
   const tab = (/** @type {string} */ v, /** @type {string} */ key, /** @type {string} */ words) =>
     html`<button type="button" role="tab" class="jobsapp-tab" data-jobsapp-view="${v}" data-jobsapp-tab="${v}" data-tab-target="jobsapp-pane-${v}" aria-selected="false">${t(key, words)}</button>`;
-  return html`<div id="${WIN_ID}" class="os-window jobs-app-window" role="dialog" aria-labelledby="jobsapp-title" data-view="now">
+  return html`<div id="${WIN_ID}" class="os-window jobs-app-window" role="dialog" aria-labelledby="jobsapp-title" data-view="now" data-phone-head="1">
     <div class="os-window-header">
       <div class="os-window-title"><svg class="ic jobsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="jobsapp-title">${t('jobs.title', 'Jobs')}</span></div>
       <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'window.close', 'Close')}</div>

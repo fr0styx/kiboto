@@ -45,6 +45,8 @@ export const photosApi = {
   setPerson: (/** @type {number} */ id, /** @type {any} */ body) => api.put(`/api/photos/people/${enc(id)}`, body),
   invitees: () => api.get('/api/photos/invitees'),
   shared: () => api.get('/api/photos/shared-albums'),
+  // the albums this person sees that hold one photo (the viewer's Details)
+  inAlbums: (/** @type {string} */ path) => api.get(`/api/photos/in-albums?${query({ path })}`),
   sharedOne: (/** @type {string} */ id) => api.get(albumUrl(id)),
   newShared: (/** @type {any} */ body) => api.post('/api/photos/shared-albums', body),
   changeShared: (/** @type {string} */ id, /** @type {any} */ body) => api.put(albumUrl(id), body),

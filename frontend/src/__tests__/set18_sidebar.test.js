@@ -29,7 +29,7 @@ describe('the sidebar (SET-18; regrouped by setui-a)', () => {
       'system',
     ]);
     expect(keys[0]).toBe('mgmt.sidebar_overview');
-    expect(keys).toContain('mgmt.sidebar_ups'); // Power, a page of Hardware & power
+    expect(keys).toContain('setb.page_power'); // UPS and power use, a page of Hardware & power (polish-b)
     expect((nav().match(/mgmt-sidebar-cluster/g) || []).length).toBe(3); // lines between the four clusters
     expect(nav()).not.toContain('mgmt.cat_'); // no headings and no Advanced group any more
     expect(nav()).not.toContain('data-group="advanced"');

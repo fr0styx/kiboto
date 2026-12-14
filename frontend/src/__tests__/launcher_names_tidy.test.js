@@ -132,7 +132,7 @@ describe('desktop icons and shortcuts say the name', () => {
       'storage-desktop-icon': 'mgmt.sidebar_storage',
       'network-desktop-icon': 'mgmt.sidebar_network',
       'hardware-desktop-icon': 'mgmt.sidebar_hardware',
-      'ups-desktop-icon': 'mgmt.sidebar_ups',
+      'ups-desktop-icon': 'setb.page_power',
       'settings-desktop-icon': 'mgmt.sidebar_security',
     };
     for (const [id, key] of Object.entries(pages)) {
