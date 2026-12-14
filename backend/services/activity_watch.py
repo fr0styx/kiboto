@@ -10,6 +10,7 @@ wakes for it) and hands each to syslog and to the alert rules. The alerts that K
 from __future__ import annotations
 
 import contextlib
+import datetime
 import ipaddress
 import os
 import socket
@@ -27,6 +28,9 @@ from backend.services.syslog_forward import SENDER, format_5424
 STATE_FILE = os.path.join(DATA_DIR, "activity.json")
 # where the copy got to in each store, so a restart goes on from there instead of leaving a gap
 MARKS_FILE = os.path.join(DATA_DIR, "activity_marks.json")
+# the ISO week the Monday summary went out for, so it goes once a week, also across restarts
+WEEKLY_FILE = os.path.join(DATA_DIR, "activity_weekly.json")
+WEEKLY_HOUR = 8  # Monday from 08:00 on the NAS's clock
 POLL_EVERY = 5.0
 MARKS_EVERY = 30.0
 BATCH = 500
@@ -36,9 +40,13 @@ DEFAULT_CATEGORIES = ("signins", "settings")
 # kind -> English title; the interface and the alert text name them by alert.activity.<kind>
 ALERT_KINDS: dict[str, str] = {
     "signin_failed_outside": "A sign-in from outside the home network failed",
+    # one person deleted activity_timeline.MANY_AT_ONCE files or more within one clock hour
+    "many_deletes": "Many files were deleted at once",
     "settings_by_non_admin": "Settings were changed by someone who is not an administrator",
     "block_added": "An address was blocked",
     "token_change": "A change was made with an API token",
+    # Monday from WEEKLY_HOUR: the last 7 days in figures (no entry starts it)
+    "weekly_summary": "The week's activity",
 }
 # sent already by the security alerts, whatever is chosen here (shown as always on)
 ALWAYS_SENT = ("new_device",)
@@ -207,6 +215,65 @@ def _alert(kind: str, row: dict[str, Any]) -> None:
     )
 
 
+# ---- the Monday summary
+
+
+def weekly_week(now: float, sent: str) -> str:
+    """The ISO week ("2026-W51") whose summary is due at `now` on the NAS's clock: on a Monday from
+    WEEKLY_HOUR, once; "" otherwise."""
+    lt = time.localtime(now)
+    if lt.tm_wday != 0 or lt.tm_hour < WEEKLY_HOUR:
+        return ""
+    year, week, _day = datetime.date(lt.tm_year, lt.tm_mon, lt.tm_mday).isocalendar()
+    due = f"{year}-W{week:02d}"
+    return "" if due == sent else due
+
+
+def weekly_if_due(cfg: dict[str, Any], now: float | None = None) -> bool:
+    """Sends the last 7 days in figures to the admins when the Monday summary is on and due; the
+    week is written down first, so a send that fails is not tried again every few seconds."""
+    if not cfg["alerts"].get("weekly_summary"):
+        return False
+    now = time.time() if now is None else now
+    with locked_json(WEEKLY_FILE):
+        saved = read_json(WEEKLY_FILE, {})
+        week = weekly_week(now, str(saved.get("sent") or "") if isinstance(saved, dict) else "")
+        if not week:
+            return False
+        atomic_write_json(WEEKLY_FILE, {"sent": week})
+    c = activity_timeline.summary(
+        activity_timeline.Filters(since=now - 7 * 86400, until=now, sources=("change", "security", "file"))
+    )
+    params = {
+        "signins": c.get("signins", 0),
+        "new_devices": c.get("new_devices", 0),
+        "wrong": c.get("failed_signins", 0),
+        "many": c.get("many_at_once", 0),
+        "files": c.get("files", 0),
+        "settings": c.get("settings", 0),
+    }
+    from backend.services.notifications import send_notification
+
+    try:
+        send_notification(
+            f"Kiboto activity: {ALERT_KINDS['weekly_summary']}",
+            "Last 7 days: {signins} sign-ins, {new_devices} new devices, {wrong} wrong passwords, "
+            "{many} times many files at once, {files} files changed, {settings} settings changed".format(**params),
+            text={
+                "title_key": "alert.activity.weekly_summary",  # gitleaks:allow (a text key)
+                "msg_key": "alert.activity.weekly_msg",  # gitleaks:allow (a text key)
+                "params": params,
+            },
+            level="info",
+            event_type="security",
+            dedup_key=f"activity:weekly:{week}",
+        )
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        logger.warning("[Activity] The weekly activity summary could not be sent", exc_info=True)
+        return False
+    return True
+
+
 # ---- the watcher
 
 
@@ -234,12 +301,44 @@ def handle(rows: list[dict[str, Any]], cfg: dict[str, Any]) -> int:
             SENDER.put(format_5424(row, host))
         kind = alert_kind(row)
         if kind and cfg["alerts"].get(kind):
-            try:
-                _alert(kind, row)
-                sent += 1
-            except (OSError, ValueError, RuntimeError, KeyError, TypeError):
-                logger.warning("[Activity] An activity alert could not be sent", exc_info=True)
+            sent += _send(kind, row)
+    if cfg["alerts"].get("many_deletes"):
+        sent += sum(_send("many_deletes", row) for row in many_deleted(rows))
     return sent
+
+
+def _send(kind: str, row: dict[str, Any]) -> int:
+    try:
+        _alert(kind, row)
+        return 1
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        logger.warning("[Activity] An activity alert could not be sent", exc_info=True)
+        return 0
+
+
+def many_deleted(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """For each person whose deletes in these new rows took their count for a clock hour to
+    activity_timeline.MANY_AT_ONCE or past it, one row to alert with: told once per person and hour,
+    when the count crosses (counted in the store up to the last row read, so a long batch splits
+    nothing)."""
+    many = activity_timeline.MANY_AT_ONCE
+    seen: dict[tuple[str, int], dict[str, Any]] = {}
+    for row in rows:
+        who = str(row.get("person") or "")
+        if row.get("source") != "file" or row.get("kind") not in activity_timeline.DELETES or not who:
+            continue
+        items = (row.get("fields") or {}).get("items")
+        n = max(items, 1) if isinstance(items, int) and not isinstance(items, bool) else 1
+        got = seen.setdefault((who.lower(), int(float(row["ts"]) // 3600)), {"row": row, "n": 0, "last": 0})
+        got["n"] += n
+        got["last"] = max(got["last"], int(row.get("id") or 0))
+        got["row"] = row
+    out = []
+    for (_who, hour), got in seen.items():
+        total = activity_timeline.deleted_in_hour(got["row"]["person"], hour * 3600.0, got["last"])
+        if total >= many > total - got["n"]:
+            out.append({**got["row"], "text": f"{total} files deleted within an hour"})
+    return out
 
 
 def poll_once() -> int:
@@ -254,6 +353,7 @@ def poll_once() -> int:
     rows, newest = activity_timeline.newer(last, BATCH, homes_root())
     last.update(newest)
     handle(rows, cfg)
+    weekly_if_due(cfg)
     _state["polls"] += 1
     _save_marks()
     return len(rows)

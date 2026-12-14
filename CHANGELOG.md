@@ -246,6 +246,12 @@ Drive Health: a switch per drive alert under All drive alerts: a drive's verdict
 
 Drive Health: Find a setting in its Settings shows only the settings that match.
 
+Activity: the household's week counts how often one person deleted many files at once (20 or more within an hour). Such a delete is marked Many at once in the list and offers the folder's earlier copies, Open the folder, its file names and, for administrators, the alert for it; every file entry can open its folder.
+
+Activity: two alerts for administrators, both off until turned on in Activity's Settings: many files deleted at once, and a summary of the week every Monday morning.
+
+Activity: Ask for my password first, off by default. With it on, everyone who reads the household's activity gives their own password before it shows, for 15 minutes in that sign-in. My activity is never asked.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

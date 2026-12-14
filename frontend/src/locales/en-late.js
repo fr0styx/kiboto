@@ -51,6 +51,7 @@ export default {
   "ai.title": "Ask Kib and AI search",
   "ai.tool_weather": "Live Weather",
   "alert.activity.msg": "{what}, by {who}, from {where}",
+  "alert.activity.weekly_msg": "Last 7 days: {signins} sign-ins, {new_devices} new devices, {wrong} wrong passwords, {many} times many files at once, {files} files changed, {settings} settings changed",
   "alert.app_ask.msg": "{who} would like {app} on this NAS. Approve or decline it in App Center.",
   "alert.app_ask.title": "{who} asks for {app}",
   "alert.app_ask_no.msg": "{by} said no to {app} for now.",

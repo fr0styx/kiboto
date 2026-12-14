@@ -421,6 +421,14 @@ def _fresh_private_passes(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_activity_unlocks(monkeypatch):
+    """No household list a reader opened with their password in one test is still open in the next."""
+    from backend.services import activity_unlock
+
+    monkeypatch.setattr(activity_unlock, "_passes", {})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_app_image_cleanup(monkeypatch, tmp_path):
     """No scheduled cleanup of unused images one test ran counts as today's in the next (scheduler._APP_IMAGES),
     and no App Center choice one test saved is the next one's (app_center_prefs.PREFS_FILE)."""

@@ -477,6 +477,14 @@ class ActivityExportResponse(_Doc):
     truncated: bool
 
 
+class UnlockHouseholdActivityResponse(_Doc):
+    """POST /activity/unlock"""
+
+    minutes: float | None = None
+    status: str | None = None
+    until: float | None = None
+
+
 class GetPendingAiActionResponse(_Doc):
     """GET /ai/actions/{action_id}"""
 
@@ -9639,6 +9647,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /wallpapers": ListWallpapersResponse,
     "GET /webdav/status": GetWebdavStatusResponse,
     "PATCH /vms/{vm_id}": UpdateVmResponse,
+    "POST /activity/unlock": UnlockHouseholdActivityResponse,
     "POST /ai/apps/keys": CreateAppKeyResponse,
     "POST /ai/openai/chat/completions": OpenaiChatResponse,
     "POST /ai/openai/embeddings": OpenaiEmbeddingsResponse,

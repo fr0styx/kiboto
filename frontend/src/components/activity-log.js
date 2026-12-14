@@ -15,10 +15,12 @@ import {
   chipRow,
   drawDays,
   faceLook,
+  folderPath,
   isAdmin,
   keepWords,
   keptText,
   loadPlaces,
+  nameOf,
   pressChip,
   stateHtml,
   svgIcon,
@@ -126,14 +128,16 @@ export function seenByText(readers, names) {
 export function weekFigures(c, filesOnly = false) {
   if (!c) return [];
   // a Storage admin reads file changes only: no sign-in figures, not even "0 sign-ins"
-  if (filesOnly) return [[c.files, t('actv.wk_files', 'files changed')]];
+  // one person deleting many files within an hour (activity_timeline.MANY_AT_ONCE) needs a look
+  const many = [c.many_at_once, t('actv.wk_many', 'many files at once'), c.many_at_once ? 'warn' : ''];
+  if (filesOnly) return [many, [c.files, t('actv.wk_files', 'files changed')]];
   return [
     [c.signins, t('actv.wk_signins', 'sign-ins')],
     [c.new_devices, t('actv.wk_devices', 'new devices'), c.new_devices ? 'warn' : ''],
     [c.failed_signins, t('actv.wk_wrong', 'wrong passwords'), c.failed_signins >= 3 ? 'warn' : ''],
+    many,
     [c.files, t('actv.wk_files', 'files changed')],
     [c.settings, t('actv.wk_settings', 'settings changed')],
-    [c.apps, t('actv.wk_apps', 'app changes')],
   ];
 }
 
@@ -409,6 +413,7 @@ export async function renderActivityLog(host = document.getElementById('activity
     try {
       const [res] = await Promise.all([api.get(`/api/activity?${p}`), loadPlaces()]); // places: Files' names
       if (mine !== ticket) return;
+      $('.actlog-foot').hidden = false;
       if (res.files_only)
         seen(
           t('actv.files_only_me', 'You see file changes in shared folders only: no sign-ins, devices or addresses.')
@@ -438,6 +443,12 @@ export async function renderActivityLog(host = document.getElementById('activity
       if (mine !== ticket) return;
       list.replaceChildren();
       older.hidden = true;
+      if (err instanceof ApiError && err.error === 'activity_password') {
+        $('.actlog-foot').hidden = true; // nothing to say how long it is kept until the list shows
+        state.innerHTML = lockedHtml();
+        /** @type {HTMLInputElement | null} */ (state.querySelector('input'))?.focus();
+        return;
+      }
       state.innerHTML =
         err instanceof ApiError && err.status === 403
           ? stateHtml(
@@ -531,6 +542,28 @@ export async function renderActivityLog(host = document.getElementById('activity
     if (act) onAction(act);
   };
   host.onclick = onClick;
+  host.onsubmit = (ev) => {
+    const form = /** @type {HTMLElement} */ (ev.target);
+    if (!form.matches('.actlog-locked')) return;
+    ev.preventDefault();
+    unlock(/** @type {HTMLFormElement} */ (form));
+  };
+
+  async function unlock(form) {
+    const input = /** @type {HTMLInputElement} */ (form.querySelector('input'));
+    const why = /** @type {HTMLElement} */ (form.querySelector('.actlog-locked-why'));
+    try {
+      await api.post('/api/activity/unlock', { current_password: input.value });
+      state.innerHTML = '';
+      loadWeek();
+      loadWho();
+      load(false);
+    } catch (err) {
+      input.value = '';
+      why.textContent = err?.message || '';
+      input.focus();
+    }
+  }
   if (tools) tools.onclick = onClick;
 
   function onAction(b) {
@@ -540,6 +573,21 @@ export async function renderActivityLog(host = document.getElementById('activity
     if (what === 'person') setFilter({ person: row.person });
     else if (what === 'address') setFilter({ address: row.address });
     else if (what === 'block') blockAddress(row.address);
+    else if (what === 'folder') /** @type {any} */ (window).openFileManager?.(folderPath(row));
+    else if (what === 'restore') {
+      const dir = folderPath(row);
+      import('./file-versions.js').then((m) => m.openPreviousVersions(dir, nameOf(dir) || dir)).catch(() => {});
+    } else if (what === 'tell') tellMe();
+  }
+
+  /** Tell me when this happens: the admins' alert for many files deleted at once, turned on. */
+  async function tellMe() {
+    try {
+      await api.put('/api/activity/alerts', { alerts: { many_deletes: true } });
+      showToast(t('actlog.alerts_saved', 'Activity alerts saved'), 'success');
+    } catch (err) {
+      showToast(t('actlog.save_failed', "Couldn't save: {error}", { error: err?.message || '' }), 'error');
+    }
   }
 
   function blockAddress(ip) {
@@ -613,6 +661,20 @@ export async function renderActivityLog(host = document.getElementById('activity
   loadWho();
   await load(false);
   return { load, filters: f, setFilter };
+}
+
+/** Ask for my password first is on: the household list shows after the reader's own password. */
+function lockedHtml() {
+  return html`<form class="actlog-locked">
+    ${svgIcon('lock', 'actlog-svg actlog-locked-ic')}
+    <p class="actlog-locked-t">${t('actv.locked', "Enter your password to see the household's activity.")}</p>
+    <p class="actlog-note">${t('actv.locked_n', 'Asked because an administrator turned on Ask for my password first.')}</p>
+    <span class="actlog-locked-row">
+      <input type="password" class="actset-input" autocomplete="current-password" required placeholder="${t('login.password_label', 'Password')}" aria-label="${t('login.password_label', 'Password')}" data-i18n-aria-label="login.password_label">
+      <button type="submit" class="btn-pill-toggle is-primary">${t('actv.unlock', 'Show the activity')}</button>
+    </span>
+    <p class="actlog-locked-why" role="alert"></p>
+  </form>`;
 }
 
 /** The empty list's words: what was looked through. */

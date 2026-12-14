@@ -70,6 +70,7 @@ OWN_OR_SIGN_IN = {
 
 # a read scope is enough: the request reads, or changes only the person's own things
 READ_LIKE = {
+    "/api/v1/activity/unlock": "the reader's own password to read the household's activity (audit:read reads it)",
     "/api/v1/screen/seen": "someone looked at the warnings; the front screen lets go of one it held (frontcv-a)",
     "/api/v1/push/test": "a test message to their own devices",
     "/api/v1/apps/requests": "an adult's own request for an app; installs nothing, kids, guests and tokens refused in the route",

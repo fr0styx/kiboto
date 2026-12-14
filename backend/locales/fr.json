@@ -1,9 +1,12 @@
 {
  "alert.activity.block_added": "Une adresse a été bloquée",
+ "alert.activity.many_deletes": "Beaucoup de fichiers ont été supprimés d’un coup",
  "alert.activity.msg": "{what}, par {who}, depuis {where}",
  "alert.activity.settings_by_non_admin": "Des réglages ont été modifiés par quelqu’un qui n’est pas administrateur",
  "alert.activity.signin_failed_outside": "Une connexion depuis l’extérieur du réseau domestique a échoué",
  "alert.activity.token_change": "Une modification a été faite avec un jeton d’API",
+ "alert.activity.weekly_msg": "7 derniers jours : {signins} connexions, {new_devices} nouveaux appareils, {wrong} mots de passe erronés, {many} fois beaucoup de fichiers d’un coup, {files} fichiers modifiés, {settings} réglages modifiés",
+ "alert.activity.weekly_summary": "L’activité de la semaine",
  "alert.app_ask.msg": "{who} aimerait {app} sur ce NAS. Acceptez ou refusez dans App Center.",
  "alert.app_ask.title": "{who} demande {app}",
  "alert.app_ask_no.msg": "{by} a dit non à {app} pour l’instant.",

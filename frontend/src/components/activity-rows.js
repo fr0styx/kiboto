@@ -430,6 +430,29 @@ function signinTwins(a, b) {
   );
 }
 
+// "Many at once": one person deleted at least this many files within an hour (the server's
+// activity_timeline.MANY_AT_ONCE: the This week tile and the admins' alert count the same)
+export const MANY_AT_ONCE = 20;
+const DELETES = new Set(['delete', 'delete_permanent']);
+
+/** How many files a file entry stands for: what a deleted folder held, where the protocol told. */
+function filesIn(row) {
+  const n = Number(row.fields?.items);
+  return Number.isInteger(n) && n > 1 ? n : 1;
+}
+
+/** A merged delete of MANY_AT_ONCE files or more: the row says "Many at once" and offers a copy. */
+export function manyAtOnce(row) {
+  return row.source === 'file' && DELETES.has(String(row.kind)) && (row.files || filesIn(row)) >= MANY_AT_ONCE;
+}
+
+/** The folder a file entry's path is in, as stored ('' for one inside a private home: never shown). */
+export function folderPath(row) {
+  const p = String(row.fields?.path || '');
+  if (row.source !== 'file' || !p.startsWith('/') || p.includes('/…')) return '';
+  return p.slice(0, p.lastIndexOf('/')) || '/';
+}
+
 /** Repeats merged: one entry for the same thing by the same person from the same device in a row
  *  (six sign-ins from one laptop; 23 photos added to one folder), carrying how many it stands for
  *  and the keys it holds. */
@@ -462,9 +485,18 @@ export function mergeRepeats(items) {
       last.count = (last.count || 1) + 1;
       last.keys.push(row.key);
       last.oldest = row.ts;
-      if (row.source === 'file') last.names.push(row.fields?.path || '');
+      if (row.source === 'file') {
+        last.names.push(row.fields?.path || '');
+        last.files += filesIn(row);
+      }
     } else
-      out.push({ ...row, count: 1, keys: [row.key], names: row.source === 'file' ? [row.fields?.path || ''] : [] });
+      out.push({
+        ...row,
+        count: 1,
+        keys: [row.key],
+        names: row.source === 'file' ? [row.fields?.path || ''] : [],
+        files: filesIn(row),
+      });
   }
   return out;
 }
@@ -564,6 +596,8 @@ export function entryRow(
   const tagged =
     row.result && row.result !== 'ok' && !String(row.kind || '').startsWith('r_') && !WRONG.has(String(row.kind || ''));
   const sub = [more, subLine(row, { mine, plain })].filter(Boolean).join(' · ');
+  const many = manyAtOnce(row);
+  const folder = folderPath(row);
   const how = [triggerLabel(row.trigger), row.via, row.fields?.protocol].filter(Boolean).join(' · ');
   const who = row.name || row.person || (row.source === 'event' ? triggerLabel('kiboto') : '');
   const face =
@@ -579,6 +613,7 @@ export function entryRow(
       </span>
       <span class="actlog-tags">
         ${tagged ? html`<span class="kb-tag kb-tag--${look}">${resultLabel(row.result)}</span>` : ''}
+        ${many ? html`<span class="kb-tag kb-tag--warn">${t('actv.many_tag', 'Many at once')}</span>` : ''}
         ${row.count > 1 ? html`<span class="actlog-count">${row.count}</span>` : ''}
         <span class="actlog-time">${timeText(row.ts, friendly)}</span>
       </span>
@@ -603,9 +638,18 @@ export function entryRow(
       ${
         actions
           ? html`<div class="actlog-actions">
+              ${many && folder ? html`<button type="button" class="btn-pill-toggle is-primary" data-act="restore">${t('actv.restore_copy', 'Restore from a copy…')}</button>` : ''}
               ${row.person ? html`<button type="button" class="btn-pill-toggle" data-act="person">${t('actv.only_person', 'Only {name}', { name: row.name || row.person })}</button>` : ''}
+              ${folder ? html`<button type="button" class="btn-pill-toggle" data-act="folder">${t('actv.open_folder', 'Open the folder')}</button>` : ''}
+              ${many && admin ? html`<button type="button" class="btn-pill-toggle" data-act="tell">${t('actv.tell_me', 'Tell me when this happens')}</button>` : ''}
               ${full && row.address ? html`<button type="button" class="btn-pill-toggle" data-act="address">${t('actlog.only_address', 'Only this address')}</button>` : ''}
               ${admin && isAddress(row.address) && !row.no_block ? html`<button type="button" class="btn-pill-toggle is-danger" data-act="block">${t('actlog.block', 'Block this address')}</button>` : ''}
+              ${
+                many && (row.names || []).length > 1
+                  ? html`<details class="actlog-names"><summary>${t('actv.file_names', '{n} file names', { n: row.names.length })}</summary>
+                      <ul tabindex="0" aria-label="${t('actv.file_names', '{n} file names', { n: row.names.length })}">${row.names.slice(0, 200).map((n) => html`<li>${nameOf(n) || '—'}</li>`)}</ul></details>`
+                  : ''
+              }
             </div>`
           : ''
       }

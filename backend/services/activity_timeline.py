@@ -515,6 +515,8 @@ def _file_row(d: dict[str, Any], homes: str) -> dict[str, Any]:
             "target": hide(str(d.get("target") or "")),
             "detail": "" if private else (d.get("detail") or ""),
             "protocol": d.get("protocol") or "",
+            # how many things a deleted folder held, where the protocol told (None: one file)
+            "items": d.get("items"),
         },
     }
 
@@ -545,7 +547,7 @@ def _files(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
             where.append(c_sql)
             args += c_args
         picked = [c for c in ("id", "ts", "username", "ip", "action", "path", "target", "detail", "via") if c in cols]
-        picked += [c for c in ("protocol", "device") if c in cols]
+        picked += [c for c in ("protocol", "device", "items") if c in cols]
         sql = f"SELECT {', '.join(picked)} FROM file_activity"
         if where:
             sql += " WHERE " + " AND ".join(where)
@@ -771,16 +773,64 @@ FAILED_SIGNINS = (
     "smb.login.failure",
 )
 NEW_DEVICE = "auth.login.new_device"
+# "Many files at once": one person deleted at least this many files within one clock hour (a deleted
+# folder counts what it held, where the protocol told). The list's "Many at once" tag and the
+# "Many files deleted at once" alert use the same figure (activity-rows.js MANY_AT_ONCE).
+MANY_AT_ONCE = 20
+DELETES = ("delete", "delete_permanent")
+_HOUR = 3600
+
+
+def _deleted_sql(cols: set[str]) -> str:
+    """How many files a file row stands for when it is a delete: what a folder held, else one."""
+    return "MAX(COALESCE(items, 1), 1)" if "items" in cols else "1"
+
+
+def _many_at_once(conn: sqlite3.Connection, f: Filters, cols: set[str]) -> int:
+    """How many times one person deleted MANY_AT_ONCE files or more within one clock hour."""
+    where, args = _file_where(f, cols)
+    where += ["ts >= ?", f"action IN ({','.join('?' * len(DELETES))})", "username != ''"]
+    args += [_file_kept_since(), *DELETES]
+    row = conn.execute(
+        f"SELECT COUNT(*) FROM (SELECT 1 FROM file_activity WHERE {' AND '.join(where)}"
+        f" GROUP BY username COLLATE NOCASE, CAST(ts / {_HOUR} AS INTEGER)"
+        f" HAVING SUM({_deleted_sql(cols)}) >= ?)",
+        [*args, MANY_AT_ONCE],
+    ).fetchone()
+    return int(row[0] or 0)
+
+
+def deleted_in_hour(person: str, ts: float, upto_id: int | None = None) -> int:
+    """How many files `person` deleted in the clock hour `ts` falls in (the alert's count), in the
+    rows up to `upto_id` when given (what the watcher had read by then)."""
+    from backend.db import db_read_session
+
+    start = float(int(ts // _HOUR) * _HOUR)
+    try:
+        with db_read_session() as conn:
+            cols = _file_columns(conn)
+            if not cols:
+                return 0
+            row = conn.execute(
+                f"SELECT SUM({_deleted_sql(cols)}) FROM file_activity WHERE username = ? COLLATE NOCASE"
+                f" AND action IN ({','.join('?' * len(DELETES))}) AND ts >= ? AND ts < ? AND id <= ?",
+                [person, *DELETES, start, start + _HOUR, upto_id if upto_id is not None else 2**62],
+            ).fetchone()
+    except sqlite3.Error:  # no file log yet: nothing deleted to count
+        logger.debug("[Activity] deletes in an hour could not be counted", exc_info=True)
+        return 0
+    return int(row[0] or 0)
 
 
 def summary(f: Filters) -> dict[str, int]:
     """Counts for the "This week" card under the same filters: entries by category, plus failed
-    sign-ins and sign-ins from a new device. Counted in SQL, nothing listed."""
+    sign-ins, sign-ins from a new device and how many times one person deleted many files at once
+    (MANY_AT_ONCE in an hour). Counted in SQL, nothing listed."""
     from backend.db import db_read_session
     from backend.users_db import users_db_session
 
     out = {c: 0 for c in change_labels.CATEGORIES}
-    out.update(failed_signins=0, new_devices=0)
+    out.update(failed_signins=0, new_devices=0, many_at_once=0)
 
     def add(rows: list[tuple]) -> None:
         for cat, n in rows:
@@ -823,6 +873,7 @@ def summary(f: Filters) -> dict[str, int]:
                             f"SELECT COUNT(*) FROM file_activity WHERE {' AND '.join(where)}", args
                         ).fetchone()[0]
                     )
+                    out["many_at_once"] = _many_at_once(conn, f, cols)
         if f.wanted("event"):
             where, args = _event_where(f)
             cond = " WHERE " + " AND ".join(where) if where else ""
@@ -978,6 +1029,7 @@ def newer(last: dict[str, int], limit: int, homes: str) -> tuple[list[dict[str, 
                         "via",
                         "protocol",
                         "device",
+                        "items",
                     )
                     if c in cols
                 ]

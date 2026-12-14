@@ -1,9 +1,12 @@
 {
  "alert.activity.block_added": "Se bloqueó una dirección",
+ "alert.activity.many_deletes": "Se borraron muchos archivos a la vez",
  "alert.activity.msg": "{what}, por {who}, desde {where}",
  "alert.activity.settings_by_non_admin": "Alguien que no es administrador cambió ajustes",
  "alert.activity.signin_failed_outside": "Falló un inicio de sesión desde fuera de la red de casa",
  "alert.activity.token_change": "Se hizo un cambio con un token de API",
+ "alert.activity.weekly_msg": "Últimos 7 días: {signins} inicios de sesión, {new_devices} dispositivos nuevos, {wrong} contraseñas incorrectas, {many} veces muchos archivos a la vez, {files} archivos cambiados, {settings} ajustes cambiados",
+ "alert.activity.weekly_summary": "La actividad de la semana",
  "alert.app_ask.msg": "{who} quiere {app} en este NAS. Apruébala o recházala en App Center.",
  "alert.app_ask.title": "{who} pide {app}",
  "alert.app_ask_no.msg": "{by} ha dicho que no a {app} por ahora.",

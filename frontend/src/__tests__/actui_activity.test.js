@@ -239,7 +239,10 @@ describe('Household: who reads it, the week, the kinds', () => {
     expect(weekCardHtml(null)).toBe('');
     // a Storage admin reads file changes only: no "0 sign-ins / new devices / wrong passwords"
     box.innerHTML = weekCardHtml({ files: 5 }, 'This week', true);
-    expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['5 files changed']);
+    expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      '0 many files at once',
+      '5 files changed',
+    ]);
   });
 
   it('names where a file is as Files does: the place first, from /fs/roots', () => {

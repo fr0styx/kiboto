@@ -1,9 +1,12 @@
 {
  "alert.activity.block_added": "Eine Adresse wurde gesperrt",
+ "alert.activity.many_deletes": "Viele Dateien wurden auf einmal gelöscht",
  "alert.activity.msg": "{what}, von {who}, über {where}",
  "alert.activity.settings_by_non_admin": "Einstellungen wurden von jemandem geändert, der kein Administrator ist",
  "alert.activity.signin_failed_outside": "Eine Anmeldung von außerhalb des Heimnetzes ist fehlgeschlagen",
  "alert.activity.token_change": "Mit einem API-Token wurde etwas geändert",
+ "alert.activity.weekly_msg": "Letzte 7 Tage: {signins} Anmeldungen, {new_devices} neue Geräte, {wrong} falsche Passwörter, {many}-mal viele Dateien auf einmal, {files} geänderte Dateien, {settings} geänderte Einstellungen",
+ "alert.activity.weekly_summary": "Die Aktivität der Woche",
  "alert.app_ask.msg": "{who} möchte {app} auf diesem NAS. Stimmen Sie im App Center zu oder lehnen Sie ab.",
  "alert.app_ask.title": "{who} fragt {app} an",
  "alert.app_ask_no.msg": "{by} hat {app} vorerst abgelehnt.",

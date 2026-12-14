@@ -27,6 +27,8 @@ export function alertLabel(kind) {
     ),
     block_added: t('alert.activity.block_added', 'An address was blocked'),
     token_change: t('alert.activity.token_change', 'A change was made with an API token'),
+    many_deletes: t('alert.activity.many_deletes', 'Many files were deleted at once'),
+    weekly_summary: t('alert.activity.weekly_summary', "The week's activity"),
   };
   return words[kind] || kind;
 }
@@ -174,6 +176,8 @@ function whenWords(kind) {
     settings_by_non_admin: ['actv.when_alert.settings_by_non_admin', "Someone who isn't an admin changes a setting"],
     block_added: ['actv.when_alert.block_added', 'An address is blocked'],
     token_change: ['actv.when_alert.token_change', 'A change comes through an app token'],
+    many_deletes: ['actv.when_alert.many_deletes', 'Many files deleted at once'],
+    weekly_summary: ['actv.when_alert.weekly_summary', 'Weekly summary on Monday'],
   };
   return words[kind] ? t(words[kind][0], words[kind][1]) : alertLabel(kind);
 }
@@ -381,8 +385,9 @@ export function keepHtml(st, canChange, record = null) {
 }
 
 /** Who sees the household's activity, from the roles that read it today, with their people:
- *  administrators first, then Viewers, then those who see files only. */
-export function whoSeesHtml(readers) {
+ *  administrators first, then Viewers, then those who see files only; and Ask for my password
+ *  first (`st.ask_password`, off by default), which only administrators change. */
+export function whoSeesHtml(readers, st = {}, canChange = false) {
   const titles = {
     superadmin: ['actv.title.superadmin', 'Administrators'],
     auditor: ['actv.title.auditor', 'Viewers'],
@@ -415,7 +420,7 @@ export function whoSeesHtml(readers) {
             note(r.id === 'auditor' ? t('actv.viewer_job', 'Looking is their job.') : '', people(r)),
             t('actv.always', 'Always')
           )
-    )}</ul>
+    )}${switchLine('ask_password', st.ask_password, t('actv.ask_pw', 'Ask for my password first'), t('actv.ask_pw_n', "Before showing everyone's activity. Good on a shared screen."), onlyAdmins(canChange))}</ul>
     <p class="actlog-note">${t('actv.everyone_own', 'Everyone always sees their own activity. Nobody can edit or delete the household record.')}</p>
   </section>`;
 }
@@ -539,7 +544,7 @@ export async function renderActivitySettingsPage(host, opts = {}) {
     const st = await api.get('/api/activity/options');
     /** @type {HTMLElement} */ (host.querySelector('.actset-rec')).innerHTML = recordedHtml(st, admin);
     /** @type {HTMLElement} */ (host.querySelector('.actset-who')).innerHTML =
-      whoSeesHtml(st.readers) + html`<div class="actset-keep-mount">${keepHtml(st, admin)}</div>`;
+      whoSeesHtml(st.readers, st, admin) + html`<div class="actset-keep-mount">${keepHtml(st, admin)}</div>`;
     if (admin)
       api
         .get('/api/activity/settings')
@@ -557,8 +562,8 @@ export async function renderActivitySettingsPage(host, opts = {}) {
   opts2.removeAttribute('aria-busy');
   opts2.addEventListener('change', async (ev) => {
     const el = /** @type {HTMLInputElement} */ (ev.target);
-    if (!['signins', 'files', 'show_system'].includes(el.name)) return; // the folders and the admin forms save themselves
-    const value = el.name === 'show_system' ? el.checked : Number(el.value);
+    if (!['signins', 'files', 'show_system', 'ask_password'].includes(el.name)) return; // the folders and the admin forms save themselves
+    const value = el.type === 'checkbox' ? el.checked : Number(el.value);
     try {
       await api.put('/api/activity/options', { [el.name]: value });
       showToast(t('actv.saved', 'Saved'), 'success');

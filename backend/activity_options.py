@@ -1,5 +1,6 @@
 """The household's Activity choices (Activity → Settings → Household): how long each kind of entry
-is kept, and whether system events show in the household list when no kind is chosen.
+is kept, whether system events show in the household list when no kind is chosen, and whether the
+household list asks the reader's own password first (off by default; backend/api/activity.py).
 
 Keep times are chosen from short lists (owner's answer, 9 Dec): sign-ins and changes 90 days, a
 year, two years or until deleted (0); file activity and system events 30, 90 or 180 days. Until a
@@ -50,16 +51,23 @@ def show_system() -> bool:
     return bool(_saved().get("show_system", False))
 
 
+def ask_password() -> bool:
+    """Whether the household list asks each reader for their own password before it shows (a
+    shared screen); off by default."""
+    return bool(_saved().get("ask_password", False))
+
+
 def state() -> dict[str, Any]:
     return {
         "retention": {"signins": signins_days(), "files": files_days(), "events": files_days()},
         "choices": {"signins": list(SIGNIN_CHOICES), "files": list(FILE_CHOICES)},
         "show_system": show_system(),
+        "ask_password": ask_password(),
     }
 
 
 def save(values: dict[str, Any]) -> dict[str, Any]:
-    """Saves the keys given (signins, files, show_system); a value outside the lists raises
+    """Saves the keys given (signins, files, show_system, ask_password); a value outside the lists raises
     ValueError and nothing is written."""
     if "signins" in values and values["signins"] not in SIGNIN_CHOICES:
         raise ValueError("Sign-ins and changes are kept for 90 days, a year, two years or until deleted.")
@@ -71,7 +79,8 @@ def save(values: dict[str, Any]) -> dict[str, Any]:
         for k in ("signins", "files"):
             if k in values:
                 cur[k] = int(values[k])
-        if "show_system" in values:
-            cur["show_system"] = bool(values["show_system"])
+        for k in ("show_system", "ask_password"):
+            if k in values:
+                cur[k] = bool(values[k])
         atomic_write_json(path, cur, indent=1)
     return state()

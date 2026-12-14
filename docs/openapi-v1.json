@@ -50202,6 +50202,18 @@
    },
    "OptionsIn": {
     "properties": {
+     "ask_password": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the household list asks each reader for their own password first.",
+      "title": "Ask Password"
+     },
      "files": {
       "anyOf": [
        {
@@ -72650,6 +72662,18 @@
     "title": "TypeTextResponse",
     "type": "object"
    },
+   "UnlockIn": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "title": "UnlockIn",
+    "type": "object"
+   },
    "UnlockRequest": {
     "properties": {
      "code": {
@@ -80092,7 +80116,7 @@
     ]
    },
    "put": {
-    "description": "Saves the keep times (chosen from the lists) and the System events switch.",
+    "description": "Saves the keep times (chosen from the lists), the System events switch and Ask for my\npassword first.",
     "operationId": "activity_options_save_api_v1_activity_options_put",
     "requestBody": {
      "content": {
@@ -80386,6 +80410,57 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/activity/unlock": {
+   "post": {
+    "description": "The reader's own password, for the household list while \"Ask for my password first\" is on: it\nshows in this browser session for activity_unlock.GRACE_SECONDS. Wrong ones count toward a lock\nof the account's tries; every entry, right or wrong, is written to the security log.",
+    "operationId": "unlock_household_api_v1_activity_unlock_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UnlockIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Unlock Household Api V1 Activity Unlock Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Unlock Household",
+    "tags": [
+     "Activity"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong passwords lock showing the household's activity for the account for a while."
+    },
+    "x-required-scopes": [
+     "audit:read",
+     "activity:files"
     ]
    }
   },

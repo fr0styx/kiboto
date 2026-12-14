@@ -67,6 +67,11 @@ const WORDS = {
     'seclog.private_refused',
     "{user} gave a wrong password to open another person's private folder",
   ],
+  'activity.unlocked': ['seclog.activity_unlocked', "{user} gave their password to see the household's activity"],
+  'activity.unlock_refused': [
+    'seclog.activity_refused',
+    "{user} gave a wrong password to see the household's activity",
+  ],
   'machine.ssh_admin_keys': ['seclog.ssh_keys', '{user} changed the SSH keys for the machine'],
   'nfs.exports_made_safe': ['seclog.nfs_safe', 'Kiboto stopped NFS clients acting as root on some shares'],
   'shares.private_fixed': ['seclog.share_private_fixed', "{user} fixed a share that opened people's private folders"],

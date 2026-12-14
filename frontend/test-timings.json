@@ -11,6 +11,7 @@
   "frontend/src/__tests__/account_desktop_prefs.test.js": 0.18,
   "frontend/src/__tests__/acoustic_fan_calibration.test.js": 0.21,
   "frontend/src/__tests__/acpi_wakeup_dialog.test.js": 0.46,
+  "frontend/src/__tests__/actcv_c_activity.test.js": 0.32,
   "frontend/src/__tests__/activity_app.test.js": 0.28,
   "frontend/src/__tests__/activity_app_entry.test.js": 0.34,
   "frontend/src/__tests__/activity_audit_fixes.test.js": 0.12,

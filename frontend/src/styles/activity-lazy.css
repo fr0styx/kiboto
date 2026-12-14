@@ -113,6 +113,11 @@
 .actlog-tech > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); margin-bottom: 6px; }
 .actlog-json { margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; border-radius: 8px; border: 1px solid var(--kb-line-7); background: var(--kb-glaze-6); font-size: var(--kb-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .actlog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* a delete of many files at once: its file names fold open at the end of the actions */
+.actlog-names { margin-left: auto; font-size: var(--kb-fs-sm); }
+.actlog-names > summary { min-height: 24px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--lt-ink-brand, var(--brand)); }
+.actlog-names[open] { flex-basis: 100%; margin-left: 0; }
+.actlog-names ul { max-height: 200px; overflow: auto; margin: 6px 0 0; padding: 0 0 0 18px; color: var(--kb-text-soft); }
 .actlog-foot { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 10px 16px; border-top: 1px solid var(--kb-line-7); background: var(--kb-glaze-2); color: var(--kb-text-muted); }
 .actlog-kept { flex: 1; margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .actlog-foot .actlog-btn { min-height: 30px; font-size: var(--kb-fs-sm); }
@@ -124,6 +129,12 @@
 .actlog-state:empty { display: none; }
 .actlog-state p { margin: 0; }
 .actlog-state.is-error p { color: var(--kb-text-crit); }
+/* Ask for my password first: the household list asks the reader's own password */
+.actlog-locked { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; padding: 28px 16px; text-align: center; }
+.actlog-locked-ic { width: 28px; height: 28px; }
+.actlog-locked-t { font-weight: 700; color: var(--kb-text); }
+.actlog-locked-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.actlog-locked-why { min-height: 1em; color: var(--kb-text-crit); }
 
 /* Needs a look: a new device in amber, wrong passwords beside it; shown only when there is something */
 .actlog-look { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; margin: 0 0 12px; }

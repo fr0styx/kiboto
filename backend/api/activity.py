@@ -12,8 +12,16 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from backend import activity_options
-from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person, require_scope
-from backend.services import activity_timeline, activity_watch, audit_export, change_labels
+from backend.auth import (
+    AuthenticatedPrincipal,
+    client_ip,
+    get_current_principal,
+    is_person_session,
+    refuse_unless_person,
+    require_scope,
+)
+from backend.errors import ApiError, error_response
+from backend.services import activity_timeline, activity_unlock, activity_watch, audit_export, change_labels
 
 router = APIRouter(tags=["Activity"])
 
@@ -46,6 +54,30 @@ class OptionsIn(BaseModel):
     show_system: bool | None = Field(
         default=None, description="Whether system events show in the household list under Everything."
     )
+    ask_password: bool | None = Field(
+        default=None, description="Whether the household list asks each reader for their own password first."
+    )
+
+
+class UnlockIn(BaseModel):
+    current_password: str = Field(default="", max_length=256)
+
+
+def _unlocked(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> None:
+    """With "Ask for my password first" on, the household list shows in a person's session only after
+    they gave their own password there (POST /activity/unlock), for activity_unlock.GRACE_SECONDS. An
+    API token reads as before (it is a secret of its own, not a screen); a sign-in proxy without a
+    Kiboto session can't give a password, so the list stays shut for it while the switch is on."""
+    if not activity_options.ask_password() or principal.is_api_token:
+        return
+    from backend.services.private_pass import from_request
+
+    if not from_request(principal) or activity_unlock.has(principal):
+        return  # Kiboto's own work, or the password was given
+    raise ApiError(403, "Enter your password to see the household's activity.", activity_unlock.ERROR)
+
+
+HOUSEHOLD = [AUDIT, Depends(_unlocked)]
 
 
 def files_only(principal: AuthenticatedPrincipal) -> bool:
@@ -173,7 +205,7 @@ def _display_names(usernames: set[str]) -> dict[str, str]:
     }
 
 
-@router.get("/activity", dependencies=[AUDIT])
+@router.get("/activity", dependencies=HOUSEHOLD)
 def activity(
     request: Request,
     f: activity_timeline.Filters = Depends(_filters),
@@ -206,7 +238,7 @@ def activity(
     return out
 
 
-@router.get("/activity/groups", dependencies=[AUDIT])
+@router.get("/activity/groups", dependencies=HOUSEHOLD)
 def activity_groups(
     by: Literal["person", "address"] = "person",
     f: activity_timeline.Filters = Depends(_filters),
@@ -221,7 +253,7 @@ def activity_groups(
     return {"by": by, "groups": groups, "names": names}
 
 
-@router.get("/activity/summary", dependencies=[AUDIT])
+@router.get("/activity/summary", dependencies=HOUSEHOLD)
 def activity_summary(
     f: activity_timeline.Filters = Depends(_filters),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
@@ -232,11 +264,51 @@ def activity_summary(
         f.since = time.time() - 7 * 86400
     counts = activity_timeline.summary(_limit(f, principal))
     if files_only(principal):  # a Storage admin: file changes only, no sign-in figures (not even 0)
-        return {"since": f.since, "counts": {"files": counts.get("files", 0)}, "files_only": True}
+        kept = {k: counts.get(k, 0) for k in ("files", "many_at_once")}
+        return {"since": f.since, "counts": kept, "files_only": True}
     return {"since": f.since, "counts": counts}
 
 
-@router.get("/activity/export", dependencies=[AUDIT])
+@router.post("/activity/unlock", dependencies=[AUDIT])
+async def unlock_household(data: UnlockIn, request: Request) -> Any:
+    """The reader's own password, for the household list while "Ask for my password first" is on: it
+    shows in this browser session for activity_unlock.GRACE_SECONDS. Wrong ones count toward a lock
+    of the account's tries; every entry, right or wrong, is written to the security log."""
+    from backend.api.auth import (
+        authenticated_user,
+        clear_failures,
+        lockout_remaining,
+        rate_limited,
+        recheck_signin,
+        register_failure,
+    )
+    from backend.users_db import log_security_event
+
+    user = authenticated_user(request)
+    if not user:
+        return error_response(401, "Sign in first.", error="unauthorized")
+    if not is_person_session(user):
+        return error_response(403, "Only a person signed in to Kiboto can do this.", error="session_required")
+    key = f"activity-unlock:{user['id']}"
+    wait = lockout_remaining(key)
+    if wait > 0:
+        return rate_limited(wait)
+    note = {"actor_id": user["id"], "actor_username": user["username"], "actor_ip": client_ip(request)}
+    if not await recheck_signin(user, data.current_password):
+        register_failure(key, is_ip=False)
+        log_security_event("activity.unlock_refused", "failure", **note)
+        return error_response(403, "That password isn't right.", error="invalid_credentials")
+    clear_failures(key)
+    try:
+        until = activity_unlock.grant(get_current_principal(request))
+    except ValueError as e:  # a token or a sign-in proxy: no session to keep it open in
+        return error_response(403, str(e), error="session_required")
+    minutes = activity_unlock.GRACE_SECONDS // 60
+    log_security_event("activity.unlocked", "success", details={"minutes": minutes}, **note)
+    return {"status": "ok", "until": until, "minutes": minutes}
+
+
+@router.get("/activity/export", dependencies=HOUSEHOLD)
 def activity_export(
     request: Request,
     format: Literal["csv", "json"] = "csv",
@@ -403,7 +475,8 @@ def activity_options_read() -> dict[str, Any]:
 
 @router.put("/activity/options", dependencies=[ADMIN])
 def activity_options_save(req: OptionsIn) -> dict[str, Any]:
-    """Saves the keep times (chosen from the lists) and the System events switch."""
+    """Saves the keep times (chosen from the lists), the System events switch and Ask for my
+    password first."""
     try:
         state = activity_options.save(req.model_dump(exclude_none=True))
     except ValueError as e:
