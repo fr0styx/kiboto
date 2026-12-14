@@ -39,8 +39,10 @@ describe('calendar labels', () => {
     expect([...document.querySelectorAll('#w-calendar-grid .cal-weekday')].map((e) => e.textContent)[0]).toBe('So');
     const C = await import('../components/calendar-app/calendar-app.js');
     C.openCalendarApp({ day: '2026-03-10' });
-    expect(document.querySelector('[data-calw-month]').textContent).toBe('März 2026');
-    expect(document.querySelector('[data-calw-grid] .cal-weekday').textContent).toBe('So');
+    await vi.waitFor(() => expect(document.querySelector('#calendar-window .calx-range')).not.toBeNull());
+    expect(document.querySelector('#calendar-window .calx-range').textContent).toContain('März 2026');
+    expect(document.querySelector('#calendar-window .calx-dname').textContent).toBe('Mo');
+    expect(document.querySelector('#calendar-window .calx-mini-t').textContent).toBe('März 2026');
     C.closeCalendarApp();
   });
 });

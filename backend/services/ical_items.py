@@ -263,3 +263,93 @@ def export_text(notes: list[dict[str, Any]], zone_name: str | None = None, now: 
         cal.children.append(ical_tz.vtimezone(zone_name, min(years), max(years)))
     cal.children += events
     return ical.serialize(cal)
+
+
+# --- Calendar's own store (calcv-a) ----------------------------------------------------------------
+
+
+def _store_alarms(ev: dict[str, Any], summary: str, timed: bool) -> list[ical.Component]:
+    out = []
+    for minutes in ev.get("reminders") or []:
+        alarm = _alarm({"remind_minutes": minutes}, summary, timed)
+        if alarm:
+            out.append(alarm)
+    return out
+
+
+def _when(prop: str, day: str, clock: str, zone_name: str, ev: ical.Component) -> None:
+    if clock:
+        hour, minute = (int(x) for x in clock.split(":"))
+        when = dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hour, minute))
+        ev.add(prop, when.strftime("%Y%m%dT%H%M%S"), [("TZID", [zone_name])])
+    else:
+        ev.add(prop, dt.date.fromisoformat(day).strftime("%Y%m%d"), [("VALUE", ["DATE"])])
+
+
+def _store_event(e: dict[str, Any], zone_name: str, stamp: str) -> ical.Component | None:
+    try:
+        dt.date.fromisoformat(str(e.get("date") or ""))
+    except ValueError:
+        return None
+    ev = ical.Component("VEVENT")
+    ev.add("UID", _uid(str(e.get("id") or "")))
+    ev.add("DTSTAMP", stamp)
+    clock = str(e.get("time") or "")
+    _when("DTSTART", e["date"], clock, zone_name, ev)
+    end_day = str(e.get("end_date") or e["date"])
+    if clock:
+        _when("DTEND", end_day, str(e.get("end_time") or clock), zone_name, ev)
+    else:  # an all-day end is the day after the last one (RFC 5545)
+        ev.add(
+            "DTEND", (dt.date.fromisoformat(end_day) + dt.timedelta(days=1)).strftime("%Y%m%d"), [("VALUE", ["DATE"])]
+        )
+    summary = str(e.get("title") or "Event")
+    ev.add_text("SUMMARY", summary)
+    for key, prop in (("location", "LOCATION"), ("notes", "DESCRIPTION")):
+        if e.get(key):
+            ev.add_text(prop, str(e[key]))
+    if e.get("rrule"):
+        ev.add("RRULE", str(e["rrule"]))
+        for day in e.get("exdates") or []:
+            _when("EXDATE", day, clock, zone_name, ev)
+    ev.children += _store_alarms(e, summary, bool(clock))
+    return ev
+
+
+def _store_task(t: dict[str, Any], stamp: str) -> ical.Component:
+    todo = ical.Component("VTODO")
+    todo.add("UID", _uid(str(t.get("id") or "")))
+    todo.add("DTSTAMP", stamp)
+    todo.add_text("SUMMARY", str(t.get("title") or "Task"))
+    if t.get("due"):
+        todo.add("DUE", dt.date.fromisoformat(t["due"]).strftime("%Y%m%d"), [("VALUE", ["DATE"])])
+    if t.get("notes"):
+        todo.add_text("DESCRIPTION", str(t["notes"]))
+    todo.add("STATUS", "COMPLETED" if t.get("done") else "NEEDS-ACTION")
+    return todo
+
+
+def export_store(
+    events: list[dict[str, Any]],
+    tasks: list[dict[str, Any]],
+    zone_name: str | None = None,
+    now: dt.datetime | None = None,
+) -> str:
+    """Calendar's own events (repeats, dates taken out, places, reminders) and tasks as one .ics file.
+    The one-time changes of single dates stay in Kiboto for now (CalDAV, calcv-b, writes them as
+    RECURRENCE-ID overrides)."""
+    zone_name = zone_name if zone_name and ical_tz.known_name(zone_name) else ical_tz.household_zone_name()
+    stamp = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    cal = ical.Component("VCALENDAR")
+    cal.add("VERSION", "2.0")
+    cal.add("PRODID", PRODID)
+    cal.add("CALSCALE", "GREGORIAN")
+    cal.add("METHOD", "PUBLISH")
+    cal.add_text("X-WR-CALNAME", "Kiboto Calendar")
+    cal.add_text("X-WR-TIMEZONE", zone_name)
+    made = [c for c in (_store_event(e, zone_name, stamp) for e in events) if c is not None]
+    years = [int(e["date"][:4]) for e in events if e.get("time") and str(e.get("date") or "")[:4].isdigit()]
+    if years:
+        cal.children.append(ical_tz.vtimezone(zone_name, min(years), max(years) + 1))
+    cal.children += made + [_store_task(t, stamp) for t in tasks if t.get("title")]
+    return ical.serialize(cal)

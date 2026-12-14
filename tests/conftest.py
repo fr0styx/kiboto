@@ -1134,7 +1134,16 @@ def _fresh_calendar_reminders(monkeypatch):
     """No next-due time one test worked out is kept for the next (calendar_reminders._NEXT)."""
     from backend.services import calendar_reminders
 
-    monkeypatch.setattr(calendar_reminders, "_NEXT", {"due": None, "gen": 0, "seen": -1})
+    monkeypatch.setattr(calendar_reminders, "_NEXT", {"due": None, "gen": 0, "seen": -1, "at": 0.0})
+
+
+@pytest.fixture(autouse=True)
+def _own_calendar_file(monkeypatch, tmp_path_factory):
+    """Each test has its own calendar file and change count (calendar_store.DATA_FILE, CHANGES)."""
+    from backend.services import calendar_store
+
+    monkeypatch.setattr(calendar_store, "DATA_FILE", str(tmp_path_factory.mktemp("cal") / "calendar_data.json"))
+    monkeypatch.setattr(calendar_store, "CHANGES", {"gen": 0})
 
 
 @pytest.fixture(autouse=True)

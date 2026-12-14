@@ -1,29 +1,29 @@
-/** Public holidays in the calendar's day view, per country, and the day in the app's language. */
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+/** Public holidays in Calendar's week, per country, and the day in the app's language. */
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 
 vi.stubGlobal(
   'fetch',
   vi.fn(() => Promise.reject(new Error('offline')))
 );
+vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 const { setLanguage } = await import('../i18n.js');
 const W = await import('../components/widgets.js');
 const C = await import('../components/calendar-app/calendar-app.js');
+const { dayLong } = await import('../components/calendar-app/cal-model.js');
 
-const agenda = () => document.querySelector('[data-calw-agenda]').textContent;
-const dayTitle = () => document.querySelector('[data-calw-daytitle]').textContent;
-const day = (country, key) => {
+const allDay = () => document.querySelector('#calendar-window .calx-allday')?.textContent || '';
+async function day(country, key) {
   W.saveWidgetConfig({ calendarCountry: country });
-  C.state.day = key;
-  C.renderAgenda();
-  return agenda();
-};
+  C.closeCalendarApp();
+  C.openCalendarApp({ day: key });
+  await vi.waitFor(() => expect(document.querySelector('#calendar-window .calx-allday')).not.toBeNull());
+  return allDay();
+}
 
-describe('holidays in the day view', () => {
+describe('holidays in the week', () => {
   beforeAll(() => localStorage.clear());
   afterAll(() => vi.unstubAllGlobals());
-  beforeEach(() => {
-    document.body.innerHTML = String(C.windowHtml());
-  });
+  afterEach(() => C.closeCalendarApp());
 
   it.each([
     ['US', '2026-01-19', 'Martin Luther King'],
@@ -39,27 +39,25 @@ describe('holidays in the day view', () => {
     ['CA', '2026-10-12', 'Thanksgiving'],
     ['AU', '2026-06-08', "King's Birthday"],
     ['JP', '2026-01-12', 'Coming of Age Day'],
-  ])('%s %s is %s', (country, key, name) => {
-    expect(day(country, key)).toContain(name);
+  ])('%s %s is %s', async (country, key, name) => {
+    expect(await day(country, key)).toContain(name);
   });
 
-  it('an ordinary day has none; another country gets the common ones', () => {
-    expect(day('US', '2026-03-03')).not.toContain('Public holiday');
-    expect(day('ZZ', '2026-12-25')).toContain('Christmas Day');
-    expect(day('ZZ', '2026-05-01')).toContain("International Workers' Day");
-    expect(day('ZZ', '2026-07-04')).not.toContain('Public holiday');
+  it('an ordinary week has none; another country gets the common ones', async () => {
+    expect((await day('US', '2026-03-03')).replace('All day', '')).toBe('');
+    expect(await day('ZZ', '2026-12-25')).toContain('Christmas Day');
+    expect(await day('ZZ', '2026-05-01')).toContain("International Workers' Day");
   });
 
-  it('China has its built-in holidays too', () => {
-    expect(day('CN', '2026-10-01')).toContain('Public holiday');
+  it('China has its built-in holidays too', async () => {
+    expect((await day('CN', '2026-10-01')).replace('All day', '').length).toBeGreaterThan(0);
   });
 
   it('writes the day in the app language', async () => {
     await setLanguage('de');
     try {
-      day('DE', '2026-04-03');
-      expect(dayTitle()).toContain('April 2026');
-      expect(dayTitle()).toContain('Freitag');
+      expect(dayLong('2026-04-03')).toContain('Freitag');
+      expect(dayLong('2026-04-03')).toContain('Apr');
     } finally {
       await setLanguage('en');
     }

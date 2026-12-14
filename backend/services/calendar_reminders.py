@@ -1,62 +1,62 @@
-"""Calendar reminders that really notify (D2, step 1).
+"""Calendar reminders from Kiboto (D2 step 1; calcv-a: events of Calendar's own store).
 
-A note, task or event in Calendar may carry `remind_minutes`: how many minutes before its start the
-person wants a reminder (0, 5, 15, 30, 60 or 1440), or None for none. An item with a time starts at
-that time; an all-day item counts from 09:00 of its day, so 0 is 09:00 that day and 1440 is 09:00 the
-day before. The shape is an iCalendar VALARM `TRIGGER:-PT<n>M` one to one, for the CalDAV plan.
-Times are in the household's time zone (General → time zone, identity.py).
+An event carries reminders (minutes before its start: calendar_store.REMIND_CHOICES) and the people
+who asked Kiboto to notify them too ("Also notify me from Kiboto", owner decision 8: phones alert
+on their own once they sync, calcv-b). A task may carry one reminder from the old Calendar. An item
+with a time starts at that time; an all-day one counts from 09:00 of its day, so 0 is 09:00 that day
+and 1440 is 09:00 the day before. The shape is an iCalendar VALARM `TRIGGER:-PT<n>M` one to one.
+Times are in the household's time zone (General → time zone, identity.py). Every date of a
+repeating event has its own reminders.
 
 The scheduler looks once a minute (tick). It keeps the next time a reminder is due in memory and
-reads calendar_data.json (in DATA_DIR: never on a pool, so no drive wakes) only once one is due, or
-after a change (invalidate). Each reminder is marked before it is sent, so it is sent once, and
-only to the item's owner: their browsers and phones (web push), and their own alert route when
-they set one. Changing the item's day, time or reminder arms it again.
+reads calendar_data.json (in DATA_DIR: never on a pool, so no drive wakes) only once one is due,
+after a change (calendar_store.changed) or once an hour (the dates ahead move on). Each reminder
+is marked in the store's `sent` before it is sent, so it is sent once, and only to the people who
+asked for it and still see the event: their browsers and phones (web push), and their own alert
+route when they set one.
 
 Kiboto off at the time: a reminder found less than an hour late is sent and says it is late; an
-older one is marked missed (Calendar shows it) and not sent.
+older one is marked missed and not sent.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import os
 import re
 import threading
 import time
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.config import logger
+from backend.fsutil import atomic_write_json, locked_json
+from backend.services import calendar_store
 
-CALENDAR_DATA_FILE = os.path.join(DATA_DIR, "calendar_data.json")
-
-REMIND_CHOICES = (0, 5, 15, 30, 60, 1440)
+REMIND_CHOICES = calendar_store.REMIND_CHOICES
 ALL_DAY_HOUR = 9  # an all-day item's reminder counts from 09:00 of its day
 LATE_AFTER_S = 120  # later than this after its time (two looks): sent, saying it is late
 MISSED_AFTER_S = 3600  # later than this: not sent, marked missed
-# what a sent (or missed) reminder leaves on its item; taken off again when the item is armed anew
-DONE_KEYS = ("remind_state", "reminded_at")
+LOOK_AGAIN_S = 3600  # the dates ahead move on: worked out again at least this often
+AHEAD_DAYS = 9  # starts this far ahead are looked at (the longest reminder is a week before)
+KEEP_SENT_S = 12 * 86400  # how long a sent mark is kept (past every reminder it could stand for)
 
 _TIME = re.compile(r"^(\d{1,2}):(\d{2})$")
 _DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 
-# the next time a reminder is due (None: none armed), and whether it was worked out after the
-# last change: `gen` counts changes, so a look that read the store before one does not keep its answer
-_NEXT: dict[str, Any] = {"due": None, "gen": 0, "seen": -1}
+# the next time a reminder is due (None: none armed), the change count it was worked out at, and when
+_NEXT: dict[str, Any] = {"due": None, "gen": 0, "seen": -1, "at": 0.0}
 _NEXT_LOCK = threading.Lock()
 
 
 def reset() -> None:
     """Forgets the next due time (tests; a restored calendar file)."""
     with _NEXT_LOCK:
-        _NEXT.update(due=None, gen=0, seen=-1)
+        _NEXT.update(due=None, gen=0, seen=-1, at=0.0)
 
 
 def invalidate() -> None:
     """A calendar item changed: the next look reads the store again."""
-    with _NEXT_LOCK:
-        _NEXT["gen"] += 1
+    calendar_store.changed()
 
 
 def valid_minutes(value: Any) -> bool:
@@ -99,13 +99,12 @@ def start_of(item: dict[str, Any], zone: dt.tzinfo) -> dt.datetime | None:
         return None
 
 
-def due_at(item: dict[str, Any], zone: dt.tzinfo | None = None) -> float | None:
-    """When the item's reminder is due (a Unix time), or None without one.
+def due_at(item: dict[str, Any], minutes: Any, zone: dt.tzinfo | None = None) -> float | None:
+    """When a reminder `minutes` before the item is due (a Unix time), or None.
 
     With a time: that many minutes before the start, as elapsed time (an iCalendar -PT<n>M). All
     day: counted on the clock from 09:00 of the day, so "a day before" is 09:00 the day before even
     across a daylight-saving change."""
-    minutes = item.get("remind_minutes")
     if not valid_minutes(minutes) or minutes is None:
         return None
     zone = zone or household_zone()
@@ -118,81 +117,110 @@ def due_at(item: dict[str, Any], zone: dt.tzinfo | None = None) -> float | None:
     return wall.replace(tzinfo=zone).timestamp()
 
 
-def armed(item: dict[str, Any]) -> bool:
-    """A reminder still to come: set, not sent or missed yet, on an owned item not done."""
-    return (
-        item.get("remind_minutes") is not None
-        and not item.get("remind_state")
-        and bool(item.get("owner"))
-        and not item.get("completed")
-    )
+def alarms(store: dict[str, Any], zone: dt.tzinfo, now: float) -> list[tuple[float, str, dict[str, Any]]]:
+    """Every reminder of the days around now still to send: (due time, its key, what to say and to
+    whom). The key names the item, the date, the minutes and the person, so each is sent once."""
+    today = dt.datetime.fromtimestamp(now, zone).date()
+    lo, hi = today - dt.timedelta(days=1), today + dt.timedelta(days=AHEAD_DAYS)
+    sent = store.get("sent") or {}
+    out = []
+    for ev in store.get("events", []) or []:
+        people = [u for u in ev.get("notify") or [] if u]
+        if not people or not ev.get("reminders"):
+            continue
+        for occ in calendar_store.occurrences(ev, lo, hi):
+            for minutes in ev["reminders"]:
+                due = due_at(occ, minutes, zone)
+                for uid in people:
+                    key = f"{ev['id']}|{occ['occ']}|{minutes}|{uid}"
+                    if due is not None and key not in sent:
+                        out.append((due, key, {**occ, "id": ev["id"], "owner": uid, "event": ev}))
+    for task in store.get("tasks", []) or []:
+        minutes = task.get("remind_minutes")
+        if task.get("done") or minutes is None or not task.get("due") or not task.get("by"):
+            continue
+        item = {"id": task["id"], "date": task["due"], "time": "", "title": task.get("title", "")}
+        due = due_at(item, minutes, zone)
+        key = f"{task['id']}|{task['due']}|{minutes}|{task['by']}"
+        if due is not None and key not in sent and lo.isoformat() <= task["due"] < hi.isoformat():
+            out.append((due, key, {**item, "notes": task.get("notes", ""), "owner": task["by"], "task": task}))
+    return out
 
 
-def rearm(item: dict[str, Any]) -> None:
-    """The item's day, time or reminder changed: its reminder comes again."""
-    for key in DONE_KEYS:
-        item.pop(key, None)
-
-
-def next_due(store: dict[str, Any], zone: dt.tzinfo) -> float | None:
+def next_due(store: dict[str, Any], zone: dt.tzinfo, now: float) -> float | None:
     """The earliest due time of the reminders still to come, or None."""
-    times = [d for it in store.get("notes", []) if armed(it) and (d := due_at(it, zone)) is not None]
+    times = [due for due, _k, _i in alarms(store, zone, now)]
     return min(times) if times else None
 
 
-def state_for(item: dict[str, Any], due: float, now: float) -> str:
+def state_for(armed_at: float, due: float, now: float) -> str:
     """sent, late or missed: what a due reminder becomes at this look."""
     late = now - due
     if late >= MISSED_AFTER_S:
         return "missed"
     # set after its time had passed (a reminder an hour before something in ten minutes): on time
-    armed_at = float(item.get("updated_at") or 0)
     if late > LATE_AFTER_S and armed_at < due:
         return "late"
     return "sent"
 
 
-def _empty_store() -> dict[str, Any]:
-    return {"notes": [], "feeds": [], "feed_events": []}
+def _still_sees(store: dict[str, Any], item: dict[str, Any]) -> bool:
+    """The person may still read the event (a member of its calendar, or invited to it)."""
+    ev = item.get("event")
+    if ev is None:
+        return True
+    uid = str(item.get("owner") or "")
+    if any(i.get("user") == uid for i in ev.get("invitees") or []):
+        return True
+    cal = calendar_store.calendar(store, str(ev.get("calendar") or ""))
+    return bool(cal) and calendar_store.can_read(cal, calendar_store.Who(uid))
 
 
-def tick(now: float | None = None, path: str | None = None) -> list[str]:
-    """The scheduler's look: sends the reminders that are due. Returns their ids (missed ones too).
-
-    Cheap while nothing is due: the store is read only after a change or once the next reminder's
-    time has come."""
-    now = time.time() if now is None else now
-    path = path or CALENDAR_DATA_FILE
-    zone = household_zone()
+def _look(now: float, zone: dt.tzinfo) -> tuple[float | None, bool]:
+    """(the next due time, whether it was worked out again) from the cache or the store."""
+    gen = calendar_store.generation()
     with _NEXT_LOCK:
-        gen, fresh, due = _NEXT["gen"], _NEXT["seen"] == _NEXT["gen"], _NEXT["due"]
-    if not fresh:
-        due = next_due(read_json(path, _empty_store()) or _empty_store(), zone)
-        with _NEXT_LOCK:
-            if _NEXT["gen"] == gen:
-                _NEXT.update(due=due, seen=gen)
+        fresh = _NEXT["seen"] == gen and now - float(_NEXT["at"]) < LOOK_AGAIN_S
+        due = _NEXT["due"]
+    if fresh:
+        return due, False
+    due = next_due(calendar_store.load(), zone, now)
+    with _NEXT_LOCK:
+        _NEXT.update(due=due, seen=gen, at=now)
+    return due, True
+
+
+def tick(now: float | None = None) -> list[str]:
+    """The scheduler's look: sends the reminders that are due. Returns their keys (missed ones too).
+
+    Cheap while nothing is due: the store is read only after a change, once an hour, or once the
+    next reminder's time has come."""
+    now = time.time() if now is None else now
+    zone = household_zone()
+    due, _ = _look(now, zone)
     if due is None or now < due:
         return []
+    path = calendar_store.DATA_FILE
     with locked_json(path):
-        store = read_json(path, _empty_store()) or _empty_store()
-        done: list[tuple[dict[str, Any], str]] = []
-        for item in store.get("notes", []):
-            when = due_at(item, zone) if armed(item) else None
-            if when is None or when > now:
+        store = calendar_store.load()
+        done: list[tuple[dict[str, Any], str, str]] = []
+        for when, key, item in alarms(store, zone, now):
+            if when > now:
                 continue
-            state = state_for(item, when, now)
-            item["remind_state"], item["reminded_at"] = state, now
-            done.append((dict(item), state))
-        if done:
-            atomic_write_json(path, store)
-        later = next_due(store, zone)
+            armed = float((item.get("event") or item.get("task") or {}).get("updated_at") or 0)
+            state = state_for(armed, when, now)
+            store.setdefault("sent", {})[key] = now
+            done.append((item, state, key))
+        store["sent"] = {k: v for k, v in (store.get("sent") or {}).items() if now - float(v) < KEEP_SENT_S}
+        atomic_write_json(path, store)
+        gen = calendar_store.generation()
+        later = next_due(store, zone, now)
         with _NEXT_LOCK:
-            if _NEXT["gen"] == gen:
-                _NEXT.update(due=later, seen=gen)
-    for item, state in done:
-        if state != "missed":
+            _NEXT.update(due=later, seen=gen, at=now)
+    for item, state, _key in done:
+        if state != "missed" and _still_sees(store, item):
             deliver(item, state, zone, now)
-    return [str(it.get("id")) for it, _ in done]
+    return [key for _i, _s, key in done]
 
 
 def _owner_name(user_id: str) -> str:
@@ -230,7 +258,7 @@ def message_for(item: dict[str, Any], state: str, zone: dt.tzinfo, now: float, l
     from backend import i18n
 
     lines = [when_text(item, zone, now, lang)]
-    first = str(item.get("description") or "").strip().splitlines()
+    first = str(item.get("notes") or item.get("description") or "").strip().splitlines()
     if first and first[0].strip():
         lines.append(first[0].strip()[:200])
     if state == "late":

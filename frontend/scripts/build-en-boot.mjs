@@ -117,6 +117,9 @@ export async function collectEnLate(rootDir = ROOT, boot = null) {
     // Jobs' waiting runs and Coming up (jobs.w.*, jobs.cu.*): the server sends the same English beside each key
     // (jobs_waits.py, jobs_schedule.py; tests/test_jobscv_jobs.py keeps both in step), so English needs no copy
     if (k.startsWith('jobs.w.') || k.startsWith('jobs.cu.')) continue;
+    // Calendar's invitation and reminder pushes (alert.cal_*): the server words them in the person's language
+    // and sends finished text (calendar_app.py, calendar_reminders.py); no page shows them by key
+    if (k.startsWith('alert.cal_')) continue;
     late[k] = en[k];
   }
   return late;

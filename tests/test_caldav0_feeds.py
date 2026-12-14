@@ -12,12 +12,6 @@ from backend.services import ical, ical_items
 NOW = dt.datetime(2026, 3, 1, 12, tzinfo=dt.UTC)
 
 
-@pytest.fixture(autouse=True)
-def _calendar_file(tmp_path, monkeypatch):
-    monkeypatch.setattr("backend.api.calendar.CALENDAR_DATA_FILE", str(tmp_path / "calendar_data.json"))
-    monkeypatch.setattr("backend.api.calendar.DATA_DIR", str(tmp_path))
-
-
 @pytest.fixture
 def home(monkeypatch):
     """The household lives in New York unless a test says otherwise."""
@@ -222,12 +216,12 @@ def test_feed_sync_through_the_api(client, auth_headers, home):
 def test_export_escapes_folds_and_carries_the_zone(client, auth_headers, home):
     home("Europe/Berlin")
     title = "Dinner, then movies; bring snacks\\"
-    notes = [
-        {"date": "2026-07-01", "time": "18:30", "title": title, "description": "Line one\nLine two, three"},
-        {"date": "2026-07-02", "title": "All day " + "ä" * 60, "category": "Home, family"},
+    events = [
+        {"date": "2026-07-01", "time": "18:30", "title": title, "notes": "Line one\nLine two, three"},
+        {"date": "2026-07-02", "title": "All day " + "ä" * 60, "location": "Home, family"},
     ]
-    for note in notes:
-        assert client.post("/api/calendar/notes", json=note, headers=auth_headers).status_code == 200
+    for event in events:
+        assert client.post("/api/calendar/events", json=event, headers=auth_headers).status_code == 200
     res = client.get("/api/calendar/export", headers=auth_headers)
     assert res.status_code == 200 and "text/calendar" in res.headers["content-type"]
     assert "kiboto_calendar.ics" in res.headers["content-disposition"]
@@ -242,8 +236,9 @@ def test_export_escapes_folds_and_carries_the_zone(client, auth_headers, home):
     assert timed.text("DESCRIPTION") == "Line one\nLine two, three"
     assert timed.value("UID").endswith("@kiboto.local") and timed.value("DTSTAMP").endswith("Z")
     assert timed.get("DTSTART").param("TZID") == "Europe/Berlin" and timed.value("DTSTART") == "20260701T183000"
+    assert timed.value("DTEND") == "20260701T193000"
     assert allday.get("DTSTART").param("VALUE") == "DATE" and allday.value("DTSTART") == "20260702"
-    assert allday.text("CATEGORIES") == "Home, family" and "Home\\, family" in allday.value("CATEGORIES")
+    assert allday.text("LOCATION") == "Home, family" and "Home\\, family" in allday.value("LOCATION")
     assert allday.text("SUMMARY") == "All day " + "ä" * 60
 
 

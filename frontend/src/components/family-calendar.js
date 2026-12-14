@@ -150,7 +150,7 @@ function desktopHint() {
     className: 'invite-meta',
     textContent: t(
       'fc.desktop',
-      'On the Kiboto desktop: in the office suite, open Calendar, choose Share in the family calendar’s menu and copy the subscription link. Then, in Kiboto’s Calendar app, open Outside calendars, choose Add feed and paste it.'
+      'On the Kiboto desktop: in the office suite, open Calendar, choose Share in the family calendar’s menu and copy the subscription link. Then, in Kiboto’s Calendar app, open the gear, choose Add a link… and paste it.'
     ),
   });
 }

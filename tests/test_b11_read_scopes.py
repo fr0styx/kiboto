@@ -40,6 +40,12 @@ ANY_SIGNED_IN = {
     "/api/v1/calendar/events": "their own and shared calendars",
     "/api/v1/calendar/export": "their own calendars",
     "/api/v1/calendar/feeds": "their own calendar feeds",
+    "/api/v1/calendar/overview": "their own calendars and the shared ones they are in (calcv-a)",
+    "/api/v1/calendar/people": "names of the people at home, to invite or add to a shared calendar",
+    "/api/v1/calendar/search": "their own calendars and the shared ones they are in",
+    "/api/v1/calendar/events/{event_id}": "an event of a calendar they are in, or they are invited to",
+    "/api/v1/calendar/deleted": "what was deleted from calendars they are in",
+    "/api/v1/calendar/prefs": "their own Calendar settings",
     "/api/v1/setup/checklist": "Getting started for them",
     # their own apps (ADR 0010): each route checks their level for that app
     "/api/v1/apps/mine": "the apps shared with them",

@@ -65,13 +65,6 @@ class DeleteCalendarFeedResponse(_Doc):
     status: str | None = None
 
 
-class DeleteCalendarNoteResponse(_Doc):
-    """DELETE /calendar/notes/{note_id}"""
-
-    message: str
-    status: str
-
-
 class DeleteCastSessionResponse(_Doc):
     """DELETE /cast/sessions/{sid}"""
 
@@ -5057,28 +5050,6 @@ class GetWebdavStatusResponse(_Doc):
     username: str | None = None
 
 
-class UpdateCalendarNoteResponseNote(_Doc):
-    category: str | None = None
-    completed: bool | None = None
-    created_at: float | None = None
-    date: str | None = None
-    description: str | None = None
-    id: str | None = None
-    source: str | None = None
-    time: str | None = None
-    title: str | None = None
-    type: str | None = None
-    updated_at: float | None = None
-
-
-class UpdateCalendarNoteResponse(_Doc):
-    """PATCH /calendar/notes/{note_id}"""
-
-    message: str | None = None
-    note: UpdateCalendarNoteResponseNote | None = None
-    status: str | None = None
-
-
 class UpdateVmResponseAgent(_Doc):
     connected: bool | None = None
     version: Any | None = None
@@ -5700,28 +5671,6 @@ class AddOrUpdateCalendarFeedResponse(_Doc):
 
     feed: AddOrUpdateCalendarFeedResponseFeed
     message: str
-    status: str
-
-
-class CreateCalendarNoteResponseNote(_Doc):
-    category: str | None = None
-    completed: bool | None = None
-    created_at: float | None = None
-    date: str | None = None
-    description: str | None = None
-    id: str | None = None
-    source: str | None = None
-    time: str | None = None
-    title: str | None = None
-    type: str | None = None
-    updated_at: float | None = None
-
-
-class CreateCalendarNoteResponse(_Doc):
-    """POST /calendar/notes"""
-
-    message: str
-    note: CreateCalendarNoteResponseNote
     status: str
 
 
@@ -9248,7 +9197,6 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /backup/schedule/{job_id}": RemoveBackupJobResponse,
     "DELETE /backup/snapshots/{pool_id}/{snapshot_name}": DeletePoolSnapshotResponse,
     "DELETE /calendar/feeds/{feed_id}": DeleteCalendarFeedResponse,
-    "DELETE /calendar/notes/{note_id}": DeleteCalendarNoteResponse,
     "DELETE /cast/sessions/{sid}": DeleteCastSessionResponse,
     "DELETE /cloud/mine/oauth/{session_id}": OauthCancelResponse,
     "DELETE /docker/catalog/sideload/{app_id}": DeleteDockerCatalogSideloadResponse,
@@ -9490,7 +9438,6 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /wallpaper_url": GetWallpaperUrlResponse,
     "GET /wallpapers": ListWallpapersResponse,
     "GET /webdav/status": GetWebdavStatusResponse,
-    "PATCH /calendar/notes/{note_id}": UpdateCalendarNoteResponse,
     "PATCH /vms/{vm_id}": UpdateVmResponse,
     "POST /ai/apps/keys": CreateAppKeyResponse,
     "POST /ai/openai/chat/completions": OpenaiChatResponse,
@@ -9517,7 +9464,6 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /backup/snapshots": CreatePoolSnapshotResponse,
     "POST /buttons": PostButtonsResponse,
     "POST /calendar/feeds": AddOrUpdateCalendarFeedResponse,
-    "POST /calendar/notes": CreateCalendarNoteResponse,
     "POST /calendar/sync": SyncAllCalendarFeedsResponse,
     "POST /cloud/folders/open": OpenFolderResponse,
     "POST /cloud/mine": ConnectMineResponse,

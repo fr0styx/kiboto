@@ -816,6 +816,24 @@
     "title": "AnalyzeIn",
     "type": "object"
    },
+   "AnswerIn": {
+    "properties": {
+     "answer": {
+      "enum": [
+       "yes",
+       "maybe",
+       "no"
+      ],
+      "title": "Answer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "answer"
+    ],
+    "title": "AnswerIn",
+    "type": "object"
+   },
    "AnswerMark": {
     "description": "The thumbs under an answer (kibcv-a): good, wrong, or no mark (null).",
     "properties": {
@@ -3555,219 +3573,76 @@
     "title": "CalendarFeedModel",
     "type": "object"
    },
-   "CalendarNoteModel": {
+   "CalendarIn": {
     "properties": {
-     "category": {
-      "anyOf": [
-       {
-        "maxLength": 64,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": "Personal",
-      "title": "Category"
-     },
-     "completed": {
-      "default": false,
-      "title": "Completed",
-      "type": "boolean"
-     },
-     "created_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Created At"
-     },
-     "date": {
-      "description": "Date in YYYY-MM-DD format",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-      "title": "Date",
+     "colour": {
+      "default": "slate",
+      "maxLength": 16,
+      "title": "Colour",
       "type": "string"
      },
-     "description": {
-      "anyOf": [
-       {
-        "maxLength": 2048,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": "",
-      "title": "Description"
-     },
-     "id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Id"
-     },
-     "remind_minutes": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Minutes before the start to remind the owner (0, 5, 15, 30, 60, 1440), or null for none. All-day items count from 09:00 of their day.",
-      "title": "Remind Minutes"
-     },
-     "time": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "default": "",
-      "description": "Optional time in HH:MM format",
-      "title": "Time"
-     },
-     "title": {
-      "maxLength": 256,
+     "name": {
+      "maxLength": 64,
       "minLength": 1,
-      "title": "Title",
+      "title": "Name",
       "type": "string"
-     },
-     "type": {
-      "default": "note",
-      "description": "note | reminder | task | event",
-      "title": "Type",
-      "type": "string"
-     },
-     "updated_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Updated At"
      }
     },
     "required": [
-     "date",
-     "title"
+     "name"
     ],
-    "title": "CalendarNoteModel",
+    "title": "CalendarIn",
     "type": "object"
    },
-   "CalendarNotePatchModel": {
+   "CalendarOut": {
+    "additionalProperties": true,
     "properties": {
-     "category": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Category"
+     "calendar": {
+      "additionalProperties": true,
+      "title": "Calendar",
+      "type": "object"
      },
-     "completed": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Completed"
-     },
-     "date": {
-      "anyOf": [
-       {
-        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Date"
-     },
-     "description": {
-      "anyOf": [
-       {
-        "maxLength": 2048,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Description"
-     },
-     "remind_minutes": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "As on create; null turns the reminder off.",
-      "title": "Remind Minutes"
-     },
-     "time": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Time"
-     },
-     "title": {
-      "anyOf": [
-       {
-        "maxLength": 256,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Title"
-     },
-     "type": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Type"
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
      }
     },
-    "title": "CalendarNotePatchModel",
+    "required": [
+     "calendar"
+    ],
+    "title": "CalendarOut",
+    "type": "object"
+   },
+   "CalendarPatch": {
+    "properties": {
+     "colour": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Colour"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "CalendarPatch",
     "type": "object"
    },
    "CancelOauthSessionResponse": {
@@ -5979,158 +5854,6 @@
      }
     },
     "title": "CreateBackupPlanResponsePlanTarget",
-    "type": "object"
-   },
-   "CreateCalendarNoteResponse": {
-    "additionalProperties": true,
-    "description": "POST /calendar/notes",
-    "properties": {
-     "message": {
-      "title": "Message",
-      "type": "string"
-     },
-     "note": {
-      "$ref": "#/components/schemas/CreateCalendarNoteResponseNote"
-     },
-     "status": {
-      "title": "Status",
-      "type": "string"
-     }
-    },
-    "required": [
-     "message",
-     "note",
-     "status"
-    ],
-    "title": "CreateCalendarNoteResponse",
-    "type": "object"
-   },
-   "CreateCalendarNoteResponseNote": {
-    "additionalProperties": true,
-    "properties": {
-     "category": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Category"
-     },
-     "completed": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Completed"
-     },
-     "created_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Created At"
-     },
-     "date": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Date"
-     },
-     "description": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Description"
-     },
-     "id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Id"
-     },
-     "source": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Source"
-     },
-     "time": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Time"
-     },
-     "title": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Title"
-     },
-     "type": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Type"
-     },
-     "updated_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Updated At"
-     }
-    },
-    "title": "CreateCalendarNoteResponseNote",
     "type": "object"
    },
    "CreateConfirmationTokenResponse": {
@@ -8493,26 +8216,6 @@
     "title": "DeleteCalendarFeedResponse",
     "type": "object"
    },
-   "DeleteCalendarNoteResponse": {
-    "additionalProperties": true,
-    "description": "DELETE /calendar/notes/{note_id}",
-    "properties": {
-     "message": {
-      "title": "Message",
-      "type": "string"
-     },
-     "status": {
-      "title": "Status",
-      "type": "string"
-     }
-    },
-    "required": [
-     "message",
-     "status"
-    ],
-    "title": "DeleteCalendarNoteResponse",
-    "type": "object"
-   },
    "DeleteCastSessionResponse": {
     "additionalProperties": true,
     "description": "DELETE /cast/sessions/{sid}",
@@ -9587,6 +9290,29 @@
      "success"
     ],
     "title": "DeleteWallpaperResponse",
+    "type": "object"
+   },
+   "DeletedOut": {
+    "additionalProperties": true,
+    "properties": {
+     "items": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "DeletedOut",
     "type": "object"
    },
    "DestinationsResponse": {
@@ -10997,6 +10723,288 @@
      "code"
     ],
     "title": "Error",
+    "type": "object"
+   },
+   "EventIn": {
+    "properties": {
+     "all_day": {
+      "default": false,
+      "title": "All Day",
+      "type": "boolean"
+     },
+     "calendar": {
+      "default": "",
+      "description": "The calendar's id; empty: My calendar",
+      "maxLength": 64,
+      "title": "Calendar",
+      "type": "string"
+     },
+     "date": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Date",
+      "type": "string"
+     },
+     "end_date": {
+      "default": "",
+      "maxLength": 10,
+      "title": "End Date",
+      "type": "string"
+     },
+     "end_time": {
+      "default": "",
+      "maxLength": 5,
+      "title": "End Time",
+      "type": "string"
+     },
+     "invitees": {
+      "description": "People at home, by account id",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 60,
+      "title": "Invitees",
+      "type": "array"
+     },
+     "location": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Location",
+      "type": "string"
+     },
+     "notes": {
+      "default": "",
+      "maxLength": 4096,
+      "title": "Notes",
+      "type": "string"
+     },
+     "notify_me": {
+      "default": false,
+      "description": "Also notify me from Kiboto (decision 8)",
+      "title": "Notify Me",
+      "type": "boolean"
+     },
+     "reminders": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 8,
+      "title": "Reminders",
+      "type": "array"
+     },
+     "repeat": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RepeatIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "time": {
+      "default": "",
+      "description": "HH:MM; empty: all day",
+      "maxLength": 5,
+      "title": "Time",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "date"
+    ],
+    "title": "EventIn",
+    "type": "object"
+   },
+   "EventOut": {
+    "additionalProperties": true,
+    "properties": {
+     "event": {
+      "additionalProperties": true,
+      "title": "Event",
+      "type": "object"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "event"
+    ],
+    "title": "EventOut",
+    "type": "object"
+   },
+   "EventPatch": {
+    "properties": {
+     "all_day": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "All Day"
+     },
+     "calendar": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Calendar"
+     },
+     "date": {
+      "anyOf": [
+       {
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Date"
+     },
+     "end_date": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Date"
+     },
+     "end_time": {
+      "anyOf": [
+       {
+        "maxLength": 5,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Time"
+     },
+     "invitees": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 60,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invitees"
+     },
+     "location": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Location"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "notify_me": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notify Me"
+     },
+     "reminders": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "integer"
+        },
+        "maxItems": 8,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reminders"
+     },
+     "repeat": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RepeatIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "time": {
+      "anyOf": [
+       {
+        "maxLength": 5,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "title": "EventPatch",
     "type": "object"
    },
    "ExchangeOauthCodeResponse": {
@@ -37757,6 +37765,38 @@
     "title": "HostPowersPassword",
     "type": "object"
    },
+   "HouseholdOut": {
+    "additionalProperties": true,
+    "properties": {
+     "calendars": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Calendars",
+      "type": "array"
+     },
+     "people": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "People",
+      "type": "array"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "calendars",
+     "people"
+    ],
+    "title": "HouseholdOut",
+    "type": "object"
+   },
    "HttpsIn": {
     "properties": {
      "accept_terms": {
@@ -47112,16 +47152,39 @@
     "title": "NextMediaResponseNext",
     "type": "object"
    },
-   "NoteIn": {
+   "NoteOut": {
+    "additionalProperties": true,
+    "properties": {
+     "note": {
+      "additionalProperties": true,
+      "title": "Note",
+      "type": "object"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "note"
+    ],
+    "title": "NoteOut",
+    "type": "object"
+   },
+   "NotePatch": {
     "properties": {
      "text": {
-      "default": "",
-      "maxLength": 8192,
+      "maxLength": 2048,
+      "minLength": 1,
       "title": "Text",
       "type": "string"
      }
     },
-    "title": "NoteIn",
+    "required": [
+     "text"
+    ],
+    "title": "NotePatch",
     "type": "object"
    },
    "NotifPrefs": {
@@ -48437,6 +48500,73 @@
      "enabled"
     ],
     "title": "OutsideCheckIn",
+    "type": "object"
+   },
+   "OverviewOut": {
+    "additionalProperties": true,
+    "properties": {
+     "calendars": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Calendars",
+      "type": "array"
+     },
+     "deleted": {
+      "title": "Deleted",
+      "type": "integer"
+     },
+     "events": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Events",
+      "type": "array"
+     },
+     "me": {
+      "additionalProperties": true,
+      "title": "Me",
+      "type": "object"
+     },
+     "notes": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "prefs": {
+      "additionalProperties": true,
+      "title": "Prefs",
+      "type": "object"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "tasks": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Tasks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "calendars",
+     "events",
+     "tasks",
+     "notes",
+     "prefs",
+     "deleted",
+     "me"
+    ],
+    "title": "OverviewOut",
     "type": "object"
    },
    "OverviewResponse": {
@@ -49902,6 +50032,29 @@
      }
     },
     "title": "PeopleIn",
+    "type": "object"
+   },
+   "PeopleOut": {
+    "additionalProperties": true,
+    "properties": {
+     "people": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "People",
+      "type": "array"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "people"
+    ],
+    "title": "PeopleOut",
     "type": "object"
    },
    "PermissionsUpdateRequest": {
@@ -60315,6 +60468,26 @@
     "title": "PrecheckIn",
     "type": "object"
    },
+   "PrefsOut": {
+    "additionalProperties": true,
+    "properties": {
+     "prefs": {
+      "additionalProperties": true,
+      "title": "Prefs",
+      "type": "object"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "prefs"
+    ],
+    "title": "PrefsOut",
+    "type": "object"
+   },
    "PreviewPromoteBootEnvironmentResponse": {
     "additionalProperties": true,
     "description": "GET /system/machine/boot-environments/promote-preview",
@@ -63195,6 +63368,52 @@
     "title": "RenameWallpaperResponse",
     "type": "object"
    },
+   "RepeatIn": {
+    "properties": {
+     "count": {
+      "default": 0,
+      "maximum": 999.0,
+      "minimum": 0.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "days": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 7,
+      "title": "Days",
+      "type": "array"
+     },
+     "every": {
+      "default": 1,
+      "maximum": 99.0,
+      "minimum": 1.0,
+      "title": "Every",
+      "type": "integer"
+     },
+     "freq": {
+      "default": "",
+      "enum": [
+       "",
+       "daily",
+       "weekly",
+       "monthly",
+       "yearly"
+      ],
+      "title": "Freq",
+      "type": "string"
+     },
+     "until": {
+      "default": "",
+      "maxLength": 10,
+      "title": "Until",
+      "type": "string"
+     }
+    },
+    "title": "RepeatIn",
+    "type": "object"
+   },
    "ReplicationJobCreateRequest": {
     "properties": {
      "bandwidth_limit_kbps": {
@@ -65381,6 +65600,29 @@
     "title": "ScrubSwitch",
     "type": "object"
    },
+   "SearchOut": {
+    "additionalProperties": true,
+    "properties": {
+     "results": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Results",
+      "type": "array"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "results"
+    ],
+    "title": "SearchOut",
+    "type": "object"
+   },
    "SecurityUpdateRequest": {
     "properties": {
      "current_password": {
@@ -65949,6 +66191,81 @@
      "action"
     ],
     "title": "SharePrivateFix",
+    "type": "object"
+   },
+   "SharedIn": {
+    "properties": {
+     "colour": {
+      "default": "violet",
+      "maxLength": 16,
+      "title": "Colour",
+      "type": "string"
+     },
+     "members": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Members",
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "SharedIn",
+    "type": "object"
+   },
+   "SharedPatch": {
+    "properties": {
+     "colour": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Colour"
+     },
+     "members": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Members"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "SharedPatch",
     "type": "object"
    },
    "SmartScheduleUpdateRequest": {
@@ -69002,6 +69319,125 @@
     "title": "TakeoverIn",
     "type": "object"
    },
+   "TaskIn": {
+    "properties": {
+     "calendar": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Calendar",
+      "type": "string"
+     },
+     "due": {
+      "default": "",
+      "maxLength": 10,
+      "title": "Due",
+      "type": "string"
+     },
+     "notes": {
+      "default": "",
+      "maxLength": 2048,
+      "title": "Notes",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "title": "TaskIn",
+    "type": "object"
+   },
+   "TaskOut": {
+    "additionalProperties": true,
+    "properties": {
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "task": {
+      "additionalProperties": true,
+      "title": "Task",
+      "type": "object"
+     }
+    },
+    "required": [
+     "task"
+    ],
+    "title": "TaskOut",
+    "type": "object"
+   },
+   "TaskPatch": {
+    "properties": {
+     "calendar": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Calendar"
+     },
+     "done": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Done"
+     },
+     "due": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Due"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "title": "TaskPatch",
+    "type": "object"
+   },
    "TeamOut": {
     "properties": {
      "groups": {
@@ -70112,174 +70548,6 @@
      }
     },
     "title": "UpdateBridgeConfigEndpointResponse",
-    "type": "object"
-   },
-   "UpdateCalendarNoteResponse": {
-    "additionalProperties": true,
-    "description": "PATCH /calendar/notes/{note_id}",
-    "properties": {
-     "message": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Message"
-     },
-     "note": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/UpdateCalendarNoteResponseNote"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "status": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Status"
-     }
-    },
-    "title": "UpdateCalendarNoteResponse",
-    "type": "object"
-   },
-   "UpdateCalendarNoteResponseNote": {
-    "additionalProperties": true,
-    "properties": {
-     "category": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Category"
-     },
-     "completed": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Completed"
-     },
-     "created_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Created At"
-     },
-     "date": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Date"
-     },
-     "description": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Description"
-     },
-     "id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Id"
-     },
-     "source": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Source"
-     },
-     "time": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Time"
-     },
-     "title": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Title"
-     },
-     "type": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Type"
-     },
-     "updated_at": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Updated At"
-     }
-    },
-    "title": "UpdateCalendarNoteResponseNote",
     "type": "object"
    },
    "UpdateNotificationsResponse": {
@@ -75668,6 +75936,57 @@
      }
     },
     "title": "ZfsTrimRequest",
+    "type": "object"
+   },
+   "_Out": {
+    "additionalProperties": true,
+    "properties": {
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "title": "_Out",
+    "type": "object"
+   },
+   "backend__api__app_care__NoteIn": {
+    "properties": {
+     "text": {
+      "default": "",
+      "maxLength": 8192,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "title": "NoteIn",
+    "type": "object"
+   },
+   "backend__api__calendar_app__NoteIn": {
+    "properties": {
+     "calendar": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Calendar",
+      "type": "string"
+     },
+     "date": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Date",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "date",
+     "text"
+    ],
+    "title": "NoteIn",
     "type": "object"
    },
    "backend__api__family_access__InviteIn": {
@@ -83642,9 +83961,388 @@
     ]
    }
   },
+  "/api/v1/calendar/calendars": {
+   "post": {
+    "description": "Makes another calendar of the person's own (Work, say): only they see it.",
+    "operationId": "calendar_add_own_api_v1_calendar_calendars_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CalendarIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CalendarOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Add Own",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/calendars/{cal_id}": {
+   "delete": {
+    "description": "Deletes one of the person's own calendars (not My calendar); its events go to Recently deleted.",
+    "operationId": "calendar_delete_own_api_v1_calendar_calendars__cal_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cal_id",
+      "required": true,
+      "schema": {
+       "title": "Cal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/_Out"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Delete Own",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "patch": {
+    "description": "Renames or recolours one of the person's own calendars.",
+    "operationId": "calendar_change_own_api_v1_calendar_calendars__cal_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cal_id",
+      "required": true,
+      "schema": {
+       "title": "Cal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CalendarPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CalendarOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Change Own",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/day-notes": {
+   "post": {
+    "description": "Adds a note to a day of one of the person's calendars.",
+    "operationId": "calendar_add_note_api_v1_calendar_day_notes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__calendar_app__NoteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NoteOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Add Note",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/day-notes/{note_id}": {
+   "delete": {
+    "description": "Deletes a day note (kept 30 days in Recently deleted).",
+    "operationId": "calendar_delete_note_api_v1_calendar_day_notes__note_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/_Out"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Delete Note",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "patch": {
+    "description": "Changes a day note's text.",
+    "operationId": "calendar_change_note_api_v1_calendar_day_notes__note_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "title": "Note Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotePatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NoteOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Change Note",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/deleted": {
+   "get": {
+    "description": "What was deleted from the person's calendars in the last 30 days, newest first.",
+    "operationId": "calendar_deleted_api_v1_calendar_deleted_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeletedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar Deleted",
+    "tags": [
+     "Calendar & Notes"
+    ]
+   }
+  },
+  "/api/v1/calendar/deleted/{item_id}/restore": {
+   "post": {
+    "description": "Puts a deleted event, task or note back.",
+    "operationId": "calendar_restore_api_v1_calendar_deleted__item_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "item_id",
+      "required": true,
+      "schema": {
+       "title": "Item Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/_Out"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Restore",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
   "/api/v1/calendar/events": {
    "get": {
-    "description": "Returns the caller's notes/reminders combined with events from their synced feeds.\nOptionally filters by date range.",
+    "description": "The desktop widget's list: every date of the caller's events, tasks with a due day and day\nnotes (their own calendars and the shared ones they are in, hidden ones left out), with the\nevents of their synced feeds. Without dates: every feed event, and the person's own dates from\na year back to a year ahead.",
     "operationId": "get_calendar_events_api_v1_calendar_events_get",
     "parameters": [
      {
@@ -83707,11 +84405,318 @@
     "tags": [
      "Calendar & Notes"
     ]
+   },
+   "post": {
+    "description": "Adds an event to one of the person's calendars (My calendar when none is named). Invited\npeople at home are told (their browsers and phones).",
+    "operationId": "calendar_add_event_api_v1_calendar_events_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Add Event",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/events/{event_id}": {
+   "delete": {
+    "description": "Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted).",
+    "operationId": "calendar_delete_event_api_v1_calendar_events__event_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "one",
+        "later",
+        "all"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "occ",
+      "required": false,
+      "schema": {
+       "default": "",
+       "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+       "title": "Occ",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/_Out"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Delete Event",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "get": {
+    "description": "One event for the editor: its fields, its repeat as the editor shows it, reminders, people.",
+    "operationId": "calendar_event_api_v1_calendar_events__event_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Event",
+    "tags": [
+     "Calendar & Notes"
+    ]
+   },
+   "patch": {
+    "description": "Changes an event. For a repeating one the change is for this date, this and later ones, or\nall of them (13 Dec). Reminders, people, the repeat and the calendar belong to the whole event.",
+    "operationId": "calendar_change_event_api_v1_calendar_events__event_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "This one, This and later ones, All of them",
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "description": "This one, This and later ones, All of them",
+       "enum": [
+        "one",
+        "later",
+        "all"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The date of a repeating event that was opened",
+      "in": "query",
+      "name": "occ",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "The date of a repeating event that was opened",
+       "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+       "title": "Occ",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Change Event",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/events/{event_id}/answer": {
+   "post": {
+    "description": "An invited person's answer: going, maybe or can't come.",
+    "operationId": "calendar_answer_api_v1_calendar_events__event_id__answer_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AnswerIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Answer",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
    }
   },
   "/api/v1/calendar/export": {
    "get": {
-    "description": "Exports the caller's notes and reminders as an RFC 5545 .ics calendar file.",
+    "description": "Exports the events and tasks of the caller's own calendars (My calendar and the others they\nmade) as an RFC 5545 .ics file: repeats, dates taken out, places and reminders included.",
     "operationId": "export_calendar_ics_api_v1_calendar_export_get",
     "responses": {
      "200": {
@@ -83855,26 +84860,69 @@
     ]
    }
   },
-  "/api/v1/calendar/notes": {
-   "post": {
-    "description": "Creates a new note, reminder, or task for a given date.",
-    "operationId": "create_calendar_note_api_v1_calendar_notes_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/CalendarNoteModel"
-       }
-      }
-     },
-     "required": true
-    },
+  "/api/v1/calendar/household": {
+   "get": {
+    "description": "The shared calendars with their people, for administrators (no events), and the people.",
+    "operationId": "calendar_household_api_v1_calendar_household_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/CreateCalendarNoteResponse"
+         "$ref": "#/components/schemas/HouseholdOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar Household",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/calendar/overview": {
+   "get": {
+    "description": "What the window draws for the days start..end (at most 62): the person's calendars (their own,\nthe shared ones they are in), every date of their events in those days (repeats worked out),\nevents they are invited to, their open tasks, the day notes, their settings and how many items\nwait in Recently deleted. Administrators see no calendar they are not in.",
+    "operationId": "calendar_overview_api_v1_calendar_overview_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "start",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+       "title": "Start",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "end",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+       "title": "End",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewOut"
         }
        }
       },
@@ -83890,7 +84938,104 @@
       "$ref": "#/components/responses/ValidationFailed"
      }
     },
-    "summary": "Create Calendar Note",
+    "summary": "Calendar Overview",
+    "tags": [
+     "Calendar & Notes"
+    ]
+   }
+  },
+  "/api/v1/calendar/people": {
+   "get": {
+    "description": "The people at home one may invite or add to a shared calendar: names and adult or kid.",
+    "operationId": "calendar_people_api_v1_calendar_people_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PeopleOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar People",
+    "tags": [
+     "Calendar & Notes"
+    ]
+   }
+  },
+  "/api/v1/calendar/prefs": {
+   "get": {
+    "description": "The person's own Calendar settings.",
+    "operationId": "calendar_prefs_api_v1_calendar_prefs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrefsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar Prefs",
+    "tags": [
+     "Calendar & Notes"
+    ]
+   },
+   "patch": {
+    "description": "Changes the person's own settings: week start, day start, holidays, week numbers, the\nreminder new events get, Also notify me from Kiboto, hidden calendars, the view.",
+    "operationId": "calendar_set_prefs_api_v1_calendar_prefs_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrefsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Set Prefs",
     "tags": [
      "Calendar & Notes"
     ],
@@ -83900,17 +85045,19 @@
     ]
    }
   },
-  "/api/v1/calendar/notes/{note_id}": {
-   "delete": {
-    "description": "Deletes a user note or reminder.",
-    "operationId": "delete_calendar_note_api_v1_calendar_notes__note_id__delete",
+  "/api/v1/calendar/search": {
+   "get": {
+    "description": "Events and tasks of the person's calendars whose title, place or notes hold the words; a\nrepeating event once, at its next date.",
+    "operationId": "calendar_search_api_v1_calendar_search_get",
     "parameters": [
      {
-      "in": "path",
-      "name": "note_id",
+      "in": "query",
+      "name": "q",
       "required": true,
       "schema": {
-       "title": "Note Id",
+       "maxLength": 100,
+       "minLength": 1,
+       "title": "Q",
        "type": "string"
       }
      }
@@ -83920,7 +85067,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/DeleteCalendarNoteResponse"
+         "$ref": "#/components/schemas/SearchOut"
         }
        }
       },
@@ -83932,41 +85079,25 @@
      "403": {
       "$ref": "#/components/responses/Forbidden"
      },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
      }
     },
-    "summary": "Delete Calendar Note",
+    "summary": "Calendar Search",
     "tags": [
      "Calendar & Notes"
-    ],
-    "x-required-scopes": [
-     "system:config",
-     "shares:user_write"
     ]
-   },
-   "patch": {
-    "description": "Updates a note/reminder: its text, day, time, kind, done mark or reminder. A new day, time or\nreminder arms the reminder again.",
-    "operationId": "update_calendar_note_api_v1_calendar_notes__note_id__patch",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "note_id",
-      "required": true,
-      "schema": {
-       "title": "Note Id",
-       "type": "string"
-      }
-     }
-    ],
+   }
+  },
+  "/api/v1/calendar/shared": {
+   "post": {
+    "description": "Makes a shared calendar with its own people (decision 2); they can all change it, kids look.",
+    "operationId": "calendar_add_shared_api_v1_calendar_shared_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/CalendarNotePatchModel"
+        "$ref": "#/components/schemas/SharedIn"
        }
       }
      },
@@ -83977,7 +85108,52 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/UpdateCalendarNoteResponse"
+         "$ref": "#/components/schemas/CalendarOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Add Shared",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/calendar/shared/{cal_id}": {
+   "delete": {
+    "description": "Deletes a shared calendar (not Family); its people find its events in Recently deleted for 30\ndays, and one put back lands in their own My calendar.",
+    "operationId": "calendar_delete_shared_api_v1_calendar_shared__cal_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cal_id",
+      "required": true,
+      "schema": {
+       "title": "Cal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/_Out"
         }
        }
       },
@@ -83996,13 +85172,68 @@
       "$ref": "#/components/responses/ValidationFailed"
      }
     },
-    "summary": "Update Calendar Note",
+    "summary": "Calendar Delete Shared",
     "tags": [
      "Calendar & Notes"
     ],
     "x-required-scopes": [
-     "system:config",
-     "shares:user_write"
+     "system:config"
+    ]
+   },
+   "patch": {
+    "description": "Renames, recolours or changes the people of a shared calendar. The Family calendar is\neveryone's: its people are not chosen.",
+    "operationId": "calendar_change_shared_api_v1_calendar_shared__cal_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cal_id",
+      "required": true,
+      "schema": {
+       "title": "Cal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SharedPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CalendarOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Change Shared",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
@@ -84029,6 +85260,157 @@
      }
     },
     "summary": "Sync All Calendar Feeds",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/tasks": {
+   "post": {
+    "description": "Adds a task (a due day or none) to one of the person's calendars.",
+    "operationId": "calendar_add_task_api_v1_calendar_tasks_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Add Task",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/tasks/{task_id}": {
+   "delete": {
+    "description": "Deletes a task (kept 30 days in Recently deleted).",
+    "operationId": "calendar_delete_task_api_v1_calendar_tasks__task_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/_Out"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Delete Task",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "patch": {
+    "description": "Changes a task, or ticks it done (or not).",
+    "operationId": "calendar_change_task_api_v1_calendar_tasks__task_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TaskPatch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Change Task",
     "tags": [
      "Calendar & Notes"
     ],
@@ -86791,7 +88173,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/NoteIn"
+        "$ref": "#/components/schemas/backend__api__app_care__NoteIn"
        }
       }
      },

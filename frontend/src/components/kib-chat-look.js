@@ -308,7 +308,8 @@ function today(now = new Date()) {
 async function saveNote(a) {
   const title = (a.question || t('kibc.note_title', 'From Kib')).slice(0, 200);
   try {
-    await api.post('/api/calendar/notes', { date: today(), title, description: a.text.slice(0, 2000), type: 'note' });
+    // a day note in the person's own calendar (the Calendar app's notes; the old /notes address is gone)
+    await api.post('/api/calendar/day-notes', { date: today(), text: `${title}\n\n${a.text}`.slice(0, 2048) });
     showToast(t('kibc.noted', 'Saved as a note in your calendar, today.'), 'success');
   } catch (err) {
     showToast(

@@ -1,0 +1,899 @@
+"""Calendar's own routes (calcv-a): the week the window draws, events with repeats, reminders and
+invitations, tasks, day notes, Recently deleted, each person's own settings and calendars, and the
+household's shared calendars (administrators: their name and people, never their events).
+
+The store and its rules are backend/services/calendar_store.py; the outside calendars (feeds), the
+.ics export and the desktop widget's list stay in backend/api/calendar.py. Phones syncing over
+CalDAV, phone passwords and e-mail invitations are the next step (calcv-b).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import time
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
+
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.config import logger
+from backend.errors import ApiError
+from backend.logging_config import one_line
+from backend.services import calendar_store as cs
+from backend.services.calendar_store import CalendarError, Who
+
+router = APIRouter(prefix="/calendar", tags=["Calendar & Notes"])
+
+WRITE = ("system:config", "shares:user_write")
+MANAGE = ("system:config",)
+MAX_WINDOW_DAYS = 62
+DAY = r"^\d{4}-\d{2}-\d{2}$"
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    status: str = "ok"
+
+
+class OverviewOut(_Out):
+    calendars: list[dict[str, Any]]
+    events: list[dict[str, Any]]
+    tasks: list[dict[str, Any]]
+    notes: list[dict[str, Any]]
+    prefs: dict[str, Any]
+    deleted: int
+    me: dict[str, Any]
+
+
+class EventOut(_Out):
+    event: dict[str, Any]
+
+
+class TaskOut(_Out):
+    task: dict[str, Any]
+
+
+class NoteOut(_Out):
+    note: dict[str, Any]
+
+
+class CalendarOut(_Out):
+    calendar: dict[str, Any]
+
+
+class PeopleOut(_Out):
+    people: list[dict[str, Any]]
+
+
+class DeletedOut(_Out):
+    items: list[dict[str, Any]]
+
+
+class PrefsOut(_Out):
+    prefs: dict[str, Any]
+
+
+class HouseholdOut(_Out):
+    calendars: list[dict[str, Any]]
+    people: list[dict[str, Any]]
+
+
+class SearchOut(_Out):
+    results: list[dict[str, Any]]
+
+
+class RepeatIn(BaseModel):
+    freq: Literal["", "daily", "weekly", "monthly", "yearly"] = ""
+    every: int = Field(default=1, ge=1, le=99)
+    days: list[str] = Field(default_factory=list, max_length=7)
+    until: str = Field(default="", max_length=10)
+    count: int = Field(default=0, ge=0, le=999)
+
+
+class EventIn(BaseModel):
+    calendar: str = Field(default="", max_length=64, description="The calendar's id; empty: My calendar")
+    title: str = Field(..., min_length=1, max_length=256)
+    date: str = Field(..., pattern=DAY)
+    time: str = Field(default="", max_length=5, description="HH:MM; empty: all day")
+    end_date: str = Field(default="", max_length=10)
+    end_time: str = Field(default="", max_length=5)
+    all_day: bool = False
+    location: str = Field(default="", max_length=256)
+    notes: str = Field(default="", max_length=4096)
+    repeat: RepeatIn | None = None
+    reminders: list[StrictInt] = Field(default_factory=list, max_length=8)
+    notify_me: bool = Field(default=False, description="Also notify me from Kiboto (decision 8)")
+    invitees: list[str] = Field(default_factory=list, max_length=60, description="People at home, by account id")
+
+
+class EventPatch(BaseModel):
+    calendar: str | None = Field(default=None, max_length=64)
+    title: str | None = Field(default=None, min_length=1, max_length=256)
+    date: str | None = Field(default=None, pattern=DAY)
+    time: str | None = Field(default=None, max_length=5)
+    end_date: str | None = Field(default=None, max_length=10)
+    end_time: str | None = Field(default=None, max_length=5)
+    all_day: bool | None = None
+    location: str | None = Field(default=None, max_length=256)
+    notes: str | None = Field(default=None, max_length=4096)
+    repeat: RepeatIn | None = None
+    reminders: list[StrictInt] | None = Field(default=None, max_length=8)
+    notify_me: bool | None = None
+    invitees: list[str] | None = Field(default=None, max_length=60)
+
+
+class AnswerIn(BaseModel):
+    answer: Literal["yes", "maybe", "no"]
+
+
+class TaskIn(BaseModel):
+    calendar: str = Field(default="", max_length=64)
+    title: str = Field(..., min_length=1, max_length=256)
+    due: str = Field(default="", max_length=10)
+    notes: str = Field(default="", max_length=2048)
+
+
+class TaskPatch(BaseModel):
+    calendar: str | None = Field(default=None, max_length=64)
+    title: str | None = Field(default=None, min_length=1, max_length=256)
+    due: str | None = Field(default=None, max_length=10)
+    notes: str | None = Field(default=None, max_length=2048)
+    done: bool | None = None
+
+
+class NoteIn(BaseModel):
+    calendar: str = Field(default="", max_length=64)
+    date: str = Field(..., pattern=DAY)
+    text: str = Field(..., min_length=1, max_length=2048)
+
+
+class NotePatch(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2048)
+
+
+class CalendarIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
+    colour: str = Field(default="slate", max_length=16)
+
+
+class CalendarPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    colour: str | None = Field(default=None, max_length=16)
+
+
+class SharedIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
+    colour: str = Field(default="violet", max_length=16)
+    members: list[str] = Field(default_factory=list, max_length=200)
+
+
+class SharedPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    colour: str | None = Field(default=None, max_length=16)
+    members: list[str] | None = Field(default=None, max_length=200)
+
+
+# --- helpers --------------------------------------------------------------------------------------
+
+
+def _refusal(e: CalendarError) -> ApiError:
+    return ApiError(e.status, str(e), e.code)
+
+
+async def _do(change) -> Any:
+    try:
+        return await asyncio.to_thread(cs.transact, change)
+    except CalendarError as e:
+        raise _refusal(e) from e
+
+
+def _who(principal: AuthenticatedPrincipal) -> Who:
+    who = cs.who_of(principal)
+    if not who.uid:
+        raise ApiError(403, "Calendar is for people signed in to Kiboto.", "calendar_person_only")
+    if who.kind == "guest":
+        raise ApiError(403, "Guests have no calendar.", "calendar_no_guests")
+    return who
+
+
+def _colour(value: str) -> str:
+    if value not in cs.COLOURS:
+        raise CalendarError(422, f"A colour is one of {list(cs.COLOURS)}.", "calendar_bad_colour")
+    return value
+
+
+def _window(start: str, end: str) -> tuple[dt.date, dt.date]:
+    try:
+        lo, hi = cs.day_of(start), cs.day_of(end) + dt.timedelta(days=1)
+    except ValueError as e:
+        raise ApiError(422, "start and end are days (YYYY-MM-DD).", "calendar_bad_day") from e
+    if hi <= lo or (hi - lo).days > MAX_WINDOW_DAYS:
+        raise ApiError(422, f"Ask for 1 to {MAX_WINDOW_DAYS} days at a time.", "calendar_bad_window")
+    return lo, hi
+
+
+def _cal_out(cal: dict[str, Any], who: Who, store: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    """A calendar as the window lists it: what it is, who is in it (names), what the person may do."""
+    out = {k: cal.get(k) for k in ("id", "kind", "name", "colour", "main", "family")}
+    out["can_change"] = cs.can_change(cal, who)
+    out["events"] = sum(1 for e in store.get("events", []) if e.get("calendar") == cal["id"])
+    if cal.get("kind") == "shared":
+        ids = [p for p in names if cal.get("family") or p in (cal.get("members") or [])]
+        out["members"] = [{"id": p, "name": names[p]} for p in ids]
+        out["made_by"] = names.get(str(cal.get("created_by") or ""), "")
+    return out
+
+
+def _event_view(ev: dict[str, Any], occ: dict[str, Any] | None, who: Who, names: dict[str, str]) -> dict[str, Any]:
+    out = {
+        k: ev.get(k) for k in ("id", "calendar", "title", "date", "time", "end_date", "end_time", "location", "notes")
+    }
+    if occ:
+        out.update({k: occ[k] for k in cs.OWN_FIELDS})
+        out["occ"] = occ["occ"]
+    out["repeats"] = bool(ev.get("rrule"))
+    out["reminders"] = list(ev.get("reminders") or [])
+    out["notify_me"] = who.uid in (ev.get("notify") or [])
+    out["invitees"] = [
+        {"user": i["user"], "name": names.get(i["user"], ""), "answer": i.get("answer", "")}
+        for i in ev.get("invitees") or []
+    ]
+    mine = next((i for i in ev.get("invitees") or [] if i.get("user") == who.uid), None)
+    if mine is not None:
+        out["invited"] = {"answer": mine.get("answer", ""), "by": names.get(str(ev.get("by") or ""), "")}
+    out["by"] = names.get(str(ev.get("by") or ""), "")
+    return out
+
+
+def _sees(store: dict[str, Any], ev: dict[str, Any], who: Who) -> bool:
+    cal = cs.calendar(store, str(ev.get("calendar") or ""))
+    if cal and cs.can_read(cal, who):
+        return True
+    return any(i.get("user") == who.uid for i in ev.get("invitees") or [])
+
+
+def _event_or_404(store: dict[str, Any], event_id: str, who: Who) -> dict[str, Any]:
+    ev = next((e for e in store.get("events", []) if e.get("id") == event_id), None)
+    if not ev or not _sees(store, ev, who):
+        raise CalendarError(404, "Event not found", "calendar_not_found")
+    return ev
+
+
+def _target(store: dict[str, Any], cal_id: str, who: Who) -> dict[str, Any]:
+    """The calendar a new item goes in: the one named, else the person's My calendar."""
+    if not cal_id:
+        return cs.personal_of(store, who.uid)
+    return cs.changeable_or_refuse(store, cal_id, who)
+
+
+# --- the week, month or list the window draws -----------------------------------------------------
+
+
+def _overview(store: dict[str, Any], who: Who, lo: dt.date, hi: dt.date) -> dict[str, Any]:
+    cs.personal_of(store, who.uid)
+    cs.family_of(store)
+    names = cs.names()
+    cals = cs.readable(store, who)
+    ids = {c["id"] for c in cals}
+    events = []
+    for ev in store.get("events", []):
+        if ev.get("calendar") in ids or any(i.get("user") == who.uid for i in ev.get("invitees") or []):
+            events += [_event_view(ev, occ, who, names) for occ in cs.occurrences(ev, lo, hi)]
+    events.sort(key=lambda e: (e["date"], e["time"] or "", e["title"]))
+    week_ago = time.time() - 14 * 86400
+    tasks = [
+        {
+            **{k: t.get(k) for k in ("id", "calendar", "title", "due", "done", "done_at", "notes")},
+            "by": names.get(t.get("by", ""), ""),
+        }
+        for t in store.get("tasks", [])
+        if t.get("calendar") in ids and (not t.get("done") or float(t.get("done_at") or 0) > week_ago)
+    ]
+    notes = [
+        {
+            **{k: n.get(k) for k in ("id", "calendar", "date", "text")},
+            "by": names.get(n.get("by", ""), ""),
+            "mine": n.get("by") == who.uid,
+        }
+        for n in store.get("day_notes", [])
+        if n.get("calendar") in ids and lo.isoformat() <= str(n.get("date")) < hi.isoformat()
+    ]
+    me = {"id": who.uid, "name": names.get(who.uid, ""), "kind": who.kind, "admin": who.admin}
+    return {
+        "calendars": [_cal_out(c, who, store, names) for c in cals],
+        "events": events,
+        "tasks": tasks,
+        "notes": notes,
+        "prefs": cs.prefs_of(store, who.uid),
+        "deleted": len(cs.deleted_for(store, who)),
+        "me": me,
+    }
+
+
+@router.get("/overview", response_model=OverviewOut)
+async def calendar_overview(
+    start: str = Query(..., pattern=DAY),
+    end: str = Query(..., pattern=DAY),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """What the window draws for the days start..end (at most 62): the person's calendars (their own,
+    the shared ones they are in), every date of their events in those days (repeats worked out),
+    events they are invited to, their open tasks, the day notes, their settings and how many items
+    wait in Recently deleted. Administrators see no calendar they are not in."""
+    who = _who(principal)
+    lo, hi = _window(start, end)
+    return await _do(lambda s: _overview(s, who, lo, hi))
+
+
+@router.get("/people", response_model=PeopleOut)
+async def calendar_people(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The people at home one may invite or add to a shared calendar: names and adult or kid."""
+    _who(principal)
+    return {"people": await asyncio.to_thread(cs.people)}
+
+
+@router.get("/search", response_model=SearchOut)
+async def calendar_search(
+    q: str = Query(..., min_length=1, max_length=100),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Events and tasks of the person's calendars whose title, place or notes hold the words; a
+    repeating event once, at its next date."""
+    who = _who(principal)
+    store = await asyncio.to_thread(cs.load)
+    words = q.casefold().split()
+    today = dt.date.today()
+    found: list[dict[str, Any]] = []
+    for ev in store.get("events", []):
+        text = " ".join(str(ev.get(k) or "") for k in ("title", "location", "notes")).casefold()
+        if not _sees(store, ev, who) or not all(w in text for w in words):
+            continue
+        nxt = cs.starts_between(ev, today, today + dt.timedelta(days=400)) if ev.get("rrule") else []
+        found.append(
+            {
+                "kind": "event",
+                "id": ev["id"],
+                "title": ev["title"],
+                "date": nxt[0] if nxt else ev["date"],
+                "calendar": ev.get("calendar"),
+            }
+        )
+    ids = {c["id"] for c in cs.readable(store, who)}
+    for t in store.get("tasks", []):
+        if t.get("calendar") in ids and all(w in str(t.get("title", "")).casefold() for w in words):
+            found.append(
+                {
+                    "kind": "task",
+                    "id": t["id"],
+                    "title": t["title"],
+                    "date": t.get("due", ""),
+                    "calendar": t["calendar"],
+                }
+            )
+    return {"results": found[:50]}
+
+
+# --- events ---------------------------------------------------------------------------------------
+
+
+def _event_fields(body: dict[str, Any], given: set[str], ev: dict[str, Any] | None) -> dict[str, Any]:
+    """The checked fields of a new event, or of a change (only what was sent; `ev` holds the day and
+    times of the date that was opened)."""
+    fields: dict[str, Any] = {}
+    for key in ("title", "location", "notes"):
+        if key in given:
+            fields[key] = str(body.get(key) or "").strip()
+    if given & {"date", "time", "end_date", "end_time", "all_day"}:
+        base = {k: (ev or {}).get(k, "") for k in ("date", "time", "end_date", "end_time")}
+        merged = {**base, **{k: body[k] for k in given if k in body}}
+        if ev and "date" in given and "end_date" not in given and base["date"]:
+            merged["end_date"] = cs.shift(base["end_date"] or base["date"], base["date"], merged["date"])
+        if "all_day" in given and body.get("all_day") is False and not merged.get("time"):
+            raise CalendarError(422, "Choose the time it starts.", "calendar_bad_time")
+        fields.update(cs.checked_when(merged))
+    if "reminders" in given:
+        fields["reminders"] = cs.checked_reminders(body.get("reminders"))
+    if "repeat" in given:
+        first = fields.get("date") or (ev or {}).get("date", "")
+        fields["rrule"] = cs.repeat_rule(body.get("repeat"), first)
+    if "title" in fields and not fields["title"]:
+        raise CalendarError(422, "Give the event a title.", "calendar_no_title")
+    return fields
+
+
+def _set_people(ev: dict[str, Any], body: dict[str, Any], given: set[str], who: Who) -> list[str]:
+    """notify_me and the invitees; returns the people newly invited (to tell them)."""
+    if "notify_me" in given:
+        others = [u for u in ev.get("notify") or [] if u != who.uid]
+        ev["notify"] = others + ([who.uid] if body.get("notify_me") else [])
+    if "invitees" not in given:
+        return []
+    known = cs.names()
+    before = {i.get("user") for i in ev.get("invitees") or []}
+    ev["invitees"] = cs.checked_invitees(
+        body.get("invitees"), ev.get("invitees") or [], known, str(ev.get("by") or who.uid)
+    )
+    return [i["user"] for i in ev["invitees"] if i["user"] not in before]
+
+
+@router.get("/events/{event_id}", response_model=EventOut)
+async def calendar_event(event_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """One event for the editor: its fields, its repeat as the editor shows it, reminders, people."""
+    who = _who(principal)
+    store = await asyncio.to_thread(cs.load)
+    try:
+        ev = _event_or_404(store, event_id, who)
+    except CalendarError as e:
+        raise _refusal(e) from e
+    out = _event_view(ev, None, who, cs.names())
+    out["repeat"] = cs.repeat_of(ev.get("rrule") or "")
+    cal = cs.calendar(store, str(ev.get("calendar") or ""))
+    out["can_change"] = bool(cal and cs.can_change(cal, who))
+    return {"event": out}
+
+
+@router.post("/events", response_model=EventOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_add_event(body: EventIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Adds an event to one of the person's calendars (My calendar when none is named). Invited
+    people at home are told (their browsers and phones)."""
+    who = _who(principal)
+    data = body.model_dump()
+
+    def add(store: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        cal = _target(store, body.calendar, who)
+        now = time.time()
+        ev = {"id": cs.new_id(), "calendar": cal["id"], "by": who.uid, "created_at": now, "updated_at": now}
+        ev.update({"rrule": "", "exdates": [], "overrides": {}, "reminders": [], "notify": [], "invitees": []})
+        ev.update(_event_fields(data, set(data) - ({"all_day", "repeat"} - body.model_fields_set), None))
+        told = _set_people(ev, data, {"notify_me", "invitees"}, who)
+        store.setdefault("events", []).append(ev)
+        return ev, told
+
+    ev, told = await _do(add)
+    _tell(ev, told, who)
+    return {"event": _event_view(ev, None, who, cs.names())}
+
+
+@router.patch("/events/{event_id}", response_model=EventOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_change_event(
+    event_id: str,
+    body: EventPatch,
+    scope: Literal["one", "later", "all"] = Query("all", description="This one, This and later ones, All of them"),
+    occ: str = Query(
+        "", pattern=r"^(\d{4}-\d{2}-\d{2})?$", description="The date of a repeating event that was opened"
+    ),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Changes an event. For a repeating one the change is for this date, this and later ones, or
+    all of them (13 Dec). Reminders, people, the repeat and the calendar belong to the whole event."""
+    who = _who(principal)
+    given = body.model_fields_set
+    data = body.model_dump()
+
+    def change(store: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        ev = _event_or_404(store, event_id, who)
+        cal = cs.calendar(store, str(ev.get("calendar") or ""))
+        if not cal or not cs.can_change(cal, who):
+            if given - {"notify_me"}:
+                raise CalendarError(403, "You can look at this event but not change it.", "calendar_look_only")
+            _set_people(ev, data, given, who)  # one's own "also notify me" on an event one may only see
+            return ev, []
+        fields = _event_fields(data, given, cs.when_of(ev, occ))
+        if body.calendar is not None and body.calendar != ev.get("calendar"):
+            fields["calendar"] = cs.changeable_or_refuse(store, body.calendar, who)["id"]
+        held = cs.change_event(store, ev, fields, scope, occ)
+        return held, _set_people(held, data, given, who)
+
+    ev, told = await _do(change)
+    _tell(ev, told, who)
+    return {"event": _event_view(ev, None, who, cs.names())}
+
+
+@router.delete("/events/{event_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_delete_event(
+    event_id: str,
+    scope: Literal["one", "later", "all"] = Query("all"),
+    occ: str = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$"),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted)."""
+    who = _who(principal)
+
+    def remove(store: dict[str, Any]) -> str:
+        ev = _event_or_404(store, event_id, who)
+        cs.changeable_or_refuse(store, str(ev.get("calendar") or ""), who)
+        return cs.delete_event(store, ev, scope, occ, who.uid)
+
+    return {"deleted": await _do(remove)}
+
+
+@router.post("/events/{event_id}/answer", response_model=EventOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_answer(
+    event_id: str, body: AnswerIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """An invited person's answer: going, maybe or can't come."""
+    who = _who(principal)
+
+    def answer(store: dict[str, Any]) -> dict[str, Any]:
+        ev = _event_or_404(store, event_id, who)
+        mine = next((i for i in ev.get("invitees") or [] if i.get("user") == who.uid), None)
+        if mine is None:
+            raise CalendarError(403, "You are not invited to this event.", "calendar_not_invited")
+        mine["answer"] = body.answer
+        return ev
+
+    ev = await _do(answer)
+    return {"event": _event_view(ev, None, who, cs.names())}
+
+
+def _tell(ev: dict[str, Any], people: list[str], who: Who) -> None:
+    """Tells the newly invited people at home (their browsers and phones, their own alert route)."""
+    if not people:
+        return
+    from backend import i18n
+    from backend.services import calendar_reminders, notifications, web_push
+    from backend.users_db import get_user_by_id
+
+    inviter = cs.names().get(who.uid, "")
+    zone = calendar_reminders.household_zone()
+    for uid in people:
+        user = get_user_by_id(uid) or {}
+        if user.get("status") != "active":
+            continue
+        username = str(user.get("username") or "")
+        lang = notifications.person_language(username)
+        title = i18n.t("alert.cal_invite", "{name} invited you: {title}", {"name": inviter, "title": ev["title"]}, lang)
+        body = calendar_reminders.when_text(ev, zone, time.time(), lang)
+        try:
+            web_push.notify(title[:120], body, level="normal", url=f"/#/calendar/{ev['date']}", users=[username])
+        except (OSError, ValueError, RuntimeError) as e:
+            logger.warning("[Calendar] invitation not pushed: %s", one_line(e))
+
+
+# --- tasks and day notes --------------------------------------------------------------------------
+
+
+def _due(value: str) -> str:
+    if value and not cs.DAY_RE.match(value):
+        raise CalendarError(422, "A due day is YYYY-MM-DD.", "calendar_bad_day")
+    return value
+
+
+def _owned_item(store: dict[str, Any], kind: str, item_id: str, who: Who) -> dict[str, Any]:
+    item = next((i for i in store.get(cs.KIND_LIST[kind], []) if i.get("id") == item_id), None)
+    cal = cs.calendar(store, str((item or {}).get("calendar") or ""))
+    if not item or not cal or not cs.can_read(cal, who):
+        raise CalendarError(404, "Not found", "calendar_not_found")
+    cs.changeable_or_refuse(store, cal["id"], who)
+    return item
+
+
+@router.post("/tasks", response_model=TaskOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_add_task(body: TaskIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Adds a task (a due day or none) to one of the person's calendars."""
+    who = _who(principal)
+
+    def add(store: dict[str, Any]) -> dict[str, Any]:
+        cal = _target(store, body.calendar, who)
+        now = time.time()
+        task = {"id": cs.new_id(), "calendar": cal["id"], "title": body.title.strip(), "due": _due(body.due)}
+        task.update(notes=body.notes.strip(), done=False, done_at=0, by=who.uid, created_at=now, updated_at=now)
+        store.setdefault("tasks", []).append(task)
+        return task
+
+    return {"task": await _do(add)}
+
+
+@router.patch("/tasks/{task_id}", response_model=TaskOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_change_task(
+    task_id: str, body: TaskPatch, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Changes a task, or ticks it done (or not)."""
+    who = _who(principal)
+    given = body.model_fields_set
+
+    def change(store: dict[str, Any]) -> dict[str, Any]:
+        task = _owned_item(store, "task", task_id, who)
+        if body.title is not None:
+            task["title"] = body.title.strip()
+        if body.due is not None:
+            task["due"] = _due(body.due)
+        if body.notes is not None:
+            task["notes"] = body.notes.strip()
+        if body.calendar is not None:
+            task["calendar"] = cs.changeable_or_refuse(store, body.calendar, who)["id"]
+        if "done" in given and body.done is not None:
+            task["done"], task["done_at"] = body.done, (time.time() if body.done else 0)
+        task["updated_at"] = time.time()
+        return task
+
+    return {"task": await _do(change)}
+
+
+@router.delete("/tasks/{task_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_delete_task(task_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes a task (kept 30 days in Recently deleted)."""
+    who = _who(principal)
+
+    def remove(store: dict[str, Any]) -> None:
+        task = _owned_item(store, "task", task_id, who)
+        cs.put_away(store, "task", task, who.uid)
+        store["tasks"] = [t for t in store["tasks"] if t is not task]
+
+    await _do(remove)
+    return {}
+
+
+@router.post("/day-notes", response_model=NoteOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_add_note(body: NoteIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Adds a note to a day of one of the person's calendars."""
+    who = _who(principal)
+
+    def add(store: dict[str, Any]) -> dict[str, Any]:
+        cal = _target(store, body.calendar, who)
+        now = time.time()
+        note = {"id": cs.new_id(), "calendar": cal["id"], "date": body.date, "text": body.text.strip()}
+        note.update(by=who.uid, created_at=now, updated_at=now)
+        store.setdefault("day_notes", []).append(note)
+        return note
+
+    return {"note": await _do(add)}
+
+
+@router.patch("/day-notes/{note_id}", response_model=NoteOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_change_note(
+    note_id: str, body: NotePatch, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Changes a day note's text."""
+    who = _who(principal)
+
+    def change(store: dict[str, Any]) -> dict[str, Any]:
+        note = _owned_item(store, "note", note_id, who)
+        note.update(text=body.text.strip(), updated_at=time.time())
+        return note
+
+    return {"note": await _do(change)}
+
+
+@router.delete("/day-notes/{note_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_delete_note(note_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes a day note (kept 30 days in Recently deleted)."""
+    who = _who(principal)
+
+    def remove(store: dict[str, Any]) -> None:
+        note = _owned_item(store, "note", note_id, who)
+        cs.put_away(store, "note", note, who.uid)
+        store["day_notes"] = [n for n in store["day_notes"] if n is not note]
+
+    await _do(remove)
+    return {}
+
+
+# --- Recently deleted -----------------------------------------------------------------------------
+
+
+@router.get("/deleted", response_model=DeletedOut)
+async def calendar_deleted(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """What was deleted from the person's calendars in the last 30 days, newest first."""
+    who = _who(principal)
+    store = await asyncio.to_thread(cs.load)
+    names = cs.names()
+    items = [
+        {
+            "id": d["id"],
+            "kind": d["kind"],
+            "title": d["item"].get("title") or d["item"].get("text", "")[:80],
+            "date": d["item"].get("date") or d["item"].get("due", ""),
+            "calendar": d["item"].get("calendar"),
+            "at": d["at"],
+            "by": names.get(d.get("by", ""), ""),
+            "gone_at": d["at"] + cs.KEEP_DELETED_S,
+        }
+        for d in cs.deleted_for(store, who)
+    ]
+    return {"items": sorted(items, key=lambda i: -i["at"])}
+
+
+@router.post("/deleted/{item_id}/restore", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_restore(item_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Puts a deleted event, task or note back."""
+    who = _who(principal)
+    found = await _do(lambda s: cs.restore(s, item_id, who))
+    return {"kind": found["kind"]}
+
+
+# --- each person's own: settings and calendars ----------------------------------------------------
+
+
+@router.get("/prefs", response_model=PrefsOut)
+async def calendar_prefs(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The person's own Calendar settings."""
+    who = _who(principal)
+    store = await asyncio.to_thread(cs.load)
+    return {"prefs": cs.prefs_of(store, who.uid)}
+
+
+@router.patch("/prefs", response_model=PrefsOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_set_prefs(body: dict[str, Any], principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Changes the person's own settings: week start, day start, holidays, week numbers, the
+    reminder new events get, Also notify me from Kiboto, hidden calendars, the view."""
+    who = _who(principal)
+
+    def save(store: dict[str, Any]) -> dict[str, Any]:
+        changes = cs.checked_prefs(body)
+        store.setdefault("prefs", {})[who.uid] = {**(store.get("prefs") or {}).get(who.uid, {}), **changes}
+        return cs.prefs_of(store, who.uid)
+
+    return {"prefs": await _do(save)}
+
+
+@router.post("/calendars", response_model=CalendarOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_add_own(body: CalendarIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Makes another calendar of the person's own (Work, say): only they see it."""
+    who = _who(principal)
+
+    def add(store: dict[str, Any]) -> dict[str, Any]:
+        cs.personal_of(store, who.uid)
+        cal: dict[str, Any] = {
+            "id": cs.new_id(),
+            "kind": "personal",
+            "owner": who.uid,
+            "name": body.name.strip(),
+            "colour": _colour(body.colour),
+        }
+        cal["created_at"] = time.time()
+        store["calendars"].append(cal)
+        return _cal_out(cal, who, store, {})
+
+    return {"calendar": await _do(add)}
+
+
+@router.patch("/calendars/{cal_id}", response_model=CalendarOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_change_own(
+    cal_id: str, body: CalendarPatch, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Renames or recolours one of the person's own calendars."""
+    who = _who(principal)
+
+    def change(store: dict[str, Any]) -> dict[str, Any]:
+        cal = cs.calendar(store, cal_id)
+        if not cal or cal.get("kind") != "personal" or cal.get("owner") != who.uid:
+            raise CalendarError(404, "Calendar not found", "calendar_not_found")
+        if body.name is not None:
+            cal["name"] = body.name.strip()
+        if body.colour is not None:
+            cal["colour"] = _colour(body.colour)
+        return _cal_out(cal, who, store, {})
+
+    return {"calendar": await _do(change)}
+
+
+@router.delete("/calendars/{cal_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_delete_own(cal_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes one of the person's own calendars (not My calendar); its events go to Recently deleted."""
+    who = _who(principal)
+
+    def remove(store: dict[str, Any]) -> int:
+        cal = cs.calendar(store, cal_id)
+        if not cal or cal.get("kind") != "personal" or cal.get("owner") != who.uid:
+            raise CalendarError(404, "Calendar not found", "calendar_not_found")
+        if cal.get("main"):
+            raise CalendarError(409, "My calendar stays; delete its events instead.", "calendar_main_stays")
+        return _drop_calendar(store, cal, who.uid)
+
+    return {"moved_to_deleted": await _do(remove)}
+
+
+def _drop_calendar(store: dict[str, Any], cal: dict[str, Any], by: str) -> int:
+    count = 0
+    for kind, key in cs.KIND_LIST.items():
+        for item in [i for i in store.get(key, []) if i.get("calendar") == cal["id"]]:
+            cs.put_away(store, kind, item, by)
+            count += 1
+        store[key] = [i for i in store.get(key, []) if i.get("calendar") != cal["id"]]
+    store["calendars"] = [c for c in store["calendars"] if c is not cal]
+    return count
+
+
+# --- the household: shared calendars (administrators) ---------------------------------------------
+
+
+def _shared_out(cal: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    """A shared calendar as an administrator manages it: name, colour, people. Never its events."""
+    ids = list(names) if cal.get("family") else [m for m in cal.get("members") or [] if m in names]
+    return {
+        "id": cal["id"],
+        "name": cal.get("name", ""),
+        "colour": cal.get("colour"),
+        "family": bool(cal.get("family")),
+        "members": [{"id": m, "name": names[m]} for m in ids],
+        "made_by": names.get(str(cal.get("created_by") or ""), ""),
+    }
+
+
+def _members(values: list[str], names: dict[str, str]) -> list[str]:
+    out = []
+    for m in values:
+        if m not in names:
+            raise CalendarError(422, "Add people at home by name.", "calendar_bad_member")
+        if m not in out:
+            out.append(m)
+    return out
+
+
+@router.get("/household", response_model=HouseholdOut, dependencies=[Depends(require_scope(*MANAGE))])
+async def calendar_household(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The shared calendars with their people, for administrators (no events), and the people."""
+    _who(principal)
+    names = await asyncio.to_thread(cs.names)
+
+    def read(store: dict[str, Any]) -> list[dict[str, Any]]:
+        cs.family_of(store)
+        return [_shared_out(c, names) for c in store["calendars"] if c.get("kind") == "shared"]
+
+    return {"calendars": await _do(read), "people": await asyncio.to_thread(cs.people)}
+
+
+@router.post("/shared", response_model=CalendarOut, dependencies=[Depends(require_scope(*MANAGE))])
+async def calendar_add_shared(body: SharedIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Makes a shared calendar with its own people (decision 2); they can all change it, kids look."""
+    who = _who(principal)
+    names = await asyncio.to_thread(cs.names)
+
+    def add(store: dict[str, Any]) -> dict[str, Any]:
+        cal: dict[str, Any] = {
+            "id": cs.new_id(),
+            "kind": "shared",
+            "name": body.name.strip(),
+            "colour": _colour(body.colour),
+        }
+        cal.update(members=_members(body.members, names), created_by=who.uid, created_at=time.time())
+        store.setdefault("calendars", []).append(cal)
+        return _shared_out(cal, names)
+
+    return {"calendar": await _do(add)}
+
+
+@router.patch("/shared/{cal_id}", response_model=CalendarOut, dependencies=[Depends(require_scope(*MANAGE))])
+async def calendar_change_shared(
+    cal_id: str, body: SharedPatch, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Renames, recolours or changes the people of a shared calendar. The Family calendar is
+    everyone's: its people are not chosen."""
+    _who(principal)
+    names = await asyncio.to_thread(cs.names)
+
+    def change(store: dict[str, Any]) -> dict[str, Any]:
+        cal = cs.calendar(store, cal_id)
+        if not cal or cal.get("kind") != "shared":
+            raise CalendarError(404, "Calendar not found", "calendar_not_found")
+        if body.name is not None:
+            cal["name"] = body.name.strip()
+        if body.colour is not None:
+            cal["colour"] = _colour(body.colour)
+        if body.members is not None:
+            if cal.get("family"):
+                raise CalendarError(409, "Everyone at home is in the Family calendar.", "calendar_family_everyone")
+            cal["members"] = _members(body.members, names)
+        return _shared_out(cal, names)
+
+    return {"calendar": await _do(change)}
+
+
+@router.delete("/shared/{cal_id}", response_model=_Out, dependencies=[Depends(require_scope(*MANAGE))])
+async def calendar_delete_shared(cal_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes a shared calendar (not Family); its people find its events in Recently deleted for 30
+    days, and one put back lands in their own My calendar."""
+    who = _who(principal)
+
+    def remove(store: dict[str, Any]) -> int:
+        cal = cs.calendar(store, cal_id)
+        if not cal or cal.get("kind") != "shared":
+            raise CalendarError(404, "Calendar not found", "calendar_not_found")
+        if cal.get("family"):
+            raise CalendarError(409, "The Family calendar stays.", "calendar_family_stays")
+        return _drop_calendar(store, cal, who.uid)
+
+    return {"moved_to_deleted": await _do(remove)}

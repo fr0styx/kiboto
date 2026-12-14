@@ -123,20 +123,32 @@ def _part(name: str, fn, user: dict[str, Any]) -> Any:
 
 
 def _calendar(user: dict[str, Any]) -> dict[str, Any]:
-    from backend import config
-    from backend.fsutil import read_json
+    """Their own calendars with every event, task and day note in them, what they wrote in the
+    shared ones, and their outside calendars (feeds)."""
+    from backend.services import calendar_store
 
-    store = read_json(os.path.join(config.DATA_DIR, "calendar_data.json"), {}) or {}
+    store = calendar_store.load()
+    uid = user.get("id")
 
     def mine(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [{k: v for k, v in i.items() if k != "owner"} for i in items if i.get("owner") == user.get("id")]
+        return [{k: v for k, v in i.items() if k != "owner"} for i in items if i.get("owner") == uid]
+
+    own = [c for c in store.get("calendars", []) if c.get("kind") == "personal" and c.get("owner") == uid]
+    ids = {c.get("id") for c in own}
+
+    def theirs(key: str) -> list[dict[str, Any]]:
+        return [i for i in store.get(key, []) if i.get("calendar") in ids or i.get("by") == uid]
 
     feeds = mine(store.get("feeds", []))
-    ids = {f.get("id") for f in feeds}
+    feed_ids = {f.get("id") for f in feeds}
     return {
-        "notes": mine(store.get("notes", [])),
+        "calendars": [{k: v for k, v in c.items() if k != "owner"} for c in own],
+        "events": theirs("events"),
+        "tasks": theirs("tasks"),
+        "day_notes": theirs("day_notes"),
+        "prefs": calendar_store.prefs_of(store, str(uid or "")),
         "feeds": feeds,
-        "feed_events": [e for e in store.get("feed_events", []) if e.get("feed_id") in ids],
+        "feed_events": [e for e in store.get("feed_events", []) if e.get("feed_id") in feed_ids],
     }
 
 

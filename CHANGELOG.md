@@ -88,6 +88,8 @@ Kib: chats not used for 90 days are deleted unless each person chooses another t
 
 Settings: the household's alert channels, kinds of alert and reports moved into the Notification Center's Settings (Household, for administrators); Settings › Apps has a row for it, and old links to Settings' Notifications pages open it.
 
+Calendar: your earlier notes, reminders and tasks move once into your My calendar.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -103,6 +105,16 @@ Jobs is an app of its own: what needs you (why it stopped and what to do), what 
 Notifications: the bell opens a Notification Center. What needs you comes first as cards with their own buttons (try a failed backup again, open the page that deals with it, remind me next week about a worn drive, This was me or Sign it out for a new sign-in); what you read is folded by app under Earlier; Mark all read and Activity are one tap away. On a phone the Alerts tab shows it as two parts, and a card swipes left for Snooze and Done.
 
 Notifications: each person chooses in the Center's own Settings which apps reach them in the bell, on their phone and by e-mail, sets quiet hours (off until turned on; a failing drive, a power cut or a strange sign-in still come at once, the rest comes together when they end), picks one summary a day or each as it happens, and sends themselves a test. Kids get the bell only.
+
+Calendar: a new week view (also a day, the month and a list) with your own calendars, the shared calendars you are in, subscribed links and public holidays side by side, the tasks and the day's notes beside the week, and a week strip on phones.
+
+Calendar: events can repeat (daily, on chosen weekdays, monthly or yearly, until a date or a number of times), carry several reminders and invite people at home, who answer going, maybe or can't come. Changing a repeating event asks whether for this one, this and later ones, or all of them.
+
+Calendar: several calendars per person, one Family calendar for everyone at home (children may only look), and shared calendars whose people an administrator chooses; administrators see a shared calendar's events only if they are in it.
+
+Calendar: deleted events, tasks and notes stay in Recently deleted for 30 days and can be put back; search finds events and tasks.
+
+Calendar: its own Settings behind the gear (your calendars and links, week start, day start, holidays, week numbers, the default reminder, and for administrators the shared calendars and who may use Calendar).
 
 #### Security
 

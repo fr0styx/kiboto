@@ -1,12 +1,13 @@
 """
-Kiboto - Calendar, Reminders & External Provider Sync API
-Provides storage for user notes/reminders, tasks, and Google Calendar / iCal feed synchronization.
+Kiboto - Calendar: outside calendars (feeds), the .ics export and the desktop widget's list.
+Calendar's own calendars, events, tasks and notes are backend/api/calendar_app.py and
+backend/services/calendar_store.py (calcv-a); both keep their data in calendar_data.json.
 Adheres strictly to AGENTS.md §1.2 Spindown-Safe and §1.4 Cryptographic Security & SSRF Invariants.
 """
 
 import asyncio
+import datetime as dt
 import logging
-import os
 import time
 import urllib.request
 import uuid
@@ -16,17 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.logging_config import one_line
-from backend.services import calendar_reminders, family_dav, ical_items
+from backend.services import calendar_store, family_dav, ical_items
 from backend.services.ssrf_guard import validate_public_url
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/calendar", tags=["Calendar & Notes"])
-
-DATA_DIR = os.getenv("DATA_DIR", "/app/data")
-CALENDAR_DATA_FILE = os.path.join(DATA_DIR, "calendar_data.json")
 
 # In-memory lock for thread-safe access
 _calendar_lock = asyncio.Lock()
@@ -35,51 +32,6 @@ _calendar_lock = asyncio.Lock()
 # -------------------------------------------------------------------------
 # Pydantic Models
 # -------------------------------------------------------------------------
-class CalendarNoteModel(BaseModel):
-    id: str | None = None
-    date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$", description="Date in YYYY-MM-DD format")
-    time: str | None = Field(default="", description="Optional time in HH:MM format")
-    title: str = Field(..., min_length=1, max_length=256)
-    description: str | None = Field(default="", max_length=2048)
-    type: str = Field(default="note", description="note | reminder | task | event")
-    category: str | None = Field(default="Personal", max_length=64)
-    completed: bool = False
-    remind_minutes: int | None = Field(
-        default=None,
-        description="Minutes before the start to remind the owner (0, 5, 15, 30, 60, 1440), or null for none. "
-        "All-day items count from 09:00 of their day.",
-    )
-    created_at: float | None = None
-    updated_at: float | None = None
-
-    @field_validator("remind_minutes", mode="before")
-    @classmethod
-    def _remind_choice(cls, v: Any) -> Any:
-        return _checked_minutes(v)
-
-
-def _checked_minutes(v: Any) -> Any:
-    if not calendar_reminders.valid_minutes(v):
-        raise ValueError(f"remind_minutes must be null or one of {list(calendar_reminders.REMIND_CHOICES)}")
-    return v
-
-
-class CalendarNotePatchModel(BaseModel):
-    title: str | None = Field(default=None, max_length=256)
-    description: str | None = Field(default=None, max_length=2048)
-    date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    time: str | None = None
-    type: str | None = None
-    category: str | None = None
-    completed: bool | None = None
-    remind_minutes: int | None = Field(default=None, description="As on create; null turns the reminder off.")
-
-    @field_validator("remind_minutes", mode="before")
-    @classmethod
-    def _remind_choice(cls, v: Any) -> Any:
-        return _checked_minutes(v)
-
-
 class CalendarFeedModel(BaseModel):
     id: str | None = None
     name: str = Field(..., min_length=1, max_length=128)
@@ -96,28 +48,13 @@ class CalendarFeedModel(BaseModel):
 # Helper Functions: Storage & Parsing
 # -------------------------------------------------------------------------
 def _load_calendar_store() -> dict[str, Any]:
-    default_store = {
-        "notes": [],
-        "feeds": [],
-        "feed_events": [],  # Synced events from external feeds
-    }
-    return read_json(CALENDAR_DATA_FILE, default=default_store)
-
-
-def _save_calendar_store(store: dict[str, Any]) -> None:
-    os.makedirs(DATA_DIR, exist_ok=True)
-    atomic_write_json(CALENDAR_DATA_FILE, store)
+    return calendar_store.load()
 
 
 def _mutate(change: Any) -> Any:
     """Reads, changes and saves the store under the file's lock, so the reminder look (another
     thread) and a request never undo each other; returns what `change(store)` returned."""
-    with locked_json(CALENDAR_DATA_FILE):
-        store = _load_calendar_store()
-        out = change(store)
-        _save_calendar_store(store)
-    calendar_reminders.invalidate()
-    return out
+    return calendar_store.transact(change)
 
 
 def _parse_ics_content(ics_text: str, feed_id: str, feed_name: str, feed_color: str) -> list[dict[str, Any]]:
@@ -222,8 +159,61 @@ def _public_item(item: dict[str, Any]) -> dict[str, Any]:
 
 
 # -------------------------------------------------------------------------
-# REST API Endpoints: Events, Notes & Reminders
+# The desktop widget's list: the person's items by day, and their feeds' events
 # -------------------------------------------------------------------------
+def _widget_items(
+    store: dict[str, Any], principal: AuthenticatedPrincipal, lo: dt.date, hi: dt.date
+) -> list[dict[str, Any]]:
+    who = calendar_store.who_of(principal)
+    if not who.uid or who.kind == "guest":
+        return []
+    hidden = set(calendar_store.prefs_of(store, who.uid).get("hidden") or [])
+    ids = {c["id"] for c in calendar_store.readable(store, who) if c["id"] not in hidden}
+    items: list[dict[str, Any]] = []
+    for ev in store.get("events", []):
+        if ev.get("calendar") in ids:
+            for occ in calendar_store.occurrences(ev, lo, hi):
+                items.append(
+                    {
+                        "id": ev["id"],
+                        "date": occ["date"],
+                        "time": occ["time"],
+                        "title": occ["title"],
+                        "type": "event",
+                        "source": "local",
+                        "calendar": ev["calendar"],
+                    }
+                )
+    for task in store.get("tasks", []):
+        if task.get("calendar") in ids and task.get("due") and lo.isoformat() <= task["due"] < hi.isoformat():
+            items.append(
+                {
+                    "id": task["id"],
+                    "date": task["due"],
+                    "time": "",
+                    "title": task.get("title", ""),
+                    "type": "task",
+                    "completed": bool(task.get("done")),
+                    "source": "local",
+                    "calendar": task["calendar"],
+                }
+            )
+    for note in store.get("day_notes", []):
+        if note.get("calendar") in ids and lo.isoformat() <= str(note.get("date")) < hi.isoformat():
+            items.append(
+                {
+                    "id": note["id"],
+                    "date": note["date"],
+                    "time": "",
+                    "title": str(note.get("text", "")).split("\n")[0][:120],
+                    "type": "note",
+                    "source": "local",
+                    "calendar": note["calendar"],
+                }
+            )
+    return items
+
+
 @router.get("/events")
 async def get_calendar_events(
     start_date: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
@@ -231,22 +221,30 @@ async def get_calendar_events(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """
-    Returns the caller's notes/reminders combined with events from their synced feeds.
-    Optionally filters by date range.
+    The desktop widget's list: every date of the caller's events, tasks with a due day and day
+    notes (their own calendars and the shared ones they are in, hidden ones left out), with the
+    events of their synced feeds. Without dates: every feed event, and the person's own dates from
+    a year back to a year ahead.
     """
+    today = dt.date.today()
+    try:
+        lo = dt.date.fromisoformat(start_date) if start_date else today - dt.timedelta(days=366)
+        hi = (dt.date.fromisoformat(end_date) if end_date else today + dt.timedelta(days=366)) + dt.timedelta(days=1)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail="start_date and end_date are days (YYYY-MM-DD).") from e
+    if (hi - lo).days > 800:
+        lo = hi - dt.timedelta(days=800)
     async with _calendar_lock:
         store = await asyncio.to_thread(_load_calendar_store)
 
-    notes = [n for n in store.get("notes", []) if _is_mine(n, principal)]
-    feed_events = _my_feed_events(store, principal)
-
-    all_items = [_public_item(it) for it in list(notes) + list(feed_events)]
-
-    if start_date:
-        all_items = [it for it in all_items if it.get("date", "") >= start_date]
-    if end_date:
-        all_items = [it for it in all_items if it.get("date", "") <= end_date]
-
+    own = _widget_items(store, principal, lo, hi)
+    feed_events = [
+        _public_item(ev)
+        for ev in _my_feed_events(store, principal)
+        if (not start_date or ev.get("date", "") >= lo.isoformat())
+        and (not end_date or ev.get("date", "") < hi.isoformat())
+    ]
+    all_items = own + feed_events
     # Sort primarily by date, then time
     all_items.sort(key=lambda x: (x.get("date", ""), x.get("time", "") or "99:99"))
 
@@ -254,116 +252,9 @@ async def get_calendar_events(
         "status": "ok",
         "events": all_items,
         "count": len(all_items),
-        "notes_count": len(notes),
+        "notes_count": len(own),
         "synced_count": len(feed_events),
     }
-
-
-@router.post("/notes", dependencies=[Depends(require_scope("system:config", "shares:user_write"))])
-async def create_calendar_note(
-    note: CalendarNoteModel, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-):
-    """
-    Creates a new note, reminder, or task for a given date.
-    """
-    owner = _owner_id(principal)
-    now = time.time()
-    item = {
-        "id": "",
-        "date": note.date,
-        "time": note.time or "",
-        "title": note.title.strip(),
-        "description": (note.description or "").strip(),
-        "type": note.type,
-        "category": note.category or "Personal",
-        "completed": note.completed,
-        "remind_minutes": note.remind_minutes,
-        "source": "local",
-        "created_at": now,
-        "updated_at": now,
-        "owner": owner,
-    }
-
-    def add(store: dict[str, Any]) -> None:
-        notes = store.get("notes", [])
-        # A caller-chosen id is kept only if no other note uses it.
-        taken = {n.get("id") for n in notes}
-        item["id"] = note.id if note.id and note.id not in taken else str(uuid.uuid4())
-        notes.append(item)
-        store["notes"] = notes
-
-    async with _calendar_lock:
-        await asyncio.to_thread(_mutate, add)
-
-    return {"status": "ok", "message": "Note created", "note": _public_item(item)}
-
-
-def _apply_patch(found: dict[str, Any], patch: CalendarNotePatchModel, given: set[str]) -> None:
-    before = (found.get("date"), found.get("time"), found.get("remind_minutes"))
-    if patch.title is not None:
-        found["title"] = patch.title.strip()
-    if patch.description is not None:
-        found["description"] = patch.description.strip()
-    if patch.date is not None:
-        found["date"] = patch.date
-    if patch.time is not None:
-        found["time"] = patch.time
-    if patch.type is not None:
-        found["type"] = patch.type
-    if patch.category is not None:
-        found["category"] = patch.category
-    if patch.completed is not None:
-        found["completed"] = patch.completed
-    if "remind_minutes" in given:
-        found["remind_minutes"] = patch.remind_minutes
-    if (found.get("date"), found.get("time"), found.get("remind_minutes")) != before:
-        calendar_reminders.rearm(found)
-    found["updated_at"] = time.time()
-
-
-@router.patch("/notes/{note_id}", dependencies=[Depends(require_scope("system:config", "shares:user_write"))])
-async def update_calendar_note(
-    note_id: str, patch: CalendarNotePatchModel, principal: AuthenticatedPrincipal = Depends(get_current_principal)
-):
-    """
-    Updates a note/reminder: its text, day, time, kind, done mark or reminder. A new day, time or
-    reminder arms the reminder again.
-    """
-    given = patch.model_fields_set
-
-    def change(store: dict[str, Any]) -> dict[str, Any]:
-        found = next((n for n in store.get("notes", []) if n.get("id") == note_id and _is_mine(n, principal)), None)
-        if not found:
-            raise HTTPException(status_code=404, detail="Note not found")
-        if "remind_minutes" in given and patch.remind_minutes is not None and not found.get("owner"):
-            # saved before notes had an owner: nobody to remind
-            raise HTTPException(status_code=400, detail="Add this note again to set a reminder on it.")
-        _apply_patch(found, patch, given)
-        return found
-
-    async with _calendar_lock:
-        found = await asyncio.to_thread(_mutate, change)
-
-    return {"status": "ok", "message": "Note updated", "note": _public_item(found)}
-
-
-@router.delete("/notes/{note_id}", dependencies=[Depends(require_scope("system:config", "shares:user_write"))])
-async def delete_calendar_note(note_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """
-    Deletes a user note or reminder.
-    """
-
-    def remove(store: dict[str, Any]) -> None:
-        notes = store.get("notes", [])
-        new_notes = [n for n in notes if not (n.get("id") == note_id and _is_mine(n, principal))]
-        if len(new_notes) == len(notes):
-            raise HTTPException(status_code=404, detail="Note not found")
-        store["notes"] = new_notes
-
-    async with _calendar_lock:
-        await asyncio.to_thread(_mutate, remove)
-
-    return {"status": "ok", "message": "Note deleted"}
 
 
 # -------------------------------------------------------------------------
@@ -503,13 +394,17 @@ async def sync_all_calendar_feeds(principal: AuthenticatedPrincipal = Depends(ge
 @router.get("/export")
 async def export_calendar_ics(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """
-    Exports the caller's notes and reminders as an RFC 5545 .ics calendar file.
+    Exports the events and tasks of the caller's own calendars (My calendar and the others they
+    made) as an RFC 5545 .ics file: repeats, dates taken out, places and reminders included.
     """
     async with _calendar_lock:
         store = await asyncio.to_thread(_load_calendar_store)
 
-    notes = [n for n in store.get("notes", []) if _is_mine(n, principal)]
-    content = ical_items.export_text(notes)
+    who = calendar_store.who_of(principal)
+    ids = {c["id"] for c in calendar_store.readable(store, who) if c.get("kind") == "personal"}
+    events = [e for e in store.get("events", []) if e.get("calendar") in ids]
+    tasks = [t for t in store.get("tasks", []) if t.get("calendar") in ids]
+    content = ical_items.export_store(events, tasks)
 
     return Response(
         content=content,

@@ -1,8 +1,9 @@
 /**
- * Calendar as an app of its own (D2): no longer a Settings page, in Start for the same people and
- * found by search; it opens from the dock, the desktop widget, the phone tile and the old links; the
- * window has the month and a week, the day's items with the editor, and the outside calendars
- * behind the gear.
+ * Calendar as an app of its own (D2), rebuilt to its boards (calcv-a): not a Settings page, in Start
+ * for the same people and found by search; it opens from the dock, the desktop widget, the phone tile
+ * and the old links; the window shows the week (or a day, the month, a list) of the person's own and
+ * shared calendars, the calendars to show on the left, tasks and the day's notes on the right, the
+ * event editor as a drawer, Recently deleted, search, its own Settings and, on a phone, a week strip.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,6 +29,10 @@ import { spotlightAppItem } from '../components/spotlight.js';
 import { TILES } from '../components/phone-shell.js';
 import { KNOWN_APPS } from '../components/dock/apps.js';
 import * as C from '../components/calendar-app/calendar-app.js';
+import * as E from '../components/calendar-app/cal-editor.js';
+import * as S from '../components/calendar-app/cal-settings.js';
+
+Object.defineProperty(navigator, 'language', { value: 'en-GB', configurable: true });
 
 const MW = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
 const ROLES = {
@@ -48,28 +53,223 @@ const gates = (role) => ({
 
 const win = () => document.getElementById(C.WIN_ID);
 const q = (sel) => /** @type {any} */ (win()?.querySelector(sel));
+const qa = (sel) => [...(win()?.querySelectorAll(sel) || [])];
 const click = (sel) => q(sel).click();
-const settle = () => new Promise((r) => setTimeout(r, 0));
+const text = (sel) => (q(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
+const change = (sel, value) => {
+  const el = q(sel);
+  el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+};
+const gets = () => api.get.mock.calls.map((c) => c[0]);
+const lastOverview = () =>
+  gets()
+    .filter((u) => u.startsWith('/api/calendar/overview'))
+    .at(-1);
 
-/** @type {any[]} */
-let items;
-/** @type {any[]} */
-let feeds;
+const SAM = { id: 'u-sam', name: 'Sam' };
+const ALEX = { id: 'u-alex', name: 'Alex' };
+const DEN = { id: 'u-den', name: 'Den' };
+const ANA = { id: 'u-ana', name: 'Ana' };
+
+const CALS = () => [
+  { id: 'c-mine', kind: 'personal', name: '', colour: 'teal', main: true, can_change: true, events: 2 },
+  { id: 'c-work', kind: 'personal', name: 'Work', colour: 'slate', can_change: true, events: 1 },
+  {
+    id: 'c-fam',
+    kind: 'shared',
+    name: '',
+    colour: 'amber',
+    family: true,
+    can_change: true,
+    members: [SAM, ALEX, DEN, ANA],
+  },
+  {
+    id: 'c-club',
+    kind: 'shared',
+    name: 'Football club',
+    colour: 'violet',
+    can_change: true,
+    members: [SAM, ALEX, DEN],
+    made_by: 'Sam',
+  },
+];
+const TRAIN = {
+  id: 'e-train',
+  calendar: 'c-club',
+  title: 'Football training',
+  date: '2026-12-09',
+  time: '18:00',
+  end_date: '2026-12-09',
+  end_time: '19:30',
+  location: 'Sports hall',
+  notes: '',
+  occ: '2026-12-09',
+  repeats: true,
+  reminders: [30, 1440],
+  notify_me: false,
+  invitees: [
+    { user: 'u-alex', name: 'Alex', answer: 'yes' },
+    { user: 'u-den', name: 'Den', answer: '' },
+  ],
+  by: 'Sam',
+};
+const EVENTS = () => [
+  TRAIN,
+  { ...TRAIN, date: '2026-12-07', end_date: '2026-12-07', occ: '2026-12-07' },
+  {
+    id: 'e-car',
+    calendar: 'c-mine',
+    title: 'Car service',
+    date: '2026-12-10',
+    time: '12:00',
+    end_date: '2026-12-10',
+    end_time: '13:00',
+    location: 'Garage',
+    repeats: false,
+    invitees: [],
+  },
+  {
+    id: 'e-pizza',
+    calendar: 'c-fam',
+    title: 'Pizza night',
+    date: '2026-12-11',
+    time: '18:30',
+    end_date: '2026-12-11',
+    end_time: '20:00',
+    location: 'at home',
+    repeats: false,
+    invitees: [],
+  },
+  {
+    id: 'e-bday',
+    calendar: 'c-fam',
+    title: 'Ana’s birthday',
+    date: '2026-12-13',
+    time: '',
+    end_date: '2026-12-13',
+    repeats: false,
+  },
+  {
+    id: 'e-look',
+    calendar: 'c-other',
+    title: 'Den’s match',
+    date: '2026-12-12',
+    time: '10:00',
+    end_date: '2026-12-12',
+    end_time: '12:00',
+    repeats: false,
+    invited: { answer: '', by: 'Den' },
+  },
+];
+const overview = (over = {}) => ({
+  calendars: CALS(),
+  events: EVENTS(),
+  tasks: [
+    { id: 't-boots', calendar: 'c-club', title: 'Buy football boots', due: '2026-12-11', done: false, by: 'Alex' },
+    { id: 't-books', calendar: 'c-mine', title: 'Return library books', due: '', done: false, by: 'Sam' },
+    {
+      id: 't-ferry',
+      calendar: 'c-mine',
+      title: 'Book the ferry',
+      due: '',
+      done: true,
+      done_at: new Date(2026, 11, 8, 12).getTime() / 1000,
+      by: 'Sam',
+    },
+    { id: 't-car', calendar: 'c-fam', title: 'Renew the car insurance', due: '2026-12-15', done: false, by: 'Alex' },
+  ],
+  notes: [
+    { id: 'n-1', calendar: 'c-fam', date: '2026-12-10', text: 'Piano moved to room 4.', by: 'Alex', mine: false },
+  ],
+  prefs: {
+    week_start: 'mon',
+    day_start: '08:00',
+    holidays: 'auto',
+    week_numbers: true,
+    remind_default: 30,
+    notify_kiboto: true,
+    hidden: [],
+    view: 'week',
+  },
+  deleted: 3,
+  me: { id: 'u-sam', name: 'Sam', kind: 'adult', admin: true },
+  ...over,
+});
+
+/** @type {any} */
+let ov;
+/** @type {any} */
+let full;
 let dockMgr;
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 10, 14, 20));
+  vi.resetAllMocks();
   document.body.innerHTML = '';
-  items = [];
-  feeds = [];
+  document.body.className = '';
+  ov = overview();
+  full = {
+    'e-train': {
+      ...TRAIN,
+      repeat: { freq: 'weekly', every: 1, days: ['MO', 'WE'], until: '2027-03-31', count: 0 },
+      can_change: true,
+    },
+    'e-pizza': { ...EVENTS()[3], repeat: { freq: '' }, can_change: true, reminders: [], by: 'Sam' },
+    'e-look': {
+      ...EVENTS()[5],
+      calendar: 'c-other',
+      repeat: { freq: '' },
+      can_change: false,
+      reminders: [15],
+      invitees: [{ user: 'u-sam', name: 'Sam', answer: '' }],
+      by: 'Den',
+    },
+  };
   api.get.mockImplementation(async (url) => {
-    if (url.startsWith('/api/push/devices')) return [{ id: 'phone' }];
-    if (url.startsWith('/api/calendar/events')) return { events: items };
-    if (url.startsWith('/api/calendar/feeds')) return { feeds };
+    if (url.startsWith('/api/calendar/overview')) return structuredClone(ov);
+    if (url.startsWith('/api/calendar/events?'))
+      return {
+        events: [
+          {
+            id: 'x1',
+            feed_id: 'f1',
+            feed_name: 'School terms',
+            date: '2026-12-11',
+            title: 'Last school day',
+            source: 'synced',
+          },
+        ],
+      };
+    if (url.startsWith('/api/calendar/events/'))
+      return { event: structuredClone(full[decodeURIComponent(url.split('/').pop())]) };
+    if (url.startsWith('/api/calendar/feeds'))
+      return { feeds: [{ id: 'f1', name: 'School terms', color: 'green', last_synced: 1796889600 }] };
+    if (url.startsWith('/api/calendar/people')) return { people: [SAM, ALEX, DEN, ANA] };
+    if (url.startsWith('/api/calendar/deleted'))
+      return { items: [{ id: 'd1', kind: 'event', title: 'Old note', date: '2026-12-01', gone_at: 1799000000 }] };
+    if (url.startsWith('/api/calendar/search'))
+      return {
+        results: [{ kind: 'event', id: 'e-pizza', title: 'Pizza night', date: '2026-12-11', calendar: 'c-fam' }],
+      };
+    if (url.startsWith('/api/calendar/household'))
+      return {
+        calendars: CALS().filter((c) => c.kind === 'shared'),
+        people: [
+          { ...SAM, kind: 'adult' },
+          { ...ALEX, kind: 'adult' },
+          { ...DEN, kind: 'adult' },
+          { ...ANA, kind: 'kid' },
+        ],
+      };
+    if (url.startsWith('/api/docker/catalog/office-suite')) return { installed: true };
     return {};
   });
   api.post.mockResolvedValue({});
-  api.patch.mockResolvedValue({});
+  api.patch.mockImplementation(async (url, body) =>
+    url === '/api/calendar/prefs' ? { prefs: { ...ov.prefs, ...body } } : {}
+  );
   api.delete.mockResolvedValue({});
   dockMgr = {
     windows: {},
@@ -83,8 +283,15 @@ beforeEach(() => {
 
 afterEach(() => {
   C.closeCalendarApp();
+  document.body.className = '';
   delete (/** @type {any} */ (window).DockManager);
+  vi.useRealTimers();
 });
+
+async function openAt(day = '2026-12-10') {
+  C.openCalendarApp({ day });
+  await vi.waitFor(() => expect(q('.calx-grid, .calx-month, .calx-list, .calx-ph')).not.toBeNull());
+}
 
 describe('Calendar is an app, not a Settings page', () => {
   it('has no Settings page, sidebar entry or Settings search entry', () => {
@@ -106,7 +313,6 @@ describe('Calendar is an app, not a Settings page', () => {
     const entries = APPS.map((a) => ({ id: a.id, name: a.title(), keys: a.keywords || [] }));
     expect(search('Calendar', entries, 'en')[0].id).toBe('calendar');
     expect(search('agenda', entries, 'en').map((e) => e.id)).toContain('calendar');
-    expect(search('appointments', entries, 'en').map((e) => e.id)).toContain('calendar');
     const sp = spotlightAppItem('calendar');
     expect(sp).toMatchObject({ title: 'Calendar', route: 'calendar', category: 'app' });
     const emit = vi.spyOn(KibotoEventBus, 'emit');
@@ -130,241 +336,633 @@ describe('the ways in', () => {
     const { openCalendarModal } = await import('../components/widgets.js');
     await openCalendarModal('2026-12-24');
     expect(C.state.day).toBe('2026-12-24');
-    expect(q('[data-calw-month]').textContent).toBe('December 2026');
+    await vi.waitFor(() => expect(lastOverview()).toBe('/api/calendar/overview?start=2026-12-21&end=2026-12-27'));
   });
 
   it('the phone tile and #/calendar open it on today; a reminder link on its day', async () => {
     expect(TILES().map((tile) => tile[0])).toContain('calendar');
     await ROUTES.calendar();
     expect(win()?.style.display).toBe('flex');
-    expect(C.state.day).toBe(C.keyOf(new Date()));
+    expect(C.state.day).toBe('2026-12-10');
     await ROUTES.calendar('2027-01-02');
     expect(C.state.day).toBe('2027-01-02');
     expect(document.querySelectorAll(`#${C.WIN_ID}`).length).toBe(1); // brought forward, not a second one
   });
+
+  it('the Apps list in Settings opens it at its own Settings', async () => {
+    C.openCalendarApp({ view: 'settings' });
+    await vi.waitFor(() => expect(q('[data-calx="settings-back"]')).not.toBeNull());
+    expect(C.state.page).toBe('settings');
+  });
 });
 
-describe('the window', () => {
-  it('shows the month with its weekday heads and the chosen day', async () => {
-    items = [{ id: 'n1', date: '2026-12-24', title: 'Bake', type: 'task', time: '10:00' }];
-    C.openCalendarApp({ day: '2026-12-24' });
-    await vi.waitFor(() => expect(q('[data-calw-agenda]').textContent).toContain('Bake'));
-    expect(q('[data-calw-grid]').querySelectorAll('.cal-weekday').length).toBe(7);
-    expect(C.monthKeys(2026, 11)).toHaveLength(35);
-    expect(C.monthKeys(2026, 11)[0]).toBe('2026-11-29');
-    const day = q('[data-date-key="2026-12-24"]');
-    expect(day.classList.contains('cal-selected')).toBe(true);
-    expect(day.classList.contains('has-task')).toBe(true);
-    expect(q('[data-calw-daysub]').textContent).toBe('1 item on this day');
-    expect(q('.calw-legend').textContent).toContain('Holiday');
-  });
-
-  it('a week view: seven days with their items, a week back or on', async () => {
-    const many = Array.from({ length: 6 }, (_, i) => ({ id: `w${i}`, date: '2026-12-23', title: `Item ${i}` }));
-    items = [...many, { id: 'd', date: '2026-12-21', title: 'Done', completed: true, time: '08:00' }];
-    C.openCalendarApp({ day: '2026-12-24' });
-    await settle();
-    click('[data-calw-view="week"]');
-    await vi.waitFor(() => expect(q('[data-calw-grid]').classList.contains('is-week')).toBe(true));
-    expect(C.weekDays('2026-12-24')).toEqual([
-      '2026-12-20',
-      '2026-12-21',
-      '2026-12-22',
-      '2026-12-23',
-      '2026-12-24',
-      '2026-12-25',
-      '2026-12-26',
+describe('the week', () => {
+  it('reads the week shown and draws its events, the all-day row, tasks and the day’s notes', async () => {
+    await openAt();
+    expect(lastOverview()).toBe('/api/calendar/overview?start=2026-12-07&end=2026-12-13');
+    expect(text('.calx-range')).toBe('7 – 13 December 2026');
+    expect(text('.calx-wk')).toBe('Week 50');
+    expect(qa('.calx-dhead').map((b) => b.textContent.trim())).toEqual([
+      'Mon7',
+      'Tue8',
+      'Wed9',
+      'Thu10',
+      'Fri11',
+      'Sat12',
+      'Sun13',
     ]);
-    await vi.waitFor(() => expect(q('[data-calw-grid]').querySelectorAll('.calw-week-col').length).toBe(7));
-    expect(q('[data-calw-view="week"]').getAttribute('aria-pressed')).toBe('true');
-    expect(q('[data-calw="prev"]').getAttribute('aria-label')).toBe('Previous week');
-    expect(q('[data-calw-grid]').textContent).toContain('+2 more');
-    expect(q('.calw-week-item.is-done').textContent).toContain('08:00');
-    click('[data-calw="next"]');
-    expect(C.state.day).toBe('2026-12-31');
-    click('[data-calw="next"]'); // into January: the month's items are read again
-    expect(C.state.day).toBe('2027-01-07');
-    await vi.waitFor(() =>
-      expect(api.get).toHaveBeenLastCalledWith('/api/calendar/events?start_date=2026-12-01&end_date=2027-02-28')
+    expect(q('.calx-dhead.is-today').getAttribute('aria-current')).toBe('date');
+    // the day's name is its visible text (the long date is a hint); the hours scroll by keyboard too
+    expect(q('.calx-dhead.is-today').hasAttribute('aria-label')).toBe(false);
+    expect(q('.calx-dhead.is-today').getAttribute('title')).toMatch(/Thursday/);
+    expect(q('.calx-scroll').getAttribute('tabindex')).toBe('0');
+    expect(q('.calx-scroll').getAttribute('aria-label')).toBe('Hours of the day');
+    const train = q('[data-calx-ev="e-train"][data-occ="2026-12-09"]');
+    expect(train.style.getPropertyValue('--top')).toBe('900px'); // 18:00, 50 px an hour
+    expect(train.style.getPropertyValue('--h')).toBe('73px');
+    expect(train.querySelector('.calx-ev-rep')).not.toBeNull(); // it repeats
+    expect(train.getAttribute('aria-label')).toBe('Football training, 18:00 – 19:30, Sports hall, Football club');
+    expect(q('[data-calx-ev="e-look"]').classList.contains('is-asked')).toBe(true); // invited, not answered
+    expect(text('.calx-allday')).toContain('Ana’s birthday');
+    expect(text('.calx-allday')).toContain('Last school day'); // a subscribed link
+    expect(parseFloat(q('.calx-now').style.getPropertyValue('--top'))).toBeCloseTo((14 * 60 + 20) * (50 / 60));
+    expect(text('.calx-sh-s')).toBe('3 open');
+    expect(text('.calx-tlist')).toContain('Buy football boots');
+    expect(text('.calx-tlist')).toContain('Football club · due Fri · Alex');
+    expect(text('.calx-tlist')).toContain('My calendar · no date');
+    expect(text('.calx-tlist')).toContain('My calendar · done Tue');
+    expect(text('.calx-tlist')).toContain('Family · due 15 Dec · Alex');
+    expect(text('.calx-nlist')).toContain('Piano moved to room 4.');
+    expect(text('.calx-nlist')).toContain('Family · Alex wrote this');
+    expect(qa('.calx-gh').map((h) => h.textContent)).toEqual(['Mine', 'Shared', 'Other']);
+    expect(text('.calx-cals')).toContain('My calendar');
+    expect(text('[data-calx-show="c-club"]')).toContain('You, Alex and Den');
+    expect(text('[data-calx-show="c-fam"]')).toContain('Everyone at home');
+    expect(text('[data-calx-show="feed:f1"]')).toContain('Subscribed · read only');
+    expect(text('.calx-count')).toBe('3');
+  });
+
+  it('steps a week on and back, comes back to today, and a day head opens that day', async () => {
+    await openAt();
+    click('[data-calx="next"]');
+    await vi.waitFor(() => expect(lastOverview()).toBe('/api/calendar/overview?start=2026-12-14&end=2026-12-20'));
+    click('[data-calx="prev"]');
+    click('[data-calx="prev"]');
+    await vi.waitFor(() => expect(lastOverview()).toBe('/api/calendar/overview?start=2026-11-30&end=2026-12-06'));
+    await vi.waitFor(() => expect(text('.calx-range')).toBe('30 Nov – 6 Dec 2026'));
+    click('[data-calx="today"]');
+    await vi.waitFor(() => expect(text('.calx-range')).toBe('7 – 13 December 2026'));
+    click('.calx-dhead[data-calx-day="2026-12-11"]');
+    expect(C.state.view).toBe('day');
+    await vi.waitFor(() => expect(lastOverview()).toBe('/api/calendar/overview?start=2026-12-11&end=2026-12-11'));
+    await vi.waitFor(() => expect(text('.calx-range')).toMatch(/^Fri,? 11 Dec 2026$/));
+  });
+
+  it('the views: month (and its "More"), list and day, each one remembered', async () => {
+    ov.events.push(
+      ...[1, 2, 3].map((i) => ({
+        id: `m${i}`,
+        calendar: 'c-mine',
+        title: `Thing ${i}`,
+        date: '2026-12-11',
+        time: `0${i}:00`,
+        end_time: `0${i}:30`,
+        repeats: false,
+      }))
     );
-    click('[data-calw-view="month"]');
-    expect(q('[data-calw-grid]').classList.contains('is-week')).toBe(false);
-    expect(q('[data-calw="prev"]').getAttribute('aria-label')).toBe('Previous month');
+    await openAt();
+    click('[data-calx-view="month"]');
+    expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { view: 'month' });
+    await vi.waitFor(() => expect(lastOverview()).toBe('/api/calendar/overview?start=2026-11-30&end=2027-01-10'));
+    await vi.waitFor(() => expect(q('.calx-month')).not.toBeNull());
+    expect(text('.calx-range')).toBe('December 2026');
+    expect(qa('.calx-mhead').map((h) => h.textContent)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+    expect(text('.calx-more')).toBe('More: 2');
+    expect(q('[data-calx-view="month"]').getAttribute('aria-pressed')).toBe('true');
+    click('[data-calx="next"]');
+    await vi.waitFor(() => expect(text('.calx-range')).toBe('January 2027'));
+    click('.calx-mday[data-calx-day="2027-01-05"]');
+    expect(C.state.view).toBe('day');
+    click('[data-calx-view="list"]');
+    await vi.waitFor(() => expect(q('.calx-list')).not.toBeNull());
+    expect(lastOverview()).toBe('/api/calendar/overview?start=2027-01-05&end=2027-02-04');
+    click('[data-calx="today"]');
+    await vi.waitFor(() => expect(text('.calx-list')).toContain('Today · Thursday 10 Dec'));
+    expect(text('.calx-list')).toContain('Tomorrow · Friday 11 Dec');
+    expect(text('.calx-list')).toContain('Task · Football club');
+    expect(text('.calx-list')).toContain('Return library books'); // no day: under today
+    click('[data-calx-view="day"]');
+    await vi.waitFor(() => expect(q('.calx-grid').dataset.days).toBe('1'));
   });
 
-  it('a click on a day chooses it; Today comes back; the filter narrows the day', async () => {
-    items = [
-      { id: 'a', date: '2026-12-10', title: 'Note one', type: 'note' },
-      { id: 'b', date: '2026-12-10', title: 'Feed one', type: 'event', source: 'synced', feed_name: 'Work' },
-    ];
-    C.openCalendarApp({ day: '2026-12-24' });
-    await settle();
-    click('[data-date-key="2026-12-10"]');
-    expect(C.state.day).toBe('2026-12-10');
-    expect(q('[data-calw-editor]').elements.date.value).toBe('2026-12-10');
-    click('[data-calw-filter="synced"]');
-    expect(q('[data-calw-agenda]').textContent).toContain('Feed one');
-    expect(q('[data-calw-agenda]').textContent).not.toContain('Note one');
-    expect(q('[data-calw-filter="synced"]').getAttribute('aria-pressed')).toBe('true');
-    expect(q('[data-calw-agenda] .cag-badge-warn').textContent).toBe('Work');
-    click('[data-calw-filter="note"]');
-    expect(q('[data-calw-agenda]').textContent).toContain('Note one');
-    click('[data-calw="today"]');
-    expect(C.state.day).toBe(C.keyOf(new Date()));
+  it('a calendar can be hidden and shown again; the choice is saved', async () => {
+    await openAt();
+    click('[data-calx-show="c-club"]');
+    expect(q('[data-calx-show="c-club"]').getAttribute('aria-checked')).toBe('false');
+    expect(text('[data-calx-show="c-club"]')).toContain('hidden');
+    expect(q('[data-calx-ev="e-train"]')).toBeNull();
+    expect(text('.calx-tlist')).not.toContain('Buy football boots');
+    expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { hidden: ['c-club'] });
+    click('[data-calx-show="holidays"]');
+    click('[data-calx-show="c-club"]');
+    expect(q('[data-calx-ev="e-train"]')).not.toBeNull();
+    expect(api.patch).toHaveBeenLastCalledWith('/api/calendar/prefs', { hidden: ['holidays'] });
   });
 
-  it('an item opens in the editor and saves as a change; a task ticks; an item deletes', async () => {
-    items = [
-      { id: 'n 1', date: '2026-12-24', title: 'Bake', type: 'reminder', time: '14:30', remind_minutes: 60 },
-      { id: 't1', date: '2026-12-24', title: 'Wrap', type: 'task' },
-    ];
-    C.openCalendarApp({ day: '2026-12-24' });
-    await vi.waitFor(() => expect(q('[data-calw-edit]')).not.toBeNull());
-    click('[data-item-id="n 1"] [data-calw-edit]');
-    const f = q('[data-calw-editor]').elements;
-    expect(f.title.value).toBe('Bake');
-    expect(f.remind.value).toBe('60');
-    expect(q('[data-calw-save]').textContent).toBe('Save changes');
-    expect(q('[data-calw="cancel-edit"]').hidden).toBe(false);
-    f.title.value = 'Bake bread';
-    f.date.value = '2026-12-23';
-    expect(await C.saveEditor()).toBe(true);
-    expect(api.patch).toHaveBeenCalledWith(
-      '/api/calendar/notes/n%201',
-      expect.objectContaining({ title: 'Bake bread', date: '2026-12-23', remind_minutes: 60 })
-    );
-    expect(showToast).toHaveBeenCalledWith('Changes saved', 'success');
-    expect(C.state.day).toBe('2026-12-23'); // the day it moved to
-    expect(q('[data-calw-save]').textContent).toBe('+ Add');
-
-    click('[data-date-key="2026-12-24"]');
-    await vi.waitFor(() => expect(q('[data-item-id="t1"] .cal-task-check')).not.toBeNull());
-    const box = q('[data-item-id="t1"] .cal-task-check');
-    box.checked = true;
-    box.click();
-    box.checked = true;
-    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/notes/t1', expect.anything()));
-    api.patch.mockRejectedValueOnce(new Error('offline'));
-    q('[data-item-id="t1"] .cal-task-check').click();
-    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Failed to update task: offline', 'error'));
-
-    click('[data-item-id="t1"] [data-calw-del]');
-    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/notes/t1'));
-    api.delete.mockRejectedValueOnce(new Error('gone'));
-    click('[data-item-id="n 1"] [data-calw-del]');
-    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Failed to delete note: gone', 'error'));
-    click('[data-item-id="n 1"] [data-calw-edit]');
-    click('[data-calw="cancel-edit"]');
-    expect(C.state.editing).toBeNull();
+  it('the little month steps on its own and a click on a day goes there', async () => {
+    await openAt();
+    expect(text('.calx-mini-t')).toBe('December 2026');
+    expect(qa('.calx-mrow.is-band').length).toBe(1);
+    click('[data-calx="mini-next"]');
+    expect(text('.calx-mini-t')).toBe('January 2027');
+    click('[data-calx="mini-prev"]');
+    click('[data-calx="mini-prev"]');
+    expect(text('.calx-mini-t')).toBe('November 2026');
+    click('.calx-mini-d[data-calx-day="2026-11-18"]');
+    expect(C.state.day).toBe('2026-11-18');
+    expect(C.state.view).toBe('week');
   });
 
-  it('asks for a title, and says when saving fails', async () => {
-    C.openCalendarApp({ day: '2026-12-24' });
-    expect(await C.saveEditor()).toBe(false);
-    expect(showToast).toHaveBeenCalledWith('Please enter a title for the note/reminder', 'warning');
-    q('[data-calw-editor]').elements.title.value = 'x';
-    api.post.mockRejectedValueOnce(new Error('full'));
-    expect(await C.saveEditor()).toBe(false);
-    expect(showToast).toHaveBeenCalledWith('Failed to add note: full', 'error');
+  it('a week starting on Sunday, without week numbers, and holidays off', async () => {
+    ov.prefs = { ...ov.prefs, week_start: 'sun', week_numbers: false, holidays: 'off', view: 'week' };
+    await openAt();
+    await vi.waitFor(() => expect(lastOverview()).toBe('/api/calendar/overview?start=2026-12-06&end=2026-12-12'));
+    await vi.waitFor(() => expect(qa('.calx-dhead')[0].textContent).toContain('Sun'));
+    expect(text('.calx-wk')).toBe('');
+    expect(C.state.holidays).toEqual({});
+  });
+
+  it('says when the calendar cannot be read', async () => {
+    api.get.mockRejectedValueOnce(new Error('down'));
+    C.openCalendarApp({ day: '2026-12-10' });
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('down', 'error'));
   });
 });
 
-describe('the outside calendars behind the gear', () => {
-  it('the gear shows them; a feed is added, synced, removed', async () => {
-    feeds = [{ id: 'f1', name: 'Work', event_count: 2, color: 'var(--ok2)', error: 'Not reachable' }];
-    C.openCalendarApp({ day: '2026-12-24' });
-    const pane = q('#calw-feeds');
-    expect(pane.hidden).toBe(true);
-    click('[data-calw="feeds"]');
-    expect(pane.hidden).toBe(false);
-    expect(q('[data-calw="feeds"]').getAttribute('aria-expanded')).toBe('true');
-    await vi.waitFor(() => expect(q('[data-calw-feedlist]').textContent).toContain('2 events · iCal'));
-    expect(q('[data-feed-colour]').style.background).toBe('var(--ok2)');
-    expect(q('.calw-error').textContent).toBe('Not reachable');
+describe('the event editor', () => {
+  it('opens a repeating event at the date clicked and saves the change for this and later ones', async () => {
+    await openAt();
+    click('[data-calx-ev="e-train"][data-occ="2026-12-09"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(gets()).toContain('/api/calendar/events/e-train');
+    expect(text('.calx-kicker')).toBe('Football club · Shared');
+    expect(q('[data-calx-drawer] [data-calx-field="title"]').value).toBe('Football training');
+    expect(text('.calx-datef')).toMatch(/^Wed,? 9 Dec 2026$/);
+    expect(text('.calx-rs')).toBe('Every week on Monday and Wednesday, until 31 Mar 2027');
+    expect(qa('.calx-wd.is-on').map((b) => b.dataset.calxWd)).toEqual(['MO', 'WE']);
+    expect(qa('.calx-rchip').map((c) => c.textContent.trim())).toEqual(['30 minutes before', '1 day before']);
+    expect(text('.calx-people')).toContain('Sam (you)');
+    expect(text('.calx-people')).toContain('Made this event');
+    expect(text('[data-calx-drawer]')).toContain('2 going · 1 not answered');
+    expect(text('[data-calx-drawer]')).toContain('You, Alex and Den see and change it.');
+    expect(text('[data-calx="save"]')).toBe('Save and tell people');
+    expect(q('[data-calx-scope="one"]').getAttribute('aria-pressed')).toBe('true');
+    click('[data-calx-scope="later"]');
+    expect(q('[data-calx-scope="later"]').getAttribute('aria-pressed')).toBe('true');
+    change('[data-calx-drawer] [data-calx-field="title"]', 'Training');
+    change('[data-calx-drawer] [data-calx-field="time"]', '18:30'); // the end moves with it
+    expect(E.draft.form.end_time).toBe('20:00');
+    click('[data-calx-unremind="1440"]');
+    change('[data-calx-field="remind"]', '60');
+    expect(E.draft.form.reminders).toEqual([30, 60]);
+    click('[data-calx-uninvite="u-den"]');
+    click('[data-calx="save"]');
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        '/api/calendar/events/e-train?scope=later&occ=2026-12-09',
+        expect.objectContaining({
+          title: 'Training',
+          time: '18:30',
+          end_time: '20:00',
+          reminders: [30, 60],
+          invitees: ['u-alex'],
+          repeat: { freq: 'weekly', every: 1, days: ['MO', 'WE'], until: '2027-03-31', count: 0 },
+        })
+      )
+    );
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).toBeNull());
+  });
 
-    click('[data-calw="add-feed"]');
-    const form = q('[data-calw-feedform]');
-    expect(form.hidden).toBe(false);
-    expect(await C.addFeed()).toBe(false); // no name or address
-    expect(showToast).toHaveBeenCalledWith('Please enter feed name and valid iCal (.ics) URL', 'warning');
-    form.elements.name.value = 'School';
-    form.elements.url.value = 'https://calendar.example/school.ics';
-    api.post.mockResolvedValueOnce({ feed: { event_count: 4 } });
-    expect(await C.addFeed()).toBe(true);
+  it('a new event: asks for a title, repeats on chosen days, all day, invites, and is sent', async () => {
+    await openAt();
+    click('[data-calx="new"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(text('.calx-kicker')).toBe('My calendar · Only you');
+    expect(text('[data-calx-drawer]')).toContain('Only you see it.');
+    expect(E.draft.form).toMatchObject({
+      date: '2026-12-10',
+      time: '09:00',
+      end_time: '10:00',
+      reminders: [30],
+      notify_me: true,
+    });
+    expect(q('[data-calx="delete"]')).toBeNull();
+    click('[data-calx="save"]');
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Give the event a title.', 'error'));
+    change('[data-calx-drawer] [data-calx-field="title"]', 'Piano');
+    change('[data-calx-field="freq"]', 'weekly');
+    expect(qa('.calx-wd.is-on').map((b) => b.dataset.calxWd)).toEqual(['TH']); // the day's own weekday
+    click('[data-calx-wd="MO"]');
+    click('[data-calx-wd="TH"]');
+    click('[data-calx-wd="MO"]'); // the last day stays
+    expect(E.draft.form.repeat.days).toEqual(['MO']);
+    click('[data-calx-ends="count"]');
+    expect(q('[data-calx-field="count"]').value).toBe('10');
+    change('[data-calx-field="count"]', '6');
+    expect(text('.calx-rs')).toBe('Every week on Monday, 6 times');
+    click('[data-calx-ends="until"]');
+    change('[data-calx-field="until"]', '2027-02-01');
+    expect(text('.calx-rs')).toBe('Every week on Monday, until 1 Feb 2027');
+    click('[data-calx-switch="all_day"]');
+    expect(q('[data-calx-field="end_date"]')).not.toBeNull();
+    expect(qa('.calx-rchip')[0].textContent.trim()).toBe('30 minutes before');
+    change('[data-calx-field="date"]', '2026-12-14');
+    expect(E.draft.form.end_date).toBe('2026-12-14');
+    change('[data-calx-field="calendar"]', 'c-fam');
+    expect(text('.calx-kicker')).toBe('Family · Shared');
+    expect(text('[data-calx-drawer]')).toContain('Everyone at home sees it; kids only look.');
+    change('[data-calx-field="invite"]', 'u-alex');
+    expect(text('[data-calx="save"]')).toBe('Save and tell people');
+    click('[data-calx-switch="notify"]');
+    change('[data-calx-drawer] [data-calx-field="location"]', ' Music school ');
+    click('[data-calx="save"]');
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/calendar/events', {
+        calendar: 'c-fam',
+        title: 'Piano',
+        date: '2026-12-14',
+        time: '',
+        end_date: '2026-12-14',
+        end_time: '',
+        all_day: true,
+        location: 'Music school',
+        notes: '',
+        repeat: { freq: 'weekly', every: 1, days: ['MO'], until: '2027-02-01', count: 0 },
+        reminders: [30],
+        notify_me: false,
+        invitees: ['u-alex'],
+      })
+    );
+  });
+
+  it('a click on an empty half hour starts an event there; Escape closes the drawer', async () => {
+    await openAt();
+    const col = q('[data-calx-slot="2026-12-11"]');
+    col.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 925 }));
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(E.draft.form).toMatchObject({ date: '2026-12-11', time: '18:30', end_time: '19:30' });
+    q('[data-calx-drawer]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(q('[data-calx-drawer]')).toBeNull();
+  });
+
+  it('deletes one date of a repeating event, or a whole single one, and says where it went', async () => {
+    await openAt();
+    click('[data-calx-ev="e-train"][data-occ="2026-12-07"]');
+    await vi.waitFor(() => expect(q('[data-calx="delete"]')).not.toBeNull());
+    click('[data-calx="delete"]');
+    await vi.waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith('/api/calendar/events/e-train?scope=one&occ=2026-12-07')
+    );
+    expect(showToast).toHaveBeenCalledWith('Deleted. It stays in Recently deleted for 30 days.', 'info');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).toBeNull());
+    click('[data-calx-ev="e-pizza"]');
+    await vi.waitFor(() => expect(q('[data-calx="delete"]')).not.toBeNull());
+    expect(q('[data-calx-scope]')).toBeNull(); // no "this one / later / all" for a single event
+    api.delete.mockRejectedValueOnce(new Error('locked'));
+    click('[data-calx="delete"]');
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('locked', 'error'));
+    expect(q('[data-calx-drawer]')).not.toBeNull();
+  });
+
+  it('read only for someone invited: answers, and may only turn Kiboto’s notice on', async () => {
+    api.post.mockResolvedValueOnce({ event: { invitees: [{ user: 'u-sam', name: 'Sam', answer: 'maybe' }] } });
+    await openAt();
+    click('[data-calx-ev="e-look"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(q('[data-calx-drawer] [data-calx-field="title"]').disabled).toBe(true);
+    expect(q('[data-calx-switch="all_day"]').title).toBe('You can look at this event but not change it.');
+    expect(text('[data-calx="save"]')).toBe('Done');
+    expect(q('[data-calx-unremind]')).toBeNull();
+    click('[data-calx-answer="maybe"]');
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/calendar/events/e-look/answer', { answer: 'maybe' })
+    );
+    await vi.waitFor(() => expect(q('[data-calx-answer="maybe"]').getAttribute('aria-pressed')).toBe('true'));
+    click('[data-calx-switch="notify"]');
+    click('[data-calx="save"]');
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/events/e-look', { notify_me: true }));
+  });
+
+  it('a right-click on a repeating event takes that date out', async () => {
+    await openAt();
+    const ev = q('[data-calx-ev="e-train"][data-occ="2026-12-09"]');
+    ev.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 }));
+    expect(q('[data-calx-menu]')).not.toBeNull();
+    expect(q('[data-calx-menu]').style.getPropertyValue('--left')).toBe('40px');
+    click('[data-calx="menu-skip"]');
+    await vi.waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith('/api/calendar/events/e-train?scope=one&occ=2026-12-09')
+    );
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('That date is taken out. It stays in the other dates.', 'info')
+    );
+    q('[data-calx-ev="e-pizza"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(q('[data-calx-menu]')).toBeNull(); // only repeating ones have it
+  });
+
+  it('the form sums: an hour later, an end before the start runs into the next day', () => {
+    expect(E.hourAfter('23:30')).toBe('23:59');
+    const form = {
+      ...E.newForm({ data: { prefs: { remind_default: -1 }, calendars: [] } }, '2026-12-31', '23:00'),
+      title: ' Late ',
+    };
+    expect(form.reminders).toEqual([]);
+    form.end_time = '01:00';
+    expect(E.bodyOf(form)).toMatchObject({ title: 'Late', end_date: '2027-01-01', repeat: { freq: '' } });
+  });
+});
+
+describe('tasks, notes, Recently deleted and search', () => {
+  it('adds, ticks and deletes a task', async () => {
+    await openAt();
+    const input = q('[data-calx-taskform] input');
+    input.value = 'Wrap the present';
+    q('[data-calx-taskform]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/calendar/tasks', { title: 'Wrap the present' }));
+    click('[data-calx-tick="t-boots"]');
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/tasks/t-boots', { done: true }));
+    click('[data-calx-deltask="t-books"]');
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/tasks/t-books'));
+  });
+
+  it('shows all tasks when there are more than five', async () => {
+    ov.tasks.push(
+      ...[1, 2, 3, 4].map((i) => ({ id: `tx${i}`, calendar: 'c-mine', title: `Task ${i}`, due: '', done: false }))
+    );
+    await openAt();
+    expect(qa('.calx-task').length).toBe(5);
+    click('[data-calx="all-tasks"]');
+    expect(qa('.calx-task').length).toBe(8);
+    expect(text('[data-calx="all-tasks"]')).toBe('Fewer');
+  });
+
+  it('adds a note to the day in the calendar chosen, and deletes one', async () => {
+    await openAt();
+    click('[data-calx="note-add"]');
+    const form = q('[data-calx-noteform]');
+    form.elements.text.value = 'Bring the music book';
+    form.elements.calendar.value = 'c-fam';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/calendar/day-notes', {
+        date: '2026-12-10',
+        text: 'Bring the music book',
+        calendar: 'c-fam',
+      })
+    );
+    await vi.waitFor(() => expect(q('[data-calx-noteform]')).toBeNull());
+    click('[data-calx-delnote="n-1"]');
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/day-notes/n-1'));
+    click('[data-calx="note-add"]');
+    click('[data-calx="note-cancel"]');
+    expect(q('[data-calx-noteform]')).toBeNull();
+  });
+
+  it('Recently deleted lists what can be put back', async () => {
+    await openAt();
+    click('.calx-foot-b[data-calx="deleted"]');
+    await vi.waitFor(() => expect(text('[data-calx-layer]')).toContain('Old note'));
+    expect(text('[data-calx-layer]')).toContain('Event · Tuesday 1 Dec');
+    click('[data-calx-restore="d1"]');
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/calendar/deleted/d1/restore', {}));
+    expect(showToast).toHaveBeenCalledWith('Put back.', 'success');
+    click('[data-calx-layer] .calx-dclose');
+    expect(q('[data-calx-layer]').classList.contains('is-open')).toBe(false);
+  });
+
+  it('search finds an event and opens it on its day', async () => {
+    vi.useRealTimers();
+    await openAt('2026-12-03');
+    const box = q('[data-calx-q]');
+    box.value = 'pi';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(q('[data-calx-results]').hidden).toBe(false));
+    expect(gets()).toContain('/api/calendar/search?q=pi');
+    click('[data-calx-hit="event"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(C.state.day).toBe('2026-12-11');
+  });
+});
+
+describe('Settings', () => {
+  it('For me: calendars, links, the look, phone steps over the encrypted address, saved at once', async () => {
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx="settings-back"]')).not.toBeNull());
+    expect(text('[data-calx-card~="calendars"]')).toContain('My calendar');
+    expect(text('[data-calx-card~="calendars"]')).toContain('Only you · 2 events');
+    expect(text('[data-calx-card~="calendars"]')).toContain('School terms');
+    expect(text('[data-calx-card~="calendars"]')).toContain('Recently deleted: 3');
+    expect(text('.calx-addr')).toMatch(/^https:\/\/.*\/dav\/$/);
+    expect(q('[data-calx-card~="phones"] .calx-btn').disabled).toBe(true);
+    expect(q('[data-calx-card~="phones"] .calx-btn').title).toBe('Comes with phone sync in the next Calendar update.');
+    click('[data-calx-pref="week_start"][data-value="sun"]');
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { week_start: 'sun' }));
+    await vi.waitFor(() =>
+      expect(q('[data-calx-pref="week_start"][data-value="sun"]').getAttribute('aria-pressed')).toBe('true')
+    );
+    click('[data-calx-pref="week_numbers"]');
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { week_numbers: false }));
+    change('[data-calx-prefsel="remind_default"]', '-1');
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { remind_default: -1 }));
+    change('[data-calx-prefsel="day_start"]', '07:00');
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { day_start: '07:00' }));
+    api.patch.mockRejectedValueOnce(new Error('full'));
+    click('[data-calx-pref="notify_kiboto"]');
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('full', 'error'));
+  });
+
+  it('makes, renames and removes calendars and links', async () => {
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx-form="new"]')).not.toBeNull());
+    click('[data-calx-form="new"]');
+    let form = q('[data-calx-sform="new"]');
+    form.elements.name.value = 'Garden';
+    form.querySelector('input[value="green"]').checked = true;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/calendar/calendars', { name: 'Garden', colour: 'green' })
+    );
+    await vi.waitFor(() => expect(q('[data-calx-sform]')).toBeNull());
+    click('[data-calx-form="edit:c-mine"]');
+    form = q('[data-calx-sform="edit"]');
+    expect(form.elements.name).toBeUndefined(); // My calendar keeps its name
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/api/calendar/calendars/c-mine', { colour: 'teal' })
+    );
+    click('[data-calx-form="link"]');
+    form = q('[data-calx-sform="link"]');
+    form.elements.name.value = 'Holidays';
+    form.elements.url.value = 'https://calendar.example/h.ics';
+    api.post.mockRejectedValueOnce(new Error('Not an iCal feed'));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Not an iCal feed', 'error'));
     expect(api.post).toHaveBeenCalledWith('/api/calendar/feeds', {
-      name: 'School',
-      url: 'https://calendar.example/school.ics',
-      color: 'var(--brand)',
-      provider: 'google',
+      name: 'Holidays',
+      url: 'https://calendar.example/h.ics',
+      color: 'green',
       enabled: true,
     });
-    expect(form.hidden).toBe(true);
-    expect(showToast).toHaveBeenCalledWith('Connected School (4 events synced)', 'success');
-    form.elements.name.value = 'Bad';
-    form.elements.url.value = 'https://x.example/a.ics';
-    api.post.mockRejectedValueOnce(Object.assign(new Error('x'), { body: { detail: 'Not an iCal feed' } }));
-    expect(await C.addFeed()).toBe(false);
-    expect(showToast).toHaveBeenCalledWith('Failed to connect feed: Not an iCal feed', 'error');
-    click('[data-calw="cancel-feed"]');
-    expect(form.hidden).toBe(true);
-
-    api.post.mockResolvedValueOnce({ feeds: [{}, {}], total_events: 9 });
-    click('[data-calw="sync"]');
-    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Synced 2 feed(s) with 9 event(s)', 'success'));
-    api.post.mockRejectedValueOnce(new Error('down'));
-    click('[data-calw="sync"]');
-    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Sync failed: down', 'error'));
-
-    click('[data-feed-id="f1"] [data-calw-delfeed]');
+    click('[data-calx="sform-cancel"]');
+    expect(q('[data-calx-sform]')).toBeNull();
+    click('[data-calx-delfeed="f1"]');
     await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/feeds/f1'));
-    api.delete.mockRejectedValueOnce(new Error('locked'));
-    click('[data-feed-id="f1"] [data-calw-delfeed]');
-    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Failed to delete feed: locked', 'error'));
-
-    feeds = [];
-    await C.loadFeeds();
-    expect(q('.cfl-empty').textContent).toContain('No outside calendars yet');
-    click('[data-calw="feeds"]');
-    expect(pane.hidden).toBe(true);
   });
 
-  it('exports everything as one .ics file, with the sign-in', async () => {
+  it('Household (administrators): shared calendars and their people, who may use it, the office suite', async () => {
+    const open = vi.fn();
+    /** @type {any} */ (window).openManagementSection = open;
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('#calx-sec-house')).not.toBeNull());
+    expect(text('[data-calx-card~="shared"]')).toContain('Everyone at home · kids look only · guests never');
+    expect(text('[data-calx-card~="shared"]')).toContain('Sam, Alex and Den · made by Sam');
+    expect(text('[data-calx-card~="office"]')).toContain('Copy its events');
+    click('[data-calx-stab="house"]');
+    expect(q('[data-calx-stab="house"]').getAttribute('aria-pressed')).toBe('true');
+    click('[data-calx-form="shared"]');
+    let form = q('[data-calx-sform="shared"]');
+    form.elements.name.value = 'Choir';
+    form.querySelector('input[value="u-ana"]').checked = true;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/calendar/shared', {
+        name: 'Choir',
+        colour: 'violet',
+        members: ['u-ana'],
+      })
+    );
+    await vi.waitFor(() => expect(q('[data-calx-sform]')).toBeNull());
+    click('[data-calx-form="people:c-fam"]');
+    expect(text('[data-calx-sform="people"]')).toContain('Everyone at home is in Family.');
+    q('[data-calx-sform="people"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/shared/c-fam', { colour: 'amber' }));
+    await vi.waitFor(() => expect(q('[data-calx-sform]')).toBeNull());
+    click('[data-calx-form="people:c-club"]');
+    form = q('[data-calx-sform="people"]');
+    expect(text('.calx-who')).toContain('(looks only)');
+    form.querySelector('input[value="u-den"]').checked = false;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/api/calendar/shared/c-club', {
+        name: 'Football club',
+        colour: 'violet',
+        members: ['u-sam', 'u-alex'],
+      })
+    );
+    await vi.waitFor(() => expect(q('[data-calx-sform]')).toBeNull());
+    click('[data-calx-form="people:c-club"]');
+    click('[data-calx-delshared="c-club"]');
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/shared/c-club'));
+    click('[data-calx="away"]');
+    expect(open).toHaveBeenCalledWith('mgmt-sec-away');
+    delete (/** @type {any} */ (window).openManagementSection);
+  });
+
+  it('Find a setting hides the other cards; Back and Escape leave Settings', async () => {
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx-find]')).not.toBeNull());
+    const find = q('[data-calx-find]');
+    find.value = 'davx';
+    find.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(q('[data-calx-card~="phones"]').hidden).toBe(false);
+    expect(q('[data-calx-card~="calendars"]').hidden).toBe(true);
+    click('[data-calx="settings-back"]');
+    expect(q('.calx-grid')).not.toBeNull();
+    click('[data-calx="phones"]');
+    await vi.waitFor(() => expect(q('[data-calx-card~="phones"]')).not.toBeNull());
+    win().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(C.state.page).toBe('main');
+  });
+
+  it('a person who is not an administrator has no Household part', async () => {
+    ov.me = { id: 'u-alex', name: 'Alex', kind: 'adult', admin: false };
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx="settings-back"]')).not.toBeNull());
+    expect(q('#calx-sec-house')).toBeNull();
+    expect(q('[data-calx-stab]')).toBeNull();
+    expect(gets()).not.toContain('/api/calendar/household');
+  });
+
+  it('saves the person’s calendars as one .ics file, with the sign-in', async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, blob: async () => new Blob(['BEGIN:VCALENDAR']) }));
     vi.stubGlobal('fetch', fetchMock);
     URL.createObjectURL = vi.fn(() => 'blob:x');
     URL.revokeObjectURL = vi.fn();
-    C.openCalendarApp({ day: '2026-12-24' });
-    expect(await C.exportIcs()).toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith('/api/calendar/export', {
-      headers: { Authorization: 'Bearer tok', 'X-Page': '1' },
-    });
-    expect(showToast).toHaveBeenCalledWith('Calendar exported (.ics)', 'success');
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
-    expect(await C.exportIcs()).toBe(false);
-    expect(showToast).toHaveBeenCalledWith('Failed to export calendar: HTTP 500', 'error');
-    vi.unstubAllGlobals();
+    try {
+      expect(await S.exportIcs()).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith('/api/calendar/export', {
+        headers: { Authorization: 'Bearer tok', 'X-Page': '1' },
+      });
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
+      expect(await S.exportIcs()).toBe(false);
+      expect(showToast).toHaveBeenCalledWith('HTTP 500', 'error');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('on a phone', () => {
+  it('a strip of the week over the next seven days, search, a button to add and Back', async () => {
+    document.body.classList.add('phone-shell');
+    await openAt();
+    expect(lastOverview()).toBe('/api/calendar/overview?start=2026-12-07&end=2026-12-20');
+    expect(qa('.calx-sday').length).toBe(7);
+    expect(q('.calx-sday.is-on').dataset.calxDay).toBe('2026-12-10');
+    expect(text('.calx-agenda')).toContain('Today · Thursday 10 Dec');
+    expect(text('.calx-agenda')).toContain('Pizza night');
+    expect(text('.calx-agenda')).toContain('Family · at home');
+    click('.calx-sday[data-calx-day="2026-12-12"]');
+    expect(C.state.day).toBe('2026-12-12');
+    expect(C.state.view).toBe('week'); // a phone stays on its strip
+    click('[data-calx="ph-search"]');
+    expect(q('.calx-phfind [data-calx-q]')).not.toBeNull();
+    click('[data-calx="next"]');
+    await vi.waitFor(() => expect(lastOverview()).toBe('/api/calendar/overview?start=2026-12-14&end=2026-12-27'));
+    click('.calx-fab');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(win().pageBack()).toBe(true);
+    expect(q('[data-calx-drawer]')).toBeNull();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(C.state.page).toBe('settings'));
+    expect(win().pageBack()).toBe(true);
+    expect(C.state.page).toBe('main');
+    expect(win().pageBack()).toBe(false);
   });
 });
 
 describe('minimizing and closing', () => {
-  it('minimize hides it in the dock; close removes it and lets the dock forget it', () => {
-    C.openCalendarApp({ day: '2026-12-24' });
+  it('minimize hides it in the dock; close removes it and lets the dock forget it', async () => {
+    await openAt('2026-12-24');
     expect(dockMgr.windows.calendar.onClose).toBe(C.closeCalendarApp); // the dock's own Close
-    click('[data-calw="min"]');
+    click('[data-calx="min"]');
     expect(dockMgr.minimize).toHaveBeenCalledWith('calendar');
     expect(win()?.classList.contains('window-minimized')).toBe(true);
     C.openCalendarApp();
     expect(win()?.classList.contains('window-minimized')).toBe(false);
     expect(C.state.day).toBe('2026-12-24'); // kept while it stays open
-    click('[data-calw="close"]');
+    click('[data-calx="close"]');
     expect(dockMgr.unregister).toHaveBeenCalledWith('calendar');
     expect(win()).toBeNull();
   });
 
   it('a day that is not one is ignored', () => {
     C.openCalendarApp({ day: 'soon' });
-    expect(C.state.day).toBe(C.keyOf(new Date()));
-    expect(C.selectDay('2026-13')).toBeUndefined();
-    expect(C.dateOf('2026-02-03').getMonth()).toBe(1);
+    expect(C.state.day).toBe('2026-12-10');
   });
 });

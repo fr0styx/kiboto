@@ -1,5 +1,5 @@
 """
-Tests for Calendar Notes, Reminders, and iCal Provider Sync API.
+Tests for Calendar events, the widget's list, and iCal Provider Sync API.
 Verifies CRUD operations, SSRF protection, iCal parsing, and .ics export.
 """
 
@@ -10,11 +10,8 @@ from fastapi.testclient import TestClient
 
 
 @pytest.fixture(autouse=True)
-def mock_calendar_data(tmp_path, monkeypatch):
-    data_file = str(tmp_path / "calendar_data.json")
-    monkeypatch.setattr("backend.api.calendar.CALENDAR_DATA_FILE", data_file)
-    monkeypatch.setattr("backend.api.calendar.DATA_DIR", str(tmp_path))
-    yield
+def mock_calendar_data():
+    yield  # tests/conftest.py gives each test its own calendar file (calendar_store.DATA_FILE)
 
 
 def test_get_events_empty(client, auth_headers):
@@ -26,49 +23,45 @@ def test_get_events_empty(client, auth_headers):
     assert data["count"] == 0
 
 
-def test_create_and_update_and_delete_note(client, auth_headers):
-    # 1. Create a note
+def test_create_and_update_and_delete_event(client, auth_headers):
+    # 1. Create an event
     payload = {
         "date": "2026-10-19",
         "time": "14:30",
         "title": "Review NAS Storage Backups",
-        "description": "Check ZFS snapshots and remote sync",
-        "type": "reminder",
-        "category": "Work",
-        "completed": False,
+        "notes": "Check ZFS snapshots and remote sync",
     }
-    res = client.post("/api/calendar/notes", json=payload, headers=auth_headers)
+    res = client.post("/api/calendar/events", json=payload, headers=auth_headers)
     assert res.status_code == 200
-    created = res.json()["note"]
-    note_id = created["id"]
+    created = res.json()["event"]
+    event_id = created["id"]
     assert created["title"] == "Review NAS Storage Backups"
     assert created["date"] == "2026-10-19"
     assert created["time"] == "14:30"
-    assert created["completed"] is False
+    assert created["end_time"] == "15:30"  # an hour unless told
 
     # 2. Get events and verify presence
     res2 = client.get("/api/calendar/events?start_date=2026-10-01&end_date=2026-10-31", headers=auth_headers)
     assert res2.status_code == 200
     events = res2.json()["events"]
     assert len(events) == 1
-    assert events[0]["id"] == note_id
+    assert events[0]["id"] == event_id
 
-    # 3. Patch note (mark complete)
+    # 3. Patch the event
     res_patch = client.patch(
-        f"/api/calendar/notes/{note_id}",
-        json={"completed": True, "title": "Review NAS Storage Backups [Done]"},
+        f"/api/calendar/events/{event_id}",
+        json={"title": "Review NAS Storage Backups [Done]"},
         headers=auth_headers,
     )
     assert res_patch.status_code == 200
-    assert res_patch.json()["note"]["completed"] is True
-    assert res_patch.json()["note"]["title"] == "Review NAS Storage Backups [Done]"
+    assert res_patch.json()["event"]["title"] == "Review NAS Storage Backups [Done]"
 
-    # 4. Delete note
-    res_del = client.delete(f"/api/calendar/notes/{note_id}", headers=auth_headers)
+    # 4. Delete it
+    res_del = client.delete(f"/api/calendar/events/{event_id}", headers=auth_headers)
     assert res_del.status_code == 200
 
     # 5. Verify deleted
-    res3 = client.get("/api/calendar/events", headers=auth_headers)
+    res3 = client.get("/api/calendar/events?start_date=2026-10-01&end_date=2026-10-31", headers=auth_headers)
     assert len(res3.json()["events"]) == 0
 
 
@@ -154,16 +147,10 @@ def test_feed_sync_and_ical_parsing(client, auth_headers):
 
 
 def test_export_calendar_ics(client, auth_headers):
-    # Create a note first
+    # Create an event first
     client.post(
-        "/api/calendar/notes",
-        json={
-            "date": "2026-10-25",
-            "time": "09:00",
-            "title": "System Maintenance",
-            "description": "Apply firmware updates",
-            "type": "task",
-        },
+        "/api/calendar/events",
+        json={"date": "2026-10-25", "time": "09:00", "title": "System Maintenance", "notes": "Apply firmware updates"},
         headers=auth_headers,
     )
 

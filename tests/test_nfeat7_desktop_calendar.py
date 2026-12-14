@@ -12,12 +12,6 @@ ICS = (
 )
 
 
-@pytest.fixture(autouse=True)
-def calendar_store(tmp_path, monkeypatch):
-    monkeypatch.setattr("backend.api.calendar.CALENDAR_DATA_FILE", str(tmp_path / "calendar_data.json"))
-    monkeypatch.setattr("backend.api.calendar.DATA_DIR", str(tmp_path))
-
-
 @pytest.fixture
 def office(monkeypatch):
     found = {"name": "office-suite", "running": True, "port": 8093}

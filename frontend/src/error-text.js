@@ -48,6 +48,10 @@ export function nextStep(error, body = null) {
 // (English) goes under "Details". In English the server's sentence is shown as it is: it says
 // more than the code does.
 const MESSAGES = {
+  calendar_person_only: () => t('err.calendar_person_only', 'Calendar is for people signed in with their own account.'),
+  calendar_no_guests: () => t('err.calendar_no_guests', 'Guests have no calendar.'),
+  calendar_bad_window: () => t('err.calendar_bad_window', 'Calendar reads at most 62 days at a time.'),
+  calendar_bad_day: () => t('err.calendar_bad_day', 'That is not a day.'),
   bad_request: () => t('err.bad_request', "The server couldn't use that request."),
   invalid_request: () => t('err.bad_request', "The server couldn't use that request."),
   unauthorized: () => t('err.unauthorized', "You're signed out. Sign in again."),

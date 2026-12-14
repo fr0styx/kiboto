@@ -67,20 +67,21 @@ def test_erasing_someone_keeps_the_events_but_not_who(monkeypatch):
 
 def test_the_export_holds_every_store(monkeypatch):
     ann = _person("export_ann")
-    from backend.api import calendar
     from backend.api.files import share_links
-    from backend.services import notifications
+    from backend.services import calendar_store, notifications
 
-    calendar._save_calendar_store(
-        {
-            "notes": [
-                {"id": "n1", "title": "Dentist", "owner": ann["id"]},
-                {"id": "n2", "title": "Not hers", "owner": "x"},
-            ],
-            "feeds": [],
-            "feed_events": [],
-        }
-    )
+    with open(calendar_store.DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "notes": [
+                    {"id": "n1", "date": "2026-12-08", "title": "Dentist", "type": "event", "owner": ann["id"]},
+                    {"id": "n2", "date": "2026-12-08", "title": "Not hers", "type": "event", "owner": "x"},
+                ],
+                "feeds": [],
+                "feed_events": [],
+            },
+            f,
+        )
     share_links._save_share_links(
         {"tok1": {"token": "tok1", "path": "/mnt/user/a", "created_by": "export_ann", "password_hash": "h"}}
     )
@@ -90,7 +91,7 @@ def test_the_export_holds_every_store(monkeypatch):
 
     data = user_data.export_user(ann)
     assert set(data) == {"format", "exported_at", *user_data.STORES}
-    assert [n["title"] for n in data["calendar"]["notes"]] == ["Dentist"]
+    assert [n["title"] for n in data["calendar"]["events"]] == ["Dentist"]  # moved into her My calendar
     assert data["share_links"] == [{"path": "/mnt/user/a", "created_by": "export_ann"}]
     assert data["favorites"][0]["path"] == "/mnt/user/a"
     assert data["alert_route"] == {"ntfy_topic": "ann"}

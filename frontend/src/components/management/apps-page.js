@@ -121,10 +121,13 @@ export const APP_ROWS = [
   {
     id: 'calendar',
     name: () => t('mgmt.sidebar_calendar', 'Calendar'),
-    what: () => t('setb.app_calendar', 'Outside calendars you follow: the gear in the Calendar window'),
+    what: () =>
+      t(
+        'setb.calendar_gear',
+        'Your calendars, links, reminders, phones and the shared calendars: the gear in Calendar'
+      ),
     route: 'calendar',
-    open: viewOf('calendar'),
-    settings: false,
+    open: viewOf('calendar', 'settings'), // Calendar's own Settings (calcv-a)
   },
   {
     id: 'performance',

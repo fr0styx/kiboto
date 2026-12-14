@@ -179,6 +179,7 @@
   "frontend/src/__tests__/browse_late_drawer.test.js": 0.16,
   "frontend/src/__tests__/bundle_queue_wait.test.js": 0.09,
   "frontend/src/__tests__/c11_community_catalog.test.js": 0.08,
+  "frontend/src/__tests__/calcv_a_cal_model.test.js": 0.04,
   "frontend/src/__tests__/calendar_app.test.js": 0.84,
   "frontend/src/__tests__/calendar_event_range.test.js": 0.22,
   "frontend/src/__tests__/calendar_reminders.test.js": 0.3,

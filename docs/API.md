@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1286 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1308 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -202,15 +202,37 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/calendar/events` | signed in | Returns the caller's notes/reminders combined with events from their synced feeds |
-| `GET` | `/api/v1/calendar/export` | signed in | Exports the caller's notes and reminders as an RFC 5545 .ics calendar file |
+| `POST` | `/api/v1/calendar/calendars` | any of `system:config`, `shares:user_write` | Makes another calendar of the person's own (Work, say): only they see it |
+| `DELETE` | `/api/v1/calendar/calendars/{cal_id}` | any of `system:config`, `shares:user_write` | Deletes one of the person's own calendars (not My calendar); its events go to Recently deleted |
+| `PATCH` | `/api/v1/calendar/calendars/{cal_id}` | any of `system:config`, `shares:user_write` | Renames or recolours one of the person's own calendars |
+| `POST` | `/api/v1/calendar/day-notes` | any of `system:config`, `shares:user_write` | Adds a note to a day of one of the person's calendars |
+| `DELETE` | `/api/v1/calendar/day-notes/{note_id}` | any of `system:config`, `shares:user_write` | Deletes a day note (kept 30 days in Recently deleted) |
+| `PATCH` | `/api/v1/calendar/day-notes/{note_id}` | any of `system:config`, `shares:user_write` | Changes a day note's text |
+| `GET` | `/api/v1/calendar/deleted` | signed in | What was deleted from the person's calendars in the last 30 days, newest first |
+| `POST` | `/api/v1/calendar/deleted/{item_id}/restore` | any of `system:config`, `shares:user_write` | Puts a deleted event, task or note back |
+| `GET` | `/api/v1/calendar/events` | signed in | The desktop widget's list: every date of the caller's events, tasks with a due day and day notes (their own calendars and the shared ones… |
+| `POST` | `/api/v1/calendar/events` | any of `system:config`, `shares:user_write` | Adds an event to one of the person's calendars (My calendar when none is named) |
+| `DELETE` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted) |
+| `GET` | `/api/v1/calendar/events/{event_id}` | signed in | One event for the editor: its fields, its repeat as the editor shows it, reminders, people |
+| `PATCH` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Changes an event |
+| `POST` | `/api/v1/calendar/events/{event_id}/answer` | any of `system:config`, `shares:user_write` | An invited person's answer: going, maybe or can't come |
+| `GET` | `/api/v1/calendar/export` | signed in | Exports the events and tasks of the caller's own calendars (My calendar and the others they made) as an RFC 5545 .ics file: repeats, date… |
 | `GET` | `/api/v1/calendar/feeds` | signed in | Lists the caller's external calendar feeds and their sync status |
 | `POST` | `/api/v1/calendar/feeds` | any of `system:config`, `shares:user_write` | Adds a new calendar provider feed (e.g |
 | `DELETE` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Removes one of the caller's calendar feeds and cleans up its cached events |
-| `POST` | `/api/v1/calendar/notes` | any of `system:config`, `shares:user_write` | Creates a new note, reminder, or task for a given date |
-| `DELETE` | `/api/v1/calendar/notes/{note_id}` | any of `system:config`, `shares:user_write` | Deletes a user note or reminder |
-| `PATCH` | `/api/v1/calendar/notes/{note_id}` | any of `system:config`, `shares:user_write` | Updates a note/reminder: its text, day, time, kind, done mark or reminder |
+| `GET` | `/api/v1/calendar/household` | `system:config` | The shared calendars with their people, for administrators (no events), and the people |
+| `GET` | `/api/v1/calendar/overview` | signed in | What the window draws for the days start..end (at most 62): the person's calendars (their own, the shared ones they are in), every date o… |
+| `GET` | `/api/v1/calendar/people` | signed in | The people at home one may invite or add to a shared calendar: names and adult or kid |
+| `GET` | `/api/v1/calendar/prefs` | signed in | The person's own Calendar settings |
+| `PATCH` | `/api/v1/calendar/prefs` | any of `system:config`, `shares:user_write` | Changes the person's own settings: week start, day start, holidays, week numbers, the reminder new events get, Also notify me from Kiboto… |
+| `GET` | `/api/v1/calendar/search` | signed in | Events and tasks of the person's calendars whose title, place or notes hold the words; a repeating event once, at its next date |
+| `POST` | `/api/v1/calendar/shared` | `system:config` | Makes a shared calendar with its own people (decision 2); they can all change it, kids look |
+| `DELETE` | `/api/v1/calendar/shared/{cal_id}` | `system:config` | Deletes a shared calendar (not Family); its people find its events in Recently deleted for 30 days, and one put back lands in their own M… |
+| `PATCH` | `/api/v1/calendar/shared/{cal_id}` | `system:config` | Renames, recolours or changes the people of a shared calendar |
 | `POST` | `/api/v1/calendar/sync` | any of `system:config`, `shares:user_write` | Syncs the caller's enabled calendar feeds and updates their cached events |
+| `POST` | `/api/v1/calendar/tasks` | any of `system:config`, `shares:user_write` | Adds a task (a due day or none) to one of the person's calendars |
+| `DELETE` | `/api/v1/calendar/tasks/{task_id}` | any of `system:config`, `shares:user_write` | Deletes a task (kept 30 days in Recently deleted) |
+| `PATCH` | `/api/v1/calendar/tasks/{task_id}` | any of `system:config`, `shares:user_write` | Changes a task, or ticks it done (or not) |
 
 ### Casting
 

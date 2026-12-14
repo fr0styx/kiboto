@@ -294,8 +294,8 @@ describe('an answer', () => {
     await look.answerAction(btn('copy'));
     calls.post.length = 0;
     await look.answerAction(btn('note'));
-    expect(calls.post[0][0]).toBe('/api/calendar/notes');
-    expect(calls.post[0][1]).toMatchObject({ title: 'How long?', type: 'note' });
+    expect(calls.post[0][0]).toBe('/api/calendar/day-notes');
+    expect(calls.post[0][1].text).toBe('How long?\n\nIt bakes **45 minutes**.');
     expect(calls.post[0][1].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     await look.answerAction(btn('good'));
     expect(calls.patch.at(-1)).toEqual(['/api/ai/conversations/c9', { mark: { answer: 0, good: true } }]);

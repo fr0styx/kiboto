@@ -25,23 +25,26 @@ def _session(client, prefix="cu"):
 
 
 @pytest.fixture
-def calendar_file(tmp_path, monkeypatch):
-    monkeypatch.setattr("backend.api.calendar.CALENDAR_DATA_FILE", str(tmp_path / "calendar_data.json"))
-    monkeypatch.setattr("backend.api.calendar.DATA_DIR", str(tmp_path))
-    return tmp_path / "calendar_data.json"
+def calendar_file():
+    from backend.services import calendar_store
+
+    return __import__("pathlib").Path(calendar_store.DATA_FILE)
 
 
-def test_calendar_notes_are_private_to_their_owner(client, calendar_file):
+def test_calendar_events_are_private_to_their_owner(client, calendar_file):
     alice, bob = _session(client, "ca"), _session(client, "cb")
-    note = {"date": "2026-10-19", "title": "Alice only", "description": "private"}
-    note_id = client.post("/api/calendar/notes", json=note, headers=alice).json()["note"]["id"]
+    event = {"date": "2026-10-19", "title": "Alice only", "notes": "private"}
+    event_id = client.post("/api/calendar/events", json=event, headers=alice).json()["event"]["id"]
 
-    assert [e["title"] for e in client.get("/api/calendar/events", headers=alice).json()["events"]] == ["Alice only"]
-    assert client.get("/api/calendar/events", headers=bob).json()["events"] == []
-    assert client.patch(f"/api/calendar/notes/{note_id}", json={"title": "x"}, headers=bob).status_code == 404
-    assert client.delete(f"/api/calendar/notes/{note_id}", headers=bob).status_code == 404
+    days = "?start_date=2026-10-01&end_date=2026-10-31"
+    assert [e["title"] for e in client.get(f"/api/calendar/events{days}", headers=alice).json()["events"]] == [
+        "Alice only"
+    ]
+    assert client.get(f"/api/calendar/events{days}", headers=bob).json()["events"] == []
+    assert client.patch(f"/api/calendar/events/{event_id}", json={"title": "x"}, headers=bob).status_code == 404
+    assert client.delete(f"/api/calendar/events/{event_id}", headers=bob).status_code == 404
     assert "BEGIN:VEVENT" not in client.get("/api/calendar/export", headers=bob).text
-    assert client.delete(f"/api/calendar/notes/{note_id}", headers=alice).status_code == 200
+    assert client.delete(f"/api/calendar/events/{event_id}", headers=alice).status_code == 200
 
 
 def test_calendar_feeds_and_their_urls_stay_with_their_owner(client, calendar_file):
@@ -74,8 +77,11 @@ def test_notes_saved_before_owners_stay_with_administrators(client, auth_headers
     calendar_file.write_text(
         json.dumps({"notes": [{"id": "old", "date": "2026-01-01", "title": "Legacy"}], "feeds": [], "feed_events": []})
     )
-    assert [e["id"] for e in client.get("/api/calendar/events", headers=auth_headers).json()["events"]] == ["old"]
-    assert client.get("/api/calendar/events", headers=_session(client)).json()["events"] == []
+    days = "?start_date=2025-12-01&end_date=2026-01-31"
+    assert [e["title"] for e in client.get(f"/api/calendar/events{days}", headers=auth_headers).json()["events"]] == [
+        "Legacy"
+    ]
+    assert client.get(f"/api/calendar/events{days}", headers=_session(client)).json()["events"] == []
 
 
 # ---------------------------------------------------------------- F12 WebSocket origin
