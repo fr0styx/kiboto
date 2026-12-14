@@ -32,6 +32,8 @@ export const LIGHT_FIELDS = [
   'uptime_seconds',
   'shutdown_waited_seconds',
   'turn_off_offered',
+  'paused_at',
+  'last_on_at',
   'restarting',
   'restart_how',
   'restart_late',
@@ -40,6 +42,7 @@ export const LIGHT_FIELDS = [
   'network',
   'stats',
   'held',
+  'pending',
 ];
 
 /**

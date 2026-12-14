@@ -12,7 +12,7 @@ import os
 import re
 from typing import Any
 
-from backend.services import vm_guest, vm_host, vm_net, vm_stats, vm_store
+from backend.services import vm_guest, vm_host, vm_net, vm_pending, vm_stats, vm_store
 
 ALIVE = ("running", "paused", "shutting_down")
 SRV = "srv."  # the server texts' key prefix in the locale files
@@ -26,6 +26,8 @@ _LIGHT_KEYS = (
     "uptime_seconds",
     "shutdown_waited_seconds",
     "turn_off_offered",
+    "paused_at",
+    "last_on_at",
 )
 _ERROR_KINDS = (
     (re.compile(r"exited abnormally with return code (-?\d+)"), "srv.vmx_err_exit", "code"),
@@ -167,6 +169,7 @@ def light(vm: dict[str, Any], running: bool) -> dict[str, Any]:
         ip_address=ip or "",
         network=vm_net.view(vm, running),
         stats=vm_stats.stats(vm) if running else None,
+        pending=vm_pending.changes(vm) if running else [],  # "Changes apply after a restart"
     )
     out.update(restart_view(str(vm.get("id") or "")))
     return out
@@ -208,7 +211,8 @@ def is_running(vm: dict[str, Any], alive) -> bool:
 
 def strip_for_store(vm: dict[str, Any]) -> dict[str, Any]:
     """A machine as vms.json keeps it: none of the view's fields."""
-    out = {k: v for k, v in vm.items() if k not in ("ip", "network", "stats", "agent", "boot", "clipboard", "held")}
+    view = ("ip", "network", "stats", "agent", "boot", "clipboard", "held", "pending")
+    out = {k: v for k, v in vm.items() if k not in view}
     if isinstance(out.get("autostart"), dict):
         out["autostart"] = bool(out["autostart"].get("on"))
     if isinstance(out.get("last_error"), dict):

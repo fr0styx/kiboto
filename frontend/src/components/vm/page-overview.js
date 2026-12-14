@@ -1,26 +1,25 @@
 /**
  * A machine's Overview as its board (VMDetail): on the left its live screen (a fresh picture every five
  * seconds while the page shows it), the facts in two columns and the other ways in; on the right the
- * usage graphs (processor, memory held) from the server's last readings and the snapshots as a
+ * usage graphs (processor, memory held, disk, network over 1 h / 24 h / 7 days: usage.js) and the snapshots as a
  * timeline from "You are here", with Take a snapshot and Go back here. Nothing here is a dialog over
  * the page; Go back asks first, as the Snapshots section does.
  */
 import { api } from '../../api.js';
-import { html, raw } from '../../html.js';
-import { escapeHtml } from '../../utils.js';
+import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { signedUrl } from '../../signed-url.js';
-import { formatFixed } from '../../format.js';
 import { vmState } from './state.js';
-import { historyOf } from './live.js';
 import { connectItems, hasScreen, osHue, osLetter } from './card.js';
-import { agentInstallLines, sparkPoints } from './details.js';
+import { agentInstallLines } from './details.js';
+import { usageHtml } from './usage.js';
 import { snapshotList } from './power.js';
 import { askRevert, snapKind } from './snapshot-words.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
 import { whenShort } from './library.js';
-import { agentOf, autostartOf, isRunning, lastError, liveStats, networkOf, shownIp, stateBadge } from './words.js';
+import { agentOf, autostartOf, isRunning, lastError, networkOf, shownIp, stateBadge } from './words.js';
 
+export { usageHtml };
 export const PREVIEW_EVERY_MS = 5_000;
 const CONSOLE_WAYS = new Set(['screen-window', 'serial']);
 let _preview = 0;
@@ -100,7 +99,7 @@ export function factGridHtml(vm, lastBackup = '') {
       k: t('vmx.f_auto', 'Starts with the NAS'),
       v: auto.on ? t('vmcv.auto_on', 'Yes, number {order}', { order: auto.order }) : t('vmx.auto_no', 'No'),
       act: manage
-        ? html`<button type="button" class="vmx-link" data-act="edit">${t('vmcv.change', 'Change')}</button>`
+        ? html`<button type="button" class="vmx-link" data-go="settings">${t('vmcv.change', 'Change')}</button>`
         : '',
     },
   ];
@@ -116,37 +115,6 @@ function toolsHowHtml(vm) {
   return html`<details class="vmov-how"><summary>${t('vmcv.tools_how', 'How to install the guest tools')}</summary>
     <p>${t('vmx.agent_missing', 'The guest tools are not running inside. Install them for clean shutdowns, consistent snapshots and a shared clipboard:')}</p>
     <ul class="vmx-cmds">${agentInstallLines(vm).map((line) => html`<li><code translate="no">${line}</code></li>`)}</ul></details>`;
-}
-
-/** One usage card: its name, the reading now, what it is out of, and the sparkline. */
-function usageCard(label, now, sub, values, cls) {
-  const pts = sparkPoints(values, 120, 32);
-  return html`<figure class="vmov-use ${cls}">
-    <figcaption><span>${label}</span><strong>${now}</strong></figcaption>
-    <span class="vmov-use-sub">${sub}</span>
-    ${
-      pts
-        ? raw(
-            `<svg viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(label)}"><polygon points="0,32 ${pts} 120,32" class="vmov-area"/><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`
-          )
-        : html`<p class="vmx-graph-empty">${t('vmx.graph_wait', 'The graph fills in while the machine runs and this window is open.')}</p>`
-    }
-  </figure>`;
-}
-
-/** Processor and memory held, from the server's last readings (seeded on open, so never empty). */
-export function usageHtml(vm) {
-  const h = historyOf(vm.id);
-  const s = liveStats(vm);
-  const cpu = s ? `${s.cpu}%` : '—';
-  const held = s ? t('vmcv.gb', '{gb} GB', { gb: formatFixed((Number(vm.ram_gb) || 0) * (s.ram / 100), 1) }) : '—';
-  return html`<section class="vmov-usage" aria-labelledby="vmov-usage-h">
-    <div class="vmov-h"><h3 id="vmov-usage-h">${t('vmcv.usage', 'Usage')}</h3><span class="vmx-muted">${t('vmcv.usage_span', 'The last ten minutes')}</span></div>
-    <div class="vmov-uses">
-      ${usageCard(t('vmx.cpu', 'Processor'), cpu, t('vmcv.of_cpus', 'of {n} CPU', { n: Number(vm.vcpus) || 1 }), h.cpu, 'is-cpu')}
-      ${usageCard(t('vmcv.ram_held', 'Memory held'), held, t('vmcv.of_given', 'of {gb} GB given to it', { gb: vm.ram_gb ?? '—' }), h.ram, 'is-ram')}
-    </div>
-  </section>`;
 }
 
 function cadenceWords(c) {

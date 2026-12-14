@@ -13,20 +13,15 @@ import { clipboardOn, refusalText } from './words.js';
 import { bindMenu, menuHtml } from './menu.js';
 import { mayManageVms } from './rights.js';
 import * as con from './console.js';
+import { LAYOUTS } from './layouts.js';
 
-/** Keyboard layouts the server can type in (QEMU key maps). */
-export const LAYOUTS = [
-  ['en-us', 'English (US)'],
-  ['en-gb', 'English (UK)'],
-  ['de', 'Deutsch'],
-  ['de-ch', 'Deutsch (Schweiz)'],
-  ['fr', 'Français'],
-  ['es', 'Español'],
-  ['it', 'Italiano'],
-  ['nl', 'Nederlands'],
-  ['pt', 'Português'],
-  ['sv', 'Svenska'],
-];
+export { LAYOUTS };
+
+/** The layout a machine was made with (Settings › Show advanced, for new machines), or ''. */
+export function machineLayout(vm) {
+  const id = String(vm?.keyboard_layout || '');
+  return LAYOUTS.some(([l]) => l === id) ? id : '';
+}
 
 /** The layout to suggest: the page's language. */
 export function suggestedLayout(lang = document.documentElement.lang || navigator.language || 'en') {
@@ -191,7 +186,7 @@ async function sendClipboard(vmId, text) {
 
 /** "Type this text" (or, with `asClipboard`, paste text to send to the machine's clipboard). */
 export function openTypeDialog(vmId, asClipboard = false) {
-  const layout = suggestedLayout();
+  const layout = machineLayout(vmState.list.find((v) => v.id === vmId)) || suggestedLayout();
   const { modal, close } = openVmDialog({
     id: 'modal-vm-type',
     title: asClipboard ? t('vmx.clip_send', 'Send my clipboard') : t('vmx.type_title', 'Type this text'),
@@ -241,7 +236,13 @@ export function openTypeDialog(vmId, asClipboard = false) {
  */
 export function mountConsoleExtras(win, vmId) {
   if (!win) return;
-  const clip = clipboardOn(vmState.list.find((v) => v.id === vmId));
+  const vm = vmState.list.find((v) => v.id === vmId);
+  const clip = clipboardOn(vm);
+  if (vm && win.dataset.vmxScaleFor !== vmId) {
+    // a machine's screen opens as it was made to: fit to the window, or at actual size
+    win.dataset.vmxScaleFor = vmId;
+    setScale(win, vm.screen_scale !== 'actual');
+  }
   const fit = win.dataset.vmxFit !== '0';
   win.querySelector('.vmx-con-extras')?.remove();
   const panel = win.querySelector('#vmcon-more-panel');

@@ -23,6 +23,7 @@ import { closeMachinePage, openMachinePage, setLibraryHidden } from './page.js';
 import { backupFacts, noBackupWords } from './library.js';
 import { openPlanEditor } from './backup-plans.js';
 import { openAllBackups } from './backups.js';
+import { LAYOUTS } from './layouts.js';
 
 const errText = (err) => err?.message || err?.detail || '';
 const root = () => /** @type {HTMLElement | null} */ (document.getElementById('vm-settings'));
@@ -301,11 +302,40 @@ function youCan() {
   return t('vmhs.you_look', 'You can look at the machines and these settings.');
 }
 
-function whoCard(house) {
+/**
+ * A select of household choices, saved as it changes (off for anyone but an administrator).
+ * @param {string} name the setting
+ * @param {string|number} value
+ * @param {[string|number, string][]} choices
+ * @param {boolean} admin
+ * @param {string} label
+ */
+function selectHtml(name, value, choices, admin, label) {
+  return html`<select class="vmx-input vmset-select" data-house="${name}" aria-label="${label}" ${off(admin)}>
+    ${choices.map(([v, text]) => html`<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${text}</option>`)}
+  </select>`;
+}
+
+function whoCard(house, admin) {
+  const adults = house.settings?.makers === 'adults';
   return card(
     'who',
     t('vmhs.who', 'Who may use machines'),
-    html`<div class="vmset-line"><span class="vmset-label">${t('vmhs.who_make', 'Make new machines')}</span><b>${roleList(house.makers)}</b></div>
+    html`<label class="vmset-line"><span class="vmset-label">${t('vmhs.who_make', 'Make new machines')}</span>${selectHtml(
+      'makers',
+      house.settings?.makers || 'admins',
+      [
+        ['admins', t('apset.who_admins', 'Administrators')],
+        ['adults', t('calx.adults', 'Adults')],
+      ],
+      admin,
+      t('vmhs.who_make', 'Make new machines')
+    )}</label>
+      <span class="vmx-hint">${
+        adults
+          ? t('vmhs.who_adults_note', 'Every adult may make, start and change machines. Kids and guests never.')
+          : t('vmhs.who_admins_note', 'Also anyone whose role lets them: {roles}.', { roles: roleList(house.makers) })
+      }</span>
       <div class="vmset-field"><span class="vmset-label">${t('vmhs.who_use', 'Use a machine')}</span>
         <span class="vmx-hint">${t(
           'vmhs.who_use_note',
@@ -355,20 +385,62 @@ export function hostHtml(tel, adv = null) {
   </div>`;
 }
 
-function advancedCard(data) {
+/** Show advanced's household settings: processor threads kept for the NAS, and the screen scaling and
+ *  keyboard layout NEW machines get (a machine made earlier keeps its own). */
+function advancedSettingsHtml(house, admin) {
+  const s = house?.settings || {};
+  const threads = Number(house?.choices?.host_threads) || 0;
+  const most = Math.max(0, Math.min(8, threads - 1));
+  /** @type {[string|number, string][]} */
+  const cpu = [[0, t('vmhs.mem_auto', 'Automatic')]];
+  for (let n = 1; n <= most; n += 1) cpu.push([n, String(n)]);
+  if (Number(s.cpu_kept) > most) cpu.push([Number(s.cpu_kept), String(s.cpu_kept)]);
+  /** @type {[string|number, string][]} */
+  const layouts = [
+    ['', t('vmhs.kbd_auto', 'The language of whoever opens it')],
+    ...LAYOUTS.map(([id, name]) => /** @type {[string, string]} */ ([id, name])),
+  ];
+  return html`<label class="vmset-line"><span class="vmset-label">${t('vmhs.adv_cpu', 'CPU threads kept for the NAS')}</span>${selectHtml(
+    'cpu_kept',
+    Number(s.cpu_kept) || 0,
+    cpu,
+    admin,
+    t('vmhs.adv_cpu', 'CPU threads kept for the NAS')
+  )}</label>
+    <span class="vmx-hint">${t('vmhs.adv_cpu_note', 'Machines without their own choice use the other threads from their next start.')}</span>
+    <label class="vmset-line"><span class="vmset-label">${t('vmhs.adv_scale', 'Screen scaling for new machines')}</span>${selectHtml(
+      'screen_scale',
+      s.screen_scale || 'fit',
+      [
+        ['fit', t('vmx.scale_fit', 'Fit to window')],
+        ['actual', t('vmx.scale_actual', 'Actual size')],
+      ],
+      admin,
+      t('vmhs.adv_scale', 'Screen scaling for new machines')
+    )}</label>
+    <label class="vmset-line"><span class="vmset-label">${t('vmhs.adv_kbd', 'Keyboard layout for new machines')}</span>${selectHtml(
+      'keyboard_layout',
+      s.keyboard_layout || '',
+      layouts,
+      admin,
+      t('vmhs.adv_kbd', 'Keyboard layout for new machines')
+    )}</label>
+    <span class="vmx-hint">${t('vmhs.adv_new_only', 'Machines made before keep their own.')}</span>`;
+}
+
+function advancedCard(data, admin) {
   if (!view.advanced)
     return html`<div class="vmset-note"><span class="vmx-hint"
         ><b>${t('vmhs.adv', 'Show advanced')}</b> ${t(
-          'vmhs.adv_note',
-          'adds the NAS’s processor threads, the home-network port, the graphics cards kept for machines and the USB rule.'
+          'vmhs.adv_more',
+          'adds CPU kept for the NAS, the home-network port, graphics cards for machines, the USB rule, screen scaling and keyboard layout.'
         )}</span
       ></div>`;
   return card(
     'advanced',
     t('vmhs.adv_title', 'Advanced'),
-    html`${hostHtml(data.tel, data.house?.advanced)}
-      <span class="vmx-hint">${t('vmhs.adv_usb', 'USB rule: a USB network adapter the NAS reaches its network through is never given to a machine, nor is the port above.')}</span>
-      <span class="vmx-hint">${t('vmhs.adv_screen', 'Screen scaling and the keyboard layout are set on each machine’s screen.')}</span>`
+    html`${advancedSettingsHtml(data.house, admin)} ${hostHtml(data.tel, data.house?.advanced)}
+      <span class="vmx-hint">${t('vmhs.adv_usb', 'USB rule: a USB network adapter the NAS reaches its network through is never given to a machine, nor is the port above.')}</span>`
   );
 }
 
@@ -483,7 +555,7 @@ export function householdHtml(data, admin, sharer) {
   return html`<div class="vmset-grid">
     <div class="vmset-col">${memoryCard(d.house, admin)} ${whereCard(d.house, d.tel)}</div>
     <div class="vmset-col">${networkCard(d.house, admin)} ${shutdownCard(d.house, admin)}</div>
-    <div class="vmset-col">${startCard(d.house, admin)} ${whoCard(d.house)} ${advancedCard(d)}</div>
+    <div class="vmset-col">${startCard(d.house, admin)} ${whoCard(d.house, admin)} ${advancedCard(d, admin)}</div>
     <div class="vmset-col">${screenCard(d, admin, sharer)} ${backupsCard(d, admin)}</div>
   </div>`;
 }
@@ -580,7 +652,7 @@ async function flip(el, input) {
 function houseValue(input) {
   const name = input.dataset.house || '';
   if (input.type === 'checkbox') return /** @type {HTMLInputElement} */ (input).checked;
-  if (name === 'shutdown_wait_s') return Number(input.value);
+  if (name === 'shutdown_wait_s' || name === 'cpu_kept') return Number(input.value);
   if (name === 'memory_gb') return Number(input.value);
   return input.value;
 }

@@ -100,6 +100,7 @@ from backend.api.videos_online import router as videos_online_router
 from backend.api.vm_backup_plans import router as vm_backup_plans_router
 from backend.api.vm_desktop import router as vm_desktop_router
 from backend.api.vm_household import router as vm_household_router
+from backend.api.vm_page import router as vm_page_router
 from backend.api.vms import router as vms_router
 from backend.api.vms_more import router as vms_more_router
 from backend.api.wallpapers import router as wallpapers_router
@@ -182,6 +183,7 @@ api_router.include_router(sftp_router)
 api_router.include_router(vms_more_router)  # before vms: /vms/networks ahead of /vms/{vm_id}
 api_router.include_router(vm_backup_plans_router)  # before vms: /vms/backup-plans ahead of /vms/{vm_id}
 api_router.include_router(vm_household_router)  # before vms: /vms/household ahead of /vms/{vm_id}
+api_router.include_router(vm_page_router)  # a machine page's usage ranges and Undo changes
 api_router.include_router(vms_router)
 api_router.include_router(console_share_router)  # console share links (ADR 0016)
 api_router.include_router(vm_desktop_router)  # remote desktop and the SPICE file (ADR 0017)
@@ -251,6 +253,7 @@ __all__ = [
     "vms_more_router",
     "vm_backup_plans_router",
     "vm_household_router",
+    "vm_page_router",
     "ai_apps_router",
     "ai_pack_router",
     "ai_conversations_router",

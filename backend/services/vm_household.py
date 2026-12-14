@@ -7,6 +7,11 @@ backup plan, automatic snapshots). Every default leaves things as they were befo
 these settings: an automatic memory reserve, the private network, machines start as each is set,
 120 seconds to shut down, and nothing added to a new machine.
 
+Who may make machines is a switch of its own (makers: administrators, or adults too; backend/
+vm_makers.py reads it at sign-in), so nobody's role changes. Show advanced adds the processor
+threads kept for the NAS (0: automatic, machines may use every thread, as before), and the screen
+scaling and keyboard layout NEW machines get; a machine made earlier keeps its own.
+
 Nothing here restarts the NAS or reads a pool: the file lives in Kiboto's data folder.
 """
 
@@ -24,6 +29,11 @@ MEMORY_MODES = ("auto", "fixed")
 WAITS = (60, 120, 180, 300, 600)  # "Then turn off after": seconds a machine gets to shut down
 MEMORY_GB = (1.0, 1024.0)
 SNAPSHOTS = {"cadence": "daily", "keep": 3}  # what "Automatic snapshots" gives a new machine
+MAKERS = ("admins", "adults")
+SCALES = ("fit", "actual")
+# "": the layout of the person's own language, as before; else the console's key maps (console-extras.js)
+KEYBOARDS = ("", "en-us", "en-gb", "de", "de-ch", "fr", "es", "it", "nl", "pt", "sv")
+CPU_KEPT = (0, 64)
 DEFAULTS: dict[str, Any] = {
     "memory": "auto",
     "memory_gb": 0.0,
@@ -33,6 +43,17 @@ DEFAULTS: dict[str, Any] = {
     "clipboard": False,
     "backup_plan": "",
     "auto_snapshots": False,
+    "makers": "admins",
+    "cpu_kept": 0,
+    "screen_scale": "fit",
+    "keyboard_layout": "",
+}
+_CHOICES: dict[str, tuple[tuple[Any, ...], str]] = {
+    "memory": (MEMORY_MODES, "Memory is automatic or a fixed amount."),
+    "network": (NETWORKS, "New machines join the private network or the home network."),
+    "makers": (MAKERS, "Machines are made by administrators, or by adults too."),
+    "screen_scale": (SCALES, "New machines' screens fit the window or show at actual size."),
+    "keyboard_layout": (KEYBOARDS, "Pick a keyboard layout the screen can type in."),
 }
 
 
@@ -60,13 +81,14 @@ def _checked(key: str, value: Any) -> Any:
         if not isinstance(value, bool):
             raise Refused(f"{key} is on or off.")
         return value
-    if key == "memory":
-        if value not in MEMORY_MODES:
-            raise Refused("Memory is automatic or a fixed amount.")
+    if key in _CHOICES:
+        allowed, why = _CHOICES[key]
+        if not isinstance(value, str) or value not in allowed:
+            raise Refused(why)
         return value
-    if key == "network":
-        if value not in NETWORKS:
-            raise Refused("New machines join the private network or the home network.")
+    if key == "cpu_kept":
+        if isinstance(value, bool) or not isinstance(value, int) or not CPU_KEPT[0] <= value <= CPU_KEPT[1]:
+            raise Refused(f"The NAS keeps from {CPU_KEPT[0]} (automatic) to {CPU_KEPT[1]} processor threads.")
         return value
     if key == "memory_gb":
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -121,3 +143,26 @@ def start_none() -> bool:
 
 def shutdown_wait() -> int:
     return int(read()["shutdown_wait_s"])
+
+
+def cpu_kept() -> int:
+    """Processor threads kept for the NAS (0: automatic, machines may use them all)."""
+    return int(read()["cpu_kept"])
+
+
+def machine_threads(host_threads: int) -> list[int]:
+    """The threads a machine without its own choice runs on: every one after those the NAS keeps,
+    or [] (no limit) when the NAS keeps none or would keep them all."""
+    kept = cpu_kept()
+    if kept <= 0 or kept >= host_threads:
+        return []
+    return list(range(kept, host_threads))
+
+
+def for_new_screen() -> dict[str, str]:
+    """What a new machine's screen starts with: its scaling, and its keyboard layout when one is set."""
+    s = read()
+    out = {"screen_scale": s["screen_scale"]}
+    if s["keyboard_layout"]:
+        out["keyboard_layout"] = s["keyboard_layout"]
+    return out

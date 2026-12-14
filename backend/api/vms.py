@@ -823,6 +823,12 @@ def _household() -> dict[str, Any]:
     return vm_household.read()
 
 
+def _new_screen() -> dict[str, str]:
+    from backend.services import vm_household
+
+    return vm_household.for_new_screen()
+
+
 def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
     """A new machine's stored fields from the request, a preset's filled in (vm_presets)."""
     from backend.services import vm_net, vm_presets
@@ -872,6 +878,8 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "cloud_image_id": req.cloud_image_id or (req.catalog_id if req.cloud_init else None),
         "catalog_id": req.catalog_id,
         "created_at": int(time.time()),
+        # the screen scaling and keyboard layout the household gives new machines (Show advanced)
+        **_new_screen(),
     }
     if req.cpu_affinity:
         fields["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)
@@ -1217,14 +1225,12 @@ def update_vm(
     if req.description is not None:
         target_vm["description"] = req.description
 
+    # processors and memory changed while it runs are used from its next start: the machine's page
+    # says so ("Changes apply after a restart", vm_pending) with Undo changes and Shut down and apply
     if req.vcpus is not None:
-        if is_running and req.vcpus != target_vm.get("vcpus"):
-            raise HTTPException(status_code=400, detail="Cannot alter vCPUs while VM is running. Stop it first.")
         target_vm["vcpus"] = req.vcpus
 
     if req.ram_gb is not None:
-        if is_running and req.ram_gb != target_vm.get("ram_gb"):
-            raise HTTPException(status_code=400, detail="Cannot alter RAM while VM is running. Stop it first.")
         target_vm["ram_gb"] = req.ram_gb
 
     if "iso_path" in req.model_fields_set:  # sent as null means "none": it used to mean "no change"
@@ -1844,7 +1850,7 @@ async def execute_vm_action(
     elif action == "pause":
         if current_state == "running":
             await asyncio.to_thread(vm_qemu._qmp_command, vm_id, "stop")
-            fields = {"state": "paused"}
+            fields = {"state": "paused", "paused_at": int(time.time())}  # "Paused at 14:20" on its card
 
     elif action == "resume":
         if current_state == "paused":
@@ -1858,10 +1864,12 @@ async def execute_vm_action(
                 f"{target_vm['name']} could not be turned off: it is still running. Try again in a moment.",
                 error="vm_force_off_failed",
             )
-        fields = {"state": "stopped", "uptime_seconds": 0, "ip_address": ""}
+        fields = {"state": "stopped", "uptime_seconds": 0, "ip_address": "", "last_on_at": int(time.time())}
 
     # into the list as it is now, not over it: this copy is seconds old after a start or a shutdown
     drop = ("ssh_port",) if fields.get("state") == "shutting_down" else ("ssh_port", "shutdown_asked_at")
+    if fields.get("state") in ("running", "stopped"):
+        drop = (*drop, "paused_at")
     saved = await asyncio.to_thread(vm_qemu.save_fields, vm_id, fields, drop) or target_vm
     add_event(
         "warning" if action == "force_off" else "info",
@@ -1911,11 +1919,13 @@ async def restart_vm(
     dependencies=[Depends(require_scope("vms:manage", "system:config"))],
     response_model=VmCleanRestartReply,
 )
-async def clean_restart_vm(vm_id: VmId):
+async def clean_restart_vm(vm_id: VmId, apply: bool = False):
     """Restarts the machine cleanly, as a person restarts a computer: through the guest tools when
     they run inside, else with its power button and a start once it is off (vm_restart). Answers at
     once; the list says "restarting" and, after wait_seconds, offers Force restart (action
-    "force_restart", the reset button). 409 when the machine is not running."""
+    "force_restart", the reset button). 409 when the machine is not running. apply=true ("Shut down
+    and apply" for settings that wait for a restart) always takes the power button, so the machine's
+    process ends and starts again with its new settings: a reboot inside keeps the old ones."""
     from backend.services import vm_restart, vm_view
 
     vms = vm_qemu._load_vms()
@@ -1928,7 +1938,7 @@ async def clean_restart_vm(vm_id: VmId):
             409, "Only a running machine can be restarted. Start it instead.", "vm_not_running",
             "srv.vmx_restart_not_running", {"name": str(target_vm.get("name") or "")},
         )  # fmt: skip
-    agent = await asyncio.to_thread(vm_restart.agent_answers, vm_id)
+    agent = False if apply else await asyncio.to_thread(vm_restart.agent_answers, vm_id)
 
     async def start_again() -> None:
         fresh = vm_qemu._load_vms()
@@ -2207,9 +2217,10 @@ def delete_vm(
     vm_unit.forget(vm_id)  # a failed unit of a machine that will never start again stayed failed
     vms = [v for v in vms if v["id"] != vm_id]
     vm_qemu._save_vms(vms)
-    from backend.services import vm_snapshots
+    from backend.services import vm_snapshots, vm_stats
 
     vm_snapshots.delete_schedule(vm_id)  # it was left behind, and ran on for a machine that is gone
+    vm_stats.drop_usage(vm_id)  # its 1 h / 24 h / 7 days readings
     _forget_desktops(vm_id, str(getattr(principal, "username", "") or ""))
     if purge_disks and target.get("disk_base"):
         from backend.services import vm_clone

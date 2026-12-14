@@ -133,7 +133,9 @@ def get_current_session(token: str) -> dict[str, Any] | None:
 
         if not allowed(sess["signin_hours"]):
             return None  # outside the account's sign-in hours (COMP-13); works again when they start
-    return sess
+    from backend.vm_makers import widen
+
+    return widen(sess)  # "Make new machines: Adults" in Virtual Machines Settings, not a role
 
 
 def validate_session(token: str) -> bool:
@@ -965,6 +967,9 @@ async def auth_middleware(request: Request, call_next):
                         "scopes": user.get("scopes", []),
                         "is_proxy_sso": True,
                     }
+                    from backend.vm_makers import widen
+
+                    sso_sess = widen(sso_sess)
                     request.state.session = sso_sess
                     request.state.user = sso_sess
                     request.state.token = f"sso_{user['username']}"

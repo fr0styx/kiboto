@@ -185,8 +185,14 @@ export function seenCounts(vm) {
  * list may hold only the light refresh's fields, and a save from those emptied the machine's
  * devices, shares and extra disks (VM R1). When that read fails nothing opens, so nothing is saved.
  * `vmObj` only names the machine in the message then.
+ *
+ * With `opts.host` the same form is drawn inside that element (the machine page's Settings tab,
+ * vmcv-c): no window of its own, no title bar, Cancel and a save call `opts.onClose`.
+ * @param {string} vmId
+ * @param {any} [vmObj]
+ * @param {{ host?: HTMLElement, onClose?: () => void }} [opts]
  */
-export async function openVmEditModal(vmId, vmObj = null) {
+export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
   const [fresh, , tel] = await Promise.all([
     api.get(`/api/vms/${vmId}`).catch(() => null),
     loadIsos(),
@@ -205,8 +211,13 @@ export async function openVmEditModal(vmId, vmObj = null) {
     return null;
   }
 
-  let modal = document.getElementById('modal-vm-edit');
-  if (!modal) {
+  const inline = !!opts.host;
+  let modal = inline ? null : document.getElementById('modal-vm-edit');
+  if (inline) {
+    document.getElementById('modal-vm-edit')?.remove(); // one form at a time: the ids are the same
+    modal = /** @type {HTMLElement} */ (opts.host);
+    modal.className = 'vme-inline';
+  } else if (!modal) {
     modal = document.createElement('div');
     modal.id = 'modal-vm-edit';
     modal.className = 'smart-modal-backdrop';
@@ -255,7 +266,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
             ? `
           <div class="kb-box" style="padding: 10px 14px; font-size: var(--kb-fs-xs); display: flex; align-items: center; gap: 8px; color: var(--kb-text-accent);">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            <span>${t('vmd.running_locked', 'This machine is running. Shut it down to change its processors or memory. Other changes are used from its next start.')}</span>
+            <span>${t('vmd.running_next', 'This machine is running: what you change here is used from its next start.')}</span>
           </div>
         `
             : ''
@@ -278,7 +289,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
             <span class="vme-xs-bold-strong">${t('vmd.ram_title', 'Memory (leaves room for the NAS)')}</span>
             <span class="vme-xs-bold-accent" id="vm-edit-ram-display">${targetVm.ram_gb || 4.0} GB</span>
           </div>
-          <input type="range" id="vm-edit-ram-slider" ${isRunning ? 'disabled ' : ''}min="0.5" max="${Math.max(budget.safe_slider_max_gb, targetVm.ram_gb || 4)}" step="0.5" value="${targetVm.ram_gb || 4.0}"  style="width: 100%; cursor: pointer;"/>
+          <input type="range" id="vm-edit-ram-slider" min="0.5" max="${Math.max(budget.safe_slider_max_gb, targetVm.ram_gb || 4)}" step="0.5" value="${targetVm.ram_gb || 4.0}"  style="width: 100%; cursor: pointer;"/>
           <div class="vme-row-xs-muted">
             <span>${t('vmd.ram_min', 'Min: 0.5 GB')}</span>
             <span id="vm-edit-slider-max-label">${t('vmd.ram_safe', 'Safe max: {gb} GB', { gb: budget.safe_slider_max_gb })}</span>
@@ -300,7 +311,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
             <span class="vme-xs-bold-strong">${t('vmd.vcpus', 'Processors (vCPUs)')}</span>
             <span class="vme-xs-bold-strong" id="vm-edit-vcpu-display">${t('vmd.vcpu_count', '{count, plural, one {# vCPU} other {# vCPUs}}', { count: targetVm.vcpus || 2 })}</span>
           </div>
-          <input type="range" id="vm-edit-vcpu-slider" ${isRunning ? 'disabled ' : ''}min="1" max="${Math.max(hostThreads, targetVm.vcpus || 2)}" step="1" value="${targetVm.vcpus || 2}"  style="width: 100%; cursor: pointer;"/>
+          <input type="range" id="vm-edit-vcpu-slider" min="1" max="${Math.max(hostThreads, targetVm.vcpus || 2)}" step="1" value="${targetVm.vcpus || 2}"  style="width: 100%; cursor: pointer;"/>
           <div class="vme-row-xs-muted">
             <span>${t('vmd.vcpu_count', '{count, plural, one {# vCPU} other {# vCPUs}}', { count: 1 })}</span>
             <span>${t('vmd.thread_limit', 'Physical limit: {count, plural, one {# thread} other {# threads}}', { count: hostThreads })}</span>
@@ -476,11 +487,16 @@ export async function openVmEditModal(vmId, vmObj = null) {
     </div>
   `;
 
-    modal.classList.remove('window-minimized');
-    modal.classList.add('open');
-    modal.style.removeProperty('display');
-    modal.style.display = 'flex';
-    asDialog(modal, { modal: false, escape: false });
+    if (inline) {
+      modal.querySelector('.smart-modal-header')?.remove();
+      modal.querySelector('.smart-modal-window')?.classList.remove('smart-modal-window', 'vm-modal-window');
+    } else {
+      modal.classList.remove('window-minimized');
+      modal.classList.add('open');
+      modal.style.removeProperty('display');
+      modal.style.display = 'flex';
+      asDialog(modal, { modal: false, escape: false });
+    }
     sectionize(modal); // sections with a side nav, Network near the top (audit problem 3)
 
     const modalWin = modal.querySelector('.smart-modal-window');
@@ -507,20 +523,21 @@ export async function openVmEditModal(vmId, vmObj = null) {
     const overcommitWarning = modal.querySelector('#vm-edit-overcommit-warning');
 
     // Make VM Configuration modal draggable & focusable
-    if (modalWin && modalHdr) {
+    if (modalWin && modalHdr && !inline) {
       makeDraggable(modalWin, modalHdr, 'modal-vm-edit');
       modalWin.addEventListener('pointerdown', () => bringToFront(modalWin));
       bringToFront(modalWin);
     }
 
     // Register in DockManager for window lifecycle (minimize & restore)
-    if (window.DockManager && typeof window.DockManager.register === 'function') {
+    if (!inline && window.DockManager && typeof window.DockManager.register === 'function') {
       window.DockManager.register('modal-vm-edit', modal, '#i-vm', `Edit: ${targetVm.name || 'VM Configuration'}`);
       window.DockManager.forgetOnReload?.('modal-vm-edit'); // a form: not reopened after a reload
     }
 
     let onKeyDown = null;
     const close = () => {
+      if (inline) return opts.onClose?.();
       modal.classList.remove('open');
       modal.classList.remove('window-minimized');
       modal.style.display = 'none';
@@ -545,7 +562,7 @@ export async function openVmEditModal(vmId, vmObj = null) {
         askBeforeDiscard(modal, close); // VMs report 35
       }
     };
-    document.addEventListener('keydown', onKeyDown);
+    if (!inline) document.addEventListener('keydown', onKeyDown);
 
     if (closeBtn) closeBtn.onclick = close;
     if (cancelBtn) cancelBtn.onclick = close;

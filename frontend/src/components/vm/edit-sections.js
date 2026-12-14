@@ -45,6 +45,21 @@ export function sectionLabel(id) {
   }[id];
 }
 
+/** Each section's technical term, said second under its plain label (vmcv-c): the words a manual or
+ *  a forum uses, so an expert finds the setting; the same in every language. */
+const TERMS = {
+  size: 'vCPU · RAM',
+  network: 'NIC · bridge · NAT',
+  disks: 'virtio · SATA',
+  display: 'VGA · virtio-gpu',
+  devices: 'USB · PCI passthrough',
+  startup: 'UEFI · BIOS · TPM',
+  sharing: '9p',
+  advanced: 'SPICE vdagent',
+};
+
+export const sectionTerm = (id) => TERMS[id] || '';
+
 /** The section a block belongs in, or '' (it stays where it is, above the sections). */
 function sectionOf(block) {
   for (const s of EDIT_SECTIONS) {
@@ -67,7 +82,12 @@ function blocksOf(body) {
 
 function navHtml(ids) {
   return html`<nav class="vme-nav" aria-label="${t('vme.nav', 'Sections')}" data-i18n-aria-label="vme.nav">
-    ${ids.map((id) => html`<button type="button" class="vme-nav-item" data-sec="${id}" >${sectionLabel(id)}</button>`)}
+    ${ids.map(
+      (id) =>
+        html`<button type="button" class="vme-nav-item" data-sec="${id}"><span class="vme-nav-label">${sectionLabel(id)}</span>${
+          sectionTerm(id) ? html`<span class="vme-nav-term" translate="no">${sectionTerm(id)}</span>` : ''
+        }</button>`
+    )}
   </nav>`;
 }
 
@@ -89,7 +109,9 @@ export function sectionize(modal) {
       sec.dataset.sec = id;
       sec.setAttribute('aria-labelledby', `vme-sec-${id}-h`);
       sec.innerHTML = String(
-        html`<h4 class="vme-sec-title" id="vme-sec-${id}-h" tabindex="-1">${sectionLabel(id)}</h4>`
+        html`<h4 class="vme-sec-title" id="vme-sec-${id}-h" tabindex="-1">${sectionLabel(id)}${
+          sectionTerm(id) ? html` <span class="vme-sec-term" translate="no">${sectionTerm(id)}</span>` : ''
+        }</h4>`
       );
       made[id] = sec;
     }

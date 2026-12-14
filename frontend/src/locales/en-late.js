@@ -1630,7 +1630,6 @@ export default {
   "vm.bridge": "Bridge",
   "vm.clipboard_pasted": "Clipboard text sent to guest VM.",
   "vm.delete_confirm": "Are you sure you want to delete virtual machine",
-  "vm.disk": "Disk",
   "vm.gui": "KVM GUI",
   "vm.host_reserve": "Host memory reserve",
   "vm.kvm_active": "KVM Hardware Acceleration Active",

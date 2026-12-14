@@ -158,6 +158,10 @@ Jobs and notifications: a failed backup says why when it can tell (full, asleep 
 
 Jobs: Coming up also lists each pool's monthly check, the daily look for app updates, the nightly check and copy of Kiboto's own folder, copies to replicas and virtual machines' backup plans.
 
+Virtual Machines: a machine's page shows disk and network beside processor and memory, over the last hour, day or week, and its Settings tab holds its own settings in sections. Settings changed while it runs (processors and memory too) wait for its next start, with Undo changes and Shut down and apply. Paused and off tiles say since when.
+
+Virtual Machines Settings: Make new machines can be every adult (nobody's role changes; kids and guests never), and Show advanced adds CPU threads kept for the NAS and the screen scaling and keyboard layout new machines get. Every default leaves things as they were.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

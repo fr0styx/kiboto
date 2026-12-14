@@ -431,12 +431,18 @@ def _fresh_video_prepares(monkeypatch):
 @pytest.fixture(autouse=True)
 def _fresh_vm_restarts_and_graphs(monkeypatch):
     """No clean restart one test began waits in the next (vm_store.RESTARTING, vm_restart._TASKS),
-    and no machine's kept readings (vm_stats._HISTORY) carry over."""
+    and no machine's kept readings (vm_stats._HISTORY, its ranges and their file) carry over."""
+    from backend import vm_makers
     from backend.services import vm_restart, vm_stats, vm_store
 
+    monkeypatch.setattr(vm_makers, "_CACHE", {"at": float("-inf"), "adults": False})
     monkeypatch.setattr(vm_store, "RESTARTING", {})
     monkeypatch.setattr(vm_restart, "_TASKS", {})
     monkeypatch.setattr(vm_stats, "_HISTORY", {})
+    monkeypatch.setattr(vm_stats, "_USAGE", {})
+    monkeypatch.setattr(vm_stats, "_USAGE_STATE", {"loaded": 0.0, "saved_at": 0.0, "sampled_at": float("-inf")})
+    # no test reads or writes the real file: one that keeps ranges sets its own path
+    monkeypatch.setattr(vm_stats, "USAGE_FILE", os.path.join(os.sep, "nonexistent-kiboto-test", "vm_usage.json"))
 
 
 @pytest.fixture(autouse=True)

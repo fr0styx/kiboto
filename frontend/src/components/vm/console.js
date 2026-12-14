@@ -727,7 +727,8 @@ async function initRealVncClient(container, vmId, vmName) {
       const rfb = new RFB(vncScreen, sock, {
         credentials: { password: '' },
       });
-      rfb.scaleViewport = true;
+      // fit to the window, unless the machine was made to show at actual size (or set so here)
+      rfb.scaleViewport = !document.getElementById('vm-vnc-container')?.classList.contains('vmx-actual');
       rfb.resizeSession = false;
       rfb.clipViewport = false;
       rfb.focusOnClick = true;

@@ -174,7 +174,7 @@ describe('the Overview (VMDetail)', () => {
     expect($('#vmpg-body .vmov-facts [data-act="copy-ip"]')).not.toBeNull();
     expect($('#vmpg-body .vmov-facts').textContent).toContain('Installed · copy-paste and resize work');
     expect($('#vmpg-body .vmov-facts').textContent).toContain('64 GB');
-    expect($('#vmpg-body .vmov-facts [data-act="edit"]').textContent).toBe('Change');
+    expect($('#vmpg-body .vmov-facts [data-go="settings"]').textContent).toBe('Change');
     expect($('#vmpg-body .vmov-facts [data-act="backups"]')).toBeNull(); // it has a backup
   });
 
@@ -202,7 +202,12 @@ describe('the Overview (VMDetail)', () => {
   it('shows usage as processor and memory held with sparklines from the server', async () => {
     await open('vm-win');
     const uses = [...document.querySelectorAll('#vmpg-body .vmov-use')];
-    expect(uses.map((u) => u.querySelector('figcaption span').textContent)).toEqual(['Processor', 'Memory held']);
+    expect(uses.map((u) => u.querySelector('figcaption span').textContent)).toEqual([
+      'Processor',
+      'Memory held',
+      'Disk',
+      'Network',
+    ]);
     expect(uses[0].querySelector('strong').textContent).toBe('18%');
     expect(uses[1].querySelector('strong').textContent).toBe('6.0 GB');
     expect(uses[1].textContent).toContain('of 8 GB given to it');

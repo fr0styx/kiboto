@@ -38706,6 +38706,43 @@
       ],
       "title": "Clipboard"
      },
+     "cpu_kept": {
+      "anyOf": [
+       {
+        "maximum": 64.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cpu Kept"
+     },
+     "keyboard_layout": {
+      "anyOf": [
+       {
+        "maxLength": 8,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Keyboard Layout"
+     },
+     "makers": {
+      "anyOf": [
+       {
+        "pattern": "^(admins|adults)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Makers"
+     },
      "memory": {
       "anyOf": [
        {
@@ -38742,6 +38779,18 @@
        }
       ],
       "title": "Network"
+     },
+     "screen_scale": {
+      "anyOf": [
+       {
+        "pattern": "^(fit|actual)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Screen Scale"
      },
      "shutdown_wait_s": {
       "anyOf": [
@@ -76847,6 +76896,26 @@
     "title": "VmTypeRequest",
     "type": "object"
    },
+   "VmUndoReply": {
+    "description": "The settings put back, and the machine as the list shows it now.",
+    "properties": {
+     "undone": {
+      "description": "The settings put back.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Undone",
+      "type": "array"
+     },
+     "vm": {
+      "additionalProperties": true,
+      "title": "Vm",
+      "type": "object"
+     }
+    },
+    "title": "VmUndoReply",
+    "type": "object"
+   },
    "VmUpdateRequest": {
     "properties": {
      "autostart": {
@@ -77203,6 +77272,110 @@
      }
     },
     "title": "VmUpdateRequest",
+    "type": "object"
+   },
+   "VmUsageReply": {
+    "description": "One range of a machine's readings, oldest first; a machine that was off has gaps.",
+    "properties": {
+     "cpu": {
+      "description": "Processor, percent of its own CPUs.",
+      "items": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Cpu",
+      "type": "array"
+     },
+     "disk": {
+      "description": "Disk reads and writes, bytes a second.",
+      "items": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Disk",
+      "type": "array"
+     },
+     "down": {
+      "description": "Network to the machine, bytes a second.",
+      "items": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Down",
+      "type": "array"
+     },
+     "ram": {
+      "description": "Memory held, percent of what it was given.",
+      "items": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Ram",
+      "type": "array"
+     },
+     "range": {
+      "description": "1h, 24h or 7d.",
+      "title": "Range",
+      "type": "string"
+     },
+     "step_s": {
+      "description": "Seconds each point stands for (an average of the readings in it).",
+      "title": "Step S",
+      "type": "integer"
+     },
+     "t": {
+      "description": "Each point's start (Unix seconds).",
+      "items": {
+       "type": "integer"
+      },
+      "title": "T",
+      "type": "array"
+     },
+     "up": {
+      "description": "Network from the machine, bytes a second.",
+      "items": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Up",
+      "type": "array"
+     }
+    },
+    "required": [
+     "range",
+     "step_s"
+    ],
+    "title": "VmUsageReply",
     "type": "object"
    },
    "VmUsbKeyRequest": {
@@ -133338,7 +133511,7 @@
     ]
    },
    "put": {
-    "description": "Changes the household's settings for every machine (administrators only). A backup plan for\nnew machines must exist.",
+    "description": "Changes the household's settings for every machine (administrators only). A backup plan for\nnew machines must exist. makers \"adults\" lets every adult make machines (backend/vm_makers.py);\ncpu_kept, screen_scale and keyboard_layout are Show advanced's.",
     "operationId": "put_household_api_v1_vms_household_put",
     "requestBody": {
      "content": {
@@ -134390,7 +134563,7 @@
   },
   "/api/v1/vms/{vm_id}/clean-restart": {
    "post": {
-    "description": "Restarts the machine cleanly, as a person restarts a computer: through the guest tools when\nthey run inside, else with its power button and a start once it is off (vm_restart). Answers at\nonce; the list says \"restarting\" and, after wait_seconds, offers Force restart (action\n\"force_restart\", the reset button). 409 when the machine is not running.",
+    "description": "Restarts the machine cleanly, as a person restarts a computer: through the guest tools when\nthey run inside, else with its power button and a start once it is off (vm_restart). Answers at\nonce; the list says \"restarting\" and, after wait_seconds, offers Force restart (action\n\"force_restart\", the reset button). 409 when the machine is not running. apply=true (\"Shut down\nand apply\" for settings that wait for a restart) always takes the power button, so the machine's\nprocess ends and starts again with its new settings: a reboot inside keeps the old ones.",
     "operationId": "clean_restart_vm_api_v1_vms__vm_id__clean_restart_post",
     "parameters": [
      {
@@ -134401,6 +134574,16 @@
        "pattern": "^[A-Za-z0-9_-]{1,64}$",
        "title": "Vm Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "apply",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Apply",
+       "type": "boolean"
       }
      }
     ],
@@ -136096,6 +136279,117 @@
     "x-required-scopes": [
      "vms:write",
      "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/undo-changes": {
+   "post": {
+    "description": "Puts back the settings changed while the machine runs, as it started with them.",
+    "operationId": "undo_vm_changes_api_v1_vms__vm_id__undo_changes_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VmUndoReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Undo Vm Changes",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/usage": {
+   "get": {
+    "description": "A machine's processor, memory, disk and network over the last hour, day or week.",
+    "operationId": "get_vm_usage_api_v1_vms__vm_id__usage_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "range",
+      "required": false,
+      "schema": {
+       "default": "1h",
+       "pattern": "^(1h|24h|7d)$",
+       "title": "Range",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VmUsageReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Vm Usage",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
      "system:config"
     ]
    }

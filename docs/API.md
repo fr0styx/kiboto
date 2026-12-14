@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1320 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1322 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1632,6 +1632,8 @@ request and response schemas.
 | `GET` | `/api/v1/vms/{vm_id}/status` | any of `vms:read`, `system:config` | Queries live QMP monitor socket for hypervisor execution state and vCPU threads |
 | `POST` | `/api/v1/vms/{vm_id}/stop` | any of `vms:manage`, `system:config` | Stops the target virtual machine |
 | `POST` | `/api/v1/vms/{vm_id}/type` | any of `vms:write`, `vms:manage`, `system:config` | Types the text on the machine's keyboard as key presses, for the keyboard layout the guest uses (en-us, de, fr, es) |
+| `POST` | `/api/v1/vms/{vm_id}/undo-changes` | any of `vms:manage`, `system:config` | Puts back the settings changed while the machine runs, as it started with them |
+| `GET` | `/api/v1/vms/{vm_id}/usage` | any of `vms:read`, `system:config` | A machine's processor, memory, disk and network over the last hour, day or week |
 | `GET` | `/api/v1/vms/{vm_id}/usb` | any of `vms:read`, `system:config` | The machine's USB devices: how each is found, whether it is plugged in and attached, and the notes (converted entries, devices unplugged… |
 | `POST` | `/api/v1/vms/{vm_id}/usb/attach` | any of `vms:manage`, `system:config` | Hands one of the machine's USB devices to it while it runs |
 | `POST` | `/api/v1/vms/{vm_id}/usb/detach` | any of `vms:manage`, `system:config` | Takes one of the machine's USB devices from it while it runs |

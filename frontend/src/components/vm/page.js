@@ -26,6 +26,8 @@ import { isRestarting } from './power.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
 import { mountVmBackups } from './backups.js';
 import { mountDevices, mountSnapshots } from './page-sections.js';
+import { loadUsage, usageView } from './usage.js';
+import { pendingHtml, runPending } from './pending.js';
 import { isRunning, liveStats, stateBadge, uptimeWords } from './words.js';
 
 export const SECTIONS = ['overview', 'snapshots', 'backups', 'devices', 'settings'];
@@ -112,16 +114,23 @@ export function tabsHtml(on, counts = pageState.counts) {
   </div>`;
 }
 
-function settingsHtml(vm, manage) {
-  return html`<section class="vmx-panel">
-    <h4>${t('vmx.m_edit', 'Settings')}</h4>
-    <p>${t('vmpg.settings_what', 'Name, processors, memory, disks, network, start order, shared folders and the security chip.')}</p>
-    ${
-      manage
-        ? html`<button type="button" class="btn-pill-toggle is-small is-primary" data-act="edit">${t('vmpg.settings_open', 'Change the settings of {name}', { name: vm.name })}</button>`
-        : html`<p class="vmx-muted">${t('vmpg.settings_look', 'Only someone who looks after the machines can change them.')}</p>`
-    }
-  </section>`;
+/** The Settings section: the machine's own settings in sections with a side nav, on the page itself
+ *  (vmcv-c; the same form as the Settings window, edit-modal.js). Someone who may not change machines
+ *  reads why instead. Cancel and a save draw the section again from the machine's record. */
+async function mountSettings(body, vm, manage) {
+  if (!manage) {
+    body.innerHTML = html`<p class="vmx-muted">${t('vmpg.settings_look', 'Only someone who looks after the machines can change them.')}</p>`;
+    return;
+  }
+  body.innerHTML = '<div class="vme-inline" id="vmpg-settings"></div>';
+  const host = /** @type {HTMLElement} */ (body.querySelector('#vmpg-settings'));
+  const { openVmEditModal } = await import('./edit-modal.js');
+  await openVmEditModal(vm.id, vm, {
+    host,
+    onClose: () => {
+      if (pageState.id === vm.id && pageState.section === 'settings') showSection('settings');
+    },
+  });
 }
 
 /** What makes the header and the overview change shape; the graphs and numbers refresh in place. */
@@ -143,17 +152,36 @@ async function drawSection(root, vm) {
   const s = pageState.section;
   body.dataset.shown = s;
   if (s !== 'overview') stopPreview();
+  drawPending(root, vm);
   if (s === 'overview') {
     body.innerHTML = String(overviewBoardHtml(vm, pageState.extra || {}));
     bindTimeline(body, vm, () => readExtra(vm.id));
     startPreview(body);
-  } else if (s === 'settings') body.innerHTML = String(settingsHtml(vm, manage));
+    loadUsage(vm, () => redrawUsage(root));
+  } else if (s === 'settings') await mountSettings(body, vm, manage);
   else if (s === 'snapshots') await mountSnapshots(body, vm, manage);
   else if (s === 'backups') {
     if (manage) await mountVmBackups(body, vm);
     else
       body.innerHTML = html`<p class="vmx-muted">${t('vmpg.settings_look', 'Only someone who looks after the machines can change them.')}</p>`;
   } else await mountDevices(body, vm, manage);
+}
+
+/** The "Changes apply after a restart" banner above the section, drawn again only when it changes. */
+function drawPending(root, vm) {
+  const slot = /** @type {HTMLElement | null} */ (root.querySelector('[data-page-pending]'));
+  if (!slot) return;
+  const markup = String(pendingHtml(vm));
+  if (slot.dataset.drawn === markup) return;
+  slot.dataset.drawn = markup;
+  slot.innerHTML = markup;
+}
+
+/** The usage cards again, after the range changed or the server answered for it. */
+function redrawUsage(root) {
+  const vm = find(pageState.id);
+  const use = root.querySelector('#vmpg-body .vmov-usage');
+  if (vm && use) use.replaceWith(htmlNode(usageHtml(vm)));
 }
 
 function drawHead(root, vm) {
@@ -187,8 +215,18 @@ function patchOverview(root, vm) {
   const use = root.querySelector('#vmpg-body .vmov-usage');
   if (!use) return drawSection(root, vm);
   use.replaceWith(htmlNode(usageHtml(vm)));
+  loadUsage(vm, () => redrawUsage(root)); // the range again once a minute
   const line = root.querySelector('.vmpg-line .vmx-state');
   if (line) line.textContent = headLine(vm);
+}
+
+/** The usage range switch: draws the cards with the range chosen, then reads it. */
+function pickRange(root, range) {
+  const vm = find(pageState.id);
+  if (!vm || range === usageView.range) return;
+  usageView.range = range;
+  redrawUsage(root);
+  loadUsage(vm, () => redrawUsage(root), true);
 }
 
 function bindPage(root) {
@@ -197,6 +235,13 @@ function bindPage(root) {
   root.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement} */ (e.target);
     if (el.closest('[data-page-back]')) return closeMachinePage();
+    const range = /** @type {HTMLElement | null} */ (el.closest('[data-range]'));
+    if (range && pageState.id) return void pickRange(root, range.dataset.range || '1h');
+    const pend = /** @type {HTMLElement | null} */ (el.closest('[data-pending]'));
+    if (pend && pageState.id) {
+      pend.setAttribute('disabled', '');
+      return void runPending(pageState.id, pend.dataset.pending || '');
+    }
     const tab = /** @type {HTMLElement | null} */ (el.closest('[role="tab"][data-section]'));
     if (tab) return void showSection(tab.dataset.section || 'overview');
     const go = /** @type {HTMLElement | null} */ (el.closest('[data-go]'));
@@ -284,6 +329,7 @@ export async function openMachinePage(vmId, section = 'overview') {
   }
   root.dataset.vmPage = vmId;
   root.innerHTML = html`<div data-page-head></div>${tabsHtml(pageState.section)}
+    <div data-page-pending></div>
     <div class="vmpg-body" id="vmpg-body" role="tabpanel"></div>`;
   root.hidden = false;
   setLibraryHidden(true);
@@ -329,6 +375,7 @@ export function refreshPage() {
     pageState.key = key;
     drawHead(root, vm);
   }
+  drawPending(root, vm);
   if (pageState.section === 'overview' && !changed) patchOverview(root, vm);
   else if (pageState.section === 'overview' || (changed && pageState.section !== 'settings')) drawSection(root, vm);
 }

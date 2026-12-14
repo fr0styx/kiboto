@@ -617,6 +617,7 @@ def _publish(data, disks, fans, net, now):
 
     now_ts = int(time.time())
     memory_watch.sample(now_ts)
+    _sample_machines()
     if not hasattr(stats_collector_daemon, "last_log"):
         stats_collector_daemon.last_log = 0
     if now_ts - stats_collector_daemon.last_log >= 300:
@@ -637,6 +638,17 @@ def _publish(data, disks, fans, net, now):
             )
         except Exception as db_e:
             logger.info(f"[Kiboto] DB Log Error: {db_e}")
+
+
+def _sample_machines() -> None:
+    """The running virtual machines' load for their pages' 1 h / 24 h / 7 days graphs (vm_stats reads
+    /proc and /sys only, at most every 10 seconds)."""
+    try:
+        from backend.services import vm_stats
+
+        vm_stats.sample_running()
+    except (OSError, ValueError, TypeError) as e:
+        logger.debug("[VMs] Usage sample skipped: %s", e)
 
 
 def fans_ours() -> bool:

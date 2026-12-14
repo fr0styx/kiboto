@@ -171,6 +171,42 @@ describe('the board’s cards', () => {
     expect(showToast).toHaveBeenCalledWith('Saved.', 'success');
   });
 
+  it('Make new machines: Administrators or every adult (vmcv-c)', async () => {
+    await openVmSettings();
+    const who = $('[data-card="who"]');
+    expect(/** @type {HTMLSelectElement} */ ($('select[data-house="makers"]')).value).toBe('admins');
+    expect(who.textContent).toContain('Also anyone whose role lets them: Administrator.');
+    change($('select[data-house="makers"]'), 'adults');
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/vms/household', { makers: 'adults' }));
+    await vi.waitFor(() =>
+      expect($('[data-card="who"]').textContent).toContain('Every adult may make, start and change machines.')
+    );
+  });
+
+  it('Show advanced: CPU kept for the NAS, and what new machines get for scaling and keyboard (vmcv-c)', async () => {
+    server.house = {
+      ...HOUSE(),
+      settings: { ...settings(), cpu_kept: 12, screen_scale: 'fit', keyboard_layout: '' },
+      choices: { shutdown_wait_s: [60, 120], host_threads: 4 },
+    };
+    await openVmSettings();
+    change($('input[data-set="advanced"]'), true);
+    const cpu = /** @type {HTMLSelectElement} */ ($('select[data-house="cpu_kept"]'));
+    // Automatic, 1 to 3 of the NAS's 4 threads, and a kept value above that still shows
+    expect([...cpu.options].map((o) => o.value)).toEqual(['0', '1', '2', '3', '12']);
+    expect(cpu.value).toBe('12');
+    change(cpu, '2');
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/vms/household', { cpu_kept: 2 }));
+    change($('select[data-house="screen_scale"]'), 'actual');
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/vms/household', { screen_scale: 'actual' }));
+    const kbd = /** @type {HTMLSelectElement} */ ($('select[data-house="keyboard_layout"]'));
+    expect(kbd.options[0].textContent).toBe('The language of whoever opens it');
+    change(kbd, 'de');
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/vms/household', { keyboard_layout: 'de' }));
+    expect($('[data-card="advanced"]').textContent).toContain('Machines made before keep their own.');
+    change($('input[data-set="advanced"]'), false);
+  });
+
   it('a fixed amount of memory asks how much, and keeps it', async () => {
     await openVmSettings();
     expect(document.querySelector('input[data-house="memory_gb"]')).toBeNull();

@@ -215,7 +215,8 @@ def test_the_page_reads_every_value_from_the_server(client, auth_headers, host):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["settings"] == vm_household.DEFAULTS
-    assert body["choices"] == {"shutdown_wait_s": [60, 120, 180, 300, 600]}
+    assert body["choices"]["shutdown_wait_s"] == [60, 120, 180, 300, 600]
+    assert body["choices"]["keyboard_layout"][0] == "" and body["choices"]["host_threads"] >= 1
     assert body["memory"] == {
         "total_gb": 32.0,
         "kept_gb": 3.2,

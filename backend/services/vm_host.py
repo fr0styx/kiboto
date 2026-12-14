@@ -227,6 +227,11 @@ def budget_now(vms: list[dict[str, Any]]) -> dict[str, Any]:
     return calculate_vm_budget(total, vms, real_available_bytes(vms, total))
 
 
+def host_threads() -> int:
+    """The NAS's processor threads (the telemetry's host_threads)."""
+    return os.cpu_count() or 8
+
+
 def calculate_cpu_capacity(host_threads: int, running_vms: list[dict[str, Any]]) -> dict[str, Any]:
     """
     Evaluates CPU thread allocation and overcommit ratio:

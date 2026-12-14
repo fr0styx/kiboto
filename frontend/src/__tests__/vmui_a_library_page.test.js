@@ -229,7 +229,8 @@ describe("a machine's page", () => {
     tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     await flush();
     expect($('#vmpg-tab-settings').getAttribute('aria-selected')).toBe('true');
-    expect($('#vmpg-body [data-act="edit"]').textContent).toContain('Change the settings of Mum PC');
+    // the machine's own settings on the page, in sections with a side nav (vmcv-c)
+    await vi.waitFor(() => expect($('#vmpg-body #vmpg-settings .vme-nav')).not.toBeNull());
   });
 
   it('lists the snapshots in the page and takes one there', async () => {

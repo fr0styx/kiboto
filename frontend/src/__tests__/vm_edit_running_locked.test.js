@@ -1,5 +1,5 @@
-/** VMs report 25: a running machine's processors and memory can't change (the server refuses); the
- *  edit dialog says so and locks those two sliders instead of promising a later restart. */
+/** VMs report 25, then vmcv-c: a running machine's processors and memory may change; like every
+ *  other setting they are used from its next start, and the machine's page says so with a banner. */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
 import * as toast from '../toast.js';
@@ -32,12 +32,12 @@ describe('VM edit on a running machine (VMs report 25)', () => {
     await flush();
   }
 
-  it('says processors and memory need a shut-down, and locks them', async () => {
+  it('says what changes wait for the next start, and lets processors and memory change too', async () => {
     await open('running');
-    expect(document.body.textContent).toContain('Shut it down to change its processors or memory.');
-    expect(document.body.textContent).not.toContain('take effect when it next restarts');
-    expect(/** @type {HTMLInputElement} */ (document.getElementById('vm-edit-vcpu-slider')).disabled).toBe(true);
-    expect(/** @type {HTMLInputElement} */ (document.getElementById('vm-edit-ram-slider')).disabled).toBe(true);
+    expect(document.body.textContent).toContain('what you change here is used from its next start');
+    expect(document.body.textContent).not.toContain('Shut it down to change');
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('vm-edit-vcpu-slider')).disabled).toBe(false);
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('vm-edit-ram-slider')).disabled).toBe(false);
   });
 
   it('a stopped machine can change both', async () => {

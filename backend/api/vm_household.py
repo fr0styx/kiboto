@@ -38,6 +38,10 @@ class HouseholdBody(BaseModel):
     clipboard: bool | None = None
     backup_plan: str | None = Field(None, pattern="^([a-f0-9]{12})?$")
     auto_snapshots: bool | None = None
+    makers: str | None = Field(None, pattern="^(admins|adults)$")
+    cpu_kept: int | None = Field(None, ge=0, le=64)
+    screen_scale: str | None = Field(None, pattern="^(fit|actual)$")
+    keyboard_layout: str | None = Field(None, max_length=8)
 
 
 def _memory(settings: dict[str, Any]) -> dict[str, Any]:
@@ -125,7 +129,11 @@ def household_view() -> dict[str, Any]:
     nets = vm_net.networks()
     return {
         "settings": settings,
-        "choices": {"shutdown_wait_s": list(vm_household.WAITS)},
+        "choices": {
+            "shutdown_wait_s": list(vm_household.WAITS),
+            "keyboard_layout": list(vm_household.KEYBOARDS),
+            "host_threads": vm_host.host_threads(),
+        },
         "memory": _memory(settings),
         "home_network": any(n.get("kind") == "home" for n in nets),
         "places": {"machines": pool_places.vms_root(DATA_DIR), "images": vm_host.iso_folder()},
@@ -146,7 +154,8 @@ async def get_household():
 @router.put("/household", dependencies=[Depends(require_scope("system:config"))])
 async def put_household(body: HouseholdBody):
     """Changes the household's settings for every machine (administrators only). A backup plan for
-    new machines must exist."""
+    new machines must exist. makers "adults" lets every adult make machines (backend/vm_makers.py);
+    cpu_kept, screen_scale and keyboard_layout are Show advanced's."""
     changes = body.model_dump(exclude_none=True)
     if changes.get("backup_plan"):
         from backend.services import vm_backup_plans
@@ -157,6 +166,10 @@ async def put_household(body: HouseholdBody):
         await asyncio.to_thread(vm_household.update, changes)
     except vm_household.Refused as e:
         raise ApiError(400, str(e), "vm_household_refused") from None
+    if "makers" in changes:
+        from backend import vm_makers
+
+        vm_makers.forget()  # the next request of every adult reads the switch again
     return await asyncio.to_thread(household_view)
 
 

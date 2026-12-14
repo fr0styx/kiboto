@@ -8,6 +8,7 @@
  */
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
+import { formatDate, formatTime } from '../../format.js';
 import { menuHtml } from './menu.js';
 import { shuttingDownActionsHtml, isShuttingDown, isOff, isRestarting, restartingActionsHtml } from './power.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
@@ -249,14 +250,28 @@ const MORE_ICON = raw(
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
 );
 
+/** The words over a paused or stopped machine's screen (VMLibrary board): "Paused at 14:20", or
+ *  "Last on Sat 5 Dec" from when it last stopped; '' when the server did not say. */
+export function screenNote(vm) {
+  if (isPaused(vm) && Number(vm.paused_at))
+    return t('vmcv.paused_at', 'Paused at {time}', { time: formatTime(Number(vm.paused_at) * 1000, undefined, '') });
+  if (isOff(vm) && !isShuttingDown(vm) && Number(vm.last_on_at))
+    return t('vmcv.last_on', 'Last on {date}', {
+      date: formatDate(Number(vm.last_on_at) * 1000, { weekday: 'short', day: 'numeric', month: 'short' }, ''),
+    });
+  return '';
+}
+
 /** The tile's screen: the live picture while it runs (and shows a screen), else a calm placeholder
- *  with the system's letter; the state as a pill over it. */
+ *  with the system's letter and, when it is paused or off, since when; the state as a pill over it. */
 function screenHtml(vm, badge) {
   const id = String(vm.id);
   const live = isRunning(vm) && hasScreen(vm);
+  const note = screenNote(vm);
   return html`<div class="vmx-screen" data-live-screen="${live ? '1' : '0'}" data-dim="${isRunning(vm) ? '0' : '1'}">
     <span class="vmx-screen-mark" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
     ${live ? html`<img class="vmx-thumb" data-vm-thumb="${id}" alt="${t('vmx.thumb_alt', 'The screen of {name}', { name: vm.name })}" hidden />` : ''}
+    ${note ? html`<span class="vmx-screen-note">${note}</span>` : ''}
     <span class="vmx-pill" data-tone="${badge.tone}"><span class="vmx-dot" aria-hidden="true"></span><span class="vmx-state">${badge.text}</span></span>
   </div>`;
 }

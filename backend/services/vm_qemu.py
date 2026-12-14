@@ -412,7 +412,9 @@ def _reconcile_vm_states(vms: list[dict[str, Any]]) -> bool:
             vm["state"] = "stopped"
             vm["uptime_seconds"] = 0
             vm["ip_address"] = ""  # an address is only true while the machine runs
-            vm.pop("shutdown_asked_at", None)
+            vm["last_on_at"] = int(time.time())  # "Last on Sat 5 Dec" on its card
+            for gone in ("shutdown_asked_at", "started_with", "paused_at"):
+                vm.pop(gone, None)
             # not on this thread: the monitor's own thread reads the list too, and would wait for itself
             threading.Thread(target=_forget_process, args=(vm_id,), daemon=True).start()
             changed = True
@@ -932,6 +934,10 @@ def _build_qemu_cmd(
     _append_qemu_shares_disks_and_passthrough(c, vm_id, vm_dir, target_vm)
 
     affinity = target_vm.get("cpu_affinity")
+    if not affinity:  # no choice of its own: off the threads the NAS keeps (Settings › Show advanced)
+        from backend.services import vm_household
+
+        affinity = vm_household.machine_threads(vm_host.host_threads())
     if affinity and isinstance(affinity, list):
         aff_str = ",".join(str(int(x)) for x in affinity)
         taskset_bin = shutil.which("taskset") or "/usr/bin/taskset"
@@ -1080,6 +1086,16 @@ def _running_or_held(vm_id: str, vm: dict[str, Any] | None = None) -> tuple[bool
     return None
 
 
+def _keep_started_with(vm_id: str, target_vm: dict[str, Any]) -> None:
+    """What the machine started with, kept with it: a setting changed while it runs is then shown as
+    waiting for a restart, and Undo changes puts it back (vm_pending)."""
+    from backend.services import vm_pending
+
+    kept = vm_pending.started_with(target_vm)
+    target_vm["started_with"] = kept
+    save_fields(vm_id, {"started_with": kept}, ("paused_at",))
+
+
 def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
     vm_id = target_vm["id"]
     if (said := _running_or_held(vm_id, target_vm)) is not None:
@@ -1101,6 +1117,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
         }
         with open(os.path.join(vm_dir, "qemu.pid"), "w") as f:
             f.write("99999")
+        _keep_started_with(vm_id, target_vm)
         return True, None
 
     usb_now = vm_usb.prepare_start(target_vm)  # entries by model found by serial or port when they can be (ADR 0014)
@@ -1214,6 +1231,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
         else:  # its own unit writes qemu.log itself; systemd says how it ended
             vm_unit.watch(vm_id, pid, full_log_path, lambda rc: _unit_ended(vm_id, pid, rc, err_log_path))
         _QMP_ENGINE.watch(vm_id)
+        _keep_started_with(vm_id, target_vm)
 
         return True, None
     except Exception as e:
