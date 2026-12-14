@@ -44,9 +44,10 @@ describe('chassis and storage text in German (NUX-20)', () => {
     expect(c.textContent).toContain('Bereit für ein Laufwerk');
     expect(c.querySelector('[data-bay="1"]').getAttribute('aria-label')).toMatch(/^Einschub 1: IronWolf 8TB, /);
     // the name starts with what the button shows, then says which bay (axe: label-content-name-mismatch)
-    expect(c.querySelector('.bay-locate-btn').getAttribute('aria-label')).toBe('Dieses Laufwerk finden (Einschub 1)');
+    expect(c.querySelector('.bay-locate-btn').getAttribute('aria-label')).toBe('Laufwerkszustand öffnen (Einschub 1)');
     expect(c.textContent).toContain('M.2-Steckplatz 1 • /dev/nvme0n1');
-    expect(c.textContent).toContain('Verschleiß:');
+    // the wear moved into Drive health's Technical details (D4)
+    expect(c.textContent).not.toContain('Verschleiß:');
     expect(c.textContent).toContain('Welches Laufwerk in welchem Einschub steckt');
     expect(getThermalLevel(null).text).toBe('Unbekannt');
   });

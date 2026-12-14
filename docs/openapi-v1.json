@@ -10636,6 +10636,40 @@
     "title": "DriveNotes",
     "type": "object"
    },
+   "DrivePrefs": {
+    "description": "Drive Health's \"For me\" settings (Drive Health \u2192 Settings, drivecv-b), on every device.",
+    "properties": {
+     "range": {
+      "default": 1,
+      "description": "The days a drive's charts start with.",
+      "enum": [
+       1,
+       30,
+       90
+      ],
+      "title": "Range",
+      "type": "integer"
+     },
+     "technical": {
+      "default": false,
+      "description": "A drive's Technical details open by themselves.",
+      "title": "Technical",
+      "type": "boolean"
+     },
+     "unit": {
+      "default": "c",
+      "description": "Temperatures in \u00b0C or \u00b0F.",
+      "enum": [
+       "c",
+       "f"
+      ],
+      "title": "Unit",
+      "type": "string"
+     }
+    },
+    "title": "DrivePrefs",
+    "type": "object"
+   },
    "DriveReplaceRequest": {
     "properties": {
      "key": {
@@ -31251,6 +31285,39 @@
       "title": "Discord Webhook Url",
       "type": "string"
      },
+     "drive_alert_check": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drive Alert Check"
+     },
+     "drive_alert_hot": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drive Alert Hot"
+     },
+     "drive_alert_verdict": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drive Alert Verdict"
+     },
      "drive_digest": {
       "title": "Drive Digest",
       "type": "boolean"
@@ -48013,6 +48080,16 @@
       "description": "The person's desktop settings by their browser storage name; only the names sent change, null forgets one.",
       "title": "Desktop"
      },
+     "drives": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DrivePrefs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "events_seen": {
       "anyOf": [
        {
@@ -49010,6 +49087,21 @@
       "maxLength": 512,
       "title": "Discord Webhook Url",
       "type": "string"
+     },
+     "drive_alert_check": {
+      "default": true,
+      "title": "Drive Alert Check",
+      "type": "boolean"
+     },
+     "drive_alert_hot": {
+      "default": true,
+      "title": "Drive Alert Hot",
+      "type": "boolean"
+     },
+     "drive_alert_verdict": {
+      "default": true,
+      "title": "Drive Alert Verdict",
+      "type": "boolean"
      },
      "drive_digest": {
       "default": false,

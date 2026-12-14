@@ -13,12 +13,14 @@ import { api, ApiError } from '../api.js';
 import { t } from '../i18n.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { showToast } from '../toast.js';
+import { degrees, unitText } from './drive-health-prefs.js';
 
 const LAST_DIR_PREF = 'kiboto_dh_report_dir';
 
 // The server sends each text with a message key and its values; show it in the reader's language,
 // with the server's English as the fallback
-export const findingText = (f, part) => t(`dh.f.${f.key || f.code}.${part}`, f[part] || '', f.params || {});
+// a finding about heat says its temperatures in the person's unit (°C or °F)
+export const findingText = (f, part) => unitText(t(`dh.f.${f.key || f.code}.${part}`, f[part] || '', f.params || {}));
 export const labelText = (d) => (d.label_key ? t(`dh.label.${d.label_key}`, d.label || '') : d.label || '');
 export const summaryText = (d) =>
   d.summary_key ? t(`dh.f.${d.summary_key}.title`, d.summary || '', d.summary_params || {}) : d.summary || '';
@@ -68,7 +70,7 @@ export function notesRows(notes) {
     [t('dh.n_bought', 'Bought'), notes.bought || ''],
     [t('dh.n_warranty', 'Warranty'), notes.warranty_until ? warrantyText(notes.warranty_until) : ''],
     [t('dh.n_note', 'Note'), notes.note || ''],
-    [t('dh.n_temp', 'Warm above'), notes.temp_limit ? `${notes.temp_limit} °C` : ''],
+    [t('dh.n_temp', 'Warm above'), notes.temp_limit ? degrees(notes.temp_limit) : ''],
   ].filter(([, v]) => v);
 }
 
@@ -257,11 +259,11 @@ export function driveReportText({ drive, detail, tests, history, notes, now = ne
       ),
       line(t('dh.rep_device', 'Device'), [d.dev, d.role].filter(Boolean).join(', ')),
       line(t('dh.r_hours', 'Hours powered on'), detail?.power_on_hours ?? d.power_on_hours),
-      line(t('dh.r_temp', 'Temperature'), d.temp != null ? `${d.temp} °C` : ''),
+      line(t('dh.r_temp', 'Temperature'), d.temp != null ? degrees(d.temp) : ''),
       line(t('dh.n_bought', 'Bought'), notes?.bought),
       line(t('dh.n_warranty', 'Warranty'), notes?.warranty_until ? warrantyText(notes.warranty_until, now) : ''),
       line(t('dh.n_note', 'Note'), notes?.note),
-      line(t('dh.n_temp', 'Warm above'), notes?.temp_limit ? `${notes.temp_limit} °C` : ''),
+      line(t('dh.n_temp', 'Warm above'), notes?.temp_limit ? degrees(notes.temp_limit) : ''),
     ].filter(Boolean)
   );
   out.push('', rule, `${t('dh.verdict', 'What we found')}: ${labelText(health)}`, rule);
@@ -288,11 +290,13 @@ export function driveReportText({ drive, detail, tests, history, notes, now = ne
     out.push('', rule, t('dh.history', 'History (30 days)'), rule);
     if (history.temp)
       out.push(
-        t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
-          min: Math.round(history.temp.min),
-          max: Math.round(history.temp.max),
-          avg: history.temp.avg,
-        })
+        unitText(
+          t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
+            min: Math.round(history.temp.min),
+            max: Math.round(history.temp.max),
+            avg: history.temp.avg,
+          })
+        )
       );
     for (const [key, c] of Object.entries(history.counters || {}))
       out.push(`${counterName(key)}: ${c.first} → ${c.last}`);

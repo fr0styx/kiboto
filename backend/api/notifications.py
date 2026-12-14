@@ -70,6 +70,10 @@ class NotificationConfigModel(BaseModel):
     notify_on_copy: bool = True
     notify_on_container: bool = True
     notify_on_backup: bool = True
+    # Drive Health's switch per kind of drive alert, under notify_on_smart ("All drive alerts")
+    drive_alert_verdict: bool = True
+    drive_alert_check: bool = True
+    drive_alert_hot: bool = True
 
     # Thresholds & Cooldown
     hdd_temp_threshold: int = Field(default=50, ge=30, le=80)

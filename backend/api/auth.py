@@ -1305,6 +1305,14 @@ class ActivityPrefs(BaseModel):
         return [str(k)[:40] for k in v]
 
 
+class DrivePrefs(BaseModel):
+    """Drive Health's "For me" settings (Drive Health → Settings, drivecv-b), on every device."""
+
+    unit: Literal["c", "f"] = Field(default="c", description="Temperatures in °C or °F.")
+    technical: bool = Field(default=False, description="A drive's Technical details open by themselves.")
+    range: Literal[1, 30, 90] = Field(default=1, description="The days a drive's charts start with.")
+
+
 class KibPrefs(BaseModel):
     """Kib's "For me" settings (Kib → Settings, kibcv-a), on every device."""
 
@@ -1458,6 +1466,7 @@ class MyPreferences(BaseModel):
     # which readings Performance's Over time chart opens on: the person's last choice, on every device
     perf_group: Literal["system", "disks", "network", "fans"] | None = None
     activity: ActivityPrefs | None = None
+    drives: DrivePrefs | None = None
     kib: KibPrefs | None = None
     notif: NotifPrefs | None = None
     look: LookPreference | None = None

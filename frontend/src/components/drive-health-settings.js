@@ -14,8 +14,14 @@
  * Each part shows only for the rights the server checks for it; a server without a setting leaves
  * its part out. Nothing here reads a drive.
  *
- * Laid out as its board (DriveSettings): a back button and the title, then the household's settings
- * as cards that flow in columns, the links out (drive sleep, bay layout) in an Advanced card last.
+ * Laid out as its board (DriveSettings): a back button, the title, For me / Household and Find a
+ * setting; then For me (drivecv-b: the person's own unit for temperatures, Technical details open
+ * by themselves, the charts' starting range; drive-health-prefs.js) and the household's settings as
+ * cards that flow in columns, the links out (drive sleep, bay layout) in an Advanced card last.
+ *
+ * Alerts: "All drive alerts" (notify_on_smart) over one switch per kind of drive alert the alert
+ * code tells apart (a verdict gets worse, a check fails, a drive gets too hot:
+ * notifications.DRIVE_ALERT_KINDS); a kind's switch rests while "All drive alerts" is off.
  */
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
@@ -26,6 +32,8 @@ import { mountStrictness } from './drive-health-strict.js';
 import { mountAutoSetting } from './drive-health-spare.js';
 import { mountScheduleEditor } from './drive-health-schedule.js';
 import { scheduleText } from './drive-health-tests.js';
+import { fromUnit, inUnit, myDrivePrefs, saveMyDrives, unitMark, unitText } from './drive-health-prefs.js';
+import { RANGES } from './drive-health-history.js';
 
 /** "about every minute", "every 30 min": how often a drive is read, from seconds. */
 export function everyWords(sec) {
@@ -60,6 +68,10 @@ const section = (id, title, body) =>
     ${body}
   </section>`;
 
+const FIND = raw(
+  '<svg class="dh-set-find-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'
+);
+
 const BACK = raw(
   '<svg class="dh-hbtn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 18l-6-6 6-6"/></svg>'
 );
@@ -68,9 +80,11 @@ const BACK = raw(
 export function limitsHtml(limits, warn, canChange) {
   const hdd = (limits && limits.hdd) || [];
   const nvme = (limits && limits.nvme) || [];
-  const deg = (v) => (v != null ? `${v} °C` : '');
+  // in the person's unit; what is saved stays °C (the alerts and the fans read it so)
+  const deg = (v) => (v != null ? `${Math.round(inUnit(v))} ${unitMark()}` : '');
+  const shown = (v) => Math.round(inUnit(v));
   const input = canChange
-    ? html`<input type="number" id="dh-set-hdd-warn" min="30" max="80" value="${warn ?? hdd[0] ?? 50}" aria-label="${t('dhh.st_hdd_warn', 'Hard drives and SATA SSDs: warn at (°C)')}" data-i18n-aria-label="dhh.st_hdd_warn" /> °C`
+    ? html`<input type="number" id="dh-set-hdd-warn" min="${shown(30)}" max="${shown(80)}" value="${shown(warn ?? hdd[0] ?? 50)}" aria-label="${unitText(t('dhh.st_hdd_warn', 'Hard drives and SATA SSDs: warn at (°C)'))}" /> ${unitMark()}`
     : deg(hdd[0]);
   return html`<table class="dh-readings dh-set-limits">
       <thead>
@@ -105,13 +119,9 @@ export function limitsHtml(limits, warn, canChange) {
  */
 export function settingsHtml(ctx) {
   const reading = readingWords(ctx.intervals);
-  return html`<div class="dh-dhead">
-      <button type="button" class="dh-back dh-hbtn dh-ibtn" data-dh-back aria-label="${t('dhp.back', 'All drives')}" data-i18n-aria-label="dhp.back">${BACK}</button>
-      <div class="dh-dhead-text">
-        <h3 class="dh-title dh-ptitle" id="dh-detail-title" tabindex="-1">${t('dhh.settings', 'Settings')}</h3>
-        <p class="dh-sub">${t('dhh.st_intro', 'For every drive in this machine.')}</p>
-      </div>
-    </div>
+  return html`${headHtml()}
+    ${forMeHtml(myDrivePrefs())}
+    <h3 class="dh-set-part-h" id="dh-set-house">${t('actv.household', 'Household')} <small class="dh-hint">${t('dhh.st_intro', 'For every drive in this machine.')}</small></h3>
     <div class="dh-set-grid">
     ${section(
       'dh-set-read',
@@ -146,8 +156,14 @@ export function settingsHtml(ctx) {
         ? html`${section(
             'dh-set-alerts',
             t('dhh.st_alerts', 'Alerts'),
-            html`<label class="dh-set-switch"><input type="checkbox" data-dh-set="notify_on_smart" disabled />
-                ${t('dhh.st_alert_label', 'Tell me when a drive needs a look')}</label>
+            html`<label class="dh-set-switch dh-set-all"><input type="checkbox" data-dh-set="notify_on_smart" disabled />
+                ${t('dhh.st_all', 'All drive alerts')}</label>
+              <div class="dh-set-kinds" id="dh-set-kinds">
+                ${KINDS.map(
+                  ([key, label]) =>
+                    html`<label class="dh-set-switch"><input type="checkbox" data-dh-set="${key}" data-dh-kind disabled /> ${label()}</label>`
+                )}
+              </div>
               <p class="dh-hint">
                 ${t('dhh.changes_hint', 'Alerts are sent once, and again only when something changes.')}
                 ${t('dhh.st_ack_hint', '“I know about this” on a drive’s finding quiets it until it changes.')}
@@ -184,7 +200,117 @@ export function settingsHtml(ctx) {
         </li>
       </ul>`
     )}
-    </div>`;
+    </div>
+    <p class="dh-hint dh-set-none" id="dh-set-none" hidden>${t('acv.find_none', 'No setting matches.')}</p>`;
+}
+
+/** The kinds of drive alert the alert code tells apart, each with its household switch. */
+/** @type {Array<[string, () => string]>} */
+const KINDS = [
+  ['drive_alert_verdict', () => t('dhh.st_k_verdict', 'A drive’s verdict gets worse')],
+  ['drive_alert_check', () => t('dhh.st_k_check', 'A check fails')],
+  ['drive_alert_hot', () => t('dhh.st_k_hot', 'A drive gets too hot')],
+];
+
+/** The page's head: back, the title, For me / Household, and Find a setting. */
+function headHtml() {
+  return html`<div class="dh-dhead dh-set-head">
+    <button type="button" class="dh-back dh-hbtn dh-ibtn" data-dh-back aria-label="${t('dhp.back', 'All drives')}" data-i18n-aria-label="dhp.back">${BACK}</button>
+    <h3 class="dh-title dh-ptitle" id="dh-detail-title" tabindex="-1">${t('dhh.settings', 'Settings')}</h3>
+    <span class="dh-set-parts" role="group">
+      <button type="button" class="dh-seg-b" data-dh-part="me" aria-pressed="false">${t('actv.for_me', 'For me')}</button>
+      <button type="button" class="dh-seg-b" data-dh-part="house" aria-pressed="true">${t('actv.household', 'Household')}</button>
+    </span>
+    <label class="dh-set-find">${FIND}<input type="search" id="dh-set-find" placeholder="${t('actv.find_setting', 'Find a setting')}" aria-label="${t('actv.find_setting', 'Find a setting')}" data-i18n-placeholder="actv.find_setting" data-i18n-aria-label="actv.find_setting" /></label>
+  </div>`;
+}
+
+/** One choice of a For me row: a radio drawn as a segment. */
+const seg = (name, value, on, label) =>
+  html`<label class="dh-seg-o"><input type="radio" name="${name}" value="${value}"${on ? raw(' checked') : ''} /><span>${label}</span></label>`;
+
+const rangeWord = (d) =>
+  d === 1 ? t('dhh.today', 'Today') : t('dhp.range_days', '{n, plural, one {# day} other {# days}}', { n: d });
+
+/** For me: the person's own settings, one strip across the top (saved with their account). */
+export function forMeHtml(p) {
+  return html`<section class="dh-set-me dh-box" id="dh-set-me" aria-labelledby="dh-set-me-h">
+    <div class="dh-set-me-cell"><h4 id="dh-set-me-h">${t('actv.for_me', 'For me')}</h4><small class="dh-hint">${t('actv.for_me_sub', 'Only your account. Follows you to every device.')}</small></div>
+    <fieldset class="dh-set-me-cell dh-set-row"><legend>${t('dhh.st_unit', 'Temperatures in')}</legend>
+      <span class="dh-seg">${seg('dh-unit', 'c', p.unit !== 'f', '°C')}${seg('dh-unit', 'f', p.unit === 'f', '°F')}</span>
+    </fieldset>
+    <label class="dh-set-me-cell dh-set-switch" for="dh-set-tech">
+      <span><strong>${t('dhh.st_tech', 'Open technical details')}</strong><small class="dh-hint">${t('dhh.technical_sub', 'Every reading with its raw value, the drive’s own test log')}</small></span>
+      <input type="checkbox" id="dh-set-tech"${p.technical ? raw(' checked') : ''} />
+    </label>
+    <fieldset class="dh-set-me-cell dh-set-row"><legend>${t('dhh.st_range', 'Charts start at')}</legend>
+      <span class="dh-seg">${RANGES.map((d) => seg('dh-range', String(d), Number(p.range) === d, rangeWord(d)))}</span>
+    </fieldset>
+  </section>`;
+}
+
+/** Find a setting: the cards (and For me) whose words hold what was typed stay, the rest step aside. */
+export function findSetting(pane, words) {
+  const q = String(words || '')
+    .trim()
+    .toLowerCase();
+  let shown = 0;
+  pane.querySelectorAll('#dh-set-me, .dh-set-grid > .dh-set').forEach((el) => {
+    if (el.hasAttribute('hidden')) return;
+    const hit = !q || (el.textContent || '').toLowerCase().includes(q);
+    el.classList.toggle('is-miss', !hit);
+    if (hit) shown += 1;
+  });
+  const none = /** @type {HTMLElement | null} */ (pane.querySelector('#dh-set-none'));
+  if (none) none.hidden = shown > 0;
+  const house = pane.querySelector('#dh-set-house');
+  house?.classList.toggle(
+    'is-miss',
+    Boolean(q) && !pane.querySelector('.dh-set-grid > .dh-set:not([hidden]):not(.is-miss)')
+  );
+  return shown;
+}
+
+/** Saves one For me change; a refused save says so and draws the choice as it was. */
+async function saveMine(pane, change) {
+  try {
+    await saveMyDrives(change);
+    showToast(t('notif.saved_short', 'Saved.'), 'success');
+    return true;
+  } catch (e) {
+    showToast(t('dh.ack_failed', 'Could not change that: {error}', { error: e?.message || '' }), 'error');
+    const me = pane.querySelector('#dh-set-me');
+    if (me) me.outerHTML = String(forMeHtml(myDrivePrefs()));
+    return false;
+  }
+}
+
+let _onUnit = /** @type {(() => void) | null} */ (null);
+
+/** Wires For me, the part buttons and Find a setting; `onUnit()` after the unit changed. The pane
+ *  outlives this page (a drive's page is drawn into it too): its listeners are added once. */
+function wireHead(pane, onUnit) {
+  _onUnit = onUnit;
+  pane
+    .querySelector('#dh-set-find')
+    ?.addEventListener('input', (e) => findSetting(pane, /** @type {HTMLInputElement} */ (e.target).value));
+  if (pane.dataset.dhSetWired) return;
+  pane.dataset.dhSetWired = '1';
+  pane.addEventListener('change', async (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.name === 'dh-unit' && (await saveMine(pane, { unit: el.value === 'f' ? 'f' : 'c' }))) _onUnit?.();
+    if (el.name === 'dh-range') await saveMine(pane, { range: Number(el.value) });
+    if (el.id === 'dh-set-tech') await saveMine(pane, { technical: el.checked });
+  });
+  pane.addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement} */ (e.target).closest('[data-dh-part]');
+    if (!b) return;
+    const part = /** @type {HTMLElement} */ (b).dataset.dhPart;
+    pane.querySelectorAll('[data-dh-part]').forEach((x) => {
+      x.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (x).dataset.dhPart === part));
+    });
+    pane.querySelector(part === 'house' ? '#dh-set-house' : '#dh-set-me')?.scrollIntoView?.({ block: 'start' });
+  });
 }
 
 /** Saves one notification setting: the whole settings as read, with the one change (the route
@@ -218,22 +344,44 @@ async function mountNotify(pane, ctx, onLimits) {
         box.checked = !want;
         showToast(t('dh.ack_failed', 'Could not change that: {error}', { error: e?.message || '' }), 'error');
       }
+      restKinds(pane);
     });
   });
+  restKinds(pane);
+  _cfg = cfg;
+  drawTemps(pane, ctx, cfg, onLimits);
+}
+
+let _cfg = /** @type {any} */ (null); // the notification settings as last read here (for a redraw in another unit)
+
+/** Each kind's switch rests (greyed, unchangeable) while "All drive alerts" is off. */
+export function restKinds(pane) {
+  const all = /** @type {HTMLInputElement | null} */ (pane.querySelector('[data-dh-set="notify_on_smart"]'));
+  const off = Boolean(all) && !all?.checked;
+  pane.querySelector('#dh-set-kinds')?.classList.toggle('is-resting', off);
+  pane.querySelectorAll('[data-dh-kind]').forEach((el) => {
+    const box = /** @type {HTMLInputElement} */ (el);
+    if (!box.closest('label')?.hasAttribute('hidden') && all && !all.disabled) box.disabled = off;
+  });
+}
+
+/** The temperature limits with the warning level to change, in the person's unit. */
+function drawTemps(pane, ctx, cfg, onLimits) {
   const temps = pane.querySelector('#dh-set-temps');
-  if (!temps) return;
+  if (!temps || !cfg) return;
   temps.innerHTML = String(
     html`<h4>${t('dhh.st_temps', 'Temperature limits')}</h4>
       ${limitsHtml(ctx.limits, cfg.hdd_temp_threshold, true)}`
   );
   const input = /** @type {HTMLInputElement | null} */ (temps.querySelector('#dh-set-hdd-warn'));
   input?.addEventListener('change', async () => {
-    const v = parseInt(input.value, 10);
+    const v = parseFloat(input.value);
     if (Number.isNaN(v)) return;
-    const level = Math.max(30, Math.min(80, v));
-    input.value = String(level);
+    const level = Math.max(30, Math.min(80, Math.round(fromUnit(v))));
+    input.value = String(Math.round(inUnit(level)));
     try {
-      await saveNotify({ hdd_temp_threshold: level });
+      const saved = await saveNotify({ hdd_temp_threshold: level });
+      if (_cfg) _cfg = { ..._cfg, ...saved };
       showToast(t('notif.saved_short', 'Saved.'), 'success');
       onLimits?.();
     } catch (e) {
@@ -250,6 +398,19 @@ async function mountNotify(pane, ctx, onLimits) {
 export async function mountSettings(pane, ctx) {
   if (!pane) return;
   pane.innerHTML = String(settingsHtml(ctx));
+  _cfg = null;
+  wireHead(pane, () => {
+    if (ctx.canConfig) drawTemps(pane, ctx, _cfg, ctx.onLimits);
+    else {
+      const temps = pane.querySelector('#dh-set-temps');
+      if (temps)
+        temps.innerHTML = String(
+          html`<h4>${t('dhh.st_temps', 'Temperature limits')}</h4>
+            ${limitsHtml(ctx.limits, null, false)}`
+        );
+    }
+    ctx.onUnit?.();
+  });
   pane.querySelector('[data-dh-set-notif]')?.addEventListener('click', openNotifications);
   pane
     .querySelector('[data-dh-set-power]')

@@ -9,6 +9,7 @@
 import { t } from '../i18n.js';
 import { formatBytes, formatNumber } from '../format.js';
 import { labelText, monthsLeft, warrantyText } from './drive-health-report.js';
+import { degrees } from './drive-health-prefs.js';
 
 const SEVERITY = { now: 0, soon: 1, watch: 2, unknown: 3, ok: 4 };
 const YEAR_HOURS = 8766;
@@ -116,7 +117,7 @@ export function columns(notes, extra = {}) {
     {
       key: 'temp',
       head: t('dh.c_temp', 'Temperature'),
-      text: (d) => (d.temp != null ? `${Math.round(d.temp)} °C` : '–'),
+      text: (d) => (d.temp != null ? degrees(d.temp) : '–'),
       value: (d) => (d.temp != null ? -d.temp : Infinity),
     },
     {

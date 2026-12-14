@@ -6,6 +6,7 @@
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { currentLocale, formatDate, formatDateTime, formatNumber } from '../format.js';
+import { unitText } from './drive-health-prefs.js';
 
 const SHOWN = 6;
 const isLong = (s) => /long|extended/i.test(String(s || ''));
@@ -82,7 +83,7 @@ function testRow(r) {
   const extra = [
     r.duration ? t('dhp.test_took', 'took {d}', { d: durationText(r.duration) }) : '',
     r.tempStart != null && r.tempEnd != null
-      ? t('dhp.test_temps', '{a}→{b} °C', { a: Math.round(r.tempStart), b: Math.round(r.tempEnd) })
+      ? unitText(t('dhp.test_temps', '{a}→{b} °C', { a: Math.round(r.tempStart), b: Math.round(r.tempEnd) }))
       : '',
     !r.passed && !r.aborted && r.lba && r.lba !== '-'
       ? t('dhp.test_lba', 'first error at block {lba}', { lba: r.lba })

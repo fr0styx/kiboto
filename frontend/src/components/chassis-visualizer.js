@@ -93,6 +93,31 @@ export async function triggerLocateDisk(devName, targetElement = null) {
   showToast(said.text, said.tone);
 }
 
+/** The drive a partition is on (sdg1 → sdg, nvme0n1p2 → nvme0n1): Drive health knows drives. */
+export function diskOf(dev) {
+  const d = String(dev || '');
+  return /^nvme\d+n\d+p\d+$/.test(d)
+    ? d.replace(/p\d+$/, '')
+    : /^[a-z]+d[a-z]+\d+$/.test(d)
+      ? d.replace(/\d+$/, '')
+      : d;
+}
+
+/** Opens Drive health on a drive (D4: where it is looked after, lit up and its live reading and
+ *  wear are; Storage keeps the bays, the pools and the tools for experts). Nothing is read here. */
+export function openHealthOf(dev) {
+  if (dev) KibotoEventBus.emit('modal:smart:open', dev);
+}
+
+/** "Open Drive health", a link from a bay or a slot to its drive's page there. */
+function healthLinkHtml(dev, place, extra = '') {
+  // the name starts with what the button shows, then says which bay (axe: label-content-name-mismatch)
+  const label = `${t('setx.t_drives_act', 'Open Drive health')} (${place})`;
+  return `<button type="button" class="${extra}bay-locate-btn" data-dev="${escapeHtml(dev)}" aria-label="${escapeHtml(label)}">
+              <span>${escapeHtml(t('setx.t_drives_act', 'Open Drive health'))}</span>
+            </button>`;
+}
+
 /**
  * Computes color and status token for thermal heatmap
  */
@@ -353,10 +378,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
             </div>
           </button>
           <div class="bay-footer">
-            <button class="bay-locate-btn" data-dev="${devName}" title="${t('ui.locate_drive_blink_bay_led', 'Locate drive (blink bay LED)')}" data-i18n-title="ui.locate_drive_blink_bay_led" aria-label="${escapeHtml(`${t('chassis.find_drive', 'Find this drive')} (${t('chassis.bay_n', 'Bay {n}', { n: slotNum })})`)}">
-              <svg class="locate-icon" viewBox="0 0 24 24" width="12" height="12"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor"/></svg>
-              <span>${t('chassis.find_drive', 'Find this drive')}</span>
-            </button>
+            ${healthLinkHtml(devName, t('chassis.bay_n', 'Bay {n}', { n: slotNum }))}
             ${(() => {
               const v = verdictWord(d); // Drive Health's stored verdict, read from memory (SET-22)
               return v
@@ -384,7 +406,6 @@ export function renderChassisTwin(container, disks = [], options = {}) {
       const devName = nv.name || nv.dev || `nvme${idx}n1`;
       const isStandby = Boolean(nv.standby);
       const thermal = getThermalLevel(nv.temp, isStandby, true);
-      const wear = nv.percentage_used != null ? `${nv.percentage_used}%` : nv.wear != null ? `${nv.wear}%` : '--';
       m2Html += `
         <div class="m2-slot-card ${thermal.cls}" data-dev="${devName}" role="group" aria-label="${escapeHtml(t('chassis.m2_slot', 'M.2 slot {n}', { n: idx + 1 }))}">
           <button type="button" class="m2-open-btn bay-open-btn" title="${escapeHtml(t('chassis.open_health', 'Open Drive Health for this drive'))}" data-i18n-title="chassis.open_health">
@@ -394,13 +415,9 @@ export function renderChassisTwin(container, disks = [], options = {}) {
           </div>
           <div class="m2-body">
             <span class="m2-model">${escapeHtml(nv.model || 'PCIe NVMe SSD')}</span>
-            <span class="m2-wear">${t('chassis.endurance_used', 'Endurance used:')} <strong>${wear}</strong></span>
           </div>
           </button>
-          <button class="m2-locate-btn bay-locate-btn" data-dev="${devName}">
-            <svg viewBox="0 0 24 24" width="11" height="11"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor"/></svg>
-            <span>${t('chassis.find_drive', 'Find this drive')}</span>
-          </button>
+          ${healthLinkHtml(devName, t('chassis.m2_slot', 'M.2 slot {n}', { n: idx + 1 }), 'm2-locate-btn ')}
         </div>
       `;
     });
@@ -430,13 +447,11 @@ export function renderChassisTwin(container, disks = [], options = {}) {
     </div>
   `;
 
-  // Attach event handlers
+  // Attach event handlers: "Open Drive health" opens it on that drive (its Light up asks first)
   container.querySelectorAll('.bay-locate-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const dev = btn.dataset.dev;
-      const slot = btn.closest('.chassis-bay-slot, .m2-slot-card');
-      triggerLocateDisk(dev, slot);
+      openHealthOf(/** @type {HTMLElement} */ (btn).dataset.dev);
     });
   });
 
@@ -794,8 +809,6 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
         : m.temp_c != null
           ? getThermalLevel(m.temp_c, false, isNvmeDrive(m)).cls
           : 'cool';
-      const readsStr = m.num_reads ? formatNumber(m.num_reads) : '0';
-      const writesStr = m.num_writes ? formatNumber(m.num_writes) : '0';
 
       return `
       <div class="topo-disk-card role-${m.role || 'data'} ${isStandby ? 'disk-standby' : ''}">
@@ -806,12 +819,9 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
         </div>
         <div class="topo-disk-sub">
           <span class="topo-disk-size">${formatBytes(m.size_bytes)}</span>
-          <span class="topo-disk-io" title="${t('ui.disk_i_o_reads_writes', 'Disk I/O reads & writes')}" data-i18n-title="ui.disk_i_o_reads_writes">R: ${readsStr} · W: ${writesStr}</span>
         </div>
         <div class="topo-disk-actions">
-          <button class="btn-locate-topo" data-dev="${escapeHtml(m.device || m.name)}" title="${t('ui.blink_drive_activity_led', 'Blink drive activity LED')}" data-i18n-title="ui.blink_drive_activity_led">
-            ${ico('💡')} ${t('chassis.locate', 'Find this drive')}
-          </button>
+          <button type="button" class="btn-locate-topo" data-dev="${escapeHtml(diskOf(m.device || m.name))}" aria-label="${escapeHtml(`${t('setx.t_drives_act', 'Open Drive health')} (/dev/${m.device || m.name})`)}">${escapeHtml(t('setx.t_drives_act', 'Open Drive health'))}</button>
         </div>
       </div>
     `;
@@ -881,11 +891,10 @@ function bindTopologyTreeEvents(tree, container) {
   tree._eventsBound = true;
 
   tree.addEventListener('click', async (e) => {
-    const locateBtn = e.target.closest('.btn-locate-topo');
-    if (locateBtn) {
+    const healthBtn = e.target.closest('.btn-locate-topo');
+    if (healthBtn) {
       e.stopPropagation();
-      const dev = locateBtn.dataset.dev;
-      if (dev) triggerLocateDisk(dev, locateBtn);
+      openHealthOf(healthBtn.dataset.dev);
       return;
     }
 

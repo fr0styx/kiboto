@@ -10,6 +10,7 @@
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatNumber } from '../format.js';
+import { unitText } from './drive-health-prefs.js';
 
 const OK = 'ok';
 const WATCH = 'watch';
@@ -155,9 +156,9 @@ const CARDS = () => [
     ids: ['194', '190'],
     name: () => t('dhr.temp_name', 'Temperature'),
     what: () => t('dhr.temp_what', 'How warm the drive is now.'),
-    normal: () => t('dhr.temp_normal', 'Hard drives: 25 to 45 °C. NVMe drives: up to about 70 °C.'),
+    normal: () => unitText(t('dhr.temp_normal', 'Hard drives: 25 to 45 °C. NVMe drives: up to about 70 °C.')),
     judge: (v, ctx) => (v.raw >= ctx.hot ? BAD : v.raw >= ctx.warm ? WATCH : OK),
-    meaning: (v) => t('dhr.temp_now', '{n} °C now.', { n: n(v.raw) }),
+    meaning: (v) => unitText(t('dhr.temp_now', '{n} °C now.', { n: n(v.raw) })),
     todo: (lvl) =>
       lvl === OK
         ? t('dhr.todo_nothing', 'Nothing.')

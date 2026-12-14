@@ -9,16 +9,33 @@
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatDate, formatNumber } from '../format.js';
+import { inUnit, myDrivePrefs, unitText } from './drive-health-prefs.js';
 
 const SEVERITY = { now: 3, soon: 2, watch: 1, ok: 0 };
 
-/** A reason the server sends ({text, text_key, params}) in the reader's language. */
+/** "It runs 6 °C warmer" in °F: the difference grows by 9/5 and the averages are converted. */
+function warmerParams(p) {
+  if (myDrivePrefs().unit !== 'f') return p;
+  const n = (v) => Number(String(v).replace(',', '.'));
+  return {
+    ...p,
+    d: Math.round((n(p.d) * 9) / 5),
+    from: Math.round(inUnit(n(p.from))),
+    to: Math.round(inUnit(n(p.to))),
+  };
+}
+
+/** A reason the server sends ({text, text_key, params}) in the reader's language; its temperatures
+ *  in the person's unit (°C or °F). */
 export function reasonText(r) {
   if (!r) return '';
   if (!r.text_key || !String(r.text_key).includes('.')) return r.text || '';
-  const said = t(r.text_key, r.text || '', r.params || {});
+  const warmer = r.text_key === 'dh.tr.temp';
+  const said = t(r.text_key, r.text || '', warmer ? warmerParams(r.params || {}) : r.params || {});
   // a key this page does not know, sent without English words, says nothing (not the key itself)
-  return said === r.text_key ? r.text || '' : said;
+  if (said === r.text_key) return r.text || '';
+  if (warmer) return said.replace(/°C/g, myDrivePrefs().unit === 'f' ? '°F' : '°C');
+  return r.text_key === 'dh.tl.hot' ? unitText(said) : said; // "Reached 48 °C (warm from 45 °C)"
 }
 
 /** The finding that leads: the most severe one still counted (not acknowledged). */

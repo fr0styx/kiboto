@@ -12,6 +12,7 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatNumber } from '../format.js';
 import { timeChart } from './drive-charts.js';
+import { inUnit, myDrivePrefs, unitMark, unitText } from './drive-health-prefs.js';
 
 export const RANGES = [1, 30, 90]; // today, a month, all that is kept (90 days)
 
@@ -143,13 +144,20 @@ export function historyBody(h, opts = {}) {
   if (kept && kept < days)
     box.append(note(t('dhp.h_kept', 'Readings are kept for {n, plural, one {# day} other {# days}}.', { n: kept })));
   if (h.temp) {
-    const title = t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
-      min: Math.round(h.temp.min),
-      max: Math.round(h.temp.max),
-      avg: h.temp.avg,
-    });
+    const title = unitText(
+      t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
+        min: Math.round(h.temp.min),
+        max: Math.round(h.temp.max),
+        avg: h.temp.avg,
+      })
+    );
+    // in the person's unit (°C or °F): the readings and the limit lines alike
+    const points = (h.temp.points || []).map(([ts, v]) => [ts, v == null ? v : inUnit(v)]);
+    const lines = limits.map((l) => ({ ...l, value: inUnit(l.value) }));
     // a stretch of two hours without a reading shows as "not read": a sleeping drive is not read
-    box.append(timeChart(h.temp.points, { title, unit: '°C', days, limits, width, className: 'is-temp', gap: 7200 }));
+    box.append(
+      timeChart(points, { title, unit: unitMark(), days, limits: lines, width, className: 'is-temp', gap: 7200 })
+    );
   }
   counterCharts(box, h, days, width);
   lifeCharts(box, attrs, days, width);
@@ -220,5 +228,7 @@ export function mountHistory(host, ctx) {
     const days = Number(btn.getAttribute('data-dh-range'));
     draw(days).then(() => /** @type {HTMLElement | null} */ (host.querySelector(`[data-dh-range="${days}"]`))?.focus());
   });
-  return draw(ctx.days || 1);
+  // the person's own starting range (Drive Health → Settings → For me), else Today
+  const start = RANGES.includes(Number(myDrivePrefs().range)) ? Number(myDrivePrefs().range) : 1;
+  return draw(ctx.days || start);
 }

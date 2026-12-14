@@ -18,6 +18,7 @@ import { t } from '../i18n.js';
 import { formatBytes, formatDate, formatTime } from '../format.js';
 import { labelText, summaryText } from './drive-health-report.js';
 import { baySlots } from './drive-health-bays.js';
+import { degrees } from './drive-health-prefs.js';
 
 // --- who may do what: the scopes the routes check (backend/api/drives.py, system.py, storage.py) ---
 
@@ -100,10 +101,10 @@ export function pillHtml(d) {
   return html`<span class="dh-pill ${v.cls}">${v.asleep ? MOON : ''}${v.word}</span>`;
 }
 
-/** "41 °C", or "41 °C at 11:25" with a moon for a sleeping drive (its last reading). */
+/** "41 °C" (or °F, as the person chose), or "41 °C at 11:25" with a moon for a sleeping drive (its last reading). */
 export function tempWords(d) {
   if (d.temp == null) return '';
-  const c = `${Math.round(d.temp)} °C`;
+  const c = degrees(d.temp);
   if (!d.asleep || !d.reading_ts) return c;
   return t('dhh.temp_at', '{temp} at {time}', { temp: c, time: formatTime(d.reading_ts) });
 }

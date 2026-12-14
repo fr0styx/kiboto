@@ -341,17 +341,17 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-set-grid > .dh-set { display: block; break-inside: avoid; margin: 0 0 var(--kb-space-3); }
 .dh-set-grid > .dh-set[hidden] { display: none; }
 .dh-set-grid .dh-set h4 { font-size: var(--kb-fs-sm); }
-.dh-set-grid input[type='checkbox'] {
+.dh-set-grid input[type='checkbox'], .dh-set-me input[type='checkbox'] {
   appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0; border-radius: 999px;
   background: var(--kb-line-strong, var(--track)); cursor: pointer; transition: background 0.15s;
 }
-.dh-set-grid input[type='checkbox']::after {
+.dh-set-grid input[type='checkbox']::after, .dh-set-me input[type='checkbox']::after {
   content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--kb-text); transition: transform 0.15s;
 }
-.dh-set-grid input[type='checkbox']:checked { background: var(--ok2); }
-.dh-set-grid input[type='checkbox']:checked::after { transform: translateX(16px); }
-.dh-set-grid input[type='checkbox']:disabled { cursor: default; opacity: 0.7; }
-.dh-set-grid input[type='checkbox']:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 2px; }
+.dh-set-grid input[type='checkbox']:checked, .dh-set-me input[type='checkbox']:checked { background: var(--ok2); }
+.dh-set-grid input[type='checkbox']:checked::after, .dh-set-me input[type='checkbox']:checked::after { transform: translateX(16px); }
+.dh-set-grid input[type='checkbox']:disabled, .dh-set-me input[type='checkbox']:disabled { cursor: default; opacity: 0.7; }
+.dh-set-grid input[type='checkbox']:focus-visible, .dh-set-me input[type='checkbox']:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 2px; }
 .dh-set-switch, .dh-set-lock { align-items: center; justify-content: space-between; flex-direction: row-reverse; }
 .dh-set-links { list-style: none; margin: 0; padding: 0; }
 .dh-set-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 36px; padding: 0; border: 0; border-top: 1px solid var(--kb-line-8); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); text-align: left; }
@@ -366,3 +366,34 @@ button.dh-set-link:hover .dh-hint, button.dh-set-link:focus-visible .dh-hint { c
 .dh-set-grid #dh-set-spare label { display: flex; align-items: center; gap: var(--kb-space-2); }
 .dh-set-grid .dh-set-limits td, .dh-set-grid .dh-set-limits th { padding-right: 10px; }
 .dh-set .dh-link { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* Settings head (drivecv-b): back, title, For me / Household, Find a setting; For me as one strip */
+.dh-set-head .dh-ptitle { margin: 0; }
+.dh-set-head .dh-ptitle:focus { outline: none; } /* a heading focused for screen readers, not a control */
+.dh-set-parts, .dh-seg { display: inline-flex; flex: none; padding: 3px; border-radius: var(--kb-radius-sm); background: var(--kb-glaze-6); }
+.dh-seg-b, .dh-seg-o span { display: inline-flex; align-items: center; min-height: 30px; min-width: 24px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
+.dh-seg-b[aria-pressed='true'], .dh-seg-o input:checked + span { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.dh-seg-o { position: relative; display: inline-flex; }
+.dh-seg-o input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.dh-seg-o input:focus-visible + span, .dh-seg-b:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
+.dh-set-find { display: flex; align-items: center; gap: 8px; width: 240px; max-width: 100%; min-height: 36px; margin-left: auto; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: var(--kb-radius-sm); color: var(--muted); }
+.dh-set-find:focus-within { border-color: var(--kb-text-accent); }
+.dh-set-find input { flex: 1; min-width: 0; min-height: 30px; border: 0; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); outline: none; }
+.dh-set-find-ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.dh-set-me { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-3) var(--kb-space-4); margin-bottom: var(--kb-space-3); border-color: var(--kb-line-18); background: var(--kb-glaze-6); font-size: var(--kb-fs-sm); }
+.dh-set-me h4 { margin: 0; color: var(--kb-text-accent); }
+.dh-set-me-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.dh-set-me-cell:first-child { flex: 0 1 14em; }
+.dh-set-me .dh-set-row { flex-direction: row; align-items: center; gap: var(--kb-space-3); }
+.dh-set-me .dh-set-row legend { float: left; padding: 0; margin-right: var(--kb-space-3); font-weight: 600; }
+.dh-set-me .dh-set-switch { flex: 1 1 18em; flex-direction: row; gap: var(--kb-space-3); }
+.dh-set-me .dh-set-switch > span { display: flex; flex-direction: column; gap: 2px; }
+.dh-set-part-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--kb-space-2); margin: 0 0 var(--kb-space-2); font-size: var(--kb-fs); }
+.dh-set-part-h small { font-weight: 400; }
+.dh-set-all { font-weight: 600; }
+.dh-set-kinds { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0 var(--kb-space-2); padding-left: var(--kb-space-2); border-left: 2px solid var(--kb-line-8); }
+.dh-set-kinds.is-resting { opacity: 0.6; }
+.dh-set-grid > .dh-set.is-miss, .dh-set-me.is-miss, .dh-set-part-h.is-miss { display: none; }
+.dh-set-none { margin: var(--kb-space-2) 0; }
+:root body.phone-shell .drive-health-window .dh-set-find { width: 100%; margin-left: 0; }
+:root body.phone-shell .drive-health-window .dh-seg-b, :root body.phone-shell .drive-health-window .dh-seg-o span { min-height: 44px; }

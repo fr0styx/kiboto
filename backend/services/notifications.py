@@ -84,6 +84,10 @@ DEFAULT_NOTIFICATION_CONFIG: dict[str, Any] = {
     "notify_on_copy": True,
     "notify_on_container": True,
     "notify_on_backup": True,
+    # Drive Health's switch per kind of drive alert, under "All drive alerts" (notify_on_smart)
+    "drive_alert_verdict": True,
+    "drive_alert_check": True,
+    "drive_alert_hot": True,
     # Thresholds
     "hdd_temp_threshold": 50,
     "cpu_temp_threshold": 80,
@@ -120,6 +124,27 @@ ROUTABLE_EVENTS = (
 )
 _LEVEL_RANK = {"info": 0, "normal": 0, "warning": 1, "warn": 1, "critical": 2, "alert": 2, "error": 2}
 LEVEL_RANK = _LEVEL_RANK  # how serious each level is (notif_held picks the worst of a summary)
+
+# Drive Health's own alert switches (drivecv-b): each kind of drive alert, told apart by the key
+# its sender gives it (drive_alerts.on_verdict, disks._alert_smart_failed,
+# drive_alerts.check_temperatures). "All drive alerts" (notify_on_smart) is above every kind, a
+# drive's heat included; a CPU's heat is not a drive alert.
+DRIVE_ALERT_KINDS = (
+    ("drive_verdict_", "drive_alert_verdict"),
+    ("smart_failure_", "drive_alert_check"),
+    ("drive_temp_", "drive_alert_hot"),
+)
+
+
+def drive_alert_off(cfg: dict[str, Any], dedup_key: str) -> str:
+    """Why a drive alert is not sent ("<switch>_disabled"), or "" when it goes (or is no drive alert)."""
+    for prefix, key in DRIVE_ALERT_KINDS:
+        if str(dedup_key or "").startswith(prefix):
+            if not cfg.get("notify_on_smart", True):
+                return "smart_disabled"
+            return "" if cfg.get(key, True) else f"{key}_disabled"
+    return ""
+
 
 # Alert tracking for deduplication: key -> {"last_sent": float, "last_level": str}
 _alert_history: dict[str, dict[str, Any]] = {}
@@ -503,6 +528,9 @@ def send_notification(
     toggle_key = type_toggle_map.get(event_type)
     if toggle_key and not cfg.get(toggle_key, True):
         return {"dispatched": False, "reason": f"{event_type}_disabled"}
+    kind_off = drive_alert_off(cfg, dedup_key)
+    if kind_off:
+        return {"dispatched": False, "reason": kind_off}
 
     now = time.time()
     cooldown = cfg.get("cooldown_seconds", 1800)

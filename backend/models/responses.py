@@ -2684,6 +2684,9 @@ class GetNotificationsResponse(_Doc):
     digest_mode: str
     discord_enabled: bool
     discord_webhook_url: str
+    drive_alert_check: bool | None = None
+    drive_alert_hot: bool | None = None
+    drive_alert_verdict: bool | None = None
     drive_digest: bool
     email_enabled: bool
     email_from: str

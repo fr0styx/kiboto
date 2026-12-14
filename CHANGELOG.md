@@ -144,6 +144,8 @@ Settings: some pages have clearer names: Keys for apps and scripts, UPS and powe
 
 Activity on a phone: the 7 days chip has a × too; it shows everything kept.
 
+Settings > Storage: a drive's bay, M.2 slot and pool card now open Drive health on that drive, where its light, live reads and writes and NVMe wear are. The read/write counters and the wear figure no longer show in Storage; partitions, RAID and encryption stay under For experts.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -237,6 +239,12 @@ Photos: a photo's Details name the shared albums that hold it, only those you ma
 Calendar: an iPhone set-up file. In Calendar's Settings, "Get the set-up file" (or "Set up an iPhone" beside a phone password just made) gives a profile with this server's address over HTTPS, your user name and /dav/; it holds no password, so the iPhone asks for the phone password once. iOS shows it as not signed.
 
 Calendar: administrators can copy the office suite's family calendar into Kiboto's Family calendar once, from Calendar's Household settings. Kiboto reads the office suite's subscription link added as a link in Calendar (read only, no password), says how many events and tasks came in, and brings nothing twice when run again.
+
+Drive Health: a For me part in Settings, kept per person: temperatures in °C or °F (every temperature in Drive Health follows, including charts, findings, saved and printed reports), open Technical details by default, and which range the charts start at (Today, 30 days or 90 days).
+
+Drive Health: a switch per drive alert under All drive alerts: a drive's verdict gets worse, a check fails, a drive gets too hot. All on by default; turning All drive alerts off now also stops drive heat alerts.
+
+Drive Health: Find a setting in its Settings shows only the settings that match.
 
 #### Security
 

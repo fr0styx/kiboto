@@ -91,6 +91,7 @@ import { mergeTests, testRowsHtml, testsMoreHtml, scheduleText } from './drive-h
 import { latestValues, readingCards, readingCardsHtml } from './drive-health-readings.js';
 import { counterName, historyBody, mountHistory, tempLimits } from './drive-health-history.js';
 import { errorLogHtml } from './drive-health-errlog.js';
+import { degrees, myDrivePrefs } from './drive-health-prefs.js';
 
 export { labelText, summaryText, reportCsv, historyBody, scheduleText };
 
@@ -216,7 +217,7 @@ function rawReadingsHtml(detail) {
     [t('dh.r_model', 'Model'), asleep ? '' : shownSerial(detail?.model)],
     [t('dh.r_serial', 'Serial number'), asleep ? '' : shownSerial(detail?.serial)],
     [t('dh.r_hours', 'Hours powered on'), asleep ? '' : shownSerial(detail?.power_on_hours)],
-    [t('dh.r_temp', 'Temperature'), detail?.temp != null ? `${detail.temp} °C` : null],
+    [t('dh.r_temp', 'Temperature'), detail?.temp != null ? degrees(detail.temp) : null],
     [t('dh.r_realloc', 'Replaced sectors'), m.realloc],
     [t('dh.r_pending', 'Sectors waiting to be replaced'), m.pending],
     [t('dh.r_offline', 'Unreadable sectors'), m.offline],
@@ -253,7 +254,9 @@ function cardsFor(drive, detail, health, attrs) {
 function technicalHtml(drive, detail, health, notes = null) {
   const cards = detail ? readingCardsHtml(cardsFor(drive, detail, health, null)) : '';
   const loading = `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`;
-  return `<details class="dh-section dh-more dh-fold" id="dh-readings-details">
+  // open by itself for whoever chose so (Settings → For me): it reads what opening it by hand reads
+  const open = myDrivePrefs().technical ? ' open' : '';
+  return `<details class="dh-section dh-more dh-fold" id="dh-readings-details"${open}>
       <summary><span class="dh-fold-title">${escapeHtml(t('dhh.technical', 'Technical details'))}</span> <span class="dh-fold-sub">${escapeHtml(t('dhh.technical_sub', 'Every reading with its raw value, the drive’s own test log'))}</span></summary>
       ${summaryCardHtml(health, notes)}
       ${detail ? `<div id="dh-cards">${cards}</div>` : loading}
@@ -1270,6 +1273,7 @@ export async function showSettings() {
     rejudge,
     onLimits: () => loadDrives(true),
     onSchedule: (saved) => (_schedule = saved || _schedule),
+    onUnit: () => renderList(), // the list's temperatures in the new unit
   });
   /** @type {HTMLElement | null} */ (pane.querySelector('#dh-detail-title'))?.focus();
 }

@@ -11,6 +11,7 @@ import { findingText, labelText, warrantyText } from './drive-health-report.js';
 import { forecastLine, riskLine, signalLines, reasonText, warrantyInfo, leadFinding } from './drive-health-summary.js';
 import { groupByDay } from './drive-health-timeline.js';
 import { mergeTests, reportHtml } from './drive-health-tests.js';
+import { degrees, unitText } from './drive-health-prefs.js';
 
 // Print colours: named ones only (the page is printed on paper, not themed)
 const STYLE = `
@@ -47,7 +48,7 @@ function identitySection(d, detail, health, notes) {
     ],
     [t('dh.rep_device', 'Device'), [d.dev, d.role].filter(Boolean).join(', ')],
     [t('dh.r_hours', 'Hours powered on'), detail?.power_on_hours ?? d.power_on_hours],
-    [t('dh.r_temp', 'Temperature'), d.temp != null ? `${d.temp} °C` : ''],
+    [t('dh.r_temp', 'Temperature'), d.temp != null ? degrees(d.temp) : ''],
     [t('dh.n_bought', 'Bought'), notes?.bought],
     [t('dh.n_warranty', 'Warranty'), w ? warrantyText(w.ends) : ''],
     [t('dh.n_note', 'Note'), notes?.note],
@@ -132,11 +133,13 @@ function historySection(history, counterName) {
   const lines = [];
   if (history.temp)
     lines.push(
-      t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
-        min: Math.round(history.temp.min),
-        max: Math.round(history.temp.max),
-        avg: history.temp.avg,
-      })
+      unitText(
+        t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
+          min: Math.round(history.temp.min),
+          max: Math.round(history.temp.max),
+          avg: history.temp.avg,
+        })
+      )
     );
   for (const [key, c] of Object.entries(history.counters || {}))
     lines.push(`${counterName(key)}: ${c.first} → ${c.last}`);
