@@ -3,6 +3,8 @@ within one clock hour) counted for This week from what file activity already hol
 for it and the Monday summary (both off by default), and Ask for my password first (off by default):
 with it on, the household list shows in a person's session only after their own password."""
 
+import contextlib
+import sqlite3
 import time
 
 import pytest
@@ -33,6 +35,10 @@ def _fresh(monkeypatch, tmp_path):
         conn.execute("DELETE FROM file_activity")
     with users_db_session() as conn:
         conn.execute("DELETE FROM security_audit_log")
+    # the counts read the change record too: changes earlier tests' requests left there (a Calendar
+    # change counts under Files) would show up in this week's numbers
+    with contextlib.suppress(sqlite3.OperationalError), db.history_session() as conn:
+        conn.execute("DELETE FROM change_record")
 
 
 def _deletes(who, n, start=HOUR, action="delete", items=None, folder="/mnt/user/Shared/School"):

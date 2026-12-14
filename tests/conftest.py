@@ -609,6 +609,42 @@ def _a_pool_record_of_its_own(monkeypatch, tmp_path):
     monkeypatch.setattr(pool_registry, "BY_ID", str(tmp_path / "kb-by-id"))  # never the machine's own drive links
 
 
+class _NoMailServer:
+    """No test reaches a real mail server: opening one is refused, as an unreachable server is."""
+
+    def __init__(self, *_a, **_kw):
+        raise OSError("tests reach no mail server")
+
+
+@pytest.fixture(autouse=True)
+def _no_background_threads_of_their_own(monkeypatch):
+    """Two background threads no test starts for real (caldav4, appcv-c): calendar_imip sends
+    invitation e-mails after the save in a thread of its own (here: at once, in the test), and its
+    mail connection is refused below calendar_imip._connect, so a test of _connect still runs the
+    real one; app_self_install's install thread is never started (test_appcv_c_access puts in its
+    own that runs at once). A real thread outlived its test and wrote into a later test's Activity."""
+    import smtplib
+    import types
+
+    from backend.services import app_self_install, calendar_imip
+
+    monkeypatch.setattr(calendar_imip, "RUN", lambda work, **_kw: work())
+    monkeypatch.setattr(
+        calendar_imip,
+        "smtplib",
+        types.SimpleNamespace(SMTP=_NoMailServer, SMTP_SSL=_NoMailServer, SMTPException=smtplib.SMTPException),
+    )
+
+    class _NotStarted:
+        def __init__(self, *_a, **_kw):
+            pass
+
+        def start(self, *_a, **_kw):
+            return None
+
+    monkeypatch.setattr(app_self_install, "threading", types.SimpleNamespace(Thread=_NotStarted))
+
+
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so
 # one test's entries would show up in another test (run 48: test_export_and_erase counted a
 # home-folder change kept in memory by the multi-user tests). Every new one is listed here (builder
