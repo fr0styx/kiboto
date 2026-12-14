@@ -192,13 +192,17 @@ async def _do(change) -> Any:
         raise _refusal(e) from e
 
 
-def _who(principal: AuthenticatedPrincipal) -> Who:
+def who_or_refuse(principal: AuthenticatedPrincipal) -> Who:
+    """The person asking, refused (403) when it is no person or a guest (guests have no calendar)."""
     who = cs.who_of(principal)
     if not who.uid:
         raise ApiError(403, "Calendar is for people signed in to Kiboto.", "calendar_person_only")
     if who.kind == "guest":
         raise ApiError(403, "Guests have no calendar.", "calendar_no_guests")
     return who
+
+
+_who = who_or_refuse
 
 
 def _colour(value: str) -> str:

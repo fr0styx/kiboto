@@ -19,6 +19,7 @@ from backend.api.avatars import router as avatars_router
 from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
 from backend.api.calendar_app import router as calendar_app_router
+from backend.api.calendar_phones import router as calendar_phones_router
 from backend.api.cast import router as cast_router
 from backend.api.catalog import router as catalog_router
 from backend.api.chassis import router as chassis_router
@@ -194,6 +195,7 @@ api_router.include_router(ai_apps_router)  # COMP-07
 api_router.include_router(ai_pack_router)  # AI-40
 api_router.include_router(calendar_router)
 api_router.include_router(calendar_app_router)  # Calendar's own calendars, events, tasks (calcv-a)
+api_router.include_router(calendar_phones_router)  # phone passwords and the household switch (ADR 0026)
 api_router.include_router(cast_router)  # casting to TVs and speakers on the home network (off by default)
 api_router.include_router(dlna_router)  # the DLNA media server for TVs at home (off by default)
 

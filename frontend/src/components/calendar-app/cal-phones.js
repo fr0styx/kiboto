@@ -1,0 +1,140 @@
+/**
+ * Calendar on phones (ADR 0026): the "Your phones and computers" card of Calendar's Settings, and
+ * the household's "Let phones sync calendars" switch. A phone password is made here, shown once,
+ * listed with when and from which address it was last used, and removed here. Phones sign in at
+ * /dav/ with the user name and a phone password, never the account password.
+ */
+import { t } from '../../i18n.js';
+import { html } from '../../html.js';
+import { api } from '../../api.js';
+import { showToast } from '../../toast.js';
+import { icon } from './cal-icons.js';
+
+/** What the card shows: the server's answer, the password just made (shown once), the name form. */
+export const phones = {
+  /** @type {{on: boolean, user: string, path: string, passwords: any[]} | null} */ data: null,
+  /** @type {{password: string, name: string} | null} */ made: null,
+  form: false,
+};
+
+const LATER = () => t('calx.with_sync', 'Comes in a later Calendar update.');
+
+/** Reads the switch, the user name and the person's phone passwords. */
+export async function loadPhones() {
+  phones.data = await api.get('/api/calendar/phones').catch(() => null);
+}
+
+function when(secs) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(secs * 1000));
+}
+
+function passwordRows(items) {
+  if (!items.length) return html`<p class="calx-hint">${t('calx.no_passwords', 'No phone passwords yet.')}</p>`;
+  return html`<ul class="calx-slist">${items.map((p) => {
+    const sub = p.last_used_at
+      ? t('calx.used_from', 'Calendar only · used {when} from {ip}', {
+          when: when(p.last_used_at),
+          ip: p.last_used_ip || '?',
+        })
+      : t('calx.not_used', 'Calendar only · not used yet');
+    const label = t('calx.remove_link', 'Remove {name}', { name: p.name });
+    return html`<li class="calx-srow">${icon('phone')}<span class="calx-sn"><strong>${p.name}</strong><span class="calx-hint">${sub}</span></span>
+      <button type="button" class="calx-btn" data-calx-phone="remove" data-id="${p.token_id}" aria-label="${label}" title="${label}">${t('fa.forget', 'Remove')}</button></li>`;
+  })}</ul>`;
+}
+
+function madeBox() {
+  const m = phones.made;
+  if (!m) return '';
+  return html`<div class="calx-sform" role="status"><strong>${m.name}</strong><code class="calx-addr" data-calx-made>${m.password}</code>
+    <p class="calx-hint">${t('calx.shown_once', 'Type it on the phone now. It is not shown again.')}</p>
+    <div class="calx-formrow"><button type="button" class="calx-btn" data-calx-phone="copy">${t('tokens.copy', 'Copy')}</button><button type="button" class="calx-btn is-primary" data-calx-phone="done">${t('btn.done', 'Done')}</button></div></div>`;
+}
+
+function nameForm() {
+  if (!phones.form) return '';
+  return html`<form class="calx-sform" data-calx-phoneform><input class="calx-in" name="name" maxlength="64" required placeholder="${t('calx.phone_name', 'Name of the phone')}" aria-label="${t('calx.phone_name', 'Name of the phone')}" data-i18n-aria-label="calx.phone_name" />
+    <div class="calx-formrow"><button type="button" class="calx-btn" data-calx-phone="cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-primary">${t('calx.add', 'Add')}</button></div></form>`;
+}
+
+/** The "Your phones and computers" card. */
+export function phonesCard() {
+  const d = phones.data || { on: false, user: '', path: '/dav/', passwords: [] };
+  const address = `https://${location.host || 'kiboto.local'}${d.path || '/dav/'}`;
+  const step = (n, text) => html`<li><span class="calx-stepn">${n}</span><span>${text}</span></li>`;
+  const off = d.on
+    ? ''
+    : t('calx.phones_off', 'Phones don’t sync here yet. An administrator turns it on under Household.');
+  const make = d.on && !phones.made && !phones.form;
+  return html`<section class="calx-card is-wide" data-calx-card="phones computers iphone android davx password tailscale"><div class="calx-ch"><h3>${t('calx.phones', 'Your phones and computers')}</h3><span class="calx-hint calx-ico">${icon('home')}${t('calx.phones_where', 'At home, and away through Tailscale only')}</span></div>
+    <p class="calx-hint">${t('calx.phones_intro', 'Your calendars, the shared ones you’re in, and your tasks appear in the phone’s own calendar app. For now phones only read them: make changes here.')}</p>
+    <div class="calx-steps">
+      <div><h4>${t('calx.iphone', 'iPhone or iPad')}</h4><ol>${step(1, t('calx.ios_1', 'Make a password for the phone below.'))}${step(2, t('calx.ios_2', 'Get the set-up file and open it on the iPhone: Settings › Profile downloaded › Install.'))}${step(3, t('calx.ios_3', 'Type the phone password once when it asks.'))}</ol>
+        <button type="button" class="calx-btn" disabled title="${LATER()}">${icon('download')}${t('calx.get_file', 'Get the set-up file')}</button>
+        <p class="calx-hint">${t('calx.ios_manual', 'Until the set-up file comes: on the iPhone, Settings › Calendar › Calendar Accounts › Add Account › Other › Add CalDAV Account, with the address, your user name and the phone password.')}</p></div>
+      <div><h4>${t('calx.android', 'Android')}</h4><ol>${step(1, t('calx.and_1', 'Install DAVx⁵ from the Play Store or F-Droid.'))}${step(2, t('calx.and_2', 'Make a password for the phone below.'))}${step(3, t('calx.and_3', 'In DAVx⁵ add an account with this address, sign in with your name and the phone password, tick calendars and tasks.'))}</ol>
+        <p class="calx-hint">${t('calx.address', 'Address:')}</p><code class="calx-addr">${address}</code>
+        ${d.user ? html`<p class="calx-hint">${t('calx.user_name', 'User name:')}</p><code class="calx-addr">${d.user}</code>` : ''}</div>
+    </div>
+    <div class="calx-sep"></div>
+    <div class="calx-ch"><h4 class="is-plain">${t('calx.phone_passwords', 'Phone passwords')}</h4><button type="button" class="calx-btn is-primary" data-calx-phone="add"${make ? '' : html` disabled title="${off || t('calx.shown_once', 'Type it on the phone now. It is not shown again.')}"`}>${t('calx.make_password', 'Make a password for a phone')}</button></div>
+    ${off ? html`<p class="calx-hint">${off}</p>` : ''}${madeBox()}${nameForm()}${passwordRows(d.passwords || [])}
+    <p class="calx-hint">${t('calx.password_note', 'A phone password opens your calendars and tasks only, nothing else. Your sign-in password never goes on a phone.')}</p>
+  </section>`;
+}
+
+/** The household's switch, in "Who may use it" (administrators). */
+export function phonesSwitch() {
+  const on = Boolean(phones.data?.on);
+  const label = t('calx.let_phones', 'Let phones sync calendars');
+  return html`<div class="calx-prow"><span class="calx-pl"><strong>${label}</strong><span class="calx-hint">${t('calx.let_phones_hint', 'At home and through Tailscale, each phone with its own phone password. Off: no phone syncs.')}</span></span><button type="button" class="calx-switch${on ? ' is-on' : ''}" role="switch" aria-checked="${on ? 'true' : 'false'}" data-calx-phone="switch" aria-label="${label}"><span aria-hidden="true"></span></button></div>`;
+}
+
+async function act(fn) {
+  try {
+    await fn();
+    return true;
+  } catch (err) {
+    showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
+    return false;
+  }
+}
+
+/** A click on one of the card's buttons; returns whether Settings should draw again. */
+export async function onPhoneClick(btn) {
+  const what = btn.dataset.calxPhone;
+  if (what === 'add' || what === 'cancel') {
+    phones.form = what === 'add';
+    return true;
+  }
+  if (what === 'done') {
+    phones.made = null;
+    return true;
+  }
+  if (what === 'copy') {
+    const ok = await act(() => navigator.clipboard.writeText(phones.made?.password || ''));
+    if (ok) showToast(t('tokens.copied', 'Copied'), 'success');
+    return false;
+  }
+  if (what === 'remove') {
+    await act(() => api.delete(`/api/calendar/phones/${encodeURIComponent(btn.dataset.id || '')}`));
+  } else if (what === 'switch') {
+    await act(() => api.patch('/api/calendar/phones/household', { on: !phones.data?.on }));
+  } else return false;
+  await loadPhones();
+  return true;
+}
+
+/** The name form sent: a new phone password, shown once. */
+export async function submitPhone(form) {
+  const name = /** @type {HTMLInputElement} */ (form.querySelector('[name="name"]')).value.trim();
+  if (!name) return false;
+  const ok = await act(async () => {
+    const res = await api.post('/api/calendar/phones', { name });
+    phones.made = { password: res.password, name: res.item?.name || name };
+  });
+  if (!ok) return false;
+  phones.form = false;
+  await loadPhones();
+  return true;
+}

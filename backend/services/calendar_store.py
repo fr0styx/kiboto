@@ -597,6 +597,14 @@ def restore(store: dict[str, Any], item_id: str, who: Who) -> dict[str, Any]:
     return found
 
 
+# --- phones (CalDAV, ADR 0026) --------------------------------------------------------------------
+
+
+def phones_on(store: dict[str, Any]) -> bool:
+    """The household switch "Let phones sync calendars": off until an administrator turns it on."""
+    return bool((store.get("household") or {}).get("phones"))
+
+
 # --- each person's own look -----------------------------------------------------------------------
 
 

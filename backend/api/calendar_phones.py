@@ -1,0 +1,129 @@
+"""Calendar on phones (ADR 0026, step 1): each person's phone passwords and the household switch.
+
+    GET    /calendar/phones            whether phones may sync, the user name to type, the person's
+                                       phone passwords (when and from where each was last used)
+    POST   /calendar/phones            a new phone password, shown this once
+    DELETE /calendar/phones/{id}       removes one of them
+    PATCH  /calendar/phones/household  "Let phones sync calendars" (administrators; off by default)
+
+The phones themselves sign in at /dav/ (backend/api/caldav.py) with the user name and a phone
+password (backend/services/calendar_devices.py); the account password never opens /dav/.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.api.calendar_app import MANAGE, WRITE
+from backend.api.calendar_app import who_or_refuse as _who
+from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
+from backend.config import logger
+from backend.errors import ApiError
+from backend.services import calendar_devices
+from backend.services import calendar_store as cs
+
+router = APIRouter(prefix="/calendar/phones", tags=["Calendar & Notes"])
+
+DAV_PATH = "/dav/"
+
+
+class PhoneIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64, description="What the phone is called, as Sam's iPhone")
+
+
+class SwitchIn(BaseModel):
+    on: bool
+
+
+class _Out(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    status: str = "ok"
+
+
+class PhonesOut(_Out):
+    on: bool = Field(description="Whether the household lets phones sync calendars")
+    user: str = Field(description="The user name a phone signs in with")
+    path: str = Field(description="The address on this server phones are given (CalDAV)")
+    passwords: list[dict[str, Any]]
+
+
+class PhoneMadeOut(_Out):
+    password: str = Field(description="The phone password, shown this once")
+    item: dict[str, Any]
+
+
+class SwitchOut(_Out):
+    on: bool
+
+
+def _log(event: str, principal: AuthenticatedPrincipal, name: str) -> None:
+    from backend.users_db import log_security_event
+
+    try:
+        log_security_event(
+            event,
+            "success",
+            actor_id=principal.user_id,
+            actor_username=principal.username,
+            details={"name": name, "scopes": [calendar_devices.SCOPE]},
+        )
+    except (sqlite3.Error, OSError, ValueError):  # the audit log never stops the change it records
+        logger.debug("[Calendar] phone password not recorded in the security log", exc_info=True)
+
+
+@router.get("", response_model=PhonesOut)
+async def calendar_phones(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Whether phones may sync, the user name a phone signs in with, the address, and the person's
+    own phone passwords (names, when and from which address each was last used; never the password)."""
+    who = _who(principal)
+    store = await asyncio.to_thread(cs.load)
+    items = await asyncio.to_thread(calendar_devices.listing, who.uid)
+    return {"on": cs.phones_on(store), "user": principal.username, "path": DAV_PATH, "passwords": items}
+
+
+@router.post("", response_model=PhoneMadeOut, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_phone_add(body: PhoneIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """A phone password for one phone: it opens the person's calendars and tasks at /dav/ and
+    nothing else. Shown this once; made only from a person's own sign-in, while phones may sync."""
+    who = _who(principal)
+    refuse_unless_person(principal)
+    store = await asyncio.to_thread(cs.load)
+    if not cs.phones_on(store):
+        raise ApiError(
+            409, "Phones don't sync calendars here yet. An administrator can turn it on.", "calendar_phones_off"
+        )
+    if not body.name.strip():
+        raise ApiError(422, "Give the phone a name.", "bad_request")
+    try:
+        password, item = await asyncio.to_thread(calendar_devices.make, who.uid, body.name)
+    except ValueError as e:
+        raise ApiError(409, str(e), "calendar_phones_full") from e
+    _log("api_token.created", principal, item["name"])
+    return {"password": password, "item": item}
+
+
+@router.delete("/{token_id}", response_model=_Out, dependencies=[Depends(require_scope(*WRITE))])
+async def calendar_phone_remove(token_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Removes one of the person's phone passwords: that phone stops syncing at its next try."""
+    who = _who(principal)
+    if not await asyncio.to_thread(calendar_devices.remove, who.uid, token_id):
+        raise ApiError(404, "No such phone password.", "not_found")
+    return {"status": "ok"}
+
+
+@router.patch("/household", response_model=SwitchOut, dependencies=[Depends(require_scope(*MANAGE))])
+async def calendar_phones_switch(body: SwitchIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Turns "Let phones sync calendars" on or off for the household. Off, /dav/ answers 404 for
+    everyone; the phone passwords stay and work again once it is on."""
+    _who(principal)
+
+    def change(store: dict[str, Any]) -> bool:
+        store.setdefault("household", {})["phones"] = body.on
+        return body.on
+
+    return {"on": await asyncio.to_thread(cs.transact, change)}

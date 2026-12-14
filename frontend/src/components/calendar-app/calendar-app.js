@@ -46,6 +46,7 @@ import {
 } from './cal-views.js';
 import * as E from './cal-editor.js';
 import * as S from './cal-settings.js';
+import * as P from './cal-phones.js';
 import '../../styles/calendar-app-lazy.css';
 
 export const WIN_ID = 'calendar-window';
@@ -238,6 +239,7 @@ function activeSelector() {
     'data-calx-pref',
     'data-calx-stab',
     'data-calx-form',
+    'data-calx-phone',
   ]) {
     const v = a.getAttribute(attr);
     if (v !== null) return `[${attr}="${CSS.escape(v)}"]`;
@@ -423,6 +425,8 @@ async function openSettings(tab = 'me') {
   state.page = 'settings';
   state.settingsTab = tab;
   state.layer = '';
+  P.phones.made = null; // a phone password is shown once: never again after Settings closed
+  P.phones.form = false;
   await S.loadHousehold(state);
   render();
   if (tab === 'house') $('#calx-sec-house')?.scrollIntoView({ block: 'start' });
@@ -433,6 +437,7 @@ function closeSettings() {
   state.page = 'main';
   S.ui.form = '';
   S.ui.find = '';
+  P.phones.made = null;
   render();
   /** @type {HTMLElement | null} */ ($('[data-calx="settings"]'))?.focus();
 }
@@ -486,6 +491,11 @@ async function onSettingsClick(el, act) {
     return render();
   }
   if (act === 'export') return S.exportIcs();
+  const phoneBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calx-phone]'));
+  if (phoneBtn) {
+    if (await P.onPhoneClick(phoneBtn)) render();
+    return /** @type {HTMLElement | null} */ ($('[data-calx-phoneform] input'))?.focus();
+  }
   if (act === 'away') return /** @type {any} */ (window).openManagementSection?.('mgmt-sec-away');
   const tab = /** @type {HTMLElement | null} */ (el.closest('[data-calx-stab]'));
   if (tab) {
@@ -627,6 +637,9 @@ async function onSubmit(ev) {
       showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
     }
     await load();
+  } else if (form.matches('[data-calx-phoneform]')) {
+    if (await P.submitPhone(form)) render();
+    /** @type {HTMLElement | null} */ ($('[data-calx-made]') ? $('[data-calx-phone="copy"]') : null)?.focus();
   } else if (form.matches('[data-calx-sform]')) {
     if (await S.submitForm(form)) {
       await S.loadHousehold(state);

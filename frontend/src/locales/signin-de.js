@@ -2,6 +2,7 @@
 export default {
   "aask.already": "Sie haben diese App schon angefragt.",
   "auth.choose_own_pw": "Wählen Sie ein eigenes Passwort, um fortzufahren.",
+  "calx.phones_off": "Telefone synchronisieren hier noch nicht. Ein Administrator schaltet es unter Haushalt ein.",
   "common.cancel": "Abbrechen",
   "confirm.cancel": "Abbrechen",
   "confirm.continue": "Fortfahren",
@@ -41,6 +42,7 @@ export default {
   "err.calendar_bad_window": "Der Kalender liest höchstens 62 Tage auf einmal.",
   "err.calendar_no_guests": "Gäste haben keinen Kalender.",
   "err.calendar_person_only": "Der Kalender ist für Personen, die mit ihrem eigenen Konto angemeldet sind.",
+  "err.calendar_phones_full": "Höchstens 20 Telefon-Passwörter pro Person. Entfernen Sie zuerst eines, das Sie nicht mehr benutzen.",
   "err.chunk_changed": "Ein Teil dieses Uploads hat sich nach dem Eintreffen geändert. Senden Sie ihn erneut.",
   "err.chunk_checksum": "Ein Teil des Uploads kam beschädigt an. Senden Sie ihn erneut.",
   "err.confirmation_required": "Bitte bestätigen Sie das zuerst.",

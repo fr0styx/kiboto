@@ -52,6 +52,10 @@ const MESSAGES = {
   calendar_no_guests: () => t('err.calendar_no_guests', 'Guests have no calendar.'),
   calendar_bad_window: () => t('err.calendar_bad_window', 'Calendar reads at most 62 days at a time.'),
   calendar_bad_day: () => t('err.calendar_bad_day', 'That is not a day.'),
+  calendar_phones_off: () =>
+    t('calx.phones_off', 'Phones don’t sync here yet. An administrator turns it on under Household.'),
+  calendar_phones_full: () =>
+    t('err.calendar_phones_full', 'At most 20 phone passwords each. Remove one you no longer use first.'),
   bad_request: () => t('err.bad_request', "The server couldn't use that request."),
   invalid_request: () => t('err.bad_request', "The server couldn't use that request."),
   unauthorized: () => t('err.unauthorized', "You're signed out. Sign in again."),

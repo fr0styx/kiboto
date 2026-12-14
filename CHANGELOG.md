@@ -216,6 +216,10 @@ Settings: the sidebar names more pages: Desktop and Start, My notifications and 
 
 Storage: the monthly health check can run on the first Saturday, the first Sunday or a chosen day of the month, at a chosen hour. Until it is changed it runs as before, 30 days after the last check at three at night.
 
+Calendar: phone passwords. Each person makes a calendar-only password per phone in Calendar's Settings, shown once and removable; it opens the calendars only, never the rest of Kiboto, and the account password never goes on a phone.
+
+Calendar: administrators turn "Let phones sync calendars" on in Calendar's Household settings (off by default).
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

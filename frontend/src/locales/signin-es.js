@@ -2,6 +2,7 @@
 export default {
   "aask.already": "Ya pediste esta app.",
   "auth.choose_own_pw": "Elige tu propia contraseña para continuar.",
+  "calx.phones_off": "Los teléfonos aún no se sincronizan aquí. Un administrador lo activa en Hogar.",
   "common.cancel": "Cancelar",
   "confirm.cancel": "Cancelar",
   "confirm.continue": "Continuar",
@@ -41,6 +42,7 @@ export default {
   "err.calendar_bad_window": "Calendario lee como mucho 62 días a la vez.",
   "err.calendar_no_guests": "Los invitados no tienen calendario.",
   "err.calendar_person_only": "Calendario es para personas que han iniciado sesión con su propia cuenta.",
+  "err.calendar_phones_full": "Como máximo 20 contraseñas de teléfono por persona. Quita primero una que ya no uses.",
   "err.chunk_changed": "Una parte de esta subida cambió después de llegar. Envíala de nuevo.",
   "err.chunk_checksum": "Una parte de la subida llegó dañada. Envíala de nuevo.",
   "err.confirmation_required": "Confírmalo primero.",

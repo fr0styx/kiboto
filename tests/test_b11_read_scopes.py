@@ -48,6 +48,7 @@ ANY_SIGNED_IN = {
     "/api/v1/calendar/events/{event_id}": "an event of a calendar they are in, or they are invited to",
     "/api/v1/calendar/deleted": "what was deleted from calendars they are in",
     "/api/v1/calendar/prefs": "their own Calendar settings",
+    "/api/v1/calendar/phones": "their own phone passwords (ADR 0026)",
     "/api/v1/setup/checklist": "Getting started for them",
     # their own apps (ADR 0010): each route checks their level for that app
     "/api/v1/apps/mine": "the apps shared with them",

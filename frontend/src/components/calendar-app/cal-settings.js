@@ -4,14 +4,15 @@
  * phone or computer gets the calendars (steps over the encrypted address only). Household, for
  * administrators: the shared calendars and their people (never their events), who may use
  * Calendar, and the office suite's family calendar. Every change saves at once.
- * Phone passwords, the iPhone set-up file and the office suite copy come with phone sync (calcv-b):
- * their buttons say so.
+ * Phone passwords and the household's switch for phones are cal-phones.js (ADR 0026); the iPhone
+ * set-up file and the office suite copy come later: their buttons say so.
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { api, auth, pageHeaders } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { icon } from './cal-icons.js';
+import { loadPhones, phonesCard, phonesSwitch } from './cal-phones.js';
 import { calSub, feedColour } from './cal-views.js';
 import { COLOURS, REMIND_CHOICES, calName, colourClass, faceClass, initials, keyOf, remindText } from './cal-model.js';
 
@@ -23,7 +24,7 @@ export const ui = {
   find: '',
 };
 
-const LATER = () => t('calx.with_sync', 'Comes with phone sync in the next Calendar update.');
+const LATER = () => t('calx.with_sync', 'Comes in a later Calendar update.');
 
 function seg(name, value, choices) {
   return html`<div class="calx-seg" role="group">${choices.map(
@@ -116,25 +117,6 @@ function lookCard(state) {
   </section>`;
 }
 
-function phonesCard() {
-  const address = `https://${location.host || 'kiboto.local'}/dav/`;
-  const step = (n, text) => html`<li><span class="calx-stepn">${n}</span><span>${text}</span></li>`;
-  const later = html` disabled title="${LATER()}"`;
-  return html`<section class="calx-card is-wide" data-calx-card="phones computers iphone android davx password tailscale"><div class="calx-ch"><h3>${t('calx.phones', 'Your phones and computers')}</h3><span class="calx-hint calx-ico">${icon('home')}${t('calx.phones_where', 'At home, and away through Tailscale only')}</span></div>
-    <p class="calx-hint">${t('calx.phones_intro', 'Your calendars, the shared ones you’re in, and your tasks appear in the phone’s own calendar app. Changes go both ways.')}</p>
-    <div class="calx-steps">
-      <div><h4>${t('calx.iphone', 'iPhone or iPad')}</h4><ol>${step(1, t('calx.ios_1', 'Make a password for the phone below.'))}${step(2, t('calx.ios_2', 'Get the set-up file and open it on the iPhone: Settings › Profile downloaded › Install.'))}${step(3, t('calx.ios_3', 'Type the phone password once when it asks.'))}</ol>
-        <button type="button" class="calx-btn"${later}>${icon('download')}${t('calx.get_file', 'Get the set-up file')}</button></div>
-      <div><h4>${t('calx.android', 'Android')}</h4><ol>${step(1, t('calx.and_1', 'Install DAVx⁵ from the Play Store or F-Droid.'))}${step(2, t('calx.and_2', 'Make a password for the phone below.'))}${step(3, t('calx.and_3', 'In DAVx⁵ add an account with this address, sign in with your name and the phone password, tick calendars and tasks.'))}</ol>
-        <p class="calx-hint">${t('calx.address', 'Address:')}</p><code class="calx-addr">${address}</code></div>
-    </div>
-    <div class="calx-sep"></div>
-    <div class="calx-ch"><h4 class="is-plain">${t('calx.phone_passwords', 'Phone passwords')}</h4><button type="button" class="calx-btn is-primary"${later}>${t('calx.make_password', 'Make a password for a phone')}</button></div>
-    <p class="calx-hint">${t('calx.no_passwords', 'No phone passwords yet.')} ${LATER()}</p>
-    <p class="calx-hint">${t('calx.password_note', 'A phone password opens your calendars and tasks only, nothing else. Your sign-in password never goes on a phone.')}</p>
-  </section>`;
-}
-
 function faces(members) {
   const shown = members.slice(0, 4);
   return html`<span class="calx-faces" aria-hidden="true">${shown.map((m) => html`<span class="calx-face is-small ${faceClass(m.id)}">${initials(m.name)}</span>`)}</span>`;
@@ -183,6 +165,7 @@ function whoCard() {
     ${item('calx.adults', 'Adults', 'calx.adults_may', 'Own calendars, shared ones they’re in, phones.')}
     ${item('calx.kids', 'Kids', 'calx.kids_may', 'Own calendar; shared ones to look at only. Sign-in hours don’t stop their phones.')}
     ${item('calx.guests', 'Guests', 'calx.guests_may', 'No calendar and no phone sync.')}
+    ${phonesSwitch()}
     <button type="button" class="calx-link" data-calx="away">${t('calx.away_link', 'Phones away from home: Settings › Away from home')}${icon('right', 'calx-svg-s')}</button>
   </section>`;
 }
@@ -230,12 +213,14 @@ export function applyFind(root) {
   });
 }
 
-/** Reads what Household needs (administrators only) and whether the office suite is installed. */
+/** Reads the person's phone passwords, and what Household needs (administrators only) and whether
+ * the office suite is installed. */
 export async function loadHousehold(state) {
-  if (!state.data?.me?.admin) return;
+  if (!state.data?.me?.admin) return loadPhones();
   const [house, office] = await Promise.all([
     api.get('/api/calendar/household').catch(() => null),
     api.get('/api/docker/catalog/office-suite/family').catch(() => null),
+    loadPhones(),
   ]);
   ui.household = house;
   ui.office = office;

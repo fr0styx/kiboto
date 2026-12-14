@@ -51958,17 +51958,71 @@
     "title": "PersonUpdate",
     "type": "object"
    },
-   "PhoneIn": {
+   "PhoneMadeOut": {
+    "additionalProperties": true,
     "properties": {
-     "done": {
-      "title": "Done",
-      "type": "boolean"
+     "item": {
+      "additionalProperties": true,
+      "title": "Item",
+      "type": "object"
+     },
+     "password": {
+      "description": "The phone password, shown this once",
+      "title": "Password",
+      "type": "string"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
      }
     },
     "required": [
-     "done"
+     "password",
+     "item"
     ],
-    "title": "PhoneIn",
+    "title": "PhoneMadeOut",
+    "type": "object"
+   },
+   "PhonesOut": {
+    "additionalProperties": true,
+    "properties": {
+     "on": {
+      "description": "Whether the household lets phones sync calendars",
+      "title": "On",
+      "type": "boolean"
+     },
+     "passwords": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Passwords",
+      "type": "array"
+     },
+     "path": {
+      "description": "The address on this server phones are given (CalDAV)",
+      "title": "Path",
+      "type": "string"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "user": {
+      "description": "The user name a phone signs in with",
+      "title": "User",
+      "type": "string"
+     }
+    },
+    "required": [
+     "on",
+     "user",
+     "path",
+     "passwords"
+    ],
+    "title": "PhonesOut",
     "type": "object"
    },
    "PhotoCrop": {
@@ -70346,17 +70400,23 @@
     "title": "SubtitlesSearchResponseResultsItem",
     "type": "object"
    },
-   "SwitchIn": {
+   "SwitchOut": {
+    "additionalProperties": true,
     "properties": {
-     "enabled": {
-      "title": "Enabled",
+     "on": {
+      "title": "On",
       "type": "boolean"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
      }
     },
     "required": [
-     "enabled"
+     "on"
     ],
-    "title": "SwitchIn",
+    "title": "SwitchOut",
     "type": "object"
    },
    "SyncAllCalendarFeedsResponse": {
@@ -78511,6 +78571,35 @@
     "title": "NoteIn",
     "type": "object"
    },
+   "backend__api__calendar_phones__PhoneIn": {
+    "properties": {
+     "name": {
+      "description": "What the phone is called, as Sam's iPhone",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "PhoneIn",
+    "type": "object"
+   },
+   "backend__api__calendar_phones__SwitchIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "SwitchIn",
+    "type": "object"
+   },
    "backend__api__family_access__InviteIn": {
     "properties": {
      "user_id": {
@@ -78689,6 +78778,19 @@
     "title": "KeyIn",
     "type": "object"
    },
+   "backend__api__immich__PhoneIn": {
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "done"
+    ],
+    "title": "PhoneIn",
+    "type": "object"
+   },
    "backend__api__invites__InviteIn": {
     "properties": {
      "days": {
@@ -78749,6 +78851,19 @@
      }
     },
     "title": "InviteIn",
+    "type": "object"
+   },
+   "backend__api__iscsi__SwitchIn": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "SwitchIn",
     "type": "object"
    },
    "backend__api__media_progress__OnlineIn": {
@@ -78925,6 +79040,19 @@
      }
     },
     "title": "ScheduleIn",
+    "type": "object"
+   },
+   "backend__api__user_scripts__SwitchIn": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "SwitchIn",
     "type": "object"
    },
    "backend__api__videos_online__OnlineIn": {
@@ -87491,6 +87619,170 @@
     "summary": "Calendar People",
     "tags": [
      "Calendar & Notes"
+    ]
+   }
+  },
+  "/api/v1/calendar/phones": {
+   "get": {
+    "description": "Whether phones may sync, the user name a phone signs in with, the address, and the person's\nown phone passwords (names, when and from which address each was last used; never the password).",
+    "operationId": "calendar_phones_api_v1_calendar_phones_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhonesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Calendar Phones",
+    "tags": [
+     "Calendar & Notes"
+    ]
+   },
+   "post": {
+    "description": "A phone password for one phone: it opens the person's calendars and tasks at /dav/ and\nnothing else. Shown this once; made only from a person's own sign-in, while phones may sync.",
+    "operationId": "calendar_phone_add_api_v1_calendar_phones_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__calendar_phones__PhoneIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhoneMadeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Phone Add",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/phones/household": {
+   "patch": {
+    "description": "Turns \"Let phones sync calendars\" on or off for the household. Off, /dav/ answers 404 for\neveryone; the phone passwords stay and work again once it is on.",
+    "operationId": "calendar_phones_switch_api_v1_calendar_phones_household_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__calendar_phones__SwitchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SwitchOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Phones Switch",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/calendar/phones/{token_id}": {
+   "delete": {
+    "description": "Removes one of the person's phone passwords: that phone stops syncing at its next try.",
+    "operationId": "calendar_phone_remove_api_v1_calendar_phones__token_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token_id",
+      "required": true,
+      "schema": {
+       "title": "Token Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/_Out"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Phone Remove",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },
@@ -104863,7 +105155,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/PhoneIn"
+        "$ref": "#/components/schemas/backend__api__immich__PhoneIn"
        }
       }
      },
@@ -105522,7 +105814,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/SwitchIn"
+        "$ref": "#/components/schemas/backend__api__iscsi__SwitchIn"
        }
       }
      },
@@ -118121,7 +118413,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/SwitchIn"
+        "$ref": "#/components/schemas/backend__api__user_scripts__SwitchIn"
        }
       }
      },

@@ -815,7 +815,7 @@ describe('Settings', () => {
     expect(text('[data-calx-card~="calendars"]')).toContain('Recently deleted: 3');
     expect(text('.calx-addr')).toMatch(/^https:\/\/.*\/dav\/$/);
     expect(q('[data-calx-card~="phones"] .calx-btn').disabled).toBe(true);
-    expect(q('[data-calx-card~="phones"] .calx-btn').title).toBe('Comes with phone sync in the next Calendar update.');
+    expect(q('[data-calx-card~="phones"] .calx-btn').title).toBe('Comes in a later Calendar update.');
     click('[data-calx-pref="week_start"][data-value="sun"]');
     await vi.waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/calendar/prefs', { week_start: 'sun' }));
     await vi.waitFor(() =>
@@ -919,6 +919,97 @@ describe('Settings', () => {
     click('[data-calx="away"]');
     expect(open).toHaveBeenCalledWith('mgmt-sec-away');
     delete (/** @type {any} */ (window).openManagementSection);
+  });
+
+  it('phone passwords: made for a named phone, shown once, copied, listed with their last use, removed', async () => {
+    let made = false;
+    const base = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) =>
+      url === '/api/calendar/phones'
+        ? {
+            on: true,
+            user: 'sam',
+            path: '/dav/',
+            passwords: [
+              { token_id: 't1', name: 'Kitchen tablet', last_used_at: 1797235200, last_used_ip: '192.0.2.7' },
+              ...(made ? [{ token_id: 't2', name: 'Sam’s iPhone', last_used_at: null }] : []),
+            ],
+          }
+        : base(url)
+    );
+    api.post.mockImplementation(async (url) => {
+      if (url !== '/api/calendar/phones') return {};
+      made = true;
+      return { password: 'abcd-efgh-ijkm-npqr', item: { token_id: 't2', name: 'Sam’s iPhone' } };
+    });
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(text('[data-calx-card~="phones"]')).toContain('Kitchen tablet'));
+    const card = '[data-calx-card~="phones"]';
+    expect(text(card)).toContain('192.0.2.7');
+    expect(qa(`${card} .calx-addr`).map((c) => c.textContent)).toContain('sam');
+    expect(text(card)).not.toContain('Phones don’t sync here yet');
+    click('[data-calx-phone="add"]');
+    await vi.waitFor(() => expect(q('[data-calx-phoneform]')).not.toBeNull());
+    const form = q('[data-calx-phoneform]');
+    expect(document.activeElement).toBe(form.elements.name);
+    form.elements.name.value = '  ';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(api.post).not.toHaveBeenCalledWith('/api/calendar/phones', expect.anything());
+    form.elements.name.value = 'Sam’s iPhone';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(text('[data-calx-made]')).toBe('abcd-efgh-ijkm-npqr'));
+    expect(api.post).toHaveBeenCalledWith('/api/calendar/phones', { name: 'Sam’s iPhone' });
+    expect(text(card)).toContain('Calendar only · not used yet');
+    expect(q('[data-calx-phone="add"]').disabled).toBe(true);
+    click('[data-calx-phone="copy"]');
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('abcd-efgh-ijkm-npqr'));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Copied', 'success'));
+    click('[data-calx-phone="done"]');
+    await vi.waitFor(() => expect(q('[data-calx-made]')).toBeNull());
+    click('[data-calx-phone="remove"][data-id="t1"]');
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/calendar/phones/t1'));
+    api.post.mockRejectedValueOnce(new Error('At most 20 phone passwords.'));
+    click('[data-calx-phone="add"]');
+    await vi.waitFor(() => expect(q('[data-calx-phoneform]')).not.toBeNull());
+    q('[data-calx-phoneform]').elements.name.value = 'Spare';
+    q('[data-calx-phoneform]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('At most 20 phone passwords.', 'error'));
+    click('[data-calx-phone="cancel"]');
+    await vi.waitFor(() => expect(q('[data-calx-phoneform]')).toBeNull());
+    click('[data-calx="settings-back"]');
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx="settings-back"]')).not.toBeNull());
+    expect(q('[data-calx-made]')).toBeNull();
+  });
+
+  it('phones off: no password can be made, and an administrator turns phone sync on in Household', async () => {
+    let on = false;
+    const base = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) =>
+      url === '/api/calendar/phones' ? { on, user: 'sam', path: '/dav/', passwords: [] } : base(url)
+    );
+    api.patch.mockImplementation(async (url, body) => {
+      if (url === '/api/calendar/phones/household') on = body.on;
+      return { on };
+    });
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx-phone="switch"]')).not.toBeNull());
+    const add = q('[data-calx-phone="add"]');
+    expect(add.disabled).toBe(true);
+    expect(add.title).toBe('Phones don’t sync here yet. An administrator turns it on under Household.');
+    expect(text('[data-calx-card~="phones"]')).toContain('No phone passwords yet.');
+    expect(q('[data-calx-phone="switch"]').getAttribute('aria-checked')).toBe('false');
+    click('[data-calx-phone="switch"]');
+    await vi.waitFor(() => expect(q('[data-calx-phone="switch"]').getAttribute('aria-checked')).toBe('true'));
+    expect(api.patch).toHaveBeenCalledWith('/api/calendar/phones/household', { on: true });
+    expect(q('[data-calx-phone="add"]').disabled).toBe(false);
+    api.patch.mockRejectedValueOnce(new Error('nope'));
+    click('[data-calx-phone="switch"]');
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('nope', 'error'));
   });
 
   it('Find a setting hides the other cards; Back and Escape leave Settings', async () => {
