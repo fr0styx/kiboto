@@ -535,7 +535,7 @@ class Settings:
     video_hwenc: str = _s(
         "KIBOTO_VIDEO_HWENC",
         "auto",
-        "Convert videos with the iGPU when it can (auto) or always in software (off).",
+        'off keeps video conversion on the processor; auto follows Videos\' "Use the graphics chip".',
         choices=("auto", "off"),
         group="AI and media",
     )

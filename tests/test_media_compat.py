@@ -107,25 +107,25 @@ def test_endpoints(client, auth_headers, tmp_path):
             assert r.status_code == 503
 
 
-def test_encoder_is_software_without_a_gpu_or_when_switched_off(monkeypatch):
-    video_compat._encoder_choice.clear()
-    monkeypatch.setattr(video_compat.os.path, "exists", lambda p: False)
-    assert video_compat.pick_encoder() == "libx264"
-    video_compat._encoder_choice.clear()
-    monkeypatch.setattr(video_compat.os.path, "exists", lambda p: True)
+def test_encoder_is_software_unless_the_graphics_chip_setting_passed(monkeypatch):
+    from backend.services import video_gpu
+
+    monkeypatch.setattr(video_compat, "_encoder_choice", {})
+    monkeypatch.setattr(video_gpu, "encoder", lambda: "")
+    assert video_compat.pick_encoder() == "libx264"  # off (the default), or its test clip failed
+    monkeypatch.setattr(video_gpu, "encoder", lambda: "h264_qsv")
+    assert video_compat.pick_encoder() == "h264_qsv"
+
+
+def test_encoder_stays_software_when_switched_off_whatever_the_setting(monkeypatch, tmp_path):
+    from backend import media_tools
+    from backend.services import video_gpu
+
+    monkeypatch.setattr(video_compat, "_encoder_choice", {})
+    monkeypatch.setattr(_config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(media_tools, "render_nodes", lambda: ["/dev/dri/renderD128"])
+    video_gpu._write(on=True, decode=True, encode=True)
     monkeypatch.setattr(_config, "SETTINGS", dataclasses.replace(_config.SETTINGS, video_hwenc="off"))
     assert video_compat.pick_encoder() == "libx264"
-    video_compat._encoder_choice.clear()
-
-
-def test_encoder_falls_back_when_quick_sync_fails_to_open(monkeypatch):
-    video_compat._encoder_choice.clear()
-    monkeypatch.setattr(video_compat.os.path, "exists", lambda p: True)
     monkeypatch.setattr(_config, "SETTINGS", dataclasses.replace(_config.SETTINGS, video_hwenc="auto"))
-
-    def broken(*a, **k):
-        raise av.error.ValueError(22, "no QSV runtime")
-
-    monkeypatch.setattr(av.CodecContext, "create", broken)
-    assert video_compat.pick_encoder() == "libx264"
-    video_compat._encoder_choice.clear()
+    assert video_compat.pick_encoder() == "h264_qsv"

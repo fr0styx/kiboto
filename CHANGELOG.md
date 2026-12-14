@@ -156,6 +156,12 @@ Image: it now carries Chromaprint's fpcalc 1.6.2, Google's libultrahdr 2.0.2 (as
 
 Videos: browsers that can't play HLS themselves (Firefox, older Chrome and Edge) play a film whose picture the NAS converts as HLS through the hls.js player built into Kiboto (Safari keeps its own), so seeking jumps straight to the right place instead of restarting the conversion; a resumed film starts converting at the place, not from the start. If it can't play that way, the film streams as before.
 
+Videos: converting on the GPU now follows "Use the graphics chip" in Video settings, which is on only while its test clip passes. Before, Kiboto used Intel Quick Sync on its own whenever /dev/dri was passed in: such a machine runs the test clip once in the background at its first start after the update and keeps converting on the GPU only for the parts that pass. A new install, or a machine without /dev/dri, starts with it off. KIBOTO_VIDEO_HWENC=off still keeps everything on the processor.
+
+Videos: an HDR film is converted to a normal picture for screens that don't show HDR, even when the browser could play the file itself, so it no longer looks washed out; the player says why.
+
+Kiboto OS: Kiboto's web user also joins the system's render group (and no other new one), so Videos can use the graphics chip without root; an existing install gets it at its next start after the update.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -295,6 +301,10 @@ App Center: per app, stop it while its data is backed up (off for every app); an
 Videos: styled subtitles inside a film (ASS/SSA signs, songs, positions and colours) are drawn with their styles in the player by libass (JASSUB, kept in Kiboto and loaded only when such a track is chosen), with the film's own fonts or a bundled fallback font; nothing is fetched from the internet, and a browser that can't draw them shows the words as before.
 
 Videos: the subtitles menu says of each track whether it is styled, a picture or plain text.
+
+Videos: an administrator can turn on "Use the graphics chip" in Video settings → Converting videos. Before it turns on, Kiboto runs a 5-second test clip on the GPU (VA-API decoding, Intel Quick Sync converting) and keeps it on only if the clip comes out whole; the line under the switch says what the chip does or why it stays off. A GPU error while converting turns it off again and the conversion goes on on the processor.
+
+Kiboto OS: the install adds vainfo and the VA-API video drivers (Intel's from Debian, with Quick Sync's runtime, and Mesa's), so a machine of its own can convert videos on its GPU; an update adds them to an existing install.
 
 #### Security
 

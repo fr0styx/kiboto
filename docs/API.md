@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1346 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1348 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1537,6 +1537,8 @@ request and response schemas.
 | `GET` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Whether Kib can make captions for this film for this person ({available, why}) and the film's captions job, if they asked for one ({job:… |
 | `POST` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they are saved as name.<language>.srt next to it,… |
 | `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | A folder's videos and the folders inside it that hold videos ({path, name, items, folders, kind, can_manage}); without a path, the top fo… |
+| `GET` | `/api/v1/videos/gpu` | `system:config` | Whether conversions use the graphics chip, what its last test found and whether one is passed in |
+| `PUT` | `/api/v1/videos/gpu` | `system:config` | Turns the graphics chip off, or on after a 5-second test clip passes on it (decoding, converting or both) |
 | `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why, can_manage, limited}): `up_next` has one card… |
 | `GET` | `/api/v1/videos/item` | any of `shares:read`, `storage:read`, `system:view` | A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index and the person's records hold, and whether its… |
 | `GET` | `/api/v1/videos/library` | any of `shares:read`, `storage:read`, `system:view` | Where the videos come from: the folders Kib reads (for Videos, Photos and search together) with each one's number of videos, state (readi… |

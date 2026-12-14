@@ -62,9 +62,10 @@ def test_a_drop_in_from_before_is_brought_up_to_date_at_the_doors_start(tmp_path
     assert web_user.default(do, str(drop_in), str(off), str(managed), str(data)) == (
         "already on (protections brought up to date)"
     )
-    assert drop_in.read_text() == web_user.unit_text(str(data)) and ran == [["systemctl", "daemon-reload"]]
+    assert drop_in.read_text() == web_user.unit_text(str(data)) and ran[-1] == ["systemctl", "daemon-reload"]
+    written = len(ran)  # with the groups joined (render came later)
     assert web_user.default(do, str(drop_in), str(off), str(managed), str(data)) == "already on"
-    assert len(ran) == 1  # nothing to write the second time
+    assert len(ran) == written  # nothing to write the second time
 
 
 def test_turning_it_on_writes_the_protections(tmp_path, monkeypatch):

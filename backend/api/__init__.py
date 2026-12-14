@@ -95,6 +95,7 @@ from backend.api.ups import router as ups_router
 from backend.api.user_data import router as user_data_router
 from backend.api.user_scripts import router as user_scripts_router
 from backend.api.videos import router as videos_router
+from backend.api.videos_gpu import router as videos_gpu_router
 from backend.api.videos_lists import router as videos_lists_router
 from backend.api.videos_offline import router as videos_offline_router
 from backend.api.videos_online import router as videos_online_router
@@ -167,6 +168,7 @@ api_router.include_router(videos_router)  # the Videos app's home, posters and c
 api_router.include_router(videos_lists_router)  # the Videos app's marks and lists
 api_router.include_router(videos_online_router)  # Videos online details, age limits, subtitles
 api_router.include_router(videos_offline_router)  # Videos: copies to watch offline
+api_router.include_router(videos_gpu_router)  # Videos: converting on the graphics chip
 api_router.include_router(photo_import_router)  # NFEAT-3
 api_router.include_router(photos_app_router)  # the Photos app
 api_router.include_router(nas_name_router)  # NFEAT-8
@@ -236,6 +238,7 @@ __all__ = [
     "media_progress_router",
     "videos_router",
     "videos_lists_router",
+    "videos_gpu_router",
     "videos_offline_router",
     "videos_online_router",
     "photo_import_router",

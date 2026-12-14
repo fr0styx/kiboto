@@ -6,7 +6,9 @@ Firefox and many Windows and Linux browsers don't; MKV/AVI files and AC-3/DTS/PC
 audio have the same problem. When the browser plays the video but not the audio or
 the container, the video is copied as it is and only the audio becomes AAC (COPY);
 otherwise the video becomes H.264 too (FULL), at the chosen quality (720p unless asked),
-with Intel Quick Sync when /dev/dri is passed through, else libx264 "veryfast".
+with Intel Quick Sync when Videos' "Use the graphics chip" is on and its test clip passed
+(video_gpu.py), else libx264 "veryfast"; a Quick Sync error turns that setting off and the
+conversion goes on on the CPU.
 The pieces (audio track choice, 5.1, HDR tone mapping, burned-in picture subtitles,
 hardware decoding) are in video_pipeline.py.
 
@@ -34,7 +36,7 @@ from collections.abc import Callable, Iterator
 from fractions import Fraction
 from typing import Any
 
-from backend.services import media_info
+from backend.services import media_info, video_gpu
 from backend.services.video_pipeline import (
     COPY,
     FULL,
@@ -60,8 +62,7 @@ __all__ = ["COPY", "FULL", "Busy", "Options", "Taken", "options"]
 MAX_LIVE = 2
 _slots = threading.BoundedSemaphore(MAX_LIVE)  # live streams and conversions someone waits for
 _background = threading.BoundedSemaphore(1)  # kept copies made in the background
-_encoder_choice: dict[str, str] = {}
-_RENDER_NODE = "/dev/dri/renderD128"
+_encoder_choice: dict[str, str] = {}  # tests only: {"codec": "libx264"} keeps encoding on the CPU
 SLOT_WAIT_S = 2.0  # a new stream waits this long for a slot before the server says it is busy
 HANDOVER_WAIT_S = 6.0  # how long a viewer's new stream waits for its old one to stop
 RETRY_AFTER_S = 5
@@ -71,39 +72,22 @@ _viewers_lock = threading.Lock()
 _groups: dict[str, "LiveStream"] = {}  # a group's one live conversion, while it runs
 
 
-def _hwenc_allowed() -> bool:
-    from backend import config
-
-    return config.SETTINGS.video_hwenc != "off"
-
-
 def pick_encoder() -> str:
-    """h264_qsv (Intel Quick Sync) when the GPU is passed through and works, else libx264.
+    """h264_qsv (Intel Quick Sync) when Videos' "Use the graphics chip" is on and converting passed
+    its test clip (video_gpu.py), else libx264. _encoder_choice["codec"] is a test's own choice.
 
-    Quick Sync converted a 1080p iPhone clip at about 11x real time against 5x for
-    libx264, and leaves the CPU free. KIBOTO_VIDEO_HWENC=off forces software.
+    Quick Sync converted a 1080p iPhone clip at about 11x real time against 5x for libx264, and
+    leaves the CPU free. KIBOTO_VIDEO_HWENC=off keeps it on the CPU whatever the setting says.
     """
     if "codec" in _encoder_choice:
         return _encoder_choice["codec"]
-    codec = "libx264"
-    if _hwenc_allowed() and os.path.exists(_RENDER_NODE):
-        try:
-            import av
+    from backend.services import video_gpu
 
-            ctx = av.CodecContext.create("h264_qsv", "w")
-            ctx.width, ctx.height, ctx.pix_fmt = 256, 144, "nv12"
-            ctx.time_base = Fraction(1, 30)
-            ctx.open()
-            frame = av.VideoFrame(256, 144, "nv12")
-            frame.pts = 0
-            ctx.encode(frame)
-            ctx.encode(None)
-            codec = "h264_qsv"
-        except Exception as e:
-            logger.info("Quick Sync unavailable, converting videos on the CPU: %s", e)
-    _encoder_choice["codec"] = codec
-    logger.info("Video conversion encoder: %s", codec)
-    return codec
+    return video_gpu.encoder() or "libx264"
+
+
+class GpuEncoderFailed(RuntimeError):
+    """The GPU encoder would not open: the conversion starts again on the CPU."""
 
 
 def capabilities() -> dict[str, object]:
@@ -149,8 +133,6 @@ class _VideoOut:
     """The video track: copied packet by packet (COPY) or re-encoded to H.264 (FULL)."""
 
     def __init__(self, out, vin, path: str, opts: Options, on_origin: Callable[[float], None] | None = None):
-        from av.video.stream import VideoStream
-
         self.out, self.vin, self.mode = out, vin, opts.mode
         self.origin: float | None = None  # COPY: the source time the output starts at
         self.on_origin = on_origin
@@ -162,9 +144,21 @@ class _VideoOut:
             return
         fps = vin.average_rate or Fraction(30, 1)
         self.w, self.h = scaled(vin.codec_context.width, vin.codec_context.height, opts.quality)
-        codec = pick_encoder()
+        codec = self.codec = pick_encoder()
         self.pix = "nv12" if codec == "h264_qsv" else "yuv420p"
         self.picture = Picture(self.w, self.h, self.pix, hdr_transfer(vin))
+        try:
+            self.vout = self._encoder(out, codec, fps, path, opts)
+        except video_gpu.gpu_errors() as e:
+            if codec == "libx264":
+                raise
+            _gpu_failed(e)
+            raise GpuEncoderFailed(str(e)) from e
+        self.burner: Burner | None = None
+
+    def _encoder(self, out, codec: str, fps, path: str, opts: Options):
+        from av.video.stream import VideoStream
+
         vout = out.add_stream(codec, rate=fps)
         if not isinstance(vout, VideoStream):
             raise TypeError(f"{codec} is not a video encoder")
@@ -180,21 +174,24 @@ class _VideoOut:
                 logger.debug("Could not keep the rotation", exc_info=True)
         gop = str(max(12, int(round(float(fps)) * 2)))
         if codec == "h264_qsv":
-            # no B-frames: Quick Sync's reordered timestamps are refused by a complete (non-fragmented) MP4
-            vout.options = {
-                "preset": "veryfast",
-                "global_quality": QUALITY_QSV[opts.quality],
-                "look_ahead": "0",
-                "g": gop,
-                "bf": "0",
-            }
+            vout.options = video_gpu.encoder_options(QUALITY_QSV[opts.quality], gop)
         else:
             vout.options = {"preset": "veryfast", "crf": QUALITY_CRF[opts.quality], "g": gop}
         # opened now, before any packet: the audio may be written first, and a complete MP4's
         # header needs the video encoder's settings by then
         vout.codec_context.open()
-        self.vout = vout
-        self.burner: Burner | None = None
+        return vout
+
+    def _encode(self, frame) -> None:
+        """Encodes a frame (None: the rest) into the file; a GPU encoder's error turns the GPU off."""
+        try:
+            packets = self.vout.encode(frame)
+        except video_gpu.gpu_errors() as e:
+            if self.codec != "libx264":
+                _gpu_failed(e)
+            raise
+        for p in packets:
+            self.out.mux(p)
 
     def packet(self, packet, start: float) -> None:
         """`start`: the source time (on the file's own clock) the output begins at."""
@@ -213,8 +210,7 @@ class _VideoOut:
             # Timestamps from the stream's start point, always increasing
             self.last_pts = max(self.last_pts + 1, int(round(max(0.0, t) * 90_000)))
             ready.pts, ready.time_base = self.last_pts, Fraction(1, 90_000)
-            for p in self.vout.encode(ready):
-                self.out.mux(p)
+            self._encode(ready)
 
     def _copy(self, packet, start: float) -> None:
         stamp = packet.dts if packet.dts is not None else packet.pts
@@ -236,8 +232,7 @@ class _VideoOut:
 
     def flush(self) -> None:
         if self.mode == FULL:
-            for p in self.vout.encode():
-                self.out.mux(p)
+            self._encode(None)
 
 
 class _AudioOut:
@@ -275,10 +270,31 @@ def _convert(
     """Writes the converted video to `sink`: a _Sink for a live fragmented stream from `start`,
     or a file name for a complete MP4 with its index at the front (the cache). `on_origin` hears
     where the output really starts, in seconds from the file's start (COPY lands on a keyframe).
-    The conversion ends early once `stop.is_set()` (a live sink's own stop, unless one is given)."""
+    The conversion ends early once `stop.is_set()` (a live sink's own stop, unless one is given).
+    When the GPU encoder won't open, nothing is written yet: it starts again on the CPU."""
+    opts = mode if isinstance(mode, Options) else options(mode)
+    try:
+        _convert_once(path, start, sink, opts, fragmented, on_origin, stop)
+    except GpuEncoderFailed as e:
+        logger.info("Converting %s on the CPU: %s", os.path.basename(path), e)
+        _convert_once(path, start, sink, opts, fragmented, on_origin, stop)
+
+
+def _gpu_failed(err: object) -> None:
+    video_gpu.stop_after_error(err)
+
+
+def _convert_once(
+    path: str,
+    start: float,
+    sink,
+    opts: Options,
+    fragmented: bool,
+    on_origin: Callable[[float], None] | None,
+    stop: Any,
+) -> None:
     import av
 
-    opts = mode if isinstance(mode, Options) else options(mode)
     with open_source(path, decode_video=opts.mode == FULL) as src:
         vin = media_info.main_video(src)
         if vin is None:

@@ -97,17 +97,38 @@ export function containerPlaysHere(info, name = '', probe = newProbe(), family =
   return family === 'chromium' || family === 'firefox' ? 'try' : 'no';
 }
 
+/** Whether this screen says it shows HDR (CSS dynamic-range: high). A browser that can't say counts
+ *  as a screen without it, so an HDR film there is tone mapped by the NAS instead of looking washed out. */
+export function screenShowsHdr(w = typeof window !== 'undefined' ? window : null) {
+  try {
+    return Boolean(w && typeof w.matchMedia === 'function' && w.matchMedia('(dynamic-range: high)').matches);
+  } catch {
+    return false;
+  }
+}
+
+/** An HDR film (PQ or HLG) the browser could play, on a screen that can't show HDR: the NAS converts it. */
+const hdrForSdr = (v, hdrScreen) => Boolean(v && v.hdr) && !hdrScreen;
+
 /** Why this browser can't play the file as it is: [] when it can (or may, for MKV), else what stops it. */
 /** @typedef {{kind: string, codec?: string, ext?: string}} PlayReason */
 
 /** @returns {PlayReason[]} */
-export function playReasons(info, name = '', probe = newProbe(), family = browserFamily()) {
+export function playReasons(
+  info,
+  name = '',
+  probe = newProbe(),
+  family = browserFamily(),
+  hdrScreen = screenShowsHdr()
+) {
   if (!info || !info.video || !probe || typeof probe.canPlayType !== 'function') return [];
   /** @type {PlayReason[]} */
   const out = [];
   const v = info.video;
   if (!videoPlaysHere(v, probe)) {
     out.push({ kind: v.codec === 'h264' && v.bit_depth > 8 ? 'video10' : 'video', codec: v.codec });
+  } else if (hdrForSdr(v, hdrScreen)) {
+    out.push({ kind: 'hdr' });
   }
   if (info.audio && !audioPlaysHere(info.audio.codec, probe)) out.push({ kind: 'audio', codec: info.audio.codec });
   if (containerPlaysHere(info, name, probe, family) === 'no') {
@@ -117,17 +138,24 @@ export function playReasons(info, name = '', probe = newProbe(), family = browse
 }
 
 /** True when this browser can play the file as it is (or should try, MKV); false means use the converted stream. */
-export function canPlayHere(info, name = '', probe = newProbe(), family = browserFamily()) {
+export function canPlayHere(
+  info,
+  name = '',
+  probe = newProbe(),
+  family = browserFamily(),
+  hdrScreen = screenShowsHdr()
+) {
   if (!info || !info.video || !probe || typeof probe.canPlayType !== 'function') return true;
-  return playReasons(info, name, probe, family).length === 0;
+  return playReasons(info, name, probe, family, hdrScreen).length === 0;
 }
 
 /** 'copy' when this browser plays the video itself and only the audio or the container is the
- *  problem (the server then keeps the video as it is), else 'full' (NVID-1). */
-export function compatMode(info, probe = newProbe()) {
+ *  problem (the server then keeps the video as it is), else 'full' (NVID-1). An HDR film on a screen
+ *  without HDR is 'full': the picture is tone mapped as it is converted. */
+export function compatMode(info, probe = newProbe(), hdrScreen = screenShowsHdr()) {
   const v = info && info.video;
   if (!v || !probe || typeof probe.canPlayType !== 'function') return 'full';
-  return videoPlaysHere(v, probe) ? 'copy' : 'full';
+  return videoPlaysHere(v, probe) && !hdrForSdr(v, hdrScreen) ? 'copy' : 'full';
 }
 
 /** How to play a video this browser can't play as it is: a kept or short clip as a plain file,

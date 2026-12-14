@@ -689,7 +689,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     const why = S.plan.kind === 'direct' ? [] : whyLines(S.plan.reasons, ctx.name);
     const hdr = info && (info.hdr || (info.video && info.video.hdr));
     const hdrLine =
-      hdr && S.plan.mode === 'full'
+      hdr && S.plan.mode === 'full' && !(S.plan.reasons || []).some((r) => r.kind === 'hdr') // else it is a why line
         ? t('player.hdr_note', 'This is an HDR video. The NAS converts its colours for screens without HDR.')
         : '';
     return html`<div class="kbp-info-title">${titleOf(info, ctx.name)}</div>

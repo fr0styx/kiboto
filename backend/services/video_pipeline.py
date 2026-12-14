@@ -3,8 +3,8 @@ The pieces a video conversion is made of, shared by the live MP4 stream, the kep
 (video_compat.py) and HLS (hls.py). All in-process with PyAV; the image has no ffmpeg program.
 
 - Options: which audio track, stereo or 5.1, which picture subtitle to burn in, the quality.
-- Source: the file opened with hardware decoding (VAAPI through PyAV) when the GPU is passed
-  through and allowed, else on the CPU.
+- Source: the file opened with hardware decoding (VAAPI through PyAV) when Videos' "Use the
+  graphics chip" is on and decoding passed its test clip (video_gpu.py), else on the CPU.
 - Picture: decoded frames scaled for the encoder with one reused scaler; an HDR film (PQ or HLG)
   is tone mapped to SDR on the way (BT.2020 to BT.709, Hable curve) through a 3D LUT, since the
   bundled ffmpeg has no zscale or libplacebo.
@@ -37,12 +37,11 @@ QUALITY_LONG_SIDE = {"original": None, "1080": 1920, "720": 1280, "phone": 854}
 QUALITY_CRF = {"original": "21", "1080": "22", "720": "23", "phone": "26"}
 QUALITY_QSV = {"original": "22", "1080": "23", "720": "25", "phone": "28"}
 DEFAULT_QUALITY = "720"
-RENDER_NODE = "/dev/dri/renderD128"
 HDR_PEAK_NITS = 1000.0  # what most HDR10 films are mastered to; the curve maps it to SDR white
 SDR_WHITE_NITS = 100.0
 LUT_SIZE = 33
 _lut_lock = threading.Lock()
-_hw_state: dict[str, str] = {}
+_hw_state: dict[str, str] = {}  # tests only: {"decode": ""} keeps decoding on the CPU
 
 
 @dataclass(frozen=True)
@@ -94,63 +93,14 @@ def options(
 # --- opening the source -------------------------------------------------------------------------
 
 
-def _hw_allowed() -> bool:
-    from backend import config
-
-    return config.SETTINGS.video_hwenc != "off" and os.path.exists(RENDER_NODE)
-
-
 def hw_decoder() -> str | None:
-    """ "vaapi" when PyAV's ffmpeg decodes on the GPU here and hands back frames the scaler can use
-    (tried once on a tiny clip made in memory), else None (CPU decoding)."""
+    """ "vaapi" when Videos' "Use the graphics chip" is on and decoding passed its test clip
+    (video_gpu.py), else None (CPU decoding). _hw_state["decode"] is a test's own choice."""
     if "decode" in _hw_state:
         return _hw_state["decode"] or None
-    found = ""
-    if _hw_allowed():
-        try:
-            from av.codec.hwaccel import hwdevices_available
+    from backend.services import video_gpu
 
-            if "vaapi" in hwdevices_available() and _hw_decode_works("vaapi"):
-                found = "vaapi"
-        except (ImportError, AttributeError):
-            logger.debug("This PyAV has no hardware decoding", exc_info=True)
-    _hw_state["decode"] = found
-    logger.info("Video decoding: %s", found or "CPU")
-    return found or None
-
-
-_HW_FORMATS = {"vaapi", "qsv", "cuda", "vdpau", "drm_prime", "videotoolbox"}
-
-
-def _hw_decode_works(device: str) -> bool:
-    import io
-
-    import av
-    from av.codec.hwaccel import HWAccel
-    from av.error import FFmpegError
-
-    try:
-        buf = io.BytesIO()
-        with av.open(buf, "w", format="mp4") as out:
-            v = out.add_stream("libx264", rate=10)
-            v.width, v.height, v.pix_fmt = 64, 64, "yuv420p"
-            for i in range(3):
-                frame = av.VideoFrame(64, 64, "yuv420p")
-                frame.pts = i
-                for p in v.encode(frame):
-                    out.mux(p)
-            for p in v.encode():
-                out.mux(p)
-        buf.seek(0)
-        with av.open(buf, "r", hwaccel=HWAccel(device_type=device, allow_software_fallback=False)) as src:
-            for frame in src.decode(video=0):
-                if frame.format.name in _HW_FORMATS:
-                    return False  # frames stay on the GPU: the CPU scaler can't read them
-                frame.reformat(32, 32, "yuv420p")
-                return True
-    except (FFmpegError, OSError, ValueError, TypeError, RuntimeError) as e:
-        logger.info("Hardware decoding unavailable: %s", e)
-    return False
+    return video_gpu.decoder() or None
 
 
 def open_source(path: str, decode_video: bool):

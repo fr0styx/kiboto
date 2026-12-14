@@ -169,7 +169,7 @@ name set beside an old one wins.
 | Variable | Default | Meaning |
 |---|---|---|
 | `KIBOTO_AI_NUM_CTX` | `0` | Chat context window in tokens; 0 uses the built-in size, values under 2048 are ignored. (0–1.04858e+06) |
-| `KIBOTO_VIDEO_HWENC` | `auto` | Convert videos with the iGPU when it can (auto) or always in software (off). (one of `auto`, `off`) |
+| `KIBOTO_VIDEO_HWENC` | `auto` | off keeps video conversion on the processor; auto follows Videos' "Use the graphics chip". (one of `auto`, `off`) |
 | `OLLAMA_HOST` | `(empty)` | The Ollama server (host, host:port or URL); empty finds it. |
 | `LLM_HOST` | `(empty)` | Older name for OLLAMA_HOST, read when that is empty. |
 

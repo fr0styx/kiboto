@@ -618,15 +618,16 @@ class _NoMailServer:
 
 @pytest.fixture(autouse=True)
 def _no_background_threads_of_their_own(monkeypatch):
-    """Two background threads no test starts for real (caldav4, appcv-c): calendar_imip sends
+    """Background threads no test starts for real (caldav4, appcv-c, vidcv-e): calendar_imip sends
     invitation e-mails after the save in a thread of its own (here: at once, in the test), and its
     mail connection is refused below calendar_imip._connect, so a test of _connect still runs the
     real one; app_self_install's install thread is never started (test_appcv_c_access puts in its
-    own that runs at once). A real thread outlived its test and wrote into a later test's Activity."""
+    own that runs at once); nor is video_gpu's first test of the graphics chip (vidcv-e). A real
+    thread outlived its test and wrote into a later test's Activity."""
     import smtplib
     import types
 
-    from backend.services import app_self_install, calendar_imip
+    from backend.services import app_self_install, calendar_imip, video_gpu
 
     monkeypatch.setattr(calendar_imip, "RUN", lambda work, **_kw: work())
     monkeypatch.setattr(
@@ -643,6 +644,7 @@ def _no_background_threads_of_their_own(monkeypatch):
             return None
 
     monkeypatch.setattr(app_self_install, "threading", types.SimpleNamespace(Thread=_NotStarted))
+    monkeypatch.setattr(video_gpu, "threading", types.SimpleNamespace(Thread=_NotStarted))
 
 
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so
@@ -663,6 +665,8 @@ _PROCESS_STORES = (
     ("share_activity", "_seen"),
     ("smb_audit", "_version"),
     ("smb_audit", "_folders"),
+    ("video_compat", "_encoder_choice"),
+    ("video_pipeline", "_hw_state"),
     ("webdav_activity", "_roots"),
 )
 

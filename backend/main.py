@@ -1108,6 +1108,9 @@ async def lifespan(app: FastAPI):
     _start_home_assistant()
     _start_app_names()
     threading.Thread(target=_resume_sftp, name="SFTP", daemon=True).start()
+    from backend.services import video_gpu
+
+    video_gpu.first_start()  # a GPU that converted before Videos' setting: its test clip, once
     from backend import first_run
 
     first_run.refresh()  # the first-time code is on the machine's screen while it is waiting

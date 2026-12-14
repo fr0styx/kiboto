@@ -21,7 +21,7 @@ What the backend does today that needs root (counted on 23 Nov 2026 from the cod
 | Accounts and file servers | `useradd`, `userdel`, `smbpasswd`, `smbcontrol`, `exportfs`; `/etc/samba`, the exports file |
 | The machine | `hostnamectl`, `timedatectl`, `systemctl`, `systemd-run`, `networkctl`, `ip`, `nft`, `ethtool`; `/etc/systemd/network`, `/etc/hosts`, `/etc/issue.d`, `/etc/motd.d` |
 | Packages and updates | `apt-get`, `dpkg`, `apt-mark`; `/opt/kiboto` (the update and the way back) |
-| Hardware | `/sys/class` (fans, the RTC wake-up, LEDs), `/dev/fb0` (the front screen), USB serial and HID devices (light bar, UPS), `/dev/kvm`, `ledctl` |
+| Hardware | `/sys/class` (fans, the RTC wake-up, LEDs), `/dev/fb0` (the front screen), USB serial and HID devices (light bar, UPS), `/dev/kvm`, `/dev/dri/renderD*` (the render group: Videos' graphics chip), `ledctl` |
 | Docker | the Docker socket (root-equivalent), already behind the allow-list proxy |
 | Keys | `systemd-creds` and the TPM, `/etc/kiboto/keys` |
 | People's files | the Files app, uploads, WebDAV, SFTP, copies, the Recycle Bin, snapshots, the AI index, the malware scan, the ransomware guard: reading and writing files owned by many people, and handing new files to the folder's owner (`chown`) |

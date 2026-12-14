@@ -45,7 +45,9 @@ SCRIPT_USER = "kiboto-script"
 VM_RUN_DIR = "/run/kiboto-vms"
 VM_TMPFILES = "/etc/tmpfiles.d/kiboto-vms.conf"
 ELEVATION_TICKET_MARK = "/etc/kiboto/require-elevation-ticket"
-GROUPS = ("users", "dialout", "kvm")  # shared folders, the front screen, virtual machines
+# shared folders, the front screen, virtual machines, the graphics chip (/dev/dri/renderD*: Videos'
+# "Use the graphics chip"). Nothing more: not video, not display (tests/test_web_user.py pins it)
+GROUPS = ("users", "dialout", "kvm", "render")
 DROP_IN = "/etc/systemd/system/kiboto.service.d/web-user.conf"
 OFF_MARK = "/etc/kiboto/web-user.off"  # root chose root: the default leaves it so
 MANAGED = "/etc/kiboto/managed"  # written by install.sh: a machine Kiboto runs
@@ -530,9 +532,7 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     # its home is the data folder (Sigstore keeps its trust root there), also for a user made before
     if do(["usermod", "--home", data_dir, USER])[0] != 0:
         problems.append(f"the home of {USER} is not {data_dir}")
-    for group in GROUPS:
-        if do(["getent", "group", group])[0] == 0 and do(["usermod", "-aG", group, USER])[0] != 0:
-            problems.append(f"{USER} is not in {group}")
+    problems += _join_groups(do)
     if do(["chown", "-R", f"{USER}:{USER}", data_dir])[0] != 0:
         problems.append(f"{data_dir} was not given to {USER}")
     keep_roots_own(data_dir)  # Samba's private folder, root's logs and their rotated copies stay root's
@@ -561,6 +561,15 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     return problems
 
 
+def _join_groups(do: Run) -> list[str]:
+    """The web user joins GROUPS this machine has; what could not be done."""
+    problems = []
+    for group in GROUPS:
+        if do(["getent", "group", group])[0] == 0 and do(["usermod", "-aG", group, USER])[0] != 0:
+            problems.append(f"{USER} is not in {group}")
+    return problems
+
+
 def _write_drop_in(drop_in: str, text: str) -> None:
     os.makedirs(os.path.dirname(drop_in), exist_ok=True)
     with open(drop_in + ".new", "w", encoding="utf-8") as f:
@@ -579,6 +588,8 @@ def brought_up_to_date(do: Run, drop_in: str = DROP_IN, data_dir: str = "") -> b
     except OSError:
         return False
     _write_drop_in(drop_in, want)
+    for p in _join_groups(do):  # a group added since (render): also in /etc/group, not only the unit
+        logger.warning("[WebUser] %s", p)
     do(["systemctl", "daemon-reload"], timeout=60)
     logger.warning("[WebUser] kiboto.service's protections brought up to date: from its next start")
     return True

@@ -66,7 +66,7 @@ def test_turning_it_on_makes_the_user_and_the_drop_in(tmp_path, monkeypatch):
     assert ["setfacl", "-m", "u:kiboto:rwX", str(apps / "it-tools" / "docker-compose.yml")] in ran
     assert not [c for c in ran if c[-1] == str(apps / "it-tools" / "data")]  # the app's own data: left alone
     assert ["setfacl", "-R", "-P", "-d", "-m", "u:kiboto:rwX", str(vms)] in ran
-    assert "SupplementaryGroups=users dialout kvm" in text
+    assert "SupplementaryGroups=users dialout kvm render" in text
     assert ran[-1] == ["systemctl", "daemon-reload"]
     off = tmp_path / "web-user.off"
     assert web_user.is_on(str(drop_in))
@@ -271,3 +271,34 @@ def test_a_link_given_to_setfacl_is_refused_and_walks_follow_none(tmp_path):
     assert web_user._let_in(do, str(tmp_path / "away"), recursive=True) is False and ran == []
     assert web_user._let_in(do, str(tmp_path), recursive=True)
     assert ran[0][:3] == ["setfacl", "-R", "-P"]
+
+
+def test_the_web_user_joins_exactly_these_groups_and_nothing_more():
+    """render for the graphics chip (Videos' test clip); never video, display or any other group."""
+    assert web_user.GROUPS == ("users", "dialout", "kvm", "render")
+    lines = [
+        line
+        for line in web_user.unit_text("/var/lib/kiboto").splitlines()
+        if line.startswith(("SupplementaryGroups", "Group"))
+    ]
+    assert lines == ["Group=kiboto", "SupplementaryGroups=users dialout kvm render"]
+
+
+def test_an_install_from_before_joins_render_at_the_doors_next_start(tmp_path):
+    data, drop_in, off, managed = tmp_path / "data", tmp_path / "web-user.conf", tmp_path / "off", tmp_path / "managed"
+    data.mkdir()
+    managed.write_text("x\n")
+    older = web_user.unit_text(str(data)).replace(" kvm render\n", " kvm\n")  # what the Kiboto before wrote
+    assert older != web_user.unit_text(str(data))
+    drop_in.write_text(older)
+    ran, do = _runner()
+    assert web_user.default(do, str(drop_in), str(off), str(managed), str(data)) == (
+        "already on (protections brought up to date)"
+    )
+    assert "SupplementaryGroups=users dialout kvm render\n" in drop_in.read_text()
+    assert ["usermod", "-aG", "render", "kiboto"] in ran and ran[-1] == ["systemctl", "daemon-reload"]
+    drop_in.write_text(older)
+    ran, do = _runner({"getent": (2, "")})  # a machine without the group: the unit still names it, no usermod
+    web_user.default(do, str(drop_in), str(off), str(managed), str(data))
+    assert [c for c in ran if c[0] == "getent"] == [["getent", "group", g] for g in web_user.GROUPS]
+    assert not [c for c in ran if c[0] == "usermod"]

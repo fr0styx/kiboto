@@ -336,11 +336,13 @@ def test_a_stopped_live_stream_frees_its_slot(here):
     assert ok.is_set()
 
 
-def test_hardware_decoding_is_only_used_when_it_hands_back_usable_frames(monkeypatch):
+def test_hardware_decoding_is_only_used_when_the_graphics_chip_setting_says_so(monkeypatch):
+    from backend.services import video_gpu
+
     monkeypatch.delitem(video_pipeline._hw_state, "decode", raising=False)
-    monkeypatch.setattr(video_pipeline, "_hw_allowed", lambda: True)
-    monkeypatch.setattr(video_pipeline, "_hw_decode_works", lambda device: False)
-    assert video_pipeline.hw_decoder() is None  # e.g. a GPU whose frames stay on the GPU
-    monkeypatch.delitem(video_pipeline._hw_state, "decode")
-    monkeypatch.setattr(video_pipeline, "_hw_allowed", lambda: False)
-    assert video_pipeline.hw_decoder() is None
+    monkeypatch.setattr(video_gpu, "decoder", lambda: "")
+    assert video_pipeline.hw_decoder() is None  # off, or its test clip failed to decode on the GPU
+    monkeypatch.setattr(video_gpu, "decoder", lambda: "vaapi")
+    assert video_pipeline.hw_decoder() == "vaapi"
+    monkeypatch.setitem(video_pipeline._hw_state, "decode", "")
+    assert video_pipeline.hw_decoder() is None  # a test's own choice wins

@@ -199,6 +199,8 @@ export function whyLines(reasons, name = '') {
         return t('player.why_track', 'The NAS switches to the sound track you chose.');
       case 'burn':
         return t('player.why_burn', 'The NAS draws the subtitles into the picture.');
+      case 'hdr':
+        return t('player.hdr_note', 'This is an HDR video. The NAS converts its colours for screens without HDR.');
       case 'quality':
         return t('player.why_quality', 'The NAS sends a smaller copy, for a slow connection.');
       case 'night_nas':

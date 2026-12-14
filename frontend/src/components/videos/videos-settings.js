@@ -4,8 +4,9 @@
  *
  * - For the household: Folders (everyone sees the folders they may open; people who manage Kib add,
  *   read and sort them, videos-library.js), Online details & artwork and Age limits & family (for
- *   administrators, videos-online.js), and Sharing at home (DLNA and casting live in Settings →
- *   Network; Watch together starts from the player).
+ *   administrators, videos-online.js), Sharing at home (DLNA and casting live in Settings →
+ *   Network; Watch together starts from the player), and Converting videos (administrators: Use the
+ *   graphics chip, videos-gpu.js).
  * - For you: Playback and subtitles (the player's own choices, kept with the account so they follow
  *   the person to every device: player/prefs.js), your own TMDb and OpenSubtitles keys (drawn here by
  *   management/media-online.js; they were in My account until setui-b), your age
@@ -23,6 +24,7 @@ import { bindOnline, limitsHtml, loadOnline, subsHtml, tmdbHtml } from './videos
 import { loadPrefs, savePrefs, SUB_BGS, SUB_POSITIONS, SUB_SIZES } from '../player/prefs.js';
 import { showToast } from '../../toast.js';
 import { bindOfflineSettings, capHtml, copiesHtml } from './videos-offline.js';
+import { bindGpu, gpuHtml } from './videos-gpu.js';
 
 export const QUALITIES = ['auto', 'original', '1080', '720', 'phone'];
 
@@ -46,15 +48,20 @@ const COUNTRY = () => ({
 export async function loadSettings(get) {
   const lib = (await get('/api/videos/library')) || {};
   const caps = { online: Boolean(lib.can_set_online), limits: Boolean(lib.can_set_limits) };
-  const [extra, offline] = await Promise.all([
+  const [extra, offline, gpu] = await Promise.all([
     caps.online || caps.limits ? loadOnline(get, caps) : { online: null, ratings: null },
     lib.offline_on || caps.online
       ? Promise.resolve()
           .then(() => get('/api/videos/offline'))
           .catch(() => null)
       : null,
+    caps.online
+      ? Promise.resolve()
+          .then(() => get('/api/videos/gpu'))
+          .catch(() => null)
+      : null,
   ]);
-  return { lib, online: extra.online, ratings: extra.ratings, offline: offline || null };
+  return { lib, online: extra.online, ratings: extra.ratings, offline: offline || null, gpu: gpu || null };
 }
 
 /** Opens the place in Settings a row points to; false when Settings is not there (tests, sign-out). */
@@ -281,6 +288,7 @@ export function sectionsFor(d) {
     house.push({ id: 'sharing', title: t('vset.sharing', 'Sharing at home'), body: sharingBody() });
   if (d.offline && d.offline.can_set)
     house.push({ id: 'offline', title: t('voff.sec_house', 'Copies to watch offline'), body: capHtml(d.offline) });
+  if (d.gpu && d.gpu.chip) house.push({ id: 'gpu', title: t('vgpu.title', 'Converting videos'), body: gpuHtml(d.gpu) });
   const you = [
     { id: 'playback', title: t('vset.playback', 'Playback and subtitles'), body: playbackHtml(d.prefs || loadPrefs()) },
     { id: 'browse', title: t('vset.browsing', 'Browsing'), body: browseHtml(d.view) },
@@ -363,6 +371,7 @@ export function bindSettings(host) {
   lib.update(host.data && host.data.lib);
   const online = bindOnline({ body: host.body, reload: host.reload });
   const offline = bindOfflineSettings({ body: host.body, reload: host.reload, say: showToast });
+  const gpu = bindGpu({ body: host.body });
   const own = host.body.querySelector('[data-vset-own-online]'); // your own keys (setui-b: from My account)
   if (own)
     import('../management/media-online.js')
@@ -401,6 +410,7 @@ export function bindSettings(host) {
       lib?.destroy();
       online.destroy();
       offline.destroy();
+      gpu.destroy();
       host.body.removeEventListener('click', onClick);
       host.body.removeEventListener('change', onChange);
     },
