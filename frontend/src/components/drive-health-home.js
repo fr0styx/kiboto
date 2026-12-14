@@ -5,7 +5,7 @@
  * no bay goes by its model.
  *
  * The verdict words and how they look: Healthy, Keep an eye on it (an amber outline), Replace soon
- * (filled amber), red only for a drive that fails now or runs too hot, Asleep (grey, a moon) for a
+ * (a red outline, the drawn front's red light), filled red for a drive that fails now or runs too hot, Asleep (grey, a moon) for a
  * sleeping drive that was fine when last read, and Can't read. A sleeping drive with a known
  * problem keeps its problem word, with the moon and the time of its last reading. Everything here
  * comes from the stored readings and the bay map: no drive is woken to draw it.
@@ -19,6 +19,7 @@ import { formatBytes, formatDate, formatTime } from '../format.js';
 import { labelText, summaryText } from './drive-health-report.js';
 import { baySlots } from './drive-health-bays.js';
 import { degrees } from './drive-health-prefs.js';
+import { STATE, VERDICT_ICON, art, icon, lens, moon, stick } from './drive-health-art.js';
 
 // --- who may do what: the scopes the routes check (backend/api/drives.py, system.py, storage.py) ---
 
@@ -317,70 +318,198 @@ export function bannerHtml(ctx) {
   </div>`;
 }
 
-/** A bay as a drive caddy (a button that opens the drive), or an empty bay. */
-function caddyHtml(slot, d, ctx) {
+// --- the front of the NAS, drawn (boards DrivesFront, DrivesFrontPhone; parts in drive-health-art.js) ---
+
+const isUsb = (d) => d.transport === 'usb' || d.kind === 'usb';
+const isNvme = (d) => d.kind === 'nvme' || d.transport === 'nvme' || String(d.dev || '').startsWith('nvme');
+const sizeOf = (d) => (Number(d.capacity_bytes) > 0 ? formatBytes(d.capacity_bytes, { si: true, decimals: 0 }) : '');
+const noDot = (s) => String(s || '').replace(/[.。]\s*$/, '');
+
+/** "Hard drive", "SSD", "NVMe drive": the kind without the size (the sled prints the size above it). */
+function kindOnly(d) {
+  const kind = d.kind || (isNvme(d) ? 'nvme' : '');
+  if (kind === 'hdd') return t('dhh.hdd', 'Hard drive');
+  if (kind === 'ssd') return t('dhh.ssd', 'SSD');
+  if (kind === 'nvme') return t('dhh.nvme', 'NVMe drive');
+  return '';
+}
+
+/** The pool's name for a drawing (the copy it holds is in the title and the button's label). */
+const poolName = (d, ctx) => (ctx.pools && ctx.pools.get(d.dev)?.name) || poolWords(d, ctx);
+
+/** A sleeping drive's last reading with its time, or the temperature now; " · running hot" past its limit. */
+function tempLine(d, ctx, short = false) {
+  if (d.temp == null) return { text: '', hot: false };
+  const hot = !d.asleep && (tooHot(d) || d.temp >= limitsOf(d, ctx.limits, ctx.notes)[0]);
+  if (short) return { text: `${String(degrees(d.temp)).split(' ')[0]}°`, hot }; // "41°": the phone's narrow sled
+  const words = tempWords(d);
+  return { text: hot ? t('dhh.temp_hot', '{temp} · running hot', { temp: words }) : words, hot };
+}
+
+/** What a screen reader hears for a drive: where, what, the verdict and why, the temperature. */
+function driveLabel(name, d, ctx) {
+  const what = [kindWord(d), poolWords(d, ctx)].filter(Boolean).join(' · ');
+  const v = look(d);
+  const why = ['is-ok', 'is-asleep'].includes(v.cls) && !v.asleep ? '' : noDot(reasonWords(d));
+  return [what ? `${name}: ${what}` : name, v.word, why, tempWords(d)].filter(Boolean).join('. ');
+}
+
+/** The drawing's state classes of a drive: st-* for the light, is-* for the words, is-sleeping for the moon. */
+function stateOf(d) {
+  const v = look(d);
+  const st = STATE[v.cls] || 'st-cant';
+  return { v, st, cls: `${st} ${v.cls}${v.asleep && st !== 'st-sleep' ? ' is-sleeping' : ''}` };
+}
+
+const wordHtml = (st, word, withLens = false) =>
+  html`<span class="dhf-word">${withLens ? lens() : icon(VERDICT_ICON[st])}<span>${word}</span></span>`;
+
+/** A bay: the sled drawn, its name, the size, kind and pool, the verdict and the temperature; a button
+ *  that opens the drive. An empty bay is the open slot, not a button. */
+function sledHtml(s, d, ctx) {
   if (!d)
-    return html`<li><div class="dh-tile dh-caddy is-empty">
-      <span class="dh-tile-top"><span class="dh-tile-bay">${slot.label}</span><span class="dh-led" aria-hidden="true"></span></span>
-      <span class="dh-slots" aria-hidden="true"></span>
-      <span class="dh-empty-mark" aria-hidden="true">+</span>
-      <span class="dh-tile-kind">${t('dhp.bay_empty', 'Empty')}</span>
-      <span class="dh-hint">${t('dhh.empty_bay', 'Room for a spare or a bigger pool')}</span>
-    </div></li>`;
-  const v = look(d);
+    return html`<li><div class="dhf-sled is-empty">${art('dhf-art', 'empty', '0 0 140 210')}<span class="dhf-name">${s.label}</span><span class="dhf-empty">${t('dhp.bay_empty', 'Empty')}</span></div></li>`;
+  const { v, st, cls } = stateOf(d);
+  const name = driveName(d, ctx.bays) || s.label;
+  const where = [kindOnly(d), poolName(d, ctx)].filter(Boolean).join(' · ');
+  const temp = tempLine(d, ctx);
+  // a verdict that takes two lines leaves the pool one line on a narrow sled (drive-health-lazy.css)
+  const long = v.word.length > 14 ? ' is-long' : '';
+  return html`<li><button type="button" class="dhf-sled ${cls}${long}" data-dh-dev="${d.dev}" aria-label="${driveLabel(name, d, ctx)}">
+    ${art('dhf-art', 'sled', '0 0 140 210')}
+    <span class="dhf-name" title="${name}">${name}</span>
+    <span class="dhf-info">
+      <span class="dhf-size">${sizeOf(d)}</span>
+      ${where ? html`<span class="dhf-kind" title="${[kindOnly(d), poolWords(d, ctx)].filter(Boolean).join(' · ')}">${where}</span>` : ''}
+      ${wordHtml(st, v.word)}
+      ${temp.text ? html`<span class="dhf-temp${temp.hot ? ' is-hot' : ''}">${d.asleep ? '' : icon('temp')}<span>${temp.text}</span></span>` : ''}
+    </span>
+    <span class="dhf-open" aria-hidden="true">${t('apps.open_name', 'Open {name}', { name })} ›</span>
+  </button></li>`;
+}
+
+/** A bay on a phone: the small sled with its number, the size and the verdict icon with the temperature. */
+function miniHtml(s, d, ctx) {
+  const no = String(s.slot ?? '');
+  if (!d)
+    return html`<li><div class="dhf-mini is-empty">${art('dhf-art', 'empty-mini', '0 0 54 100')}<span class="dhf-no">${no}</span><span class="dhf-empty">${t('dhp.bay_empty', 'Empty')}</span></div></li>`;
+  const { st, cls } = stateOf(d);
+  const name = driveName(d, ctx.bays) || s.label;
+  return html`<li><button type="button" class="dhf-mini ${cls}" data-dh-dev="${d.dev}" aria-label="${driveLabel(name, d, ctx)}">
+    ${art('dhf-art', 'mini', '0 0 54 100')}<span class="dhf-no">${no}</span>
+    <span class="dhf-info"><span class="dhf-size">${sizeOf(d)}</span><span class="dhf-word">${icon(VERDICT_ICON[st])}<span>${tempLine(d, ctx, true).text}</span></span></span>
+  </button></li>`;
+}
+
+/** An M.2 stick (or an NVMe drive in no known slot): the stick drawn, a hot one with its heat; the slot
+ *  and the drive, the verdict, the temperature. */
+function stickHtml(slot, d, ctx) {
+  const { v, st, cls } = stateOf(d);
+  const name = slot.label || driveName(d, ctx.bays);
+  const temp = tempLine(d, ctx, ctx.phone);
+  const where = slot.slot != null ? t('dhh.slot_n', 'Slot {n}', { n: slot.slot }) : name;
+  const pool = ctx.pools && ctx.pools.get(d.dev);
+  return html`<li><button type="button" class="dhf-stick ${cls}" data-dh-dev="${d.dev}" aria-label="${driveLabel(name, d, ctx)}">
+    ${stick(temp.hot)}
+    <span class="dhf-l1">${lens()}<span>${ctx.phone ? where : [where, kindWord(d)].filter(Boolean).join(' · ')}</span></span>
+    ${ctx.phone ? '' : wordHtml(st, v.word)}
+    ${
+      ctx.phone
+        ? html`<span class="dhf-word">${icon(VERDICT_ICON[st])}<span class="dhf-temp${temp.hot ? ' is-hot' : ''}">${temp.text}</span></span>`
+        : temp.text
+          ? html`<span class="dhf-temp${temp.hot ? ' is-hot' : ''}">${d.asleep ? '' : icon('temp')}<span>${temp.text}</span></span>`
+          : ''
+    }
+    ${pool || ctx.phone ? '' : html`<span class="dhf-kind">${t('dhh.no_pool', 'Not in a pool')}</span>`}
+  </button></li>`;
+}
+
+/** The sticks inside the case, grouped by pool under a bracket that names it (members side by side). */
+function insideHtml(items, ctx) {
+  const groups = [];
+  for (const [slot, d] of items) {
+    const p = ctx.pools && ctx.pools.get(d.dev);
+    const key = p ? p.name : '';
+    const g = key ? groups.find((x) => x.key === key) : null;
+    if (g) g.items.push([slot, d]);
+    else groups.push({ key, p, items: [[slot, d]] });
+  }
+  const label = t('dhh.inside_case', 'Inside the case');
+  return html`<div class="dhf-part dhf-in"><span class="dhf-label" aria-hidden="true">${label}</span>
+    <ul class="dhf-inside" aria-label="${label}">${groups.map((g) => {
+      const name = g.p && g.p.copies ? t('dhh.pool_mirrored', '{pool} · mirrored', { pool: g.key }) : g.key;
+      return html`<li class="dhf-pool${name ? '' : ' no-pool'}">${name ? html`<span class="dhf-bracket" aria-hidden="true"><b title="${name}">${name}</b></span>` : ''}
+        <ul class="dhf-sticks">${g.items.map(([slot, d]) => stickHtml(slot, d, ctx))}</ul></li>`;
+    })}</ul></div>`;
+}
+
+/** A disk plugged in by USB: the disk on its cable (the disk alone on a phone), its size and pool, the verdict. */
+function usbHtml(d, ctx) {
+  const { v, st, cls } = stateOf(d);
   const name = driveName(d, ctx.bays);
-  const note =
-    v.asleep && v.cls !== 'is-asleep' ? html`<span class="dh-tile-note"> · ${t('dh.asleep', 'Asleep')}</span>` : '';
-  const role = poolWords(d, ctx);
-  return html`<li><button type="button" class="dh-tile dh-caddy ${v.cls}" data-dh-dev="${d.dev}">
-    <span class="dh-tile-top"><span class="dh-tile-bay" title="${name}">${name}${note}</span><span class="dh-led" aria-hidden="true"></span></span>
-    <span class="dh-slots" aria-hidden="true"></span>
-    <span class="dh-tile-kind">${kindWord(d)}</span>
-    <span class="dh-tile-role" title="${role}">${role}</span>
-    <span class="dh-tile-foot">${pillHtml(d)}<span class="dh-tile-reason">${reasonWords(d)}</span>${tempHtml(d, true)}</span>
+  const temp = tempLine(d, ctx, ctx.phone);
+  const pic = ctx.phone ? art('dhf-art', 'usb', '0 0 64 84') : art('dhf-art', 'cable', '0 0 78 96');
+  const line = ctx.phone ? sizeOf(d) : [t('dhh.usb_disk', 'USB disk'), sizeOf(d)].filter(Boolean).join(' · ');
+  const read = st === 'st-cant' ? t('dhh.no_usb_read', 'No readings over USB') : temp.text;
+  return html`<li><button type="button" class="dhf-usb ${cls}" data-dh-dev="${d.dev}" aria-label="${driveLabel(name, d, ctx)}">
+    ${pic}<span class="dhf-usb-text">
+      <span class="dhf-l1">${line}</span>
+      ${ctx.phone ? '' : html`<span class="dhf-kind" title="${poolWords(d, ctx) || name}">${poolName(d, ctx) || name}</span>`}
+      ${ctx.phone ? wordHtml(st, v.word) : wordHtml(st, v.word, true)}
+      ${ctx.phone || !read ? '' : html`<span class="dhf-kind${temp.hot ? ' is-hot' : ''}">${read}</span>`}
+    </span>
   </button></li>`;
 }
 
-/** A drive outside the bays (an M.2 slot inside, a USB disk) as a slim strip under them: where it
- *  sits, then the drive and its pool as two lines of whole words (a long pool name ends in "…", its
- *  title says it all), the verdict and the temperature at the right. A narrow strip puts the drive
- *  under the slot so the words never squeeze (drive-health-lazy.css). */
-function stripHtml(label, d, ctx) {
-  const v = look(d);
-  const role = poolWords(d, ctx);
-  const name = label ? kindWord(d) || driveName(d, ctx.bays) : driveName(d, ctx.bays);
-  return html`<li><button type="button" class="dh-strip ${v.cls}${label ? '' : ' is-bare'}" data-dh-dev="${d.dev}">
-    ${label ? html`<span class="dh-strip-where">${label}</span>` : ''}
-    <span class="dh-strip-name"><strong class="dh-strip-kind">${name}</strong> ${role ? html`<span class="dh-strip-role" title="${role}">${role}</span>` : ''}</span>
-    ${pillHtml(d)}${tempHtml(d)}
-  </button></li>`;
-}
-
-/** The front of the NAS: its bays as caddies in a row, then the M.2 slots and other drives as strips. */
+/** The front of the NAS, drawn: the bays as sleds in the case, then the M.2 sticks inside it grouped by
+ *  pool and the disks plugged in by USB. `ctx.phone` draws the phone's small sleds. A drive in no bay
+ *  that is neither NVMe nor USB gets a sled after the bays; with no bay map every such drive does.
+ *  @param {any[]} drives
+ *  @param {any} config
+ *  @param {Map<string, any>} bays
+ *  @param {{ phone?: boolean, pools?: any, limits?: any, notes?: any }} [ctx] */
 export function baysHtml(drives, config, bays, ctx = {}) {
+  /** @type {any} */
   const c = { ...ctx, drives, bays };
   const slots = baySlots(config);
   const devs = new Map((drives || []).map((d) => [d.dev, d]));
   const front = slots.filter((s) => s.kind !== 'm2');
   const placed = new Set(slots.filter((s) => s.dev && devs.has(s.dev)).map((s) => s.dev));
-  const usb = (d) => d.transport === 'usb' || d.kind === 'usb';
-  const strips = [
-    ...slots
-      .filter((s) => s.kind === 'm2' && devs.has(s.dev))
-      .map((s) => [t('dhh.inside', 'Inside · {slot}', { slot: s.label }), devs.get(s.dev)]),
-    ...(drives || []).filter((d) => !placed.has(d.dev)).map((d) => [usb(d) ? 'USB' : '', d]),
+  const loose = (drives || []).filter((d) => !placed.has(d.dev));
+  const usb = loose.filter(isUsb);
+  const inside = [
+    ...slots.filter((s) => s.kind === 'm2' && devs.has(s.dev)).map((s) => [s, devs.get(s.dev)]),
+    ...loose.filter((d) => !isUsb(d) && isNvme(d)).map((d) => [{ label: driveName(d, bays) }, d]),
   ];
-  const tiles = placed.size
-    ? front.map((s) => caddyHtml(s, s.dev ? devs.get(s.dev) : null, c))
-    : (drives || []).filter((d) => !usb(d)).map((d) => caddyHtml({ label: '' }, d, c));
-  const rest = placed.size ? strips : strips.filter(([, d]) => usb(d));
-  return html`<section class="dh-box dh-home-bays" aria-labelledby="dh-front-h">
+  const extra = loose.filter((d) => !isUsb(d) && !isNvme(d));
+  const sleds = [
+    ...front.map((s) => [s, s.dev ? devs.get(s.dev) : null]),
+    ...extra.map((d, i) => [{ label: driveName(d, bays), slot: front.length + i + 1 }, d]),
+  ];
+  const used = front.filter((s) => s.dev && devs.has(s.dev)).length;
+  const cols = sleds.length <= 6 ? sleds.length : Math.ceil(sleds.length / 2);
+  const one = c.phone ? miniHtml : sledHtml;
+  const usbLabel = c.phone ? 'USB' : t('dhh.usb_plugged', 'Plugged in by USB');
+  const head = front.length ? t('dhh.front', 'Front of the NAS') : t('dhh.your_drives', 'Your drives');
+  return html`<section class="dh-box dh-home-bays dhf${c.phone ? ' is-phone' : ''}" aria-label="${head}">
     <div class="dh-box-head">
-      <h4 id="dh-front-h">${placed.size ? t('dhh.front', 'Front of the NAS') : t('dhh.your_drives', 'Your drives')}</h4>
+      <h4>${head}</h4>
       <span class="dh-hint">· ${t('dhh.front_hint', 'Choose a drive to open it.')}</span>
+      ${front.length && !c.phone ? html`<span class="dh-hint dhf-count">${t('dhh.bays_used', 'Bays in use: {used} of {n}', { used, n: front.length })}</span>` : ''}
     </div>
-    <ul class="dh-tiles">${tiles}</ul>
-    ${rest.length ? html`<ul class="dh-strips">${rest.map(([label, d]) => stripHtml(label, d, c))}</ul>` : ''}
+    ${
+      sleds.length
+        ? html`<div class="dhf-case"><ul class="dhf-bays dhf-cols-${cols}" aria-label="${head}">${sleds.map(([s, d]) => one(s, d, c))}</ul></div>`
+        : ''
+    }
+    ${
+      inside.length || usb.length
+        ? html`<div class="dhf-under${inside.length && usb.length ? ' is-both' : ''}">
+          ${inside.length ? insideHtml(inside, c) : ''}
+          ${usb.length ? html`<div class="dhf-part dhf-usbs"><span class="dhf-label" aria-hidden="true">${usbLabel}</span><ul class="dhf-usblist" aria-label="${usbLabel}">${usb.map((d) => usbHtml(d, c))}</ul></div>` : ''}
+        </div>`
+        : ''
+    }
   </section>`;
 }
 
@@ -413,17 +542,18 @@ export function miniBaysHtml(drives, config, bays, marks = new Map()) {
   return cells.length ? html`<ul class="dh-mini" aria-hidden="true">${cells}</ul>` : '';
 }
 
-/** The colours and their words, and that backups still matter. */
+/** The lights and their words (the moon and the hollow ring tell Asleep and Can't read by shape), and
+ *  that backups still matter. */
 export function legendHtml() {
   const items = [
-    ['is-ok', t('dh.label.ok', 'Healthy')],
-    ['is-watch', t('dh.label.watch', 'Keep an eye on it')],
-    ['is-soon', t('dh.label.soon_replace', 'Replace soon')],
-    ['is-asleep', t('dh.asleep', 'Asleep')],
-    ['is-unknown', t('dhh.cant_read', 'Can’t read')],
+    ['st-ok', t('dh.label.ok', 'Healthy')],
+    ['st-watch', t('dh.label.watch', 'Keep an eye on it')],
+    ['st-soon', t('dh.label.soon_replace', 'Replace soon')],
+    ['st-sleep', t('dh.asleep', 'Asleep')],
+    ['st-cant', t('dhh.cant_read', 'Can’t read')],
   ];
   return html`<div class="dh-legend">
-    <ul class="dh-legend-list">${items.map(([cls, word]) => html`<li class="${cls}"><span class="dh-led" aria-hidden="true"></span>${word}</li>`)}</ul>
+    <ul class="dh-legend-list">${items.map(([cls, word]) => html`<li class="${cls}">${cls === 'st-sleep' ? moon() : ''}${lens()}${word}</li>`)}</ul>
     <span class="dh-hint dh-backups">${t('dhh.backups', 'Even a drive with no warning signs can fail without warning. Keep backups.')}</span>
   </div>`;
 }

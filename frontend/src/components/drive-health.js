@@ -42,6 +42,7 @@ export function roleWord(role) {
 import {
   asleepWords,
   bayIndex,
+  baysHtml,
   ICONS,
   look,
   miniBaysHtml,
@@ -92,6 +93,7 @@ import { latestValues, readingCards, readingCardsHtml } from './drive-health-rea
 import { counterName, historyBody, mountHistory, tempLimits } from './drive-health-history.js';
 import { errorLogHtml } from './drive-health-errlog.js';
 import { degrees, myDrivePrefs } from './drive-health-prefs.js';
+import { DEFS } from './drive-health-art.js';
 
 export { labelText, summaryText, reportCsv, historyBody, scheduleText };
 
@@ -154,10 +156,14 @@ export function driveCardHtml(d, selected, bays = _bays, lead = false) {
   return `<li class="dh-lead ${look(d).cls}">${card}<div class="dh-lead-actions"><button type="button" class="dh-pbtn" data-dh-dev="${escapeHtml(d.dev)}">${escapeHtml(t('dhr.todo', 'What to do'))}</button>${light}</div></li>`;
 }
 
-/** The one sentence about every drive, its border the worst drive's verdict. */
+/** The one sentence about every drive, its border the worst drive's verdict; under it the phone's
+ *  drawn front of the NAS (DrivesFrontPhone). */
 export function overallHtml(data, bays = _bays) {
   const drives = (data && data.drives) || [];
-  return `<div class="dh-overall ${drives.length ? householdClass(drives) : ''}"><p class="dh-overall-text">${escapeHtml(householdSentence(drives, bays))}</p>${drives.length ? miniBaysHtml(drives, _bayConfig, bays) : ''}</div>`;
+  const front = drives.length
+    ? baysHtml(drives, _bayConfig, bays, { pools: _pools, limits: _limits, notes: _notes, phone: true })
+    : '';
+  return `<div class="dh-overall ${drives.length ? householdClass(drives) : ''}"><p class="dh-overall-text">${escapeHtml(householdSentence(drives, bays))}</p></div>${front}`;
 }
 
 // What a finding's button does, by the kind of advice it gives (a test only for whoever may run one)
@@ -622,6 +628,7 @@ function renderHome() {
       schedule: _schedule,
       checked: _checked,
       canSettings: may(RIGHTS.admin) || may(RIGHTS.alerts),
+      phone: onPhone(),
     })
   );
   renderRetired();
@@ -793,6 +800,7 @@ function windowHtml() {
       ${may(RIGHTS.admin) || may(RIGHTS.alerts) ? `<button type="button" class="dh-hbtn" data-dh-nav="settings">${ICONS.sliders}<span class="dh-hbtn-text" data-i18n="dhh.settings">${label('dhh.settings', 'Settings')}</span></button>` : ''}
     </div>
     <p id="dh-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+    ${DEFS}
     <div class="dh-body">
       <aside class="dh-side">
         <div id="dh-overall"></div>

@@ -19,21 +19,21 @@
 .dh-asleep { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--track); font-size: var(--kb-fs-xs); }
 .dh-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--muted); }
 .dh-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; border: 1.5px solid transparent; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; background: var(--track); color: var(--kb-text); }
-/* the word always beside the colour: Healthy green, Keep an eye on it an amber outline, Replace soon filled
-   amber (both amber on purpose, SET-09), red only for failing or too hot, Asleep grey, Can't read dashed */
+/* the word always beside the colour: Healthy green, Keep an eye on it an amber outline, Replace soon a red
+   outline (the drawn front's red light), filled red for failing or too hot, Asleep grey, Can't read dashed */
 .dh-pill.is-ok { background: color-mix(in srgb, var(--ok) 18%, var(--card)); color: var(--kb-text-ok, var(--ok)); }
 .dh-pill.is-watch { background: var(--card); border-color: var(--warn); color: var(--kb-text-warn, var(--warn)); }
-.dh-pill.is-soon { background: var(--warn); }
-/* dark ink on amber in every theme: the Replace soon pill and the page's amber buttons */
-.dh-pill.is-soon, .dh-pbtn { color: var(--kb-badge-new-ink); }
+.dh-pill.is-soon { background: color-mix(in srgb, var(--crit) 14%, var(--card)); border-color: var(--crit); color: var(--kb-text-crit, var(--crit)); }
+/* dark ink on amber in every theme: the page's amber buttons */
+.dh-pbtn { color: var(--kb-badge-new-ink); }
 .dh-pill.is-now { background: var(--crit); color: var(--kb-text-strong); }
 .dh-pill.is-asleep { background: var(--track); color: var(--kb-text-soft, var(--muted)); }
 .dh-pill.is-unknown { background: var(--card); border-color: var(--muted); border-style: dashed; color: var(--kb-text-soft, var(--muted)); }
 .dh-moon { width: 12px; height: 12px; flex: none; fill: currentColor; }
 .dh-overall { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--muted); font-weight: 700; }
 .dh-overall.is-ok { border-left-color: var(--ok2); }
-.dh-overall.is-watch, .dh-overall.is-soon { border-left-color: var(--warn); }
-.dh-overall.is-now { border-left-color: var(--crit); }
+.dh-overall.is-watch { border-left-color: var(--warn); }
+.dh-overall.is-soon, .dh-overall.is-now { border-left-color: var(--crit); }
 .dh-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .dh-title { margin: 0; font-size: 18px; }
 .dh-note { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px dashed var(--track); }
@@ -42,7 +42,7 @@
 .dh-findings, .dh-tests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dh-finding { padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--muted); }
 .dh-finding.is-watch { border-left-color: var(--warn); }
-.dh-finding.is-soon { border-left-color: var(--warn); }
+.dh-finding.is-soon { border-left-color: var(--crit); }
 .dh-finding.is-now { border-left-color: var(--crit); }
 .dh-findings.is-info .dh-finding { color: var(--kb-text-soft, var(--muted)); }
 .dh-finding-title { font-weight: 700; }
@@ -138,7 +138,8 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 .dh-score-value { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .dh-score-of { font-size: var(--kb-fs-sm, 13px); color: var(--muted); margin-left: 2px; }
 .dh-score.is-ok .dh-score-value { color: var(--ok2); }
-.dh-score.is-watch .dh-score-value, .dh-score.is-soon .dh-score-value { color: var(--warn); }
+.dh-score.is-watch .dh-score-value { color: var(--warn); }
+.dh-score.is-soon .dh-score-value { color: var(--kb-text-crit, var(--crit)); }
 .dh-score.is-now .dh-score-value { color: var(--crit); }
 .dh-score-why { margin-top: 6px; text-align: left; font-size: var(--kb-fs-xs); }
 .dh-score-why > summary { cursor: pointer; color: var(--kb-text-accent); text-align: center; }
@@ -199,7 +200,7 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 .dhr-cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .dhr-card { padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--track); }
 .dhr-card.is-watch { border-left-color: var(--warn); }
-.dhr-card.is-soon { border-left-color: var(--warn); }
+.dhr-card.is-soon { border-left-color: var(--crit); }
 .dhr-card h5 { margin: 0 0 6px; font-size: var(--kb-fs-sm, 13px); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .dhr-card dl { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); }
 .dhr-card dt { color: var(--muted); font-weight: 600; }
@@ -219,7 +220,8 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 button.dh-bay { cursor: pointer; }
 button.dh-bay:hover, button.dh-bay:focus-visible { background: var(--card-hi); }
 .dh-bay.is-ok { border-left-color: var(--ok2); }
-.dh-bay.is-watch, .dh-bay.is-soon { border-left-color: var(--warn); }
+.dh-bay.is-watch { border-left-color: var(--warn); }
+.dh-bay.is-soon { border-left-color: var(--crit); }
 .dh-bay.is-now { border-left-color: var(--crit); }
 .dh-bay.is-empty { opacity: 0.6; border-style: dashed; }
 .dh-bay-label { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }

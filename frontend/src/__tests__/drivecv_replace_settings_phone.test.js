@@ -218,7 +218,11 @@ describe('Settings and the phone, to the boards', () => {
     expect(bar.querySelector('.dh-ptitle').textContent).toBe('Drives');
     expect(bar.querySelector('#dh-phone-checked').textContent).toMatch(/^Checked /);
     expect(bar.querySelector('[data-dh-nav="settings"]')).not.toBeNull();
-    expect(win.querySelectorAll('#dh-overall .dh-mini li')).toHaveLength(5);
+    // the drawn front, small: a sled per bay, the M.2 stick inside, the USB disk beside
+    const front = win.querySelector('#dh-overall .dhf.is-phone');
+    expect(front.querySelectorAll('.dhf-bays > li')).toHaveLength(3);
+    expect(front.querySelectorAll('.dhf-stick')).toHaveLength(1);
+    expect(front.querySelectorAll('.dhf-usb')).toHaveLength(1);
     const cards = [...win.querySelectorAll('#dh-list > li')];
     expect(cards[0].className).toContain('dh-lead');
     expect(cards[0].querySelector('.dh-card-name').textContent).toBe('Bay 2');

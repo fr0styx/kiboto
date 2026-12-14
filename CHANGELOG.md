@@ -166,6 +166,10 @@ The Front screen app is now called Front panel; search still finds it by front s
 
 Front panel › Copy button: the button and card slot, the copy settings and Recent copies are now tidy cards with short hints, in a window or on a phone.
 
+Drive Health: the home's "Front of the NAS" is a drawing of the box. Each bay is a sled with a status light (a moon when the drive sleeps), an empty bay an open slot; M.2 drives are sticks inside the case, grouped by pool, with heat shown on a hot one; USB disks sit beside with their cable. Each drive is a button that lifts on hover or focus and opens the drive. Phones show small sleds.
+
+Drive Health: "Replace soon" is red now, on the pill, the banner, the drive's verdict card and the replace guide; filled red stays for failing or too hot.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

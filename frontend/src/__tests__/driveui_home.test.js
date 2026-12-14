@@ -1,5 +1,5 @@
 // Drive Health redesign, the home page: drives named by their bay, verdict words drawn as the
-// owner chose (outline for "Keep an eye on it", filled amber for "Replace soon", red only for
+// owner chose (outline for "Keep an eye on it", a red outline for "Replace soon", filled red for
 // failing or too hot, a moon for a sleeping drive), the household sentence, the last check, the
 // rights check, and a window that follows Appearance's glass.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -96,7 +96,7 @@ describe('Drive Health home: words and looks', () => {
     expect(home.kindWord({ dev: 'nvme1n1' })).toBe('NVMe drive');
   });
 
-  it('draws each verdict as chosen: outline, filled amber, red only for failing or too hot, moon when asleep', () => {
+  it('draws each verdict as chosen: amber outline, red outline, filled red for failing or too hot, moon when asleep', () => {
     expect(home.look(D.watch).cls).toBe('is-watch');
     expect(home.look(D.soonAsleep)).toEqual({ cls: 'is-soon', word: 'Replace soon', asleep: true });
     expect(home.look({ ...D.ok, asleep: true })).toEqual({ cls: 'is-asleep', word: 'Asleep', asleep: true });
@@ -145,7 +145,7 @@ describe('Drive Health home: words and looks', () => {
     expect(home.may(home.RIGHTS.alerts)).toBe(true);
   });
 
-  it('draws the front of the NAS: a caddy per bay, an empty bay, the M.2 slot and other drives as strips', () => {
+  it('draws the front of the NAS: a sled per bay, an empty slot, the M.2 stick inside, a drive in no bay after the bays', () => {
     const bays = home.bayIndex(BAYS);
     const box = document.createElement('div');
     box.innerHTML = home.homeHtml({
@@ -155,24 +155,28 @@ describe('Drive Health home: words and looks', () => {
       limits: { hdd: [45, 55], nvme: [70, 75] },
       notes: {},
     });
-    const tiles = [...box.querySelectorAll('.dh-home-bays .dh-tile')];
-    expect(tiles.map((t) => t.querySelector('.dh-tile-bay').textContent)).toEqual([
+    const sleds = [...box.querySelectorAll('.dh-home-bays .dhf-bays > li > *')];
+    expect(sleds.map((t) => t.querySelector('.dhf-name').textContent)).toEqual([
       'Bay 1',
-      'Bay 2 · Asleep', // a sleeping drive with a problem keeps its word; the bay says it sleeps
+      'Bay 2',
       'Bay 3',
       'Bay 4',
+      'USB Disk', // in no bay, not NVMe, not on USB: a sled after the bays, by its model
     ]);
-    const strips = [...box.querySelectorAll('.dh-strip')];
-    expect(strips.map((s) => s.querySelector('.dh-strip-where')?.textContent || '')).toEqual([
-      'Inside · M.2 slot 1',
-      '',
-    ]);
-    expect(strips[0].getAttribute('data-dh-dev')).toBe('nvme0n1');
-    expect(strips[1].textContent).toContain('USB Disk');
-    expect(tiles[1].className).toContain('is-soon');
-    expect(tiles[1].getAttribute('data-dh-dev')).toBe('sdb');
-    expect(tiles[3].className).toContain('is-empty');
-    expect(tiles[3].tagName).toBe('DIV'); // an empty bay opens nothing
+    // a sleeping drive with a problem keeps its word and its red light, with the moon of a sleeping drive
+    expect(sleds[1].className).toContain('st-soon');
+    expect(sleds[1].className).toContain('is-sleeping');
+    expect(sleds[1].getAttribute('data-dh-dev')).toBe('sdb');
+    expect(sleds[1].getAttribute('aria-label')).toMatch(
+      /^Bay 2: 8 TB hard drive\. Replace soon\. The drive keeps replacing worn-out sectors\. 41 °C at \d\d:\d\d/
+    );
+    expect(sleds[2].querySelector('.dhf-temp').className).toContain('is-hot'); // 47 °C, warning at 45
+    expect(sleds[3].className).toContain('is-empty');
+    expect(sleds[3].tagName).toBe('DIV'); // an empty bay opens nothing
+    const stick = box.querySelector('.dhf-inside .dhf-stick');
+    expect(stick.getAttribute('data-dh-dev')).toBe('nvme0n1');
+    expect(stick.textContent).toContain('Slot 1 · 1 TB NVMe drive');
+    expect(box.querySelector('.dhf-count').textContent).toBe('Bays in use: 3 of 4');
     expect(box.querySelector('.dh-legend').textContent).toContain('Keep an eye on it');
     expect(box.textContent).toContain('Temperature now');
     const rows = [...box.querySelectorAll('.dh-temp-row:not(.is-none)')];
@@ -245,8 +249,9 @@ describe('Drive Health home: the window', () => {
     expect(win.querySelector('.os-window-header .dh-hbtn')).toBeNull();
     expect(win.querySelector('#drive-health-max')).not.toBeNull();
     expect(win.querySelector('#drive-health-title').textContent).toBe('Drive Health');
-    // a tile opens the drive; Overview comes back
-    pane.querySelector('.dh-tile[data-dh-dev="sda"]').click();
+    // a sled opens the drive; Overview comes back
+    expect(win.querySelector('.dhf-defs #dhf-sled')).not.toBeNull(); // the drawing's parts, once per window
+    pane.querySelector('.dhf-sled[data-dh-dev="sda"]').click();
     await flush();
     expect(pane.dataset.view).toBe('drive');
     expect(win.querySelector('#dh-list [data-dh-dev="sda"]').getAttribute('aria-current')).toBe('true');

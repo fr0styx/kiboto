@@ -44,22 +44,6 @@
 .dh-temp.is-asleep { color: var(--muted); }
 .dh-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-2); }
 .dh-link { padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; text-decoration: underline; cursor: pointer; }
-.dh-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--kb-space-2); }
-.dh-tile {
-  width: 100%; height: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
-  padding: 10px 12px; border-radius: var(--kb-radius); border: 1px solid var(--track); background: var(--card);
-  color: var(--kb-text); font: inherit; text-align: left;
-}
-button.dh-tile { cursor: pointer; }
-button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi); }
-.dh-tile.is-watch { border-color: var(--warn); }
-.dh-tile.is-soon { border: 2px solid var(--warn); }
-.dh-tile.is-now { border: 2px solid var(--crit); }
-.dh-tile.is-unknown, .dh-tile.is-empty { border-style: dashed; }
-.dh-tile.is-empty { background: transparent; color: var(--muted); }
-.dh-tile-bay { font-weight: 700; }
-.dh-tile-kind, .dh-tile-reason { font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
-.dh-tile .dh-temp { margin-top: auto; font-size: var(--kb-fs-sm); }
 .dh-temps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .dh-temp-row { display: grid; grid-template-columns: minmax(80px, 9em) minmax(0, 1fr) auto; gap: var(--kb-space-2); align-items: center; font-size: var(--kb-fs-sm); }
 .dh-temp-bar { width: 100%; height: 10px; }
@@ -113,8 +97,6 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 :root body.phone-shell .drive-health-window .dh-nav-btn,
 :root body.phone-shell .drive-health-window .btn-pill-toggle,
 :root body.phone-shell .drive-health-window .dh-link { min-height: 44px; }
-:root body.phone-shell .drive-health-window .dh-tiles { grid-template-columns: minmax(0, 1fr); }
-:root body.phone-shell .drive-health-window .dh-tile { min-height: 0; }
 :root body.phone-shell .drive-health-window .dh-change { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-sign { grid-template-columns: minmax(0, 1fr) auto; }
 :root body.phone-shell .drive-health-window .dh-sign-was { grid-column: 1 / -1; }
@@ -148,10 +130,10 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
   border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card);
 }
 .dh-banner > .dh-hbtn-icon { width: 22px; height: 22px; color: var(--muted); }
-.dh-banner.is-soon, .dh-banner.is-watch { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 9%, var(--card)); }
-.dh-banner.is-soon > .dh-hbtn-icon, .dh-banner.is-watch > .dh-hbtn-icon { color: var(--warn); }
-.dh-banner.is-now { border-color: var(--crit); background: color-mix(in srgb, var(--crit) 9%, var(--card)); }
-.dh-banner.is-now > .dh-hbtn-icon { color: var(--crit); }
+.dh-banner.is-watch { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 9%, var(--card)); }
+.dh-banner.is-watch > .dh-hbtn-icon { color: var(--warn); }
+.dh-banner.is-soon, .dh-banner.is-now { border-color: var(--crit); background: color-mix(in srgb, var(--crit) 9%, var(--card)); }
+.dh-banner.is-soon > .dh-hbtn-icon, .dh-banner.is-now > .dh-hbtn-icon { color: var(--crit); }
 .dh-banner.is-ok > .dh-hbtn-icon { color: var(--ok); }
 .dh-banner-text { flex: 1; margin: 0; font-size: var(--kb-fs-sm); }
 .dh-home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); gap: var(--kb-space-4); align-items: start; }
@@ -160,63 +142,164 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 @container (max-width: 900px) {
   .dh-home-grid { grid-template-columns: minmax(0, 1fr); }
 }
-/* the front of the NAS: each bay a drive caddy */
-.dh-home-bays .dh-tiles { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
-.dh-home-bays .dh-box-head h4 { font-size: var(--kb-fs-sm); color: var(--kb-text-soft, var(--muted)); }
-.dh-caddy { min-height: 250px; gap: 4px; padding: 10px 10px 12px; }
-.dh-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
-.dh-caddy .dh-tile-bay { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.dh-tile-note { font-weight: 400; }
+/* the front of the NAS, drawn (boards DrivesFront, DrivesFrontPhone; parts in drive-health-art.js). The drawing's
+   colours are mixes of the theme's own tokens, so it follows every theme, light and dark; the lights keep the
+   status colours as :root has them (the light theme darkens --ok and the rest for text: those ring the lens) */
+:root { --dhf-led-ok: var(--ok); --dhf-led-warn: var(--warn); --dhf-led-crit: var(--crit); --dhf-teal: var(--ok2); }
+.drive-health-window {
+  --dhf-chassis-hi: color-mix(in srgb, var(--card-hi) 94%, white); --dhf-chassis-lo: color-mix(in srgb, var(--card-hi) 88%, black);
+  --dhf-edge: color-mix(in srgb, var(--card-hi) 80%, var(--fg)); --dhf-rail: color-mix(in srgb, var(--card-hi) 86%, var(--fg));
+  --dhf-recess: color-mix(in srgb, var(--bg) 70%, black); --dhf-recess-lo: color-mix(in srgb, var(--card) 84%, black);
+  --dhf-sled-hi: color-mix(in srgb, var(--card-hi) 88%, white); --dhf-sled-lo: var(--card-hi);
+  --dhf-grip-lo: color-mix(in srgb, var(--card-hi) 86%, black); --dhf-grip-in: color-mix(in srgb, var(--card-hi) 62%, black);
+  --dhf-ridge: color-mix(in srgb, var(--card-hi) 88%, var(--fg)); --dhf-shine: color-mix(in srgb, white 10%, transparent);
+  --dhf-groove: color-mix(in srgb, black 24%, transparent); --dhf-vent-bg: color-mix(in srgb, var(--card-hi) 84%, black);
+  --dhf-vent: color-mix(in srgb, var(--bg) 42%, black); --dhf-conn: color-mix(in srgb, var(--bg) 22%, black);
+  --dhf-strip: color-mix(in srgb, var(--card) 91%, var(--ok2)); --dhf-strip-line: color-mix(in srgb, var(--ok2) 7%, transparent);
+  --dhf-strip-edge: color-mix(in srgb, var(--card) 78%, var(--ok2)); --dhf-moon: var(--kb-text-soft, var(--muted));
+  --dhf-off: color-mix(in srgb, var(--card-hi) 86%, var(--fg)); --dhf-off-ring: color-mix(in srgb, var(--card-hi) 66%, var(--fg));
+  --dhf-pcb: color-mix(in srgb, color-mix(in srgb, var(--dhf-led-ok), var(--dhf-teal)) 60%, black);
+  --dhf-pcb-lo: color-mix(in srgb, var(--dhf-pcb) 72%, black); --dhf-pcb-edge: color-mix(in srgb, var(--dhf-pcb) 52%, black);
+  --dhf-trace: color-mix(in srgb, var(--dhf-pcb) 70%, white); --dhf-gold: color-mix(in srgb, var(--kb-badge-new) 88%, black);
+  --dhf-copper: color-mix(in srgb, var(--kb-badge-new) 72%, black); --dhf-chip-hi: color-mix(in srgb, var(--dhf-pcb) 12%, black);
+  --dhf-chip-lo: color-mix(in srgb, var(--dhf-pcb) 5%, black); --dhf-chip-edge: color-mix(in srgb, var(--dhf-chip-hi) 80%, white);
+  --dhf-usb-hi: color-mix(in srgb, var(--dhf-teal) 4%, color-mix(in srgb, white 22%, black)); --dhf-usb-lo: color-mix(in srgb, white 12%, black);
+  --dhf-usb-edge: color-mix(in srgb, white 30%, black); --dhf-usb-logo: color-mix(in srgb, white 58%, black);
+  --dhf-metal: color-mix(in srgb, white 66%, black); --dhf-screw-edge: color-mix(in srgb, white 44%, black);
+  --moon: 0; --dim: 0; --glow: 0; --shine: 0;
+}
+body.theme-light .drive-health-window {
+  --dhf-sled-hi: var(--card); --dhf-chassis-hi: color-mix(in srgb, var(--bg) 70%, var(--card-hi));
+  --dhf-recess: color-mix(in srgb, var(--card-hi) 80%, var(--fg)); --dhf-recess-lo: color-mix(in srgb, var(--card-hi) 90%, var(--fg));
+  --dhf-shine: color-mix(in srgb, white 90%, transparent); --dhf-groove: color-mix(in srgb, var(--fg) 12%, transparent);
+  --dhf-dim-k: 0.3;
+}
+.dhf-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.dhf-s-sh { stop-color: var(--dhf-sled-hi); } .dhf-s-sl { stop-color: var(--dhf-sled-lo); } .dhf-s-gl { stop-color: var(--dhf-grip-lo); }
+.dhf-s-rc { stop-color: var(--dhf-recess); } .dhf-s-rl { stop-color: var(--dhf-recess-lo); }
+.dhf-s-ph { stop-color: var(--dhf-pcb); } .dhf-s-pl { stop-color: var(--dhf-pcb-lo); }
+.dhf-s-ch { stop-color: var(--dhf-chip-hi); } .dhf-s-cl { stop-color: var(--dhf-chip-lo); }
+.dhf-s-uh { stop-color: var(--dhf-usb-hi); } .dhf-s-ul { stop-color: var(--dhf-usb-lo); }
+.dhf-rc { fill: var(--dhf-recess); } .dhf-ed { stroke: var(--dhf-edge); stroke-width: 1; } .dhf-sh { fill: var(--dhf-shine); }
+.dhf-gr { fill: var(--dhf-groove); } .dhf-vb { fill: var(--dhf-vent-bg); } .dhf-hole { fill: var(--dhf-vent); } .dhf-gi { fill: var(--dhf-grip-in); }
+.dhf-ri { fill: none; stroke: var(--dhf-ridge); stroke-width: 2; stroke-linecap: round; }
+.dhf-dim { fill: var(--dhf-recess); opacity: var(--dim); } .dhf-moonmark { opacity: var(--moon); } .dhf-mc { fill: var(--dhf-moon); }
+.dhf-glow { fill: var(--led); opacity: var(--glow); } .dhf-led { fill: var(--led); stroke: var(--led-ring); } .dhf-shine { fill: white; opacity: var(--shine); }
+.dhf-rim { fill: none; stroke: var(--dhf-edge); opacity: 0.55; } .dhf-rail { stroke: var(--dhf-rail); stroke-width: 5; } .dhf-rail.dhf-thin { stroke-width: 3; }
+.dhf-notch { stroke: var(--dhf-recess); stroke-width: 6; } .dhf-port { fill: var(--dhf-rail); } .dhf-pin { stroke: var(--dhf-recess); stroke-width: 2; stroke-linecap: round; }
+.dhf-pcb { stroke: var(--dhf-pcb-edge); stroke-width: 0.8; } .dhf-trace { stroke: var(--dhf-trace); stroke-width: 0.8; opacity: 0.6; }
+.dhf-gold { stroke: var(--dhf-gold); stroke-width: 1.5; } .dhf-key { fill: var(--dhf-strip); } .dhf-cn { fill: var(--dhf-conn); }
+.dhf-chip { stroke: var(--dhf-chip-edge); stroke-width: 0.8; } .dhf-smd { stroke: var(--dhf-copper); stroke-width: 1.8; }
+.dhf-screw { fill: var(--dhf-metal); stroke: var(--dhf-screw-edge); stroke-width: 0.8; } .dhf-slot { stroke: var(--dhf-screw-edge); stroke-width: 1.1; stroke-linecap: round; }
+.dhf-halo { fill: var(--dhf-led-warn); opacity: 0.32; } .dhf-wisp { fill: none; stroke: var(--dhf-led-warn); stroke-width: 1.5; stroke-linecap: round; }
+.dhf-ucase { stroke: var(--dhf-usb-edge); stroke-width: 1; } .dhf-logo-f { fill: var(--dhf-usb-logo); }
+.dhf-logo { fill: none; stroke: var(--dhf-usb-logo); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dhf-metal { fill: var(--dhf-metal); } .dhf-half { opacity: 0.55; } .dhf-plug { fill: var(--dhf-usb-lo); stroke: var(--dhf-usb-edge); }
+.dhf-wire { fill: none; stroke: var(--dhf-usb-lo); stroke-width: 3; stroke-linecap: round; }
+/* one drive's state: the light, its glow and shine, the moon, the dim face and the verdict's colour */
+.drive-health-window .st-ok { --led: var(--dhf-led-ok); --led-ring: var(--ok); --glow: 0.85; --shine: 0.55; --word: var(--kb-text-ok, var(--ok)); }
+.drive-health-window .st-watch { --led: var(--dhf-led-warn); --led-ring: var(--warn); --glow: 0.9; --shine: 0.55; --word: var(--kb-text-warn, var(--warn)); }
+.drive-health-window .st-soon { --led: var(--dhf-led-crit); --led-ring: var(--crit); --glow: 1; --shine: 0.55; --word: var(--kb-text-crit, var(--crit)); }
+.drive-health-window .st-sleep { --led: var(--dhf-off); --led-ring: var(--dhf-off-ring); --moon: 1; --dim: var(--dhf-dim-k, 0.38); --word: var(--dhf-moon); }
+.drive-health-window .st-cant { --led: transparent; --led-ring: var(--muted); --word: var(--kb-text-soft, var(--muted)); }
+.drive-health-window .is-sleeping { --moon: 1; --dim: 0.3; --glow: 0; }
+/* the case and its bays: a row of sleds (two rows from 7 bays) that narrow to 118 px with the window, then
+   three a row; the words keep their size (13 px at the least), so a narrow sled clamps the pool to a line */
+.dhf { container: dhf / inline-size; }
+.dhf .dh-box-head { width: 100%; }
+.dhf-count { margin-left: auto; }
+.dhf-case {
+  padding: 10px 9px 12px; border-radius: 14px; border: 1px solid var(--dhf-edge);
+  background: linear-gradient(var(--dhf-chassis-hi), var(--dhf-chassis-lo)); box-shadow: inset 0 1px 0 var(--dhf-shine), 0 3px 0 var(--dhf-recess);
+}
+.dhf-bays { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--dhf-n, 6), minmax(0, 140px)); gap: 6px 5px; justify-content: center; }
+.dhf-cols-1 { --dhf-n: 1; } .dhf-cols-2 { --dhf-n: 2; } .dhf-cols-3 { --dhf-n: 3; } .dhf-cols-4 { --dhf-n: 4; } .dhf-cols-5 { --dhf-n: 5; }
+@container dhf (max-width: 885px) { .dhf:not(.is-phone) .is-long .dhf-kind { -webkit-line-clamp: 1; } }
+@container dhf (max-width: 760px) { .dhf:not(.is-phone) .dhf-cols-6 { --dhf-n: 3; } }
+@container dhf (max-width: 640px) { .dhf:not(.is-phone) .dhf-cols-5 { --dhf-n: 3; } }
+@container dhf (max-width: 600px) { .dhf:not(.is-phone) .dhf-cols-4 { --dhf-n: 2; } }
+.dhf-sled, .dhf-mini {
+  position: relative; display: block; width: 100%; aspect-ratio: 140 / 210; padding: 0; border: 0; border-radius: 10px; background: none;
+  color: var(--kb-text); font: inherit; text-align: left; transition: transform 0.15s ease;
+}
+button.dhf-sled, button.dhf-mini, .dhf-stick, .dhf-usb { cursor: pointer; }
+.dhf-sled > .dhf-art, .dhf-mini > .dhf-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dhf-name { position: absolute; left: 10%; top: 9px; max-width: 59%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--kb-fs-xs); line-height: 16px; font-weight: 700; color: var(--kb-text-muted, var(--muted)); }
+.dhf-info { position: absolute; left: 10%; right: 6%; top: 30.5%; bottom: 20.5%; display: flex; flex-direction: column; justify-content: center; gap: 1px; overflow: hidden; }
+.dhf-size { font-size: var(--kb-fs-heading); line-height: 24px; font-weight: 800; color: var(--kb-text-strong, var(--kb-text)); }
+.dhf-kind { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--kb-fs-xs); line-height: 15px; color: var(--kb-text-muted, var(--muted)); }
+.dhf-word > span { text-wrap: balance; }
+.dhf-word { display: flex; align-items: flex-start; gap: 5px; margin-top: 2px; font-size: var(--kb-fs-xs); line-height: 15px; font-weight: 700; color: var(--word); }
+.dhf-ic { width: 14px; height: 14px; flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.dhf-temp { display: flex; align-items: center; gap: 4px; font-size: var(--kb-fs-xs); line-height: 15px; color: var(--kb-text-soft, var(--muted)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dhf-temp .dhf-ic { margin: 0; stroke-width: 2.2; }
+.dhf-temp.is-hot, .dhf-kind.is-hot { color: var(--kb-text-warn, var(--warn)); }
+.st-sleep .dhf-size, .is-sleeping .dhf-size, .st-sleep .dhf-temp, .is-sleeping .dhf-temp { color: var(--kb-text-muted, var(--muted)); }
+.dhf-open {
+  position: absolute; left: 10%; right: 10%; bottom: 9%; height: 16px; display: none; align-items: center; justify-content: center; padding: 0 6px;
+  border-radius: 8px; background: var(--dhf-grip-in); font-size: var(--kb-fs-xs); line-height: 16px; font-weight: 700; color: var(--kb-text-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+button.dhf-sled:hover, button.dhf-sled:focus-visible, button.dhf-mini:hover, button.dhf-mini:focus-visible { transform: translateY(-5px); outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+button.dhf-sled:hover > .dhf-art, button.dhf-sled:focus-visible > .dhf-art { filter: drop-shadow(0 9px 10px color-mix(in srgb, black 50%, transparent)); }
+button.dhf-sled:hover .dhf-open, button.dhf-sled:focus-visible .dhf-open { display: block; }
+.dhf-sled.is-empty .dhf-empty, .dhf-mini.is-empty .dhf-empty { position: absolute; left: 0; right: 0; top: 45%; text-align: center; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted, var(--muted)); }
+/* inside the case: the sticks on their board strip, grouped by pool under a bracket; the USB disks beside */
+.dhf-under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+.dhf-under.is-both { grid-template-columns: minmax(0, 1fr) 226px; }
+.dhf-label { display: block; margin: 0 0 4px 2px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted, var(--muted)); }
+.dhf-inside {
+  list-style: none; margin: 0; padding: 4px 10px 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; border-radius: 12px; border: 1px solid var(--dhf-strip-edge);
+  background-color: var(--dhf-strip); background-image: repeating-linear-gradient(90deg, var(--dhf-strip-line) 0 1px, transparent 1px 22px), repeating-linear-gradient(var(--dhf-strip-line) 0 1px, transparent 1px 22px);
+}
+.dhf-pool { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.dhf-pool.no-pool { padding-top: 15px; }
+.dhf-bracket { position: relative; display: block; height: 15px; margin: 0 8px; contain: inline-size; }
+.dhf-bracket::before { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 6px; border: 1.5px solid var(--c-border); border-bottom: 0; border-radius: 4px 4px 0 0; }
+.dhf-bracket b { position: relative; display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--dhf-strip); font-size: var(--kb-fs-xs); line-height: 15px; color: var(--kb-text-soft, var(--muted)); }
+.dhf-sticks { list-style: none; margin: 0; padding: 0; display: flex; justify-content: space-around; gap: 10px; }
+.dhf-sticks > li { min-width: 0; }
+.dhf-stick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 100%; min-width: 24px; padding: 2px 4px 4px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; text-align: left; transition: transform 0.15s ease; }
+.dhf-m2 { width: 140px; max-width: 100%; height: 42px; overflow: visible; }
+.dhf-l1 { display: flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); line-height: 16px; font-weight: 700; }
+.dhf-lens { width: 20px; height: 12px; flex: none; overflow: visible; }
+.dhf-stick:hover, .dhf-stick:focus-visible, .dhf-usb:hover, .dhf-usb:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; transform: translateY(-2px); }
+.dhf-usblist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dhf-usb { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card); color: var(--kb-text); font: inherit; text-align: left; transition: transform 0.15s ease; }
+.dhf-usb > .dhf-art { width: 78px; height: 96px; flex: none; overflow: visible; }
+.dhf-usb-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dhf-usb .dhf-word { align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .dhf-sled, .dhf-mini, .dhf-stick, .dhf-usb { transition: none; }
+  button.dhf-sled:hover, button.dhf-sled:focus-visible, button.dhf-mini:hover, button.dhf-mini:focus-visible, .dhf-stick:hover, .dhf-stick:focus-visible, .dhf-usb:hover, .dhf-usb:focus-visible { transform: none; }
+}
+/* the phone: small sleds in a row of six (two rows from 7), the sticks and the USB disk small beside them */
+.dhf.is-phone { margin: var(--kb-space-3) 0 0; padding: 0; border: 0; background: none; }
+.dhf.is-phone .dhf-case { padding: 7px 7px 9px; border-radius: 12px; }
+.dhf.is-phone .dhf-bays { grid-template-columns: repeat(var(--dhf-n, 6), 53px); gap: 6px 4px; }
+.dhf-mini { aspect-ratio: 54 / 100; border-radius: 7px; }
+.dhf-no { position: absolute; left: 6px; top: 3px; font-size: var(--kb-fs-xs); line-height: 15px; font-weight: 700; color: var(--kb-text-muted, var(--muted)); }
+.dhf-mini .dhf-info { left: 0; right: 0; top: 33%; bottom: 21%; align-items: center; }
+.dhf-mini .dhf-size { font-size: var(--kb-fs-xs); line-height: 16px; }
+.dhf-mini .dhf-word, .dhf.is-phone .dhf-stick .dhf-word { align-items: center; gap: 3px; margin: 0; }
+.dhf-mini .dhf-ic, .dhf.is-phone .dhf-stick .dhf-ic { width: 12px; height: 12px; margin: 0; }
+.dhf-mini.is-empty .dhf-empty { top: 42%; }
+.dhf.is-phone .dhf-under.is-both { grid-template-columns: minmax(0, 1fr) 76px; gap: 8px; }
+.dhf.is-phone .dhf-inside { padding: 3px 4px 4px; gap: 4px; }
+.dhf.is-phone .dhf-sticks { gap: 4px; }
+.dhf.is-phone .dhf-stick { align-items: center; padding: 1px 2px 3px; }
+.dhf.is-phone .dhf-m2 { width: 78px; height: 24px; }
+.dhf.is-phone .dhf-lens { width: 15px; height: 9px; }
+.dhf.is-phone .dhf-l1 { gap: 4px; }
+.dhf.is-phone .dhf-usb { flex-direction: column; justify-content: center; gap: 2px; height: calc(100% - 19px); padding: 4px 2px; }
+.dhf.is-phone .dhf-usb > .dhf-art { width: 30px; height: 40px; }
+.dhf.is-phone .dhf-usb-text { align-items: center; }
+/* the colours' legend draws the same lights; the moon beside a sleeping drive's */
+.dh-legend-list .dhf-lens { width: 18px; height: 11px; }
+.dhf-moonic { width: 10px; height: 10px; flex: none; margin-right: -2px; }
 .dh-led { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--muted); }
-.is-ok > .dh-tile-top .dh-led, li.is-ok > .dh-led, .dh-legend .is-ok .dh-led, .dh-change.is-test .dh-led { background: var(--ok); }
-.is-watch > .dh-tile-top .dh-led, .is-soon > .dh-tile-top .dh-led, .dh-legend .is-soon .dh-led, .dh-change.is-verdict .dh-led,
-.dh-change.is-first_error .dh-led, .dh-change.is-temperature .dh-led, .dh-change.is-heat .dh-led { background: var(--warn); }
-.is-now > .dh-tile-top .dh-led { background: var(--crit); }
-.is-asleep > .dh-tile-top .dh-led, .is-empty > .dh-tile-top .dh-led { background: var(--track); }
-.dh-legend .is-asleep .dh-led { background: var(--kb-text-muted, var(--muted)); }
-.dh-legend .is-watch .dh-led { background: transparent; border: 2px solid var(--warn); }
-.dh-legend .is-unknown .dh-led { background: transparent; border: 2px solid var(--muted); }
-.dh-slots {
-  display: block; width: 100%; height: 17px; margin: 6px 0 8px;
-  background: repeating-linear-gradient(var(--kb-line-strong, var(--track)) 0 3px, transparent 3px 7px);
-}
-.dh-caddy .dh-tile-kind { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text); }
-.dh-caddy .dh-tile-role { text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); }
-.dh-tile-role { font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
-.dh-tile-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: auto; width: 100%; }
-.dh-tile-foot .dh-pill { min-height: 24px; }
-.dh-tile-foot .dh-tile-reason { text-wrap: pretty; min-height: 2.7em; color: var(--kb-text-soft, var(--muted)); line-height: 1.35; }
-.dh-tile-foot .dh-temp { white-space: nowrap; font-size: var(--kb-fs-xs); }
-.dh-caddy.is-soon { background: color-mix(in srgb, var(--warn) 9%, var(--card)); }
-.dh-caddy.is-watch { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
-.dh-caddy.is-asleep { background: color-mix(in srgb, var(--bg) 35%, var(--card)); }
-.dh-caddy.is-watch .dh-temp { color: var(--kb-text-warn, var(--warn)); }
-.dh-caddy.is-empty { border: 1.5px dashed var(--kb-line-12, var(--track)); align-items: stretch; text-align: center; color: var(--muted); }
-.dh-caddy.is-empty .dh-slots { opacity: 0.5; }
-.dh-caddy.is-empty .dh-tile-kind { color: var(--muted); }
-.dh-empty-mark { margin-top: auto; font-size: 22px; font-weight: 300; line-height: 1; color: var(--muted); opacity: 0.8; }
-.dh-caddy.is-empty .dh-hint { margin-bottom: auto; }
+.dh-change.is-test .dh-led { background: var(--ok); }
+.dh-change.is-verdict .dh-led, .dh-change.is-first_error .dh-led, .dh-change.is-temperature .dh-led, .dh-change.is-heat .dh-led { background: var(--warn); }
 .dh-therm { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
-.dh-strips { list-style: none; margin: var(--kb-space-3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--kb-space-2); }
-.dh-strips > li { container: dh-strip / inline-size; }
-.dh-strip {
-  width: 100%; height: 100%; min-height: 52px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'where pill temp' 'name name name';
-  align-items: center; align-content: start; gap: 2px var(--kb-space-2); padding: 8px 12px; border-radius: var(--kb-radius);
-  border: 1px solid var(--kb-line-strong, var(--track)); background: color-mix(in srgb, var(--bg) 30%, var(--card)); color: var(--kb-text);
-  font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer;
-}
-.dh-strip:hover, .dh-strip:focus-visible { background: var(--card-hi); }
-.dh-strip.is-unknown { border-style: dashed; }
-.dh-strip-where { grid-area: where; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-weight: 700; white-space: nowrap; }
-.dh-strip-name { grid-area: name; display: flex; flex-direction: column; min-width: 0; }
-.dh-strip-kind { font-size: var(--kb-fs-sm); }
-.dh-strip-role { text-wrap: pretty; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; color: var(--muted); }
-.dh-strip > .dh-pill { grid-area: pill; }
-.dh-strip > .dh-temp { grid-area: temp; min-width: 4em; justify-content: flex-end; white-space: nowrap; font-size: var(--kb-fs-sm); }
-@container dh-strip (min-width: 440px) {
-  .dh-strip { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: 'where name pill temp'; align-content: center; column-gap: var(--kb-space-3); }
-}
-.dh-strips .dh-strip.is-bare { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'name pill temp'; }
 .dh-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--kb-space-4); font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
 .dh-legend-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px var(--kb-space-3); }
 .dh-legend-list li { display: inline-flex; align-items: center; gap: 6px; }
@@ -265,8 +348,8 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-3) var(--kb-space-4); margin-bottom: var(--kb-space-3); padding: 14px 16px;
   border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card);
 }
-.dh-verdict.is-soon, .dh-verdict.is-watch { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 7%, var(--card)); }
-.dh-verdict.is-now { border-color: var(--crit); background: color-mix(in srgb, var(--crit) 7%, var(--card)); }
+.dh-verdict.is-watch { border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 7%, var(--card)); }
+.dh-verdict.is-soon, .dh-verdict.is-now { border-color: var(--crit); background: color-mix(in srgb, var(--crit) 7%, var(--card)); }
 .dh-verdict > .dh-pill { padding: 6px 16px; font-size: var(--kb-fs-title); }
 .dh-verdict-text { flex: 1; min-width: 16em; }
 .dh-verdict .dh-todo { font-weight: 400; }
@@ -326,7 +409,7 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-mini li.is-wide { min-width: 40px; }
 .dh-mini li.is-ok { background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--kb-text-ok, var(--ok)); }
 .dh-mini li.is-watch { background: var(--card); border-color: var(--warn); color: var(--kb-text-warn, var(--warn)); }
-.dh-mini li.is-soon { background: var(--warn); color: var(--kb-badge-new-ink); }
+.dh-mini li.is-soon { background: var(--card); border-color: var(--crit); color: var(--kb-text-crit, var(--crit)); }
 .dh-mini li.is-now { background: var(--crit); color: var(--kb-text-strong); }
 .dh-mini li.is-asleep { color: var(--kb-text-soft, var(--muted)); }
 .dh-mini li.is-empty, .dh-mini li.is-unknown { background: none; border: 1.5px dashed var(--kb-line-strong, var(--track)); color: var(--muted); }
@@ -338,8 +421,8 @@ button.dh-tile:hover, button.dh-tile:focus-visible { background: var(--card-hi);
 .dh-overall .dh-mini li { flex: 1 0 auto; height: 30px; padding: 0 4px; }
 .dh-overall .dh-mini li.is-wide { min-width: 34px; }
 .dh-lead { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; border-radius: 10px; border: 1.5px solid var(--kb-line-strong, var(--track)); background: var(--card); }
-.dh-lead.is-soon, .dh-lead.is-watch { border-color: var(--warn); }
-.dh-lead.is-now { border-color: var(--crit); }
+.dh-lead.is-watch { border-color: var(--warn); }
+.dh-lead.is-soon, .dh-lead.is-now { border-color: var(--crit); }
 .dh-lead > .dh-card { border: 0; background: none; }
 .dh-lead-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
 .dh-lead-actions > * { justify-content: center; }

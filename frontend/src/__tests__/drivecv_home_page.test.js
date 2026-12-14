@@ -177,35 +177,50 @@ describe('Drive health home, to the board', () => {
     expect(warm.className).toContain('is-ok'); // under its limit
   });
 
-  it('a caddy says its kind, its pool and that it sleeps; the legend names every colour', () => {
+  it('a sled says its size, kind and pool and draws its state; the legend draws every light with its word', () => {
     const ctx = { drives: DRIVES, bays: home.bayIndex(BAYS), pools: home.poolIndex(POOLS) };
     const box = document.createElement('div');
     box.innerHTML = String(home.baysHtml(DRIVES, BAYS, ctx.bays, ctx)) + String(home.legendHtml());
-    const bay2 = box.querySelector('.dh-caddy[data-dh-dev="sdb"]');
-    expect(bay2.querySelector('.dh-tile-kind').textContent).toBe('8 TB hard drive');
-    expect(bay2.querySelector('.dh-tile-role').textContent).toBe('Tank · copy of Bay 1');
-    expect(bay2.querySelector('.dh-tile-note').textContent).toContain('Asleep');
-    expect(bay2.querySelector('.dh-temp').textContent).toContain('41 °C at');
-    expect(box.querySelector('.dh-caddy[data-dh-dev="sda"] .dh-therm')).not.toBeNull(); // awake: a thermometer
-    expect([...box.querySelectorAll('.dh-legend-list li')].map((li) => li.textContent)).toEqual([
-      'Healthy',
-      'Keep an eye on it',
-      'Replace soon',
-      'Asleep',
-      'Can’t read',
+    const bay2 = box.querySelector('.dhf-sled[data-dh-dev="sdb"]');
+    expect(bay2.tagName).toBe('BUTTON');
+    expect(bay2.querySelector('.dhf-size').textContent).toBe('8 TB');
+    expect(bay2.querySelector('.dhf-kind').textContent).toBe('Hard drive · Tank');
+    expect(bay2.querySelector('.dhf-kind').getAttribute('title')).toBe('Hard drive · Tank · copy of Bay 1');
+    expect(bay2.querySelector('.dhf-word').textContent).toBe('Replace soon');
+    expect(bay2.querySelector('.dhf-word use').getAttribute('href')).toBe('#dhf-i-soon'); // the word beside its icon
+    // asleep: the last reading with its time, no thermometer; the light dims and the moon shows (is-sleeping)
+    expect(bay2.querySelector('.dhf-temp').textContent).toContain('41 °C at');
+    expect(bay2.querySelector('.dhf-temp use')).toBeNull();
+    expect(bay2.className).toContain('is-sleeping');
+    expect(bay2.querySelector('.dhf-art use').getAttribute('href')).toBe('#dhf-sled'); // the part, not a copy
+    const bay1 = box.querySelector('.dhf-sled[data-dh-dev="sda"]');
+    expect(bay1.className).toContain('st-ok');
+    expect(bay1.querySelector('.dhf-temp use').getAttribute('href')).toBe('#dhf-i-temp'); // awake: a thermometer
+    expect(bay1.querySelector('.dhf-open').textContent).toBe('Open Bay 1 ›');
+    expect(bay1.getAttribute('aria-label')).toBe('Bay 1: 8 TB hard drive · Tank · copy of Bay 2. Healthy. 38 °C');
+    expect(box.querySelector('.dhf-sled[data-dh-dev="sdc"]').className).toContain('st-watch');
+    expect([...box.querySelectorAll('.dh-legend-list li')].map((li) => [li.className, li.textContent])).toEqual([
+      ['st-ok', 'Healthy'],
+      ['st-watch', 'Keep an eye on it'],
+      ['st-soon', 'Replace soon'],
+      ['st-sleep', 'Asleep'],
+      ['st-cant', 'Can’t read'],
     ]);
+    expect(box.querySelector('.dh-legend .st-sleep .dhf-moonic')).not.toBeNull(); // Asleep told by its moon too
   });
 
-  it('an M.2 strip says its slot, then the drive over its pool, whole words, with the full pool name as a title', () => {
+  it('the M.2 sticks sit by pool under a bracket that names it; a hot one shows its heat; USB disks beside', () => {
     const long = 'Family Photos and Home Videos Cache Pool'; // 40 characters, as real pool names run
     const config = {
       bays: [{ slot_index: 1, is_populated: false, disk: null }],
       nvme_slots: [
         { slot_index: 1, disk: { dev: 'nvme0n1' } },
         { slot_index: 2, disk: { dev: 'nvme1n1' } },
+        { slot_index: 3, disk: { dev: 'nvme2n1' } },
+        { slot_index: 4, disk: { dev: 'nvme3n1' } },
       ],
     };
-    const nvme = (dev, size) => ({
+    const nvme = (dev, size, temp = 34) => ({
       dev,
       serial: dev,
       verdict: 'ok',
@@ -213,12 +228,15 @@ describe('Drive health home, to the board', () => {
       label: 'Healthy',
       kind: 'nvme',
       capacity_bytes: size,
-      temp: 34,
+      temp,
     });
+    const usb = { dev: 'sdu', model: 'Portable 5TB', transport: 'usb', verdict: 'unknown', capacity_bytes: 5e12 };
     const drives = [
       nvme('nvme0n1', 1e12),
-      nvme('nvme1n1', 1e12),
-      { dev: 'sdq', model: 'Loose Disk', verdict: 'ok', label: 'Healthy' },
+      nvme('nvme1n1', 256e9),
+      nvme('nvme2n1', 1e12, 72),
+      nvme('nvme3n1', 1e12),
+      usb,
     ];
     const pools = home.poolIndex({
       pools: [
@@ -226,28 +244,65 @@ describe('Drive health home, to the board', () => {
           name: long,
           pool_type: 'btrfs',
           fs_profile: 'raid1',
-          members: [{ device: 'nvme0n1p1' }, { device: 'nvme1n1p1' }],
+          members: [{ device: 'nvme0n1p1' }, { device: 'nvme2n1p1' }],
         },
+        { name: 'Boot Pool', pool_type: 'zfs_pool', fs_profile: 'single', members: [{ device: 'nvme1n1p3' }] },
       ],
     });
     const bays = home.bayIndex(config);
     const box = document.createElement('div');
-    box.innerHTML = String(home.baysHtml(drives, config, bays, { pools }));
-    const strip = box.querySelector('.dh-strip[data-dh-dev="nvme0n1"]');
-    expect(strip.querySelector('.dh-strip-where').textContent).toBe('Inside · M.2 slot 1');
-    // the drive and its pool are two lines of their own, not one run squeezed beside the pill
-    expect(strip.querySelector('.dh-strip-kind').textContent).toBe('1 TB NVMe drive');
-    const role = strip.querySelector('.dh-strip-role');
-    expect(role.textContent).toBe(`${long} · copy of M.2 slot 2`);
-    expect(role.getAttribute('title')).toBe(role.textContent); // a clamped name is still there in full
-    expect(strip.querySelector('.dh-strip-name').textContent).toBe(`1 TB NVMe drive ${long} · copy of M.2 slot 2`); // read with a space
-    // a drive in no bay goes by its model, with nothing on the slot's side
-    const bare = box.querySelector('.dh-strip[data-dh-dev="sdq"]');
-    expect(bare.className).toContain('is-bare');
-    expect(bare.querySelector('.dh-strip-where')).toBeNull();
-    expect(bare.querySelector('.dh-strip-kind').textContent).toBe('Loose Disk');
-    expect(bare.querySelector('.dh-strip-role')).toBeNull();
-    expect(strip.className).not.toContain('is-bare');
+    box.innerHTML = String(home.baysHtml(drives, config, bays, { pools, limits: { nvme: [70, 80] } }));
+    const groups = [...box.querySelectorAll('.dhf-inside > .dhf-pool')];
+    // slots 1 and 3 are one mirror: side by side under its bracket, slot 2 under its own, slot 4 in none
+    expect(groups.map((g) => [...g.querySelectorAll('.dhf-stick')].map((b) => b.dataset.dhDev))).toEqual([
+      ['nvme0n1', 'nvme2n1'],
+      ['nvme1n1'],
+      ['nvme3n1'],
+    ]);
+    const bracket = groups[0].querySelector('.dhf-bracket b');
+    expect(bracket.textContent).toBe(`${long} · mirrored`);
+    expect(bracket.getAttribute('title')).toBe(bracket.textContent); // a cut name is there in full
+    expect(groups[2].className).toContain('no-pool');
+    expect(groups[2].querySelector('.dhf-bracket')).toBeNull();
+    expect(groups[2].textContent).toContain('Not in a pool');
+    const hot = box.querySelector('.dhf-stick[data-dh-dev="nvme2n1"]');
+    expect(hot.querySelector('use[href="#dhf-heat"]')).not.toBeNull(); // 72 °C, warning at 70
+    expect(hot.querySelector('.dhf-temp').textContent).toBe('72 °C · running hot');
+    expect(hot.getAttribute('aria-label')).toBe(
+      `M.2 slot 3: 1 TB NVMe drive · ${long} · copy of M.2 slot 1. Healthy. 72 °C`
+    );
+    expect(box.querySelector('.dhf-stick[data-dh-dev="nvme0n1"] use[href="#dhf-heat"]')).toBeNull();
+    const card = box.querySelector('.dhf-usblist .dhf-usb');
+    expect(card.dataset.dhDev).toBe('sdu');
+    expect(card.className).toContain('st-cant');
+    expect(card.textContent).toContain('USB disk · 5 TB');
+    expect(card.textContent).toContain('No readings over USB');
+    expect(box.querySelector('.dhf-under').className).toContain('is-both');
+  });
+
+  it('a phone draws the small sleds: number, size, the verdict icon with the short temperature', () => {
+    const ctx = { drives: DRIVES, bays: home.bayIndex(BAYS), pools: home.poolIndex(POOLS), phone: true };
+    const box = document.createElement('div');
+    box.innerHTML = String(home.baysHtml(DRIVES, BAYS, ctx.bays, ctx));
+    expect(box.querySelector('.dhf').className).toContain('is-phone');
+    const mini = box.querySelector('.dhf-mini[data-dh-dev="sda"]');
+    expect(mini.querySelector('.dhf-no').textContent).toBe('1');
+    expect(mini.querySelector('.dhf-word').textContent).toBe('38°');
+    expect(mini.querySelector('.dhf-art use').getAttribute('href')).toBe('#dhf-mini');
+    expect(box.querySelector('.dhf-count')).toBeNull();
+  });
+
+  it('no bay map: every drive gets a sled by its model under "Your drives"; NVMe drives go inside', () => {
+    const drives = [
+      { ...D.ok, model: 'Big Disk' },
+      { dev: 'nvme0n1', model: 'Fast Stick', kind: 'nvme', verdict: 'ok', label_key: 'ok', label: 'Healthy' },
+    ];
+    const box = document.createElement('div');
+    box.innerHTML = String(home.baysHtml(drives, null, new Map(), {}));
+    expect(box.querySelector('h4').textContent).toBe('Your drives');
+    expect([...box.querySelectorAll('.dhf-sled .dhf-name')].map((n) => n.textContent)).toEqual(['Big Disk']);
+    expect(box.querySelector('.dhf-stick').textContent).toContain('Fast Stick');
+    expect(box.querySelector('.dhf-bays').className).toContain('dhf-cols-1');
   });
 
   it('a phone card shows a thermometer by an awake drive’s temperature and a moon by a sleeping one’s', () => {
@@ -260,20 +315,25 @@ describe('Drive health home, to the board', () => {
     expect(asleep.querySelector('.dh-temp .dh-moon')).not.toBeNull();
   });
 
-  it('a caddy keeps a long pool or bay name in a title', () => {
+  it('a sled keeps a long pool or bay name in a title; a long verdict word marks the sled', () => {
     const long = 'Films, Music and Backups (Main Array 01)';
     const config = {
-      bays: [{ slot_index: 1, is_populated: true, custom_label: 'Parity', disk: { dev: 'sda' } }],
+      bays: [
+        { slot_index: 1, is_populated: true, custom_label: 'Parity', disk: { dev: 'sda' } },
+        { slot_index: 2, is_populated: true, disk: { dev: 'sdc' } },
+      ],
       nvme_slots: [],
     };
     const pools = home.poolIndex({
       pools: [{ name: long, pool_type: 'unraid_array', fs_profile: '', members: [{ device: 'sda' }] }],
     });
     const box = document.createElement('div');
-    box.innerHTML = String(home.baysHtml([D.ok], config, home.bayIndex(config), { pools }));
-    const caddy = box.querySelector('.dh-caddy[data-dh-dev="sda"]');
-    expect(caddy.querySelector('.dh-tile-role').getAttribute('title')).toBe(long);
-    expect(caddy.querySelector('.dh-tile-bay').getAttribute('title')).toBe('Parity');
+    box.innerHTML = String(home.baysHtml([D.ok, D.warm], config, home.bayIndex(config), { pools }));
+    const sled = box.querySelector('.dhf-sled[data-dh-dev="sda"]');
+    expect(sled.querySelector('.dhf-kind').getAttribute('title')).toBe(`Hard drive · ${long}`);
+    expect(sled.querySelector('.dhf-name').getAttribute('title')).toBe('Parity');
+    expect(sled.className).not.toContain('is-long');
+    expect(box.querySelector('.dhf-sled[data-dh-dev="sdc"]').className).toContain('is-long'); // "Keep an eye on it"
   });
 });
 
@@ -346,7 +406,9 @@ describe('Drive health window, to the boards', () => {
     await flush();
     expect(pane.dataset.view).toBe('home');
     expect(pane.querySelector('#dh-detail-title').textContent).toBe('Drives');
-    expect(pane.querySelector('.dh-caddy[data-dh-dev="sda"] .dh-tile-role').textContent).toBe('Tank · copy of Bay 2');
+    expect(pane.querySelector('.dhf-sled[data-dh-dev="sda"] .dhf-kind').getAttribute('title')).toBe(
+      'Hard drive · Tank · copy of Bay 2'
+    );
   });
 
   it('the green button fills the desktop and gives the window its size back', async () => {
