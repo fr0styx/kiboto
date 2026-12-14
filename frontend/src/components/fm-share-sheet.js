@@ -123,8 +123,15 @@ function linkRow(link, reload) {
   return li;
 }
 
-/** The links already made for `path` that still work, listed in `box` (left empty when there are none). */
-export async function showLinkList(box, path) {
+/**
+ * The links already made for `path` that still work, listed in `box` (left empty when there are
+ * none); resolves all of them. `keep(links)` may pick one that is shown elsewhere (the share sheet's
+ * own link): it is left out of the list.
+ * @param {HTMLElement | null} box
+ * @param {string} path
+ * @param {((links: any[]) => any) | null} [keep]
+ */
+export async function showLinkList(box, path, keep = null) {
   if (!box) return [];
   let links;
   try {
@@ -134,7 +141,9 @@ export async function showLinkList(box, path) {
     console.warn('Share links unavailable:', err);
     return [];
   }
-  if (!links.length) {
+  const kept = keep ? keep(links) : null;
+  const rest = links.filter((l) => l !== kept);
+  if (!rest.length) {
     box.replaceChildren();
     return links;
   }
@@ -143,7 +152,7 @@ export async function showLinkList(box, path) {
   title.textContent = t('fmshr.made', 'Links already made for it');
   const list = document.createElement('ul');
   list.className = 'fm-share-links';
-  list.append(...links.map((l) => linkRow(l, () => showLinkList(box, path))));
+  list.append(...rest.map((l) => linkRow(l, () => showLinkList(box, path, keep))));
   box.replaceChildren(title, list);
   return links;
 }

@@ -4797,7 +4797,7 @@ export async function executeTransferWithConflictCheck(sources, destinationDir, 
     const checkRes = await api.post('/api/fs/conflict-check', { sources: other, destination_dir: destinationDir });
     let plan = { sources: other, policy: 'merge', policies: {} };
     if (checkRes && checkRes.has_conflict) {
-      const answer = await askConflicts({ conflicts: checkRes.conflicts, action, destDir: normDst });
+      const answer = await askConflicts({ conflicts: checkRes.conflicts, action, destDir: normDst, sources: other });
       if (!answer) return { started }; // cancelled: nothing moves, and what was cut stays cut
       plan = planTransfer(other, answer, (s) => clashes(checkRes.conflicts, s));
     }
@@ -4850,7 +4850,7 @@ function startTracked(sources, destinationDir, action, policy, policies = {}, in
  * directly). Resolves { started }.
  */
 export async function showCollisionModal({ sources, destinationDir, action, conflicts, onResolved }) {
-  const answer = await askConflicts({ conflicts, action, destDir: destinationDir });
+  const answer = await askConflicts({ conflicts, action, destDir: destinationDir, sources });
   if (!answer) return { started: false };
   const plan = planTransfer(sources, answer, (s) => clashes(conflicts, s));
   if (!plan.sources.length) return { started: false };

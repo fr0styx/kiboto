@@ -96,6 +96,10 @@ Files: emptying the Bin asks one plain question that says how many items, how mu
 
 Front screen: the page speed is now kept after a restart, and the copy button's page turn skips pages you took off.
 
+Files: the share sheet shows a folder's items and size, the link made before as its own (with when and by whom it was made and how often it was opened), and the day each ending falls on.
+
+Files: when names are already taken, the question says how many and what is being brought from where, and shows both items as cards with a picture, size and date: tick the one to keep, or both to keep both, with the new name said. Replace is no longer red.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -127,6 +131,8 @@ Virtual Machines: Settings is a page of cards: the memory the NAS keeps (automat
 Files: administrators can delete chosen items in the Bin for good; only administrators can delete Bin items for good.
 
 Front screen: a new app for the small screen on the front. It shows the screen live with previous, pause and next; you tick which pages turn and drag them into order (a big clock page is new, off until ticked); and it holds the screen's on/off, brightness, page speed, style and colours. Two new switches, both off until you turn them on: dim to 15 % from 22:00 to 07:00 and show the clock, and let a drive, storage or backup warning jump to the front and stay until someone opens the bell. The front light and copy button settings moved into the app too; Settings › Hardware & power links to it, and old links and Settings search open it there. Listed only on machines with a front screen Kiboto can drive.
+
+Files: an administrator sharing something in a shared folder adds a person or a group from suggestions right in the share sheet, sets each to Can change or Can only look, or removes them; it is the same list as Settings > Shared folders.
 
 #### Security
 

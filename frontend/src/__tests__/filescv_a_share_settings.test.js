@@ -71,14 +71,14 @@ describe('the share sheet (the board FilesShare)', () => {
     server();
     openShareLinkModal('/mnt/user/homes/sam/Holidays', 'Holidays');
     const pop = q('.fm-share-sheet');
-    expect(pop.style.width).toBe('560px');
-    expect(pop.style.left).toBe('524px'); // at the window's right, inside it
-    expect(pop.style.top).toBe('94px');
+    expect(pop.style.width).toBe('620px');
+    expect(pop.style.left).toBe('464px'); // at the window's right, inside it
+    expect(pop.style.top).toBe('102px'); // under the window's title bar, as the board
     expect(q('#fm-share-title').textContent).toBe('Share “Holidays”');
     expect(q('#fm-share-item-line').textContent).toBe('Folder in My files');
     await vi.waitFor(() => expect(q('#fm-share-people .fm-share-calm')).not.toBeNull());
     expect(q('#fm-share-people').textContent).toContain('Your own folder stays yours');
-    expect(q('#fm-share-people .fm-share-add')).toBeNull(); // nobody is added to a person's own folder
+    expect(q('#fm-share-add-input')).toBeNull(); // nobody is added to a person's own folder
   });
 
   it('the choices stay in sight after the link is made; the link is copied only on Copy link, with no toast', async () => {

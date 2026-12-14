@@ -131,7 +131,7 @@ describe('cut and paste', () => {
     KibotoEventBus.on('fm:refresh', refresh);
     const pasted = fm.handlePaste();
     await vi.waitFor(() => expect(document.querySelector('#modal-fm-collision [role="dialog"]')).not.toBeNull());
-    document.getElementById('fm-collision-cancel').click();
+    document.getElementById('fm-collision-close').click(); // ✕: nothing is brought
     expect((await pasted).started).toBe(false);
     expect(refresh).not.toHaveBeenCalled(); // nothing changed, nothing reloads
     // still cut: a second paste asks again about the same item, and a move then empties the clipboard
@@ -209,7 +209,7 @@ describe('the question about names already there', () => {
     const answer = askConflicts({ conflicts: clashes, action: 'move' });
     expect(document.getElementById('modal-fm-collision').textContent).toContain('Item 1 of 2');
     document.getElementById('fm-collision-merge').click(); // photos: merge
-    expect(document.getElementById('modal-fm-collision').textContent).toContain('Item 2 of 2');
+    expect(document.getElementById('modal-fm-collision').textContent).toContain('File 2 of 2'); // a.txt is a file
     expect(document.getElementById('fm-collision-same')).toBeNull(); // the last one: nothing left to do the same for
     document.getElementById('fm-collision-skip').click(); // a.txt: skip
     expect(await answer).toEqual({ policy: 'skip', policies: { photos: 'merge', 'a.txt': 'skip' }, forRest: false });

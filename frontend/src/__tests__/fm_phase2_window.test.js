@@ -439,22 +439,16 @@ describe('the details panel', () => {
 });
 
 describe('the share sheet', () => {
-  it('lists the links already made for the item, and offers a QR code of the new one', async () => {
-    vi.mocked(api.post).mockResolvedValue({ url: '/s/new', kind: 'download', expires_at: null });
+  it('shows the link already made as the sheet’s own, with its QR code (filescv-b)', async () => {
     openShareLinkModal('/mnt/user/a/sub', 'sub');
-    await until(() => document.querySelector('#fm-share-links .fm-share-link'));
-    expect(document.querySelector('#fm-share-links').textContent).toContain('Asks for files');
-    expect(document.querySelector('#fm-share-title').textContent).toContain('Share “sub”');
-    document.querySelector('#fm-share-expires').value = '0';
-    const pw = document.querySelector('#fm-share-pw-on');
-    pw.checked = true;
-    pw.dispatchEvent(new Event('change'));
-    document.querySelector('#fm-share-password').value = 'pw';
-    document.querySelector('#fm-share-submit').click();
     await until(() => !document.querySelector('#fm-share-result-section').hidden);
-    const qr = [...document.querySelectorAll('#fm-share-result-section button')].find(
-      (b) => b.textContent === 'QR code'
-    );
+    expect(document.querySelector('#fm-share-title').textContent).toContain('Share “sub”');
+    expect(document.querySelector('#fm-share-link-state').textContent).toContain('0 files received');
+    expect(document.querySelector('#fm-share-url-output').value).toMatch(/\/s\/k$/);
+    expect(document.querySelector('#fm-share-links').textContent).toBe(''); // it is not listed twice
+    expect(document.querySelector('#fm-share-kind').value).toBe('upload'); // its choices, as made
+    const qr = document.querySelector('#fm-share-result-section .fm-share-qr-btn');
+    expect(qr.getAttribute('aria-label')).toBe('Show the QR code');
     qr.click();
     await until(() => document.querySelector('#fm-share-qr svg'));
     expect(document.querySelector('#fm-share-qr').hidden).toBe(false);

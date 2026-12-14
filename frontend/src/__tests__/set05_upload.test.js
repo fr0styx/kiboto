@@ -204,18 +204,18 @@ describe('uploads into the File Explorer (SET-05)', () => {
       rest: 3,
     });
     const dialog = document.querySelector('#modal-fm-collision [role="dialog"]');
-    expect(dialog.textContent).toContain('This name is already used there');
+    expect(dialog.textContent).toContain('“a.txt” is already in Docs');
     const sides = [...dialog.querySelectorAll('.fm-clash-side')].map((el) =>
       el.textContent.replace(/\s+/g, ' ').trim()
     );
-    expect(sides[0]).toMatch(/^Existing 2 KB .* Larger$/);
-    expect(sides[1]).toMatch(/^New 5 B .* Newer$/);
+    expect(sides[0]).toMatch(/^Keep the one in Docs 2 KB .* Larger$/);
+    expect(sides[1]).toMatch(/^Keep the new one 5 B .* Newer$/);
     expect([...dialog.querySelectorAll('.fm-clash-actions button')].map((b) => b.textContent)).toEqual([
-      'Cancel',
       'Skip',
-      'Keep both',
       'Replace',
+      'Keep both',
     ]);
+    expect(dialog.textContent).toContain('The new one is then called a (2).txt'); // an upload's free name
     expect(dialog.querySelector('#fm-collision-merge')).toBeNull(); // an upload merges nothing
     expect(document.activeElement.id).toBe('fm-collision-keep-both');
     expect(dialog.textContent).toContain('Do the same for the other 3');
