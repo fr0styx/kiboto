@@ -94,16 +94,17 @@ describe('setWallpaper', () => {
     W.setWallpaper(null);
     vi.unstubAllGlobals();
   });
-  // the colour's module loads on the way (wallpaper-colour.js): long enough for that
+  // the colour's module loads on the way (wallpaper-colour.js), which takes longer on a busy machine:
+  // what should show is waited for; settle() only gives a late answer its chance to (wrongly) show
   const settle = () => new Promise((r) => setTimeout(r, 50));
+  const until = (check) => vi.waitFor(check, { timeout: 5000, interval: 20 });
 
   it('keeps the picture on screen until the new one is decoded, and the last asked wins', async () => {
     W.setWallpaper('/api/wallpapers/download/lake.png?v=3', 'lake.png');
     expect(layer()).toBe('');
     W.setWallpaper('/api/wallpapers/download/home.png?v=4', 'home.png');
     decoding[1].resolve();
-    await settle();
-    expect(layer()).toContain('home.png?v=4');
+    await until(() => expect(layer()).toContain('home.png?v=4'));
     decoding[0].resolve(); // the earlier one arrives late: it is not shown
     await settle();
     expect(layer()).toContain('home.png?v=4');
@@ -133,8 +134,7 @@ describe('setWallpaper', () => {
   it('a picture that does not load is still asked for, so the layer shows what the server has', async () => {
     W.setWallpaper('/api/wallpapers/download/gone.png?v=3', 'gone.png');
     decoding[0].reject(new Error('404'));
-    await settle();
-    expect(layer()).toContain('gone.png');
+    await until(() => expect(layer()).toContain('gone.png'));
   });
 
   it('keeps the picture’s colour for the next hard refresh, and forgets it with the picture', async () => {
@@ -145,8 +145,7 @@ describe('setWallpaper', () => {
       );
     W.setWallpaper('/api/wallpapers/download/lake.png?v=3', 'lake.png');
     decoding[0].resolve();
-    await settle();
-    expect(localStorage.getItem('kiboto_wallpaper_colour')).toBe('#3a6f8e');
+    await until(() => expect(localStorage.getItem('kiboto_wallpaper_colour')).toBe('#3a6f8e'));
     expect(document.documentElement.style.getPropertyValue('--wallpaper-colour')).toBe('#3a6f8e');
     W.setWallpaper(null);
     expect(localStorage.getItem('kiboto_wallpaper_colour')).toBeNull();
