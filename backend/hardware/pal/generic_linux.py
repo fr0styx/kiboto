@@ -1997,6 +1997,23 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         except drive_replace.ReplaceError as e:
             return {"erased": False, "why": e.key, "message": e.reason}
 
+    def drive_use(self, pool_id: str, serial: str, out: bool) -> dict[str, Any]:
+        """Takes the pool's drive with this serial out of use (`out`) or puts it back, every rule
+        checked again where it runs (drive_out). Through the host door where it runs. Answers
+        {"done": True, "out": ...} or {"done": False, "why": key, "message": ...}."""
+        return _through_door("storage.drive_use", self._drive_use_here, pool_id=pool_id, serial=serial, out=out)
+
+    def _drive_use_here(self, pool_id: str, serial: str, out: bool) -> dict[str, Any]:
+        from backend.hardware.pal import drive_out, pool_live
+
+        pool = self.resolve_pool(pool_id)
+        try:
+            if out:
+                return drive_out.take_out(pool, serial, self._run_cmd, pool_live.system_devices(self._run_cmd))
+            return drive_out.put_back(pool, serial, self._run_cmd)
+        except drive_out.OutError as e:
+            return {"done": False, "why": e.key, "message": e.reason}
+
     def spare_plan(self, pool_id: str) -> dict[str, Any]:
         """What copying a failing drive to a spare needs of this pool (ADR 0018). Through the host
         door where it runs, as the replace plan."""

@@ -11104,6 +11104,44 @@
     "title": "DriveStrictness",
     "type": "object"
    },
+   "DriveUseAnswer": {
+    "properties": {
+     "already": {
+      "default": false,
+      "description": "It was already so: nothing was changed.",
+      "title": "Already",
+      "type": "boolean"
+     },
+     "out": {
+      "description": "Whether the drive is out of use now.",
+      "title": "Out",
+      "type": "boolean"
+     },
+     "pool": {
+      "description": "The pool it belongs to.",
+      "title": "Pool",
+      "type": "string"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When it was taken out of use (server time).",
+      "title": "Since"
+     }
+    },
+    "required": [
+     "out",
+     "pool"
+    ],
+    "title": "DriveUseAnswer",
+    "type": "object"
+   },
    "EjectIsoResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/eject",
@@ -67295,6 +67333,24 @@
     "title": "RepoIn",
     "type": "object"
    },
+   "ReportExample": {
+    "properties": {
+     "message": {
+      "title": "Message",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "message"
+    ],
+    "title": "ReportExample",
+    "type": "object"
+   },
    "RequestMetricsOut": {
     "properties": {
      "routes": {
@@ -73364,6 +73420,103 @@
      "groups"
     ],
     "title": "TeamOut",
+    "type": "object"
+   },
+   "TempLimit": {
+    "properties": {
+     "hot": {
+      "anyOf": [
+       {
+        "maximum": 90.0,
+        "minimum": 31.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Too hot (fans at full speed), \u00b0C.",
+      "title": "Hot"
+     },
+     "kind": {
+      "description": "hdd: hard drives, ssd: SATA SSDs, nvme: NVMe drives.",
+      "enum": [
+       "hdd",
+       "ssd",
+       "nvme"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "warn": {
+      "anyOf": [
+       {
+        "maximum": 89.0,
+        "minimum": 30.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Warning level, \u00b0C; null with hot: the usual pair.",
+      "title": "Warn"
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "title": "TempLimit",
+    "type": "object"
+   },
+   "TempLimitsView": {
+    "properties": {
+     "hot_max": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "The highest \u201ctoo hot\u201d each kind may have (fan safety).",
+      "title": "Hot Max",
+      "type": "object"
+     },
+     "limits": {
+      "additionalProperties": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "description": "(warning, too hot) per kind, as used now.",
+      "title": "Limits",
+      "type": "object"
+     },
+     "saved": {
+      "description": "The kinds with a pair of their own.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Saved",
+      "type": "array"
+     },
+     "usual": {
+      "additionalProperties": {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      "description": "The pair each kind uses when nothing is saved.",
+      "title": "Usual",
+      "type": "object"
+     }
+    },
+    "required": [
+     "limits",
+     "usual",
+     "saved",
+     "hot_max"
+    ],
+    "title": "TempLimitsView",
     "type": "object"
    },
    "TestBackupPlanResponse": {
@@ -97786,6 +97939,38 @@
     ]
    }
   },
+  "/api/v1/drives/report-example": {
+   "get": {
+    "description": "The monthly drive report as it would be sent now, to look at before turning it on. Built\nfrom stored records only: nothing is sent and no drive is woken.",
+    "operationId": "drive_report_example_api_v1_drives_report_example_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReportExample"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Drive Report Example",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/drives/retired": {
    "get": {
     "description": "Drives seen before that aren't in the box now: model, size, last verdict, when last seen.",
@@ -98094,6 +98279,129 @@
     ],
     "x-required-scopes": [
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/temp-limits": {
+   "get": {
+    "description": "The temperature limits per kind of drive (warning and too hot) and their usual values.",
+    "operationId": "drive_temp_limits_view_api_v1_drives_temp_limits_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TempLimitsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Drive Temp Limits View",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Sets one kind's pair (both null: back to the usual pair). The verdicts, the alerts and the\nfans use it from their next reading; the kept readings are dropped so the page judges again.",
+    "operationId": "save_drive_temp_limits_api_v1_drives_temp_limits_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TempLimit"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TempLimitsView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Save Drive Temp Limits",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/{dev}/back-in-use": {
+   "post": {
+    "description": "Puts a drive taken out of use back in its pool, while it is still in the machine (ZFS online;\nan mdadm array takes it back, refilling it from the others where it keeps no bitmap).",
+    "operationId": "put_drive_back_in_use_api_v1_drives__dev__back_in_use_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DriveUseAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Drive Back In Use",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "*"
     ]
    }
   },
@@ -98475,9 +98783,58 @@
     ]
    }
   },
+  "/api/v1/drives/{dev}/out-of-use": {
+   "post": {
+    "description": "Takes a pool's drive out of use before it is pulled; the pool keeps working from its other\ndrives. Administrators only. Refused when the pool would have no copy left (one drive, a stripe,\na mirror or RAID already missing a drive, a rebuild running), for btrfs pools and the system's\ndrive. Nothing is erased; \"back-in-use\" undoes it while the drive is still in.",
+    "operationId": "take_drive_out_of_use_api_v1_drives__dev__out_of_use_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DriveUseAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Take Drive Out Of Use",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "*"
+    ]
+   }
+  },
   "/api/v1/drives/{dev}/replace-guide": {
    "get": {
-    "description": "What \"Replace this drive\" shows: its bay, its pool and what the pool's copies mean now, an\nempty drive to take its place, and a replacement under way. Never wakes a drive.",
+    "description": "What \"Replace this drive\" shows: its bay, its pool and what the pool's copies mean now, an\nempty drive to take its place, and a replacement under way; whether the drive is out of use and\nwhether this person may take it out (`out.may`: administrators). Never wakes a drive.",
     "operationId": "replace_guide_api_v1_drives__dev__replace_guide_get",
     "parameters": [
      {

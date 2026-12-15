@@ -88,9 +88,41 @@ def damaged_files() -> list[dict[str, Any]]:
 
 
 # --- what is wrong -----------------------------------------------------------------------------
-def problems(pools: list[Any], scrubs: dict[str, dict[str, Any] | None] | None = None) -> list[dict[str, Any]]:
-    """[{id, level, kind, subject, pool, detail}] for the pools and their last scrubs."""
+def _taken_out(pid: str, m: Any, records: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """The guide's record when this OFFLINE member was taken out of use on purpose (Drive Health's
+    "Take it out of use", drive_replace_guide.out_records), with its serial; else None."""
+    ident = str(getattr(m, "id", "") or "")
+    dev = os.path.basename(str(getattr(m, "device", "") or ""))
+    for serial, rec in records.items():
+        if not isinstance(rec, dict) or rec.get("pool") != pid or not serial:
+            continue
+        # the member's id is the serial or its by-id name (ata-<model>_<serial>, maybe -partN)
+        by_id = re.search(rf"(?:^|[_-]){re.escape(serial)}(?:-part\d+)?$", ident, re.IGNORECASE)
+        if by_id or (dev and rec.get("dev") == dev):
+            return {**rec, "serial": serial}
+    return None
+
+
+def _clock(at: float, now: float) -> str:
+    """When a drive went out of use: "14:05" today, else "2026-12-14 14:05" (the NAS's own clock)."""
+    day = time.strftime("%Y-%m-%d", time.localtime(at))
+    hm = time.strftime("%H:%M", time.localtime(at))
+    return hm if day == time.strftime("%Y-%m-%d", time.localtime(now)) else f"{day} {hm}"
+
+
+def problems(
+    pools: list[Any],
+    scrubs: dict[str, dict[str, Any] | None] | None = None,
+    out_of_use: dict[str, dict[str, Any]] | None = None,
+    where: Any = None,
+    now: float | None = None,
+) -> list[dict[str, Any]]:
+    """[{id, level, kind, subject, pool, detail}] for the pools and their last scrubs. A drive taken out of
+    use on purpose (`out_of_use`: drive_replace_guide.out_records) is a warning that says where it is
+    (`where(dev)`: {bay, m2, model}), not a disk failure; its pool's own "degraded" alert stays."""
     scrubs = scrubs or {}
+    records = out_of_use or {}
+    now = time.time() if now is None else now
     out: list[dict[str, Any]] = []
     for p in pools:
         name = getattr(p, "name", "") or getattr(p, "id", "")
@@ -107,20 +139,50 @@ def problems(pools: list[Any], scrubs: dict[str, dict[str, Any] | None] | None =
                 }
             )
             continue
+        members = list(getattr(p, "members", None) or [])
+        taken = {
+            id(m): rec
+            for m in members
+            if str(getattr(m, "status", "") or "").upper() == "OFFLINE" and (rec := _taken_out(pid, m, records))
+        }
         if status not in GOOD_POOL:
-            out.append(
-                {
-                    "id": f"pool:{pid}:degraded",
-                    "level": "critical",
-                    "kind": "pool_degraded",
-                    "subject": name,
-                    "detail": status,
-                }
-            )
-        for m in getattr(p, "members", None) or []:
+            bad = [m for m in members if str(getattr(m, "status", "OK") or "OK").upper() in BAD_MEMBER]
+            item = {
+                "id": f"pool:{pid}:degraded",
+                "level": "critical",  # it really runs without a copy: still critical
+                "kind": "pool_degraded",
+                "subject": name,
+                "detail": status,
+            }
+            if bad and all(id(m) in taken for m in bad):
+                item["because"] = "out_of_use"  # said in its words: no drive failed
+            out.append(item)
+        for m in members:
             mstatus = str(getattr(m, "status", "OK") or "OK").upper()
             disk = getattr(m, "name", "") or getattr(m, "device", "")
-            if mstatus in BAD_MEMBER:
+            if id(m) in taken:
+                rec = taken[id(m)]
+                dev = str(rec.get("dev") or os.path.basename(str(getattr(m, "device", "") or "")) or disk)
+                place = (where(dev) if where else None) or {}
+                since = float(rec.get("since") or 0)
+                out.append(
+                    {
+                        "id": f"pool:{pid}:out:{dev}",
+                        "level": "warning",
+                        "kind": "drive_out_of_use",
+                        "subject": _place_en(place, dev),
+                        "detail": _clock(since, now) if since else "",
+                        "pool": name,
+                        "device": str(getattr(m, "device", "") or ""),
+                        "serial": rec["serial"],
+                        "dev": dev,
+                        "bay": place.get("bay"),
+                        "m2": bool(place.get("m2")),
+                        "model": str(place.get("model") or ""),
+                        "since": since,
+                    }
+                )
+            elif mstatus in BAD_MEMBER:
                 out.append(
                     {
                         "id": f"pool:{pid}:disk:{disk}",
@@ -182,6 +244,39 @@ def problems(pools: list[Any], scrubs: dict[str, dict[str, Any] | None] | None =
     return out
 
 
+def _place_en(place: dict[str, Any], dev: str) -> str:
+    """ "Bay 2 (WDC WD40EFRX)", in English (the Overview's fallback; alerts are worded in _text)."""
+    bay = place.get("bay")
+    where = dev if bay is None else (f"M.2 slot {bay}" if place.get("m2") else f"Bay {bay}")
+    return f"{where} ({place['model']})" if place.get("model") else where
+
+
+def _where(dev: str) -> dict[str, Any]:
+    """{bay, m2, model} of a drive: the bay map and the cached drive list (nothing is woken)."""
+    from backend.hardware import disks
+    from backend.services import drive_replace_guide
+
+    out: dict[str, Any] = {"bay": None, "m2": False, "model": ""}
+    try:
+        bay = drive_replace_guide.bay_of(dev)
+        if bay:
+            out.update(bay=bay["slot"], m2=bay.get("kind") == "m2")
+        out["model"] = disks._drive_model(dev)  # the cached list: a sleeping drive is not woken
+    except (OSError, RuntimeError, ValueError, KeyError, AttributeError):
+        logger.debug("[PoolAlerts] where %s sits could not be read", dev, exc_info=True)
+    return out
+
+
+def _out_of_use() -> dict[str, dict[str, Any]]:
+    from backend.services import drive_replace_guide
+
+    try:
+        return drive_replace_guide.out_records()
+    except (OSError, ValueError):
+        logger.debug("[PoolAlerts] the drives taken out of use could not be read", exc_info=True)
+        return {}
+
+
 def _read() -> tuple[list[Any], dict[str, dict[str, Any] | None]]:
     from backend.hardware import drive_signals
     from backend.hardware.pal_storage import get_storage_platform
@@ -207,7 +302,7 @@ def current(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str
             return list(_cache["items"])
     try:
         pools, scrubs = _read()
-        items, ok = problems(pools, scrubs), True
+        items, ok = problems(pools, scrubs, _out_of_use(), _where, now), True
     except Exception:
         # a read that failed says nothing about the pools: keep what was known (NREL-8)
         logger.debug("[PoolAlerts] could not read the pools", exc_info=True)
@@ -223,7 +318,9 @@ def current(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str
 TITLES = {
     "pool_degraded": "Storage pool {subject} is degraded",
     "pool_missing": "Storage pool {subject} was not found",
+    "pool_degraded_out": "Storage pool {subject} is degraded because a drive was taken out of use",
     "disk_disabled": "Disk {subject} is {detail}",
+    "drive_out_of_use": "{subject} is out of use since {detail}",
     "disk_errors": "Disk {subject} reports {detail} errors",
     "pool_full": "Storage pool {subject} is {detail} full",
     "scrub_errors": "The last check of {subject} found {detail} errors",
@@ -233,7 +330,10 @@ ADVICE = {
     "pool_degraded": "Your data has less protection until it is fixed. Open Storage and check the disks.",
     "pool_missing": "Its drives are not connected, or it could not be opened. Its shared folders stay empty until "
     "it is back, and nothing is written in its place. Check the drives, then restart the NAS.",
+    "pool_degraded_out": "Your data has less protection until the new drive is in. Finish the replacement in Drive "
+    "Health.",
     "disk_disabled": "Replace or reconnect it soon; until then a second failure can lose data.",
+    "drive_out_of_use": "Finish the replacement in Drive Health.",
     "disk_errors": "Keep an eye on it in Drive Health; replace it if the errors keep growing.",
     "pool_full": "Delete or move files, or add a disk, before it fills up completely.",
     "scrub_errors": "Some data could not be read back correctly. Check Drive Health and your backups.",
@@ -253,6 +353,13 @@ def _text(item: dict[str, Any], lang: str = "en") -> tuple[str, str]:
 
     kind = str(item["kind"])
     params = {k: v for k, v in item.items() if isinstance(v, (str, int, float))}
+    if kind == "pool_degraded" and item.get("because") == "out_of_use":
+        kind = "pool_degraded_out"
+    elif kind == "drive_out_of_use" and item.get("bay") is not None:  # "Bay 2 (WDC WD40EFRX)" in their words
+        n = {"n": item["bay"]}
+        place = i18n.t("alert.pool.place_m2", "M.2 slot {n}", n, lang) if item.get("m2") else None
+        place = place or i18n.t("alert.pool.place_bay", "Bay {n}", n, lang)
+        params["subject"] = f"{place} ({item['model']})" if item.get("model") else place
     title = i18n.t(f"alert.pool.{kind}.title", TITLES.get(kind) or kind, params, lang)
     advice = i18n.t(f"alert.pool.{kind}.advice", ADVICE.get(kind, ""), params, lang)
     return title, i18n.t("alert.pool.msg", "{title}. {advice}", {"title": title, "advice": advice}, lang).strip()

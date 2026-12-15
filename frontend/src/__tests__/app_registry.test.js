@@ -207,8 +207,9 @@ describe('every launcher maps to one registry entry', () => {
 
   it('the routes: each leads to a registry entry or a Settings page or tab Spotlight finds', () => {
     // links that are not places of their own (the clock dialog, the card slots, a pane of General),
-    // #/settings (Security's group, for older alert links), and Connections, which Spotlight does not list yet
-    const notPlaces = ['time', 'cards', 'machine', 'settings', 'connections'];
+    // #/settings (Security's group, for older alert links), Connections, which Spotlight does not list yet, and
+    // #/drives/out (the replacement guide of the drive taken out of use, over Drive Health)
+    const notPlaces = ['time', 'cards', 'machine', 'settings', 'connections', 'drives/out'];
     // an old entry's route opens its new home through its alias (app-registry.js VIEW_ALIASES)
     const moved = (r) => Object.keys(VIEW_ALIASES).some((old) => targetOf(r) === `app:${old}`);
     const gaps = Object.keys(ROUTES).filter((r) => !entriesFor(r).length && !inSpotlightPages(r) && !moved(r));

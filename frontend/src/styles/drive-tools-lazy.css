@@ -71,6 +71,22 @@
 .rg-view .rg-nav { justify-content: space-between; }
 .rg-head .dh-dhead-text { flex: 1; min-width: 12em; }
 .rg-to-h { margin: 12px 0 4px; font-size: var(--kb-fs-sm); }
+/* Taking the drive out of use before the pull (the bay step): offered, asked, done */
+.rg-out { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong, var(--track)); background: var(--card); }
+.rg-out > span { flex: 1; min-width: 12em; }
+.rg-out > .btn-pill-toggle { flex-shrink: 0; min-width: 24px; }
+.rg-out-ic { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: var(--ok2); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.rg-out-ask { margin: 12px 0 0; padding: 12px 14px; border-radius: var(--kb-radius); border: 1px solid var(--kb-text-accent); background: var(--card); }
+.rg-out-ask p { margin: 0; }
+.rg-nav-hint { flex: 1; min-width: 10em; align-self: center; margin: 0 var(--kb-space-3); }
+.rg-view .drive-guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@container (max-width: 600px) {
+  .rg-nav-hint { flex-basis: 100%; order: -1; margin: 0; }
+}
+/* Drive Health settings: the monthly report's example, the spare's state */
+.dh-report-text { margin: 0; padding: 12px 14px; border-radius: var(--kb-radius); background: var(--kb-glaze-6); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--kb-fs-sm); line-height: 1.5; }
+.dh-spare-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border-radius: var(--kb-radius); background: var(--kb-glaze-6); }
+.dh-spare-state > .btn-pill-toggle { flex-shrink: 0; min-width: 24px; }
 /* The full new-drive check as a stepper in the Drive Health window (board DriveBurnIn) */
 .bi-view .rg-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-space-2); }
 .bi-view .dh-hbtn.is-primary { background: var(--brand); border-color: var(--brand); color: var(--accent-contrast-fg); }

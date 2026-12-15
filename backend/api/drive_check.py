@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person, require_scope
 from backend.confirmations import confirm_or_raise, require_confirmation
 from backend.errors import ApiError, said
 from backend.services import drive_burn_in, drive_check, drive_replace_guide, drive_write_pass
@@ -121,14 +121,78 @@ def discard_burn_in(req: DiscardRequest) -> dict[str, Any]:
 
 
 @router.get("/drives/{dev}/replace-guide", dependencies=[Depends(require_scope("storage:read", "system:view"))])
-def replace_guide(dev: str = DEV) -> dict[str, Any]:
+def replace_guide(dev: str = DEV, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """What "Replace this drive" shows: its bay, its pool and what the pool's copies mean now, an
-    empty drive to take its place, and a replacement under way. Never wakes a drive."""
+    empty drive to take its place, and a replacement under way; whether the drive is out of use and
+    whether this person may take it out (`out.may`: administrators). Never wakes a drive."""
     try:
         guide = drive_replace_guide.build(dev)
     except LookupError as e:
         raise ApiError(404, str(e), "drive_not_found", text=said("burn_in_no_drive")) from e
-    return {**guide, "copy_offer": _copy_offer(guide["dev"])}
+    out = {**(guide.get("out") or {}), "may": principal.has_scope("*")}
+    return {**guide, "out": out, "copy_offer": _copy_offer(guide["dev"])}
+
+
+class DriveUseAnswer(BaseModel):
+    out: bool = Field(description="Whether the drive is out of use now.")
+    since: float | None = Field(default=None, description="When it was taken out of use (server time).")
+    pool: str = Field(description="The pool it belongs to.")
+    already: bool = Field(default=False, description="It was already so: nothing was changed.")
+
+
+def _use(dev: str, out: bool, request: Request, principal: AuthenticatedPrincipal) -> DriveUseAnswer:
+    from backend.hardware.pal.base import PlatformCapabilityError
+    from backend.users_db import log_security_event
+
+    refuse_unless_person(principal)
+    event = "storage.drive_out_of_use" if out else "storage.drive_back_in_use"
+
+    def log(status: str, **details: Any) -> None:
+        log_security_event(
+            event,
+            status,
+            actor_id=getattr(principal, "user_id", None),
+            actor_username=principal.username,
+            actor_ip=client_ip(request),
+            details={"dev": dev, **details},
+        )
+
+    try:
+        done = drive_replace_guide.use_drive(dev, out)
+    except LookupError as e:
+        raise ApiError(404, str(e), "drive_not_found", text=said("burn_in_no_drive")) from e
+    except PlatformCapabilityError as e:
+        raise ApiError(403, str(e), "drive_out_elsewhere") from e
+    except drive_replace_guide.OutRefused as e:
+        log("failure", why=e.key)  # nothing changed, or put back as it was (a drive that does not answer)
+        raise ApiError(409, str(e), f"drive_out_{e.key}") from e
+    # a repeat is logged as one, not as a second change
+    log("unchanged" if done.get("already") else "success", pool=done["pool"], already=bool(done.get("already")))
+    return DriveUseAnswer(**done)
+
+
+@router.post(
+    "/drives/{dev}/out-of-use",
+    response_model=DriveUseAnswer,
+    dependencies=[Depends(require_scope("*")), Depends(require_confirmation("storage.drive.out_of_use"))],
+)
+def take_drive_out_of_use(
+    request: Request, dev: str = DEV, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> DriveUseAnswer:
+    """Takes a pool's drive out of use before it is pulled; the pool keeps working from its other
+    drives. Administrators only. Refused when the pool would have no copy left (one drive, a stripe,
+    a mirror or RAID already missing a drive, a rebuild running), for btrfs pools and the system's
+    drive. Nothing is erased; "back-in-use" undoes it while the drive is still in."""
+    return _use(dev, True, request, principal)
+
+
+@router.post("/drives/{dev}/back-in-use", response_model=DriveUseAnswer, dependencies=[Depends(require_scope("*"))])
+def put_drive_back_in_use(
+    request: Request, dev: str = DEV, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> DriveUseAnswer:
+    """Puts a drive taken out of use back in its pool, while it is still in the machine (ZFS online;
+    an mdadm array takes it back, refilling it from the others where it keeps no bitmap)."""
+    return _use(dev, False, request, principal)
 
 
 @router.get("/drives/arrivals", dependencies=[Depends(require_scope("storage:read", "system:view"))])

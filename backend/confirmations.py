@@ -36,6 +36,7 @@ ACTIONS: dict[str, str] = {
     "storage.pool.delete": "Disconnect storage pool {target}",
     "storage.pool.erase": "Delete storage pool {target} and erase its drives. Everything on them is lost",
     "storage.drive.replace": "Replace a drive of storage pool {target}. The pool rebuilds onto the new drive",
+    "storage.drive.out_of_use": "Take the drive {target} out of use. Its pool keeps working from its other drives until it is put back or replaced",
     "storage.drive.erase": "Erase the drive {target}. Everything on it is gone for good",
     "storage.drive.copy_to_spare": "Copy the failing drive {target}. The pool keeps its copies while it runs; keep the server on until it has finished",
     "storage.drive.copy_to_spare_auto": "Let Kiboto copy a drive that needs attention now onto a spare that passed its check, by itself. The copy keeps both drives busy for hours",

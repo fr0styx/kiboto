@@ -123,6 +123,9 @@ export async function collectEnLate(rootDir = ROOT, boot = null) {
     // Drive Health's wear and drive-list alerts (alert.drive_life/gone/new.*): the server records each with its
     // English beside the keys (drive_alerts.py on_wear, check_drive_list); an Activity row falls back to it
     if (/^alert\.drive_(life|gone|new)\./.test(k)) continue;
+    // the pools' alerts (alert.pool.*): the server words them in the household's language and sends finished
+    // text (pool_alerts.py _text, without message keys); no page shows them by key
+    if (k.startsWith('alert.pool.')) continue;
     late[k] = en[k];
   }
   return late;

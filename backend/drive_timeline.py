@@ -192,7 +192,7 @@ def build(serial: Any, dev: str | None, days: int = 90, now: float | None = None
     if dev:
         samples = get_smart_history_samples(dev, days=days, bucket_secs=3600)
         nvme = dev.startswith("nvme")
-        warm, _hot = drive_health.limits_for(nvme, notes.get("temp_limit"))
+        warm, _hot = drive_health.limits_for(drive_health.kind_of(dev, nvme), notes.get("temp_limit"))
         events += first_errors(samples) + hot_days(samples, warm)
         events += tests(get_smart_test_history(dev, 50), since)
     events.sort(key=lambda e: -e["ts"])

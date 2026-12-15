@@ -85,7 +85,8 @@ def _pools() -> list[dict[str, Any]]:
     """Per pool (REL-11): degraded, a disk out, errors, scrub errors, 85 % / 95 % full."""
     from backend.services.pool_alerts import current
 
-    return [{**i, "open": "drives" if i["kind"] in ("disk_disabled", "disk_errors") else "storage"} for i in current()]
+    opens = {"disk_disabled": "drives", "disk_errors": "drives", "drive_out_of_use": "drives/out"}  # its guide
+    return [{**i, "open": opens.get(i["kind"], "storage")} for i in current()]
 
 
 def _storage() -> list[dict[str, Any]]:

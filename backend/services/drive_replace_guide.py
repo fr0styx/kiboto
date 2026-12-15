@@ -138,17 +138,24 @@ def pool_row(pool: Any) -> dict[str, Any]:
     }
 
 
-def _spares(adapter: Any, pool: Any, replaceable: bool, dev: str, size: int) -> tuple[list[dict], dict, int]:
-    """Empty drives that could take its place, the replacement running now, and drives that hold
-    something but that nothing uses (to erase first)."""
+def _plan(adapter: Any, pool: Any, replaceable: bool) -> dict[str, Any] | None:
+    """The pool's replace plan (drive_replace.plan, through the host door where it runs), or None."""
     from backend.hardware.pal.base import PlatformCapabilityError
 
-    if pool is not None and replaceable:
-        try:
-            plan = adapter.replace_plan(pool.id)
-            return list(plan.get("drives") or []), dict(plan.get("progress") or {}), len(plan.get("used") or [])
-        except (OSError, RuntimeError, ValueError, LookupError, PlatformCapabilityError):
-            logger.debug("[DriveGuide] the replace plan of %s could not be read", pool.id, exc_info=True)
+    if pool is None or not replaceable:
+        return None
+    try:
+        return adapter.replace_plan(pool.id)
+    except (OSError, RuntimeError, ValueError, LookupError, PlatformCapabilityError):
+        logger.debug("[DriveGuide] the replace plan of %s could not be read", pool.id, exc_info=True)
+        return None
+
+
+def _spares(plan: dict[str, Any] | None, dev: str, size: int) -> tuple[list[dict], dict, int]:
+    """Empty drives that could take its place, the replacement running now, and drives that hold
+    something but that nothing uses (to erase first)."""
+    if plan is not None:
+        return list(plan.get("drives") or []), dict(plan.get("progress") or {}), len(plan.get("used") or [])
     idents = drive_write_pass.identities()
     free = [
         {**c, **{k: (idents.get(c["dev"]) or {}).get(k, "") for k in ("serial", "model")}}
@@ -273,17 +280,23 @@ def build(dev: str) -> dict[str, Any]:
     ident = drive_write_pass.identity(name)
     adapter = get_storage_platform()
     caps = adapter.get_capabilities()
-    pool = pool_of(name, adapter.list_pools())
+    pools = adapter.list_pools()
+    pool = pool_of(name, pools)
+    if pool is None and (was := out_pool(str(ident.get("serial") or ""))):
+        # an mdadm drive taken out here is no longer one of its array's: the guide still shows that pool
+        pool = next((p for p in pools if p.id == was), None)
     can_replace = pool is not None and replaceable(pool, caps)
-    spares, progress, used = _spares(adapter, pool, can_replace, name, size)
+    plan = _plan(adapter, pool, can_replace)
+    spares, progress, used = _spares(plan, name, size)
     bay = bay_of(name)
+    system = drive_check.in_use(name) == "os"
     return {
         "dev": name,
         "serial": ident.get("serial", ""),
         "model": ident.get("model", ""),
         "size_bytes": size,
         "verdict": (Z_STATE.smart.snapshot("verdicts").get(name) or {}).get("verdict", "unknown"),
-        "system": drive_check.in_use(name) == "os",
+        "system": system,
         "bay": bay,
         "take_out": take_out(name, bay),
         "rebuild": rebuild_estimate(pool, name, size),
@@ -297,8 +310,118 @@ def build(dev: str) -> dict[str, Any]:
         "used_drives": used,
         "progress": progress,
         "edition": edition_features.state("drive_replace"),
+        "out": out_state(str(ident.get("serial") or ""), pool, plan, system),
         "checked_at": time.time(),  # the guide watches for drives that come in after this (arrivals)
     }
+
+
+# --- taking the drive out of use before the pull (drive_out) ----------------------------------------
+def _out_file() -> str:
+    from backend import config
+
+    return os.path.join(config.DATA_DIR, "drives_out_of_use.json")
+
+
+def out_records() -> dict[str, dict[str, Any]]:
+    """serial -> {pool, dev, since}: the drives taken out of use from the guide."""
+    from backend.fsutil import read_json
+
+    data = read_json(_out_file(), {})
+    return data if isinstance(data, dict) else {}
+
+
+def note_out(serial: str, pool_id: str, dev: str, now: float | None = None) -> float:
+    """Remembers when the drive was taken out of use (the guide's "out of use since"); returns it."""
+    from backend.fsutil import atomic_write_json, locked_json
+
+    since = time.time() if now is None else now
+    with locked_json(_out_file()):
+        data = out_records()
+        data[serial] = {"pool": pool_id, "dev": dev, "since": since}
+        atomic_write_json(_out_file(), data)
+    return since
+
+
+def forget_out(serial: str) -> None:
+    from backend.fsutil import atomic_write_json, locked_json
+
+    with locked_json(_out_file()):
+        data = out_records()
+        if data.pop(serial, None) is not None:
+            atomic_write_json(_out_file(), data)
+
+
+def out_pool(serial: str) -> str:
+    """The pool a drive taken out of use belonged to ("" when it was not taken out here)."""
+    return str((out_records().get(serial) or {}).get("pool") or "")
+
+
+def out_state(serial: str, pool: Any | None, plan: dict[str, Any] | None, system: bool) -> dict[str, Any]:
+    """{out, since, can, why}: whether the drive is out of use now (a ZFS drive offline; an mdadm
+    drive no longer in its array after the guide took it out) and since when, else whether it may
+    be taken out and, when not, why (drive_out.why_not). Read from the plan: no drive is woken."""
+    from backend.hardware.pal import drive_out
+
+    rec = out_records().get(serial) if serial else None
+    if plan is None:
+        fs = str(getattr(pool, "fs_type", "") or "")
+        managed = fs in ("zfs", "btrfs") or str(getattr(pool, "pool_type", "") or "").startswith("md_")
+        why = (
+            "no_pool"
+            if pool is None
+            else "read_only"
+            if getattr(pool, "read_only", False)
+            else "btrfs"
+            if fs == "btrfs"
+            else "no_status"
+            if managed
+            else "no_copy"
+        )
+        return {"out": False, "since": None, "can": False, "why": why}
+    why = drive_out.why_not(plan, serial, system)
+    out = why == "out" or (rec is not None and why == "no_member" and plan.get("fs") == "md")
+    if out:
+        return {"out": True, "since": (rec or {}).get("since"), "can": False, "why": ""}
+    return {"out": False, "since": None, "can": not why, "why": why}
+
+
+class OutRefused(ValueError):
+    """Why the drive was not taken out of use or put back; `key` names the sentence (drive_out)."""
+
+    def __init__(self, key: str, message: str):
+        super().__init__(message)
+        self.key = key
+
+
+def use_drive(dev: str, out: bool, now: float | None = None) -> dict[str, Any]:
+    """Takes the drive out of use before the pull (`out`), or puts it back, through the storage
+    adapter (and the host door where it runs), which checks every rule again. {out, since, pool, already}.
+    LookupError: no such drive; OutRefused: a rule says no; PlatformCapabilityError: not here."""
+    from backend.hardware.pal import drive_out
+    from backend.hardware.pal_storage import get_storage_platform
+
+    name = drive_check.kernel_name(dev)
+    if name is None:
+        raise LookupError("That drive is not there.")
+    serial = str(drive_write_pass.identity(name).get("serial") or "")
+    adapter = get_storage_platform()
+    pool = pool_of(name, adapter.list_pools())
+    pool_id = pool.id if pool is not None else out_pool(serial)
+    if not serial or not pool_id:
+        raise OutRefused("no_member", drive_out.REASONS["no_member"])
+    if out and drive_check.in_use(name) == "os":
+        raise OutRefused("system", drive_out.REASONS["system"])
+    done = adapter.drive_use(pool_id, serial, out)
+    if not isinstance(done, dict) or not done.get("done"):
+        why = str((done or {}).get("why") or "failed")
+        raise OutRefused(why, str((done or {}).get("message") or drive_out.REASONS.get(why, "")))
+    already = bool(done.get("already"))
+    if not out:  # only once the pool keeps it in use again (drive_out.put_back checks that)
+        forget_out(serial)
+        return {"out": False, "since": None, "pool": pool_id, "already": already}
+    kept = out_records().get(serial) if already else None
+    since = kept["since"] if kept and kept.get("pool") == pool_id else note_out(serial, pool_id, name, now)
+    return {"out": True, "since": since, "pool": pool_id, "already": already}
 
 
 ARRIVAL_READ_MAX_AGE = 6 * 3600  # a new drive's health is read once; later looks reuse that reading

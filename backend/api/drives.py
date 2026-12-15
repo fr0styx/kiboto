@@ -123,11 +123,11 @@ def _page(disks: list[dict[str, Any]], details: Sequence[dict[str, Any] | None],
 
 
 def _limits() -> dict[str, list[int]]:
-    """The usual (warning, too hot) levels per kind of drive, as the verdicts, alerts and fans use
-    them; a drive given its own limit on its page uses that instead."""
+    """The (warning, too hot) levels per kind of drive (hard drives, SATA SSDs, NVMe), as the
+    verdicts, alerts and fans use them; a drive given its own limit on its page uses that instead."""
     from backend.drive_health import usual_limits
 
-    return {"hdd": list(usual_limits(False)), "nvme": list(usual_limits(True))}
+    return {kind: list(usual_limits(kind)) for kind in ("hdd", "ssd", "nvme")}
 
 
 def _intervals() -> dict[str, float]:
@@ -437,3 +437,84 @@ def save_drive_ssd_limits(req: SsdLimits) -> SsdLimitsView:
     for d in _disks():
         forget_smart_detail(str(d["dev"]))
     return _ssd_limits_view(saved)
+
+
+TempKind = Literal["hdd", "ssd", "nvme"]
+
+
+class TempLimit(BaseModel):
+    kind: TempKind = Field(description="hdd: hard drives, ssd: SATA SSDs, nvme: NVMe drives.")
+    warn: int | None = Field(
+        default=None, ge=30, le=89, description="Warning level, °C; null with hot: the usual pair."
+    )
+    hot: int | None = Field(default=None, ge=31, le=90, description="Too hot (fans at full speed), °C.")
+
+
+class TempLimitsView(BaseModel):
+    limits: dict[str, list[int]] = Field(description="(warning, too hot) per kind, as used now.")
+    usual: dict[str, list[int]] = Field(description="The pair each kind uses when nothing is saved.")
+    saved: list[str] = Field(description="The kinds with a pair of their own.")
+    hot_max: dict[str, int] = Field(description="The highest “too hot” each kind may have (fan safety).")
+
+
+def _temp_view() -> TempLimitsView:
+    from backend import drive_temp_limits
+    from backend.drive_health import today_limits
+
+    kinds = drive_temp_limits.KINDS
+    return TempLimitsView(
+        limits=_limits(),
+        usual={k: list(today_limits(k)) for k in kinds},
+        saved=sorted(drive_temp_limits.saved()),
+        hot_max=dict(drive_temp_limits.HOT_MAX),
+    )
+
+
+@router.get(
+    "/drives/temp-limits",
+    response_model=TempLimitsView,
+    dependencies=[Depends(require_scope("storage:read", "system:view"))],
+)
+def drive_temp_limits_view() -> TempLimitsView:
+    """The temperature limits per kind of drive (warning and too hot) and their usual values."""
+    return _temp_view()
+
+
+@router.put(
+    "/drives/temp-limits", response_model=TempLimitsView, dependencies=[Depends(require_scope("storage:admin"))]
+)
+def save_drive_temp_limits(req: TempLimit) -> TempLimitsView:
+    """Sets one kind's pair (both null: back to the usual pair). The verdicts, the alerts and the
+    fans use it from their next reading; the kept readings are dropped so the page judges again."""
+    from backend import drive_temp_limits
+    from backend.hardware.disks import forget_smart_detail
+
+    try:
+        if req.warn is None and req.hot is None:
+            drive_temp_limits.forget(req.kind)
+        else:
+            drive_temp_limits.save(req.kind, req.warn, req.hot)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    for d in _disks():
+        forget_smart_detail(str(d["dev"]))
+    return _temp_view()
+
+
+class ReportExample(BaseModel):
+    title: str
+    message: str
+
+
+@router.get(
+    "/drives/report-example",
+    response_model=ReportExample,
+    dependencies=[Depends(require_scope("system:config", "storage:admin"))],
+)
+def drive_report_example() -> ReportExample:
+    """The monthly drive report as it would be sent now, to look at before turning it on. Built
+    from stored records only: nothing is sent and no drive is woken."""
+    from backend.services import drive_digest
+
+    title, message = drive_digest.report()
+    return ReportExample(title=title, message=message)

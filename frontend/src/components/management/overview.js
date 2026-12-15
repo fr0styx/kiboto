@@ -22,8 +22,17 @@ const MESSAGES = {
       "Kiboto can't read drive {subject}, so it can't say how it is. Check its cable and power."
     ),
   storage_full: () => t('overview.storage_full', 'Storage is {subject} full.'),
-  pool_degraded: () =>
-    t('overview.pool_degraded', 'Storage pool {subject} is degraded: your data has less protection.'),
+  pool_degraded: (i) =>
+    i.because === 'out_of_use'
+      ? t(
+          'overview.pool_degraded_out',
+          'Storage pool {subject} is degraded because a drive was taken out of use: your data has less protection until the new one is in.'
+        )
+      : t('overview.pool_degraded', 'Storage pool {subject} is degraded: your data has less protection.'),
+  drive_out_of_use: (i) =>
+    t('overview.drive_out_of_use', '{place} is out of use since {detail}. Finish the replacement in Drive Health.', {
+      place: i.bay == null ? i.subject : outPlace(i),
+    }),
   pool_missing: () => t('overview.pool_missing', "Storage pool {subject} was not found: its files can't be reached."),
   disk_disabled: () => t('overview.disk_disabled', 'Disk {subject} is out of the pool. Replace or reconnect it.'),
   disk_errors: () => t('overview.disk_errors', 'Disk {subject} reports read or write errors.'),
@@ -95,6 +104,12 @@ export function hotWords(hot) {
   );
   if (h.cpu != null) parts.push(t('overview.hot_cpu', 'the processor at {temp} °C', { temp: h.cpu }));
   return parts.join(', ');
+}
+
+/** "Bay 2 (WDC WD40EFRX)": where a drive taken out of use sits, in the reader's words. */
+function outPlace(i) {
+  const where = i.m2 ? t('rg.place_m2', 'M.2 slot {n}', { n: i.bay }) : t('rg.place_bay', 'Bay {n}', { n: i.bay });
+  return i.model ? `${where} (${i.model})` : where;
 }
 
 export function itemText(i) {

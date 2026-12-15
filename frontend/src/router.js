@@ -23,6 +23,8 @@ export const ROUTES = {
   videos: () => KibotoEventBus.emit('app:open', { id: 'videos' }),
   storage: () => window.openManagementSection?.('mgmt-sec-storage'),
   drives: () => KibotoEventBus.emit('modal:smart:open', null),
+  // a drive taken out of use: Drive Health on it with its replacement guide over it (the Overview's Open)
+  'drives/out': () => window.openDriveReplace?.(null),
   shares: () => window.openManagementSection?.('mgmt-pane-storage-shares'),
   backup: () => window.openManagementSection?.('mgmt-pane-backups'),
   users: () => window.openManagementSection?.('mgmt-pane-users'),

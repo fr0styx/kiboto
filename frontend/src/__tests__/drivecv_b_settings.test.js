@@ -245,7 +245,7 @@ describe('Drive health Settings, part 2', () => {
     expect(/** @type {HTMLInputElement} */ (p.querySelector('[data-dh-set="drive_alert_check"]')).disabled).toBe(false);
   });
 
-  it('°F turns the limits table to °F, saved with the account; the warning level is still kept in °C', async () => {
+  it('°F turns the limits table to °F, saved with the account; the limits are still kept in °C', async () => {
     const p = await open();
     const f = /** @type {HTMLInputElement} */ (p.querySelector('input[name="dh-unit"][value="f"]'));
     f.checked = true;
@@ -254,13 +254,15 @@ describe('Drive health Settings, part 2', () => {
     expect(api.put).toHaveBeenCalledWith('/api/auth/me/preferences', {
       drives: { unit: 'f', technical: false, range: 1 },
     });
-    const warn = /** @type {HTMLInputElement} */ (p.querySelector('#dh-set-hdd-warn'));
+    const warn = /** @type {HTMLInputElement} */ (p.querySelector('[data-dh-temp="hdd"][data-dh-temp-i="0"]'));
     expect(warn.value).toBe('122');
-    expect(p.querySelector('#dh-set-temps').textContent).toContain('131 °F');
-    warn.value = '131';
-    warn.dispatchEvent(new Event('change'));
+    expect(/** @type {HTMLInputElement} */ (p.querySelector('[data-dh-temp="hdd"][data-dh-temp-i="1"]')).value).toBe(
+      '131'
+    );
+    warn.value = '129';
+    warn.dispatchEvent(new Event('change', { bubbles: true }));
     await flush();
-    expect(saved.hdd_temp_threshold).toBe(55);
+    expect(api.put).toHaveBeenCalledWith('/api/drives/temp-limits', { kind: 'hdd', warn: 54, hot: 55 });
     // a refused save says so and shows the choice as it was
     api.put.mockRejectedValueOnce(new Error('offline'));
     const tech = /** @type {HTMLInputElement} */ (p.querySelector('#dh-set-tech'));

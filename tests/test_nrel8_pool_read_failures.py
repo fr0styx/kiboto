@@ -15,7 +15,7 @@ def test_a_failed_read_keeps_problems_and_warns_once(tmp_path, monkeypatch):
         sent.append(kw["title"])
 
     monkeypatch.setattr(pa, "_read", lambda: ({}, {}))
-    monkeypatch.setattr(pa, "problems", lambda pools, scrubs: [dict(ITEM)])
+    monkeypatch.setattr(pa, "problems", lambda pools, scrubs, *_a, **_k: [dict(ITEM)])
     pa.check_and_alert(now=1000.0, send=send)
     assert sent == ["Kiboto: Pool tank is degraded"]
 
@@ -31,6 +31,6 @@ def test_a_failed_read_keeps_problems_and_warns_once(tmp_path, monkeypatch):
     assert pa.current(max_age=0, now=2000.0) == [ITEM]  # still known
 
     monkeypatch.setattr(pa, "_read", lambda: ({}, {}))
-    monkeypatch.setattr(pa, "problems", lambda pools, scrubs: [])
+    monkeypatch.setattr(pa, "problems", lambda pools, scrubs, *_a, **_k: [])
     out = pa.check_and_alert(now=3000.0, send=send)
     assert out["fixed"] == ["pool:tank:degraded"]  # only a good read says fixed

@@ -377,7 +377,9 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
         if "nonmedium_errors" in sas:
             extra["nonmedium"] = sas["nonmedium_errors"]
 
-    warn_temp, crit_temp = drive_health.usual_limits(is_nvme)  # the verdict's, the fans' and the alerts'
+    warn_temp, crit_temp = drive_health.usual_limits(
+        drive_health.kind_from(is_nvme, doc.get("rotation_rate"))
+    )  # the verdict's, the fans' and the alerts'
     health = "ok"
     if (
         passed is False
@@ -1201,6 +1203,8 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
         if readings:
             readings["temp_limit"] = drive_notes.temp_limit_for(*serials)
             drive_health.note_rated_max(dev_name, readings.get("temp_rated_max"))
+            nvme = dev_name.startswith("nvme") or readings.get("protocol") == "nvme"
+            drive_health.note_kind(dev_name, nvme, readings.get("rotation_rpm"))
             log_smart_attributes(int(time.time()), readings.get("serial") or "", drive_health.attribute_rows(readings))
         samples = get_smart_history_samples(dev_name)
         if readings is None and samples:  # a sleeping drive is judged on its history

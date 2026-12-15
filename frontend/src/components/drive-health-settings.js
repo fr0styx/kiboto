@@ -6,9 +6,12 @@
  *   is said, not chosen (the fans follow those readings).
  * - Automatic checks: the self-test schedule, "Skip drives that are asleep" locked on.
  * - How strict Drive Health is (Home or Careful), copy to a checked spare by itself.
- * - Alerts (once, again only on a change; "I know about this" quiets one), the monthly report and
- *   the hard drive warning level: the notification settings (`notify_on_smart`, `drive_digest`,
- *   `hdd_temp_threshold`), saved through the same route as Settings > Notifications.
+ * - Alerts (once, again only on a change; "I know about this" quiets one) and the monthly report
+ *   (with an example to look at first): the notification settings (`notify_on_smart`,
+ *   `drive_digest`), saved through the same route as Settings > Notifications.
+ * - Temperature limits per kind of drive (hard drives, SSDs, NVMe), Warning and Too hot, kept on the
+ *   server per kind (/api/drives/temp-limits) for the verdicts, the alerts and the fans; storage
+ *   administrators change them.
  * - When drives sleep stays in Settings > Power (a link).
  *
  * Each part shows only for the rights the server checks for it; a server without a setting leaves
@@ -28,6 +31,7 @@
  * life left, a drive gone missing or a new one: notifications.DRIVE_ALERT_KINDS); a kind's switch
  * rests while "All drive alerts" is off.
  */
+import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
@@ -37,7 +41,7 @@ import { mountStrictness } from './drive-health-strict.js';
 import { mountAutoSetting } from './drive-health-spare.js';
 import { mountScheduleEditor } from './drive-health-schedule.js';
 import { scheduleText } from './drive-health-tests.js';
-import { fromUnit, inUnit, myDrivePrefs, saveMyDrives, unitMark, unitText } from './drive-health-prefs.js';
+import { fromUnit, inUnit, myDrivePrefs, saveMyDrives, unitMark } from './drive-health-prefs.js';
 import { RANGES, rangeWord } from './drive-health-history.js';
 
 /** "about every minute", "every 30 min": how often a drive is read, from seconds. */
@@ -81,35 +85,45 @@ const BACK = raw(
   '<svg class="dh-hbtn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 18l-6-6 6-6"/></svg>'
 );
 
-/** The temperature limits per kind of drive: the hard drive warning level can be changed. */
-export function limitsHtml(limits, warn, canChange) {
-  const hdd = (limits && limits.hdd) || [];
-  const nvme = (limits && limits.nvme) || [];
-  // in the person's unit; what is saved stays °C (the alerts and the fans read it so)
+/** The kinds of drive with their own temperature limits, and the highest "too hot" each may have
+ *  (fan safety: the fans run flat out there; backend/drive_temp_limits.py). */
+const TEMP_KINDS = /** @type {Array<[string, () => string, number]>} */ ([
+  ['hdd', () => t('dh.cmp_hdds', 'Hard drives'), 65],
+  ['ssd', () => t('dh.cmp_ssds', 'SSDs'), 80],
+  ['nvme', () => t('dhh.st_t_nvme', 'NVMe'), 90],
+]);
+export const TEMPS_URL = '/api/drives/temp-limits';
+
+/** The temperature limits per kind of drive, Warning and Too hot; choosers for those who may change them. */
+export function limitsHtml(limits, canChange) {
+  // in the person's unit; what is saved stays °C (the verdicts, alerts and fans read it so)
   const deg = (v) => (v != null ? `${Math.round(inUnit(v))} ${unitMark()}` : '');
   const shown = (v) => Math.round(inUnit(v));
-  const input = canChange
-    ? html`<input type="number" id="dh-set-hdd-warn" min="${shown(30)}" max="${shown(80)}" value="${shown(warn ?? hdd[0] ?? 50)}" aria-label="${unitText(t('dhh.st_hdd_warn', 'Hard drives and SATA SSDs: warn at (°C)'))}" /> ${unitMark()}`
-    : deg(hdd[0]);
+  const cell = (kind, i, label, top) => {
+    const pair = (limits && limits[kind]) || [];
+    if (!canChange || pair[i] == null) return deg(pair[i]);
+    const [lo, hi] = i === 0 ? [30, top - 1] : [31, top];
+    return html`<input type="number" class="dh-set-temp" data-dh-temp="${kind}" data-dh-temp-i="${i}" min="${shown(lo)}" max="${shown(hi)}" value="${shown(pair[i])}" aria-label="${label}" /> ${unitMark()}`;
+  };
+  const warn = t('toast.warning', 'Warning');
+  const hot = t('dhp.limit_hot', 'Too hot');
   return html`<table class="dh-readings dh-set-limits">
       <thead>
         <tr>
-          <th scope="col">${t('dhh.st_kind', 'Kind of drive')}</th>
-          <th scope="col">${t('dhh.st_warn', 'Warn at')}</th>
-          <th scope="col">${t('dhh.st_hot', 'Too hot at')}</th>
+          <th scope="col"><span class="sr-only">${t('dhh.st_kind', 'Kind of drive')}</span></th>
+          <th scope="col">${warn}</th>
+          <th scope="col">${hot}</th>
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <th scope="row">${t('dhh.st_hdd', 'Hard drives and SATA SSDs')}</th>
-          <td>${input}</td>
-          <td>${deg(hdd[1])}</td>
-        </tr>
-        <tr>
-          <th scope="row">${t('dhh.nvme', 'NVMe drive')}</th>
-          <td>${deg(nvme[0])}</td>
-          <td>${deg(nvme[1])}</td>
-        </tr>
+        ${TEMP_KINDS.filter(([kind]) => limits && limits[kind]).map(
+          ([kind, name, top]) =>
+            html`<tr>
+              <th scope="row">${name()}</th>
+              <td>${cell(kind, 0, `${name()}: ${warn}`, top)}</td>
+              <td>${cell(kind, 1, `${name()}: ${hot}`, top)}</td>
+            </tr>`
+        )}
       </tbody>
     </table>
     <p class="dh-hint">
@@ -181,11 +195,12 @@ export function settingsHtml(ctx) {
             'dh-set-report',
             t('dhh.st_report', 'Monthly drive report'),
             html`<label class="dh-set-switch"><input type="checkbox" data-dh-set="drive_digest" disabled />
-              ${t('alerts.drive_digest', 'Send a drive report on the 1st of each month')}</label>`
+              ${t('alerts.drive_digest', 'Send a drive report on the 1st of each month')}</label>
+              <button type="button" class="dh-link" data-dh-set-example>${t('dhh.st_example', 'See an example')} ›</button>`
           )}`
         : ''
     }
-    ${section('dh-set-temps', t('dhh.st_temps', 'Temperature limits'), limitsHtml(ctx.limits, null, false))}
+    ${section('dh-set-temps', t('dhh.st_temps', 'Temperature limits'), limitsHtml(ctx.limits, Boolean(ctx.canAdmin)))}
     <div class="dh-section dh-set dh-box" id="dh-set-ssd" hidden></div>
     ${section(
       'dh-set-sleep',
@@ -267,6 +282,49 @@ export async function mountSsdLimits(host, canChange, onSaved) {
     }
     host.innerHTML = String(ssdLimitsHtml(current, canChange));
   });
+}
+
+export const EXAMPLE_URL = '/api/drives/report-example';
+
+/** "See an example": the monthly drive report as it would read now, in a sheet. Nothing is sent. */
+export async function openReportExample() {
+  document.getElementById('dh-report-example')?.remove();
+  const dlg = /** @type {HTMLDialogElement} */ (document.createElement('dialog'));
+  dlg.id = 'dh-report-example';
+  dlg.className = 'drive-guide dt-dialog';
+  dlg.setAttribute('aria-labelledby', 'dh-rx-title');
+  const draw = (title, body) => {
+    dlg.innerHTML = String(
+      html`<h2 class="drive-guide-title" id="dh-rx-title">${title}</h2>
+        <p class="drive-guide-who">${t('dhh.st_example_sub', 'How the report would read now. Nothing is sent.')}</p>
+        ${body}
+        <div class="drive-guide-actions">
+          <button type="button" class="btn-pill-toggle" data-dh-rx-close>${t('dg.close', 'Close')}</button>
+        </div>`
+    );
+  };
+  dlg.addEventListener('click', (e) => {
+    if (/** @type {HTMLElement} */ (e.target).closest('[data-dh-rx-close]')) dlg.remove();
+  });
+  dlg.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    dlg.remove();
+  });
+  draw(t('dhh.st_report', 'Monthly drive report'), html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`);
+  document.body.append(dlg);
+  if (typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+  try {
+    const r = await api.get(EXAMPLE_URL);
+    draw(r.title, html`<pre class="dh-report-text">${r.message}</pre>`);
+  } catch (e) {
+    draw(
+      t('dhh.st_report', 'Monthly drive report'),
+      html`<p class="fw-error" role="alert">${/** @type {Error} */ (e)?.message || ''}</p>`
+    );
+  }
+  /** @type {HTMLElement | null} */ (dlg.querySelector('[data-dh-rx-close]'))?.focus();
+  return dlg;
 }
 
 /** The kinds of drive alert the alert code tells apart, each with its household switch. */
@@ -385,8 +443,8 @@ async function saveNotify(change) {
   return (res && res.config) || { ...cfg, ...change };
 }
 
-/** Fills the notification switches and the warning level; `onLimits()` after the level changed. */
-async function mountNotify(pane, ctx, onLimits) {
+/** Fills the notification switches. */
+async function mountNotify(pane) {
   const cfg = await api.get(DIGEST_URL).catch(() => null);
   if (!cfg) {
     pane.querySelectorAll('#dh-set-alerts, #dh-set-report').forEach((el) => el.setAttribute('hidden', ''));
@@ -412,11 +470,7 @@ async function mountNotify(pane, ctx, onLimits) {
     });
   });
   restKinds(pane);
-  _cfg = cfg;
-  drawTemps(pane, ctx, cfg, onLimits);
 }
-
-let _cfg = /** @type {any} */ (null); // the notification settings as last read here (for a redraw in another unit)
 
 /** Each kind's switch rests (greyed, unchangeable) while "All drive alerts" is off. */
 export function restKinds(pane) {
@@ -429,29 +483,37 @@ export function restKinds(pane) {
   });
 }
 
-/** The temperature limits with the warning level to change, in the person's unit. */
-function drawTemps(pane, ctx, cfg, onLimits) {
+/** The temperature limits card, in the person's unit; a change is saved at once (both values of
+ *  its kind: the other one as shown) and `onLimits()` follows. */
+function drawTemps(pane, ctx) {
   const temps = pane.querySelector('#dh-set-temps');
-  if (!temps || !cfg) return;
+  if (!temps) return;
   temps.innerHTML = String(
     html`<h4>${t('dhh.st_temps', 'Temperature limits')}</h4>
-      ${limitsHtml(ctx.limits, cfg.hdd_temp_threshold, true)}`
+      ${limitsHtml(ctx.limits, Boolean(ctx.canAdmin))}`
   );
-  const input = /** @type {HTMLInputElement | null} */ (temps.querySelector('#dh-set-hdd-warn'));
-  input?.addEventListener('change', async () => {
-    const v = parseFloat(input.value);
-    if (Number.isNaN(v)) return;
-    const level = Math.max(30, Math.min(80, Math.round(fromUnit(v))));
-    input.value = String(Math.round(inUnit(level)));
-    try {
-      const saved = await saveNotify({ hdd_temp_threshold: level });
-      if (_cfg) _cfg = { ..._cfg, ...saved };
-      showToast(t('notif.saved_short', 'Saved.'), 'success');
-      onLimits?.();
-    } catch (e) {
-      showToast(t('dh.ack_failed', 'Could not change that: {error}', { error: e?.message || '' }), 'error');
-    }
-  });
+}
+
+/** Saves one chooser of the temperature card; a refused value is drawn back as it was. */
+async function saveTemp(pane, ctx, input) {
+  const kind = input.dataset.dhTemp || '';
+  const pair = [...((ctx.limits && ctx.limits[kind]) || [])];
+  const v = parseFloat(input.value);
+  if (!pair.length || Number.isNaN(v)) return void drawTemps(pane, ctx);
+  const top = (TEMP_KINDS.find(([k]) => k === kind) || [])[2] || 90;
+  const i = Number(input.dataset.dhTempI);
+  const c = Math.round(fromUnit(v));
+  // warning from 30 °C up to below "too hot"; "too hot" above the warning, at most the kind's top (fan safety)
+  pair[i] = i === 0 ? Math.max(30, Math.min(pair[1] - 1, c)) : Math.max(pair[0] + 1, Math.min(top, c));
+  try {
+    const saved = await api.put(TEMPS_URL, { kind, warn: pair[0], hot: pair[1] });
+    ctx.limits = (saved && saved.limits) || { ...ctx.limits, [kind]: pair };
+    showToast(t('dhk.saved', 'Saved. The drives are judged again.'), 'success');
+    ctx.onLimits?.();
+  } catch (e) {
+    showToast(t('dh.ack_failed', 'Could not change that: {error}', { error: e?.message || '' }), 'error');
+  }
+  drawTemps(pane, ctx);
 }
 
 /**
@@ -462,20 +524,16 @@ function drawTemps(pane, ctx, cfg, onLimits) {
 export async function mountSettings(pane, ctx) {
   if (!pane) return;
   pane.innerHTML = String(settingsHtml(ctx));
-  _cfg = null;
   wireHead(pane, () => {
-    if (ctx.canConfig) drawTemps(pane, ctx, _cfg, ctx.onLimits);
-    else {
-      const temps = pane.querySelector('#dh-set-temps');
-      if (temps)
-        temps.innerHTML = String(
-          html`<h4>${t('dhh.st_temps', 'Temperature limits')}</h4>
-            ${limitsHtml(ctx.limits, null, false)}`
-        );
-    }
+    drawTemps(pane, ctx);
     ctx.onUnit?.();
   });
+  pane.querySelector('#dh-set-temps')?.addEventListener('change', (e) => {
+    const input = /** @type {HTMLInputElement} */ (e.target);
+    if (input.dataset.dhTemp) saveTemp(pane, ctx, input);
+  });
   pane.querySelector('[data-dh-set-notif]')?.addEventListener('click', openNotifications);
+  pane.querySelector('[data-dh-set-example]')?.addEventListener('click', () => openReportExample());
   pane
     .querySelector('[data-dh-set-power]')
     ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('mgmt-sec-ups'));
@@ -491,11 +549,11 @@ export async function mountSettings(pane, ctx) {
   const spare = /** @type {HTMLElement | null} */ (pane.querySelector('#dh-set-spare'));
   await Promise.all([
     ctx.canAdmin ? mountStrictness(pane.querySelector('#dh-set-strict'), () => ctx.rejudge?.()) : null,
-    mountAutoSetting(spare).then(() => {
+    mountAutoSetting(spare, Boolean(ctx.canAdmin)).then(() => {
       if (spare && !spare.hidden)
         spare.insertAdjacentHTML('afterbegin', String(html`<h4>${t('dhh.st_spare', 'Copy to a spare')}</h4>`));
     }),
-    ctx.canConfig ? mountNotify(pane, ctx, ctx.onLimits) : null,
+    ctx.canConfig ? mountNotify(pane) : null,
     mountSsdLimits(pane.querySelector('#dh-set-ssd'), Boolean(ctx.canAdmin), () => ctx.rejudge?.()),
   ]);
 }

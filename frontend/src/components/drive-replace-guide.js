@@ -18,9 +18,10 @@
  */
 import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
-import { formatBytes } from '../format.js';
+import { formatBytes, formatTime } from '../format.js';
 import { editionLine } from '../edition-line.js';
 import { guideSteps } from './drive-guide.js';
 import { progressText } from './drive-replace.js';
@@ -230,8 +231,83 @@ function sizeRulesHtml(guide) {
   </ul>`;
 }
 
-/** Where the drive sits and its light. */
-function bayStepHtml(guide) {
+/** Why the drive cannot be taken out of use, from the server's key (drive_out.why_not); '' when there is nothing to say. */
+export function outWhySaid(why) {
+  const said = {
+    btrfs: () =>
+      t('rg.out_btrfs', 'A btrfs pool cannot set one drive aside while it runs: shut the NAS down before you pull it.'),
+    no_copy: () => t('rg.out_no_copy', 'This pool keeps no second copy, so the drive stays in use until it comes out.'),
+    degraded: () =>
+      t(
+        'rg.out_degraded',
+        'Another drive of this pool is already missing or failing: taking this one out too would lose files.'
+      ),
+    busy: () => t('rg.out_busy', 'The pool is rebuilding a drive now. Wait until it has finished.'),
+    system: () => t('rg.out_system', 'This is the system’s own drive: it stays in use.'),
+    read_only: () => t('rg.out_read_only', 'This pool is read-only now. Allow changes to it first.'),
+    no_status: () => t('rg.out_no_status', 'The pool’s state could not be read.'),
+    not_there: () =>
+      t('rg.out_not_there', 'That drive does not answer. Check that it is in its bay and plugged in, then try again.'),
+    no_member: () => t('rg.out_no_member', 'This drive is not one of this pool’s drives.'),
+    not_out: () => t('rg.out_not_out', 'That drive is not out of use.'),
+    elsewhere: () => t('rg.out_elsewhere', 'Take drives out of use in the host system’s own storage settings.'),
+  }[why];
+  return said ? said() : '';
+}
+
+/** "Bay 2 out of use since 15:32 · Tank keeps working from Bay 1" */
+export function outLine(guide) {
+  const place = placeSaid(guide.bay) || guide.dev;
+  const since = guide.out && guide.out.since != null ? formatTime(guide.out.since, undefined, '') : '';
+  const first = since
+    ? t('rg.out_since', '{place} out of use since {time}', { place, time: since })
+    : t('rg.out_now', '{place} is out of use', { place });
+  const keep = (guide.others || []).map((o) => placeSaid(o.bay) || o.dev).join(', ');
+  return guide.pool && keep
+    ? `${first} · ${t('rg.out_keeps', '{pool} keeps working from {places}', { pool: guide.pool.name, places: keep })}`
+    : first;
+}
+
+/** The drive named for the confirm: place, model and the end of its serial. */
+function driveNamed(guide) {
+  const serial = String(guide.serial || '');
+  return [placeSaid(guide.bay) || guide.dev, guide.model, serial ? `…${serial.slice(-4)}` : '']
+    .filter(Boolean)
+    .join(' · ');
+}
+
+const TICK = html`<svg class="rg-out-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12l5 5 9-10"/></svg>`;
+
+/** Taking the drive out of use before the pull (administrators): offered, asked, done, or why not. */
+export function outHtml(guide, asking = false) {
+  const o = guide.out;
+  if (!o || !guide.pool || !guide.managed) return '';
+  const place = placeSaid(guide.bay) || guide.dev;
+  if (o.out)
+    return html`<div class="rg-out is-out" aria-live="polite">${TICK}<span>${outLine(guide)}</span>
+      ${o.may ? html`<button type="button" class="btn-pill-toggle" data-rg-in>${t('rg.out_back', 'Put it back in use')}</button>` : ''}</div>`;
+  if (!o.can) {
+    const why = o.why === 'no_member' ? '' : outWhySaid(o.why); // the guide's drive in no pool says nothing here
+    return why ? html`<p class="dh-hint rg-out-why">${why}</p>` : '';
+  }
+  if (!o.may)
+    return html`<p class="dh-hint">${t('rg.out_admin', 'An administrator can stop using {place} before it is pulled.', { place })}</p>`;
+  if (asking)
+    return html`<div class="rg-out-ask" role="group" aria-labelledby="rg-out-q">
+      <p id="rg-out-q">${t('rg.out_ask', 'Stop using {drive}? {pool} keeps working from its other drives, and Back puts it into use again until you pull it. Nothing is erased.', { drive: driveNamed(guide), pool: guide.pool.name })}</p>
+      <div class="drive-guide-actions">
+        <button type="button" class="btn-pill-toggle" data-rg-out-no>${t('common.cancel', 'Cancel')}</button>
+        <button type="button" class="btn-pill-toggle is-primary" data-rg-out-yes>${t('rg.out_yes', 'Stop using it')}</button>
+      </div>
+    </div>`;
+  return html`<p>${t('rg.out_offer', 'Kiboto can stop using {place} first, so it is safe to pull: {pool} keeps working from its other drives.', { place, pool: guide.pool.name })}</p>
+    <div class="drive-guide-actions">
+      <button type="button" class="btn-pill-toggle is-primary" data-rg-out>${t('rg.out_go', 'Stop using {place}', { place })}</button>
+    </div>`;
+}
+
+/** Where the drive sits and its light; taking it out of use before the pull. */
+function bayStepHtml(guide, asking = false) {
   const place = placeSaid(guide.bay);
   return html`<p>
       <span translate="no">${[guide.model, guide.serial].filter(Boolean).join(' · ') || guide.dev}</span>,
@@ -244,7 +320,8 @@ function bayStepHtml(guide) {
     }
     <div class="drive-guide-actions">
       <button type="button" class="btn-pill-toggle" data-rg-locate>${t('rg.locate', 'Light its bay')}</button>
-    </div>`;
+    </div>
+    ${outHtml(guide, asking)}`;
 }
 
 /** "about 7–12 h", "about 40–60 min", "about 3–4 days": a time range from seconds, always two ends. */
@@ -317,7 +394,7 @@ function swapHtml(guide) {
 }
 
 /** The steps, in order: [key, title, body]. */
-const STEPS = (guide, arrived) => [
+const STEPS = (guide, arrived, asking = false) => [
   [
     'backup',
     t('rg.s_backup', 'Back up'),
@@ -327,7 +404,7 @@ const STEPS = (guide, arrived) => [
   ],
   ['others', t('rg.s_others', 'Check the others'), othersHtml(guide)],
   ['size', t('rg.s_size', 'Size rules'), sizeRulesHtml(guide)],
-  ['bay', t('rg.s_bay', 'Light up the bay'), bayStepHtml(guide)],
+  ['bay', t('rg.s_bay', 'Light up the bay'), bayStepHtml(guide, asking)],
   ['swap', t('rg.s_swap', 'Swap'), swapHtml(guide)],
   [
     'pick',
@@ -390,10 +467,12 @@ function railHtml(steps, at, lines) {
   </ol>`;
 }
 
-/** Beside the step: what the pool's copies mean for the files now, and the size rule. */
-function sideHtml(guide) {
+/** Beside the step: the drive out of use (on the other steps; the bay step says it in place), what the
+ *  pool's copies mean for the files now, and the size rule. */
+function sideHtml(guide, onBay = false) {
   const risky = ['no_copy', 'none_left', 'one_left'].includes(guide.redundancy?.key);
   return html`<aside class="rg-side">
+    ${guide.out?.out && !onBay ? html`<p class="rg-card is-warn">${outLine(guide)}</p>` : ''}
     <p class="rg-card ${risky ? 'is-warn' : 'is-ok'}">${redundancySaid(guide)}</p>
     <p class="rg-card">${t('rg.size_bigger', 'A bigger drive works; the extra room is used only once every drive of the pool is that big.')}</p>
   </aside>`;
@@ -405,9 +484,9 @@ function sideHtml(guide) {
  * (GET /api/drives/arrivals); `step`: the step shown (0-6). `view` (in the Drive Health window):
  * {bays}, the front of the NAS for the bay step; the steps then run down the side with a line each.
  */
-export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = null) {
+export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = null, asking = false) {
   const urgent = urgencySaid(guide.verdict);
-  const steps = STEPS(guide, arrived);
+  const steps = STEPS(guide, arrived, asking);
   const at = Math.max(0, Math.min(steps.length - 1, step));
   const sections = steps.map(
     ([key, title, body], i) =>
@@ -424,17 +503,22 @@ export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = 
         ${body}
       </section>`
   );
+  // out of use on its bay step: Back puts it into use again, Next is "I've pulled it"
+  const pulled = steps[at][0] === 'bay' && guide.out?.out;
+  const backIn = pulled && guide.out.may;
   const nav = html`<div class="drive-guide-actions rg-nav">
       <button
         type="button"
         class="btn-pill-toggle"
         data-rg-step="${at - 1}"
+        ${backIn ? 'data-rg-in' : ''}
         title="${t('rg.back_hint', 'The step before')}"
         data-i18n-title="rg.back_hint"
         ${at === 0 ? 'disabled' : ''}
       >
         ${t('rg.back', 'Back')}
       </button>
+      ${backIn ? html`<span class="dh-hint rg-nav-hint">${t('rg.out_undo', 'Changed your mind? Back puts {place} into use again.', { place: placeSaid(guide.bay) || guide.dev })}</span>` : ''}
       <button
         type="button"
         class="btn-pill-toggle is-primary"
@@ -443,7 +527,7 @@ export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = 
         data-i18n-title="rg.next_hint"
         ${at === steps.length - 1 ? 'disabled' : ''}
       >
-        ${t('rg.next', 'Next')}
+        ${pulled ? t('rg.out_pulled', 'I’ve pulled it · next') : t('rg.next', 'Next')}
       </button>
     </div>`;
   if (view)
@@ -452,7 +536,7 @@ export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = 
       <div class="rg-main">
         <div class="rg-main-cols">
           <div class="rg-main-step">${sections}</div>
-          ${sideHtml(guide)}
+          ${sideHtml(guide, steps[at][0] === 'bay')}
         </div>
         ${nav}
       </div>
@@ -488,6 +572,13 @@ async function locate(dev, button) {
  * the front of the NAS with this drive marked, for the bay step), else as a dialog. Returns its root.
  */
 export async function openReplaceGuide(dev, opts = {}) {
+  if (!dev) {
+    // #/drives/out (the Overview's Open beside a drive taken out of use): that drive, in Drive Health
+    const s = await api.get('/api/system/status-summary').catch(() => null);
+    dev = (s?.items || []).find((i) => i.kind === 'drive_out_of_use')?.dev || null;
+    KibotoEventBus.emit('modal:smart:open', dev);
+    if (!dev) return null;
+  }
   document.getElementById('drive-replace-guide-dialog')?.remove();
   const win = healthWindow();
   const dlg = /** @type {HTMLDialogElement} */ (document.createElement(win ? 'section' : 'dialog')); // a section has no showModal/close: checked below
@@ -504,6 +595,8 @@ export async function openReplaceGuide(dev, opts = {}) {
   let arrived = [];
   /** @type {number | null} */
   let step = null; // the step shown; null until the guide is read (then the rebuild while one runs)
+  let asking = false; // "Stop using Bay 2?" asked on the bay step
+  let error = '';
   const close = () => {
     if (timer) clearTimeout(timer);
     if (watch) clearTimeout(watch);
@@ -521,16 +614,17 @@ export async function openReplaceGuide(dev, opts = {}) {
         <h2 id="rg-title" class="dh-ptitle" tabindex="-1">${place ? t('rg.title_place', 'Replace the drive in {place}', { place }) : t('rg.title', 'Replace this drive')}</h2>
         <p class="dh-sub">${urgent} ${t('rg.nothing_yet', 'Stop at any step: nothing changes until you choose it.')}</p>
       </div>
-      <button type="button" class="dh-hbtn" data-rg-close>${t('dg.close', 'Close')}</button>
+      <button type="button" class="dh-hbtn" data-rg-close title="${t('rg.later_hint', 'Close the guide. Opening it again starts at step 1; a rebuild that runs is picked up.')}" data-i18n-title="rg.later_hint">${t('rg.later', 'Finish later')}</button>
     </div>`;
   };
-  const draw = (error = '') => {
+  const draw = (said = error) => {
+    error = said;
     dlg.innerHTML = win
       ? html`${viewHead()}
-          ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), { bays: opts.bays || '' }) : html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`}
+          ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), { bays: opts.bays || '' }, asking) : html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`}
           <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
       : html`<h2 id="rg-title" class="drive-guide-title">${t('rg.title', 'Replace this drive')}</h2>
-      ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide)) : ''}
+      ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), null, asking) : ''}
       <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
       <div class="drive-guide-actions">
         <button type="button" class="btn-pill-toggle" data-rg-close>${t('dg.close', 'Close')}</button>
@@ -569,11 +663,48 @@ export async function openReplaceGuide(dev, opts = {}) {
       watch = setTimeout(lookForNewDrive, ARRIVAL_POLL_MS);
     }
   };
+  // takes the drive out of use (asked first, naming it) or puts it back; then reads the guide again
+  const use = async (out, then = null) => {
+    try {
+      await api.post(
+        `/api/drives/${encodeURIComponent(dev)}/${out ? 'out-of-use' : 'back-in-use'}`,
+        {},
+        { confirmed: true }
+      );
+      asking = false;
+      error = '';
+      if (then != null) step = then;
+      await refresh();
+      return true;
+    } catch (err) {
+      const key = String(/** @type {any} */ (err)?.error || '').replace(/^drive_out_/, '');
+      draw(outWhySaid(key) || (err instanceof Error ? err.message : String(err)));
+      return false;
+    }
+  };
   dlg.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement} */ (e.target);
     if (target.closest('[data-rg-close]')) return close();
+    if (target.closest('[data-rg-out]')) {
+      asking = true;
+      draw('');
+      /** @type {HTMLElement | null} */ (dlg.querySelector('[data-rg-out-yes]'))?.focus();
+      return undefined;
+    }
+    if (target.closest('[data-rg-out-no]')) {
+      asking = false;
+      return void draw('');
+    }
+    if (target.closest('[data-rg-out-yes]')) return void (await use(true));
+    const backIn = target.closest('[data-rg-in]');
+    if (backIn) {
+      const to = backIn.getAttribute('data-rg-step'); // Back on the bay step: into use again, then the step before
+      return void (await use(false, to != null ? Number(to) : null));
+    }
     const to = target.closest('[data-rg-step]')?.getAttribute('data-rg-step');
     if (to != null && guide) {
+      asking = false;
+      error = '';
       step = Number(to);
       draw();
       /** @type {HTMLElement | null} */ (dlg.querySelector('.rg-step:not([hidden]) h3'))?.focus();

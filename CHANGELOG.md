@@ -446,6 +446,14 @@ Find a setting finds each app's own settings one by one (Videos, Photos, Calenda
 
 Virtual Machines: a machine's Disk fact offers Free N GB when its disk file holds at least 1 GB it no longer uses. Only while the machine is off, after one confirm: a smaller copy is written and checked block by block as a Jobs entry, and the machine cannot start until it is done. The disk as it was stays beside it until the machine has started from the smaller one; then Kept copy on the Disk fact deletes it. Refused with a reason when there is no room for the copy or the disk holds snapshots.
 
+Drive Health: the replacement guide can take the failing drive out of use before it is pulled (administrators, asked once with its bay, model and serial). Its pool keeps working from its other drives, and Back puts the drive into use again until it is pulled. It is refused, with the reason, for btrfs, for a pool without a second copy, for a pool already missing a drive and during a rebuild; nothing is erased. The guide's close button is now "Finish later".
+
+Drive Health settings: temperature limits per kind of drive (hard drives, SSDs and NVMe drives), each with a Warning and a Too hot level, used by the verdicts, the alerts and the fans. They start at today's values.
+
+Drive Health settings: "See an example" shows the monthly drive report as it would read now, and the spare card says whether a checked spare is ready, else "No spare yet" with "Check a new drive…".
+
+Drive Health: when Kiboto does not know a case's layout, the front of the NAS says so, with a way to set the bay order.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

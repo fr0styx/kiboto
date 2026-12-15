@@ -1725,6 +1725,8 @@ OPERATIONS: dict[str, Operation] = {
     "storage.replace_drive_key": Operation(
         _storage("replace_drive"), {"pool_id": TEXT, "old": TEXT, "new": TEXT, "key": TEXT}, max_len=256
     ),
+    # the replacement guide: a pool's drive (by serial) out of use before the pull, or back in use
+    "storage.drive_use": Operation(_storage("drive_use"), {"pool_id": TEXT, "serial": TEXT, "out": ON}, max_len=256),
     # ADR 0018: a failing drive copied onto a spare while it still reads, both named by serial
     "storage.spare_plan": Operation(_storage("spare_plan"), {"pool_id": TEXT}, max_len=128),
     "storage.copy_to_spare": Operation(

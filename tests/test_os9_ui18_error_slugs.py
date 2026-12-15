@@ -12,6 +12,11 @@ from backend.errors import ERROR_SLUGS
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 # slugs the interface words by itself, outside MESSAGES (explain() in error-text.js)
 WORDED_ELSEWHERE = {"ai_off_for_role"}
+# the replacement guide words its own refusals (drive-replace-guide.js outWhySaid, rg.out_*); "failed" shows the
+# pool tool's own last line, which is what went wrong
+WORDED_ELSEWHERE |= {
+    f"drive_out_{k}" for k in ("elsewhere", "failed", "no_member", "no_status", "not_out", "not_there", "read_only")
+}
 
 
 def _messages() -> set[str]:
@@ -22,7 +27,10 @@ def _messages() -> set[str]:
 
 # slugs built at run time (f"list_{e.key}"): the prefix, and the file and exception class whose first argument is the rest
 # (OS10-UI-17b: Video family-list refusals had no words)
-FAMILIES = {"list_": ("backend/services/video_lists.py", "ListError")}
+FAMILIES = {
+    "list_": ("backend/services/video_lists.py", "ListError"),
+    "drive_out_": ("backend/hardware/pal/drive_out.py", "_refuse"),  # drvcv-i: taking a drive out of use
+}
 
 
 def _family(prefix: str) -> set[str]:

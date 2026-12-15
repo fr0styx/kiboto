@@ -292,6 +292,7 @@
   "frontend/src/__tests__/driveui_page.test.js": 0.22,
   "frontend/src/__tests__/driveui_settings.test.js": 0.24,
   "frontend/src/__tests__/drivewords_unread.test.js": 0.13,
+  "frontend/src/__tests__/drvcv_i_drive_out.test.js": 0.24,
   "frontend/src/__tests__/dupfree_fm_free_space.test.js": 0.21,
   "frontend/src/__tests__/dupfree_job.test.js": 0.18,
   "frontend/src/__tests__/dupfree_photos_same.test.js": 0.28,

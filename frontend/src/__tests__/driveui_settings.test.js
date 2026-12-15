@@ -51,14 +51,14 @@ describe('the words', () => {
     expect(S.readingWords(null)).toBe('');
   });
 
-  it('shows the limits per kind, the hard drive warning level editable only for whoever may', () => {
-    const shown = String(S.limitsHtml(HEALTH.limits, null, false));
+  it('shows the limits per kind, editable only for whoever may', () => {
+    const shown = String(S.limitsHtml(HEALTH.limits, false));
     expect(shown).toContain('48 °C');
     expect(shown).toContain('80 °C');
     expect(shown).not.toContain('<input');
-    const edit = String(S.limitsHtml(HEALTH.limits, 46, true));
-    expect(edit).toContain('id="dh-set-hdd-warn"');
-    expect(edit).toContain('value="46"');
+    const edit = String(S.limitsHtml(HEALTH.limits, true));
+    expect(edit).toContain('data-dh-temp="hdd" data-dh-temp-i="0"');
+    expect(edit).toContain('value="48"');
   });
 });
 
@@ -114,7 +114,7 @@ describe('Drive Health Settings', () => {
     expect(p.querySelector('#dh-set-spare h4').textContent).toBe('Copy to a spare');
     expect(p.querySelector('[data-dh-set="notify_on_smart"]').checked).toBe(true);
     expect(p.querySelector('[data-dh-set="drive_digest"]').checked).toBe(false);
-    expect(p.querySelector('#dh-set-hdd-warn').value).toBe('48');
+    expect(p.querySelector('[data-dh-temp="hdd"]').value).toBe('48');
     window.openManagementSection = vi.fn();
     p.querySelector('[data-dh-set-power]').click();
     expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-sec-ups');
@@ -124,7 +124,7 @@ describe('Drive Health Settings', () => {
     expect(api.get.mock.calls.some(([u]) => u.includes('wake') || u.startsWith('/api/disk_detail'))).toBe(false);
   });
 
-  it('saves an alert switch and the warning level with the rest of the notification settings kept', async () => {
+  it('saves an alert switch with the rest of the notification settings kept, and a warning level per kind', async () => {
     route();
     await dh.openDriveHealth(null, 'settings');
     await flush();
@@ -137,12 +137,13 @@ describe('Drive Health Settings', () => {
     const [url, body] = api.post.mock.calls.at(-1);
     expect(url).toBe('/api/notifications/config');
     expect(body).toMatchObject({ enabled: true, notify_on_smart: true, drive_digest: true, smtp_password: '••••' });
-    const warn = p.querySelector('#dh-set-hdd-warn');
+    const warn = p.querySelector('[data-dh-temp="hdd"]');
     warn.value = '99';
-    warn.dispatchEvent(new Event('change'));
+    warn.dispatchEvent(new Event('change', { bubbles: true }));
     await flush();
-    expect(api.post.mock.calls.at(-1)[1]).toMatchObject({ hdd_temp_threshold: 80, notify_on_smart: true });
-    expect(warn.value).toBe('80');
+    // kept below "too hot", saved per kind on the server (no longer with the notification settings)
+    expect(api.put).toHaveBeenLastCalledWith('/api/drives/temp-limits', { kind: 'hdd', warn: 54, hot: 55 });
+    expect(p.querySelector('[data-dh-temp="hdd"]').value).toBe('54');
     // the drives are read again (never woken) so the bars use the new level
     expect(api.get.mock.calls.some(([u]) => u === '/api/drives/health?refresh=1')).toBe(true);
     // a refused save puts the switch back

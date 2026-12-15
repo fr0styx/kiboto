@@ -34,6 +34,7 @@ NVME_HOT_C, NVME_CRITICAL_C = 70, 75
 RATED_MIN_C, RATED_MAX_C = 40, 100  # a reported rated maximum outside this is not believed
 _HDD_WARN: dict[str, int | None] = {"c": None}  # the warning level set under Notifications (set_hdd_warn)
 _RATED: dict[str, int] = {}  # dev -> the drive's rated maximum, as last read
+_KIND: dict[str, str] = {}  # dev -> "hdd" or "ssd", as its last reading said (note_kind)
 
 
 def set_hdd_warn(value: Any) -> None:
@@ -46,25 +47,65 @@ def set_hdd_warn(value: Any) -> None:
     _HDD_WARN["c"] = c if 30 <= c <= 80 else None
 
 
-def usual_limits(nvme: bool) -> tuple[int, int]:
-    """(warm, too hot) for a kind of drive, from the settings the alerts and the fans use."""
+def kind_word(nvme: Any) -> str:
+    """ "hdd", "ssd" or "nvme" from a kind (one of those words) or the older True/False (NVMe or not)."""
+    if isinstance(nvme, str):
+        return nvme if nvme in ("hdd", "ssd", "nvme") else "hdd"
+    return "nvme" if nvme else "hdd"
+
+
+def kind_from(nvme: Any, rpm: Any) -> str:
+    """The kind for a reading: NVMe, else a SATA SSD when it says it does not spin (rpm 0)."""
+    if kind_word(nvme) == "nvme":
+        return "nvme"
+    return "ssd" if rpm == 0 and not isinstance(rpm, bool) else "hdd"
+
+
+def note_kind(dev: str, nvme: Any, rpm: Any) -> None:
+    """Remembers whether a drive is a hard drive or an SSD (read with its S.M.A.R.T. values), for the
+    fans and the alerts, which know a drive only by its name."""
+    if dev:
+        _KIND[dev] = kind_from(nvme, rpm)
+
+
+def kind_of(dev: str, nvme: Any) -> str:
+    """A drive's kind by its name: NVMe, else what its last reading said (a hard drive until read)."""
+    return "nvme" if kind_word(nvme) == "nvme" else _KIND.get(dev, "hdd")
+
+
+def _today(kind: str) -> tuple[int, int]:
+    """What each kind used before the limits per kind: hard drives and SATA SSDs the same pair."""
     from backend.config import SETTINGS
 
     try:
-        if nvme:
+        if kind == "nvme":
             return int(SETTINGS.nvme_warn_temp), int(SETTINGS.nvme_critical_temp)
         crit = int(SETTINGS.hdd_critical_temp)
         warn = _HDD_WARN["c"] if _HDD_WARN["c"] is not None else int(SETTINGS.hdd_warn_temp)
         return min(warn, crit), crit
     except (AttributeError, TypeError, ValueError):
-        return (NVME_HOT_C, NVME_CRITICAL_C) if nvme else (HDD_HOT_C, HDD_CRITICAL_C)
+        return (NVME_HOT_C, NVME_CRITICAL_C) if kind == "nvme" else (HDD_HOT_C, HDD_CRITICAL_C)
+
+
+def usual_limits(nvme: Any) -> tuple[int, int]:
+    """(warm, too hot) for a kind of drive ("hdd", "ssd", "nvme"; True/False: NVMe or not): the pair
+    saved for that kind in Drive Health's settings, else the one the alerts and fans always used."""
+    from backend import drive_temp_limits
+
+    kind = kind_word(nvme)
+    return drive_temp_limits.saved().get(kind) or _today(kind)
+
+
+def today_limits(kind: str) -> tuple[int, int]:
+    """The pair a kind goes back to when its saved one is forgotten (the settings' "usual")."""
+    return _today(kind_word(kind))
 
 
 def _rated(value: Any) -> int | None:
     return value if isinstance(value, int) and RATED_MIN_C <= value <= RATED_MAX_C else None
 
 
-def limits_for(nvme: bool, own: Any = None, rated_max: Any = None) -> tuple[int, int]:
+def limits_for(nvme: Any, own: Any = None, rated_max: Any = None) -> tuple[int, int]:
     """(warm, too hot) for one drive: the owner's own limit for it (and 10 °C above it), else the
     usual ones for its kind; "too hot" never above the drive's rated maximum when it is known."""
     if isinstance(own, int) and 30 <= own <= 90:
@@ -99,7 +140,7 @@ def rated_max(dev: str) -> int | None:
 def critical_for(dev: str, nvme: bool) -> int:
     """The temperature at which the fans run flat out for this drive: the usual critical one,
     lower when the drive is rated lower. An owner's own limit never raises it (fan safety)."""
-    return limits_for(nvme, None, _RATED.get(dev))[1]
+    return limits_for(kind_of(dev, nvme), None, _RATED.get(dev))[1]
 
 
 OLD_HDD_HOURS = 5 * 365 * 24  # five years powered on
@@ -420,7 +461,7 @@ def temp_limits(r: dict[str, Any], nvme: bool) -> tuple[int, int]:
     """When a drive counts as warm and as too hot: the owner's limit for it (r["temp_limit"], from
     its Drive Health details) and 10 °C above it, else the usual ones for its kind; never above
     the drive's rated maximum (limits_for)."""
-    return limits_for(nvme, r.get("temp_limit"), r.get("temp_rated_max"))
+    return limits_for(kind_from(nvme, r.get("rotation_rpm")), r.get("temp_limit"), r.get("temp_rated_max"))
 
 
 def _rules_own_verdict(out: list[dict[str, Any]], r: dict[str, Any]) -> None:

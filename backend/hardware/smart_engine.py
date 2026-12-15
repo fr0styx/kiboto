@@ -13,7 +13,7 @@ import time
 from typing import Any, Optional
 
 from backend import drive_health
-from backend.config import HDD_CRITICAL_TEMP, HDD_WARN_TEMP, NVME_CRITICAL_TEMP, NVME_WARN_TEMP, logger
+from backend.config import logger
 from backend.db import log_smart_metrics
 from backend.hardware import smart_read
 from backend.hardware.smart_power import is_standby as is_standby_out
@@ -51,8 +51,7 @@ class SmartTelemetryEngine:
     def _temp_limits(doc: dict[str, Any], nvme: bool) -> tuple:
         """Warm and hot limits, never above the drive's own rated maximum, like Drive Health, the
         alerts and the fans."""
-        warn = NVME_WARN_TEMP if nvme else HDD_WARN_TEMP
-        crit = NVME_CRITICAL_TEMP if nvme else HDD_CRITICAL_TEMP
+        warn, crit = drive_health.usual_limits(drive_health.kind_from(nvme, doc.get("rotation_rate")))
         return drive_health.cap_to_rated(warn, crit, (doc.get("temperature") or {}).get("op_limit_max"))
 
     @classmethod

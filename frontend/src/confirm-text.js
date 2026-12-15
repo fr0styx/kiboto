@@ -22,6 +22,7 @@ const ACTIONS = {
     true,
   ],
   'storage.drive.erase': ['Erase the drive', 'Erase {target}? Everything on it is gone for good.', true],
+  'storage.drive.out_of_use': ['Take it out of use', 'Take {target} out of use?', false],
   'storage.drive.replace': [
     'Replace the drive',
     'Rebuild storage pool {target} onto the new drive? Keep the server on until it has finished.',

@@ -138,7 +138,13 @@ function shortWhen(ts, now = Date.now() / 1000) {
 export function overallHtml(data, bays = _bays) {
   const drives = (data && data.drives) || [];
   const front = drives.length
-    ? baysHtml(drives, _bayConfig, bays, { pools: _pools, limits: _limits, notes: _notes, phone: true })
+    ? baysHtml(drives, _bayConfig, bays, {
+        pools: _pools,
+        limits: _limits,
+        notes: _notes,
+        phone: true,
+        canSet: may(RIGHTS.admin),
+      })
     : '';
   return `<div class="dh-overall ${drives.length ? householdClass(drives) : ''}"><p class="dh-overall-text">${escapeHtml(householdSentence(drives, bays))}</p></div>${front}`;
 }
@@ -1178,7 +1184,13 @@ export async function showCompare() {
     bays: _bays,
     pools: _pools,
     limits: _limits,
-    front: baysHtml(drives, _bayConfig, _bays, { phone: onPhone(), pools: _pools, limits: _limits, notes: _notes }),
+    front: baysHtml(drives, _bayConfig, _bays, {
+      phone: onPhone(),
+      pools: _pools,
+      limits: _limits,
+      notes: _notes,
+      canSet: may(RIGHTS.admin),
+    }),
   });
   pane.replaceChildren(compareTable(drives, _notes, pick, 'score', false, ctx()));
   showDetailView(true);

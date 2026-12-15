@@ -160,7 +160,8 @@ def check_temperatures(
         if not dev or temp is None or d.get("standby"):
             continue
         nvme = bool(d.get("is_nvme"))
-        warn, crit = drive_health.limits_for(nvme, (limits or {}).get(dev), drive_health.rated_max(dev))
+        kind = drive_health.kind_of(str(dev), nvme)
+        warn, crit = drive_health.limits_for(kind, (limits or {}).get(dev), drive_health.rated_max(dev))
         level = "crit" if temp >= crit else "warn" if temp >= warn else ""
         prev = _hot.get(dev, "")
         if level and (not prev or (level == "crit" and prev == "warn")):
@@ -323,11 +324,12 @@ def _ident(serial: str, dev: str) -> str:
 
 
 def _pool_telling(info: dict, pool_items: list[dict] | None) -> str:
-    """The pool whose own alert already says this drive is out (pool_alerts' disk_disabled), or ""."""
+    """The pool whose own alert already says this drive is out (pool_alerts' disk_disabled, or drive_out_of_use
+    for one taken out of use on purpose), or ""."""
     serial = str(info.get("serial") or "").upper()
     dev = str(info.get("dev") or "")
     for i in pool_items or []:
-        if i.get("kind") != "disk_disabled":
+        if i.get("kind") not in ("disk_disabled", "drive_out_of_use"):
             continue
         if (serial and serial == str(i.get("serial") or "").upper()) or (
             dev and dev == os.path.basename(str(i.get("device") or ""))

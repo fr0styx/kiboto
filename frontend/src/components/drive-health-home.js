@@ -497,7 +497,9 @@ function placeDrives(drives, config, bays) {
  *  @param {any[]} drives
  *  @param {any} config
  *  @param {Map<string, any>} bays
- *  @param {{ phone?: boolean, pools?: any, limits?: any, notes?: any }} [ctx] */
+ *  With no bay map it says Kiboto does not know the case's layout yet, with a link to set the bay order
+ *  for those who may (`ctx.canSet`).
+ *  @param {{ phone?: boolean, pools?: any, limits?: any, notes?: any, canSet?: boolean }} [ctx] */
 export function baysHtml(drives, config, bays, ctx = {}) {
   /** @type {any} */
   const c = { ...ctx, drives, bays };
@@ -513,6 +515,12 @@ export function baysHtml(drives, config, bays, ctx = {}) {
       <span class="dh-hint">· ${t('dhh.front_hint', 'Choose a drive to open it.')}</span>
       ${front.length && !c.phone ? html`<span class="dh-hint dhf-count">${t('dhh.bays_used', 'Bays in use: {used} of {n}', { used, n: front.length })}</span>` : ''}
     </div>
+    ${
+      !front.length && sleds.length
+        ? html`<p class="dh-hint dhf-unknown">${t('dhh.case_unknown', 'Kiboto doesn’t know this case’s layout yet.')}
+            ${c.canSet ? html`<button type="button" class="dh-link" data-dh-open="bays">${t('dhh.case_set', 'Set the bay order')} ›</button>` : ''}</p>`
+        : ''
+    }
     ${
       sleds.length
         ? html`<div class="dhf-case"><ul class="dhf-bays dhf-cols-${cols}" aria-label="${head}">${sleds.map(([s, d]) => one(s, d, c))}</ul></div>`
@@ -680,7 +688,8 @@ export function limitsOf(d, limits, notes) {
   const own = notes && notes[d.serial] && Number(notes[d.serial].temp_limit);
   if (own) return [own, own + 10];
   const nvme = d.kind === 'nvme' || String(d.dev || '').startsWith('nvme');
-  const l = (limits && (nvme ? limits.nvme : limits.hdd)) || (nvme ? [70, 75] : [50, 55]);
+  const kind = nvme ? 'nvme' : d.kind === 'ssd' ? 'ssd' : 'hdd';
+  const l = (limits && (limits[kind] || limits.hdd)) || (nvme ? [70, 75] : [50, 55]);
   return [Number(l[0]), Number(l[1])];
 }
 

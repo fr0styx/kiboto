@@ -764,11 +764,13 @@ def _no_registry_lookups(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _fresh_smart_caches():
-    from backend import db, drive_health, drive_timeline
+    from backend import db, drive_health, drive_temp_limits, drive_timeline
     from backend.hardware import drive_signals
 
     drive_signals.reset()
     drive_health._RATED.clear()
+    drive_health._KIND.clear()
+    drive_temp_limits._SEEN.update(key=None, limits={})
     drive_health.set_hdd_warn(None)
     drive_timeline._last.clear()
     db._SMART_STORED.clear()

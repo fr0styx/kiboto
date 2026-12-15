@@ -187,8 +187,36 @@ export async function mountSpare(host, dev, health = null) {
   return offer;
 }
 
-/** The setting, as Drive Health settings show it. */
-export function autoHtml(cfg) {
+/** The spare from GET /api/drives/check: {ready} a drive in no pool that passed the full new-drive
+ *  check, else {free} an empty one to check (its dev, or ''); null when the server does not say. */
+export function spareOf(view) {
+  if (!view || !Array.isArray(view.drives)) return null;
+  const free = view.drives.filter((d) => d.free);
+  const ready = free.find((d) => (d.certificates || []).some((c) => c && c.result === 'ready'));
+  return ready ? { ready } : { free: (free[0] && free[0].dev) || '' };
+}
+
+/** "No spare yet" and "Check a new drive…" (for those who may start the check), or the spare that is ready. */
+export function spareStatusHtml(spare, canCheck) {
+  if (!spare) return '';
+  if (spare.ready) {
+    const d = spare.ready;
+    const name = [d.model, d.serial ? `…${String(d.serial).slice(-4)}` : '', d.size_bytes ? sizeOf(d.size_bytes) : '']
+      .filter(Boolean)
+      .join(' · ');
+    return html`<p class="dh-spare-state">${t('spc.st_ready', 'Spare ready: {drive}', { drive: name || d.dev })}</p>`;
+  }
+  const why = spare.free ? '' : t('spc.st_none_in', 'Put a new drive in first.');
+  return html`<p class="dh-spare-state"><span>${t('spc.st_none', 'No spare yet')}</span>
+    ${
+      canCheck
+        ? html`<button type="button" class="btn-pill-toggle" data-spc-check="${spare.free}" title="${why}" ${spare.free ? '' : 'disabled'}>${t('spc.st_check', 'Check a new drive…')}</button>`
+        : ''
+    }</p>`;
+}
+
+/** The setting, as Drive Health settings show it, with the spare it would use. */
+export function autoHtml(cfg, spare = null, canCheck = false) {
   return html`<label class="dr-choice"
       ><input type="checkbox" data-spc-auto ${cfg.auto ? 'checked' : ''} ${cfg.may_change ? '' : 'disabled'} />
       ${t('spc.auto_label', 'Copy to a checked spare by itself when a drive needs attention now')}</label
@@ -196,16 +224,24 @@ export function autoHtml(cfg) {
     <p class="dh-hint">
       ${t('spc.auto_hint', 'Off unless you turn it on. Only a spare that passed the full new-drive check is used, and you get a notification when a copy starts.')}
       ${cfg.may_change ? '' : t('spc.auto_admin', 'Only an administrator can change this.')}
-    </p>`;
+    </p>
+    ${spareStatusHtml(spare, canCheck)}`;
 }
 
-/** Reads the setting into `host`; a server without it leaves `host` hidden. */
-export async function mountAutoSetting(host) {
+/** Reads the setting into `host`, with the spare it would use (records only: no drive is read);
+ *  `canCheck`: whether "Check a new drive…" may start the new-drive check. A server without the
+ *  setting leaves `host` hidden. */
+export async function mountAutoSetting(host, canCheck = false) {
   if (!host) return;
   const cfg = await api.get(SETTINGS_URL).catch(() => null);
   if (!cfg || typeof cfg.auto !== 'boolean') return void (host.hidden = true);
+  const spare = spareOf(await api.get('/api/drives/check').catch(() => null));
   host.hidden = false;
-  host.innerHTML = autoHtml(cfg);
+  host.innerHTML = autoHtml(cfg, spare, canCheck);
+  host.querySelector('[data-spc-check]')?.addEventListener('click', (e) => {
+    const dev = /** @type {HTMLElement} */ (e.currentTarget).dataset.spcCheck;
+    if (dev) import('./drive-burn-in.js').then((m) => m.openDriveCheck(dev));
+  });
   const box = /** @type {HTMLInputElement | null} */ (host.querySelector('[data-spc-auto]'));
   box?.addEventListener('change', async () => {
     const want = box.checked;

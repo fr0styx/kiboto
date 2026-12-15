@@ -22,6 +22,7 @@ export const ROUTE_SCOPES = {
   links: ['files:read', 'shares:user_write', 'storage:read', 'storage:admin'],
   storage: ['storage:read'],
   drives: ['storage:read', 'hardware:read'],
+  'drives/out': ['storage:read', 'hardware:read'],
   shares: ['shares:manage', 'storage:admin'],
   backup: ['backup:read', 'backup:manage'],
   users: ['users:read'],
