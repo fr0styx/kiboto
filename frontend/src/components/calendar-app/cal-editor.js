@@ -3,7 +3,8 @@
  * and to), where, the repeat (every day, week on chosen days, month or year, until a day or a
  * number of times), the reminders (minutes before, or some days before at a time) and "Also notify
  * me from Kiboto", the people at home invited (their answers) and the people invited by e-mail (caldav4: the organizer, an adult,
- * while outgoing mail is set up; Kiboto tracks no answer from them), which calendar it is in, and notes. Saving a change to a repeating event asks
+ * while outgoing mail is set up; Kiboto tracks no answer from them), which calendar it is in, notes and the files attached
+ * from Kiboto (cal-files.js, calcv-c). Saving a change to a repeating event asks
  * "This one / This and later ones / All of them"; deleting goes to Recently deleted for 30 days.
  * Someone who may only look (a kid on Family, an invited person) sees it read only and answers.
  */
@@ -13,6 +14,7 @@ import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { icon } from './cal-icons.js';
 import { changeable, calSub } from './cal-views.js';
+import { fileRefusal, filesHtml, pickerHtml } from './cal-files.js';
 import {
   REMIND_CHOICES,
   WEEKDAYS,
@@ -85,6 +87,7 @@ export function newForm(state, day, time = '') {
     invitees: [],
     outside: [],
     calendar: main?.id || '',
+    files: [],
   };
 }
 
@@ -115,6 +118,7 @@ export function formOf(ev, shown) {
     invitees: (ev.invitees || []).map((i) => ({ ...i })),
     outside: (ev.outside || []).map((o) => ({ ...o })),
     calendar: ev.calendar,
+    files: (ev.files || []).map((x) => ({ ...x })),
   };
 }
 
@@ -149,6 +153,8 @@ export function bodyOf(form) {
     notify_me: Boolean(form.notify_me),
     invitees: form.invitees.map((i) => i.user),
     outside: (form.outside || []).map((o) => o.email),
+    // the files it had, by id (one the person can't open stays), and the new ones by where they are
+    files: (form.files || []).map((x) => (x.id ? { id: x.id } : { path: x.path })),
   };
 }
 
@@ -334,7 +340,7 @@ export function drawerHtml(state) {
         <span class="calx-swl is-end"><strong>${t('calx.all_day', 'All day')}</strong></span>${sw('all_day', f.all_day, t('calx.all_day', 'All day'), ro)}</div>
       <label class="calx-where">${icon('pin')}<input data-calx-field="location" maxlength="256" value="${f.location}" placeholder="${t('calx.where', 'Where')}" aria-label="${t('calx.where', 'Where')}" data-i18n-aria-label="calx.where"${dis} /></label>
     </div></div>`;
-  const notes = html`<div class="calx-erow"><span class="calx-eic">${icon('note')}</span><div class="calx-efill"><textarea class="calx-in is-notes" data-calx-field="notes" rows="2" maxlength="4096" placeholder="${t('calx.notes_ph', 'Notes')}" aria-label="${t('calx.notes_ph', 'Notes')}" data-i18n-aria-label="calx.notes_ph"${dis}>${f.notes}</textarea></div></div>`;
+  const notes = html`<div class="calx-erow"><span class="calx-eic">${icon('note')}</span><div class="calx-efill"><textarea class="calx-in is-notes" data-calx-field="notes" rows="2" maxlength="4096" placeholder="${t('calx.notes_ph', 'Notes')}" aria-label="${t('calx.notes_ph', 'Notes')}" data-i18n-aria-label="calx.notes_ph"${dis}>${f.notes}</textarea>${filesHtml(f, ro, cal?.kind === 'shared')}</div></div>`;
   const repeats = Boolean(ev?.repeats);
   const scope = (v, key, words) =>
     html`<button type="button" class="calx-seg-b${draft.scope === v ? ' is-on' : ''}" data-calx-scope="${v}" aria-pressed="${draft.scope === v ? 'true' : 'false'}">${t(key, words)}</button>`;
@@ -347,7 +353,7 @@ export function drawerHtml(state) {
   return html`<div class="calx-scrim" data-calx="close-editor"></div>
     <aside class="calx-drawer" role="dialog" aria-modal="true" aria-label="${f.title || t('calx.new_event', 'New event')}" data-calx-drawer>
       ${head}<div class="calx-dbody">${when}${repeatHtml(f, ro)}${remindersHtml(f, ro)}${peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer))}${calendarRowHtml(state, f, ro)}${notes}</div>
-      <div class="calx-dfoot">${foot}</div>
+      <div class="calx-dfoot">${foot}</div>${pickerHtml()}
     </aside>`;
 }
 
@@ -480,6 +486,8 @@ const REFUSED = {
 function said(err) {
   const known = REFUSED[err?.error || err?.body?.error];
   if (known) return known();
+  const file = fileRefusal(err);
+  if (file) return file;
   return err?.message || err?.detail || t('calx.not_saved', 'That could not be saved.');
 }
 

@@ -4,7 +4,8 @@
  * public holidays; the little month and the calendars to show on the left; tasks and the chosen
  * day's notes on the right; the event editor as a drawer; its own Settings; on a phone, a week
  * strip over the days' agenda. It opens from Start, the dock, the desktop's calendar widget, the
- * phone's Calendar tile and links (#/calendar, #/calendar/<day> from a reminder). The server
+ * phone's Calendar tile and links (#/calendar, #/calendar/<day> from a reminder, #/calendar/f<id> a
+ * file on an event, from a phone's calendar: cal-files.js). The server
  * decides who sees and changes what (backend/api/calendar_app.py). Loaded the first time it
  * opens, never with the page.
  */
@@ -47,12 +48,14 @@ import {
 import * as E from './cal-editor.js';
 import * as S from './cal-settings.js';
 import * as P from './cal-phones.js';
+import * as F from './cal-files.js';
 import '../../styles/calendar-app-lazy.css';
 
 export const WIN_ID = 'calendar-window';
 export const DOCK_ID = 'calendar';
 export const ICON = '#i-calendar';
 export const VIEWS = /** @type {const} */ (['day', 'week', 'month', 'list']);
+const FILE_LINK = /^f[0-9a-f]{16}$/;
 
 /** What the window shows and what it read. */
 export const state = {
@@ -354,6 +357,7 @@ export async function openEditor(id = '', occ = '', day = '', time = '') {
 
 function closeLayer() {
   const back = E.draft.back;
+  F.closePick();
   state.layer = '';
   state.menu = null;
   E.draft.form = null;
@@ -491,8 +495,26 @@ async function afterSave(ok) {
   await load();
 }
 
+/** Where the cursor goes after a files button in the editor: the picker's first row, or back to Attach. */
+function focusFiles(act) {
+  const inPicker = F.pick.open && act !== 'open' && act !== 'remove';
+  const sel = inPicker
+    ? '[data-calf-picker] .calf-row, [data-calf-picker] .calf-pclose'
+    : '[data-calx-drawer] [data-calf="pick"], [data-calx-drawer] .calf-open, [data-calx-drawer] [data-calx-field="notes"]';
+  /** @type {HTMLElement | null} */ ($(sel))?.focus();
+}
+
 /** Clicks in the drawer, Recently deleted and the menu. */
 async function onLayerClick(el, act) {
+  const fileBtn = /** @type {HTMLElement | null} */ (el.closest('[data-calf]'));
+  if (fileBtn && state.layer === 'editor' && E.draft.form) {
+    const what = fileBtn.dataset.calf || '';
+    if (await F.onFilesClick(fileBtn, E.draft.form)) {
+      renderLayer();
+      focusFiles(what);
+    }
+    return undefined;
+  }
   if (act === 'close-editor' || act === 'close-layer') return closeLayer();
   if (act === 'save') return afterSave(await E.saveDraft());
   if (act === 'delete') return afterSave(await E.deleteDraft());
@@ -720,7 +742,12 @@ function onChange(ev) {
 
 function onKey(ev) {
   if (ev.key !== 'Escape') return;
-  if (state.layer === 'editor' || state.layer === 'deleted' || state.menu) {
+  if (F.pick.open) {
+    ev.stopPropagation();
+    F.closePick();
+    renderLayer();
+    focusFiles('pick-close');
+  } else if (state.layer === 'editor' || state.layer === 'deleted' || state.menu) {
     ev.stopPropagation();
     closeLayer();
   } else if (state.page === 'settings') {
@@ -773,6 +800,7 @@ export function closeCalendarApp() {
   state.menu = null;
   state.page = 'main';
   E.draft.form = null;
+  F.closePick();
 }
 
 export function windowHtml() {
@@ -800,6 +828,11 @@ function ensureWindow() {
   w.addEventListener('contextmenu', onContext);
   // the phone's own Back: the drawer, then Settings, then the window
   /** @type {any} */ (w).pageBack = () => {
+    if (F.pick.open) {
+      F.closePick();
+      renderLayer();
+      return true;
+    }
     if (state.layer) {
       closeLayer();
       return true;
@@ -850,5 +883,8 @@ export function openCalendarApp(opts = {}) {
   const ready = load();
   if (!liveTimer) liveTimer = window.setInterval(liveTick, LIVE_MS);
   if (opts?.view === 'settings') ready.then(() => openSettings());
+  // a phone's link to a file on an event (#/calendar/f<id>): the file opens over Calendar
+  const link = String(opts?.day || '');
+  if (FILE_LINK.test(link)) ready.then(() => F.openLinked(link.slice(1)));
   return w;
 }

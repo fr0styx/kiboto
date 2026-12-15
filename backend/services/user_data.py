@@ -140,11 +140,18 @@ def _calendar(user: dict[str, Any]) -> dict[str, Any]:
     def theirs(key: str) -> list[dict[str, Any]]:
         return [i for i in store.get(key, []) if i.get("calendar") in ids or i.get("by") == uid]
 
+    def files_named(ev: dict[str, Any]) -> dict[str, Any]:
+        """Files on an event: where each is only for those they attached; another's by name (calcv-c)."""
+        if not ev.get("files"):
+            return ev
+        named = [f if f.get("by") == uid else {"id": f.get("id"), "name": f.get("name", "")} for f in ev["files"]]
+        return {**ev, "files": named}
+
     feeds = mine(store.get("feeds", []))
     feed_ids = {f.get("id") for f in feeds}
     return {
         "calendars": [{k: v for k, v in c.items() if k != "owner"} for c in own],
-        "events": theirs("events"),
+        "events": [files_named(e) for e in theirs("events")],
         "tasks": theirs("tasks"),
         "day_notes": theirs("day_notes"),
         "prefs": calendar_store.prefs_of(store, str(uid or "")),

@@ -100,6 +100,7 @@
 .calx-cal-n { display: flex; flex-direction: column; min-width: 0; }
 .calx-cal-t { font-weight: 700; color: var(--kb-text-strong); }
 .calx-cal-s { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.calx-phword::after { content: '\202f›' / ''; }
 .calx-navfoot { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
 .calx-foot-b { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); cursor: pointer; text-align: left; }
 .calx-count { margin-left: auto; color: var(--kb-text-muted); }
@@ -236,6 +237,33 @@ span.calx-chip { cursor: default; }
 .calx-face.is-mail { background: var(--kb-glaze-6); color: var(--kb-text-strong); }
 .calx-addrow { display: flex; flex-wrap: wrap; gap: 8px; }
 .calx-addrow > * { flex: 1 1 200px; min-width: 0; }
+/* files on an event (calcv-c): under the notes, and Kiboto's own file picker over the drawer */
+.calf-files { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.calf-file { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--kb-text-strong); font-size: var(--kb-fs-sm); }
+.calf-file > .calx-svg, .calf-open > .calx-svg { flex-shrink: 0; width: 16px; height: 16px; color: var(--kb-text-soft); }
+.calf-open { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 32px; padding: 0; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; text-align: left; cursor: pointer; }
+.calf-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.calf-fn { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.calf-line { display: inline; }
+.calf-where { margin-left: 4px; color: var(--kb-text-muted); font-weight: 400; }
+.calf-file.is-locked strong, .calf-file.is-gone strong { color: var(--kb-text-strong); }
+.calf-file.is-gone strong { text-decoration: line-through; text-decoration-color: var(--kb-text-muted); }
+.calf-add { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; flex-shrink: 0; min-width: 24px; min-height: 32px; padding: 0 12px; border: 1px dashed var(--kb-line-20); border-radius: 999px; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.calf-add .calx-svg { width: 14px; height: 14px; }
+.calf-add:hover, .calf-add:focus-visible { border-color: var(--brand); }
+.calx-drawer:has(.calf-pick) > :not(.calf-pick) { visibility: hidden; }
+.calf-pick { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; padding: 16px 20px; }
+.calf-phd { display: flex; align-items: center; gap: 8px; }
+.calf-phd .calx-dtitle { flex: 1; min-width: 0; }
+.calf-crumbs { margin: 2px 0 8px; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); overflow-wrap: anywhere; }
+.calf-pbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--kb-line-8); }
+.calf-plist { margin: 0; padding: 4px 0; list-style: none; }
+.calf-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 8px; border: 0; border-radius: var(--kb-radius-sm, 8px); background: none; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.calf-row:hover, .calf-row:focus-visible { background: var(--kb-glaze-6); }
+.calf-row .calx-svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--kb-text-soft); }
+.calf-row.is-file .calx-svg { color: var(--lt-ink-brand, var(--brand)); }
+.calf-pnote { padding-top: 8px; border-top: 1px solid var(--kb-line-8); }
+.calx-app.is-phone :is(.calf-add, .calf-open, .calf-row) { min-height: 44px; }
 .calx-dfoot { display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--kb-line-10); }
 .calx-dft { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .calx-dft .calx-hint { flex: 1 1 120px; min-width: 0; }

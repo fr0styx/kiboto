@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1372 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1373 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -214,13 +214,14 @@ request and response schemas.
 | `GET` | `/api/v1/calendar/events` | signed in | The desktop widget's list: every date of the caller's events, tasks with a due day and day notes (their own calendars and the shared ones… |
 | `POST` | `/api/v1/calendar/events` | any of `system:config`, `shares:user_write` | Adds an event to one of the person's calendars (My calendar when none is named) |
 | `DELETE` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Deletes this date, this and later ones, or the whole event (kept 30 days in Recently deleted) |
-| `GET` | `/api/v1/calendar/events/{event_id}` | signed in | One event for the editor: its fields, its repeat as the editor shows it, reminders, people |
+| `GET` | `/api/v1/calendar/events/{event_id}` | signed in | One event for the editor: its fields, its repeat as the editor shows it, reminders, people, and its files: with their folders and whether… |
 | `PATCH` | `/api/v1/calendar/events/{event_id}` | any of `system:config`, `shares:user_write` | Changes an event |
 | `POST` | `/api/v1/calendar/events/{event_id}/answer` | any of `system:config`, `shares:user_write` | An invited person's answer: going, maybe or can't come |
 | `GET` | `/api/v1/calendar/export` | signed in | Exports the events and tasks of the caller's own calendars (My calendar and the others they made) as an RFC 5545 .ics file: repeats, date… |
 | `GET` | `/api/v1/calendar/feeds` | signed in | Lists the caller's external calendar feeds and their sync status |
 | `POST` | `/api/v1/calendar/feeds` | any of `system:config`, `shares:user_write` | Adds a new calendar provider feed (e.g |
 | `DELETE` | `/api/v1/calendar/feeds/{feed_id}` | any of `system:config`, `shares:user_write` | Removes one of the caller's calendar feeds and cleans up its cached events |
+| `GET` | `/api/v1/calendar/files/{file_id}` | any of `shares:read`, `storage:read`, `system:view` | Opens a file attached to an event the person sees: their own rights to it are checked now, on the server (403 calendar_file_no_access: th… |
 | `GET` | `/api/v1/calendar/household` | `system:config` | The shared calendars with their people, for administrators (no events), and the people |
 | `POST` | `/api/v1/calendar/office-copy` | `system:config` | Copies the office suite's family calendar into Kiboto's Family calendar once (administrators; ADR 0026 step 5) |
 | `GET` | `/api/v1/calendar/overview` | signed in | What the window draws for the days start..end (at most 62): the person's calendars (their own, the shared ones they are in), every date o… |

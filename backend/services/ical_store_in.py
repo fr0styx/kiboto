@@ -15,7 +15,9 @@ another component (VJOURNAL), events and tasks or several UIDs in one object, a 
 event, a repeat Kiboto does not work out, extra dates (RDATE, EXRULE), a repeating task, an
 attachment over MAX_ATTACH. The organizer and attendees are read apart (Parsed.organizer, .attendees)
 for invitations (calendar_invites); other properties (URL, categories, attachments, the phone's own
-X- lines) are not kept; the phone reads the event again and sees what Kiboto keeps.
+X- lines) are not kept; the phone reads the event again and sees what Kiboto keeps. The files Kiboto
+lists under an event's notes for phones (calendar_files.with_lines) are taken off the notes again, and
+the event keeps its files as they were.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.services import calendar_reminders, ical, ical_items, ical_rrule, ical_tz
+from backend.services import calendar_files, calendar_reminders, ical, ical_items, ical_rrule, ical_tz
 from backend.services import calendar_store as cs
 
 CALDAV = "urn:ietf:params:xml:ns:caldav"
@@ -286,11 +288,19 @@ def _task(comp: ical.Component, zones: _Zones, before: dict[str, Any]) -> dict[s
     return out
 
 
-def _own(copy: ical.Component, zones: _Zones, master: dict[str, Any], occ: str, had: dict[str, Any]) -> dict[str, Any]:
+def _notes(comp: ical.Component, before: dict[str, Any]) -> str:
+    """An event's notes as the phone sent them, without the files Kiboto listed under them."""
+    text = calendar_files.without_lines(comp.text("DESCRIPTION").replace("\r", ""), before)
+    return text.strip()[:NOTES]
+
+
+def _own(
+    copy: ical.Component, zones: _Zones, master: dict[str, Any], occ: str, had: dict[str, Any], notes: str
+) -> dict[str, Any]:
     """What one date changed on its own differs from the repeat; the stored copy when it means the same."""
     fields = {**_when(copy, zones)[0], "title": _text(copy, "SUMMARY", TITLE, True)}
     fields["location"] = _text(copy, "LOCATION", PLACE)
-    fields["notes"] = _text(copy, "DESCRIPTION", NOTES)
+    fields["notes"] = notes
     plain = cs.when_of({**master, "overrides": {}}, occ)
     if had and {**plain, **had} == {**plain, **fields}:
         return had
@@ -305,7 +315,7 @@ def _event(comps: list[ical.Component], zones: _Zones, before: dict[str, Any]) -
     when, moved = _when(master, zones)
     out: dict[str, Any] = {**when, "title": _text(master, "SUMMARY", TITLE, True)}
     out["location"] = _text(master, "LOCATION", PLACE)
-    out["notes"] = _text(master, "DESCRIPTION", NOTES)
+    out["notes"] = _notes(master, before)
     start = cs.start_of(when)
     out["rrule"] = _rule(master, zones, start, moved)
     exdates: list[str] = []
@@ -322,7 +332,8 @@ def _event(comps: list[ical.Component], zones: _Zones, before: dict[str, Any]) -
         if copy.value("STATUS").upper() == "CANCELLED":
             exdates.append(occ[0])
             continue
-        overrides[occ[0]] = _own(copy, zones, out, occ[0], (before.get("overrides") or {}).get(occ[0]) or {})
+        had = (before.get("overrides") or {}).get(occ[0]) or {}
+        overrides[occ[0]] = _own(copy, zones, out, occ[0], had, _notes(copy, before))
     out["exdates"], out["overrides"] = exdates, {k: v for k, v in overrides.items() if k not in exdates}
     out["reminders"] = _reminders(master, when, before)
     return out

@@ -29,7 +29,8 @@ here answers 404; it answers over HTTPS only, and only to the home network and T
 otherwise). A phone signs in with HTTP Basic: the user name and one of the person's phone passwords
 (services/calendar_devices.py), never the account password; wrong tries count per address and never
 lock the account. Each person sees exactly what the Calendar window shows them. The text of events
-is never logged.
+is never logged. Files attached to an event come as links to Kiboto that ask the person to sign in,
+for the files their account may open (the name only for the others; services/calendar_files.py).
 """
 
 from __future__ import annotations
@@ -53,6 +54,7 @@ from backend.services import (
     caldav_view,
     caldav_write,
     calendar_devices,
+    calendar_files,
     calendar_invites,
     calendar_looks,
     ical_items,
@@ -187,10 +189,31 @@ def _who(person: dict[str, Any]) -> Who:
 class Ctx:
     """One request: the person, the store, the household's zone, their language."""
 
-    def __init__(self, request: Request, who: Who, store: dict[str, Any], lang: str) -> None:
+    def __init__(
+        self, request: Request, who: Who, store: dict[str, Any], lang: str, person: dict[str, Any] | None = None
+    ) -> None:
         self.request, self.who, self.store, self.lang = request, who, store, lang
         self.zone = ical_tz.household_zone_name()
         self.names = cs.names()
+        self.person = person or {}
+        self._can_open: Callable[[str], bool] | None = None
+
+    def can_open(self, path: str) -> bool:
+        """Whether the person's account (not the phone password, which opens calendars only) may open
+        a file: what a link to it would let them do once signed in. Asked once per request."""
+        if self._can_open is None:
+            from backend.auth import AuthenticatedPrincipal
+
+            p = self.person
+            account = {"user_id": p.get("user_id", ""), "username": p.get("username", "")}
+            account.update(role_id=p.get("role_id", ""), scopes=list(p.get("role_scopes") or []))
+            # a request with a token: another person's private folder stays shut (no password given)
+            account["is_api_token"] = True
+            self._can_open = calendar_files.readable_by(AuthenticatedPrincipal(account))
+        return self._can_open(path)
+
+    def file_lines(self, item: dict[str, Any]) -> list[tuple[str, str]]:
+        return calendar_files.phone_lines(item.get("files"), self.can_open, str(self.request.base_url))
 
     @property
     def principal(self) -> str:
@@ -224,7 +247,7 @@ def _ctx(request: Request, person: dict[str, Any], store: dict[str, Any]) -> Ctx
     if not own or not any(c.get("family") for c in store.get("calendars") or []):
         # as the Calendar window does: My calendar and Family exist from the first look
         store = cs.transact(lambda s: (cs.personal_of(s, who.uid), cs.family_of(s), s)[2])
-    return Ctx(request, who, store, outside_page.language(request.headers, person["username"]))
+    return Ctx(request, who, store, outside_page.language(request.headers, person["username"]), person)
 
 
 def _where(ctx: Ctx, path: str) -> tuple[str, list[str]] | None:
@@ -338,7 +361,13 @@ def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
 
 def _object_text(ctx: Ctx, item: dict[str, Any], kind: str) -> str:
     people = caldav_view.people_of(item, ctx.names) if kind == "event" else None
-    return ical_items.object_text(item, kind, ctx.zone, people)
+    files = ctx.file_lines(item) if kind == "event" and item.get("files") else None
+    if not files:
+        return ical_items.object_text(item, kind, ctx.zone, people)
+    from backend import i18n
+
+    header = i18n.t(calendar_files.HEADER, calendar_files.HEADER_EN, lang=ctx.lang)
+    return ical_items.object_text(item, kind, ctx.zone, people, files, header)
 
 
 def _addresses(ctx: Ctx) -> list[str]:

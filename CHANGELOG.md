@@ -260,6 +260,8 @@ Settings › Network is five pages: Home network, Ports and wiring (with Wake-on
 
 Virtual Machines: the new machine page has a close button beside its title and the steps in the same row; the Express checks show a tick, a warning sign or a download arrow; a machine short of memory shows a warning sign, with See why and fix drawn outlined; snapshots on a machine's Overview show a small thumbnail.
 
+Calendar: the sidebar's foot says "On 2 phones · Add a phone", or "Set up your phones" when none syncs yet.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -463,6 +465,12 @@ App Center: the install dialog offers new apps of Kiboto's own catalog the share
 App Center: an app's page says it works on this NAS, and that your graphics chip speeds it up when the app asks for one and the NAS has one apps can use.
 
 App Center: apps installed on a picked pool are in the off-site backups, start again after a restore and come back on that same pool; a restore while that pool is away is refused with its name instead of being put elsewhere.
+
+Calendar: Attach a file in the event editor opens Kiboto's own file picker, with only the places you may open; an event keeps up to 10 files as references to where they are in Kiboto, never a copy and never a share link.
+
+Calendar: people in the event's calendar who may open an attached file see its folders and open it in the file viewer (their rights are checked again when they open it); the others see its name only with "You can't open this file". A file moved or deleted says so, and a file on a sleeping drive is not looked at until it is opened, which asks first.
+
+Calendar on phones: an event's files come as links to Kiboto that ask you to sign in, for the files your account may open, and as names only for the others; the lines under the notes never come back as notes when the phone saves the event.
 
 #### Security
 

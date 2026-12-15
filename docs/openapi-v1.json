@@ -11482,6 +11482,15 @@
       "title": "End Time",
       "type": "string"
      },
+     "files": {
+      "description": "Files from Kiboto on the event (at most 10): those it has by id, new ones by path; each a file the person may open. A reference, never a copy",
+      "items": {
+       "$ref": "#/components/schemas/FileIn"
+      },
+      "maxItems": 20,
+      "title": "Files",
+      "type": "array"
+     },
      "invitees": {
       "description": "People at home, by account id",
       "items": {
@@ -11645,6 +11654,22 @@
        }
       ],
       "title": "End Time"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FileIn"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Files from Kiboto on the event (at most 10): those it has by id, new ones by path; each a file the person may open. A reference, never a copy",
+      "title": "Files"
      },
      "invitees": {
       "anyOf": [
@@ -13319,6 +13344,51 @@
      "message"
     ],
     "title": "FieldError",
+    "type": "object"
+   },
+   "FileIn": {
+    "description": "A file on the event: one it has already, by id, or a new one, by its path in Files.",
+    "properties": {
+     "id": {
+      "default": "",
+      "maxLength": 16,
+      "pattern": "^([0-9a-f]{16})?$",
+      "title": "Id",
+      "type": "string"
+     },
+     "path": {
+      "default": "",
+      "maxLength": 4096,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "title": "FileIn",
+    "type": "object"
+   },
+   "FileOut": {
+    "additionalProperties": true,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "description": "Where the file is, for the file viewer",
+      "title": "Path",
+      "type": "string"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "name"
+    ],
+    "title": "FileOut",
     "type": "object"
    },
    "FilesIn": {
@@ -89254,7 +89324,7 @@
     ]
    },
    "get": {
-    "description": "One event for the editor: its fields, its repeat as the editor shows it, reminders, people.",
+    "description": "One event for the editor: its fields, its repeat as the editor shows it, reminders, people,\nand its files: with their folders and whether each is still there for those who may open them,\nthe name only for the others.",
     "operationId": "calendar_event_api_v1_calendar_events__event_id__get",
     "parameters": [
      {
@@ -89297,7 +89367,7 @@
     ]
    },
    "patch": {
-    "description": "Changes an event. For a repeating one the change is for this date, this and later ones, or\nall of them (13 Dec). Reminders, people, the repeat and the calendar belong to the whole event.",
+    "description": "Changes an event. For a repeating one the change is for this date, this and later ones, or\nall of them (13 Dec). Reminders, people, files, the repeat and the calendar belong to the whole\nevent.",
     "operationId": "calendar_change_event_api_v1_calendar_events__event_id__patch",
     "parameters": [
      {
@@ -89586,6 +89656,56 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/files/{file_id}": {
+   "get": {
+    "description": "Opens a file attached to an event the person sees: their own rights to it are checked now,\non the server (403 calendar_file_no_access: they saw its name only); 404 calendar_file_gone\nwhen it was moved or deleted. A file on a sleeping drive asks first (428, folder.wake). Where a\nphone's link to the file leads, after signing in.",
+    "operationId": "calendar_open_file_api_v1_calendar_files__file_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "title": "File Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FileOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Open File",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

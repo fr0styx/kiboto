@@ -26,6 +26,9 @@ const PATHS = {
   note: 'M5 3h10l4 4v14H5zM9 9h6M9 13h6M9 17h3',
   link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
   back: 'M19 12H5M12 19l-7-7 7-7',
+  clip: 'M21 12l-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8',
+  folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  file: 'M6 2h8l4 4v16H6zM14 2v4h4',
 };
 
 /** An icon's markup (trusted: names only, never data). */

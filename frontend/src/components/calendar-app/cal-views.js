@@ -278,6 +278,14 @@ function calRow(cal, state) {
   return html`<li><button type="button" class="calx-cal" role="checkbox" aria-checked="${on ? 'true' : 'false'}" data-calx-show="${cal.id}"><span class="calx-box ${colourClass(cal.colour)}${on ? ' is-on' : ''}" aria-hidden="true">${on ? icon('check') : ''}</span><span class="calx-cal-n"><span class="calx-cal-t">${name}</span><span class="calx-cal-s">${sub}</span></span></button></li>`;
 }
 
+/** The sidebar's foot (CalendarWeek board): "On 2 phones · Add a phone", or "Set up your phones". */
+export function phonesWords(n) {
+  if (!n) return t('calx.set_up_phones', 'Set up your phones');
+  return n === 1
+    ? t('calx.on_one_phone', 'On 1 phone · Add a phone')
+    : t('calx.on_phones', 'On {value} phones · Add a phone', { value: n });
+}
+
 export function navHtml(state, today) {
   const cals = [...calendarsOf(state).values()];
   const group = (key, words, list) =>
@@ -296,7 +304,7 @@ export function navHtml(state, today) {
   return html`${miniHtml(state, today)}
     <div class="calx-groups">${group('calx.g_mine', 'Mine', mine)}${group('calx.g_shared', 'Shared', shared)}${group('calx.g_other', 'Other', other)}</div>
     <div class="calx-navfoot">
-      <button type="button" class="calx-link" data-calx="phones">${icon('phone')}<span>${phones ? t('calx.phones_on', 'Phones: {n} · Add a phone', { n: phones }) : t('calx.phones_link', 'Your phones: set up')}</span>${icon('right', 'calx-svg-s')}</button>
+      <button type="button" class="calx-link" data-calx="phones">${icon('phone')}<span class="calx-phword">${phonesWords(phones)}</span></button>
       <button type="button" class="calx-foot-b" data-calx="deleted">${icon('trash')}<span>${t('calx.recently_deleted', 'Recently deleted')}</span><span class="calx-count">${deleted}</span></button>
     </div>`;
 }

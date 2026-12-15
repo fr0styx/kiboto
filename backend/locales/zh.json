@@ -47,6 +47,7 @@
  "alert.backup_ok.title": "备份完成：{name}",
  "alert.backup_overdue.msg": "备份“{name}”最近没有成功运行：{why}。打开“备份”查看原因。",
  "alert.backup_overdue.title": "备份需要关注：{name}",
+ "alert.cal_dav_files": "Kiboto 上的文件：",
  "alert.cal_dav_invited": "邀请",
  "alert.cal_invite": "{name} 邀请了你：{title}",
  "alert.cal_mail.answer": "请在你的日历 App 中回复，或写信给 {name}：{email}。",

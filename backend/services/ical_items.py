@@ -463,12 +463,19 @@ def itip_text(
 
 
 def object_text(
-    item: dict[str, Any], kind: str, zone_name: str | None = None, people: dict[str, Any] | None = None
+    item: dict[str, Any],
+    kind: str,
+    zone_name: str | None = None,
+    people: dict[str, Any] | None = None,
+    files: list[tuple[str, str]] | None = None,
+    header: str = "",
 ) -> str:
     """One event (its repeat, the dates taken out, and each date changed on its own as a
     RECURRENCE-ID copy) or one task, as the calendar object a phone reads at /dav/. DTSTAMP is when
     the item last changed, so the text stays the same until it changes; no METHOD (RFC 4791).
-    `people` names who is invited (add_people)."""
+    `people` names who is invited (add_people). `files` are the event's files as (name, link) for
+    the person reading (calendar_files.phone_lines): under the notes after `header`, and each link
+    as an ATTACH; a file without a link (they may not open it) is its name under the notes only."""
     zone_name = zone_name if zone_name and ical_tz.known_name(zone_name) else ical_tz.household_zone_name()
     changed = float(item.get("updated_at") or item.get("created_at") or 0)
     stamp = dt.datetime.fromtimestamp(changed, dt.UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -479,5 +486,26 @@ def object_text(
     if kind == "task":
         cal.children.append(_store_task(item, stamp))
         return ical.serialize(cal)
-    cal.children += _event_object(item, zone_name, stamp, people)
+    if files:
+        item = _with_files(item, files, header)
+    comps = _event_object(item, zone_name, stamp, people)
+    for comp in comps:
+        if comp.name == "VEVENT":
+            for name, link in files or []:
+                if link:
+                    comp.add("ATTACH", link, [("FILENAME", [name])] if name else None)
+    cal.children += comps
     return ical.serialize(cal)
+
+
+def _with_files(item: dict[str, Any], files: list[tuple[str, str]], header: str) -> dict[str, Any]:
+    """The event with its files under its notes, and under the notes of each date changed on its own."""
+    from backend.services.calendar_files import with_lines
+
+    out = {**item, "notes": with_lines(str(item.get("notes") or ""), files, header)}
+    own = item.get("overrides") or {}
+    out["overrides"] = {
+        occ: ({**o, "notes": with_lines(str(o["notes"] or ""), files, header)} if "notes" in o else o)
+        for occ, o in own.items()
+    }
+    return out

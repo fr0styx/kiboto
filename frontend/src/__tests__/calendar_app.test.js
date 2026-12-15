@@ -602,6 +602,7 @@ describe('the event editor', () => {
         notify_me: false,
         invitees: ['u-alex'],
         outside: [],
+        files: [],
       })
     );
   });
@@ -1306,14 +1307,18 @@ describe('calendar links and phones (calfix-a)', () => {
   it('the sidebar says on how many phones the calendars are, or offers to set one up', async () => {
     withPhones(PHONES(true, 2));
     await openAt();
-    expect(text('.calx-navfoot [data-calx="phones"]')).toBe('Phones: 2 · Add a phone');
+    expect(text('.calx-navfoot [data-calx="phones"]')).toBe('On 2 phones · Add a phone');
     expect(gets().filter((u) => u === '/api/calendar/phones')).toHaveLength(1);
     await C.load(); // a week on: the phones are not read again
     expect(gets().filter((u) => u === '/api/calendar/phones')).toHaveLength(1);
     C.closeCalendarApp();
     withPhones(PHONES(false, 2)); // phones turned off: the passwords no longer sync
     await openAt();
-    expect(text('.calx-navfoot [data-calx="phones"]')).toBe('Your phones: set up');
+    expect(text('.calx-navfoot [data-calx="phones"]')).toBe('Set up your phones');
+    C.closeCalendarApp();
+    withPhones(PHONES(true, 1));
+    await openAt();
+    expect(text('.calx-navfoot [data-calx="phones"]')).toBe('On 1 phone · Add a phone');
   });
 
   it('the Android steps carry a QR code for DAVx⁵ with the address', async () => {

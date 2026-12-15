@@ -47,6 +47,7 @@
  "alert.backup_ok.title": "Copia terminada: {name}",
  "alert.backup_overdue.msg": "La copia «{name}» no tiene una ejecución correcta reciente: {why}. Abre Copias para ver el motivo.",
  "alert.backup_overdue.title": "La copia necesita atención: {name}",
+ "alert.cal_dav_files": "Archivos en Kiboto:",
  "alert.cal_dav_invited": "Invitaciones",
  "alert.cal_invite": "{name} te invitó: {title}",
  "alert.cal_mail.answer": "Responde desde tu app de calendario o escribe a {name} en {email}.",

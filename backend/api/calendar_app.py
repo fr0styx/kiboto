@@ -6,23 +6,28 @@ The store and its rules are backend/services/calendar_store.py; the outside cale
 .ics export and the desktop widget's list stay in backend/api/calendar.py. Phones syncing over
 CalDAV are backend/api/caldav.py and calendar_phones.py (ADR 0026); who may invite whom, and what
 happens after (people at home told, e-mails to people outside), is services/calendar_invites.py.
+Files attached to an event (a reference to a file in Kiboto, never a copy or a share link) and who
+sees what of them are services/calendar_files.py; /files/{id} opens one, checking the person's own
+rights to it again.
 """
 
 from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import os
 import time
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
-from backend.services import calendar_imip, calendar_invites, calendar_looks
+from backend.services import calendar_files, calendar_imip, calendar_invites, calendar_looks
 from backend.services import calendar_store as cs
 from backend.services.calendar_store import CalendarError, Who
+from backend.services.path_access import check_user_path_access
 
 router = APIRouter(prefix="/calendar", tags=["Calendar & Notes"])
 
@@ -90,6 +95,18 @@ class SearchOut(_Out):
     results: list[dict[str, Any]]
 
 
+class FileOut(_Out):
+    path: str = Field(description="Where the file is, for the file viewer")
+    name: str
+
+
+class FileIn(BaseModel):
+    """A file on the event: one it has already, by id, or a new one, by its path in Files."""
+
+    id: str = Field(default="", max_length=16, pattern=r"^([0-9a-f]{16})?$")
+    path: str = Field(default="", max_length=4096)
+
+
 class RepeatIn(BaseModel):
     freq: Literal["", "daily", "weekly", "monthly", "yearly"] = ""
     every: int = Field(default=1, ge=1, le=99)
@@ -102,6 +119,10 @@ REMINDERS = 'Minutes before (30), or "N days before, at HH:MM" written 1d@09:00 
 OUTSIDE = (
     "People outside the household, by e-mail address: each gets an invitation e-mail (the organizer only, "
     "an adult, while outgoing mail is set up; at most 50)"
+)
+FILES = (
+    "Files from Kiboto on the event (at most 10): those it has by id, new ones by path; each a file the "
+    "person may open. A reference, never a copy"
 )
 
 
@@ -120,6 +141,7 @@ class EventIn(BaseModel):
     notify_me: bool = Field(default=False, description="Also notify me from Kiboto (decision 8)")
     invitees: list[str] = Field(default_factory=list, max_length=60, description="People at home, by account id")
     outside: list[StrictStr] = Field(default_factory=list, max_length=60, description=OUTSIDE)
+    files: list[FileIn] = Field(default_factory=list, max_length=20, description=FILES)
 
 
 class EventPatch(BaseModel):
@@ -137,6 +159,7 @@ class EventPatch(BaseModel):
     notify_me: bool | None = None
     invitees: list[str] | None = Field(default=None, max_length=60)
     outside: list[StrictStr] | None = Field(default=None, max_length=60, description=OUTSIDE)
+    files: list[FileIn] | None = Field(default=None, max_length=20, description=FILES)
 
 
 class AnswerIn(BaseModel):
@@ -463,9 +486,84 @@ def _set_people(ev: dict[str, Any], body: dict[str, Any], given: set[str], who: 
         ev["outside"] = outside
 
 
+# --- files on an event (calcv-c) -------------------------------------------------------------------
+
+
+def _look(path: str) -> str:
+    """Whether an attached file is still there: ok or gone; asleep when its drive sleeps (not asked:
+    looking would wake it). Told from the path's words first, as Files' favourites are."""
+    from backend.api.files.browse import asleep_by_words
+
+    if asleep_by_words(path):
+        return "asleep"
+    return "ok" if os.path.isfile(path) else "gone"
+
+
+async def _new_files(files: list[FileIn] | None, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    """The files the editor adds (by path), each checked against the person's own rights before the
+    store is locked: path -> the file's new entry."""
+    paths = list(dict.fromkeys(f.path for f in files or [] if not f.id and f.path))
+    if len(paths) > calendar_files.MAX_FILES:
+        raise _refusal(CalendarError(422, calendar_files.TOO_MANY, "calendar_too_many_files"))
+    made: dict[str, Any] = {}
+    for path in paths:
+        try:
+            made[path] = await asyncio.to_thread(calendar_files.new_entry, path, principal)
+        except CalendarError as e:
+            raise _refusal(e) from e
+    return made
+
+
+def _opened(store: dict[str, Any], file_id: str, who: Who, principal: AuthenticatedPrincipal) -> tuple[str, str, bool]:
+    """(path, name, asleep) of a file on an event the person sees, which their rights let them open
+    (from the path's words: no disk is read yet)."""
+    from backend.api.files.browse import asleep_by_words
+
+    found = calendar_files.find(store, file_id, lambda ev: _sees(store, ev, who))
+    if found is None:
+        raise CalendarError(404, "Not found", "calendar_not_found")
+    path = str(found.get("path") or "")
+    if not calendar_files.readable_by(principal)(path):
+        raise CalendarError(403, calendar_files.NO_OPEN, "calendar_file_no_access")
+    return path, str(found.get("name") or ""), asleep_by_words(path)
+
+
+def _still_there(path: str, principal: AuthenticatedPrincipal) -> None:
+    try:
+        check_user_path_access(path, principal)
+    except HTTPException as e:
+        raise CalendarError(403, calendar_files.NO_OPEN, "calendar_file_no_access") from e
+    if not os.path.isfile(path):
+        raise CalendarError(404, "This file was moved or deleted.", "calendar_file_gone")
+
+
+@router.get("/files/{file_id}", response_model=FileOut, dependencies=[Depends(require_scope(*calendar_files.READ))])
+async def calendar_open_file(
+    request: Request, file_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Opens a file attached to an event the person sees: their own rights to it are checked now,
+    on the server (403 calendar_file_no_access: they saw its name only); 404 calendar_file_gone
+    when it was moved or deleted. A file on a sleeping drive asks first (428, folder.wake). Where a
+    phone's link to the file leads, after signing in."""
+    who = _who(principal)
+    store = await asyncio.to_thread(cs.load)
+    try:
+        path, name, asleep = await asyncio.to_thread(_opened, store, file_id, who, principal)
+        if asleep:
+            from backend.confirmations import confirm_or_raise
+
+            confirm_or_raise(request, principal, "folder.wake", os.path.dirname(path))
+        await asyncio.to_thread(_still_there, path, principal)
+    except CalendarError as e:
+        raise _refusal(e) from e
+    return {"path": path, "name": name}
+
+
 @router.get("/events/{event_id}", response_model=EventOut)
 async def calendar_event(event_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """One event for the editor: its fields, its repeat as the editor shows it, reminders, people."""
+    """One event for the editor: its fields, its repeat as the editor shows it, reminders, people,
+    and its files: with their folders and whether each is still there for those who may open them,
+    the name only for the others."""
     who = _who(principal)
     store = await asyncio.to_thread(cs.load)
     try:
@@ -476,6 +574,7 @@ async def calendar_event(event_id: str, principal: AuthenticatedPrincipal = Depe
     out["repeat"] = cs.repeat_of(ev.get("rrule") or "")
     cal = cs.calendar(store, str(ev.get("calendar") or ""))
     out["can_change"] = bool(cal and cs.can_change(cal, who))
+    out["files"] = await asyncio.to_thread(calendar_files.view, ev.get("files"), principal, _look)
     return {"event": out}
 
 
@@ -485,6 +584,7 @@ async def calendar_add_event(body: EventIn, principal: AuthenticatedPrincipal = 
     people at home are told (their browsers and phones)."""
     who = _who(principal)
     data = body.model_dump()
+    made = await _new_files(body.files, principal)
 
     def add(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
         cal = _target(store, body.calendar, who)
@@ -493,6 +593,8 @@ async def calendar_add_event(body: EventIn, principal: AuthenticatedPrincipal = 
         ev = {"id": cs.new_id(), "calendar": cal["id"], "by": who.uid, "created_at": now, "updated_at": now}
         ev.update({"rrule": "", "exdates": [], "overrides": {}, "reminders": [], "notify": [], "invitees": []})
         ev.update(_event_fields(data, set(data) - ({"all_day", "repeat"} - body.model_fields_set), None))
+        if data["files"]:
+            ev["files"] = calendar_files.merged(data["files"], [], made)
         _set_people(ev, data, {"notify_me", "invitees", "outside"}, who)
         calendar_invites.check(None, ev, who)
         store.setdefault("events", []).append(ev)
@@ -514,10 +616,12 @@ async def calendar_change_event(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """Changes an event. For a repeating one the change is for this date, this and later ones, or
-    all of them (13 Dec). Reminders, people, the repeat and the calendar belong to the whole event."""
+    all of them (13 Dec). Reminders, people, files, the repeat and the calendar belong to the whole
+    event."""
     who = _who(principal)
     given = body.model_fields_set
     data = body.model_dump()
+    made = await _new_files(body.files, principal)
 
     def change(store: dict[str, Any]) -> tuple[dict[str, Any], list[calendar_invites.Work]]:
         ev = _event_or_404(store, event_id, who)
@@ -529,6 +633,9 @@ async def calendar_change_event(
             return ev, []
         before = calendar_invites.snap(ev)
         fields = _event_fields(data, given, cs.when_of(ev, occ))
+        files = calendar_files.merged(data["files"], ev.get("files"), made) if data.get("files") is not None else None
+        if files is not None and files != list(ev.get("files") or []):
+            fields["files"] = files
         if body.calendar is not None and body.calendar != ev.get("calendar"):
             fields["calendar"] = cs.changeable_or_refuse(store, body.calendar, who)["id"]
         held = cs.change_event(store, ev, fields, scope, occ)
