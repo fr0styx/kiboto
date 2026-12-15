@@ -16694,6 +16694,47 @@
     "title": "FsInboxUploadResponse",
     "type": "object"
    },
+   "FsKindCountsResponse": {
+    "additionalProperties": true,
+    "description": "GET /fs/kinds",
+    "properties": {
+     "document": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document"
+     },
+     "photo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     }
+    },
+    "title": "FsKindCountsResponse",
+    "type": "object"
+   },
    "FsLikeFolderResponse": {
     "additionalProperties": true,
     "description": "POST /fs/permissions/like-folder",
@@ -19168,6 +19209,17 @@
       ],
       "title": "Action"
      },
+     "can_write": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Can Write"
+     },
      "is_dir": {
       "anyOf": [
        {
@@ -19200,6 +19252,17 @@
        }
       ],
       "title": "Path"
+     },
+     "secs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Secs"
      },
      "ts": {
       "anyOf": [
@@ -102650,6 +102713,39 @@
     ]
    }
   },
+  "/api/v1/fs/kinds": {
+   "get": {
+    "description": "How many photos, videos and documents the person may open (filescv-f: the kind tiles of\nFiles' Home on a phone), from Kib's index only, with a search's rights: no folder is read and\nno drive wakes. A kind is null (not 0) while there is no index or Kib has not read every folder\nit reads through once. Kept a minute per person.",
+    "operationId": "fs_kind_counts_api_v1_fs_kinds_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FsKindCountsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Fs Kind Counts",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/labels": {
    "get": {
     "description": "The signed-in person's labels: the colours, the names they gave them, and path -> colour.",
@@ -103860,7 +103956,7 @@
   },
   "/api/v1/fs/recent": {
    "get": {
-    "description": "The person's own recent files, newest first: opened, uploaded, changed, moved or created.\nOnly what they may still open; a file deleted since is left out. `is_dir` is given where the\naction says whether the item is a folder (a move or copy does not).",
+    "description": "The person's own recent files, newest first: opened, uploaded, changed, moved or created.\nOnly what they may still open; a file deleted since is left out. `is_dir` is given where the\naction says whether the item is a folder (a move or copy does not); `can_write` whether the\nperson may change it (their grants, no disk); `secs` a video's length where Kiboto already\nknows it (never read from the file).",
     "operationId": "fs_recent_api_v1_fs_recent_get",
     "parameters": [
      {

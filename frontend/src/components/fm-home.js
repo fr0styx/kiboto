@@ -7,7 +7,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
-import { formatBytes } from '../format.js';
+import { formatBytes, formatNumber } from '../format.js';
 import { addFavorite, favorites, loadFavorites, removeFavorite } from './fm-favorites.js';
 import { actionWord, loadRecent, placeNote } from './fm-recent.js';
 import { FM_HOME, asleepAt, asleepMark, getPlaces, setPlaces } from './fm-places.js';
@@ -22,6 +22,8 @@ import { noFilters, renderFilterBar, showFilterBar } from './fm-search-panel.js'
 
 const RECENT_SHOWN = 8;
 const PINS_SHOWN = 10;
+const HOLD_MS = 500; // a finger held this long on a recent file selects it (the board FilesPhone)
+const KINDS_TTL_MS = 60000;
 
 /** The main pane of a window (the left one in split view). */
 function mainPane(fm) {
@@ -60,8 +62,24 @@ function pinTile(f, i) {
     </button>`;
 }
 
-/** A recent file as a card: a picture where one can be had without waking a drive, else its kind. */
-function recentCard(r) {
+/** "0:48", "12:34", "1:02:05": a video's length as a player shows it ('' when it is not known). */
+export function clockText(secs) {
+  const all = Math.round(Number(secs) || 0);
+  if (all <= 0) return '';
+  const two = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(all / 3600);
+  const m = Math.floor((all % 3600) / 60);
+  return h ? `${h}:${two(m)}:${two(all % 60)}` : `${m}:${two(all % 60)}`;
+}
+
+/**
+ * A recent file as a card: a picture where one can be had without waking a drive, else its kind; a
+ * video's length where the server knew it; and its tick, beside the card (never inside a button),
+ * which shows on hover or focus as in a folder and always on a phone (filescv-f).
+ * @param {any} r
+ * @param {boolean} [chosen] selected now
+ */
+function recentCard(r, chosen = false) {
   const kind = kindOf(r);
   const asleep = asleepAt(r.path);
   const always = filesChoices().thumbs === 'always'; // the person lets a picture wake its drive
@@ -71,23 +89,32 @@ function recentCard(r) {
     ? html`<img src="${thumbUrl(r.path, null, always)}" class="fm-rec-img" loading="lazy" decoding="async" alt="" data-img-fallback="hide-show-next:flex" /><span class="fm-rec-icon fm-start-hidden">${icon}</span>`
     : html`<span class="fm-rec-icon">${icon}${asleep && thumbKind(r.name) ? html`<span class="fm-rec-wait">${t('fmhome.pic_wakes', 'Picture comes when its drive wakes')}</span>` : ''}</span>`;
   const when = [relativeDate(r.mtime), folderLabel(parentOf(r.path))].filter(Boolean).join(' · ');
-  return html`<button type="button" class="fm-home-tile fm-rec-card" data-home-path="${r.path}" data-home-recent title="${actionWord(r._recent)}">
-      <span class="fm-rec-pic" data-kind="${kind}">${preview}</span>
-      <span class="fm-home-text"><span class="fm-home-name">${r.name}</span><span class="fm-home-sub">${when}</span></span>
-    </button>`;
+  const length = r.is_dir ? '' : clockText(r.secs);
+  return html`<div class="fm-rec-item${chosen ? ' is-chosen' : ''}" data-rec-item="${r.path}">
+      <button type="button" class="fm-home-tile fm-rec-card" data-home-path="${r.path}" data-home-recent title="${actionWord(r._recent)}">
+        <span class="fm-rec-pic" data-kind="${kind}">${preview}${length ? html`<span class="fm-rec-len">${length}</span>` : ''}</span>
+        <span class="fm-home-text"><span class="fm-home-name">${r.name}</span><span class="fm-home-sub">${when}${length ? html`<span class="fm-rec-len-sub"> · ${length}</span>` : ''}</span></span>
+      </button>
+      <label class="fm-rec-tick-hit"><input type="checkbox" class="fm-checkbox fm-rec-tick" data-rec-tick="${r.path}"${raw(chosen ? ' checked' : '')} aria-label="${t('fmw.select_named', 'Select {name}', { name: r.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" /></label>
+    </div>`;
 }
 
 /** The phone's four kinds (the board FilesPhone): a search of everything known of that kind, from the
- *  index only (no drive wakes), and the Downloads folder where the NAS has one. No counts: nothing
- *  counts the index by kind yet, and a number is never made up. */
-function kindTiles(places) {
-  const tile = (kind, icon, label) =>
-    html`<button type="button" class="fm-home-tile fm-kind-tile" data-home-kind="${kind}"><span class="fm-kind-tile-icon">${raw(sideIcon(icon, 18))}</span><span class="fm-home-name">${label}</span></button>`;
+ *  index only (no drive wakes), and the Downloads folder where the NAS has one. Each kind says how
+ *  many of its files the person may open (GET /api/fs/kinds, the index only, filescv-f); no number
+ *  while the server has none (no index, or a folder not read yet): a number is never made up. */
+function kindTiles(places, counts) {
+  const tile = (kind, icon, label) => {
+    const n = counts?.[kind];
+    const many =
+      typeof n === 'number' && n >= 0 ? html`<span class="fm-home-sub fm-kind-count">${formatNumber(n)}</span>` : '';
+    return html`<button type="button" class="fm-home-tile fm-kind-tile" data-home-kind="${kind}"><span class="fm-kind-tile-icon">${raw(sideIcon(icon, 18))}</span><span class="fm-home-text"><span class="fm-home-name">${label}</span>${many}</span></button>`;
+  };
   const dl = (places?.special || []).find((s) => s.icon === 'downloads');
   return html`<section class="fm-home-section fm-home-kinds" aria-label="${t('fmphone.kinds', 'Find by kind')}" data-i18n-aria-label="fmphone.kinds">
       <div class="fm-kind-grid">
         ${tile('photo', 'photo', t('space.kind_photo', 'Photos'))}${tile('video', 'film', t('space.kind_video', 'Videos'))}${tile('document', 'doc', t('space.kind_document', 'Documents'))}
-        ${dl ? html`<button type="button" class="fm-home-tile fm-kind-tile" data-home-path="${dl.path}"><span class="fm-kind-tile-icon">${raw(sideIcon('download', 18))}</span><span class="fm-home-name">${t('catalog.cat_downloads', 'Downloads')}</span></button>` : ''}
+        ${dl ? html`<button type="button" class="fm-home-tile fm-kind-tile" data-home-path="${dl.path}"><span class="fm-kind-tile-icon">${raw(sideIcon('download', 18))}</span><span class="fm-home-text"><span class="fm-home-name">${t('catalog.cat_downloads', 'Downloads')}</span></span></button>` : ''}
       </div>
     </section>`;
 }
@@ -147,10 +174,14 @@ function storageCards(places) {
   ].filter(Boolean);
 }
 
+/** Whether the page is a phone's (the board FilesPhone). */
+function onPhone() {
+  return document.body.classList.contains('phone-shell') || document.body.classList.contains('mobile-mode');
+}
+
 /** The note beside Recent: the board's sentence, shorter on a phone (the board FilesPhone). */
 function memoryNote() {
-  const phone = document.body.classList.contains('phone-shell') || document.body.classList.contains('mobile-mode');
-  return phone
+  return onPhone()
     ? t('fmphone.from_memory', 'From memory · wakes no drive')
     : t('fmhome.from_memory', 'From Kiboto’s memory. Nothing on this page wakes a drive.');
 }
@@ -158,15 +189,15 @@ function memoryNote() {
 /**
  * The page's markup from what is known now (the board FilesHome): Pinned, Recent and Shared with me
  * on the left, Storage on the right.
- * @param {{ places: any, pinned: any[], recent: any[] | null }} data
+ * @param {{ places: any, pinned: any[], recent: any[] | null, kinds?: any, chosen?: Set<string> }} data
  */
-export function homeHtml({ places, pinned, recent }) {
+export function homeHtml({ places, pinned, recent, kinds = null, chosen = new Set() }) {
   const pins = pinned.slice(0, PINS_SHOWN).map(pinTile);
   const recents =
     recent === null
       ? html`<p class="fm-home-empty" role="status">${t('fmhome.loading', 'Loading…')}</p>`
       : recent.length
-        ? html`<div class="fm-home-row fm-rec-grid">${recent.slice(0, RECENT_SHOWN).map(recentCard)}</div>`
+        ? html`<div class="fm-home-row fm-rec-grid">${recent.slice(0, RECENT_SHOWN).map((r) => recentCard(r, chosen.has(r.path)))}</div>`
         : html`<p class="fm-home-empty">${t('fmrec.empty', 'Nothing yet: files you open, upload or change show up here.')}</p>`;
   const shared = (places?.shared || []).map(sharedRow);
   const edit = pinned.length
@@ -182,7 +213,7 @@ export function homeHtml({ places, pinned, recent }) {
       : html`<p class="fm-home-empty fm-pin-drop">${t('fmhome.no_pins', 'Pin a folder from its right-click menu to find it here.')}</p>`,
     edit
   );
-  return html`${kindTiles(places)}${pinnedPart}
+  return html`${kindTiles(places, kinds)}${pinnedPart}
     <div class="fm-home-main">
       ${section('fm-home-recent', t('fmrec.recent', 'Recent'), html`${homeIcon('moon', 12)}${memoryNote()}`, recents, seeAll)}
       ${shared.length ? section('fm-home-shared', t('fmhome.shared_with_me', 'Shared with me'), t('fmhome.shared_note', 'Folders people at home opened to you'), html`<div class="fm-shared-list">${shared}</div>`) : ''}
@@ -192,8 +223,91 @@ export function homeHtml({ places, pinned, recent }) {
     </aside>`;
 }
 
+/** The recent files Home shows are what the selection bar acts on (filescv-f): Select all, Download,
+ *  Move and the rest find the chosen items in the window's list, as in a folder. */
+function recentInList(fm) {
+  if (fm._homeItems && !fm.isSearching) fm.fileList = fm._homeItems;
+}
+
+/** Puts a recent file into the selection or takes it out. */
+function choose(fm, path, on) {
+  recentInList(fm);
+  if (on) fm.selectedPaths.add(path);
+  else fm.selectedPaths.delete(path);
+  fm.lastSelectedIndex = fm.fileList.findIndex((f) => f.path === path);
+  fm.updateSelectionToolbar?.();
+}
+
+/**
+ * Home's ticks follow the selection, wherever it changed (the bar's ✕, Select all, Esc); and the bar
+ * offers Move, Bin and Share only when the person may change every file chosen, as in a folder they
+ * may only read (each item's `can_write` from GET /api/fs/recent).
+ * @param {any} fm
+ */
+export function markChosen(fm) {
+  const box = mainPane(fm)?.querySelector(':scope > .fm-home');
+  const chosen = fm.selectedPaths;
+  if (box) {
+    box.classList.toggle('fm-home-choosing', chosen.size > 0);
+    for (const item of box.querySelectorAll('[data-rec-item]')) {
+      const on = chosen.has(/** @type {HTMLElement} */ (item).dataset.recItem || '');
+      item.classList.toggle('is-chosen', on);
+      const tick = /** @type {HTMLInputElement | null} */ (item.querySelector('.fm-rec-tick'));
+      if (tick) tick.checked = on;
+    }
+  }
+  const items = (fm._homeItems || []).filter((f) => chosen.has(f.path));
+  fm.canWrite = items.some((f) => f.can_write === false) ? false : null;
+}
+
+/** A finger held on a recent file selects it (the board FilesPhone); moving it scrolls instead. */
+function holdToChoose(fm, box) {
+  let timer = 0;
+  let start = { x: 0, y: 0 };
+  const stop = () => clearTimeout(timer);
+  box.addEventListener('pointerdown', (e) => {
+    fm._homePointer = e.pointerType;
+    stop();
+    const item = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.('[data-rec-item]'));
+    if (!item || e.pointerType !== 'touch' || /** @type {HTMLElement} */ (e.target).closest('.fm-rec-tick-hit')) return;
+    start = { x: e.clientX, y: e.clientY };
+    timer = window.setTimeout(() => {
+      fm._homeHeld = true; // the click that ends this press neither opens nor undoes it
+      choose(fm, item.dataset.recItem || '', true);
+    }, HOLD_MS);
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (Math.abs(e.clientX - start.x) > 10 || Math.abs(e.clientY - start.y) > 10) stop();
+  });
+  for (const type of ['pointerup', 'pointercancel']) box.addEventListener(type, stop);
+  // a phone's own menu for the held finger would cover the selection
+  box.addEventListener('contextmenu', (e) => {
+    if (fm._homePointer === 'touch' && /** @type {HTMLElement} */ (e.target).closest?.('[data-rec-item]'))
+      e.preventDefault();
+  });
+}
+
+/** A recent file's click while choosing: a tap (or Ctrl/⌘-click) adds or takes it out; true when it did. */
+function chooseByClick(fm, btn, e) {
+  if (fm._homeHeld) {
+    fm._homeHeld = false;
+    return true;
+  }
+  const touch = fm._homePointer === 'touch';
+  const toggle = e?.ctrlKey || e?.metaKey || (touch && fm.selectedPaths.size > 0);
+  if (!toggle) return false;
+  const path = String(btn.dataset.homePath || '');
+  choose(fm, path, !fm.selectedPaths.has(path));
+  return true;
+}
+
 /** A click on the page: a place or file opens; Edit, ✕ and See all do their part. */
-function homeClick(fm, box, target) {
+function homeClick(fm, box, target, e = null) {
+  const tick = /** @type {HTMLInputElement | null} */ (target.closest('[data-rec-tick]'));
+  if (tick) {
+    choose(fm, String(tick.dataset.recTick || ''), tick.checked);
+    return;
+  }
   const remove = /** @type {HTMLElement | null} */ (target.closest('[data-pin-remove]'));
   if (remove) {
     removeFavorite(String(remove.dataset.pinRemove || '')).then(() => fm.atHome && showHome(fm, true));
@@ -216,8 +330,9 @@ function homeClick(fm, box, target) {
   const btn = /** @type {HTMLElement | null} */ (target.closest('[data-home-path]'));
   if (!btn || btn.hasAttribute('disabled') || box.classList.contains('fm-pins-editing')) return;
   const path = String(btn.dataset.homePath || '');
-  if ('homeRecent' in btn.dataset) fm.showInFolder({ path });
-  else fm.loadPath(path);
+  if ('homeRecent' in btn.dataset) {
+    if (!chooseByClick(fm, btn, e)) fm.showInFolder({ path });
+  } else fm.loadPath(path);
 }
 
 /** "Drag a folder here": what is dropped on Pinned from Files' own list is pinned, by its path. */
@@ -258,12 +373,16 @@ function draw(fm, data) {
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', t('fmhome.home', 'Home'));
     box.tabIndex = -1;
-    box.addEventListener('click', (e) => homeClick(fm, box, /** @type {HTMLElement} */ (e.target)));
+    box.addEventListener('click', (e) => homeClick(fm, box, /** @type {HTMLElement} */ (e.target), e));
+    holdToChoose(fm, box);
     pinDrop(box);
     main.append(box);
   }
   fm._homeData = data;
-  box.innerHTML = homeHtml(data);
+  fm._homeItems = (data.recent || []).slice(0, RECENT_SHOWN);
+  recentInList(fm);
+  box.innerHTML = homeHtml({ ...data, chosen: fm.selectedPaths });
+  box.classList.toggle('fm-home-choosing', fm.selectedPaths.size > 0);
   watchSideScroll(/** @type {HTMLElement | null} */ (box.querySelector('.fm-home-pinned .fm-home-row')));
   return box;
 }
@@ -320,22 +439,26 @@ export async function showHome(fm, isNavigatingHistory = false) {
   if (fm.titleFolderSpan) fm.titleFolderSpan.textContent = `— ${t('fmhome.home', 'Home')}`;
   fm.renderBreadcrumbs?.();
   fm.sidebarTree?.updateActive(fm.currentPath);
+  fm.canWrite = null; // what is chosen on Home says it (markChosen)
   const data = { places: getPlaces(), pinned: favorites(), recent: /** @type {any[] | null} */ (null) };
   draw(fm, data);
-  const [roots, pinned, recent] = await Promise.all([
+  const [roots, pinned, recent, kinds] = await Promise.all([
     api.get('/api/fs/roots', { ttlMs: 15000 }).catch(() => null),
     loadFavorites().catch(() => favorites()),
     loadRecent((url, o) => api.get(url, o), {}, RECENT_SHOWN).catch(() => []),
+    // the kind tiles are a phone's: a computer's Home asks for no counts
+    onPhone() ? api.get('/api/fs/kinds', { ttlMs: KINDS_TTL_MS }).catch(() => null) : null,
   ]);
   if (roots && typeof roots === 'object') setPlaces(roots);
   if (fm.atHome) writeButtonsOff(fm); // My files is known now: Upload goes there
-  return draw(fm, { places: getPlaces(), pinned: pinned || [], recent: recent || [] });
+  return draw(fm, { places: getPlaces(), pinned: pinned || [], recent: recent || [], kinds });
 }
 
 /** Leaves Home for a folder: the list comes back. */
 export function leaveHome(fm) {
   if (!fm.atHome) return;
   fm.atHome = false;
+  fm._homeItems = null;
   fm.windowEl?.classList.remove('fm-at-home-win');
   const main = mainPane(fm);
   main?.classList.remove('fm-at-home');

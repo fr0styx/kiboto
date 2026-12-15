@@ -31,6 +31,8 @@ export function recentEntries(items) {
       _found: true,
       _recent: String(it.action || ''),
       _dirKnown: typeof it.is_dir === 'boolean',
+      secs: Number(it.secs) > 0 ? Number(it.secs) : 0, // a video's length, where the server knew it
+      can_write: typeof it.can_write === 'boolean' ? it.can_write : null,
     }));
 }
 

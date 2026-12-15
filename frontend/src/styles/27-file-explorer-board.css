@@ -198,6 +198,18 @@
 .fm-rec-wait { color: var(--kb-text-soft); font-size: var(--kb-fs-xs); line-height: 1.2; }
 .fm-rec-card > .fm-home-text { padding: 8px 10px 10px; }
 .fm-rec-card .fm-home-sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* each card with its tick beside it (filescv-f): on a computer it shows on hover or focus, as in a folder */
+.fm-rec-item { position: relative; display: flex; min-width: 0; }
+.fm-rec-item > .fm-rec-card { flex: 1 1 auto; }
+.fm-rec-tick-hit { position: absolute; top: 6px; left: 6px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; cursor: pointer; }
+.fm-home .fm-rec-tick { width: 24px; height: 24px; border-radius: 6px; opacity: 0; }
+.fm-home .fm-rec-tick:checked::after { top: 3px; left: 7px; width: 5px; height: 10px; }
+.fm-rec-item:is(:hover, :focus-within) .fm-rec-tick, .fm-home-choosing .fm-rec-tick { opacity: 1; }
+.fm-rec-item.is-chosen > .fm-rec-card { border-color: rgb(var(--c-primary-rgb)); background: rgba(var(--c-primary-rgb), 0.12); }
+/* a video's length where Kiboto knows it, never read from the file */
+.fm-rec-pic { position: relative; }
+.fm-rec-len { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--kb-shade-40); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.fm-rec-len-sub { display: none; }
 
 /* folders shared with the person */
 .fm-shared-list { display: flex; flex-direction: column; }
@@ -457,6 +469,12 @@ body.mobile-mode .fm-rec-pic, body.phone-shell .fm-rec-pic { flex: 0 0 auto; wid
 body.mobile-mode .fm-rec-card > .fm-home-text, body.phone-shell .fm-rec-card > .fm-home-text { padding: 0; min-width: 0; }
 body.mobile-mode .fm-rec-wait, body.phone-shell .fm-rec-wait { display: none; }
 body.mobile-mode .fm-rec-kind svg, body.phone-shell .fm-rec-kind svg { width: 20px; height: 20px; }
+/* a round tick at each row's end, with a finger's room; the length goes on the row's line */
+body.mobile-mode .fm-rec-item > .fm-rec-card, body.phone-shell .fm-rec-item > .fm-rec-card { padding-right: 56px; }
+body.mobile-mode .fm-rec-tick-hit, body.phone-shell .fm-rec-tick-hit { top: 50%; right: 4px; left: auto; width: 48px; height: 48px; transform: translateY(-50%); }
+body.mobile-mode .fm-rec-len, body.phone-shell .fm-rec-len { display: none; }
+body.mobile-mode .fm-rec-len-sub, body.phone-shell .fm-rec-len-sub { display: inline; }
+body.mobile-mode .fm-kind-tile .fm-home-text, body.phone-shell .fm-kind-tile .fm-home-text { gap: 0; }
 /* selecting: ✕, the count and Select all over the header, the actions in one row at the bottom; nothing
    under the finger moves */
 body.mobile-mode .fm-main-col, body.phone-shell .fm-main-col { position: relative; }

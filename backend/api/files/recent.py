@@ -94,8 +94,33 @@ def _events(username: str, limit: int) -> list[tuple[float, str, str | None, str
     return out
 
 
+def _lengths(paths: list[str], username: str) -> dict[str, float]:
+    """Each video's length in seconds where Kiboto already knows it (filescv-f): kept by Kib's
+    indexer for this very file (video_sizes, still the size and time the index holds), else the
+    length the player gave for the person's own place in it. No file is opened, no drive wakes; a
+    video known neither way has no length."""
+    from backend.services import video_library, video_sizes, watch_progress
+
+    videos = [p for p in paths if video_library.is_video(p)]
+    if not videos:
+        return {}
+    out: dict[str, float] = {}
+    kept = video_sizes.kept_for(videos)
+    facts = video_library.index_facts(list(kept)) if kept else {}
+    for path, (size, mtime_ns, secs) in kept.items():
+        if secs > 0 and facts.get(path) == (size, mtime_ns):
+            out[path] = secs
+    rest = {p for p in videos if p not in out}
+    if rest and username:
+        for place in watch_progress.places(username):
+            if place["path"] in rest and float(place.get("duration") or 0) > 0:
+                out.setdefault(place["path"], float(place["duration"]))
+    return out
+
+
 def recent_for(principal: AuthenticatedPrincipal, limit: int) -> list[dict[str, Any]]:
     readable = path_access.indexed_path_checker(principal)
+    writable = path_access.indexed_path_checker(principal, write=True)
     items: list[dict[str, Any]] = []
     gone: set[str] = set()
     for ts, path, action, left, folder in _events(_who(principal), limit * 6):
@@ -109,9 +134,15 @@ def recent_for(principal: AuthenticatedPrincipal, limit: int) -> list[dict[str, 
         item: dict[str, Any] = {"path": path, "name": os.path.basename(path.rstrip("/")), "action": action, "ts": ts}
         if folder is not None:
             item["is_dir"] = folder
+        # what the selection bar may offer for it (filescv-f), by the person's grants alone
+        item["can_write"] = bool(writable(path))
         items.append(item)
         if len(items) >= limit:
             break
+    lengths = _lengths([i["path"] for i in items if not i.get("is_dir")], _who(principal))
+    for item in items:
+        if item["path"] in lengths:
+            item["secs"] = round(lengths[item["path"]], 1)
     return items
 
 
@@ -122,7 +153,9 @@ def fs_recent(
 ):
     """The person's own recent files, newest first: opened, uploaded, changed, moved or created.
     Only what they may still open; a file deleted since is left out. `is_dir` is given where the
-    action says whether the item is a folder (a move or copy does not)."""
+    action says whether the item is a folder (a move or copy does not); `can_write` whether the
+    person may change it (their grants, no disk); `secs` a video's length where Kiboto already
+    knows it (never read from the file)."""
     return {"items": recent_for(principal, limit)}
 
 

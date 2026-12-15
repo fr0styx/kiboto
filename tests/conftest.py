@@ -680,6 +680,7 @@ _PROCESS_STORES = (
     ("file_activity", "_PRIVATE"),
     ("file_activity", "_cap_state"),
     ("file_activity", "_other_homes"),
+    ("kind_counts", "_KEPT"),
     ("place_space", "_LAST"),
     ("share_activity", "_queue"),
     ("share_activity", "_seen"),

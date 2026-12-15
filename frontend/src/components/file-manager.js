@@ -89,7 +89,7 @@ import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-size
 import { cloudDeleteText } from './fm-cloud.js';
 import { closeCrumbMenu, folderLabel, renderCrumbs, wherePath } from './fm-breadcrumbs.js';
 import { noMatchBox } from './fm-no-match.js';
-import { leaveHome, redrawHome, showHome } from './fm-home.js';
+import { leaveHome, markChosen, redrawHome, showHome } from './fm-home.js';
 import { emptyFolderBox, loadingSoon } from './fm-states.js';
 import { FM_HOME, FM_SHARED, getPlaces } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
@@ -2148,6 +2148,7 @@ export class FileManagerWindow {
    * actions the server allows here are shown.
    */
   updateSelectionToolbar() {
+    if (this.atHome) markChosen(this); // Home's recent files: their ticks, and what may be changed (filescv-f)
     renderStatus(this);
     if (!this.selectionBar || !this.selectedCount) return;
     const count = this.selectedPaths.size;
@@ -4057,7 +4058,9 @@ export class FileManagerWindow {
       showToast(t('fmsel.pick_then_paste', 'Open the folder they go to, then choose Paste.'), 'info');
       return;
     }
-    window.openFolderBrowser(this.currentPath, (dest) => {
+    // from Home, the folder picker starts where the first chosen file is (filescv-f)
+    const from = this.atHome ? paths[0].slice(0, paths[0].lastIndexOf('/')) || '/' : this.currentPath;
+    window.openFolderBrowser(from, (dest) => {
       const target = String(dest || '').replace(/\/+$/, '') || '/';
       executeTransferWithConflictCheck(paths, target, action);
     });

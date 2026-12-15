@@ -454,6 +454,8 @@ Drive Health settings: "See an example" shows the monthly drive report as it wou
 
 Drive Health: when Kiboto does not know a case's layout, the front of the NAS says so, with a way to set the bay order.
 
+Files: on Home, recent files can be ticked (or held on a phone) and shared, downloaded, moved or put in the bin like files in a folder; video cards show their length when Kiboto already knows it; and on a phone the Photos, Videos and Documents tiles say how many files of each kind you can open.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -98,6 +98,20 @@ def _rows(sql: str, params: tuple) -> list[tuple]:
         conn.close()
 
 
+def index_facts(paths: list[str]) -> dict[str, tuple[int, int]]:
+    """The size and modification time Kib's index holds for each of these files (none for a file
+    it does not hold, or while no index is open): what tells a kept fact still belongs to the file."""
+    wanted = sorted({p for p in paths if p})[:500]
+    if not wanted:
+        return {}
+    marks = ",".join("?" * len(wanted))
+    rows = _rows(
+        f"SELECT canonical_path, size_bytes, mtime_ns FROM indexed_files WHERE canonical_path IN ({marks})",
+        tuple(wanted),
+    )
+    return {str(r[0]): (int(r[1] or 0), int(r[2] or 0)) for r in rows}
+
+
 def is_video(path: str) -> bool:
     return os.path.splitext(path)[1].lower() in VIDEO_EXTS
 

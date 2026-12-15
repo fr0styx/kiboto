@@ -235,6 +235,18 @@ def everywhere(principal) -> list[str]:
     return _roots(None, "everywhere", principal)
 
 
+@router.get("/fs/kinds", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
+async def fs_kind_counts(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """How many photos, videos and documents the person may open (filescv-f: the kind tiles of
+    Files' Home on a phone), from Kib's index only, with a search's rights: no folder is read and
+    no drive wakes. A kind is null (not 0) while there is no index or Kib has not read every folder
+    it reads through once. Kept a minute per person."""
+    from backend.services import kind_counts
+
+    roots = await asyncio.to_thread(everywhere, principal)
+    return await asyncio.to_thread(kind_counts.for_person, principal, roots)
+
+
 @router.get("/fs/search", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 async def fs_search(
     q: str = "",

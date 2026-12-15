@@ -592,6 +592,21 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "fs_kind_counts",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal"
+   ],
+   "path": "/fs/kinds",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_search",
    "methods": [
     "GET"

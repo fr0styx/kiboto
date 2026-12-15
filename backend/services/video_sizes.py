@@ -94,6 +94,27 @@ def known(current: set[str] | None = None) -> dict[str, tuple[int, int, int, int
     return rows
 
 
+def kept_for(paths: list[str]) -> dict[str, tuple[int, int, float]]:
+    """The kept (size, mtime_ns, seconds) of these paths only, for a short list such as Files'
+    recent files (filescv-f); the database only, no file is opened."""
+    from backend.services import watch_progress
+
+    wanted = sorted({p for p in paths if p})[:500]
+    if not wanted:
+        return {}
+    marks = ",".join("?" * len(wanted))
+    try:
+        conn = watch_progress.connect()
+        try:
+            rows = conn.execute(f"SELECT path, size, mtime_ns, secs FROM video_sizes WHERE path IN ({marks})", wanted)
+            return {r[0]: (int(r[1]), int(r[2]), float(r[3] or 0)) for r in rows}
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.debug("[Videos] the kept lengths could not be read", exc_info=True)
+        return {}
+
+
 def matching(entry: dict[str, Any], kept: dict[str, tuple]) -> tuple[int, int, float] | None:
     """The kept (width, height, seconds) of an index entry, only when the file is still the one read."""
     row = kept.get(entry.get("path") or "")

@@ -1999,11 +1999,21 @@ class FsPreviewResponse(_Doc):
     width: float | None = None
 
 
+class FsKindCountsResponse(_Doc):
+    """GET /fs/kinds"""
+
+    document: int | None = None
+    photo: int | None = None
+    video: int | None = None
+
+
 class FsRecentResponseItemsItem(_Doc):
     action: str | None = None
+    can_write: bool | None = None
     is_dir: bool | None = None
     name: str | None = None
     path: str | None = None
+    secs: float | None = None
     ts: float | None = None
 
 
@@ -9604,6 +9614,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /fs/favorites": FsListFavoritesResponse,
     "GET /fs/image/tiles": FsImageTilesResponse,
     "GET /fs/inbox": FsInboxResponse,
+    "GET /fs/kinds": FsKindCountsResponse,
     "GET /fs/live": FsLiveStatusResponse,
     "GET /fs/media/info": FsMediaInfoResponse,
     "GET /fs/permissions": FsGetPermissionsResponse,
