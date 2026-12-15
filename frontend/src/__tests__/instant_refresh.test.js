@@ -9,6 +9,7 @@ import { drawKept, noteHidden, noteMe, noteShown, noteTall, noteWords, readHints
 import { initWidgets, keepNumbers, lastNumbers, startedUp } from '../components/widgets.js';
 import { auth, forgetNumbers } from '../api.js';
 import { state } from '../state.js';
+import { readStyleCss } from './helpers/read-style-css.js';
 
 const root = document.documentElement;
 const OWNER = 'u-sam';
@@ -318,5 +319,41 @@ describe('the numbers kept in this tab for a refresh', () => {
     const cpu = document.getElementById('w-cpu-val');
     expect(cpu.textContent).toContain('64');
     expect(getComputedStyle(cpu).opacity === '' || getComputedStyle(cpu).opacity === '1').toBe(true);
+  });
+});
+
+// A machine with an NPU and a GPU shows "INTEL GPU" and "D3 sleep" or "Standby" ("Bereitschaft") where
+// the first frame has dashes, and one with a UPS "100%": the AI chips widget must be as tall and the
+// UPS pill as wide either way, or what is under or beside them moves when the first readings come in
+describe('hardware readings at start-up', () => {
+  /** Every declaration of rules whose selector list holds exactly this selector, in cascade order. */
+  const declared = (css, selector) => {
+    const out = {};
+    for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!sel.split(',').some((s) => s.trim() === selector)) continue;
+      for (const [, prop, value] of body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) out[prop] = value.trim();
+    }
+    return out;
+  };
+  const css = readStyleCss().replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('puts the state under the chip name, each on one line, in halves of a fixed width', () => {
+    const label = declared(css, '.ai-gauge-label');
+    expect(label['flex-direction']).toBe('column');
+    expect(label['flex-wrap'] || 'nowrap').toBe('nowrap');
+    for (const sel of ['.ai-gauge-chip-name', '.ai-metric-pill']) {
+      const one = declared(css, sel);
+      expect(one['white-space'], sel).toBe('nowrap');
+      expect(one['text-overflow'], sel).toBe('ellipsis');
+      expect(one['max-width'], sel).toBe('100%');
+    }
+    expect(declared(css, '.ai-gauge-column')['min-width']).toBe('0');
+  });
+
+  it("keeps the room of the UPS charge in the top bar, so the pills beside it don't move", () => {
+    const ups = declared(css, '#topbar-ups-text');
+    expect(ups.display).toBe('inline-block');
+    expect(ups['min-width']).toBe('5ch');
+    expect(ups['font-variant-numeric']).toBe('tabular-nums');
   });
 });
