@@ -67,8 +67,12 @@ describe('Kib is "Kib" in every launcher and in its window', () => {
   });
 
   it('the desktop Kib invites with "Ask Kib", in German without the du form', async () => {
+    const face = () => {
+      document.body.innerHTML = INDEX.match(/<button type="button" id="kib-buddy"[\s\S]*?<\/button>/)[0];
+    };
+    face();
     expect(initKibBuddy().getAttribute('aria-label')).toBe('Ask Kib');
-    document.body.innerHTML = '';
+    face();
     await setLanguage('de');
     const btn = initKibBuddy();
     expect(btn.title).toBe('Kib fragen');

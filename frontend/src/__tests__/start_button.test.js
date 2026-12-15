@@ -65,6 +65,16 @@ describe('the button', () => {
     render.mockRestore();
   });
 
+  it('is in the first dock of a signed-in page, before the account is read (instant refresh)', () => {
+    KibotoEventBus.emit('session:user', null);
+    document.documentElement.classList.add('has-auth-session');
+    try {
+      expect(start.startDockButton()?.id).toBe('kb-start-btn');
+    } finally {
+      document.documentElement.classList.remove('has-auth-session');
+    }
+  });
+
   it('is the first dock item and its one tab stop; no magnifier; the same node after each render', () => {
     KibotoEventBus.emit('session:user', OWNER);
     DockManager.render();

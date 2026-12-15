@@ -1,7 +1,8 @@
 /* index.html's first-paint markup (setup wizard, top bar pills, desktop widgets, dialogs, notification
    centre, copy toast): each rule is the inline style it replaced, scoped by the nearest id around it;
    a display that code can switch (on an element with an id, or none) stays inline (NUX-15) */
-#suite-brand-icon { width:16px; height:16px; flex: none; background: var(--brand); -webkit-mask: url(/img/kiboto-mark-mono.svg) center/contain no-repeat; mask: url(/img/kiboto-mark-mono.svg) center/contain no-repeat; }
+/* the mark is drawn in the page, so it is there in the first frame (instant refresh) */
+#suite-brand-icon { width:16px; height:16px; flex: none; fill: var(--brand); }
 #unraid-parity-pill .ixupp-span1 { background:var(--accent-cyan,#33cdb8); box-shadow:0 0 6px var(--accent-cyan,#33cdb8); }
 #unraid-mover-pill .ixump-span1 { background:var(--warn); box-shadow:0 0 6px var(--warn); }
 #topbar-ups-pill { cursor:pointer; }
@@ -87,3 +88,15 @@
   margin: 6px 0 8px;
 }
 
+
+/* While the desktop starts (html.kb-booting: set by the head script in index.html, taken off by
+   widgets.js once the first numbers are drawn) nothing moves on its own: bars and dials take their
+   first value at once, colours do not fade in, opening animations are at their end (instant refresh).
+   The two ids inside :is() weigh as much as two ids, more than any element's own transition. */
+html.kb-booting :is(#kb-boot#kb-boot, *),
+html.kb-booting :is(#kb-boot#kb-boot, *)::before,
+html.kb-booting :is(#kb-boot#kb-boot, *)::after {
+  transition: none;
+  animation-duration: 0s;
+  animation-delay: 0s;
+}

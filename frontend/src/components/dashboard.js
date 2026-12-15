@@ -1081,6 +1081,7 @@ export function updateHardwareTelemetry(s) {
     } else {
       upsPill.classList.add('hidden');
     }
+    KibotoEventBus.emit('boot:shown', { name: 'ups', shown: hasUps }); // the next refresh shows it at once (boot-hints.js)
   }
 
   // The Front screen app has no desktop icon (setui-c: Start and search only, and only listed where a
@@ -1171,7 +1172,11 @@ export function mayChangeHardware(user = /** @type {any} */ (globalThis).kibotoU
 export function showHardwareButton(s) {
   const btn = $('hw-drawer-btn');
   if (!btn) return;
-  btn.hidden = !(mayChangeHardware() && hardwareSections(s).length);
+  // until the account is known the button stays as the last visit left it (the head script in index.html)
+  if (/** @type {any} */ (globalThis).kibotoUser) {
+    btn.hidden = !(mayChangeHardware() && hardwareSections(s).length);
+    KibotoEventBus.emit('boot:shown', { name: 'hw', shown: !btn.hidden });
+  }
   if (!btn.dataset.wired) {
     btn.dataset.wired = '1';
     btn.addEventListener('click', () =>
@@ -1943,6 +1948,9 @@ window.addEventListener('kiboto:lang-changed', () => {
 });
 
 // Sync ejected and scan events from other components
+// the account is known after the first numbers: the Hardware button is decided now, not at their next change
+KibotoEventBus.on('session:user', () => state.latestStats && showHardwareButton(state.latestStats));
+
 KibotoEventBus.on('media:slot_ejected', (slot) => {
   setSlotEjected(slot);
 });

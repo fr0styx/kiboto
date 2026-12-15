@@ -499,7 +499,12 @@ export function closeJobsCentre() {
 
 export function initJobsCentre() {
   const pills = document.querySelector('.suite-telemetry-pills');
-  if (pills && !document.getElementById('topbar-jobs-btn')) {
+  const inPage = document.getElementById('topbar-jobs-btn'); // in index.html: there from the first frame
+  if (inPage && !inPage.dataset.wired) {
+    inPage.dataset.wired = '1';
+    inPage.addEventListener('click', () => openJobsCentre());
+  }
+  if (pills && !inPage) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'topbar-jobs-btn';

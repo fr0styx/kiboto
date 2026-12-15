@@ -95,6 +95,59 @@
       }
     } catch (e) {}
 
+    // Instant refresh: the desktop as last drawn, before the first paint (boot-hints.js)
+    try {
+      var root = document.documentElement;
+      if (root.classList.contains('has-auth-session')) root.classList.add('kb-booting');
+      setTimeout(function() { root.classList.remove('kb-booting'); }, 3000);
+      var made = {};
+      var wc = JSON.parse(localStorage.getItem('kiboto_widgets_config') || '{}') || {};
+      if (!(wc.weatherAuto || String(wc.weatherCity || '').trim() || (wc.weatherLat != null && wc.weatherLon != null))) {
+        made['w-weather-body'] = function(el) { el.style.display = 'none'; };
+        made['w-weather-ask'] = function(el) { el.hidden = false; };
+        made['w-weather-city'] = function(el) { el.hidden = true; };
+      }
+      var hints = JSON.parse(localStorage.getItem('kiboto_boot_hints') || 'null');
+      if (hints && hints.u && hints.u === localStorage.getItem('kiboto_desktop_owner')) {
+        var ic = '';
+        var at = hints.w === window.innerWidth && hints.h === window.innerHeight && hints.at || {};
+        for (var icon in at) {
+          if (/^[\w-]+$/.test(icon) && at[icon]) ic += '#desktop-icons-container #' + icon + '{left:' + Number(at[icon][0]) + 'px;top:' + Number(at[icon][1]) + 'px}';
+        }
+        (hints.hide || []).forEach(function(id) { if (/^[\w-]+$/.test(id)) ic += '#desktop-icons-container #' + id + '{display:none}'; });
+        if (ic) {
+          var sIc = document.createElement('style');
+          sIc.id = 'kiboto-icons-early-style';
+          sIc.textContent = ic;
+          document.head.appendChild(sIc);
+        }
+        var tall = '';
+        for (var part in hints.tall || {}) {
+          if (/^[\w-]+$/.test(part)) tall += '#' + part + '{box-sizing:border-box;height:' + Number(hints.tall[part]) + 'px;overflow:hidden}';
+        }
+        if (tall) {
+          var sTall = document.createElement('style');
+          sTall.id = 'kiboto-tall-early-style';
+          sTall.textContent = tall;
+          document.head.appendChild(sTall);
+        }
+        var on = hints.on || [];
+        if (on.indexOf('hw') !== -1) made['hw-drawer-btn'] = function(el) { el.hidden = false; };
+        if (on.indexOf('ups') !== -1) made['topbar-ups-pill'] = function(el) { el.classList.remove('hidden'); };
+        if (on.indexOf('nokib') !== -1) made['kib-buddy'] = function(el) { el.hidden = true; };
+      }
+      var mo = new MutationObserver(function() {
+        for (var id in made) {
+          var el = document.getElementById(id);
+          if (el) { made[id](el); delete made[id]; }
+        }
+        for (id in made) return;
+        mo.disconnect();
+      });
+      mo.observe(root, { childList: true, subtree: true });
+      document.addEventListener('DOMContentLoaded', function() { mo.disconnect(); });
+    } catch (e) {}
+
     // Pre-initialize lockscreen state from sessionStorage to eliminate any desktop exposure on back/forward or reload
     try {
       if (sessionStorage.getItem('kiboto_desktop_locked') === 'true') {
@@ -518,7 +571,7 @@
 <div class="studio-viewport-wrapper">
   <header class="suite-navbar">
     <div class="suite-brand">
-      <span id="suite-brand-icon" aria-hidden="true"></span>
+      <svg id="suite-brand-icon" viewBox="6 6 52 52" aria-hidden="true"><path fill-rule="evenodd" d="M19 6H45A13 13 0 0 1 58 19V37.5A2.5 2.5 0 0 1 55.5 40H8.5A2.5 2.5 0 0 1 6 37.5V19A13 13 0 0 1 19 6ZM8.5 42.5H55.5A2.5 2.5 0 0 1 58 45.0V45.0A13 13 0 0 1 45 58.0H19A13 13 0 0 1 6 45.0V45.0A2.5 2.5 0 0 1 8.5 42.5ZM19.0 13H45.0A6.5 6.5 0 0 1 51.5 19.5V27.0A6.5 6.5 0 0 1 45.0 33.5H19.0A6.5 6.5 0 0 1 12.5 27.0V19.5A6.5 6.5 0 0 1 19.0 13ZM46.05 50.25A3.2 3.2 0 1 0 52.45 50.25A3.2 3.2 0 1 0 46.05 50.25ZM24.75 17.75H24.75A3.25 3.25 0 0 1 28.0 21.0V25.5A3.25 3.25 0 0 1 24.75 28.75H24.75A3.25 3.25 0 0 1 21.5 25.5V21.0A3.25 3.25 0 0 1 24.75 17.75ZM39.25 17.75H39.25A3.25 3.25 0 0 1 42.5 21.0V25.5A3.25 3.25 0 0 1 39.25 28.75H39.25A3.25 3.25 0 0 1 36 25.5V21.0A3.25 3.25 0 0 1 39.25 17.75Z"/></svg>
       <span class="suite-title" id="suite-brand-title">KIBOTO</span>
       <span class="suite-badge" id="suite-brand-badge" data-i18n="nav.badge" hidden>Beta</span>
       <div id="topbar-user-pill" class="topbar-user-pill" title="User Account & Security" data-i18n-title="ui.user_account_security" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false">
@@ -532,11 +585,12 @@
     </div>
 
     <div class="suite-telemetry-pills">
-      <div id="unraid-array-pill" class="suite-pill hidden"><span class="pulse-dot" id="unraid-array-dot"></span> <span data-i18n="nav.array">Array</span>: <strong id="unraid-array-status" data-sample>—</strong></div>
-      <div id="unraid-parity-pill" class="suite-pill hidden"><span class="pulse-dot ixupp-span1"></span> <span data-i18n="nav.parity">Parity</span>: <strong id="unraid-parity-status">0.0%</strong></div>
-      <div id="unraid-mover-pill" class="suite-pill hidden"><span class="pulse-dot ixump-span1"></span> <span data-i18n="nav.mover">Mover</span>: <strong id="unraid-mover-status" data-sample>—</strong></div>
-      <div id="topbar-ups-pill" class="suite-pill hidden" title="Click to open Power & Battery Cockpit" data-i18n-title="ui.click_to_open_power_battery"><span class="pulse-dot" id="topbar-ups-dot"></span> <span data-i18n="nav.ups">UPS</span>: <strong id="topbar-ups-text">--%</strong></div>
-      <div id="topbar-ai-accel-pill" class="suite-pill" data-route="ai" title="AI Knowledge & Visual Search Engine • Click to view NPU/GPU/CPU acceleration & Standby Guard" data-i18n-title="ui.ai_knowledge_visual_search_engine"><span class="pulse-dot" id="topbar-ai-accel-dot"></span> <span data-i18n="nav.ai">AI</span>: <strong id="topbar-ai-accel-text" data-sample>—</strong></div>
+      <button type="button" id="topbar-jobs-btn" class="topbar-jobs-btn" title="Copies, uploads and other jobs" data-i18n-title="jobs.tip" aria-label="Jobs" data-i18n-aria-label="jobs.title"><span class="topbar-jobs-icon" aria-hidden="true">⇅</span><span id="topbar-jobs-count" class="topbar-jobs-count" hidden></span></button>
+      <div id="unraid-array-pill" class="suite-pill hidden"><span class="pulse-dot" id="unraid-array-dot"></span> <span data-i18n="nav.array">Array</span>: <strong id="unraid-array-status" data-sample data-live>—</strong></div>
+      <div id="unraid-parity-pill" class="suite-pill hidden"><span class="pulse-dot ixupp-span1"></span> <span data-i18n="nav.parity">Parity</span>: <strong id="unraid-parity-status" data-sample data-live>—</strong></div>
+      <div id="unraid-mover-pill" class="suite-pill hidden"><span class="pulse-dot ixump-span1"></span> <span data-i18n="nav.mover">Mover</span>: <strong id="unraid-mover-status" data-sample data-live>—</strong></div>
+      <div id="topbar-ups-pill" class="suite-pill hidden" title="Click to open Power & Battery Cockpit" data-i18n-title="ui.click_to_open_power_battery"><span class="pulse-dot" id="topbar-ups-dot"></span> <span data-i18n="nav.ups">UPS</span>: <strong id="topbar-ups-text" data-sample data-live>—</strong></div>
+      <div id="topbar-ai-accel-pill" class="suite-pill" data-route="ai" title="AI Knowledge & Visual Search Engine • Click to view NPU/GPU/CPU acceleration & Standby Guard" data-i18n-title="ui.ai_knowledge_visual_search_engine"><span class="pulse-dot" id="topbar-ai-accel-dot"></span> <span data-i18n="nav.ai">AI</span>: <strong id="topbar-ai-accel-text" data-sample data-live>—</strong></div>
       <select id="suite-lang-select" class="language-picker-select tz-select-input" title="Select Display Language" data-i18n-title="ui.select_display_language">
         <option value="en" lang="en" translate="no">English</option>
         <option value="de" lang="de" translate="no">Deutsch</option>
@@ -562,12 +616,12 @@
         </div>
         <div class="dsk-col">
           <div class="dsk-row">
-            <div class="dsk-fs24-bold-strong-mono" id="w-clock-time">
+            <div class="dsk-fs24-bold-strong-mono" id="w-clock-time" data-live>
               --:--<span class="dsk-fs14" id="w-clock-sec">:--</span>
             </div>
-            <span id="w-clock-ampm"></span>
+            <span id="w-clock-ampm" data-live></span>
           </div>
-          <div class="dsk-xs-muted" id="w-clock-date">--</div>
+          <div class="dsk-xs-muted" id="w-clock-date" data-live>--</div>
         </div>
       </div>
 
@@ -578,23 +632,23 @@
             <svg class="ic ixwaa-svg1"><use href="#i-chip"/></svg>
             <span data-i18n="widget.ai_accelerator">AI chips</span>
           </span>
-          <span class="widget-badge" id="w-ai-accel-badge">NPU + GPU</span>
+          <span class="widget-badge" id="w-ai-accel-badge" data-sample data-live>—</span>
         </div>
         <div class="ai-widget-dual-gauges">
           <!-- NPU Gauge Column -->
           <div class="ai-gauge-column">
             <div class="ai-gauge-label">
               <span class="ai-gauge-chip-name">NPU</span>
-              <span class="ai-metric-pill sleep" id="w-ai-npu-state" data-sample>—</span>
+              <span class="ai-metric-pill sleep" id="w-ai-npu-state" data-sample data-live>—</span>
             </div>
-            <div class="ai-dial-svg-wrap">
+            <div class="ai-dial-svg-wrap" data-live>
               <svg viewBox="0 0 36 36" class="circular-chart">
                 <path class="circle-bg" stroke="rgba(255,255,255,0.08)" stroke-width="3" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
                 <path id="w-ai-npu-arc" class="circle" stroke="var(--brand, #33cdb8)" stroke-width="3" stroke-dasharray="0, 100" stroke-linecap="round" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
               </svg>
-              <div class="ai-dial-val" id="w-ai-npu-val">0%</div>
+              <div class="ai-dial-val" id="w-ai-npu-val" data-sample>—</div>
             </div>
-            <div class="ai-gauge-sub" id="w-ai-npu-freq">0 MHz</div>
+            <div class="ai-gauge-sub" id="w-ai-npu-freq" data-sample data-live>—</div>
           </div>
 
           <!-- Divider -->
@@ -603,17 +657,17 @@
           <!-- GPU Gauge Column -->
           <div class="ai-gauge-column">
             <div class="ai-gauge-label">
-              <span class="ai-gauge-chip-name" id="w-ai-gpu-name" data-sample>—</span>
-              <span class="ai-metric-pill sleep" id="w-ai-gpu-state" data-sample>—</span>
+              <span class="ai-gauge-chip-name" id="w-ai-gpu-name" data-sample data-live>—</span>
+              <span class="ai-metric-pill sleep" id="w-ai-gpu-state" data-sample data-live>—</span>
             </div>
-            <div class="ai-dial-svg-wrap">
+            <div class="ai-dial-svg-wrap" data-live>
               <svg viewBox="0 0 36 36" class="circular-chart">
                 <path class="circle-bg" stroke="rgba(255,255,255,0.08)" stroke-width="3" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
                 <path id="w-ai-gpu-arc" class="circle" stroke="#a855f7" stroke-width="3" stroke-dasharray="0, 100" stroke-linecap="round" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
               </svg>
-              <div class="ai-dial-val dsk-x-3" id="w-ai-gpu-val">0%</div>
+              <div class="ai-dial-val dsk-x-3" id="w-ai-gpu-val" data-sample>—</div>
             </div>
-            <div class="ai-gauge-sub" id="w-ai-gpu-freq">0 MHz</div>
+            <div class="ai-gauge-sub" id="w-ai-gpu-freq" data-sample data-live>—</div>
           </div>
         </div>
 
@@ -636,9 +690,9 @@
         </div>
 
         <!-- Active Engine / Silicon Status Strip -->
-        <div class="ai-engine-footer" id="w-ai-engine-status">
+        <div class="ai-engine-footer" id="w-ai-engine-status" data-live>
           <span class="ai-status-dot standby"></span>
-          <span data-sample>NPU and GPU ready</span>
+          <span data-sample>—</span>
         </div>
       </div>
 
@@ -646,9 +700,9 @@
       <div class="desktop-widget" id="widget-weather" role="button" tabindex="0" title="Click to open Weather & Widget Settings" data-i18n-title="ui.click_to_open_weather_widget">
         <div class="widget-header">
           <span class="widget-title"><svg class="ic dsk-size"><use href="#i-weather"/></svg> <span data-i18n="widget.weather">Weather</span></span>
-          <span class="widget-badge" id="w-weather-city" title="Detected location" data-i18n-title="ui.detected_location">--</span>
+          <span class="widget-badge" id="w-weather-city" title="Detected location" data-i18n-title="ui.detected_location" data-live>--</span>
         </div>
-        <div class="dsk-row-4" id="w-weather-body">
+        <div class="dsk-row-4" id="w-weather-body" data-live>
           <div class="dsk-row-5">
             <span class="dsk-fs24" id="w-weather-icon">⛅</span>
             <div class="dsk-col-2">
@@ -693,17 +747,17 @@
         <div class="dsk-col-4">
           <div class="dsk-row-4">
             <span class="dsk-xs-muted-2">CPU</span>
-            <span class="dsk-xs-bold-mono" id="w-cpu-val">0%</span>
+            <span class="dsk-xs-bold-mono" id="w-cpu-val" data-sample data-live>—</span>
           </div>
-          <div class="dsk-box-2">
+          <div class="dsk-box-2" data-live>
             <div id="w-cpu-bar"></div>
           </div>
           
           <div class="dsk-row-7">
             <span class="dsk-xs-muted-2">RAM</span>
-            <span class="dsk-xs-bold-mono" id="w-ram-val">0%</span>
+            <span class="dsk-xs-bold-mono" id="w-ram-val" data-sample data-live>—</span>
           </div>
-          <div class="dsk-box-2">
+          <div class="dsk-box-2" data-live>
             <div id="w-ram-bar"></div>
           </div>
         </div>
@@ -713,16 +767,16 @@
       <div class="desktop-widget" id="widget-network" role="button" tabindex="0" title="Click to open Network & Switch Inspector" data-i18n-title="ui.click_to_open_network_switch">
         <div class="widget-header">
           <span class="widget-title"><svg class="ic dsk-size"><use href="#i-net"/></svg> <span data-i18n="widget.network">Network IO</span></span>
-          <span class="widget-badge" id="w-net-iface">bond0</span>
+          <span class="widget-badge" id="w-net-iface" data-sample data-live>—</span>
         </div>
         <div class="dsk-row-8">
           <div class="dsk-col-2">
             <span class="dsk-xs-muted-3" data-i18n="ix.download">Download</span>
-            <span id="w-net-rx">0 B/s</span>
+            <span id="w-net-rx" data-sample data-live>—</span>
           </div>
           <div class="dsk-col-5">
             <span class="dsk-xs-muted-3" data-i18n="ix.upload">Upload</span>
-            <span id="w-net-tx">0 B/s</span>
+            <span id="w-net-tx" data-sample data-live>—</span>
           </div>
         </div>
       </div>
@@ -731,14 +785,14 @@
       <div class="desktop-widget" id="widget-storage" role="button" tabindex="0" title="Click to open Storage Pool & Array Topology" data-i18n-title="ui.click_to_open_storage_pool">
         <div class="widget-header">
           <span class="widget-title"><svg class="ic dsk-size"><use href="#i-storage"/></svg> <span data-i18n="widget.storage">Storage pool</span></span>
-          <span class="widget-badge" id="w-storage-status">ONLINE</span>
+          <span class="widget-badge" id="w-storage-status" data-sample data-live>—</span>
         </div>
         <div class="dsk-col">
           <div class="dsk-row-4">
             <span class="dsk-xs-muted-2" data-i18n="ix.capacity">Capacity</span>
-            <span class="dsk-xs-bold-mono" id="w-storage-val">-- / --</span>
+            <span class="dsk-xs-bold-mono" id="w-storage-val" data-sample data-live>—</span>
           </div>
-          <div class="dsk-box-3">
+          <div class="dsk-box-3" data-live>
             <div id="w-storage-bar"></div>
           </div>
         </div>
@@ -751,11 +805,11 @@
         </div>
         <div class="dsk-row-9">
           <span class="dsk-xs-muted-2" data-i18n="ix.host">Host</span>
-          <span id="w-host-name">NAS</span>
+          <span id="w-host-name" data-sample data-live>—</span>
         </div>
         <div class="dsk-row-4">
           <span class="dsk-xs-muted-2" data-i18n="ix.uptime">Uptime</span>
-          <span class="dsk-xs-semi-soft-mono-2" id="w-host-uptime">--</span>
+          <span class="dsk-xs-semi-soft-mono-2" id="w-host-uptime" data-sample data-live>—</span>
         </div>
       </div>
 
@@ -763,9 +817,9 @@
       <div class="desktop-widget" id="widget-drive-temp">
         <div class="widget-header">
           <span class="widget-title"><svg class="ic dsk-size"><use href="#i-storage"/></svg> <span data-i18n="widget.drive_temp">Drive temperatures</span></span>
-          <span class="widget-badge" id="w-drive-temp-summary" data-sample>—</span>
+          <span class="widget-badge" id="w-drive-temp-summary" data-sample data-live>—</span>
         </div>
-        <div class="widget-drive-temp-grid" id="w-drive-temp-grid">
+        <div class="widget-drive-temp-grid" id="w-drive-temp-grid" data-live>
           <div class="dsk-xs-muted-center" data-sample>Scanning bays...</div>
         </div>
       </div>
@@ -774,24 +828,24 @@
       <div class="desktop-widget" id="widget-net-dial">
         <div class="widget-header">
           <span class="widget-title"><svg class="ic dsk-size"><use href="#i-net"/></svg> <span data-i18n="widget.net_dial">Network dial</span></span>
-          <span class="widget-badge" id="w-net-dial-speed">—</span>
+          <span class="widget-badge" id="w-net-dial-speed" data-sample data-live>—</span>
         </div>
         <div class="dsk-row-10">
-          <div class="net-dial-svg-wrap">
+          <div class="net-dial-svg-wrap" data-live>
             <svg viewBox="0 0 36 36" class="circular-chart">
               <path class="circle-bg" stroke="rgba(255,255,255,0.08)" stroke-width="3" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
               <path id="w-net-dial-arc" class="circle" stroke="var(--brand, #33cdb8)" stroke-width="3" stroke-dasharray="0, 100" stroke-linecap="round" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
             </svg>
-            <div class="net-dial-val" id="w-net-dial-pct">0%</div>
+            <div class="net-dial-val" id="w-net-dial-pct" data-sample>—</div>
           </div>
           <div class="dsk-col-xs">
             <div class="dsk-row-11">
               <span class="ixwnd-span1">▼ RX</span>
-              <span class="dsk-bold-mono" id="w-net-dial-rx">0 B/s</span>
+              <span class="dsk-bold-mono" id="w-net-dial-rx" data-sample data-live>—</span>
             </div>
             <div class="dsk-row-11">
               <span class="ixwnd-span2">▲ TX</span>
-              <span class="dsk-bold-mono" id="w-net-dial-tx">0 B/s</span>
+              <span class="dsk-bold-mono" id="w-net-dial-tx" data-sample data-live>—</span>
             </div>
           </div>
         </div>
@@ -801,19 +855,19 @@
       <div class="desktop-widget" id="widget-ups-gauge">
         <div class="widget-header">
           <span class="widget-title"><svg class="ic dsk-size"><use href="#i-sliders"/></svg> <span data-i18n="widget.ups_gauge">UPS</span></span>
-          <span class="widget-badge" id="w-ups-badge">ONLINE</span>
+          <span class="widget-badge" id="w-ups-badge" data-sample data-live>—</span>
         </div>
         <div class="dsk-col-4">
           <div class="dsk-row-12">
             <span class="dsk-xs-muted-2" data-i18n="ix.battery_charge">Battery charge</span>
-            <span id="w-ups-battery">100%</span>
+            <span id="w-ups-battery" data-sample data-live>—</span>
           </div>
-          <div class="dsk-box-4">
+          <div class="dsk-box-4" data-live>
             <div id="w-ups-bar"></div>
           </div>
           <div class="dsk-row-xs-2">
-            <span class="dsk-muted"><span data-i18n="wid.ups_load_label">Load:</span> <strong class="dsk-soft-mono" id="w-ups-load">-- W</strong></span>
-            <span class="dsk-muted"><span data-i18n="wid.ups_runtime_label">Runtime:</span> <strong class="dsk-soft-mono" id="w-ups-runtime">-- min</strong></span>
+            <span class="dsk-muted"><span data-i18n="wid.ups_load_label">Load:</span> <strong class="dsk-soft-mono" id="w-ups-load" data-sample data-live>—</strong></span>
+            <span class="dsk-muted"><span data-i18n="wid.ups_runtime_label">Runtime:</span> <strong class="dsk-soft-mono" id="w-ups-runtime" data-sample data-live>—</strong></span>
           </div>
         </div>
       </div>
@@ -2040,6 +2094,8 @@
     <div class="desktop-drop-subtitle" data-i18n="dnd.subtitle">Supports PNG, JPG, WEBP, and GIF (up to 16MB)</div>
   </div>
 </div>
+
+<button type="button" id="kib-buddy" class="kib-buddy" aria-label="Ask Kib" data-i18n-aria-label="ai.tab_chat" title="Ask Kib" data-i18n-title="ai.tab_chat"><svg class="kib-buddy-art" viewBox="0 0 64 74" aria-hidden="true" focusable="false"><ellipse class="kib-buddy-shadow" cx="32" cy="69" rx="18" ry="3.5"/><g class="kib-buddy-body"><g transform="translate(-6 -6)"><path class="kib-buddy-case" d="M19 6H45A13 13 0 0 1 58 19V37.5A2.5 2.5 0 0 1 55.5 40H8.5A2.5 2.5 0 0 1 6 37.5V19A13 13 0 0 1 19 6ZM8.5 42.5H55.5A2.5 2.5 0 0 1 58 45V45A13 13 0 0 1 45 58H19A13 13 0 0 1 6 45V45A2.5 2.5 0 0 1 8.5 42.5Z"/><path class="kib-buddy-screen" d="M19 13H45A6.5 6.5 0 0 1 51.5 19.5V27A6.5 6.5 0 0 1 45 33.5H19A6.5 6.5 0 0 1 12.5 27V19.5A6.5 6.5 0 0 1 19 13Z"/><g class="kib-buddy-eyes"><rect class="kib-buddy-eye" x="21.5" y="17.75" width="6.5" height="11" rx="3.25"/><rect class="kib-buddy-eye" x="36" y="17.75" width="6.5" height="11" rx="3.25"/></g><circle class="kib-buddy-light" cx="49.25" cy="50.25" r="3.2"/><span class="kib-buddy-label" data-i18n="ai.tab_chat">Ask Kib</span></button>
 
 <!-- Desktop Screensaver & OLED Protection Engine Overlay -->
 <div id="desktop-screensaver" class="desktop-screensaver" aria-hidden="true" style="display: none;">

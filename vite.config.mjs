@@ -1,6 +1,6 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, minifySync } from 'vite';
 import { iconsAtBuildTime } from './frontend/scripts/icons-build.mjs';
 import { mgmtSectionsPlugin } from './frontend/scripts/mgmt-sections-build.mjs';
 import { settingsIndexPlugin } from './frontend/scripts/settings-index-build.mjs';
@@ -24,9 +24,18 @@ export const withoutIndent = (html) =>
     .split(KEEP_WHITESPACE)
     .map((part, i) => (i % 3 === 1 ? part : i % 3 === 2 ? '' : part.replace(/\n[ \t]+/g, '\n')))
     .join('');
+// The inline scripts' comments and long names are for us as well (about 0.8 kB after Brotli): each
+// plain <script> is minified (the minifier Vite ships). The server allows them by the hash of what is
+// built (backend/csp.py). A script the minifier cannot read stops the build rather than ship broken.
+export const withSmallScripts = (html) =>
+  html.replace(/<script>([\s\S]*?)<\/script>/g, (all, code) => {
+    const out = minifySync('inline.js', code, { compress: true, mangle: true });
+    if (out.errors?.length) throw new Error(`index.html inline script: ${out.errors[0].message}`);
+    return `<script>${out.code.trim()}</script>`;
+  });
 export const stripHtmlComments = () => ({
   name: 'kb-strip-html-comments',
-  transformIndexHtml: { order: 'post', handler: (html) => withoutIndent(withoutComments(html)) },
+  transformIndexHtml: { order: 'post', handler: (html) => withSmallScripts(withoutIndent(withoutComments(html))) },
 });
 
 // the repository's folder (tests load this file where import.meta.url is not a file: URL)

@@ -2122,6 +2122,8 @@ function resetWidgets() {
   showToast(t('toast.widgets_reset_to_defaults', 'Widgets reset to defaults'), 'info');
 }
 
+let _driveGridTall = -1;
+
 export function initWidgets() {
   loadWidgetConfig();
   applyWidgetConfig();
@@ -2151,7 +2153,7 @@ export function initWidgets() {
     _weatherInterval = setInterval(() => fetchWeather(), 20 * 60 * 1000);
   }
 
-  KibotoEventBus.on('stats:updated', (stats) => {
+  const onStats = (stats) => {
     if (!stats) return;
     if (typeof document !== 'undefined' && document.hidden && typeof process === 'undefined') return;
     const container = document.getElementById('desktop-widgets-container');
@@ -2244,6 +2246,13 @@ export function initWidgets() {
         `;
         })
         .join('');
+      // its height, so the next refresh keeps the room from the first frame (boot-hints.js)
+      document.getElementById('kiboto-tall-early-style')?.remove();
+      const tall = driveGrid.offsetParent ? driveGrid.offsetHeight : -1;
+      if (tall >= 0 && tall !== _driveGridTall) {
+        _driveGridTall = tall;
+        KibotoEventBus.emit('boot:tall', { id: 'w-drive-temp-grid', px: tall });
+      }
     }
 
     // Network Throughput Dial
@@ -2542,7 +2551,22 @@ export function initWidgets() {
         wReindexStrip.style.display = 'none';
       }
     }
-  });
+  };
+  const drawStats = (stats) => {
+    onStats(stats);
+    if (stats) startedUp();
+  };
+  KibotoEventBus.on('stats:updated', drawStats);
+  // this module loads after the page: the first numbers may have come before it listened, and are sent
+  // again only when they change, so the ones already here are drawn now
+  if (state.latestStats) drawStats(state.latestStats);
+}
+
+/** The first numbers are drawn: from the frame after, the desktop may animate again (index.html sets
+ *  kb-booting while it starts, so bars take their first value at once instead of growing from 0). */
+export function startedUp(root = document.documentElement) {
+  if (!root.classList.contains('kb-booting')) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('kb-booting')));
 }
 
 /* =========================================================================

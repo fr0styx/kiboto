@@ -182,6 +182,36 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A badge or reading at the right end grows to the left when its words change, so its place is
+   measured from its right edge (direction), and the words still run in their own direction
+   (plaintext): the widget does not move when the first readings come in (instant refresh) */
+.widget-badge,
+.ai-metric-pill,
+#w-storage-val,
+#w-cpu-val,
+#w-ram-val,
+#w-ups-battery,
+#widget-ups-gauge .dsk-muted:last-child,
+#w-net-dial-rx,
+#w-net-dial-tx {
+  direction: rtl;
+  unicode-bidi: plaintext;
+}
+/* the network dial's rates keep the width of the longest ("999.9 KB/s"), so the dial beside them
+   stays put, as do the words before the UPS runtime; a chip's speed line is as wide as its column, centred */
+#w-net-dial-rx,
+#w-net-dial-tx {
+  min-width: 10ch;
+}
+#w-ups-runtime {
+  display: inline-block;
+  min-width: 7ch;
+  text-align: right;
+}
+.ai-gauge-sub {
+  align-self: stretch;
+  text-align: center;
+}
 .widget-badge {
   font-size: var(--kb-fs-xs);
   font-weight: 700;

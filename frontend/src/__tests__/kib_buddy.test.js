@@ -1,8 +1,16 @@
 // Kib on the desktop: its face floats in a corner and opens Kib's own window.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import { initKibBuddy, openKib } from '../components/kib-buddy.js';
 
+// the face is in index.html, so it is there in the first frame (instant refresh)
+const FACE = fs
+  .readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8')
+  .match(/<button type="button" id="kib-buddy"[\s\S]*?<\/button>/)[0];
+
 describe('Kib on the desktop', () => {
+  beforeEach(() => document.body.insertAdjacentHTML('beforeend', FACE));
   afterEach(() => {
     document.body.innerHTML = '';
     delete (/** @type {any} */ (window).openKibWindow);
@@ -47,6 +55,26 @@ describe('Kib on the desktop', () => {
     ]) {
       expect(btn.querySelector(part)).not.toBeNull();
     }
+  });
+
+  it('is wired only where the page has it', () => {
+    document.body.innerHTML = '';
+    expect(initKibBuddy()).toBeNull();
+  });
+
+  it('keeps the way the last visit left it until the account is read, then says how it is', async () => {
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const said = vi.fn();
+    KibotoEventBus.on('boot:shown', said);
+    const btn = initKibBuddy();
+    btn.hidden = true; // the head script's hint
+    KibotoEventBus.emit('session:user', null);
+    expect(btn.hidden).toBe(true);
+    expect(said).not.toHaveBeenCalled();
+    KibotoEventBus.emit('session:user', { preferences: {} });
+    expect(btn.hidden).toBe(false);
+    expect(said.mock.lastCall[0]).toEqual({ name: 'nokib', shown: false });
+    KibotoEventBus.off?.('boot:shown', said);
   });
 
   it('does nothing before Kib can be opened', () => {
