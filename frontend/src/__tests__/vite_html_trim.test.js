@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { withoutComments, withoutIndent } from '../../../vite.config.mjs';
+import { withSmallScripts, withoutComments, withoutIndent } from '../../../vite.config.mjs';
 
 describe('index.html is trimmed at build time (FE-01 budget)', () => {
   it('drops comments, even nested ones, but keeps conditional comments', () => {
@@ -15,5 +15,23 @@ describe('index.html is trimmed at build time (FE-01 budget)', () => {
       '<div>\n<span>a</span>\n<b>b</b>\n<pre>\n  keep\n    this</pre>\n<textarea>\n  x</textarea>\n<script>\n  const s = `\n    y`;</script>\n</div>'
     );
     expect(withoutIndent('<PRE>\n  x</PRE>')).toBe('<PRE>\n  x</PRE>');
+  });
+
+  it('minifies the inline scripts, which still do what they did, and leaves module scripts alone', () => {
+    const html =
+      '<script>\n  // a note for us\n  var answer = 6 * 7; /* and another */\n  window.kbAnswer = answer;\n</script>' +
+      '<script type="module" src="/a.js"></script>';
+    const out = withSmallScripts(html);
+    expect(out).not.toContain('note');
+    expect(out).toContain('<script type="module" src="/a.js"></script>');
+    const code = /** @type {RegExpMatchArray} */ (out.match(/<script>([\s\S]*?)<\/script>/))[1];
+    expect(code.length).toBeLessThan(40);
+    const win = /** @type {any} */ ({});
+    new Function('window', code)(win);
+    expect(win.kbAnswer).toBe(42);
+  });
+
+  it('stops the build on a script it cannot read', () => {
+    expect(() => withSmallScripts('<script>var = ;</script>')).toThrow(/inline script/);
   });
 });

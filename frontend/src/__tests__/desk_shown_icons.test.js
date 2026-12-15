@@ -186,3 +186,34 @@ describe('Photos and Videos on the phone launcher', () => {
     expect(document.querySelector('[data-phone-open="videos"]').hidden).toBe(false);
   });
 });
+
+describe('the next refresh (instant refresh, boot-hints.js)', () => {
+  beforeEach(() => {
+    localStorage.setItem('kiboto_desktop_owner', 'u-den');
+    localStorage.removeItem('kiboto_boot_hints');
+  });
+
+  it('is told where the icons were drawn and which were hidden', async () => {
+    const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
+    const { readHints } = await import('../boot-hints.js');
+    desktop();
+    initDraggableDesktopIcons();
+    const hints = readHints();
+    expect(hints.at['fm-desktop-icon']).toEqual([24, 189]);
+    expect(hints.at['vm-desktop-icon']).toBeUndefined();
+    expect(hints.hide).toEqual([...HIDDEN].sort());
+    expect([hints.w, hints.h]).toEqual([1600, 1000]);
+  });
+
+  it('keeps the icons hidden last time out of the layout until the account is known', async () => {
+    const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
+    localStorage.setItem('kiboto_boot_hints', JSON.stringify({ u: 'u-den', hide: ['vm-desktop-icon'] }));
+    document.head.insertAdjacentHTML('beforeend', '<style id="kiboto-icons-early-style"></style>');
+    desktop([]); // nothing marked hidden yet: the rights are not read
+    initDraggableDesktopIcons();
+    expect(pos('fm-desktop-icon')).toBe('24px,301px'); // where it was drawn, the VM icon out of the way
+    KibotoEventBus.emit('session:user', { id: 'u-den' });
+    expect(document.getElementById('kiboto-icons-early-style')).toBeNull();
+    expect(pos('fm-desktop-icon')).toBe('24px,413px'); // the account sees the VM icon: it takes its place
+  });
+});

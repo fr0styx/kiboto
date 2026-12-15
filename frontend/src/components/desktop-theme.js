@@ -47,12 +47,10 @@ export function applyDesktopTheme(themeName, customAccent = null) {
   const title = $('suite-brand-title');
   const badge = $('suite-brand-badge');
   const drawerSub = $('drawer-sub-badge');
-  const icon = $('suite-brand-icon');
 
   if (title) title.textContent = 'KIBOTO';
   if (badge) badge.textContent = t('nav.badge', 'Beta');
   if (drawerSub) drawerSub.textContent = t('settings.drawer_badge', 'Beta');
-  if (icon) icon.innerHTML = '<use href="#i-chip"/>';
 
   updateChassisImageForTheme();
   syncDesktopTwinPreview({ theme: themeName, accent: customAccent });
