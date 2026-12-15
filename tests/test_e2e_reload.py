@@ -306,6 +306,17 @@ PUT_LANGUAGE = """async (lang) => {
   });
 }"""
 
+# The account keeps the look too (look.js, APP-B) and puts it on every page it signs in, over what the
+# browser holds: the case's look is put there, and the account's own look again after (another test
+# leaves Lagoon dark there; a light case under it would paint light first and then turn dark)
+PUT_LOOK = """async (look) => {
+  const page = localStorage.getItem('kiboto_page_key') || '';
+  const headers = { 'Content-Type': 'application/json', ...(page ? { 'X-Kiboto-Page': page } : {}) };
+  const me = await fetch('/api/auth/me', { credentials: 'include', headers }).then((r) => r.json());
+  await fetch('/api/auth/me/preferences', { method: 'PUT', credentials: 'include', headers, body: JSON.stringify({ look }) });
+  return (me.preferences || {}).look || null;
+}"""
+
 
 def _check(case):
     from playwright.sync_api import sync_playwright
@@ -319,9 +330,12 @@ def _check(case):
             context.add_init_script(f"localStorage.setItem({json.dumps(key)}, {json.dumps(value)})")
         page = context.new_page()
         picture = None
+        look = json.loads(spec["store"]["kiboto_look"])
+        kept_look = None
         try:
             _sign_in(page)
             page.evaluate(PUT_LANGUAGE, spec["store"]["kiboto_language"])
+            kept_look = page.evaluate(PUT_LOOK, look) or json.loads(DARK)
             if spec.get("wallpaper"):
                 picture = page.evaluate(HOUSEHOLD_WALLPAPER, [_picture(), None])
             _settle(page)
@@ -331,11 +345,15 @@ def _check(case):
             keep_shots(case, frames, fcp, areas)
             moved = [s for s in shifts if s["value"] > 0]
             changed = changed_squares(page, frames, fcp, areas)
+            light = page.evaluate("() => document.body.classList.contains('theme-light')")
         finally:
             page.evaluate(PUT_LANGUAGE, "en")
+            if kept_look:
+                page.evaluate(PUT_LOOK, kept_look)
             if picture:
                 page.evaluate(HOUSEHOLD_WALLPAPER, [None, picture])
             browser.close()
+    assert light == (look["mode"] == "light"), f"{case}: the refreshed page is not in the case's look ({look['mode']})"
     assert not moved and not changed, (
         f"{case}: after the refresh the page moved: {moved or 'no'}; frames differ outside the numbers: "
         + ("; ".join(changed) or "no")
