@@ -76,7 +76,7 @@
 .draggable-card.card-collapsed .btn-minimize {
   transform: rotate(-90deg);
 }
-.draggable-card.card-collapsed > *:not(.card-headline) {
+.draggable-card.card-collapsed:not(.scr-card) > *:not(.card-headline) {
   display: none;
 }
 .draggable-card {

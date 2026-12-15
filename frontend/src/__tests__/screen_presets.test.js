@@ -26,7 +26,7 @@ describe('front-screen presets', () => {
     await vi.waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][1].vis).toMatchObject(mp.PRESETS['disks-only']);
     expect(document.querySelector('[data-preset="disks-only"]')?.classList.contains('active')).toBe(true);
-    expect(document.getElementById('preset-state-badge')?.textContent).toBe('DISKS ONLY');
+    expect(document.getElementById('preset-state-badge')?.textContent).toBe('Disks');
   });
 
   it('"Save as my preset" keeps the layout as a card that brings it back', async () => {
@@ -36,7 +36,7 @@ describe('front-screen presets', () => {
     await vi.waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][1].my_preset.vis).toMatchObject(mp.PRESETS.thermal);
     const mine = document.querySelector('[data-preset="mine"]');
-    expect(mine?.textContent).toContain('My preset');
+    expect(mine?.textContent).toBe('Mine'); // a chip beside the presets (fpfix-a)
     await mp.applyScreenPreset('storage');
     post.mockClear();
     /** @type {HTMLElement} */ (mine).click();

@@ -22,8 +22,6 @@ body.mobile-mode .snap-body, body.phone-shell .snap-body { max-height: calc(100d
 body.mobile-mode .snap-entry, body.phone-shell .snap-entry { flex: 1 1 100%; min-height: 32px; }
 @media (pointer: coarse) { .snap-entry-row .btn-pill-toggle, .snap-own-days .btn-pill-toggle, .snap-head .btn-pill-toggle { min-height: 40px; } }
 .backup-step { margin: var(--kb-space-2) 0 0; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
-.clock-one-place { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); flex-wrap: wrap; }
-.clock-summary { font-family: var(--font-mono); font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
 .snap-subhead { margin: var(--kb-space-3) 0 var(--kb-space-2); font-size: var(--kb-fs-sm); color: var(--muted); }
 
 /* Offsite backup (Batch 6) */

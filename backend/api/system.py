@@ -658,7 +658,10 @@ def get_lcd_page():
 
 @router.get("/lcd/preview.png", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
 def get_lcd_preview(page: int | None = Query(None, ge=0, le=4), theme: str | None = Query(None, max_length=20)):
-    """The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG."""
+    """The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG: the page now on the
+    screen, or the one asked for. The Front panel app's "Showing now" and page list show it where the
+    screen is drawn this way (fpfix-a). Drawn from the last live readings only (no drive is asked, so
+    none wakes), at most once a second for the same page and choices."""
     from backend.services import front_screen, lcd_pil
 
     with Z_STATE.lock:
@@ -666,7 +669,7 @@ def get_lcd_preview(page: int | None = Query(None, ge=0, le=4), theme: str | Non
     prefs = dict(stats.get("client_preferences") or {})
     if theme:
         prefs["lcd_theme"] = theme
-    png = lcd_pil.preview_png(stats, page, prefs=front_screen.screen_prefs(prefs))
+    png = lcd_pil.cached_preview(stats, page, front_screen.screen_prefs(prefs))
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 

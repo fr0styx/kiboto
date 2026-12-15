@@ -310,8 +310,12 @@ describe('The screen’s clock page, its dots and a held warning (lcd-hold.js)',
     expect(clock.querySelector('.lcd-clock-time')?.textContent).toBe('14:20');
     expect(clock.querySelector('.lcd-clock-day')?.textContent).toBe(dayWords(now));
     expect(document.getElementById('screen')?.classList.contains('lcd-at-clock')).toBe(true);
-    const hidden = [...document.querySelectorAll('.lcd-dot')].map((d) => /** @type {HTMLElement} */ (d).hidden);
-    expect(hidden).toEqual([false, true, false, true]);
+    // a dot for each page that turns, in its order and numbered so, as the device draws them (fpfix-a)
+    const dots = [...document.querySelectorAll('.lcd-dot')].map((d) => {
+      const dot = /** @type {HTMLElement} */ (d);
+      return dot.hidden ? `(${dot.dataset.page})` : `${dot.dataset.page}:${dot.textContent}`;
+    });
+    expect(dots).toEqual(['(1)', '(3)', '0:1', '2:2', '4:3']);
     drawHold({ lcd: { page: 1 } }, document, now);
     expect(clock.classList.contains('active')).toBe(false);
   });

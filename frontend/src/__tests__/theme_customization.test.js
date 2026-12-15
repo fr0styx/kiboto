@@ -261,7 +261,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
       'mgmt.theme_presets_label',
       'settings.lcd_theme_title',
       'settings.lcd_theme_desc',
-      'settings.lcd_custom_accent',
+      'settings.custom_accent_label',
       'settings.theme_chip_cyber',
       'settings.theme_chip_amber',
       'settings.theme_chip_emerald',

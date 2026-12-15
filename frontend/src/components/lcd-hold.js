@@ -38,6 +38,29 @@ export function dayWords(now = new Date(), lang = getLanguage()) {
   }
 }
 
+/** A dot for each page that turns, in the order it turns and numbered so, as the device draws them
+ *  (lcd_pil._header): the clock page gets one when it turns (fpfix-a). */
+export function drawDots(doc = document, pages = /** @type {number[] | null} */ (null)) {
+  const box = doc.getElementById('lcd-page-dots');
+  if (!box) return;
+  if (pages) {
+    pages.forEach((p, i) => {
+      let dot = /** @type {HTMLElement | null} */ (box.querySelector(`.lcd-dot[data-page="${Number(p)}"]`));
+      if (!dot) {
+        dot = doc.createElement('span');
+        dot.className = 'lcd-dot';
+        dot.dataset.page = String(Number(p));
+      }
+      dot.textContent = String(i + 1);
+      box.append(dot); // the order the pages turn in
+    });
+  }
+  box.querySelectorAll('.lcd-dot').forEach((d) => {
+    const dot = /** @type {HTMLElement} */ (d);
+    dot.hidden = Boolean(pages) && !pages.includes(Number(dot.dataset.page));
+  });
+}
+
 /** Draws what the stats' `lcd` part asks for (front_screen.py lcd_stats). */
 export function drawHold(s, doc = document, now = new Date()) {
   const lcd = (s && s.lcd) || {};
@@ -57,10 +80,7 @@ export function drawHold(s, doc = document, now = new Date()) {
     screen.classList.toggle('lcd-at-clock', showClock);
     screen.classList.toggle('lcd-asleep', Boolean(lcd.asleep)); // off while idle (frontcv-b): dark
   }
-  doc.querySelectorAll('#lcd-page-dots .lcd-dot').forEach((d) => {
-    const dot = /** @type {HTMLElement} */ (d);
-    dot.hidden = Boolean(pages) && !pages.includes(Number(dot.dataset.page));
-  });
+  drawDots(doc, pages);
   let note = doc.getElementById('lcd-held-warning');
   if (lcd.held === 'warning' && lcd.warning && screen) {
     if (!note) {

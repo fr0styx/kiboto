@@ -5,6 +5,12 @@ The Chromium renderer screenshots the web dashboard. This one draws the same fiv
 pages (overview, drive bays, network, array, clock) straight from the cached stats, so the
 image needs no Chromium (about 600 MiB) and a frame costs a few milliseconds.
 
+It follows the screen's choices in the Front panel app (fpfix-a): the page order is
+front_screen.PAGES; Style "Big and clear" (layout.style "streamline") draws every page in
+large type; the overview shows only the cards ticked under More (layout.vis); the colours
+are the theme, "Your own colour" (lcd_custom_accent) and "Crisp white text"
+(lcd_text_clarity). The app's "Showing now" is this very frame (preview_png).
+
 The screen is 640×172 landscape; the framebuffer is mounted portrait, so frames are
 rotated a quarter turn clockwise before they are written (the web page does the
 same with a CSS rotate).
@@ -24,9 +30,12 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
+from backend.services.front_screen import PAGES as PAGE_IDS
+
 WIDTH, HEIGHT = 640, 172
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
-PAGE_NAMES = ("Overview", "Drive bays", "Network", "Array", "Clock")
+PAGE_NAMES = ("Overview", "Drive bays", "Network", "Array", "Clock")  # by index, as PAGE_IDS
+CLEAR_FG = "#eaf1f8"  # "Crisp white text" on a dark theme (the web screen's --fg with text-clarity-on)
 
 # Same palettes as the web LCD themes (frontend/src/styles/02-lcd-themes.css, 03-performance-a11y.css).
 THEMES: dict[str, dict[str, str]] = {
@@ -147,14 +156,34 @@ def font(kind: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default(size=size)
 
 
+def clear_text(prefs: dict | None) -> bool:
+    """ "Crisp white text": on unless it was turned off, as on the web screen (lcd_text_clarity)."""
+    return str((prefs or {}).get("lcd_text_clarity", "true")).strip().lower() not in ("false", "0", "off")
+
+
 def palette(prefs: dict | None) -> dict[str, str]:
-    """The theme the user picked for the LCD (Appearance), with their accent colour if set."""
+    """The theme the user picked for the LCD, with their accent colour if set. With "Crisp white
+    text" a dark theme's letters are plain white and its colours stay on rings, bars and outlines
+    (``clear``; _ink); the white theme keeps its dark ink."""
     prefs = prefs or {}
-    colors = dict(THEMES.get(str(prefs.get("lcd_theme") or "cyber"), THEMES["cyber"]))
+    theme = str(prefs.get("lcd_theme") or "cyber")
+    colors = dict(THEMES.get(theme, THEMES["cyber"]))
     accent = str(prefs.get("lcd_custom_accent") or "").strip()
     if _HEX_COLOR.fullmatch(accent):
         colors.update(brand=accent, ok2=accent)
+    clear = clear_text(prefs)
+    if clear and theme in THEMES and theme != "light":
+        colors["fg"] = CLEAR_FG
+    colors["clear"] = "1" if clear else ""
     return colors
+
+
+def _ink(color: str, c: dict) -> str:
+    """The colour for text drawn in `color`: with "Crisp white text" the theme's own colours become the
+    text colour; warning and alert colours keep their meaning."""
+    if c.get("clear") and color in (c["ok"], c["ok2"], c["brand"]):
+        return c["fg"]
+    return color
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +220,7 @@ def _badge(draw, right_x, y, text, color, c, f=None):
     f = f or font("mono_bold", 10)
     w = _w(draw, text, f) + 12
     draw.rounded_rectangle((right_x - w, y, right_x, y + 15), radius=3, fill=c["bg"], outline=color)
-    draw.text((right_x - w / 2, y + 8), text, font=f, fill=color, anchor="mm")
+    draw.text((right_x - w / 2, y + 8), text, font=f, fill=_ink(color, c), anchor="mm")
     return right_x - w
 
 
@@ -286,13 +315,13 @@ def _header(draw, stats, page, c, now):
     sw = _w(draw, status, f_st) + 28
     draw.rounded_rectangle((x, 7, x + sw, 27), radius=10, fill=c["card"], outline=sc)
     draw.ellipse((x + 8, 13, x + 16, 21), fill=sc)
-    draw.text((x + 20, 17), status, font=f_st, fill=sc, anchor="lm")
+    draw.text((x + 20, 17), status, font=f_st, fill=_ink(sc, c), anchor="lm")
 
-    if page != PAGE_NAMES.index("Clock"):  # the clock page has its own, big
+    if page != PAGE_IDS.index("clock"):  # the clock page has its own, big
         draw.text((WIDTH / 2, 17), _clock(stats.get("layout"), now), font=font("bold", 24), fill=c["fg"], anchor="mm")
 
     f_dot = font("bold", 9)
-    shown = [p for p in (lcd.get("pages") or range(len(PAGE_NAMES) - 1)) if isinstance(p, int)]
+    shown = [p for p in (lcd.get("pages") or range(len(PAGE_IDS) - 1)) if isinstance(p, int)]
     for i, p in enumerate(shown):  # a dot for each page that turns, in the order chosen
         x0 = WIDTH - 12 - (len(shown) - i) * 18
         on = p == page
@@ -341,7 +370,7 @@ def _mod_cpu(draw, box, stats, c):
     draw.text((x0 + 28, top + 50), f"{util:.0f}%", font=font("bold", 11), fill=c["fg"], anchor="mm")
     temp_txt = f"{_num(temp):.0f}°C" if temp is not None else "--°C"
     temp_color = _level_color(_num(temp), c, warn=75, crit=90) if temp is not None else c["muted"]
-    _text(draw, (x0 + cw - 8, top + 42), temp_txt, font("bold", 15), temp_color, anchor="rm")
+    _text(draw, (x0 + cw - 8, top + 42), temp_txt, font("bold", 15), _ink(temp_color, c), anchor="rm")
     load = cpu.get("load_avg") or []
     if load:
         _text(draw, (x0 + cw - 8, top + 60), f"load {_num(load[0]):.2f}", font("regular", 10), c["muted"], anchor="rm")
@@ -393,7 +422,15 @@ def _mod_net(draw, box, stats, c):
     for j, (label, key) in enumerate((("RX", "rx_bytes_sec"), ("TX", "tx_bytes_sec"))):
         y = top + 40 + j * 22
         _text(draw, (x0 + 8, y), label, font("bold", 10), c["muted"], anchor="lm")
-        _text(draw, (x0 + cw - 8, y), _rate(_num(net.get(key))), font("bold", 15), c["ok2"], max_w=cw - 34, anchor="rm")
+        _text(
+            draw,
+            (x0 + cw - 8, y),
+            _rate(_num(net.get(key))),
+            font("bold", 15),
+            _ink(c["ok2"], c),
+            max_w=cw - 34,
+            anchor="rm",
+        )
 
 
 # the overview's cards by the web layout's module names, with their titles
@@ -425,6 +462,8 @@ def _page_overview(draw, stats, c):
     cards, disks = overview_plan(stats.get("layout"))
     top, gap = 40, 6
     bottom = 120 if disks else HEIGHT - 6
+    # a card taller than the usual 80 px (no drive strip) keeps its reading in the middle
+    lift = max(0, (bottom - top - 80) // 2)
     if cards:
         units = sum(u for _m, u in cards)
         room = WIDTH - 24 - gap * (len(cards) - 1)
@@ -434,79 +473,113 @@ def _page_overview(draw, stats, c):
             title, draw_module = _MODULES[metric]
             _card(draw, (x0, top, x0 + cw, bottom), c)
             _text(draw, (x0 + 8, top + 11), title, font("bold", 10), c["fg"], max_w=cw - 16, anchor="lm")
-            draw_module(draw, (x0, top, cw, bottom), stats, c)
+            draw_module(draw, (x0, top + lift, cw, bottom), stats, c)
             x0 += cw + gap
     if disks:
         _drive_strip(draw, stats.get("disks") or [], c, top=bottom + 6 if cards else top)
 
 
-def _page_streamline(draw, stats, c):
-    """The "Streamline Big IP" overview: storage, compute and the address in large type, then the
-    drive strip. Same data as the web layout (sl-* elements in index.html)."""
-    top, bottom, gap = 40, 120, 6
-    widths = (150, 170)
-    x_storage = 12
-    x_compute = x_storage + widths[0] + gap
-    x_ip = x_compute + widths[1] + gap
-    f_title = font("bold", 10)
-    f_small = font("regular", 10)
+# "Big and clear" overview: storage, compute and the address, each as wide as today's when all show
+_BIG_CARDS = (("storage", 150.0), ("compute", 170.0), ("ip", 284.0))
 
+
+def streamline_plan(layout: dict | None) -> tuple[list[tuple[str, float]], list[str], bool]:
+    """The "Big and clear" overview's cards for the ticked modules: storage; compute (CPU and memory,
+    the ticked ones); the address with the network's speed. Widths fill the row; the drive strip as
+    the overview's. Fans have no card of their own here (one reading at a time)."""
+    cards, disks = overview_plan(layout)
+    shown = {m for m, _u in cards}
+    rows = [m for m in ("metric-cpu", "metric-mem") if m in shown]
+    want = {"storage": "metric-storage" in shown, "compute": bool(rows), "ip": "metric-net" in shown}
+    picked = [(name, w) for name, w in _BIG_CARDS if want[name]]
+    return picked, rows, disks
+
+
+def _big_storage(draw, box, stats, c, lift):
+    x, top, w, bottom = box
     storage = stats.get("storage") or {}
     pct = _num(storage.get("pct"))
-    _card(draw, (x_storage, top, x_storage + widths[0], bottom), c)
-    _text(draw, (x_storage + 8, top + 11), "STORAGE", f_title, c["fg"], anchor="lm")
-    _ring(draw, (x_storage + 32, top + 50), 21, pct, _level_color(pct, c), c, width=7)
-    draw.text((x_storage + 32, top + 50), f"{pct:.0f}%", font=font("bold", 12), fill=c["fg"], anchor="mm")
+    _text(draw, (x + 8, top + 11), "STORAGE", font("bold", 10), c["fg"], anchor="lm")
+    _ring(draw, (x + 32, top + lift + 50), 21, pct, _level_color(pct, c), c, width=7)
+    draw.text((x + 32, top + lift + 50), f"{pct:.0f}%", font=font("bold", 12), fill=c["fg"], anchor="mm")
+    num_w = w - 66
     _text(
         draw,
-        (x_storage + widths[0] - 8, top + 40),
+        (x + w - 8, top + lift + 40),
         str(storage.get("used", "")),
         font("bold", 15),
         c["fg"],
-        max_w=widths[0] - 66,
+        max_w=num_w,
         anchor="rm",
     )
-    _text(
-        draw,
-        (x_storage + widths[0] - 8, top + 60),
-        "/ " + str(storage.get("total", "")),
-        f_small,
-        c["muted"],
-        max_w=widths[0] - 66,
-        anchor="rm",
-    )
+    total = "/ " + str(storage.get("total", ""))
+    _text(draw, (x + w - 8, top + lift + 60), total, font("regular", 10), c["muted"], max_w=num_w, anchor="rm")
 
+
+def _big_compute(draw, box, stats, c, lift, rows):
+    x, top, w, bottom = box
     cpu = stats.get("cpu") or {}
     mem = stats.get("mem") or {}
-    _card(draw, (x_compute, top, x_compute + widths[1], bottom), c)
-    _text(draw, (x_compute + 8, top + 11), "COMPUTE", f_title, c["fg"], anchor="lm")
-    rows = (
-        ("CPU", _num(cpu.get("util")), f"{_num(cpu.get('temp')):.0f}°C" if cpu.get("temp") is not None else "--°C"),
-        (
+    _text(draw, (x + 8, top + 11), "COMPUTE", font("bold", 10), c["fg"], anchor="lm")
+    readings = {
+        "metric-cpu": (
+            "CPU",
+            _num(cpu.get("util")),
+            f"{_num(cpu.get('temp')):.0f}°C" if cpu.get("temp") is not None else "--°C",
+        ),
+        "metric-mem": (
             "MEMORY",
             _num(mem.get("pct")),
             f"{_num(mem.get('used_gb')):.1f}G" if mem.get("used_gb") is not None else "--",
         ),
-    )
-    for j, (label, value, sub_txt) in enumerate(rows):
-        y = top + 30 + j * 26
-        _text(draw, (x_compute + 8, y), label, f_small, c["muted"], anchor="lm")
-        _text(draw, (x_compute + widths[1] - 8, y), f"{value:.0f}%  {sub_txt}", font("bold", 10), c["fg"], anchor="rm")
-        _bar(draw, (x_compute + 8, y + 8, x_compute + widths[1] - 8, y + 13), value, _level_color(value, c), c)
+    }
+    first = top + lift + (30 if len(rows) > 1 else 43)  # one row sits in the middle
+    for j, metric in enumerate(rows):
+        label, value, sub_txt = readings[metric]
+        y = first + j * 26
+        _text(draw, (x + 8, y), label, font("regular", 10), c["muted"], anchor="lm")
+        _text(draw, (x + w - 8, y), f"{value:.0f}%  {sub_txt}", font("bold", 10), c["fg"], anchor="rm")
+        _bar(draw, (x + 8, y + 8, x + w - 8, y + 13), value, _level_color(value, c), c)
 
+
+def _big_ip(draw, box, stats, c, lift):
+    x, top, w, bottom = box
     net = stats.get("net") or {}
-    _card(draw, (x_ip, top, WIDTH - 12, bottom), c, outline=c["brand"])
-    _text(draw, (x_ip + 8, top + 11), "IP ADDRESS", f_title, c["fg"], anchor="lm")
-    ip_w = WIDTH - 12 - x_ip - 16
+    _text(draw, (x + 8, top + 11), "IP ADDRESS", font("bold", 10), c["fg"], anchor="lm")
+    ip_w = w - 16
     ip = str(stats.get("ip") or "0.0.0.0")
     size = 30
     while size > 14 and _w(draw, ip, font("bold", size)) > ip_w:
         size -= 2
-    draw.text((x_ip + (WIDTH - 12 - x_ip) / 2, top + 44), ip, font=font("bold", size), fill=c["brand"], anchor="mm")
+    draw.text((x + w / 2, top + lift + 44), ip, font=font("bold", size), fill=_ink(c["brand"], c), anchor="mm")
     rates = f"TX: {_rate(_num(net.get('tx_bytes_sec')))}   RX: {_rate(_num(net.get('rx_bytes_sec')))}"
-    _text(draw, (x_ip + (WIDTH - 12 - x_ip) / 2, top + 68), rates, f_small, c["muted"], max_w=ip_w, anchor="mm")
+    _text(draw, (x + w / 2, top + lift + 68), rates, font("regular", 10), c["muted"], max_w=ip_w, anchor="mm")
 
-    _drive_strip(draw, stats.get("disks") or [], c, top=bottom + 6)
+
+def _page_streamline(draw, stats, c):
+    """The "Big and clear" overview: storage, compute and the address in large type, then the
+    drive strip; only the cards ticked under More, widened to fill the row (streamline_plan)."""
+    cards, rows, disks = streamline_plan(stats.get("layout"))
+    top, gap = 40, 6
+    bottom = 120 if disks else HEIGHT - 6
+    lift = max(0, (bottom - top - 80) // 2)
+    if cards:
+        room = WIDTH - 24 - gap * (len(cards) - 1)
+        scale = room / sum(w for _n, w in cards)
+        x = 12.0
+        for name, weight in cards:
+            w = weight * scale
+            _card(draw, (x, top, x + w, bottom), c, outline=c["brand"] if name == "ip" else None)
+            box = (x, top, w, bottom)
+            if name == "storage":
+                _big_storage(draw, box, stats, c, lift)
+            elif name == "compute":
+                _big_compute(draw, box, stats, c, lift, rows)
+            else:
+                _big_ip(draw, box, stats, c, lift)
+            x += w + gap
+    if disks:
+        _drive_strip(draw, stats.get("disks") or [], c, top=bottom + 6 if cards else top)
 
 
 # The words Drive Health uses for a verdict (drive_health.LABELS), coloured by how bad it is; the
@@ -548,6 +621,9 @@ def _drive_strip(draw, disks, c, top):
     if not disks:
         _text(draw, (12, top + 18), "No drives found", font("regular", 11), c["muted"], anchor="lm")
         return
+    if HEIGHT - 6 - top > 60:  # the overview shows only the drives: the strip fills the screen
+        _drive_tiles(draw, disks, c, top)
+        return
     gap = 6
     w = (WIDTH - 24 - gap * (len(disks) - 1)) / len(disks)
     for i, d in enumerate(disks):
@@ -565,7 +641,28 @@ def _drive_strip(draw, disks, c, top):
             anchor="lm",
         )
         _text(draw, (x0 + w - 8, top + 13), _disk_temp(d), font("regular", 11), c["fg"], anchor="rm")
-        _text(draw, (x0 + 10, top + 30), label, font("bold", 9), color, max_w=w - 16, anchor="lm")
+        _text(draw, (x0 + 10, top + 30), label, font("bold", 9), _ink(color, c), max_w=w - 16, anchor="lm")
+
+
+def _drive_tiles(draw, disks, c, top, big=False):
+    """A tall tile per drive: its name, its temperature large and its state (the overview with only
+    the drives ticked, and the "Big and clear" bays page)."""
+    gap = 6
+    w = (WIDTH - 24 - gap * (len(disks) - 1)) / len(disks)
+    bottom = HEIGHT - 6
+    mid = (top + bottom) / 2
+    for i, d in enumerate(disks):
+        x0 = 12 + i * (w + gap)
+        label, color = _disk_state(d, c)
+        _card(draw, (x0, top, x0 + w, bottom), c)
+        draw.rectangle((x0, top + 4, x0 + 3, bottom - 4), fill=color)
+        cx = x0 + 2 + w / 2
+        name = str(d.get("name") or d.get("dev") or "?")
+        _text(draw, (cx, top + 16), name, font("bold", 16 if big else 14), c["fg"], max_w=w - 14, anchor="mm")
+        _text(draw, (cx, mid + 4), _disk_temp(d), font("bold", 30 if big else 26), c["fg"], max_w=w - 10, anchor="mm")
+        _text(
+            draw, (cx, bottom - 15), label, font("bold", 13 if big else 11), _ink(color, c), max_w=w - 12, anchor="mm"
+        )
 
 
 def _bay_slots(stats: dict, disks: list[dict]) -> list[tuple[str, dict | None]]:
@@ -626,7 +723,7 @@ def _page_bays(draw, stats, c):
             anchor="mm",
         )
         _text(draw, (cx, top + 77), _disk_temp(disk), font("regular", 10), c["fg"], anchor="mm")
-        _text(draw, (cx, top + 90), label, font("bold", 9), color, max_w=w - 8, anchor="mm")
+        _text(draw, (cx, top + 90), label, font("bold", 9), _ink(color, c), max_w=w - 8, anchor="mm")
 
 
 class _Peaks:
@@ -648,6 +745,11 @@ PEAKS = _Peaks()
 _LINK_BYTES = 10e9 / 8  # bars are scaled to a 10 GbE link
 
 
+def _link_pct(rate: float) -> float:
+    """A rate as a bar's percent: a square-root scale, so everyday rates show next to a 10 GbE ceiling."""
+    return 100 * math.sqrt(min(1.0, max(0.0, rate) / _LINK_BYTES))
+
+
 def _page_network(draw, stats, c):
     net = stats.get("net") or {}
     rx, tx = _num(net.get("rx_bytes_sec")), _num(net.get("tx_bytes_sec"))
@@ -659,10 +761,9 @@ def _page_network(draw, stats, c):
     for j, (label, rate, peak, color) in enumerate(rows):
         y0 = 68 + j * 51
         _card(draw, (12, y0, WIDTH - 12, y0 + 45), c)
-        _text(draw, (24, y0 + 14), label, font("bold", 11), color, anchor="lm")
+        _text(draw, (24, y0 + 14), label, font("bold", 11), _ink(color, c), anchor="lm")
         _text(draw, (WIDTH - 24, y0 + 14), _rate(rate), font("mono_bold", 17), c["fg"], anchor="rm")
-        # Square-root scale so everyday rates are visible next to a 10 GbE ceiling
-        _bar(draw, (24, y0 + 26, WIDTH - 24, y0 + 30), 100 * math.sqrt(min(1.0, rate / _LINK_BYTES)), color, c)
+        _bar(draw, (24, y0 + 26, WIDTH - 24, y0 + 30), _link_pct(rate), color, c)
         _text(draw, (24, y0 + 38), f"Peak: {_rate(peak)}", font("mono", 9), c["muted"], anchor="lm")
         _text(draw, (WIDTH - 24, y0 + 38), "Scale: 10 GbE", font("mono", 9), c["muted"], anchor="rm")
 
@@ -728,7 +829,101 @@ def _page_clock(draw, stats, c, now: datetime | None = None):
     draw.text((WIDTH / 2, 150), now.strftime("%a %d %b"), font=font("regular", 17), fill=c["muted"], anchor="mm")
 
 
-_PAGES = (_page_overview, _page_bays, _page_network, _page_array, _page_clock)
+def _page_bays_big(draw, stats, c):
+    """ "Big and clear" bays: the drives in the bays (empty bays left out), each large."""
+    disks = [d for d in (stats.get("disks") or []) if isinstance(d, dict)]
+    drives = [d for _label, d in _bay_slots(stats, disks) if d][:6]
+    bad = [d for d in drives if d.get("health_label") in NEEDS_ATTENTION]
+    if bad:
+        _section_title(draw, "Drive bays & SMART", f"{len(bad)} need attention", c["warn"], c)
+    else:
+        _section_title(draw, "Drive bays & SMART", "All drives healthy", c["ok2"], c)
+    if drives:
+        _drive_tiles(draw, drives, c, 68, big=True)
+    else:
+        _text(draw, (WIDTH / 2, 118), "No drives found", font("bold", 18), c["muted"], anchor="mm")
+
+
+def _halves(draw, c, items):
+    """Two large readings side by side under the section title: (title, words, colour, bar % or None)."""
+    half = (WIDTH - 24 - 6) / 2
+    for j, (title, words, color, pct) in enumerate(items):
+        x0 = 12 + j * (half + 6)
+        _card(draw, (x0, 68, x0 + half, HEIGHT - 6), c)
+        _text(draw, (x0 + 14, 84), title, font("bold", 12), _ink(color, c), max_w=half - 28, anchor="lm")
+        _text(draw, (x0 + half / 2, 116), words, font("mono_bold", 32), c["fg"], max_w=half - 24, anchor="mm")
+        if pct is not None:
+            _bar(draw, (x0 + 14, 146, x0 + half - 14, 152), pct, color, c)
+
+
+def _page_network_big(draw, stats, c):
+    """ "Big and clear" network: the speed in and out, large."""
+    net = stats.get("net") or {}
+    rx, tx = _num(net.get("rx_bytes_sec")), _num(net.get("tx_bytes_sec"))
+    PEAKS.update(rx, tx)
+    ifaces = net.get("interfaces") or {}
+    badge = f"{len(ifaces)} interface{'s' if len(ifaces) != 1 else ''}" if ifaces else "Interface live"
+    _section_title(draw, "Network & storage I/O", badge, c["ok2"], c)
+    _halves(
+        draw,
+        c,
+        (("INBOUND (RX)", _rate(rx), c["ok2"], _link_pct(rx)), ("OUTBOUND (TX)", _rate(tx), c["ok"], _link_pct(tx))),
+    )
+
+
+def _page_array_big(draw, stats, c):
+    """ "Big and clear" array and card copy: the array's state and the copy's progress, large."""
+    unraid = stats.get("unraid") or {}
+    available = bool(unraid.get("available"))
+    state = str(unraid.get("state") or ("STANDALONE" if not available else "UNKNOWN")).upper()
+    healthy = unraid.get("is_healthy", True)
+    _section_title(draw, "Array & media ingest", "Unraid" if available else "Standalone", c["ok2"], c)
+    pc = unraid.get("parity_check") or {}
+    copy = stats.get("copy_state") or {}
+    active = bool(copy.get("active"))
+    progress = _num(copy.get("progress"))
+    _halves(
+        draw,
+        c,
+        (
+            (
+                "ARRAY STATUS",
+                state,
+                c["ok2"] if healthy else c["crit"],
+                _num(pc.get("progress_pct")) if pc.get("active") else None,
+            ),
+            ("MEDIA INGEST", f"{progress:.0f}%" if active else "IDLE", c["ok"], progress if active else None),
+        ),
+    )
+
+
+# each page's drawing by its name (front_screen.PAGES: one order for the device, the app and the preview)
+_PAGE_DRAW = {
+    "overview": _page_overview,
+    "drives": _page_bays,
+    "network": _page_network,
+    "copy": _page_array,
+    "clock": _page_clock,
+}
+# Style "Big and clear" (layout.style "streamline"): every page in large type, not only the overview
+_BIG_DRAW = {
+    **_PAGE_DRAW,
+    "overview": _page_streamline,
+    "drives": _page_bays_big,
+    "network": _page_network_big,
+    "copy": _page_array_big,
+}
+_PAGES = tuple(_PAGE_DRAW[p] for p in PAGE_IDS)
+
+
+def big_and_clear(stats: dict | None) -> bool:
+    """Style "Big and clear" (the layout's "streamline") was chosen for the screen."""
+    return str(((stats or {}).get("layout") or {}).get("style") or "classic") == "streamline"
+
+
+def page_drawer(page: int, big: bool = False):
+    """The drawing for page index `page` (front_screen.PAGES order) in the chosen style."""
+    return (_BIG_DRAW if big else _PAGE_DRAW)[PAGE_IDS[page % len(PAGE_IDS)]]
 
 
 def render_frame(
@@ -743,9 +938,7 @@ def render_frame(
     img = Image.new("RGB", (WIDTH, HEIGHT), c["bg"])
     draw = ImageDraw.Draw(img)
     _header(draw, stats, page, c, now)
-    draw_page = _PAGES[page]
-    if page == 0 and str((stats.get("layout") or {}).get("style") or "classic") == "streamline":
-        draw_page = _page_streamline  # the layout chosen in Settings > Screen Dashboard Style
+    draw_page = page_drawer(page, big_and_clear(stats))
     try:
         if draw_page is _page_clock:
             _page_clock(draw, stats, c, now)
@@ -765,6 +958,28 @@ def preview_png(stats: dict | None, page: int | None = None, prefs: dict | None 
     buf = io.BytesIO()
     render_frame(stats, page, prefs=prefs).save(buf, "PNG", optimize=True)
     return buf.getvalue()
+
+
+PREVIEW_SECS = 1.0  # the app asks for "Showing now" with each live reading: one drawing a second at most
+_PREVIEWS: dict[str, tuple[float, bytes]] = {}
+_PREVIEWS_LOCK = threading.Lock()
+
+
+def cached_preview(stats: dict | None, page: int | None, prefs: dict | None, now: float | None = None) -> bytes:
+    """preview_png for the Front panel app, kept PREVIEW_SECS for the same page, readings and choices
+    (several open windows and the page list's pictures share one drawing)."""
+    now = time.monotonic() if now is None else now
+    key = repr((page, sorted((stats or {}).items(), key=lambda kv: str(kv[0])), sorted((prefs or {}).items())))
+    with _PREVIEWS_LOCK:
+        hit = _PREVIEWS.get(key)
+        if hit is not None and now - hit[0] < PREVIEW_SECS:
+            return hit[1]
+    png = preview_png(stats, page, prefs=prefs)
+    with _PREVIEWS_LOCK:
+        for k in [k for k, (at, _png) in _PREVIEWS.items() if now - at >= PREVIEW_SECS]:
+            del _PREVIEWS[k]
+        _PREVIEWS[key] = (now, png)
+    return png
 
 
 def seconds_to_next_minute(now: float | None = None) -> float:

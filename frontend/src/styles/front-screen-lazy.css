@@ -89,7 +89,22 @@
 .fsapp-more { border: 1px solid var(--kb-line-8); border-radius: 14px; padding: 10px 16px; }
 .fsapp-more > summary { min-height: 28px; display: flex; align-items: center; font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
 .fsapp-moved .mgmt-tab-pane { display: block; }
+/* More holds only what the cards above do not (fpfix-a): the overview's cards, your own colour and crisp
+   text, the clock, then the start-up animation; the preview, style, brightness and theme chips are above */
 .fsapp-more [data-layout-card-id="sec-backlight"], .fsapp-more [data-layout-card-id="sec-lcd-style"], .fsapp-more [data-layout-card-id="sec-preview"], .fsapp-more #hw-screen-power { display: none; }
+.fsapp-more .tab-sub-header, .fsapp-more .mgmt-card-intro, .fsapp-more .drag-handle, .fsapp-more #sec-lcd-theme .lcd-theme-picker-row, .fsapp-more #sec-lcd-theme > .cpb-hint, .fsapp-more #lcd-theme-active-badge { display: none; }
+.fsapp-more [data-layout-card-id="sec-modules"] { order: 1; }
+.fsapp-more [data-layout-card-id="sec-lcd-theme"] { order: 2; }
+.fsapp-more [data-layout-card-id="sec-clock"] { order: 3; }
+.fsapp-more .mgmt-detail-body { display: flex; flex-direction: column; gap: 12px; }
+
+/* Showing now and the page list as the device's own frames (LCD_RENDERER=pil): 640 x 172, never larger */
+.fsapp-frame.is-real { padding: 12px; }
+.fsapp-frame.is-real .fsapp-fit { display: none; }
+.fsapp-real { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto; aspect-ratio: 640 / 172; border-radius: 6px; }
+.fsapp-mini.is-real { display: block; min-height: 0; padding: 0; overflow: hidden; background: none; }
+.fsapp-thumb { display: block; width: 100%; height: auto; aspect-ratio: 640 / 172; border-radius: 8px; }
+.fsapp-pg.is-off .fsapp-mini.is-real { opacity: 0.5; }
 
 /* a narrow window: one column; a phone: 44 px targets */
 @container fsapp-body (max-width: 900px) {

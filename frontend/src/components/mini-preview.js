@@ -39,6 +39,15 @@ export const PRESETS = {
   },
 };
 
+/** Each preset's name: its chip and the card's badge say the same (fpfix-a). */
+export const PRESET_NAME = {
+  default: () => t('settings.preset_default', 'Default'),
+  thermal: () => t('settings.preset_thermal', 'Thermal'),
+  storage: () => t('settings.preset_storage', 'Storage'),
+  'disks-only': () => t('settings.preset_disks', 'Disks'),
+  mine: () => t('settings.preset_mine', 'Mine'),
+};
+
 /** The layout someone saved with "Save as my preset" (kept with the layout on the server). */
 let myPreset = null;
 
@@ -70,18 +79,19 @@ export function saveMyPreset() {
   return persistDashboardLayout({ withPreset: true });
 }
 
+/** The "Mine" chip beside the presets, once someone saved a layout of their own. */
 function showMyPresetCard() {
   const grid = document.querySelector('.preset-btn-card')?.parentElement;
   if (!grid || !myPreset || grid.querySelector('[data-preset="mine"]')) return;
   const card = document.createElement('button');
-  card.className = 'preset-btn-card';
+  card.type = 'button';
+  card.className = 'preset-btn-card scr-chip';
   card.dataset.preset = 'mine';
-  card.innerHTML = `<span class="preset-icon">⭐</span><div class="preset-info"><span class="preset-name"></span><span class="preset-desc"></span></div>`;
-  /** @type {HTMLElement} */ (card.querySelector('.preset-name')).textContent = t('settings.preset_mine', 'My preset');
-  /** @type {HTMLElement} */ (card.querySelector('.preset-desc')).textContent = t(
-    'settings.preset_mine_desc',
-    'The layout you saved'
-  );
+  const name = document.createElement('span');
+  name.className = 'preset-name';
+  name.dataset.i18n = 'settings.preset_mine';
+  name.textContent = PRESET_NAME.mine();
+  card.append(name);
   grid.appendChild(card);
 }
 
@@ -230,10 +240,7 @@ export function evaluateActivePreset() {
     document.querySelectorAll('.preset-btn-card').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.preset === key);
     });
-    if (presetBadge)
-      presetBadge.textContent = (
-        key === 'mine' ? t('settings.badge_mine', 'Mine') : t('settings.badge_disks_only', 'Disks only')
-      ).toUpperCase();
+    if (presetBadge) presetBadge.textContent = PRESET_NAME[key]();
     return;
   }
 
@@ -264,11 +271,8 @@ export function evaluateActivePreset() {
     btn.classList.toggle('active', btn.dataset.preset === activeKey);
   });
 
-  if (presetBadge) {
-    presetBadge.textContent = (
-      activeKey ? t(`settings.badge_${activeKey}`, activeKey) : t('settings.badge_custom', 'Custom')
-    ).toUpperCase();
-  }
+  if (presetBadge)
+    presetBadge.textContent = activeKey ? PRESET_NAME[activeKey]() : t('settings.badge_custom', 'Custom');
 }
 
 export async function persistDashboardLayout({ withPreset = false } = {}) {

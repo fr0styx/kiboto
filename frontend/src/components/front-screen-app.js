@@ -16,10 +16,17 @@
  * - Front light and Copy button (owner, 13 Dec): the Hardware page's own sections, moved in while the
  *   window is open, so one set of controls serves both and Settings › Hardware & power links here.
  *
+ * - fpfix-a: where the screen is drawn without a browser (LCD_RENDERER=pil), "Showing now" and the page
+ *   list show the device's own frame (GET /api/lcd/preview.png), not the web copy; with the browser
+ *   renderer the web copy is the frame. The page list follows the server's order rules (pageOrder,
+ *   shownPages: front_screen.py, one table for both in __tests__/fixtures/lcd_page_order.json). More
+ *   holds what the cards above do not: the overview's cards, your own colour and crisp text, the
+ *   clock, and the start-up animation last (front-screen-lazy.css orders and hides the moved cards).
+ *
  * The server checks every change (POST /api/screen and /api/lcd/page need system:config); people who
  * may not change it see the same window with the controls off. Loaded the first time it opens.
  */
-import { api } from '../api.js';
+import { api, signedUrl } from '../api.js';
 import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { state } from '../state.js';
@@ -37,6 +44,11 @@ const ICON = '#i-screen';
 
 /** The screen's pages by index (backend/services/front_screen.py PAGES). */
 export const PAGES = ['overview', 'drives', 'network', 'copy', 'clock'];
+/** The screen's size: the device's frame, "Showing now" and each page's picture. */
+export const SCREEN_W = 640;
+export const SCREEN_H = 172;
+const FRAME_MS = 1000; // "Showing now" asks for a new frame at most once a second (the server keeps one that long)
+const THUMB_MS = 10000; // the page list's pictures, every ten seconds or after a change
 const PAGE_NAME = {
   overview: () => t('hwo.tab', 'Overview'),
   drives: () => t('dh.drives', 'Drives'),
@@ -126,6 +138,11 @@ let _briTimer = /** @type {any} */ (null);
 let _dragFrom = '';
 let _brightnessOk = true;
 let _prefs = /** @type {any} */ ({}); // the household's saved screen colours (GET /api/system/client-preferences)
+let _renderer = ''; // what draws the device's screen (GET /api/lcd_status): 'pil', 'chromium' or ''
+let _frameAt = 0;
+let _framePage = -1;
+let _thumbBump = 0;
+const _thumbs = /** @type {Map<number, { img: HTMLImageElement, v: string }>} */ (new Map());
 
 const svg = (/** @type {string} */ d) =>
   html`<svg class="fsapp-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -261,11 +278,100 @@ export function miniOf(id, s = state.latestStats || {}) {
   };
 }
 
+/** Every page in the order chosen; pages a saved order leaves out follow in their own order
+ *  (front_screen.page_order: the device turns its pages in this order). */
+export function pageOrder(cfg = _cfg) {
+  const raw = Array.isArray(cfg?.page_order) ? cfg.page_order : [];
+  /** @type {string[]} */
+  const chosen = [];
+  for (const p of raw) if (PAGES.includes(p) && !chosen.includes(p)) chosen.push(p);
+  return [...chosen, ...PAGES.filter((p) => !chosen.includes(p))];
+}
+
+/** The pages switched off; until someone chooses, the clock page (front_screen.pages_off). */
+export function pagesOff(cfg = _cfg) {
+  return Array.isArray(cfg?.pages_off) ? cfg.pages_off.filter((p) => PAGES.includes(p)) : ['clock'];
+}
+
+/** The indexes of the pages that turn, in order; never empty (front_screen.shown_pages). */
+export function shownPages(cfg = _cfg) {
+  const off = new Set(pagesOff(cfg));
+  const out = pageOrder(cfg)
+    .filter((p) => !off.has(p))
+    .map((p) => PAGES.indexOf(p));
+  return out.length ? out : [0];
+}
+
 /** The pages in the order chosen, each with its Show switch (GET /api/screen page_order, pages_off). */
 export function pageRows(cfg = _cfg) {
-  const order = Array.isArray(cfg.page_order) && cfg.page_order.length ? cfg.page_order : PAGES;
-  const off = new Set(Array.isArray(cfg.pages_off) ? cfg.pages_off : ['clock']);
-  return order.filter((id) => PAGES.includes(id)).map((id) => ({ id, on: !off.has(id) }));
+  const off = new Set(pagesOff(cfg));
+  return pageOrder(cfg).map((id) => ({ id, on: !off.has(id) }));
+}
+
+/** The device draws its screen itself (LCD_RENDERER=pil): the app shows its frames, not the web copy. */
+export function realFrame() {
+  return _renderer === 'pil';
+}
+
+/** The address of the device's frame for a page (`stamp` makes each new one its own address). */
+export function previewUrl(/** @type {number} */ page, /** @type {string | number} */ stamp) {
+  return signedUrl(`/api/lcd/preview.png?page=${Number(page) || 0}&v=${stamp}`);
+}
+
+function frameImg(/** @type {string} */ cls) {
+  const img = document.createElement('img');
+  img.className = cls;
+  img.width = SCREEN_W;
+  img.height = SCREEN_H;
+  img.alt = '';
+  img.decoding = 'async';
+  return img;
+}
+
+/** A page's picture in the list: the device's frame, kept and asked for again every THUMB_MS. */
+export function thumbOf(/** @type {number} */ page, now = Date.now()) {
+  const v = `${Math.floor(now / THUMB_MS)}.${_thumbBump}`;
+  let kept = _thumbs.get(page);
+  if (!kept || kept.v !== v) {
+    const img = kept?.img || frameImg('fsapp-thumb');
+    img.src = previewUrl(page, v);
+    kept = { img, v };
+    _thumbs.set(page, kept);
+  }
+  return kept.img;
+}
+
+/** "Showing now" as the device's frame: the page on the screen, at most once a second, at once when
+ *  the page changed. With the web copy, nothing to do. */
+export function drawFrame(win = _win, now = Date.now()) {
+  const frame = /** @type {HTMLElement | null} */ (win?.querySelector('[data-fsapp-frame]') || null);
+  if (!frame) return false;
+  const real = realFrame();
+  frame.classList.toggle('is-real', real);
+  let img = /** @type {HTMLImageElement | null} */ (frame.querySelector('.fsapp-real'));
+  if (!real) {
+    img?.remove();
+    return false;
+  }
+  putScreenBack();
+  frame.style.height = '';
+  if (!img) {
+    img = frameImg('fsapp-real');
+    frame.prepend(img);
+  }
+  img.alt = nowLine();
+  const page = Number(state.latestStats?.lcd?.page) || 0;
+  if (img.getAttribute('src') && page === _framePage && now - _frameAt < FRAME_MS) return true;
+  _frameAt = now;
+  _framePage = page;
+  img.src = previewUrl(page, now);
+  return true;
+}
+
+/** After a change of the screen's look the page list's pictures are asked for again. */
+function freshThumbs() {
+  _thumbBump += 1;
+  _frameAt = 0;
 }
 
 function drawPages(win = _win) {
@@ -274,16 +380,25 @@ function drawPages(win = _win) {
   const may = mayChange();
   const cur = PAGES[Number(state.latestStats?.lcd?.page) || 0];
   const drag = t('ui.drag_to_reorder', 'Drag to reorder'); // the list is drawn again with each update
+  const real = realFrame();
   list.innerHTML = html`${pageRows().map(({ id, on }) => {
-    const m = miniOf(id);
+    let mini = html`<div class="fsapp-mini is-real" aria-hidden="true" data-fsapp-thumb="${PAGES.indexOf(id)}"></div>`;
+    if (!real) {
+      const m = miniOf(id);
+      mini = html`<div class="fsapp-mini" aria-hidden="true"><span class="fsapp-mini-label">${m.label}</span><span class="fsapp-mini-value ${m.tone ? `is-${m.tone}` : ''}">${m.value}</span><span class="fsapp-mini-bars"><i></i><i></i><i></i></span></div>`;
+    }
     return html`<li class="fsapp-pg ${on ? '' : 'is-off'} ${id === cur ? 'is-now' : ''}" data-page="${id}" draggable="${may ? 'true' : 'false'}">
-      <div class="fsapp-mini" aria-hidden="true"><span class="fsapp-mini-label">${m.label}</span><span class="fsapp-mini-value ${m.tone ? `is-${m.tone}` : ''}">${m.value}</span><span class="fsapp-mini-bars"><i></i><i></i><i></i></span></div>
+      ${mini}
       <div class="fsapp-pg-row">
         <button type="button" class="fsapp-grip" data-fsapp="move" aria-label="${drag}: ${PAGE_NAME[id]()}" title="${drag}" ${may ? '' : 'disabled'}>${svg(PATHS.grip)}</button>
         <div class="fsapp-pg-text"><span class="fsapp-pg-name" id="fsapp-pg-${id}">${PAGE_NAME[id]()}</span><span class="fsapp-small">${PAGE_WHAT[id]()}</span></div>
         <label class="switch fsapp-switch"><input type="checkbox" role="switch" data-fsapp-show="${id}" aria-labelledby="fsapp-pg-${id}" ${on ? 'checked' : ''} ${may ? '' : 'disabled'}><span class="toggle-slider"></span></label>
       </div></li>`;
   })}`;
+  // the device's own pictures, kept between drawings (the list is drawn again with each update)
+  list.querySelectorAll('[data-fsapp-thumb]').forEach((el) => {
+    el.append(thumbOf(Number(/** @type {HTMLElement} */ (el).dataset.fsappThumb)));
+  });
 }
 
 /** "Overview · page 1 of 4 · next page in 6 s", or what holds the screen. */
@@ -339,6 +454,7 @@ function drawNow(win = _win) {
     frame.classList.toggle('is-asleep', Boolean(lcd.asleep));
     frame.dataset.asleep = t('fscr.asleep', 'off while idle');
   }
+  drawFrame(win);
   win.querySelectorAll('.fsapp-pg').forEach((li) => {
     const el = /** @type {HTMLElement} */ (li);
     el.classList.toggle('is-now', el.dataset.page === PAGES[Number(lcd.page) || 0]);
@@ -419,6 +535,7 @@ export async function saveColours(/** @type {string} */ id) {
     if (id === SAME_LOOK) {
       const got = await api.post('/api/system/client-preferences', { lcd_theme: SAME_LOOK });
       if (got?.preferences) _prefs = got.preferences;
+      freshThumbs();
       return;
     }
     const accent = _prefs.lcd_custom_accent ?? state.lcdCustomAccent ?? '';
@@ -430,6 +547,7 @@ export async function saveColours(/** @type {string} */ id) {
       lcd_text_clarity: state.lcdTextClarity === false ? 'false' : 'true',
     });
     if (got?.preferences) _prefs = got.preferences;
+    freshThumbs();
   } catch (e) {
     _prefs = { ..._prefs, lcd_theme: before };
     showToast(
@@ -450,9 +568,11 @@ async function load() {
   try {
     const st = await api.get('/api/lcd_status');
     _brightnessOk = st?.brightness_possible !== false;
+    _renderer = typeof st?.renderer === 'string' ? st.renderer : '';
   } catch {
-    /* as before: offered */
+    /* as before: offered, and the web copy shows */
   }
+  if (!realFrame()) fitScreen();
   drawSettings();
   drawPages();
   drawNow();
@@ -596,6 +716,10 @@ function wireDrag(win) {
 /** Puts the live screen into the frame, scaled to its width (it goes back when the window closes). */
 export function fitScreen(win = _win) {
   if (!win?.isConnected || !win.classList.contains('open')) return; // a late frame after the window closed
+  if (realFrame()) {
+    drawFrame(win); // the device's own frame: an image, sized by its box
+    return;
+  }
   const fit = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp-fit]'));
   const screen = document.getElementById('screen');
   if (!fit || !screen) return;
@@ -720,6 +844,7 @@ function ensureWindow() {
     if (style && mayChange()) {
       import('./dashboard.js').then((m) => {
         m.setScreenLayoutStyle(style.dataset.fsappStyle);
+        freshThumbs();
         drawSettings();
       });
       return;
@@ -759,7 +884,10 @@ function ensureWindow() {
     }
   };
   const offStats = KibotoEventBus.on('stats:updated', onStats);
-  const offTheme = KibotoEventBus.on('lcd_theme:changed', () => drawSettings());
+  const offTheme = KibotoEventBus.on('lcd_theme:changed', () => {
+    freshThumbs();
+    drawSettings();
+  });
   const onResize = () => fitScreen();
   window.addEventListener('resize', onResize);
   _off = () => {
@@ -808,4 +936,9 @@ export function _resetFrontScreenAppForTesting() {
   _brightnessOk = true;
   _prefs = {};
   _dragFrom = '';
+  _renderer = '';
+  _frameAt = 0;
+  _framePage = -1;
+  _thumbBump = 0;
+  _thumbs.clear();
 }

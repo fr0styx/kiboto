@@ -109893,7 +109893,7 @@
   },
   "/api/v1/lcd/preview.png": {
    "get": {
-    "description": "The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG.",
+    "description": "The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG: the page now on the\nscreen, or the one asked for. The Front panel app's \"Showing now\" and page list show it where the\nscreen is drawn this way (fpfix-a). Drawn from the last live readings only (no drive is asked, so\nnone wakes), at most once a second for the same page and choices.",
     "operationId": "get_lcd_preview_api_v1_lcd_preview_png_get",
     "parameters": [
      {

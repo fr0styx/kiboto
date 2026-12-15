@@ -6,12 +6,7 @@
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-x-2 { margin: 0 4px 0 2px; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-x-3 { margin-right: 4px; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-row { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-:is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-row-2 { display: flex; align-items: center; gap: 6px; }
-:is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-xs-semi-muted { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-box { width: 22px; height: 22px; border: none; padding: 0; background: none; cursor: pointer; border-radius: 3px; }
-:is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-xs-muted-mono { font-size: var(--kb-fs-xs); font-family: monospace; color: var(--muted); }
-:is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-row-box { margin-top: 10px; padding: 8px 10px; background: var(--kb-shade-20); border: 1px solid var(--kb-line-6); border-radius: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-:is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-xs-bold-strong { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-row-3 { display: flex; align-items: center; gap: 8px; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-row-4 { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -22,7 +17,6 @@
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-size-2 { width: 48px; padding: 3px 6px; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-size-3 { width: 170px; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-xs-bold-muted { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 700; }
-:is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-x-4 { margin-top: 6px; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-row-xs-2 { margin-top: 6px; display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-xs-bold-muted-2 { color: var(--muted); font-size: var(--kb-fs-xs); font-weight: 700; }
 :is(#led-drawer, #mgmt-sec-hardware, #hw-drawer) .drw-x-5 { margin-right: 6px; }

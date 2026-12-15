@@ -310,6 +310,10 @@ Feature list: 41 features that were tried only in tests now say "Being checked" 
 
 Docs: every Settings page the guides name matches today's Settings (the recovery key is under Storage, Drive care), and Kiboto OS's guide says how to go back from the console after an update (kiboto update-status, kiboto revert), what to do when a disk fills up and what is lost without the recovery key. The privacy list names calendar subscription links and invitation e-mails.
 
+Front panel › More holds only the overview cards with their presets, your own colour and crisp white text, the clock and the start-up animation; the drawer's Screen theme, Clock and Overview cards cards are rebuilt as plain rows.
+
+Settings › Hardware & power › Hardware no longer shows the UPS, fans and temperature line at its top; the Settings overview still does.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -747,6 +751,10 @@ Videos: episode summaries from TMDb are not shown while online details are off. 
 Drive health: a new drive whose health can't be read is not asked again every 15 seconds while the replace guide is open.
 
 The Kiboto image builds again: its frontend step now has the server code the translation parts read.
+
+Front panel: where Kiboto draws the front screen itself, Showing now and the page list show the screen's own pictures at its real 640 x 172, in the order the pages turn, instead of a web copy that differed from page 2 on.
+
+Front screen: the overview cards you untick, a preset, crisp white text and Big and clear now change what the screen itself shows; Big and clear makes every page large and plain.
 
 #### Removed
 
