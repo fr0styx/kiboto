@@ -128,14 +128,29 @@ export function rowShape(items) {
 
 const TYPE_ICON = { film: '/zi-sprite.svg#zi-video', episode: '/zi-sprite.svg#zi-tv', show: '/zi-sprite.svg#zi-tv' };
 
+/**
+ * Whether Hide spoilers keeps this tile's picture from view (A11-QA-11): an episode not watched yet
+ * (a show's new episodes while some are not) whose picture is a frame of the video itself, not a
+ * poster or TMDb's wide picture; as on the show page, it is blurred under "Not seen yet".
+ */
+export function spoilerFrame(item, src, spoilers) {
+  if (!spoilers || !src || src === item.backdrop_url || item.art !== 'frame') return false;
+  if (item.kind === 'show') return Boolean(item.unwatched);
+  const p = placeOf(item);
+  return item.kind === 'episode' && !(p && p.finished);
+}
+
 /** The picture part of a tile: the art (a wide tile takes the wide picture first), the title card
- * under it (what shows while there is none, or when its drive sleeps), the chips and the bar. */
-function artHtml(item, title, shape, extra) {
+ * under it (what shows while there is none, or when its drive sleeps), the chips and the bar;
+ * `spoilers`: the person hides spoilers (spoilerFrame). */
+function artHtml(item, title, shape, extra, spoilers = false) {
   const src = shape === 'wide' ? item.backdrop_url || item.poster_url : item.poster_url;
   const icon = TYPE_ICON[item.kind] || '/zi-sprite.svg#zi-camera';
-  return html`<span class="vapp-poster${shape === 'wide' ? ' is-wide' : ''}${src ? '' : ' is-plain'}" aria-hidden="true">
+  const secret = spoilerFrame(item, src, spoilers);
+  return html`<span class="vapp-poster${shape === 'wide' ? ' is-wide' : ''}${src ? '' : ' is-plain'}${secret ? ' is-spoiler' : ''}" aria-hidden="true">
     <span class="vapp-tcard"><svg class="zi vapp-tcard-ic" focusable="false"><use href="${icon}"/></svg><span class="vapp-tcard-title">${title}</span></span>
     ${src ? html`<img class="vapp-img" src="${signedUrl(src)}" alt="" loading="lazy" decoding="async">` : ''}
+    ${secret ? html`<span class="vapp-unseen">${t('vshow.unseen', 'Not seen yet')}</span>` : ''}
     ${extra}
   </span>`;
 }
@@ -143,12 +158,13 @@ function artHtml(item, title, shape, extra) {
 /**
  * One video's tile. opts.detail: the tile opens the detail page (films, episodes) instead of
  * playing; opts.letter: the A–Z letter it sorts under; opts.shape: 'wide' (16:9) or 'tall' (2:3,
- * the default). `sub` is the second line when the video's kind gives none better.
+ * the default); opts.spoilers: the person hides spoilers (Home's rows, A11-QA-11). `sub` is the
+ * second line when the video's kind gives none better.
  */
 export function cardHtml(
   item,
   sub = '',
-  opts = /** @type {{detail?: boolean, letter?: string, shape?: string}} */ ({})
+  opts = /** @type {{detail?: boolean, letter?: string, shape?: string, spoilers?: boolean}} */ ({})
 ) {
   const p = placeOf(item);
   const pct = p && !p.finished ? pctStep(p.position, p.duration) : 0;
@@ -159,7 +175,7 @@ export function cardHtml(
     ${pct ? html`<span class="vapp-bar"><span class="vapp-fill" data-pct="${pct}"></span></span>` : ''}`;
   return html`<li class="vapp-item" data-vapp-item="${item.path}" ${opts.letter ? html`data-vapp-letter-of="${opts.letter}"` : ''}>
     <button type="button" class="vapp-card" ${opts.detail ? html`data-vapp-detail="${item.path}"` : html`data-vapp-open="${item.path}" data-vapp-name="${item.name}"`} title="${[name, meta].filter(Boolean).join(' · ')}">
-      ${artHtml(item, name, opts.shape || 'tall', chips)}
+      ${artHtml(item, name, opts.shape || 'tall', chips, opts.spoilers)}
       <span class="vapp-name">${name}</span>
       ${meta ? html`<span class="vapp-sub">${meta}</span>` : ''}
     </button>
@@ -184,15 +200,16 @@ export function showCardHtml(s, letter = '', shape = 'tall') {
   </li>`;
 }
 
-/** A show's new episodes on Home: the show's picture, "3 new" while some are not watched yet. */
-export function newShowHtml(g) {
+/** A show's new episodes on Home: the show's picture, "3 new" while some are not watched yet;
+ * `spoilers`: the person hides spoilers, so a frame of an unwatched episode is blurred. */
+export function newShowHtml(g, spoilers = false) {
   const added = addedLine(g);
   const chips = g.unwatched
     ? html`<span class="vapp-new">${t('vhome.new_n', '{n} new', { n: g.unwatched })}</span>`
     : '';
   return html`<li class="vapp-item">
     <button type="button" class="vapp-card" data-vapp-show="${g.key}" title="${g.name} · ${added}">
-      ${artHtml({ ...g, kind: 'show' }, g.name, 'wide', chips)}
+      ${artHtml({ ...g, kind: 'show' }, g.name, 'wide', chips, spoilers)}
       <span class="vapp-name">${g.name}</span>
       <span class="vapp-sub">${added}</span>
     </button>
@@ -241,13 +258,16 @@ function resumeWords(item) {
  * dark scrim (dark in every theme, so its words stay readable on light ones too), its title, one
  * line of facts, one line of plot when known, Resume and details. No autoplay, no turning pages;
  * none when nothing waits; under 520 px (the VideosPhone board) it is a card: the art on top, the
- * title, the facts and a wide Resume, and Up next starts with the video after it.
+ * title, the facts and a wide Resume, and Up next starts with the video after it. `spoilers`: the
+ * person hides spoilers, so an episode not watched yet shows no plot and no frame of itself (A11-QA-11).
  */
-export function spotHtml(item) {
+export function spotHtml(item, spoilers = false) {
   if (!item) return '';
   const p = placeOf(item);
   const pct = p && !p.finished ? pctStep(p.position, p.duration) : 0;
-  const art = item.backdrop_url || item.poster_url;
+  const secret = Boolean(spoilers && item.kind === 'episode' && !(p && p.finished));
+  const shown = item.backdrop_url || item.poster_url;
+  const art = spoilerFrame(item, shown, spoilers) ? '' : shown;
   const title = cardTitle(item);
   const facts =
     item.kind === 'episode'
@@ -263,7 +283,13 @@ export function spotHtml(item) {
       <p class="vapp-spot-label">${t('vhome.spot_label', 'Up next for you')}</p>
       <h2 class="vapp-spot-title" id="vapp-spot-title">${title}</h2>
       ${facts ? html`<p class="vapp-spot-meta">${facts}</p>` : ''}
-      ${item.plot ? html`<p class="vapp-spot-plot">${item.plot}</p>` : ''}
+      ${
+        !item.plot
+          ? ''
+          : secret
+            ? html`<p class="vapp-spot-plot">${t('vshow.summary_hidden', 'Summary hidden until you watch it.')}</p>`
+            : html`<p class="vapp-spot-plot">${item.plot}</p>`
+      }
       <div class="vapp-spot-btns">
         <button type="button" class="vapp-spot-btn is-primary" data-vapp-open="${item.path}" data-vapp-name="${item.name}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-play"/></svg>${resumeWords(item)}</button>
         ${more}

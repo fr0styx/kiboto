@@ -200,13 +200,19 @@ def test_disk_wake_rejects_injection(client, auth_headers):
 def test_disk_wake_valid_param(client, auth_headers, monkeypatch):
     import backend.hardware.disks as disks_mod
 
-    monkeypatch.setattr(
-        disks_mod, "fetch_disk_smart_detail", lambda dev: {"dev": dev, "model": "Mock", "health": "PASSED"}
-    )
+    woke = []
+
+    def fetch(dev, wake_if_standby=False, **_kw):  # the real signature (A11-QA-14)
+        woke.append(wake_if_standby)
+        return {"dev": dev, "model": "Mock", "health": "PASSED"}
+
+    monkeypatch.setattr(disks_mod, "fetch_disk_smart_detail", fetch)
     res = client.post("/api/disk_wake", json={"dev": "sda"}, headers=auth_headers)
     assert res.status_code == 200
     assert res.json()["success"] is True
     assert res.json()["dev"] == "sda"
+    assert res.json()["detail"]["model"] == "Mock"  # the reading, not a TypeError kept as its error
+    assert woke == [True]  # waking reads the drive even when it sleeps
 
 
 def test_unknown_api_route_uses_error_schema(client, auth_headers):

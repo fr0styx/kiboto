@@ -172,7 +172,9 @@ class TestReasoningExtractionStress:
         elapsed_ms = (time.perf_counter() - t0) * 1000
         assert len(th) > 40000
         assert cl == "Final verdict."
-        assert elapsed_ms < 50.0, f"Reasoning extraction took too long: {elapsed_ms:.1f}ms"
+        # a regex that backtracks takes seconds here (or never ends); a loaded CI runner may take
+        # some tens of milliseconds for the plain one, so the bound is wide (A11-QA-23)
+        assert elapsed_ms < 1000.0, f"Reasoning extraction took too long: {elapsed_ms:.1f}ms"
 
     def test_unicode_and_emojis_in_thinking_tags(self):
         """Verifies multi-byte unicode, CJK characters, and emojis inside thought tokens."""

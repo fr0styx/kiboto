@@ -85,7 +85,7 @@ update and keeps the previous version until the new one is healthy.
 | `edge` | Every change on `main` that passes CI, for testers. |
 | `…-core` | Any of the above without virtual machines, Chromium or ZFS: a smaller image. |
 
-Choose the channel in Settings → General → About & updates (Kiboto remembers it for every browser) or with
+Choose the channel in Settings → System → Updates (Kiboto remembers it for every browser) or with
 `UPDATE_CHANNEL`. An install made before the product's rename still pulls the image under its earlier name
 until Kiboto 2.2; Kiboto's own updater moves it. How releases are made: [RELEASING.md](docs/RELEASING.md).
 

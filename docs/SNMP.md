@@ -3,7 +3,7 @@
 Kiboto can answer SNMP requests so that LibreNMS, Zabbix, PRTG, Observium or any other SNMP tool
 can graph how the NAS is doing. It is **off by default**.
 
-Turn it on in **Settings → Connections → Monitoring tools → SNMP for monitoring tools**: choose a
+Turn it on in **Settings → Network → Watched by other tools → SNMP for monitoring tools**: choose a
 user name and two passwords (at least 8 characters each, and different), then press **On**.
 Turning it on is confirmed once, because it opens a port on your network.
 

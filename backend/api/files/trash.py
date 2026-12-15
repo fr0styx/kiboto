@@ -183,11 +183,10 @@ def _restore(req: TrashRestoreRequest, principal: AuthenticatedPrincipal) -> dic
     orig_name = (
         os.path.basename(orig) if orig else (head[1] if len(head) == 2 and head[0].replace("-", "").isdigit() else name)
     )
-    if not _is_files_admin(principal):
-        if not orig:
-            raise HTTPException(status_code=403, detail="You can't restore this item.")
-        check_user_path_access(orig, principal, write=True)
-    elif orig:  # an administrator too: another person's private folder asks first (FM-19)
+    # where it was: another person's private folder asks first, an administrator too (FM-19). One
+    # deleted over the network has no note: it goes back into its share, for anyone who may change
+    # that share (the write check on `dest` below), not only for administrators (A11-QA-13)
+    if orig:
         check_user_path_access(orig, principal, write=True)
     if req.target_path and os.path.isdir(req.target_path):
         dest = os.path.join(req.target_path, orig_name)
@@ -287,11 +286,14 @@ async def fs_trash_purge(req: TrashPurgeRequest, principal: AuthenticatedPrincip
 
 def _empty() -> dict:
     """Empties every bin whose drive is awake. A sleeping drive's bin is left as it is and counted:
-    emptying never wakes a drive (filesui-b); it is emptied the next time, once the drive is up."""
+    emptying never wakes a drive (filesui-b). Kiboto remembers the Empty and carries it out the first
+    time the drive is up, for what the bin held now (A11-QA-3, recycle_bin.ask_empty)."""
     purged, asleep = 0, []
+    now = time.time()
     for b in recycle_bin.all_bins():
         if recycle_bin.asleep(b):
             asleep.append(os.path.dirname(b))
+            recycle_bin.ask_empty(b, now)
             continue
         for item in recycle_bin.items(b):
             try:

@@ -2,6 +2,7 @@
 server down; only Kiboto's apps are stopped, in parallel, within the timeout; the drill says
 what will shut the server down, or that nothing will."""
 
+import threading
 import time
 
 import pytest
@@ -31,15 +32,22 @@ def test_they_stop_in_parallel_and_the_wait_is_bounded(monkeypatch):
     monkeypatch.setattr(uw, "_catalog_ids", lambda: {"jellyfin"})
     monkeypatch.setattr(ds, "read_docker_containers", _containers)
 
-    def stop(cid, action):
-        time.sleep(3 if cid == "b1" else 0.2)
+    release = threading.Event()
+
+    def stop(cid, action, **_kw):
+        if cid == "b1":
+            release.wait(10)  # jellyfin's stop hangs until the test ends
         return {"success": True}
 
     monkeypatch.setattr(ds, "container_action", stop)
-    started = time.monotonic()
-    res = uw.graceful_docker_teardown(timeout_sec=1)
-    assert time.monotonic() - started < 2.5  # not 3.2 s one after the other
-    assert res["stopped"] == ["immich"] and res["timed_out"] == ["jellyfin"]
+    try:
+        # it came back while jellyfin's stop still hangs, and immich stopped meanwhile: they ran side
+        # by side and the wait has an end, with no stopwatch a loaded runner could miss (A11-QA-23)
+        res = uw.graceful_docker_teardown(timeout_sec=1)
+        assert res["stopped"] == ["immich"] and res["timed_out"] == ["jellyfin"]
+        assert not release.is_set()
+    finally:
+        release.set()
 
 
 @pytest.fixture

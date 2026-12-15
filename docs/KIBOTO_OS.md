@@ -96,7 +96,7 @@ or a global IPv6 address inside a prefix the machine's own network card is on; a
 address is refused) until the first sign-in to Kiboto's page; a key, or the machine's own screen,
 signs in from anywhere. A small timer, `kiboto-ssh-lan.timer`, keeps that list of the machine's own
 IPv6 prefixes current every five minutes and turns itself off after the first sign-in. That turns
-password sign-in over SSH off; keys put on the image still sign in, and Settings, This machine has
+password sign-in over SSH off; keys put on the image still sign in, and Settings → Security → Remote shell (SSH) has
 the switch to turn passwords back on. **SSH keys** on the same card puts your public keys on an
 administrator account of their own, `kibadmin` (no password, may use `sudo`), never on root's;
 saving them asks for your password and your second sign-in step again. The firewall starts on: devices at home reach everything,
@@ -153,8 +153,11 @@ is on the machine's own screen and in its SSH greeting until you have chosen you
 address from another computer, enter the code, and choose the administrator's password. Setup then
 helps you make a pool from the other drives; the system disk is never offered.
 
-Write down the recovery key under Settings, Security: with it a new system disk can open the
-encrypted AI chats and search index again.
+Write down the recovery key under Settings → Storage → Drive care (`#/settings/storage/care`): with it
+a new system disk can open the encrypted AI chats and search index again, and the encrypted pools
+that unlock by themselves. Without it, a new system disk can't open the AI chats or the search index
+(the chats are lost and the index has to be made again), and each pool that unlocked by itself
+then opens only with that pool's own recovery key, shown when the pool was made.
 
 Locked out of the administrator account (a forgotten password, a lost phone for two-factor
 sign-in)? At the machine's console, over SSH as root (with a password or a key put on the image),
@@ -210,7 +213,7 @@ sessions and API tokens end, and the security log records the reset.
 ## The firewall
 
 On a machine installed from the USB image it starts on; on one set up with `install.sh` it is off
-until you turn it on (Settings, Security, **Firewall**). When it is on:
+until you turn it on (Settings → Security → **Firewall**). When it is on:
 
 - **Your home network reaches everything on the machine**, whatever is ticked: this page, shared
   folders, every app. Nothing at home stops working because a port was missing from a list.
@@ -251,6 +254,10 @@ Kiboto release was tested with a newer version: Updates then offers it. A versio
 an update downloads nothing from the Python package index; only a version whose image has none for
 the machine's Python installs them with `pip`, from the hashes the version names.
 
+If the page does not come back after an update, use the machine's console (its own screen, or SSH
+as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and
+`sudo kiboto revert` goes back to the version before the last update, with its data as it was then.
+
 Debian's security fixes are installed by themselves every day (Debian's `unattended-upgrades`, set
 to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), the kernel included.
 Kiboto never restarts the machine for them; Updates says when a restart finishes one. A new kernel
@@ -283,7 +290,18 @@ there chooses one for the next start without the menu: restart the machine when 
 never restarts it), and the start after that is the current system again. What you change while the
 copy runs is not kept. The choice is kept on the EFI partition, where the boot menu can clear it
 before it starts the copy. A machine installed on a Debian you set up yourself, with an ext4 system
-disk, has no copies; going back to the version before is under Updates.
+disk, has no copies; going back to the version before is under Updates, or `sudo kiboto revert` at
+the console when the page does not open.
+
+## When a disk fills up
+
+Kiboto sends an alert when a pool or its own disk is nearly full. On a full pool, new files and
+copies fail until there is room again: empty the Recycle Bin in Files (deleted files still take
+space there), delete snapshots you no longer need under Storage, move files to another pool, or add
+a drive. A full system disk can stop Kiboto itself. At the console, `sudo apt clean` and
+`sudo journalctl --vacuum-size=200M` free space Debian keeps for itself. Kiboto keeps only the five
+newest copies of the system, so they do not grow without end. Never put your own files on the
+system disk: it is not storage.
 
 The USB stick's second entry installs onto an encrypted system disk (LUKS under LVM). It builds no
 mirror of the system disk, and the passphrase is asked at every start, at the machine's own screen.
@@ -331,7 +349,7 @@ Secure Boot (PCR 7), carries no box: only its own recovery key opens it, as befo
 
 The settings Kiboto keeps on the system disk itself (a fixed address, VLANs, a bond or the bridge for
 virtual machines, time servers, the ZFS memory limit and the power profile) are written down in the
-settings copy too. They are not put back by themselves: Settings, General then shows them, with what
+settings copy too. They are not put back by themselves: Settings → System → Updates then shows them, with what
 each would change on this machine, and **Put them back** sets them. The network settings are tried
 first, with the usual way back, so a fixed address that does not fit this network is undone by
 itself. A port this machine does not have is named and left out.

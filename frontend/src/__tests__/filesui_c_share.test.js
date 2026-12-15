@@ -65,6 +65,21 @@ describe('the share sheet (filesui-c)', () => {
     await vi.waitFor(() => expect(q('#modal-fm-share-link').classList.contains('open')).toBe(false));
   });
 
+  it('offers only upload sizes up to the household rule (A11-QA-2)', async () => {
+    settings({ upload_mb: 5120 });
+    openShareLinkModal('/mnt/user/Inbox', 'Inbox', null, { isDir: true });
+    const size = q('#fm-share-upload-mb');
+    await vi.waitFor(() => expect(size.querySelector('option[value="102400"]').hidden).toBe(true));
+    expect(size.querySelector('option[value="20480"]').disabled).toBe(true);
+    expect(size.querySelector('option[value="1024"]').disabled).toBe(false);
+    expect(size.value).toBe('5120');
+    // a size chosen before the rules arrived, over the rule, comes back down to it
+    size.value = '102400';
+    size.dataset.touched = '1';
+    applyLinkRules(q('#modal-fm-share-link'), { ...LINK_RULES, upload_mb: 1024 });
+    expect(size.value).toBe('1024');
+  });
+
   it('kids and guests see who at home can open it, and no link', async () => {
     globalThis.kibotoUser = { role_id: 'kid' };
     const get = settings();

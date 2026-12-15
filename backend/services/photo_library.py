@@ -144,12 +144,23 @@ def lead_of(principal: Any, paths: Iterable[str], known: list[Any] | None = None
 
 def _one_per_shot(principal: Any, rows: list[Any], whole: bool) -> tuple[list[Any], dict[int, int]]:
     """The rows without the RAW files that a JPEG or HEIC leads, and {RAW file_id: its lead's}.
-    `whole`: the rows are all the person's photos, so they hold every lead already."""
+    `whole`: the rows are all the person's photos, so they hold every lead already. A RAW file that
+    matched without its lead (a caption, place or date only the RAW has) stands in as the lead: the
+    pair is found, shown by its JPEG or HEIC, with what the RAW's row held (A11-QA-20)."""
     leads = lead_of(principal, [r["canonical_path"] for r in rows], rows if whole else None)
     if not leads:
         return rows, {}
     swaps = {int(r["file_id"]): leads[r["canonical_path"]][0] for r in rows if r["canonical_path"] in leads}
-    return [r for r in rows if int(r["file_id"]) not in swaps], swaps
+    have = {int(r["file_id"]) for r in rows}
+    out: list[Any] = []
+    for r in rows:
+        lead = swaps.get(int(r["file_id"]))
+        if lead is None:
+            out.append(r)
+        elif lead not in have:
+            have.add(lead)  # once, however many of the pair's RAW files matched
+            out.append({**dict(r), "file_id": lead, "canonical_path": leads[r["canonical_path"]][1]})
+    return out, swaps
 
 
 def pair_of(principal: Any, path: str) -> dict[str, Any] | None:

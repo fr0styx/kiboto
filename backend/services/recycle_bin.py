@@ -498,24 +498,57 @@ def _disk_bytes(recycle_dir: str) -> int:
         return 0
 
 
+def ask_empty(recycle_dir: str, when: float) -> None:
+    """Remembers that Empty was pressed while this bin's drive slept (A11-QA-3): the drive is not
+    woken for it, and the first time it is awake (the bin listed, the daily pass) what the bin held
+    at `when` goes. A later Empty moves the mark on, never back."""
+    with _LOCK:
+        data = _index()
+        entry = data.setdefault("bins", {}).setdefault(recycle_dir, {})
+        entry["empty_asked"] = max(float(entry.get("empty_asked") or 0), when)
+        _save_index(data)
+
+
+def _empty_asked(recycle_dir: str, held: list[dict[str, Any]], asked: float) -> tuple[int, bool]:
+    """Carries out an Empty pressed while the drive slept: every item deleted before it was pressed
+    goes; what was deleted since stays. A note's time has whole seconds, so an item from the very
+    second Empty was pressed stays too (the safe side). Returns how many went and whether any could
+    not go."""
+    removed, failed = 0, False
+    for i in held:
+        if i["deleted_at"] >= int(asked):
+            continue
+        try:
+            _remove(recycle_dir, i)
+            removed += 1
+            i["gone"] = True
+        except OSError as err:
+            failed = True
+            logger.warning("[Recycle Bin] Could not remove %s: %s", i["path"], err)
+    return removed, failed
+
+
 def auto_empty(recycle_dir: str, now: float | None = None, force: bool = False) -> int:
     """Removes what this bin should no longer keep; returns how many items went. Checked at most
-    once an hour per bin, and only because the bin is in use anyway."""
+    once an hour per bin, and only because the bin is in use anyway; at once when an Empty pressed
+    while its drive slept waits (ask_empty)."""
     now = now or time.time()
     start = grace_start(now)
     with _LOCK:
         data = _index()
         bins = data.setdefault("bins", {})
         entry = bins.get(recycle_dir) or {}
-        if not force and now - float(entry.get("checked") or 0) < CHECK_EVERY_SECS:
+        asked = float(entry.get("empty_asked") or 0)
+        if not force and not asked and now - float(entry.get("checked") or 0) < CHECK_EVERY_SECS:
             return 0
     if not force and asleep(recycle_dir):
         return 0  # checked again next time it is used, once its disk is awake
     keep = keep_secs()
     held = items(recycle_dir)
+    removed, failed = _empty_asked(recycle_dir, held, asked) if asked else (0, False)
+    held = [i for i in held if not i.get("gone")]
     for i in held:
         i["counts_from"] = max(i["deleted_at"], start)
-    removed = 0
     for i in sorted(held, key=lambda x: x["counts_from"]):
         if now - i["counts_from"] > keep:
             try:
@@ -544,11 +577,16 @@ def auto_empty(recycle_dir: str, now: float | None = None, force: bool = False) 
             logger.warning(f"[Recycle Bin] Could not remove {i['path']}: {err}")
     with _LOCK:
         data = _index()
-        data.setdefault("bins", {})[recycle_dir] = {
+        bins = data.setdefault("bins", {})
+        # an Empty asked meanwhile, or one that could not finish, waits for the next time
+        later = float((bins.get(recycle_dir) or {}).get("empty_asked") or 0)
+        bins[recycle_dir] = {
             "bytes": total,
             "items": len([i for i in left if os.path.lexists(i["path"])]),
             "checked": now,
         }
+        if later > asked or (failed and asked):
+            bins[recycle_dir]["empty_asked"] = later
         _save_index(data)
     if removed:
         logger.info("[Recycle Bin] Emptied %s item(s) from %s", removed, recycle_dir)

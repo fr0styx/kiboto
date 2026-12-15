@@ -104,6 +104,7 @@ function itemHtml(f, i, set, keep, marks, { canMove, photos }) {
     <span class="dup-marks">${marks.filter(Boolean).map((m) => html`<span class="dup-mark">${m}</span>`)}</span>
     <span class="dup-name" id="${name}">${f.name}</span>
     ${facts ? html`<span class="dup-fact">${facts}</span>` : ''}
+    ${f.raw ? html`<span class="dup-fact" title="${t('rawp.tile', '{name}, with a RAW file', { name: f.name })}">RAW</span>` : ''}
     ${at ? html`<span class="dup-fact">${formatDate(at, { day: 'numeric', month: 'short', year: 'numeric' }, '')}</span>` : ''}
     <span class="dup-fact dup-folder" title="${f.dir}">${shortFolder(f.dir)}</span>
     ${canMove && f.may_move === false ? html`<span class="dup-fact dup-ro">${t('dup.read_only', 'You may not change this folder')}</span>` : ''}
@@ -269,10 +270,17 @@ export async function binDays() {
 export async function confirmMove(source, sets, kept, done, { photos = false, restored = () => {} } = {}) {
   const steps = plan(sets, kept).filter((p) => p.move.length);
   const moving = new Set(steps.flatMap((p) => p.move));
-  const n = moving.size;
-  if (!n) return;
-  const days = await binDays();
+  if (!moving.size) return;
   const sizes = new Map(sets.flatMap((s) => s.files.map((f) => [f.path, f.size ?? s.size ?? 0])));
+  // a RAW + JPEG pair is one photo: its RAW file goes to the Bin with the JPEG (A11-QA-12)
+  for (const f of sets.flatMap((s) => s.files)) {
+    if (f.raw?.path && moving.has(f.path)) {
+      moving.add(f.raw.path);
+      sizes.set(f.raw.path, f.raw.size || 0);
+    }
+  }
+  const n = moving.size;
+  const days = await binDays();
   const size = formatBytes([...moving].reduce((sum, p) => sum + (sizes.get(p) || 0), 0));
   const msg = photos
     ? t(

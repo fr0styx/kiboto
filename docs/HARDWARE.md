@@ -29,8 +29,8 @@ The card says when it is on and when it is quieter right now.
 
 The Hardware page used to list them all; they are now where you would look for them:
 
-- Processor, mainboard, BIOS, graphics and the system version: **Settings → General → About →
+- Processor, mainboard, BIOS, graphics and the system version: **Settings → System → About and name →
   Technical details**.
 - The array's state, drives, parity check and mover: **Storage → Pools → Storage details**.
 - The AI chip: **Kib → Advanced**.
-- The load, beside the cores that share it: **Settings → Performance → Right now** (with Advanced on).
+- The load, beside the cores that share it: **Performance → Right now** (with Advanced on).

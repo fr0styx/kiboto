@@ -41,6 +41,8 @@
  "alert.app_updates_database.title": "Mise à niveau de base de données en attente",
  "alert.app_updates_password.msg": "Une mise à jour attend pour : {names}. Ces apps ont le contrôle total de la machine, elles ne se mettent donc jamais à jour seules : mettez-les à jour dans Apps avec votre mot de passe.",
  "alert.app_updates_password.title": "Les mises à jour d'apps attendent votre mot de passe",
+ "alert.app_well.msg": "L'app {name} fonctionne à nouveau.",
+ "alert.app_well.title": "{name} fonctionne à nouveau",
  "alert.backup_failed.msg": "La sauvegarde « {name} » a échoué : {error}",
  "alert.backup_failed.title": "Échec de la sauvegarde : {name}",
  "alert.backup_ok.msg": "La sauvegarde « {name} » s’est terminée sans erreur.",

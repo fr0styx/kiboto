@@ -242,9 +242,9 @@ async def create_share_link(
         raise upload_links.unwritable()  # every file sent would fail (T20-3)
     token = secrets.token_urlsafe(24)
     now = time.time()
-    expires_at, rules = _link_end(req, now)
+    expires_at, rules = link_end(req.expires_hours, req.password, now)
     if req.kind == "upload":
-        req.max_upload_mb = req.max_upload_mb or rules["upload_mb"]
+        req.max_upload_mb = upload_size(req.max_upload_mb, rules)
 
     password_hash = None
     if req.password and req.password.strip():
@@ -270,7 +270,7 @@ async def create_share_link(
         link_data.update(
             kind="upload",
             max_downloads=None,
-            max_upload_mb=req.max_upload_mb or upload_links.DEFAULT_LIMIT_MB,  # the household's (_link_end)
+            max_upload_mb=req.max_upload_mb or upload_links.DEFAULT_LIMIT_MB,  # the household's (upload_size)
             received_bytes=0,
             received_count=0,
         )
@@ -294,11 +294,28 @@ def may_link(principal: AuthenticatedPrincipal, path: str, kind: str | None) -> 
     guests never (SEC-6, like album links); a public link hands the folder to anyone with the link, so
     it needs write there (B11, SEC-30), unless the household lets everyone who can open a folder make
     links (Files' Settings, filescv-c). Asked again when a link is changed (A11-SEC-1)."""
+    check_user_path_access(path, principal, write=may_make_links(principal, kind))
+
+
+def may_make_links(principal: AuthenticatedPrincipal, kind: str | None = None) -> bool:
+    """Refuses (ApiError) a person the household's rules keep from making links for outsiders: kids
+    and guests never (SEC-6), everyone but administrators when links are for administrators only.
+    Returns whether the link needs write where it points (_link_needs_write). Files links and Photos
+    album links ask this same check (A11-QA-1)."""
     if getattr(principal, "role_id", "") in NO_LINK_ROLES:
         raise ApiError(
             403, "Kids and guests can't make links for outsiders.", "share_link_role", text=said("share_link_role")
         )
-    check_user_path_access(path, principal, write=_link_needs_write(principal, kind))
+    return _link_needs_write(principal, kind)
+
+
+def upload_size(asked: int | None, rules: dict[str, Any]) -> int:
+    """How much a new upload link takes in all: the household's "Upload links take up to" when none
+    is chosen, and never more than it (A11-QA-2): the rule keeps outsiders from filling the pool."""
+    cap = int(rules["upload_mb"])
+    if asked and asked > cap:
+        raise ApiError(400, "Your household lets an upload link take less than that.", "link_upload_over")
+    return asked or cap
 
 
 def _link_needs_write(principal: AuthenticatedPrincipal, kind: str | None) -> bool:
@@ -323,15 +340,16 @@ def _note_link(real_target: str, expires_at: float | None) -> None:
     change_record.detail(name=os.path.basename(real_target.rstrip("/")), ends=int(expires_at) if expires_at else None)
 
 
-def _link_end(req: CreateShareLinkRequest, now: float) -> tuple[float | None, dict[str, Any]]:
+def link_end(expires_hours: int | None, password: str | None, now: float) -> tuple[float | None, dict[str, Any]]:
     """When a new link stops, by the household's link rules (Files' Settings, filesui-c): its default
-    when none is chosen; "no end" only where the household allows it, and with a password; a password
-    always where the household asks for one."""
+    when none is chosen (-1); "no end" (None or 0) only where the household allows it, and with a
+    password; a password always where the household asks for one. Files links and Photos album
+    links both ask it (A11-QA-1). Returns the end and the rules."""
     from backend.services import files_settings
 
     rules = files_settings.load()["links"]
-    has_password = bool(req.password and req.password.strip())
-    hours = rules["default_days"] * 24 if req.expires_hours == -1 else req.expires_hours
+    has_password = bool(password and password.strip())
+    hours = rules["default_days"] * 24 if expires_hours == -1 else expires_hours
     if rules["always_password"] and not has_password:
         slug = "link_password_needed"  # gitleaks:allow (an error slug, no secret)
         raise ApiError(400, "Your household asks for a password on every link.", slug)

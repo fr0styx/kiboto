@@ -103,15 +103,27 @@ export function reachNote(/** @type {any} */ link) {
   return html`<p class="pa-note">${t('photos.link_reach', 'The link shows {n} of {total, plural, one {# photo} other {# photos}}: only photos you added and may change are shown.', { n, total })}</p>`;
 }
 
-/** How long a new link lasts (the person's default, 30 days unless they chose): 0 is never. */
-export function linkDays(/** @type {any} */ prefs) {
-  return [0, 7, 30].includes(prefs?.link_days) ? prefs.link_days : 30;
+/**
+ * How long a new link lasts (the person's default, 30 days unless they chose): 0 is never, unless the
+ * household's link rules (Files' Settings) say links always end: then the household's default.
+ */
+export function linkDays(/** @type {any} */ prefs, /** @type {any} */ rules = null) {
+  const days = [0, 7, 30].includes(prefs?.link_days) ? prefs.link_days : 30;
+  return !days && rules?.allow_no_end === false ? Number(rules.default_days) || 7 : days;
 }
 
-/** A link for outsiders. One that never ends, or when the person asks for one, gets a password first. */
-function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot, /** @type {any} */ prefs = {}) {
-  const days = linkDays(prefs);
-  if (!days || prefs?.link_password) {
+/**
+ * A link for outsiders. One that never ends, or when the person or the household asks for one,
+ * gets a password first (the server checks the same household rules).
+ */
+function makeLink(
+  /** @type {any} */ a,
+  /** @type {HTMLElement} */ slot,
+  /** @type {any} */ prefs = {},
+  /** @type {any} */ rules = null
+) {
+  const days = linkDays(prefs, rules);
+  if (!days || prefs?.link_password || rules?.always_password) {
     showPromptToast(
       t('phs.link_pw_title', 'A password for this link'),
       t('phs.link_pw_text', 'People need this password to open the link.'),
@@ -267,7 +279,7 @@ export async function renderAlbum(ctx, id, opts = {}) {
           renderAlbum(ctx, a.id, { back });
         }
       ),
-    link: () => makeLink(a, slot, ctx.overview?.prefs),
+    link: () => makeLink(a, slot, ctx.overview?.prefs, ctx.overview?.link_rules),
     change: () => openForm(ctx, slot, a, () => renderAlbum(ctx, a.id, { back })),
     delete: () =>
       showDangerConfirm(

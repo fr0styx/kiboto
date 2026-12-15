@@ -49,7 +49,7 @@ there too.
 1. In Kiboto, open **Apps → Get apps**, find **UrBackup (PC backups)** and install it.
    Its backups go to `appdata/urbackup/backups`; move that folder to a share with room if
    your appdata disk is small.
-2. Open its web page (port 55414). **First** go to **Settings → Users** and create the
+2. Open its web page (port 55414). **First** go to UrBackup's **Settings → Users** and create the
    admin account: until you do, anyone on your network can open the page.
 3. Choose **Add new client → Internet client**, give the PC a name and note the server
    address and key it shows. (Inside Docker the server can't find PCs by itself, so each
@@ -188,11 +188,11 @@ to every device.
 
 Your files live on the pool; Kiboto's own settings (users and their passwords and two-factor, shares and their permissions, NFS/SFTP/rclone settings, app stacks, VM definitions) live in its data folder. Keep a copy of those somewhere else:
 
-1. **Schedule a settings backup.** Settings → Backup → **Back up the settings on a schedule**. Pick a folder in the pool (ideally one that is itself copied offsite) or an rclone remote, a frequency, and how many copies to keep. Every copy is encrypted with the passphrase you set.
+1. **Schedule a settings backup.** Settings → Backup → Kiboto’s own settings → **Back up the settings on a schedule**. Pick a folder in the pool (ideally one that is itself copied offsite) or an rclone remote, a frequency, and how many copies to keep. Every copy is encrypted with the passphrase you set.
 2. **Keep the passphrase off the server**, in a password manager. Without it a settings backup can't be opened.
 3. **If you set an AI data key** (`KIBOTO_DATA_KEY`), keep a copy with the passphrase. A settings backup holds the encrypted AI chat history as it is; it needs the same key to be read.
 
-To recover on a new install: install Kiboto with the same `KIBOTO_DATA_KEY` (if you used one), open Settings → Backup → *Kiboto's settings file* → **Restore from a settings backup**, choose the newest `kiboto_backup_*.kibak` and enter the passphrase. Users, shares and settings come back; the AI index is rebuilt from your files in the background.
+To recover on a new install: install Kiboto with the same `KIBOTO_DATA_KEY` (if you used one), open Settings → Backup → Kiboto’s own settings → *Kiboto's settings file* → **Restore from a settings backup**, choose the newest `kiboto_backup_*.kibak` and enter the passphrase. Users, shares and settings come back; the AI index is rebuilt from your files in the background.
 
 ## Recover on new hardware
 

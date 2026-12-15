@@ -16,6 +16,8 @@ import time
 
 import pytest
 
+from tests.door_helper import door_fake  # noqa: F401  (a fixture: door.call faked within the door's contract, A11-QA-15)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Every test runs in UTC, whatever the machine's time zone (the test machine is UTC-4; days and
@@ -338,6 +340,9 @@ def _fresh_hardware_state():
     from backend.hardware.pal import pool_rules
 
     pool_rules._MADE_FOR_TAKE_IN.clear()  # a folder one test's door made is not the next test's
+    from backend.services import drive_replace_guide
+
+    drive_replace_guide._PROBE_FAILED.clear()  # a new drive's failed probe is not the next test's (A11-QA-24)
     from backend.hardware import docker_condition
 
     docker_condition._REFUSED.clear()  # a start one test refused is not why the next test's app stopped
@@ -350,6 +355,7 @@ def _fresh_hardware_state():
     from backend.hardware import disks
 
     disks._UNREACHABLE.clear()  # a drive one test's smartctl couldn't open is "couldn't read" on every page
+    disks._DETAIL_CACHE.clear()  # nor is one test's reading (or its error) the next test's (A11-QA-14)
     Z_STATE.cached_chassis_model = None
     Z_STATE.drive_verdicts.clear()
     # a drive's predicted-failure risk one test's SMART poll left ("high" for sda) turned the next
@@ -568,8 +574,14 @@ def _never_the_real_machine(monkeypatch):
     from backend import config
 
     monkeypatch.setattr(config, "RAW_DOCKER_SOCK", os.path.join(ROOT, "no-such-door", "raw-docker.sock"))
-    for name in ("KIBOTO_DOCKER_SOCK", "KIBOTO_DOCKER_SOCK"):
-        monkeypatch.delenv(name, raising=False)
+    # the variable under its old name too, which config still reads for older installs (A11-QA-7): a
+    # machine whose env file still sets it must not hand its real Docker to the tests
+    from backend import legacy_names
+
+    for name in ("KIBOTO_DOCKER_SOCK",):
+        for each in (name, legacy_names.old_env_name(name)):
+            if each:
+                monkeypatch.delenv(each, raising=False)
     # and every test starts and ends outside the door: host_door.main() sets KIBOTO_IN_DOOR in
     # os.environ itself, and a later test on that worker then acted as the door (4 Dec CI)
     monkeypatch.setenv(door.IN_DOOR, "")

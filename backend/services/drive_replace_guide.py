@@ -426,6 +426,10 @@ def use_drive(dev: str, out: bool, now: float | None = None) -> dict[str, Any]:
 
 
 ARRIVAL_READ_MAX_AGE = 6 * 3600  # a new drive's health is read once; later looks reuse that reading
+# a new drive whose probe failed (smartctl timed out or couldn't run) is asked again only after this:
+# the page looks every 15 s, and a dying drive's 6 s timeout each time was smartctl without end (A11-QA-24)
+ARRIVAL_PROBE_RETRY_S = 10 * 60
+_PROBE_FAILED: dict[str, float] = {}  # drive -> when its probe last failed (time.monotonic)
 
 
 def arrivals(since: float) -> list[dict[str, Any]]:
@@ -457,9 +461,19 @@ def _arrived_health(name: str) -> dict[str, Any]:
     (an unknown answer counts as asleep: it is not read)."""
     from backend.hardware import disks, power_state
 
-    if power_state.asleep(power_state.probe(name), power_state.DEFER):
-        return {"asleep": True, "health": None}
-    detail = disks.read_smart_detail(name, False, ARRIVAL_READ_MAX_AGE)
+    detail = disks.cached_smart_detail(name, ARRIVAL_READ_MAX_AGE)  # read once: no probe while it is kept
+    if detail is None:
+        failed = _PROBE_FAILED.get(name)
+        if failed is not None and time.monotonic() - failed < ARRIVAL_PROBE_RETRY_S:
+            return {"asleep": True, "health": None}
+        state = power_state.probe(name)
+        if state == power_state.UNKNOWN:
+            _PROBE_FAILED[name] = time.monotonic()
+        else:
+            _PROBE_FAILED.pop(name, None)
+        if power_state.asleep(state, power_state.DEFER):
+            return {"asleep": True, "health": None}
+        detail = disks.read_smart_detail(name, False, ARRIVAL_READ_MAX_AGE)
     dh = detail.get("drive_health") or {}
     if detail.get("error") or detail.get("is_standby") or not dh:
         return {"asleep": bool(detail.get("is_standby")), "health": None}

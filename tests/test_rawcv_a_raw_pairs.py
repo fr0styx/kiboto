@@ -175,7 +175,10 @@ def test_lookalikes_and_duplicates_never_offer_half_a_pair():
         {"path": "/p/a.nef", "name": "a.nef"},
         {"path": "/p/a.png", "name": "a.png"},
     ]
-    assert [r["path"] for r in photo_lookalikes.without_pairs(rows)] == ["/p/a.jpg", "/p/a.png"]
+    kept = photo_lookalikes.without_pairs(rows)
+    assert [r["path"] for r in kept] == ["/p/a.jpg", "/p/a.png"]
+    # the JPEG stays offered only as the whole pair: it names its RAW, which goes with it (A11-QA-12)
+    assert [r["raws"] for r in kept] == [["/p/a.nef"], []]
 
 
 def test_duplicates_leave_out_a_raw_beside_its_jpeg(lib):

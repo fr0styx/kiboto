@@ -751,6 +751,7 @@ export default {
   "srv.sysmove_under_way": "Kiboto is moving what was on the system disk to a storage pool. Try again when that is done.",
   "srv.system_from_copy": "This start is from a copy of the system from before an update: restart into the current system first.",
   "srv.terminal_needs_password": "A terminal into {app} is a root shell on this machine ({reasons}). An administrator's password is needed to open it.",
+  "srv.terminal_shows_secrets": "A terminal into {app} can show its passwords. An administrator's password is needed to open it.",
   "srv.tiering_bad_days": "The number of days must be between 7 and {value}.",
   "srv.tiering_busy": "Files are being moved already. Try again when that has finished.",
   "srv.tiering_merge_failed": "The folder could not be shown on two pools, and was put back as it was.",

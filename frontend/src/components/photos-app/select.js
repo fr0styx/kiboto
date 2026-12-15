@@ -4,7 +4,7 @@
 // can already do with several photos: add them to a shared album, mark them as favourites, a share
 // link (one photo, as File Explorer makes it), download, and move to the Recycle Bin. The server
 // checks each of them as it always does; a photo on a sleeping drive asks first where the file is
-// touched (favourite, download, delete), because that wakes the drive.
+// touched (favourite, download, delete, share link), because that wakes the drive.
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showConfirmToast, showDangerConfirm, showToast } from '../../toast.js';
@@ -187,8 +187,10 @@ export async function runAction(/** @type {string} */ id, /** @type {HTMLElement
   const paths = list.map((p) => p.path);
   if (id === 'album') return albumMenu(bar, paths);
   if (id === 'link') {
-    const fm = await import('../file-manager.js');
-    return fm.openShareLinkModal(list[0].path, list[0].name);
+    const [first] = list; // the sheet reads the photo's file: asked first on a sleeping drive (A11-QA-24)
+    return awake([first], () =>
+      import('../file-manager.js').then((fm) => fm.openShareLinkModal(first.path, first.name))
+    );
   }
   if (id === 'download') return awake(list, () => window.open(downloadUrl(paths), '_blank'));
   if (id === 'fav') return awake(list, () => favourite(paths));

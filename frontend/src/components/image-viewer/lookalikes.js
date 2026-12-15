@@ -12,7 +12,7 @@ import { moveToBin, offerBinUndo } from './actions.js';
 import { createPanel, statusHtml } from './panel.js';
 import { IV_ICONS } from './icons.js';
 
-/** @typedef {{path: string, name: string, size?: number, width?: number, height?: number, mtime?: any}} LPhoto */
+/** @typedef {{path: string, name: string, size?: number, width?: number, height?: number, mtime?: any, raws?: string[]}} LPhoto */
 /** @typedef {{members: LPhoto[], keeper: string}} LGroup */
 
 /** The one to keep: the server's choice, else the most pixels, else the largest file, else the first. */
@@ -136,7 +136,8 @@ export async function openLookalikes(ctx) {
     else if (act === 'skip') at += 1;
     else if (act === 'keep') {
       const g = groups[at];
-      const rest = g.members.filter((m) => m.path !== g.keeper).map((m) => m.path);
+      // a RAW + JPEG pair is one photo: its RAW files go with the JPEG, never half of it (A11-QA-12)
+      const rest = g.members.filter((m) => m.path !== g.keeper).flatMap((m) => [m.path, ...(m.raws || [])]);
       b.disabled = true;
       const ids = await moveToBin(rest);
       if (ids.length) {

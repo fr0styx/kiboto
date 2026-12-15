@@ -8,7 +8,7 @@ that wants a disk rather than a shared folder.
 For sharing files between people, use a shared folder instead: a disk like this belongs to one
 computer at a time, and Kiboto cannot look inside it.
 
-It is **off until you turn it on**: **Settings → Network**, among the services there, **Disks
+It is **off until you turn it on**: **Settings → Shared folders → Ways to connect**, **Disks
 for other computers (iSCSI)**. It is for whoever manages the storage.
 
 ## Adding a disk

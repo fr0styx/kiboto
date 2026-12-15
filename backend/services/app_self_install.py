@@ -19,6 +19,7 @@ administrators, the person who installed it may open it too.
 from __future__ import annotations
 
 import threading
+import time
 from typing import Any
 
 from backend.config import logger
@@ -91,7 +92,9 @@ def start(principal: Any, app_id: str) -> dict[str, Any]:
     app, where = _checked(principal, app_id)
     name = str(app.get("name") or app_id)
     owner = str(getattr(principal, "user_id", "") or "")
-    installer = {"id": owner, "username": str(principal.username)}
+    # when the install started: the once-a-minute look may adopt the app first, and only an app
+    # adopted after this moment is the installer's own (A11-QA-21)
+    installer = {"id": owner, "username": str(principal.username), "since": time.time()}
 
     def run() -> None:
         from backend.services import app_access_new

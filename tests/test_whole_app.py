@@ -319,7 +319,10 @@ def test_no_copy_no_update(app, monkeypatch):
         lambda force=False: {"containers": {"shop-web-1": {"has_update": True}}},
     )
 
-    def no_room(stack, reason="on-demand"):
+    tried = []
+
+    def no_room(stack, reason="on-demand", **_kw):  # the real one takes data_only, only, progress (A11-QA-14)
+        tried.append(stack)
         raise OSError("No space left on device")
 
     monkeypatch.setattr(app_backup, "create_stack_backup", no_room)
@@ -338,3 +341,4 @@ def test_no_copy_no_update(app, monkeypatch):
     whole_app.start_app_update("shop")
     assert finished.wait(5) and seen["status"] == "error" and updated == []
     assert "a copy of it could not be made first" in seen["error"]
+    assert tried == ["shop"]  # the copy was really tried and ran out of room, not a TypeError

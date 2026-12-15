@@ -164,6 +164,27 @@ def note(name: str, **fields: Any) -> None:
         atomic_write_json(_path(), data)
 
 
+def let_installer_in(name: str, person: str, since: float) -> bool:
+    """The person whose own install made this app may open it, when the once-a-minute look adopted
+    it first, mid-install (A11-QA-21): only a record no person made or shared (the look's own, its
+    sign-in step included), made after their install started (`since`: never an app that was here
+    before it), that is still for administrators. Checked under the lock; True when added."""
+    if not person or since <= 0:
+        return False
+    with locked_json(_path()):
+        data = _read()
+        entry = data["apps"].get(name)
+        if not isinstance(entry, dict) or entry.get("actor") or entry.get("shared_by"):
+            return False
+        if float(entry.get("since") or 0) < since:  # saved before the install started: not this install's
+            return False
+        if clean_who(entry.get("who"))["mode"] != "admins":
+            return False
+        data["apps"][name] = {**entry, "who": clean_who({"mode": "some", "people": [person]})}
+        atomic_write_json(_path(), data)
+    return True
+
+
 def share(name: str, who: Any, look_after: Any, sign_in_only: bool, gate_port: int | None, actor: str = "") -> None:
     """Keeps who may open and look after an app, and whether only Kiboto's sign-in lets people in,
     without changing its reach (an app never set stays "home")."""

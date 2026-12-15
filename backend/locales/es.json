@@ -41,6 +41,8 @@
  "alert.app_updates_database.title": "Actualización de base de datos en espera",
  "alert.app_updates_password.msg": "Hay una actualización esperando para: {names}. Estas apps tienen control total de la máquina, así que nunca se actualizan solas: actualízalas en Apps con tu contraseña.",
  "alert.app_updates_password.title": "Las actualizaciones de apps esperan tu contraseña",
+ "alert.app_well.msg": "La app {name} vuelve a funcionar.",
+ "alert.app_well.title": "{name} vuelve a funcionar",
  "alert.backup_failed.msg": "La copia «{name}» falló: {error}",
  "alert.backup_failed.title": "Copia fallida: {name}",
  "alert.backup_ok.msg": "La copia «{name}» terminó sin errores.",

@@ -2,9 +2,9 @@
  "_about": "Written by scripts/feature_matrix.py from docs/feature-matrix.json. Do not edit by hand.",
  "features": {
   "activity_log": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "ai_pack_multivendor": {
    "beside": "yes",
@@ -14,7 +14,7 @@
   "app_access": {
    "beside": "partly",
    "linux": "partly",
-   "os": "yes"
+   "os": "check"
   },
   "app_disk_alerts": {
    "beside": "yes",
@@ -34,7 +34,7 @@
   "app_use_per_person": {
    "beside": "partly",
    "linux": "partly",
-   "os": "yes"
+   "os": "check"
   },
   "apps_in_backups": {
    "beside": "partly",
@@ -77,9 +77,9 @@
    "os": "yes"
   },
   "builtin_https": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "cloud_folders": {
    "beside": "partly",
@@ -114,12 +114,12 @@
   "drive_burn_in": {
    "beside": "partly",
    "linux": "partly",
-   "os": "yes"
+   "os": "check"
   },
   "drive_copy_spare": {
    "beside": "host",
-   "linux": "yes",
-   "os": "yes"
+   "linux": "check",
+   "os": "check"
   },
   "drive_health_page": {
    "beside": "yes",
@@ -128,8 +128,8 @@
   },
   "drive_replace": {
    "beside": "host",
-   "linux": "yes",
-   "os": "yes"
+   "linux": "check",
+   "os": "check"
   },
   "drive_sleep": {
    "beside": "host",
@@ -137,19 +137,19 @@
    "os": "yes"
   },
   "files_folder": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "files_home": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "files_share": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "files_windows": {
    "beside": "yes",
@@ -162,39 +162,39 @@
    "os": "yes"
   },
   "fm_big_folders": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "fm_earlier_versions": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "fm_free_up_space": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "fm_live_folders": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "fm_tabs_split": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "fm_text_search": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "front_screen": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "hardware_inventory": {
    "beside": "yes",
@@ -322,9 +322,9 @@
    "os": "yes"
   },
   "kept_copies": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "kernel_diagnostics": {
    "beside": "view",
@@ -367,9 +367,9 @@
    "os": "yes"
   },
   "net_diagnostics": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "net_ethtool": {
    "beside": "view",
@@ -407,9 +407,9 @@
    "os": "yes"
   },
   "notification_center": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "ntp_sync": {
    "beside": "host",
@@ -494,7 +494,7 @@
   "root_admin_passwords": {
    "beside": "no",
    "linux": "no",
-   "os": "yes"
+   "os": "check"
   },
   "secure_boot": {
    "beside": "host",
@@ -504,7 +504,7 @@
   "server_ssh": {
    "beside": "host",
    "linux": "host",
-   "os": "yes"
+   "os": "check"
   },
   "sftp": {
    "beside": "yes",
@@ -552,9 +552,9 @@
    "os": "yes"
   },
   "video_offline_copies": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "video_player": {
    "beside": "yes",
@@ -572,9 +572,9 @@
    "os": "yes"
   },
   "videos_online": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "vm_backup_plans": {
    "beside": "no",
@@ -582,9 +582,9 @@
    "os": "yes"
   },
   "vm_backups_running": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "vm_console_share": {
    "beside": "yes",
@@ -597,19 +597,19 @@
    "os": "check"
   },
   "vm_live_snapshots": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "vm_one_click": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "vm_pci_page": {
    "beside": "view",
    "linux": "view",
-   "os": "yes"
+   "os": "check"
   },
   "vm_remote_desktop": {
    "beside": "partly",
@@ -637,9 +637,9 @@
    "os": "yes"
   },
   "watch_together": {
-   "beside": "yes",
-   "linux": "yes",
-   "os": "yes"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "zero_vpn_remote": {
    "beside": "yes",

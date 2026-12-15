@@ -10,6 +10,9 @@ import pytest
 from backend import door
 from backend.services import host_basics, host_door
 
+# the door asks the kernel who is calling (SO_PEERCRED): Linux only; the Mac has no such socket option
+LINUX_PEERS = pytest.mark.skipif(not hasattr(socket, "SO_PEERCRED"), reason="Linux peer credentials")
+
 
 @pytest.fixture
 def audit(tmp_path, monkeypatch):
@@ -76,6 +79,7 @@ def running_door(tmp_path, audit, monkeypatch):
         os.remove(path)
 
 
+@LINUX_PEERS
 def test_a_call_goes_through_the_socket_and_back(running_door):
     assert oct(os.stat(running_door).st_mode & 0o777) == "0o660"
     assert door.call("door.ping", sock=running_door) == "pong"
@@ -83,6 +87,7 @@ def test_a_call_goes_through_the_socket_and_back(running_door):
         door.call("format.everything", sock=running_door)
 
 
+@LINUX_PEERS
 def test_someone_else_is_turned_away(tmp_path, audit, monkeypatch):
     monkeypatch.setattr(host_door, "allowed_uids", lambda: {12345678})  # looked up again: still not this test
     a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -341,12 +346,10 @@ def test_the_door_points_samba_at_its_own_path_and_exports_only_storage(audit, m
     assert '"/etc"' in full and '"/etc"' not in safe and str(store / "photos") in safe
 
 
-def test_samba_and_nfs_go_through_the_door_where_it_runs(monkeypatch):
+def test_samba_and_nfs_go_through_the_door_where_it_runs(monkeypatch, door_fake):
     from backend.services import nfs_engine, samba_host
 
-    calls = []
-    monkeypatch.setattr(door, "available", lambda sock=door.SOCK: True)
-    monkeypatch.setattr(door, "call", lambda op, **a: calls.append((op, sorted(a))) or True)
+    calls = door_fake(True).calls  # each call within the door's own contract (A11-QA-15)
     assert samba_host.reload({"shares": ["a"]}, {"ana": 20001}) is True
     assert samba_host.set_password("Ana", 20001, "secret-pw") is True
     assert samba_host.remove("ana") is True and samba_host.set_enabled("ana", False) is True
