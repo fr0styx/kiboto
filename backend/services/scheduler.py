@@ -407,6 +407,18 @@ def _run_intros(now: float) -> None:
         logger.warning("[Scheduler] Finding intros failed: %s", e)
 
 
+def _run_tv_sync(now: float) -> None:
+    """Watched and where each person stopped, kept the same in Kiboto and Jellyfin every few minutes
+    while Kiboto is connected to it (jellyfin_watch; a sleeping drive's videos wait)."""
+    try:
+        from backend.services import jellyfin_watch
+
+        if jellyfin_watch.due(now):
+            on_its_own("TV watch state", jellyfin_watch.sync_all, now)
+    except (OSError, ValueError) as e:
+        logger.warning("[Scheduler] TV watch state failed: %s", e)
+
+
 _LAST_ROUTE_CHECK = {"at": 0.0}
 ROUTE_CHECK_S = 600
 
@@ -910,6 +922,7 @@ def _run_scheduled_tasks():
         _run_upload_sweep(now)
         _run_media_sweep(now)
         _run_intros(now)
+        _run_tv_sync(now)
         _run_route_check(now)
         _run_user_scripts(now)
         _run_smb_hours()

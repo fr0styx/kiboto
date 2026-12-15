@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1403 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1412 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1623,6 +1623,15 @@ request and response schemas.
 | `GET` | `/api/v1/videos/show` | any of `shares:read`, `storage:read`, `system:view` | One TV show: its seasons with their episodes and what to play next ({key, name, seasons: [{season, episodes}], next, next_how}) |
 | `POST` | `/api/v1/videos/subtitles/download` | any of `shares:read`, `storage:read`, `system:view` | Keeps a found subtitle in Kiboto's data folder by the video's path (never next to it), for everyone who may open the video; the player li… |
 | `POST` | `/api/v1/videos/subtitles/search` | any of `shares:read`, `storage:read`, `system:view` | Subtitles OpenSubtitles has for a video in a language ({results, by_name}), with the person's own account or the household's |
+| `GET` | `/api/v1/videos/tv` | any of `shares:read`, `storage:read`, `system:view` | Jellyfin on the TV: whether it is installed and connected, its address at home, and who uses it (administrators see everyone and the conn… |
+| `POST` | `/api/v1/videos/tv/connect` | `system:config` | Makes Kiboto's own API key in Jellyfin with an administrator's one-time sign-in (the password is not kept) |
+| `POST` | `/api/v1/videos/tv/disconnect` | `system:config` | Forgets Kiboto's key for Jellyfin; Jellyfin's accounts stay as they are |
+| `PUT` | `/api/v1/videos/tv/kids/{username}` | any of `shares:read`, `storage:read`, `system:view` | An adult turns Jellyfin on the TV on or off for a kid of the household |
+| `GET` | `/api/v1/videos/tv/me` | any of `shares:read`, `storage:read`, `system:view` | My account › TV: whether you use Jellyfin on the TV, and its address at home |
+| `PUT` | `/api/v1/videos/tv/me` | any of `shares:read`, `storage:read`, `system:view` | Turns Use on the TV on or off for yourself (adults; a kid's is turned on by an adult) |
+| `POST` | `/api/v1/videos/tv/me/password` | any of `shares:read`, `storage:read`, `system:view` | Sets your own Jellyfin password; Kiboto neither keeps nor shows it |
+| `POST` | `/api/v1/videos/tv/signin` | `system:config` | Sets Kiboto's sign-in up in Jellyfin's SSO plugin, when that plugin is already installed |
+| `POST` | `/api/v1/videos/tv/sync` | `system:config` | Keeps watched and where each person stopped the same in Kiboto and Jellyfin now |
 
 ### Virtual Machines
 

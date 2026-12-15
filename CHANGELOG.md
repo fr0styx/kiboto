@@ -588,6 +588,8 @@ People › Add a helper: a sign-in for someone helping you, for 1 hour, 24 hours
 
 Virtual machines: New machine › Android makes an Android-x86 or BlissOS machine from a disc you save into Disc images (Kiboto bundles and downloads none), with UEFI, a SATA disk, 2 processors, 4 GB of memory, a 32 GB disk and a tablet pointer so the mouse lands where it points. The page gives the install steps and the known limits: Google Play services are not guaranteed, there is no 3D graphics acceleration, and apps made only for ARM phones may not run.
 
+Jellyfin on the TV: the catalog's Jellyfin now offers your Videos folders (and a Music share) read only at install, and Video settings › TV connects it to Kiboto with a Jellyfin administrator's one-time sign-in (Kiboto keeps its own sealed key, not the password). Each adult turns Use on the TV on in My account (off by default) and sets a TV password Kiboto doesn't keep; kids only when an adult turns it on. Everyone gets a Jellyfin account with just the videos they may open in Kiboto and their age limit, and watched marks and where they stopped stay the same in Videos and Jellyfin, every few minutes, while the drives are awake. Get Jellyfin on your TV names each TV's official app and the address.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -37,6 +37,7 @@ export function loadAccountPane() {
   const videos = document.getElementById('acc-open-video-settings'); // own TMDb/OpenSubtitles keys live there (setui-b)
   if (videos) videos.onclick = () => KibotoEventBus.emit('app:open', { id: 'videos', view: 'settings' });
   import('./photo-settings-row.js').then((m) => m.installPhotoSettingsRow()).catch(() => {}); // a way to Photo settings
+  import('../my-tv.js').then((m) => m.installMyTv()).catch(() => {}); // Jellyfin on the TV (mkt-i)
   const open = document.getElementById('acc-open-connections'); // API keys live on Connections (SET-23)
   if (open) open.onclick = () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-connections');
   return adminToo;

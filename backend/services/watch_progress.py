@@ -91,6 +91,12 @@ def _conn():
                     PRIMARY KEY (list_id, path))"""
             )
             conn.execute("CREATE INDEX IF NOT EXISTS video_lists_owner ON video_lists (owner, family)")
+            # the watch state last agreed with Jellyfin, per person and video (jellyfin_watch, mkt-i)
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS jellyfin_agreed (
+                    user TEXT NOT NULL, path TEXT NOT NULL, position REAL NOT NULL, finished INTEGER NOT NULL,
+                    at REAL NOT NULL, PRIMARY KEY (user, path))"""
+            )
             conn.commit()
             _ready.add(path)
     return conn
@@ -249,6 +255,7 @@ def forget_user(user: str) -> int:
     try:
         n = conn.execute("DELETE FROM progress WHERE user=?", (user.lower(),)).rowcount
         conn.execute("DELETE FROM marks WHERE user=?", (user.lower(),))
+        conn.execute("DELETE FROM jellyfin_agreed WHERE user=?", (user.lower(),))
         conn.commit()
     finally:
         conn.close()

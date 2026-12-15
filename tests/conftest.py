@@ -752,6 +752,7 @@ _PROCESS_STORES = (
     ("calendar_invites", "_SENT"),
     ("calendar_invites", "_TOLD_SHARED"),
     ("dup_finder", "_RUNNING"),
+    ("jellyfin_watch", "_timers"),
     ("public_links", "_DNS_CACHE"),
     ("samba_trusted", "_SAID"),
     ("change_record", "_queue"),

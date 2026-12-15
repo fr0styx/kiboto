@@ -53,6 +53,7 @@ from backend.api.hw_helper import router as hw_helper_router  # noqa: E402
 from backend.api.immich import router as immich_router  # noqa: E402
 from backend.api.invites import router as invites_router  # noqa: E402
 from backend.api.iscsi import router as iscsi_router
+from backend.api.jellyfin_tv import router as jellyfin_tv_router
 from backend.api.jobs import router as jobs_router  # noqa: E402
 from backend.api.led import router as led_router
 from backend.api.machine import router as machine_router
@@ -172,6 +173,7 @@ api_router.include_router(family_filter_router)
 api_router.include_router(encrypted_folders_router)
 api_router.include_router(media_router)
 api_router.include_router(media_progress_router)  # the video player's progress, next episode, outside services
+api_router.include_router(jellyfin_tv_router)  # Videos › TV and My account › TV on Jellyfin (mkt-i)
 api_router.include_router(videos_router)  # the Videos app's home, posters and captions by Kib
 api_router.include_router(videos_lists_router)  # the Videos app's marks and lists
 api_router.include_router(videos_online_router)  # Videos online details, age limits, subtitles

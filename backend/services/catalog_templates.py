@@ -127,6 +127,8 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "media_library": "/media",
         "hw_transcoding": "jellyfin",
         "logo": "jellyfin",
+        # mkt-i: the install also offers the shared folders of Kiboto's Videos (and Music), read only
+        "offer_library": True,
     },
     {
         # audit A12 (owner decision 16 Nov): older TVs and consoles play from a DLNA server

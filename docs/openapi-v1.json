@@ -41226,6 +41226,82 @@
     "title": "IntrosOut",
     "type": "object"
    },
+   "JellyfinTvOut": {
+    "additionalProperties": true,
+    "properties": {
+     "address": {
+      "default": "",
+      "description": "Jellyfin's address at home, for the TV apps",
+      "title": "Address",
+      "type": "string"
+     },
+     "admin": {
+      "default": false,
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "people": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TvPersonOut"
+      },
+      "title": "People",
+      "type": "array"
+     },
+     "problem": {
+      "default": "",
+      "title": "Problem",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "signin": {
+      "default": false,
+      "description": "Kiboto's sign-in is set up in that plugin",
+      "title": "Signin",
+      "type": "boolean"
+     },
+     "sso_plugin": {
+      "default": false,
+      "description": "Jellyfin's SSO plugin is installed (Kiboto never installs it)",
+      "title": "Sso Plugin",
+      "type": "boolean"
+     },
+     "version": {
+      "default": "",
+      "title": "Version",
+      "type": "string"
+     },
+     "web_port": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Web Port"
+     }
+    },
+    "required": [
+     "installed",
+     "running",
+     "connected"
+    ],
+    "title": "JellyfinTvOut",
+    "type": "object"
+   },
    "JobCancelled": {
     "properties": {
      "id": {
@@ -75882,6 +75958,169 @@
      }
     },
     "title": "TriggerTestNotificationResponse",
+    "type": "object"
+   },
+   "TvConnectIn": {
+    "properties": {
+     "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "password"
+    ],
+    "title": "TvConnectIn",
+    "type": "object"
+   },
+   "TvMineOut": {
+    "properties": {
+     "address": {
+      "default": "",
+      "title": "Address",
+      "type": "string"
+     },
+     "can_turn_on": {
+      "description": "An adult turns it on for themselves; a kid's is an adult's to turn on",
+      "title": "Can Turn On",
+      "type": "boolean"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "kid_waits": {
+      "default": false,
+      "title": "Kid Waits",
+      "type": "boolean"
+     },
+     "linked": {
+      "title": "Linked",
+      "type": "boolean"
+     },
+     "name": {
+      "description": "The account's name in Jellyfin",
+      "title": "Name",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "installed",
+     "connected",
+     "on",
+     "linked",
+     "can_turn_on",
+     "name"
+    ],
+    "title": "TvMineOut",
+    "type": "object"
+   },
+   "TvOnIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "TvOnIn",
+    "type": "object"
+   },
+   "TvPasswordIn": {
+    "properties": {
+     "password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "title": "TvPasswordIn",
+    "type": "object"
+   },
+   "TvPersonOut": {
+    "properties": {
+     "display_name": {
+      "default": "",
+      "title": "Display Name",
+      "type": "string"
+     },
+     "kid": {
+      "title": "Kid",
+      "type": "boolean"
+     },
+     "linked": {
+      "description": "Has a Jellyfin account Kiboto keeps in step",
+      "title": "Linked",
+      "type": "boolean"
+     },
+     "on": {
+      "description": "Uses Jellyfin on the TV",
+      "title": "On",
+      "type": "boolean"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "kid",
+     "on",
+     "linked"
+    ],
+    "title": "TvPersonOut",
+    "type": "object"
+   },
+   "TvSyncOut": {
+    "properties": {
+     "people": {
+      "title": "People",
+      "type": "integer"
+     },
+     "to_jellyfin": {
+      "title": "To Jellyfin",
+      "type": "integer"
+     },
+     "to_kiboto": {
+      "title": "To Kiboto",
+      "type": "integer"
+     },
+     "waiting": {
+      "title": "Waiting",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "people",
+     "to_kiboto",
+     "to_jellyfin",
+     "waiting"
+    ],
+    "title": "TvSyncOut",
     "type": "object"
    },
    "TypeTextResponse": {
@@ -114963,7 +115202,7 @@
     ]
    },
    "put": {
-    "description": "Keeps where this person is in the file; past 92% of the length it counts as finished.",
+    "description": "Keeps where this person is in the file; past 92% of the length it counts as finished. For a\nperson who uses Jellyfin on the TV, the place goes there a minute after the video stops.",
     "operationId": "put_progress_api_v1_media_progress_put",
     "parameters": [
      {
@@ -140073,6 +140312,361 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv": {
+   "get": {
+    "description": "Jellyfin on the TV: whether it is installed and connected, its address at home, and who uses it\n(administrators see everyone and the connection; other adults the household's kids)",
+    "operationId": "tv_state_api_v1_videos_tv_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv State",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/connect": {
+   "post": {
+    "description": "Makes Kiboto's own API key in Jellyfin with an administrator's one-time sign-in (the password is not kept)",
+    "operationId": "tv_connect_api_v1_videos_tv_connect_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TvConnectIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Tv Connect",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/disconnect": {
+   "post": {
+    "description": "Forgets Kiboto's key for Jellyfin; Jellyfin's accounts stay as they are",
+    "operationId": "tv_disconnect_api_v1_videos_tv_disconnect_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv Disconnect",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/kids/{username}": {
+   "put": {
+    "description": "An adult turns Jellyfin on the TV on or off for a kid of the household",
+    "operationId": "tv_kid_api_v1_videos_tv_kids__username__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Username",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TvOnIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Tv Kid",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/me": {
+   "get": {
+    "description": "My account \u203a TV: whether you use Jellyfin on the TV, and its address at home",
+    "operationId": "tv_mine_api_v1_videos_tv_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TvMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv Mine",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns Use on the TV on or off for yourself (adults; a kid's is turned on by an adult)",
+    "operationId": "tv_set_mine_api_v1_videos_tv_me_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TvOnIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TvMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Tv Set Mine",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/me/password": {
+   "post": {
+    "description": "Sets your own Jellyfin password; Kiboto neither keeps nor shows it",
+    "operationId": "tv_password_api_v1_videos_tv_me_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TvPasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TvMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Tv Password",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/signin": {
+   "post": {
+    "description": "Sets Kiboto's sign-in up in Jellyfin's SSO plugin, when that plugin is already installed",
+    "operationId": "tv_signin_api_v1_videos_tv_signin_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv Signin",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/sync": {
+   "post": {
+    "description": "Keeps watched and where each person stopped the same in Kiboto and Jellyfin now",
+    "operationId": "tv_sync_api_v1_videos_tv_sync_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TvSyncOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv Sync",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

@@ -257,12 +257,38 @@ def offers_for(app: dict[str, Any], known: dict[str, str] | None = None) -> list
     have = shares() if known is None else known
     by_lower = {n.lower(): n for n in have}
     library = (media_library_bind(app) or "").split(":")[0]
+    ours = library_shares(have) if app.get("offer_library") else []
     out = []
-    for o in offered():
+    for o in [*offered(), *({"name": n, "read_only": True} for n in ours)]:
         real = by_lower.get(o["name"].lower())
-        if not real or (library and have[real] == library):
+        if not real or (library and have[real] == library) or any(x["name"] == real for x in out):
             continue
-        out.append({"name": real, "read_only": o["read_only"], "target": f"{INSIDE}/{real}", "path": have[real]})
+        ro = o["read_only"] or real in ours  # a media server reads the household's library, never writes it
+        out.append({"name": real, "read_only": ro, "target": f"{INSIDE}/{real}", "path": have[real]})
+    return out
+
+
+LIBRARY_SHARES = ("music",)  # offered to a media server beside the Videos folders, when there
+
+
+def library_shares(have: dict[str, str]) -> list[str]:
+    """The shared folders that hold the folders Kiboto's Videos shows (Kib's folders not ticked for
+    Photos only), and a Music shared folder when there is one: what a media server such as Jellyfin
+    is offered at install (mkt-i). Read from Kiboto's settings only; no folder is listed."""
+    from backend.services import media_folders, video_sources
+
+    try:
+        cfg = video_sources.kib_config()
+    except (OSError, ValueError, RuntimeError):
+        cfg = {}
+    tab = media_folders.table()
+    folders = [os.path.normpath(str(p)) for p in cfg.get("watched_paths") or [] if str(p).strip()]
+    folders = [f for f in folders if media_folders.shows_in(f, "videos", tab)]
+    out: list[str] = []
+    for name, top in sorted(have.items()):
+        holds = any(_within(f, top) for f in folders)
+        if (holds or name.lower() in LIBRARY_SHARES) and name not in out:
+            out.append(name)
     return out
 
 

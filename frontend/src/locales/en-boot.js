@@ -79,6 +79,8 @@ export default {
   "dh.risk.pending": "{n, plural, one {# sector} other {# sectors}} waiting to be replaced",
   "dh.risk.reported_uncorrectable": "{n, plural, one {# error} other {# errors}} it could not correct",
   "diagnostics.download_btn": "Download the file",
+  "dk.p_containers_n": "{count, plural, one {Remove # stopped app} other {Remove # stopped apps}}",
+  "dk.remove_stopped_title": "{count, plural, one {Remove # stopped app?} other {Remove # stopped apps?}}",
   "dlna.videos": "{count, plural, one {# video} other {# videos}}",
   "dock.active_windows": "{count, plural, one {# active window} other {# active windows}}",
   "dock.alerts_total": "{count, plural, one {# in all} other {# in all}}",

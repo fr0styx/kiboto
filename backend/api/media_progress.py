@@ -48,11 +48,16 @@ async def get_progress(path: str, principal: AuthenticatedPrincipal = Depends(ge
 
 @router.put("/media/progress", dependencies=[READ])
 async def put_progress(path: str, body: ProgressIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Keeps where this person is in the file; past 92% of the length it counts as finished."""
+    """Keeps where this person is in the file; past 92% of the length it counts as finished. For a
+    person who uses Jellyfin on the TV, the place goes there a minute after the video stops."""
+    from backend.services import jellyfin_watch
+
     target = await asyncio.to_thread(_file, path, principal)
-    return await asyncio.to_thread(
+    saved = await asyncio.to_thread(
         watch_progress.put, _user(principal), target, body.position, body.duration, body.finished
     )
+    await asyncio.to_thread(jellyfin_watch.soon, _user(principal))
+    return saved
 
 
 @router.get("/media/progress/folder", dependencies=[READ])
