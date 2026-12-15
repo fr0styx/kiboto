@@ -746,6 +746,8 @@ Videos: episode summaries from TMDb are not shown while online details are off. 
 
 Drive health: a new drive whose health can't be read is not asked again every 15 seconds while the replace guide is open.
 
+The Kiboto image builds again: its frontend step now has the server code the translation parts read.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

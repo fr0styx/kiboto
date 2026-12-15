@@ -11,6 +11,9 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY frontend/ ./frontend/
+# read only, never shipped from this stage: the window word parts look for the keys the server names
+# (frontend/scripts/locale-parts.mjs serverNames)
+COPY backend/ ./backend/
 COPY vite.config.mjs ./
 RUN npm run build
 
