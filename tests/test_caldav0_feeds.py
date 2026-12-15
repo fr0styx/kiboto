@@ -186,7 +186,7 @@ def test_feed_sync_through_the_api(client, auth_headers, home):
         return real(*a, now=later)
 
     with (
-        patch("backend.api.calendar.validate_public_url", return_value=(True, "")),
+        patch("backend.services.calendar_feeds.validate_public_url", return_value=(True, "")),
         patch(
             "backend.services.safe_fetch.safe_fetch",
             return_value=(200, {"content-type": "text/calendar"}, body.encode()),

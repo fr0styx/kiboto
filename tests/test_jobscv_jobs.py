@@ -393,6 +393,9 @@ def test_the_server_sends_the_same_english_as_the_page(schedules, monkeypatch, t
     for _kind, key, words in jobs_waits._TITLES.values():
         assert en[key] == words, key
     now, _smart, cfg = schedules
+    from backend.services import calendar_store
+
+    calendar_store.transact(lambda s: s.update(feeds=[{"id": "f1", "url": "https://cal.example.org/a.ics"}]))
     seen = set()
     for kib in (
         '{"enabled": true, "watched_paths": ["/x"]}',

@@ -412,6 +412,8 @@ Settings › System › About and name: the NAS's name, version and update line,
 
 Settings › System › Diagnostics has Make a file for support, the same file as before.
 
+Calendar: a QR code for DAVx⁵ beside the Android steps, and the sidebar says on how many phones your calendars are.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -483,6 +485,8 @@ App Center: the container settings form no longer needs the real passwords; hidd
 Settings: a link to Date and time, Diagnostics or another page of System could show the wrong page until System had been opened once.
 
 Network: Network check and the speed test open even when the network layout cannot be read.
+
+Calendar: subscribed links (Google, iCal) are now read again every 6 hours, as Calendar's settings said; a link that can't be read keeps its last events and says when it last worked, and Jobs' Coming up lists the refresh.
 
 #### Removed
 

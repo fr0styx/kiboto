@@ -1290,3 +1290,63 @@ describe('invitations (caldav4)', () => {
     expect(q('.calx-chip[data-calx-ev="e-fam"]').classList.contains('is-asked')).toBe(false);
   });
 });
+
+describe('calendar links and phones (calfix-a)', () => {
+  const PHONES = (on, n) => ({
+    on,
+    user: 'sam',
+    path: '/dav/',
+    passwords: Array.from({ length: n }, (_, i) => ({ token_id: `t${i}`, name: `Phone ${i}`, last_used_at: null })),
+  });
+  const withPhones = (data) => {
+    const base = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) => (url === '/api/calendar/phones' ? structuredClone(data) : base(url)));
+  };
+
+  it('the sidebar says on how many phones the calendars are, or offers to set one up', async () => {
+    withPhones(PHONES(true, 2));
+    await openAt();
+    expect(text('.calx-navfoot [data-calx="phones"]')).toBe('Phones: 2 · Add a phone');
+    expect(gets().filter((u) => u === '/api/calendar/phones')).toHaveLength(1);
+    await C.load(); // a week on: the phones are not read again
+    expect(gets().filter((u) => u === '/api/calendar/phones')).toHaveLength(1);
+    C.closeCalendarApp();
+    withPhones(PHONES(false, 2)); // phones turned off: the passwords no longer sync
+    await openAt();
+    expect(text('.calx-navfoot [data-calx="phones"]')).toBe('Your phones: set up');
+  });
+
+  it('the Android steps carry a QR code for DAVx⁵ with the address', async () => {
+    withPhones(PHONES(true, 0));
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx-qr] svg')).not.toBeNull());
+    const box = q('[data-calx-qr]');
+    expect(box.getAttribute('role')).toBe('img');
+    expect(box.getAttribute('aria-label')).toBe('QR code with the calendar address for DAVx⁵');
+    expect(box.dataset.calxQr).toMatch(/^https:\/\/.*\/dav\/$/);
+    expect(text('.calx-qrbox')).toBe('Scan in DAVx⁵');
+    expect(text('[data-calx-card~="phones"]')).toContain('In DAVx⁵ scan the code');
+  });
+
+  it('a link that could not be read says when it last worked', async () => {
+    const base = api.get.getMockImplementation();
+    const last = new Date(2026, 11, 8, 9, 5).getTime() / 1000;
+    api.get.mockImplementation(async (url) =>
+      url.startsWith('/api/calendar/feeds')
+        ? { feeds: [{ id: 'f1', name: 'School terms', color: 'green', last_synced: last, error: 'Failed' }] }
+        : base(url)
+    );
+    await openAt();
+    click('[data-calx="settings"]');
+    await vi.waitFor(() => expect(q('[data-calx-card~="calendars"]')).not.toBeNull());
+    expect(text('[data-calx-card~="calendars"]')).toContain(
+      `Subscribed link · could not be read · last worked ${S.linkTime(last)}`
+    );
+    const hhmm = (d) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d);
+    expect(S.linkTime(last)).not.toBe(hhmm(new Date(last * 1000))); // another day: its date too
+    expect(S.linkTime(last)).toContain(hhmm(new Date(last * 1000)));
+    const now = new Date(2026, 11, 10, 14, 20);
+    expect(S.linkTime(now.getTime() / 1000 - 600, now)).toBe(hhmm(new Date(2026, 11, 10, 14, 10))); // today: the time only
+  });
+});

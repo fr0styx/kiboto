@@ -292,10 +292,11 @@ export function navHtml(state, today) {
     .sort((a, b) => Number(Boolean(b.family)) - Number(Boolean(a.family)));
   const other = cals.filter((c) => c.kind === 'holidays' || c.kind === 'feed');
   const deleted = state.data?.deleted || 0;
+  const phones = state.phoneCount || 0; // the person's phone passwords, while phones sync
   return html`${miniHtml(state, today)}
     <div class="calx-groups">${group('calx.g_mine', 'Mine', mine)}${group('calx.g_shared', 'Shared', shared)}${group('calx.g_other', 'Other', other)}</div>
     <div class="calx-navfoot">
-      <button type="button" class="calx-link" data-calx="phones">${icon('phone')}<span>${t('calx.phones_link', 'Your phones: set up')}</span>${icon('right', 'calx-svg-s')}</button>
+      <button type="button" class="calx-link" data-calx="phones">${icon('phone')}<span>${phones ? t('calx.phones_on', 'Phones: {n} · Add a phone', { n: phones }) : t('calx.phones_link', 'Your phones: set up')}</span>${icon('right', 'calx-svg-s')}</button>
       <button type="button" class="calx-foot-b" data-calx="deleted">${icon('trash')}<span>${t('calx.recently_deleted', 'Recently deleted')}</span><span class="calx-count">${deleted}</span></button>
     </div>`;
 }

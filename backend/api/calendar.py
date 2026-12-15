@@ -10,8 +10,6 @@ import dataclasses
 import datetime as dt
 import http.client
 import logging
-import time
-import urllib.request
 import uuid
 from typing import Any, Optional
 
@@ -21,8 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError
 from backend.logging_config import one_line
-from backend.services import calendar_store, family_dav, ical, ical_items
-from backend.services.ssrf_guard import validate_public_url
+from backend.services import calendar_feeds, calendar_store, family_dav, ical, ical_items
 
 logger = logging.getLogger(__name__)
 
@@ -68,72 +65,10 @@ def _parse_ics_content(ics_text: str, feed_id: str, feed_name: str, feed_color: 
     return ical_items.feed_items(ics_text, feed_id, feed_name, feed_color)
 
 
-def _feed_target(url: str) -> tuple[str | None, str, str]:
-    """Where a feed is read from and how: (address or None, safe_fetch context, why not).
-
-    Feeds come from the internet, with one exception: the family calendar in the office suite
-    on this NAS, which only its own subscription link reaches (NFEAT-7).
-    """
-    url = url.strip()
-    family = family_dav.family_calendar_url(url)
-    if family:
-        return family, "lan", ""
-    if url.startswith("webcal://"):
-        url = "https://" + url[len("webcal://") :]
-    is_safe, err_msg = validate_public_url(url)
-    return (url if is_safe else None), "public", err_msg
-
-
-def _fetch_text(raw_url: str, where: str) -> str:
-    """The calendar text at a feed's address (safe_fetch, at most 10 MB). Raises on an answer that
-    is not 200."""
-    from backend.services.safe_fetch import safe_fetch
-
-    status, hdrs, body = safe_fetch(
-        raw_url,
-        context=where,
-        headers={
-            "User-Agent": "Kiboto-Calendar/1.0 (Home Cloud OS; +https://kiboto.local)",
-            "Accept": "text/calendar, text/plain, */*",
-        },
-        timeout=12,
-        max_bytes=10 * 1024 * 1024,
-    )
-    if status != 200:
-        raise ValueError(f"HTTP {status}")
-    ctype = hdrs.get("content-type", "")
-    charset = ctype.split("charset=", 1)[1].split(";")[0].strip() if "charset=" in ctype else "utf-8"
-    return body.decode(charset or "utf-8", errors="replace")
-
-
-async def _sync_single_feed(feed: dict[str, Any]) -> list[dict[str, Any]]:
-    """
-    Fetches and parses a single calendar feed securely.
-    """
-    if not feed.get("url", "").strip():
-        feed["error"] = "Empty URL"
-        return []
-    raw_url, where, err_msg = await asyncio.to_thread(_feed_target, feed["url"])
-    if not raw_url:
-        feed["error"] = f"Security blocked: {err_msg}"
-        return []
-
-    try:
-        ics_text = await asyncio.to_thread(_fetch_text, raw_url, where)
-        events = _parse_ics_content(
-            ics_text,
-            feed_id=feed["id"],
-            feed_name=feed.get("name", "Calendar"),
-            feed_color=feed.get("color", "#00f0ff"),
-        )
-        feed["last_synced"] = time.time()
-        feed["event_count"] = len(events)
-        feed["error"] = None
-        return events
-    except Exception as exc:
-        logger.warning(f"[Calendar] Sync failed for feed {one_line(feed.get('name'))}: {one_line(exc)}")
-        feed["error"] = f"Failed fetching calendar: {str(exc)[:120]}"
-        return []
+async def _sync_single_feed(feed: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Reads one feed (calendar_feeds.read, in a thread): its events, or None when it could not be
+    read (the feed's `error` says why; its last good events stay)."""
+    return await asyncio.to_thread(calendar_feeds.read, feed)
 
 
 # -------------------------------------------------------------------------
@@ -284,7 +219,7 @@ async def add_or_update_calendar_feed(
     Adds a new calendar provider feed (e.g. Google Calendar iCal URL) or updates one of the caller's.
     """
     owner = _owner_id(principal)
-    target, where, err_msg = await asyncio.to_thread(_feed_target, feed.url)
+    target, where, err_msg = await asyncio.to_thread(calendar_feeds.feed_target, feed.url)
     if not target:
         raise HTTPException(status_code=400, detail=f"Invalid or disallowed calendar URL: {err_msg}")
 
@@ -295,8 +230,8 @@ async def add_or_update_calendar_feed(
         "color": feed.color or "#00f0ff",
         "enabled": feed.enabled,
         "provider": "family" if where == "lan" else (feed.provider or "google"),
-        "last_synced": feed.last_synced,
-        "event_count": feed.event_count,
+        "last_synced": None,
+        "event_count": 0,
         "error": None,
         "owner": owner,
     }
@@ -308,6 +243,11 @@ async def add_or_update_calendar_feed(
             raise HTTPException(status_code=404, detail="Calendar feed not found")
         feed_item["id"] = feed.id if idx is not None and feed.id else str(uuid.uuid4())
         if idx is not None:
+            old = feeds[idx]
+            if old.get("url") == feed_item["url"]:  # the same link: its readings and events stay
+                feed_item.update({k: old[k] for k in ("last_tried", "last_synced", "event_count", "error") if k in old})
+            else:  # another address: the old one's events go
+                store["feed_events"] = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") != feed.id]
             feeds[idx] = feed_item
         else:
             feeds.append(feed_item)
@@ -315,26 +255,13 @@ async def add_or_update_calendar_feed(
         return str(feed_item["id"])
 
     async with _calendar_lock:
-        feed_id = await asyncio.to_thread(_mutate, save_feed)
+        await asyncio.to_thread(_mutate, save_feed)
 
-    # Automatically trigger sync for the new/updated feed
+    # read at once: a link that can't be read keeps the events of its last good reading
     if feed.enabled:
         events = await _sync_single_feed(feed_item)
-
-        def store_events(store: dict[str, Any]) -> None:
-            # Remove previous events for this feed
-            other_events = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") != feed_id]
-            store["feed_events"] = other_events + events
-            # Update feed in list
-            for f in store.get("feeds", []):
-                if f.get("id") == feed_id:
-                    f["last_synced"] = feed_item.get("last_synced")
-                    f["event_count"] = len(events)
-                    f["error"] = feed_item.get("error")
-                    break
-
         async with _calendar_lock:
-            await asyncio.to_thread(_mutate, store_events)
+            await asyncio.to_thread(_mutate, lambda store: calendar_feeds.keep(store, feed_item, events))
 
     return {"status": "ok", "message": "Calendar feed saved", "feed": _public_item(feed_item)}
 
@@ -367,25 +294,16 @@ async def sync_all_calendar_feeds(principal: AuthenticatedPrincipal = Depends(ge
         store = await asyncio.to_thread(_load_calendar_store)
         feeds = [dict(f) for f in store.get("feeds", []) if _is_mine(f, principal)]
 
-    new_events: dict[str, list[dict[str, Any]]] = {}
-    synced_count = 0
-
+    total = synced_count = 0
     for feed in feeds:
         if not feed.get("enabled", True):
             continue
-        new_events[feed["id"]] = await _sync_single_feed(feed)
+        events = await _sync_single_feed(feed)
         synced_count += 1
+        total += len(events or [])
+        async with _calendar_lock:
+            await asyncio.to_thread(_mutate, lambda store, f=feed, evs=events: calendar_feeds.keep(store, f, evs))
 
-    def store_synced(store: dict[str, Any]) -> None:
-        synced = {f["id"]: f for f in feeds}
-        store["feeds"] = [synced.get(f.get("id"), f) if _is_mine(f, principal) else f for f in store.get("feeds", [])]
-        kept = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") not in new_events]
-        store["feed_events"] = kept + [ev for evs in new_events.values() for ev in evs]
-
-    async with _calendar_lock:
-        await asyncio.to_thread(_mutate, store_synced)
-
-    total = sum(len(evs) for evs in new_events.values())
     return {
         "status": "ok",
         "message": f"Successfully synced {synced_count} calendar feed(s)",
@@ -430,7 +348,7 @@ async def copy_office_family_calendar(
     if not url:
         raise ApiError(409, "This link is not the office suite's family calendar on this NAS.", "calendar_not_office")
     try:
-        text = await asyncio.to_thread(_fetch_text, url, "lan")
+        text = await asyncio.to_thread(calendar_feeds.fetch_text, url, "lan")
         cal = ical.parse(text, ical.FEED_LIMITS, lenient=True)
     except (OSError, ValueError, http.client.HTTPException) as exc:  # stopped, moved or not a calendar: nothing copied
         logger.warning("[Calendar] the office suite's family calendar was not read: %s", one_line(exc))

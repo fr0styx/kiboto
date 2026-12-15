@@ -245,6 +245,29 @@ describe('the Jobs window', () => {
     expect(/** @type {HTMLElement} */ (win().querySelector('[data-jobsapp-scope]')).hidden).toBe(false);
   });
 
+  it('lists the refresh of the calendar links every 6 hours, with a link to Calendar (calfix-a)', async () => {
+    const coming = COMING();
+    coming.items.push({
+      id: 'calendar:links',
+      kind: 'calendar_sync',
+      title: 'Refresh the calendar links',
+      title_id: 'jobs.cu.cal_links',
+      at: at(1, 16, 30),
+      every: '6h',
+      app: 'calendar',
+      note_id: 'jobs.cu.cal_links_n',
+      note: 'Links: 2',
+      note_params: { n: 2 },
+    });
+    answer(coming);
+    openJobsApp();
+    await vi.waitFor(() => expect(win().querySelectorAll('.jobsapp-cu').length).toBe(4));
+    const row = /** @type {HTMLElement} */ ([...win().querySelectorAll('.jobsapp-cu')].at(-1));
+    expect(row.textContent).toContain('Refresh the calendar links');
+    expect(row.textContent).toContain('Every 6 hours · Links: 2');
+    expect(row.querySelector('[data-jobsapp-open="calendar"]')?.textContent).toBe('Calendar ›');
+  });
+
   it('gives no Change links, Try again or Start now to someone who is not an administrator', async () => {
     /** @type {any} */ (globalThis).kibotoUser = { username: 'alex', scopes: ['files:read'] };
     answer(COMING(false));

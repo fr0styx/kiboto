@@ -48,7 +48,7 @@ def test_calendar_events_are_private_to_their_owner(client, calendar_file):
 
 
 def test_calendar_feeds_and_their_urls_stay_with_their_owner(client, calendar_file):
-    from backend.api import calendar as cal
+    from backend.services import calendar_feeds as cal
 
     alice, bob = _session(client, "fa"), _session(client, "fb")
     with patch.object(cal, "validate_public_url", return_value=(True, "")):

@@ -51,6 +51,18 @@ function nameForm(kind, cal, words) {
     <div class="calx-formrow"><button type="button" class="calx-btn" data-calx="sform-cancel">${t('mw.cancel', 'Cancel')}</button><button type="submit" class="calx-btn is-primary">${words}</button></div></form>`;
 }
 
+/** When a link was last read: its time today, else its day and time. */
+export function linkTime(secs, now = new Date()) {
+  const at = new Date(secs * 1000);
+  const today = at.toDateString() === now.toDateString();
+  const opts = /** @type {Intl.DateTimeFormatOptions} */ (
+    today
+      ? { hour: '2-digit', minute: '2-digit' }
+      : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+  );
+  return new Intl.DateTimeFormat(undefined, opts).format(at);
+}
+
 function myCalendarsCard(state) {
   const own = (state.data?.calendars || []).filter((c) => c.kind === 'personal');
   const hidden = state.hidden || new Set();
@@ -65,13 +77,12 @@ function myCalendarsCard(state) {
       <button type="button" class="calx-ib is-small" data-calx-form="edit:${c.id}" aria-label="${t('calx.edit_cal', 'Change {name}', { name: calName(c) })}" title="${t('calx.edit_cal', 'Change {name}', { name: calName(c) })}">${icon('pencil')}</button></li>${edit}`;
   });
   const feeds = (state.feedList || []).map((f) => {
-    const when = f.last_synced
-      ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(
-          new Date(f.last_synced * 1000)
-        )
-      : '';
+    const when = f.last_synced ? linkTime(f.last_synced) : '';
+    // a link that can't be read keeps its last good events: say when that reading was
     const sub = f.error
-      ? t('calx.link_failed', 'Subscribed link · could not be read')
+      ? when
+        ? t('calx.link_failed_at', 'Subscribed link · could not be read · last worked {time}', { time: when })
+        : t('calx.link_failed', 'Subscribed link · could not be read')
       : when
         ? t('calx.link_updated', 'Subscribed link · updated {time}', { time: when })
         : t('calx.link_sub', 'Subscribed link');

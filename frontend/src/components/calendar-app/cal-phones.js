@@ -4,7 +4,8 @@
  * listed with when and from which address it was last used, and removed here. Phones sign in at
  * /dav/ with the user name and a phone password, never the account password. "Get the set-up file"
  * and "Set up an iPhone" download the iPhone set-up file (.mobileconfig): this address, the user
- * name and /dav/, never a password; the iPhone asks for a phone password once.
+ * name and /dav/, never a password; the iPhone asks for a phone password once. On Android, DAVx⁵
+ * scans the address from a QR code beside it (calfix-a).
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
@@ -74,7 +75,8 @@ export function phonesCard() {
       <div><h4>${t('calx.iphone', 'iPhone or iPad')}</h4><ol>${step(1, t('calx.ios_1', 'Make a password for the phone below.'))}${step(2, t('calx.ios_2', 'Get the set-up file and open it on the iPhone: Settings › Profile downloaded › Install.'))}${step(3, t('calx.ios_3', 'Type the phone password once when it asks.'))}</ol>
         <button type="button" class="calx-btn" data-calx-phone="profile"${d.on ? '' : html` disabled title="${off}"`}>${icon('download')}${t('calx.get_file', 'Get the set-up file')}</button>
         <p class="calx-hint">${t('calx.ios_unsigned', 'iOS calls the file “Not signed”: this NAS made it. It holds no password, only this address and your user name.')}</p></div>
-      <div><h4>${t('calx.android', 'Android')}</h4><ol>${step(1, t('calx.and_1', 'Install DAVx⁵ from the Play Store or F-Droid.'))}${step(2, t('calx.and_2', 'Make a password for the phone below.'))}${step(3, t('calx.and_3', 'In DAVx⁵ add an account with this address, sign in with your name and the phone password, tick calendars and tasks.'))}</ol>
+      <div><h4>${t('calx.android', 'Android')}</h4><div class="calx-addrqr"><ol>${step(1, t('calx.and_1', 'Install DAVx⁵ from the Play Store or F-Droid.'))}${step(2, t('calx.and_2', 'Make a password for the phone below.'))}${step(3, t('calx.and_3', 'In DAVx⁵ scan the code, sign in with your name and the phone password, tick calendars and tasks.'))}</ol>
+        <div class="calx-qrbox"><span class="calx-qr" role="img" aria-label="${t('calx.qr_davx', 'QR code with the calendar address for DAVx⁵')}" data-i18n-aria-label="calx.qr_davx" data-calx-qr="${address}"></span><span class="calx-hint">${t('calx.scan_davx', 'Scan in DAVx⁵')}</span></div></div>
         <p class="calx-hint">${t('calx.address', 'Address:')}</p><code class="calx-addr">${address}</code>
         ${d.user ? html`<p class="calx-hint">${t('calx.user_name', 'User name:')}</p><code class="calx-addr">${d.user}</code>` : ''}</div>
     </div>
@@ -83,6 +85,24 @@ export function phonesCard() {
     ${off ? html`<p class="calx-hint">${off}</p>` : ''}${madeBox()}${nameForm()}${passwordRows(d.passwords || [])}
     <p class="calx-hint">${t('calx.password_note', 'A phone password opens your calendars and tasks only, nothing else. Your sign-in password never goes on a phone.')}</p>
   </section>`;
+}
+
+/**
+ * Draws the DAVx⁵ code in the Android column: the address as a caldavs:// link, which DAVx⁵ opens
+ * with the address filled in (the helper and the qrcode library load only now). No code: the box goes.
+ * @param {ParentNode} root
+ */
+export async function fillPhoneQr(root) {
+  const box = /** @type {HTMLElement | null} */ (root.querySelector('[data-calx-qr]'));
+  if (!box) return;
+  try {
+    const { fillQr, davLink } = await import('../family-calendar.js');
+    await fillQr(box, davLink(box.dataset.calxQr || ''));
+  } catch {
+    box.closest('.calx-qrbox')?.remove();
+    return;
+  }
+  if (!box.firstChild) box.closest('.calx-qrbox')?.remove();
 }
 
 /** The household's switch, in "Who may use it" (administrators). */

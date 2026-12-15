@@ -73,6 +73,7 @@ export const state = {
   /** @type {any[] | null} */ results: null,
   q: '',
   /** @type {any} */ menu: null,
+  phoneCount: 0, // the person's phone passwords while phones sync (the sidebar's foot)
   seq: 0,
 };
 
@@ -121,6 +122,7 @@ export async function load() {
     api.get(`/api/calendar/overview?start=${start}&end=${end}`),
     api.get(`/api/calendar/events?start_date=${start}&end_date=${end}`).catch(() => null),
     api.get('/api/calendar/feeds').catch(() => null),
+    P.phones.data ? null : P.loadPhones(), // once: the sidebar says how many phones sync
   ]).catch((err) => {
     showToast(err?.message || t('calx.not_read', 'Calendar could not be read just now.'), 'error');
     return [null, null, null];
@@ -243,9 +245,12 @@ export function render() {
   const focusSel = activeSelector();
   app.classList.toggle('is-phone', onPhone());
   app.classList.toggle('is-settings', state.page === 'settings');
+  const ph = P.phones.data;
+  state.phoneCount = ph?.on ? (ph.passwords || []).length : 0;
   if (state.page === 'settings') {
     app.innerHTML = String(S.settingsHtml(state));
     S.applyFind(app);
+    P.fillPhoneQr(app);
   } else {
     app.innerHTML = String(onPhone() ? phoneHtml() : desktopHtml());
     placeBlocks(app);
@@ -838,6 +843,7 @@ export function openCalendarApp(opts = {}) {
     state.layer = '';
     state.data = null;
     state.q = '';
+    P.phones.data = null; // whoever opens it now: their own phones
   }
   state.day = day;
   state.mini = day;

@@ -3,8 +3,9 @@
 Read from where each app keeps its schedule: backup jobs and off-site backups, snapshot schedules, the
 drives' health tests and the storage check (scheduler.get_smart_schedule), each pool's monthly check
 (protection_jobs), the daily look for app updates, the nightly check and copy of Kiboto's own folder,
-copies to replicas, virtual machines' backup plans, and Kib reading new and changed files. Only saved
-settings are read: nothing here starts an engine or asks a drive anything.
+copies to replicas, virtual machines' backup plans, Kib reading new and changed files, and reading
+Calendar's subscribed links again. Only saved settings are read: nothing here starts an engine or
+asks a drive anything.
 Times are the server's local clock, as the schedulers count them; a run that is already due (it may
 be waiting for its drives) is shown at `now`.
 """
@@ -400,6 +401,30 @@ def _kib(now: float) -> list[dict[str, Any]]:
     ]
 
 
+def _calendar_links(now: float) -> list[dict[str, Any]]:
+    """Calendar's subscribed links, each read again 6 hours after it was last tried (calendar_feeds).
+    The household sees how many, not whose or which: a link's name is its owner's own."""
+    from backend.services import calendar_feeds
+
+    count, at = calendar_feeds.next_refresh(now)
+    if not count:
+        return []
+    return [
+        _item(
+            "calendar:links",
+            "calendar_sync",
+            "jobs.cu.cal_links",
+            "Refresh the calendar links",
+            at,
+            "6h",
+            "calendar",
+            note_id="jobs.cu.cal_links_n",
+            note=f"Links: {count}",
+            note_params={"n": count},
+        )
+    ]
+
+
 _SOURCES = (
     _backups,
     _offsite,
@@ -411,6 +436,7 @@ _SOURCES = (
     _replication,
     _vm_plans,
     _kib,
+    _calendar_links,
 )
 
 

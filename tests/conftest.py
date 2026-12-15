@@ -340,6 +340,9 @@ def _fresh_hardware_state():
     from backend.hardware import docker_condition
 
     docker_condition._REFUSED.clear()  # a start one test refused is not why the next test's app stopped
+    from backend.services import scheduler
+
+    scheduler._CALENDAR_LINKS["at"] = 0.0  # one test's look at the calendar links does not hold off the next's
     Z_STATE.critical_alert_at = 0.0
     Z_STATE.thermal_watchdog_engaged = False
     Z_STATE.cached_smart_data.clear()

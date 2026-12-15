@@ -74,7 +74,7 @@ class ScheduledJob(BaseModel):
     title_id: str = ""
     title_params: dict[str, Any] = {}
     at: float | None = None  # its next run (server clock); None: when the NAS is idle
-    every: str = ""  # hourly, daily, weekly, monthly, window (in set hours), idle
+    every: str = ""  # hourly, 6h, daily, weekly, monthly, window (in set hours), idle
     app: str = ""  # the app whose settings hold it (Start's app id)
     note_id: str = ""
     note: str = ""

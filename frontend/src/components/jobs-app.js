@@ -184,6 +184,7 @@ const APP_NAMES = {
   'drive-health': ['dh.title', 'Drive Health'],
   storage: ['mgmt.sidebar_storage', 'Storage'],
   backup: ['mgmt.sidebar_backup', 'Backup'],
+  calendar: ['mgmt.sidebar_calendar', 'Calendar'],
 };
 const appName = (/** @type {string} */ id) => (APP_NAMES[id] ? t(APP_NAMES[id][0], APP_NAMES[id][1]) : '');
 const look = (/** @type {any} */ job) => LOOK[job.kind] || ['app', 'teal'];
@@ -506,6 +507,7 @@ export function timeWord(item) {
 
 const EVERY = {
   hourly: ['snap.every_hourly', 'Every hour'],
+  '6h': ['jobsapp.e_6h', 'Every 6 hours'],
   daily: ['snap.every_daily', 'Every day'],
   weekly: ['mw.weekly', 'Weekly'],
   monthly: ['jobsapp.e_monthly', 'Monthly'],

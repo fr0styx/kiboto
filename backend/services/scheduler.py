@@ -251,6 +251,29 @@ def _run_calendar_reminders(now: float) -> None:
         logger.warning("[Scheduler] Calendar reminders failed: %s", e)
 
 
+CALENDAR_LINKS_EVERY_SECS = 900
+_CALENDAR_LINKS = {"at": 0.0}
+
+
+def _maybe_refresh_calendar_links(now: float) -> None:
+    """Calendar's subscribed links, every 15 minutes, in a thread of its own (an outside server that
+    is slow holds up nothing else): each link is read again 6 hours after it was last tried, one at
+    a time (calendar_feeds.refresh_due; the calendar file is on the system disk)."""
+    if now - _CALENDAR_LINKS["at"] < CALENDAR_LINKS_EVERY_SECS:
+        return
+    _CALENDAR_LINKS["at"] = now
+    on_its_own("calendar links", _run_calendar_links, now)
+
+
+def _run_calendar_links(now: float) -> None:
+    try:
+        from backend.services import calendar_feeds
+
+        calendar_feeds.refresh_due(now)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        logger.warning("[Scheduler] Calendar links failed: %s", e)
+
+
 def _run_alert_retries(now: float) -> None:
     """Alerts that could not be sent are tried again (REL-22)."""
     try:
@@ -880,6 +903,7 @@ def _run_scheduled_tasks():
         _run_drive_notes(now)
         on_its_own("alert retries", _run_alert_retries, now)
         on_its_own("calendar reminders", _run_calendar_reminders, now)
+        _maybe_refresh_calendar_links(now)
         _run_replication(now)
         _run_vm_plans(now)
         _run_usb_disks()
