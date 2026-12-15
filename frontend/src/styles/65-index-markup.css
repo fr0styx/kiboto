@@ -49,7 +49,7 @@
 #setup-hw-fb { font-size: var(--kb-fs-xs); color: var(--lt-t-4ade80ff, #4ade80); }
 #setup-hw-fans { font-size: var(--kb-fs-xs); color: var(--lt-t-4ade80ff, #4ade80); }
 #setup-hw-leds { font-size: var(--kb-fs-xs); color: var(--lt-t-4ade80ff, #4ade80); }
-#setup-ups-badge { width: 8px; height: 8px; border-radius: 50%; background: var(--lt-b-6c8084ff, #6c8084); margin-right: 6px; }
+#setup-ups-badge { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lt-b-6c8084ff, #6c8084); margin-right: 6px; }
 #fb-current-path { font-family: monospace; font-size: var(--kb-fs-xs); padding: 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-5); border-radius: 6px; color: var(--ok2, #3498db); word-break: break-all; flex-wrap: wrap; gap: 2px; align-items: center; }
 #mfa-qr-container { background:#fff; border-radius:8px; padding:12px; justify-content:center; align-items:center; margin:0 auto 14px; width:220px; height:220px; box-shadow:var(--kb-elev-2, 0 4px 14px rgba(0,0,0,0.4)); }
 #mfa-current-password { width:100%; border:1px solid rgba(var(--c-primary-text-rgb), 0.4); background:var(--kb-shade-30); padding:10px; color:var(--kb-text-strong); }

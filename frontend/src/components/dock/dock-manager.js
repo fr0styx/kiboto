@@ -507,7 +507,7 @@ export const DockManager = {
         return document.getElementById('screen-window') || document.getElementById('screen');
       }
       if (id === 'diagnostics') {
-        return document.getElementById('smart-modal-window') || document.querySelector('.smart-modal-window');
+        return document.querySelector('#smart-modal-overlay .smart-modal-window');
       }
       if (id === 'cloud-remote') {
         return document.getElementById('cloud-remote-window');

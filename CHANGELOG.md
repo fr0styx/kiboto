@@ -838,6 +838,8 @@ Weather widget: without a chosen place it asks for one from the first frame, ins
 
 Wallpapers: a person's own wallpaper is shown from the first moment of a refresh too, and a new wallpaper appears only once it has fully loaded, never half drawn or flashing.
 
+The reading windows (processor, memory, storage, fans, network) show their numbers as they open instead of a moment later.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

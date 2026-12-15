@@ -82,4 +82,4 @@ def test_the_wizard_welcome_leads_with_search_in_every_language():
         text = _read(f"frontend/src/locales/{lang}.js")
         line = next(ln for ln in text.splitlines() if '"setup.welcome_desc"' in ln)
         assert "Kib" in line and phrase in line, lang
-    assert "Find any file by what is in it" in _read("frontend/index.html")
+    assert "Find any file by what is in it" in _read("frontend/src/windows/setup-wizard.html")  # its markup (budgetmv2)

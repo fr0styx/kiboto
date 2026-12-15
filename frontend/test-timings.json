@@ -194,6 +194,7 @@
   "frontend/src/__tests__/bottom_sheet.test.js": 0.07,
   "frontend/src/__tests__/breadcrumb_fit.test.js": 0.32,
   "frontend/src/__tests__/browse_late_drawer.test.js": 0.08,
+  "frontend/src/__tests__/budgetmv2_lazy_dialogs.test.js": 1.0,
   "frontend/src/__tests__/budgetmv_first_load_moves.test.js": 0.17,
   "frontend/src/__tests__/bundle_queue_wait.test.js": 0.03,
   "frontend/src/__tests__/c11_community_catalog.test.js": 0.03,
