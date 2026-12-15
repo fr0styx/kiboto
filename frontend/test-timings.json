@@ -466,6 +466,7 @@
   "frontend/src/__tests__/image_viewer_window.test.js": 0.42,
   "frontend/src/__tests__/immich_settings.test.js": 0.04,
   "frontend/src/__tests__/inotify_dialog.test.js": 0.03,
+  "frontend/src/__tests__/instant_refresh.test.js": 0.25,
   "frontend/src/__tests__/internet_speed.test.js": 0.13,
   "frontend/src/__tests__/invites.test.js": 0.04,
   "frontend/src/__tests__/irqs_dialog.test.js": 0.04,

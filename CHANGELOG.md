@@ -340,6 +340,10 @@ Images and Kiboto OS: LibRaw's dcraw_emu (Debian's libraw-bin) is included, with
 
 RAW adjustments are saved only in the photo's XMP file, as the Camera Raw fields Lightroom reads; every other field of that file stays as it was, and the RAW file is never changed. The developed photo, its thumbnails, Kib's small picture and Download as JPEG follow them. Where a RAW photo is not developed, its thumbnail takes the crop and the exposure from the preview the camera stored.
 
+Desktop: a refresh shows the desktop as it was left from the first frame: the icons in their places (and the ones the person cannot open left out), the Hardware button, the UPS pill, the Jobs button, Kib's face and the Kiboto mark already there, and the widgets at their size. Only the numbers fill in afterwards.
+
+Desktop widgets: readings show a dash until the first numbers arrive, instead of sample values such as a full UPS battery, ONLINE or NPU + GPU, and a new value no longer moves the cards. The bars and dials take their first value at once instead of growing from zero.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -817,6 +821,10 @@ Front screen: the overview cards you untick, a preset, crisp white text and Big 
 Front panel › Overview cards: switching a card off or making it Compact now changes the front screen; before, those controls did nothing.
 
 Front panel: "Your own colour" now colours everything on the screen (rings, bars, labels, page numbers), not just the outlines.
+
+Desktop widgets: the first numbers after a page load were drawn only when they next changed, because the widgets started listening after they had arrived.
+
+Weather widget: without a chosen place it asks for one from the first frame, instead of showing an empty forecast first.
 
 #### Removed
 

@@ -66,6 +66,22 @@ describe('Jobs centre', () => {
     api.post.mockResolvedValue({ status: 'cancelling' });
   });
 
+  it('wires the button index.html draws (there from the first frame), once', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const index = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
+    const markup = index.match(/<button type="button" id="topbar-jobs-btn"[\s\S]*?<\/button>/)[0];
+    document.body.innerHTML = `<div class="suite-telemetry-pills">${markup}</div>`;
+    initJobsCentre();
+    initJobsCentre();
+    expect(document.querySelectorAll('#topbar-jobs-btn')).toHaveLength(1);
+    const btn = document.getElementById('topbar-jobs-btn');
+    expect(btn.getAttribute('data-i18n-aria-label')).toBe('jobs.title');
+    btn.click();
+    expect(document.getElementById('jobs-centre-title')).not.toBeNull();
+    await vi.waitFor(() => expect(document.getElementById('topbar-jobs-count').textContent).toBe('2'));
+  });
+
   it('shows how many jobs are running in the top bar', async () => {
     initJobsCentre();
     await vi.waitFor(() => expect(document.getElementById('topbar-jobs-count').textContent).toBe('2'));
