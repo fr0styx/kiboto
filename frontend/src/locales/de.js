@@ -16609,6 +16609,7 @@ export default {
   "fscr.all_good": "Alles in Ordnung",
   "fscr.asleep": "aus, solange nichts geschieht",
   "fscr.at_once": "Änderungen erscheinen sofort auf dem Display",
+  "fscr.show_page": "{page} jetzt auf dem Display zeigen",
   "fscr.big": "Groß und deutlich",
   "fscr.big_note": "Groß und deutlich: ein Wert auf einmal, hoher Kontrast.",
   "fscr.colours": "Farben",

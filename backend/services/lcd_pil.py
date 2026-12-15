@@ -161,6 +161,28 @@ def clear_text(prefs: dict | None) -> bool:
     return str((prefs or {}).get("lcd_text_clarity", "true")).strip().lower() not in ("false", "0", "off")
 
 
+def _mix(a: str, b: str, share: float) -> str:
+    """`share` of colour a, the rest of colour b (both #rrggbb)."""
+    pa = [int(a[i : i + 2], 16) for i in (1, 3, 5)]
+    pb = [int(b[i : i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(pa, pb, strict=True))
+
+
+def own_accent(colors: dict[str, str], accent: str) -> dict[str, str]:
+    """ "Your own colour" over a theme: every accent the screen draws takes it (rings, bars, labels, outlines,
+    the page number), the quiet text and the empty part of rings and bars lean towards it, and warning and
+    alert colours keep their meaning. Before, only the outlines followed it and the rings, bars and quiet text
+    kept the theme's own colour (owner photo, 15 Dec)."""
+    accent = accent.lower()
+    return {
+        "brand": accent,
+        "ok": accent,
+        "ok2": accent,
+        "muted": _mix(accent, colors["muted"], 0.5),
+        "track": _mix(accent, colors["bg"], 0.22),
+    }
+
+
 def palette(prefs: dict | None) -> dict[str, str]:
     """The theme the user picked for the LCD, with their accent colour if set. With "Crisp white
     text" a dark theme's letters are plain white and its colours stay on rings, bars and outlines
@@ -170,7 +192,7 @@ def palette(prefs: dict | None) -> dict[str, str]:
     colors = dict(THEMES.get(theme, THEMES["cyber"]))
     accent = str(prefs.get("lcd_custom_accent") or "").strip()
     if _HEX_COLOR.fullmatch(accent):
-        colors.update(brand=accent, ok2=accent)
+        colors.update(own_accent(colors, accent))
     clear = clear_text(prefs)
     if clear and theme in THEMES and theme != "light":
         colors["fg"] = CLEAR_FG

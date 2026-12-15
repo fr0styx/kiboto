@@ -168,6 +168,16 @@ describe('Front screen: the window as the board draws it', () => {
     await vi.waitFor(() => expect(q('#fsapp-power').checked).toBe(true));
   });
 
+  it('clicking a page in Pages shows that page on the screen now; a page that is off cannot (15 Dec)', async () => {
+    const w = await opened();
+    const show = /** @type {HTMLButtonElement} */ (w.querySelector('[data-page="drives"] [data-fsapp="show"]'));
+    expect(show.getAttribute('aria-label')).toMatch(/Drives/);
+    show.click();
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/lcd/page', { page: 1 }));
+    const off = /** @type {HTMLButtonElement} */ (w.querySelector('.fsapp-pg.is-off [data-fsapp="show"]'));
+    if (off) expect(off.disabled).toBe(true);
+  });
+
   it('turns and pauses the page from the app', async () => {
     const w = await opened();
     /** @type {HTMLElement} */ (w.querySelector('[data-fsapp="next"]')).click();

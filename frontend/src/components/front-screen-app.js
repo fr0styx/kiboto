@@ -174,11 +174,10 @@ function shell() {
   const idle = IDLE.map(([v, w]) => html`<option value="${v}">${w()}</option>`);
   return html`<div id="${WIN_ID}" class="os-window fsapp" role="dialog" aria-labelledby="fsapp-title" data-tab="screen">
     <div class="os-window-header">
-      <div class="os-window-title"><svg class="ic fsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span>${t('front.title', 'Front panel')}</span></div>
+      <div class="os-window-title"><svg class="ic fsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="fsapp-title">${t('front.title', 'Front panel')}</span></div>
       <div class="os-window-controls">${ctl('min', 'min-btn', t('window.minimize', 'Minimize'))}${ctl('close', 'close-btn', t('window.close', 'Close'))}</div>
     </div>
     <div class="fsapp-top">
-      <h1 class="fsapp-h1" id="fsapp-title">${t('front.title', 'Front panel')}</h1>
       <span class="fsapp-line">${t('fscr.line', 'The small screen on the front of this NAS: what it shows, and when')}</span>
       <span class="fsapp-live">${svg(PATHS.check)}${t('fscr.at_once', 'Changes show on the screen at once')}</span>
       <span class="fsapp-pill" data-fsapp-pill></span>
@@ -387,8 +386,10 @@ function drawPages(win = _win) {
       const m = miniOf(id);
       mini = html`<div class="fsapp-mini" aria-hidden="true"><span class="fsapp-mini-label">${m.label}</span><span class="fsapp-mini-value ${m.tone ? `is-${m.tone}` : ''}">${m.value}</span><span class="fsapp-mini-bars"><i></i><i></i><i></i></span></div>`;
     }
+    // the picture shows that page on the screen now (owner 15 Dec): only a page that is on, for those who may
+    const show = t('fscr.show_page', 'Show {page} on the screen now', { page: PAGE_NAME[id]() });
     return html`<li class="fsapp-pg ${on ? '' : 'is-off'} ${id === cur ? 'is-now' : ''}" data-page="${id}" draggable="${may ? 'true' : 'false'}">
-      ${mini}
+      <button type="button" class="fsapp-pg-show" data-fsapp="show" data-page-n="${PAGES.indexOf(id)}" aria-label="${show}" title="${show}" ${may && on ? '' : 'disabled'}>${mini}</button>
       <div class="fsapp-pg-row">
         <button type="button" class="fsapp-grip" data-fsapp="move" aria-label="${drag}: ${PAGE_NAME[id]()}" title="${drag}" ${may ? '' : 'disabled'}>${svg(PATHS.grip)}</button>
         <div class="fsapp-pg-text"><span class="fsapp-pg-name" id="fsapp-pg-${id}">${PAGE_NAME[id]()}</span><span class="fsapp-small">${PAGE_WHAT[id]()}</span></div>
@@ -638,6 +639,7 @@ function act(/** @type {HTMLElement} */ target) {
   const what = btn?.dataset.fsapp;
   if (!what || /** @type {HTMLButtonElement} */ (btn).disabled) return;
   if (what === 'prev' || what === 'next') lcdPage({ page: stepPage(what === 'next' ? 1 : -1) });
+  else if (what === 'show') lcdPage({ page: Number(btn.dataset.pageN) || 0 });
   else if (what === 'hold') lcdPage({ hold: btn.getAttribute('aria-pressed') !== 'true' });
   else if (what === 'fans') /** @type {any} */ (window).openManagementWindow?.('mgmt-pane-hardware-fans');
 }

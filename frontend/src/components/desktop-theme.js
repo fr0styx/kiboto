@@ -129,6 +129,44 @@ if (typeof window !== 'undefined') {
   window.syncDesktopTwinPreview = syncDesktopTwinPreview;
 }
 
+const HEX6 = new RegExp('^\\u0023[0-9a-f]{6}$', 'i');
+const OWN_ACCENT_VARS = ['--brand', '--ok', '--ok2', '--muted', '--track', '--lcd-brand', '--lcd-ok2', '--lcd-accent'];
+
+/** `share` of colour a, the rest of colour b (six-digit hex; anything else gives a). */
+function mixHex(a, b, share) {
+  const channels = (h) => (HEX6.test(h) ? [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)) : null);
+  const pa = channels(a);
+  const pb = channels(b);
+  if (!pa || !pb) return a;
+  return `#${pa
+    .map((x, k) =>
+      Math.round(x * share + pb[k] * (1 - share))
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
+}
+
+/**
+ * The screen's colours under "Your own colour", the same as the device's drawer (lcd_pil.own_accent).
+ * @param {string} accent six-digit hex colour
+ * @param {string} muted the theme's quiet text colour
+ * @param {string} bg the theme's background
+ */
+export function ownAccent(accent, muted, bg) {
+  const a = accent.toLowerCase();
+  return {
+    '--brand': a,
+    '--ok': a,
+    '--ok2': a,
+    '--muted': mixHex(a, muted, 0.5),
+    '--track': mixHex(a, bg, 0.22),
+    '--lcd-brand': a,
+    '--lcd-ok2': a,
+    '--lcd-accent': a,
+  };
+}
+
 export function applyLcdTheme(themeName, customAccent = null, textClarity = null) {
   if (themeName === 'appearance') {
     // "Same as Appearance" (frontcv-b): the colours the server sends for it, never a theme of that name
@@ -184,18 +222,22 @@ export function applyLcdTheme(themeName, customAccent = null, textClarity = null
       el.classList.add('lcd-theme-cyber');
     }
 
+    for (const name of OWN_ACCENT_VARS) el.style.removeProperty(name);
     if (customAccent) {
-      el.style.setProperty('--brand', customAccent);
-      el.style.setProperty('--ok2', customAccent);
-      el.style.setProperty('--lcd-brand', customAccent);
-      el.style.setProperty('--lcd-ok2', customAccent);
-      el.style.setProperty('--lcd-accent', customAccent);
-    } else {
-      el.style.removeProperty('--brand');
-      el.style.removeProperty('--ok2');
-      el.style.removeProperty('--lcd-brand');
-      el.style.removeProperty('--lcd-ok2');
-      el.style.removeProperty('--lcd-accent');
+      // "Your own colour" takes every accent the screen draws, as the device's own drawer does (lcd_pil.own_accent):
+      // rings, bars and labels (--ok) too, and quiet text and empty tracks lean towards it (owner photo, 15 Dec)
+      const css = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+      const base = (name, fallback) => (css?.getPropertyValue(name) || '').trim() || fallback;
+      const own = ownAccent(customAccent, base('--muted', ''), base('--bg', '')); // no theme colour read: the accent alone
+      // each name written out, so the stylesheet check sees where these variables come from
+      el.style.setProperty('--brand', own['--brand']);
+      el.style.setProperty('--ok', own['--ok']);
+      el.style.setProperty('--ok2', own['--ok2']);
+      el.style.setProperty('--muted', own['--muted']);
+      el.style.setProperty('--track', own['--track']);
+      el.style.setProperty('--lcd-brand', own['--lcd-brand']);
+      el.style.setProperty('--lcd-ok2', own['--lcd-ok2']);
+      el.style.setProperty('--lcd-accent', own['--lcd-accent']);
     }
 
     el.classList.toggle('text-clarity-on', Boolean(textClarity));

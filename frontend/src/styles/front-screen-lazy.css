@@ -8,7 +8,6 @@
 
 /* the title line: the name, what the app is for, "changes show at once", the screen's state */
 .fsapp-top { display: flex; align-items: center; gap: 14px; padding: 14px 20px 10px; flex-shrink: 0; flex-wrap: wrap; }
-.fsapp-h1 { margin: 0; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); }
 .fsapp-line { min-width: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
 .fsapp-live { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
 .fsapp-live .fsapp-svg { width: 14px; height: 14px; color: var(--ok); }
@@ -58,6 +57,11 @@
 .fsapp-pages { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .fsapp-pg { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
 .fsapp-pg.is-now { border-color: color-mix(in srgb, var(--brand) 60%, transparent); }
+/* the page's picture is a button that shows that page now (15 Dec) */
+.fsapp-pg-show { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; border-radius: var(--kb-radius-sm, 8px); cursor: pointer; }
+.fsapp-pg-show:hover:not(:disabled) .fsapp-mini { outline: 2px solid var(--brand); outline-offset: 2px; }
+.fsapp-pg-show:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.fsapp-pg-show:disabled { cursor: default; }
 .fsapp-pg.is-off .fsapp-mini { opacity: 0.6; } /* only the picture fades: the label stays readable (A11-UX-19) */
 .fsapp-pg.is-dragging { opacity: 0.5; }
 .fsapp-mini { display: grid; grid-template-columns: 1fr 84px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--kb-shade-40); min-height: 56px; box-sizing: border-box; }

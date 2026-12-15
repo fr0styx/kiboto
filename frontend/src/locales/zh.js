@@ -16609,6 +16609,7 @@ export default {
   "fscr.all_good": "一切正常",
   "fscr.asleep": "空闲时关闭",
   "fscr.at_once": "更改会立即显示在屏幕上",
+  "fscr.show_page": "现在在屏幕上显示{page}",
   "fscr.big": "大而清晰",
   "fscr.big_note": "大而清晰：一次显示一项读数，高对比度。",
   "fscr.colours": "颜色",
