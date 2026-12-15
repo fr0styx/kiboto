@@ -266,6 +266,7 @@ export default {
   "signin.use_passkey": "Utiliser une clé d'accès",
   "signin.verify": "Vérifier et se connecter",
   "signin.verifying": "Vérification…",
+  "srv.helper_ended": "Le temps de cet assistant est écoulé. Un administrateur peut lui donner plus de temps.",
   "srv.outside_hours_daily": "Vous pouvez vous connecter tous les jours de {start} à {end} (heure du serveur).",
   "srv.outside_hours_days": "Vous pouvez vous connecter ces jours-ci de {start} à {end} : {days} (heure du serveur).",
   "srv.place_not_a_folder": "{path} est un lien, pas un dossier : rien n'a été modifié.",

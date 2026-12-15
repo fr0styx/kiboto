@@ -45,7 +45,7 @@ export function personPageHtml(user, { me, roleName, avatarHtml = null }) {
       <h4 class="pp-h" id="pp-who">${h('pp.who', 'Who they are')}</h4>
       <label class="pp-field">${h('pp.name', 'Name')}<input type="text" class="tz-text-input" data-pp-name maxlength="80" value="${escapeHtml(user.display_name || '')}"></label>
       <label class="pp-field">${h('pp.email', 'Email')}<input type="email" class="tz-text-input" data-pp-email value="${escapeHtml(user.email || '')}"></label>
-      <label class="pp-field">${h('pp.role', 'Role')}<select class="tz-select-input" data-pp-role${isSelf ? ' disabled' : ''}></select></label>
+      <label class="pp-field">${h('pp.role', 'Role')}<select class="tz-select-input" data-pp-role${isSelf || user.role_id === 'helper' ? ' disabled' : ''}></select></label>
       <h4 class="pp-h">${h('pp.access', 'What they can use')}</h4>
       <label class="pp-field">${h('pp.quota', 'Storage limit (GB, empty = no limit)')}<input type="number" min="0" class="tz-text-input" data-pp-quota value="${quota}"></label>
       <div data-pp-hours-wrap${canBeLimited(user) ? '' : ' hidden'}>

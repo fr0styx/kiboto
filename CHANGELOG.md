@@ -584,6 +584,8 @@ Off-site backup: a new copy in Settings › Backup › Copies elsewhere can go t
 
 Backup › Computers (administrators): whole-PC backups of the Windows, Mac and Linux computers at home with the catalog's UrBackup app. Without it, Set it up opens its install with the backups on a shared folder you pick. Once connected the page lists each computer with its last file and disk image backup and whether it is backed up, late (3 days by default, changeable), failing or not backed up yet, and a late or failing computer raises the usual Backup notice. Add a computer gives the steps for UrBackup's client with this NAS's address; Restore opens UrBackup's own page. Kiboto's account in UrBackup can only read, and its password is kept sealed.
 
+People › Add a helper: a sign-in for someone helping you, for 1 hour, 24 hours, 3 days or 7 days, with a note. Kiboto makes the sign-in name and a password, shown once. A helper sees status, logs and the settings pages, changes a few settings (time, power profile, fans, front panel, UPS) and starts or restarts apps; the server refuses everything else on every request, including anything with people, passwords, sign-in rules or access keys, deleting, anyone's files or photos, terminals, restoring settings and updates. Sign-in stops at the end time and open sessions end with it; an administrator can end it early or give more time. People shows Helper and the time left, Activity marks what a helper did, and the administrators get a notice when a helper signs in.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -49,6 +49,7 @@ SEGMENTS: dict[str, str] = {
     "users": "people",
     "groups": "people",
     "invites": "people",
+    "helpers": "people",
     "security": "security",
     "tokens": "security",
     "network": "network",
@@ -134,6 +135,9 @@ LABELS: dict[tuple[str, str], tuple[str, str]] = {
     ("DELETE", "/api/groups/{name}"): ("group_remove", "Removed a group"),
     ("POST", "/api/invites"): ("invite_add", "Made an invite link"),
     ("DELETE", "/api/invites/{invite_id}"): ("invite_remove", "Removed an invite link"),
+    ("POST", "/api/helpers"): ("helper_add", "Added a helper"),
+    ("POST", "/api/helpers/{user_id}/more-time"): ("helper_more", "Gave a helper more time"),
+    ("POST", "/api/helpers/{user_id}/end"): ("helper_end", "Ended a helper's time early"),
     ("PUT", "/api/auth/me/profile"): ("profile_change", "Changed their name or e-mail address"),
     ("POST", "/api/auth/me/avatar"): ("avatar_set", "Changed their picture"),
     ("DELETE", "/api/auth/me/avatar"): ("avatar_remove", "Removed their picture"),
@@ -233,6 +237,9 @@ DETAILED: dict[str, tuple[str, str]] = {
     "share_remove": ("d_share_remove", "Removed the shared folder {name}"),
     "user_add": ("d_user_add", "Added {name}"),
     "user_remove": ("d_user_remove", "Removed {name}"),
+    "helper_add": ("d_helper_add", "Added {name} as a helper"),
+    "helper_more": ("d_helper_more", "Gave {name} more time as a helper"),
+    "helper_end": ("d_helper_end", "Ended {name}'s access as a helper"),
     "link_add": ("d_link_add", "Shared “{name}” with a link"),
 }
 

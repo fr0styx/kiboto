@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
-from backend import legacy_names, owned, runtime
+from backend import helper_access, legacy_names, owned, runtime
 from backend import settings as _settings
 from backend.config import DATA_DIR, POOL_PATH, docker_sock, logger
 from backend.config import docker_sock as _docker_sock_path
@@ -960,7 +960,10 @@ class SambaEngine:
         """Puts a person's password into Samba (or takes them out with delete=True). Samba gets a
         password only when Kiboto knows it in plain words, so one it did not take (its service not
         up yet) is kept in mind and handed over again at the person's next sign-in (#71: the admin
-        was missing from Samba, and every network sign-in failed until the password was changed)."""
+        was missing from Samba, and every network sign-in failed until the password was changed).
+        A helper account (mkt-g) never gets one."""
+        if not delete and _is_helper_account(username):
+            return False
         ok = self._sync_samba_user(username, password=password, delete=delete)
         if delete or password:
             note_password_handed(username, ok or delete)
@@ -1271,6 +1274,8 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
         if u.get("status") != "active" or not SMB_NAME.match(name):
             continue
         role = u.get("role_id") or ""
+        if role == helper_access.ROLE:
+            continue  # helpers open no shared folder (mkt-g)
         if role in admins:
             # an administrator opens every shared folder, as in Files, whatever the folder's own
             # list says (SET-01: always in; a new folder used to be off
@@ -1322,6 +1327,13 @@ def role_caps() -> dict[str, str]:
         else:
             caps[row["id"]] = "none"
     return caps
+
+
+def _is_helper_account(username: str) -> bool:
+    """A helper's sign-in (mkt-g): never an account on the file server."""
+    from backend.users_db import get_user_by_username
+
+    return helper_access.is_helper(get_user_by_username(username) or {})
 
 
 def _files_admin_roles() -> set[str]:

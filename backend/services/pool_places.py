@@ -12,7 +12,7 @@ pool the same way, unless machines were already made in the data folder: those s
 
 import os
 
-from backend import config, door, places
+from backend import config, door, helper_access, places
 from backend.config import logger
 from backend.hardware.pal import system_disk
 
@@ -53,6 +53,8 @@ def make_waiting_homes() -> list[str]:
         # only folders the pool is to hold: a record pointing elsewhere was chosen by hand, or has files
         if not name or os.path.dirname(home) != root or os.path.isdir(home):
             continue
+        if person.get("role_id") == helper_access.ROLE:
+            continue  # a helper has no private folder (mkt-g)
         try:
             user_spaces.ensure_home(name, int(person.get("storage_quota_bytes") or 0))
         except (OSError, RuntimeError, ValueError) as e:  # RuntimeError: the host door refused it

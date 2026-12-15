@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 import backend.config as config
-from backend import legacy_names, page_key
+from backend import helper_access, legacy_names, page_key
 from backend.auth import (
     NON_SESSION_FLAGS,
     SESSION_COOKIE,
@@ -450,6 +450,24 @@ def verify_mfa_token(token: str) -> dict | None:
         return None
 
 
+def _helper_time_over(user: dict[str, Any]) -> JSONResponse | None:
+    """403 for a helper whose time is over (mkt-g): the sign-in is refused, as every request is."""
+    if not helper_access.is_helper(user):
+        return None
+    from backend.users_db import helper_ends
+
+    if not helper_access.time_over(helper_ends(str(user.get("id") or ""))):
+        return None
+    log_security_event(
+        "helper.signin_ended",
+        "blocked",
+        actor_id=user.get("id"),
+        actor_username=user.get("username"),
+        details={"helper": True},
+    )
+    return error_response(403, helper_access.ENDED_TEXT, error=helper_access.ENDED, text=said(helper_access.ENDED))
+
+
 def _outside_signin_hours(user: dict[str, Any]) -> JSONResponse | None:
     """403 when the account may not be signed in now (COMP-13)."""
     from backend.signin_hours import allowed, describe, from_json, row_for
@@ -481,6 +499,8 @@ def _build_session_response(
     user: dict[str, Any], remember_me: bool, request: Request, method: str = "password", typed: str = ""
 ) -> JSONResponse:
     refused = _outside_signin_hours(user)
+    if refused is None:
+        refused = _helper_time_over(user)
     if refused is not None:
         return refused
     from backend.services import moved_in, smb_after_move
@@ -510,9 +530,13 @@ def _build_session_response(
         actor_username=user["username"],
         actor_ip=ip,
         actor_user_agent=ua,
-        details={"method": method},
+        details={"method": method, **({"helper": True} if helper_access.is_helper(user) else {})},
     )
     logger.info("Successful login for '%s' from %s via %s.", user["username"], ip, method)
+    if helper_access.is_helper(user):
+        from backend.services import helper_accounts
+
+        helper_accounts.tell_admins_signed_in(user, ip)  # one notice to the administrators (mkt-g)
 
     is_def_pwd = is_using_default_password()
     must_change = bool(user.get("must_change_password")) or is_def_pwd
@@ -1609,7 +1633,17 @@ def get_current_user_profile(request: Request):
         "mfa_setup_required": mfa_policy.account_needs_setup(user),
         "session_locked": False,
         "ai": _ai_for(user),
+        "helper_ends": _helper_ends(user),
     }
+
+
+def _helper_ends(user: dict[str, Any]) -> float | None:
+    """A helper's end time (mkt-g), for the note at the top of their desktop; None for everyone else."""
+    if not helper_access.is_helper(user):
+        return None
+    from backend.users_db import helper_ends
+
+    return helper_ends(str(user["id"]))
 
 
 def _ai_for(user: dict[str, Any]) -> dict[str, bool]:
@@ -1846,6 +1880,8 @@ def create_new_user(
 
     if not get_role(data.role_id):  # never a quiet fallback to another role
         return error_response(400, f"There is no role called '{data.role_id}'.", error="unknown_role")
+    if data.role_id == helper_access.ROLE:
+        return _helpers_elsewhere()
     if not _role_within(principal.scopes, data.role_id):
         return error_response(403, "You can't give someone more permissions than you have.", error="forbidden")
     from backend.services.user_spaces import homes_link_refusal
@@ -1899,6 +1935,12 @@ def create_new_user(
         return {"status": "ok", "user": _sanitize_user_dict(new_user)}
     except ValueError as e:
         return error_response(400, str(e), error="invalid_request")
+
+
+def _helpers_elsewhere() -> JSONResponse:
+    """No account becomes a helper, nor stops being one, through the people routes: a helper is
+    added with an end time (/api/helpers), and ended or removed (mkt-g)."""
+    return error_response(400, helper_access.KEPT_TEXT, error=helper_access.KEPT, text=said(helper_access.KEPT))
 
 
 def _keep_desktop(before: dict[str, Any], prefs: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -1987,6 +2029,9 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
 
     if role_to_set and not get_role(role_to_set):
         return error_response(400, f"There is no role called '{role_to_set}'.", error="unknown_role")
+    was = (get_user_by_id(user_id) or {}).get("role_id")
+    if role_to_set and role_to_set != was and helper_access.ROLE in (role_to_set, was):
+        return _helpers_elsewhere()  # a helper stays a helper, with an end (mkt-g)
     if not is_user_admin:
         role_to_set = None
         status_to_set = None

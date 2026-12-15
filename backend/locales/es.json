@@ -131,6 +131,8 @@
  "alert.heat_warn_apps.title": "Demasiado caliente: las apps pueden detenerse",
  "alert.held.more": "Y {n} más en la campana.",
  "alert.held.title": "Avisos que te esperaban: {n}",
+ "alert.helper_signin.msg": "{name} inició sesión como ayudante desde {ip}. Puedes terminar su acceso antes en Ajustes › Personas.",
+ "alert.helper_signin.title": "Un ayudante ha iniciado sesión",
  "alert.kept_copies.msg": "Las restauraciones y las vueltas atrás guardaron las carpetas tal como estaban. Revísalas y elimina las que ya no necesites en Almacenamiento, Pools, Copias guardadas. Kiboto nunca las elimina por su cuenta.",
  "alert.kept_copies.title": "{n, plural, one {# copia guardada ocupa} other {# copias guardadas ocupan}} {size}",
  "alert.link_locked.msg": "Tu enlace compartido para {label} recibió {n} contraseñas incorrectas en una hora, así que está bloqueado durante {minutes} minutos. Si no lo esperabas, borra el enlace o ponle una contraseña más larga.",

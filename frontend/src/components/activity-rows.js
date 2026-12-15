@@ -375,6 +375,7 @@ export function storedFields(row) {
 export function whoLine(row, { mine = false } = {}) {
   const parts = [];
   if (!mine) parts.push(row.person || triggerLabel(row.trigger));
+  if (row.helper) parts.push(t('actv.helper', 'as a helper')); // a helper account's doing (mkt-g)
   if (row.via) parts.push(row.via);
   if (row.device) parts.push(deviceLabel(row.device));
   if (row.address) parts.push(row.address);

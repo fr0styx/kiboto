@@ -34,7 +34,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from backend import product, runtime, secret_box
+from backend import helper_access, product, runtime, secret_box
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 from backend.services import tailnet_ports
@@ -357,6 +357,8 @@ def sync(actor: str = "") -> dict[str, Any]:
         group = _group_id()
         mapping: dict[str, str] = {}
         for user in list_users():
+            if user.get("role_id") == helper_access.ROLE:
+                continue  # a helper never signs in to the family's apps (mkt-g)
             body = _account(user)
             have = theirs.get(body["username"])
             if have:

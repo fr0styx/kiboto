@@ -9,15 +9,15 @@ import re
 import secrets
 import threading
 import time
-from typing import Any, Optional
+from typing import Any, Optional, cast
 from urllib.parse import parse_qs, urlparse
 
 from fastapi import Depends, HTTPException, Request
 from starlette.requests import HTTPConnection
 
-from backend import config, page_key
+from backend import config, helper_access, page_key
 from backend.config import SESSION_TTL, SESSIONS_FILE, logger
-from backend.errors import ApiError, error_response
+from backend.errors import ApiError, error_response, said
 from backend.fsutil import atomic_write_json
 from backend.ignored_errors import ignored
 from backend.signin_hours import account_allowed
@@ -106,6 +106,8 @@ def get_current_session(token: str) -> dict[str, Any] | None:
 
     if token.startswith("zat_"):
         tok = validate_scoped_api_token(token)
+        if tok and helper_access.is_helper(tok):
+            return None  # helpers never sign in with an API key (mkt-g)
         if tok and tok.get("signin_hours"):
             from backend.signin_hours import allowed
 
@@ -820,7 +822,30 @@ async def session_hold(
         and await asyncio.to_thread(mfa_policy.setup_pending, sess, get_user_by_id)
     ):
         return 403, "Turn on two-step sign-in before continuing: your role requires it.", "mfa_setup_required"
-    return None
+    return await _helper_hold(method, path, sess)
+
+
+async def _helper_hold(method: str, path: str, sess: dict[str, Any]) -> tuple[int, str, str] | None:
+    """A helper's request outside what helpers may do (helper_access.refusal): 403, and a refused
+    change goes into the security log, so Activity shows what the helper tried (mkt-g)."""
+    if not helper_access.is_helper(sess):
+        return None
+    why = helper_access.refusal(method, path)
+    if why is None:
+        return None
+    if method.upper() not in helper_access.READS:
+        from backend.users_db import log_security_event
+
+        await asyncio.to_thread(
+            log_security_event,
+            "helper.refused",
+            "blocked",
+            actor_id=sess.get("user_id"),
+            actor_username=sess.get("username"),
+            actor_ip=CLIENT_IP_CTX.get(),
+            details={"helper": True, "method": method.upper(), "area": helper_access.area(path), "why": why},
+        )
+    return 403, helper_access.REFUSED_TEXT, helper_access.REFUSED  # gitleaks:allow (an error slug, not a secret)
 
 
 async def session_held_back(method: str, path: str, sess: dict[str, Any], is_api: bool = True) -> Any:
@@ -832,6 +857,8 @@ async def session_held_back(method: str, path: str, sess: dict[str, Any], is_api
 
     status, message, code = hold
     headers = {session_lock.LOCKED_HEADER: "1"} if status == 423 else None
+    if code == helper_access.REFUSED:  # in the reader's language (mkt-g)
+        return error_response(status, message, error=code, headers=headers, text=said(code))
     return error_response(status, message, error=code, headers=headers)
 
 
@@ -1008,9 +1035,35 @@ async def auth_middleware(request: Request, call_next):
         request.state.session = sess
         request.state.user = sess
         request.state.token = token
-        return await _pass_on(request, call_next, path, token)
+        response = await _pass_on(request, call_next, path, token)
+        if helper_access.is_helper(sess) and hasattr(response, "body_iterator"):
+            response.body_iterator = _until_helper_ends(response.body_iterator, str(sess.get("user_id") or ""))
+        return response
 
     return await call_next(request)
+
+
+HELPER_STREAM_CHECK_SECS = 10.0
+
+
+async def _until_helper_ends(body: Any, user_id: str) -> Any:
+    """A helper's answer as it goes, stopped once the helper's time is over or was ended: a live
+    stream (stats, an app's log) opened before the end does not run past it (mkt-g)."""
+    from backend.users_db import helper_ends
+
+    look_at = 0.0
+    try:
+        async for chunk in body:
+            now = time.time()
+            if now >= look_at:
+                if helper_access.time_over(await asyncio.to_thread(helper_ends, user_id), now):
+                    return
+                look_at = now + HELPER_STREAM_CHECK_SECS
+            yield chunk
+    finally:
+        closing = getattr(body, "aclose", None)
+        if closing is not None:
+            await closing()
 
 
 async def _pass_on(request: Request, call_next, path: str, token: str) -> Any:
@@ -1144,17 +1197,26 @@ def refuse_unless_person(principal: Any) -> None:
 KIB_MANAGE = "ai:manage"
 
 
+_NO_CONNECTION = cast(HTTPConnection, None)  # require_scope's dependency called directly, outside a request
+
+
 def require_scope(*required_scopes: str):
     """FastAPI dependency factory enforcing that the authenticated principal possesses
 
     at least one of the specified scopes (with wildcard and role resolution).
     """
 
-    def _dependency(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> AuthenticatedPrincipal:
+    def _dependency(
+        principal: AuthenticatedPrincipal = Depends(get_current_principal),
+        conn: HTTPConnection = _NO_CONNECTION,  # FastAPI always passes it; a direct call lends nothing
+    ) -> AuthenticatedPrincipal:
         if not required_scopes:
             return principal
 
-        satisfied = any(principal.has_scope(scope) for scope in required_scopes)
+        satisfied = any(principal.has_scope(scope) for scope in required_scopes) or (
+            conn is not None
+            and helper_access.lends(principal, required_scopes, str(conn.scope.get("method") or "GET"), conn.url.path)
+        )  # a helper's settings pages and the few changes helpers may make (mkt-g)
         if not satisfied:
             required_str = ", ".join(required_scopes)
             raise HTTPException(

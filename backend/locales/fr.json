@@ -131,6 +131,8 @@
  "alert.heat_warn_apps.title": "Trop chaud : les applications peuvent être arrêtées",
  "alert.held.more": "Et {n} de plus dans la cloche.",
  "alert.held.title": "Alertes qui vous attendaient : {n}",
+ "alert.helper_signin.msg": "{name} s'est connecté comme assistant depuis {ip}. Vous pouvez mettre fin à son accès plus tôt dans Réglages › Personnes.",
+ "alert.helper_signin.title": "Un assistant s'est connecté",
  "alert.kept_copies.msg": "Les restaurations et les retours en arrière ont conservé les dossiers tels qu'ils étaient. Vérifiez-les et supprimez ceux dont vous n'avez plus besoin dans Stockage, Pools, Copies conservées. Kiboto ne les supprime jamais de lui-même.",
  "alert.kept_copies.title": "{n, plural, one {# copie conservée occupe} other {# copies conservées occupent}} {size}",
  "alert.link_locked.msg": "Votre lien de partage pour {label} a reçu {n} mots de passe erronés en une heure ; il est donc verrouillé pendant {minutes} minutes. Si vous ne vous y attendiez pas, supprimez le lien ou donnez-lui un mot de passe plus long.",

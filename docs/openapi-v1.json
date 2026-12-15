@@ -24907,6 +24907,17 @@
       "title": "Email",
       "type": "string"
      },
+     "helper_ends": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Helper Ends"
+     },
      "home_directory": {
       "anyOf": [
        {
@@ -39930,6 +39941,118 @@
     "title": "HeatShutdownIn",
     "type": "object"
    },
+   "HelperIn": {
+    "properties": {
+     "length": {
+      "default": "24h",
+      "enum": [
+       "1h",
+       "24h",
+       "3d",
+       "7d"
+      ],
+      "title": "Length",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "HelperIn",
+    "type": "object"
+   },
+   "HelperList": {
+    "properties": {
+     "helpers": {
+      "items": {
+       "$ref": "#/components/schemas/HelperRow"
+      },
+      "title": "Helpers",
+      "type": "array"
+     }
+    },
+    "required": [
+     "helpers"
+    ],
+    "title": "HelperList",
+    "type": "object"
+   },
+   "HelperMade": {
+    "properties": {
+     "helper": {
+      "$ref": "#/components/schemas/HelperRow"
+     },
+     "password": {
+      "description": "The helper's password, shown this once",
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "helper",
+     "password"
+    ],
+    "title": "HelperMade",
+    "type": "object"
+   },
+   "HelperRow": {
+    "properties": {
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "ended": {
+      "description": "The end time has come: the helper can't sign in",
+      "title": "Ended",
+      "type": "boolean"
+     },
+     "ends_at": {
+      "description": "When the sign-in stops working (seconds since 1970)",
+      "title": "Ends At",
+      "type": "number"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     },
+     "signed_in": {
+      "default": 0,
+      "description": "Sessions open now",
+      "title": "Signed In",
+      "type": "integer"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "username",
+     "display_name",
+     "ends_at",
+     "ended"
+    ],
+    "title": "HelperRow",
+    "type": "object"
+   },
    "HlsRequest": {
     "properties": {
      "audio": {
@@ -49296,6 +49419,23 @@
      }
     },
     "title": "ModelSelectRequest",
+    "type": "object"
+   },
+   "MoreTimeIn": {
+    "properties": {
+     "length": {
+      "default": "24h",
+      "enum": [
+       "1h",
+       "24h",
+       "3d",
+       "7d"
+      ],
+      "title": "Length",
+      "type": "string"
+     }
+    },
+    "title": "MoreTimeIn",
     "type": "object"
    },
    "MoveBody": {
@@ -110328,6 +110468,185 @@
     "summary": "Health",
     "tags": [
      "System & Storage"
+    ]
+   }
+  },
+  "/api/v1/helpers": {
+   "get": {
+    "description": "The helper accounts, the ones still running first.",
+    "operationId": "get_helpers_api_v1_helpers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HelperList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Helpers",
+    "tags": [
+     "Helpers"
+    ],
+    "x-required-scopes": [
+     "users:read"
+    ]
+   },
+   "post": {
+    "description": "Adds a helper: a sign-in name and a password made here, shown once; it stops working at the end.",
+    "operationId": "post_helper_api_v1_helpers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HelperIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HelperMade"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Helper",
+    "tags": [
+     "Helpers"
+    ],
+    "x-required-scopes": [
+     "users:write"
+    ]
+   }
+  },
+  "/api/v1/helpers/{user_id}/end": {
+   "post": {
+    "description": "Ends the helper's sign-in now; every session it has ends with it.",
+    "operationId": "post_helper_end_api_v1_helpers__user_id__end_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HelperRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Helper End",
+    "tags": [
+     "Helpers"
+    ],
+    "x-required-scopes": [
+     "users:write"
+    ]
+   }
+  },
+  "/api/v1/helpers/{user_id}/more-time": {
+   "post": {
+    "description": "Gives more time: the helper's sign-in now ends `length` from now (at most 7 days).",
+    "operationId": "post_helper_more_time_api_v1_helpers__user_id__more_time_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MoreTimeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HelperRow"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Helper More Time",
+    "tags": [
+     "Helpers"
+    ],
+    "x-required-scopes": [
+     "users:write"
     ]
    }
   },

@@ -131,6 +131,8 @@
  "alert.heat_warn_apps.title": "过热：应用可能会被停止",
  "alert.held.more": "铃铛中还有 {n} 条。",
  "alert.held.title": "等你查看的提醒：{n}",
+ "alert.helper_signin.msg": "{name} 以协助者身份从 {ip} 登录。你可以在 设置 › 成员 中提前结束其访问。",
+ "alert.helper_signin.title": "一位协助者已登录",
  "alert.kept_copies.msg": "恢复和回滚保留了文件夹之前的样子。请在“存储 > 存储池 > 保留的副本”中检查，并删除你不再需要的副本。Kiboto 从不自行删除它们。",
  "alert.kept_copies.title": "{n} 个保留的副本占用了 {size}",
  "alert.link_locked.msg": "你为 {label} 创建的共享链接在一小时内收到 {n} 次错误密码，因此已锁定 {minutes} 分钟。如果这出乎你的意料，请删除该链接或为它设置更长的密码。",

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from backend import page_key
+from backend import helper_access, page_key
 from backend.api.pool_first import pool_first
 from backend.auth import (
     CLIENT_IP_CTX,
@@ -103,13 +103,18 @@ async def get_docker_status():
     "/docker/containers/{container_id}/action",
     dependencies=[Depends(require_scope("containers:write", "containers:manage"))],
 )
-async def post_docker_container_action(container_id: str, req: DockerActionRequest):
+async def post_docker_container_action(
+    container_id: str,
+    req: DockerActionRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    if helper_access.is_helper(principal) and req.action not in helper_access.APP_ACTIONS:
+        # a helper starts and restarts apps, nothing more (mkt-g)
+        raise ApiError(403, helper_access.REFUSED_TEXT, helper_access.REFUSED, text=said(helper_access.REFUSED))
     fn = _resolve_container_action()
     res = await asyncio.to_thread(fn, container_id, req.action)
     if not res.get("success"):
         if res.get("why"):  # a taken port or a missing folder: the page says it in the reader's language
-            from backend.errors import ApiError
-
             raise ApiError(400, res.get("error") or "Action failed", "start_failed", extra={"why": res["why"]})
         raise HTTPException(status_code=400, detail=res.get("error", "Action failed"))
     return res

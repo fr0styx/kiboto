@@ -721,9 +721,10 @@ def _no_background_threads_of_their_own(monkeypatch):
     import smtplib
     import types
 
-    from backend.services import app_self_install, calendar_imip, video_gpu, vm_compact
+    from backend.services import app_self_install, calendar_imip, helper_accounts, video_gpu, vm_compact
 
     monkeypatch.setattr(calendar_imip, "RUN", lambda work, **_kw: work())
+    monkeypatch.setattr(helper_accounts, "RUN", lambda work, **_kw: work())  # a helper's sign-in notice (mkt-g)
     monkeypatch.setattr(
         calendar_imip,
         "smtplib",

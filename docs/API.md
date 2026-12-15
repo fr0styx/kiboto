@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1399 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1403 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -642,6 +642,15 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/hardware/helper` | `system:view` | Whether the helper runs and answers, and whether this box has the registers it serves |
 | `PUT` | `/api/v1/hardware/helper` | `system:config` | Turns the helper on (confirmed first: 428 until then) or off |
+
+### Helpers
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/helpers` | `users:read` | The helper accounts, the ones still running first |
+| `POST` | `/api/v1/helpers` | `users:write` | Adds a helper: a sign-in name and a password made here, shown once; it stops working at the end |
+| `POST` | `/api/v1/helpers/{user_id}/end` | `users:write` | Ends the helper's sign-in now; every session it has ends with it |
+| `POST` | `/api/v1/helpers/{user_id}/more-time` | `users:write` | Gives more time: the helper's sign-in now ends `length` from now (at most 7 days) |
 
 ### High availability
 
