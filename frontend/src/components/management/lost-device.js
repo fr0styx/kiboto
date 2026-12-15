@@ -43,7 +43,19 @@ export function lostDoneText(r, name, signedOut) {
         n: r.alert_devices_removed,
       })
     );
-  if (r.sessions_ended || r.two_step_off || r.passkeys_removed || r.alert_devices_removed) {
+  if (r.phone_passwords_removed)
+    parts.push(
+      t('lost.done_phones', 'Calendar phone passwords removed: {n}.', {
+        n: r.phone_passwords_removed,
+      })
+    );
+  if (
+    r.sessions_ended ||
+    r.two_step_off ||
+    r.passkeys_removed ||
+    r.alert_devices_removed ||
+    r.phone_passwords_removed
+  ) {
     parts.push(
       r.told
         ? t('lost.done_told', 'They were told.')

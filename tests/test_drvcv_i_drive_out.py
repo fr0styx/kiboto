@@ -31,6 +31,11 @@ def plan(fs="zfs", members=None, can=True, why="", running=False):
             "progress": {"running": running, "percent": None}}  # fmt: skip
 
 
+def _acts(run):
+    """What the runner was asked to do, leaving out lsblk's look at which drives carry the serial."""
+    return [c for c in run.calls if c[0] != "lsblk"]
+
+
 class Runner:
     """A fake command runner: records each command, answers from `answers` (first word match) and runs
     `then[key]()` after a matching command (the pool changing because of it)."""
@@ -114,7 +119,7 @@ def test_zfs_takes_the_drive_offline_and_brings_it_back(the_plan):
     run = Runner()
     done = drive_out.take_out(TANK, "SB", run, system_devices={"/dev/nvme0n1p2"})
     assert done == {"done": True, "out": True, "pool": "tank", "member": B}
-    assert run.calls == [["zpool", "offline", "tank", B]]
+    assert _acts(run) == [["zpool", "offline", "tank", B]]
     the_plan["plan"] = OFF
     assert drive_out.take_out(TANK, "SB", run)["already"] is True  # twice is once
     assert len(run.tool("zpool")) == 1
@@ -122,7 +127,7 @@ def test_zfs_takes_the_drive_offline_and_brings_it_back(the_plan):
     back = drive_out.put_back(TANK, "SB", run)
     assert back["out"] is False and back["member"] == B
     # it is read before (it answers), put back, then the pool is read again for a few seconds: still in use
-    assert run.calls == [
+    assert _acts(run) == [
         ["dd", f"if={B}", "of=/dev/null", "bs=4096", "count=1", "iflag=direct"],
         ["zpool", "online", "tank", B],
     ]
@@ -325,7 +330,14 @@ def test_the_adapter_goes_through_the_door_and_answers_refusals_as_data(monkeypa
     from backend.hardware.pal import generic_linux, pool_live
     from backend.services import host_door
 
+    # the serial-only operation stays for an older web process during an update (kiboto-host-door rules)
     assert host_door.OPERATIONS["storage.drive_use"].args == {"pool_id": (str,), "serial": (str,), "out": (bool,)}
+    assert host_door.OPERATIONS["storage.drive_use_on"].args == {
+        "pool_id": (str,),
+        "serial": (str,),
+        "dev": (str,),
+        "out": (bool,),
+    }
     sent = []
     monkeypatch.setattr(door, "via", lambda op, here, **kw: sent.append((op, kw)) or here(**kw))
     adapter = generic_linux.GenericLinuxStorageAdapter.__new__(generic_linux.GenericLinuxStorageAdapter)
@@ -359,10 +371,11 @@ def guide_box(monkeypatch, tmp_path):
 
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     state = types.SimpleNamespace(answer={"done": True, "out": True, "pool": "tank"}, calls=[], os_drive=False,
-                                  pools=[TANK], here=True)  # fmt: skip
+                                  pools=[TANK], here=True, devs=[])  # fmt: skip
 
-    def drive_use(pool_id, serial, out):
+    def drive_use(pool_id, serial, out, dev="", **_kw):
         state.calls.append((pool_id, serial, out))
+        state.devs.append(dev)
         return None if state.answer is None else {**state.answer, "out": out}
 
     adapter = types.SimpleNamespace(list_pools=lambda: state.pools, drive_use=drive_use)
@@ -377,8 +390,8 @@ def guide_box(monkeypatch, tmp_path):
 def test_use_drive_keeps_when_it_went_out_and_forgets_it_when_back(guide_box):
     state, g = guide_box
     done = g.use_drive("sdb", True, now=1000.0)
-    assert done == {"out": True, "since": 1000.0, "pool": "tank", "already": False}
-    assert state.calls == [("tank", "SB", True)]
+    assert done == {"out": True, "since": 1000.0, "pool": "tank", "already": False, "member": ""}
+    assert state.calls == [("tank", "SB", True)] and state.devs == ["sdb"]  # the drive the page chose goes too
     assert g.out_records()["SB"] == {"pool": "tank", "dev": "sdb", "since": 1000.0}
     state.answer = {"done": True, "already": True, "pool": "tank"}
     again = g.use_drive("sdb", True, now=2000.0)
@@ -391,7 +404,7 @@ def test_use_drive_keeps_when_it_went_out_and_forgets_it_when_back(guide_box):
         g.use_drive("sdb", False)
     assert e.value.key == "not_there" and g.out_records()["SB"]["since"] == 1000.0
     state.answer = {"done": True, "pool": "tank"}
-    assert g.use_drive("sdb", False) == {"out": False, "since": None, "pool": "tank", "already": False}
+    assert g.use_drive("sdb", False) == {"out": False, "since": None, "pool": "tank", "already": False, "member": ""}
     assert g.out_records() == {} and state.calls[-1] == ("tank", "SB", False)
     with pytest.raises(g.OutRefused) as e:
         g.use_drive("sdb", False)
@@ -480,9 +493,10 @@ def test_the_routes_are_for_administrators_and_taking_out_is_confirmed(client, a
     res = client.post("/api/drives/sdb/back-in-use", headers=auth_headers)
     assert res.status_code == 409 and res.json()["error"] == "drive_out_not_there"
     assert _g.out_records()["SB"]["since"] == done.json()["since"]
-    state.answer = {"done": True, "pool": "tank"}
+    state.answer = {"done": True, "pool": "tank", "member": B}
     back = client.post("/api/drives/sdb/back-in-use", headers=auth_headers)  # no question to put it back
-    assert back.status_code == 200 and back.json() == {"out": False, "since": None, "pool": "tank", "already": False}
+    assert back.status_code == 200
+    assert back.json() == {"out": False, "since": None, "pool": "tank", "already": False, "member": B}
     assert [(ev, status) for ev, status, _d in logged] == [
         ("storage.drive_out_of_use", "success"),
         ("storage.drive_out_of_use", "unchanged"),
@@ -490,6 +504,7 @@ def test_the_routes_are_for_administrators_and_taking_out_is_confirmed(client, a
         ("storage.drive_back_in_use", "success"),
     ]
     assert logged[2][2] == {"dev": "sdb", "why": "not_there"} and logged[1][2]["already"] is True
+    assert logged[3][2]["member"] == B  # the member the pool's tool acted on is in the security log
     # a storage administrator may not: administrators only
     h = _as(monkeypatch, ["storage:admin", "storage:read", "system:view"])
     assert client.post("/api/drives/sdb/back-in-use", headers=h).status_code == 403

@@ -1853,6 +1853,10 @@ def create_new_user(
     link = homes_link_refusal(data.username)  # the root service would refuse its folder: no account then
     if link:
         return _not_a_folder(link)
+    from backend.users_db import EMAIL_TAKEN, email_taken
+
+    if email_taken(data.email):  # one address names one person (A11-SEC-9)
+        return error_response(409, EMAIL_TAKEN, error="email_taken")
 
     import uuid
 
@@ -2021,6 +2025,11 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
     link = _quota_link_refusal(before, quota_to_set)
     if link:
         return _not_a_folder(link)
+    if data.email is not None and data.email.strip().lower() != str(before.get("email") or "").strip().lower():
+        from backend.users_db import EMAIL_TAKEN, email_taken
+
+        if email_taken(data.email, user_id):  # one address names one person (A11-SEC-9)
+            return error_response(409, EMAIL_TAKEN, error="email_taken")
     ok = update_user_profile(
         user_id=user_id,
         display_name=data.display_name,
@@ -2440,7 +2449,8 @@ async def person_lost_device(
         )
         if refused is not None:
             return refused
-    done = lost_device.carry_out(target, data.sign_out, data.turn_off_two_step, data.remove_passkeys)
+    by = (principal.user_id or "", principal.username or "")
+    done = lost_device.carry_out(target, data.sign_out, data.turn_off_two_step, data.remove_passkeys, by=by)
     told = lost_device.record(target, principal.user_id, principal.username, _client_ip(request), done)
     return {"status": "ok", **done, "told": told}
 

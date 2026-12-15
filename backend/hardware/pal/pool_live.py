@@ -10,6 +10,7 @@ pool (its UUID; for ZFS its own name). Nothing on the system disk is ever a pool
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 
 from backend import door, door_places
@@ -38,8 +39,32 @@ def checked(name: str, fs_type: str, mountpoint: str, uuid: str, run: Runner) ->
 
 
 def system_devices(run: Runner) -> set[str]:
-    """Every device on the drives the system runs from (/, /boot, /boot/efi)."""
-    return devices_under([src for mp, src in door_places.sources(pool_kinds_only=False) if mp in SYSTEM_MOUNTS], run)
+    """Every device on the drives the system runs from (/, /boot, /boot/efi). A system on ZFS
+    (root-on-ZFS) mounts a dataset, not a device: its pool's drives are read from `zpool list`
+    (A11-SEC-12), so a drive of the system's own pool is never taken out of use."""
+    sources = [src for mp, src in door_places.sources(pool_kinds_only=False) if mp in SYSTEM_MOUNTS]
+    found = devices_under(sources, run)
+    for pool in sorted({_zfs_pool(src) for src in sources if not src.startswith("/dev/")} - {""}):
+        found |= devices_under(zfs_leaves(pool, run), run)
+    return found
+
+
+_ZFS_POOL = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,254}$")
+
+
+def _zfs_pool(source: str) -> str:
+    """The pool a ZFS dataset's name belongs to ("rpool/ROOT/debian" -> "rpool"), "" for anything else."""
+    pool = source.split("/", 1)[0]
+    return pool if _ZFS_POOL.match(pool) and pool not in ("overlay", "tmpfs", "none") else ""
+
+
+def zfs_leaves(pool: str, run: Runner) -> list[str]:
+    """The devices a ZFS pool is made of, as `zpool list -vHP` names them (full paths); [] when it is
+    no ZFS pool or cannot be read."""
+    code, out, _ = run(["zpool", "list", "-vHP", pool])
+    if code != 0:
+        return []
+    return sorted({word for line in out.splitlines() for word in line.split()[:1] if word.startswith("/dev/")})
 
 
 def devices_under(sources: list[str], run: Runner) -> set[str]:

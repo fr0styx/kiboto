@@ -210,12 +210,15 @@ def test_the_disk_is_made_smaller_and_the_old_one_kept(own_files):
     assert Path(disk).read_bytes() == before[:MIB]  # the new one: the data, without the zeros
     assert note["started"] is False and note["bytes"] >= 3 * MIB - G and note["freed"] > MIB
     convert = next(c for c in img.calls if c[0] == "convert")
-    assert convert[convert.index("-o") + 1] == "cluster_size=65536" and convert[-1] == disk + ".smaller.part"
-    assert ["compare", "-p", "-f", "qcow2", "-F", "qcow2", disk, disk + ".smaller.part"] in img.calls
+    part = convert[-1]  # in a folder of its own beside the disk, which only Kiboto enters (A11-SEC-5)
+    assert convert[convert.index("-o") + 1] == "cluster_size=65536"
+    assert os.path.dirname(os.path.dirname(part)) == os.path.dirname(disk) and part.endswith("/disk.qcow2.part")
+    assert os.path.basename(os.path.dirname(part)).startswith(vm_compact.STAGE)
+    assert ["compare", "-p", "-f", "qcow2", "-F", "qcow2", disk, part] in img.calls
     assert seen[-1] == (80, "Office PC") and (60, "Office PC") in seen
     vm = _read(own_files)["vm-a"]
     assert vm["compact_kept"] == note and "cloning" not in vm and "reclaim" not in vm
-    assert not os.path.exists(disk + ".smaller.part")
+    assert sorted(os.listdir(os.path.dirname(disk))) == ["disk-kept.qcow2", "disk.qcow2"]  # nothing else left
     assert _read(own_files)["vm-b"].get("compact_kept") is None  # never another machine
 
 

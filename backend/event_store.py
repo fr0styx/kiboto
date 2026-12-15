@@ -76,6 +76,7 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("default_login", "settings"),
     ("two_factor_off", "users"),
     ("lost_device", "users"),
+    ("cal_mail_shared", "users"),  # two accounts share an e-mail address: each gets their own in People
     ("security", "settings"),
     ("tokens_", "settings"),  # tokens for scripts and apps: on Connections, in Settings
     ("drive_", "drives"),

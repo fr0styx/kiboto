@@ -3,8 +3,11 @@ someone else, and how it is recorded. The routes are in backend/api/auth.py (the
 password check and lockout); they ask for the administrator's own password first.
 """
 
+import sqlite3
 import time
 from typing import Any
+
+from backend.config import logger
 
 # what a session row may show an administrator: never its hash, only a short id to name it
 SESSION_FIELDS = ("created_at", "last_active_at", "expires_at", "ip_address", "user_agent", "is_remembered")
@@ -20,19 +23,28 @@ def sessions_of(user_id: str) -> list[dict[str, Any]]:
 
 
 def carry_out(
-    target: dict[str, Any], sign_out: bool, turn_off_two_step: bool, remove_passkeys: bool = False
+    target: dict[str, Any],
+    sign_out: bool,
+    turn_off_two_step: bool,
+    remove_passkeys: bool = False,
+    by: tuple[str, str] = ("", ""),
 ) -> dict[str, Any]:
     """Signs the person out on every device and/or turns off their two-step code and/or removes
-    their passkeys (a passkey on the lost phone still signs in). The browsers and phones that get
-    the person's alerts always stop getting them: the lost one among them would show alerts on its
-    lock screen. The person allows alerts again on the devices they still have."""
+    their passkeys (a passkey on the lost phone still signs in). Signing out also removes their
+    calendar phone passwords (A11-SEC-4): one on the lost phone would go on reading and changing
+    their calendars, and skips two-step sign-in by design. The browsers and phones that get the
+    person's alerts always stop getting them: the lost one among them would show alerts on its
+    lock screen. The person allows alerts again on the devices they still have. `by`: the
+    administrator's (id, user name), for the security log's line per phone password."""
     from backend.services import mfa_policy, passkeys, web_push
     from backend.users_db import disable_user_mfa, get_user_mfa, list_user_sessions, revoke_all_sessions_for_user
 
     ended = 0  # Kiboto's own sessions and the family portal's that ended with them
+    phones: list[str] = []
     if sign_out:
         ended = len(list_user_sessions(target["id"]))
         ended += revoke_all_sessions_for_user(target["id"]) or 0
+        phones = _remove_phones(target, by)
     two_step_off = False
     if turn_off_two_step and (get_user_mfa(target["id"]) or {}).get("mfa_enabled"):
         two_step_off = bool(disable_user_mfa(target["id"]))
@@ -47,7 +59,29 @@ def carry_out(
         "two_step_off": two_step_off,
         "passkeys_removed": passkeys_removed,
         "alert_devices_removed": alerts_removed,
+        "phone_passwords_removed": len(phones),
     }
+
+
+def _remove_phones(target: dict[str, Any], by: tuple[str, str]) -> list[str]:
+    """The person's calendar phone passwords removed; one api_token.removed line each, as when the
+    person removes one (api/calendar_phones.py)."""
+    from backend.services import calendar_devices
+    from backend.users_db import log_security_event
+
+    names = calendar_devices.remove_all(target["id"])
+    for name in names:
+        try:
+            log_security_event(
+                "api_token.removed",
+                "success",
+                actor_id=by[0] or None,
+                actor_username=by[1] or None,
+                details={"name": name, "scopes": [calendar_devices.SCOPE], "target_user_id": target["id"]},
+            )
+        except (sqlite3.Error, OSError, ValueError):  # the audit log never stops the removal it records
+            logger.debug("[Users] a removed phone password was not recorded in the security log", exc_info=True)
+    return names
 
 
 # what was done, one line each in the message to the person (alert.lost_device.<key>)
@@ -63,6 +97,11 @@ _CHANGES = (
         "alert_devices_removed",
         "alerts",
         "Alerts to your devices were stopped, so allow them again on the ones you still have.",
+    ),
+    (
+        "phone_passwords_removed",
+        "phones",
+        "Your calendar phone passwords were removed, so set up calendar sync again on the phones you still have.",
     ),
 )
 

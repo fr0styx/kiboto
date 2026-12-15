@@ -708,6 +708,10 @@ def change(ctx: Ctx, method: str, path: str, body: bytes) -> Response:
             from backend import i18n
 
             return _xml(X.error(e.ns, e.name, i18n.t("err.calendar_full", cs.FULL, lang=ctx.lang)), e.status)
+        if e.said[1]:
+            from backend import i18n
+
+            return _xml(X.error(e.ns, e.name, i18n.t(e.said[0], e.said[1], lang=ctx.lang)), e.status)
         return _refused(e.status, e.ns, e.name)
     calendar_invites.deliver(done.work, ctx.who)
     same = caldav_write.same_text(done, body, ctx.zone, ctx.names)

@@ -79,6 +79,7 @@ describe('taking the drive out of use, on the bay step', () => {
     expect(outWhySaid('not_there')).toContain('Check that it is in its bay and plugged in');
     expect(outWhySaid('no_member')).toBe('This drive is not one of this pool’s drives.');
     expect(outWhySaid('not_out')).toBe('That drive is not out of use.');
+    expect(outWhySaid('ambiguous')).toContain('same serial number'); // A11-SEC-3
     expect(outWhySaid('elsewhere')).toContain('host system’s own storage settings');
     expect(String(outHtml(withOut({ can: false, why: 'no_member' })))).toBe('');
     expect(outWhySaid('anything')).toBe('');

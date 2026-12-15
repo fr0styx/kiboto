@@ -572,11 +572,24 @@ def test_qemu_reaches_disks_made_at_a_chosen_place(own_files, monkeypatch):
 
     from backend import owned
 
-    xattrs = {}
+    xattrs, opened, real_open = {}, {}, os.open
+
+    def opening(p, flags, *a, **kw):  # let_qemu_in changes what it opened (A11-SEC-5): its fd names the path
+        fd = real_open(p, flags, *a, **kw)
+        opened[fd] = os.fspath(p)
+        return fd
+
+    def named(p):
+        return opened.get(p, p) if isinstance(p, int) else p
+
+    monkeypatch.setattr(os, "open", opening)
     monkeypatch.setattr(
-        os, "getxattr", lambda p, a, **_kw: xattrs[(p, a)] if (p, a) in xattrs else _no(), raising=False
+        os,
+        "getxattr",
+        lambda p, a, **_kw: xattrs[(named(p), a)] if (named(p), a) in xattrs else _no(),
+        raising=False,
     )
-    monkeypatch.setattr(os, "setxattr", lambda p, a, v, **_kw: xattrs.__setitem__((p, a), v), raising=False)
+    monkeypatch.setattr(os, "setxattr", lambda p, a, v, **_kw: xattrs.__setitem__((named(p), a), v), raising=False)
     place = own_files / "pool-b" / "vms" / "vm-n"
     place.mkdir(parents=True, mode=0o755)
     os.chmod(place, 0o755)
@@ -613,7 +626,7 @@ def test_a_place_qemu_cannot_be_let_into_is_logged(own_files, monkeypatch):
     disk = own_files / "d.qcow2"
     disk.write_bytes(b"x")
     os.chmod(disk, 0o644)
-    monkeypatch.setattr(os, "chmod", lambda *a, **k: _no())
+    monkeypatch.setattr(os, "fchmod", lambda *a, **k: _no())
     said = []
     monkeypatch.setattr(vm_store.logger, "warning", lambda *a, **k: said.append(a))
     vm_store.let_qemu_in(str(disk))

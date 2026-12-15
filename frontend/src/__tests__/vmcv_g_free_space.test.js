@@ -163,6 +163,7 @@ describe('Free N GB', () => {
     for (const code of [
       'running',
       'copying',
+      'moving',
       'kept',
       'backup',
       'linked',

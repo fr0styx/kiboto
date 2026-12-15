@@ -104,15 +104,20 @@ def count(conn: Any, roots: list[str], readable: Callable[[str], bool]) -> dict[
 
 def for_person(principal: Any, roots: list[str]) -> dict[str, int | None]:
     """The counts for this person (see the module's note), kept a minute."""
+    from backend.services import private_pass
     from backend.services.path_access import indexed_path_checker, token_folders
 
-    # a key limited to some folders counts only those: it never shares its owner's numbers
+    # a key limited to some folders counts only those: it never shares its owner's numbers; nor does
+    # an API key or another session share the numbers of a session that opened someone's private
+    # folder with its password (A11-SEC-8)
     folders = tuple(sorted(token_folders(principal) or []))
     key = (
         str(getattr(principal, "username", "") or "").lower(),
         str(getattr(principal, "role_id", "")),
         folders,
         tuple(roots),
+        not private_pass.session_of(principal),
+        tuple(sorted(private_pass.open_owners(principal))),
     )
     now = time.monotonic()
     with _LOCK:

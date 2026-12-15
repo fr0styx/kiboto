@@ -398,29 +398,35 @@ def let_qemu_in(path: str) -> None:
 
     from backend import owned
 
+    # opened, never through a link, and changed on what was opened: the machines' user may write
+    # these folders, and a link swapped in after a look would give it a file of Kiboto's (A11-SEC-5)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
     try:
-        st = os.lstat(path)
-    except FileNotFoundError:
-        return
-    if stat.S_ISLNK(st.st_mode):
-        return
-    want = 0o070 if stat.S_ISDIR(st.st_mode) else 0o060
-    get, put = getattr(os, "getxattr", None), getattr(os, "setxattr", None)
+        fd = os.open(path, flags)
+    except OSError:
+        return  # nothing there, or a link: nothing to do
     try:
+        st = os.fstat(fd)
+        if not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)):
+            return
+        want = 0o070 if stat.S_ISDIR(st.st_mode) else 0o060
+        get, put = getattr(os, "getxattr", None), getattr(os, "setxattr", None)
         if st.st_mode & want != want:
-            os.chmod(path, (st.st_mode & 0o7777) | want)
+            os.fchmod(fd, (st.st_mode & 0o7777) | want)
         if get is None or put is None:
             return  # no access lists here (not Linux): the mode is all there is
         for attr in (owned.ACL_XATTR, owned.ACL_DEFAULT_XATTR):
             try:
-                raw = get(path, attr, follow_symlinks=False)
+                raw = get(fd, attr)
             except OSError:
                 continue  # no access list (or none handed down): the mode is all there is
             fixed = owned.group_entry(raw, want >> 3)
             if fixed is not None and fixed != raw:
-                put(path, attr, fixed, follow_symlinks=False)
+                put(fd, attr, fixed)
     except OSError as e:
         logger.warning("[VM] QEMU may not reach %s: %s", path, e)
+    finally:
+        os.close(fd)
 
 
 def _at_a_place(folder: str) -> bool:

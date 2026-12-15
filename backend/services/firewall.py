@@ -386,7 +386,9 @@ def came_by_mesh(address: str, run=subprocess.run) -> bool:
     through their own port, so the answer goes out where the request came in, as the rules let mesh
     peers in. The same ranges reached any other way (a provider's shared addresses, a container
     network) are outside. In a container (Kiboto Companion) requests arrive through Docker's bridge
-    and the way back says nothing, so there the host itself must be on Tailscale (host_tailnets)."""
+    and the way back says nothing, so there the host itself must be on Tailscale (host_tailnets),
+    and an address in 100.64.0.0/10, which carriers share between their customers too, must be one
+    of the mesh VPN's own devices (mesh_peer_ips; A11-SEC-10): refused when that list can't be read."""
     if _via_mesh(address, run):
         return True
     from backend import runtime
@@ -397,7 +399,61 @@ def came_by_mesh(address: str, run=subprocess.run) -> bool:
         ip = ipaddress.ip_address(str(address).split("%")[0])
     except ValueError:
         return False
-    return any(ip in net for net in host_tailnets())
+    if not any(ip in net for net in host_tailnets()):
+        return False
+    return ip.version == 6 or str(ip) in (mesh_peer_ips() or ())
+
+
+PEERS_KEEP = 30.0  # seconds the mesh VPN's list of devices is kept
+_PEERS: dict[str, Any] = {}  # "at": when the list was read (monotonic), "ips": what it said
+_PEERS_LOCK = threading.Lock()
+
+
+def mesh_peer_ips(now: float | None = None) -> frozenset[str] | None:
+    """The addresses Tailscale (`tailscale status --json`: its peers and itself) and NetBird (when its
+    container runs) list as their devices, kept PEERS_KEEP seconds; None when neither could be read."""
+    at = time.monotonic() if now is None else now
+    with _PEERS_LOCK:
+        if "at" in _PEERS and at - _PEERS["at"] < PEERS_KEEP:
+            return _PEERS["ips"]
+    ts, nb = _tailscale_peer_ips(), _netbird_peer_ips()
+    ips = None if ts is None and nb is None else frozenset((ts or set()) | (nb or set()))
+    with _PEERS_LOCK:
+        _PEERS.update(at=at, ips=ips)
+    return ips
+
+
+def _tailscale_peer_ips() -> set[str] | None:
+    from backend.hardware.net import tailscale
+
+    try:
+        code, out = tailscale._run_tailscale_cmd(["status", "--json"], timeout=4.0)
+        doc = json.loads(out.strip()) if code == 0 and out.strip().startswith("{") else None
+    except (OSError, ValueError, RuntimeError):
+        doc = None
+    if not isinstance(doc, dict):
+        return None
+    peers = doc.get("Peer")
+    nodes = [doc.get("Self"), *(peers.values() if isinstance(peers, dict) else ())]
+    return {str(a) for n in nodes if isinstance(n, dict) for a in n.get("TailscaleIPs") or []}
+
+
+def _netbird_peer_ips() -> set[str] | None:
+    from backend.services import netbird
+
+    try:
+        if not netbird.container().get("running"):
+            return None
+        code, out = netbird._exec(["status", "--json"])
+        doc = json.loads(out[out.index("{") :]) if code == 0 and "{" in out else None
+    except (OSError, ValueError, RuntimeError, netbird.NetbirdError):
+        doc = None
+    if not isinstance(doc, dict):
+        return None
+    details = (doc.get("peers") or {}).get("details") or [] if isinstance(doc.get("peers"), dict) else []
+    found = {str(p.get("netbirdIp") or "").split("/")[0] for p in details if isinstance(p, dict)}
+    found.add(str(doc.get("netbirdIp") or "").split("/")[0])
+    return found - {""}
 
 
 def _host_tailscale_ports(sys_dir: str) -> list[str]:

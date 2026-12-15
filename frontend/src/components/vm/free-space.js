@@ -24,6 +24,7 @@ export function freeWhy(code, fallback = '') {
   const words = {
     running: t('vmfree.r_running', 'Shut it down first: its disk is made smaller only while the machine is off.'),
     copying: t('vmmv.r_copying', 'Its disks are being copied now.'),
+    moving: t('vmmv.r_moving', 'It is being moved or restored now.'),
     kept: t('vmfree.r_kept', 'Remove the copy kept from the last time first.'),
     backup: t('vmfree.r_backup', 'A backup of it is running.'),
     linked: t('vmfree.r_linked', 'It is a linked copy, or other machines are linked copies of it.'),

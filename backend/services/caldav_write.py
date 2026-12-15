@@ -41,9 +41,10 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@~+=-]{0,199}$")
 class Refused(Exception):
     """A write the server refuses: the HTTP status and the precondition it names (may be empty)."""
 
-    def __init__(self, status: int, ns: str = "", name: str = "", href: str = ""):
+    def __init__(self, status: int, ns: str = "", name: str = "", href: str = "", said: tuple[str, str] = ("", "")):
         super().__init__(f"{status} {name}")
         self.status, self.ns, self.name, self.href = status, ns, name, href
+        self.said = said  # (locale key, English): the reason in the person's words, beside the precondition
 
 
 @dataclass
@@ -221,7 +222,10 @@ def _people(
     except cs.CalendarError as e:
         logger.info("[CalDAV] a phone's invitation was refused: %s", e.code)
         raise Refused(403, DAV, "need-privileges") from e
-    return [calendar_invites.settle(before, item, who)]
+    try:
+        return [calendar_invites.settle(before, item, who)]
+    except cs.CalendarError as e:  # past the person's e-mail cap (A11-SEC-6): nothing is saved
+        raise Refused(403, DAV, "need-privileges", said=("err." + e.code, str(e))) from e
 
 
 def _may_take(store: dict[str, Any], who: Who, found: tuple[str, dict[str, Any]], parsed: Any) -> None:

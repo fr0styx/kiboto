@@ -9,6 +9,12 @@ with Reply-To the organizer's account e-mail; only an adult organizer invites by
 outgoing mail is set up, at most MAX_OUTSIDE addresses an event, and Kiboto tracks no answer from them.
 A change sends them an update (a higher SEQUENCE), a cancel or their removal a METHOD:CANCEL.
 
+Each person sends at most MAIL_CAP e-mails an hour and a day (A11-SEC-6): a phone app that loops,
+or a phone password copied from a lost phone, would otherwise have the household's own mail account
+send at will and get it blocked as a spam source. A save that would send more is refused with plain
+words and logged; one that only sends cancels is never refused (cancelling must always work), but
+its e-mails count. The count lives in memory: a restart starts it again.
+
 The same rules hold for the Calendar window (api/calendar_app.py) and for phones (CalDAV, RFC 6638:
 caldav_write.py), so this module holds them:
 
@@ -16,6 +22,7 @@ caldav_write.py), so this module holds them:
     resolve(addrs)                   attendee addresses -> people at home and outside addresses
     check(before, ev, who)           whether the person may invite who the event now names
     settle(before, ev, who)          inside the store's transaction: SEQUENCE and the work after it
+                                     (refused past the person's MAIL_CAP)
     deliver(work, who)               after it: people at home are told, e-mails go out
 """
 
@@ -23,6 +30,7 @@ from __future__ import annotations
 
 import copy
 import sqlite3
+import threading
 import time
 import urllib.parse
 from dataclasses import dataclass, field
@@ -43,6 +51,13 @@ CONTENT = ("title", "date", "time", "end_date", "end_time", "location", "notes",
 ANSWER_OF = {"ACCEPTED": "yes", "TENTATIVE": "maybe", "DECLINED": "no", "NEEDS-ACTION": ""}
 PARTSTAT_OF = {v: k for k, v in ANSWER_OF.items()}
 KIND = "calendar_invite"  # the notification kind (notif_prefs.APPS["calendar"])
+MAIL_CAP = ((3600.0, 100), (86400.0, 300))  # (seconds, e-mails) a person may send in that time
+MAIL_CAP_SAID = (
+    "You have sent a lot of invitations by e-mail today, so Kiboto holds further ones for a while to keep "
+    "the household’s mail account from being blocked. Try again in an hour."
+)
+_SENT: dict[str, list[tuple[float, int]]] = {}  # a person's account id -> (when, e-mails) in the last day
+_SENT_LOCK = threading.Lock()
 
 
 # --- addresses --------------------------------------------------------------------------------------
@@ -54,7 +69,9 @@ def address(uid: str) -> str:
 
 
 def emails() -> dict[str, str]:
-    """Each active account's e-mail (lower case) -> its account id."""
+    """Each active account's e-mail (lower case) -> its account id. An address two accounts carry
+    (set before one address had to name one person, A11-SEC-9) names neither: an invitation to it
+    reaches no one at home rather than whoever set it first, and the administrators are told once."""
     from backend.users_db import list_users
 
     try:
@@ -62,12 +79,39 @@ def emails() -> dict[str, str]:
     except (sqlite3.Error, OSError, ValueError) as e:
         logger.warning("[Calendar] accounts could not be read: %s", one_line(e))
         return {}
-    out = {}
+    out: dict[str, str] = {}
+    shared: dict[str, list[str]] = {}
     for u in users:
         mail = clean_email(u.get("email"))
         if mail and u.get("status") == "active" and u.get("role_id") != "guest":
-            out.setdefault(mail, str(u["id"]))
+            if mail in out or mail in shared:
+                shared.setdefault(mail, [out.pop(mail, "")]).append(str(u["id"]))
+            else:
+                out[mail] = str(u["id"])
+    if shared:
+        _tell_shared(shared, {str(u["id"]): str(u.get("username") or "") for u in users})
     return out
+
+
+_TOLD_SHARED: set[frozenset[str]] = set()  # the accounts the administrators were told share an address
+
+
+def _tell_shared(shared: dict[str, list[str]], names: dict[str, str]) -> None:
+    from backend.state import add_event, event_text
+
+    for ids in shared.values():
+        key = frozenset(ids)
+        if key in _TOLD_SHARED:
+            continue
+        _TOLD_SHARED.add(key)
+        who = ", ".join(sorted(names.get(i, i) for i in ids))
+        add_event(
+            "warning",
+            "Two accounts share an e-mail address",
+            f"{who} use the same e-mail address, so invitations sent to it reach none of them. "
+            "Give each person an address of their own in Settings › People.",
+            event_text("cal_mail_shared", names=who),
+        )
 
 
 def uid_of(addr: str, known: dict[str, str], by_mail: dict[str, str]) -> str:
@@ -222,6 +266,7 @@ def settle(before: dict[str, Any] | None, ev: dict[str, Any] | None, who: Who, t
         if old:
             gone = {**was, "seq": int(was.get("seq") or 0) + 1}
             work.mail.append(Mail("CANCEL", gone, old, organizer, "cancel"))
+        _count_mail(work, who)  # counted, never refused: only cancels
         return work
     new = list(ev.get("outside") or [])
     changed = bool(before) and _content(was) != _content(ev)
@@ -236,7 +281,39 @@ def settle(before: dict[str, Any] | None, ev: dict[str, Any] | None, who: Who, t
     kept = [m for m in new if m in old]
     if changed and kept:
         work.mail.append(Mail("REQUEST", snap(ev) or {}, kept, organizer, "update"))
+    _count_mail(work, who)
     return work
+
+
+def _count_mail(work: Work, who: Who, now: float | None = None) -> None:
+    """Counts the e-mails a save sends against the person's MAIL_CAP; refuses (CalendarError, 429)
+    a save that sends an invitation or update past it, and logs the refusal."""
+    n = sum(len(m.to) for m in work.mail)
+    if not n:
+        return
+    asks = any(m.method == "REQUEST" for m in work.mail)
+    at = time.time() if now is None else now
+    with _SENT_LOCK:
+        sent = [(t, k) for t, k in _SENT.get(who.uid, []) if at - t < MAIL_CAP[-1][0]]
+        over = asks and any(sum(k for t, k in sent if at - t < span) + n > most for span, most in MAIL_CAP)
+        if not over:
+            sent.append((at, n))
+        _SENT[who.uid] = sent
+    if over:
+        _log_capped(who.uid, n)
+        raise CalendarError(429, MAIL_CAP_SAID, "calendar_mail_cap")
+
+
+def _log_capped(uid: str, n: int) -> None:
+    from backend.users_db import get_user_by_id, log_security_event
+
+    logger.warning("[Calendar] invitation e-mails held: a person reached the sending cap (%d more asked)", n)
+    try:
+        username = str((get_user_by_id(uid) or {}).get("username") or "") or None
+        details = {"sent": 0, "failed": n, "count": 0, "kinds": ["held"], "capped": True}
+        log_security_event("calendar.invite_mail", "failure", actor_id=uid, actor_username=username, details=details)
+    except (sqlite3.Error, OSError, ValueError):  # the activity line never changes the refusal
+        logger.debug("[Calendar] a held invitation was not recorded in the security log", exc_info=True)
 
 
 def deliver(works: list[Work], who: Who) -> None:

@@ -32,6 +32,7 @@ export function whyWords(m) {
   const words = {
     running: t('vmmv.r_running', 'Shut it down first: disks are copied only while a machine is off.'),
     copying: t('vmmv.r_copying', 'Its disks are being copied now.'),
+    moving: t('vmmv.r_moving', 'It is being moved or restored now.'),
     old_copies: t('vmmv.r_old', 'Remove the old copies of its last move first.'),
     linked: t('vmmv.r_linked', 'It is a linked copy of another machine, and moves only with it.'),
     has_links: t('vmmv.r_links', 'Other machines are linked copies of it, so it can’t move.'),

@@ -91,8 +91,10 @@ def safe_open(
     method: str = "GET",
     headers: dict[str, str] | None = None,
     timeout: float = 15.0,
+    follow: bool = True,
 ) -> http.client.HTTPResponse:
-    """Opens `url` after checking every hop. Caller reads and closes the response."""
+    """Opens `url` after checking every hop. Caller reads and closes the response. With `follow`
+    False a redirect is answered as it came (its 3xx status), never followed."""
     current = url.strip()
     for _ in range(MAX_REDIRECTS + 1):
         parts = urlsplit(current)
@@ -110,7 +112,7 @@ def safe_open(
             path += "?" + parts.query
         conn.request(method, path, headers={"User-Agent": "Kiboto", **(headers or {})})
         resp = conn.getresponse()
-        if resp.status in (301, 302, 303, 307, 308) and resp.getheader("Location"):
+        if follow and resp.status in (301, 302, 303, 307, 308) and resp.getheader("Location"):
             location = urljoin(current, resp.getheader("Location"))
             resp.close()
             conn.close()
@@ -129,9 +131,10 @@ def safe_fetch(
     headers: dict[str, str] | None = None,
     timeout: float = 15.0,
     max_bytes: int = 5 * 1024 * 1024,
+    follow: bool = True,
 ) -> tuple[int, dict[str, str], bytes]:
     """GET with the checks above; returns (status, headers, body up to max_bytes)."""
-    resp = safe_open(url, context=context, headers=headers, timeout=timeout)
+    resp = safe_open(url, context=context, headers=headers, timeout=timeout, follow=follow)
     try:
         body = resp.read(max_bytes + 1)
         if len(body) > max_bytes:

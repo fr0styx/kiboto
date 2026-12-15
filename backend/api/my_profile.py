@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import is_person_session
 from backend.errors import error_response
-from backend.users_db import log_security_event, update_user_profile
+from backend.users_db import EMAIL_TAKEN, email_taken, log_security_event, update_user_profile
 
 router = APIRouter(tags=["Authentication & Security"])
 
@@ -57,6 +57,8 @@ def _refused_email(user: dict[str, Any], email: str) -> Any:
         return error_response(403, "Ask an adult in the household to change your e-mail address.", error="kid_email")
     if not email_ok(email):
         return error_response(400, "This doesn't look like an e-mail address.", error="bad_email")
+    if email_taken(email, str(user.get("id") or "")):  # one address names one person (A11-SEC-9)
+        return error_response(409, EMAIL_TAKEN, error="email_taken")
     return None
 
 

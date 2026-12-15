@@ -88,5 +88,8 @@ describe('Lost phone or tablet? (SET-19, Users decision 8)', () => {
     expect(
       lostDoneText({ sessions_ended: 0, passkeys_removed: 2, alert_devices_removed: 1, told: true }, 'lea', false)
     ).toBe('Passkeys removed: 2. Devices that no longer get alerts: 1. They were told.');
+    expect(lostDoneText({ sessions_ended: 1, phone_passwords_removed: 2, told: true }, 'lea', true)).toBe(
+      'Ended 1 session of lea. Calendar phone passwords removed: 2. They were told.'
+    ); // A11-SEC-4
   });
 });

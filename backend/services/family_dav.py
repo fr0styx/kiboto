@@ -85,8 +85,12 @@ def family_calendar_url(url: str) -> str | None:
 
     In the office suite's Calendar, Share → Copy subscription link gives
     webcal://<this NAS>:<its port>/remote.php/dav/public-calendars/<token>?export. That is a
-    home address, which calendar feeds may not use; this link alone may, and only on the port
-    the office suite answers on (NFEAT-7). Anything else gives None.
+    home address, which calendar feeds may not use; this link alone may, only on the port the
+    office suite answers on (NFEAT-7), and only when its host is this NAS: every address the name
+    has is one of this NAS's own (or, in a container, the host's), so the link never reaches
+    another machine at home (A11-SEC-7). It is read from the address checked here, not the name,
+    so the name cannot change between the check and the read; the read follows no redirect
+    (calendar_feeds.fetch_text). Anything else gives None.
     """
     try:
         parts = urllib.parse.urlsplit(str(url or "").strip())
@@ -99,7 +103,36 @@ def family_calendar_url(url: str) -> str | None:
     office = office_container()
     if not office or office.get("port") != port:
         return None
-    return f"http://{parts.hostname}:{port}/remote.php/dav/public-calendars/{found.group(1)}?export"
+    ip = this_nas(parts.hostname)
+    if not ip:
+        return None
+    host = f"[{ip}]" if ":" in ip else ip
+    return f"http://{host}:{port}/remote.php/dav/public-calendars/{found.group(1)}?export"
+
+
+def own_ips() -> set[str]:
+    """This NAS's own addresses, and the host's when Kiboto runs in a container."""
+    from backend.services import ssrf_guard
+
+    return ssrf_guard.own_addresses() | ssrf_guard._host_addresses()
+
+
+def this_nas(host: str) -> str:
+    """The address `host` names when every address it has is this NAS's own, else ""."""
+    import ipaddress
+
+    from backend.services import ssrf_guard
+
+    name = str(host or "").strip().strip("[]").lower().rstrip(".")
+    try:
+        ips = [ipaddress.ip_address(name.split("%")[0])]
+    except ValueError:
+        ips = ssrf_guard._resolve_host_ips(name) if name else []
+    ips = [getattr(ip, "ipv4_mapped", None) or ip for ip in ips]
+    if not ips:
+        return ""
+    own = own_ips()
+    return str(ips[0]) if all(str(ip) in own for ip in ips) else ""
 
 
 PLAIN_HTTP = (

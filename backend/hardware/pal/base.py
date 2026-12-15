@@ -306,9 +306,9 @@ class StoragePlatformAdapter(ABC):
         """Erases a used drive that nothing uses, so it can replace one (drive_replace.erase)."""
         raise PlatformCapabilityError("Erase drives in the host system's own storage settings.")
 
-    def drive_use(self, pool_id: str, serial: str, out: bool) -> dict[str, Any]:
-        """Takes a pool's drive (by serial) out of use before it is pulled, or puts it back
-        (drive_out). Only where Kiboto manages the pools."""
+    def drive_use(self, pool_id: str, serial: str, out: bool, dev: str = "") -> dict[str, Any]:
+        """Takes a pool's drive (by serial, on the drive with kernel name `dev`) out of use before it
+        is pulled, or puts it back (drive_out). Only where Kiboto manages the pools."""
         raise PlatformCapabilityError("Take drives out in the host system's own storage settings.")
 
     def spare_plan(self, pool_id: str) -> dict[str, Any]:

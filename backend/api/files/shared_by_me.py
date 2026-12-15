@@ -9,7 +9,7 @@ import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.api.files import share_links
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -35,8 +35,8 @@ def shared_by_me(principal: AuthenticatedPrincipal = Depends(get_current_princip
 
 class ChangeShareLinkRequest(BaseModel):
     # -1 (nothing said): the end stays; null or 0: no end (a password and the household's leave);
-    # more: that many hours from now
-    expires_hours: int | None = -1
+    # more: that many hours from now, at most the longest end a new link may have (A11-SEC-1)
+    expires_hours: int | None = Field(default=-1, ge=-1, le=share_links.LINK_MAX_HOURS)
     password: str | None = None  # a new password
     password_off: bool = False
 
@@ -67,7 +67,8 @@ async def change_share_link(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Changes when a link stops working and whether it asks for a password. Only its maker may,
-    only while it works; an administrator stops other people's links but does not change them."""
+    only while it works and only while they may still make it (the household's link rules and their
+    access to what it shares); an administrator stops other people's links but does not change them."""
     from backend.services import files_settings
 
     rules = files_settings.load()["links"]
@@ -80,6 +81,9 @@ async def change_share_link(
             raise HTTPException(status_code=404, detail="Share link not found")
         if not await asyncio.to_thread(share_links._made_by, item, principal, {}):
             raise HTTPException(status_code=403, detail="Only the person who made a link changes it.")
+        # the household's "who may make links" and the maker's access now, as for a new link: a rule
+        # tightened since (administrators only, write taken away) is never got round by a change
+        await asyncio.to_thread(share_links.may_link, principal, item.get("real") or item["path"], item.get("kind"))
         now = time.time()
         if _ended(item, now):
             raise HTTPException(status_code=409, detail="This link has ended. Make a new one instead.")

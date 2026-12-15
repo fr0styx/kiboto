@@ -203,6 +203,7 @@ def test_groups_keep_each_uid_with_its_changed_dates():
 def office(monkeypatch):
     found = {"name": "office-suite", "running": True, "port": 8093}
     monkeypatch.setattr(family_dav, "office_container", lambda: found)
+    monkeypatch.setattr(family_dav, "own_ips", lambda: {"192.0.2.5"})  # the link names this NAS (A11-SEC-7)
     return found
 
 

@@ -4535,6 +4535,8 @@
      "expires_hours": {
       "anyOf": [
        {
+        "maximum": 720.0,
+        "minimum": -1.0,
         "type": "integer"
        },
        {
@@ -7265,6 +7267,8 @@
      "expires_hours": {
       "anyOf": [
        {
+        "maximum": 720.0,
+        "minimum": -1.0,
         "type": "integer"
        },
        {
@@ -11220,6 +11224,12 @@
       "description": "It was already so: nothing was changed.",
       "title": "Already",
       "type": "boolean"
+     },
+     "member": {
+      "default": "",
+      "description": "The pool member the pool's tool acted on (empty when nothing changed).",
+      "title": "Member",
+      "type": "string"
      },
      "out": {
       "description": "Whether the drive is out of use now.",
@@ -105066,7 +105076,7 @@
     ]
    },
    "patch": {
-    "description": "Changes when a link stops working and whether it asks for a password. Only its maker may,\nonly while it works; an administrator stops other people's links but does not change them.",
+    "description": "Changes when a link stops working and whether it asks for a password. Only its maker may,\nonly while it works and only while they may still make it (the household's link rules and their\naccess to what it shares); an administrator stops other people's links but does not change them.",
     "operationId": "change_share_link_api_v1_fs_share_links__token__patch",
     "parameters": [
      {

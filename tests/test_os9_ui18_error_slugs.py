@@ -15,7 +15,8 @@ WORDED_ELSEWHERE = {"ai_off_for_role"}
 # the replacement guide words its own refusals (drive-replace-guide.js outWhySaid, rg.out_*); "failed" shows the
 # pool tool's own last line, which is what went wrong
 WORDED_ELSEWHERE |= {
-    f"drive_out_{k}" for k in ("elsewhere", "failed", "no_member", "no_status", "not_out", "not_there", "read_only")
+    f"drive_out_{k}"
+    for k in ("ambiguous", "elsewhere", "failed", "no_member", "no_status", "not_out", "not_there", "read_only")
 }
 
 

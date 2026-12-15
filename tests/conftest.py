@@ -705,6 +705,8 @@ def _no_background_threads_of_their_own(monkeypatch):
 # rule 31).
 _PROCESS_STORES = (
     ("app_logos", "_INDEX"),
+    ("calendar_invites", "_SENT"),
+    ("calendar_invites", "_TOLD_SHARED"),
     ("dup_finder", "_RUNNING"),
     ("public_links", "_DNS_CACHE"),
     ("samba_trusted", "_SAID"),
@@ -712,6 +714,7 @@ _PROCESS_STORES = (
     ("file_activity", "_PRIVATE"),
     ("file_activity", "_cap_state"),
     ("file_activity", "_other_homes"),
+    ("firewall", "_PEERS"),
     ("kind_counts", "_KEPT"),
     ("place_space", "_LAST"),
     ("share_activity", "_queue"),

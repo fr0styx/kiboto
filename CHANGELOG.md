@@ -600,6 +600,28 @@ Photos: People loads each face picture when it comes near the screen, not all of
 
 Files: reading a very big folder uses less memory and waits while the tab is hidden. App Center sorted by processor use no longer redraws the whole list every 2 seconds.
 
+Files: changing a share link's end or password now follows the same rules as making one. A person who may no longer make links (administrators only, no write access any more, or now a kid or guest) can't stretch an old link, and a link lasts at most 30 days, the longest end Files offers.
+
+Photos: turning a RAW file reads its .xmp sidecar only as a plain file, never through a link or anything else put in its place, so another file can't be copied into the sidecar.
+
+Drive health: Take out of use and Put back in use check that the pool's drive sits on the very drive you chose. When two drives report the same serial number (two drives in one dock often do), Kiboto refuses and asks you to shut the NAS down before you pull one, so the wrong drive of a mirror is never taken out.
+
+Kiboto Companion: a host whose own system runs from a ZFS pool now counts that pool's drives as the system's, so they are never offered to take out of use.
+
+Users: Lost phone with Sign out on every device also removes the person's calendar phone passwords, so a lost phone stops syncing their calendars. Each one is written to the security log, and the person is told.
+
+Virtual Machines: Free N GB makes the smaller copy in a folder only Kiboto may enter, and a move writes each copy only as a new file, never through a link. Free N GB and a move hold the machine as Move into its own dataset does, so none of them runs while another changes the same machine's folder.
+
+Calendar: each person sends at most 100 invitation e-mails an hour and 300 a day. A save past that is refused with the reason, in the Calendar window and on phones, and written to the activity log; cancelling an event is never held back.
+
+Calendar: the office suite's family-calendar link is read at home only when it points at this NAS, and the read follows no redirect, so a link can't make Kiboto read other machines on the home network.
+
+Files: the photo, video and document counts on Files Home are kept apart for an API key and for a session that opened someone's private folder with a password.
+
+Users: one e-mail address belongs to one person. My account, an administrator's edit and a new account refuse an address another person at home uses. Two accounts that already share one keep it, but invitations sent to it reach neither, and administrators are told once.
+
+Kiboto Companion: an address in Tailscale's 100.64 range counts as a Tailscale device only when the mesh VPN lists it as one of its own; carriers share that range between customers. When the list can't be read, such an address is treated as outside.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

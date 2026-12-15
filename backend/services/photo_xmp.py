@@ -523,20 +523,39 @@ def write_orientation(path: str, value: int | None) -> tuple[str, bytes | None, 
 
     target = turn_sidecar(path)
     with lock_for(target):
-        before_st = os.lstat(target) if os.path.lexists(target) else None
-        if before_st is not None and not stat.S_ISREG(before_st.st_mode):  # a link is never followed
-            raise ValueError(f"{os.path.basename(target)} is not a plain file")
-        before = None
-        if before_st is not None:
-            with open(target, "rb") as f:
-                before = f.read(MAX_BYTES + 1)
-            if len(before) > MAX_BYTES:
-                raise ValueError(f"{os.path.basename(target)} is larger than an XMP sidecar should be")
+        before, before_st = read_plain(target)
         after = set_orientation(before, value)
         put_bytes(target, after, before_st)
         if before_st is None:
             owned.like_folder(target)
     return target, before, after
+
+
+def read_plain(target: str) -> tuple[bytes | None, os.stat_result | None]:
+    """A sidecar's bytes and its stat, (None, None) when there is none. Read the way a file someone
+    else may swap is read (A11-SEC-2): opened without following a link and without waiting on a
+    FIFO, then checked on what was opened, so a link put in its place after a look is never read
+    through. ValueError for anything but a plain file, or one larger than a sidecar should be."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    name = os.path.basename(target)
+    try:
+        fd = os.open(target, flags)
+    except FileNotFoundError:
+        return None, None
+    except OSError as e:  # ELOOP: a link
+        raise ValueError(f"{name} is not a plain file") from e
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"{name} is not a plain file")
+        data = b""
+        while len(data) <= MAX_BYTES and (chunk := os.read(fd, MAX_BYTES + 1 - len(data))):
+            data += chunk
+    finally:
+        os.close(fd)
+    if len(data) > MAX_BYTES:
+        raise ValueError(f"{name} is larger than an XMP sidecar should be")
+    return data, st
 
 
 def put_bytes(target: str, data: bytes, before: os.stat_result | None) -> None:

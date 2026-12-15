@@ -64,6 +64,7 @@ def fetch_text(raw_url: str, where: str) -> str:
         },
         timeout=TIMEOUT_S,
         max_bytes=MAX_BYTES,
+        follow=where != "lan",  # the office suite on this NAS is read where it is, never sent on (A11-SEC-7)
     )
     if status != 200:
         raise ValueError(f"HTTP {status}")

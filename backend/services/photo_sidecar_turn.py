@@ -67,12 +67,11 @@ def undo(path: str | None, token: str, user: str) -> int:
 
     def put_back(entry: dict[str, Any], copy: str) -> int:
         sidecar = str(entry.get("sidecar") or "")
-        try:
-            with open(sidecar, "rb") as f:
-                now = f.read(photo_xmp.MAX_BYTES + 1)
-            st = os.lstat(sidecar)
-        except OSError:
-            now, st = b"", None
+        try:  # never through a link put in its place (A11-SEC-2)
+            got, st = photo_xmp.read_plain(sidecar)
+        except (OSError, ValueError):
+            got, st = None, None
+        now = got or b""
         if st is None or _digest(now) != entry.get("after"):
             raise photo_rotate.Refused(
                 "photo_undo_changed", "The file changed since it was turned, so it was left as it is.", status=409

@@ -654,6 +654,23 @@ def set_user_idp(user_id: str, idp_type: str, idp_sub: str, db_path: str | None 
         )
 
 
+EMAIL_TAKEN = "Another person at home uses this address."
+
+
+def email_taken(email: str | None, user_id: str = "", db_path: str | None = None) -> bool:
+    """`email` is the account e-mail of another active account (any case): one address names one
+    person, or invitations sent to it would reach whoever set it first (A11-SEC-9)."""
+    mail = str(email or "").strip().lower()
+    if not mail:
+        return False
+    with users_db_session(db_path, readonly=True) as conn:
+        row = conn.execute(
+            "SELECT 1 FROM users WHERE id != ? AND status = 'active' AND lower(trim(email)) = ? LIMIT 1",
+            (str(user_id), mail),
+        ).fetchone()
+    return row is not None
+
+
 def list_users(db_path: str | None = None) -> list[dict[str, Any]]:
     with users_db_session(db_path, readonly=True) as conn:
         rows = conn.execute(

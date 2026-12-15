@@ -138,6 +138,9 @@ class DriveUseAnswer(BaseModel):
     since: float | None = Field(default=None, description="When it was taken out of use (server time).")
     pool: str = Field(description="The pool it belongs to.")
     already: bool = Field(default=False, description="It was already so: nothing was changed.")
+    member: str = Field(
+        default="", description="The pool member the pool's tool acted on (empty when nothing changed)."
+    )
 
 
 def _use(dev: str, out: bool, request: Request, principal: AuthenticatedPrincipal) -> DriveUseAnswer:
@@ -167,7 +170,12 @@ def _use(dev: str, out: bool, request: Request, principal: AuthenticatedPrincipa
         log("failure", why=e.key)  # nothing changed, or put back as it was (a drive that does not answer)
         raise ApiError(409, str(e), f"drive_out_{e.key}") from e
     # a repeat is logged as one, not as a second change
-    log("unchanged" if done.get("already") else "success", pool=done["pool"], already=bool(done.get("already")))
+    log(
+        "unchanged" if done.get("already") else "success",
+        pool=done["pool"],
+        already=bool(done.get("already")),
+        member=str(done.get("member") or ""),
+    )
     return DriveUseAnswer(**done)
 
 

@@ -73,6 +73,11 @@ const MESSAGES = {
     t('err.calendar_phones_full', 'At most 20 phone passwords each. Remove one you no longer use first.'),
   calendar_full: () =>
     t('err.calendar_full', 'At most 20,000 events and tasks each. Delete some you no longer need first.'),
+  calendar_mail_cap: () =>
+    t(
+      'err.calendar_mail_cap',
+      'You have sent a lot of invitations by e-mail today, so Kiboto holds further ones for a while to keep the household’s mail account from being blocked. Try again in an hour.'
+    ),
   bad_request: () => t('err.bad_request', "The server couldn't use that request."),
   invalid_request: () => t('err.bad_request', "The server couldn't use that request."),
   unauthorized: () => t('err.unauthorized', "You're signed out. Sign in again."),
@@ -226,6 +231,7 @@ const MESSAGES = {
   use_my_account: () => t('err.use_my_account', 'Change your own name and e-mail address in My account.'),
   kid_email: () => t('err.kid_email', "A kid's e-mail address is changed by an adult."),
   bad_email: () => t('err.bad_email', "This doesn't look like an e-mail address."),
+  email_taken: () => t('err.email_taken', 'Another person at home uses this address.'),
   bad_name: () => t('err.bad_name', 'Enter a name of 1 to 64 characters, without control characters.'),
   guest: () => t('err.guest', "A guest account can't change its profile."),
   not_a_picture: () => t('err.not_a_picture', "This file isn't a picture Kiboto can read."),

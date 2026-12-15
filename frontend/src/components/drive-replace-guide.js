@@ -249,6 +249,11 @@ export function outWhySaid(why) {
     not_there: () =>
       t('rg.out_not_there', 'That drive does not answer. Check that it is in its bay and plugged in, then try again.'),
     no_member: () => t('rg.out_no_member', 'This drive is not one of this pool’s drives.'),
+    ambiguous: () =>
+      t(
+        'rg.out_ambiguous',
+        'Another drive here reports the same serial number (two drives in one dock often do), so Kiboto cannot tell them apart. Shut the NAS down before you pull it.'
+      ),
     not_out: () => t('rg.out_not_out', 'That drive is not out of use.'),
     elsewhere: () => t('rg.out_elsewhere', 'Take drives out of use in the host system’s own storage settings.'),
   }[why];

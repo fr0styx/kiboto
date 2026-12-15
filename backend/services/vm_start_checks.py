@@ -20,17 +20,18 @@ def start_problem(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable
     are still being copied, its main disk file is not in the format it reads it as, a device it is
     given is in use by another running machine, or there is not enough free memory or disk space.
     `text` is the English sentence; `text_key` and `params` word it in the reader's language (""
-    when the sentence has no key of its own)."""
-    held = held_problem(vm)
-    if held:
-        return held
-    if vm_clone.still_copying(vm):
+    when the sentence has no key of its own). A move or "Free N GB" both holds the machine and
+    marks its disks as being copied: said as the latter, which has words in every language."""
+    if vm_clone.still_copying(vm):  # reads no file
         return {
             "slug": "vm_still_copying",
             "text": "Its disks are still being copied. It can start when the job is done.",
             "text_key": SRV + "vmx_still_copying",
             "params": {},
         }
+    held = held_problem(vm)
+    if held:
+        return held
     wrong = _disk_format_problem(vm)
     if wrong:
         return {"slug": "vm_disk_format", "text": wrong, "text_key": "", "params": {}}

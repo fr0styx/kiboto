@@ -411,17 +411,18 @@ def use_drive(dev: str, out: bool, now: float | None = None) -> dict[str, Any]:
         raise OutRefused("no_member", drive_out.REASONS["no_member"])
     if out and drive_check.in_use(name) == "os":
         raise OutRefused("system", drive_out.REASONS["system"])
-    done = adapter.drive_use(pool_id, serial, out)
+    # the kernel name goes too: the pool's member with this serial must sit on this very drive (A11-SEC-3)
+    done = adapter.drive_use(pool_id, serial, out, dev=name)
     if not isinstance(done, dict) or not done.get("done"):
         why = str((done or {}).get("why") or "failed")
         raise OutRefused(why, str((done or {}).get("message") or drive_out.REASONS.get(why, "")))
-    already = bool(done.get("already"))
+    already, member = bool(done.get("already")), str(done.get("member") or "")
     if not out:  # only once the pool keeps it in use again (drive_out.put_back checks that)
         forget_out(serial)
-        return {"out": False, "since": None, "pool": pool_id, "already": already}
+        return {"out": False, "since": None, "pool": pool_id, "already": already, "member": member}
     kept = out_records().get(serial) if already else None
     since = kept["since"] if kept and kept.get("pool") == pool_id else note_out(serial, pool_id, name, now)
-    return {"out": True, "since": since, "pool": pool_id, "already": already}
+    return {"out": True, "since": since, "pool": pool_id, "already": already, "member": member}
 
 
 ARRIVAL_READ_MAX_AGE = 6 * 3600  # a new drive's health is read once; later looks reuse that reading

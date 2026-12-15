@@ -16,6 +16,7 @@ ICS = (
 def office(monkeypatch):
     found = {"name": "office-suite", "running": True, "port": 8093}
     monkeypatch.setattr(family_dav, "office_container", lambda: found)
+    monkeypatch.setattr(family_dav, "own_ips", lambda: {"192.168.1.5"})  # the link names this NAS (A11-SEC-7)
     return found
 
 

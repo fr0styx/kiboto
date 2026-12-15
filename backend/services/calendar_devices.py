@@ -4,11 +4,13 @@ A phone password is a row of the API-token table (users_db.api_tokens) with the 
 "calendar:dav", so it is listed with the person's other ways in and goes with the account. Its form
 is not an API token's ("zat_…"): sixteen lower-case letters in four groups, typed on a phone once,
 so it never opens the API, and the account password never opens /dav/. Only a hash is kept. A new
-account password removes them all (users_db.update_user_password): the person's phones ask again.
+account password removes them all (users_db.update_user_password), and so does "Lost phone" with its
+sign-out (lost_device.carry_out): the person's phones ask again.
 
     make(user_id, name)          -> (password shown once, its row)
     listing(user_id)             -> the person's phone passwords, newest first (no secret)
     remove(user_id, token_id)    -> whether one of theirs went
+    remove_all(user_id)          -> the names of the ones that went
     check(username, password)    -> who signs in, or None
 """
 
@@ -121,6 +123,15 @@ def remove(user_id: str, token_id: str, db_path: str | None = None) -> bool:
             (str(token_id), user_id, json.dumps([SCOPE])),
         )
         return (res.rowcount or 0) > 0
+
+
+def remove_all(user_id: str, db_path: str | None = None) -> list[str]:
+    """Removes every one of the person's phone passwords (never another kind of token); their names."""
+    args = (str(user_id), json.dumps([SCOPE]))
+    with users_db_session(db_path) as conn:
+        rows = conn.execute("SELECT name FROM api_tokens WHERE user_id = ? AND scopes_json = ?", args).fetchall()
+        conn.execute("DELETE FROM api_tokens WHERE user_id = ? AND scopes_json = ?", args)
+    return [str(r["name"] or "") for r in rows]
 
 
 def check(username: str, password: str, db_path: str | None = None, now: float | None = None) -> dict[str, Any] | None:

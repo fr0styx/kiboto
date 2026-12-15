@@ -14,7 +14,10 @@ failing, while a rebuild runs, for the system's own drive, a read-only pool, a d
 one of the pool's. Nothing is ever erased: the drive taken out keeps what it holds.
 
 Everything is read again from the pool's own tool (drive_replace.plan) each time, here and in the
-host door: the page's word is never trusted. The drive is named by its serial number."""
+host door: the page's word is never trusted. The drive is named by its serial number and, from the
+page, by its kernel name too: the pool's member with that serial must sit on that very drive. A
+serial two drives share (a dual dock that reports its bridge's) is refused: the wrong drive of a
+mirror would go (A11-SEC-3)."""
 
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ from backend.hardware.pal import drive_replace
 
 Run = drive_replace.Run
 SERIAL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,63}$")
+KERNEL_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")  # sdc, nvme0n1, vdb
 OUT_STATES = {"OFFLINE"}  # a ZFS drive taken out of use; an mdadm one leaves its slot empty
 IN_USE = {"ONLINE", "REBUILDING"}  # put back: in use, or being filled again from the others
 # after putting a drive back, its pool is read this many times, this far apart: a drive that is listed but does
@@ -56,6 +60,8 @@ REASONS = {
     "no_status": "The pool's state could not be read.",
     "not_there": "That drive does not answer. Check that it is in its bay and plugged in, then try again.",
     "not_out": "That drive is not out of use.",
+    "ambiguous": "Another drive here reports the same serial number (two drives in one dock often do), so "
+    "Kiboto cannot tell them apart. Shut the NAS down before you pull it.",
     "failed": "The pool's tool refused.",
 }
 
@@ -75,9 +81,12 @@ def why_not(p: dict[str, Any], serial: str, system: bool = False) -> str:
     if p.get("why") == "no_status":
         return "no_status"
     members = p.get("members") or []
-    member = next((m for m in members if serial and m.get("serial") == serial), None)
-    if member is None:
+    named = [m for m in members if serial and m.get("serial") == serial]
+    if not named:
         return "no_member"
+    if len(named) > 1:
+        return "ambiguous"
+    member = named[0]
     if member.get("state") in OUT_STATES:
         return "out"
     if system:
@@ -104,10 +113,27 @@ def _tool(cmd: list[str], run: Run) -> None:
         raise _refuse("failed", lines[-1][:300] if lines else "")
 
 
-def take_out(pool: Any, serial: str, run: Run, system_devices: set[str] | None = None) -> dict[str, Any]:
+def _on_the_drive(serial: str, dev: str, path: str, run: Run) -> None:
+    """Refuses a serial that more than one drive carries now, and, with `dev` (the drive the page
+    chose, by its kernel name), a pool member that does not sit on that drive."""
+    drives = drive_replace.drives_named(serial, run)
+    if len(drives) > 1:
+        raise _refuse("ambiguous")
+    if dev and not any(d["name"] == dev and os.path.realpath(path) in d["paths"] for d in drives):
+        raise _refuse("no_member")
+
+
+def _kernel_name(dev: str) -> str:
+    if dev and not KERNEL_NAME.match(dev):
+        raise _refuse("no_member")
+    return dev
+
+
+def take_out(pool: Any, serial: str, run: Run, system_devices: set[str] | None = None, dev: str = "") -> dict[str, Any]:
     """Takes the drive with this serial out of use; the pool runs on from its other drives.
-    `system_devices`: the real paths the system runs from (pool_live.system_devices)."""
-    serial = _serial(serial)
+    `system_devices`: the real paths the system runs from (pool_live.system_devices); `dev`: the
+    drive's kernel name, which the member must sit on ("" from an older caller: the serial alone)."""
+    serial, dev = _serial(serial), _kernel_name(dev)
     if getattr(pool, "read_only", False):
         raise _refuse("read_only")
     p = drive_replace.plan(pool, run, tidy=False)
@@ -119,6 +145,7 @@ def take_out(pool: Any, serial: str, run: Run, system_devices: set[str] | None =
         return {"done": True, "out": True, "already": True, "pool": pool.id}
     if why or member is None:
         raise _refuse(why or "no_member")
+    _on_the_drive(serial, dev, path, run)
     if p["fs"] == "zfs":
         _tool(["zpool", "offline", drive_replace.zfs_name(pool), member["id"]], run)
     else:
@@ -160,7 +187,7 @@ def _md_paths(serial: str, run: Run) -> list[str]:
     return sorted(path for path, d in drive_replace.drive_info(run).items() if d.get("serial") == serial)
 
 
-def _md_back(pool: Any, p: dict[str, Any], serial: str, run: Run) -> dict[str, Any]:
+def _md_back(pool: Any, p: dict[str, Any], serial: str, run: Run, dev: str = "") -> dict[str, Any]:
     md = drive_replace.md_device(pool)
     members = p.get("members") or []
     mine = next((m for m in members if m.get("serial") == serial), None)
@@ -172,8 +199,14 @@ def _md_back(pool: Any, p: dict[str, Any], serial: str, run: Run) -> dict[str, A
     uuid = _export(out, "MD_UUID") if code == 0 else ""
     if not uuid:
         raise _refuse("no_status")
+    drives = drive_replace.drives_named(serial, run)
+    if len(drives) > 1:
+        raise _refuse("ambiguous")
+    on_dev = set().union(*(d["paths"] for d in drives if d["name"] == dev)) if dev else None
     path = ""
     for candidate in _md_paths(serial, run):
+        if on_dev is not None and os.path.realpath(candidate) not in on_dev:
+            continue
         code, said, _ = run(["mdadm", "--examine", "--export", candidate])
         if code == 0 and _export(said, "MD_UUID") == uuid:
             path = candidate
@@ -193,23 +226,28 @@ def _md_back(pool: Any, p: dict[str, Any], serial: str, run: Run) -> dict[str, A
     return {"done": True, "out": False, "pool": pool.id, "member": path}
 
 
-def put_back(pool: Any, serial: str, run: Run) -> dict[str, Any]:
-    """Puts the drive with this serial back in use, while it is still in the machine."""
-    serial = _serial(serial)
+def put_back(pool: Any, serial: str, run: Run, dev: str = "") -> dict[str, Any]:
+    """Puts the drive with this serial back in use, while it is still in the machine; `dev` as for
+    take_out."""
+    serial, dev = _serial(serial), _kernel_name(dev)
     p = drive_replace.plan(pool, run, tidy=False)
     if p.get("why") == "no_status":
         raise _refuse("no_status")
     if p.get("fs") == "md":
-        return _md_back(pool, p, serial, run)
+        return _md_back(pool, p, serial, run, dev)
     if p.get("fs") != "zfs":
         raise _refuse("not_out")
-    member = next((m for m in p.get("members") or [] if m.get("serial") == serial), None)
+    named = [m for m in p.get("members") or [] if m.get("serial") == serial]
+    if len(named) > 1:
+        raise _refuse("ambiguous")
+    member = named[0] if named else None
     if member is None:
         raise _refuse("not_there")
     if member.get("state") == "ONLINE":
         return {"done": True, "out": False, "already": True, "pool": pool.id}
     if member.get("state") not in OUT_STATES:
         raise _refuse("not_out")
+    _on_the_drive(serial, dev, str(member["id"]), run)
     name = drive_replace.zfs_name(pool)
     if not _answers(member["id"], run):
         raise _refuse("not_there")

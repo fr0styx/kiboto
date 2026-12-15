@@ -71,11 +71,17 @@ def _save_share_links(links: dict[str, Any]) -> None:
         ) from e
 
 
+# the longest end a link may have (files_settings.LINK_DAYS' longest, 30 days); past it only "no end",
+# which needs a password and the household's leave
+LINK_MAX_HOURS = 30 * 24
+
+
 class CreateShareLinkRequest(BaseModel):
     path: str
     # -1 (nothing said): the household's default, 7 days unless Files' Settings says otherwise; null or 0
-    # asks for a link that never ends, which needs a password and the household's leave (filesui-c)
-    expires_hours: int | None = -1
+    # asks for a link that never ends, which needs a password and the household's leave (filesui-c);
+    # at most the longest end Files offers (A11-SEC-1): longer is "no end", with its rules
+    expires_hours: int | None = Field(default=-1, ge=-1, le=LINK_MAX_HOURS)
     max_downloads: int | None = None
     password: str | None = None
     label: str | None = None
@@ -214,15 +220,8 @@ async def create_share_link(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """Generates a secure, temporary or password-protected public share link for a file or folder."""
-    if getattr(principal, "role_id", "") in NO_LINK_ROLES:  # like album links (SEC-6)
-        raise ApiError(
-            403, "Kids and guests can't make links for outsiders.", "share_link_role", text=said("share_link_role")
-        )
     target_path = req.path.strip()
-    # a public link hands the folder to anyone with the link: it needs write there (B11, SEC-30), unless
-    # the household lets everyone who can open a folder make links (Files' Settings, filescv-c)
-    write = await asyncio.to_thread(_link_needs_write, principal, req.kind)
-    await asyncio.to_thread(check_user_path_access, target_path, principal, write=write)
+    await asyncio.to_thread(may_link, principal, target_path, req.kind)
     real_target = _contained(target_path, must_exist=True)
     if await asyncio.to_thread(holds_homes, real_target):  # every person's private folder would go out (FM-1)
         raise HTTPException(
@@ -288,6 +287,18 @@ async def create_share_link(
     sanitized["url"] = f"/api/fs/shared/{token}"
     sanitized["public_url"] = public_links.public_url(token)  # from anywhere, when that is on (NFEAT-2)
     return sanitized
+
+
+def may_link(principal: AuthenticatedPrincipal, path: str, kind: str | None) -> None:
+    """Refuses (ApiError, HTTPException) a person who may not hand `path` out by a link now: kids and
+    guests never (SEC-6, like album links); a public link hands the folder to anyone with the link, so
+    it needs write there (B11, SEC-30), unless the household lets everyone who can open a folder make
+    links (Files' Settings, filescv-c). Asked again when a link is changed (A11-SEC-1)."""
+    if getattr(principal, "role_id", "") in NO_LINK_ROLES:
+        raise ApiError(
+            403, "Kids and guests can't make links for outsiders.", "share_link_role", text=said("share_link_role")
+        )
+    check_user_path_access(path, principal, write=_link_needs_write(principal, kind))
 
 
 def _link_needs_write(principal: AuthenticatedPrincipal, kind: str | None) -> bool:

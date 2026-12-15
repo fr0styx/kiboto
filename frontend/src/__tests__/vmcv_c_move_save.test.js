@@ -170,7 +170,17 @@ describe('Where machines live › Change', () => {
   });
 
   it('words every reason in the reader’s language, and the server’s sentence for one it doesn’t know', () => {
-    for (const why of ['running', 'copying', 'old_copies', 'linked', 'has_links', 'no_disk', 'there', 'space'])
+    for (const why of [
+      'running',
+      'copying',
+      'moving',
+      'old_copies',
+      'linked',
+      'has_links',
+      'no_disk',
+      'there',
+      'space',
+    ])
       expect(whyWords({ why, refusal: 'x' })).not.toBe('x');
     expect(whyWords({ why: 'new', refusal: 'Something else.' })).toBe('Something else.');
     expect(String(machinesHtml([]))).toContain('No machines yet.');

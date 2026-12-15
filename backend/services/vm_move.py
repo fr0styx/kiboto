@@ -25,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import stat
 import threading
 import time
 from collections.abc import Callable
@@ -111,6 +112,7 @@ def _free_bytes(folder: str) -> int:
 REASONS = {
     "running": "Shut it down first: disks are copied only while a machine is off.",
     "copying": "Its disks are being copied now.",
+    "moving": "It is being moved or restored now.",
     "old_copies": "Remove the old copies of its last move first.",
     "linked": "It is a linked copy of another machine, and moves only with it.",
     "has_links": "Other machines are linked copies of it, so it can't move.",
@@ -122,13 +124,15 @@ REASONS = {
 
 def refusal_code(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool], place: str) -> str | None:
     """Why a machine can't move to `place` now (a key of REASONS), or None."""
-    from backend.services import vm_clone, vm_qemu
+    from backend.services import vm_clone, vm_places, vm_qemu
 
     vm_id = str(vm.get("id") or "")
     if vm.get("state") in vm_qemu.ALIVE_STATES or alive(vm_id):
         return "running"
     if vm_clone.still_copying(vm):
         return "copying"
+    if vm_places.busy(vm_id):
+        return "moving"
     if vm.get("moved_from"):
         return "old_copies"
     if vm.get("disk_base") or vm.get("linked_clone") or vm.get("place_link"):
@@ -174,6 +178,15 @@ def _sha(path: str, cancelled: Callable[[], bool], step: Callable[[int], None]) 
     return h.hexdigest()
 
 
+def _same_file(path: str, made: os.stat_result) -> bool:
+    """`path` is still the very file that was made (not a link or another file put in its place)."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode) and (st.st_dev, st.st_ino) == (made.st_dev, made.st_ino)
+
+
 def copy_checked(src: str, dst: str, cancelled: Callable[[], bool], step: Callable[[int], None]) -> None:
     """Copies src to dst (blocks of zeros left as holes, as the disk had them), then reads the copy
     back: its size and SHA-256 must be what was read from src, and src must not have changed
@@ -182,8 +195,12 @@ def copy_checked(src: str, dst: str, cancelled: Callable[[], bool], step: Callab
     before = os.stat(src)
     h = hashlib.sha256()
     ok = False
+    # a new file only, never through a name the machines' own user (kiboto-vm) put there first: a link
+    # would have Kiboto write the disk into a file of its own (A11-SEC-5)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(part, flags, 0o600)
     try:
-        with open(src, "rb") as f, open(part, "wb") as g:
+        with open(src, "rb") as f, os.fdopen(fd, "wb") as g:
             while chunk := f.read(CHUNK):
                 if cancelled():
                     raise Cancelled("Cancelled.")
@@ -196,15 +213,16 @@ def copy_checked(src: str, dst: str, cancelled: Callable[[], bool], step: Callab
             g.truncate(before.st_size)
             g.flush()
             os.fsync(g.fileno())
+            with contextlib.suppress(OSError):
+                os.fchmod(g.fileno(), before.st_mode & 0o777)  # on the file made, never by its name
+            made = os.fstat(g.fileno())
         after = os.stat(src)
         if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
             raise RuntimeError(f"{os.path.basename(src)} changed while it was copied.")
         if os.path.getsize(part) != before.st_size:
             raise RuntimeError(f"The copy of {os.path.basename(src)} has another size.")
-        if _sha(part, cancelled, step) != h.hexdigest():
+        if _sha(part, cancelled, step) != h.hexdigest() or not _same_file(part, made):
             raise RuntimeError(f"The copy of {os.path.basename(src)} does not match it.")
-        with contextlib.suppress(OSError):
-            os.chmod(part, before.st_mode & 0o777)
         os.replace(part, dst)
         ok = True
     finally:
@@ -236,8 +254,10 @@ def _switch_fields(vm: dict[str, Any], moved: dict[str, str], old_place: str) ->
 
 
 def _move_one(vm_id: str, place: str, progress: Progress, cancelled: Callable[[], bool], job_id: str) -> str:
-    """Moves one machine's disks; returns its name."""
-    from backend.services import vm_qemu
+    """Moves one machine's disks; returns its name. The machine is held as "Move into its own
+    dataset" holds it (vm_places.hold) while its disks are copied, so neither runs beside the
+    other on the same folder (A11-SEC-11)."""
+    from backend.services import vm_places, vm_qemu
 
     with vm_qemu.VMS_LOCK:
         vms = vm_qemu._load_vms()
@@ -245,9 +265,24 @@ def _move_one(vm_id: str, place: str, progress: Progress, cancelled: Callable[[]
         if vm is None:
             raise MoveRefused("The machine is gone.")
         why = refusal(vm, vms, vm_qemu._is_qemu_process_alive, place)
+        if not why and not vm_places.hold(vm_id, HELD_SAID):
+            why = REASONS["moving"]
         if why:
             raise MoveRefused(f"{vm.get('name') or vm_id}: {why}")
         vm_qemu.save_fields(vm_id, {"cloning": job_id})  # no start while its disks are copied
+    try:
+        return _move_held(vm, place, progress, cancelled)
+    finally:
+        vm_places.release(vm_id)
+
+
+HELD_SAID = "Its disks are being moved; start it when that is done."
+
+
+def _move_held(vm: dict[str, Any], place: str, progress: Progress, cancelled: Callable[[], bool]) -> str:
+    from backend.services import vm_qemu
+
+    vm_id = str(vm["id"])
     name, own = str(vm.get("name") or vm_id), disks(vm)
     home = home_in(place, vm_id)
     total = float(sum(os.path.getsize(p) for _, _, p in own) * 2) or 1.0

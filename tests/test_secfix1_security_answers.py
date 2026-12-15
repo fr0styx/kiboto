@@ -244,6 +244,7 @@ def test_on_companion_a_host_on_tailscale_lets_tailscale_devices_in(tmp_path, mo
     monkeypatch.setattr(runtime, "in_container", lambda: True)
     monkeypatch.setattr(config, "HOST_PROC", proc)
     monkeypatch.setattr(config, "HOST_SYS", str(tmp_path / "sys"))
+    monkeypatch.setattr(firewall, "mesh_peer_ips", lambda **_kw: frozenset({"100.101.102.103"}))  # A11-SEC-10
     assert [str(n) for n in firewall.host_tailnets(proc, sys_dir)] == ["fd7a:115c:a1e0::/48", "100.64.0.0/10"]
     # the way back is Docker's bridge; the host itself is on Tailscale
     assert CAME_BY_MESH("100.101.102.103", run=_route("eth0")) is True

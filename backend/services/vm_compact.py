@@ -10,8 +10,10 @@ The rules: only while the machine is off (it cannot start meanwhile: the job mar
 clone or a move does, vm_clone.still_copying); one plain confirm naming the machine and the space
 expected (the page); never another machine's file, a disk file the person picked elsewhere, a linked
 copy or a disk with snapshots (the new file would keep only the disk as it is now). The copy is
-written beside the disk and compared with it block by block (qemu-img compare); only then does the
-disk's path name the new file. The disk as it was stays beside it untouched, as the kept copy, on
+written beside the disk, in a folder only Kiboto's own user may enter (the machines' user,
+kiboto-vm, may write the machine's folder: a link it put where the copy goes would have qemu-img
+write the disk into one of Kiboto's own files, A11-SEC-5), and compared with it block by block
+(qemu-img compare); only then does the disk's path name the new file. The disk as it was stays beside it untouched, as the kept copy, on
 every file system, until the machine has started from the new file once; then the page offers
 "Remove the kept copy", and nothing is deleted before. Refused when the pool has no room for the
 new file.
@@ -29,6 +31,9 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import secrets
+import shutil
+import stat
 import threading
 import time
 from collections.abc import Callable
@@ -52,6 +57,7 @@ Progress = Callable[[float, str], None]
 REASONS = {
     "running": "Shut it down first: its disk is made smaller only while the machine is off.",
     "copying": "Its disks are being copied now.",
+    "moving": "It is being moved or restored now.",
     "kept": "Remove the copy kept from the last time first.",
     "backup": "A backup of it is running.",
     "linked": "It is a linked copy, or other machines are linked copies of it.",
@@ -90,13 +96,15 @@ def _fs_of(path: str) -> str:
 
 def quick_refusal(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool]) -> str | None:
     """Why the disk can't be made smaller now, from the machine's record alone (no disk is read), or None."""
-    from backend.services import vm_backup, vm_clone, vm_qemu
+    from backend.services import vm_backup, vm_clone, vm_places, vm_qemu
 
     vm_id = str(vm.get("id") or "")
     if vm.get("state") in vm_qemu.ALIVE_STATES or alive(vm_id):
         return "running"
     if vm_clone.still_copying(vm):
         return "copying"
+    if vm_places.busy(vm_id):
+        return "moving"
     if vm.get("compact_kept"):
         return "kept"
     if vm_id in vm_backup._RUNNING:
@@ -231,19 +239,86 @@ def kept_name(path: str) -> str:
     return out
 
 
-def _switch(path: str, part: str, kept: str) -> None:
+def _switch(path: str, stage: Stage, kept: str) -> None:
     """The disk's path names the new file; the old one stays as `kept`. A hard link first, so the
     disk's path names a whole disk at every moment; a file system without links renames twice."""
+    if not stage.intact():
+        raise RuntimeError(f"The folder the smaller copy of {os.path.basename(path)} was made in was changed.")
     try:
         os.link(path, kept)
     except OSError:
         os.replace(path, kept)
-    os.replace(part, path)
+    stage.move_to(path)
+
+
+STAGE = ".kiboto-smaller-"
+
+
+class Stage:
+    """A new folder beside the disk that only Kiboto's own user may enter (mode 0700: an access list
+    handed down keeps no entry, its mask follows the mode), for the smaller copy while it is made.
+    Held open, so the copy is moved out of this very folder, not one put in its place by name."""
+
+    def __init__(self, disk: str):
+        folder, name = os.path.split(disk)
+        self.path = os.path.join(folder, STAGE + secrets.token_hex(6))
+        os.mkdir(self.path, 0o700)
+        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        self.fd = os.open(self.path, flags)
+        os.fchmod(self.fd, 0o700)
+        self.name = name + ".part"
+        self.part = os.path.join(self.path, self.name)
+
+    def intact(self) -> bool:
+        """The folder's name still names the folder made, and the copy in it is a plain file."""
+        try:
+            st, held = os.lstat(self.path), os.fstat(self.fd)
+            made = os.stat(self.name, dir_fd=self.fd, follow_symlinks=False)
+        except OSError:
+            return False
+        return (st.st_dev, st.st_ino) == (held.st_dev, held.st_ino) and stat.S_ISREG(made.st_mode)
+
+    def move_to(self, path: str) -> None:
+        if os.replace in os.supports_dir_fd:
+            os.replace(self.name, path, src_dir_fd=self.fd)
+        else:  # no renameat here: by its name, the folder checked just before
+            os.replace(self.part, path)
+
+    def chmod(self, mode: int) -> None:
+        with contextlib.suppress(OSError):
+            os.chmod(self.name, mode, dir_fd=self.fd)
+
+    def remove(self) -> None:
+        """The folder and what is in it (the copy when it did not go into place)."""
+        with contextlib.suppress(OSError):
+            os.unlink(self.name, dir_fd=self.fd)
+        with contextlib.suppress(OSError):
+            os.close(self.fd)
+        with contextlib.suppress(OSError):
+            os.rmdir(self.path)
+
+
+def _tidy(disk: str) -> None:
+    """What an earlier try cut off with Kiboto left beside the disk: a copy by the old name, its folders."""
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(disk + ".smaller.part")  # a link goes as a link
+    folder = os.path.dirname(disk)
+    for entry in os.scandir(folder):
+        if (
+            entry.name.startswith(STAGE)
+            and entry.is_dir(follow_symlinks=False)
+            and shutil.rmtree.avoids_symlink_attacks
+        ):
+            with contextlib.suppress(OSError):
+                if entry.stat(follow_symlinks=False).st_uid == os.geteuid():
+                    shutil.rmtree(entry.path)
 
 
 def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[], bool], run: Run) -> dict[str, Any]:
-    """Makes the machine's disk smaller; the kept-copy note written on the machine."""
-    from backend.services import vm_qemu
+    """Makes the machine's disk smaller; the kept-copy note written on the machine. The machine is
+    held as a move holds it (vm_places.hold) for the whole job, so "Move into its own dataset", a
+    move or a restore of it waits until the job is done (A11-SEC-11)."""
+    from backend.services import vm_places, vm_qemu
 
     with vm_qemu.VMS_LOCK:
         vms = vm_qemu._load_vms()
@@ -253,10 +328,27 @@ def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[]
         code = quick_refusal(vm, vms, vm_qemu._is_qemu_process_alive)
         if code:
             raise Refused(code)
+        if not vm_places.hold(vm_id, HELD_SAID):
+            raise Refused("moving")
         vm_qemu.save_fields(vm_id, {"cloning": job_id})  # no start while its disk is copied
+    try:
+        return _compact_held(vm, job_id, progress, cancelled, run)
+    finally:
+        vm_places.release(vm_id)
+
+
+HELD_SAID = "Its disk is being made smaller; start it when that is done."
+
+
+def _compact_held(
+    vm: dict[str, Any], job_id: str, progress: Progress, cancelled: Callable[[], bool], run: Run
+) -> dict[str, Any]:
+    from backend.services import vm_qemu
+
+    vm_id = str(vm["id"])
     name = str(vm.get("name") or vm_id)
     path, fmt = main_disk(vm) or ("", "")
-    part = path + ".smaller.part"
+    stage: Stage | None = None
     ok = False
     try:
         info = _info(path, run)
@@ -267,14 +359,14 @@ def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[]
         old = int(before.st_blocks) * 512
         if vm_move._free_bytes(os.path.dirname(path)) < int(old * SLACK):
             raise Refused("space")
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(part)  # a half-made copy of an earlier try, cut off with Kiboto
+        _tidy(path)
+        stage = Stage(path)
         spec = (info.get("format-specific") or {}).get("data") or {}
         size = spec.get("cluster-size") or info.get("cluster-size")
         opts = f"cluster_size={int(size)}" if fmt == "qcow2" and size else None
         vm_tools.convert(
             path,
-            part,
+            stage.part,
             fmt,
             src_fmt=fmt,
             options=opts,
@@ -284,7 +376,7 @@ def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[]
         )
         try:  # every block of the new file is checked against the disk
             run(
-                [vm_tools.qemu_img(), "compare", "-p", "-f", fmt, "-F", fmt, path, part],
+                [vm_tools.qemu_img(), "compare", "-p", "-f", fmt, "-F", fmt, path, stage.part],
                 timeout=6 * 3600,
                 on_progress=lambda p: progress(60.0 + p * 0.4, name),
                 cancelled=cancelled,
@@ -293,8 +385,7 @@ def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[]
             if cancelled():
                 raise
             raise RuntimeError(f"The smaller copy of {name}'s disk does not match it ({e}).") from e
-        with contextlib.suppress(OSError):
-            os.chmod(part, before.st_mode & 0o777)
+        stage.chmod(before.st_mode & 0o777)
         with vm_qemu.VMS_LOCK:
             now = os.stat(path)
             if vm_qemu._is_qemu_process_alive(vm_id) or not any(v.get("id") == vm_id for v in vm_qemu._load_vms()):
@@ -302,7 +393,7 @@ def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[]
             if (now.st_size, now.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
                 raise RuntimeError(f"{name}'s disk changed while it was copied.")
             kept = kept_name(path)
-            _switch(path, part, kept)
+            _switch(path, stage, kept)
             vm_store.let_qemu_in(path)
             note = {
                 "paths": [kept],
@@ -315,9 +406,9 @@ def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[]
         ok = True
         return note
     finally:
-        if not ok:  # the machine stays on its disk as it was; the half-made copy goes
-            with contextlib.suppress(OSError):
-                os.remove(part)
+        if stage is not None:  # the half-made copy goes when it did not go into place, and its folder
+            stage.remove()
+        if not ok:  # the machine stays on its disk as it was
             vm_qemu.save_fields(vm_id, {}, ("cloning",))
 
 

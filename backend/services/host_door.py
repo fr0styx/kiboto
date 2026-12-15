@@ -204,6 +204,12 @@ def _a_whole_drive(kw: dict[str, Any]) -> None:
         raise ValueError("a drive's path under /dev")
 
 
+def _a_kernel_name(kw: dict[str, Any]) -> None:
+    """A drive's name as the kernel lists it (sdc, nvme0n1): drive_out checks the pool's member sits on it."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", kw["dev"]):
+        raise ValueError("a drive's kernel name")
+
+
 def _let_in_after(op: Callable[..., Any]) -> Callable[..., Any]:
     """A pool made or imported: Kiboto's own user is let into it then, as into the pools there when
     it took that user (web_user.let_into_pools), or it could not make the pool's Recycle Bin. The
@@ -1727,6 +1733,11 @@ OPERATIONS: dict[str, Operation] = {
     ),
     # the replacement guide: a pool's drive (by serial) out of use before the pull, or back in use
     "storage.drive_use": Operation(_storage("drive_use"), {"pool_id": TEXT, "serial": TEXT, "out": ON}, max_len=256),
+    # the same, the member checked to sit on the drive the page chose (A11-SEC-3); the op above stays for
+    # an older web process during an update, and refuses a serial two drives share
+    "storage.drive_use_on": Operation(
+        _storage("drive_use", _a_kernel_name), {"pool_id": TEXT, "serial": TEXT, "dev": TEXT, "out": ON}, max_len=256
+    ),
     # ADR 0018: a failing drive copied onto a spare while it still reads, both named by serial
     "storage.spare_plan": Operation(_storage("spare_plan"), {"pool_id": TEXT}, max_len=128),
     "storage.copy_to_spare": Operation(

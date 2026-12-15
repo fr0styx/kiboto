@@ -207,6 +207,18 @@ def drive_info(run: Run) -> dict[str, dict[str, Any]]:
     return _drive_info(run)
 
 
+def drives_named(serial: str, run: Run) -> list[dict[str, Any]]:
+    """The whole drives lsblk lists now with this serial number, each {"name": its kernel name,
+    "paths": its own real path and every one below it}. Usually one; two drives in a dual dock or a
+    cheap enclosure may both carry the bridge's serial (A11-SEC-3)."""
+    out = []
+    for d in _tree(run):
+        if serial and str(d.get("serial") or "") == serial:
+            paths = {os.path.realpath(str(n["path"])) for n in _walk(d) if n.get("path")}
+            out.append({"name": str(d.get("name") or ""), "paths": paths})
+    return out
+
+
 def whole(path: str) -> str:
     """/dev/disk/by-id/x-part1 -> /dev/disk/by-id/x: the drive a partition is on."""
     return _whole(path)

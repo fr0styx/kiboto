@@ -266,12 +266,14 @@ def convert(vm: dict[str, Any], owner: str | None = None) -> dict[str, Any]:
     vm_id = str(vm["id"])
     if vm_qemu.is_machine_running(vm_id):
         raise PlaceRefused("Shut the machine down first: its disks are copied while it is off.")
+    if _copying(vm):  # a clone, import, move or "Free N GB" fills or copies its disks (A11-SEC-11)
+        raise PlaceRefused("Its disks are being copied now; move it when that is done.")
     why = _why_not(path_of(vm_id)) if kind(path_of(vm_id)) == "folder" else "It has a dataset of its own already."
     if why:
         raise PlaceRefused(why)
     with _LOCK:
         if vm_id in vm_store.MOVING:
-            raise PlaceRefused("The machine is being moved already.")
+            raise PlaceRefused(vm_store.HELD_SAID.get(vm_id) or "The machine is being moved already.")
         vm_store.MOVING.add(vm_id)
     name = str(vm.get("name") or vm_id)
     job = job_manager.register(
@@ -283,6 +285,15 @@ def convert(vm: dict[str, Any], owner: str | None = None) -> dict[str, Any]:
     )
     threading.Thread(target=_convert_job, args=(job.id, vm_id), daemon=True, name=f"vm-place-{vm_id}").start()
     return {"job_id": job.id}
+
+
+def _copying(vm: dict[str, Any]) -> bool:
+    """A job that runs now fills or copies the machine's disks (vm_clone.still_copying, read here
+    without importing vm_clone, which imports this module)."""
+    from backend.services.jobs import job_manager
+
+    job_id = vm.get("cloning")
+    return bool(job_id) and any(j.get("id") == job_id for j in job_manager.list(everyone=True)["active"])
 
 
 def _convert_job(job_id: str, vm_id: str) -> None:
