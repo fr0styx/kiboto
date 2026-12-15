@@ -291,7 +291,7 @@ def test_no_account_becomes_or_stops_being_a_helper_through_people(client, auth_
     r = client.post(
         "/api/users",
         headers=auth_headers,
-        json={"username": "sam", "password": "Pw-for-tests-only-1", "role_id": helper_access.ROLE},
+        json={"username": "never-a-helper", "password": "Pw-for-tests-only-1", "role_id": helper_access.ROLE},
     )
     assert r.status_code == 400 and r.json()["error"] == "helper_role"
     r = client.put(f"/api/users/{helper['id']}", headers=auth_headers, json={"role_id": "share_user"})
