@@ -16,9 +16,11 @@ router = APIRouter(tags=["Docker App Catalog"])
 
 
 def _apps_root() -> str:
-    from backend.services.app_catalog import default_storage_root
+    """Where a new app keeps its data unless the install says otherwise: the pool an administrator
+    picked for new apps, else Kiboto's own place (apps_new_place)."""
+    from backend.services.apps_new_place import for_new_apps
 
-    return default_storage_root()
+    return for_new_apps()
 
 
 class AppSourceCreateRequest(BaseModel):
@@ -63,6 +65,7 @@ class AppComposeRequest(BaseModel):
     volume_overrides: dict[str, str] | None = None
     stack_services: dict[str, Any] | None = None
     share_folders: dict[str, str] | None = None  # FEAT-06: {app folder: share name}
+    offered: list[str] | None = Field(default=None, max_length=12)  # the offered shared folders left ticked
 
 
 class ContainerExecRequest(BaseModel):
@@ -85,10 +88,9 @@ async def get_docker_catalog():
 
 @router.get("/docker/catalog/defaults", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
 async def get_catalog_defaults():
-    """What the install dialog starts with on this host: where apps keep their data (NUX-12)."""
-    from backend.services.app_catalog import default_storage_root
-
-    return {"storage_root": await asyncio.to_thread(default_storage_root)}
+    """What the install dialog starts with on this host: where a new app keeps its data (NUX-12; the
+    pool an administrator picked for new apps, apps_new_place)."""
+    return {"storage_root": await asyncio.to_thread(_apps_root)}
 
 
 @router.get(
@@ -316,6 +318,7 @@ async def post_docker_catalog_compose(app_id: str, req: AppComposeRequest | None
         if bad:
             raise HTTPException(status_code=400, detail=bad)
         volume_overrides = {**(volume_overrides or {}), **on_shares}
+    extra = await asyncio.to_thread(_offered_binds, app_id, req.offered if req else None)
     res = await asyncio.to_thread(
         generate_compose_for_app,
         app_id,
@@ -325,6 +328,7 @@ async def post_docker_catalog_compose(app_id: str, req: AppComposeRequest | None
         env_overrides=env_overrides,
         volume_overrides=volume_overrides,
         stack_services=stack_services,
+        extra_volumes=extra,
     )
     if "error" in res:
         raise HTTPException(status_code=404, detail=res["error"])
@@ -337,6 +341,7 @@ class AppDeployRequest(BaseModel):
     container_name: str | None = None
     replace_existing: bool = False
     share_folders: dict[str, str] | None = None  # FEAT-06: {app folder: share name}
+    offered: list[str] | None = Field(default=None, max_length=12)  # the offered shared folders left ticked
     host: str | None = Field(default=None, max_length=255)  # where the browser reaches the server (COMP-15)
     # values for the env names the app's template asks for (ask_env: a tunnel token); others are ignored
     env: (
@@ -379,14 +384,31 @@ async def get_docker_catalog_share_folders(app_id: str):
     app = await asyncio.to_thread(get_catalog_app, app_id)
     if not app:
         raise HTTPException(status_code=404, detail="App not found")
+    from backend.services.apps_new_place import offers_for
+
     folders = share_folder_choices(app)
-    if not folders:
-        return {"folders": [], "shares": []}
     try:
         mounts = await asyncio.to_thread(share_mounts)
     except (OSError, ValueError, RuntimeError, AttributeError):
         mounts = {}
-    return {"folders": folders, "shares": [{"name": n, "path": p} for n, p in sorted(mounts.items())]}
+    offered = [
+        {k: o[k] for k in ("name", "read_only", "target")} for o in await asyncio.to_thread(offers_for, app, mounts)
+    ]
+    shares = [{"name": n, "path": p} for n, p in sorted(mounts.items())] if folders else []
+    return {"folders": folders, "shares": shares, "offered": offered}
+
+
+def _offered_binds(app_id: str, picks: list[str] | None) -> list[str]:
+    """The binds of the offered shared folders left ticked (appcv-g); 400 for a name not offered."""
+    if not picks:
+        return []
+    from backend.services.app_catalog import get_catalog_app
+    from backend.services.apps_new_place import binds_for
+
+    binds, bad = binds_for(get_catalog_app(app_id) or {}, picks)
+    if bad:
+        raise HTTPException(status_code=400, detail=bad)
+    return binds
 
 
 async def _install_reauth(app_id: str, req: AppDeployRequest | None, principal: Any) -> tuple[Any, Any]:
@@ -403,7 +425,7 @@ async def _install_reauth(app_id: str, req: AppDeployRequest | None, principal: 
         if password and req
         else None
     )
-    found = await asyncio.to_thread(_install_folders_need_admin, req, principal)
+    found = await asyncio.to_thread(_install_folders_need_admin, app_id, req, principal)
     if found and not await asyncio.to_thread(operator_mounts.admin_confirmed, reauth):
         return None, operator_mounts.answer(app_id, found)
     if reauth is not None:
@@ -414,7 +436,7 @@ async def _install_reauth(app_id: str, req: AppDeployRequest | None, principal: 
     return None, None
 
 
-def _install_folders_need_admin(req: AppDeployRequest | None, principal: Any) -> list[str]:
+def _install_folders_need_admin(app_id: str, req: AppDeployRequest | None, principal: Any) -> list[str]:
     """The folders an install is given (where it keeps its data, the shared folders it is handed)
     that someone who is not an administrator may give only with an administrator's password."""
     if req is None:
@@ -429,6 +451,10 @@ def _install_folders_need_admin(req: AppDeployRequest | None, principal: Any) ->
         except (OSError, ValueError, RuntimeError, AttributeError):
             mounts = {}
         paths += [mounts[n] for n in req.share_folders.values() if n in mounts]
+    if req.offered:
+        from backend.services.apps_new_place import paths_of
+
+        paths += paths_of(_offered_binds(app_id, req.offered))
     return operator_mounts.reasons(principal, paths=paths)
 
 
@@ -459,6 +485,7 @@ async def post_docker_catalog_deploy(
     container_name = req.container_name if req else None
     replace_existing = req.replace_existing if req else False
     share_folders = req.share_folders if req else None
+    extra = await asyncio.to_thread(_offered_binds, app_id, req.offered if req else None)
     browser_host = (req.host or "") if req else ""
     asked_env = dict(req.env or {}) if req else {}
 
@@ -474,6 +501,7 @@ async def post_docker_catalog_deploy(
             container_name=container_name,
             replace_existing=replace_existing,
             share_folders=share_folders,
+            extra_binds=extra,
             browser_host=browser_host,
             env=asked_env,
             reauth=reauth,

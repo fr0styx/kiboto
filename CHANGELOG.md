@@ -456,6 +456,14 @@ Drive Health: when Kiboto does not know a case's layout, the front of the NAS sa
 
 Files: on Home, recent files can be ticked (or held on a phone) and shared, downloaded, moved or put in the bin like files in a folder; video cards show their length when Kiboto already knows it; and on a phone the Photos, Videos and Documents tiles say how many files of each kind you can open.
 
+App Center: administrators pick the pool apps installed from now on keep their data on (Settings, Where app data lives, Change...); only pools the installer may use are listed, a pool that is not here or cannot be written is refused with the reason, apps already installed stay where they are, and the change is in the security log.
+
+App Center: the install dialog offers new apps of Kiboto's own catalog the shared folders Media (read only) and Downloads (read and write), each ticked and each can be unticked; administrators change the list in Settings, only folders that exist are offered, and nothing changes for installed apps.
+
+App Center: an app's page says it works on this NAS, and that your graphics chip speeds it up when the app asks for one and the NAS has one apps can use.
+
+App Center: apps installed on a picked pool are in the off-site backups, start again after a restore and come back on that same pool; a restore while that pool is away is refused with its name instead of being put elsewhere.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

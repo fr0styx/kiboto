@@ -33,3 +33,10 @@
 .adm-wire-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
 /* A8: "Share it with people or groups?" after an install (app-share-after.js) */
 .adm-use-note { margin: 0 0 4px; }
+/* appcv-g: the shared folders an install offers new apps, each ticked, under "Shared folders it gets" */
+.adm-offered { display: flex; flex-direction: column; gap: 6px; margin: 0 0 6px; padding: 0; border: 0; min-width: 0; }
+.adm-offer-row { display: flex; align-items: flex-start; gap: 8px; }
+.adm-offer-row input { flex-shrink: 0; width: 24px; height: 24px; margin: 0; accent-color: var(--brand); }
+.adm-offer-row label { display: flex; flex-direction: column; min-width: 0; font-size: var(--kb-fs-xs); cursor: pointer; }
+.adm-offer-name { font-weight: 700; color: var(--kb-text-strong); }
+.adm-offer-row .adm-hint { margin-top: 0; }

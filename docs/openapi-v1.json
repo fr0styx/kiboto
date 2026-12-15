@@ -1259,6 +1259,12 @@
       "title": "Docker Range",
       "type": "string"
      },
+     "gpu": {
+      "default": false,
+      "description": "this NAS has a graphics chip apps can use (a render device)",
+      "title": "Gpu",
+      "type": "boolean"
+     },
      "image_cleanup": {
       "description": "images no app uses are deleted at 04:00 (weekly: Sundays), only while their drive is awake",
       "enum": [
@@ -1288,6 +1294,42 @@
       "title": "Keep Days",
       "type": "integer"
      },
+     "new_data_away": {
+      "default": false,
+      "description": "the pool picked is not here now: new apps use Kiboto's own place until it is",
+      "title": "New Data Away",
+      "type": "boolean"
+     },
+     "new_data_folder": {
+      "default": "",
+      "description": "where an app installed now keeps its data",
+      "title": "New Data Folder",
+      "type": "string"
+     },
+     "new_data_free": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "free bytes there; null while its drive sleeps",
+      "title": "New Data Free"
+     },
+     "new_data_name": {
+      "default": "",
+      "description": "the name of the pool new apps go to ('' when not known)",
+      "title": "New Data Name",
+      "type": "string"
+     },
+     "new_data_picked": {
+      "default": false,
+      "description": "an administrator picked a pool for new apps",
+      "title": "New Data Picked",
+      "type": "boolean"
+     },
      "new_open": {
       "description": "who may open an app installed from now on",
       "enum": [
@@ -1310,6 +1352,14 @@
       "description": "Kiboto's sign-in stands in front of an app installed from now on",
       "title": "New Sign In",
       "type": "boolean"
+     },
+     "offered": {
+      "description": "the shared folders an install offers, each ticked unless unticked",
+      "items": {
+       "$ref": "#/components/schemas/OfferedFolder"
+      },
+      "title": "Offered",
+      "type": "array"
      },
      "others_may_ask": {
       "description": "adults who may not install apps may ask for one",
@@ -1405,6 +1455,21 @@
        }
       ],
       "title": "Host Port"
+     },
+     "offered": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 12,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Offered"
      },
      "share_folders": {
       "anyOf": [
@@ -1539,6 +1604,21 @@
        }
       ],
       "title": "Mfa Code"
+     },
+     "offered": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 12,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Offered"
      },
      "replace_existing": {
       "default": false,
@@ -8554,6 +8634,35 @@
      "vm_id"
     ],
     "title": "CreateVmSnapshotResponse",
+    "type": "object"
+   },
+   "DataPlaceOut": {
+    "properties": {
+     "folder": {
+      "description": "the pool's appdata folder, where new apps would keep their data",
+      "title": "Folder",
+      "type": "string"
+     },
+     "free_bytes": {
+      "title": "Free Bytes",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "folder",
+     "free_bytes"
+    ],
+    "title": "DataPlaceOut",
     "type": "object"
    },
    "DdnsIn": {
@@ -49802,6 +49911,19 @@
     "title": "NewInviteResponseInviteSigninHours",
     "type": "object"
    },
+   "NewPlaceIn": {
+    "properties": {
+     "folder": {
+      "default": "",
+      "description": "one of the pools' folders; empty: Kiboto's own",
+      "maxLength": 4096,
+      "title": "Folder",
+      "type": "string"
+     }
+    },
+    "title": "NewPlaceIn",
+    "type": "object"
+   },
    "NewSmbPasswordResponse": {
     "additionalProperties": true,
     "description": "POST /auth/me/smb-password",
@@ -50642,6 +50764,45 @@
      "enabled"
     ],
     "title": "OfferIn",
+    "type": "object"
+   },
+   "OfferedFolder": {
+    "properties": {
+     "name": {
+      "description": "a shared folder's name",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "read_only": {
+      "default": true,
+      "description": "the app may read it only",
+      "title": "Read Only",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "OfferedFolder",
+    "type": "object"
+   },
+   "OfferedIn": {
+    "properties": {
+     "folders": {
+      "items": {
+       "$ref": "#/components/schemas/OfferedFolder"
+      },
+      "maxItems": 12,
+      "title": "Folders",
+      "type": "array"
+     }
+    },
+    "required": [
+     "folders"
+    ],
+    "title": "OfferedIn",
     "type": "object"
    },
    "OfficeCopyIn": {
@@ -59829,6 +59990,44 @@
      }
     },
     "title": "PhotosTimelineResponseDaysItemItemsItem",
+    "type": "object"
+   },
+   "PlacesOut": {
+    "properties": {
+     "kiboto_folder": {
+      "description": "Kiboto's own place, used while no pool is picked",
+      "title": "Kiboto Folder",
+      "type": "string"
+     },
+     "picked": {
+      "description": "the folder picked for new apps ('' for Kiboto's own place)",
+      "title": "Picked",
+      "type": "string"
+     },
+     "pools": {
+      "description": "the pools new apps may keep their data on",
+      "items": {
+       "$ref": "#/components/schemas/DataPlaceOut"
+      },
+      "title": "Pools",
+      "type": "array"
+     },
+     "shares": {
+      "description": "the shared folders here that an install can offer",
+      "items": {
+       "type": "string"
+      },
+      "title": "Shares",
+      "type": "array"
+     }
+    },
+    "required": [
+     "pools",
+     "kiboto_folder",
+     "picked",
+     "shares"
+    ],
+    "title": "PlacesOut",
     "type": "object"
    },
    "PlanKeep": {
@@ -92570,6 +92769,125 @@
     ]
    }
   },
+  "/api/v1/docker/app-center/new-place": {
+   "put": {
+    "description": "Apps installed from now on keep their data on the pool picked (empty: Kiboto's own place).\nApps already installed stay where they are. Written to the security log.",
+    "operationId": "put_app_center_new_place_api_v1_docker_app_center_new_place_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewPlaceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppCenterSettingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Center New Place",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/offered": {
+   "put": {
+    "description": "The shared folders an install offers new apps, each read only or read and write. Apps already\ninstalled keep what they have. Written to the security log.",
+    "operationId": "put_app_center_offered_api_v1_docker_app_center_offered_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfferedIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppCenterSettingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Center Offered",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/app-center/places": {
+   "get": {
+    "description": "What an administrator picks from: the pools new apps may keep their data on (as the storage\nlists them), Kiboto's own place, the folder picked now and the shared folders here.",
+    "operationId": "get_app_center_places_api_v1_docker_app_center_places_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlacesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Center Places",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
   "/api/v1/docker/app-center/registries": {
    "put": {
     "description": "Saves a sign-in to an image registry, used when Kiboto looks for and fetches new versions.\nThe answer lists the registries signed in to, never a password.",
@@ -93951,7 +94269,7 @@
   },
   "/api/v1/docker/catalog/defaults": {
    "get": {
-    "description": "What the install dialog starts with on this host: where apps keep their data (NUX-12).",
+    "description": "What the install dialog starts with on this host: where a new app keeps its data (NUX-12; the\npool an administrator picked for new apps, apps_new_place).",
     "operationId": "get_catalog_defaults_api_v1_docker_catalog_defaults_get",
     "responses": {
      "200": {

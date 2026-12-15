@@ -95,12 +95,11 @@ def start(principal: Any, app_id: str) -> dict[str, Any]:
 
     def run() -> None:
         from backend.services import app_access_new
-        from backend.services.app_catalog import default_storage_root, stream_deploy_catalog_app
+        from backend.services.app_catalog import stream_deploy_catalog_app
+        from backend.services.apps_new_place import for_new_apps
         from backend.services.jobs import follow
 
-        steps = stream_deploy_catalog_app(
-            app_id, host_port=where.get("suggested_port"), storage_root=default_storage_root()
-        )
+        steps = stream_deploy_catalog_app(app_id, host_port=where.get("suggested_port"), storage_root=for_new_apps())
         try:
             for ev in follow(
                 steps, "app_install", f"Installing {name}", "jobs.t.app_install", {"name": name}, owner=owner or None

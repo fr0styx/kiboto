@@ -19,6 +19,8 @@ export default {
   "err.ai_search_off_for_role": "Die KI-Suche ist für Ihr Konto ausgeschaltet. Ein Administrator kann sie in den KI-Einstellungen einschalten.",
   "err.already_running": "Das läuft bereits.",
   "err.app_bad_id": "Das ist keine App aus dem Katalog.",
+  "err.app_bad_offered": "Dieser freigegebene Ordner kann neuen Apps nicht angeboten werden.",
+  "err.app_bad_place": "Neue Apps können ihre Daten dort nicht ablegen. Wählen Sie einen anderen Pool.",
   "err.app_bad_registry": "Diese Anmeldung lässt sich nicht speichern: Prüfen Sie Registry-Adresse, Benutzername und Passwort.",
   "err.app_bad_request_id": "Diese Anfrage nach einer App wurde nicht gefunden.",
   "err.app_bad_setting": "Dieser Wert ist für das App Center nicht möglich.",

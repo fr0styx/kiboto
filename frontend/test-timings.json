@@ -97,6 +97,7 @@
   "frontend/src/__tests__/apps_window_hscroll.test.js": 0.09,
   "frontend/src/__tests__/apps_wiring_write.test.js": 0.32,
   "frontend/src/__tests__/appsvm12_webui_links.test.js": 0.1,
+  "frontend/src/__tests__/appcv_g_place.test.js": 1.0,
   "frontend/src/__tests__/appui_a_app_center.test.js": 1.55,
   "frontend/src/__tests__/appui_b_app_center.test.js": 0.77,
   "frontend/src/__tests__/arc26_ai_inspector.test.js": 0.62,

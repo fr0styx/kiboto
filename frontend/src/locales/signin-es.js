@@ -19,6 +19,8 @@ export default {
   "err.ai_search_off_for_role": "La búsqueda con IA está desactivada para tu cuenta. Un administrador puede activarla en los ajustes de IA.",
   "err.already_running": "Eso ya está en marcha.",
   "err.app_bad_id": "Esa no es una app del catálogo.",
+  "err.app_bad_offered": "Esa carpeta compartida no se puede ofrecer a las apps nuevas.",
+  "err.app_bad_place": "Las apps nuevas no pueden guardar sus datos ahí. Elige otro pool.",
   "err.app_bad_registry": "Ese inicio de sesión no se puede guardar: revisa la dirección del registro, el usuario y la contraseña.",
   "err.app_bad_request_id": "No se encontró esa petición de app.",
   "err.app_bad_setting": "Ese valor no sirve para App Center.",

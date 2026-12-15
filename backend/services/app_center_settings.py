@@ -10,8 +10,9 @@
 - The choices other parts of Kiboto follow (app_center_prefs): the days an update can be undone,
   tidying up on removal, the scheduled cleanup of unused images, Ask to install, the household's
   news about apps, the grace time on power loss and the address range of Kiboto's networks.
-- What is shown and not changed here: the folder where apps keep their data
-  (app_catalog.default_storage_root).
+- Where apps keep their data: Kiboto's own place (app_catalog.default_storage_root), shown; the pool
+  picked for apps installed from now on and the shared folders an install offers are apps_new_place's
+  (changed through their own routes, administrators only).
 """
 
 from __future__ import annotations
@@ -59,6 +60,8 @@ def _data_folder() -> str:
 
 
 def view() -> dict[str, Any]:
+    from backend.services import apps_new_place
+
     policy, chosen = default_policy()
     prefs = app_center_prefs.read()
     return {
@@ -69,6 +72,7 @@ def view() -> dict[str, Any]:
         "data_folder": _data_folder(),
         "registries": app_registries.registries(),
         **prefs,
+        **apps_new_place.view(),
     }
 
 

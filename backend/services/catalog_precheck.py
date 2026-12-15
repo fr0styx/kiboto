@@ -144,7 +144,8 @@ def check_name(name: str) -> list[dict[str, Any]]:
 
 def precheck(app_id: str, form: dict[str, Any]) -> dict[str, Any]:
     """{"ok", "problems"} for installing catalog app `app_id` with the install form's values."""
-    from backend.services.app_catalog import default_storage_root, get_catalog_app
+    from backend.services.app_catalog import get_catalog_app
+    from backend.services.apps_new_place import for_new_apps
 
     app = get_catalog_app(app_id)
     if not app:
@@ -154,7 +155,7 @@ def precheck(app_id: str, form: dict[str, Any]) -> dict[str, Any]:
         *check_name(name),
         *check_ports(app, form),
         *check_arch(str(app.get("image") or "")),
-        *check_disk(str(form.get("storage_root") or "") or default_storage_root()),
+        *check_disk(str(form.get("storage_root") or "") or for_new_apps()),
         *check_memory(app),
     ]
     return {"ok": not problems, "problems": problems}

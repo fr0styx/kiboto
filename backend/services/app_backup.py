@@ -1296,6 +1296,17 @@ def _make_target(src: str) -> None:
     os.close(open_dir_nofollow(os.sep, src.lstrip(os.sep), create=True))
 
 
+def _pool_away(manifest: dict[str, Any]) -> str:
+    """Why the app's folders can't be put back now: one is on a pool picked for apps that is not
+    here (apps_new_place.away_reason). "" when every pool they are on is here."""
+    from backend.services.apps_new_place import away_reason
+
+    mounts = manifest.get("mounts")
+    folders = [str(m.get("source") or "") for m in mounts if isinstance(m, dict)] if isinstance(mounts, list) else []
+    folders.append(str(manifest.get("working_dir") or ""))
+    return next((why for why in map(away_reason, filter(None, folders)) if why), "")
+
+
 def _put_back(
     tar: tarfile.TarFile,
     manifest: dict[str, Any],
@@ -1380,6 +1391,9 @@ def restore_app_backup(backup_id: str, recreate_container: bool = True) -> dict[
 
         if not manifest or not isinstance(manifest, dict):
             raise ValueError("Corrupt backup archive: Missing manifest.json.")
+        away = _pool_away(manifest)
+        if away:  # put back only where the app had it: never onto the empty folder of a pool that is away
+            raise ValueError(away)
         names = [str(n) for n in (manifest.get("containers") or [manifest.get("container_name") or ""]) if n]
         for n in names:  # always stopped first, also when the containers are not recreated after
             held[n] = _hold_app(n)

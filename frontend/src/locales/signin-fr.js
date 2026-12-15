@@ -19,6 +19,8 @@ export default {
   "err.ai_search_off_for_role": "La recherche IA est désactivée pour votre compte. Un administrateur peut l'activer dans les réglages IA.",
   "err.already_running": "C'est déjà en cours.",
   "err.app_bad_id": "Ce n’est pas une app du catalogue.",
+  "err.app_bad_offered": "Ce dossier partagé ne peut pas être proposé aux nouvelles apps.",
+  "err.app_bad_place": "Les nouvelles apps ne peuvent pas garder leurs données là. Choisissez un autre pool.",
   "err.app_bad_registry": "Cette connexion ne peut pas être enregistrée : vérifiez l’adresse du registre, le nom d’utilisateur et le mot de passe.",
   "err.app_bad_request_id": "Cette demande d’app est introuvable.",
   "err.app_bad_setting": "Cette valeur ne convient pas à App Center.",

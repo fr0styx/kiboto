@@ -15,6 +15,8 @@
  * change these four, and apps already installed keep what they have.
  * appcv-d: Add a source…, what can be freed now, the Docker address range, the grace time on power
  * loss and stopping apps while backing up (apps-settings-more.js).
+ * appcv-g: where apps installed from now on keep their data, and the shared folders an install
+ * offers them (apps-settings-place.js; administrators change both).
  */
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
@@ -33,6 +35,7 @@ import {
   showMore,
   sourcesAddHtml,
 } from './apps-settings-more.js';
+import { bindPlace, offeredHtml, placeNote } from './apps-settings-place.js';
 
 const POLICIES = ['notify', 'auto', 'off'];
 
@@ -112,8 +115,14 @@ function placesHtml() {
     </section>
     <section class="aps-set-card" aria-labelledby="aps-set-data">
       <h4 class="aps-set-card-title" id="aps-set-data">${t('apset.data', 'Where app data lives')}</h4>
-      <div class="aps-set-place">${iconSvg('M3 6h18v12H3z M7 14h4', 'aps-set-place-ic')}<span class="aps-set-words"><span class="aps-set-name aps-set-path" id="aps-set-folder"></span><span class="aps-set-note" id="aps-set-folder-where"></span></span></div>
-      <p class="aps-set-note">${t('apset.data_note', 'Kiboto chose this folder. Each app keeps its settings and data in a folder of its own there.')}</p>
+      <div class="aps-set-place">${iconSvg('M3 6h18v12H3z M7 14h4', 'aps-set-place-ic')}<span class="aps-set-words"><span class="aps-set-name aps-set-path" id="aps-set-folder"></span><span class="aps-set-note" id="aps-set-folder-where"></span></span>
+        <button type="button" class="aps-pill aps-set-admin aps-set-place-btn" data-aps-place-change aria-expanded="false" aria-controls="aps-set-place-pick">${t('apsplace.change', 'Change…')}</button></div>
+      <div class="aps-set-pick" id="aps-set-place-pick" hidden></div>
+      <p class="aps-set-note">${t('apsplace.note', 'For apps installed from now on. Apps already here stay where they are.')}</p>
+      <p class="aps-set-note" id="aps-set-place-away" hidden>${t('apsplace.away', 'The pool picked is not here now: new apps go to Kiboto’s own place until it is back.')}</p>
+      <p class="aps-set-note aps-set-offered" id="aps-set-offered"></p>
+      <button type="button" class="aps-set-go aps-set-admin" data-aps-offered aria-expanded="false" aria-controls="aps-set-offer-edit">${t('apsplace.offer_change', 'Change what is offered')}${iconSvg('chevron', 'aps-set-go-ic')}</button>
+      <div class="aps-set-pick" id="aps-set-offer-edit" hidden></div>
     </section>`;
 }
 
@@ -421,16 +430,29 @@ export function showHousehold(win, s) {
   val('#aps-set-sign-in', s.new_sign_in);
   for (const [kind] of ALERT_KINDS())
     val(`[data-aps-alert="${kind}"]`, s.alerts ? s.alerts[kind] !== false : undefined);
-  const place = placeWords(s.data_folder);
-  const folder = win.querySelector('#aps-set-folder');
-  if (folder) {
-    folder.textContent = place.name;
-    folder.setAttribute('title', s.data_folder || '');
-  }
-  const where = win.querySelector('#aps-set-folder-where');
-  if (where) where.textContent = place.where;
+  showPlace(win, s);
   showRegistries(win, s.registries || []);
   showMore(win, s);
+}
+
+/** Where new apps keep their data (the pool's name, its free space and folder) and what an install
+ *  offers them (appcv-g); an older server sends only Kiboto's own place. */
+export function showPlace(win, s) {
+  const path = s.new_data_folder || s.data_folder;
+  const place = placeWords(path);
+  const folder = win.querySelector('#aps-set-folder');
+  if (folder) {
+    folder.textContent = s.new_data_name || place.name;
+    folder.setAttribute('title', path || '');
+  }
+  const where = win.querySelector('#aps-set-folder-where');
+  if (where) where.textContent = placeNote(s, place.where);
+  const away = /** @type {HTMLElement | null} */ (win.querySelector('#aps-set-place-away'));
+  if (away) away.hidden = !s.new_data_away;
+  const offered = win.querySelector('#aps-set-offered');
+  if (offered && Array.isArray(s.offered)) offered.innerHTML = String(offeredHtml(s.offered));
+  const edit = win.querySelector('[data-aps-offered]');
+  if (edit) /** @type {any} */ (edit)._offered = s.offered || [];
 }
 
 /** The list of sign-ins, and their count on Advanced's row. */
@@ -554,6 +576,7 @@ export function bindAppsSettings(win, hooks) {
   /** @type {any} */ (panel)._apsBound = true;
   installAppsDockerNets(panel);
   bindMore(win, /** @type {HTMLElement} */ (panel), hooks);
+  bindPlace(win, /** @type {HTMLElement} */ (panel), (s) => s && showPlace(win, s));
   panel
     .querySelector('#aps-set-details')
     ?.addEventListener('change', (e) => hooks.onDetails(/** @type {HTMLInputElement} */ (e.target).checked));

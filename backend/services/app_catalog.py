@@ -945,11 +945,13 @@ def generate_compose_for_app(
     env_overrides: dict[str, str] | None = None,
     volume_overrides: dict[str, str] | None = None,
     stack_services: dict[str, Any] | None = None,
+    extra_volumes: list[str] | None = None,
 ) -> dict[str, Any]:
     """
     Generates a valid Docker Compose definition for 1-click deployment.
     Supports both standalone container templates, multi-container stacks,
-    dynamic .env overrides, and share volume selection.
+    dynamic .env overrides, and share volume selection. `extra_volumes`: the offered shared folders
+    left ticked at install ("<folder>:/shares/<name>:ro"), as the install gives them.
     """
     app = get_catalog_app(app_id)
     if not app:
@@ -998,6 +1000,7 @@ def generate_compose_for_app(
         else:
             host_path = f"{storage_root.rstrip('/')}/{storage_slug}/{vol_key}"
         volumes_list.append(f"{host_path}:{vol_target}")
+    volumes_list += list(extra_volumes or [])
 
     # Build environment with env_overrides
     merged_env = dict(app.get("env", {}))
@@ -1835,12 +1838,14 @@ def _deploy_steps(
     browser_host: str = "",
     env: dict[str, str] | None = None,
     reauth: Any = None,
+    extra_binds: list[str] | None = None,
 ) -> Iterator[dict[str, Any]]:
     """
     Deploys a curated application stack from the catalog, streaming real-time progress
     events (pre-flight checks, storage creation, image pulling, container creation, and startup).
     `env`: values for the names the template asks for (ask_env), nothing else. `reauth`: an admin's
     password for an app that asks for full control of the machine on Kiboto OS (elevation_password).
+    `extra_binds`: the offered shared folders left ticked, checked by the caller (apps_new_place).
     """
     app, refusal = _app_to_deploy(app_id, browser_host, host_port, env)
     if refusal or app is None:
@@ -1876,13 +1881,8 @@ def _deploy_steps(
         return
     unsafe = _unsafe_volumes(app)
     if unsafe:
-        yield {
-            "step": "error",
-            "percent": 0,
-            "message": f"The template asks for host folders ({', '.join(unsafe)}); only folders inside the app's own folder are allowed.",
-            "error": "Invalid template volume",
-            "done": True,
-        }
+        why = f"The template asks for host folders ({', '.join(unsafe)}); only folders inside the app's own folder are allowed."
+        yield _err(why, "Invalid template volume")
         return
 
     # the folder is made only after the share and the template were found fine
@@ -1893,13 +1893,12 @@ def _deploy_steps(
     binds = []
     try:
         os.makedirs(app_dir, exist_ok=True)
-        binds = app_binds(app, app_dir, on_shares)
+        binds = app_binds(app, app_dir, on_shares) + list(extra_binds or [])
         _write_seed_files(app, app_dir)
         _own_volumes(app, app_dir)
 
-        comp_info = generate_compose_for_app(
-            app_id, port, os.path.dirname(app_dir), service_name, volume_overrides=on_shares or None
-        )
+        vols: dict[str, Any] = {"volume_overrides": on_shares or None, "extra_volumes": extra_binds}
+        comp_info = generate_compose_for_app(app_id, port, os.path.dirname(app_dir), service_name, **vols)
         if "compose_yaml" in comp_info:
             compose_file = os.path.join(app_dir, "docker-compose.yml")
             with open(compose_file, "w", encoding="utf-8") as f:

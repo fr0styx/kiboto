@@ -4,6 +4,8 @@
   Anyone who sees App Center reads them; App managers and administrators change them.
 - /docker/app-center/registries: sign-ins to image registries. Written, never read back: the
   answer says which registries have one saved, not the password.
+- /docker/app-center/places, /new-place, /offered: the pool apps installed from now on keep their
+  data on and the shared folders an install offers (administrators only; apps_new_place.py).
 - /docker/app-center/access: who can open and who looks after every app, at once (administrators,
   as only they change it).
 - /apps/requests: Ask to install (backend/services/app_requests.py). Adults who may not install ask;
@@ -38,6 +40,11 @@ class RegistryOut(BaseModel):
     saved: bool = Field(description="a password or token is saved (it is never sent back)")
 
 
+class OfferedFolder(BaseModel):
+    name: str = Field(min_length=1, max_length=64, description="a shared folder's name")
+    read_only: bool = Field(default=True, description="the app may read it only")
+
+
 class AppCenterSettingsOut(BaseModel):
     default_policy: Literal["notify", "auto", "off"] = Field(
         description="what happens to a new version of an app with no choice of its own"
@@ -68,6 +75,17 @@ class AppCenterSettingsOut(BaseModel):
     docker_range: str = Field(
         default="", description="the private range the networks Kiboto makes take addresses from; empty: Docker picks"
     )
+    new_data_folder: str = Field(default="", description="where an app installed now keeps its data")
+    new_data_picked: bool = Field(default=False, description="an administrator picked a pool for new apps")
+    new_data_away: bool = Field(
+        default=False, description="the pool picked is not here now: new apps use Kiboto's own place until it is"
+    )
+    new_data_name: str = Field(default="", description="the name of the pool new apps go to ('' when not known)")
+    new_data_free: int | None = Field(default=None, description="free bytes there; null while its drive sleeps")
+    offered: list[OfferedFolder] = Field(
+        default_factory=list, description="the shared folders an install offers, each ticked unless unticked"
+    )
+    gpu: bool = Field(default=False, description="this NAS has a graphics chip apps can use (a render device)")
 
 
 class AppCenterSettingsIn(BaseModel):
@@ -85,6 +103,28 @@ class AppCenterSettingsIn(BaseModel):
     new_sign_in: bool | None = None
     power_grace: Literal[0, 30, 60, 120, 300, 600] | None = None
     docker_range: str | None = Field(default=None, max_length=18)
+
+
+class DataPlaceOut(BaseModel):
+    id: str
+    name: str
+    folder: str = Field(description="the pool's appdata folder, where new apps would keep their data")
+    free_bytes: int
+
+
+class PlacesOut(BaseModel):
+    pools: list[DataPlaceOut] = Field(description="the pools new apps may keep their data on")
+    kiboto_folder: str = Field(description="Kiboto's own place, used while no pool is picked")
+    picked: str = Field(description="the folder picked for new apps ('' for Kiboto's own place)")
+    shares: list[str] = Field(description="the shared folders here that an install can offer")
+
+
+class NewPlaceIn(BaseModel):
+    folder: str = Field(default="", max_length=4096, description="one of the pools' folders; empty: Kiboto's own")
+
+
+class OfferedIn(BaseModel):
+    folders: list[OfferedFolder] = Field(max_length=12)
 
 
 class RegistryIn(BaseModel):
@@ -242,6 +282,79 @@ async def put_app_center_settings(
         return await asyncio.to_thread(app_center_settings.change, fields)
     except ValueError as e:
         raise ApiError(400, str(e), "app_center_bad_setting") from None
+
+
+def _admin(principal: AuthenticatedPrincipal) -> None:
+    if not principal.has_scope("system:config"):
+        raise ApiError(403, "Only administrators change where new apps keep their data.", "app_center_admins_only")
+
+
+@router.get(
+    "/docker/app-center/places",
+    dependencies=[Depends(require_scope("containers:manage"))],
+    response_model=PlacesOut,
+)
+async def get_app_center_places(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+) -> dict[str, Any]:
+    """What an administrator picks from: the pools new apps may keep their data on (as the storage
+    lists them), Kiboto's own place, the folder picked now and the shared folders here."""
+    from backend.services import apps_new_place
+
+    _admin(principal)
+
+    def read() -> dict[str, Any]:
+        return {
+            "pools": apps_new_place.choices(),
+            "kiboto_folder": apps_new_place.kibotos_place(),
+            "picked": apps_new_place.picked_folder(),
+            "shares": sorted(apps_new_place.shares()),
+        }
+
+    return await asyncio.to_thread(read)
+
+
+@router.put(
+    "/docker/app-center/new-place",
+    dependencies=[Depends(require_scope("containers:manage"))],
+    response_model=AppCenterSettingsOut,
+)
+async def put_app_center_new_place(
+    req: NewPlaceIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+) -> dict[str, Any]:
+    """Apps installed from now on keep their data on the pool picked (empty: Kiboto's own place).
+    Apps already installed stay where they are. Written to the security log."""
+    from backend.services import apps_new_place
+
+    _admin(principal)
+    try:
+        await asyncio.to_thread(apps_new_place.pick, req.folder, principal)
+    except ValueError as e:
+        raise ApiError(400, str(e), "app_center_bad_place") from None
+    return await asyncio.to_thread(app_center_settings.view)
+
+
+@router.put(
+    "/docker/app-center/offered",
+    dependencies=[Depends(require_scope("containers:manage"))],
+    response_model=AppCenterSettingsOut,
+)
+async def put_app_center_offered(
+    req: OfferedIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+) -> dict[str, Any]:
+    """The shared folders an install offers new apps, each read only or read and write. Apps already
+    installed keep what they have. Written to the security log."""
+    from backend.services import apps_new_place
+
+    _admin(principal)
+    items = [f.model_dump() for f in req.folders]
+    try:
+        await asyncio.to_thread(apps_new_place.set_offered, items, principal)
+    except ValueError as e:
+        raise ApiError(400, str(e), "app_center_bad_offered") from None
+    return await asyncio.to_thread(app_center_settings.view)
 
 
 @router.put(

@@ -1,7 +1,8 @@
 """Apps and their data in the off-site backups (ADR 0008).
 
 "Apps and their data" is one entry of an off-site backup, next to the shared folders. On a machine
-set up for Kiboto it stands for the apps' folder on the first pool (apps_place.py), named volumes
+set up for Kiboto it stands for the apps' folder on the first pool (apps_place.py) and the apps'
+folder of each pool an administrator picked for new apps (apps_new_place.py), named volumes
 included; on a host Kiboto runs on as a container, for the folders of the apps Kiboto manages
 (label com.kiboto.managed): the host's own apps are the host's to back up.
 
@@ -51,6 +52,13 @@ def _root() -> str:
     return default_storage_root()
 
 
+def _roots() -> list[str]:
+    """Every place apps were put: Kiboto's own first, then each pool picked for new apps."""
+    from backend.services.apps_new_place import app_places
+
+    return app_places(_root())
+
+
 def _managed_host() -> bool:
     from backend import runtime
 
@@ -82,23 +90,25 @@ def containers(request: Request | None = None) -> list[dict[str, Any]]:
     return rows if status == 200 and isinstance(rows, list) else []
 
 
-def projects(rows: list[dict[str, Any]], root: str, managed_host: bool) -> dict[str, dict[str, Any]]:
+def projects(rows: list[dict[str, Any]], root: str | list[str], managed_host: bool) -> dict[str, dict[str, Any]]:
     """The apps among the containers, by Compose project: {name: {folder, containers}}. On Kiboto OS
-    an app is a project whose folder is in the apps' folder; elsewhere a project Kiboto made."""
+    an app is a project whose folder is in one of the apps' folders (`root`); elsewhere a project
+    Kiboto made."""
+    roots = [root] if isinstance(root, str) else list(root)
     found: dict[str, dict[str, Any]] = {}
     for c in rows:
         labels = c.get("Labels") or {}
         name, folder = str(labels.get(_PROJECT) or ""), str(labels.get(_WORKDIR) or "")
         if not name or not folder:
             continue
-        mine = _inside(folder, [root]) if managed_host else legacy_names.is_managed(labels)
+        mine = _inside(folder, roots) if managed_host else legacy_names.is_managed(labels)
         if mine:
             found.setdefault(name, {"folder": folder, "containers": []})["containers"].append(c)
     return found
 
 
 def _apps(request: Request | None = None) -> dict[str, dict[str, Any]]:
-    return projects(containers(request), _root(), _managed_host())
+    return projects(containers(request), _roots(), _managed_host())
 
 
 def _settings() -> dict[str, Any]:
@@ -130,9 +140,8 @@ def summary(request: Request | None = None) -> dict[str, Any]:
 
 def folders(request: Request | None = None) -> list[str]:
     """The folders "Apps and their data" stands for on this machine, as they are now."""
-    if _managed_host():
-        root = _root()
-        return [root] if os.path.isdir(root) and _in_storage(root) else []
+    if _managed_host():  # each place apps were put that is here now (a pool that is away has none)
+        return [r for r in _roots() if os.path.isdir(r) and _in_storage(r)]
     out = {a["folder"] for a in _apps(request).values()}
     return sorted(p for p in out if os.path.isdir(p) and _in_storage(p))
 
@@ -228,6 +237,7 @@ def manifest(backed_up: list[str], request: Request | None = None) -> dict[str, 
     try:
         out["edition"] = "os" if _managed_host() else "companion"
         out["folder"] = _root()
+        out["places"] = _roots()
         found = _apps(request)
         out["apps"] = [_entry(n, found[n], backed_up, request) for n in sorted(found)]
     except (OSError, ValueError, RuntimeError) as e:

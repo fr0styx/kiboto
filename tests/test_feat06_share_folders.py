@@ -120,6 +120,7 @@ def test_api(client, auth_headers, shares):
     assert client.get("/api/docker/catalog/adguardhome/share-folders", headers=auth_headers).json() == {
         "folders": [],
         "shares": [],
+        "offered": [],  # appcv-g: no Media or Downloads shared folder here
     }
     assert client.get("/api/docker/catalog/no-such-app/share-folders", headers=auth_headers).status_code == 404
     assert client.get("/api/docker/catalog/bad%20id/share-folders", headers=auth_headers).status_code == 400

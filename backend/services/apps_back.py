@@ -1,6 +1,7 @@
 """The apps of a machine that was set up again come back.
 
-A Kiboto app is a Compose project whose file is in the apps' folder on a pool (apps_place.py). The
+A Kiboto app is a Compose project whose file is in an apps' folder on a pool (apps_place.py, and
+each pool picked for new apps, apps_new_place.py). The
 containers are not part of the settings, so after the settings came back from the copy on the
 pools (pool_copy.py) the files are there and the containers are not. At the first start after
 such a restore every app folder with a Compose file and no container is applied again, in the
@@ -49,6 +50,18 @@ def waiting(root: str, request: Callable[..., tuple[int, Any]]) -> list[str]:
     return [n for n in names if not n.startswith(".") and n not in running and compose_file(os.path.join(root, n))]
 
 
+def _waiting_everywhere(request: Callable[..., tuple[int, Any]]) -> list[tuple[str, str]]:
+    """(name, the apps' folder it is in) of each app waiting in any place apps were put: Kiboto's own,
+    then each pool picked for new apps; a name met twice is started once, from the first place."""
+    from backend.services.apps_new_place import app_places
+
+    out: dict[str, str] = {}
+    for root in app_places():
+        for name in waiting(root, request):
+            out.setdefault(name, root)
+    return list(out.items())
+
+
 def start_one(name: str, root: str, folder: str = "") -> str:
     """Applies one app's file (in `folder`, else root/name). '' when it runs, 'needs_ok' when it asks
     for host-level access, else why not."""
@@ -64,7 +77,7 @@ def start_one(name: str, root: str, folder: str = "") -> str:
         with open(os.path.join(folder, ".env"), encoding="utf-8") as f:
             env = f.read()
     try:
-        inputs = docker_stacks._apply_inputs(name, compose, env)
+        inputs = docker_stacks._apply_inputs(name, compose, env, base=folder)
         result = compose_apply.apply_built(
             inputs["built"],
             inputs["current"],
@@ -82,7 +95,6 @@ def start_all(
 ) -> dict[str, str]:
     """Waits for Docker, then starts every app that came back without a container. {name: '' or why not}."""
     from backend.services import box_restore_flag
-    from backend.services.app_catalog import default_storage_root
     from backend.state import add_event, event_text
 
     if box_restore_flag.holds_apps():  # a whole-box restore brings the apps back after their files (ADR 0008)
@@ -93,7 +105,7 @@ def start_all(
     waited = 0.0
     while True:
         try:
-            todo = waiting(default_storage_root(), request)
+            todo = _waiting_everywhere(request)
             break
         except (OSError, RuntimeError):
             if waited >= WAIT_FOR_DOCKER:
@@ -101,9 +113,8 @@ def start_all(
                 return {}
             sleep(5.0)
             waited += 5.0
-    root = default_storage_root()
     done: dict[str, str] = {}
-    for name in todo:
+    for name, root in todo:
         try:
             done[name] = start_one(name, root)
         except (OSError, RuntimeError, ValueError) as e:

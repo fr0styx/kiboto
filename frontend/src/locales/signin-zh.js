@@ -19,6 +19,8 @@ export default {
   "err.ai_search_off_for_role": "你的帐户已关闭 AI 搜索。管理员可以在 AI 设置中开启。",
   "err.already_running": "它已经在运行。",
   "err.app_bad_id": "这不是目录中的应用。",
+  "err.app_bad_offered": "这个共享文件夹不能提供给新应用。",
+  "err.app_bad_place": "新应用不能把数据放在那里。请选择另一个存储池。",
   "err.app_bad_registry": "无法保存该登录：请检查镜像仓库地址、用户名和密码。",
   "err.app_bad_request_id": "找不到这个应用申请。",
   "err.app_bad_setting": "这个值不能用于应用中心。",

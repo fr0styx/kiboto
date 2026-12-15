@@ -1,7 +1,8 @@
 /**
  * Choosing a share for an app's folder at install (FEAT-06): Syncthing's synced folders,
  * Nextcloud's files or a music library can live on a share the family already uses instead
- * of a new folder inside the app's own folder.
+ * of a new folder inside the app's own folder. appcv-g: the shared folders an install offers every
+ * new app of Kiboto's catalog, ticked, each read only or read and write.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
@@ -50,6 +51,7 @@ export async function renderShareFolders(mount, appId, onChange, preferred = '')
     return; // the install still works with the app's own folders
   }
   const folders = (info && info.folders) || [];
+  renderOffered(mount, (info && info.offered) || [], onChange);
   if (!folders.length) return;
   const shares = info.shares || [];
   mount.hidden = false;
@@ -90,6 +92,44 @@ export async function renderShareFolders(mount, appId, onChange, preferred = '')
     go.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-storage-shares'));
     mount.append(go);
   }
+}
+
+/**
+ * The shared folders an install offers new apps (App Center → Settings, appcv-g), each ticked: what
+ * the app will get, read only or read and write, and where it sees it. The person unticks any.
+ */
+function renderOffered(mount, offered, onChange) {
+  if (!offered.length) return;
+  mount.hidden = false;
+  const box = el('fieldset', { className: 'adm-offered' });
+  box.append(el('legend', { className: 'adm-label', textContent: t('apsplace.gets', 'Shared folders it gets') }));
+  offered.forEach((o, i) => {
+    const tick = el('input', { type: 'checkbox', id: `adm-offer-${i}`, checked: true });
+    tick.dataset.offered = o.name;
+    tick.onchange = () => onChange && onChange();
+    const mode = o.read_only ? t('apsplace.ro', 'Read only') : t('apsplace.rw', 'Read and write');
+    const words = el(
+      'label',
+      { htmlFor: tick.id },
+      el('span', { className: 'adm-offer-name', textContent: o.name }),
+      el('span', {
+        className: 'adm-hint',
+        textContent: t('apsplace.inside', '{mode} · in the app at {path}', { mode, path: o.target }),
+      })
+    );
+    box.append(el('div', { className: 'adm-offer-row' }, tick, words));
+  });
+  box.append(el('div', { className: 'adm-hint', textContent: t('apsplace.untick', 'Untick any it should not get.') }));
+  mount.append(box);
+}
+
+/** The offered shared folders left ticked, by name (none: the app gets none of them). */
+export function offeredPicks(mount) {
+  const out = [];
+  for (const tick of mount ? mount.querySelectorAll('input[data-offered]') : []) {
+    if (/** @type {HTMLInputElement} */ (tick).checked) out.push(/** @type {HTMLElement} */ (tick).dataset.offered);
+  }
+  return out;
 }
 
 /** {app folder: share name} for the shares picked; an empty object keeps the app's own folders. */

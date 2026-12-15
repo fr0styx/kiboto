@@ -270,7 +270,7 @@ describe("an app's page as its board", () => {
     return div;
   };
 
-  it('a strip of facts from the catalog and this machine: safety, version, web page, category', () => {
+  it('a strip of facts from the catalog and this machine: safety, version, web page, works here, category', () => {
     const div = draw(JF, { catCount: 25, blurb: 'Watch your films' });
     const cells = [...div.querySelectorAll('.aps-strip-cell')].map((c) => [
       c.querySelector('dt')?.textContent,
@@ -281,6 +281,7 @@ describe("an app's page as its board", () => {
       ['Safety', 'Low risk', 'Only the folders you choose'],
       ['Version', '10.10.3', 'What Kiboto installs'],
       ['Web page', 'Port 8096', 'Free on this NAS'],
+      ['Works on this NAS', 'Yes', undefined],
       ['Category', 'Media & streaming', '25 apps in it'],
     ]);
     expect(div.querySelector('.aps-hero-line')?.textContent).toBe('Watch your films');

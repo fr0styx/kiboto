@@ -276,6 +276,8 @@ const MESSAGES = {
     ),
   app_center_bad_setting: () => t('err.app_bad_setting', "That value can't be used for App Center."),
   app_center_admins_only: () => t('actv.admins_only', 'Only administrators can change this.'),
+  app_center_bad_place: () => t('err.app_bad_place', "New apps can't keep their data there. Pick another pool."),
+  app_center_bad_offered: () => t('err.app_bad_offered', "That shared folder can't be offered to new apps."),
   app_install_not_yours: () => t('aask.needs_admin', 'An administrator installs this app. Ask for it instead.'),
   app_install_needs_admin: () => t('aask.needs_admin', 'An administrator installs this app. Ask for it instead.'),
   app_install_there: () => t('aask.there', 'This app is installed already.'),

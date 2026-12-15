@@ -810,9 +810,10 @@ def _stack_result(action: str, results: list[dict[str, Any]]) -> dict[str, Any]:
 # ---------------------------------------------------------------- Apply (Apps decision 4b)
 
 
-def _apply_inputs(stack_name: str, compose_yaml: str, env_content: str | None) -> dict[str, Any]:
+def _apply_inputs(stack_name: str, compose_yaml: str, env_content: str | None, base: str = "") -> dict[str, Any]:
     """What preview and apply both need: the file with its secrets put back, where its relative
-    folders live, and the stack's containers as Docker describes them."""
+    folders live, and the stack's containers as Docker describes them. `base`: the app's folder when
+    the caller knows it and no container names it (an app restored onto a pool picked for apps)."""
     from backend.services import compose_apply
     from backend.services.container_mutator import docker_request
 
@@ -827,7 +828,7 @@ def _apply_inputs(stack_name: str, compose_yaml: str, env_content: str | None) -
         compose_yaml, env_content = _restore_masked_stack_secrets(compose_yaml, env_content, old_compose, old_env)
     except ValueError as e:
         raise compose_apply.ComposeError(str(e)) from e
-    base = details.get("working_dir") or _stack_dir(stack_name)
+    base = details.get("working_dir") or base or _stack_dir(stack_name)
     current = []
     for c in details.get("containers") or []:
         st, info = docker_request("GET", f"/containers/{c.get('id')}/json")

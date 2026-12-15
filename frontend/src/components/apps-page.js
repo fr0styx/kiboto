@@ -1,7 +1,7 @@
 /**
  * An app's page in App Center (appui-a; as its board since appcv-a): "‹ <place>", big logo, name,
  * one line about it and one main button with the version under it; a strip of facts (how safe, the
- * version, its web page, the category); what the app can reach on this machine as a card of plain
+ * version, its web page, whether it works on this NAS and its graphics chip helps, the category); what the app can reach on this machine as a card of plain
  * sentences, read from the catalog entry (its folders, devices, network and the powers the server
  * lists in `trust`); what to know before installing (where its data goes, whether its port is free
  * here); its links; and the Docker details folded under "Technical details". Ordinary media folders
@@ -260,15 +260,31 @@ export function portFact(app, portUser = '') {
   ];
 }
 
-/** The strip of facts under the name: how safe, the version, its web page, the category. */
+/** Whether the app asks for the graphics chip (a /dev/dri device, its own or a part's). */
+export const wantsGpu = (app) => devicesOf(app).some((d) => d.startsWith('/dev/dri'));
+
+/** "Works on this NAS": yes, and the graphics chip speeds it up when the app asks for it and this NAS
+ *  has one apps can use. The image's processor type is checked when it is installed, as before. */
+export function worksFact(app, gpu = false) {
+  return [
+    t('acv.works_yes', 'Yes'),
+    gpu && wantsGpu(app) ? t('acv.works_gpu', 'Your graphics chip speeds it up') : '',
+    '',
+  ];
+}
+
+/** The strip of facts under the name: how safe, the version, its web page, whether it works on
+ *  this NAS, the category. */
 function factsHtml(app, state) {
   const [safe, safeSub, safeTone] = safetyOf(app);
   const [port, portSub, portTone] = portFact(app, state.portUser || '');
+  const [works, worksSub, worksTone] = worksFact(app, state.gpu === true);
   const n = Number(state.catCount) || 0;
   const cells = [
     [t('acv.f_safety', 'Safety'), safe, safeSub, safeTone],
     [t('acv.f_version', 'Version'), versionOf(app), t('acv.f_version_sub', 'What Kiboto installs'), ''],
     [t('acv.f_web', 'Web page'), port, portSub, portTone],
+    [t('acv.f_works', 'Works on this NAS'), works, worksSub, worksTone],
     [
       t('acv.f_category', 'Category'),
       categoryLabel(categoryOf(app)),
@@ -345,7 +361,7 @@ function beforeHtml(app, state) {
 /**
  * The page of one app.
  * @param {any} app the catalog entry
- * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string, backName?: string, asks?: Array<any>, blurb?: string, portUser?: string, catCount?: number, dataPlace?: { name: string, where: string } | null }} state
+ * @param {{ action?: string, openUrl?: string, pct?: number, canManage?: boolean, installed?: boolean, backLabel?: string, backName?: string, asks?: Array<any>, blurb?: string, portUser?: string, catCount?: number, dataPlace?: { name: string, where: string } | null, gpu?: boolean }} state
  */
 export function appPageHtml(app, state = {}) {
   const parts = Object.keys(app.stack_services || {});

@@ -481,20 +481,26 @@ export function refreshPage(win) {
       catCount: (_data.apps || []).filter((a) => categoryOf(a) === categoryOf(app)).length,
       asks: (_data.asks || []).filter((r) => r.app_id === app.id),
       dataPlace: _place,
+      gpu: _gpu,
     })
   );
 }
 
-let _place = null; // where apps keep their data ({name, where}), read once for the app pages
+let _place = null; // where a new app keeps its data ({name, where}), read once for the app pages
+let _gpu = false; // this NAS has a graphics chip apps can use
 
-/** Reads where apps keep their data (App Center's Settings) once, then draws the page again. */
+/** Reads where a new app keeps its data and whether this NAS has a graphics chip apps can use (App
+ *  Center's Settings) once, then draws the page again. */
 function readPlace(win) {
   if (_place) return;
   api
     .get('/api/docker/app-center/settings', { ttlMs: 60000 })
     .then((s) => {
-      if (!s?.data_folder) return;
-      _place = placeWords(s.data_folder);
+      const folder = s?.new_data_folder || s?.data_folder;
+      if (!folder) return;
+      const words = placeWords(folder);
+      _place = { name: s.new_data_name || words.name, where: words.where };
+      _gpu = s.gpu === true;
       refreshPage(win);
     })
     .catch(() => {}); // someone who may not read it: the page keeps its general line
@@ -619,4 +625,5 @@ export function _resetStoreForTesting() {
   _data = { apps: [], containers: [], updates: null, canManage: false, asks: [] };
   _on = {};
   _place = null;
+  _gpu = false;
 }

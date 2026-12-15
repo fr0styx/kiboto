@@ -326,6 +326,9 @@ def _files_plan(
     paths = [p.rstrip("/") for p in chosen.get("paths") or [] if ob._in_storage(p)]
     if not paths:
         raise ValueError("None of this version's folders are on this NAS's storage. Create the shares first.")
+    away = box_restore_apps.pools_away(paths)
+    if away:  # an app's folder on a pool picked for apps: put back only onto that pool
+        raise ValueError(away)
     paths = box_restore_apps.apps_first(paths)
     modes = box_restore_apps.overwrite_modes(paths, apps_overwrite)
     runs = [["restore", "--json", f"{chosen['id']}:{p}", "--target", p, "--overwrite", modes[p]] for p in paths]

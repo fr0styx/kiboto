@@ -110,7 +110,8 @@ def connect(
 
 
 def app_dir() -> str:
-    """The Immich app folder from its container's /data mount, or appdata/immich."""
+    """The Immich app folder from its container's /data mount, else its folder in the places apps
+    were put (appdata/immich)."""
     try:
         from backend.services.container_mutator import _docker_request
 
@@ -121,9 +122,9 @@ def app_dir() -> str:
                     return os.path.dirname(m["Source"].rstrip("/"))
     except (OSError, ValueError, RuntimeError, KeyError):
         logger.debug("immich_sso: immich container not found", exc_info=True)
-    from backend.services.app_catalog import default_storage_root
+    from backend.services.apps_new_place import folder_of
 
-    return os.path.join(default_storage_root(), "immich")
+    return folder_of("immich")  # Kiboto's own place, or the pool picked for apps it was put on
 
 
 def follow_move(new_url: str) -> dict[str, Any]:

@@ -298,8 +298,14 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 .aps-set-kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
 .aps-set-kv > .aps-set-name { flex: none; }
 .aps-set-val { min-width: 0; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); text-align: right; }
-.aps-set-place .aps-set-words { min-width: 0; }
-.aps-set-place .aps-set-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aps-set-place .aps-set-words { flex: 1 1 auto; min-width: 0; }
+/* appcv-g: Change… beside the place, and the pool picker and offered list's editor that open under it */
+.aps-set-place-btn { flex-shrink: 0; min-width: 24px; min-height: 36px; background: none; box-shadow: inset 0 0 0 1px var(--kb-line-20); }
+.aps-set-pick { display: flex; flex-direction: column; gap: 8px; }
+.aps-set-pick[hidden] { display: none; }
+.aps-set-pick .aps-set-choice input { flex: none; width: 24px; height: 24px; margin: 0; }
+.aps-set-offered b { color: var(--kb-text-strong); }
+.aps-set-place .aps-set-note { overflow-wrap: break-word; }
 .aps-set-go { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
 .aps-set-go-ic { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .aps-set-go:focus-visible, .aps-set-adv:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }

@@ -16,7 +16,7 @@ import { setDeployButtonTone } from '../management.js';
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 // A value set in bold inside translated words: the value escaped, the words from the locale
 const bold = (v) => `<strong>${escapeHtml(String(v))}</strong>`;
-import { renderShareFolders, shareFolderPicks } from '../share-folder-picker.js';
+import { offeredPicks, renderShareFolders, shareFolderPicks } from '../share-folder-picker.js';
 import { setIconLabel } from '../../ui/primitives.js';
 import '../../styles/docker-lazy.css'; // its dialogs' own sheet loads with this code (NUX-15)
 import { catalogApp, knownCatalogApp } from '../catalog-trust.js';
@@ -771,6 +771,7 @@ export async function openAppDeployModal(appId, opts = null) {
         storage_root: s,
         container_name: cName,
         share_folders: shareFolderPicks(shareMount),
+        offered: offeredPicks(shareMount),
       });
       composePre.textContent = comp.compose_yaml;
     } catch (err) {
@@ -1095,6 +1096,7 @@ export async function openAppDeployModal(appId, opts = null) {
         container_name: cName,
         replace_existing: replaceExisting,
         share_folders: shareFolderPicks(shareMount),
+        offered: offeredPicks(shareMount),
         env: askEnvValues(askEnvMount), // only what the app asks for (a token); the server checks
         host: window.location.hostname, // apps that set up their own address (COMP-15)
       };

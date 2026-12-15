@@ -53,7 +53,7 @@ def test_the_apps_without_a_container_are_found(apps):
 def test_each_app_is_applied_from_its_own_file_and_env(apps, monkeypatch):
     seen = []
 
-    def inputs(name, compose, env):
+    def inputs(name, compose, env, **_kw):
         seen.append((name, compose.splitlines()[1].strip(), env))
         if name == "vpn":
             raise compose_apply.ComposeError("The file asks for host-level access; confirm it first.")
@@ -80,7 +80,7 @@ def test_each_app_is_applied_from_its_own_file_and_env(apps, monkeypatch):
 
 
 def test_another_refusal_of_the_file_is_said_as_it_is(apps, monkeypatch):
-    def inputs(name, compose, env):
+    def inputs(name, compose, env, **_kw):
         raise compose_apply.ComposeError("This stack holds Kiboto itself, which never replaces its own container.")
 
     monkeypatch.setattr(docker_stacks, "_apply_inputs", inputs)

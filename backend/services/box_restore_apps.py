@@ -107,6 +107,21 @@ def _apps_root() -> str:
     return default_storage_root()
 
 
+def _apps_roots() -> list[str]:
+    """Every place apps were put: Kiboto's own first, then each pool picked for new apps."""
+    from backend.services.apps_new_place import app_places
+
+    return app_places(_apps_root())
+
+
+def pools_away(paths: list[str]) -> str:
+    """Why these folders can't be put back now: one is on a pool picked for apps that is not here (its
+    files would land on the empty folder the pool is mounted on). "" when every pool is here."""
+    from backend.services.apps_new_place import away_reason
+
+    return next((why for why in map(away_reason, paths) if why), "")
+
+
 def holds_older(path: str, since: float, limit: int = SCAN_LIMIT) -> bool:
     """Whether anything under `path` is older than `since`; a folder too big to look through counts."""
     seen = 0
@@ -131,7 +146,7 @@ def overwrite_modes(paths: list[str], answer: bool | None = None) -> dict[str, s
     modes = dict.fromkeys(paths, "never")
     if data.get("state") not in HOLDING:
         return modes
-    apps = [p for p in paths if _inside(p, [_apps_root()])]
+    apps = [p for p in paths if _inside(p, _apps_roots())]
     if not apps:
         return modes
     decided = data.get("apps_overwrite")
@@ -153,8 +168,8 @@ def apps_first(paths: list[str]) -> list[str]:
     """During a whole-box restore, the apps' folders before the shared folders."""
     if not holds_apps():
         return list(paths)
-    root = _apps_root()
-    return sorted(paths, key=lambda p: (not _inside(p, [root]), paths.index(p)))
+    roots = _apps_roots()
+    return sorted(paths, key=lambda p: (not _inside(p, roots), paths.index(p)))
 
 
 # ---- the apps step ----
@@ -251,8 +266,8 @@ def restore_one(
     request: Callable[..., Any] | None = None,
     pull: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
-    """Starts one app from its restored folder. {status: started | needs_ok | needs_tag_ok |
-    no_files | folders_missing | failed, ...}."""
+    """Starts one app from its restored folder, where it was. {status: started | needs_ok |
+    needs_tag_ok | no_files | folders_missing | pool_away | failed, ...}."""
     from backend.services import apps_back, docker_client
 
     if request is None:
@@ -260,6 +275,9 @@ def restore_one(
     if pull is None:
         from backend.services.app_catalog import pull_image_blocking as pull
     folder = str(app.get("folder") or "")
+    away = pools_away([folder]) if folder else ""
+    if away:  # never started from another place: its own pool comes back first
+        return {"status": "pool_away", "error": away}
     if not folder or not apps_back.compose_file(folder):
         return {"status": "no_files"}
     missing = [p for p in app.get("outside") or [] if not os.path.isdir(p)]

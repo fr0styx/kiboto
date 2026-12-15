@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1369 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1372 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -302,7 +302,7 @@ request and response schemas.
 | `GET` | `/api/v1/docker/catalog` | any of `containers:read`, `containers:manage` | Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the apps it needs or works with); both from what… |
 | `GET` | `/api/v1/docker/catalog/bundles` | `docker:read` | Curated 1-click consumer outcome bundles with live install & family sign-in readiness |
 | `POST` | `/api/v1/docker/catalog/bundles/{bundle_id}/prepare` | `containers:manage` | Prepare a multi-app starter pack: create the recommended folder and return the full app queue |
-| `GET` | `/api/v1/docker/catalog/defaults` | any of `containers:read`, `containers:manage` | What the install dialog starts with on this host: where apps keep their data (NUX-12) |
+| `GET` | `/api/v1/docker/catalog/defaults` | any of `containers:read`, `containers:manage` | What the install dialog starts with on this host: where a new app keeps its data (NUX-12; the pool an administrator picked for new apps,… |
 | `GET` | `/api/v1/docker/catalog/logo` | any of `containers:read`, `containers:manage` | An app's logo, fetched once by Kiboto so the browser doesn't ask a third party (SEC-38) |
 | `GET` | `/api/v1/docker/catalog/office-suite/family` | any of `users:read`, `containers:read` | The family calendar and address book (NFEAT-7): whether the office suite is installed and the address phones use, with this server's name… |
 | `POST` | `/api/v1/docker/catalog/office-suite/family` | `containers:manage` | Adds Calendar and Contacts to an office suite installed before they were part of it |
@@ -341,6 +341,9 @@ request and response schemas.
 | `GET` | `/api/v1/docker/app-center/access` | `system:config` | Every app's reach, who may open it and who looks after it, in one answer (read from what each app's own access setting saved); apps not l… |
 | `GET` | `/api/v1/docker/app-center/backup-stop` | any of `containers:read`, `containers:manage` | The apps there are and those stopped while they are backed up (off for every app until set) |
 | `PUT` | `/api/v1/docker/app-center/backup-stop/{name}` | `containers:manage` | Whether an app is stopped before its data is backed up and started after (as on the Backup page) |
+| `PUT` | `/api/v1/docker/app-center/new-place` | `containers:manage` | Apps installed from now on keep their data on the pool picked (empty: Kiboto's own place) |
+| `PUT` | `/api/v1/docker/app-center/offered` | `containers:manage` | The shared folders an install offers new apps, each read only or read and write |
+| `GET` | `/api/v1/docker/app-center/places` | `containers:manage` | What an administrator picks from: the pools new apps may keep their data on (as the storage lists them), Kiboto's own place, the folder p… |
 | `PUT` | `/api/v1/docker/app-center/registries` | `containers:manage` | Saves a sign-in to an image registry, used when Kiboto looks for and fetches new versions |
 | `DELETE` | `/api/v1/docker/app-center/registries/{registry}` | `containers:manage` | Forgets the sign-in to a registry |
 | `GET` | `/api/v1/docker/app-center/settings` | any of `containers:read`, `containers:manage` | The household's App Center settings: the default for new versions, the hour of the daily look, the days an update can be undone, where ap… |
