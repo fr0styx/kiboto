@@ -13650,6 +13650,86 @@
     "title": "ForgetFolderRequest",
     "type": "object"
    },
+   "FreeSpaceCheck": {
+    "properties": {
+     "allocated_bytes": {
+      "default": 0,
+      "description": "What the disk file takes on its pool now.",
+      "title": "Allocated Bytes",
+      "type": "integer"
+     },
+     "free_bytes": {
+      "default": 0,
+      "description": "The free space beside the disk now.",
+      "title": "Free Bytes",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "needs_bytes": {
+      "default": 0,
+      "description": "The free space the smaller copy needs beside the disk.",
+      "title": "Needs Bytes",
+      "type": "integer"
+     },
+     "reclaim_bytes": {
+      "default": 0,
+      "description": "About how much space comes back once the kept copy is removed.",
+      "title": "Reclaim Bytes",
+      "type": "integer"
+     },
+     "refusal": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The same in plain English.",
+      "title": "Refusal"
+     },
+     "why": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why it can't be done now: running, copying, kept, backup, linked, no_disk, format, holes, reads_other, snapshots, encrypted, space. None when it can.",
+      "title": "Why"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "FreeSpaceCheck",
+    "type": "object"
+   },
+   "FreeSpaceReply": {
+    "properties": {
+     "job_id": {
+      "description": "The Jobs entry that writes, checks and switches to the smaller disk.",
+      "title": "Job Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "FreeSpaceReply",
+    "type": "object"
+   },
    "FrigateEventsIn": {
     "properties": {
      "cameras": {
@@ -40663,6 +40743,18 @@
      }
     },
     "title": "KeptCopyDeleteResponse",
+    "type": "object"
+   },
+   "KeptRemoved": {
+    "properties": {
+     "removed": {
+      "default": 0,
+      "description": "How many files were deleted.",
+      "title": "Removed",
+      "type": "integer"
+     }
+    },
+    "title": "KeptRemoved",
     "type": "object"
    },
    "KeyChangeIn": {
@@ -139186,6 +139278,154 @@
      }
     },
     "summary": "Export Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/free-space": {
+   "get": {
+    "description": "Whether the machine's disk can be made smaller now and about how much comes back (reads the\ndisk: the confirm asks for it).",
+    "operationId": "free_space_check_api_v1_vms__vm_id__free_space_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FreeSpaceCheck"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Free Space Check",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Makes the machine's disk smaller, as a Jobs entry; only while it is off, and the disk as it\nwas stays beside it until the machine has started from the smaller one.",
+    "operationId": "free_space_api_v1_vms__vm_id__free_space_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FreeSpaceReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Free Space",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/free-space/kept/remove": {
+   "post": {
+    "description": "Deletes the disk as it was before it was made smaller, once the machine has started from the\nsmaller one.",
+    "operationId": "remove_kept_copy_api_v1_vms__vm_id__free_space_kept_remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeptRemoved"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Kept Copy",
     "tags": [
      "Virtual Machines"
     ],

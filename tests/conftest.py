@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 
 import pytest
@@ -453,9 +454,10 @@ def _fresh_video_prepares(monkeypatch):
 def _fresh_vm_restarts_and_graphs(monkeypatch):
     """No clean restart one test began waits in the next (vm_store.RESTARTING, vm_restart._TASKS),
     and no machine's kept readings (vm_stats._HISTORY, its ranges and their file) carry over, nor
-    who had a screen open (vm_viewers._OPEN)."""
+    who had a screen open (vm_viewers._OPEN). No look after a machine stops reads a test's disk
+    file with qemu-img (vm_qemu.AFTER_STOP): a test that wants one adds it."""
     from backend import vm_makers
-    from backend.services import vm_restart, vm_stats, vm_store, vm_viewers
+    from backend.services import vm_qemu, vm_restart, vm_stats, vm_store, vm_viewers
 
     monkeypatch.setattr(vm_makers, "_CACHE", {"at": float("-inf"), "adults": False})
     monkeypatch.setattr(vm_store, "RESTARTING", {})
@@ -463,6 +465,7 @@ def _fresh_vm_restarts_and_graphs(monkeypatch):
     monkeypatch.setattr(vm_stats, "_HISTORY", {})
     monkeypatch.setattr(vm_stats, "_USAGE", {})
     monkeypatch.setattr(vm_viewers, "_OPEN", {})
+    monkeypatch.setattr(vm_qemu, "AFTER_STOP", [])
     monkeypatch.setattr(vm_stats, "_USAGE_STATE", {"loaded": 0.0, "saved_at": 0.0, "sampled_at": float("-inf")})
     # no test reads or writes the real file: one that keeps ranges sets its own path
     monkeypatch.setattr(vm_stats, "USAGE_FILE", os.path.join(os.sep, "nonexistent-kiboto-test", "vm_usage.json"))
@@ -637,12 +640,13 @@ def _no_background_threads_of_their_own(monkeypatch):
     invitation e-mails after the save in a thread of its own (here: at once, in the test), and its
     mail connection is refused below calendar_imip._connect, so a test of _connect still runs the
     real one; app_self_install's install thread is never started (test_appcv_c_access puts in its
-    own that runs at once); nor is video_gpu's first test of the graphics chip (vidcv-e). A real
-    thread outlived its test and wrote into a later test's Activity."""
+    own that runs at once); nor is video_gpu's first test of the graphics chip (vidcv-e), nor
+    vm_compact's job that makes a machine's disk smaller (vmcv-g). A real thread outlived its test
+    and wrote into a later test's Activity."""
     import smtplib
     import types
 
-    from backend.services import app_self_install, calendar_imip, video_gpu
+    from backend.services import app_self_install, calendar_imip, video_gpu, vm_compact
 
     monkeypatch.setattr(calendar_imip, "RUN", lambda work, **_kw: work())
     monkeypatch.setattr(
@@ -660,6 +664,7 @@ def _no_background_threads_of_their_own(monkeypatch):
 
     monkeypatch.setattr(app_self_install, "threading", types.SimpleNamespace(Thread=_NotStarted))
     monkeypatch.setattr(video_gpu, "threading", types.SimpleNamespace(Thread=_NotStarted))
+    monkeypatch.setattr(vm_compact, "threading", types.SimpleNamespace(Thread=_NotStarted, Event=threading.Event))
 
 
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so

@@ -244,9 +244,13 @@ export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConso
     return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="resume">${t('vm.resume', 'Resume')}</button>`;
   }
   if (stoppedByItself(vm) || short)
-    return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main" data-act="${stoppedByItself(vm) ? 'why' : 'room'}">${t('vmcv.see_why', 'See why and fix')}</button>`;
+    return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main is-outline" data-act="${stoppedByItself(vm) ? 'why' : 'room'}">${t('vmcv.see_why', 'See why and fix')}</button>`;
   return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act vmx-main btn-vm-start" data-act="start">${t('vm.start', 'Start')}</button>`;
 }
+
+const WARN_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg>'
+);
 
 const MORE_ICON = raw(
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
@@ -313,7 +317,7 @@ export function cardHtml(vm, ctx = {}) {
         problem ? html`<span> · ${problem}</span>` : ''
       }</p>
       <p class="vmx-sub"><span class="vmx-desc">${vm.description || t('vmm.appliance', 'Virtual machine')}</span><span class="vmx-size">${sizeShort(vm)}</span></p>
-      ${problem ? html`<p class="vmx-problem is-warn" role="note">${problem}</p>` : ''}
+      ${problem ? html`<p class="vmx-problem is-warn" role="note">${WARN_ICON}${problem}</p>` : ''}
       ${crashHtml(vm)}
       ${
         line

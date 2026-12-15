@@ -749,6 +749,14 @@
           "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine (remembering signs in with NLA, so the machine checks the password first; only those who look after the machine use a remembered account), keyboard, mouse and touch (a Release keyboard button and Ctrl+Alt+Shift give the keyboard back to the page), text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. As a Companion it needs the machine on the home network, which needs Kiboto's container on the host's network with the right to make network ports; in the standard setup machines stay on the private network and remote desktop is refused. On Kiboto OS tried on a virtual machine with Linux guests, not yet with Windows or on real hardware."
         },
         {
+          "id": "vm_free_space",
+          "name": "Free a machine's unused disk space (Free N GB on its Disk fact)",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. When a machine stops, Kiboto reads how much of its disk file holds nothing and shows Free N GB from 1 GB. Only while the machine is off, after one confirm naming it and the space: a smaller copy of the disk is written beside it as a Jobs entry (stop, no pause), checked block by block against the disk, and then used; the machine cannot start meanwhile. The disk as it was stays beside it until the machine has started from the smaller one, and is deleted only by hand after that. Refused with a reason when there is no room for the copy, the disk holds snapshots, is encrypted, reads another disk, or is a raw disk on a file system without holes. Tried in tests with a stand-in qemu-img, not yet on a virtual machine."
+        },
+        {
           "name": "Backups and restore",
           "beside": "yes",
           "linux": "yes",

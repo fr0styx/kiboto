@@ -180,6 +180,9 @@ const MESSAGES = {
   vm_household_refused: () => t('err.vm_household_refused', "That setting can't be saved like this."),
   vm_place_not_offered: () => t('err.vm_place_not_offered', 'Pick a place on a pool.'),
   vm_move_refused: () => t('err.vm_move_refused', 'A machine can’t move there now. Open the list again to see why.'),
+  vm_free_refused: () => t('err.vm_free_refused', 'Its disk can’t be made smaller now.'),
+  vm_kept_copy_stays: () =>
+    t('err.vm_kept_copy_stays', 'The kept copy stays until the machine has started from its smaller disk.'),
   vm_old_copies_kept: () =>
     t('err.vm_old_copies_kept', 'The old copies stay until the machine has started from its new place.'),
   vm_disk_format: () =>

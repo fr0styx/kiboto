@@ -163,6 +163,8 @@ const shapeKey = (vm) =>
     vm.held || '',
     mayManageVms(),
     roomProblem(vm, vmState.telemetry?.memory_budget),
+    vm.compact_kept ? `kept:${!!vm.compact_kept.started}` : '', // the Disk fact's action follows it
+    Number(vm.reclaim?.bytes) >= 1024 ** 3 ? Math.round(vm.reclaim.bytes / 1024 ** 3) : '',
   ].join('|');
 
 async function drawSection(root, vm) {

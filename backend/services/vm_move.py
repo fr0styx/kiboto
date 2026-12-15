@@ -337,7 +337,7 @@ def remove_old(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str]:
         raise MoveRefused("This machine has no old copies.")
     if not mf.get("started"):
         raise MoveRefused("Start the machine from its new place once first: its old copies stay until then.")
-    return _remove_owned(str(vm["id"]), [str(p) for p in mf.get("paths") or []], vms)
+    return remove_owned(str(vm["id"]), [str(p) for p in mf.get("paths") or []], vms)
 
 
 def drop_after_delete(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str]:
@@ -346,13 +346,14 @@ def drop_after_delete(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str
     They were left behind, taking the pool's space with nothing pointing at them. `vms`: the
     machines that stay; a file one of them names is never deleted. The paths removed."""
     vm_id, own = str(vm.get("id") or ""), os.path.join(machines_root(), str(vm.get("id") or ""))
-    mf = vm.get("moved_from")
-    kept = mf.get("paths") or [] if isinstance(mf, dict) else []
+    mf, ck = vm.get("moved_from"), vm.get("compact_kept")
+    kept = list(mf.get("paths") or []) if isinstance(mf, dict) else []
+    kept += list(ck.get("paths") or []) if isinstance(ck, dict) else []  # the disk as it was before Free N GB
     paths = [p for _, _, p in disks(vm)] + [str(p) for p in kept]
-    return _remove_owned(vm_id, [p for p in paths if os.path.dirname(os.path.realpath(p)) != own], vms)
+    return remove_owned(vm_id, [p for p in paths if os.path.dirname(os.path.realpath(p)) != own], vms)
 
 
-def _remove_owned(vm_id: str, paths: list[str], vms: list[dict[str, Any]]) -> list[str]:
+def remove_owned(vm_id: str, paths: list[str], vms: list[dict[str, Any]]) -> list[str]:
     """Deletes the machine's own disk files among `paths`: never one a machine in `vms` names, one
     in a folder not of this machine, or one outside the machines' places; a folder named by its id
     goes too once empty."""

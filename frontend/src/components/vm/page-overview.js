@@ -78,6 +78,21 @@ export function diskWords(vm) {
   });
 }
 
+/** Whole gigabytes for the Disk fact's actions ("Free 6 GB"). */
+export const wholeGb = (bytes) => formatNumber(Math.max(1, Math.round(Number(bytes) / 1024 ** 3)));
+
+/** The Disk fact's action: "Free 6 GB" when the server found that much its disk would give back (read
+ *  when it last stopped: vm_compact), or the copy kept from the last time while it is there. */
+export function diskAct(vm, manage = mayManageVms()) {
+  if (!manage) return '';
+  const kept = vm?.compact_kept;
+  if (kept)
+    return html`<button type="button" class="vmx-link" data-act="free-kept">${t('vmfree.kept_link', 'Kept copy: {gb} GB', { gb: wholeGb(kept.bytes) })}</button>`;
+  const n = Number(vm?.reclaim?.bytes);
+  if (!Number.isFinite(n) || n < 1024 ** 3) return '';
+  return html`<button type="button" class="vmx-link" data-act="free-space">${t('vmfree.link', 'Free {gb} GB', { gb: wholeGb(n) })}</button>`;
+}
+
 /** The facts in two columns: where to reach it, its system, guest tools, disk, last backup, start. */
 export function factGridHtml(vm, lastBackup = '') {
   const ip = shownIp(vm);
@@ -97,7 +112,7 @@ export function factGridHtml(vm, lastBackup = '') {
     },
     { k: t('vmcv.system', 'System'), v: vm.description || t('vmm.appliance', 'Virtual machine') },
     { k: t('vmx.agent_title', 'Guest tools'), v: tools },
-    { k: t('vmcv.disk', 'Disk size'), v: diskWords(vm) },
+    { k: t('vmcv.disk_fact', 'Disk'), v: diskWords(vm), act: diskAct(vm, manage) },
     {
       k: t('vmcv.last_backup_k', 'Last backup'),
       v: lastBackup || t('vmcv.none_yet', 'None yet'),
@@ -160,16 +175,18 @@ export function timelineHtml(vm, snaps, schedule, manage = mayManageVms()) {
         })
       : t('vmcv.snap_manual', 'No automatic snapshots');
   const rows = (snaps || []).slice(0, 4);
+  // a small tile in the machine's colour beside each point (the board's thumbnails; no picture is read)
+  const thumb = html`<span class="vmov-thumb" data-hue="${osHue(vm)}" aria-hidden="true"></span>`;
   return html`<section class="vmov-snaps" aria-labelledby="vmov-snaps-h">
     <div class="vmov-h"><h3 id="vmov-snaps-h">${t('vm.snapshots', 'Snapshots')}</h3><span class="vmx-muted">${auto}</span>
       ${manage ? html`<button type="button" class="btn-pill-toggle is-small" data-go="snapshots" data-then="take">${t('vm.take_snapshot', 'Take a snapshot')}</button>` : ''}</div>
     <ol class="vmov-line">
-      <li class="is-now"><span class="vmov-node" aria-hidden="true"></span><span class="vmov-snap-t"><strong>${t('vmcv.here', 'You are here')}</strong>
+      <li class="is-now"><span class="vmov-node" aria-hidden="true"></span>${thumb}<span class="vmov-snap-t"><strong>${t('vmcv.here', 'You are here')}</strong>
         <span class="vmx-muted">${isRunning(vm) ? t('vmcv.now_running', 'Now · running') : t('vmcv.now', 'Now')}</span></span></li>
       ${rows.map(
         (
           s
-        ) => html`<li data-snap="${s.name}"><span class="vmov-node" aria-hidden="true"></span><span class="vmov-snap-t"><strong>${s.description || s.name}</strong>
+        ) => html`<li data-snap="${s.name}"><span class="vmov-node" aria-hidden="true"></span>${thumb}<span class="vmov-snap-t"><strong>${s.description || s.name}</strong>
           <span class="vmx-muted">${[s.date || whenShort(s.created_at), snapKind(s)].filter(Boolean).join(' · ')}</span></span>
           ${keptHtml(s)}
           ${manage ? html`<button type="button" class="vmx-link" data-snap-back>${t('vmcv.go_back', 'Go back here…')}</button>` : ''}</li>`

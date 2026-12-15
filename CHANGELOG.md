@@ -258,6 +258,8 @@ Settings › Shared folders is five pages: Folders and access, Ways to connect (
 
 Settings › Network is five pages: Home network, Ports and wiring (with Wake-on-LAN), Speed, Services at home, and Watched by other tools (Redfish and SNMP). Old Network links open the page that holds what they pointed to.
 
+Virtual Machines: the new machine page has a close button beside its title and the steps in the same row; the Express checks show a tick, a warning sign or a download arrow; a machine short of memory shows a warning sign, with See why and fix drawn outlined; snapshots on a machine's Overview show a small thumbnail.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -441,6 +443,8 @@ Settings › Hardware & power › Front panel, shown only on a machine with a fr
 Videos: a show's page has Mark season as watched beside Resume (which now says the minutes left), the picture size such as 1080p, and episode rows with each episode's air date and summary (from TMDb, when online details are on), its length, and a coloured word on the right: Watched, minutes left, or New for the show's newest episodes of the last two weeks. With Hide spoilers on, an episode not watched yet says "Summary hidden until you watch it." The picture size and length are read only while Kib's index reads a video anyway, so files read before show them after Kib reads them again.
 
 Find a setting finds each app's own settings one by one (Videos, Photos, Calendar, App Center, Drive Health, Activity, Files, Notifications, Kib and Virtual machines), with where it lives and what it is set to now; it opens the app with the setting lit up. Each person finds only the settings they may open.
+
+Virtual Machines: a machine's Disk fact offers Free N GB when its disk file holds at least 1 GB it no longer uses. Only while the machine is off, after one confirm: a smaller copy is written and checked block by block as a Jobs entry, and the machine cannot start until it is done. The disk as it was stays beside it until the machine has started from the smaller one; then Kept copy on the Disk fact deletes it. Refused with a reason when there is no room for the copy or the disk holds snapshots.
 
 #### Security
 

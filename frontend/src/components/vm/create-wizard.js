@@ -761,14 +761,16 @@ export function openVmCreateWizard(opts = {}) {
   // inside the open VM window the flow fills it, as its board; from elsewhere (Settings) a dialog
   const win = document.getElementById('vm-manager-window');
   const host = win && win.style.display !== 'none' ? win : null;
+  const steps = html`<ol class="vm-steps vmcr-steps" aria-label="${t('vmst.steps', 'Steps')}" data-i18n-aria-label="vmst.steps">${names.map(
+    (n, i) => html`<li data-wiz-step="${i + 1}"><span class="vm-step-n" aria-hidden="true">${i + 1}</span> ${n}</li>`
+  )}</ol>`;
   const { modal, close } = openVmDialog({
     id: 'modal-vm-wizard',
     title: t('vmcv.new', 'New machine'),
     wide: true,
     host,
-    body: html`<ol class="vm-steps vmcr-steps" aria-label="${t('vmst.steps', 'Steps')}" data-i18n-aria-label="vmst.steps">${names.map(
-      (n, i) => html`<li data-wiz-step="${i + 1}"><span class="vm-step-n" aria-hidden="true">${i + 1}</span> ${n}</li>`
-    )}</ol>
+    aside: host ? steps : '', // in the window the steps sit in the head's row, as on the board
+    body: html`${host ? '' : steps}
       <div class="vmx-wiz-step"></div>
       <p class="vmx-note is-warn vmx-wiz-problem" role="alert" hidden></p>`,
     footer: html`<div class="vmcr-x-slot"></div>

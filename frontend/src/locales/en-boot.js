@@ -1032,6 +1032,7 @@ export default {
   "srv.vmx_tpm_unreadable": "The machine's TPM state could not be read, so the clone was not made. Start the machine once and try again.",
   "srv.vmx_type_unsupported": "These characters cannot be typed with the {layout} keyboard layout: {chars}",
   "srv.vmx_vm_clone_failed": "The clone was not made: {error}",
+  "srv.vmx_vm_compact_failed": "The disk was not made smaller: {error}",
   "srv.vmx_vm_export_failed": "The export was not made: {error}",
   "srv.vmx_vm_import_failed": "The import did not work: {error}",
   "srv.vmx_vm_move_failed": "The disks were not moved: {error}",

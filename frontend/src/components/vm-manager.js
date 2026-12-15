@@ -36,6 +36,7 @@ import { openAllBackups } from './vm/backups-all.js';
 import { openVmDevicesPage } from './vm/devices-page.js';
 import { openVmSettings } from './vm/settings-page.js';
 import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
+import { openFreeSpaceDialog, openKeptCopyDialog } from './vm/free-space.js';
 import { installConsoleExtras } from './vm/console-extras.js';
 import { refusalText, shownIp, summaryParts } from './vm/words.js';
 import '../styles/vm-lazy.css'; // the VM windows' own sheet loads with this code (PERF-9)
@@ -728,6 +729,8 @@ export function runCardAction(vmId, act) {
     room: () => openRoomProblem(vmId, { onEdit: () => openMachinePage(vmId, 'settings') }),
     clone: () => openCloneDialog(vm),
     export: () => openExportDialog(vm),
+    'free-space': () => openFreeSpaceDialog(vm),
+    'free-kept': () => openKeptCopyDialog(vm),
     eject: () => ejectDisc(vm),
     delete: () => deleteVm(vm),
   };

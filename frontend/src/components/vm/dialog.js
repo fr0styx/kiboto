@@ -15,8 +15,10 @@ import { asDialog } from './dialog-a11y.js';
  * sheet: raised from the bottom over the dimmed page, as on a phone (a machine's sheet): no title bar,
  *   a grabber on top that closes it (as a tap beside it and Escape do); the body names what it is for.
  * head: markup in place of the plain title (a badge and a line under it); title still names the dialog.
+ * aside: markup at the end of the title row of a page that fills a window (`host`): the board's page
+ *   head is ✕, the title and this (the new machine's steps), with no window buttons of its own.
  * @param {{ id: string, title: string, body: any, footer?: any, wide?: boolean, onClose?: () => void,
- *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean, head?: any }} o
+ *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean, head?: any, aside?: any }} o
  * @returns {{ modal: HTMLElement, close: () => void }}
  */
 export function openVmDialog(o) {
@@ -30,7 +32,12 @@ export function openVmDialog(o) {
     ${
       o.sheet
         ? html`<button type="button" class="vmx-close vmx-grab" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true"></span></button>`
-        : html`<div class="smart-modal-header">
+        : o.host
+          ? html`<div class="vmx-page-head">
+      <button type="button" class="btn-pill-toggle is-small vmx-close vmx-page-x" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
+      <div class="smart-modal-title">${o.head || html`<span>${o.title}</span>`}</div>${o.aside || ''}
+    </div>`
+          : html`<div class="smart-modal-header">
       <div class="smart-modal-title">${o.head || html`<span>${o.title}</span>`}</div>
       <button type="button" class="btn-pill-toggle is-ghost is-small vmx-close" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
     </div>`

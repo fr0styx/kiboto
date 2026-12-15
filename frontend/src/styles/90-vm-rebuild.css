@@ -401,11 +401,11 @@
 #vm-manager-window .vmx-card-head .vmx-name { flex: 1 1 auto; min-width: 0; font-size: var(--kb-fs-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #vm-manager-window .vmx-card-head .vmx-open { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #vm-manager-window .vmx-os { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: var(--kb-fs-xs); font-weight: 700; color: rgb(var(--kb-on-scrim-rgb)); }
-.vmx-os[data-hue="0"], .vmx-screen-mark[data-hue="0"] { background: color-mix(in srgb, var(--kb-text-accent) 55%, rgb(var(--kb-scrim-rgb))); }
-.vmx-os[data-hue="1"], .vmx-screen-mark[data-hue="1"] { background: color-mix(in srgb, var(--kb-text-warn) 55%, rgb(var(--kb-scrim-rgb))); }
-.vmx-os[data-hue="2"], .vmx-screen-mark[data-hue="2"] { background: color-mix(in srgb, var(--kb-text-crit) 55%, rgb(var(--kb-scrim-rgb))); }
-.vmx-os[data-hue="3"], .vmx-screen-mark[data-hue="3"] { background: color-mix(in srgb, var(--kb-text-ok) 55%, rgb(var(--kb-scrim-rgb))); }
-.vmx-os[data-hue="4"], .vmx-screen-mark[data-hue="4"] { background: color-mix(in srgb, var(--brand) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="0"], .vmx-screen-mark[data-hue="0"], .vmov-thumb[data-hue="0"] { background: color-mix(in srgb, var(--kb-text-accent) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="1"], .vmx-screen-mark[data-hue="1"], .vmov-thumb[data-hue="1"] { background: color-mix(in srgb, var(--kb-text-warn) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="2"], .vmx-screen-mark[data-hue="2"], .vmov-thumb[data-hue="2"] { background: color-mix(in srgb, var(--kb-text-crit) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="3"], .vmx-screen-mark[data-hue="3"], .vmov-thumb[data-hue="3"] { background: color-mix(in srgb, var(--kb-text-ok) 55%, rgb(var(--kb-scrim-rgb))); }
+.vmx-os[data-hue="4"], .vmx-screen-mark[data-hue="4"], .vmov-thumb[data-hue="4"] { background: color-mix(in srgb, var(--brand) 55%, rgb(var(--kb-scrim-rgb))); }
 .vmx-card-head .vmx-menu-wrap { margin-left: auto; }
 .vmx-card-head .vmx-menu-btn.is-icon { width: 32px; min-width: 32px; min-height: 32px; border: 0; background: none; }
 .vmx-card-head .vmx-menu { left: auto; right: 0; }
@@ -496,6 +496,18 @@
 .vmov-snap-t .vmx-muted { font-size: var(--kb-fs-xs); }
 .vmov-line .vmx-link { min-height: 32px; font-size: var(--kb-fs-sm); }
 .vmov-kept { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+/* vmcv-g: the snapshot timeline's thumbnails, the outlined "See why and fix", the warning sign on a
+   card's problem, the Express checks' marks, and the Disk fact's "Free N GB" dialog */
+.vmov-thumb { width: 34px; height: 22px; flex: none; border-radius: 5px; opacity: 0.75; }
+.vmov-line > .is-now .vmov-thumb { opacity: 1; }
+.vmov-line > .is-now .vmov-snap-t strong { color: var(--kb-text-accent); }
+#vm-manager-window .vmx-card .vmx-main.is-outline { border: 1px solid var(--kb-line-20); background: transparent; color: var(--kb-text-strong); }
+#vm-manager-window .vmx-card .vmx-main.is-outline:hover { background: var(--kb-glaze-4); }
+.vmx-problem > svg { flex: none; }
+.vmcr-chk { flex: none; color: var(--kb-text-muted); }
+.vmcr-checks > [data-tone="ok"] > .vmcr-chk { color: var(--kb-text-ok); }
+.vmcr-checks > [data-tone="warn"] > .vmcr-chk { color: var(--kb-text-warn); }
+.vmfree-gain { margin: 10px 0 4px; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
 .vmov-note { margin: 0; }
 @media (max-width: 1024px) {
   .vmov { grid-template-columns: minmax(0, 1fr); }
@@ -511,6 +523,10 @@
 .vmx-backdrop.is-page > .smart-modal-window.vm-modal-window.vmx-dlg.is-wide { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
 .vmx-backdrop.is-page .vmx-dlg-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 20px; font-size: var(--kb-fs); }
 .vmx-backdrop.is-page .smart-modal-title > span { font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); }
+.vmx-page-head { display: flex; flex: none; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--kb-line-8); }
+.vmx-page-head .smart-modal-title { flex: 1 1 auto; min-width: 0; }
+.vmx-page-head .vmx-page-x { flex-shrink: 0; width: 36px; min-width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 10px; font-size: var(--kb-fs-lg); }
+.vmx-page-head .vmcr-steps { flex: none; margin: 0; }
 .vmcr-steps { justify-content: flex-end; }
 .vmx-dlg-foot .vmcr-x-slot { flex: 1 1 320px; min-width: 0; }
 .vmx-dlg-foot .vmcr-x-slot:empty { display: none; }

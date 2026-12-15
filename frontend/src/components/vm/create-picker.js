@@ -5,7 +5,7 @@
  * at a glance, with the checks, so a catalog system is made and started in one click. Rules and markup
  * only; the wizard (create-wizard.js) owns the state and the buttons.
  */
-import { html } from '../../html.js';
+import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
 import { osHue, osLetter } from './card.js';
@@ -243,6 +243,20 @@ export function pickerHtml(s, planned) {
   </div>`;
 }
 
+const CHECK_PATHS = {
+  ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  '': '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
+};
+
+/** A check's mark, as the board draws it: a tick when it is fine, a warning sign, or an arrow for what
+ *  is downloaded first. */
+export function checkIcon(tone) {
+  return raw(
+    `<svg class="vmcr-chk" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_PATHS[tone] ?? CHECK_PATHS['']}</svg>`
+  );
+}
+
 /** The Express setup in the footer: the chips (each opens Customize) and the checks. */
 export function expressHtml(s, telemetry, place = null) {
   if (!s.choice || !['download', 'cloud', 'haos', 'windows'].includes(s.choice)) return '';
@@ -257,7 +271,7 @@ export function expressHtml(s, telemetry, place = null) {
   return html`<div class="vmcr-express">
     <div class="vmcr-chips"><span class="vmcr-x">${t('vmcv.express', 'Express setup')}</span>
       ${chips.map(([k, v]) => html`<button type="button" class="vmcr-chip" data-wiz="next" aria-label="${t('vmcv.change_x', 'Change {what}: {value}', { what: k, value: v })}">${v}</button>`)}</div>
-    <div class="vmcr-checks">${expressChecks(s, telemetry, place).map((c) => html`<span data-tone="${c.tone}"><i class="vmx-dot" aria-hidden="true"></i>${c.text}</span>`)}</div>
+    <div class="vmcr-checks">${expressChecks(s, telemetry, place).map((c) => html`<span data-tone="${c.tone}">${checkIcon(c.tone)}${c.text}</span>`)}</div>
     ${expressOk(s) ? '' : html`<p class="vmx-muted">${t('vmcv.needs_more', 'This system needs a few answers first: Customize first asks them.')}</p>`}
     <div class="vmx-progress" hidden><progress class="vmx-progress-bar" max="100"></progress><p class="vmx-progress-words" role="status" aria-live="polite"></p></div>
   </div>`;

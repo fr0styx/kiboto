@@ -1,0 +1,398 @@
+"""Free N GB on a machine's Disk fact: a machine's own disk file made smaller, so the space the file
+holds but the machine no longer uses goes back to the pool (owner 15 Dec, vmcv-g).
+
+A disk file only grows: blocks the system inside wrote once stay in the file after it frees them.
+qemu-img convert writes a new file that leaves out the blocks that read as zeros (and a qcow2's
+unused clusters); for a raw disk the new file is sparse, which only a file system that keeps holes
+in files can do, so raw disks are offered nowhere else.
+
+The rules: only while the machine is off (it cannot start meanwhile: the job marks it "cloning", as a
+clone or a move does, vm_clone.still_copying); one plain confirm naming the machine and the space
+expected (the page); never another machine's file, a disk file the person picked elsewhere, a linked
+copy or a disk with snapshots (the new file would keep only the disk as it is now). The copy is
+written beside the disk and compared with it block by block (qemu-img compare); only then does the
+disk's path name the new file. The disk as it was stays beside it untouched, as the kept copy, on
+every file system, until the machine has started from the new file once; then the page offers
+"Remove the kept copy", and nothing is deleted before. Refused when the pool has no room for the
+new file.
+
+The space shown on the page ("Free 6 GB") is estimated when a machine stops, while its drive is
+awake anyway (look_after_stop): qemu-img map names the parts of the disk that hold data, and a few
+hundred evenly spaced blocks of them are read to count the ones that are all zeros. A page never
+reads a disk; the confirm reads it again (the person asked).
+
+The web process does all of it: the machines' folders and disk files are Kiboto's own (ADR 0006).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+from backend.config import logger
+from backend.services import vm_move, vm_store, vm_tools
+
+GIB = 1024**3
+SHOWN_FROM = GIB  # the page offers it from 1 GB
+GRAIN = 64 * 1024  # a qcow2 cluster: the new file leaves out a cluster only when all of it is zeros
+PIECE = 4096  # a raw disk's new file leaves out every 4 KB of zeros
+SAMPLES = 256
+SLACK = vm_move.SLACK
+NO_HOLES = ("vfat", "msdos", "exfat", "hfs", "hfsplus")  # file systems that keep no holes in a file
+FORMATS = ("qcow2", "raw")
+Run = Callable[..., str]
+Progress = Callable[[float, str], None]
+
+# why a machine's disk can't be made smaller now: a code the page words in the reader's language
+REASONS = {
+    "running": "Shut it down first: its disk is made smaller only while the machine is off.",
+    "copying": "Its disks are being copied now.",
+    "kept": "Remove the copy kept from the last time first.",
+    "backup": "A backup of it is running.",
+    "linked": "It is a linked copy, or other machines are linked copies of it.",
+    "no_disk": "Its disk is not a file in the machine's own folder.",
+    "format": "Only qcow2 and raw disks can be made smaller.",
+    "holes": "Its raw disk is on a file system that keeps no holes in files.",
+    "reads_other": "Its disk reads another file.",
+    "snapshots": "Its disk holds snapshots, and a smaller copy keeps only the disk as it is now. Delete them first.",
+    "encrypted": "Its disk is encrypted.",
+    "space": "There is not enough free space beside its disk for the smaller copy.",
+}
+
+
+class Refused(ValueError):
+    """The disk can't be made smaller now; code is a key of REASONS."""
+
+    def __init__(self, code: str):
+        super().__init__(REASONS[code])
+        self.code = code
+
+
+def main_disk(vm: dict[str, Any]) -> tuple[str, str] | None:
+    """(path, format) of the machine's own system disk file, or None: never a disk file the person
+    picked elsewhere (vm_move.disks keeps the machine's own only)."""
+    path = next((p for role, _, p in vm_move.disks(vm) if role == "main"), None)
+    if not path:
+        return None
+    return path, str(vm.get("disk_format") or ("raw" if path.endswith((".raw", ".img")) else "qcow2"))
+
+
+def _fs_of(path: str) -> str:
+    from backend.hardware.pal.generic_linux import fs_of
+
+    return fs_of(path)
+
+
+def quick_refusal(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool]) -> str | None:
+    """Why the disk can't be made smaller now, from the machine's record alone (no disk is read), or None."""
+    from backend.services import vm_backup, vm_clone, vm_qemu
+
+    vm_id = str(vm.get("id") or "")
+    if vm.get("state") in vm_qemu.ALIVE_STATES or alive(vm_id):
+        return "running"
+    if vm_clone.still_copying(vm):
+        return "copying"
+    if vm.get("compact_kept"):
+        return "kept"
+    if vm_id in vm_backup._RUNNING:
+        return "backup"
+    if vm.get("disk_base") or vm.get("linked_clone") or vm.get("place_link"):
+        return "linked"
+    if any(v.get("cloned_from") == vm_id and (v.get("linked_clone") or v.get("place_link")) for v in vms):
+        return "linked"
+    disk = main_disk(vm)
+    if disk is None:
+        return "no_disk"
+    if disk[1] not in FORMATS:
+        return "format"
+    if disk[1] == "raw" and _fs_of(os.path.dirname(disk[0])) in NO_HOLES:
+        return "holes"
+    return None
+
+
+def disk_refusal(info: dict[str, Any]) -> str | None:
+    """Why, from qemu-img's description of the disk: snapshots, or encrypted."""
+    if info.get("snapshots"):
+        return "snapshots"
+    if info.get("encrypted"):
+        return "encrypted"
+    return None
+
+
+def _info(path: str, run: Run) -> dict[str, Any]:
+    try:
+        return vm_tools.standalone_info(path, runner=run)
+    except vm_tools.NotStandalone:
+        raise Refused("reads_other") from None
+
+
+def allocated(path: str) -> int:
+    """What the file takes on its pool now."""
+    return int(os.stat(path).st_blocks) * 512
+
+
+def _data_parts(path: str, fmt: str, run: Run) -> list[tuple[int, int | None]]:
+    """[(length, offset in the file or None)] of the parts of the disk that hold data."""
+    text = run([vm_tools.qemu_img(), "map", "-U", "-f", fmt, "--output=json", path], timeout=300)
+    try:
+        rows = json.loads(text or "[]")
+    except ValueError as e:
+        raise vm_tools.ToolError("qemu-img gave no map of the disk") from e
+    out: list[tuple[int, int | None]] = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict) or not r.get("data") or r.get("zero"):
+            continue
+        off = r.get("offset")
+        plain = isinstance(off, int) and not r.get("compressed")
+        out.append((int(r.get("length") or 0), off if plain else None))
+    return out
+
+
+def _zero_share(path: str, fmt: str, parts: list[tuple[int, int | None]]) -> float:
+    """The share of the data that the new file leaves out: of SAMPLES evenly spaced blocks, the
+    clusters (qcow2) or 4 KB pieces (raw) that are all zeros."""
+    total = sum(n for n, _ in parts)
+    count = min(SAMPLES, total // GRAIN)
+    if count <= 0:
+        return 0.0
+    zeros = seen = 0
+    zero_grain, zero_piece = bytes(GRAIN), bytes(PIECE)
+    with open(path, "rb") as f:
+        i, start = 0, 0
+        for k in range(count):
+            pos = (k * total) // count
+            while i < len(parts) and start + parts[i][0] <= pos:
+                start += parts[i][0]
+                i += 1
+            if i >= len(parts):
+                break
+            length, off = parts[i]
+            seen += 1
+            if off is None:  # compressed: it stays as it is
+                continue
+            f.seek(off + min((pos - start) // GRAIN * GRAIN, max(0, length - GRAIN)))
+            block = f.read(GRAIN)
+            if fmt == "qcow2":
+                zeros += block == zero_grain
+            else:
+                pieces = [block[j : j + PIECE] for j in range(0, len(block), PIECE)]
+                zeros += sum(p == zero_piece[: len(p)] for p in pieces) / max(1, len(pieces))
+    return zeros / seen if seen else 0.0
+
+
+def estimate(path: str, fmt: str, run: Run | None = None) -> dict[str, int]:
+    """{"allocated": what the file takes now, "after": about what the new one takes, "reclaim": the
+    difference}. Reads the disk: only while its drive is awake, or on a person's click."""
+    run = run or vm_tools.run
+    parts = _data_parts(path, fmt, run)
+    data = sum(n for n, _ in parts)
+    after = int(data * (1.0 - _zero_share(path, fmt, parts)))
+    if fmt == "qcow2":
+        after += after // 4096 + 4 * GRAIN  # its tables: about 16 bytes per cluster, and the header
+    now = allocated(path)
+    return {"allocated": now, "after": after, "reclaim": max(0, now - after)}
+
+
+def check(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool], run: Run | None = None) -> dict:
+    """What the confirm says: {"why": a REASONS key or None, "reclaim", "allocated", "needs", "free"}.
+    Reads the disk (the person asked); refusals from the record come first and read nothing."""
+    out: dict[str, Any] = {"why": quick_refusal(vm, vms, alive), "reclaim": 0, "allocated": 0, "needs": 0, "free": 0}
+    if out["why"]:
+        return out
+    path, fmt = main_disk(vm) or ("", "")
+    run = run or vm_tools.run
+    try:
+        out["why"] = disk_refusal(_info(path, run))
+    except Refused as e:
+        out["why"] = e.code
+    if out["why"]:
+        return out
+    est = estimate(path, fmt, run)
+    out.update(reclaim=est["reclaim"], allocated=est["allocated"])
+    out["needs"] = int(est["allocated"] * SLACK)  # the new file is never bigger than the old one
+    out["free"] = vm_move._free_bytes(os.path.dirname(path))
+    if out["free"] < out["needs"]:
+        out["why"] = "space"
+    return out
+
+
+def kept_name(path: str) -> str:
+    """A free name beside the disk for the disk as it was: disk-kept.qcow2, disk-kept-2.qcow2, ..."""
+    folder, name = os.path.split(path)
+    stem, ext = os.path.splitext(name)
+    out, n = os.path.join(folder, f"{stem}-kept{ext}"), 2
+    while os.path.lexists(out):
+        out, n = os.path.join(folder, f"{stem}-kept-{n}{ext}"), n + 1
+    return out
+
+
+def _switch(path: str, part: str, kept: str) -> None:
+    """The disk's path names the new file; the old one stays as `kept`. A hard link first, so the
+    disk's path names a whole disk at every moment; a file system without links renames twice."""
+    try:
+        os.link(path, kept)
+    except OSError:
+        os.replace(path, kept)
+    os.replace(part, path)
+
+
+def _compact(vm_id: str, job_id: str, progress: Progress, cancelled: Callable[[], bool], run: Run) -> dict[str, Any]:
+    """Makes the machine's disk smaller; the kept-copy note written on the machine."""
+    from backend.services import vm_qemu
+
+    with vm_qemu.VMS_LOCK:
+        vms = vm_qemu._load_vms()
+        vm = next((v for v in vms if v.get("id") == vm_id), None)
+        if vm is None:
+            raise ValueError("The machine is gone.")
+        code = quick_refusal(vm, vms, vm_qemu._is_qemu_process_alive)
+        if code:
+            raise Refused(code)
+        vm_qemu.save_fields(vm_id, {"cloning": job_id})  # no start while its disk is copied
+    name = str(vm.get("name") or vm_id)
+    path, fmt = main_disk(vm) or ("", "")
+    part = path + ".smaller.part"
+    ok = False
+    try:
+        info = _info(path, run)
+        code = disk_refusal(info)
+        if code:
+            raise Refused(code)
+        before = os.stat(path)
+        old = int(before.st_blocks) * 512
+        if vm_move._free_bytes(os.path.dirname(path)) < int(old * SLACK):
+            raise Refused("space")
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(part)  # a half-made copy of an earlier try, cut off with Kiboto
+        spec = (info.get("format-specific") or {}).get("data") or {}
+        size = spec.get("cluster-size") or info.get("cluster-size")
+        opts = f"cluster_size={int(size)}" if fmt == "qcow2" and size else None
+        vm_tools.convert(
+            path,
+            part,
+            fmt,
+            src_fmt=fmt,
+            options=opts,
+            on_progress=lambda p: progress(p * 0.6, name),
+            cancelled=cancelled,
+            runner=run,
+        )
+        try:  # every block of the new file is checked against the disk
+            run(
+                [vm_tools.qemu_img(), "compare", "-p", "-f", fmt, "-F", fmt, path, part],
+                timeout=6 * 3600,
+                on_progress=lambda p: progress(60.0 + p * 0.4, name),
+                cancelled=cancelled,
+            )
+        except vm_tools.ToolError as e:
+            if cancelled():
+                raise
+            raise RuntimeError(f"The smaller copy of {name}'s disk does not match it ({e}).") from e
+        with contextlib.suppress(OSError):
+            os.chmod(part, before.st_mode & 0o777)
+        with vm_qemu.VMS_LOCK:
+            now = os.stat(path)
+            if vm_qemu._is_qemu_process_alive(vm_id) or not any(v.get("id") == vm_id for v in vm_qemu._load_vms()):
+                raise RuntimeError(f"{name} was deleted or started while its disk was copied.")
+            if (now.st_size, now.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+                raise RuntimeError(f"{name}'s disk changed while it was copied.")
+            kept = kept_name(path)
+            _switch(path, part, kept)
+            vm_store.let_qemu_in(path)
+            note = {
+                "paths": [kept],
+                "bytes": old,
+                "freed": max(0, old - allocated(path)),
+                "at": int(time.time()),
+                "started": False,
+            }
+            vm_qemu.save_fields(vm_id, {"compact_kept": note}, ("cloning", "reclaim"))
+        ok = True
+        return note
+    finally:
+        if not ok:  # the machine stays on its disk as it was; the half-made copy goes
+            with contextlib.suppress(OSError):
+                os.remove(part)
+            vm_qemu.save_fields(vm_id, {}, ("cloning",))
+
+
+def start(vm_id: str, name: str, owner: str | None, run: Run | None = None) -> str:
+    """Makes the machine's disk smaller as a Jobs entry (progress, Cancel; no pause); its id."""
+    from backend.services.jobs import job_manager
+
+    stop = threading.Event()
+    job = job_manager.register(
+        "vm_compact",
+        f"Free space on {name}",
+        owner=owner,
+        cancel=stop.set,
+        title_id="jobs.t.vm_compact",
+        title_params={"name": name},
+    )
+
+    def work() -> None:
+        try:
+            note = _compact(
+                vm_id,
+                job.id,
+                lambda pct, what: job_manager.update(job.id, percent=round(pct, 1), detail=what),
+                stop.is_set,
+                run or vm_tools.run,
+            )
+            logger.info("[VMs] %s's disk is smaller by %d bytes; the disk as it was is kept", name, note["freed"])
+            job_manager.finish(job.id, "done")
+        except (OSError, RuntimeError, ValueError) as e:
+            logger.warning("[VMs] %s's disk was not made smaller: %s", name, e)
+            job_manager.finish(
+                job.id,
+                "cancelled" if stop.is_set() else "error",
+                error=str(e),
+                error_id="srv.vmx_vm_compact_failed",
+                error_params={"error": str(e)},
+            )
+
+    threading.Thread(target=work, daemon=True, name="vm-compact").start()
+    return job.id
+
+
+def remove_kept(vm: dict[str, Any], vms: list[dict[str, Any]]) -> list[str]:
+    """Deletes the disk as it was before it was made smaller, once the machine has started from the
+    smaller one; only the machine's own files that no machine names. The paths removed."""
+    note = vm.get("compact_kept")
+    if not isinstance(note, dict):
+        raise ValueError("This machine has no kept copy.")
+    if not note.get("started"):
+        raise ValueError("Start the machine from its smaller disk once first: the kept copy stays until then.")
+    return vm_move.remove_owned(str(vm["id"]), [str(p) for p in note.get("paths") or []], vms)
+
+
+def look_after_stop(vm_id: str, run: Run | None = None) -> None:
+    """Right after a machine stopped (its drive is awake): how much its disk would get smaller,
+    kept on the machine as "reclaim" for the page's "Free N GB", or taken away when it can't be or
+    would give back less than SHOWN_FROM. Nothing is said when the disk can't be read."""
+    from backend.services import vm_qemu
+
+    vms = vm_qemu._load_vms()
+    vm = next((v for v in vms if v.get("id") == vm_id), None)
+    if vm is None:
+        return
+    run = run or vm_tools.run
+    try:
+        why = quick_refusal(vm, vms, lambda _i: False)
+        path, fmt = main_disk(vm) or ("", "")
+        why = why or disk_refusal(_info(path, run))
+        n = 0 if why else estimate(path, fmt, run)["reclaim"]
+    except Refused:
+        n = 0
+    except (OSError, ValueError, vm_tools.ToolError) as e:
+        logger.debug("[VM-%s] how much its disk would get smaller was not read: %s", vm_id, e)
+        return
+    if n >= SHOWN_FROM:
+        vm_qemu.save_fields(vm_id, {"reclaim": {"bytes": n, "at": int(time.time())}})
+    elif vm.get("reclaim"):
+        vm_qemu.save_fields(vm_id, {}, ("reclaim",))

@@ -1100,7 +1100,8 @@ def _keep_started_with(vm_id: str, target_vm: dict[str, Any]) -> None:
     """What the machine started with, kept with it: a setting changed while it runs is then shown as
     waiting for a restart, and Undo changes puts it back (vm_pending). A machine that started from
     its save at the last NAS shutdown drops that save once QEMU has read it (vm_save), and one that
-    started from the place its disks moved to may have its old copies removed (vm_move)."""
+    started from the place its disks moved to may have its old copies removed (vm_move), and one
+    whose disk was made smaller the disk as it was (vm_compact)."""
     from backend.services import vm_pending, vm_save
 
     kept = vm_pending.started_with(target_vm)
@@ -1112,6 +1113,9 @@ def _keep_started_with(vm_id: str, target_vm: dict[str, Any]) -> None:
     mf = target_vm.get("moved_from")
     if isinstance(mf, dict) and not mf.get("started"):  # its old copies may go now (Remove the old copies)
         fields["moved_from"] = target_vm["moved_from"] = {**mf, "started": True}
+    ck = target_vm.get("compact_kept")
+    if isinstance(ck, dict) and not ck.get("started"):  # it started from its smaller disk (vm_compact)
+        fields["compact_kept"] = target_vm["compact_kept"] = {**ck, "started": True}
     save_fields(vm_id, fields, ("paused_at",))
 
 
@@ -1351,6 +1355,11 @@ def _remove_socket_in(made: str, allowed_dir: str) -> None:
             os.remove(s)
 
 
+# what runs on the stopping thread after a machine is off: vm_compact.look_after_stop, added by
+# backend.api.vm_compact (a callback: vm_compact reads machines through this module)
+AFTER_STOP: list[Callable[[str], object]] = []
+
+
 def _forget_process(vm_id: str) -> None:
     """What a machine that is off leaves behind: the monitor connection and its sockets."""
     vm_id = vm_store.checked_vm_id(vm_id)
@@ -1373,6 +1382,11 @@ def _forget_process(vm_id: str) -> None:
         os.path.join(tmp_dir, f"{vm_id}-qmp.sock"),
     ):
         _remove_socket_in(made, tmp_dir)
+    for hook in AFTER_STOP:  # its drive is awake now: how much "Free N GB" would give back
+        try:
+            hook(vm_id)
+        except (OSError, RuntimeError, ValueError):
+            logger.warning("[VM-%s] a look after it stopped failed", vm_id, exc_info=True)
 
 
 def ask_to_shut_down(vm_id: str) -> bool:

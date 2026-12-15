@@ -36,6 +36,8 @@ export const LIGHT_FIELDS = [
   'paused_at',
   'save_failed',
   'moved_from',
+  'compact_kept',
+  'reclaim',
   'last_on_at',
   'restarting',
   'restart_how',
