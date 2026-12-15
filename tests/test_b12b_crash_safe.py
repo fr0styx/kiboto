@@ -194,12 +194,13 @@ def test_a_folder_that_cannot_be_moved_away_is_left_as_it_was(root, monkeypatch)
     assert (root / "photos" / "album" / "a.jpg").read_text() == "old"
 
 
-def test_without_a_recycle_bin_an_overwrite_replaces_as_before(tmp_path, monkeypatch):
+def test_without_a_recycle_bin_an_overwrite_replaces_nothing(tmp_path, monkeypatch):
+    """No bin takes what would be replaced: it stays, never deleted for good (A11-REL-8)."""
     monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(tmp_path / "elsewhere")])
     _tree(tmp_path, {"src/album/a.jpg": "new", "dst/album/a.jpg": "old", "src/b.txt": "new b", "dst/b.txt": "old b"})
     ft.execute_transfer([str(tmp_path / "src" / "album")], str(tmp_path / "dst"), policy="overwrite")
     ft.execute_transfer([str(tmp_path / "src" / "b.txt")], str(tmp_path / "dst"), policy="overwrite")
-    assert _contents(tmp_path / "dst") == {"new", "new b"} and not (tmp_path / ".RecycleBin").exists()
+    assert _contents(tmp_path / "dst") == {"old", "old b"} and not (tmp_path / ".RecycleBin").exists()
 
 
 def test_the_recycle_bin_knows_where_it_is(root, tmp_path):

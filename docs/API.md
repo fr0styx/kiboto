@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1373 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1375 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -539,6 +539,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/search` | any of `shares:read`, `storage:read`, `system:view` | Streaming bounded filesystem search using os.scandir with path containment |
 | `GET` | `/api/v1/fs/settings` | any of `shares:read`, `storage:read`, `system:view` | Files' household settings: the bin rule, new links' rules, the upload limits |
 | `PUT` | `/api/v1/fs/settings` | any of `shares:manage`, `storage:admin` | Changes the values named; the others stay |
+| `GET` | `/api/v1/fs/settings/bin-leaving` | any of `shares:manage`, `storage:admin` | What leaves the bins for good at their next look if the bin rule were these values: Files' Settings asks first before a lower one is save… |
 | `GET` | `/api/v1/fs/share-links` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | Lists active public share links created by the current user or all if admin |
 | `POST` | `/api/v1/fs/share-links` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | Generates a secure, temporary or password-protected public share link for a file or folder |
 | `DELETE` | `/api/v1/fs/share-links/{token}` | any of `files:write`, `shares:user_write`, `storage:admin` | Revokes and deletes an existing share link |
@@ -564,6 +565,7 @@ request and response schemas.
 | `POST` | `/api/v1/fs/transfers/{task_id}/dismiss` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Forgets a transfer a restart interrupted, after clearing its unfinished files |
 | `POST` | `/api/v1/fs/transfers/{task_id}/pause` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Pause Transfer |
 | `POST` | `/api/v1/fs/transfers/{task_id}/resume` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Resume Transfer |
+| `GET` | `/api/v1/fs/transfers/{task_id}/skipped` | any of `shares:read`, `storage:read`, `system:view` | Every item a finished copy or move left out, with where each was going: Jobs lists the first 100, and "Retry skipped" sends all of them a… |
 | `POST` | `/api/v1/fs/transfers/{task_id}/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Undoes a transfer a restart interrupted: copies to the Recycle Bin, moved items back |
 | `GET` | `/api/v1/fs/trash` | any of `shares:read`, `storage:read`, `system:view` | What the Recycle Bins hold, newest first; each person sees what they may open |
 | `DELETE` | `/api/v1/fs/trash/empty` | any of `shares:manage`, `storage:admin` | Permanently deletes everything in every Recycle Bin |

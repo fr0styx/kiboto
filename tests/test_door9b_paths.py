@@ -305,6 +305,7 @@ def door_pal(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.services.encrypted_folders.listing", lambda: [])
     monkeypatch.setattr(share_quiet, "apps_on", lambda root: [])
     monkeypatch.setattr("backend.hardware.pal.generic_linux.is_mount_point", lambda p, *a: False)
+    monkeypatch.setattr("backend.config.ALLOWED_BROWSE_ROOTS", [str(pal.pool)])  # a replace has its bin
     pal.root = root
     return pal
 

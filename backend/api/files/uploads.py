@@ -146,6 +146,7 @@ def _release(principal: AuthenticatedPrincipal, hold: str) -> None:
 # says nothing. "ask" answers 409 "name_taken" before any byte is stored, so a page can ask the
 # person. "replace" puts the old file in the Recycle Bin first.
 ON_CONFLICT = ("keep_both", "ask", "replace")
+NO_BIN_TO_REPLACE = "There is no Recycle Bin on this drive for the file there, so it was not replaced."
 
 
 def _inside(folder: str, filename: str) -> str:
@@ -218,9 +219,12 @@ def _land(staged: str, folder: str, filename: str, on_conflict: str, principal: 
         target = landed
     else:
         if os.path.lexists(target) and not os.path.islink(target):
-            recycle_dir = recycle_bin.bin_for(target) or recycle_bin.same_disk_bin(target)
-            if recycle_dir and recycle_bin.move_to_bin(target, recycle_dir, target, True):
-                record_activity("delete", target, principal, detail="to the Recycle Bin, replaced by an upload")
+            # a rename into a bin on the file's own disk, or no replace at all: never gone for good (A11-REL-8)
+            if not recycle_bin.bin_by_rename(target, target):
+                exc = HTTPException(status_code=409, detail=NO_BIN_TO_REPLACE)
+                exc.error = "no_bin"  # type: ignore[attr-defined]  # read by the error handler
+                raise exc
+            record_activity("delete", target, principal, detail="to the Recycle Bin, replaced by an upload")
         os.replace(staged, target)
     owned.like_folder(target)  # the folder's people can change it over the network too
     return target
@@ -296,6 +300,9 @@ async def fs_upload(
         if os.path.exists(staging_file):
             os.remove(staging_file)
         raise ApiError(507, "This upload would go over your space.", error="over_quota") from None
+    except HTTPException:  # said already (a name taken, no bin for Replace): the bytes go, the answer stays
+        _remove_quietly(staging_file, "backend.api.fs.fs_upload")
+        raise
     except Exception as e:
         if os.path.exists(staging_file):
             try:

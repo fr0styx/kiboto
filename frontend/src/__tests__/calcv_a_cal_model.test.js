@@ -82,7 +82,7 @@ describe('words', () => {
     expect(M.repeatSentence({ freq: 'monthly', every: 6 })).toBe('Every 6 months');
     expect(M.repeatSentence({ freq: 'yearly', until: '2030-01-01' })).toBe('Every year, until 1 Jan 2030');
     expect(M.repeatSentence({ freq: 'yearly', every: 2 })).toBe('Every 2 years');
-    expect(M.repeatSentence({ freq: 'weekly', custom: true })).toBe('Repeats in a way set on another calendar app');
+    expect(M.repeatSentence({ freq: 'weekly', custom: true })).toBe('Custom repeat (kept as is)');
   });
 
   it('reminders, an all-day event’s from 09:00', () => {

@@ -52,6 +52,7 @@ def pal(tmp_path, monkeypatch):
     monkeypatch.setattr(snaps, "_set_previous_versions", lambda share, on: None)
     p = FakePal(str(tmp_path / "pool"))
     monkeypatch.setattr(snaps, "_pal", lambda: p)
+    monkeypatch.setattr("backend.config.ALLOWED_BROWSE_ROOTS", [str(tmp_path / "pool" / "@shares")])
     return p
 
 

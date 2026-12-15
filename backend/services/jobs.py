@@ -21,7 +21,7 @@ from backend.fsutil import atomic_write_json, read_json
 ACTIVE = ("queued", "running", "paused")
 FINAL = ("done", "error", "cancelled", "partial")  # partial: done, but some files or apps were skipped (jobscv-b)
 HISTORY_FILE = os.path.join(DATA_DIR, "jobs_history.json")
-HISTORY_KEEP = 100
+HISTORY_KEEP = 100  # finished jobs kept from the sources, and as many registered ones (A11-REL-10)
 CLEARED_FILE = os.path.join(DATA_DIR, "jobs_cleared.json")  # ids someone cleared, so sources don't bring them back
 CLEARED_KEEP = 200
 
@@ -85,6 +85,7 @@ class JobManager:
     _history: list[dict[str, Any]] = field(default_factory=list)
     _history_loaded: bool = False
     _cleared: set[str] = field(default_factory=set)  # finished jobs someone cleared: not remembered again
+    _cleared_at: dict[str, float] = field(default_factory=dict)  # when each was cleared: the oldest go first
 
     # --- jobs registered directly -------------------------------------------------
     def register(
@@ -231,10 +232,11 @@ class JobManager:
             if not gone:
                 return 0
             self._history = keep
-            self._cleared.update(j["id"] for j in gone)
+            for j in gone:
+                self._clear(j["id"])
             try:
                 atomic_write_json(HISTORY_FILE, self._history)
-                atomic_write_json(CLEARED_FILE, sorted(self._cleared)[-CLEARED_KEEP:])
+                atomic_write_json(CLEARED_FILE, self._cleared_kept())
             except OSError:
                 logger.debug("[Jobs] could not save the job history", exc_info=True)
         return len(gone)
@@ -255,22 +257,33 @@ class JobManager:
             if hit is None:
                 return False
             self._history = [j for j in self._history if j is not hit]
-            self._cleared.add(job_id)
+            self._clear(job_id)
             try:
                 atomic_write_json(HISTORY_FILE, self._history)
-                atomic_write_json(CLEARED_FILE, sorted(self._cleared)[-CLEARED_KEEP:])
+                atomic_write_json(CLEARED_FILE, self._cleared_kept())
             except OSError:
                 logger.debug("[Jobs] could not save the job history", exc_info=True)
         return True
 
     # --- history -------------------------------------------------------------------------
+    def _clear(self, job_id: str) -> None:
+        self._cleared.add(job_id)
+        self._cleared_at[job_id] = time.time()
+
+    def _cleared_kept(self) -> "list[str]":
+        """The newest CLEARED_KEEP cleared ids, oldest first: trimmed by when, not by name (A11-REL-10)."""
+        return sorted(self._cleared, key=lambda i: (self._cleared_at.get(i, 0.0), i))[-CLEARED_KEEP:]
+
     def _remember(self, job: dict[str, Any]) -> None:
         with self._lock:
             self._load_history()
             if job["id"] in self._cleared or any(h["id"] == job["id"] for h in self._history):
                 return
+            same = [h for h in self._history if _slot(h) == _slot(job)]
+            if len(same) >= HISTORY_KEEP and _ended(job) <= min(_ended(h) for h in same):
+                return  # older than every job kept: it would go again at once, and come back at the next look
             self._history.append(job)
-            self._history = self._history[-HISTORY_KEEP:]
+            self._history = _trimmed(self._history)
             try:
                 atomic_write_json(HISTORY_FILE, self._history)
             except OSError:
@@ -282,7 +295,28 @@ class JobManager:
             self._history = data if isinstance(data, list) else []
             self._history_loaded = True
             cleared = read_json(CLEARED_FILE, [])
-            self._cleared = set(cleared) if isinstance(cleared, list) else set()
+            cleared = [str(i) for i in cleared] if isinstance(cleared, list) else []
+            self._cleared = set(cleared)
+            self._cleared_at = {i: float(n) for n, i in enumerate(cleared)}  # kept oldest first
+
+
+def _slot(job: dict[str, Any]) -> str:
+    """Registered jobs (an app update's result) keep their own room in the history, so a hundred
+    finished copies never push them out before their Retry is used (A11-REL-10)."""
+    return "registered" if str(job.get("id") or "").startswith("job:") else "source"
+
+
+def _ended(job: dict[str, Any]) -> float:
+    return float(job.get("finished_at") or 0)
+
+
+def _trimmed(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The history with at most HISTORY_KEEP of each slot: the ones that ended first go."""
+    drop: set[int] = set()
+    for slot in ("registered", "source"):
+        same = [h for h in history if _slot(h) == slot]
+        drop.update(id(h) for h in sorted(same, key=_ended)[: max(0, len(same) - HISTORY_KEEP)])
+    return [h for h in history if id(h) not in drop]
 
 
 # --- source adapters ------------------------------------------------------------------------

@@ -652,27 +652,43 @@ async function act(target) {
   return true;
 }
 
+/** Items sent again in one transfer: a long list goes a part at a time. */
+export const RETRY_CHUNK = 500;
+
+/** Every item a copy or move left out: the card lists the first 100, the server keeps them all (A11-REL-2). */
+async function allSkipped(/** @type {any} */ job) {
+  const rows = job.skipped || [];
+  if (!(Number(job.skipped_n) > rows.length)) return rows;
+  const tid = String(job.id).replace(/^transfer:/, '');
+  const got = await api.get(`/api/fs/transfers/${encodeURIComponent(tid)}/skipped`);
+  return got?.items?.length ? got.items : rows;
+}
+
 /**
- * Retry skipped: a copy or move sends the left-out items again through Files (its own checks), one
- * transfer per folder they were going to; a backup or app update starts a job for only those.
+ * Retry skipped: a copy or move sends every left-out item again through Files (its own checks),
+ * one transfer per folder they were going to and RETRY_CHUNK at a time; a backup or app update
+ * starts a job for only those. The card stays until every part was sent.
  */
 async function retrySkipped(id) {
   const all = [...((_data && _data.active) || []), ...((_data && _data.history) || [])];
   const job = all.find((j) => j.id === id || j.id === `transfer:${id}`);
   if (job?.retry === 'files') {
     const groups = new Map();
-    for (const r of job.skipped || []) {
+    for (const r of await allSkipped(job)) {
       if (!groups.has(r.to)) groups.set(r.to, []);
       groups.get(r.to).push(r);
     }
     for (const [to, rows] of groups)
-      await api.post('/api/fs/transfer/async', {
-        sources: rows.map((/** @type {any} */ r) => r.path),
-        destination_dir: to,
-        action: job.retry_with?.action === 'move' ? 'move' : 'copy',
-        collision_policy: job.retry_with?.policy || 'merge',
-        target_names: rows.map((/** @type {any} */ r) => r.name),
-      });
+      for (let i = 0; i < rows.length; i += RETRY_CHUNK) {
+        const part = rows.slice(i, i + RETRY_CHUNK);
+        await api.post('/api/fs/transfer/async', {
+          sources: part.map((/** @type {any} */ r) => r.path),
+          destination_dir: to,
+          action: job.retry_with?.action === 'move' ? 'move' : 'copy',
+          collision_policy: job.retry_with?.policy || 'merge',
+          target_names: part.map((/** @type {any} */ r) => r.name),
+        });
+      }
   } else await api.post(`/api/jobs/${encodeURIComponent(id)}/retry-skipped`, {});
   await api.post(`/api/jobs/${encodeURIComponent(job?.id || id)}/dismiss`, {}).catch(() => {});
   showToast(t('jobsapp.again_started', 'Started again. You get a note when it is done.'), 'success');

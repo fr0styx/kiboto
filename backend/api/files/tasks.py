@@ -109,6 +109,23 @@ async def fs_transfers_stream(
     )
 
 
+@router.get(
+    "/fs/transfers/{task_id}/skipped",
+    dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
+)
+def fs_transfer_skipped(task_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Every item a finished copy or move left out, with where each was going: Jobs lists the first
+    100, and "Retry skipped" sends all of them again (A11-REL-2). Only the task's owner, or an
+    administrator for whom its folders are open, sees them."""
+    from backend.services.fs_transfer import transfer_manager
+
+    _assert_task_owner(task_id, principal)
+    task = transfer_manager.get_task(task_id)
+    if task is None or _shut(task, principal):
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"status": "ok", "items": transfer_manager.skipped_of(task_id, everyone=True)}
+
+
 @router.post(
     "/fs/transfers/{task_id}/pause",
     dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],

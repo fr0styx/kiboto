@@ -40,6 +40,8 @@ import {
 export const draft = {
   /** @type {any} */ ev: null,
   /** @type {any} */ form: null,
+  /** what the server was sent for the event as it was opened: a save sends only what changed (A11-REL-3) */
+  /** @type {any} */ sent: null,
   scope: 'one',
   occ: '',
   /** @type {any[]} */ people: [],
@@ -156,6 +158,23 @@ export function bodyOf(form) {
     // the files it had, by id (one the person can't open stays), and the new ones by where they are
     files: (form.files || []).map((x) => (x.id ? { id: x.id } : { path: x.path })),
   };
+}
+
+// the day and times go together: the server works out the end from what it is sent
+const WHEN = ['date', 'time', 'end_date', 'end_time', 'all_day'];
+
+/**
+ * A change's body: only the fields that differ from what the editor opened (`sent`, a bodyOf),
+ * so a field changed elsewhere meanwhile, a phone-made repeat or the people invited, is never
+ * sent back as it was (A11-REL-1, A11-REL-3).
+ */
+export function changedBody(sent, now) {
+  /** @type {Record<string, any>} */
+  const out = {};
+  const same = (k) => JSON.stringify(sent?.[k]) === JSON.stringify(now[k]);
+  for (const k of Object.keys(now)) if (!WHEN.includes(k) && !same(k)) out[k] = now[k];
+  if (WHEN.some((k) => !same(k))) for (const k of WHEN) out[k] = now[k];
+  return out;
 }
 
 /** Whether it looks like an e-mail address (the server checks it properly). */
@@ -347,7 +366,7 @@ export function drawerHtml(state) {
   const foot = ro
     ? html`<div class="calx-dft"><span class="calx-hint">${t('calx.look_only_why', 'You can look at this event but not change it.')}</span><button type="button" class="calx-btn is-primary" data-calx="save">${t('calx.done_b', 'Done')}</button></div>`
     : html`${repeats ? html`<div class="calx-dft is-scope"><span class="calx-lab">${t('calx.save_for', 'Save the change for')}</span><div class="calx-seg" role="group" aria-label="${t('calx.save_for', 'Save the change for')}" data-i18n-aria-label="calx.save_for">${scope('one', 'calx.this_one', 'This one')}${scope('later', 'calx.this_later', 'This and later ones')}${scope('all', 'calx.all_of_them', 'All of them')}</div></div>` : ''}
-      <div class="calx-dft">${ev ? html`<button type="button" class="calx-btn is-danger" data-calx="delete">${t('calx.delete', 'Delete')}</button><span class="calx-hint calx-grow">${t('calx.delete_note_30', 'Deleted events stay in Recently deleted for 30 days.')}</span>` : html`<span class="calx-grow"></span>`}
+      <div class="calx-dft">${ev ? html`<button type="button" class="calx-btn is-danger" data-calx="delete">${t('calx.delete', 'Delete')}</button><span class="calx-hint calx-grow">${t('calx.delete_note_30', 'Deleted events stay in Recently deleted for 30 days (up to 5,000 per person).')}</span>` : html`<span class="calx-grow"></span>`}
         <button type="button" class="calx-btn" data-calx="close-editor">${t('mw.cancel', 'Cancel')}</button>
         <button type="button" class="calx-btn is-primary" data-calx="save">${f.invitees.length || (f.outside || []).length ? t('calx.save_tell', 'Save and tell people') : t('calx.save', 'Save')}</button></div>`;
   return html`<div class="calx-scrim" data-calx="close-editor"></div>
@@ -371,6 +390,7 @@ export function readField(el) {
   const v = el.value;
   if (name === 'freq') {
     f.repeat.freq = v;
+    f.repeat.custom = false; // another repeat chosen: the editor's own from now on
     if (v === 'weekly' && !f.repeat.days.length) f.repeat.days = [WEEKDAYS[(dateOf(f.date).getDay() + 6) % 7]];
     return true;
   }
@@ -449,6 +469,7 @@ export function clickInDrawer(el) {
   else if (d.calxWd) {
     const on = f.repeat.days.includes(d.calxWd);
     if (on && f.repeat.days.length === 1) return false;
+    f.repeat.custom = false;
     f.repeat.days = on
       ? f.repeat.days.filter((x) => x !== d.calxWd)
       : WEEKDAYS.filter((x) => x === d.calxWd || f.repeat.days.includes(x));
@@ -481,6 +502,11 @@ const REFUSED = {
     ),
   calendar_too_many_outside: () => t('calx.err_too_many', 'At most 50 people by e-mail for one event.'),
   calendar_bad_email: () => t('calx.bad_mail', 'That is not an e-mail address.'),
+  calendar_changed: () =>
+    t(
+      'calx.err_changed',
+      'This event was changed somewhere else since you opened it. Close it and open it again to see the change.'
+    ),
 };
 
 function said(err) {
@@ -515,8 +541,10 @@ export async function saveDraft() {
   try {
     if (!ev) await api.post('/api/calendar/events', body);
     else {
+      const change = changedBody(draft.sent, body);
+      if (!Object.keys(change).length) return true; // nothing changed: nothing to send
       const q = ev.repeats && draft.occ ? `?scope=${draft.scope}&occ=${draft.occ}` : '';
-      await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}${q}`, body);
+      await api.patch(`/api/calendar/events/${encodeURIComponent(ev.id)}${q}`, { ...change, version: ev.version });
     }
     return true;
   } catch (err) {
@@ -557,11 +585,13 @@ export async function loadDraft(state, id, occ) {
   draft.scope = 'one';
   draft.atEdit = '';
   draft.form = formOf(ev, shown);
+  draft.sent = bodyOf(draft.form);
   return draft;
 }
 
 export function newDraft(state, day, time = '') {
   draft.ev = null;
+  draft.sent = null;
   draft.occ = '';
   draft.scope = 'one';
   draft.atEdit = '';

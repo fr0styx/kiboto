@@ -29,6 +29,11 @@ logger = logging.getLogger(__name__)
 
 EVERY_SECS = 6 * 3600  # a link is read again 6 hours after it was last tried, never sooner
 MAX_BYTES = 10 * 1024 * 1024
+# what one person's subscribed links may hold in the one calendar file (A11-REL-14): links, and the
+# events read from all of them together; a link that brings more keeps the first that fit
+MAX_FEEDS = 20
+TOO_MANY_FEEDS = "At most 20 subscribed calendars each. Remove one you no longer use first."
+MAX_PERSON_EVENTS = 20_000
 TIMEOUT_S = 12
 
 Fetch = Callable[[str, str], str]
@@ -118,8 +123,44 @@ def keep(store: dict[str, Any], feed: dict[str, Any], events: list[dict[str, Any
             live[key] = feed[key]
     if events is not None:
         others = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") != live.get("id")]
+        theirs = {str(f.get("id")) for f in store.get("feeds", []) if f.get("owner") == live.get("owner")}
+        room = max(0, MAX_PERSON_EVENTS - sum(1 for ev in others if str(ev.get("feed_id")) in theirs))
+        if len(events) > room:
+            events = events[:room]
+            live["event_count"] = len(events)
         store["feed_events"] = others + events
     return True
+
+
+def owners_gone(feeds: list[dict[str, Any]]) -> set[str]:
+    """The owners of these links whose accounts are gone (A11-REL-14): their links are no longer read.
+    Nothing when the accounts can't be read, or none are listed (a list that can't be right)."""
+    owners = {str(f.get("owner")) for f in feeds if f.get("owner")}
+    if not owners:
+        return set()
+    import sqlite3
+
+    try:
+        from backend.users_db import list_users
+
+        known = {str(u.get("id")) for u in list_users()}
+    except (OSError, sqlite3.Error, ValueError):  # the accounts can't be read: every link is read as before
+        logger.debug("[Calendar] The accounts could not be read for the subscribed links", exc_info=True)
+        return set()
+    return owners - known if known else set()
+
+
+def drop_gone(store: dict[str, Any], gone: set[str], now: float) -> None:
+    """The events read for links of accounts that are gone leave the file; the links stay, so an
+    account put back gets them again at the next reading (marked tried, so not looked at again
+    for EVERY_SECS)."""
+    ids = set()
+    for f in store.get("feeds", []):
+        if str(f.get("owner") or "") in gone:
+            ids.add(str(f.get("id")))
+            f["last_tried"] = now
+    if ids:
+        store["feed_events"] = [ev for ev in store.get("feed_events", []) if str(ev.get("feed_id")) not in ids]
 
 
 def _last(feed: dict[str, Any]) -> float:
@@ -176,6 +217,10 @@ def refresh_due(now: float | None = None, fetch: Fetch | None = None, is_online:
     feeds = [dict(f) for f in calendar_store.load().get("feeds", []) if isinstance(f, dict) and due(f, now)]
     if not feeds:
         return 0
+    gone = owners_gone(feeds)
+    if gone:
+        calendar_store.transact(lambda store: drop_gone(store, gone, now))
+        feeds = [f for f in feeds if str(f.get("owner") or "") not in gone]
     up = is_online()
     done = 0
     for feed in feeds:

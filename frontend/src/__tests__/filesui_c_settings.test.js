@@ -84,12 +84,63 @@ describe("Files' Settings (filesui-c)", () => {
     expect(q('#fm-cfg-household').hidden).toBe(false);
     expect(q('[data-cfg="bin.keep_days"]').value).toBe('30');
     change('[data-cfg="bin.keep_days"]', '60');
-    expect(put).toHaveBeenCalledWith('/api/fs/settings', { bin: { keep_days: 60 } });
+    await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/api/fs/settings', { bin: { keep_days: 60 } }));
     change('[data-cfg="links.allow_no_end"]', false);
     expect(put).toHaveBeenCalledWith('/api/fs/settings', { links: { allow_no_end: false } });
     change('[data-cfg="index_all_homes"]', true);
     expect(put).toHaveBeenCalledWith('/api/fs/content-index/settings', { index_all_homes: true });
     expect(q('#fm-cfg-household').textContent).toContain('64 GB');
+  });
+
+  it('a lower bin rule says what leaves the Bin for good and asks first (A11-REL-20)', async () => {
+    globalThis.kibotoUser = { role_id: 'admin', preferences: {} };
+    const asked = [];
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/fs/settings') return { ...HOUSEHOLD, can_change: true };
+      if (url === '/api/fs/content-index') return { covered: false, can_add: true, index_all_homes: false };
+      if (url.startsWith('/api/fs/settings/bin-leaving?')) {
+        asked.push(url);
+        return { items: 12, bytes: 3 * 1024 ** 3, asleep: 0 };
+      }
+      throw new Error(url);
+    });
+    const put = vi.spyOn(api, 'put').mockResolvedValue({});
+    await openFilesSettings(null, 'household');
+    change('[data-cfg="bin.keep_days"]', '7');
+    await vi.waitFor(() => expect(q('#fm-cfg-bin-lower')).not.toBeNull());
+    expect(asked).toEqual(['/api/fs/settings/bin-leaving?keep_days=7&max_percent=10']);
+    expect(q('#fm-cfg-bin-lower').textContent).toContain('next look: 12 (3');
+    expect(put).not.toHaveBeenCalled();
+    [...q('#fm-cfg-bin-lower').querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
+    await vi.waitFor(() => expect(q('[data-cfg="bin.keep_days"]').value).toBe('30'));
+    expect(put).not.toHaveBeenCalled();
+    // asked again, and this time it is changed; a smaller share is then counted from the new 7 days
+    change('[data-cfg="bin.keep_days"]', '7');
+    await vi.waitFor(() => expect(q('#fm-cfg-bin-lower')).not.toBeNull());
+    [...q('#fm-cfg-bin-lower').querySelectorAll('button')]
+      .find((b) => b.textContent === 'Empty them and change it')
+      .click();
+    await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/api/fs/settings', { bin: { keep_days: 7 } }));
+    change('[data-cfg="bin.max_percent"]', '5');
+    await vi.waitFor(() => expect(asked).toContain('/api/fs/settings/bin-leaving?keep_days=7&max_percent=5'));
+    await vi.waitFor(() => expect(q('#fm-cfg-bin-lower')).not.toBeNull());
+    q('#fm-cfg-bin-lower .fm-clash-x').click(); // closed: the same as Cancel
+    await vi.waitFor(() => expect(q('[data-cfg="bin.max_percent"]').value).toBe('10'));
+  });
+
+  it('a lower bin rule that empties nothing is saved without asking', async () => {
+    globalThis.kibotoUser = { role_id: 'admin', preferences: {} };
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/fs/settings') return { ...HOUSEHOLD, can_change: true };
+      if (url === '/api/fs/content-index') return { covered: false, can_add: true, index_all_homes: false };
+      if (url.startsWith('/api/fs/settings/bin-leaving?')) return { items: 0, bytes: 0, asleep: 1 };
+      throw new Error(url);
+    });
+    const put = vi.spyOn(api, 'put').mockResolvedValue({});
+    await openFilesSettings(null, 'household');
+    change('[data-cfg="bin.max_percent"]', '5');
+    await vi.waitFor(() => expect(put).toHaveBeenCalledWith('/api/fs/settings', { bin: { max_percent: 5 } }));
+    expect(q('#fm-cfg-bin-lower')).toBeNull();
   });
 
   it('a refused change is put back', async () => {

@@ -146,6 +146,21 @@ def same_disk_bin(path: str) -> str | None:
     return os.path.join(top, BIN)
 
 
+def bin_by_rename(path: str, original: str | None = None, by: str = "") -> str | None:
+    """Moves `path` into its share's bin, or, when that bin is on another filesystem (a dataset,
+    subvolume or mount inside the share), into a bin at the top of the path's own: always a rename,
+    never a copy across disks (NREL-13, A11-REL-8). Its id in that bin, or None when neither can
+    take it. Only for a path in the storage (one with a share's bin)."""
+    share = bin_for(path)
+    if not share:
+        return None
+    name = move_to_bin(path, share, original, True, None, by)
+    other = None if name else same_disk_bin(path)
+    if other and other != share:
+        name = move_to_bin(path, other, original, True, None, by)
+    return name
+
+
 def plain_bin(recycle_dir: str) -> bool:
     """The bin, and its files and info folders where they are there, reached through no link. The
     bin sits in its share, where anyone who may write there could leave a link of its name (an NFS
@@ -405,6 +420,47 @@ def leaving(recycle_dir: str, held: list[dict[str, Any]], now: float | None = No
             continue
         out[i["name"]] = min(out[i["name"]], max(now, i["deleted_at"] + MIN_KEEP_SECS))
         total -= i["size"]
+    return out
+
+
+def _goes_now(held: list[dict[str, Any]], now: float, start: float, keep: float, cap: int) -> list[dict[str, Any]]:
+    """The items auto_empty() takes at its next look under these rules: past `keep`, then the oldest
+    while the bin is over `cap` (never one deleted less than a day ago, nor one from before the
+    upgrade while its grace lasts)."""
+    going = [i for i in held if now - max(i["deleted_at"], start) > keep]
+    gone = {id(i) for i in going}
+    left = [i for i in held if id(i) not in gone]
+    total, in_grace = sum(i["size"] for i in left), now - start <= keep
+    for i in sorted(left, key=lambda x: x["deleted_at"]):
+        if not cap or total <= cap:
+            break
+        if (in_grace and i["deleted_at"] < start) or now - i["deleted_at"] < MIN_KEEP_SECS:
+            continue
+        going.append(i)
+        total -= i["size"]
+    return going
+
+
+def leaving_under(keep_days: int, max_percent: int, now: float | None = None) -> dict[str, int]:
+    """What would leave the bins for good at their next look with these rules (A11-REL-20), so
+    Files' Settings says so before a lower one is saved: items and bytes, from the bins whose
+    drives are awake. A sleeping drive is not read (`asleep`: how many bins were not counted)."""
+    now = now or time.time()
+    start = grace_start(now)
+    bins = set(_index().get("bins") or {})
+    if not asleep(os.path.join(_homes(), BIN)):
+        bins.update(home_bins())
+    out = {"items": 0, "bytes": 0, "asleep": 0}
+    for recycle_dir in sorted(bins):
+        if asleep(recycle_dir):
+            out["asleep"] += 1
+            continue
+        if not os.path.isdir(recycle_dir) or not plain_bin(recycle_dir):
+            continue
+        cap = int(_disk_bytes(recycle_dir) * max_percent / 100)
+        going = _goes_now(items(recycle_dir), now, start, keep_days * 86400, cap)
+        out["items"] += len(going)
+        out["bytes"] += sum(int(i["size"]) for i in going)
     return out
 
 

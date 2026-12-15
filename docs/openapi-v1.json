@@ -11804,6 +11804,19 @@
        }
       ],
       "title": "Title"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The event's version as the editor opened it (its `version`): a save made after the event changed elsewhere is refused (409 calendar_changed) instead of undoing that change",
+      "title": "Version"
      }
     },
     "title": "EventPatch",
@@ -104937,6 +104950,59 @@
     ]
    }
   },
+  "/api/v1/fs/settings/bin-leaving": {
+   "get": {
+    "description": "What leaves the bins for good at their next look if the bin rule were these values: Files'\nSettings asks first before a lower one is saved (A11-REL-20). Drives that sleep are not read.",
+    "operationId": "fs_bin_leaving_api_v1_fs_settings_bin_leaving_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "keep_days",
+      "required": true,
+      "schema": {
+       "title": "Keep Days",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_percent",
+      "required": true,
+      "schema": {
+       "title": "Max Percent",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Bin Leaving",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/fs/share-links": {
    "get": {
     "description": "Lists active public share links created by the current user or all if admin.",
@@ -106445,6 +106511,54 @@
      "shares:user_write",
      "storage:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/transfers/{task_id}/skipped": {
+   "get": {
+    "description": "Every item a finished copy or move left out, with where each was going: Jobs lists the first\n100, and \"Retry skipped\" sends all of them again (A11-REL-2). Only the task's owner, or an\nadministrator for whom its folders are open, sees them.",
+    "operationId": "fs_transfer_skipped_api_v1_fs_transfers__task_id__skipped_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "title": "Task Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Transfer Skipped",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

@@ -25,6 +25,7 @@ def outside(monkeypatch):
     """Every outside address is public and nothing is looked up for real."""
     monkeypatch.setattr(calendar_feeds, "validate_public_url", lambda url: (True, ""))
     monkeypatch.setattr("backend.services.identity.get_identity", lambda: {"timezone": "UTC"})
+    monkeypatch.setattr("backend.users_db.list_users", lambda: [{"id": "u1"}])  # the links' owner has an account
     real = ical_items.feed_items
     # the feed's window is counted from a fixed day, not the clock
     monkeypatch.setattr(

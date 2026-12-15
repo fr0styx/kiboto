@@ -15,6 +15,14 @@ def _awake(monkeypatch):
     monkeypatch.setattr(fs_transfer, "_disk_asleep", lambda path: False)
 
 
+@pytest.fixture(autouse=True)
+def _in_the_storage(tmp_path, monkeypatch):
+    """The folders are in the storage, so what a merge replaces has a Recycle Bin to go to (A11-REL-8)."""
+    from backend import config
+
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(tmp_path)])
+
+
 def _tree(root, files):
     for rel, text in files.items():
         p = root / rel

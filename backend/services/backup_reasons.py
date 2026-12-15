@@ -118,6 +118,12 @@ def file_reason(message: str) -> str:
     return "It could not be copied"
 
 
+def skipped_paths(failed: list[dict[str, Any]]) -> list[str]:
+    """Every file the upload left out, each once, below the folder: what "Retry skipped" copies
+    again (A11-REL-2; the list Jobs shows keeps only SKIPPED_KEEP of them)."""
+    return list(dict.fromkeys(p for f in failed or [] if (p := str(f.get("file") or "").lstrip("/"))))
+
+
 def skipped_files(failed: list[dict[str, Any]]) -> tuple[list[dict[str, str]], int]:
     """The upload's failed files as Jobs lists them: [{path, error}] (at most SKIPPED_KEEP), and how many."""
     seen: dict[str, str] = {}

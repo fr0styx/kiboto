@@ -14,6 +14,10 @@ def test_a_version_is_never_restored_through_a_symlink_out_of_the_shares(pool_tr
     # the trash (the random-order nightly of 17 Nov, seed 629288). Binning has its own tests.
     monkeypatch.setattr(recycle_bin, "bin_for", lambda path: None)
     monkeypatch.setattr(recycle_bin, "same_disk_bin", lambda path: None)
+    # what the restore replaces goes to a stand-in bin here (Replace never deletes for good, A11-REL-8)
+    monkeypatch.setattr(
+        recycle_bin, "bin_by_rename", lambda path, original=None, by="": os.replace(path, tmp_path / "bin") or "bin"
+    )
     secret = os.path.join(os.path.realpath(os.path.join(pool_tree, "escape")), "secret", "keep.txt")
     with open(secret, "w") as f:
         f.write("untouched")

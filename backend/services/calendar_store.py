@@ -46,6 +46,9 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import ical_rrule
 
 DATA_FILE = os.path.join(DATA_DIR, "calendar_data.json")
+# how far phones' sync has gone on this machine (A11-REL-12), beside the file: kept out of every
+# backup and snapshot, so a calendar file put back from one is seen to be behind it
+SYNC_MARK_NAME = "calendar_sync.mark"
 
 KEEP_DELETED_S = 30 * 86400
 COLOURS = ("teal", "slate", "amber", "violet", "green", "coral", "blue")
@@ -141,9 +144,10 @@ def _needs_move(store: dict[str, Any]) -> bool:
 
 
 def load() -> dict[str, Any]:
-    """The store, with the old Calendar's items moved over first when some are not yet."""
+    """The store, with the old Calendar's items moved over first when some are not yet, and a new
+    sync start when phones' sync is behind (a restored file, another time zone)."""
     store = _read()
-    if _needs_move(store):
+    if _needs_move(store) or _sync_stale(store, _sync_mark(), _zone()):
         return transact(lambda s: s)
     return store
 
@@ -159,10 +163,65 @@ def transact(change: Callable[[dict[str, Any]], Any]) -> Any:
         purge_deleted(store, time.time())
         out = change(store)
         journal(store, before)
+        mark = _sync_mark()
+        _settle_sync(store, mark, _zone())
         os.makedirs(os.path.dirname(DATA_FILE) or ".", exist_ok=True)
         atomic_write_json(DATA_FILE, store)
+        _keep_sync_mark(store, mark)
     changed()
     return out
+
+
+def _zone() -> str:
+    from backend.services import ical_tz
+
+    return ical_tz.household_zone_name()
+
+
+def _sync_mark_path() -> str:
+    return os.path.join(os.path.dirname(DATA_FILE) or ".", SYNC_MARK_NAME)
+
+
+def _sync_mark() -> dict[str, Any] | None:
+    mark = read_json(_sync_mark_path(), None)
+    return mark if isinstance(mark, dict) else None
+
+
+def _sync_stale(store: dict[str, Any], mark: dict[str, Any] | None, zone: str) -> bool:
+    """Phones' sync of this file can't go on from where it was (A11-REL-12, A11-REL-19): the file
+    is behind what this machine told phones (put back from a backup or a snapshot), or there is no
+    mark of that to compare with, or the household's time zone changed since (each event's times
+    on a phone are in it)."""
+    sync = store.get("sync") or {}
+    if not sync.get("epoch"):
+        return False  # never synced: the first change starts it
+    if mark is None or mark.get("epoch") != sync.get("epoch") or int(mark.get("seq") or 0) > int(sync.get("seq") or 0):
+        return True
+    return bool(sync.get("zone")) and sync.get("zone") != zone
+
+
+def _settle_sync(store: dict[str, Any], mark: dict[str, Any] | None, zone: str) -> None:
+    """A new sync start where it is stale: every phone's token is then too old, so each reads
+    the whole calendar again instead of trusting a list of changes from another timeline."""
+    sync = store.get("sync")
+    if not isinstance(sync, dict) or not sync.get("epoch"):
+        return
+    if _sync_stale(store, mark, zone):
+        sync["epoch"] = uuid.uuid4().hex[:10]
+        sync["floor"] = int(sync.get("seq") or 0)
+        sync["log"] = []
+        logger.info("[Calendar] Phones read the calendars again: the file is behind their sync, or the zone changed")
+    sync["zone"] = zone
+
+
+def _keep_sync_mark(store: dict[str, Any], mark: dict[str, Any] | None) -> None:
+    sync = store.get("sync") or {}
+    now = {"epoch": sync.get("epoch"), "seq": int(sync.get("seq") or 0)}
+    if sync.get("epoch") and mark != now:
+        try:
+            atomic_write_json(_sync_mark_path(), now)
+        except OSError as e:  # the next change writes it; until then phones may read all again once
+            logger.warning("[Calendar] The sync mark was not written: %s", e)
 
 
 # --- people ---------------------------------------------------------------------------------------
@@ -359,7 +418,32 @@ def repeat_of(rrule: str) -> dict[str, Any] | None:
     out["count"] = rule.count or 0
     if rule.unsupported or rule.bymonthday or rule.bymonth or rule.bysetpos or any(n for n, _ in rule.byday):
         out["custom"] = True
+    if rule.byday and rule.freq != "WEEKLY":  # "every weekday" on a daily rule (A11-REL-1)
+        out["custom"] = True
     return out
+
+
+def _core(rep: dict[str, Any] | None) -> tuple[str, int, tuple[str, ...]]:
+    """What the editor's repeat says apart from its end: how often, every how many, which weekdays."""
+    rep = rep or {}
+    freq = str(rep.get("freq") or "")
+    days = tuple(d for d in WEEKDAYS if d in (rep.get("days") or [])) if freq == "weekly" else ()
+    return freq, int(rep.get("every") or 1), days
+
+
+def kept_rule(rep: dict[str, Any] | None, stored: str, first_day: str) -> str:
+    """The RRULE a window save keeps (A11-REL-1): a rule made on a phone that the editor can't show
+    ("2nd Tuesday", "last Sunday of March") stays byte for byte while the repeat sent is the one the
+    editor was shown; a new end replaces only UNTIL or COUNT. Any other repeat is the editor's own."""
+    made = repeat_rule(rep, first_day)  # checks what was sent, whatever is kept
+    if not stored or not made or _core(rep) != _core(repeat_of(stored)):
+        return made
+    shown = repeat_of(stored) or {}
+    rep = rep or {}
+    if (str(rep.get("until") or ""), int(rep.get("count") or 0)) == (shown.get("until", ""), shown.get("count", 0)):
+        return stored
+    end = [p for p in made.split(";") if p.startswith(("UNTIL=", "COUNT="))]
+    return ";".join([p for p in stored.split(";") if p and not p.upper().startswith(("UNTIL=", "COUNT="))] + end)
 
 
 def _with_until(rrule: str, last_day: dt.date) -> str:
@@ -543,6 +627,12 @@ def change_event(
     return later
 
 
+def version_of(ev: dict[str, Any]) -> str:
+    """An event's version for the window's editor (A11-REL-3): every change made in Kiboto or by a
+    phone sets a new updated_at, so a save made from an older copy can be told apart."""
+    return repr(float(ev.get("updated_at") or 0))
+
+
 def shift(day: str, before: str, after: str) -> str:
     """`day` moved as far as `before` moved to `after`."""
     return (day_of(day) + (day_of(after) - day_of(before))).isoformat()
@@ -574,13 +664,22 @@ def delete_event(store: dict[str, Any], ev: dict[str, Any], scope: str, occ: str
 # --- Recently deleted -----------------------------------------------------------------------------
 
 
+# Recently deleted keeps at most this many items each person deleted, the oldest going first
+# (A11-REL-14): a phone that keeps making and deleting can't grow the one file without end
+MAX_DELETED = 5_000
+
+
 def put_away(store: dict[str, Any], kind: str, item: dict[str, Any], by: str) -> None:
-    """Keeps a deleted item 30 days, with what its calendar was (who may see it if that goes too)."""
+    """Keeps a deleted item 30 days, with what its calendar was (who may see it if that goes too);
+    up to MAX_DELETED of one person's, the oldest going first."""
     cal = calendar(store, str(item.get("calendar") or "")) or {}
     was = {k: cal.get(k) for k in ("kind", "owner", "family", "members") if k in cal}
-    store.setdefault("deleted", []).append(
-        {"id": item["id"], "kind": kind, "item": item, "at": time.time(), "by": by, "cal": was}
-    )
+    deleted = store.setdefault("deleted", [])
+    deleted.append({"id": item["id"], "kind": kind, "item": item, "at": time.time(), "by": by, "cal": was})
+    theirs = [d for d in deleted if d.get("by") == by]
+    if len(theirs) > MAX_DELETED:
+        gone = {id(d) for d in sorted(theirs, key=lambda d: float(d.get("at") or 0))[: len(theirs) - MAX_DELETED]}
+        store["deleted"] = [d for d in deleted if id(d) not in gone]
 
 
 def _calendar_of(store: dict[str, Any], d: dict[str, Any]) -> dict[str, Any] | None:

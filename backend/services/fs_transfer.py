@@ -217,6 +217,31 @@ def same_folder_copy_names(sources: list[str], destination_dir: str, names: list
     return out if hit or names else None
 
 
+def kept_both_names(
+    sources: list[str], destination_dir: str, names: list[str] | None, policy: str, policies: dict[str, str] | None
+) -> list[str] | None:
+    """The names items kept beside a namesake land under ("Folder (1)"), chosen before the copy
+    starts and saved with it, so a copy a restart stopped goes on into the same folder, not a new
+    "Folder (2)" (A11-REL-11). None when no item is kept both."""
+    out = list(names or [""] * len(sources))
+    hit = False
+    try:
+        default = CollisionPolicy(policy.lower())
+    except ValueError:
+        return names  # said by the transfer itself
+    for i, src in enumerate(sources):
+        name = out[i] or os.path.basename(src.rstrip("/\\"))
+        target = os.path.join(destination_dir, name)
+        try:
+            keep_both = item_policy(name, default, policies) == CollisionPolicy.KEEP_BOTH
+        except ValueError:
+            continue
+        if keep_both and os.path.lexists(target) and os.path.realpath(target) != os.path.realpath(src):
+            out[i] = os.path.basename(_generate_unique_target(target))
+            hit = True
+    return out if hit or names else None
+
+
 POLICY_WORDS = {"replace": "overwrite"}  # the words the page uses for the policies
 
 
@@ -356,6 +381,8 @@ class TransferProgress:
     The background worker subclasses it to count bytes and files, pause and cancel.
     """
 
+    resuming = False  # a copy run on after a restart: the files it already finished are not copied again
+
     def checkpoint(self) -> None:
         """Called between files and copy chunks: blocks while paused, raises TransferCancelled."""
 
@@ -437,24 +464,40 @@ def _fsync_dir(path: str) -> None:
         os.close(fd)
 
 
-def _set_aside(path: str, delete: bool = True) -> bool:
-    """Moves an item being replaced to its Recycle Bin (REL-14). Without a bin on the same
-    filesystem it is deleted (delete=True) or left for the caller to overwrite. True when binned."""
+NO_BIN = "There is no Recycle Bin on this drive for the item there, so it was not replaced."
+
+
+class NoBinHere(OSError):
+    """Replace found no Recycle Bin that takes the item it would replace: nothing is replaced (A11-REL-8)."""
+
+
+def _set_aside(path: str) -> bool:
+    """Moves an item being replaced to a Recycle Bin (REL-14): its share's, or a bin on the item's
+    own filesystem when the share's is on another one (a dataset inside the share, A11-REL-8).
+    Never deleted for good: NoBinHere when no bin takes it, and the caller replaces nothing."""
     try:
-        if recycle_bin.move_to_bin(path, rename_only=True):
+        if recycle_bin.bin_by_rename(path):
             return True
     except OSError as err:
         logger.warning(f"[FS Transfer] Could not put {path} in the Recycle Bin: {err}")
-    if delete:
-        if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path)
-        else:
-            os.unlink(path)
-    return False
+        raise NoBinHere(errno.EXDEV, NO_BIN) from err
+    raise NoBinHere(errno.EXDEV, NO_BIN)
+
+
+def _remove_copy(path: str) -> None:
+    """Undo of a copy a restart interrupted, where its original is still at the source: the copy
+    goes to a bin, or away where there is none."""
+    with contextlib.suppress(NoBinHere):  # no bin: the copy is removed below (its original is still there)
+        _set_aside(path)
+        return
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        os.unlink(path)
 
 
 def set_aside(path: str) -> bool:
-    """An item about to be replaced goes to its Recycle Bin, or is deleted where there is none."""
+    """An item about to be replaced goes to a Recycle Bin; NoBinHere (nothing changed) when none takes it."""
     return _set_aside(path)
 
 
@@ -504,7 +547,7 @@ def _copy_file_resilient(src: str, dst: str, progress: TransferProgress | None =
         except OSError as err:  # FUSE/cloud remotes may not keep times or modes
             logger.debug(f"[FS Transfer] Times/mode not kept for {dst}: {err}")
         if os.path.lexists(dst) and not os.path.isdir(dst):
-            _set_aside(dst, delete=False)
+            _set_aside(dst)
         os.replace(part, dst)
         owned.like_folder(dst)  # a copy is the destination folder's, not root's
         if durable:
@@ -529,7 +572,7 @@ def _move_file_resilient(src: str, dst: str, progress: TransferProgress | None =
         except OSError as err:
             logger.debug(f"[FS Transfer] Cannot size {src}: {err}")
     if os.path.lexists(dst) and not os.path.isdir(dst):
-        _set_aside(dst, delete=False)
+        _set_aside(dst)
     try:
         os.replace(src, dst)
         if progress is not None:
@@ -543,6 +586,17 @@ def _move_file_resilient(src: str, dst: str, progress: TransferProgress | None =
         os.unlink(src)
     except OSError as err:
         logger.warning(f"[FS Transfer] Moved {src} but could not remove the original: {err}")
+
+
+def _done_before(src: str, dst: str) -> bool:
+    """`dst` is the finished copy of `src` an earlier run made: a plain file of the same size and
+    time (copies keep the time; one cut off is still a part file, swept away)."""
+    try:
+        a, b = os.lstat(src), os.lstat(dst)
+    except OSError:
+        return False
+    plain = stat.S_ISREG(a.st_mode) and stat.S_ISREG(b.st_mode)
+    return plain and a.st_size == b.st_size and int(a.st_mtime) == int(b.st_mtime)
 
 
 def _transfer_single_file(
@@ -561,6 +615,9 @@ def _transfer_single_file(
     prog.checkpoint()
     prog.current(src)
     final_dst = dst
+    if prog.resuming and action == "copy" and _done_before(src, dst):
+        prog.skip_tree(src)  # copied before the restart: not again, and its copy is not binned (A11-REL-11)
+        return "transferred"
     if os.path.lexists(dst):
         if policy == CollisionPolicy.SKIP:
             prog.skip_tree(src)
@@ -720,21 +777,27 @@ def _replace_tree(
         merge_directory_tree(
             src_dir, stage, action=action, policy=CollisionPolicy.MERGE, stats=stats, progress=progress
         )
+        _set_aside(dst_dir)  # no bin takes the old one: it stays, and the new one is not swapped in
     except BaseException:
-        if action == "move" and os.path.isdir(stage):
-            keep = _generate_unique_target(f"{dst_dir} (incomplete move)")
-            try:
-                os.rename(stage, keep)
-                logger.warning("[FS Transfer] Move into %s stopped; what was moved is in %s", dst_dir, keep)
-            except OSError as err:
-                logger.error(f"[FS Transfer] Move into {dst_dir} stopped; what was moved is in {stage}: {err}")
-        else:
-            shutil.rmtree(stage, ignore_errors=True)
+        _drop_stage(stage, dst_dir, action)
         raise
-    _set_aside(dst_dir)
     os.rename(stage, dst_dir)
     _fsync_dir(os.path.dirname(dst_dir) or ".")
     return stats
+
+
+def _drop_stage(stage: str, dst_dir: str, action: str) -> None:
+    """A replace that stopped: a copy's half-built folder goes; what a move already took is kept,
+    visible, as "<name> (incomplete move)" next to the folder it was to replace."""
+    if action == "move" and os.path.isdir(stage):
+        keep = _generate_unique_target(f"{dst_dir} (incomplete move)")
+        try:
+            os.rename(stage, keep)
+            logger.warning("[FS Transfer] Move into %s stopped; what was moved is in %s", dst_dir, keep)
+        except OSError as err:
+            logger.error(f"[FS Transfer] Move into {dst_dir} stopped; what was moved is in {stage}: {err}")
+    else:
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 def replace_with_copy(src: str, dest: str) -> None:
@@ -748,8 +811,14 @@ def replace_with_copy(src: str, dest: str) -> None:
             shutil.rmtree(stage, ignore_errors=True)
             raise
         owned.like_source(src, stage)  # put back as it was, its owners too
-        if os.path.lexists(dest):
-            _set_aside(dest)
+        aside = not os.path.lexists(dest)
+        try:
+            if not aside:
+                _set_aside(dest)  # no bin takes it: it stays, and the copy goes
+                aside = True
+        finally:
+            if not aside:
+                shutil.rmtree(stage, ignore_errors=True)
         os.rename(stage, dest)
         return
     if os.path.isdir(dest) and not os.path.islink(dest):
@@ -872,7 +941,9 @@ _PLAIN = {
 def plain_error(err: BaseException) -> dict[str, str]:
     """{code, error} for an item that failed: a short code the page words in its language, and
     English words without any path."""
-    if isinstance(err, OSError) and err.errno in _PLAIN:
+    if isinstance(err, NoBinHere):
+        code, words = "no_bin", NO_BIN
+    elif isinstance(err, OSError) and err.errno in _PLAIN:
         code, words = _PLAIN[err.errno]
     else:
         code, words = "other", "It could not be copied or moved"
@@ -880,6 +951,37 @@ def plain_error(err: BaseException) -> dict[str, str]:
 
 
 SKIPPED_KEEP = 100  # the items a transfer could not copy or move, kept by name (Jobs' "Partly done")
+# all of them, when there are more, in a file of their own: "Retry skipped" sends every one again (A11-REL-2)
+SKIPPED_DIR = os.path.join(DATA_DIR, "transfer_skipped")
+
+
+def _skipped_file(task_id: str) -> str:
+    return os.path.join(SKIPPED_DIR, re.sub(r"[^A-Za-z0-9_.-]", "_", task_id)[:80] + ".json")
+
+
+def _keep_all_skipped(task_id: str, errors: list[dict[str, Any]]) -> None:
+    """Every item a transfer left out, by path and why (the code only), when Jobs lists fewer."""
+    if len(errors) <= SKIPPED_KEEP:
+        return
+    try:
+        os.makedirs(SKIPPED_DIR, mode=0o700, exist_ok=True)
+        rows = [{"path": str(e.get("path") or ""), "code": str(e.get("code") or "")} for e in errors]
+        atomic_write_json(_skipped_file(task_id), rows)
+    except OSError as err:
+        logger.warning("[TransferManager] The list of left-out items was not kept: %s", err)
+
+
+def _forget_skipped(keep: set[str]) -> None:
+    """The lists of transfers no longer remembered go."""
+    try:
+        names = os.listdir(SKIPPED_DIR)
+    except OSError:
+        return
+    wanted = {os.path.basename(_skipped_file(i)) for i in keep}
+    for name in names:
+        if name.endswith(".json") and name not in wanted:
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.join(SKIPPED_DIR, name))
 
 
 def said_error(err: BaseException) -> str:
@@ -1049,6 +1151,7 @@ class TransferTask:
         self.kind = action  # "duplicate" for copies made next to the original
         self.target_names: list[str] = []
         self.existed: list[bool] = []  # per source: its target was already there (REL-25 undo)
+        self.resuming = False  # run on after a restart: finished files are not copied again (A11-REL-11)
         self.policies: dict[str, str] = {}  # per item name: its own collision policy (FM-1)
         self.result: dict[str, Any] | None = None
 
@@ -1140,6 +1243,7 @@ class _TaskProgress(TransferProgress):
         self.task = task
         self.speed = SpeedTracker()
         self.roots = [os.path.dirname(s.rstrip("/\\")) for s in task.sources]
+        self.resuming = task.resuming
 
     def checkpoint(self) -> None:
         task = self.task
@@ -1215,6 +1319,7 @@ class TransferTaskManager:
                 atomic_write_json(TRANSFERS_FILE, {"tasks": records})
             except OSError as err:
                 logger.warning("[TransferManager] Could not save the transfers: %s", err)
+            _forget_skipped({str(r.get("id")) for r in records})
 
     def load_interrupted(self) -> int:
         """At start: the saved transfers come back; those that were running show as interrupted."""
@@ -1258,8 +1363,9 @@ class TransferTaskManager:
         self._persist()
 
     def resume_interrupted(self, task_id: str) -> TransferTask | None:
-        """Runs an interrupted transfer again with the same choices: finished files are copied or
-        moved again under the same rules, what a move already took is no longer at the source."""
+        """Runs an interrupted transfer again with the same choices, into the same places: a file
+        a copy finished is not copied again, an item it made is merged into, never kept beside or
+        skipped (A11-REL-11); what a move already took is no longer at the source."""
         task = self._interrupted(task_id)
         if task is None:
             return None
@@ -1273,7 +1379,12 @@ class TransferTaskManager:
             self._persist()
             self._notify_update(task)
             return task
-        return self.submit_transfer(
+        policies = dict(task.policies)
+        made = [i < len(task.existed) and not task.existed[i] for i in left]
+        for i, ours in zip(left, made, strict=True):
+            if ours and os.path.lexists(task.target(i)):
+                policies[os.path.basename(task.target(i))] = "merge"  # the part this transfer made
+        again = self.submit_transfer(
             [task.sources[i] for i in left],
             task.destination,
             task.action,
@@ -1281,8 +1392,12 @@ class TransferTaskManager:
             owner=task.owner,
             target_names=[os.path.basename(task.target(i)) for i in left] if task.target_names else None,
             kind=task.kind,
-            policies=task.policies,
+            policies=policies,
+            resuming=True,
         )
+        again.existed = [not ours for ours in made]  # an undo still knows which it made
+        self._persist()
+        return again
 
     def undo_interrupted(self, task_id: str) -> dict[str, Any] | None:
         """Undoes an interrupted transfer: copies go to the Recycle Bin, moved items go back.
@@ -1306,7 +1421,7 @@ class TransferTaskManager:
             elif recycle_bin.move_to_bin(target):
                 binned += 1
             elif os.path.lexists(src):
-                _set_aside(target)  # no bin here: the copy goes, the original is still there
+                _remove_copy(target)  # no bin here: the copy goes, the original is still there
                 binned += 1
             else:
                 kept.append(os.path.basename(target))
@@ -1380,15 +1495,20 @@ class TransferTaskManager:
             task = self._tasks.get(task_id) or next((t for t in self._history if t.id == task_id), None)
         return None if task is None else (task.owner or "")
 
-    def skipped_of(self, task_id: str) -> list[dict[str, Any]]:
+    def skipped_of(self, task_id: str, everyone: bool = False) -> list[dict[str, Any]]:
         """The items a finished transfer could not copy or move (jobscv-b), each with where it was
-        going: `to` (the folder) and `name`, so "Retry skipped" sends exactly those there again."""
+        going: `to` (the folder) and `name`, so "Retry skipped" sends exactly those there again.
+        The first SKIPPED_KEEP, or with everyone=True every one of them (A11-REL-2)."""
         with self._lock:
             task = self._tasks.get(task_id) or next((t for t in self._history if t.id == task_id), None)
         if task is None or not task.result:
             return []
+        errors = task.result.get("errors") or []
+        if everyone and int(task.result.get("failed") or 0) > len(errors):
+            kept = read_json(_skipped_file(task_id), None)
+            errors = [e for e in kept if isinstance(e, dict)] if isinstance(kept, list) else errors
         out = []
-        for err in task.result.get("errors") or []:
+        for err in errors:
             path = str(err.get("path") or "")
             for i, src in enumerate(task.sources):
                 top = src.rstrip("/\\")
@@ -1477,10 +1597,15 @@ class TransferTaskManager:
         target_names: list[str] | None = None,
         kind: str = "",
         policies: dict[str, str] | None = None,
+        resuming: bool = False,
     ) -> TransferTask:
         task_id = str(uuid.uuid4())
         if action == "copy":  # into the items' own folder: named as copies before it starts (FM-1)
             target_names = same_folder_copy_names(sources, destination_dir, target_names)
+        from backend.services.remote_guard import is_remote
+
+        if not is_remote(destination_dir):
+            target_names = kept_both_names(sources, destination_dir, target_names, collision_policy, policies)
         task = TransferTask(
             task_id=task_id,
             action=action,
@@ -1493,6 +1618,7 @@ class TransferTaskManager:
         task.kind = kind or action
         task.policies = dict(policies or {})
         task.existed = [os.path.lexists(task.target(i)) for i in range(len(sources))]
+        task.resuming = resuming
         with self._lock:
             self._tasks[task_id] = task
         self._persist()
@@ -1645,6 +1771,7 @@ class TransferTaskManager:
             _tell_moved(carried, task.owner)
             task.result = {k: res.get(k) for k in ("transferred", "skipped", "merged_dirs")}
             errors = res.get("errors") or []
+            _keep_all_skipped(task.id, errors)
             task.result["errors"] = errors[:SKIPPED_KEEP]
             task.result["failed"] = len(errors)
             task.processed_files = task.total_files

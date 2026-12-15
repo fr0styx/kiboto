@@ -203,6 +203,22 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "fs_transfer_skipped",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal",
+    "task_id"
+   ],
+   "path": "/fs/transfers/{task_id}/skipped",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_pause_transfer",
    "methods": [
     "POST"
@@ -1685,6 +1701,22 @@
     "principal"
    ],
    "path": "/fs/settings",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_bin_leaving",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "keep_days",
+    "max_percent"
+   ],
+   "path": "/fs/settings/bin-leaving",
    "response_model": null,
    "status": null
   },

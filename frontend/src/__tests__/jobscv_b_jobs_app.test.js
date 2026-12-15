@@ -171,6 +171,50 @@ describe('Partly done', () => {
     expect(showToast).toHaveBeenCalledWith('Started again. You get a note when it is done.', 'success');
   });
 
+  it('a copy that left out more than the card lists sends every one again, a part at a time (A11-REL-2)', async () => {
+    const many = Array.from({ length: 1203 }, (_, i) => ({
+      path: `/pool/Sam/p${i}.jpg`,
+      to: i < 1100 ? '/pool/Den' : '/pool/Den/x',
+      name: `p${i}.jpg`,
+      code: 'full',
+    }));
+    api.get.mockImplementation((url) => {
+      if (url === '/api/fs/transfers/t1/skipped') return Promise.resolve({ items: many });
+      if (url === '/api/jobs/coming-up') return Promise.resolve({ items: [] });
+      const jobs = JOBS();
+      jobs.history = jobs.history.map((j) => (j.id === 'transfer:t1' ? { ...j, skipped_n: 1203 } : j));
+      return Promise.resolve(jobs);
+    });
+    openJobsApp();
+    await vi.waitFor(() => expect(card('transfer:t1')).not.toBeNull());
+    click(card('transfer:t1').querySelector('[data-jobsapp-retry]'));
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/jobs/transfer%3At1/dismiss', {}));
+    const sent = api.post.mock.calls.filter(([url]) => url === '/api/fs/transfer/async').map(([, b]) => b);
+    expect(sent.map((b) => [b.destination_dir, b.sources.length])).toEqual([
+      ['/pool/Den', 500],
+      ['/pool/Den', 500],
+      ['/pool/Den', 100],
+      ['/pool/Den/x', 103],
+    ]);
+    expect(new Set(sent.flatMap((b) => b.sources)).size).toBe(1203);
+  });
+
+  it('a retry that could not send every part keeps the card', async () => {
+    api.get.mockImplementation((url) => {
+      if (url === '/api/fs/transfers/t1/skipped') return Promise.reject(new Error('offline'));
+      if (url === '/api/jobs/coming-up') return Promise.resolve({ items: [] });
+      const jobs = JOBS();
+      jobs.history = jobs.history.map((j) => (j.id === 'transfer:t1' ? { ...j, skipped_n: 400 } : j));
+      return Promise.resolve(jobs);
+    });
+    openJobsApp();
+    await vi.waitFor(() => expect(card('transfer:t1')).not.toBeNull());
+    click(card('transfer:t1').querySelector('[data-jobsapp-retry]'));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(api.post).not.toHaveBeenCalledWith('/api/jobs/transfer%3At1/dismiss', {});
+    expect(api.post).not.toHaveBeenCalledWith('/api/fs/transfer/async', expect.anything());
+  });
+
   it('a backup says how many more it left out and backs up only those again', async () => {
     openJobsApp();
     await vi.waitFor(() => expect(card('backup:b1:1')).not.toBeNull());

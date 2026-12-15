@@ -103,7 +103,7 @@ function myCalendarsCard(state) {
     <button type="button" class="calx-link" data-calx="export">${icon('download')}<span>${t('calx.export', 'Save my calendars as a file (.ics)')}</span></button>
     <div class="calx-sep"></div>
     <button type="button" class="calx-link" data-calx="deleted">${icon('trash')}<span>${t('calx.deleted_n', 'Recently deleted: {n}', { n: state.data?.deleted || 0 })}</span>${icon('right', 'calx-svg-s')}</button>
-    <p class="calx-hint">${t('calx.kept_30', 'Kept 30 days, then gone for good.')}</p>
+    <p class="calx-hint">${t('calx.kept_30', 'Kept 30 days, up to 5,000 per person, then gone for good.')}</p>
   </section>`;
 }
 

@@ -292,6 +292,10 @@ Files: Recent on Files Home, the photo timeline of a folder and Search in a fold
 
 Every API answer is written out about three times faster when it holds nothing that needs cleaning first (almost all of them).
 
+Calendar: Recently deleted keeps up to 5,000 items per person for 30 days; past that, the oldest go first. A person may subscribe to up to 20 outside calendars, which hold up to 20,000 events together. The links of an account that was removed are no longer read, and their events leave the calendar file.
+
+Files' Settings: choosing a shorter Bin keep time or a smaller share of the drive says first how many items, and how much, would leave the Bin for good at its next look, and asks before saving. Drives that sleep are not read for this.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -621,6 +625,26 @@ Files: the photo, video and document counts on Files Home are kept apart for an 
 Users: one e-mail address belongs to one person. My account, an administrator's edit and a new account refuse an address another person at home uses. Two accounts that already share one keep it, but invitations sent to it reach neither, and administrators are told once.
 
 Kiboto Companion: an address in Tailscale's 100.64 range counts as a Tailscale device only when the mesh VPN lists it as one of its own; carriers share that range between customers. When the list can't be read, such an address is treated as outside.
+
+Calendar: saving an event in the Calendar window keeps a repeat made on a phone that the window can't show (such as every second Tuesday, or the last Sunday of March) exactly as it was, unless the repeat itself is changed. The window now says "Custom repeat (kept as is)" for it. Changing only the end of such a repeat keeps the rest of it.
+
+Calendar: a save from an event window opened before the event was changed somewhere else (on a phone, or by someone else) is refused with "This event was changed somewhere else since you opened it", instead of quietly undoing that change. Such a save sends no invitation or cancellation. A save sends only what was changed in the window.
+
+Jobs: "Retry skipped" for a backup copies every file the run left out, a part at a time, not only the first 100 listed. The backup counts as good again only when none is left out; until then it stays "Partly done" with the files still missing. A list from before this update makes the retry copy the whole folder again (only what is missing goes).
+
+Jobs: "Retry skipped" for a copy or move sends every item it left out, not only the first 100 listed. The card stays until every part was sent.
+
+Files: Replace in a copy, move, upload or Previous versions puts what it replaces in a Recycle Bin on that item's own drive when the share's bin is on another file system (a dataset or subvolume inside the share). Where no bin takes it, nothing is replaced and the item says why. Replace never deletes for good.
+
+Jobs: once Files remembered 100 finished copies, every look at Jobs rewrote its history file, and "Partly done" results of app updates could drop out of it before their Retry was used. The history is now written only when something new ended, keeps registered jobs' results in their own room, and trims cleared jobs by when they were cleared.
+
+Files: a copy that was stopped by a restart and then resumed no longer copies the files it had finished again, nor puts those identical copies in the Recycle Bin. A copy with Keep both goes on into the "Folder (1)" it made instead of starting a "Folder (2)".
+
+Calendar: after the calendar file is put back from a backup or a snapshot, or the household's time zone changes, phones read the whole calendar again at their next sync instead of trusting a list of changes that no longer fits.
+
+Calendar: a second copy of the office suite's family calendar no longer brings back events deleted more than 30 days ago, or moved from Family to another calendar.
+
+Settings backup: a backup that its own restore would refuse (over 256 MB or 1,000 files) is never made quietly. The caches that come back by themselves are left out first; if it is still too large, the backup fails and says why.
 
 #### Removed
 

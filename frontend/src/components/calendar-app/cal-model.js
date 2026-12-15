@@ -196,7 +196,7 @@ function dayNames(days) {
 /** A repeat in words: "Every week on Monday and Wednesday, until 31 Mar 2027". */
 export function repeatSentence(rep) {
   if (!rep || !rep.freq) return t('calx.rep_none', 'Does not repeat');
-  if (rep.custom) return t('calx.rep_custom', 'Repeats in a way set on another calendar app');
+  if (rep.custom) return t('calx.rep_custom', 'Custom repeat (kept as is)');
   const every = Number(rep.every) || 1;
   let text;
   if (rep.freq === 'daily')

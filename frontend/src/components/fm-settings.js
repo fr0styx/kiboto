@@ -14,7 +14,7 @@ import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { filesChoices, saveFilesView, startingView, noteLinkRule, THUMB_MAX_MB } from './fm-view-prefs.js';
-import { openShareLinksSettings } from './fm-helpers.js';
+import { formatBytes, openShareLinksSettings } from './fm-helpers.js';
 import { relativeDate, shortDate } from './fm-kinds.js';
 
 const ID = 'fm-settings-modal';
@@ -25,7 +25,8 @@ const ID = 'fm-settings-modal';
  * `data-cfg`, so a choice is one "change" on that input, as before.
  */
 function hidden(key, chosen) {
-  return html`<input type="hidden" data-cfg="${key}" value="${String(chosen)}" />`;
+  // data-saved: the value saved now (a hidden input's value is its attribute, so it can't tell)
+  return html`<input type="hidden" data-cfg="${key}" value="${String(chosen)}" data-saved="${String(chosen)}" />`;
 }
 
 function seg(key, chosen, options, label) {
@@ -514,10 +515,56 @@ async function applyHousehold(path, value, input) {
   try {
     if (path === 'index_all_homes') await api.put('/api/fs/content-index/settings', { index_all_homes: value });
     else await api.put('/api/fs/settings', { [groupName]: { [key]: value } });
+    if (input.dataset.saved !== undefined) input.dataset.saved = String(value); // what is saved now
   } catch (err) {
     showToast(err?.message || String(err), 'error');
     if (input.type === 'checkbox') input.checked = !value;
   }
+}
+
+/**
+ * A lower bin rule empties part of the bins at their next look, for good: before it is saved, how
+ * much would go is said and asked (A11-REL-20). True to save it; nothing to ask about is a yes.
+ */
+export async function binLowerOk(path, value, input) {
+  const was = Number(input.dataset.saved);
+  if (!['bin.keep_days', 'bin.max_percent'].includes(path) || !(value < was)) return true;
+  const form = input.closest('.fm-cfg-group');
+  const other = (/** @type {string} */ k) =>
+    Number(/** @type {HTMLInputElement | null} */ (form?.querySelector(`[data-cfg="${k}"]`))?.dataset.saved);
+  const rule = path === 'bin.keep_days' ? [value, other('bin.max_percent')] : [other('bin.keep_days'), value];
+  const q = `keep_days=${rule[0]}&max_percent=${rule[1]}`;
+  const going = await api.get(`/api/fs/settings/bin-leaving?${q}`).catch(() => null);
+  if (!going || !Number(going.items)) return true;
+  const { openFmDialog, dlgButton } = await import('./fm-dialog.js');
+  return new Promise((resolve) => {
+    let said = false;
+    const answer = (/** @type {boolean} */ yes) => {
+      if (said) return;
+      said = true;
+      resolve(yes);
+      dlg.close();
+    };
+    const dlg = openFmDialog({
+      id: 'fm-cfg-bin-lower',
+      title: t('fmcfg.bin_lower_title', 'Empty part of the Bin now?'),
+      onClose: () => answer(false),
+    });
+    const p = document.createElement('p');
+    p.className = 'fm-dlg-note';
+    p.textContent = t(
+      'fmcfg.bin_lower',
+      'Items that leave the Bin for good at its next look: {count} ({size}). They can’t be put back.',
+      { count: Number(going.items), size: formatBytes(Number(going.bytes) || 0) }
+    );
+    dlg.body.append(p);
+    const no = dlgButton(t('common.cancel', 'Cancel'));
+    const yes = dlgButton(t('fmcfg.bin_lower_go', 'Empty them and change it'), 'is-danger');
+    no.addEventListener('click', () => answer(false));
+    yes.addEventListener('click', () => answer(true));
+    dlg.actions.append(no, yes);
+    no.focus();
+  });
 }
 
 function wire(box, fm, close) {
@@ -535,8 +582,16 @@ function wire(box, fm, close) {
       'uploads.unfinished_days',
     ];
     const household = choice.includes('.') || choice.startsWith('index_');
-    showValue(/** @type {HTMLElement} */ (input.closest('[data-ctl]') || input), value);
-    if (household) applyHousehold(choice, numbers.includes(choice) ? Number(value) : value, input);
+    const ctl = /** @type {HTMLElement} */ (input.closest('[data-ctl]') || input);
+    showValue(ctl, value);
+    if (choice.startsWith('bin.'))
+      // a lower rule asks first; "Cancel" puts the choice back as it was
+      binLowerOk(choice, Number(value), input).then((ok) => {
+        if (ok) return applyHousehold(choice, Number(value), input);
+        input.value = input.dataset.saved || '';
+        showValue(ctl, input.value);
+      });
+    else if (household) applyHousehold(choice, numbers.includes(choice) ? Number(value) : value, input);
     else applyMine(fm, choice, choice === 'thumb_max_mb' ? Number(value) : value);
     if (choice === 'links.who') {
       noteLinkRule(value); // the share buttons follow at once

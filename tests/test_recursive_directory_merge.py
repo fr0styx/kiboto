@@ -4,12 +4,22 @@ Tests for recursive directory merge, collision policies, and resilient file tran
 
 import os
 
+import pytest
+
 from backend.services.fs_transfer import (
     CollisionPolicy,
     check_transfer_conflicts,
     execute_transfer,
     merge_directory_tree,
 )
+
+
+@pytest.fixture(autouse=True)
+def _in_the_storage(tmp_path, monkeypatch):
+    """The folders are in the storage, so what a merge replaces has a Recycle Bin to go to (A11-REL-8)."""
+    from backend import config
+
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(tmp_path)])
 
 
 def test_merge_directory_tree_non_destructive(tmp_path):

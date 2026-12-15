@@ -9,6 +9,14 @@ import pytest
 from backend.services import fs_transfer as ft
 
 
+@pytest.fixture(autouse=True)
+def _in_the_storage(tmp_path, monkeypatch):
+    """The folders are in the storage, so what a merge replaces has a Recycle Bin to go to (A11-REL-8)."""
+    from backend import config
+
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(tmp_path)])
+
+
 class Recorder(ft.TransferProgress):
     def __init__(self, cancel_after_bytes: int | None = None):
         self.bytes = 0

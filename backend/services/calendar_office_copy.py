@@ -53,15 +53,26 @@ def groups(cal: ical.Component) -> tuple[list[ical.Component], int]:
     return [ical.Component("VCALENDAR", list(cal.props), [*zones, *comps]) for comps in by_uid.values()], bad
 
 
+# every UID a copy brought in or found there, kept for good (A11-REL-18): an event deleted more than
+# 30 days ago, or moved out of Family, is not brought back by a later copy; at most this many, the
+# oldest going first
+COPIED_KEEP = 50_000
+
+
 def _known(store: dict[str, Any], cal_id: str) -> set[str]:
-    """The UIDs in the calendar and in Recently deleted from it."""
+    """The UIDs in the calendar, in Recently deleted from it, and those an earlier copy brought in."""
     here = {caldav_write.uid_of(i) for _kind, i in caldav_view.items(store, cal_id)}
     gone = {
         caldav_write.uid_of(d["item"])
         for d in store.get("deleted", [])
         if isinstance(d.get("item"), dict) and d["item"].get("calendar") == cal_id
     }
-    return here | gone
+    return here | gone | {str(u) for u in store.get("office_copied") or []}
+
+
+def _remember(store: dict[str, Any], uids: list[str]) -> None:
+    kept = [u for u in store.get("office_copied") or [] if u not in set(uids)]
+    store["office_copied"] = (kept + uids)[-COPIED_KEEP:]
 
 
 def _uid(part: ical.Component) -> str:
@@ -80,10 +91,12 @@ def copy(cal: ical.Component, who: Who) -> Counts:
         most = min(MAX_ITEMS, cs.room_for(store, who.uid))  # and the person's own MAX_ITEMS
         counts = Counts(skipped=bad)
         now = time.time()
+        seen: list[str] = []
         for part in parts:
             uid = _uid(part)
             if uid in known:
                 counts.already += 1
+                seen.append(uid)
                 continue
             if counts.events + counts.tasks >= most:
                 counts.skipped += 1
@@ -98,10 +111,12 @@ def copy(cal: ical.Component, who: Who) -> Counts:
             item["updated_at"] = now
             store.setdefault(caldav_view.KINDS[parsed.kind], []).append(item)
             known.add(uid)
+            seen.append(uid)
             if parsed.kind == "event":
                 counts.events += 1
             else:
                 counts.tasks += 1
+        _remember(store, list(dict.fromkeys(seen)))
         return counts
 
     return cs.transact(change)

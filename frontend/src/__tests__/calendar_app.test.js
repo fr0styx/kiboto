@@ -215,6 +215,7 @@ beforeEach(() => {
       ...TRAIN,
       repeat: { freq: 'weekly', every: 1, days: ['MO', 'WE'], until: '2027-03-31', count: 0 },
       can_change: true,
+      version: '1796000000.25',
     },
     'e-pizza': { ...EVENTS()[3], repeat: { freq: '' }, can_change: true, reminders: [], by: 'Sam' },
     'e-look': {
@@ -536,11 +537,49 @@ describe('the event editor', () => {
           end_time: '20:00',
           reminders: [30, 60],
           invitees: ['u-alex'],
-          repeat: { freq: 'weekly', every: 1, days: ['MO', 'WE'], until: '2027-03-31', count: 0 },
+          version: '1796000000.25',
         })
       )
     );
+    // only what changed goes (A11-REL-1/3): the repeat, the place and the e-mail list stay as they are
+    const sent = api.patch.mock.calls.find(([url]) => url.startsWith('/api/calendar/events/e-train'))[1];
+    expect(Object.keys(sent)).not.toContain('repeat');
+    expect(Object.keys(sent)).not.toContain('location');
+    expect(Object.keys(sent)).not.toContain('outside');
     await vi.waitFor(() => expect(q('[data-calx-drawer]')).toBeNull());
+  });
+
+  it('a repeat made on a phone shows as kept as is and is not sent back; a stale save says so', async () => {
+    full['e-train'].repeat = { freq: 'monthly', every: 1, days: [], until: '', count: 0, custom: true };
+    await openAt();
+    click('[data-calx-ev="e-train"][data-occ="2026-12-09"]');
+    await vi.waitFor(() => expect(q('[data-calx-drawer]')).not.toBeNull());
+    expect(text('.calx-rs')).toBe('Custom repeat (kept as is)');
+    click('[data-calx-scope="all"]');
+    change('[data-calx-drawer] [data-calx-field="title"]', 'Training');
+    const stale = Object.assign(new Error('changed'), { error: 'calendar_changed' });
+    api.patch.mockRejectedValueOnce(stale);
+    click('[data-calx="save"]');
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        'This event was changed somewhere else since you opened it. Close it and open it again to see the change.',
+        'error'
+      )
+    );
+    expect(api.patch).toHaveBeenCalledWith('/api/calendar/events/e-train?scope=all&occ=2026-12-09', {
+      title: 'Training',
+      version: '1796000000.25',
+    });
+    expect(q('[data-calx-drawer]')).not.toBeNull(); // still open: nothing was lost
+    change('[data-calx-drawer] [data-calx-field="freq"]', 'weekly'); // another repeat: the editor's own now
+    expect(text('.calx-rs')).not.toBe('Custom repeat (kept as is)');
+  });
+
+  it('a save with nothing changed sends nothing; a change of time sends the day and times together', () => {
+    const sent = E.bodyOf(E.formOf(full['e-train'], null));
+    expect(E.changedBody(sent, structuredClone(sent))).toEqual({});
+    const now = { ...structuredClone(sent), end_time: '21:00' };
+    expect(Object.keys(E.changedBody(sent, now)).sort()).toEqual(['all_day', 'date', 'end_date', 'end_time', 'time']);
   });
 
   it('a new event: asks for a title, repeats on chosen days, all day, invites, and is sent', async () => {

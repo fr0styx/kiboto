@@ -7,6 +7,7 @@ and background scheduling.
 
 import contextlib
 import errno
+import hashlib
 import io
 import json
 import os
@@ -76,6 +77,8 @@ HEAVY_BACKUP_DIRS = {
     ".cache",  # wallpapers' resized copies, made again when shown
     "restic_cache",
     "photo_undo",  # a turned photo's original for ten minutes (photo_rotate.py): never kept in a backup
+    "backup_skipped",  # what this machine's last runs left out (A11-REL-2): about this machine's uploads
+    "transfer_skipped",  # what this machine's copies left out (A11-REL-2), beside its transfers
 }
 # Each person's own wallpapers (wallpapers/.people/<account>/, wallpaper_choice.py) are kept on
 # purpose, whatever their kind: a restore brings back a person's choice, so it brings back the
@@ -144,9 +147,10 @@ def _a_log(parts: list[str]) -> bool:
 
 
 # this machine's own marks and leftovers, never in a backup and never put back: the marks a restore
-# leaves for the next start (pool_copy.ADOPT_FLAG and its .started) and search indexes moved aside
+# leaves for the next start (pool_copy.ADOPT_FLAG and its .started), how far phones' calendar sync
+# went (calendar_store.SYNC_MARK_NAME, A11-REL-12) and search indexes moved aside
 # (db_schema: rag_index.db.unreadable-*, .newer-v*, with their -wal and -shm)
-MACHINE_MARKS = (".adopt-restored-pools", ".adopt-restored-pools.started")
+MACHINE_MARKS = (".adopt-restored-pools", ".adopt-restored-pools.started", "calendar_sync.mark")
 SET_ASIDE_PREFIX = "rag_index.db."
 
 
@@ -261,6 +265,52 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
     except (OSError, ValueError) as e:
         logger.warning("[Backup] The machine's own settings could not be written down: %s", e)
     sealed_rclone = _seal_rclone()
+    spool = _settings_zip(passphrase, sealed_rclone, SCHEMA_VERSIONS, __version__, ())
+    if _over_restore_limits(spool):
+        # what a restore refuses is no backup: the caches that come back by themselves are left out
+        # first; still too large, the backup is not made and says so (A11-REL-21)
+        spool.close()
+        spool = _settings_zip(passphrase, sealed_rclone, SCHEMA_VERSIONS, __version__, DROPPABLE)
+        logger.warning("[Backup] The settings backup leaves out %s: with them a restore would refuse it", DROPPABLE)
+        if _over_restore_limits(spool):
+            spool.close()
+            raise BackupTooLarge(TOO_LARGE)
+    spool.seek(0)
+    if not passphrase:
+        return spool
+    data = spool.read()
+    spool.close()
+    out = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)  # noqa: SIM115
+    out.write(encrypt_backup(data, passphrase))
+    out.seek(0)
+    return out
+
+
+# A11-REL-21: a settings backup a restore would refuse (MAX_RESTORE_BYTES, MAX_MEMBER_COUNT) is never
+# made quietly. These come back by themselves: which paths were opened (tiering) and uploads in progress.
+DROPPABLE = ("tiering_opens.db", "uploads.db")
+TOO_LARGE = (
+    "The settings backup would be larger than a restore takes (256 MB or 1,000 files), so it was not made. "
+    "A conversation history or another database in the data folder has grown too large."
+)
+
+
+class BackupTooLarge(ValueError):
+    """The settings backup would be larger than its own restore takes: it is not made (A11-REL-21)."""
+
+
+def _over_restore_limits(spool: Any) -> bool:
+    """Whether the zip in `spool` is more than restore_from_zip takes: its files' size or count."""
+    spool.seek(0)
+    with zipfile.ZipFile(spool, "r") as z:
+        members = z.infolist()
+    spool.seek(0)
+    return len(members) > MAX_MEMBER_COUNT or sum(m.file_size for m in members) > MAX_RESTORE_BYTES
+
+
+def _settings_zip(passphrase: str, sealed_rclone: bool, schema: dict, version: str, skip: tuple[str, ...]) -> Any:
+    """The settings backup's zip in a spooled file; the files named in `skip` (at the top of the
+    data folder) left out."""
     spool = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)  # noqa: SIM115
     files: list[str] = []
     own_wallpapers = _OwnWallpaperBudget()
@@ -281,6 +331,8 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
                     continue
                 rel_path = os.path.relpath(file_path, DATA_DIR)
                 size = st.st_size
+                if rel_path in skip:
+                    continue
                 if not _wanted(rel_path, size) or not own_wallpapers.take(rel_path, size):
                     continue
                 if sealed_rclone and _plain_rclone(rel_path, file_path):
@@ -307,9 +359,9 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
         own_wallpapers.left_out += max(0, len(wallpapers) - room)
         manifest = {
             "format": FORMAT_VERSION,
-            "app_version": __version__,
+            "app_version": version,
             "created_at": time.time(),
-            "schema_versions": {k: v[0] for k, v in SCHEMA_VERSIONS.items()},
+            "schema_versions": {k: v[0] for k, v in schema.items()},
             "encrypted": bool(passphrase),
             "keys_included": bool(passphrase),
             "files": files,
@@ -317,15 +369,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
         z.writestr(MANIFEST_NAME, json.dumps(manifest, indent=2))
     if own_wallpapers.left_out:
         logger.warning("[Backup] %s of the people's own wallpapers did not fit in the backup", own_wallpapers.left_out)
-    spool.seek(0)
-    if not passphrase:
-        return spool
-    data = spool.read()
-    spool.close()
-    out = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)  # noqa: SIM115
-    out.write(encrypt_backup(data, passphrase))
-    out.seek(0)
-    return out
+    return spool
 
 
 class UnreadableSetting(OSError):
@@ -952,11 +996,13 @@ def _wait_for_sync(rclone: Any, sync_id: str) -> dict[str, Any]:
 
 
 class PartlyDone(ValueError):
-    """An upload that copied the rest but not these files (jobscv-b): `skipped` [{path, error}], `n` in all."""
+    """An upload that copied the rest but not these files (jobscv-b): `skipped` [{path, error}], `n` in all,
+    `paths` every one of them (A11-REL-2)."""
 
-    def __init__(self, message: str, skipped: list[dict[str, str]], n: int) -> None:
+    def __init__(self, message: str, skipped: list[dict[str, str]], n: int, paths: list[str] | None = None) -> None:
         super().__init__(message)
         self.skipped, self.n = skipped, n
+        self.paths = list(paths) if paths is not None else [str(r.get("path") or "") for r in skipped]
 
 
 def pause_run(job_id: str, on: bool) -> bool:
@@ -1035,6 +1081,7 @@ def delete_backup_job(job_id: str) -> bool:
     filtered = [j for j in jobs if j.get("id") != job_id]
     if len(filtered) != len(jobs):
         atomic_write_json(BACKUP_JOBS_FILE, filtered)
+        _forget_skipped(job_id)
         logger.info("[HYPER-BACKUP] Deleted job %s", job_id)
         return True
     return False
@@ -1368,7 +1415,8 @@ def _sync_backup_to_remote(
             )
         elif final.get("failed_files") and int(final.get("files_transferred") or 0) > 0:
             skipped, n = backup_reasons.skipped_files(final["failed_files"])
-            raise PartlyDone(f"Upload to {dest_target} left out {n} file(s): {detail}", skipped, n)
+            paths = backup_reasons.skipped_paths(final["failed_files"])
+            raise PartlyDone(f"Upload to {dest_target} left out {n} file(s): {detail}", skipped, n, paths)
         raise ValueError(f"Upload to {dest_target} did not finish: {detail}")
     if files is None:
         history_record["pruned_versions"] = _prune_versions(rclone, dest_target, retention)
@@ -1455,6 +1503,7 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
         job["last_run_at"] = time.time()
         job["last_status"] = "success"
         job["last_error"] = None
+        _forget_skipped(job_id)  # nothing is left out any more
         _update_job_status(
             job_id,
             last_run_at=job["last_run_at"],
@@ -1492,7 +1541,56 @@ _RUN_CLEARED: dict[str, Any] = {
     "last_reason": "",
     "last_skipped": [],
     "last_skipped_n": 0,
+    "last_skipped_sum": "",
 }
+
+# every file a run left out, one per line, beside the jobs (A11-REL-2): Jobs keeps only the first
+# SKIPPED_KEEP by name, and a retry of those alone called a backup good with the rest still missing.
+# Kept out of the settings backup (HEAVY_BACKUP_DIRS): it is about this machine's last run.
+SKIPPED_DIR = os.path.join(DATA_DIR, "backup_skipped")
+RETRY_CHUNK = 5000  # files per upload of a retry, so a long list is copied (and shown) a part at a time
+
+
+def _skipped_path(job_id: str) -> str:
+    return os.path.join(SKIPPED_DIR, re.sub(r"[^A-Za-z0-9_.-]", "_", job_id)[:80] + ".txt")
+
+
+def _list_sum(paths: list[str]) -> str:
+    return hashlib.sha256("\n".join(paths).encode("utf-8")).hexdigest()[:16]
+
+
+def _keep_skipped(job_id: str, paths: list[str]) -> dict[str, Any]:
+    """Writes the whole list of a run's left-out files; returns its fields for the job (the sum
+    names this list, so a retry never trusts one written for another run)."""
+    from backend.fsutil import atomic_write_text
+
+    try:
+        os.makedirs(SKIPPED_DIR, mode=0o700, exist_ok=True)
+        atomic_write_text(_skipped_path(job_id), "".join(f"{p}\n" for p in paths))
+    except OSError as e:
+        logger.warning("[HYPER-BACKUP] The list of left-out files of %s was not kept: %s", job_id, e)
+        return {"last_skipped_sum": ""}
+    return {"last_skipped_sum": _list_sum(paths)}
+
+
+def _forget_skipped(job_id: str) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(_skipped_path(job_id))
+
+
+def _all_skipped(job: dict[str, Any]) -> list[str] | None:
+    """Every file the last run left out; None when only part of the list is known (a list from
+    before A11-REL-2, or one that does not match the run)."""
+    shown = [str(f.get("path") or "") for f in job.get("last_skipped") or [] if f.get("path")]
+    n = int(job.get("last_skipped_n") or len(shown))
+    try:
+        with open(_skipped_path(str(job.get("id"))), encoding="utf-8") as f:
+            paths = [line for line in f.read().split("\n") if line]
+    except OSError:
+        paths = []
+    if paths and len(paths) == n and job.get("last_skipped_sum") == _list_sum(paths):
+        return paths
+    return shown if shown and len(shown) >= n else None
 
 
 def _record_failure(
@@ -1504,6 +1602,9 @@ def _record_failure(
     job["last_status"] = "error"
     job["last_error"] = str(e)
     skipped = e.skipped if isinstance(e, PartlyDone) else []
+    kept = _keep_skipped(job_id, e.paths) if isinstance(e, PartlyDone) else {}
+    if not kept:
+        _forget_skipped(job_id)
     _update_job_status(
         job_id,
         last_run_at=job["last_run_at"],
@@ -1514,6 +1615,7 @@ def _record_failure(
             "last_reason": backup_reasons.reason_of(str(e)),
             "last_skipped": skipped,
             "last_skipped_n": e.n if isinstance(e, PartlyDone) else 0,
+            **kept,
         },
     )
 
@@ -1534,13 +1636,15 @@ def _record_failure(
 
 
 def retry_skipped(job_id: str, jobs: Any, owner: str | None = None) -> str:
-    """Retry skipped (jobscv-b): copies only the files the last run left out, from the folder as it
-    is now, to the same place, as a job of its own in `jobs` (the Jobs list, passed in: the Jobs
-    service already reads backups). Returns the job's id; ValueError when there is nothing to retry
-    or the backup runs. A run that copies them all marks the backup good again."""
+    """Retry skipped (jobscv-b): copies the files the last run left out, from the folder as it is
+    now, to the same place, as a job of its own in `jobs` (the Jobs list, passed in: the Jobs
+    service already reads backups). Every one of them, a chunk at a time; when only part of the
+    list is known, the whole folder is copied again instead (only what is missing goes). The
+    backup is good again only when none is left out (A11-REL-2). Returns the job's id; ValueError
+    when there is nothing to retry or the backup runs."""
     job = next((j for j in get_backup_jobs() if j.get("id") == job_id), None)
-    paths = [str(f.get("path") or "") for f in (job or {}).get("last_skipped") or [] if f.get("path")]
-    if not job or not paths or job.get("destination_type", "remote") != "remote" or not job.get("remote_name"):
+    left = bool((job or {}).get("last_skipped")) or int((job or {}).get("last_skipped_n") or 0) > 0
+    if not job or not left or job.get("destination_type", "remote") != "remote" or not job.get("remote_name"):
         raise ValueError("This backup has no left-out files to copy again.")
     with _RUNNING_LOCK:
         if job_id in _RUNNING_JOBS:
@@ -1555,21 +1659,22 @@ def retry_skipped(job_id: str, jobs: Any, owner: str | None = None) -> str:
         title_params={"name": name},
     )
     threading.Thread(
-        target=_retry_run, args=(job, paths, reg.id, jobs), daemon=True, name=f"BackupRetry-{job_id}"
+        target=_retry_run, args=(job, _all_skipped(job), reg.id, jobs), daemon=True, name=f"BackupRetry-{job_id}"
     ).start()
     return reg.id
 
 
-def _retry_run(job: dict[str, Any], paths: list[str], reg_id: str, jobs: Any) -> None:
-    job_id = str(job.get("id"))
-    said = False
-    fd, listing = tempfile.mkstemp(prefix="kiboto-retry-", suffix=".txt")
+def _retry_upload(job: dict[str, Any], paths: list[str] | None) -> None:
+    """One upload of the retry: `paths` only, or the whole folder (None)."""
+    listing = None
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write("".join(f"{p}\n" for p in paths))
+        if paths is not None:
+            fd, listing = tempfile.mkstemp(prefix="kiboto-retry-", suffix=".txt")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write("".join(f"{p}\n" for p in paths))
         _sync_backup_to_remote(
             job=job,
-            job_id=job_id,
+            job_id=str(job.get("id")),
             pal=get_storage_platform(),
             pool_id=job.get("source_pool", "default"),
             subvol=checked_subvolume(job.get("source_subvolume", "")),
@@ -1580,24 +1685,77 @@ def _retry_run(job: dict[str, Any], paths: list[str], reg_id: str, jobs: Any) ->
             history_record={},
             files=listing,
         )
-        now = time.time()  # a new run: the partly done one stays in the history as it was
-        _update_job_status(
-            job_id, last_status="success", last_error=None, last_run_at=now, last_success_at=now, **_RUN_CLEARED
-        )
-        jobs.finish(reg_id, "done")
+    finally:
+        if listing:
+            with contextlib.suppress(OSError):
+                os.unlink(listing)
+
+
+def _retry_chunks(
+    job: dict[str, Any], paths: list[str] | None, reg_id: str, jobs: Any
+) -> tuple[list[str], list[dict[str, str]], str]:
+    """Copies `paths` a chunk at a time (all of the folder when None). Returns the files still left
+    out, their rows (with why) and the last error. An upload that fails before any chunk went
+    raises; a later one leaves its chunk and the ones after it listed."""
+    left: list[str] = []
+    rows: list[dict[str, str]] = []
+    why = ""
+    chunks: list[list[str] | None] = (
+        [None] if paths is None else [paths[i : i + RETRY_CHUNK] for i in range(0, len(paths), RETRY_CHUNK)]
+    )
+    for n, chunk in enumerate(chunks):
+        try:
+            _retry_upload(job, chunk)
+        except PartlyDone as e:
+            left, rows, why = left + e.paths, rows + e.skipped, str(e)
+        except (OSError, ValueError, RuntimeError, PlatformCapabilityError) as e:
+            if n == 0:
+                raise
+            rest = [p for c in chunks[n:] for p in c or []]
+            left, why = left + rest, str(e)
+            rows += [{"path": p, "error": "It was not copied yet"} for p in rest]
+            break
+        jobs.update(reg_id, percent=round(100.0 * (n + 1) / len(chunks), 1))
+    return left, rows, why
+
+
+def _retry_run(job: dict[str, Any], paths: list[str] | None, reg_id: str, jobs: Any) -> None:
+    job_id = str(job.get("id"))
+    said = False
+    try:
+        left, rows, why = _retry_chunks(job, paths, reg_id, jobs)
+        if left:  # still left out: the backup stays amber, with the list of what is
+            kept = _keep_skipped(job_id, left)
+            _update_job_status(
+                job_id,
+                run_sync=None,
+                paused=False,
+                last_reason=backup_reasons.reason_of(why),
+                last_skipped=rows[: backup_reasons.SKIPPED_KEEP],
+                last_skipped_n=len(left),
+                **kept,
+            )
+            jobs.finish(reg_id, "error", f"{len(left)} file(s) are still left out.")
+        else:
+            now = time.time()  # a new run: the partly done one stays in the history as it was
+            _forget_skipped(job_id)
+            _update_job_status(
+                job_id, last_status="success", last_error=None, last_run_at=now, last_success_at=now, **_RUN_CLEARED
+            )
+            jobs.finish(reg_id, "done")
         said = True
     except (OSError, ValueError, RuntimeError, PlatformCapabilityError) as e:
         # the retry says why; the files stay listed (the ones still left out)
         logger.warning("[HYPER-BACKUP] Retry of the left-out files of %s failed: %s", job_id, e)
         more = {"last_skipped": e.skipped, "last_skipped_n": e.n} if isinstance(e, PartlyDone) else {}
+        if isinstance(e, PartlyDone):
+            more.update(_keep_skipped(job_id, e.paths))
         _update_job_status(job_id, run_sync=None, paused=False, last_reason=backup_reasons.reason_of(str(e)), **more)
         jobs.finish(reg_id, "error", str(e))
         said = True
     finally:
         if not said:  # anything else: the job still ends, and the backup can run again
             jobs.finish(reg_id, "error", "The retry stopped.")
-        with contextlib.suppress(OSError):
-            os.unlink(listing)
         with _RUNNING_LOCK:
             _RUNNING_JOBS.discard(job_id)
 

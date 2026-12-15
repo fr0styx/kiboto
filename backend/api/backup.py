@@ -122,7 +122,12 @@ class ConfigBackupRequest(BaseModel):
 
 
 def _backup_response(passphrase: str) -> StreamingResponse:
-    buf = generate_backup_zip_stream(passphrase=passphrase)
+    from backend.services.backup_engine import BackupTooLarge
+
+    try:
+        buf = generate_backup_zip_stream(passphrase=passphrase)
+    except BackupTooLarge as e:  # a restore would refuse it: said, never a file that can't come back
+        raise HTTPException(status_code=507, detail=str(e)) from None
     name = f"kiboto_settings_{time.strftime('%Y%m%d_%H%M%S')}.kibak"
     return StreamingResponse(
         buf,

@@ -250,6 +250,8 @@ async def add_or_update_calendar_feed(
                 store["feed_events"] = [ev for ev in store.get("feed_events", []) if ev.get("feed_id") != feed.id]
             feeds[idx] = feed_item
         else:
+            if sum(1 for f in feeds if f.get("owner") == owner) >= calendar_feeds.MAX_FEEDS:
+                raise HTTPException(status_code=409, detail=calendar_feeds.TOO_MANY_FEEDS)
             feeds.append(feed_item)
         store["feeds"] = feeds
         return str(feed_item["id"])

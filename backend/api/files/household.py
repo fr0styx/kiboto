@@ -78,6 +78,17 @@ async def fs_settings(principal: AuthenticatedPrincipal = Depends(get_current_pr
     return await asyncio.to_thread(_answer, principal)
 
 
+@router.get("/fs/settings/bin-leaving", dependencies=[Depends(require_scope(*_CHANGE))])
+async def fs_bin_leaving(keep_days: int, max_percent: int):
+    """What leaves the bins for good at their next look if the bin rule were these values: Files'
+    Settings asks first before a lower one is saved (A11-REL-20). Drives that sleep are not read."""
+    if keep_days not in files_settings.KEEP_DAYS or max_percent not in files_settings.MAX_PERCENT:
+        raise HTTPException(status_code=400, detail="That is not a choice Files' Settings offers.")
+    from backend.services import recycle_bin
+
+    return await asyncio.to_thread(recycle_bin.leaving_under, keep_days, max_percent)
+
+
 @router.put("/fs/settings", dependencies=[Depends(require_scope(*_CHANGE))])
 async def fs_settings_change(
     req: FilesSettingsChange, principal: AuthenticatedPrincipal = Depends(get_current_principal)

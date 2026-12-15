@@ -298,7 +298,7 @@ function deletedHtml() {
         ? html`<ul class="calx-slist">${items.map((i) => html`<li class="calx-srow"><span class="calx-sn"><strong>${i.title}</strong><span class="calx-hint">${kind(i.kind)}${i.date ? ` · ${dayLong(i.date)}` : ''} · ${t('calx.gone_on', 'gone for good on {day}', { day: gone(i.gone_at) })}</span></span><button type="button" class="calx-btn" data-calx-restore="${i.id}">${t('calx.restore', 'Put back')}</button></li>`)}</ul>`
         : html`<p class="calx-empty">${t('calx.nothing_deleted', 'Nothing was deleted in the last 30 days.')}</p>`
     }
-      <p class="calx-hint">${t('calx.kept_30', 'Kept 30 days, then gone for good.')}</p></div></aside>`;
+      <p class="calx-hint">${t('calx.kept_30', 'Kept 30 days, up to 5,000 per person, then gone for good.')}</p></div></aside>`;
 }
 
 function menuHtml() {

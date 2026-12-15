@@ -33,6 +33,7 @@ router = APIRouter(prefix="/calendar", tags=["Calendar & Notes"])
 
 WRITE = ("system:config", "shares:user_write")
 MANAGE = ("system:config",)
+CHANGED_ELSEWHERE = "This event was changed somewhere else since you opened it. Close it and open it again."
 MAX_WINDOW_DAYS = 62
 DAY = r"^\d{4}-\d{2}-\d{2}$"
 
@@ -160,6 +161,12 @@ class EventPatch(BaseModel):
     invitees: list[str] | None = Field(default=None, max_length=60)
     outside: list[StrictStr] | None = Field(default=None, max_length=60, description=OUTSIDE)
     files: list[FileIn] | None = Field(default=None, max_length=20, description=FILES)
+    version: str | None = Field(
+        default=None,
+        max_length=40,
+        description="The event's version as the editor opened it (its `version`): a save made after the event "
+        "changed elsewhere is refused (409 calendar_changed) instead of undoing that change",
+    )
 
 
 class AnswerIn(BaseModel):
@@ -278,6 +285,7 @@ def _event_view(
         out.update({k: occ[k] for k in cs.OWN_FIELDS})
         out["occ"] = occ["occ"]
     out["repeats"] = bool(ev.get("rrule"))
+    out["version"] = cs.version_of(ev)
     out["reminders"] = list(ev.get("reminders") or [])
     out["notify_me"] = who.uid in (ev.get("notify") or [])
     out["invitees"] = [
@@ -441,9 +449,9 @@ async def calendar_search(
 # --- events ---------------------------------------------------------------------------------------
 
 
-def _event_fields(body: dict[str, Any], given: set[str], ev: dict[str, Any] | None) -> dict[str, Any]:
+def _event_fields(body: dict[str, Any], given: set[str], ev: dict[str, Any] | None, rule: str = "") -> dict[str, Any]:
     """The checked fields of a new event, or of a change (only what was sent; `ev` holds the day and
-    times of the date that was opened)."""
+    times of the date that was opened, `rule` the event's repeat as it is kept)."""
     fields: dict[str, Any] = {}
     for key in ("title", "location", "notes"):
         if key in given:
@@ -460,7 +468,7 @@ def _event_fields(body: dict[str, Any], given: set[str], ev: dict[str, Any] | No
         fields["reminders"] = cs.checked_reminders(body.get("reminders"))
     if "repeat" in given:
         first = fields.get("date") or (ev or {}).get("date", "")
-        fields["rrule"] = cs.repeat_rule(body.get("repeat"), first)
+        fields["rrule"] = cs.kept_rule(body.get("repeat"), rule, first)
     if "title" in fields and not fields["title"]:
         raise CalendarError(422, "Give the event a title.", "calendar_no_title")
     return fields
@@ -627,12 +635,15 @@ async def calendar_change_event(
         ev = _event_or_404(store, event_id, who)
         cal = cs.calendar(store, str(ev.get("calendar") or ""))
         if not cal or not cs.can_change(cal, who):
-            if given - {"notify_me"}:
+            if given - {"notify_me", "version"}:
                 raise CalendarError(403, "You can look at this event but not change it.", "calendar_look_only")
             _set_people(ev, data, given, who)  # one's own "also notify me" on an event one may only see
             return ev, []
+        if body.version is not None and body.version != cs.version_of(ev):
+            # opened before a change made elsewhere (a phone, another window): never undo it (A11-REL-3)
+            raise CalendarError(409, CHANGED_ELSEWHERE, "calendar_changed")
         before = calendar_invites.snap(ev)
-        fields = _event_fields(data, given, cs.when_of(ev, occ))
+        fields = _event_fields(data, given, cs.when_of(ev, occ), str(ev.get("rrule") or ""))
         files = calendar_files.merged(data["files"], ev.get("files"), made) if data.get("files") is not None else None
         if files is not None and files != list(ev.get("files") or []):
             fields["files"] = files

@@ -260,15 +260,24 @@ def _stamp(when: float) -> str:
     return time.strftime("%Y-%m-%d %H%M", time.localtime(when))
 
 
+NO_BIN = "There is no Recycle Bin on this drive for the item as it is now, so it was not replaced. Restore it beside it instead."
+
+
 def _bin_current(real: str, binned: list[str] | None) -> None:
-    """The item as it is now goes to its Recycle Bin, where its disk has one."""
+    """The item as it is now goes to a Recycle Bin on its disk: its share's, or one at the top of its
+    own filesystem. Where none takes it, nothing is replaced (FileExistsError): Replace never
+    deletes for good (A11-REL-8)."""
     from backend.services import recycle_bin
 
-    recycle_dir = recycle_bin.bin_for(real) or recycle_bin.same_disk_bin(real)
-    if recycle_dir and os.path.lexists(real) and not os.path.islink(real):
-        kept = recycle_bin.move_to_bin(real, recycle_dir, real, True)
-        if kept and binned is not None:
-            binned.append(kept)
+    if not os.path.lexists(real) or os.path.islink(real):
+        return
+    kept = recycle_bin.bin_by_rename(real, real)
+    if not kept and not recycle_bin.bin_for(real) and (other := recycle_bin.same_disk_bin(real)):
+        kept = recycle_bin.move_to_bin(real, other, real, True)
+    if not kept:
+        raise FileExistsError(NO_BIN)
+    if binned is not None:
+        binned.append(kept)
 
 
 _SET_ID = stat.S_ISUID | stat.S_ISGID
@@ -315,9 +324,7 @@ def _restore_folder(real: str, version: dict[str, Any], overwrite: bool, binned:
             what = os.path.basename(str(e.filename or "")) or "Something in it"
             raise PermissionError(f"{what} can't be read by Kiboto, so the folder was not restored.") from None
         if overwrite:
-            _bin_current(real, binned)
-            if os.path.lexists(real):  # no Recycle Bin on its disk: it is replaced all the same
-                shutil.rmtree(real)
+            _bin_current(real, binned)  # or nothing is replaced
             os.rename(built, real)
             dest: str | None = real
         else:
