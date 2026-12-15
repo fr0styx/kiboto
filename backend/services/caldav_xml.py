@@ -1,4 +1,4 @@
-"""The XML of CalDAV (RFC 4918 WebDAV, RFC 4791 CalDAV, RFC 6578 sync) for /dav/ (ADR 0026).
+"""The XML of CalDAV and CardDAV (RFC 4918, RFC 4791, RFC 6352, RFC 6578 sync) for /dav/ (ADR 0026).
 
 Requests are read with Python's own expat parser, namespaces resolved, and anything that could make a
 small body cost much refused before it is read: a document type (so no entity is ever declared or
@@ -20,8 +20,9 @@ DAV = "DAV:"
 CALDAV = "urn:ietf:params:xml:ns:caldav"
 CS = "http://calendarserver.org/ns/"
 APPLE = "http://apple.com/ns/ical/"
+CARDDAV = "urn:ietf:params:xml:ns:carddav"  # contacts (RFC 6352, backend/api/carddav.py)
 KIBOTO = "https://kiboto.net/ns/caldav"  # a refusal's sentence for the person (error)
-PREFIXES = {DAV: "d", CALDAV: "c", CS: "cs", APPLE: "ic"}
+PREFIXES = {DAV: "d", CALDAV: "c", CS: "cs", APPLE: "ic", CARDDAV: "card"}
 NAMESPACES = " ".join(f'xmlns:{p}="{ns}"' for ns, p in PREFIXES.items())
 
 MAX_DEPTH = 32

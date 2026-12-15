@@ -11756,7 +11756,7 @@
       "items": {
        "type": "string"
       },
-      "maxItems": 6,
+      "maxItems": 7,
       "title": "Parts",
       "type": "array"
      }
@@ -53862,6 +53862,12 @@
    "PhonesOut": {
     "additionalProperties": true,
     "properties": {
+     "contacts": {
+      "default": false,
+      "description": "Whether the household lets phones sync contacts (CardDAV)",
+      "title": "Contacts",
+      "type": "boolean"
+     },
      "on": {
       "description": "Whether the household lets phones sync calendars",
       "title": "On",
@@ -90582,7 +90588,7 @@
     ]
    },
    "post": {
-    "description": "A phone password for one phone: it opens the person's calendars and tasks at /dav/ and\nnothing else. Shown this once; made only from a person's own sign-in, while phones may sync.",
+    "description": "A phone password for one phone: it opens the person's calendars and tasks, and their\ncontacts while phones sync them, at /dav/ and nothing else. Shown this once; made only from a\nperson's own sign-in, while phones may sync.",
     "operationId": "calendar_phone_add_api_v1_calendar_phones_post",
     "requestBody": {
      "content": {
@@ -90622,6 +90628,50 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/calendar/phones/contacts": {
+   "patch": {
+    "description": "Turns \"Let phones sync contacts\" on or off for the household (CardDAV: each person's My\ncontacts and the shared Household address book). Off, /dav/addressbooks/ answers 404 for\neveryone; the contacts and the phone passwords stay.",
+    "operationId": "calendar_phones_contacts_api_v1_calendar_phones_contacts_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__calendar_phones__SwitchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SwitchOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Calendar Phones Contacts",
+    "tags": [
+     "Calendar & Notes"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
@@ -90671,7 +90721,7 @@
   },
   "/api/v1/calendar/phones/profile": {
    "get": {
-    "description": "The iPhone set-up file (.mobileconfig): a CalDAV account at this server's address as the\nbrowser reached it, over HTTPS, with the person's user name and /dav/. It holds no password: the\niPhone asks for a phone password once. Made only over HTTPS, from home or Tailscale, while\nphones may sync; never for plain HTTP, where a phone would send its password unencrypted.",
+    "description": "The iPhone set-up file (.mobileconfig): a CalDAV account, and a CardDAV one while phones sync\ncontacts, at this server's address as the browser reached it, over HTTPS, with the person's user\nname and /dav/. It holds no password: the iPhone asks for a phone password once. Made only over\nHTTPS, from home or Tailscale, while phones may sync; never for plain HTTP, where a phone would\nsend its password unencrypted.",
     "operationId": "calendar_phone_profile_api_v1_calendar_phones_profile_get",
     "responses": {
      "200": {

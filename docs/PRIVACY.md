@@ -34,6 +34,15 @@ If something here is wrong, please open an issue.
 - Hardware readings, logs and settings, and the file activity log (who changed which file,
   kept 90 days). Changes made over SMB and WebDAV are in it only for the shared folders an
   administrator turned that on for. What happens inside the private home folders is never in it.
+- Contacts that phones and computers sync with Kiboto (CardDAV; off until an administrator turns
+  on "Let phones sync contacts"): in `contacts.db` in Kiboto's data folder on the NAS, as each phone
+  or computer sent them, photos included, and in the settings backup like the rest of that folder.
+  A person's My contacts are read only by that person's own phones and computers, with that
+  person's phone passwords; administrators can't read them. The Household address book is read by
+  everyone at home who is not a guest and changed by the adults. A deleted contact is kept 30 days
+  out of every device's view, then removed. **Download data** (My account → My data) includes a
+  person's own contacts and the Household contacts they added; deleting an account deletes their
+  own contacts. Phones reach them only over HTTPS, at home or through Tailscale.
 - Where each person stopped in videos and songs (`media_progress.db`, for Continue watching), the
   seek previews and converted copies of videos, and subtitles read from videos: all in Kiboto's
   data folder on the NAS.

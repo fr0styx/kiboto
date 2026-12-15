@@ -32,7 +32,8 @@ KEEP = 3  # newest snapshots kept; the newest one taken from a Stable build is k
 LAST_RUN = "last_run.json"  # the build that last ran on this data folder (OPS-4)
 RECENT_SNAPSHOT_SECS = 3600
 INCLUDE_DIRS = ("rclone", "samba", "sftp", "nfs", "stacks")
-SKIP_PREFIXES = ("rag_index.db", "calendar_sync.mark")  # the calendar's sync mark is this machine's (A11-REL-12)
+# the calendar's and the contacts' sync marks are this machine's (A11-REL-12)
+SKIP_PREFIXES = ("rag_index.db", "calendar_sync.mark", "contacts_sync.mark")
 SKIP_SUFFIXES = (".png", ".bmp", ".jpg", ".py", ".tmp", "-wal", "-shm", ".lock")
 MANIFEST = "manifest.json"
 

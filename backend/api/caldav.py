@@ -24,8 +24,11 @@ tells the people at home and e-mails the others (calendar_invites). The principa
 outbox; the inbox stays empty (invitations are delivered straight into Invitations or the calendar
 they are in), and the outbox answers a free-busy question with "not supported" for everyone.
 
-Before anything else: while the household switch "Let phones sync calendars" is off every address
-here answers 404; it answers over HTTPS only, and only to the home network and Tailscale (403
+Contacts (CardDAV, backend/api/carddav.py) share all of this: /dav/addressbooks/ and
+/.well-known/carddav, under their own household switch "Let phones sync contacts".
+
+Before anything else: while the household switch "Let phones sync calendars" is off every calendar
+address here answers 404 (and /dav/ itself while contacts are off too); it answers over HTTPS only, and only to the home network and Tailscale (403
 otherwise). A phone signs in with HTTP Basic: the user name and one of the person's phone passwords
 (services/calendar_devices.py), never the account password; wrong tries count per address and never
 lock the account. Each person sees exactly what the Calendar window shows them. The text of events
@@ -48,6 +51,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
+import backend.api.carddav as carddav
 from backend import rate_limit
 from backend.config import logger
 from backend.services import (
@@ -57,6 +61,7 @@ from backend.services import (
     calendar_files,
     calendar_invites,
     calendar_looks,
+    contacts_store,
     ical_items,
     ical_tz,
 )
@@ -128,12 +133,18 @@ def secure_request(request: Request) -> bool:
     return request_is_https(request) or peer in ("127.0.0.1", "::1")
 
 
-def _gate(request: Request, store: dict[str, Any]) -> Response | None:
-    if not cs.phones_on(store):
+def open_to(request: Request, on: bool) -> Response | None:
+    """None when the request may go on: 404 while the switch is off, 403 over plain HTTP or from
+    outside home and Tailscale."""
+    if not on:
         return Response(status_code=404)
     if not secure_request(request) or not from_home_or_tailnet(request):
         return Response(status_code=403)
     return None
+
+
+def _gate(request: Request, store: dict[str, Any]) -> Response | None:
+    return open_to(request, cs.phones_on(store) or contacts_store.contacts_on(store))
 
 
 def _credentials(request: Request) -> tuple[str, str] | None:
@@ -197,6 +208,7 @@ class Ctx:
         self.names = cs.names()
         self.person = person or {}
         self._can_open: Callable[[str], bool] | None = None
+        self.cals, self.books = cs.phones_on(store), contacts_store.contacts_on(store)
 
     def can_open(self, path: str) -> bool:
         """Whether the person's account (not the phone password, which opens calendars only) may open
@@ -244,7 +256,7 @@ def _ctx(request: Request, person: dict[str, Any], store: dict[str, Any]) -> Ctx
 
     who = _who(person)
     own = any(c.get("main") and c.get("owner") == who.uid for c in store.get("calendars") or [])
-    if not own or not any(c.get("family") for c in store.get("calendars") or []):
+    if cs.phones_on(store) and (not own or not any(c.get("family") for c in store.get("calendars") or [])):
         # as the Calendar window does: My calendar and Family exist from the first look
         store = cs.transact(lambda s: (cs.personal_of(s, who.uid), cs.family_of(s), s)[2])
     return Ctx(request, who, store, outside_page.language(request.headers, person["username"]), person)
@@ -259,7 +271,7 @@ def _where(ctx: Ctx, path: str) -> tuple[str, list[str]] | None:
         return "root", []
     if len(parts) == 2 and parts[0] == "principals" and parts[1] == ctx.who.uid:
         return "principal", parts
-    if len(parts) < 2 or parts[0] != "calendars" or parts[1] != ctx.who.uid:
+    if not ctx.cals or len(parts) < 2 or parts[0] != "calendars" or parts[1] != ctx.who.uid:
         return None
     if len(parts) == 2:
         return "home", parts
@@ -329,11 +341,10 @@ def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
         props[(X.DAV, "resourcetype")] = lambda: X.prop(X.DAV, "principal") + X.prop(X.DAV, "collection")
         props[(X.DAV, "displayname")] = lambda: me
         props[(X.DAV, "principal-URL")] = lambda: X.href(ctx.principal)
-        props[(X.CALDAV, "calendar-home-set")] = lambda: X.href(ctx.home)
-        props[(X.CALDAV, "calendar-user-address-set")] = lambda: "".join(X.href(a) for a in _addresses(ctx))
-        props[(X.CALDAV, "calendar-user-type")] = lambda: "INDIVIDUAL"
-        props[(X.CALDAV, "schedule-inbox-URL")] = lambda: X.href(f"{ctx.home}inbox/")
-        props[(X.CALDAV, "schedule-outbox-URL")] = lambda: X.href(f"{ctx.home}outbox/")
+        if ctx.cals:
+            props.update(_calendar_principal(ctx))
+        if ctx.books:
+            props[(X.CARDDAV, "addressbook-home-set")] = lambda: X.href(f"{carddav.HOME}{ctx.who.uid}/")
     elif kind == "home":
         props[(X.DAV, "resourcetype")] = lambda: X.prop(X.DAV, "collection")
         props[(X.DAV, "displayname")] = lambda: me
@@ -357,6 +368,17 @@ def _props(ctx: Ctx, kind: str, parts: list[str]) -> Props:
         props[(X.DAV, "getcontenttype")] = lambda: f"text/calendar; charset=utf-8; component={comp}"
         props[(X.CALDAV, "calendar-data")] = lambda: X.text(_object_text(ctx, item, item_kind))
     return props
+
+
+def _calendar_principal(ctx: Ctx) -> Props:
+    """The principal's calendar properties, while phones sync calendars."""
+    return {
+        (X.CALDAV, "calendar-home-set"): lambda: X.href(ctx.home),
+        (X.CALDAV, "calendar-user-address-set"): lambda: "".join(X.href(a) for a in _addresses(ctx)),
+        (X.CALDAV, "calendar-user-type"): lambda: "INDIVIDUAL",
+        (X.CALDAV, "schedule-inbox-URL"): lambda: X.href(f"{ctx.home}inbox/"),
+        (X.CALDAV, "schedule-outbox-URL"): lambda: X.href(f"{ctx.home}outbox/"),
+    }
 
 
 def _object_text(ctx: Ctx, item: dict[str, Any], kind: str) -> str:
@@ -635,11 +657,16 @@ def proppatch(ctx: Ctx, path: str, parts: list[str], root: X.Node | None) -> Res
 # --- the routes ----------------------------------------------------------------------------------
 
 
-def _options() -> Response:
+def _options(store: dict[str, Any]) -> Response:
+    classes = ["1", "3"]
+    if cs.phones_on(store):
+        classes += ["calendar-access", "calendar-auto-schedule"]  # gitleaks:allow (WebDAV compliance classes)
+    if contacts_store.contacts_on(store):
+        classes.append("addressbook")
     return Response(
         status_code=200,
         headers={
-            "DAV": "1, 3, calendar-access, calendar-auto-schedule",  # gitleaks:allow (WebDAV compliance classes)
+            "DAV": ", ".join(classes),  # gitleaks:allow (WebDAV compliance classes)
             "Allow": ", ".join((*READS, *CHANGES, LOOKS, "POST")),
             "Content-Length": "0",
         },
@@ -783,7 +810,7 @@ async def dav(request: Request, path: str = "") -> Response:
         return refused
     method = request.method.upper()
     if method == "OPTIONS":
-        return _options()
+        return _options(store)
     person, refused = await asyncio.to_thread(_sign_in, request)
     if person is None:
         return refused or Response(status_code=401, headers={"WWW-Authenticate": REALM})
@@ -792,9 +819,17 @@ async def dav(request: Request, path: str = "") -> Response:
     depth = (request.headers.get("depth") or "0").strip().lower()
     if method in ("PROPFIND", "REPORT") and depth not in ("0", "1"):
         return _refused(403, X.DAV, "propfind-finite-depth")
+    books = carddav.is_books("/" + path)
+    if (books and not contacts_store.contacts_on(store)) or (
+        path.startswith("dav/calendars") and not cs.phones_on(store)
+    ):
+        return Response(status_code=404)
     body = await _body(request)
     if body is None:
-        return _refused(413, X.CALDAV, "max-resource-size") if method == "PUT" else Response(status_code=413)
+        ns = X.CARDDAV if books else X.CALDAV
+        return _refused(413, ns, "max-resource-size") if method == "PUT" else Response(status_code=413)
+    if books:
+        return await asyncio.to_thread(carddav.answer, request, _who(person), person, method, "/" + path, body, depth)
     ctx = await asyncio.to_thread(_ctx, request, person, store)
     return await asyncio.to_thread(_answer, ctx, method, "/" + path, body, depth)
 
@@ -803,7 +838,15 @@ async def dav(request: Request, path: str = "") -> Response:
 async def well_known(request: Request) -> Response:
     """Where a phone looks first (RFC 6764): the calendars are at /dav/."""
     store = await asyncio.to_thread(cs.load)
-    refused = await asyncio.to_thread(_gate, request, store)
+    refused = await asyncio.to_thread(open_to, request, cs.phones_on(store))
+    return refused or Response(status_code=301, headers={"Location": ROOT})
+
+
+@router.api_route("/.well-known/carddav", methods=[*READS, *WRITES])
+async def well_known_contacts(request: Request) -> Response:
+    """Where a phone or a computer looks for contacts first (RFC 6764): they are at /dav/ too."""
+    store = await asyncio.to_thread(cs.load)
+    refused = await asyncio.to_thread(open_to, request, contacts_store.contacts_on(store))
     return refused or Response(status_code=301, headers={"Location": ROOT})
 
 

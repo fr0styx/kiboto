@@ -517,6 +517,7 @@
   "frontend/src/__tests__/mission_control_sticky_subnav.test.js": 0.06,
   "frontend/src/__tests__/mkt_app_restore_one.test.js": 0.26,
   "frontend/src/__tests__/mkt_b_damaged_files.test.js": 0.14,
+  "frontend/src/__tests__/mktc_phone_contacts.test.js": 0.07,
   "frontend/src/__tests__/modules_dialog.test.js": 0.04,
   "frontend/src/__tests__/mounts_dialog.test.js": 0.04,
   "frontend/src/__tests__/move_in.test.js": 1.02,

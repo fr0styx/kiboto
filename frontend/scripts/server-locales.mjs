@@ -17,6 +17,11 @@ export const SERVER_PREFIXES = [
   'calx.family',
   'err.calendar_full', // a phone's refusal past the cap says the Calendar window's reason (secfix1)
   'err.calendar_mail_cap', // a phone's save past the invitation e-mail cap says why (A11-SEC-6)
+  // contacts on phones (CardDAV, mkt-c): the address books' names and why a save was refused
+  'calx.my_contacts',
+  'calx.household_book',
+  'calx.contacts_full',
+  'calx.contacts_photo',
 ];
 export const LANGS = ['en', 'de', 'es', 'fr', 'zh'];
 

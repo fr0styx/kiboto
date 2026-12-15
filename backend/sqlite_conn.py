@@ -29,6 +29,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     "media": {"crypto": False, "wal": True, "pragmas": _COMMON},
     # chunked uploads that survive a restart (upload_sessions.py, ADR 0023)
     "uploads": {"crypto": False, "wal": True, "pragmas": _COMMON},
+    # contacts phones sync (contacts_store.py, CardDAV)
+    "contacts": {"crypto": False, "pragmas": _COMMON},
 }
 
 
