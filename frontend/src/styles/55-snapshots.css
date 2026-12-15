@@ -116,3 +116,6 @@ body.mobile-mode .snap-entry, body.phone-shell .snap-entry { flex: 1 1 100%; min
 
 /* E3: the days a person's own folder was kept, as buttons */
 .snap-own-days { list-style: none; display: flex; flex-wrap: wrap; gap: var(--kb-space-2); margin: 0; padding: 0; }
+
+/* Light mode (lightfix-a): a card is white content with one .10 stroke */
+body.theme-light .offsite-card { background: var(--role-n0); border-color: var(--kb-stroke-2); }

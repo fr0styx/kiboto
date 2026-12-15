@@ -32,13 +32,40 @@ def test_every_text_and_border_pair_reads_in_every_theme_and_at_every_tint():
     assert themes.contrast_failures(PAL) == []
 
 
-def test_status_colours_are_the_same_in_every_theme():
+def test_status_colours_are_the_same_in_every_dark_theme():
     for theme in themes.THEMES:
-        for mode in ("dark", "light"):
-            r = themes.roles(theme, mode, PAL)
-            for k, v in r.items():
-                if any(k.startswith(s) or k == f"on-{s}" for s in themes.STATUS):
-                    assert v == PAL["themes"]["lagoon"][mode][k], (theme, mode, k)
+        r = themes.roles(theme, "dark", PAL)
+        for k, v in r.items():
+            if any(k.startswith(s) or k == f"on-{s}" for s in themes.STATUS):
+                assert v == PAL["themes"]["lagoon"]["dark"][k], (theme, k)
+
+
+def test_light_status_colours_keep_their_meaning_in_every_theme():
+    """lightfix-a: light mode derives each theme's status inks from Lagoon's recipe at the theme's
+    own hue offsets, so each reads at its target on that theme's own surfaces (the whole matrix is
+    in themes.light_pairs()), and green stays green, red red, amber amber, blue blue."""
+    hue = {"success": (120, 175), "warning": (40, 110), "danger": (0, 40), "info": (230, 290)}
+    for theme in themes.THEMES:
+        r = themes.roles(theme, "light", PAL)
+        for status, (lo, hi) in hue.items():
+            _L, _C, H = themes.to_lch(themes.parse(r[f"{status}-text"]))
+            assert lo <= H % 360 <= hi or (status == "danger" and H % 360 >= 345), (theme, status, H)
+        assert themes.light_failures(theme, r) == [], theme
+
+
+def test_the_light_matrix_covers_every_role_on_every_surface_it_meets():
+    pairs = themes.light_pairs()
+    assert len(pairs) >= 99
+    fgs = {fg for fg, _bg, _need in pairs}
+    for role in ("n11", "n10", "n9", "primary-text", "primary-strong", "on-primary", "border", "focus"):
+        assert role in fgs, role
+    for status in ("success", "warning", "danger", "info"):
+        assert f"{status}-text" in fgs, status
+    # words on glass are checked over the darkest wallpaper (#10202A)
+    assert themes.WORST_WALLPAPER == (16, 32, 42)
+    assert any(isinstance(bg, tuple) for _fg, bg, _need in pairs)
+    # no light block may hold a value the generator would not make
+    assert themes.palette_light_stale(PAL) == []
 
 
 def test_lagoon_is_the_brand_palette():
@@ -46,7 +73,9 @@ def test_lagoon_is_the_brand_palette():
     # lifted to 3:1 on every panel)
     r = themes.roles("lagoon", "dark", PAL)
     assert (r["primary"], r["accent"], r["bg"]) == ("#33cdb8", "#f6b44c", "#0a1113")
-    assert themes.roles("lagoon", "light", PAL)["primary"] == "#0a7a70"
+    # light mode: the research recipe (scripts/theme_palettes.json: lightRecipe), as it is
+    light = themes.roles("lagoon", "light", PAL)
+    assert (light["primary"], light["n0"], light["n1"], light["n11"]) == ("#0e7f71", "#ffffff", "#f7fbfa", "#152220")
 
 
 def test_teal_moves_to_the_theme_and_status_colours_stay():

@@ -20,7 +20,7 @@
   backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   border: 1px solid var(--kb-line-12);
   border-radius: var(--window-radius, 14px);
-  box-shadow: 0 25px 65px rgba(0, 0, 0, 0.88), 0 0 24px rgba(var(--accent-rgb), calc(0.18 * var(--window-glow-enabled, 1)));
+  box-shadow: var(--kb-elev-3, 0 25px 65px rgba(0, 0, 0, 0.88), 0 0 24px rgba(var(--accent-rgb), calc(0.18 * var(--window-glow-enabled, 1))));
   overflow: hidden;
   resize: both;
   z-index: var(--z-window-base, 1000);

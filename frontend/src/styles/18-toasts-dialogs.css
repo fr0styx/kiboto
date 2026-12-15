@@ -3,7 +3,7 @@
    ========================================================================= */
 /* Toast headings: readable on both themes (at least 4.5:1 on the toast background) */
 :root { --kb-toast-err: #ef4444; --kb-toast-warn: #f59e0b; --kb-toast-ok: #22c55e; --kb-toast-info: var(--c-info-text); }
-body.theme-light { --kb-toast-err: #b91c1c; --kb-toast-warn: #b45309; --kb-toast-ok: #15803d; --kb-toast-info: #2152ad; }
+body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var(--role-warning-text); --kb-toast-ok: var(--role-success-text); --kb-toast-info: var(--role-info-text); }
 
 /* UX-22: the server's own words under a translated error */
 .top-toast-details { margin-top: var(--kb-space-1); font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
@@ -39,7 +39,7 @@ body.theme-light { --kb-toast-err: #b91c1c; --kb-toast-warn: #b45309; --kb-toast
   backdrop-filter: blur(16px);
   border: 1px solid var(--kb-line-15);
   border-radius: 10px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 1px rgba(255, 255, 255, 0.2);
+  box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 1px rgba(255, 255, 255, 0.2));
   padding: 10px 16px;
   display: flex;
   align-items: center;
@@ -89,7 +89,7 @@ body.theme-light { --kb-toast-err: #b91c1c; --kb-toast-warn: #b45309; --kb-toast
   backdrop-filter: blur(20px);
   border: 1px solid rgba(245, 158, 11, 0.5);
   border-radius: 12px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(245, 158, 11, 0.2);
+  box-shadow: var(--kb-elev-4, 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(245, 158, 11, 0.2));
   flex-direction: column;
   overflow: hidden;
   font-family: inherit;
@@ -119,6 +119,7 @@ body.theme-light { --kb-toast-err: #b91c1c; --kb-toast-warn: #b45309; --kb-toast
 #top-toast-container .tst-msg { font-size: var(--kb-fs-xs); color: var(--kb-text-bright); line-height: 1.4; word-break: break-word; }
 #top-toast-container .tst-act { background: rgba(var(--c-primary-text-rgb), 0.2); border: 1px solid var(--c-primary-text); color: var(--kb-text-accent); font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; padding: 4px 10px; border-radius: 4px; margin-right: 6px; }
 #top-toast-container .tst-close { background: transparent; border: none; color: var(--kb-text-muted); font-size: 18px; cursor: pointer; padding: 2px 6px; line-height: 1; border-radius: 4px; }
+#top-toast-container .tst-close:hover { color: var(--kb-text-strong); background: var(--kb-glaze-10); }
 #confirm-toast-modal .cfd-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--kb-line-8); background: rgba(var(--c-primary-rgb), 0.1); }
 #confirm-toast-modal .cfd-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--kb-confirm-title); }
 #confirm-toast-modal .cfd-body { padding: 16px 20px; }

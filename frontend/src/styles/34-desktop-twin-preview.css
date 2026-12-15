@@ -247,7 +247,7 @@
   transform: translateY(-3px);
   border-color: var(--lt-r-ffffff40, rgba(255, 255, 255, 0.25));
   background: var(--kb-glaze-6);
-  box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--kb-elev-4, 0 10px 24px -6px rgba(0, 0, 0, 0.5));
 }
 
 /* the card's own button covers it; the action buttons lie above it */
@@ -315,7 +315,7 @@
   letter-spacing: 0.5px;
   padding: 2px 7px;
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--kb-elev-2, 0 2px 8px rgba(0, 0, 0, 0.5));
   pointer-events: none;
   animation: wpActivePop 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }

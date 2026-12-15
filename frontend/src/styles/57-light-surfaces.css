@@ -20,23 +20,158 @@
 
 /* The active state of the system button (09-drawer-cards.css) */
 body.theme-light {
-  --pill-active-bg: rgba(10, 122, 112, 0.12);
-  --pill-active-fg: #075249;
-  --pill-active-line: rgba(8, 105, 95, 0.55);
+  --pill-active-bg: var(--role-primary-selected);
+  --pill-active-fg: var(--role-primary-strong);
+  --pill-active-line: rgba(var(--role-primary-rgb), 0.55);
   --pill-active-glow: none;
   /* status colours some scripts set by name (their dark-theme fallbacks are too light here) */
-  --danger: #b91c1c;
-  --err: #b91c1c;
-  --alert: #b91c1c;
-  --text: #1a2629;
+  --danger: var(--role-danger-text);
+  --err: var(--role-danger-text);
+  --alert: var(--role-danger-text);
+  --text: var(--role-n11);
 }
 
 /* Labels set on the --ok2 fill, which is dark in the light theme */
 body.theme-light .wallpaper-card-active-indicator,
 body.theme-light .wallpaper-card-active-indicator span { color: #ffffff; }
 
-/* Window glass in the light theme: a light tint, and a faint shade for the sidebars */
+/* =========================================================================
+   LIGHT SURFACES BY ROLE (lightfix-a): four levels — the desktop, n2 for frames (window sidebars),
+   n1 for window bodies, n0 (white) for content and cards — each edge marked once, glass that carries
+   words at .80 (top bar) to .94 (window body), words on glass in text1/text2 only.
+   ========================================================================= */
+
+/* Window bodies: n1 glass, never more see-through than .94 in light (dark keeps A11-UX-2's .88);
+   their sidebars and strips are the frame step, n2 at .88 */
 body.theme-light {
-  --win-tint: 246, 248, 249;
-  --win-side: 15, 40, 45;
+  --win-tint: var(--role-n1-rgb);
+  --win-side: var(--role-n2-rgb);
+  --win-glass: max(var(--glass-opacity), 0.94);
 }
+body.theme-light .mgmt-sidebar {
+  background: rgba(var(--role-n2-rgb), 0.88);
+  border-color: var(--kb-stroke-1);
+}
+
+/* The top bar: n1 glass at .80 with a strong blur, words in text1/text2, chips by role */
+body.theme-light .suite-navbar {
+  background: rgba(var(--role-n1-rgb), 0.8);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border-bottom-color: var(--kb-stroke-1);
+}
+body.theme-light .suite-pill { background: var(--role-n0); border-color: var(--kb-stroke-2); color: var(--role-n10); }
+body.theme-light .suite-pill strong { color: var(--role-n11); }
+body.theme-light .suite-toolkit-btn {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-4);
+  color: var(--role-n11);
+  box-shadow: var(--kb-elev-1);
+}
+body.theme-light .suite-toolkit-btn:hover { background: var(--role-n3); border-color: var(--role-n7); color: var(--role-n11); }
+
+/* Settings' sidebar: labels in text1, icons in text2; the page you are on is the accent's selected
+   tint, its label in the strong accent and a 3 px bar in the fill (no glow) */
+body.theme-light .mgmt-sidebar-item { color: var(--role-n11); }
+body.theme-light .mgmt-sidebar-item .mgmt-sidebar-svg { color: var(--role-n10); }
+body.theme-light .mgmt-sidebar-item:hover { background: var(--kb-hover); color: var(--role-n11); }
+body.theme-light .mgmt-sidebar-item.active {
+  background: var(--role-primary-selected);
+  border-color: transparent;
+  color: var(--role-primary-strong);
+}
+body.theme-light .mgmt-sidebar-item.active .mgmt-sidebar-svg { color: var(--role-primary-text); }
+body.theme-light .mgmt-sidebar-item.active::before { background: var(--role-primary); box-shadow: none; }
+
+/* Cards: white content on the window body, one .10 stroke and no shadow (their hover stays theirs) */
+body.theme-light :where(.look-card, .look-next, .nt-card, .sth-box, .sth-card, .apps-card, .dup-card, .phi-card, .aps-card, .aps-reach-card, .aps-set-card, .calx-card, .kibs-card, .hwh-card, .acc-card, .pa-set-card, .apc-card, .cw-card, .kibf-card, .ncs-card) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+}
+
+/* Desktop widgets: white glass (.86 / .90 / solid for Subtle / Standard / Solid), level 2 */
+body.theme-light .desktop-widget { background: rgba(var(--role-n0-rgb), 0.9); border-color: var(--kb-stroke-2); }
+body.theme-light #desktop-widgets-container.glass-subtle .desktop-widget { background: rgba(var(--role-n0-rgb), 0.86); }
+body.theme-light #desktop-widgets-container.glass-standard .desktop-widget { background: rgba(var(--role-n0-rgb), 0.9); }
+body.theme-light #desktop-widgets-container.glass-solid .desktop-widget { background: var(--role-n0); }
+
+/* Desktop icons: one white glass tile; the glyph sits on it without a second, pale frame */
+body.theme-light :is(.chassis-desktop-icon, .management-desktop-icon) {
+  background: rgba(var(--role-n0-rgb), 0.88);
+  border-color: var(--kb-stroke-2);
+}
+body.theme-light :is(.chassis-desktop-icon, .management-desktop-icon):hover {
+  background: var(--role-n0);
+  border-color: rgba(var(--role-primary-rgb), 0.45);
+}
+body.theme-light .console-hero-box,
+body.theme-light .chassis-hero-box:hover .console-hero-box {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+body.theme-light .console-hero-icon { color: var(--role-primary-text); filter: none; }
+
+/* The dock: n1 glass at .86, a .10 stroke and level 2; glyphs in text1 on no tile of their own; the
+   app in front on the accent's selected tint; the running dots in text2 and the fill (3:1 or more) */
+body.theme-light .os-dock {
+  background: rgba(var(--role-n1-rgb), 0.86);
+  border-color: var(--kb-stroke-2);
+  box-shadow: var(--kb-elev-2);
+}
+body.theme-light .dock-item { background: transparent; border-color: transparent; }
+body.theme-light .os-dock .dock-item:hover { background: var(--kb-hover); border-color: var(--kb-stroke-1); }
+body.theme-light .dock-item svg { color: var(--role-n11); filter: none; }
+body.theme-light .dock-item::after { background: var(--role-n10); }
+body.theme-light .dock-item.active-window {
+  background: var(--role-primary-selected);
+  border-color: rgba(var(--role-primary-rgb), 0.35);
+}
+body.theme-light .dock-item.active-window svg { color: var(--role-primary-strong); }
+body.theme-light .dock-item.active-window::after { background: var(--role-primary); }
+/* the unread count: white on the danger red (text1 on it read 2.4:1) */
+body.theme-light #dock-notif-badge { background: var(--role-danger); color: var(--role-on-danger); border-color: var(--role-n0); }
+
+/* Widget glass before widgets.js has run (index.html's early style) and the top bar's AI dot */
+body.theme-light {
+  --kb-widget-subtle: rgba(var(--role-n0-rgb), 0.86);
+  --kb-widget-solid: var(--role-n0);
+  --kb-ai-dot: var(--role-primary);
+  --kb-ai-glow: none;
+}
+/* gauge tracks (white at 8 % in dark) and the GPU arc in the AI ink */
+body.theme-light .circle-bg { stroke: var(--role-n5); }
+body.theme-light #w-ai-gpu-arc { stroke: var(--kb-text-ai); }
+/* the time zone picker's chevron in text3 (the dark theme's teal read 2.1:1) */
+body.theme-light :is(select.tz-select-input, select.tz-select) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235f6c6a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+/* No see-through (Reduce transparency, More contrast, or a browser without backdrop-filter): every
+   light surface is its opaque level, so words never sit on an unknown wallpaper (the windows are
+   opaque n1 by 03-performance-a11y.css, whose --win-tint is n1 here) */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body.theme-light .suite-navbar,
+  body.theme-light .os-dock { background: var(--role-n1); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body.theme-light .mgmt-sidebar { background: var(--role-n2); }
+  body.theme-light #desktop-widgets-container:is(.glass-subtle, .glass-standard, .glass-solid) .desktop-widget,
+  body.theme-light .desktop-widget,
+  body.theme-light :is(.chassis-desktop-icon, .management-desktop-icon) { background: var(--role-n0); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.theme-light .suite-navbar,
+  body.theme-light .os-dock { background: var(--role-n1); }
+  body.theme-light .mgmt-sidebar { background: var(--role-n2); }
+  body.theme-light #desktop-widgets-container:is(.glass-subtle, .glass-standard, .glass-solid) .desktop-widget,
+  body.theme-light .desktop-widget,
+  body.theme-light :is(.chassis-desktop-icon, .management-desktop-icon) { background: var(--role-n0); }
+  body.theme-light { --win-glass: 1; }
+}
+
+/* Appearance's desktop preview draws the light desktop in light mode: n1 window, n1 dock, ink bars */
+body.theme-light .desktop-twin-viewport { background: radial-gradient(circle at 50% 50%, var(--role-n1) 0%, var(--role-desktop) 70%); }
+body.theme-light .dt-window { background: rgba(var(--role-n1-rgb), max(var(--preview-glass-opacity, var(--glass-opacity, 0.72)), 0.94)); }
+body.theme-light .dt-window-header { background: var(--kb-wash); border-bottom-color: var(--kb-stroke-1); }
+body.theme-light .dt-mock-line { background: var(--kb-pressed); }
+body.theme-light .dt-dock { background: rgba(var(--role-n1-rgb), 0.86); border-color: var(--kb-stroke-2); }
+body.theme-light .dt-dock-icon { background: var(--kb-pressed); border-color: var(--kb-stroke-1); }

@@ -29,32 +29,97 @@ def test_sources_are_fully_converted():
     assert not left, "run: python scripts/light_theme.py convert  (unconverted colours in " + ", ".join(left) + ")"
 
 
-@pytest.mark.parametrize(
-    "c", ["#ffffff", "#e2e8f0", "#94a3b8", "#00f0ff", "#38bdf8", "#22c55e", "#fca5a5", "#f5b731", "#c084fc"]
-)
-def test_light_text_reads_on_every_light_surface(c):
+THEME_NAMES = ("lagoon", "fjord", "moss", "heather", "canyon")
+# Subtle and Strong (the tint slider's chroma factor at its ends)
+TINTS = [(t, k) for t in THEME_NAMES for k in sorted({1.0, lt.themes.TINT_MAX[t]})]
+TEXT = ["#ffffff", "#e2e8f0", "#94a3b8", "#00f0ff", "#38bdf8", "#22c55e", "#fca5a5", "#f5b731", "#c084fc", "#ff4d6d"]
+
+
+@pytest.mark.parametrize("theme,k", TINTS)
+@pytest.mark.parametrize("c", TEXT)
+def test_light_text_reads_on_every_light_surface(c, theme, k):
+    """lightfix-a: each word becomes a role, and every role reads at 4.5:1 on the opaque surfaces it
+    sits on (n0 content, n1 window, n2 sidebar, n3 control) in every theme, Subtle and Strong."""
     value = lt.light_text(lt.parse(c))
     assert value is not None
-    assert lt.contrast(lt.parse(value)[:3], lt.DARKEST_SURFACE) >= 4.5
-    assert lt.contrast(lt.parse(value)[:3], (255, 255, 255)) >= 4.5
+    fg = lt.resolve(value, theme, k)[:3]
+    for surface in ("n0", "n1", "n2", "n3"):
+        bg = lt.resolve(f"var(--role-{surface})", theme, k)[:3]
+        assert lt.contrast(fg, bg) >= 4.5, (c, value, theme, k, surface)
+    if value in ("var(--role-n11)", "var(--role-n10)"):  # text1 and text2 also on n4 (pressed controls)
+        assert lt.contrast(fg, lt.resolve("var(--role-n4)", theme, k)[:3]) >= 4.5, (c, theme, k)
 
 
 def test_light_text_keeps_the_hue():
-    r, g, b, _ = lt.parse(lt.light_text(lt.parse("#22c55e")))
-    assert g > r and g > b  # green stays green
+    assert lt.light_text(lt.parse("#22c55e")) == "var(--role-success-text)"
+    for theme in THEME_NAMES:
+        r, g, b, _ = lt.resolve(lt.light_text(lt.parse("#22c55e")), theme)
+        assert g > r and g > b, theme  # green stays green
+    assert lt.light_text(lt.parse("#33cdb8")) == "var(--role-primary-text)"  # the theme's own colour
+    assert lt.light_text(lt.parse("#f26b5e")) == "var(--role-danger-text)"
 
 
+def test_light_words_go_by_how_bright_they_were():
+    """White and grey words take one of three text levels, by how they read over a dark panel."""
+    assert lt.light_text(lt.parse("#ffffff")) == "var(--role-n11)"
+    assert lt.light_text(lt.parse("#94a3b8")) == "var(--role-n10)"
+    assert lt.light_text(lt.parse("rgba(255, 255, 255, 0.4)")) == "var(--role-n9)"
+
+
+@pytest.mark.parametrize("theme", THEME_NAMES)
 @pytest.mark.parametrize(
     "c", ["#0d141e", "rgba(13, 20, 30, 0.88)", "#111a24", "rgba(0, 0, 0, 0.35)", "rgba(255, 255, 255, 0.05)"]
 )
-def test_dark_surfaces_become_light(c):
-    r, g, b, a = lt.parse(lt.light_background(lt.parse(c)))
-    assert lt.lum(r, g, b) > 0.8 or a <= 0.06  # a light surface, or only a faint tint
+def test_dark_surfaces_become_light(c, theme):
+    r, g, b, a = lt.resolve(lt.light_background(lt.parse(c)), theme)
+    assert lt.lum(r, g, b) > 0.8 or a <= 0.1  # a light surface, or only a faint wash of the ink
+
+
+def test_surfaces_take_the_roles():
+    assert lt.light_background(lt.parse("#0d141e")) == "var(--role-n0)"  # content is white
+    assert lt.light_background(lt.parse("rgba(0, 0, 0, 0.35)")) == "var(--kb-hover)"
+    assert lt.light_background(lt.parse("rgba(255, 255, 255, 0.12)")) == "var(--kb-pressed)"
+    assert lt.light_border(lt.parse("rgba(255, 255, 255, 0.08)")) == "var(--kb-stroke-2)"
+    assert lt.light_border(lt.parse("rgba(255, 255, 255, 0.2)")) == "var(--kb-stroke-4)"
 
 
 def test_coloured_fills_keep_their_colour():
     assert lt.light_background(lt.parse("#0284c7")) is None
-    assert lt.light_background(lt.parse("rgba(37, 194, 160, 0.15)")) is None
+    assert lt.light_background(lt.parse("rgba(16, 185, 129, 0.15)")) is None  # an "ok" green wash
+    # Lagoon's teal wash (1.04 to 1.36:1 on white as a selection) is a wash of the theme's fill
+    assert lt.light_background(lt.parse("rgba(37, 194, 160, 0.15)")) == "rgba(var(--role-primary-rgb), 0.15)"
+
+
+def test_the_ai_violet_reads_in_every_theme():
+    for theme, k in TINTS:
+        for surface in ("n0", "n1", "n2", "n3", "n4"):
+            bg = lt.resolve(f"var(--role-{surface})", theme, k)[:3]
+            assert lt.contrast(lt.parse(lt.VIOLET_INK)[:3], bg) >= 4.5, (theme, k, surface)
+
+
+def test_black_shadows_become_light_elevation_levels():
+    """lightfix-a: light mode draws a tinted, layered shadow per level instead of the dark black one;
+    the dark themes keep the original as the fallback."""
+    assert lt.rewrite_css(".x-menu { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }") == (
+        ".x-menu { box-shadow: var(--kb-elev-4, 0 8px 24px rgba(0, 0, 0, 0.5)); }"
+    )
+    assert lt.elevation("0 4px 10px rgba(0, 0, 0, 0.3)", ".dock-item") == 0  # the dock glass is the level
+    assert lt.elevation("0 8px 32px rgba(0, 0, 0, 0.45)", ".desktop-widget") == 2
+    assert lt.elevation("0 30px 80px rgba(0, 0, 0, 0.6)", ".x-window") == 3
+    assert lt.elevation("0 1px 2px rgba(0, 0, 0, 0.4)", ".x-card") == 1
+    assert lt.elevation("inset 0 1px 0 rgba(0, 0, 0, 0.3)", ".x") is None  # an inset only: kept
+    out = lt.rewrite_css(".y { box-shadow: var(--kb-elev-2, 0 8px 32px rgba(0, 0, 0, 0.45)); }")
+    assert out == ".y { box-shadow: var(--kb-elev-2, 0 8px 32px rgba(0, 0, 0, 0.45)); }"  # once only
+    text = lt.palette_text()
+    for n in range(5):
+        assert f"--kb-elev-{n}: " in text
+    assert "rgba(0, 0, 0" not in text.split("--kb-elev-0", 1)[1].split("--kb-elev-quiet", 1)[0]
+
+
+def test_resolve_reads_the_roles_of_a_theme():
+    assert lt.resolve("var(--role-n0)", "lagoon") == (255, 255, 255, 1.0)
+    assert lt.resolve("rgba(var(--role-primary-rgb), 0.15)", "lagoon")[3] == 0.15
+    assert lt.resolve("var(--kb-stroke-2)", "lagoon")[3] == 0.1
 
 
 def test_other_themes_get_the_original_colour():
@@ -122,7 +187,7 @@ def test_the_front_screen_preview_keeps_its_dark_colours():
 # --- UX-10: semantic colour tokens --------------------------------------------------------
 
 # var(--lt-...) colours left in the sources; lower it when you replace some, never raise it
-HARD_CODED_BASELINE = 811
+HARD_CODED_BASELINE = 493
 
 
 def _sources_text():

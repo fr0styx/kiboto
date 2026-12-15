@@ -29,10 +29,15 @@ screen. convert writes the token for those colours; new code should use the name
 from __future__ import annotations
 
 import colorsys
+import functools
 import glob
+import json
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import themes  # noqa: E402  (scripts/themes.py: the role ramp)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND = os.path.join(ROOT, "frontend")
@@ -75,7 +80,7 @@ PAGE = (245, 249, 249)
 DARKEST_SURFACE = (214, 223, 224)
 # Text set in the brand colour gets a dark shade in the light theme (the brand stays for fills)
 BRAND_VARS = ("brand", "accent-cyan")
-BRAND_INK = "#08695f"
+BRAND_INK = "var(--role-primary-text)"
 
 # Semantic colour tokens (UX-10): (kind, rrggbbaa) -> token. t = text, r = border, b = background.
 # Lines, glazes (white over a surface) and shades (black over it) are named by their opacity
@@ -205,53 +210,212 @@ def saturated_fill(rgba) -> bool:
     return a >= 0.6 and s >= 0.35 and 0.05 <= y <= 0.6
 
 
+# --- Light values by role (lightfix-a) ----------------------------------------------------------
+# Each dark colour is given the light ROLE that does its job (scripts/themes.py: the role ramp in
+# theme_palettes.json), not an inversion of itself: words get one of three text levels or a status
+# or accent ink, surfaces the content white or the control grey, glazes and shades the hover and
+# pressed washes, lines the strokes. A theme only changes the roles.
+
+
+def _okl(rgb) -> tuple[float, float, float]:
+    return themes.to_lch(rgb)
+
+
+def ink_for(L: float, C: float, H: float) -> str:
+    """The light role for a coloured word, by its hue (OKLCH degrees)."""
+    if 172 <= H < 205:
+        return "var(--role-primary-text)"  # the theme's own colour (Lagoon's teal and its kin)
+    if 115 <= H < 172:
+        return "var(--role-success-text)"
+    if 40 <= H < 115:
+        return "var(--role-warning-text)"
+    if 205 <= H < 275:
+        return "var(--role-info-text)"
+    if 275 <= H < 345:
+        return VIOLET_INK  # the AI's violet: no role, one calm ink in every theme
+    return "var(--role-danger-text)"
+
+
+# the AI's violet as a word: OKLCH .47 lightness, a calm chroma (7.0:1 on white, 5.6:1 on n4 in every theme)
+VIOLET_INK = "#6c3fb4"
+
+
 def light_text(rgba):
-    """Dark ink for a light text colour (None when it already reads on light surfaces)."""
+    """The role for a light word (None when it already reads on light surfaces)."""
     r, g, b, a = rgba
-    if a == 0 or contrast((r, g, b), DARKEST_SURFACE) >= 4.6:
+    if a == 0 or (a >= 0.99 and contrast((r, g, b), DARKEST_SURFACE) >= 4.6):
         return None
-    h, lig, s = hls(r, g, b)
-    if s < 0.35 and lig >= 0.5:  # whites and slate greys
-        return css((14, 28, 30) if lig >= 0.86 else (26, 38, 41) if lig >= 0.7 else (74, 92, 96))
-    l2 = min(lig, 0.5)
-    rgb = from_hls(h, l2, s)
-    while contrast(rgb, DARKEST_SURFACE) < 4.6 and l2 > 0.05:
-        l2 -= 0.01
-        rgb = from_hls(h, l2, s)
-    return css(rgb)
+    L, C, H = _okl((r, g, b))
+    if C < 0.04:  # white and grey words: the level they read at over a dark panel (L .17)
+        eff = a * L + (1 - a) * 0.17
+        return "var(--role-n11)" if eff >= 0.9 else "var(--role-n10)" if eff >= 0.62 else "var(--role-n9)"
+    return ink_for(L, C, H)
 
 
 def light_background(rgba):
+    """The role for a dark-theme fill (None when light mode keeps it: light fills, coloured fills)."""
     r, g, b, a = rgba
     if a < 0.02:
         return None
     y = lum(r, g, b)
-    h, lig, s = hls(r, g, b)
-    # faint, because nested glazes and shades add up (a shade on a card on a panel)
-    if y > 0.6:  # white glaze -> faint slate tint; opaque light backgrounds stay
-        return css(SLATE, min(0.06, max(0.02, a * 0.6))) if a < 0.3 else None
-    if lig < 0.03 and a < 0.95:  # black shade
-        return css(SLATE, min(0.06, max(0.02, a * 0.15)))
-    if y < 0.06:  # dark surface -> light surface with the same tint
-        # nearly opaque: a translucent light panel over the dark wallpaper would turn grey
-        rgb = from_hls(h, 1 - lig * 0.35, min(s, 0.5) * 0.5)
-        return css(rgb, max(a, 0.96))
-    if s < 0.15 and y < 0.35:  # mid grey surface
-        return css(from_hls(h, 1 - lig * 0.25, s), max(a, 0.96))
-    return None  # coloured fills keep their colour
+    _h, lig, s = hls(r, g, b)
+    if y > 0.6:  # a white glaze: a wash of the ink; opaque light backgrounds stay
+        if a >= 0.3:
+            return None
+        return "var(--kb-wash)" if a <= 0.035 else "var(--kb-hover)" if a <= 0.08 else "var(--kb-pressed)"
+    if lig < 0.03 and a < 0.95:  # a black shade (a well, a scrim): a wash too
+        return "var(--kb-wash)" if a <= 0.25 else "var(--kb-hover)" if a < 0.6 else "var(--kb-pressed)"
+    if y < 0.06:  # a dark panel: content is white, raised controls one step down
+        role = "n0" if _okl((r, g, b))[0] < 0.27 else "n3"
+        return f"var(--role-{role})" if a >= 0.86 else "rgba(var(--role-n0-rgb), 0.92)"
+    if s < 0.15 and y < 0.35:  # a mid grey (a chip, a track)
+        return "var(--role-n3)" if a >= 0.86 else "var(--kb-pressed)" if a >= 0.3 else "var(--kb-hover)"
+    return _accent_wash(rgba)  # coloured fills keep their colour; Lagoon's teal washes take the fill
+
+
+def _accent_wash(rgba):
+    """A see-through wash of Lagoon's teal: the same wash of the theme's fill (its bright teal read
+    1.04 to 1.36:1 on white as a selection)."""
+    r, g, b, a = rgba
+    L, C, H = _okl((r, g, b))
+    if a >= 0.5 or C < 0.06 or not 172 <= H < 205:  # teal only: the greens of "ok" keep their colour
+        return None
+    return f"rgba(var(--role-primary-rgb), {round(a, 3)})"
 
 
 def light_border(rgba):
+    """The stroke for a dark-theme line: divider .08, card .10 and .12, control .16 (of the ink)."""
     r, g, b, a = rgba
     y = lum(r, g, b)
     if y > 0.6 and a < 0.5:
-        return css(SLATE, min(0.28, max(0.08, a * 1.6)))
+        return (
+            "var(--kb-stroke-1)"
+            if a <= 0.06
+            else "var(--kb-stroke-2)"
+            if a <= 0.1
+            else "var(--kb-stroke-3)"
+            if a <= 0.14
+            else "var(--kb-stroke-4)"
+        )
     if y < 0.06 and a > 0.3:
-        return css(SLATE, 0.16)
-    return None
+        return "var(--kb-stroke-4)"
+    return _accent_wash(rgba)
 
 
 LIGHT = {"t": light_text, "b": light_background, "r": light_border}
+
+
+def resolve(value: str, theme: str = "lagoon", k_max: float = 1.0):
+    """The colour a light value is in a theme (rgba), with the tint slider's chroma factor k_max
+    (1 = Subtle, themes.TINT_MAX = Strong): var(--role-x), rgba(var(--role-x-rgb), a), the washes
+    and strokes, or a literal. For the tests and the contrast checks."""
+    m = re.fullmatch(r"var\(--kb-([\w-]+)\)", value)
+    if m and m.group(1) in COMPOSITES:
+        return resolve(COMPOSITES[m.group(1)], theme, k_max)
+    roles = themes._light_at(_palettes()["themes"][theme]["light"], k_max)
+    m = re.fullmatch(r"var\(--role-([\w-]+)\)", value)
+    if m:
+        return (*roles[m.group(1)][:3], 1.0)
+    m = re.fullmatch(r"rgba\(var\(--role-([\w-]+)-rgb\), ([\d.]+)\)", value)
+    if m:  # the triplets do not follow the slider
+        rgb = parse(_palettes()["themes"][theme]["light"][m.group(1)])
+        assert rgb, m.group(1)
+        return (*rgb[:3], float(m.group(2)))
+    return parse(value)
+
+
+@functools.cache
+def _palettes() -> dict:
+    with open(themes.PALETTES, encoding="utf-8") as f:
+        return json.load(f)
+
+
+# --- Elevation (lightfix-a) -----------------------------------------------------------------------
+# Light mode never draws the dark theme's black shadows: each box-shadow with a black layer becomes
+# var(--kb-elev-<n>, <the original>), so the dark themes keep the original and light mode draws the
+# level's tinted, layered shadow (58-light-palette.css). 1 card, 2 widget/raised, 3 window or dialog,
+# 4 menu/popover; 0 (none) for dock icons, sidebar entries and desktop icon tiles.
+BOX = re.compile(r"(?<![\w-])(box-shadow)(\s*:\s*)([^;{}\"'`]+)")
+BLACK = re.compile(r"rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*[\d.]+\s*\)")
+ELEV_NONE = re.compile(r"dock-item|mgmt-sidebar-item|desktop-shortcut|desktop-icon|studio-icon")
+ELEV_RAISED = re.compile(r"widget")
+ELEV_FLOAT = re.compile(r"menu|popover|dropdown|context|flyout|tooltip|suggest|toast|preview|picker|sheet|panel")
+ELEVATION = {
+    0: "none",
+    1: "0 1px 2px rgba(var(--role-ink-rgb), 0.06)",
+    2: "0 0 0 1px rgba(var(--role-ink-rgb), 0.05), 0 1px 2px rgba(var(--role-ink-rgb), 0.06), "
+    "0 4px 12px rgba(var(--role-ink-rgb), 0.08)",
+    3: "0 0 0 1px rgba(var(--role-ink-rgb), 0.08), 0 8px 24px rgba(var(--role-ink-rgb), 0.12), "
+    "0 24px 64px rgba(var(--role-ink-rgb), 0.14)",
+    4: "0 0 0 1px rgba(var(--role-ink-rgb), 0.08), 0 8px 16px -4px rgba(var(--role-ink-rgb), 0.12), "
+    "0 16px 40px -8px rgba(var(--role-ink-rgb), 0.16)",
+}
+# a window behind the one in front: about half of level 3
+ELEVATION_QUIET = (
+    "0 0 0 1px rgba(var(--role-ink-rgb), 0.06), 0 4px 12px rgba(var(--role-ink-rgb), 0.06), "
+    "0 12px 32px rgba(var(--role-ink-rgb), 0.07)"
+)
+
+
+# washes (hover .05, pressed .09, a faint .03) and strokes (divider .08, card .10 and .12, control .16)
+# of the theme's ink, and words that are off (text1 at 38 %)
+COMPOSITES = {
+    "wash": "rgba(var(--role-ink-rgb), 0.03)",
+    "hover": "rgba(var(--role-ink-rgb), 0.05)",
+    "pressed": "rgba(var(--role-ink-rgb), 0.09)",
+    "stroke-1": "rgba(var(--role-ink-rgb), 0.08)",
+    "stroke-2": "rgba(var(--role-ink-rgb), 0.1)",
+    "stroke-3": "rgba(var(--role-ink-rgb), 0.12)",
+    "stroke-4": "rgba(var(--role-ink-rgb), 0.16)",
+    "text-disabled": "color-mix(in srgb, var(--role-n11) 38%, transparent)",
+}
+
+
+def _layers(value: str) -> list[str]:
+    out, depth, cur = [], 0, ""
+    for ch in value:
+        depth += ch == "("
+        depth -= ch == ")"
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    return out + [cur.strip()]
+
+
+def elevation(value: str, selector: str = "") -> int | None:
+    """The light elevation for a box-shadow, or None when it has no outer black layer."""
+    outer = [p for p in _layers(value) if "inset" not in p and BLACK.search(p)]
+    if not outer:
+        return None
+    if ELEV_NONE.search(selector):
+        return 0
+    if ELEV_RAISED.search(selector):
+        return 2
+    if ELEV_FLOAT.search(selector):
+        return 4
+    blur = 0.0
+    for p in outer:
+        nums = [t for t in BLACK.sub("", p).split() if re.fullmatch(r"-?[\d.]+(?:px)?", t)]
+        blur = max(blur, float(nums[2].removesuffix("px")) if len(nums) > 2 else 0.0)
+    return 3 if blur >= 50 else 4 if blur > 20 else 2 if blur > 6 else 1
+
+
+def _elevate(selector: str):
+    def sub(m):
+        value = m.group(3).rstrip()
+        imp = ""
+        if value.endswith("!important"):
+            value, imp = value[: -len("!important")].rstrip(), " !important"
+        if value.startswith("var(--kb-elev") or "${" in value:
+            return m.group(0)
+        n = elevation(value, selector)
+        if n is None:
+            return m.group(0)
+        return f"{m.group(1)}{m.group(2)}var(--kb-elev-{n}, {value}){imp}" + m.group(3)[len(m.group(3).rstrip()) :]
+
+    return sub
 
 
 def kind(prop: str) -> str:
@@ -304,6 +468,17 @@ def _light_defined() -> set[str]:
 
 
 LIGHT_DEFINED = _light_defined()
+# what 58-light-palette.css defines for light mode: the roles and what is drawn from them
+LIGHT_ONLY = (
+    "--lt-",
+    "--role-",
+    "--kb-elev-",
+    "--kb-wash",
+    "--kb-hover",
+    "--kb-pressed",
+    "--kb-stroke-",
+    "--kb-text-disabled",
+)
 # var(--lt-ink-brand, var(--brand, var(--lt-t-..., X))) -> the inner one is never used
 _REDUNDANT = re.compile(
     r"var\(--lt-ink-brand, var\((--[\w-]+),\s*var\(--lt-t-[0-9a-f]{8},\s*([^()]*(?:\([^()]*\))?)\)\)\)"
@@ -318,7 +493,7 @@ def _fallbacks(prop: str, value: str) -> str:
     def fb(m):
         name, lit = m.group(1), m.group(2)
         p = parse(lit)
-        if name in LIGHT_DEFINED or name.startswith("--lt-") or not p or LIGHT[k](p) is None:
+        if name in LIGHT_DEFINED or name.startswith(LIGHT_ONLY) or not p or LIGHT[k](p) is None:
             return m.group(0)
         if k == "t" and name[2:] in BRAND_VARS:  # covered by --lt-ink-brand
             return m.group(0)
@@ -345,8 +520,8 @@ def _as_lagoon(value: str) -> str:
     return value
 
 
-def rewrite_block(block: str) -> str:
-    """Rewrites the declarations of one CSS rule or style attribute."""
+def rewrite_block(block: str, selector: str = "") -> str:
+    """Rewrites the declarations of one CSS rule (selector: its selector) or style attribute."""
     keep_text = False
     for m in DECL.finditer(block):
         background = _as_lagoon(m.group(3))
@@ -367,7 +542,9 @@ def rewrite_block(block: str) -> str:
 
         def col(cm):
             p = parse(cm.group(0))
-            if not p or LIGHT[k](p) is None:
+            # a teal wash not wrapped yet stays a literal: wrapping it would move it to each theme's
+            # hue in dark mode too (the dark themes stay exactly as they are)
+            if not p or LIGHT[k](p) is None or (k != "t" and _accent_wash(p)):
                 return cm.group(0)
             if (k, key(p)) in SEMANTIC:
                 return f"var(--{SEMANTIC[(k, key(p))]})"
@@ -381,7 +558,7 @@ def rewrite_block(block: str) -> str:
             return m.group(0)
         return m.group(1) + m.group(2) + f"var(--lt-text-shadow, {value})"
 
-    return SHADOW.sub(shadow, DECL.sub(decl, block))
+    return BOX.sub(_elevate(selector), SHADOW.sub(shadow, DECL.sub(decl, block)))
 
 
 def _skip_ranges(text: str) -> list[tuple[int, int]]:
@@ -405,7 +582,7 @@ def rewrite_css(text: str) -> str:
     def rule(m):
         if SKIP_SELECTOR.search(m.group(1)):
             return m.group(0)
-        return m.group(1) + "{" + rewrite_block(m.group(2)) + "}"
+        return m.group(1) + "{" + rewrite_block(m.group(2), m.group(1)) + "}"
 
     return re.sub(r"([^{}]*)\{([^{}]*)\}", rule, text)
 
@@ -483,11 +660,19 @@ def palette_text() -> str:
                 value = LIGHT[m.group(1)](p)
                 if value:
                     found[f"--lt-{m.group(1)}-{m.group(2)}"] = value
+    pal = _palettes()
     lines = [
-        "/* Generated by scripts/light_theme.py from the var(--lt-...) colours in the sources; do not edit.",
-        "   Light-theme values for colours the dark themes hard-code (UX-7). Other themes use the",
+        "/* Generated by scripts/light_theme.py from the var(--lt-...) colours in the sources and the light",
+        "   roles in scripts/theme_palettes.json; do not edit. Light-theme values for colours the dark themes",
+        "   hard-code (UX-7), each drawn from the role that does its job (lightfix-a). Other themes use the",
         "   var() fallbacks, i.e. their original colours. */",
         "body.theme-light:not(.lcd-direct) {",
+        "  /* Lagoon's light roles (scripts/themes.py; a theme's own file sets its own) */",
+        *(f"  {k}: {v};" for k, v in themes.role_vars("lagoon", pal).items()),
+        "  /* drawn from the roles: washes, strokes, disabled words and elevation */",
+        *(f"  --kb-{k}: {v};" for k, v in COMPOSITES.items()),
+        *(f"  --kb-elev-{n}: {v};" for n, v in ELEVATION.items()),
+        f"  --kb-elev-quiet: {ELEVATION_QUIET};",
         f"  --lt-ink-brand: {BRAND_INK};",
         "  --lt-text-shadow: none;",
         *(f"  {k}: {v};" for k, v in sorted(found.items())),

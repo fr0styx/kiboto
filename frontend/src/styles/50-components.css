@@ -48,20 +48,25 @@
   --kb-confirm-title: #93e6d9;
   --kb-confirm-danger-title: #fca5a5;
 }
+/* light mode: the light roles (lightfix-a); one text1, one danger, --kb-line is --kb-line-10 */
 body.theme-light {
-  --kb-text-strong: #0e1c1e;
-  --kb-text: #1a2629;
-  --kb-text-soft: #33464a;
-  --kb-text-muted: #4a5c60;
-  --kb-line: rgba(14, 28, 30, 0.1);
-  --kb-line-strong: rgba(14, 28, 30, 0.16);
-  --kb-surface: rgba(255, 255, 255, 0.7);
-  --kb-surface-line: rgba(10, 122, 112, 0.3);
-  --kb-danger-bg: rgba(220, 38, 38, 0.1);
-  --kb-danger-line: rgba(220, 38, 38, 0.45);
-  --kb-danger-text: #991b1b;
-  --kb-confirm-title: #08695f;
-  --kb-confirm-danger-title: #b91c1c;
+  --kb-text-strong: var(--role-n11);
+  --kb-text: var(--role-n11);
+  --kb-text-soft: var(--role-n10);
+  --kb-text-muted: var(--role-n10);
+  --kb-line: var(--kb-stroke-2);
+  --kb-line-strong: var(--kb-stroke-4);
+  --kb-surface: var(--role-n0);
+  --kb-surface-line: var(--kb-stroke-2);
+  --kb-danger-bg: var(--role-danger-soft);
+  --kb-danger-line: color-mix(in srgb, var(--role-danger) 45%, transparent);
+  --kb-danger-text: var(--role-danger-text);
+  --kb-confirm-ok: var(--role-primary);
+  --kb-confirm-ok-line: var(--role-primary-pressed);
+  --kb-confirm-danger: var(--role-danger);
+  --kb-confirm-danger-line: var(--role-danger);
+  --kb-confirm-title: var(--role-primary-strong);
+  --kb-confirm-danger-title: var(--role-danger-text);
 }
 
 /* Card: a stack of rows. --divided sits under a line, --boxed is a framed tile. */

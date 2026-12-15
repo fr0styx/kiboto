@@ -450,6 +450,7 @@ jobs:
               tests/test_e2e_journeys.py::test_settings_navigation_at_every_width
               tests/test_e2e_keyboard_german.py::test_german_text_fits
               tests/test_e2e_a11y.py::test_settings_in_the_dark_theme_have_no_serious_accessibility_issues
+              tests/test_e2e_a11y.py::test_the_other_light_themes_have_no_serious_accessibility_issues
             idle: false
           # the idle minute (PERF-10, 90 s) on a server no test has touched, and nothing after it
           - shard: "idle minute"

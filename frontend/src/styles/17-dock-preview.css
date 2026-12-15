@@ -17,7 +17,7 @@
   backdrop-filter: blur(20px);
   border: 1px solid var(--lt-r-ffffff29, rgba(255, 255, 255, 0.16));
   border-radius: 14px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85), 0 0 1px rgba(255, 255, 255, 0.25) inset;
+  box-shadow: var(--kb-elev-4, 0 20px 48px rgba(0, 0, 0, 0.85), 0 0 1px rgba(255, 255, 255, 0.25) inset);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -244,7 +244,7 @@
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 20px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--kb-elev-4, 0 4px 12px rgba(0, 0, 0, 0.5));
   display: flex;
   align-items: center;
   gap: 5px;
@@ -280,7 +280,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--kb-elev-2, 0 8px 20px rgba(0, 0, 0, 0.4));
 }
 
 .dock-splash-icon-ring svg {
@@ -330,7 +330,7 @@
   align-items: center;
   gap: 4px;
   text-align: center;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--kb-elev-4, 0 8px 24px rgba(0, 0, 0, 0.6));
 }
 
 .dock-desktop-home-card strong {
@@ -426,4 +426,4 @@
 .dock-preview-summary .dkp-bar { background: var(--kb-glaze-12); height: 6px; border-radius: 3px; overflow: hidden; margin: 6px 0; }
 .dock-preview-summary .dkp-bar-fill { background: var(--ok2); height: 100%; }
 .dock-preview-summary .dkp-file { font-size: var(--kb-fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dock-notif-badge { display: none; position: absolute; top: -2px; right: -2px; background: var(--crit); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 800; padding: 1px 4px; border-radius: 8px; border: 1px solid var(--lt-r-000000ff, #000); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); pointer-events: none; }
+#dock-notif-badge { display: none; position: absolute; top: -2px; right: -2px; background: var(--crit); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 800; padding: 1px 4px; border-radius: 8px; border: 1px solid var(--lt-r-000000ff, #000); box-shadow: var(--kb-elev-1, 0 1px 2px rgba(0, 0, 0, 0.5)); pointer-events: none; }

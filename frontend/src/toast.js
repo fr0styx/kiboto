@@ -242,17 +242,7 @@ function _showTopNotification(msg, type = 'error') {
   container.appendChild(toast);
 
   const closeBtn = toast.querySelector('.top-toast-close');
-  if (closeBtn) {
-    closeBtn.onmouseover = () => {
-      closeBtn.style.color = '#fff';
-      closeBtn.style.background = 'rgba(255,255,255,0.1)';
-    };
-    closeBtn.onmouseout = () => {
-      closeBtn.style.color = '#95a8ab';
-      closeBtn.style.background = 'transparent';
-    };
-    closeBtn.onclick = () => _dismissToastItem(toast);
-  }
+  if (closeBtn) closeBtn.onclick = () => _dismissToastItem(toast); // its hover is in 18-toasts-dialogs.css
 
   requestAnimationFrame(() => {
     toast.classList.add('show');

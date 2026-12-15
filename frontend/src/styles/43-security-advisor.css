@@ -5,7 +5,7 @@
 .sec-advisor-item:hover,
 .sec-advisor-item:focus-visible {
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--kb-elev-4, 0 4px 14px rgba(0, 0, 0, 0.35));
   border-color: var(--brand, #4fd8c4) !important;
 }
 

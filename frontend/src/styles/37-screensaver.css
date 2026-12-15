@@ -101,7 +101,7 @@
 
 .chassis-hero-box.custom-desktop-shortcut:hover {
   border-color: rgba(var(--c-primary-rgb), 0.55);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 16px rgba(var(--c-primary-rgb), 0.3);
+  box-shadow: var(--kb-elev-0, 0 12px 28px rgba(0, 0, 0, 0.65), 0 0 16px rgba(var(--c-primary-rgb), 0.3));
 }
 
 .chassis-hero-box.removing {

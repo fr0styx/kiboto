@@ -9,7 +9,7 @@
   backdrop-filter: blur(28px) saturate(140%);
   border: 1px solid var(--kb-line-14) !important;
   border-radius: 12px !important;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.95), 0 0 35px rgba(var(--c-primary-rgb), 0.2) !important;
+  box-shadow: var(--kb-elev-3, 0 30px 80px rgba(0, 0, 0, 0.95), 0 0 35px rgba(var(--c-primary-rgb), 0.2)) !important;
   width: 620px !important;
   max-width: 95vw !important;
   height: 720px !important;
@@ -21,7 +21,7 @@
 #modal-new-cloud-remote #cloud-remote-window.active-window,
 #cloud-remote-window.active-window {
   border-color: rgba(var(--c-primary-rgb), 0.5) !important;
-  box-shadow: 0 30px 85px rgba(0, 0, 0, 0.95), 0 0 40px rgba(var(--c-primary-rgb), 0.3) !important;
+  box-shadow: var(--kb-elev-3, 0 30px 85px rgba(0, 0, 0, 0.95), 0 0 40px rgba(var(--c-primary-rgb), 0.3)) !important;
 }
 
 #cloud-remote-window[data-maximized="true"] {
@@ -92,7 +92,7 @@
   justify-content: flex-end !important;
   align-items: center !important;
   gap: 10px !important;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: var(--kb-elev-2, 0 -4px 16px rgba(0, 0, 0, 0.4)) !important;
 }
 
 /* Crisp, high-contrast inputs for Cloud Remote dialog */
@@ -188,7 +188,7 @@
   border-radius: 8px !important;
   font-size: var(--kb-fs-xs) !important;
   line-height: 1.45 !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: var(--kb-elev-2, 0 4px 16px rgba(0, 0, 0, 0.4)) !important;
   animation: fadeIn 0.2s ease !important;
 }
 
@@ -199,7 +199,7 @@
   border-radius: 8px !important;
   font-size: var(--kb-fs-xs) !important;
   line-height: 1.45 !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: var(--kb-elev-2, 0 4px 16px rgba(0, 0, 0, 0.4)) !important;
   animation: fadeIn 0.2s ease !important;
 }
 
@@ -280,7 +280,7 @@ body.theme-oled #cloud-remote-window select option {
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(var(--c-primary-text-rgb), 0.2);
+  box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(var(--c-primary-text-rgb), 0.2));
   overflow: hidden;
   resize: none;
 }
@@ -303,7 +303,7 @@ body.theme-oled #cloud-remote-window select option {
   pointer-events: auto;
   background: var(--lt-b-101d1fff, #101d1f); border: 1px solid var(--kb-line-10); border-radius: 14px;
   width: 620px; height: 600px; min-width: 480px; min-height: 360px; max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column;
-  box-shadow: 0 25px 60px rgba(0,0,0,0.9); overflow: hidden;
+  box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0,0,0,0.9)); overflow: hidden;
   resize: both;
 }
 
@@ -319,7 +319,7 @@ body.theme-oled #cloud-remote-window select option {
   resize: none !important;
   overflow: hidden !important;
   border-radius: 12px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.1) !important;
+  box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.1)) !important;
   contain: layout style !important;
 }
 
@@ -440,7 +440,7 @@ body.theme-oled #cloud-remote-window select option {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--kb-elev-2, 0 4px 20px rgba(0, 0, 0, 0.4));
   flex-shrink: 0;
 }
 .smart-report-header {
@@ -537,7 +537,7 @@ body.theme-oled #cloud-remote-window select option {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--kb-elev-2, 0 4px 16px rgba(0, 0, 0, 0.35));
   animation: fadeIn 0.25s ease-out;
 }
 .smart-progress-header {

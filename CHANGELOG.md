@@ -20,6 +20,8 @@ VMs: a backup plan to an encrypted pool says that pool's key must be loaded when
 
 Photos: pictures inside folders other programs make beside your files (a media server's video preview sheets, other NAS systems' thumbnail and recycle folders, Plex bundles, snapshot folders) no longer show in the library, Look-alikes, Memories, Places, Things, Folders or search. Kib's index stops reading those folders and forgets what it read there on its next pass; the files themselves are left alone.
 
+Light mode: the dock's open app, its dots and the unread badge, colour chips, gauge tracks, the time-zone menu arrow, toast close buttons and the widgets' first frame no longer show dark-mode colours, and a light look no longer flashes dark while the page loads.
+
 #### Changed
 
 App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.
@@ -321,6 +323,8 @@ The damaged-files and scrub-error pool alerts, their notification and the Overvi
 Front panel: the window no longer repeats its name as a big heading.
 
 Front panel › Screen: the Style switch is gone (Cards and Big and clear are looks now), and the pages are a row of chips under the gallery: on or off, drag to reorder, click a name to show it now.
+
+Light mode is rebuilt from colour roles: white content on soft grey-green windows, calmer glass for the top bar, sidebars, widgets and dock, light layered shadows instead of dark ones, and words that read at 4.5:1 or more in all five themes at any tint. Dark mode looks exactly as before.
 
 #### New
 

@@ -32,7 +32,7 @@
   background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88));
   -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
-  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.88);
+  box-shadow: var(--kb-elev-4, -10px 0 40px rgba(0, 0, 0, 0.88));
   transform: translateX(100%);
   transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   z-index: var(--z-drawer, 7100);
@@ -72,7 +72,7 @@
 .hwd-tab[aria-selected='true'] {
   background: var(--lt-b-1f3337ff);
   color: var(--ok2);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--kb-elev-1, 0 2px 6px rgba(0, 0, 0, 0.4));
 }
 .hwd-close:focus-visible,
 .hwd-tab:focus-visible {

@@ -24,13 +24,14 @@ def _read(name):
 def _wanted(sel, theme, mode):
     """The blocks that set the plain theme (no True black, no tint, no front screen)."""
     parts = {" ".join(p.split()) for p in sel.split(";")[-1].split(",")}  # after any @import line
-    dark = {":root", "body", f"body.kb-theme-{theme}:not(.theme-light):not(.lcd-direct)"}
+    base = {":root", "body"}
+    dark = {f"body.kb-theme-{theme}:not(.theme-light):not(.lcd-direct)"}  # never on a light page
     light = {
         "body.theme-light",
         "body.theme-light:not(.lcd-direct)",
         f"body.kb-theme-{theme}.theme-light:not(.lcd-direct)",
     }
-    return bool(parts & dark) if mode == "dark" else bool(parts & (dark | light))
+    return bool(parts & (base | dark)) if mode == "dark" else bool(parts & (base | light))
 
 
 def tokens(theme, mode):

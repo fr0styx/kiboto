@@ -96,7 +96,7 @@
   backdrop-filter: blur(20px);
   border: 1px solid var(--kb-line-12);
   border-radius: 18px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+  box-shadow: var(--kb-elev-4, 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.05));
   pointer-events: auto;
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s;
   transform: translateY(100px);
@@ -194,7 +194,7 @@
   cursor: pointer;
   transition: background 0.2s ease, border-color 0.2s ease, transform 0.12s ease-out;
   position: relative;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--kb-elev-0, 0 4px 10px rgba(0, 0, 0, 0.3));
   transform: scale(var(--dock-item-scale, 1));
 }
 
@@ -297,7 +297,7 @@
 .dock-item.active-window {
   background: rgba(255, 255, 255, 0.95);
   border-color: #ffffff;
-  box-shadow: 0 4px 15px rgba(255, 255, 255, 0.25), 0 8px 24px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--kb-elev-0, 0 4px 15px rgba(255, 255, 255, 0.25), 0 8px 24px rgba(0, 0, 0, 0.6));
   transform: translateY(-4px) scale(1.05);
 }
 .dock-item.active-window svg {

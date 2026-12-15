@@ -2439,7 +2439,7 @@ export function initWidgets() {
           (stats.ai_active && (stats.ai_accelerator === 'gpu' || stats.ai_accelerator === 'arc'))
         ) {
           aiBadge.textContent = t('wai.gpu', 'GPU RUN');
-          aiBadge.style.color = '#c084fc';
+          aiBadge.style.color = 'var(--kb-text-ai)';
         } else if (npu.present && gpu.present) {
           aiBadge.textContent = t('wai.both_ready', 'NPU + GPU');
           aiBadge.style.color = 'var(--ok2, #33cdb8)';
@@ -2448,7 +2448,7 @@ export function initWidgets() {
           aiBadge.style.color = 'var(--brand, #33cdb8)';
         } else if (gpu.present) {
           aiBadge.textContent = t('bench.gpu', 'GPU');
-          aiBadge.style.color = '#c084fc';
+          aiBadge.style.color = 'var(--kb-text-ai)';
         } else {
           aiBadge.textContent = t('wai.cpu_only', 'CPU ONLY');
           aiBadge.style.color = 'var(--muted)';
@@ -2534,8 +2534,9 @@ export function initWidgets() {
           topText.textContent = t('wai.reindexing', 'Re-indexing {pct}%{eta}', { pct, eta: etaShort });
         }
         if (topDot) {
-          topDot.style.background = '#33cdb8';
-          topDot.style.boxShadow = '0 0 6px #33cdb8';
+          // light mode draws the dot in the theme's fill without a glow (57-light-surfaces.css)
+          topDot.style.background = 'var(--kb-ai-dot, #33cdb8)';
+          topDot.style.boxShadow = 'var(--kb-ai-glow, 0 0 6px #33cdb8)';
         }
       } else if (wReindexStrip) {
         wReindexStrip.style.display = 'none';

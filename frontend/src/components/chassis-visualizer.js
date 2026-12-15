@@ -2875,7 +2875,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
 
           const oauthAssistantHtml = isOAuthProv
             ? `
-            <div class="oauth-assistant-card" style="margin-bottom: 16px; padding: 14px 16px; background: rgba(51, 205, 184, 0.08); border: 1px solid rgba(51, 205, 184, 0.28); border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.25);">
+            <div class="oauth-assistant-card" style="margin-bottom: 16px; padding: 14px 16px; background: rgba(51, 205, 184, 0.08); border: 1px solid rgba(51, 205, 184, 0.28); border-radius: 10px; box-shadow: var(--kb-elev-2, 0 4px 20px rgba(0,0,0,0.25));">
               <div class="cv-row-box-2">
                 <div class="cv-row-3">
                   <span class="cv-fs18">🔑</span>
@@ -2910,7 +2910,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
               <!-- Step 1: Mobile QR Code Panel -->
               <div class="cv-x-7" id="oauth-qr-panel" style="display: none;">
                 <div id="oauth-qr-box" style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; background: var(--kb-shade-35); border: 1px dashed rgba(51, 205, 184, 0.35); border-radius: 8px;">
-                  <div id="oauth-qr-target" style="display: inline-flex; align-items: center; justify-content: center; padding: 8px; background: #ffffff; border-radius: 8px; min-width: 140px; min-height: 140px; box-shadow: 0 4px 14px rgba(0,0,0,0.6);">
+                  <div id="oauth-qr-target" style="display: inline-flex; align-items: center; justify-content: center; padding: 8px; background: #ffffff; border-radius: 8px; min-width: 140px; min-height: 140px; box-shadow: var(--kb-elev-2, 0 4px 14px rgba(0,0,0,0.6));">
                     <div style="font-size: var(--kb-fs-xs); color: var(--lt-t-0a7a70ff, #0a7a70); font-weight: 600;">${ico('⏳')} ${t('chassis.qr_loading', 'Making the QR code…')}</div>
                   </div>
                   <div class="cv-row-xs-semi">

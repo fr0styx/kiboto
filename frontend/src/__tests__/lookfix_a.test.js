@@ -114,7 +114,7 @@ describe('A11-UX-1: an own accent keeps its hue and reads in both modes', () => 
       rgbOf(FITS['#f59e0b'].light).join(', ')
     );
     syncDesktopTwinPreview({ theme: 'lagoon', accent: '' });
-    expect(document.getElementById('dt-window').style.getPropertyValue('--preview-accent-rgb')).toBe('10, 122, 112');
+    expect(document.getElementById('dt-window').style.getPropertyValue('--preview-accent-rgb')).toBe('14, 127, 113');
     state.desktopCustomAccent = '';
   });
 });

@@ -376,7 +376,7 @@
   background: var(--lt-b-0e1516f2, rgba(14, 21, 22, 0.95));
   backdrop-filter: blur(20px);
   border: 1px solid var(--kb-line-12);
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(var(--c-primary-rgb), 0.08);
+  box-shadow: var(--kb-elev-3, 0 25px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(var(--c-primary-rgb), 0.08));
   resize: both;
   overflow: hidden;
 }
@@ -579,7 +579,7 @@
   transform: translateY(-3px);
   background: var(--lt-b-182d31d9, rgba(24, 45, 49, 0.85));
   border-color: rgba(var(--c-primary-rgb), 0.45);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(var(--c-primary-rgb), 0.15);
+  box-shadow: var(--kb-elev-4, 0 10px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(var(--c-primary-rgb), 0.15));
 }
 
 .mgmt-app-card:active {

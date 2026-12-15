@@ -13,7 +13,7 @@
   max-width: 95vw; 
   height: 100vh;
   background: var(--lt-b-101d1fff, #101d1f); 
-  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.88);
+  box-shadow: var(--kb-elev-4, -10px 0 40px rgba(0, 0, 0, 0.88));
   transform: translateX(100%); 
   /* Closed, it is off the screen and must also be out of the Tab order and of what a screen reader
      reads: its buttons took the keyboard's focus one after the other, unseen. It is hidden once it
@@ -71,7 +71,7 @@
   font-weight: 700; padding: 8px 12px; border-radius: 8px; cursor: pointer; transition: 0.2s ease; transition-property: background, border-color, color, box-shadow, opacity, transform;
 }
 .drawer-tab-btn:hover { color: var(--kb-text-strong); }
-.drawer-tab-btn.active { background: var(--lt-b-1f3337ff, #1f3337); color: var(--ok2); box-shadow: 0 2px 6px rgba(0,0,0,0.4); }
+.drawer-tab-btn.active { background: var(--lt-b-1f3337ff, #1f3337); color: var(--ok2); box-shadow: var(--kb-elev-1, 0 2px 6px rgba(0,0,0,0.4)); }
 
 .drawer-tab-content { 
   display: none; 
@@ -156,7 +156,7 @@
 .seg-size-btn.active {
   background: var(--lt-b-20373bff, #20373b);
   color: var(--ok2);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  box-shadow: var(--kb-elev-1, 0 1px 3px rgba(0,0,0,0.5));
 }
 .dash-module-item.disabled .seg-size-selector {
   pointer-events: none;

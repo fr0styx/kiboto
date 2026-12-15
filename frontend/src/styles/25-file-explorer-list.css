@@ -848,3 +848,16 @@ body.mobile-mode .fm-versions-actions .btn-pill-toggle, body.phone-shell .fm-ver
     min-height: 44px;
   }
 }
+
+/* Light mode (lightfix-a, the roles of 57-light-surfaces.css): Files' frame strips are the sidebar
+   step, n2 at .88, opaque without see-through */
+body.theme-light :is(.fm-sidebar-tree, .fm-toolbar, .fm-header-row) {
+  background: rgba(var(--role-n2-rgb), 0.88);
+  border-color: var(--kb-stroke-1);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body.theme-light :is(.fm-sidebar-tree, .fm-toolbar, .fm-header-row) { background: var(--role-n2); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.theme-light :is(.fm-sidebar-tree, .fm-toolbar, .fm-header-row) { background: var(--role-n2); }
+}

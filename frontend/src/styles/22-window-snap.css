@@ -6,7 +6,7 @@
   border-radius: 14px;
   background: var(--lt-b-33cdb814, rgba(51, 205, 184, 0.08));
   border: 2px dashed var(--focus-ring);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 24px rgba(var(--c-primary-rgb), 0.18) inset;
+  box-shadow: var(--kb-elev-4, 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 24px rgba(var(--c-primary-rgb), 0.18) inset);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   pointer-events: none;
@@ -27,7 +27,7 @@
   letter-spacing: 0.05em;
   padding: 8px 18px;
   border-radius: 20px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--kb-elev-4, 0 8px 24px rgba(0, 0, 0, 0.6));
   pointer-events: none;
   white-space: nowrap;
   text-transform: uppercase;
@@ -39,7 +39,7 @@
   z-index: 9999;
   background: var(--lt-b-132023f0, rgba(19, 32, 35, 0.94));
   border: 1px solid var(--kb-line-18);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 1px rgba(255, 255, 255, 0.25) inset;
+  box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 1px rgba(255, 255, 255, 0.25) inset);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
   border-radius: 12px;

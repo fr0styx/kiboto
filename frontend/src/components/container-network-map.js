@@ -158,7 +158,7 @@ function ensureOverlay() {
   overlay.className = 'smart-modal-backdrop';
   overlay.style.cssText = 'display:none; z-index:10020;';
   overlay.innerHTML = `
-    <div class="smart-modal-window" style="width:760px; max-width:95vw; max-height:88vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 25px 70px rgba(0,0,0,0.85);">
+    <div class="smart-modal-window" style="width:760px; max-width:95vw; max-height:88vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:var(--kb-elev-3, 0 25px 70px rgba(0,0,0,0.85));">
       <div class="smart-modal-header" style="display:flex; justify-content:space-between; align-items:center;">
         <div style="display:flex; align-items:center; gap:8px;">
           <span style="font-size:16px;">🕸️</span>

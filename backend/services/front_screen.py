@@ -51,11 +51,11 @@ APPEARANCE = "appearance"  # the screen's colours follow the first administrator
 LOOK_SCREEN = {"lagoon": "cyber", "fjord": "sapphire", "moss": "emerald", "heather": "amethyst", "canyon": "amber"}
 # each theme's main colour, dark and light (scripts/theme_palettes.json: primary; look.js PRIMARY)
 LOOK_PRIMARY = {
-    "lagoon": ("#33cdb8", "#0a7a70"),
-    "fjord": ("#64bdf8", "#0971a5"),
-    "moss": ("#98c275", "#52762f"),
-    "heather": ("#c69ef4", "#7a55a1"),
-    "canyon": ("#f39a66", "#9d522c"),
+    "lagoon": ("#33cdb8", "#0e7f71"),
+    "fjord": ("#64bdf8", "#0375ac"),
+    "moss": ("#98c275", "#557b30"),
+    "heather": ("#c69ef4", "#7f58a8"),
+    "canyon": ("#f39a66", "#a4552d"),
 }
 LOOK_RECHECK_SECS = 30.0
 _HEX = re.compile(r"#[0-9a-f]{6}")

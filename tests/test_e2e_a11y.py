@@ -423,6 +423,60 @@ def test_settings_in_the_light_theme_have_no_serious_accessibility_issues():
     _check(results)
 
 
+# lightfix-a: the other four themes in light mode, on the desktop and the pages that show the most
+# kinds of surface (a sidebar, cards, lists, chips, forms), chosen through Appearance itself
+OTHER_LIGHT_THEMES = ("fjord", "moss", "heather", "canyon")
+THEME_PANES = [
+    "mgmt-pane-theme",
+    "mgmt-pane-storage-shares",
+    "mgmt-pane-network",
+    "mgmt-pane-security",
+    "mgmt-pane-users",
+    "mgmt-pane-backups",
+    "mgmt-sec-storage",
+    "mgmt-sec-activity",
+]
+_LOOK = """([theme, mode]) => new Promise((done) => {
+    (window.openManagementSection || window.openManagementWindow)('settings/you/look');
+    setTimeout(() => {
+      document.querySelector(`.desktop-theme-preset[data-theme-id="${theme}"]`)?.click();
+      setTimeout(() => { document.querySelector(`[data-look-mode="${mode}"]`)?.click(); setTimeout(done, 900); }, 700);
+    }, 1500);
+  })"""
+
+
+def test_the_other_light_themes_have_no_serious_accessibility_issues():
+    """Fjord, Moss, Heather and Canyon in light mode (Lagoon's light pages are the test above): the
+    desktop and a page of each kind, with the theme's own stylesheet loaded, as a person picks it."""
+    if not os.path.exists(AXE):
+        _skip_or_fail("axe-core is not installed (npm ci)")
+    from playwright.sync_api import sync_playwright
+
+    results = {}
+    with sync_playwright() as p:
+        browser = _browser(p)
+        context, page = _desktop(browser)
+        _login(page)
+        try:
+            for theme in OTHER_LIGHT_THEMES:
+                page.evaluate(_LOOK, [theme, "light"])
+                assert page.evaluate("() => document.body.classList.contains('theme-light')"), theme
+                assert page.evaluate(f"() => document.body.classList.contains('kb-theme-{theme}')"), theme
+                results[f"light-{theme}-desktop"] = _axe(page, "body")
+                for pane in THEME_PANES:
+                    page.evaluate(
+                        f"() => (window.openManagementSection || window.openManagementWindow)({json.dumps(pane)})"
+                    )
+                    page.wait_for_selector(f"#{pane}", state="visible", timeout=6000)
+                    page.wait_for_timeout(700)
+                    results[f"light-{theme}-{pane}"] = _axe(page, MGMT)
+        finally:
+            page.evaluate(_LOOK, ["lagoon", "dark"])  # the account's look as the other tests expect it
+            context.close()
+            browser.close()
+    _check(results)
+
+
 def _browser(p):
     try:
         return p.chromium.launch(

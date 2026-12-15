@@ -253,7 +253,7 @@ body.mobile-mode #desktop-widgets-container #widget-calendar {
 body.mobile-mode #desktop-widgets-container .desktop-widget {
   padding: 10px 12px !important;
   border-radius: 12px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: var(--kb-elev-2, 0 4px 16px rgba(0, 0, 0, 0.45)) !important;
   min-width: 0 !important;
   width: auto !important;
   max-width: 100% !important;
@@ -1322,7 +1322,7 @@ body.mobile-mode .os-dock {
   gap: 0 !important;
   box-sizing: border-box !important;
   pointer-events: auto !important;
-  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.5) !important;
+  box-shadow: var(--kb-elev-2, 0 -4px 20px rgba(0, 0, 0, 0.5)) !important;
   overflow-x: auto !important;
   scrollbar-width: none !important;
 }
@@ -1470,7 +1470,7 @@ body.mobile-mode .copy-history-table.responsive-cards tbody tr {
   border-radius: 10px !important;
   padding: 12px 14px !important;
   gap: 8px !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: var(--kb-elev-2, 0 4px 12px rgba(0, 0, 0, 0.25)) !important;
   box-sizing: border-box !important;
   width: 100% !important;
 }
@@ -1662,7 +1662,7 @@ body.mobile-mode .btn-webui-badge:not([style*="display: none"], [style*="display
   backdrop-filter: none;
   border-top: 1px solid var(--kb-line-12);
   border-radius: 20px 20px 0 0;
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--kb-elev-4, 0 -10px 40px rgba(0, 0, 0, 0.65));
   z-index: 10051;
   flex-direction: column;
   box-sizing: border-box;

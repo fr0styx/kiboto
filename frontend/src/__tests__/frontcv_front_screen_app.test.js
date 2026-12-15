@@ -455,11 +455,11 @@ describe('Front screen follow-up (frontcv-b): turn off when idle, colours same a
     const { applyLcdTheme } = await import('../components/desktop-theme.js');
     state.latestStats = {
       ...STATS(),
-      client_preferences: { ...look, lcd_theme: 'light', lcd_custom_accent: '#52762f' },
+      client_preferences: { ...look, lcd_theme: 'light', lcd_custom_accent: '#557b30' },
     };
     applyLcdTheme('appearance', '#000000', true); // a saved "appearance" never becomes a theme name
     expect(state.lcdTheme).toBe('light');
-    expect(state.lcdCustomAccent).toBe('#52762f');
+    expect(state.lcdCustomAccent).toBe('#557b30');
     state.latestStats = STATS();
     applyLcdTheme('appearance', '', true);
     expect(state.lcdTheme).toBe('cyber');

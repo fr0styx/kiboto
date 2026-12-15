@@ -40,7 +40,7 @@
     font-weight: 700 !important;
     line-height: 1 !important;
     border: none !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55) !important;
+    box-shadow: var(--kb-elev-2, 0 6px 20px rgba(0, 0, 0, 0.55)) !important;
     align-items: center !important;
     justify-content: center !important;
     z-index: 40 !important;
@@ -128,7 +128,7 @@ body.mobile-mode .fm-mobile-fab {
   font-weight: 700 !important;
   line-height: 1 !important;
   border: none !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55) !important;
+  box-shadow: var(--kb-elev-2, 0 6px 20px rgba(0, 0, 0, 0.55)) !important;
   align-items: center !important;
   justify-content: center !important;
   z-index: 40 !important;
@@ -528,7 +528,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   background: var(--card);
   border: 1px solid var(--track);
   border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+  box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0,0,0,0.5));
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -605,7 +605,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   padding: 2px 5px;
   border-radius: 9px;
   border: 1px solid var(--lt-r-ffffff66, rgba(255, 255, 255, 0.4));
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--kb-elev-1, 0 2px 6px rgba(0, 0, 0, 0.5));
   pointer-events: none;
   z-index: 10;
 }
@@ -620,7 +620,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   border: 1px solid var(--kb-line-15);
   border-radius: 12px;
   padding: 10px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65), 0 0 1px rgba(255, 255, 255, 0.2);
+  box-shadow: var(--kb-elev-4, 0 16px 36px rgba(0, 0, 0, 0.65), 0 0 1px rgba(255, 255, 255, 0.2));
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -732,7 +732,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   backdrop-filter: blur(28px) saturate(150%);
   border: 1px solid var(--kb-line-14);
   border-radius: 14px;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85), 0 0 40px rgba(var(--c-primary-rgb), 0.08);
+  box-shadow: var(--kb-elev-3, 0 28px 70px rgba(0, 0, 0, 0.85), 0 0 40px rgba(var(--c-primary-rgb), 0.08));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -904,7 +904,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   max-height: calc(100% - 32px);
   object-fit: contain;
   border-radius: 6px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--kb-elev-4, 0 10px 30px rgba(0, 0, 0, 0.55));
   transform-origin: center center;
   will-change: transform;
   pointer-events: auto;
@@ -929,7 +929,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   z-index: 12;
   transition: 0.2s cubic-bezier(0.2, 0, 0, 1);
   transition-property: background, border-color, color, box-shadow, opacity, transform, outline-color, outline-offset;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--kb-elev-4, 0 8px 24px rgba(0, 0, 0, 0.6));
   opacity: 0.85;
   user-select: none;
 }
@@ -958,7 +958,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   flex-direction: column;
   transform: translateX(100%);
   transition: transform 0.26s cubic-bezier(0.2, 0, 0, 1);
-  box-shadow: -12px 0 35px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--kb-elev-4, -12px 0 35px rgba(0, 0, 0, 0.7));
   overflow-y: auto;
 }
 .quicklook-inspector.open {
@@ -1067,7 +1067,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   z-index: 14;
   max-width: calc(100% - 36px);
   overflow-x: auto;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--kb-elev-4, 0 10px 30px rgba(0, 0, 0, 0.65));
   transition: transform 0.22s ease, opacity 0.22s ease;
 }
 .quicklook-filmstrip.collapsed {
@@ -1182,7 +1182,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   display: flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--kb-elev-4, 0 8px 24px rgba(0, 0, 0, 0.5));
 }
 .quicklook-video-badge.show {
   opacity: 1;
@@ -1204,7 +1204,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   gap: 6px;
   z-index: 12;
   transition: opacity 0.25s ease, transform 0.25s ease;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+  box-shadow: var(--kb-elev-4, 0 12px 36px rgba(0, 0, 0, 0.65));
 }
 .quicklook-video-container.hud-hidden .quicklook-video-hud {
   opacity: 0;
@@ -1259,7 +1259,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   height: 14px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 10px var(--accent-cyan, #33cdb8);
+  box-shadow: var(--kb-elev-1, 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 10px var(--accent-cyan, #33cdb8));
   pointer-events: none;
   transition: transform 0.15s ease;
 }
@@ -1347,7 +1347,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--kb-elev-1, 0 0 6px rgba(0, 0, 0, 0.4));
 }
 .quicklook-video-vol-slider::-moz-range-thumb {
   width: 12px;
@@ -1355,7 +1355,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--kb-elev-1, 0 0 6px rgba(0, 0, 0, 0.4));
   border: none;
 }
 .quicklook-video-time {
@@ -1512,7 +1512,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   background: var(--lt-b-ffffff24, rgba(255, 255, 255, 0.14));
   border-color: var(--lt-r-ffffff40, rgba(255, 255, 255, 0.25));
   color: var(--kb-text-strong);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--kb-elev-2, 0 2px 8px rgba(0, 0, 0, 0.25));
 }
 
 .os-window {
@@ -1522,7 +1522,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   border: 1px solid var(--track);
   border-radius: var(--window-radius, 12px);
-  box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+  box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0,0,0,0.5));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1614,7 +1614,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   background: var(--card-hi);
   border: 1px solid var(--track);
   border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  box-shadow: var(--kb-elev-4, 0 4px 12px rgba(0,0,0,0.5));
   padding: 4px;
   min-width: 150px;
   color: var(--fg);

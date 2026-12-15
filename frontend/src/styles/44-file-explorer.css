@@ -14,7 +14,7 @@
   backdrop-filter: blur(24px) saturate(140%) !important;
   border: 1px solid var(--kb-line-14) !important;
   border-radius: 8px !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75) !important;
+  box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.75)) !important;
   padding: 5px !important;
   user-select: none;
   font-family: inherit;
@@ -80,7 +80,7 @@
   border-radius: 20px;
   font-size: var(--kb-fs-xs);
   font-weight: 700;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--kb-elev-4, 0 8px 24px rgba(0, 0, 0, 0.5));
   display: flex;
   align-items: center;
   gap: 6px;

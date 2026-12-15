@@ -73,9 +73,9 @@
           css += '#desktop-widgets-container { transform: scale(1.1) !important; transform-origin: ' + origin + ' !important; height: calc((100% - var(--workspace-inset-bottom, 68px) - 48px) / 1.1) !important; }\n';
         }
         if (wCfg.opacity === 'glass-subtle') {
-          css += '#desktop-widgets-container .desktop-widget { background: rgba(14, 27, 29, 0.4) !important; backdrop-filter: blur(8px) !important; }\n';
+          css += '#desktop-widgets-container .desktop-widget { background: var(--kb-widget-subtle, rgba(14, 27, 29, 0.4)) !important; backdrop-filter: blur(8px) !important; }\n';
         } else if (wCfg.opacity === 'glass-solid') {
-          css += '#desktop-widgets-container .desktop-widget { background: rgba(14, 27, 29, 0.88) !important; backdrop-filter: blur(24px) !important; }\n';
+          css += '#desktop-widgets-container .desktop-widget { background: var(--kb-widget-solid, rgba(14, 27, 29, 0.88)) !important; backdrop-filter: blur(24px) !important; }\n';
         }
         if (wCfg.widgets) {
           for (var wid in wCfg.widgets) {
@@ -99,6 +99,23 @@
     try {
       if (sessionStorage.getItem('kiboto_desktop_locked') === 'true') {
         document.documentElement.classList.add('is-desktop-locked');
+      }
+    } catch (e) {}
+
+    // A light look paints light from the first frame (lightfix-a): Light, Auto on a light device, or
+    // what this browser last painted (By sunset, a look from before). look.js keeps "light #page" or
+    // "dark" under kiboto_look_painted; the body takes theme-light in the first line of <body>.
+    try {
+      var lk = JSON.parse(localStorage.getItem('kiboto_look') || 'null') || {};
+      var painted = localStorage.getItem('kiboto_look_painted') || '';
+      var lightFirst = lk.mode === 'light' ||
+        (lk.mode === 'auto' && !!window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches) ||
+        (lk.mode !== 'dark' && lk.mode !== 'auto' && painted.indexOf('light') === 0);
+      if (lightFirst) {
+        document.documentElement.classList.add('kb-light-first');
+        var pageColour = /^light (#[0-9a-f]{6})$/.exec(painted); // the phone's bar, once look.js has painted
+        document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'light');
+        if (pageColour) document.querySelector('meta[name="theme-color"]').setAttribute('content', pageColour[1]);
       }
     } catch (e) {}
 
@@ -306,6 +323,7 @@
 </style>
 </head>
 <body class="studio-workbench no-specular-glow">
+<script>if (document.documentElement.classList.contains('kb-light-first')) document.body.classList.add('theme-light');</script>
 <a class="kb-skip-link" href="#main-workspace" data-i18n="a11y.skip_to_workspace">Skip to workspace</a>
 
 <div id="desktop-wallpaper" class="desktop-wallpaper" aria-hidden="true"></div>

@@ -26,19 +26,19 @@ export const DEFAULT_LOOK = Object.freeze({
 const TINT_MAX = { lagoon: 3, fjord: 3, moss: 3, heather: 3, canyon: 2 };
 /** The page colour per theme, for the phone's status bar (theme-color). */
 const PAGE = {
-  lagoon: ['#0a1113', '#f3f6f6'],
-  fjord: ['#0b1016', '#f2f6fa'],
-  moss: ['#0c110d', '#f2f7f3'],
-  heather: ['#100e15', '#f6f4f9'],
-  canyon: ['#130f09', '#fcf4ec'],
+  lagoon: ['#0a1113', '#f7fbfa'],
+  fjord: ['#0b1016', '#f7fafd'],
+  moss: ['#0c110d', '#f9fbf8'],
+  heather: ['#100e15', '#faf9fd'],
+  canyon: ['#130f09', '#fdf9f8'],
 };
 /** Each theme's main colour, dark and light (scripts/theme_palettes.json: primary). */
 const PRIMARY = {
-  lagoon: ['#33cdb8', '#0a7a70'],
-  fjord: ['#64bdf8', '#0971a5'],
-  moss: ['#98c275', '#52762f'],
-  heather: ['#c69ef4', '#7a55a1'],
-  canyon: ['#f39a66', '#9d522c'],
+  lagoon: ['#33cdb8', '#0e7f71'],
+  fjord: ['#64bdf8', '#0375ac'],
+  moss: ['#98c275', '#557b30'],
+  heather: ['#c69ef4', '#7f58a8'],
+  canyon: ['#f39a66', '#a4552d'],
 };
 /** The colour a look's controls are drawn in: the person's own accent, else the theme's main colour. */
 export function lookColour(look, dark = true) {
@@ -59,6 +59,7 @@ const LEGACY = {
   system: { theme: 'lagoon', mode: 'auto' },
 };
 const LOOK_KEY = 'kiboto_look';
+const PAINTED_KEY = 'kiboto_look_painted';
 // a theme's stylesheet loads when it is chosen, not with the first page (first-load budget)
 const SHEETS = {
   lagoon: () => import('./styles/themes/lagoon.css'),
@@ -241,6 +242,12 @@ export function applyLook(
   paintAccent(l.accent, dark, doc);
   const meta = doc?.querySelector?.('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', PAGE[l.theme][dark ? 0 : 1]);
+  doc?.querySelector?.('meta[name="color-scheme"]')?.setAttribute('content', dark ? 'dark' : 'light');
+  doc?.documentElement?.classList.remove('kb-light-first');
+  // the next load paints in this mode from its first frame (index.html's first script)
+  try {
+    _storage()?.setItem(PAINTED_KEY, dark ? 'dark' : `light ${PAGE[l.theme][1]}`);
+  } catch {}
   return dark ? 'dark' : 'light';
 }
 

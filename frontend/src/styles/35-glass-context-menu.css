@@ -51,19 +51,19 @@ body.theme-light #desktop-wallpaper-dimmer {
 .os-window:focus-within,
 .active-window {
   border-color: rgba(var(--accent-rgb), calc(0.55 * var(--window-glow-enabled, 1))) !important;
-  box-shadow: 0 25px 65px rgba(0, 0, 0, 0.88), 0 0 24px rgba(var(--accent-rgb), calc(0.3 * var(--window-glow-enabled, 1))) !important;
+  box-shadow: var(--kb-elev-3, 0 25px 65px rgba(0, 0, 0, 0.88), 0 0 24px rgba(var(--accent-rgb), calc(0.3 * var(--window-glow-enabled, 1)))) !important;
 }
 
 body.no-specular-glow #management-modal-overlay #management-window:not(.active-window),
 body.no-specular-glow .os-window:not(.active-window) {
   border-color: var(--kb-line-8);
-  box-shadow: 0 10px 28px var(--kb-shade-40);
+  box-shadow: var(--kb-elev-quiet, 0 10px 28px var(--kb-shade-40)); /* light: about half of level 3 */
 }
 
 body.no-specular-glow #management-modal-overlay #management-window.active-window,
 body.no-specular-glow .os-window.active-window {
   border-color: var(--kb-line-12) !important;
-  box-shadow: 0 24px 56px var(--kb-shade-40) !important;
+  box-shadow: var(--kb-elev-3, 0 24px 56px var(--kb-shade-40)) !important;
 }
 
 .os-window:not(.active-window) > .os-window-header,
@@ -133,7 +133,7 @@ input[type="range"].tz-range-slider::-moz-range-thumb {
   backdrop-filter: blur(28px) saturate(180%);
   border: 1px solid var(--kb-line-12);
   border-radius: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 20px rgba(var(--c-primary-rgb), 0.08);
+  box-shadow: var(--kb-elev-4, 0 16px 40px rgba(0, 0, 0, 0.7), 0 0 20px rgba(var(--c-primary-rgb), 0.08));
   padding: 6px;
   user-select: none;
   display: none;

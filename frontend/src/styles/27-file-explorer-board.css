@@ -615,3 +615,6 @@ body.mobile-mode .fm-bin-win .fm-head .fmbin-empty > span, body.phone-shell .fm-
 body.mobile-mode .fm-bin-win .fm-head .fmbin-empty:not([hidden]), body.phone-shell .fm-bin-win .fm-head .fmbin-empty:not([hidden]) { justify-content: center; width: 44px; height: 44px; padding: 0; }
 body.mobile-mode .fmbin-chips, body.phone-shell .fmbin-chips { overflow-x: auto; padding: 10px 12px; }
 body.mobile-mode .fmbin-body, body.phone-shell .fmbin-body { padding: 6px 12px 18px; }
+
+/* Light mode (lightfix-a): Files' cards are white content with one .10 stroke */
+body.theme-light :where(.fm-cfg-card, .fmbin-card) { background: var(--role-n0); border-color: var(--kb-stroke-2); }

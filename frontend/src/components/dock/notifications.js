@@ -254,8 +254,9 @@ export function showDockToast(msg, targetId = null) {
 
   const toast = document.createElement('div');
   toast.className = 'dock-pin-toast';
+  // light mode: white glass, text1 and a level-4 shadow from the light roles; the dark themes keep the fallbacks
   toast.style.cssText =
-    'background:rgba(19,32,34,0.92); border:1px solid rgba(255,255,255,0.22); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:#fff; font-size:var(--kb-fs-xs); font-weight:600; padding:6px 14px; border-radius:18px; box-shadow:0 8px 24px rgba(0,0,0,0.6), 0 0 1px rgba(255,255,255,0.2) inset; pointer-events:none; transition:opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); transform:translateY(8px) scale(0.96); opacity:0; white-space:nowrap;';
+    'background:rgba(var(--role-n0-rgb, 19,32,34),0.92); border:1px solid var(--kb-stroke-2, rgba(255,255,255,0.22)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:var(--role-n11, #fff); font-size:var(--kb-fs-xs); font-weight:600; padding:6px 14px; border-radius:18px; box-shadow:var(--kb-elev-4, 0 8px 24px rgba(0,0,0,0.6), 0 0 1px rgba(255,255,255,0.2) inset); pointer-events:none; transition:opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); transform:translateY(8px) scale(0.96); opacity:0; white-space:nowrap;';
   toast.textContent = msg;
   container.appendChild(toast);
 

@@ -10,7 +10,7 @@
   border-radius: 12px;
   background: var(--lt-b-0e1c1ef0, rgba(14, 28, 30, 0.94));
   border: 1px solid var(--kb-line-12);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--kb-elev-4, 0 12px 32px rgba(0, 0, 0, 0.4));
   color: var(--fg);
   font-size: 14px;
 }

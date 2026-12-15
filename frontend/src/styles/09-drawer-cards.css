@@ -288,7 +288,7 @@ select.fan-preset-select:focus {
   border: 2px solid transparent; border-radius: 8px; height: 34px; font-size: var(--kb-fs-xs); font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform 0.15s ease, border-color 0.15s ease; position: relative; overflow: hidden;
 }
 .color-chip:hover, .color-chip2:hover { transform: scale(1.04); }
-.color-chip.active, .color-chip2.active { border-color: #fff; box-shadow: 0 0 10px rgba(var(--c-primary-rgb), 0.5); }
+.color-chip.active, .color-chip2.active { border-color: var(--role-n11, #fff); box-shadow: 0 0 10px rgba(var(--c-primary-rgb), 0.5); }
 .color-chip2.active { box-shadow: 0 0 10px rgba(255, 0, 85, 0.5); }
 
 .custom-picker-chip { background: linear-gradient(135deg, #ff0055, #ffaa00, #00ff88, #0099ff, #cc00ff); color: #fff; text-shadow: var(--lt-text-shadow, 0 1px 3px rgba(0,0,0,0.8)); cursor: pointer; }

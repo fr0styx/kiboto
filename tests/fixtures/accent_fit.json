@@ -3,7 +3,7 @@
  "fits": {
   "#00f0ff": {
    "dark": "#00f0ff",
-   "light": "#11767e"
+   "light": "#13777e"
   },
   "#38bdf8": {
    "dark": "#38bdf8",
@@ -11,39 +11,39 @@
   },
   "#10b981": {
    "dark": "#10b981",
-   "light": "#097a54"
+   "light": "#0c7b55"
   },
   "#a855f7": {
    "dark": "#b46dfd",
-   "light": "#923bde"
+   "light": "#933ddf"
   },
   "#f59e0b": {
    "dark": "#f59e0b",
-   "light": "#965f01"
+   "light": "#975f02"
   },
   "#f43f5e": {
    "dark": "#fb526a",
-   "light": "#d31244"
+   "light": "#d41345"
   },
   "#ec4899": {
    "dark": "#f551a0",
-   "light": "#c81f7b"
+   "light": "#c9207c"
   },
   "#33cdb8": {
    "dark": "#33cdb8",
-   "light": "#11786b"
+   "light": "#12796c"
   },
   "#3bf58b": {
    "dark": "#3bf58b",
-   "light": "#0a7b40"
+   "light": "#0d7c41"
   },
   "#ffbe40": {
    "dark": "#ffbe40",
-   "light": "#8c6408"
+   "light": "#8d640a"
   },
   "#c084fc": {
    "dark": "#c084fc",
-   "light": "#8a4ec1"
+   "light": "#8b4ec2"
   },
   "#4c1d95": {
    "dark": "#9c7af6",
