@@ -5,8 +5,16 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import (
+    AuthenticatedPrincipal,
+    get_current_principal,
+    is_person_session,
+    refuse_unless_person,
+    require_scope,
+)
 from backend.confirmations import require_confirmation
+from backend.hardware.pal_storage import get_storage_platform
+from backend.services import snapshot_locks
 from backend.services import snapshot_service as snaps
 
 router = APIRouter(tags=["Snapshots"])
@@ -19,6 +27,16 @@ class ScheduleIn(BaseModel):
     # left out: the schedule keeps what it has (0 for a new one)
     keep_daily: int | None = Field(default=None, ge=0, le=3650, description="Also keep one a day for this many days")
     immutable_days: int | None = Field(default=None, ge=0, le=3650, description="Days each snapshot can't be deleted")
+    time_lock_days: Literal[0, 7, 30, 90] | None = Field(
+        default=None,
+        description="Lock new snapshots of this folder for this many days: nobody can delete them through "
+        "Kiboto before then, administrators included. Replaces immutable_days. Changed by an administrator only.",
+    )
+
+
+class LockIn(BaseModel):
+    pool_id: str = Field(min_length=1, max_length=64)
+    days: Literal[0, 7, 30, 90] = Field(description="Lock new snapshots of the pool's folders for this many days")
 
 
 class RestoreIn(BaseModel):
@@ -33,11 +51,51 @@ def get_schedules():
 
 
 @router.put("/snapshots/schedules", dependencies=[Depends(require_scope("backup:manage", "storage:admin"))])
-def put_schedule(req: ScheduleIn):
+def put_schedule(req: ScheduleIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    old = next((s for s in snaps.list_schedules() if s.get("share") == req.share), {})
+    picked = req.time_lock_days
+    older = int(old.get("immutable_days") or 0) and "time_lock_days" not in old
+    if picked is not None and (picked != int(old.get("time_lock_days") or 0) or older):
+        _may_set_locks(principal)
     try:
-        return snaps.save_schedule(req.share, req.every, req.keep, req.immutable_days, keep_daily=req.keep_daily)
+        return snaps.save_schedule(
+            req.share, req.every, req.keep, req.immutable_days, keep_daily=req.keep_daily, time_lock_days=picked
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+def _may_set_locks(principal: AuthenticatedPrincipal) -> None:
+    """Time locks are set by an administrator signed in: never an API key, nor someone who only
+    manages backups."""
+    refuse_unless_person(principal)
+    if not principal.has_scope("storage:admin"):
+        raise HTTPException(status_code=403, detail="Only an administrator can change how long snapshots are locked.")
+
+
+@router.get("/snapshots/locks", dependencies=[Depends(require_scope("backup:read", "storage:read"))])
+def get_locks(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Each pool's "Lock new snapshots for" and what its time-locked snapshots hold (as last
+    measured, when the drives were awake: this reads no pool)."""
+    data = snapshot_locks.overview(get_storage_platform())
+    data["can_change"] = bool(principal.has_scope("storage:admin") and is_person_session(principal))
+    return data
+
+
+@router.put("/snapshots/locks", dependencies=[Depends(require_scope("storage:admin"))])
+def put_lock(req: LockIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Sets how long new snapshots of a pool's folders are locked. Shorter or off applies to
+    snapshots taken from now on: a lock already placed runs to its date."""
+    _may_set_locks(principal)
+    pal = get_storage_platform()
+    if not snapshot_locks.can_lock(pal):
+        raise HTTPException(
+            status_code=409, detail="This machine's snapshots are kept by its host: Kiboto can't lock them."
+        )
+    if req.pool_id not in {str(getattr(p, "id", "")) for p in pal.list_pools()}:
+        raise HTTPException(status_code=404, detail="No pool of that name.")
+    was = snapshot_locks.set_pool_days(req.pool_id, req.days)
+    return {"pool_id": req.pool_id, "days": req.days, "was": was}
 
 
 @router.delete("/snapshots/schedules/{share}", dependencies=[Depends(require_scope("backup:manage", "storage:admin"))])

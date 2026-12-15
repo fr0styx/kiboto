@@ -571,6 +571,11 @@
    "linux": "host",
    "os": "yes"
   },
+  "time_locked_snapshots": {
+   "beside": "no",
+   "linux": "check",
+   "os": "check"
+  },
   "ups": {
    "beside": "yes",
    "linux": "yes",

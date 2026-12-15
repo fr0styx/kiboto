@@ -15,11 +15,11 @@ from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
 
 from backend import config
-from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, client_ip, get_current_principal, refuse_unless_person, require_scope
 from backend.confirmations import require_confirmation
 from backend.errors import ApiError, error_response, said
 from backend.fsutil import single_name
-from backend.hardware.pal import pool_rules, system_disk
+from backend.hardware.pal import pool_rules, system_disk, worm_locks
 from backend.hardware.pal.base import PoolUsedElsewhere
 from backend.hardware.pal.pool_rules import POOL_ID_PATTERN, POOL_NAME_PATTERN
 from backend.hardware.pal.pool_rules import import_mount as _mount_point
@@ -1381,9 +1381,14 @@ def list_storage_snapshots(pool_id: PoolId) -> list[dict[str, Any]]:
 
 
 @router.post("/pools/{pool_id}/snapshots", dependencies=[Depends(require_scope("storage:admin"))])
-def create_storage_snapshot(pool_id: PoolId, req: StorageSnapshotCreateRequest) -> dict[str, Any]:
+def create_storage_snapshot(
+    pool_id: PoolId,
+    req: StorageSnapshotCreateRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
     """
-    Creates an atomic Btrfs subvolume snapshot. Forbidden in Observer Mode.
+    Creates an atomic Btrfs subvolume snapshot. Forbidden in Observer Mode. Without a lock asked
+    for, the folder's and its pool's "Lock new snapshots for" apply (time-locked snapshots).
     """
     adapter = get_storage_platform()
     caps = adapter.get_capabilities()
@@ -1392,14 +1397,14 @@ def create_storage_snapshot(pool_id: PoolId, req: StorageSnapshotCreateRequest) 
             status_code=403,
             detail=f"Forbidden in Observer Mode on {adapter.get_platform_type().value}.",
         )
+    lock = _asked_lock(adapter, pool_id, req, principal)
     try:
         res = adapter.create_snapshot(
             pool_id=pool_id,
             subvol_name=req.subvolume,
             snapshot_name=req.snapshot_name,
             readonly=req.readonly,
-            worm_mode=req.worm_mode,
-            retention_days=req.retention_days,
+            **lock,
         )
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
@@ -1407,6 +1412,25 @@ def create_storage_snapshot(pool_id: PoolId, req: StorageSnapshotCreateRequest) 
         why = str(res.get("output") or "").strip()[:300]
         raise HTTPException(status_code=409, detail=why or "The snapshot could not be made.")
     return res
+
+
+def _asked_lock(
+    adapter: Any, pool_id: str, req: StorageSnapshotCreateRequest, principal: AuthenticatedPrincipal
+) -> dict[str, Any]:
+    """The lock a snapshot taken here gets: the one asked for, else the folder's and its pool's
+    setting. A lock nobody can lift (compliance) is asked for only by a person signed in, never an
+    API key, and for 90 days at most."""
+    if req.worm_mode is None:
+        from backend.services import snapshot_service
+
+        return snapshot_service.lock_for_new(adapter, pool_id, req.subvolume)
+    if req.worm_mode not in worm_locks.MODES:
+        raise HTTPException(status_code=400, detail="A lock is 'compliance' or 'governance'.")
+    if req.worm_mode == "compliance":
+        refuse_unless_person(principal)
+        if (req.retention_days or 30) > worm_locks.MAX_COMPLIANCE_DAYS:
+            raise HTTPException(status_code=400, detail="A time lock lasts 90 days at most.")
+    return {"worm_mode": req.worm_mode, "retention_days": req.retention_days}
 
 
 @router.delete(

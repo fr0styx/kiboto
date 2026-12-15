@@ -165,6 +165,8 @@
  "alert.pool.drive_out_of_use.title": "{subject} ist seit {detail} außer Gebrauch",
  "alert.pool.fixed.msg": "Dieses Speicherproblem ist behoben.",
  "alert.pool.fixed.title": "Kiboto: behoben — {title}",
+ "alert.pool.locked_snapshots.advice": "Niemand kann sie vorher löschen. Verschieben oder löschen Sie andere Dateien oder fügen Sie ein Laufwerk hinzu.",
+ "alert.pool.locked_snapshots.title": "Gesperrte Snapshots belegen {detail} von {subject} bis {until}",
  "alert.pool.msg": "{title}. {advice}",
  "alert.pool.new": "Kiboto: {title}",
  "alert.pool.place_bay": "Einschub {n}",

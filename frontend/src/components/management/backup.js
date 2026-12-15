@@ -6,7 +6,7 @@ import { api } from '../../api.js';
 import { showToast, showConfirmToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
-import { formatBytes, formatDateTime } from '../../format.js';
+import { formatBytes, formatDate, formatDateTime } from '../../format.js';
 import { emptyStateHtml } from '../empty-state.js';
 import { openSnapshotBrowser, renderSnapshotSchedules } from '../snapshot-browser.js';
 import { renderOffsite, offerRecoveryKit } from '../offsite-backup.js';
@@ -369,6 +369,11 @@ export function loadBackupPane(doc = document) {
   fetchAndRenderSystemSnapshots(null, { lazy: true });
 }
 
+/** "Locked: can be deleted from 12 Jan 2027" for a snapshot whose lock still runs. */
+export function lockedUntil(s) {
+  return t('snlk.until', 'Locked: can be deleted from {date}', { date: formatDate(s.retention_until) });
+}
+
 export async function fetchAndRenderSystemSnapshots(mountEl, { lazy = false } = {}) {
   const mount = mountEl || document.getElementById('system-snapshots-mount');
   if (!mount) return;
@@ -401,10 +406,12 @@ export async function fetchAndRenderSystemSnapshots(mountEl, { lazy = false } = 
       .map((s) => {
         const createdDate = formatDateTime(s.created_at, undefined, 'N/A');
         const poolId = s.pool_id || 'default';
+        // a locked snapshot (mkt-h): nobody deletes it through Kiboto before its date
+        const until = s.is_immutable && s.worm_mode === 'compliance' ? lockedUntil(s) : '';
         return `
         <tr>
           <td class="is-strong">
-            <span class="is-mono">📸 ${escapeHtml(s.name)}</span>
+            <span class="is-mono">📸 ${escapeHtml(s.name)}</span>${until ? `<br><span class="is-muted">🔒 ${escapeHtml(until)}</span>` : ''}
           </td>
           <td class="is-muted">
             ${escapeHtml(s.path || '')}
@@ -417,7 +424,7 @@ export async function fetchAndRenderSystemSnapshots(mountEl, { lazy = false } = 
               <button class="btn-rect btn-sys-browse-snap" data-snap-name="${escapeHtml(s.name)}" title="${t('snap.browse', 'Browse and restore files')}" data-i18n-title="snap.browse">
                 <svg class="ic" aria-hidden="true"><use href="#i-storage"/></svg> ${t('snap.browse_short', 'Files')}
               </button>
-              <button class="btn-rect danger btn-sys-delete-snap" data-snap-name="${escapeHtml(s.name)}" data-pool-id="${escapeHtml(poolId)}" title="${t('ui.delete_snapshot', 'Delete snapshot')}" data-i18n-title="ui.delete_snapshot">
+              <button class="btn-rect danger btn-sys-delete-snap" data-snap-name="${escapeHtml(s.name)}" data-pool-id="${escapeHtml(poolId)}" ${until ? `disabled title="${escapeHtml(until)}"` : `title="${t('ui.delete_snapshot', 'Delete snapshot')}" data-i18n-title="ui.delete_snapshot"`}>
                 🗑️
               </button>
             </div>

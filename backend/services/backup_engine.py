@@ -1175,7 +1175,11 @@ def prune_job_snapshots(pool_id: str, subvol_name: str, retention_count: int) ->
                     continue
                 if snap_name:
                     logger.info("[HYPER-BACKUP] Pruning excess snapshot: %s", snap_name)
-                    res = pal.delete_snapshot(pool_id, snap_name)
+                    try:
+                        res = pal.delete_snapshot(pool_id, snap_name)
+                    except PlatformCapabilityError as e:  # locked until a date: kept, the others still go
+                        logger.info("[HYPER-BACKUP] %s was kept: %s", snap_name, e)
+                        continue
                     if isinstance(res, dict) and (res.get("status") == "error" or res.get("success") is False):
                         logger.info("[HYPER-BACKUP] %s was not deleted: %s", snap_name, res.get("message") or "")
                         continue

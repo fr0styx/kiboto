@@ -34703,6 +34703,42 @@
     "title": "GetSftpConfigResponse",
     "type": "object"
    },
+   "GetSnapshotLocksResponse": {
+    "additionalProperties": true,
+    "description": "GET /snapshots/locks",
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "can_change": {
+      "title": "Can Change",
+      "type": "boolean"
+     },
+     "choices": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Choices",
+      "type": "array"
+     },
+     "pools": {
+      "items": {
+       "$ref": "#/components/schemas/SnapshotLocksPool"
+      },
+      "title": "Pools",
+      "type": "array"
+     }
+    },
+    "required": [
+     "available",
+     "can_change",
+     "choices",
+     "pools"
+    ],
+    "title": "GetSnapshotLocksResponse",
+    "type": "object"
+   },
    "GetStatsResponse": {
     "additionalProperties": true,
     "description": "GET /stats",
@@ -46289,6 +46325,33 @@
      }
     },
     "title": "LockCheckResponse",
+    "type": "object"
+   },
+   "LockIn": {
+    "properties": {
+     "days": {
+      "description": "Lock new snapshots of the pool's folders for this many days",
+      "enum": [
+       0,
+       7,
+       30,
+       90
+      ],
+      "title": "Days",
+      "type": "integer"
+     },
+     "pool_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Pool Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pool_id",
+     "days"
+    ],
+    "title": "LockIn",
     "type": "object"
    },
    "LockPresetsResponse": {
@@ -67051,6 +67114,31 @@
     "title": "PutServerIdentityResponse",
     "type": "object"
    },
+   "PutSnapshotLockResponse": {
+    "additionalProperties": true,
+    "description": "PUT /snapshots/locks",
+    "properties": {
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "pool_id": {
+      "title": "Pool Id",
+      "type": "string"
+     },
+     "was": {
+      "title": "Was",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pool_id",
+     "days",
+     "was"
+    ],
+    "title": "PutSnapshotLockResponse",
+    "type": "object"
+   },
    "PutSyncPairResponse": {
     "additionalProperties": true,
     "description": "PUT /sync/pairs",
@@ -72125,6 +72213,56 @@
      "subvol_name"
     ],
     "title": "SnapshotCreateModel",
+    "type": "object"
+   },
+   "SnapshotLocksPool": {
+    "additionalProperties": true,
+    "description": "One pool's time lock for new snapshots and what its locked snapshots hold.",
+    "properties": {
+     "bytes": {
+      "title": "Bytes",
+      "type": "integer"
+     },
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "days": {
+      "title": "Days",
+      "type": "integer"
+     },
+     "fs_type": {
+      "title": "Fs Type",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "known": {
+      "title": "Known",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "until": {
+      "title": "Until",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "fs_type",
+     "days",
+     "count",
+     "bytes",
+     "known",
+     "until"
+    ],
+    "title": "SnapshotLocksPool",
     "type": "object"
    },
    "SnmpIn": {
@@ -82686,6 +82824,24 @@
       "minLength": 1,
       "title": "Share",
       "type": "string"
+     },
+     "time_lock_days": {
+      "anyOf": [
+       {
+        "enum": [
+         0,
+         7,
+         30,
+         90
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Lock new snapshots of this folder for this many days: nobody can delete them through Kiboto before then, administrators included. Replaces immutable_days. Changed by an administrator only.",
+      "title": "Time Lock Days"
      }
     },
     "required": [
@@ -127002,6 +127158,80 @@
     }
    }
   },
+  "/api/v1/snapshots/locks": {
+   "get": {
+    "description": "Each pool's \"Lock new snapshots for\" and what its time-locked snapshots hold (as last\nmeasured, when the drives were awake: this reads no pool).",
+    "operationId": "get_locks_api_v1_snapshots_locks_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GetSnapshotLocksResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Locks",
+    "tags": [
+     "Snapshots"
+    ],
+    "x-required-scopes": [
+     "backup:read",
+     "storage:read"
+    ]
+   },
+   "put": {
+    "description": "Sets how long new snapshots of a pool's folders are locked. Shorter or off applies to\nsnapshots taken from now on: a lock already placed runs to its date.",
+    "operationId": "put_lock_api_v1_snapshots_locks_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LockIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PutSnapshotLockResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Lock",
+    "tags": [
+     "Snapshots"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/snapshots/mine": {
    "get": {
     "operationId": "mine_api_v1_snapshots_mine_get",
@@ -130066,7 +130296,7 @@
     ]
    },
    "post": {
-    "description": "Creates an atomic Btrfs subvolume snapshot. Forbidden in Observer Mode.",
+    "description": "Creates an atomic Btrfs subvolume snapshot. Forbidden in Observer Mode. Without a lock asked\nfor, the folder's and its pool's \"Lock new snapshots for\" apply (time-locked snapshots).",
     "operationId": "create_storage_snapshot_api_v1_storage_pools__pool_id__snapshots_post",
     "parameters": [
      {

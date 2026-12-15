@@ -393,6 +393,11 @@ class StoragePlatformAdapter(ABC):
         """Deletes a subvolume snapshot."""
         ...
 
+    def can_time_lock(self) -> bool:
+        """Whether this platform keeps Kiboto's time locks on snapshots (mkt-h): one whose snapshots
+        the host keeps does not, and Kiboto offers no lock there."""
+        return False
+
     @abstractmethod
     def restore_snapshot(self, pool_id: str, snapshot_name: str, target_subvol: str = "") -> dict[str, Any]:
         """Restores or rolls back a subvolume snapshot."""

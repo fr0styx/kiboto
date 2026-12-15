@@ -6,6 +6,7 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { formatBytes, formatDateTime } from '../format.js';
+import { lockChoice, lockOptions } from './snapshot-locks.js';
 
 const EVERY = () => ({
   hourly: t('snap.every_hourly', 'Every hour'),
@@ -24,11 +25,7 @@ export function schedulesHtml(schedules, shares, convertible = []) {
         s.keep_daily
           ? ` · ${escapeHtml(t('snap.keep_daily_n', '{n, plural, one {plus one a day for # day} other {plus one a day for # days}}', { n: s.keep_daily }))}`
           : ''
-      }${
-        s.immutable_days
-          ? ` · <svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg> ${escapeHtml(t('snap.locked_days', 'locked {n} days', { n: s.immutable_days }))}`
-          : ''
-      }</span>
+      }${lockNote(s)}</span>
       <span class="snap-sched-last">${s.last_run ? escapeHtml(formatDateTime(s.last_run * 1000)) : escapeHtml(t('snap.not_yet', 'not run yet'))}${
         s.last_result && s.last_result !== 'ok' ? ` · ${escapeHtml(s.last_result)}` : ''
       }</span>
@@ -55,9 +52,9 @@ export function schedulesHtml(schedules, shares, convertible = []) {
       <label title="${escapeHtml(t('snap.keep_daily_help', 'Besides the ones above, one snapshot a day is kept for this many days. 0 keeps none.'))}" data-i18n-title="snap.keep_daily_help">${escapeHtml(
         t('snap.keep_daily', 'One a day for days')
       )}<input name="keep_daily" type="number" min="0" max="3650" value="0"></label>
-      <label title="${escapeHtml(t('snap.lock_help', 'Days each snapshot cannot be deleted, even by an administrator; protects against ransomware.'))}" data-i18n-title="snap.lock_help">${escapeHtml(
-        t('snap.lock', 'Lock for days')
-      )}<input name="immutable_days" type="number" min="0" max="3650" value="0"></label>
+      <label title="${escapeHtml(t('snlk.folder_help', "New snapshots of this folder can't be deleted for this long by anyone using Kiboto, administrators included. Its pool's lock counts too: the longer one applies. Only an administrator changes it."))}" data-i18n-title="snlk.folder_help">${escapeHtml(
+        t('snlk.lock_new', 'Lock new snapshots for')
+      )}<select name="time_lock_days">${lockOptions(0)}</select></label>
       <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('snap.add_schedule', 'Snapshot this share'))}</button>
     </form>`;
 }
@@ -74,12 +71,39 @@ export function fillScheduleForm(form, schedules) {
     every: 'daily',
     keep: 14,
     keep_daily: 0,
-    immutable_days: 0,
   };
-  for (const name of ['every', 'keep', 'keep_daily', 'immutable_days']) {
+  for (const name of ['every', 'keep', 'keep_daily']) {
     const el = field(name);
     if (el) el.value = String(s[name] ?? 0);
   }
+  // an older lock (days, lifted by an administrator with a reason) stays until a choice replaces it
+  const lock = /** @type {HTMLSelectElement | null} */ (field('time_lock_days'));
+  if (!lock) return;
+  lock.querySelector('option[value=""]')?.remove();
+  if (olderLock(s)) {
+    lock.prepend(new Option(olderText(s), ''));
+    lock.value = '';
+  } else {
+    lock.value = String(lockChoice(s.time_lock_days));
+  }
+}
+
+/** Days of a lock set before the Off / 7 / 30 / 90 choices, while no choice has replaced it. */
+export function olderLock(s) {
+  return s && s.time_lock_days == null ? Number(s.immutable_days) || 0 : 0;
+}
+
+function olderText(s) {
+  const days = t('actlog.days', '{n, plural, one {# day} other {# days}}', { n: olderLock(s) });
+  return t('snlk.older', 'Older lock: {days} (administrators can delete with a reason)', { days });
+}
+
+/** The row's note: its time lock, or its older lock as it is. */
+function lockNote(s) {
+  const shield = '<svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>';
+  if (olderLock(s)) return ` · ${shield} ${escapeHtml(olderText(s))}`;
+  const days = lockChoice(s.time_lock_days);
+  return days ? ` · ${shield} ${escapeHtml(t('snap.locked_days', 'locked {n} days', { n: days }))}` : '';
 }
 
 export async function renderSnapshotSchedules(mount) {
@@ -127,7 +151,8 @@ export async function renderSnapshotSchedules(mount) {
         every: f.get('every'),
         keep: Number(f.get('keep')),
         keep_daily: Number(f.get('keep_daily')),
-        immutable_days: Number(f.get('immutable_days')),
+        // left as the older lock: not sent, so it stays; a choice replaces it
+        ...(f.get('time_lock_days') === '' ? {} : { time_lock_days: Number(f.get('time_lock_days')) }),
       });
       showToast(t('snap.saved', 'Snapshots scheduled.'), 'success');
       renderSnapshotSchedules(mount);

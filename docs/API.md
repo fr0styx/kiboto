@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1412 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1414 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1217,6 +1217,8 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/kept-copies` | any of `backup:read`, `storage:read` | Lists the folders restores, rollbacks and conversions kept aside, with their size and age |
 | `DELETE` | `/api/v1/kept-copies/{copy_id}` | any of `backup:manage`, `storage:admin` | Deletes one kept copy for good, as a job; only a folder with a kept copy's name on the storage |
+| `GET` | `/api/v1/snapshots/locks` | any of `backup:read`, `storage:read` | Each pool's "Lock new snapshots for" and what its time-locked snapshots hold (as last measured, when the drives were awake: this reads no… |
+| `PUT` | `/api/v1/snapshots/locks` | `storage:admin` | Sets how long new snapshots of a pool's folders are locked |
 | `GET` | `/api/v1/snapshots/mine` | signed in | Mine |
 | `GET` | `/api/v1/snapshots/mine/{name}/browse` | signed in | Mine Browse |
 | `POST` | `/api/v1/snapshots/mine/{name}/restore` | signed in | Mine Restore |

@@ -91,7 +91,7 @@ def test_worm_snapshot_lifecycle(tmp_path):
     assert res_comp["worm_mode"] == "compliance"
 
     # 5. Compliance deletion MUST be rejected even with break-glass
-    with pytest.raises(PlatformCapabilityError, match="Compliance WORM lock active"):
+    with pytest.raises(PlatformCapabilityError, match="is locked until .* administrators included"):
         adapter.delete_snapshot(
             "tank",
             "snap_comp_01",

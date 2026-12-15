@@ -14,7 +14,12 @@ A lock is also kept under the snapshot's own identity (the btrfs subvolume's UUI
 snapshot's guid), which no rename changes: a locked snapshot given another name, or on a pool that
 was renamed, is still refused.
 
-Outside the door (the web process, a host without the door, the tests) nothing here is read."""
+Outside the door (the web process, a host without the door, the tests) root's record is not read.
+There the web process keeps a record of its own (WEB_FILE, in Kiboto's data folder, which no file
+feature, app or network share reaches): written from the answer of every locked snapshot taken,
+dropped once that snapshot is deleted. Like a lock file, it can only add a lock, never lift one, so
+removing the file beside the snapshots no longer unlocks a snapshot on a host without the door
+(mkt-h, time-locked snapshots)."""
 
 from __future__ import annotations
 
@@ -33,6 +38,9 @@ FOLDER = "/etc/kiboto/worm"
 PATH = os.path.join(FOLDER, "locks.json")
 MODES = ("compliance", "governance")
 MAX_DAYS = 3650  # the longest lock the page offers
+MAX_COMPLIANCE_DAYS = 90  # a lock nobody can lift is never longer (time-locked snapshots)
+WEB_FILE = "snapshot_locks_record.json"
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _lock = threading.Lock()
 
 
@@ -259,3 +267,86 @@ def adopt_at_start(
         if taken:
             logger.warning("[Door] Took %d snapshot lock(s) into the door's own record", taken)
         return taken
+
+
+def day_of(until: float) -> str:
+    """ "12 Jan 2027": the day a lock ends, on this machine's clock."""
+    t = time.localtime(until)
+    return f"{t.tm_mday} {_MONTHS[t.tm_mon - 1]} {t.tm_year}"
+
+
+def locked_text(name: str, until: float) -> str:
+    """Why a time-locked snapshot is not deleted, in plain words."""
+    return (
+        f"{name} is locked until {day_of(until)}. Nobody can delete it before then through Kiboto, "
+        "administrators included."
+    )
+
+
+def strongest(*found: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Of several readings of one snapshot's lock (each in the lock file's form), the one that
+    holds most: a compliance lock before a governance one, then the later end. None when none."""
+    good = [
+        x
+        for x in found
+        if isinstance(x, dict)
+        and str(x.get("worm_mode") or "").lower() in MODES
+        and isinstance(x.get("retention_until"), (int, float))
+    ]
+    if not good:
+        return None
+    return min(good, key=lambda x: (MODES.index(str(x["worm_mode"]).lower()), -float(x["retention_until"])))
+
+
+def _web_path() -> str:
+    return os.path.join(config.DATA_DIR, WEB_FILE)
+
+
+def _web_load() -> list[dict[str, Any]]:
+    try:
+        doc = json.loads(read_small_file(_web_path(), 4 << 20) or b"{}")
+    except (OSError, ValueError):
+        return []
+    locks = doc.get("locks") if isinstance(doc, dict) else None
+    return [x for x in locks or [] if _well_formed(x)]
+
+
+def web_add(pool_id: str, pool_path: str, name: str, mode: str, retention_until: float) -> None:
+    """The web process's record of a locked snapshot just taken (from the answer it was given)."""
+    if mode not in MODES or not name:
+        return
+    entry: dict[str, Any] = {"pool_id": pool_id, "pool_path": pool_path, "name": name, "mode": mode}
+    entry["retention_until"] = float(retention_until)
+    with _lock:
+        locks = [x for x in _web_load() if not _same(x, pool_id, pool_path, name)]
+        atomic_write_json(_web_path(), {"locks": [*locks, entry]})
+
+
+def web_lock_for(pool_id: str, pool_path: str, name: str) -> dict[str, Any] | None:
+    """The web process's record of this snapshot's lock that still runs, in the lock file's form."""
+    now = time.time()
+    found = [x for x in _web_load() if _same(x, pool_id, pool_path, name) and x["retention_until"] > now]
+    best = strongest(*({"worm_mode": x["mode"], "retention_until": x["retention_until"]} for x in found))
+    return best
+
+
+def web_drop(pool_id: str, pool_path: str, name: str) -> None:
+    """The snapshot was deleted: its lock leaves the web process's record."""
+    with _lock:
+        locks = _web_load()
+        if any(_same(x, pool_id, pool_path, name) for x in locks):
+            atomic_write_json(_web_path(), {"locks": [x for x in locks if not _same(x, pool_id, pool_path, name)]})
+
+
+def web_rename_pool(old_id: str, new_id: str, new_path: str) -> None:
+    """A pool was renamed: the web process's record follows it, as root's does (rename_pool)."""
+    with _lock:
+        locks = _web_load()
+        if not any(x.get("pool_id") == old_id for x in locks):
+            return
+        for x in locks:
+            if x.get("pool_id") == old_id:
+                x["pool_id"] = new_id
+                if new_path:
+                    x["pool_path"] = new_path
+        atomic_write_json(_web_path(), {"locks": locks})

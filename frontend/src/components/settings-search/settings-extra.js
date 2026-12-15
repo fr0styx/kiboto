@@ -50,6 +50,7 @@ export const DRAWN = [
   ],
   ['drive-sleep-card', 'hdsleep.title', 'Let hard drives sleep', '', ''],
   ['storage-scrub-card', 'setb.scrub_title', 'Monthly health check', '', ''],
+  ['storage-scrub-card', 'snlk.title', 'Locked snapshots', '', ''], // drawn below it (snapshot-locks.js)
   ['tiering-card', 'tier.title', 'Old files move to the slower drives', '', ''],
   ['iscsi-card', 'iscsi.title', 'Disks for other computers (iSCSI)', '', ''],
   [

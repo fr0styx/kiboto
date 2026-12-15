@@ -152,7 +152,7 @@ def test_a_compliance_lock_holds_when_its_file_is_removed(locked, monkeypatch):
     monkeypatch.setattr(
         adapter, "_zfs_snapshots", lambda pool_id: [{"name": "keep", "zfs": "tank/docs@keep", "path": "/x"}]
     )
-    with pytest.raises(PlatformCapabilityError, match="Compliance"):
+    with pytest.raises(PlatformCapabilityError, match="is locked until"):
         adapter._delete_snapshot_here("tank", "keep", break_glass=True, reason="tidying up")
     assert not [c for c in calls if c[:2] in (["zfs", "release"], ["zfs", "destroy"])]  # the hold stays
 
@@ -175,7 +175,7 @@ def test_a_lock_file_beside_the_snapshots_can_only_add_a_lock(locked):
     adapter._create_snapshot_here("tank", "docs", "plain")
     meta = {"snapshot_name": "plain", "worm_mode": "compliance", "retention_until": time.time() + 60}
     (pool / "@snapshots" / ".plain.worm.json").write_text(json.dumps(meta))
-    with pytest.raises(PlatformCapabilityError, match="Compliance"):
+    with pytest.raises(PlatformCapabilityError, match="is locked until"):
         adapter._delete_snapshot_here("tank", "plain", break_glass=True, reason="tidying up")
 
 
@@ -284,7 +284,7 @@ def test_a_locked_snapshot_renamed_first_is_still_refused(locked):
     snaps = pool / "@snapshots"
     os.rename(snaps / "keep", snaps / "x")  # the web process can write that folder
     os.remove(snaps / ".keep.worm.json")
-    with pytest.raises(PlatformCapabilityError, match="Compliance"):
+    with pytest.raises(PlatformCapabilityError, match="is locked until"):
         adapter._delete_snapshot_here("tank", "x", break_glass=True, reason="tidying up")
     assert os.path.isdir(snaps / "x") and not [c for c in calls if "delete" in c]
     adapter._create_snapshot_here("tank", "docs", "plain")  # an unlocked one still goes
@@ -303,7 +303,7 @@ def test_an_older_lock_gets_its_snapshots_identity_at_the_doors_start_only(locke
     assert worm_locks.adopt_at_start([str(pool)], run=adapter._run_cmd) == 0
     assert worm_locks.lock_for("tank", str(pool), "old")["ident"] == "uuid-old"
     os.rename(snaps / "old", snaps / "y")
-    with pytest.raises(PlatformCapabilityError, match="Compliance"):
+    with pytest.raises(PlatformCapabilityError, match="is locked until"):
         adapter._delete_snapshot_here("tank", "y")
 
 

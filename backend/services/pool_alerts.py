@@ -246,6 +246,9 @@ def problems(
                     "detail": f"{round(pct)}%",
                 }
             )
+            locked = _locked_notice(str(pid), name, int(getattr(p, "total_bytes", 0) or 0), pct, now)
+            if locked:  # space nobody can free before a date: said once, with the date (mkt-h)
+                out.append(locked)
         scrub = scrubs.get(pid)
         if scrub and int(scrub.get("errors") or 0) > 0:
             out.append(
@@ -271,6 +274,13 @@ def problems(
             )
     out.sort(key=lambda i: 0 if i["level"] == "critical" else 1)
     return out
+
+
+def _locked_notice(pid: str, name: str, total: int, pct: float, now: float) -> dict[str, Any] | None:
+    """The notice for a full pool whose time-locked snapshots hold more than a tenth of it."""
+    from backend.services import snapshot_locks
+
+    return snapshot_locks.notice(pid, name, total, pct, now)
 
 
 def _place_en(place: dict[str, Any], dev: str) -> str:
@@ -391,6 +401,7 @@ TITLES = {
     "pool_full": "Storage pool {subject} is {detail} full",
     "scrub_errors": "The last check of {subject} found {detail} errors",
     "damaged_files": "Damaged files in {subject}: {detail}",
+    "locked_snapshots": "Locked snapshots hold {detail} of {subject} until {until}",
 }
 ADVICE = {
     "pool_degraded": "Your data has less protection until it is fixed. Open Storage and check the disks.",
@@ -404,6 +415,7 @@ ADVICE = {
     "pool_full": "Delete or move files, or add a disk, before it fills up completely.",
     "scrub_errors": "Some data could not be read back correctly. Check Drive Health and your backups.",
     "damaged_files": "Restore them from a backup or a snapshot, then run the check again: {files}",
+    "locked_snapshots": "Nobody can delete them before then. Move or delete other files, or add a drive.",
 }
 
 

@@ -15,6 +15,12 @@ SAMPLE_SNAPS = (
 )
 
 
+@pytest.fixture(autouse=True)
+def no_time_lock(monkeypatch):
+    """No snapshot here has a time lock (mkt-h): the lock list is read from this machine's pools."""
+    monkeypatch.setattr(zfs_snapshots, "lock_ends", lambda pool_id, snapshot: 0)
+
+
 def test_validate_and_parse_snapshots():
     assert zfs_snapshots.validate_snapshot("tank", "tank/photos@auto-1") == "tank/photos@auto-1"
     for bad in ("", "tank/photos", "-tank@a", "other/x@s1", "tank/../a@b", "tank/a@bad name"):

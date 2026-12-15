@@ -165,6 +165,8 @@
  "alert.pool.drive_out_of_use.title": "{subject} 自 {detail} 起停用",
  "alert.pool.fixed.msg": "这个存储问题已经消失。",
  "alert.pool.fixed.title": "Kiboto：已解决 — {title}",
+ "alert.pool.locked_snapshots.advice": "在此之前没有人能删除它们。请移动或删除其他文件，或添加一块硬盘。",
+ "alert.pool.locked_snapshots.title": "锁定的快照在 {until} 之前占用 {subject} 的 {detail}",
  "alert.pool.msg": "{title}。{advice}",
  "alert.pool.new": "Kiboto：{title}",
  "alert.pool.place_bay": "盘位 {n}",

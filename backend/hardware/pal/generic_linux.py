@@ -295,6 +295,17 @@ def imported_members(fs_type: str, uuid: str, source: str, sys_root: str = "") -
     return members, (profiles[0] if len(profiles) == 1 else "")
 
 
+def _lock_file(meta_path: str) -> dict[str, Any] | None:
+    """A lock file beside the snapshots, as written ({"worm_mode", "retention_until", ...}): read
+    never through a link and no more than a lock file holds. None when it can't be read."""
+    try:
+        meta = json.loads(read_small_file(meta_path, 64 * 1024) or b"null")
+    except (OSError, ValueError) as e:
+        logger.warning("[PAL] The lock file %s can't be read: %s", os.path.basename(meta_path), e)
+        return None
+    return meta if isinstance(meta, dict) else None
+
+
 def _snapshot_ident(run: Callable[[list[str]], tuple[int, str, str]], zfs_name: str, path: str) -> str:
     """A snapshot's identity, which no rename changes: the ZFS snapshot's guid, else the btrfs
     subvolume's UUID ("" when neither can be read)."""
@@ -1823,8 +1834,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
     def rename_pool(self, pool_id: str, new_name: str) -> dict[str, Any]:
         """Renames a pool; its record takes the new name with it.
-        Through the host door where it runs (ADR 0006)."""
-        return _through_door("storage.rename_pool", self._rename_pool_here, pool_id=pool_id, new_name=new_name)
+        Through the host door where it runs (ADR 0006). Kiboto's own record of locked snapshots
+        follows the pool's new name, as root's does in the door."""
+        res = _through_door("storage.rename_pool", self._rename_pool_here, pool_id=pool_id, new_name=new_name)
+        if isinstance(res, dict) and res.get("status") == "renamed" and not door.inside():
+            old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
+            with contextlib.suppress(OSError):  # the lock files beside the snapshots moved with the pool
+                worm_locks.web_rename_pool(old_n, new_n, _renamed_pool_folder(self, new_n, res))
+        return res
 
     def _rename_pool_here(self, pool_id: str, new_name: str) -> dict[str, Any]:
         """rename_pool's own work, in this process."""
@@ -2122,7 +2139,35 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     def locked_snapshots(self, pool_id: str) -> list[dict[str, Any]]:
         """The pool's snapshots whose WORM lock still runs (WORM-ERASE): each {"name", "mode",
         "until"}, compliance first, then by date. In the door, root's own record counts (by name or
-        the snapshot's identity) as delete_snapshot reads it; elsewhere the lock file beside them."""
+        the snapshot's identity) as delete_snapshot reads it; elsewhere the lock file beside them
+        and Kiboto's own record."""
+        return [{k: v for k, v in x.items() if k != "zfs"} for x in self._locks(pool_id)]
+
+    def can_time_lock(self) -> bool:
+        """Kiboto takes and deletes the snapshots here, so it keeps their time locks."""
+        return True
+
+    def snapshot_sizes(self, pool_id: str, names: list[str]) -> dict[str, int | None]:
+        """The bytes each of these ZFS snapshots holds alone (its "used": what deleting it would
+        free); None for the others (btrfs: snapshot_locks asks the pool's subvolume list)."""
+        zfs = {
+            str(s["zfs"]): str(s["name"]) for s in self.list_snapshots(pool_id) if s.get("zfs") and s["name"] in names
+        }
+        out: dict[str, int | None] = dict.fromkeys(names)
+        if zfs:
+            code, said, _ = self._run_cmd(["zfs", "list", "-Hp", "-t", "snapshot", "-o", "name,used", *sorted(zfs)])
+            for line in said.splitlines() if code == 0 else []:
+                full, _, used = line.partition("\t")
+                if full in zfs and used.strip().isdigit():
+                    out[zfs[full]] = int(used.strip())
+        return out
+
+    def zfs_lock_ends(self, pool_id: str, full_name: str) -> float:
+        """When the lock on a ZFS snapshot (pool/dataset@part) ends; 0 when none runs. The ZFS
+        snapshot list in Storage deletes by this name and must refuse what delete_snapshot refuses."""
+        return max((float(x["until"]) for x in self._locks(pool_id) if x.get("zfs") == full_name), default=0.0)
+
+    def _locks(self, pool_id: str) -> list[dict[str, Any]]:
         snaps = self.list_snapshots(pool_id)
         pool_path = os.path.realpath(self.get_pool_path(pool_id))
         zfs = {str(s["name"]): str(s["zfs"]) for s in snaps if s.get("zfs")}
@@ -2134,10 +2179,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 meta = os.path.join(pool_path, "@snapshots", f".{name}.worm.json")
                 ident = _snapshot_ident(self._run_cmd, str(snap.get("zfs") or ""), str(snap.get("path") or ""))
                 held = worm_locks.in_door(pool_id, pool_path, name, meta, ident, self._run_cmd, zfs)
-            held = held or snap
+            held = worm_locks.strongest(held, snap) or {}
             mode, until = str(held.get("worm_mode") or "").lower(), float(held.get("retention_until") or 0)
             if mode in worm_locks.MODES and until > now:
-                found.append({"name": name, "mode": mode, "until": until})
+                found.append({"name": name, "mode": mode, "until": until, "zfs": str(snap.get("zfs") or "")})
         return sorted(found, key=lambda x: (worm_locks.MODES.index(x["mode"]), x["until"]))
 
     def erase_pool(self, pool_id: str) -> dict[str, Any]:
@@ -2708,8 +2753,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         retention_days: int | None = None,
     ) -> dict[str, Any]:
         """Creates an atomic Btrfs subvolume snapshot with optional Two-Tier WORM immutability;
-        through the host door where it runs (ADR 0006)."""
-        return _through_door(
+        through the host door where it runs (ADR 0006). A locked one is also written into the web
+        process's own record of locks (worm_locks.web_add), which only adds locks."""
+        res = _through_door(
             "storage.create_snapshot",
             self._create_snapshot_here,
             pool_id=pool_id,
@@ -2719,6 +2765,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             worm_mode=None if worm_mode is None else str(worm_mode),
             retention_days=None if retention_days is None else int(retention_days),
         )
+        mode, until = str(res.get("worm_mode") or "").lower(), res.get("retention_until")
+        if res.get("status") == "created" and mode in worm_locks.MODES and until and not door.inside():
+            try:
+                pool_path = os.path.realpath(self.get_pool_path(pool_id))
+                worm_locks.web_add(pool_id, pool_path, snapshot_name, mode, float(until))
+            except OSError:  # the snapshot and the lock beside it are there; the log says the record is not
+                logger.warning("[PAL] %s: the lock was not written into Kiboto's record", snapshot_name, exc_info=True)
+        return res
 
     def _create_snapshot_here(
         self,
@@ -2803,7 +2857,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         now = time.time()
         retention_until = None
         if worm_mode in ("compliance", "governance"):
-            days = min(retention_days, worm_locks.MAX_DAYS) if (retention_days and retention_days > 0) else 30
+            most = worm_locks.MAX_COMPLIANCE_DAYS if worm_mode == "compliance" else worm_locks.MAX_DAYS
+            days = min(retention_days, most) if (retention_days and retention_days > 0) else 30
             retention_until = now + (days * 86400)
         if code == 0 and retention_until is not None and worm_mode:  # a lock only for a snapshot that exists
             if door.inside():  # root's own record decides; the file below is for the page
@@ -2869,19 +2924,17 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         return snapshots
 
     def _read_worm(self, item: dict[str, Any]) -> None:
-        """Fills in a snapshot's WORM lock from its metadata file, when it has one."""
-        root = self.get_pool_path(str(item.get("pool_id") or ""))
+        """Fills in a snapshot's WORM lock from its metadata file and Kiboto's own record of locks
+        (the one that holds most), when it has one."""
+        pool_id = str(item.get("pool_id") or "")
+        root = self.get_pool_path(pool_id)
         meta_path = os.path.join(root, "@snapshots", f".{item['name']}.worm.json")
-        if not os.path.isfile(meta_path):
-            return
-        try:
-            with open(meta_path, encoding="utf-8") as f:
-                meta = json.load(f)
+        meta = _lock_file(meta_path) if os.path.isfile(meta_path) else None
+        meta = worm_locks.strongest(meta, worm_locks.web_lock_for(pool_id, os.path.realpath(root), str(item["name"])))
+        if meta:
             item["worm_mode"] = meta.get("worm_mode")
             item["retention_until"] = meta.get("retention_until")
             item["is_immutable"] = (meta.get("retention_until") or 0) > time.time()
-        except Exception:
-            ignored("backend.hardware.pal_storage.GenericLinuxStorageAdapter.list_snapshots")
 
     def _zfs_snapshots(self, pool_id: str, roots: list[tuple[str, str]] | None = None) -> list[dict[str, Any]]:
         """Snapshots of the ZFS datasets mounted inside this pool, under their own names, with
@@ -2974,8 +3027,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         reason: str = "",
     ) -> dict[str, Any]:
         """Deletes a Btrfs subvolume snapshot, strictly enforcing Two-Tier WORM immutability;
-        through the host door where it runs (ADR 0006)."""
-        return _through_door(
+        through the host door where it runs (ADR 0006). A time-locked one (compliance) is refused
+        until its date, whoever asks. Once deleted, its lock leaves Kiboto's own record."""
+        res = _through_door(
             "storage.delete_snapshot",
             self._delete_snapshot_here,
             pool_id=pool_id,
@@ -2983,6 +3037,11 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             break_glass=bool(break_glass),
             reason=str(reason or ""),
         )
+        if isinstance(res, dict) and res.get("status") == "deleted" and not door.inside():
+            pool_path = os.path.realpath(self.get_pool_path(pool_id))
+            with contextlib.suppress(OSError):  # a lock left in the record has ended by now: it lifts nothing
+                worm_locks.web_drop(pool_id, pool_path, str(res.get("snapshot") or snapshot_name))
+        return res
 
     def _delete_snapshot_here(
         self,
@@ -3005,26 +3064,19 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         pool_path = os.path.realpath(self.get_pool_path(pool_id))
         zfs = {str(s["name"]): str(s["zfs"]) for s in zsnaps if s.get("zfs")}  # locks taken in get their guids
         held = worm_locks.in_door(pool_id, pool_path, snapshot_name, meta_path, ident, self._run_cmd, zfs)
-
-        if held or os.path.isfile(meta_path):
-            try:  # the file is the web process's: never read through a link, nor more than a lock file
-                meta = held or json.loads(read_small_file(meta_path, 64 * 1024) or b"{}")
-                mode = (meta.get("worm_mode") or "").lower()
-                retention_until = meta.get("retention_until") or 0
-                now = time.time()
-                if now < retention_until:
-                    if mode == "compliance":
-                        raise PlatformCapabilityError(
-                            f"Compliance WORM lock active: Snapshot '{snapshot_name}' cannot be deleted until retention expires on {time.ctime(retention_until)}."
-                        )
-                    elif mode == "governance" and not break_glass:
-                        raise PlatformCapabilityError(
-                            f"Governance WORM lock active: Snapshot '{snapshot_name}' requires Break-Glass authorization and audit justification to delete."
-                        )
-            except PlatformCapabilityError:
-                raise
-            except Exception as e:
-                logger.warning(f"[PAL] Error reading WORM metadata during delete: {e}")
+        # the file is the web process's: never read through a link, nor more than a lock file
+        meta = worm_locks.strongest(
+            held,
+            worm_locks.web_lock_for(pool_id, pool_path, snapshot_name),
+            _lock_file(meta_path) if os.path.isfile(meta_path) else None,
+        )
+        if meta and time.time() < float(meta["retention_until"]):
+            if str(meta["worm_mode"]).lower() == "compliance":  # a time lock: nobody lifts it (mkt-h)
+                raise PlatformCapabilityError(worm_locks.locked_text(snapshot_name, float(meta["retention_until"])))
+            if not break_glass:
+                raise PlatformCapabilityError(
+                    f"Governance WORM lock active: Snapshot '{snapshot_name}' requires Break-Glass authorization and audit justification to delete."
+                )
 
         # If break_glass was invoked for governance snapshot, log security audit event
         if break_glass:

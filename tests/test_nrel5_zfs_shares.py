@@ -3,6 +3,7 @@ under the names Kiboto gave them, held while they are locked."""
 
 import json
 import os
+import time
 
 import pytest
 
@@ -153,7 +154,7 @@ def test_snapshot_list_and_delete_by_our_own_name(zfs):
     assert out["status"] == "deleted" and not fake.snaps
 
 
-def test_a_locked_snapshot_is_held_until_it_may_go(zfs):
+def test_a_locked_snapshot_is_held_until_it_may_go(zfs, monkeypatch):
     a, fake, pool = zfs
     a._make_share_dir(str(pool / "photos"))
     a.create_snapshot("tank", "photos", "photos@locked", worm_mode="governance", retention_days=7)
@@ -166,7 +167,11 @@ def test_a_locked_snapshot_is_held_until_it_may_go(zfs):
     meta = pool / "@snapshots" / ".photos@locked.worm.json"
     data = json.loads(meta.read_text())
     data["retention_until"] = 0
-    meta.write_text(json.dumps(data))
+    meta.write_text(json.dumps(data))  # the file beside it is the web's: Kiboto's own record still holds
+    with pytest.raises(gl.PlatformCapabilityError):
+        a.delete_snapshot("tank", "photos@locked")
+    later = time.time() + 8 * 86400  # its date has passed
+    monkeypatch.setattr(time, "time", lambda: later)
     assert a.delete_snapshot("tank", "photos@locked")["status"] == "deleted"
     assert ["zfs", "release", "kiboto-worm", full] in fake.calls and not fake.snaps and not meta.exists()
 

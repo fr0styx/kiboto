@@ -165,6 +165,8 @@
  "alert.pool.drive_out_of_use.title": "{subject} is out of use since {detail}",
  "alert.pool.fixed.msg": "This storage problem is gone.",
  "alert.pool.fixed.title": "Kiboto: fixed — {title}",
+ "alert.pool.locked_snapshots.advice": "Nobody can delete them before then. Move or delete other files, or add a drive.",
+ "alert.pool.locked_snapshots.title": "Locked snapshots hold {detail} of {subject} until {until}",
  "alert.pool.msg": "{title}. {advice}",
  "alert.pool.new": "Kiboto: {title}",
  "alert.pool.place_bay": "Bay {n}",

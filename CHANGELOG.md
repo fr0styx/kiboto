@@ -340,6 +340,8 @@ Images and Kiboto OS: LibRaw's dcraw_emu (Debian's libraw-bin) is included, with
 
 RAW adjustments are saved only in the photo's XMP file, as the Camera Raw fields Lightroom reads; every other field of that file stays as it was, and the RAW file is never changed. The developed photo, its thumbnails, Kib's small picture and Download as JPEG follow them. Where a RAW photo is not developed, its thumbnail takes the crop and the exposure from the preview the camera stored.
 
+Snapshots: a shared folder's "Lock for days" is now Lock new snapshots for (Off, 7, 30 or 90 days), which locks against everyone, administrators included. A lock of days set before keeps its meaning (an administrator can still delete such a snapshot with a reason) and shows as "Older lock: N days" until an administrator picks one of the choices for that folder.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -590,6 +592,10 @@ Virtual machines: New machine › Android makes an Android-x86 or BlissOS machin
 
 Jellyfin on the TV: the catalog's Jellyfin now offers your Videos folders (and a Music share) read only at install, and Video settings › TV connects it to Kiboto with a Jellyfin administrator's one-time sign-in (Kiboto keeps its own sealed key, not the password). Each adult turns Use on the TV on in My account (off by default) and sets a TV password Kiboto doesn't keep; kids only when an adult turns it on. Everyone gets a Jellyfin account with just the videos they may open in Kiboto and their age limit, and watched marks and where they stopped stay the same in Videos and Jellyfin, every few minutes, while the drives are awake. Get Jellyfin on your TV names each TV's official app and the address.
 
+Storage: time-locked snapshots. Settings › Storage › Locked snapshots sets, for each pool, Lock new snapshots for: Off (the default), 7, 30 or 90 days, and each shared folder's snapshot settings choose from the same list (the longer of the two applies). A snapshot taken while a lock is on can't be deleted before its date by anyone using Kiboto, administrators included: Delete, the ZFS snapshot list, the keep-only clean-up, backup jobs' clean-up, API keys and erasing the pool refuse it or leave it, saying until when. Only Kiboto's own clean-up lets it go after the date. A shorter lock or Off applies to new snapshots only. Someone with root access to the machine's shell can still remove them. Private folders are never locked. Only an administrator signed in changes it.
+
+Storage: the Locked snapshots card shows how much each pool's locked snapshots hold and until when, and a pool over 85% full where they hold more than a tenth of it gets a Storage notice with the size and the date. A locked snapshot in Backup shows its lock and the day it can be deleted from.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -817,6 +823,8 @@ Front screen: the overview cards you untick, a preset, crisp white text and Big 
 Front panel › Overview cards: switching a card off or making it Compact now changes the front screen; before, those controls did nothing.
 
 Front panel: "Your own colour" now colours everything on the screen (rings, bars, labels, page numbers), not just the outlines.
+
+Snapshots: removing the lock file beside a locked snapshot (through Files on Companion) no longer unlocks it; Kiboto keeps its own record of each lock's end date.
 
 #### Removed
 

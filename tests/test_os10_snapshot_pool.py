@@ -229,7 +229,7 @@ def test_a_zfs_lock_taken_in_at_a_delete_gets_its_snapshots_guid(locked, monkeyp
     monkeypatch.setattr(
         a, "_zfs_snapshots", lambda *x, **_kw: [{"name": "z1", "zfs": "tank/docs@z1", "path": "/x", "pool_id": "tank"}]
     )
-    with pytest.raises(PlatformCapabilityError, match="Compliance"):
+    with pytest.raises(PlatformCapabilityError, match="is locked until"):
         a._delete_snapshot_here("tank", "z1")
     assert worm_locks.lock_for("tank", str(locked.pool), "z1")["ident"] == "555"
     assert worm_locks.lock_for("vault", "/none", "renamed", ident="555")  # by its guid alone

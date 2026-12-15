@@ -134,6 +134,11 @@ def destroy_snapshot_here(pool_id: str, snapshot: str, do: Run | None = None) ->
     found = next((s for s in cur["snapshots"] if s["name"] == snap), None)
     if not found:
         raise LookupError(f"ZFS snapshot {snap} not found.")
+    ends = lock_ends(pool_id, snap)
+    if ends:  # a time-locked or protected snapshot: this list never deletes it, whatever its holds say
+        from backend.hardware.pal import worm_locks
+
+        raise ValueError(worm_locks.locked_text(snap, ends))
     if found["held"]:
         raise ValueError("Release the hold on this snapshot before deleting it.")
 
@@ -141,6 +146,14 @@ def destroy_snapshot_here(pool_id: str, snapshot: str, do: Run | None = None) ->
     if code != 0:
         raise RuntimeError((err or out or f"zfs destroy failed for {snap}").strip())
     return list_snapshots_here(pool_id, do=do)
+
+
+def lock_ends(pool_id: str, snapshot: str) -> float:
+    """When the lock Kiboto keeps on this snapshot ends (0 when none runs), read as delete_snapshot
+    reads it: a lock whose ZFS hold was never placed is still a lock (mkt-h)."""
+    from backend.hardware.pal.generic_linux import GenericLinuxStorageAdapter
+
+    return GenericLinuxStorageAdapter().zfs_lock_ends(pool_id, snapshot)
 
 
 def list_snapshots(pool_id: str, limit: int = 200) -> dict[str, Any]:

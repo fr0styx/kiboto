@@ -9,7 +9,7 @@ describe('snapshot schedules and browser (Batch 6)', () => {
     );
     expect(document.body.textContent).toContain('family');
     expect(document.body.textContent).toContain('keep 14');
-    expect(document.body.textContent).toContain('locked 7 days');
+    expect(document.body.textContent).toContain('Older lock: 7 days (administrators can delete with a reason)');
     expect([...document.querySelectorAll('select[name=share] option')].map((o) => o.value)).toEqual([
       'family',
       'media',

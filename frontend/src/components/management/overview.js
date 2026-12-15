@@ -37,6 +37,11 @@ const MESSAGES = {
   disk_disabled: () => t('overview.disk_disabled', 'Disk {subject} is out of the pool. Replace or reconnect it.'),
   disk_errors: () => t('overview.disk_errors', 'Disk {subject} reports read or write errors.'),
   pool_full: () => t('overview.pool_full', 'Storage pool {subject} is {detail} full.'),
+  locked_snapshots: () =>
+    t(
+      'overview.locked_snapshots',
+      "Locked snapshots hold {detail} of {subject} until {until}. They can't be deleted before then."
+    ),
   scrub_errors: () => t('overview.scrub_errors', 'The last check of {subject} found errors in the data.'),
   damaged_files: () =>
     t(
@@ -125,7 +130,8 @@ export function itemText(i) {
   const text = msg
     .replace('{subject}', subject || i.kind || '')
     .replace('{detail}', detail)
-    .replace('{files}', i.files || '');
+    .replace('{files}', i.files || '')
+    .replace('{until}', i.until || '');
   // someone who can't fix it is told who can (NUX-5)
   return i.tell_admin ? `${text} ${t('overview.tell_admin', 'Tell the person who manages Kiboto.')}` : text;
 }

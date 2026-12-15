@@ -402,6 +402,7 @@ def _refuse_unless(res: Any, good: tuple[str, ...], what: str) -> None:
 def create_pool_snapshot(req: SnapshotCreateModel):
     """Creates an atomic filesystem snapshot on the storage platform."""
     from backend.services.backup_engine import MANUAL_TAG, job_snapshot_name
+    from backend.services.snapshot_service import lock_for_new
 
     pal = get_storage_platform()
     snap_name = req.snapshot_name or job_snapshot_name(req.subvol_name, MANUAL_TAG)
@@ -411,6 +412,7 @@ def create_pool_snapshot(req: SnapshotCreateModel):
             subvol_name=req.subvol_name,
             snapshot_name=snap_name,
             readonly=req.readonly,
+            **lock_for_new(pal, req.pool_id, req.subvol_name),  # the folder's and its pool's time lock
         )
         _refuse_unless(res, ("created", "ok"), "The snapshot could not be made")
         return {"status": "ok", "result": res}

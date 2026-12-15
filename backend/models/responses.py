@@ -3561,6 +3561,36 @@ class GetSchedulesResponse(_Doc):
     schedules: list[Any]
 
 
+class SnapshotLocksPool(_Doc):
+    """One pool's time lock for new snapshots and what its locked snapshots hold."""
+
+    id: str
+    name: str
+    fs_type: str
+    days: int
+    count: int
+    bytes: int
+    known: bool
+    until: float
+
+
+class GetSnapshotLocksResponse(_Doc):
+    """GET /snapshots/locks"""
+
+    available: bool
+    can_change: bool
+    choices: list[int]
+    pools: list[SnapshotLocksPool]
+
+
+class PutSnapshotLockResponse(_Doc):
+    """PUT /snapshots/locks"""
+
+    pool_id: str
+    days: int
+    was: int
+
+
 class BrowseResponse3(_Doc):
     """GET /snapshots/{name}/browse"""
 
@@ -9713,6 +9743,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /share-links": list[Any],
     "GET /snapshots/mine": MineResponse,
     "GET /snapshots/mine/{name}/browse": MineBrowseResponse,
+    "GET /snapshots/locks": GetSnapshotLocksResponse,
     "GET /snapshots/schedules": GetSchedulesResponse,
     "GET /snapshots/{name}/browse": BrowseResponse3,
     "GET /stats": GetStatsResponse,
@@ -10034,6 +10065,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "PUT /photos/settings/household": PhotosSettingsHouseholdResponse,
     "PUT /photos/settings/me": PhotosSettingsMeResponse,
     "PUT /photos/shared-albums/{album_id}": PhotosSharedAlbumPutResponse,
+    "PUT /snapshots/locks": PutSnapshotLockResponse,
     "PUT /snapshots/schedules": PutScheduleResponse,
     "PUT /sync/pairs": PutSyncPairResponse,
     "PUT /system/health-signal": PutHealthSignalResponse,

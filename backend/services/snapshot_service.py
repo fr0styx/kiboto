@@ -21,7 +21,7 @@ from backend import owned
 from backend.config import DATA_DIR, logger
 from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, atomic_write_json, child_path, json_locked, read_json, resolve_within
 from backend.ignored_errors import ignored
-from backend.services import snapshot_held
+from backend.services import snapshot_held, snapshot_locks
 
 SCHEDULES_FILE = os.path.join(DATA_DIR, "snapshot_schedules.json")
 EVERY = {"hourly": 3600, "daily": 86400, "weekly": 7 * 86400}
@@ -128,6 +128,7 @@ def save_schedule(
     immutable_days: int | None = None,
     pool_id: str | None = None,
     keep_daily: int | None = None,
+    time_lock_days: int | None = None,
 ) -> dict[str, Any]:
     """Saves a share's schedule. What the caller leaves out (None) stays as it was (SET-06): the
     form sent no daily number, so a save stored 0 days for a share that kept one a day for 30."""
@@ -151,12 +152,18 @@ def save_schedule(
         immutable_days = max(
             0, min(int(old.get("immutable_days", 0) if immutable_days is None else immutable_days), 3650)
         )
+        # a time lock picked from Off / 7 / 30 / 90 (mkt-h) replaces an older lock of the folder
+        if time_lock_days is not None:
+            immutable_days = 0
+        else:
+            time_lock_days = old.get("time_lock_days")
         sched[share] = {
             "share": share,
             "every": every,
             "keep": keep,
             "keep_daily": keep_daily,
             "immutable_days": immutable_days,
+            **({} if time_lock_days is None else {"time_lock_days": snapshot_locks.choice(time_lock_days)}),
             "pool_id": pool_id or old.get("pool_id"),
             "last_run": old.get("last_run", 0.0),
             "last_result": old.get("last_result", ""),
@@ -416,10 +423,9 @@ def take(share: str, schedule: dict[str, Any] | None = None, pal: Any = None) ->
     pool_id = schedule.get("pool_id") or _pool_of(share, pal)
     now = time.time()
     name = free_name(pal, pool_id, snapshot_name(share, now), now)
-    days = int(schedule.get("immutable_days") or 0)
-    kwargs: dict[str, Any] = {"readonly": True}
-    if days:
-        kwargs.update(worm_mode="governance", retention_days=days)
+    # the folder's time lock and its pool's, the longer: a compliance lock nobody lifts early (mkt-h);
+    # without one, a lock set before those choices stays what it was (governance)
+    kwargs: dict[str, Any] = {"readonly": True, **snapshot_locks.lock_args(pal, pool_id, share, schedule)}
     ok, res, pruned = _create_and_prune(pal, pool_id, share, name, schedule, kwargs)
     return {
         "share": share,
@@ -428,6 +434,15 @@ def take(share: str, schedule: dict[str, Any] | None = None, pal: Any = None) ->
         "pruned": pruned,
         "detail": res.get("output") or res.get("error") or "",
     }
+
+
+def lock_for_new(pal: Any, pool_id: str, share: str) -> dict[str, Any]:
+    """The time lock a snapshot of this folder taken by hand gets (its own and its pool's setting):
+    {} or {"worm_mode": "compliance", "retention_days": n}. An older lock never applied to these."""
+    schedule = next((s for s in list_schedules() if s.get("share") == share), None)
+    if pool_id in ("", "default", "default_pool"):  # "the pool it is on": the pool's own setting counts
+        pool_id = _pool_of(share, pal)
+    return snapshot_locks.lock_args(pal, pool_id, share, {**(schedule or {}), "immutable_days": 0})
 
 
 NO_SPACE = ("no space left", "enospc", "out of space", "disk quota exceeded")
@@ -564,6 +579,11 @@ def run_due(now: float | None = None, pal: Any = None) -> list[dict[str, Any]]:
             res = {"share": s["share"], "ok": False, "detail": str(e)[:200]}
         _note_result(s["share"], res, now)
         done.append(res)
+    if any(r.get("ok") for r in done):  # the drives are awake now: what locked snapshots hold is read
+        try:
+            snapshot_locks.measure(pal or _pal())
+        except (OSError, RuntimeError, ValueError):
+            logger.warning("[Snapshots] what the locked snapshots hold was not measured", exc_info=True)
     return done
 
 

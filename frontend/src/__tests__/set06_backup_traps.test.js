@@ -123,15 +123,15 @@ describe('the snapshot schedule form (SET-06)', () => {
     const form = document.querySelector('[data-snap-form]');
     const value = (name) => form.elements.namedItem(name).value;
     fillScheduleForm(form, schedules);
-    expect([value('every'), value('keep'), value('keep_daily'), value('immutable_days')]).toEqual([
+    expect([value('every'), value('keep'), value('keep_daily'), value('time_lock_days')]).toEqual([
       'hourly',
       '24',
       '30',
-      '7',
+      '', // its older lock, kept until a choice replaces it (mkt-h)
     ]);
     form.elements.namedItem('share').value = 'docs';
     fillScheduleForm(form, schedules);
-    expect([value('every'), value('keep'), value('keep_daily'), value('immutable_days')]).toEqual([
+    expect([value('every'), value('keep'), value('keep_daily'), value('time_lock_days')]).toEqual([
       'daily',
       '14',
       '0',

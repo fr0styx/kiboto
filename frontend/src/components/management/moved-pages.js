@@ -15,6 +15,7 @@ export const PAGE_LOADERS = {
     import('./storage-home.js').then((m) => m.renderStorageHome()).catch(() => {});
     import('../drive-sleep-card.js').then((m) => m.renderDriveSleepCard()).catch(() => {});
     import('./protection.js').then((m) => m.renderScrubCard()).catch(() => {});
+    import('../snapshot-locks.js').then((m) => m.renderSnapshotLocksCard()).catch(() => {}); // mkt-h
   },
   'mgmt-pane-storage-care': () => {
     import('../tiering-card.js').then((m) => m.renderTieringCard()).catch(() => {});

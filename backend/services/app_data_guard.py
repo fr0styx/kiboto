@@ -348,10 +348,12 @@ def drop_guard(guard: dict[str, Any] | None, pal: Any = None) -> None:
     if not snaps:
         return
     pal = pal or _pal()
+    from backend.hardware.pal.base import PlatformCapabilityError
+
     for snap in snaps:
         try:
             pal.delete_snapshot(snap.get("pool_id") or "default", snap["name"])
-        except _FAILS as e:
+        except (*_FAILS, PlatformCapabilityError) as e:  # a locked one stays until its date, and is said
             logger.warning("[Apps] The snapshot %s was left behind: %s", snap.get("name"), e)
 
 
