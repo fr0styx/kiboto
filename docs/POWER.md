@@ -1,6 +1,6 @@
 # Power
 
-**Settings → Power** (for every administrator) answers one question first: what happens to the NAS
+**Settings → Hardware & power → UPS and power use** (for every administrator) answers one question first: what happens to the NAS
 when the power goes out. Everything else on the page follows from that answer.
 
 ## When the power goes out
@@ -73,7 +73,7 @@ The card shows what it will do on your NAS and what it did last time.
 
 ## Electricity
 
-With a UPS that reports its power, Settings → Power shows the electricity used: today, the last
+With a UPS that reports its power, Settings → Hardware & power → UPS and power use shows the electricity used: today, the last
 7 days, the last 30 days, and the average in watts. It is everything plugged into the UPS, this
 NAS included. Enter your price per kWh and Kiboto says what a month costs at the measured
 average.

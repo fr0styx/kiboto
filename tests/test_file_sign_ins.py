@@ -215,7 +215,6 @@ def test_a_new_password_a_second_step_and_removal_are_heard(tmp_path, heard, mon
     assert heard == ["kim"]
     assert users_db.enable_user_mfa(user["id"], "JBSWY3DPEHPK3PXP", [], db_path=db)
     assert heard == ["kim", "kim"]
-    monkeypatch.setattr(users_db, "refresh_access", lambda: None, raising=False)
     import backend.services.samba_engine as samba
 
     monkeypatch.setattr(samba, "refresh_access", lambda: None)

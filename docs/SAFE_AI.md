@@ -29,7 +29,7 @@ names the test or the page that holds it, so you can check it yourself.
 - **The chat gets only the tools the person's role allows**, the same permissions as the
   matching pages. An AI client over MCP gets the permissions of its API token's account,
   and a token limited to folders reaches nothing outside them, even an administrator's
-  (`tests/test_comp06_token_safety.py`). Settings → Connections → API tokens shows which client
+  (`tests/test_comp06_token_safety.py`). Settings → Security → Keys for apps and scripts shows which client
   used each token last, and **Revoke** cuts it off.
 - **Text from files and web pages is data, not instructions.** It is passed to the model
   marked as such, and the model is told not to follow instructions inside it.

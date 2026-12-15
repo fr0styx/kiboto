@@ -38,7 +38,7 @@ def _check_default_password(checks: list[dict[str, Any]], issues: list[dict[str,
                 "title": "Default Administrator Password Active",
                 "severity": "critical",
                 "description": "The default password ('admin') is still active for your administrator account. Anyone on your local network can access and control your NAS.",
-                "remediation": "Change your administrator password immediately via Settings > Users & Security or the Setup Wizard.",
+                "remediation": "Change your administrator password now, under Settings → You → My account or in the Setup Wizard.",
                 "action_url": "#action:open-setup-wizard",
             }
         )
@@ -81,7 +81,7 @@ def _check_admin_2fa(checks: list[dict[str, Any]], issues: list[dict[str, Any]])
                 "title": "Two-Factor Authentication Not Configured",
                 "severity": "high",
                 "description": "Administrator accounts do not have multi-factor authentication (TOTP) enabled. In the event of credential leaks, accounts are vulnerable.",
-                "remediation": "Enable TOTP Two-Factor Authentication in the Users & Security management tab.",
+                "remediation": "Turn on two-step sign-in under Settings → You → My account.",
                 "action_url": "#action:open-users-mfa",
             }
         )
@@ -154,8 +154,9 @@ def _check_https(checks: list[dict[str, Any]], issues: list[dict[str, Any]], req
                 "title": "Unencrypted HTTP Transport",
                 "severity": "medium",
                 "description": "Session traffic and login credentials travel over plain HTTP. Passwords could be intercepted over unencrypted local networks or Wi-Fi.",
-                "remediation": "Place Kiboto behind an SSL reverse proxy (e.g., Nginx, Caddy, Cloudflare Tunnel, or Traefik) and access via HTTPS.",
-                "action_url": "https://github.com/fr0styx/kiboto/blob/main/docs/INSTALLATION.md#reverse-proxy-sso",
+                "remediation": "Open Kiboto at its https:// address: it serves HTTPS on its own web port with a certificate of its own. "
+                "Settings → Away from home → Trust this NAS on your devices removes the browser's warning.",
+                "action_url": "https://github.com/fr0styx/kiboto/blob/main/docs/REVERSE_PROXY.md#3b-https-at-home-without-a-proxy",
             }
         )
 
@@ -197,7 +198,7 @@ def _check_guest_shares(checks: list[dict[str, Any]], issues: list[dict[str, Any
                 "title": "Unauthenticated SMB Guest Shares Detected",
                 "severity": "high",
                 "description": f"The following shares allow unauthenticated guest access: {', '.join(guest_share_names)}. Any device on your LAN can read/write data without a password.",
-                "remediation": "Edit your SMB share configurations in Storage Management and uncheck 'Allow Guest Access'.",
+                "remediation": "Turn guest access off for these folders under Settings → Shared folders → Folders and access.",
                 "action_url": "#action:open-storage-shares",
             }
         )
@@ -241,7 +242,7 @@ def _check_stale_tokens(checks: list[dict[str, Any]], issues: list[dict[str, Any
                 "title": f"Stale API Tokens ({stale_token_count} Detected)",
                 "severity": "low",
                 "description": f"{stale_token_count} API tokens have not been used in over 90 days. Dormant tokens widen the attack surface if compromised.",
-                "remediation": "Revoke unused tokens in Users & Security > API Tokens.",
+                "remediation": "Revoke unused keys under Settings → Security → Keys for apps and scripts.",
                 "action_url": "#action:open-api-tokens",
             }
         )

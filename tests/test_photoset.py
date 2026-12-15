@@ -490,7 +490,9 @@ def test_the_shared_list_route_carries_each_folders_apps(client, auth_headers, t
     assert media_folders.table() == {}  # off the list: its tick goes too
 
 
-def test_a_new_album_link_ends_after_30_days_by_default(client, auth_headers, lib, monkeypatch):
+def test_a_new_album_link_ends_after_the_households_default(client, auth_headers, lib, monkeypatch):
+    """As a Files link (A11-QA-1): the household's default end, 7 days unless Files' Settings says
+    otherwise; the Photos page sends the person's own choice (30 days unless they chose)."""
     from backend import config
 
     _engine, root = lib
@@ -506,7 +508,7 @@ def test_a_new_album_link_ends_after_30_days_by_default(client, auth_headers, li
     monkeypatch.setattr(photos_app, "time", SimpleNamespace(time=lambda: 1_800_000_000.0))  # a fixed now
     link = client.post(f"/api/photos/shared-albums/{aid}/link", json={}, headers=auth_headers).json()
     assert link["has_password"] is False
-    assert link["expires_at"] == 1_800_000_000.0 + 30 * 86400
+    assert link["expires_at"] == 1_800_000_000.0 + 7 * 86400
 
 
 def test_an_install_set_up_after_b11_keeps_adding_no_folders_on_the_upgrade(tmp_path, monkeypatch):

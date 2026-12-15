@@ -5,7 +5,7 @@ describes what the code does today; the numbers come from `tests/rag_eval`, whic
 
 ## What gets indexed
 
-- Only folders ticked under **Settings → Kib → Kib can read these folders**. A folder Kib was
+- Only folders ticked under **Kib → Settings → Household → What Kib may read**. A folder Kib was
   told to forget is never read until you tick it again.
 - Text-like files: Markdown, plain text, CSV, JSON, YAML, HTML, code, `.pdf`, Word (`.docx`),
   Excel (`.xlsx`), PowerPoint (`.pptx`, with speaker notes), OpenDocument (`.odt`, `.ods`,
@@ -21,7 +21,7 @@ describes what the code does today; the numbers come from `tests/rag_eval`, whic
   Captions are stored by file content, so re-indexing or moving a photo keeps them.
   Scanned PDFs (pages that are only images) are read the same way, up to 24 pages
   each, so their text becomes searchable.
-  Turn it off under **Settings → Kib → Describe photos and read their text**; pin a model with
+  Turn it off under **Kib → Settings → Household → Describe photos, read their text**; pin a model with
   `vision_model` in the AI config.
 - Each file is split into sections of about 875 tokens, and those into chunks of at most
   about 240 tokens, with a little overlap (up to 20 tokens, two sentences at most). Tokens
@@ -60,7 +60,7 @@ Chinese/Japanese text). Its vectors can be shortened to 768, 512, 256 or 128 num
 
 Chunks are embedded in batches of 32. If the model fails partway through a file, the
 whole file falls back to lexical vectors and is labelled that way, and the embedder is
-skipped for 60 seconds. Re-embed from **Settings → Kib** once the model is back.
+skipped for 60 seconds. Re-embed from Kib's own Settings once the model is back.
 
 ## Optional reranker
 

@@ -66,7 +66,7 @@ FileZilla, Cyberduck or a terminal), each with its own address and what it may o
 
 ## Who changed what
 
-Changes made in Files are always in the file activity log (Settings → Security).
+Changes made in Files are always in the file activity log (the Activity app).
 Changes made over the network are recorded only for the folders you choose: **Activity** on a
 folder's card. With it on, new files, saves, renames, moves, deletes, new folders and permission
 changes made over SMB and WebDAV are recorded with the person, the address and the computer's

@@ -42,8 +42,12 @@ def _apps(containers: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def adopt(name: str, installer: dict[str, Any] | None = None, now: float | None = None) -> bool:
     """Gives a new app the household's defaults; an app with a choice of its own keeps it. The
-    person who installed it from My apps may open it too while new apps are for administrators."""
-    if name in store.records() or name in store.existing()[0]:
+    person who installed it from My apps may open it too while new apps are for administrators,
+    also when the once-a-minute look adopted it first, mid-install (A11-QA-21)."""
+    if name in store.records():
+        found = installer or {}
+        return store.let_installer_in(name, str(found.get("id") or ""), float(found.get("since") or 0))
+    if name in store.existing()[0]:
         return False
     now = time.time() if now is None else now
     prefs = app_center_prefs.read()

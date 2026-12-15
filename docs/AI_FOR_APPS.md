@@ -13,13 +13,13 @@ http://<your server>:8082/api/v1/ai/openai
 | `POST /chat/completions` | a reply from the chat model; `"stream": true` streams it |
 | `POST /embeddings` | vectors from the embedder (up to 64 texts at a time) |
 
-Whatever model name an app sends, Kib's model (Settings → Kib) answers, so an app's settings
+Whatever model name an app sends, Kib's model (Kib's own Settings → Household) answers, so an app's settings
 don't change when you switch models. When the chat server can't be reached, the Ollama fallback
 model (if one is set) answers instead.
 
 ## Keys
 
-Each app gets its own key: **Settings → Kib → AI for apps**, pick the
+Each app gets its own key: **Kib → Settings → Household → For experts → AI for apps**, pick the
 app and create a key (administrators only). The key is shown once, together with the settings to
 paste into that app. A key can use these three paths and nothing else, and **Who can use Kib** still
 applies to its owner. Revoke a key there to cut an app off.

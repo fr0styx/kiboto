@@ -115,7 +115,14 @@ def _bits(phash: str) -> int:
 
 def keeper_order(row: dict[str, Any]) -> tuple[Any, ...]:
     taken = row.get("taken_at")
-    return (-(row["width"] * row["height"]), -row["size"], taken if taken is not None else float("inf"), row["path"])
+    pair = 0 if row.get("raws") else 1  # a pair is kept before a loose copy (A11-QA-12)
+    return (
+        pair,
+        -(row["width"] * row["height"]),
+        -row["size"],
+        taken if taken is not None else float("inf"),
+        row["path"],
+    )
 
 
 def group(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -147,8 +154,11 @@ def group(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "wasted_bytes": sum(m["size"] for m in members[1:]),
                 "members": [
                     {
-                        k: (photo_index.iso(m[k]) if k == "taken_at" else m[k])
-                        for k in ("path", "name", "width", "height", "size", "taken_at")
+                        **{
+                            k: (photo_index.iso(m[k]) if k == "taken_at" else m[k])
+                            for k in ("path", "name", "width", "height", "size", "taken_at")
+                        },
+                        "raws": m.get("raws") or [],
                     }
                     for m in members
                 ],
@@ -160,9 +170,12 @@ def group(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def without_pairs(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A RAW file beside a JPEG or HEIC of the same name is a pair (photo_raw_pairs), not a copy: it
-    is left out, so the keeper suggestion never offers one half of a pair for deletion."""
-    kept = set(photo_raw_pairs.without_paired_raws(r["path"] for r in rows))
-    return [r for r in rows if r["path"] in kept]
+    is left out as a look-alike, and the JPEG or HEIC that leads it names it (`raws`), so the pair is
+    kept before a loose copy and moves to the Recycle Bin as one, never half of it (A11-QA-12)."""
+    paths = [r["path"] for r in rows]
+    kept = set(photo_raw_pairs.without_paired_raws(paths))
+    raws = photo_raw_pairs.raws_of(paths)
+    return [{**r, "raws": raws.get(r["path"], [])} for r in rows if r["path"] in kept]
 
 
 def lookalikes(folder: str, recursive: bool, principal: Any, awake: bool) -> dict[str, Any]:

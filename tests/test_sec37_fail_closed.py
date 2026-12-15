@@ -25,7 +25,7 @@ def update_env(monkeypatch):
     monkeypatch.setattr(sysapi, "docker_sock", lambda: "/nonexistent.sock")
     monkeypatch.setattr(sysapi, "_local_repo_digests", lambda ref: ["sha256:" + "a" * 64])
 
-    async def served(tag):
+    async def served(tag, image_repo=None, **_kw):  # the real signature (A11-QA-6)
         return "sha256:" + "a" * 64
 
     monkeypatch.setattr(sysapi, "_registry_digest", served)

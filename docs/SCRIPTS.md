@@ -4,7 +4,7 @@ Kiboto can run a script of your own on a timer: copy a folder every night, tidy 
 folder each week, call a tool Kiboto has no button for. It is for the main administrator only
 and it is **off until you turn it on**.
 
-Open **Settings → Security → Your own scripts**.
+Open **Settings → System → Services and scripts**.
 
 ## Turning it on
 

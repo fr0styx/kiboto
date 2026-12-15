@@ -27,8 +27,11 @@ def test_indexing_waits_for_a_chat_reply_to_finish():
     t.start()
     started.wait(2)
     waited = gq.wait_turn(gq.INDEX, max_wait=5)
+    # it went on because the chat ended, not because the longest wait passed: no wall-clock window
+    # that a loaded runner can miss (A11-QA-23)
+    chat_running = gq.snapshot()["running"]["chat"]
     t.join()
-    assert 0.15 < waited < 2.0
+    assert chat_running == 0 and 0 < waited < 4.5
     assert gq.snapshot()["running"] == {"chat": 0, "query": 0, "apps": 0, "index": 0, "vision": 0}
 
 

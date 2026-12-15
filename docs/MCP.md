@@ -5,8 +5,7 @@ such as Claude Code, Claude Desktop, Cursor or Open WebUI can then read your NAS
 status, search your indexed files and propose changes.
 
 - **Address:** `http://<nas-address>:8082/api/mcp` (Streamable HTTP).
-- **Sign-in:** an API token from **Settings → Connections → API tokens** (Connections is under
-  Advanced), sent as
+- **Sign-in:** an API token from **Settings → Security → Keys for apps and scripts**, sent as
   `Authorization: Bearer <token>`. The client gets the permissions of the token's
   account, so a token for a non-admin account only sees that account's tools and files.
 

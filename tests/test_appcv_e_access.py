@@ -120,7 +120,9 @@ def test_the_terminal_is_for_administrators_and_app_managers(client, auth_header
     monkeypatch.setattr(compose_synthesizer, "execute_in_container", lambda cid, cmd, **_kw: ran.append(cmd) or {})
     permit = "/api/docker/containers/web/terminal/permit"
     assert client.post(permit, headers=auth_headers, json={}).status_code == 200
-    assert client.post(permit, headers=_login(client, "app_operator"), json={}).status_code == 200
+    # an app manager: an administrator's password first, since a shell shows the app's passwords (A11-QA-5)
+    asked = client.post(permit, headers=_login(client, "app_operator"), json={})
+    assert asked.status_code == 409 and asked.json()["admin_name_needed"] is True
     shell = _login(client, "ae_shell")  # a role given only "containers:exec" is refused now
     assert client.post(permit, headers=shell, json={}).status_code == 403
     assert client.post("/api/docker/containers/web/exec", headers=shell, json={"cmd": "id"}).status_code == 403
@@ -147,7 +149,9 @@ def test_the_terminal_socket_refuses_a_role_that_only_holds_the_terminal_right(c
     assert closed.value.code == 1008
     manager = _login(client, "app_operator")
     ticket = client.post("/api/auth/ticket", headers=manager).json()["ticket"]
-    with client.websocket_connect(f"{url}?ticket={ticket}") as ws:
+    me = client.get("/api/auth/me", headers=manager).json()
+    permit = terminal_gate.issue(me.get("id") or me.get("user_id"), "web")  # the admin password's permit (A11-QA-5)
+    with client.websocket_connect(f"{url}?ticket={ticket}&permit={permit}") as ws:
         assert ws.receive_text() == "ready"
 
 

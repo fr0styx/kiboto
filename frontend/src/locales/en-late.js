@@ -56,6 +56,8 @@ export default {
   "alert.app_updates_database.title": "Database upgrade waiting",
   "alert.app_updates_password.msg": "An update is waiting for: {names}. These apps have full control of the machine, so they never update by themselves: update them under Apps with your password.",
   "alert.app_updates_password.title": "App updates wait for your password",
+  "alert.app_well.msg": "The app {name} works again.",
+  "alert.app_well.title": "{name} works again",
   "alert.backup_failed.msg": "The backup “{name}” failed: {error}",
   "alert.backup_failed.title": "Backup failed: {name}",
   "alert.backup_ok.msg": "The backup “{name}” finished without errors.",

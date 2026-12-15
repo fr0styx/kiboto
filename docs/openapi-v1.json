@@ -53869,15 +53869,15 @@
      "expires_hours": {
       "anyOf": [
        {
-        "maximum": 8760.0,
-        "minimum": 0.0,
+        "maximum": 720.0,
+        "minimum": -1.0,
         "type": "integer"
        },
        {
         "type": "null"
        }
       ],
-      "default": 720,
+      "default": -1,
       "title": "Expires Hours"
      },
      "language": {
@@ -56595,6 +56595,16 @@
       "title": "Is Admin",
       "type": "boolean"
      },
+     "link_rules": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PhotosOverviewResponseLinkRules"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "me": {
       "title": "Me",
       "type": "string"
@@ -56657,6 +56667,46 @@
      }
     },
     "title": "PhotosOverviewResponseFaces",
+    "type": "object"
+   },
+   "PhotosOverviewResponseLinkRules": {
+    "additionalProperties": true,
+    "properties": {
+     "allow_no_end": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allow No End"
+     },
+     "always_password": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Always Password"
+     },
+     "default_days": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Days"
+     }
+    },
+    "title": "PhotosOverviewResponseLinkRules",
     "type": "object"
    },
    "PhotosOverviewResponsePrefs": {
@@ -102077,7 +102127,7 @@
   },
   "/api/v1/fs/duplicates/bin": {
    "post": {
-    "description": "Moves the chosen extra copies to the Recycle Bin, never the copy kept, so a set always keeps\none. Each copy must be one the person was shown, unchanged since (size and time), and the copy\nkept must be there as it was; anything else stays, with the reason, as does a copy where the\nperson may not write. Never deleted for good.",
+    "description": "Moves the chosen extra copies to the Recycle Bin, never the copy kept, so a set always keeps\none. Each copy must be one the person was shown, unchanged since (size and time), and the copy\nkept must be there as it was; anything else stays, with the reason, as does a copy where the\nperson may not write. A pair's JPEG takes its RAW file with it (Photos' look-alikes). Never\ndeleted for good.",
     "operationId": "bin_copies_api_v1_fs_duplicates_bin_post",
     "requestBody": {
      "content": {
@@ -119811,7 +119861,7 @@
   },
   "/api/v1/photos/shared-albums/{album_id}/link": {
    "post": {
-    "description": "A share link for outsiders (today's share links, listed and stopped with the others): it\nshows the album's photos its maker may open, as screen-size copies without their metadata.",
+    "description": "A share link for outsiders (today's share links, listed and stopped with the others): it\nshows the album's photos its maker may open, as screen-size copies without their metadata. The\nhousehold's link rules (Files' Settings) apply as to a Files link: the same checks (A11-QA-1).",
     "operationId": "photos_shared_album_link_api_v1_photos_shared_albums__album_id__link_post",
     "parameters": [
      {

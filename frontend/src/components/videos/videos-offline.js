@@ -101,7 +101,7 @@ export function downloadCopy(path) {
 export function roomHtml(ov) {
   const mb = Math.round((ov.cap_bytes || 0) / 1048576);
   return html`<label class="vset-line"><span class="vset-l"><b>${t('vsg.room', 'Room for offline copies')}</b>${ov.enabled ? html`<small>${t('vsg.used', '{size} used', { size: size(ov.used_bytes) })}</small>` : ''}</span>
-      <select class="vapp-select vset-select" data-voff-cap data-voff-used="${ov.used_bytes || 0}">
+      <select class="vapp-select vset-select" data-voff-cap data-voff-used="${ov.used_bytes || 0}" data-voff-on="${ov.enabled ? '1' : ''}">
         ${(ov.choices_mb || []).map((c) => html`<option value="${c}" ${c === mb ? 'selected' : ''}>${c ? size(c * 1048576) : t('voff.cap_off', 'Off')}</option>`)}
       </select></label>`;
 }
@@ -145,8 +145,9 @@ export function bindOfflineSettings(host) {
     if (!el.matches?.('[data-voff-cap]')) return;
     const save = () =>
       run(() => api.put('/api/videos/offline/settings', { cap_mb: Number(el.value) }), t('vonl.saved', 'Saved.'));
-    // Off deletes every copy: asked first while there are some (the choice goes back on No)
-    if (Number(el.value) === 0 && Number(el.dataset.voffUsed) > 0)
+    // Off deletes every copy and stops those being made: asked first while copies are on, also when
+    // none is finished yet (A11-QA-24; the choice goes back on No)
+    if (Number(el.value) === 0 && (Number(el.dataset.voffUsed) > 0 || el.dataset.voffOn === '1'))
       showDangerConfirm(
         t('vsg.off_title', 'Turn offline copies off?'),
         t('vsg.off_text', 'Every saved copy is deleted.'),

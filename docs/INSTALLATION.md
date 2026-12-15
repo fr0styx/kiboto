@@ -57,7 +57,7 @@ On unraid-api 4.37 the command-line `--permissions` option fails with "Invalid d
 structure"; the web page (or the GraphQL `apiKey.create` mutation) works.
 
 Then set `UNRAID_API_KEY` and `UNRAID_API_URL`. With HTTPS on (Unraid's default), Unraid
-only answers plain HTTP on the box itself, so use its HTTPS address from Settings >
+only answers plain HTTP on the box itself, so use its HTTPS address from Unraid's Settings >
 Management Access, for example `https://10-0-0-5.<hash>.myunraid.net`. Kiboto verifies
 that certificate: it ships the Let's Encrypt link these certificates need
 (`backend/certs/README.md`), and `UNRAID_API_CA` can add another CA file. Kiboto then
@@ -708,7 +708,7 @@ In the Unraid WebUI, navigate to **Docker**, click **Check for Updates**, and cl
 
 ### Snapshots, pinning a version and going back by hand
 - **Every update is snapshotted.** Before the data is touched, Kiboto copies its settings and databases (not the AI index) to `data/backups/pre-update/<date>-from-<version+commit>/`. The in-app updater does this when it stops the old version; an update from the Unraid Docker tab or `docker compose pull` gets one when the new version first starts. The newest three are kept, plus the newest one taken from a Stable build.
-- **The previous image is kept.** After an in-app update the old image is tagged `kiboto-rollback:<version+commit>`, so `docker image prune` doesn't remove it. **Settings → General → About & updates → Revert to previous version** uses it.
+- **The previous image is kept.** After an in-app update the old image is tagged `kiboto-rollback:<version+commit>`, so `docker image prune` doesn't remove it. **Settings → System → Updates → Revert to previous version** uses it.
 - **Pin a version** by using a version tag instead of `latest`, e.g. `ghcr.io/fr0styx/kiboto:2.1.2` (Compose `image:` line, or the Unraid template's Repository field). It changes only when you change the tag.
 - **Go back by hand:** stop the container, copy the files of the snapshot you want from `data/backups/pre-update/<snapshot>/` back into `data/` (overwrite), set the image to the version that snapshot came from (its folder name and `manifest.json` say which), and start it again. Don't start an older version on data a newer one has migrated without restoring its snapshot first: Kiboto refuses to open newer databases.
 

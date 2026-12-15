@@ -58,7 +58,24 @@ async def _albums(fn: Any, *args: Any) -> Any:
 
 
 def _can_link(principal: AuthenticatedPrincipal) -> bool:
-    return principal.role_id not in NO_OUTSIDE_ROLES and any(principal.has_scope(s) for s in LINK_SCOPES)
+    """Whether the link buttons are offered: the route's scopes and the household's link rules, the
+    same check the route makes (A11-QA-1)."""
+    if principal.role_id in NO_OUTSIDE_ROLES or not any(principal.has_scope(s) for s in LINK_SCOPES):
+        return False
+    try:
+        share_links.may_make_links(principal)
+    except ApiError:
+        return False
+    return True
+
+
+def _link_rules() -> dict[str, Any]:
+    """The household's rules a new link follows, so the page asks for a password or picks an end the
+    server will take."""
+    from backend.services import files_settings
+
+    rules = files_settings.load()["links"]
+    return {k: rules[k] for k in ("always_password", "allow_no_end", "default_days")}
 
 
 # ---------- the library ----------
@@ -78,7 +95,8 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
         "reading": await asyncio.to_thread(photo_folders.reading, admin),
         "faces": faces,
         "is_admin": admin,
-        "can_link": _can_link(principal),
+        "can_link": await asyncio.to_thread(_can_link, principal),
+        "link_rules": await asyncio.to_thread(_link_rules),
         "can_name": principal.role_id not in NO_NAMING_ROLES,
         "can_album": principal.role_id != "guest",
         "me": _user(principal),
@@ -538,7 +556,9 @@ class PhotosAlbumPaths(BaseModel):
 
 
 class PhotosAlbumLinkIn(BaseModel):
-    expires_hours: int | None = Field(default=30 * 24, ge=0, le=24 * 365)  # 30 days unless the maker picks
+    # as a Files link (A11-QA-1): -1 (nothing said) is the household's default end, null or 0 no end
+    # (a password and the household's leave), at most the longest end a Files link may have
+    expires_hours: int | None = Field(default=-1, ge=-1, le=share_links.LINK_MAX_HOURS)
     password: str | None = Field(default=None, max_length=200)
     # the maker's language: the album's page for outsiders is written in it
     language: str | None = Field(default=None, max_length=8)
@@ -667,15 +687,14 @@ async def photos_shared_album_link(
     album_id: str, req: PhotosAlbumLinkIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
     """A share link for outsiders (today's share links, listed and stopped with the others): it
-    shows the album's photos its maker may open, as screen-size copies without their metadata."""
+    shows the album's photos its maker may open, as screen-size copies without their metadata. The
+    household's link rules (Files' Settings) apply as to a Files link: the same checks (A11-QA-1)."""
     album = await _albums(photo_albums.album_for_link, album_id, principal)
-    reach = await _albums(photo_albums.link_reach, album, principal)
+    await asyncio.to_thread(share_links.may_make_links, principal)
     now = time.time()
-    hours = req.expires_hours
-    expires_at = now + hours * 3600 if hours else None
+    expires_at, _rules = await asyncio.to_thread(share_links.link_end, req.expires_hours, req.password, now)
+    reach = await _albums(photo_albums.link_reach, album, principal)
     password = (req.password or "").strip()
-    if expires_at is None and not password:
-        raise HTTPException(status_code=400, detail="A link that never ends needs a password.")
     token = secrets.token_urlsafe(24)
     link = {
         "token": token,
@@ -686,6 +705,7 @@ async def photos_shared_album_link(
         "filename": album["title"],
         "label": album["title"],
         "created_by": principal.username,
+        "created_by_id": principal.user_id,  # the maker is this account, never a later one of the same name
         "created_at": now,
         "expires_at": expires_at,
         "max_downloads": None,

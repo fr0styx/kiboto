@@ -306,6 +306,10 @@ English: the words downloaded with the page and right after it hold only the des
 
 A key with its English text beside it no longer downloads the whole English dictionary when a language other than English is missing it; that English is shown for the key.
 
+Feature list: 41 features that were tried only in tests now say "Being checked" instead of "Yes" for Kiboto OS until they are tried on a real machine.
+
+Docs: every Settings page the guides name matches today's Settings (the recovery key is under Storage, Drive care), and Kiboto OS's guide says how to go back from the console after an update (kiboto update-status, kiboto revert), what to do when a disk fills up and what is lost without the recovery key. The privacy list names calendar subscription links and invitation e-mails.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -717,6 +721,30 @@ Apps: an app update cut off by a restart or power cut is settled once Docker ans
 Appearance: an accent colour of your own now reads in both modes. It keeps its colour but is drawn a little lighter in dark mode or darker in light mode where needed, so button words on it and the accent as text reach 4.5:1 in every theme. Amber in light mode, for example, was 2.2:1. The Easy to read badge and the preview show the colour as drawn.
 
 Drive Health: pointing at an NVMe drive inside the case no longer draws its highlight across the pool's name above it.
+
+Photos: a shared album's link for outsiders follows the household's link rules in Files' Settings, as a Files link does: who may make links, a password on every link, whether a link may never end, the default end and the longest end (30 days). The link button is not offered to someone the rules leave out.
+
+Files: an upload link takes at most the household's "Upload links take up to". The share sheet offers only sizes up to it, and the server refuses more.
+
+Files: Empty with a bin on a sleeping drive now really empties it. The drive is not woken; the first time it is awake, what the bin held when Empty was pressed goes. Anything deleted since stays.
+
+App Center: someone who is not an administrator opens an app's terminal, or runs a command in it, only with an administrator's password, since a shell there shows the app's passwords. The security log records it as a passwords view. Administrators are unchanged.
+
+Files: an item deleted over the network goes back into its shared folder with Put back for anyone who may change that folder, not only for administrators.
+
+Drive health: a drive taken out of use in an mdadm array gets the same "out of use" warning as on ZFS, with its bay, model and since when, and the array's alert says it was taken out on purpose.
+
+Videos: Hide spoilers also blurs unwatched episodes and hides their plots on Videos Home (the banner, Up next and New episodes).
+
+Photos: Look-alikes never move half of a RAW + JPEG pair to the Recycle Bin. The suggestion keeps a pair, and moving a pair's JPEG takes its RAW along. Search, Map and On this day find a pair when only the RAW file matches.
+
+Virtual Machines: a monthly test start skipped for lack of memory is tried again the next night, and the third skip in a row is told like a failure.
+
+App Center: an app that needed a look is told when it works again. An adult's own install from My apps stays theirs to open when the once-a-minute check adopted it first.
+
+Videos: episode summaries from TMDb are not shown while online details are off. Photos: Select, Share link asks before waking a sleeping drive. Videos: turning offline copies off asks first while copies are on, also when none is finished yet.
+
+Drive health: a new drive whose health can't be read is not asked again every 15 seconds while the replace guide is open.
 
 #### Removed
 

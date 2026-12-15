@@ -1042,24 +1042,36 @@ async def _host_powers_refusal(container_id: str, req: HostPowersPassword, princ
     from backend.api.elevation_auth import check_for
     from backend.services import operator_mounts, terminal_gate
 
-    reasons = await asyncio.to_thread(terminal_gate.host_powers, container_id)
-    if not reasons:
+    needed, reasons = await asyncio.to_thread(terminal_gate.needs_permit, container_id, principal)
+    if not needed:
         return None
     if req.current_password:
         reauth = await asyncio.to_thread(check_for, principal, req.current_password, req.mfa_code, req.admin_name)
         if await asyncio.to_thread(operator_mounts.admin_confirmed, reauth):
+            from backend.services import secrets_shown
             from backend.users_db import log_security_event
 
-            await asyncio.to_thread(
-                log_security_event,
-                "container.terminal.allowed",
-                "success",
-                actor_id=principal.user_id,
-                actor_username=principal.username,
-                actor_ip=CLIENT_IP_CTX.get(),  # the request's address, as the other rows have it
-                actor_user_agent=CLIENT_UA_CTX.get(),
-                details={"container": container_id, "reasons": reasons, "allowed_by": reauth.user_id},
-            )
+            # a root shell is logged as allowed; any terminal someone else opens, as a passwords view
+            # too (the security log's "who saw which app's passwords", A11-QA-5)
+            events = ["container.terminal.allowed"] if reasons else []
+            if not operator_mounts.is_admin(principal):
+                events.append(secrets_shown.EVENT)
+            for event in events:
+                await asyncio.to_thread(
+                    log_security_event,
+                    event,
+                    "success",
+                    actor_id=principal.user_id,
+                    actor_username=principal.username,
+                    actor_ip=CLIENT_IP_CTX.get(),  # the request's address, as the other rows have it
+                    actor_user_agent=CLIENT_UA_CTX.get(),
+                    details={
+                        "container": container_id,
+                        "app": container_id,
+                        "reasons": reasons,
+                        "allowed_by": reauth.user_id,
+                    },
+                )
             return None
     return terminal_gate.answer(container_id, reasons, principal)
 
@@ -1187,10 +1199,10 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         return
     from backend.services import terminal_gate
 
-    # an app with host powers: only with the permit an administrator's password gave (SEC-3)
-    if await asyncio.to_thread(terminal_gate.host_powers, container_id) and not terminal_gate.take(
-        websocket.query_params.get("permit") or "", principal.user_id, container_id
-    ):
+    # an app with host powers, or anyone's but an administrator's (it shows the app's passwords,
+    # A11-QA-5): only with the permit an administrator's password gave (SEC-3)
+    needed, _reasons = await asyncio.to_thread(terminal_gate.needs_permit, container_id, principal)
+    if needed and not terminal_gate.take(websocket.query_params.get("permit") or "", principal.user_id, container_id):
         # accepted first: a socket closed before the handshake reaches the page as a plain HTTP 403,
         # and the page could not say why
         await websocket.accept()

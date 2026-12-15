@@ -64,7 +64,7 @@ healthy); a part that exits or keeps restarting sends the whole app back to how 
 
 ## What Kiboto will not do
 
-- Change its own container from inside the app (update Kiboto from **Settings → General**).
+- Change its own container from inside the app (update Kiboto from **Settings → System → Updates**).
 - Remove a stopped app during clean-up unless you tick it; the clean-up names each app.
 - Give an app new access to the host (devices, host network, privileged mode) when it
   applies a Compose file or changes an app, without asking you first.

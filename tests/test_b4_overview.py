@@ -17,7 +17,7 @@ def quiet(monkeypatch):
     monkeypatch.setattr(Z_STATE, "drive_verdicts", {})
     monkeypatch.setattr(Z_STATE, "critical_temp_active", False, raising=False)
     monkeypatch.setattr(storage, "read_storage", lambda: {"pct": 40})
-    monkeypatch.setattr(backup_watch, "overdue_backups", lambda: [])
+    monkeypatch.setattr(backup_watch, "overdue_backups", lambda now=None, **_kw: [])  # its real signature (A11-QA-14)
     monkeypatch.setattr(ransomware_guard, "writes_frozen", lambda: False)
     monkeypatch.setattr(ups, "read_ups_status", lambda: {"status": "OL"})
     monkeypatch.setattr(config, "is_using_default_password", lambda: False)
@@ -48,7 +48,7 @@ def test_problems_are_listed_worst_first(quiet):
     quiet.setattr(Z_STATE, "cached_smart_data", {"sda": (30, "warn"), "sdb": (40, "crit")})
     quiet.setattr(Z_STATE, "critical_temp_active", True, raising=False)
     quiet.setattr(storage, "read_storage", lambda: {"pct": 98})
-    quiet.setattr(backup_watch, "overdue_backups", lambda: [{"id": "j1", "name": "Photos"}])
+    quiet.setattr(backup_watch, "overdue_backups", lambda now=None, **_kw: [{"id": "j1", "name": "Photos"}])
     quiet.setattr(ransomware_guard, "writes_frozen", lambda: True)
     quiet.setattr(ups, "read_ups_status", lambda: {"status": "OB DISCHRG"})
     quiet.setattr(config, "is_using_default_password", lambda: True)
@@ -74,7 +74,7 @@ def test_nearly_full_is_a_warning_and_a_broken_check_is_skipped(quiet):
     from backend.services import backup_watch
 
     quiet.setattr(storage, "read_storage", lambda: {"pct": 91})
-    quiet.setattr(backup_watch, "overdue_backups", lambda: 1 / 0)
+    quiet.setattr(backup_watch, "overdue_backups", lambda now=None, **_kw: 1 / 0)
     out = status_summary.summary()
     assert out["items"] == [
         {"id": "storage:full", "level": "warning", "kind": "storage_full", "subject": "91%", "open": "storage"}

@@ -28,7 +28,8 @@ def test_an_app_that_crashes_is_told_once_and_again_after_it_was_well():
     assert app_watch.look(crashed, UP, send) == []  # told once
     app_watch.look(well, UP, send)
     assert app_watch.look(crashed, UP, send) == ["jellyfin"]
-    assert sent == [("container", "app_jellyfin_crashed", "alert.app_crashed.title")] * 2
+    crash = ("container", "app_jellyfin_crashed", "alert.app_crashed.title")
+    assert sent == [crash, ("container", "app_jellyfin_well", "alert.app_well.title"), crash]  # A11-QA-18
 
 
 def test_restarting_and_unhealthy_have_their_own_words():

@@ -133,7 +133,10 @@ class TestStartup:
         assert "Default Password In Use" not in quiet["events"]
 
     def test_failing_services_do_not_stop_the_start(self, quiet, monkeypatch):
-        def boom():
+        failed = []
+
+        def boom(*_a, **_kw):  # check_and_repair takes the data folder (A11-QA-14): it fails as itself
+            failed.append(_a)
             raise RuntimeError("down")
 
         monkeypatch.setattr("backend.services.data_health.check_and_repair", boom)
@@ -141,6 +144,7 @@ class TestStartup:
         monkeypatch.setattr(main.get_webdav_engine(), "start_if_enabled", boom)
         main.startup_system()
         assert "StatsCollector" in quiet["supervised"]
+        assert failed  # the services' own failures were met, not a TypeError from the stand-in
 
     def test_vm_autostart(self, quiet, monkeypatch):
         main.startup_system()

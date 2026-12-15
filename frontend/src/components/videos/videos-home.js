@@ -93,23 +93,28 @@ function section(key, title, cards, opts = /** @type {{wide?: boolean, more?: st
 /** Films and episodes open their page; home videos and the rows that resume play at once. */
 const opensPage = (item) => item.kind === 'film' || item.kind === 'episode';
 
-/** A row of videos on Home, tall only when every tile in it has a real poster. */
+/** A row of videos on Home, tall only when every tile in it has a real poster; opts.spoilers: the
+ * person hides spoilers (A11-QA-11). */
 function videoRow(
   key,
   title,
   items,
-  opts = /** @type {{play?: boolean, more?: string, moreText?: string, note?: string}} */ ({})
+  opts = /** @type {{play?: boolean, more?: string, moreText?: string, note?: string, spoilers?: boolean}} */ ({})
 ) {
   const shape = opts.play ? 'wide' : rowShape(items);
-  const cards = items.map((i) => cardHtml(i, folderOf(i.path), { detail: !opts.play && opensPage(i), shape }));
+  const spoilers = Boolean(opts.spoilers);
+  const cards = items.map((i) =>
+    cardHtml(i, folderOf(i.path), { detail: !opts.play && opensPage(i), shape, spoilers })
+  );
   return rowHtml(key, title, cards, { shape, more: opts.more, moreText: opts.moreText, note: opts.note });
 }
 
-function listsHtml(lists) {
+function listsHtml(lists, spoilers = false) {
   return (lists || [])
     .filter((l) => l.items && l.items.length)
     .map((l) =>
       videoRow(`list-${l.id}`, listName(l), l.items, {
+        spoilers,
         more: `list:${l.id}`,
         moreText: l.count > l.items.length ? t('vhome.see_all_n', 'See all {n}', { n: l.count }) : '',
       })
@@ -126,14 +131,16 @@ export function limitNote(d) {
 /**
  * The home from GET /api/videos/home: the library line, the Up next banner, then the rows (Up next
  * plays at once; new episodes open their show; new films and the lists open a film's page).
+ * `spoilers`: the person hides spoilers (their Videos view), kept here as on a show's page (A11-QA-11).
  */
-export function homeHtml(data) {
+export function homeHtml(data, spoilers = false) {
   const d = data || {};
   const up = d.up_next || [];
-  const shows = (d.new_shows || []).map(newShowHtml);
+  const shows = (d.new_shows || []).map((g) => newShowHtml(g, spoilers));
   const rows = [
     videoRow('up', t('vhome.next_up', 'Up next'), up, {
       play: true,
+      spoilers,
       note: t('vhome.note_up', 'One card per show, newest first'),
     }),
     rowHtml('new-shows', t('vhome.new_episodes', 'New episodes'), shows, {
@@ -143,10 +150,10 @@ export function homeHtml(data) {
     }),
     videoRow('new-films', t('vhome.new_films', 'New films'), d.new_films || []),
     videoRow('new-home', t('vhome.new_home', 'New home videos'), d.new_home || [], { play: true }),
-    ...listsHtml(d.lists),
+    ...listsHtml(d.lists, spoilers),
   ].filter(Boolean);
   if (!rows.length) return html`${statusHtml(d.status, d.can_manage)}${emptyHtml(d)}`;
-  return html`${statusHtml(d.status, d.can_manage)}${limitNote(d)}${spotHtml(up[0])}${rows}
+  return html`${statusHtml(d.status, d.can_manage)}${limitNote(d)}${spotHtml(up[0], spoilers)}${rows}
     ${d.can_make_lists ? html`<div class="vapp-actions is-foot"><button type="button" class="btn-pill-toggle is-ghost is-small" data-vapp-new-list>${t('vlist.new', 'New family list…')}</button></div>` : ''}
     ${d.indexed ? '' : html`<p class="vapp-note">${t('vapp.not_indexed', 'New videos and your folders appear once Kib has looked through your folders.')}</p>`}`;
 }
@@ -309,7 +316,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     home: {
       load: () => get('/api/videos/home'),
       title: () => t('vapp.title', 'Videos'),
-      paint: (d) => homeHtml(d),
+      paint: (d) => homeHtml(d, st.look.spoilers),
       items: (d) => [
         ...(d.up_next || []),
         ...(d.new_films || []),

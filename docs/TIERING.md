@@ -4,7 +4,7 @@ A NAS with a fast pool (SSDs) and slower drives (hard drives) can keep the files
 fast pool and let the ones nobody touches move to the slower drives, where space costs less. Kiboto
 does this per shared folder, at night, and the folder keeps showing every file in one place.
 
-It is **off for every shared folder** until you turn it on: **Settings → Shared folders → Old files
+It is **off for every shared folder** until you turn it on: **Settings → Storage → Drive care → Old files
 move to the slower drives**. Only someone who manages the storage can.
 
 ## What "old" means

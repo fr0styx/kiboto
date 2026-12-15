@@ -151,7 +151,7 @@ def test_verify_image_end_to_end(monkeypatch, verifier):
 def update_env(client, auth_headers, monkeypatch):
     from backend.api import system
 
-    async def _digest(tag):
+    async def _digest(tag, image_repo=None, **_kw):  # the real signature (A11-QA-6)
         return DIGEST
 
     monkeypatch.setattr(system, "_registry_digest", _digest)
@@ -185,6 +185,24 @@ def test_update_endpoint_follows_the_signature_mode(update_env, monkeypatch, mod
         assert "signature" in r.json()["detail"]
     else:
         assert r.json()["signature"]["checked"] is (mode != "off")
+
+
+def test_a_pulled_image_other_than_the_one_served_is_refused(update_env, monkeypatch):
+    """A11-QA-6: the digest the registry serves is the one checked; a pull that brought another
+    image (the tag moved) is refused before any signature is checked."""
+    from backend import config
+    from backend.api import system
+
+    client, headers = update_env
+    asked = []
+    monkeypatch.setattr(system, "_local_repo_digests", lambda ref: [OTHER])
+    monkeypatch.setattr(config, "UPDATE_SIGNATURES", "enforce")
+    monkeypatch.setattr(
+        sig, "verify_image", lambda d, tags_only=False: asked.append(d) or sig.SignatureResult(True, "ok")
+    )
+    r = client.post("/api/system/updates/apply", json={"channel": "stable"}, headers=headers)
+    assert r.status_code == 409 and "changed while it was downloading" in r.json()["detail"]
+    assert asked == []
 
 
 def test_only_the_cosign_signature_statement_counts(verifier, monkeypatch):

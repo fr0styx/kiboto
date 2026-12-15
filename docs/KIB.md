@@ -9,7 +9,7 @@ Open Kib from the dock (or the **Ask Kib** tile on a phone). The Kib window has 
 
 ## Is Kib ready?
 
-**Settings → Kib** starts with one line: Kib is ready (how many folders it may read, how many
+**Kib's own Settings** (Kib → Settings) start with one line: Kib is ready (how many folders it may read, how many
 files it knows), it is reading (you can keep asking), it is paused, it is waiting for a
 drive to wake, or it needs a look.
 

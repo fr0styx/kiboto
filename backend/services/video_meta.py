@@ -423,8 +423,13 @@ def episode_name(e: dict[str, Any]) -> str:
 
 
 def episode_info(e: dict[str, Any]) -> dict[str, str]:
-    """An episode's air date ("2023-03-12") and summary from TMDb's season, {} when not known."""
+    """An episode's air date ("2023-03-12") and summary from TMDb's season, {} when not known or
+    while online details are off (A11-QA-24: the cache stays, for when they are turned on again)."""
     if e.get("kind") != "episode" or e.get("season") is None or e.get("episode") is None:
+        return {}
+    from backend.services import video_online
+
+    if not video_online.fetch_on():
         return {}
     hit = rows().get(qkey_of(e) or "") or {}
     got = (hit.get("ep_info") or {}).get(f"{e['season']}:{e['episode']}") or {}
