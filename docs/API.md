@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1417 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1425 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -770,6 +770,17 @@ request and response schemas.
 | `GET` | `/api/v1/metrics/network-topology` | `system:view` | Network topology metrics and switch status |
 | `GET` | `/api/v1/metrics/requests` | `system:view` | The busiest API routes: requests, errors and latency (ARCH-10) |
 
+### Music
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/music/phone` | any of `shares:read`, `storage:read`, `system:view` | Music on your phone: whether Navidrome is installed and connected, its address at home, and (for administrators) which adults use it |
+| `POST` | `/api/v1/music/phone/connect` | `system:config` | Makes Kiboto's own Navidrome account with an administrator's one-time sign-in (that administrator is made first while Navidrome has none)… |
+| `POST` | `/api/v1/music/phone/disconnect` | `system:config` | Forgets Kiboto's Navidrome account; people's Navidrome accounts stay as they are |
+| `GET` | `/api/v1/music/phone/me` | any of `shares:read`, `storage:read`, `system:view` | My account › Music: whether you use Music on your phone, your name there and its address at home |
+| `PUT` | `/api/v1/music/phone/me` | any of `shares:read`, `storage:read`, `system:view` | Turns Music on your phone on or off for yourself (adults) |
+| `POST` | `/api/v1/music/phone/me/password` | any of `shares:read`, `storage:read`, `system:view` | Sets your own Navidrome password for phone players; Kiboto neither keeps nor shows it |
+
 ### Network
 
 | Method | Path | Access | What it does |
@@ -1222,6 +1233,8 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/kept-copies` | any of `backup:read`, `storage:read` | Lists the folders restores, rollbacks and conversions kept aside, with their size and age |
 | `DELETE` | `/api/v1/kept-copies/{copy_id}` | any of `backup:manage`, `storage:admin` | Deletes one kept copy for good, as a job; only a folder with a kept copy's name on the storage |
+| `GET` | `/api/v1/snapshots/locks` | any of `backup:read`, `storage:read` | Each pool's "Lock new snapshots for" and what its time-locked snapshots hold (as last measured, when the drives were awake: this reads no… |
+| `PUT` | `/api/v1/snapshots/locks` | `storage:admin` | Sets how long new snapshots of a pool's folders are locked |
 | `GET` | `/api/v1/snapshots/mine` | signed in | Mine |
 | `GET` | `/api/v1/snapshots/mine/{name}/browse` | signed in | Mine Browse |
 | `POST` | `/api/v1/snapshots/mine/{name}/restore` | signed in | Mine Restore |

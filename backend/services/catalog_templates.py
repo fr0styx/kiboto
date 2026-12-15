@@ -190,6 +190,8 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "env": {},
         "volumes": {"data": "/data", "music": "/music"},
         "share_folders": {"music": "Music"},  # FEAT-06: may live on a share
+        # mkt-l: the Music shared folder becomes its library, read only; Music on your phone connects it
+        "media_library": "/music",
         "logo": "navidrome",
     },
     {

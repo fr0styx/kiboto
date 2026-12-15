@@ -419,6 +419,18 @@ def _run_tv_sync(now: float) -> None:
         logger.warning("[Scheduler] TV watch state failed: %s", e)
 
 
+def _run_music_accounts(now: float) -> None:
+    """The Navidrome accounts of the people who use Music on your phone, in line every hour while
+    Kiboto is connected to it (navidrome_phone)."""
+    try:
+        from backend.services import navidrome_phone
+
+        if navidrome_phone.due(now):
+            on_its_own("Music accounts", navidrome_phone.tick, now)
+    except (OSError, ValueError) as e:
+        logger.warning("[Scheduler] Music accounts failed: %s", e)
+
+
 _LAST_ROUTE_CHECK = {"at": 0.0}
 ROUTE_CHECK_S = 600
 
@@ -923,6 +935,7 @@ def _run_scheduled_tasks():
         _run_media_sweep(now)
         _run_intros(now)
         _run_tv_sync(now)
+        _run_music_accounts(now)
         _run_route_check(now)
         _run_user_scripts(now)
         _run_smb_hours()

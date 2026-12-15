@@ -386,6 +386,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "navidrome_phone": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "net_bonds": {
    "beside": "view",
    "linux": "view",

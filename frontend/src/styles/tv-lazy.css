@@ -1,5 +1,5 @@
-/* Jellyfin on the TV (tv-help.js, videos-tv.js, my-tv.js, mkt-i): the TV apps, the person list and the
-   forms. Loads with that code. Tokens only, nothing forced: every theme and the window glass come from them. */
+/* Jellyfin on the TV (tv-help.js, videos-tv.js, my-tv.js, mkt-i) and Music on your phone (music-phone.js,
+   mkt-l): the apps, the person list and the forms. Loads with that code. Tokens only, nothing forced: every theme and the window glass come from them. */
 .jtv-help { display: flex; flex-direction: column; gap: 8px; }
 .jtv-p { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text); overflow-wrap: anywhere; }
 .jtv-apps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; font-size: var(--kb-fs-xs); }

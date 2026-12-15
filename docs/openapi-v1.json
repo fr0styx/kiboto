@@ -49982,6 +49982,177 @@
     "title": "MultimodalSearchRequest",
     "type": "object"
    },
+   "MusicConnectIn": {
+    "properties": {
+     "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "password"
+    ],
+    "title": "MusicConnectIn",
+    "type": "object"
+   },
+   "MusicMineOut": {
+    "properties": {
+     "address": {
+      "default": "",
+      "title": "Address",
+      "type": "string"
+     },
+     "can_turn_on": {
+      "title": "Can Turn On",
+      "type": "boolean"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "linked": {
+      "title": "Linked",
+      "type": "boolean"
+     },
+     "name": {
+      "description": "The account's name in Navidrome",
+      "title": "Name",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "own_admin": {
+      "default": false,
+      "description": "The person's Navidrome account is an administrator's",
+      "title": "Own Admin",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "installed",
+     "connected",
+     "on",
+     "linked",
+     "can_turn_on",
+     "name"
+    ],
+    "title": "MusicMineOut",
+    "type": "object"
+   },
+   "MusicOnIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "MusicOnIn",
+    "type": "object"
+   },
+   "MusicPasswordIn": {
+    "properties": {
+     "password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "title": "MusicPasswordIn",
+    "type": "object"
+   },
+   "MusicPersonOut": {
+    "properties": {
+     "display_name": {
+      "default": "",
+      "title": "Display Name",
+      "type": "string"
+     },
+     "on": {
+      "description": "Uses Music on your phone",
+      "title": "On",
+      "type": "boolean"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "on"
+    ],
+    "title": "MusicPersonOut",
+    "type": "object"
+   },
+   "MusicPhoneOut": {
+    "properties": {
+     "address": {
+      "default": "",
+      "description": "Navidrome's address at home, typed into phone players",
+      "title": "Address",
+      "type": "string"
+     },
+     "admin": {
+      "default": false,
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "people": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/MusicPersonOut"
+      },
+      "title": "People",
+      "type": "array"
+     },
+     "problem": {
+      "default": "",
+      "title": "Problem",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "installed",
+     "running",
+     "connected"
+    ],
+    "title": "MusicPhoneOut",
+    "type": "object"
+   },
    "MyAlertsIn": {
     "properties": {
      "email": {
@@ -116560,6 +116731,237 @@
      "shares:user_write",
      "storage:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/music/phone": {
+   "get": {
+    "description": "Music on your phone: whether Navidrome is installed and connected, its address at home, and\n(for administrators) which adults use it",
+    "operationId": "music_state_api_v1_music_phone_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicPhoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music State",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/phone/connect": {
+   "post": {
+    "description": "Makes Kiboto's own Navidrome account with an administrator's one-time sign-in (that administrator\nis made first while Navidrome has none); the password is not kept",
+    "operationId": "music_connect_api_v1_music_phone_connect_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicConnectIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicPhoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Connect",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/music/phone/disconnect": {
+   "post": {
+    "description": "Forgets Kiboto's Navidrome account; people's Navidrome accounts stay as they are",
+    "operationId": "music_disconnect_api_v1_music_phone_disconnect_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicPhoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Disconnect",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/music/phone/me": {
+   "get": {
+    "description": "My account \u203a Music: whether you use Music on your phone, your name there and its address at home",
+    "operationId": "music_mine_api_v1_music_phone_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Mine",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns Music on your phone on or off for yourself (adults)",
+    "operationId": "music_set_mine_api_v1_music_phone_me_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOnIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Set Mine",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/phone/me/password": {
+   "post": {
+    "description": "Sets your own Navidrome password for phone players; Kiboto neither keeps nor shows it",
+    "operationId": "music_password_api_v1_music_phone_me_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicPasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Password",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },
