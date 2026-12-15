@@ -155,10 +155,17 @@ def failed_fields(e: NotSaved) -> dict[str, Any]:
     return {"save_failed": {"at": int(time.time()), "why": str(e), "code": e.code}}
 
 
-def after_start(vm_id: str, snap: str, qmp: Callable[..., Any], delay: float = 20.0) -> None:
+def after_start(
+    vm_id: str,
+    snap: str,
+    qmp: Callable[..., Any],
+    delay: float = 20.0,
+    on_left: Callable[[], object] | None = None,
+) -> None:
     """A machine started from its save: the snapshot it was saved in is removed through the running
     machine (delvm; it holds the machine's whole memory), on a thread, once QEMU has read it. A
-    person's own snapshot stays."""
+    person's own snapshot stays. When it can't be (the machine stopped first), `on_left` is told,
+    so it is removed from the files at the next stop (A11-REL-17)."""
     if snap != SAVED:
         return
 
@@ -169,6 +176,8 @@ def after_start(vm_id: str, snap: str, qmp: Callable[..., Any], delay: float = 2
         except (OSError, RuntimeError, ValueError) as e:
             said = str(e)
         if said:
-            logger.info("[VM-%s] the save it started from was not removed: %s", vm_id, said)
+            logger.warning("[VM-%s] the save it started from was not removed yet: %s", vm_id, said)
+            if on_left is not None:
+                on_left()
 
     threading.Thread(target=drop, daemon=True, name=f"vm-save-drop-{vm_id}").start()

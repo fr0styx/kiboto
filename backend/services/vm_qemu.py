@@ -51,6 +51,9 @@ from backend.state import Z_STATE, add_event, event_text
 
 VMS_LOCK = threading.RLock()  # one writer of the machine list at a time (SET-07)
 SHUTDOWN_GRACE = 120  # seconds a machine gets to shut down before "Turn off now" is offered
+# a start counts as one from its disks only once the machine has run this long: then its old copies
+# (a move) or the disk as it was ("Free N GB") may be removed, and it never gets a new empty disk
+RAN_LONG_ENOUGH = 60
 ALIVE_STATES = ("running", "paused", "shutting_down")
 TEST_PID = 99999  # the stand-in machine of the tests
 
@@ -426,6 +429,8 @@ def _reconcile_vm_states(vms: list[dict[str, Any]]) -> bool:
             started = vm_store._RUNNING_QEMU_PROCS[vm_id].get("started_at")
             if started:
                 vm["uptime_seconds"] = max(1, int(time.time() - started))
+            if started and time.time() - started >= RAN_LONG_ENOUGH:
+                changed = _ran_from_its_disks(vm) or changed
 
         if vm.get("state") == "shutting_down":
             waited = max(0, int(time.time() - float(vm.get("shutdown_asked_at") or time.time())))
@@ -436,6 +441,39 @@ def _reconcile_vm_states(vms: list[dict[str, Any]]) -> bool:
             vm.pop("turn_off_offered", None)
 
     return changed
+
+
+def _ran_from_its_disks(vm: dict[str, Any]) -> bool:
+    """The machine has run RAN_LONG_ENOUGH from the disks it has now (A11-REL-6): marked as having
+    run (a missing disk is never made again), and its old copies of a move or the disk as it was
+    before "Free N GB" may go. Not at the start itself: a blank disk QEMU booted for 0.4 s, or a
+    start that fails a moment later, must not unlock deleting the real one. True when changed."""
+    changed = not vm.get("ever_started")
+    vm["ever_started"] = True
+    for key in ("moved_from", "compact_kept"):
+        note = vm.get(key)
+        if isinstance(note, dict) and not note.get("started"):
+            vm[key] = {**note, "started": True}
+            changed = True
+    return changed
+
+
+def has_run(vm: dict[str, Any], vm_dir: str) -> bool:
+    """The machine has started before: marked so (_ran_from_its_disks), its disks were moved or made
+    smaller, or QEMU wrote its log in its folder (machines from before the mark)."""
+    return bool(
+        vm.get("ever_started")
+        or vm.get("moved_from")
+        or vm.get("compact_kept")
+        or os.path.exists(os.path.join(vm_dir, "qemu.log"))
+    )
+
+
+def missing_disk_said(path: str) -> str:
+    return (
+        f"Its disk is missing at {path}. It has run before, so no new empty disk is made: bring back "
+        "the storage it is on, or restore the machine from a backup."
+    )
 
 
 def _load_vms() -> list[dict[str, Any]]:
@@ -991,7 +1029,13 @@ def _prepare_qemu_primary_disk(
         target_vm["last_error"] = disk_problem
         vm_store._LAST_QEMU_ERRORS[vm_id] = disk_problem
         return disk_path, disk_problem
-    if not os.path.exists(disk_path):
+    if not os.path.exists(disk_path) and has_run(target_vm, vm_dir):  # its pool is away, or a cut-off switch
+        said = missing_disk_said(disk_path)
+        logger.error("[VM-%s] %s", vm_id, said)
+        target_vm["last_error"] = said
+        vm_store._LAST_QEMU_ERRORS[vm_id] = said
+        return disk_path, said
+    if not os.path.exists(disk_path):  # its first start: the disk is made now
         try:
             vm_store.make_primary_disk(target_vm, disk_path, shutil.which("qemu-img") or "/usr/bin/qemu-img")
         except Exception as e:
@@ -1091,17 +1135,23 @@ def _running_or_held(vm_id: str, vm: dict[str, Any] | None = None) -> tuple[bool
         return True, None
     if vm_id in vm_store.MOVING:
         return False, vm_store.HELD_SAID.get(vm_id, vm_store.MOVING_SAID)
+    if vm and vm_store.still_copying(vm):  # a move or "Free N GB" writes its disks (A11-REL-5)
+        return False, COPYING_SAID
     if vm and vm.get("restore_kept"):
         return False, vm_store.RESTORE_CUT_SAID
     return None
 
 
+COPYING_SAID = "Its disks are still being copied. It can start when the job is done."
+
+
 def _keep_started_with(vm_id: str, target_vm: dict[str, Any]) -> None:
     """What the machine started with, kept with it: a setting changed while it runs is then shown as
     waiting for a restart, and Undo changes puts it back (vm_pending). A machine that started from
-    its save at the last NAS shutdown drops that save once QEMU has read it (vm_save), and one that
-    started from the place its disks moved to may have its old copies removed (vm_move), and one
-    whose disk was made smaller the disk as it was (vm_compact)."""
+    its save at the last NAS shutdown drops that save once QEMU has read it (vm_save); when it can't
+    (the machine stopped first), the save is dropped at its next stop (save_left, A11-REL-17). Its
+    old copies (vm_move) and the disk as it was (vm_compact) may go only once it has run a while
+    (_ran_from_its_disks)."""
     from backend.services import vm_pending, vm_save
 
     kept = vm_pending.started_with(target_vm)
@@ -1109,13 +1159,7 @@ def _keep_started_with(vm_id: str, target_vm: dict[str, Any]) -> None:
     fields: dict[str, Any] = {"started_with": kept}
     if snap := target_vm.pop("loadvm_next_start", None):  # the snapshot's memory is back: once
         fields["loadvm_next_start"] = None
-        vm_save.after_start(vm_id, str(snap), _qmp_command)
-    mf = target_vm.get("moved_from")
-    if isinstance(mf, dict) and not mf.get("started"):  # its old copies may go now (Remove the old copies)
-        fields["moved_from"] = target_vm["moved_from"] = {**mf, "started": True}
-    ck = target_vm.get("compact_kept")
-    if isinstance(ck, dict) and not ck.get("started"):  # it started from its smaller disk (vm_compact)
-        fields["compact_kept"] = target_vm["compact_kept"] = {**ck, "started": True}
+        vm_save.after_start(vm_id, str(snap), _qmp_command, on_left=lambda: save_fields(vm_id, {"save_left": True}))
     save_fields(vm_id, fields, ("paused_at",))
 
 
@@ -1382,11 +1426,27 @@ def _forget_process(vm_id: str) -> None:
         os.path.join(tmp_dir, f"{vm_id}-qmp.sock"),
     ):
         _remove_socket_in(made, tmp_dir)
+    _drop_left_save(vm_id)
     for hook in AFTER_STOP:  # its drive is awake now: how much "Free N GB" would give back
         try:
             hook(vm_id)
         except (OSError, RuntimeError, ValueError):
             logger.warning("[VM-%s] a look after it stopped failed", vm_id, exc_info=True)
+
+
+def _drop_left_save(vm_id: str) -> None:
+    """The save it started from that the running machine could not drop (it stopped within seconds
+    of its start, A11-REL-17) leaves its files now that it is off; never one a later NAS shutdown
+    saved for its next start. Kept noted while a file still holds it, for the next stop."""
+    from backend.services import vm_save
+
+    vm = next((v for v in _load_vms() if v.get("id") == vm_id), None)
+    if not vm or not vm.get("save_left") or vm.get("loadvm_next_start") == vm_save.SAVED:
+        return
+    if not _is_qemu_process_alive(vm_id):
+        files = vm_save.files_of(vm, os.path.join(pool_places.vms_root(DATA_DIR), vm_id))
+        if not vm_save.drop_saved(vm_save.SAVED, files):
+            save_fields(vm_id, {}, ("save_left",))
 
 
 def ask_to_shut_down(vm_id: str) -> bool:

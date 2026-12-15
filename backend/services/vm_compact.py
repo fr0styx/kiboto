@@ -16,7 +16,12 @@ write the disk into one of Kiboto's own files, A11-SEC-5), and compared with it 
 (qemu-img compare); only then does the disk's path name the new file. The disk as it was stays beside it untouched, as the kept copy, on
 every file system, until the machine has started from the new file once; then the page offers
 "Remove the kept copy", and nothing is deleted before. Refused when the pool has no room for the
-new file.
+new file. The new file is on its disk (file and folder synced) before the record names it, and a
+job cut off by a restart is settled at the next start (vm_leftovers).
+
+Snapshots of the machine's dataset or subvolume (a backup plan keeps them) still hold the blocks
+the old file had: the space comes back only when they expire, and until then the pool holds the
+new file as well. The confirm says so (snapshots_hold) instead of promising the space now.
 
 The space shown on the page ("Free 6 GB") is estimated when a machine stops, while its drive is
 awake anyway (look_after_stop): qemu-img map names the parts of the disk that hold data, and a few
@@ -40,7 +45,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
-from backend.services import vm_move, vm_store, vm_tools
+from backend.services import vm_leftovers, vm_move, vm_store, vm_tools
 
 GIB = 1024**3
 SHOWN_FROM = GIB  # the page offers it from 1 GB
@@ -206,10 +211,34 @@ def estimate(path: str, fmt: str, run: Run | None = None) -> dict[str, int]:
     return {"allocated": now, "after": after, "reclaim": max(0, now - after)}
 
 
+def _mount_of(path: str) -> str:
+    path = os.path.realpath(path)
+    while not os.path.ismount(path) and os.path.dirname(path) != path:
+        path = os.path.dirname(path)
+    return path
+
+
+def snapshots_hold(vm_id: str, path: str) -> bool:
+    """Snapshots may still hold the blocks the disk file has now, so making it smaller gives the
+    space back only once they expire (A11-REL-15): the machine is in a backup plan (its source
+    snapshots are kept: 7 daily, 4 weekly, 3 monthly), or its ZFS dataset lists a snapshot."""
+    from backend.services import vm_backup_plans
+
+    if any(vm_id in (p.get("vms") or []) for p in vm_backup_plans.list_plans()):
+        return True
+    try:
+        with os.scandir(os.path.join(_mount_of(os.path.dirname(path)), ".zfs", "snapshot")) as it:
+            return next(it, None) is not None
+    except OSError:
+        return False  # not ZFS, or no snapshot folder to read
+
+
 def check(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool], run: Run | None = None) -> dict:
-    """What the confirm says: {"why": a REASONS key or None, "reclaim", "allocated", "needs", "free"}.
-    Reads the disk (the person asked); refusals from the record come first and read nothing."""
+    """What the confirm says: {"why": a REASONS key or None, "reclaim", "allocated", "needs", "free",
+    "held": snapshots hold the space (it comes back only when they expire)}. Reads the disk (the
+    person asked); refusals from the record come first and read nothing."""
     out: dict[str, Any] = {"why": quick_refusal(vm, vms, alive), "reclaim": 0, "allocated": 0, "needs": 0, "free": 0}
+    out["held"] = False
     if out["why"]:
         return out
     path, fmt = main_disk(vm) or ("", "")
@@ -224,6 +253,9 @@ def check(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], 
     out.update(reclaim=est["reclaim"], allocated=est["allocated"])
     out["needs"] = int(est["allocated"] * SLACK)  # the new file is never bigger than the old one
     out["free"] = vm_move._free_bytes(os.path.dirname(path))
+    # with snapshots the old blocks stay taken: the pool keeps the new file too, so its whole size
+    # is what the pool loses until they expire (in "needs" already: the new file is written beside)
+    out["held"] = snapshots_hold(str(vm.get("id") or ""), path)
     if out["free"] < out["needs"]:
         out["why"] = "space"
     return out
@@ -241,17 +273,32 @@ def kept_name(path: str) -> str:
 
 def _switch(path: str, stage: Stage, kept: str) -> None:
     """The disk's path names the new file; the old one stays as `kept`. A hard link first, so the
-    disk's path names a whole disk at every moment; a file system without links renames twice."""
+    disk's path names a whole disk at every moment; a file system without links renames twice, and
+    when the second rename fails the disk as it was goes back to its name (A11-REL-7). The new file
+    comes out of the very folder it was made in (A11-SEC-5). Both names are on the pool's disk when
+    this returns."""
     if not stage.intact():
         raise RuntimeError(f"The folder the smaller copy of {os.path.basename(path)} was made in was changed.")
+    stage.sync()  # its bytes on the pool's disk before any name points at it
     try:
         os.link(path, kept)
+        linked = True
     except OSError:
         os.replace(path, kept)
-    stage.move_to(path)
+        linked = False
+    try:
+        stage.move_to(path)
+    except OSError:
+        if linked:  # the disk's path still names the disk as it was: the second name goes
+            os.unlink(kept)
+        else:
+            os.replace(kept, path)
+        raise
+    finally:
+        vm_leftovers.fsync_dir(os.path.dirname(path))
 
 
-STAGE = ".kiboto-smaller-"
+STAGE = vm_leftovers.COMPACT_STAGE  # ".kiboto-smaller-": a restart settles one left (vm_leftovers)
 
 
 class Stage:
@@ -283,6 +330,20 @@ class Stage:
             os.replace(self.name, path, src_dir_fd=self.fd)
         else:  # no renameat here: by its name, the folder checked just before
             os.replace(self.part, path)
+
+    def sync(self) -> None:
+        """The copy's bytes are on its disk (qemu-img's own writes are not flushed, A11-REL-7)."""
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(self.name, flags, dir_fd=self.fd)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def close(self) -> None:
+        """Let go of the folder, leaving it and the copy as they are."""
+        with contextlib.suppress(OSError):
+            os.close(self.fd)
 
     def chmod(self, mode: int) -> None:
         with contextlib.suppress(OSError):
@@ -350,6 +411,7 @@ def _compact_held(
     path, fmt = main_disk(vm) or ("", "")
     stage: Stage | None = None
     ok = False
+    vm_leftovers.begin(vm_id, "compact", path=path)  # before anything is made (A11-REL-16)
     try:
         info = _info(path, run)
         code = disk_refusal(info)
@@ -361,6 +423,7 @@ def _compact_held(
             raise Refused("space")
         _tidy(path)
         stage = Stage(path)
+        vm_leftovers.add(vm_id, stage=stage.path)
         spec = (info.get("format-specific") or {}).get("data") or {}
         size = spec.get("cluster-size") or info.get("cluster-size")
         opts = f"cluster_size={int(size)}" if fmt == "qcow2" and size else None
@@ -393,6 +456,7 @@ def _compact_held(
             if (now.st_size, now.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
                 raise RuntimeError(f"{name}'s disk changed while it was copied.")
             kept = kept_name(path)
+            vm_leftovers.add(vm_id, kept=kept)
             _switch(path, stage, kept)
             vm_store.let_qemu_in(path)
             note = {
@@ -406,10 +470,17 @@ def _compact_held(
         ok = True
         return note
     finally:
-        if stage is not None:  # the half-made copy goes when it did not go into place, and its folder
-            stage.remove()
+        if stage is not None:  # the half-made copy goes when it did not go into place, and its folder,
+            if os.path.lexists(path):  # never while the disk's path names nothing (a cut switch)
+                stage.remove()
+            else:
+                stage.close()
         if not ok:  # the machine stays on its disk as it was
             vm_qemu.save_fields(vm_id, {}, ("cloning",))
+        if os.path.lexists(path):
+            vm_leftovers.end(vm_id)
+        else:  # the note stays: the next start puts the disk as it was back (vm_leftovers)
+            logger.error("[VMs] %s's disk is not at %s; it is put back at the next start", name, path)
 
 
 def start(vm_id: str, name: str, owner: str | None, run: Run | None = None) -> str:
@@ -483,7 +554,8 @@ def look_after_stop(vm_id: str, run: Run | None = None) -> None:
     except (OSError, ValueError, vm_tools.ToolError) as e:
         logger.debug("[VM-%s] how much its disk would get smaller was not read: %s", vm_id, e)
         return
-    if n >= SHOWN_FROM:
-        vm_qemu.save_fields(vm_id, {"reclaim": {"bytes": n, "at": int(time.time())}})
+    if n >= SHOWN_FROM:  # "held": snapshots keep the space until they expire, the page says so
+        held = snapshots_hold(vm_id, path)
+        vm_qemu.save_fields(vm_id, {"reclaim": {"bytes": n, "at": int(time.time()), "held": held}})
     elif vm.get("reclaim"):
         vm_qemu.save_fields(vm_id, {}, ("reclaim",))

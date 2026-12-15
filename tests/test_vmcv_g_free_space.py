@@ -318,8 +318,9 @@ def test_the_kept_copy_goes_only_after_a_start(own_files):
         vm_compact.remove_kept(vm, list(_read(own_files).values()))
     with pytest.raises(ValueError, match="no kept copy"):
         vm_compact.remove_kept(vms[1], vms)
-    vm_qemu._keep_started_with("vm-a", vm)  # it started from the smaller disk
-    vm = _read(own_files)["vm-a"]
+    vm_qemu._keep_started_with("vm-a", vm)  # it started from the smaller disk: not yet enough (A11-REL-6)
+    assert _read(own_files)["vm-a"]["compact_kept"]["started"] is False
+    assert vm_qemu._ran_from_its_disks(vm)  # it ran a while from it
     assert vm["compact_kept"]["started"] is True
     assert vm_compact.remove_kept(vm, list(_read(own_files).values())) == [os.path.realpath(note["paths"][0])]
     assert not os.path.exists(note["paths"][0]) and os.path.exists(vm["disk_path"])

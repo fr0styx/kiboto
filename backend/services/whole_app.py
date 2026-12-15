@@ -209,13 +209,14 @@ def _update_parts(
     confirmed: dict[str, bool],
 ) -> dict[str, Any] | None:
     """Each part's new version, one after the other (into `done`); what _failed says when one fails."""
-    from backend.services import safe_update
+    from backend.services import app_update_journal, safe_update
     from backend.services.container_mutator import admin_needed_errors
     from backend.services.docker_updates import update_single_container
 
     for i, name in enumerate(parts):
         steps.updating(i, len(parts), name)
         before = safe_update.started_mark(name)
+        app_update_journal.note(name, guard=guard, app=stack)  # cut off by a restart: settled (A11-REL-9)
         try:
             done.append(update_single_container(name, keep_backup=True, **confirmed) or {})
         except admin_needed_errors():
@@ -238,6 +239,9 @@ def _failed(
     data: dict[str, Any],
     outcome: str = "",
 ) -> dict[str, Any]:
+    from backend.services import app_update_journal
+
+    app_update_journal.end(name)  # the parts done are put back (put_back), this one never ran
     error, key, params = _tell_not_updated(job_id, stack, name, reason, done, data)
     went_back = outcome or ("rolled_back" if done or data.get("touched") else "failed")
     return {"outcome": went_back, "error": error, "error_id": f"jobs.e.{key}", "error_params": params}

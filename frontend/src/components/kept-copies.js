@@ -29,6 +29,8 @@ export function originSaid(row) {
       return t('kept.from_subvolume', 'Before making {what} snapshot-ready', { what });
     case 'box_restore':
       return t('kept.from_box', 'Before the whole-box restore of {what}', { what });
+    case 'vm_disks': // a machine's disk files a restore or a cut-off move left (vm_leftovers)
+      return t('kept.from_vm', 'Disk files the machine {what} no longer uses', { what });
     default:
       return what;
   }

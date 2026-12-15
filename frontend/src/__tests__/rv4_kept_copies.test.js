@@ -30,6 +30,9 @@ describe('kept copies (ST-11)', () => {
     expect(originSaid({ origin: 'app_restore', label: 'kuma' })).toBe('Before restoring the app kuma');
     expect(originSaid({ origin: 'subvolume', label: 'Docs' })).toBe('Before making Docs snapshot-ready');
     expect(originSaid({ origin: 'box_restore', label: 'appdata' })).toBe('Before the whole-box restore of appdata');
+    expect(originSaid({ origin: 'vm_disks', label: 'Office PC' })).toBe(
+      'Disk files the machine Office PC no longer uses'
+    );
     expect(originSaid({ origin: 'odd', label: 'x' })).toBe('x');
     expect(sizeSaid({ size: null })).toBe('Counting…');
     expect(sizeSaid({ size: 5, deleting: true })).toBe('Deleting…');

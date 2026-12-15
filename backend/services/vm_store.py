@@ -303,6 +303,18 @@ HELD_SAID: dict[str, str] = {}  # why a machine in MOVING is held, when it is no
 RESTORE_CUT_SAID = "A restore of this machine was cut off before it finished. Restore it again from its backup."
 
 
+def still_copying(vm: dict[str, Any]) -> bool:
+    """The machine's disks are still being filled or moved by a job that runs now (a clone, an
+    import, a move of its disks, "Free N GB"). A mark left by a job that ended with Kiboto does not
+    count. Here, below the jobs that set it, so starts and restores can ask (vm_clone.still_copying)."""
+    job_id = vm.get("cloning")
+    if not job_id:
+        return False
+    from backend.services.jobs import job_manager
+
+    return any(j.get("id") == job_id for j in job_manager.list(everyone=True)["active"])
+
+
 def unpack_xz(path: str) -> str:
     """Unpacks a downloaded .xz next to itself and removes the archive; returns the unpacked file.
     Streams in pieces, so a disk image several times the download never sits in memory."""

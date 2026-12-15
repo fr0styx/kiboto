@@ -13904,6 +13904,12 @@
       "title": "Free Bytes",
       "type": "integer"
      },
+     "held_by_snapshots": {
+      "default": false,
+      "description": "Snapshots of the machine's storage hold the space: it comes back only when they expire, and until then the pool holds the smaller copy as well.",
+      "title": "Held By Snapshots",
+      "type": "boolean"
+     },
      "id": {
       "title": "Id",
       "type": "string"

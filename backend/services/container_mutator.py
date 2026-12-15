@@ -17,6 +17,7 @@ from typing import Any, Optional
 from backend import legacy_names, product, runtime
 from backend.config import docker_sock, logger
 from backend.ignored_errors import ignored
+from backend.services import app_update_journal as update_journal
 from backend.services.compose_synthesizer import fetch_container_raw_inspect
 from backend.services.docker_client import UnixHTTPConnection  # noqa: F401
 
@@ -547,6 +548,7 @@ def _rollback_recreate_container(
     try:
         logger.info("[Rollback] Restoring container name '%s' -> '%s'...", backup_name, orig_name)
         _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
+        update_journal.end(orig_name)  # back in place: not an update cut off (A11-REL-9)
     except Exception as e:
         logger.warning(f"[Rollback] Failed to restore original container name: {e}")
     if not was_running:  # a stopped container stays stopped (a kept copy started took its app's ports)
@@ -556,6 +558,14 @@ def _rollback_recreate_container(
         _docker_request("POST", f"/containers/{backup_id}/start")
     except Exception as e:
         logger.error(f"[Rollback] Failed to restart original container: {e}")
+
+
+def _note_stop(orig_name: str, target_name: str, backup_id: str, backup_name: str, was_running: bool) -> None:
+    """Noted before anything is stopped: an update cut off by a restart while the old container is
+    stopped or renamed is settled at the next start (app_update_settle, A11-REL-9)."""
+    update_journal.note(
+        orig_name, backup_id=backup_id, backup_name=backup_name, target_name=target_name, was_running=was_running
+    )
 
 
 def _no_check(_bodies: list[dict[str, Any]]) -> None:
@@ -656,6 +666,7 @@ def recreate_container(
         backup_id[:12],
     )
 
+    _note_stop(orig_name, target_name, backup_id, backup_name, was_running)
     try:
         # Step 6: Stop old container gracefully
         logger.info("[Container Recreate] Stopping old container '%s'...", orig_name)
@@ -679,7 +690,7 @@ def recreate_container(
         if not new_id:
             raise RuntimeError(f"Docker did not return ID for created container: {create_resp}")
 
-        # Step 9: Start new container
+        update_journal.note(orig_name, new_id=new_id)  # Step 9: start the new container, its id noted first
         logger.info("[Container Recreate] Starting new container '%s' (ID: %s)...", target_name, new_id[:12])
         status, start_resp = _docker_request("POST", f"/containers/{new_id}/start", timeout=timeout)
         if status != 204:
@@ -693,6 +704,7 @@ def recreate_container(
         if not keep_backup:
             logger.info("[Container Recreate] Removing backup container '%s'...", backup_name)
             _docker_request("DELETE", f"/containers/{backup_id}?v=false&force=true")
+            update_journal.end(orig_name)  # with it kept, the caller ends it (the way back)
 
         return {
             "status": "success",

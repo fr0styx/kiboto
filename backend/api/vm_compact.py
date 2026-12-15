@@ -36,6 +36,11 @@ class FreeSpaceCheck(BaseModel):
     allocated_bytes: int = Field(0, description="What the disk file takes on its pool now.")
     needs_bytes: int = Field(0, description="The free space the smaller copy needs beside the disk.")
     free_bytes: int = Field(0, description="The free space beside the disk now.")
+    held_by_snapshots: bool = Field(
+        False,
+        description="Snapshots of the machine's storage hold the space: it comes back only when they expire, "
+        "and until then the pool holds the smaller copy as well.",
+    )
 
 
 class FreeSpaceReply(BaseModel):
@@ -72,6 +77,7 @@ async def free_space_check(vm_id: VmId):
             allocated_bytes=got["allocated"],
             needs_bytes=got["needs"],
             free_bytes=got["free"],
+            held_by_snapshots=bool(got.get("held")),
         )
 
     return await asyncio.to_thread(run)

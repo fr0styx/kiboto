@@ -407,6 +407,12 @@ def watch_daemon(stop: threading.Event | None = None, tick: float = WATCH_TICK_S
         except (OSError, RuntimeError, ValueError, KeyError):
             logger.warning("[Protection] published-apps check failed", exc_info=True)
         try:
+            from backend.services import app_update_settle
+
+            app_update_settle.settle()  # an app update cut off by a restart: its old container (A11-REL-9)
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+            logger.warning("[Protection] cut-off app update check failed", exc_info=True)
+        try:
             from backend.services import app_access, app_access_card, app_access_new
 
             app_access_card.move_older_once()  # apps published without the sign-in go behind it, once

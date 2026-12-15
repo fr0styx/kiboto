@@ -10,9 +10,12 @@ Moving the machines made before is a person's choice, one Jobs entry for the mac
 after the other. A machine moves only while it is off, and is marked as copying meanwhile, so it
 can't start (vm_clone.still_copying). Each disk is copied beside its new place (name.part), the
 copy's size and SHA-256 are checked against what was read, the original must not have changed
-meanwhile, and only then is the machine switched to the copy. The old disks stay, listed on the
-machine as moved_from, until it has started from the new place once (vm_qemu._keep_started_with);
-then the Settings page offers "Remove the old copies" (remove_old), and nothing is deleted before.
+meanwhile (looked at again right before the switch, under the machines' lock: a snapshot or a
+restore of the stopped machine while its copy was read back would otherwise be lost), and only
+then is the machine switched to the copy. Each copy is on its disk (file and folder synced) before
+the record names it, and a job cut off by a restart is settled at the next start (vm_leftovers).
+The old disks stay, listed on the machine as moved_from, until it has run from the new place for a
+while (vm_qemu.RAN_LONG_ENOUGH; a start alone proves nothing, A11-REL-6); then the Settings page offers "Remove the old copies" (remove_old), and nothing is deleted before.
 Cancel, or a failed check, removes the half-made copy and leaves the machine on its old disks.
 
 Linked copies (a disk that reads another machine's disk under it, or a machine others are linked
@@ -32,7 +35,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.services import pool_places, vm_store
+from backend.services import pool_places, vm_leftovers, vm_store
 
 CHUNK = 4 * 1024 * 1024
 FOLDER = "vms"  # a pool's folder for machines, as pool_places.vms_root names it
@@ -77,24 +80,8 @@ def new_disk_path(vm_id: str) -> str | None:
     return os.path.join(home_in(place, vm_id), "disk.qcow2")
 
 
-def _owned(vm_id: str, path: str) -> bool:
-    """A disk file of the machine's own: in its own folder, or in a folder named by its id (a place
-    it was moved to), never a file the person picked elsewhere."""
-    real = os.path.realpath(path)
-    folder = os.path.dirname(real)
-    return folder == os.path.join(machines_root(), vm_id) or os.path.basename(folder) == vm_id
-
-
-def disks(vm: dict[str, Any]) -> list[tuple[str, int, str]]:
-    """The machine's own disk files: ("main", 0, path) and ("extra", index, path)."""
-    vm_id = str(vm.get("id") or "")
-    main = str(vm.get("disk_path") or os.path.join(machines_root(), vm_id, "disk.qcow2"))
-    out = [("main", 0, main)] if os.path.isfile(main) and _owned(vm_id, main) else []
-    for i, d in enumerate(vm.get("secondary_disks") or []):
-        path = str(d.get("path") or "") if isinstance(d, dict) else ""
-        if path and os.path.isfile(path) and _owned(vm_id, path):
-            out.append(("extra", i, path))
-    return out
+_owned = vm_leftovers.owned  # a disk file of the machine's own (also for a restore, vm_backup)
+disks = vm_leftovers.own_disks
 
 
 def _free_bytes(folder: str) -> int:
@@ -187,10 +174,17 @@ def _same_file(path: str, made: os.stat_result) -> bool:
     return stat.S_ISREG(st.st_mode) and (st.st_dev, st.st_ino) == (made.st_dev, made.st_ino)
 
 
+def mark(path: str) -> tuple[int, int, int]:
+    """What tells a disk file changed: its size, its last change and which file it is."""
+    st = os.stat(path)
+    return st.st_size, st.st_mtime_ns, st.st_ino
+
+
 def copy_checked(src: str, dst: str, cancelled: Callable[[], bool], step: Callable[[int], None]) -> None:
     """Copies src to dst (blocks of zeros left as holes, as the disk had them), then reads the copy
     back: its size and SHA-256 must be what was read from src, and src must not have changed
-    meanwhile. Raises (the half-made copy removed) when not; dst exists only when it is right."""
+    meanwhile, read-back included (A11-REL-5). Raises (the half-made copy removed) when not; dst
+    exists only when it is right, and is on its disk then (file and folder synced, A11-REL-7)."""
     part = dst + ".part"
     before = os.stat(src)
     h = hashlib.sha256()
@@ -216,14 +210,17 @@ def copy_checked(src: str, dst: str, cancelled: Callable[[], bool], step: Callab
             with contextlib.suppress(OSError):
                 os.fchmod(g.fileno(), before.st_mode & 0o777)  # on the file made, never by its name
             made = os.fstat(g.fileno())
-        after = os.stat(src)
-        if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        was = (before.st_size, before.st_mtime_ns, before.st_ino)
+        if mark(src) != was:
             raise RuntimeError(f"{os.path.basename(src)} changed while it was copied.")
         if os.path.getsize(part) != before.st_size:
             raise RuntimeError(f"The copy of {os.path.basename(src)} has another size.")
         if _sha(part, cancelled, step) != h.hexdigest() or not _same_file(part, made):
             raise RuntimeError(f"The copy of {os.path.basename(src)} does not match it.")
+        if mark(src) != was:  # and while the copy was read back (A11-REL-5)
+            raise RuntimeError(f"{os.path.basename(src)} changed while it was copied.")
         os.replace(part, dst)
+        vm_leftovers.fsync_dir(os.path.dirname(dst))
         ok = True
     finally:
         if not ok:  # cancelled, refused or failed: no half-made copy is left
@@ -284,6 +281,7 @@ def _move_held(vm: dict[str, Any], place: str, progress: Progress, cancelled: Ca
 
     vm_id = str(vm["id"])
     name, own = str(vm.get("name") or vm_id), disks(vm)
+    marks = {src: mark(src) for _, _, src in own}  # each one must be so at the switch
     home = home_in(place, vm_id)
     total = float(sum(os.path.getsize(p) for _, _, p in own) * 2) or 1.0
     done = {"n": 0}
@@ -294,6 +292,7 @@ def _move_held(vm: dict[str, Any], place: str, progress: Progress, cancelled: Ca
 
     made: dict[str, str] = {}
     ok = False
+    vm_leftovers.begin(vm_id, "move", made=[])
     try:
         os.makedirs(home, exist_ok=True)
         vm_store.let_qemu_in(home)
@@ -301,6 +300,7 @@ def _move_held(vm: dict[str, Any], place: str, progress: Progress, cancelled: Ca
             if os.path.dirname(os.path.realpath(src)) == os.path.realpath(home):
                 continue
             dst = _free_name(home, os.path.basename(src))
+            vm_leftovers.add(vm_id, made=[dst])  # before it is made: a restart settles it (A11-REL-16)
             copy_checked(src, dst, cancelled, step)
             made[src] = dst
             vm_store.let_qemu_in(dst)
@@ -308,6 +308,9 @@ def _move_held(vm: dict[str, Any], place: str, progress: Progress, cancelled: Ca
             now = next((v for v in vm_qemu._load_vms() if v.get("id") == vm_id), None)
             if now is None or vm_qemu._is_qemu_process_alive(vm_id):
                 raise MoveRefused(f"{name} was deleted or started while its disks were copied.")
+            changed = [src for src in made if _marked_as(src) != marks[src]]
+            if changed:  # a snapshot, a restore or a resize wrote it meanwhile: its copy is old
+                raise RuntimeError(f"{os.path.basename(changed[0])} changed while it was copied.")
             old_place = os.path.dirname(os.path.dirname(os.path.realpath(own[0][2])))
             vm_qemu.save_fields(vm_id, _switch_fields(now, made, old_place), ("cloning",))
         ok = True
@@ -320,7 +323,15 @@ def _move_held(vm: dict[str, Any], place: str, progress: Progress, cancelled: Ca
                 with contextlib.suppress(OSError):
                     os.rmdir(home)  # only when nothing else is in it
             vm_qemu.save_fields(vm_id, {}, ("cloning",))
+        vm_leftovers.end(vm_id)
     return name
+
+
+def _marked_as(path: str) -> tuple[int, int, int] | None:
+    try:
+        return mark(path)
+    except OSError:
+        return None
 
 
 def start(ids: list[str], place: str, owner: str | None) -> str:

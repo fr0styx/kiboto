@@ -573,6 +573,9 @@ def autostart_vms():
 
         vm_qemu.adopt_running()  # machines in their own units ran on while Kiboto was away (A15)
         vm_backup.sweep_interrupted()  # a backup cut off by the restart: its snapshot and folder
+        from backend.services import vm_leftovers
+
+        vm_leftovers.sweep_interrupted()  # a disk move or "Free N GB" cut off: its copies settled (A11-REL-16)
         from backend.services import vm_household
 
         if vm_household.start_none():  # "Don't start any machines": they stay off until it is turned off

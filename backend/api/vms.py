@@ -2189,6 +2189,7 @@ def resize_vm_disk(
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
     no_move_under_way()
+    _not_while_copied(target_vm)
 
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
     os.makedirs(vm_dir, exist_ok=True)
@@ -2212,6 +2213,9 @@ def resize_vm_disk(
     disk_fmt = str(said_fmt or "")
     if disk_fmt not in vm_store._DISK_FORMATS:
         disk_fmt = "raw" if disk_path.endswith((".raw", ".img")) else "qcow2"
+
+    if disk_index == 0 and not os.path.exists(disk_path) and vm_qemu.has_run(target_vm, vm_dir):
+        raise HTTPException(status_code=409, detail=vm_qemu.missing_disk_said(disk_path))  # never a new empty one
 
     if req.new_size_gb <= current_size_gb:
         raise HTTPException(
@@ -2343,6 +2347,17 @@ def _must_be_off(target_vm: dict[str, Any], vm_id: str, what: str = "") -> None:
             status_code=409,
             detail=f"Shut '{target_vm['name']}' down first{what or '.'}",
         )
+    _not_while_copied(target_vm)
+
+
+def _not_while_copied(target_vm: dict[str, Any]) -> None:
+    """A stopped machine whose disks a move, "Free N GB", a clone or a restore is copying now: no
+    snapshot, revert or resize writes them meanwhile, or the copy would be switched to without the
+    change (A11-REL-5)."""
+    from backend.services import vm_clone, vm_places
+
+    if vm_clone.still_copying(target_vm) or vm_places.busy(str(target_vm.get("id") or "")):
+        raise HTTPException(status_code=409, detail=vm_qemu.COPYING_SAID)
 
 
 async def _qemu_img_snapshot(
@@ -2622,6 +2637,7 @@ async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str, req: VmRevertReque
     if not os.path.exists(disk_path):
         raise HTTPException(status_code=400, detail="Primary disk not found.")
     kept = None
+    pending = str(target_vm.get("loadvm_next_start") or "")  # a save of the last NAS shutdown, say
     if req and req.pre_revert_snapshot:
         kept = await _keep_before_revert(vm_id, target_vm, disk_path, running)
     if live and running:
@@ -2640,6 +2656,8 @@ async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str, req: VmRevertReque
         )
         # its memory comes back as it starts next (-loadvm); a disk-only snapshot starts fresh
         await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"loadvm_next_start": name if live else None})
+        if pending and pending != name:  # the save it would have started from leaves its files (A11-REL-17)
+            await asyncio.to_thread(vm_qemu._drop_save, target_vm, pending)
 
     add_event(
         "info",

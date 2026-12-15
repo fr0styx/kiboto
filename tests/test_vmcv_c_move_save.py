@@ -194,7 +194,9 @@ def test_the_save_is_removed_once_the_machine_runs_from_it(monkeypatch, tmp_path
     monkeypatch.setattr(vm_qemu, "_qmp_command", lambda *a: mon.qmp(*a) and dropped.set())
     orig, started = vm_save.after_start, []
     monkeypatch.setattr(
-        vm_save, "after_start", lambda vm_id, snap, qmp, delay=20.0: started.append(snap) or orig(vm_id, snap, qmp, 0)
+        vm_save,
+        "after_start",
+        lambda vm_id, snap, qmp, delay=20.0, **_kw: started.append(snap) or orig(vm_id, snap, qmp, 0),
     )
     monkeypatch.setattr(vm_pending, "started_with", lambda vm: {})
     _write(tmp_path, [{"id": "vm-a", "state": "running", "loadvm_next_start": vm_save.SAVED}])
@@ -467,11 +469,12 @@ def test_a_move_copies_checks_switches_and_keeps_the_old_disks(own_files, monkey
     # not yet: it has not started from the new place
     with pytest.raises(vm_move.MoveRefused, match="Start the machine"):
         vm_move.remove_old(vm, list(_read(own_files).values()))
-    # a start from the new place marks it (vm_qemu._keep_started_with)
+    # a start alone unlocks nothing (a blank disk boots for 0.4 s too, A11-REL-6): it must run a while
     saved = []
     monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, drop=(): saved.append(fields))
     vm_qemu._keep_started_with("vm-a", vm)
-    assert saved[0]["moved_from"]["started"] is True
+    assert "moved_from" not in saved[0]
+    assert vm_qemu._ran_from_its_disks(vm) and vm["moved_from"]["started"] is True
     removed = vm_move.remove_old(vm, list(_read(own_files).values()))
     assert sorted(removed) == sorted(os.path.realpath(p) for p in (old_main, old_extra))
     assert not os.path.exists(old_main) and os.path.isdir(os.path.dirname(old_main))  # its own folder stays

@@ -55,6 +55,10 @@ def put_back(done: list[dict[str, Any]]) -> list[str]:
         except _FAILS as e:
             logger.error("[Apps] Could not put %s back on its old version: %s", name, e)
             stuck.append(name)
+    from backend.services import app_update_journal
+
+    # put back, or left as it is with the reason logged: either way not an update cut off
+    app_update_journal.end(*[str(r.get("target_name") or "") for r in done])
     return stuck
 
 
@@ -97,6 +101,9 @@ def remember_way_back(
     if guard and guard.get("kind") in ("snapshot", "backup"):
         records[app]["data_guard"] = guard
     atomic_write_json(WAY_BACK_FILE, records)
+    from backend.services import app_update_journal
+
+    app_update_journal.end(*[p["target_name"] for p in parts])  # the old containers are recorded now
 
 
 def _drop_guard(guard: Any) -> None:

@@ -2,8 +2,8 @@
  * "Free 6 GB" on a machine's Disk fact (vmcv-g): its disk file made smaller, so the space it holds
  * but the machine no longer uses goes back to the pool. Only while the machine is off; one confirm
  * naming the machine and the space (GET /api/vms/{id}/free-space reads its disk); the work is a
- * Jobs entry (POST). The disk as it was stays beside it until the machine has started from the
- * smaller one; then "Kept copy: 41 GB" on the same fact offers to remove it
+ * Jobs entry (POST). The disk as it was stays beside it until the machine has run from the
+ * smaller one for a minute (vm_qemu.RAN_LONG_ENOUGH); then "Kept copy: 41 GB" on the same fact offers to remove it
  * (POST /api/vms/{id}/free-space/kept/remove). backend/services/vm_compact.py has the rules.
  */
 import { api } from '../../api.js';
@@ -46,10 +46,18 @@ export function freeWhy(code, fallback = '') {
 export function confirmHtml(name, got) {
   return html`<p>${t(
     'vmfree.how',
-    'Kiboto writes a smaller copy of {name}’s disk beside it and checks every block of it against the disk; {name} then starts from the smaller one. The disk as it was stays beside it until {name} has started once; remove it then to get the space back.',
+    'Kiboto writes a smaller copy of {name}’s disk beside it and checks every block of it against the disk; {name} then starts from the smaller one. The disk as it was stays beside it until {name} has run from the smaller one for a minute; remove it then to get the space back.',
     { name }
   )}</p>
-    <p class="vmfree-gain"><strong>${t('vmfree.gain', 'About {gb} GB comes back', { gb: wholeGb(got.reclaim_bytes) })}</strong></p>
+    ${
+      got.held_by_snapshots
+        ? html`<p class="vmx-note is-warn vmfree-held">${t(
+            'vmfree.held',
+            'Snapshots of {name} still hold this space: about {gb} GB comes back only when they expire. Until then the pool holds the smaller copy as well.',
+            { name, gb: wholeGb(got.reclaim_bytes) }
+          )}</p>`
+        : html`<p class="vmfree-gain"><strong>${t('vmfree.gain', 'About {gb} GB comes back', { gb: wholeGb(got.reclaim_bytes) })}</strong></p>`
+    }
     <p class="vmx-hint">${t('vmfree.room', 'It needs {needs} free beside the disk; {free} is free.', {
       needs: formatBytes(got.needs_bytes),
       free: formatBytes(got.free_bytes),
@@ -59,7 +67,8 @@ export function confirmHtml(name, got) {
 
 /**
  * The "Free N GB" dialog: while the machine runs it only says to shut it down; else it reads the
- * disk, then asks once, naming the machine and the space.
+ * disk, then asks once, naming the machine and the space. When snapshots hold the space it says
+ * that the space comes back only when they expire, and offers no "Free" (A11-REL-15).
  * @param {any} vm
  */
 export function openFreeSpaceDialog(vm) {
@@ -67,15 +76,18 @@ export function openFreeSpaceDialog(vm) {
   const gb = wholeGb(vm.reclaim?.bytes || 0);
   const cancel = html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('common.cancel', 'Cancel')}</button>`;
   const running = isRunning(vm) || ['paused', 'shutting_down'].includes(vm.state);
+  const held = !!vm.reclaim?.held; // snapshots keep the space until they expire (A11-REL-15)
   const { modal, close } = openVmDialog({
     id: 'modal-vm-free',
-    title: t('vmfree.title', 'Free {gb} GB on {name}?', { gb, name }),
+    title: held
+      ? t('vmfree.title_held', 'Make the disk of {name} smaller?', { name })
+      : t('vmfree.title', 'Free {gb} GB on {name}?', { gb, name }),
     body: running
       ? html`<p>${t('vmfree.off_first', 'Shut {name} down first: its disk is made smaller only while it is off. Then press Free {gb} GB again.', { name, gb })}</p>`
       : html`<p class="vmfree-body" role="status">${t('vmfree.reading', 'Looking at its disk…')}</p>`,
     footer: running
       ? html`${cancel}<button type="button" class="btn-pill-toggle is-small is-primary" data-x="stop">${t('vmm.shutdown', 'Shut down')}</button>`
-      : html`${cancel}<button type="button" class="btn-pill-toggle is-small is-primary" data-x="go" disabled title="${t('vmfree.reading', 'Looking at its disk…')}" data-i18n-title="vmfree.reading">${t('vmfree.link', 'Free {gb} GB', { gb })}</button>`,
+      : html`${cancel}<button type="button" class="btn-pill-toggle is-small is-primary" data-x="go" disabled title="${t('vmfree.reading', 'Looking at its disk…')}" data-i18n-title="vmfree.reading">${held ? t('vmfree.link_held', 'Make its disk smaller') : t('vmfree.link', 'Free {gb} GB', { gb })}</button>`,
   });
   modal.querySelector('[data-x="cancel"]')?.addEventListener('click', close);
   modal.querySelector('[data-x="stop"]')?.addEventListener('click', () => {
@@ -96,8 +108,13 @@ export function openFreeSpaceDialog(vm) {
       body.innerHTML = String(confirmHtml(name, got));
       const now = wholeGb(got.reclaim_bytes);
       const title = modal.querySelector('.smart-modal-title > span');
-      if (title) title.textContent = t('vmfree.title', 'Free {gb} GB on {name}?', { gb: now, name });
-      go.textContent = t('vmfree.link', 'Free {gb} GB', { gb: now });
+      if (title)
+        title.textContent = got.held_by_snapshots
+          ? t('vmfree.title_held', 'Make the disk of {name} smaller?', { name })
+          : t('vmfree.title', 'Free {gb} GB on {name}?', { gb: now, name });
+      go.textContent = got.held_by_snapshots
+        ? t('vmfree.link_held', 'Make its disk smaller')
+        : t('vmfree.link', 'Free {gb} GB', { gb: now });
       go.disabled = false;
       go.removeAttribute('title');
       go.removeAttribute('data-i18n-title');
@@ -148,14 +165,10 @@ export function openKeptCopyDialog(vm) {
     body: html`<p>${t('vmfree.kept_what', 'The disk of {name} as it was before it was made smaller is kept beside it: {size}.', { name, size })}</p>
       <p>${
         may
-          ? t(
-              'vmfree.kept_may',
-              '{name} has started from its smaller disk. Remove the kept copy to get the space back.',
-              {
-                name,
-              }
-            )
-          : t('vmfree.kept_wait', 'It stays until {name} has started from its smaller disk once.', { name })
+          ? t('vmfree.kept_may', '{name} has run from its smaller disk. Remove the kept copy to get the space back.', {
+              name,
+            })
+          : t('vmfree.kept_wait', 'It stays until {name} has run from its smaller disk for a minute.', { name })
       }</p>`,
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('diagnostics.close_btn', 'Close')}</button>
       ${may ? html`<button type="button" class="btn-pill-toggle is-small is-danger" data-x="remove">${t('vmfree.remove', 'Remove the kept copy')}</button>` : ''}`,

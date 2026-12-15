@@ -23,7 +23,11 @@ of its machine before it starts.
 A restore holds the machine (it can't start, be backed up or be moved meanwhile), checks that its
 folder has room for every file of the backup, and writes every file beside its place first; only
 when all are written do they replace the machine's own, and a replace that fails part-way puts every
-file back as it was.
+file back as it was. Restored over the machine, each disk goes to the place the machine's record
+names now (a disk moved to another pool is restored there, A11-REL-13); the notes about its old
+copies and kept copy stay with it, and a disk file of it that the restored machine no longer names
+is moved into a kept copy (Storage, Kept copies), never deleted. While the place its disks are on
+is away, the restore over it is refused (restoring as a new machine still works).
 """
 
 from __future__ import annotations
@@ -631,13 +635,41 @@ def pool_name(path: str) -> str:
     return mount
 
 
-def _check_room(record: dict[str, Any], vm_dir: str) -> None:
+def _check_room(record: dict[str, Any], vm_dir: str, targets: dict[str, str] | None = None) -> None:
     """NotEnoughRoom before anything is written: every file of the backup is written beside the
-    machine's own first, so its folder needs room for all of them at once."""
-    need = _member_bytes(record) + ROOM_SPARE
-    free = shutil.disk_usage(_existing(vm_dir)).free
-    if free < need:
-        raise NotEnoughRoom(need, free, pool_name(vm_dir))
+    machine's own first, so its folder needs room for all of them at once (and each other place a
+    disk goes to, for the files that go there: _disk_targets)."""
+    if not targets:
+        need = _member_bytes(record) + ROOM_SPARE
+        free = shutil.disk_usage(_existing(vm_dir)).free
+        if free < need:
+            raise NotEnoughRoom(need, free, pool_name(vm_dir))
+        return
+    needs: dict[int, tuple[int, str]] = {}  # file system -> (bytes that go there, a folder on it)
+    for rel, size in _member_sizes(record).items():
+        folder = os.path.dirname(targets[rel]) if rel in targets else vm_dir
+        dev = os.stat(_existing(folder)).st_dev
+        needs[dev] = (needs.get(dev, (0, folder))[0] + size, needs.get(dev, (0, folder))[1])
+    for total, folder in needs.values():
+        free = shutil.disk_usage(_existing(folder)).free
+        if free < total + ROOM_SPARE:
+            raise NotEnoughRoom(total + ROOM_SPARE, free, pool_name(folder))
+
+
+def _member_sizes(record: dict[str, Any]) -> dict[str, int]:
+    """{path inside vm_data: bytes} of each file the backup holds, folder or tar archive."""
+    path = str(record.get("filepath") or "")
+    if os.path.isdir(path):
+        root = os.path.join(path, "vm_data")
+        return {
+            os.path.relpath(os.path.join(r, f), root): os.path.getsize(os.path.join(r, f))
+            for r, _, fs in os.walk(root)
+            for f in fs
+        }
+    with tarfile.open(path, "r:*") as tar:
+        return {
+            m.name[len("vm_data/") :]: m.size for m in tar.getmembers() if m.isfile() and m.name.startswith("vm_data/")
+        }
 
 
 def _clear_leftovers(vm_dir: str) -> None:
@@ -680,20 +712,23 @@ def _swap_in(staged: list[tuple[str, str]]) -> None:
                 os.remove(dest + ASIDE)
 
 
-def _write_all(record: dict[str, Any], vm_dir: str) -> None:
+def _write_all(record: dict[str, Any], vm_dir: str, targets: dict[str, str] | None = None) -> None:
     """Every file of the backup written beside its place (name.restoring) first, after a check that
     there is room for all of them (NotEnoughRoom); only when all are written do they replace the
     machine's own (_swap_in, which puts everything back when a replace fails). A copy that fails
-    half-way (no space, a read error) leaves the machine's files as they were, and no staged file."""
-    _clear_leftovers(vm_dir)
-    _check_room(record, vm_dir)
+    half-way (no space, a read error) leaves the machine's files as they were, and no staged file.
+    `targets`: a disk file's place by its name in the backup (_disk_targets), else in vm_dir."""
+    targets = targets or {}
+    for folder in {vm_dir, *(os.path.dirname(t) for t in targets.values())}:
+        _clear_leftovers(folder)
+    _check_room(record, vm_dir, targets)
     staged: list[tuple[str, str]] = []
     whole = False
     try:
         for rel, opener in _members(record):
             if not _safe_rel(rel):
                 continue
-            dest = os.path.join(vm_dir, rel)
+            dest = targets.get(rel) or os.path.join(vm_dir, rel)
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             staged.append((dest + STAGED, dest))
             if not _write(opener, staged[-1][0]):
@@ -736,25 +771,84 @@ def _new_identity(cfg: dict[str, Any], name: str | None, taken: set[str]) -> dic
     return out
 
 
-def _point_disks_home(cfg: dict[str, Any], vm_dir: str, manifest: dict[str, Any]) -> None:
-    """A restored machine's disks are the files in its own folder. They stand alone (qemu-img
-    convert made them whole): a linked clone's base, still there for the machine it came from,
-    would show through every area the copy left empty (AV-2), so it is no longer named."""
+def _point_disks_home(
+    cfg: dict[str, Any], vm_dir: str, manifest: dict[str, Any], targets: dict[str, str] | None = None
+) -> None:
+    """A restored machine's disks are the files in its own folder, or where `targets` puts them
+    (_disk_targets). They stand alone (qemu-img convert made them whole): a linked clone's base,
+    still there for the machine it came from, would show through every area the copy left empty
+    (AV-2), so it is no longer named."""
+    targets = targets or {}
     for key in ("disk_base", "linked_clone"):
         cfg.pop(key, None)
     files = {(d.get("role"), d.get("index")): d.get("file") for d in manifest.get("disks") or []}
     main = files.get(("main", 0)) or "disk.qcow2"
-    cfg["disk_path"] = os.path.join(vm_dir, main)
+    cfg["disk_path"] = targets.get(main) or os.path.join(vm_dir, main)
     extras = []
     for i, d in enumerate(cfg.get("secondary_disks") or []):
         d = dict(d)
         f = files.get(("extra", i))
         if f:
-            d["path"] = os.path.join(vm_dir, f)
+            d["path"] = targets.get(f) or os.path.join(vm_dir, f)
         elif d.get("path") and os.path.dirname(str(d["path"])) != vm_dir:
             d["path"] = os.path.join(vm_dir, os.path.basename(str(d["path"])))
         extras.append(d)
     cfg["secondary_disks"] = extras
+
+
+def _disk_targets(current: dict[str, Any] | None, vm_dir: str, manifest: dict[str, Any]) -> dict[str, str]:
+    """Where each disk file of the backup goes in a restore over the machine: the place the
+    machine's record names now for that disk (its own folder, or a folder named by its id at a place
+    it was moved to), the same file when its kind is the same. A disk of the backup the machine has
+    no place for now goes beside its system disk. {file name in the backup: path}; empty for a
+    machine deleted since, or one whose disk is a file the person picked elsewhere (its folder, as
+    always). RestoreRefused while a place is away: nothing would name the disks there (A11-REL-13)."""
+    from backend.services import vm_leftovers
+
+    if not current:
+        return {}
+    vm_id = str(current.get("id") or "")
+    now: dict[tuple[str, int], str] = {("main", 0): str(current.get("disk_path") or os.path.join(vm_dir, "disk.qcow2"))}
+    for i, d in enumerate(current.get("secondary_disks") or []):
+        if isinstance(d, dict) and d.get("path"):
+            now[("extra", i)] = str(d["path"])
+    if not vm_leftovers.owned(vm_id, now[("main", 0)]):
+        return {}
+    home = os.path.dirname(now[("main", 0)])
+    out: dict[str, str] = {}
+    for d in manifest.get("disks") or []:
+        f = str(d.get("file") or "")
+        if not f or not _safe_rel(f) or os.sep in f:
+            continue
+        cur = now.get((str(d.get("role")), int(d.get("index") or 0)))
+        if not cur or not vm_leftovers.owned(vm_id, cur):
+            cur = os.path.join(home, f)
+        elif os.path.splitext(cur)[1] != os.path.splitext(f)[1]:
+            cur = os.path.join(os.path.dirname(cur), f)
+        if not os.path.isdir(os.path.dirname(cur)):
+            raise RestoreRefused(
+                f"The place its disks are on is not there now ({os.path.dirname(cur)}). Bring that storage back, "
+                "or restore it as a new machine."
+            )
+        if cur not in out.values():
+            out[f] = cur
+    return out
+
+
+def _carry_notes(cfg: dict[str, Any], current: dict[str, Any] | None) -> list[str]:
+    """The restored record keeps the notes about files that are there now (old copies of a move,
+    the disk as it was before "Free N GB"; the backup's own are of its time), and whether it has run.
+    The machine's own disk files the restored record no longer names: to be kept aside."""
+    from backend.services import vm_leftovers
+
+    for key in ("moved_from", "compact_kept", "reclaim", "ever_started"):
+        cfg.pop(key, None)
+        if current and current.get(key):
+            cfg[key] = current[key]
+    if not current:
+        return []
+    named = vm_leftovers.named(cfg)
+    return [p for _, _, p in vm_leftovers.own_disks(current) if os.path.realpath(p) not in named]
 
 
 def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> dict[str, Any]:
@@ -779,18 +873,28 @@ def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> di
     with held(cfg["id"]):  # the machine can't start while its disks are written
         if not as_new and vm_qemu.is_machine_running(cfg["id"]):
             raise VmIsRunning(cfg["id"])
+        current = None if as_new else next((v for v in vm_qemu.load_vms() if v.get("id") == cfg["id"]), None)
+        if current is not None and vm_store.still_copying(current):  # a move or "Free N GB" (A11-REL-5)
+            raise RestoreBusy("Its disks are being copied now; restore it when that is done.")
         vm_dir = os.path.dirname(vm_store.vm_file(cfg["id"], "x"))
-        _point_disks_home(cfg, vm_dir, manifest)
+        targets = _disk_targets(current, vm_dir, manifest)
+        _point_disks_home(cfg, vm_dir, manifest, targets)
         _check(cfg)
         _clear_leftovers(vm_dir)
-        _check_room(record, vm_dir)  # before a new machine's own folder is made
+        _check_room(record, vm_dir, targets)  # before a new machine's own folder is made
         if as_new:
             vm_places.make_own(cfg["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
         os.makedirs(vm_dir, exist_ok=True)
-        _write_all(record, vm_dir)  # the copying holds no lock: the list stays usable
+        _write_all(record, vm_dir, targets)  # the copying holds no lock: the list stays usable
         with vm_qemu.VMS_LOCK:
+            now = None if as_new else next((v for v in vm_qemu.load_vms() if v.get("id") == cfg["id"]), None)
+            left = _carry_notes(cfg, now)
             vms = [v for v in vm_qemu.load_vms() if v.get("id") != cfg["id"]] + [cfg]
             vm_qemu.save_vms(vms)
+    if left:
+        from backend.services import vm_leftovers
+
+        vm_leftovers.keep_files(left, str(cfg.get("name") or cfg["id"]), vm_leftovers.RESTORE_INFIX)
     return {
         "success": True,
         "backup_id": backup_id,

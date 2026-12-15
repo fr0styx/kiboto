@@ -159,6 +159,27 @@ describe('Free N GB', () => {
     await until(() => !document.getElementById('modal-vm-free'));
   });
 
+  it('says snapshots hold the space and promises none of it now (A11-REL-15)', async () => {
+    const held = { ...UBU, reclaim: { bytes: 6.2 * GB, at: 1, held: true } };
+    expect(box(diskAct(held)).querySelector('[data-act="free-space"]').textContent).toBe('Make its disk smaller');
+    vi.mocked(api.get).mockResolvedValue({
+      why: null,
+      reclaim_bytes: 9.3 * GB,
+      needs_bytes: 39.9 * GB,
+      free_bytes: 1600 * GB,
+      held_by_snapshots: true,
+    });
+    const modal = openFreeSpaceDialog(held);
+    expect(modal.querySelector('.smart-modal-title').textContent).toBe('Make the disk of Ubuntu desktop smaller?');
+    await /** @type {any} */ (modal).ready;
+    expect(modal.querySelector('.smart-modal-title').textContent).toBe('Make the disk of Ubuntu desktop smaller?');
+    expect(modal.querySelector('[data-x="go"]').textContent).toBe('Make its disk smaller');
+    expect(modal.querySelector('.vmfree-held').textContent).toContain(
+      'Snapshots of Ubuntu desktop still hold this space: about 9 GB comes back only when they expire.'
+    );
+    expect(modal.querySelector('.vmfree-gain')).toBeNull();
+  });
+
   it('words every refusal in the reader’s language', () => {
     for (const code of [
       'running',
@@ -185,7 +206,7 @@ describe('Free N GB', () => {
 describe('the kept copy', () => {
   it('stays until the machine has started from the smaller disk', () => {
     const modal = openKeptCopyDialog({ ...UBU, compact_kept: { bytes: 41 * GB, started: false } });
-    expect(modal.textContent).toContain('It stays until Ubuntu desktop has started from its smaller disk once.');
+    expect(modal.textContent).toContain('It stays until Ubuntu desktop has run from its smaller disk for a minute.');
     expect(modal.querySelector('[data-x="remove"]')).toBeNull();
     /** @type {HTMLElement} */ (modal.querySelector('[data-x="cancel"]')).click();
     expect($('#modal-vm-kept')).toBeNull();
@@ -193,7 +214,7 @@ describe('the kept copy', () => {
 
   it('is removed after a yes once it has started', async () => {
     const modal = openKeptCopyDialog({ ...UBU, compact_kept: { bytes: 41 * GB, started: true } });
-    expect(modal.textContent).toContain('has started from its smaller disk');
+    expect(modal.textContent).toContain('has run from its smaller disk');
     /** @type {HTMLElement} */ (modal.querySelector('[data-x="remove"]')).click();
     const [title, question, yes] = vi.mocked(showDangerConfirm).mock.calls[0];
     expect(title).toBe('Remove the kept copy');

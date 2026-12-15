@@ -90,7 +90,12 @@ export function diskAct(vm, manage = mayManageVms()) {
     return html`<button type="button" class="vmx-link" data-act="free-kept">${t('vmfree.kept_link', 'Kept copy: {gb} GB', { gb: wholeGb(kept.bytes) })}</button>`;
   const n = Number(vm?.reclaim?.bytes);
   if (!Number.isFinite(n) || n < 1024 ** 3) return '';
-  return html`<button type="button" class="vmx-link" data-act="free-space">${t('vmfree.link', 'Free {gb} GB', { gb: wholeGb(n) })}</button>`;
+  // snapshots hold the space (a backup plan keeps them): it comes back only when they expire, so the
+  // action makes the disk smaller without promising the space now (A11-REL-15)
+  const said = vm.reclaim.held
+    ? t('vmfree.link_held', 'Make its disk smaller')
+    : t('vmfree.link', 'Free {gb} GB', { gb: wholeGb(n) });
+  return html`<button type="button" class="vmx-link" data-act="free-space">${said}</button>`;
 }
 
 /** The facts in two columns: where to reach it, its system, guest tools, disk, last backup, start. */

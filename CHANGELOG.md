@@ -686,6 +686,24 @@ Tabs in Kib, Kib's settings, Notification settings, Shared by me, Compose files 
 
 Calendar: an event's calendar name is in its tooltip, so it is not shown by colour alone. Appearance's Easy to read badge measures the accent against the real card and button colours, light mode included.
 
+Virtual Machines: moving a machine's disks no longer switches it to a copy older than its disk. The disk is looked at again after its copy is read back and right before the switch, and a snapshot, a revert, a resize or a restore of a stopped machine is refused while its disks are being copied. A machine is never started by any path while a move or "Free N GB" copies its disks.
+
+Virtual Machines: a machine that has run before never gets a new, empty disk in place of a missing one (its pool not mounted yet, say): it does not start and says where its disk is missing. The old copies of a move and the disk kept by "Free N GB" can be removed only once the machine has run from its new disk for a minute, not right at its start.
+
+Virtual Machines: a move and "Free N GB" write their new files to the disk before the machine's record names them, and when "Free N GB" cannot finish its switch on a file system without hard links, the disk goes back to its name instead of being left under the kept name.
+
+Virtual Machines: a disk move or "Free N GB" cut off by a restart or power cut is settled when Kiboto starts again: half-made copies go, whole copies the machine no longer uses are moved into a kept copy (Storage, Kept copies), and "Free N GB" keeps its disk as it was as the kept copy, or puts it back.
+
+Virtual Machines: restoring a backup over a machine whose disks were moved writes the disks where they are now, not into the machine's first folder; its notes of old copies stay with it, and disk files the restored machine no longer names are kept as a kept copy, never deleted. A restore while the place its disks are on is away is refused with what to do.
+
+Virtual Machines: when snapshots of a machine's storage hold its disk's space (a backup plan keeps them), the Disk fact offers "Make its disk smaller" and the confirm says the space comes back only when those snapshots expire, instead of promising the space now.
+
+Virtual Machines: the memory save a machine started from is removed at its next stop when the running machine could not remove it, and going back to a snapshot while the machine is off removes the save it would have started from.
+
+Apps: the access defaults for new apps no longer treat the apps already installed as new when Docker did not answer the first look after an update, and an app installed before that look stays known when an update recreates its container.
+
+Apps: an app update cut off by a restart or power cut is settled once Docker answers again: the old container gets its name back and starts again, or is kept as the app's way back. Docker cleanup never deletes an update's kept old container.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

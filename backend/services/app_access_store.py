@@ -295,6 +295,21 @@ def remember_existing(names: list[str], now: float) -> bool:
     return True
 
 
+def add_existing(names: list[str]) -> None:
+    """Apps seen made before the defaults for new apps began, though not in the first look's list
+    (Docker had not answered it fully): never new, even once an update recreates their container."""
+    with locked_json(_path()):
+        data = _read()
+        raw = data.get("existing")
+        if not isinstance(raw, dict) or not isinstance(raw.get("names"), list):
+            return
+        have = {str(n) for n in raw["names"]}
+        more = {n for n in names if NAME.match(n)} - have
+        if more:
+            data["existing"] = {**raw, "names": sorted(have | more)}
+            atomic_write_json(_path(), data)
+
+
 def existing() -> tuple[set[str], float]:
     """The apps that were here when the defaults for new apps began, and when that was."""
     raw = _read().get("existing")

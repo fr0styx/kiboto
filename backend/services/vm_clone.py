@@ -684,9 +684,4 @@ def _forget_new(vm_id: str) -> None:
 def still_copying(vm: dict[str, Any]) -> bool:
     """The machine's disks are still being filled by a clone or import job that runs now. A mark
     left by a job that ended with Kiboto does not count."""
-    job_id = vm.get("cloning")
-    if not job_id:
-        return False
-    from backend.services.jobs import job_manager
-
-    return any(j.get("id") == job_id for j in job_manager.list(everyone=True)["active"])
+    return vm_store.still_copying(vm)

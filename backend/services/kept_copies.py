@@ -4,7 +4,9 @@ re-audit ST-11).
 An app restore keeps what the app's folders held (`<folder>.before-restore-<time>`), a rollback by
 copy keeps the share as it was (`<share>.before-rollback-<time>`), making a share snapshot-ready
 keeps its old folder (`<share>.before-subvolume-<time>`, `.before-dataset-` on ZFS), and a whole-box restore keeps what an app
-had written too early. Each is a full copy on the same pool, and three of them can fill it. They
+had written too early. A virtual machine's disk files that no record names any more (a restore put
+its disks back in their place, a move was cut off: vm_leftovers) are kept the same way
+(`.before-restore-`, `.left-over-`). Each is a full copy on the same pool, and three of them can fill it. They
 are listed here (DATA_DIR/kept_copies.json), with their size, counted once in the background right
 after they are made, while the pool is awake anyway. A person deletes one from Storage, after a
 confirmation; Kiboto never deletes one by itself. An administrator is reminded once a copy is
@@ -24,12 +26,12 @@ from typing import Any
 from backend.config import logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 
-ORIGINS = ("app_restore", "rollback", "subvolume", "box_restore")
+ORIGINS = ("app_restore", "rollback", "subvolume", "box_restore", "vm_disks")
 REMIND_DAYS = 7
 REPEAT_DAYS = 30
 _MAX = 200  # rows remembered
 # the names Kiboto gives a kept copy, beside the folder or hidden inside it (folder_swap.kept_folder)
-NAME = re.compile(r"\.before-(restore|rollback|subvolume|dataset)-\d{8}-\d{6}(-\d+)*$")
+NAME = re.compile(r"\.(before-(restore|rollback|subvolume|dataset)|left-over)-\d{8}-\d{6}(-\d+)*$")
 ID = re.compile(r"[0-9a-f]{12}")
 # this run of Kiboto: a delete or a count an earlier run left unfinished is stale (R5-SECSTORE-3)
 _RUN = secrets.token_hex(6)

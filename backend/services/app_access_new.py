@@ -6,9 +6,11 @@ private network; never the internet), and whether Kiboto's sign-in stands in fro
 is kept as the app's own access choice (app_access_store), so the app's own Settings change it later
 and the firewall's per-port rules and remote access follow it as for any app (app_access).
 
-Apps installed before this version keep what they have: the first look records the apps there and
-the time (remember_existing), and only a container made after that, with a name not seen then and no
-choice of its own, is new. Every way to install counts, because the look is at Docker's containers
+Apps installed before this version keep what they have: the first look Docker really answered
+records the apps there and the time (remember_existing; a look Docker did not answer records nothing,
+A11-REL-4), and only a container made after that, with a name not seen then and no choice of its
+own, is new. A container seen made before that time keeps its name known too, so an update that
+recreates it later never makes it new. Every way to install counts, because the look is at Docker's containers
 once a minute (protection_jobs.watch_daemon, before app_access.reconcile); an install from App
 Center's catalog or from My apps adopts its app at once.
 
@@ -67,14 +69,26 @@ def _new_names(containers: list[dict[str, Any]]) -> list[str]:
     if since <= 0:
         return []  # no record of what was here: nothing counts as new
     recs = store.records()
-    out = []
+    out, older = [], []
     for c in _apps(containers):
         name = str(c["name"])
         created = c.get("created")
         made = float(created) if isinstance(created, (int, float)) and not isinstance(created, bool) else 0.0
-        if name not in recs and name not in known and made >= since:
+        if made < since and name not in known:
+            older.append(name)  # here before, though the first look missed it: known from now on
+        elif name not in recs and name not in known and made >= since:
             out.append(name)
+    if older:
+        store.add_existing(older)
     return out
+
+
+def _docker_answered() -> bool:
+    """Docker answered the last question with its list (an empty list is then really no apps)."""
+    from backend.hardware.docker_stats import docker_state
+
+    st = docker_state()
+    return bool(st.get("available") and st.get("answering") and st.get("as_of"))
 
 
 def _sign_in(name: str, rec: dict[str, Any], containers: list[dict[str, Any]], now: float) -> None:
@@ -103,6 +117,8 @@ def apply(containers: list[dict[str, Any]], now: float | None = None) -> list[st
     """Once a minute: the first time, records the apps here; then gives every new app the defaults
     and puts the sign-in in front of those waiting for it. Returns the apps adopted."""
     now = time.time() if now is None else now
+    if not containers and not _docker_answered():
+        return []  # Docker did not answer (slow at boot, restarting): nothing is recorded now
     if store.remember_existing([str(c["name"]) for c in _apps(containers)], now) or not containers:
         return []
     adopted = [n for n in _new_names(containers) if adopt(n, now=now)]

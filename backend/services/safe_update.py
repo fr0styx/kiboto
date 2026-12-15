@@ -168,6 +168,7 @@ def update_container_safely(
     """One container's update with its folders kept first and its health watched after; raises
     RolledBack when it was taken back, and what update_single_container raises before. `bar`
     (update_progress.Slice) is its part of a job's bar: the copy and each step are said on it."""
+    from backend.services import app_update_journal
     from backend.services.app_way_back import remember_way_back
     from backend.services.docker_updates import STEP, check_database_jump, update_single_container
     from backend.services.update_progress import AppSteps
@@ -183,11 +184,14 @@ def update_container_safely(
     confirmed = (True,) if database_ok else ()
     got: dict[str, Any] | None = None
     said = STEP.set(steps.step)  # getting the new version, then restarting it, on the job's bar
+    key = str((info or {}).get("Name") or name).lstrip("/")  # what recreate_container notes it as
+    app_update_journal.note(key, guard=guard, app=key)  # a cut-off update records it with this (A11-REL-9)
     try:
         got = update_single_container(name, True, reauth, *confirmed) or {}
     finally:
         STEP.reset(said)
         if got is None:  # it failed: when it got as far as running the new version, the data goes back
+            app_update_journal.end(key)
             failed_after(name, before, guard)
     res: dict[str, Any] = got or {}
     if res.get("was_running"):
@@ -196,6 +200,7 @@ def update_container_safely(
     if not ok:
         raise RolledBack(_take_back(name, [res], guard, why, str(res.get("new_id") or "")))
     remember_way_back(name, [res], str(guard.get("backup_id") or ""), guard=guard)
+    app_update_journal.end(key)
     return {**res, "outcome": "updated", "data_kept": guard.get("kind"), "skipped": guard.get("skipped") or []}
 
 
