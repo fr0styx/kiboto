@@ -886,7 +886,7 @@ export class FmContextMenu {
         if (item) import('./photo-import.js').then((m) => m.openPhotoImport(item.path));
         break;
       case 'icloud-photos': // with an Apple ID sign-in, into this folder (NFEAT-3, D14)
-        if (item) import('./icloud-photos.js').then((m) => m.openICloudPhotos(item.path));
+        if (item) import('./photo-import.js').then((m) => m.openICloudPhotos(item.path));
         break;
       case 'share':
         if (item) this.fm.handleAction('share', item.path, item.name);

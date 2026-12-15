@@ -181,6 +181,7 @@ function toolbar(p, viewMode, showHidden, side = false) {
       <span class="fm-head-gap" aria-hidden="true"></span>
       ${toolBtn('fm-new-folder-btn fm-moved', `${p}new-folder-btn`, 'fm.new_folder', 'New folder', SVG.newFolder)}
       ${toolBtn('fm-new-file-btn fm-moved', `${p}new-file-btn`, 'fmren.new_file', 'New text file', SVG.plus)}
+      ${toolBtn('fm-photo-import-btn fm-moved', `${p}photo-import-btn`, 'phi.title', 'Bring photos home', SVG.upload)}
       ${toolBtn('fm-new-tab-btn fm-moved', `${p}new-tab-btn`, 'fmtab.new_tab', 'New tab (Ctrl+Alt+T)', SVG.plus)}
       <button type="button" class="fm-tool-btn fm-tabs-phone" hidden></button>
       ${toolBtn('fm-new-win-btn fm-moved', `${p}new-window-btn`, 'fm.new_window', 'New window (Ctrl+Alt+N)', SVG.newWindow)}

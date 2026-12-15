@@ -1,10 +1,78 @@
-/* NFEAT-3: the "Bring photos home" dialog (photo-import.js) */
+/* Bring photos home (NFEAT-3; filescv-e, the board FilesImport): one dialog in three steps (photo-import.js) */
 #modal-photo-import { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1200; pointer-events: none; }
-#modal-photo-import .phi-window { pointer-events: auto; width: min(520px, calc(100vw - 32px)); height: auto; min-height: 0; }
-#modal-photo-import .phi-body { display: flex; flex-direction: column; gap: 10px; }
-#modal-photo-import .phi-found { margin: 0; font-weight: 600; }
-#modal-photo-import .phi-label { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--muted); }
-#modal-photo-import .phi-row { display: flex; gap: 8px; }
-#modal-photo-import .phi-input { flex: 1; min-width: 0; padding: 8px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--kb-text-strong); font-family: monospace; font-size: var(--kb-fs-xs); }
-#modal-photo-import .phi-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
-#modal-photo-import .phi-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+#modal-photo-import .phi-window { pointer-events: auto; width: min(400px, calc(100vw - 24px)); height: auto; min-width: 0; min-height: 0; max-height: calc(100vh - 24px); resize: none; padding: 18px; gap: 14px; border-radius: 16px; overflow-y: auto; }
+.phi-ic { width: 18px; height: 18px; flex-shrink: 0; }
+.phi-ic-sm { width: 13px; height: 13px; }
+.phi-head { display: flex; align-items: flex-start; gap: 12px; }
+.phi-tile { width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--warn) 24%, transparent); color: var(--kb-text-warn); }
+.phi-tile.is-cloud { background: color-mix(in srgb, var(--c-info-text) 22%, transparent); color: var(--c-info-text); }
+.phi-tile .phi-ic { width: 22px; height: 22px; }
+.phi-head-text { flex: 1; min-width: 0; }
+.phi-title { margin: 0; font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); }
+.phi-sub { margin: 2px 0 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.phi-x { flex-shrink: 0; width: 36px; min-width: 36px; padding: 0; }
+.phi-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; padding: 0; list-style: none; font-size: var(--kb-fs-sm); font-weight: 700; }
+.phi-step { display: flex; align-items: center; gap: 6px; color: var(--kb-text); }
+.phi-step.is-next { color: var(--kb-text-muted); }
+.phi-step + .phi-step::before { content: ''; width: 18px; height: 1px; background: var(--kb-line-strong); margin-right: 2px; }
+.phi-step-n { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--kb-fs-xs); background: var(--kb-glaze-8); color: var(--kb-text-soft); }
+.phi-step.is-now .phi-step-n { background: var(--brand); color: var(--accent-contrast-fg); }
+.phi-step.is-done .phi-step-n { background: color-mix(in srgb, var(--brand) 30%, transparent); color: var(--kb-text-accent); }
+.phi-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.phi-body p { margin: 0; }
+.phi-h { margin: 0; padding: 0; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-soft); }
+.phi-found { font-weight: 600; color: var(--kb-text-strong); }
+.phi-note { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); line-height: 1.4; }
+.phi-note.is-warn { color: var(--kb-text-warn); }
+.phi-srcs { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.phi-srcs .phi-h { margin-bottom: 2px; }
+.phi-src { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--kb-line-15); border-radius: 10px; cursor: pointer; }
+.phi-src.is-on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 10%, transparent); }
+/* the whole card is the radio's target; the ring is drawn beside the words */
+.phi-src input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.phi-src:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+.phi-dot { width: 18px; height: 18px; margin-top: 1px; flex-shrink: 0; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--kb-line-strong); }
+.phi-src.is-on .phi-dot { border-color: var(--brand); background: radial-gradient(circle, var(--brand) 0 4px, transparent 5px); }
+.phi-src-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.phi-src-text span { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.phi-group { display: flex; flex-direction: column; gap: 6px; }
+.phi-row { display: flex; gap: 8px; }
+.phi-row .btn-pill-toggle { flex-shrink: 0; min-height: 38px; }
+.phi-field { flex: 1; min-width: 0; min-height: 38px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--kb-line-strong); border-radius: 10px; color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.phi-field.is-muted { color: var(--kb-text-muted); }
+.phi-field-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phi-input { min-height: 38px; box-sizing: border-box; padding: 0 12px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-strong); border-radius: 10px; color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.phi-card { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--kb-line-15); border-radius: 12px; background: var(--kb-glaze-3); }
+.phi-apple { color: var(--kb-text-muted); }
+.phi-apple-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--kb-fs-sm); overflow-wrap: anywhere; }
+.phi-apple-text b { font-size: var(--kb-fs); color: var(--kb-text-strong); }
+.phi-apple .btn-pill-toggle { flex-shrink: 0; background: transparent; border-color: transparent; color: var(--kb-text-accent); font-weight: 700; }
+.phi-apple .btn-pill-toggle:hover { background: var(--kb-glaze-6); }
+.phi-sum { flex-wrap: wrap; gap: 6px 16px; }
+.phi-sum-n { font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-soft); }
+.phi-sum-n b { font-size: var(--kb-fs-title); color: var(--kb-text-strong); font-family: var(--font-mono, monospace); }
+.phi-sum-size { margin-left: auto; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.phi-code-h { margin-top: 4px; color: var(--kb-text-strong); }
+.phi-code { position: relative; display: flex; gap: 8px; }
+.phi-code-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: text; }
+.phi-box { width: 44px; height: 52px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid var(--kb-line-strong); border-radius: 10px; font-size: var(--kb-fs-title); font-weight: 700; color: var(--kb-text-strong); font-family: var(--font-mono, monospace); }
+.phi-code:focus-within .phi-box.is-now { border: 2px solid var(--brand); }
+.phi-lock, .phi-warn { display: flex; align-items: flex-start; gap: 10px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); line-height: 1.4; }
+.phi-lock { padding-top: 10px; border-top: 1px solid var(--kb-line-10); }
+.phi-lock .phi-ic { width: 15px; height: 15px; margin-top: 2px; color: var(--kb-text-accent); }
+.phi-warn { padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--kb-text-warn); }
+.phi-warn .phi-ic { width: 15px; height: 15px; margin-top: 2px; }
+.phi-tree { margin: 0; padding: 0; list-style: none; font-size: var(--kb-fs); color: var(--kb-text-soft); }
+.phi-tree-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.phi-tree-row .phi-ic { width: 15px; height: 15px; color: var(--kb-text-muted); }
+.phi-tree-row.is-1 { padding-left: 20px; }
+.phi-tree-row.is-2 { padding-left: 40px; }
+.phi-promises { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.phi-promises li { display: flex; align-items: flex-start; gap: 8px; }
+.phi-promises .phi-ic { width: 15px; height: 15px; margin-top: 1px; color: var(--kb-text-ok); }
+.phi-actions { display: flex; justify-content: space-between; gap: 8px; }
+.phi-actions .btn-pill-toggle { min-height: 36px; min-width: 72px; }
+.phi-actions .btn-pill-toggle:only-child { margin-right: auto; }
+body.phone-shell #modal-photo-import .phi-window, body.mobile-mode #modal-photo-import .phi-window { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); padding: 16px 14px; }
+body.phone-shell .phi-actions .btn-pill-toggle, body.mobile-mode .phi-actions .btn-pill-toggle, body.phone-shell .phi-row .btn-pill-toggle, body.mobile-mode .phi-row .btn-pill-toggle { min-height: 44px; }
+body.phone-shell .phi-box, body.mobile-mode .phi-box { flex: 1; width: auto; }

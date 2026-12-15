@@ -185,12 +185,6 @@
   "styles": 0,
   "templates": 0
  },
- "frontend/src/components/icloud-photos.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 0,
-  "templates": 1
- },
  "frontend/src/components/invites-admin.js": {
   "buttons": 0,
   "globals": 0,
@@ -360,12 +354,6 @@
   "templates": 1
  },
  "frontend/src/components/phone-shell.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 0,
-  "templates": 1
- },
- "frontend/src/components/photo-import.js": {
   "buttons": 0,
   "globals": 0,
   "styles": 0,

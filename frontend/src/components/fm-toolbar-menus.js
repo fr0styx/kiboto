@@ -17,6 +17,7 @@ export function menuItems(kind) {
     return [
       { sel: '.fm-new-folder-btn', role: 'menuitem', label: t('fm.new_folder', 'New folder') },
       { sel: '.fm-new-file-btn', role: 'menuitem', label: t('fmren.new_file', 'New text file') },
+      { sel: '.fm-photo-import-btn', role: 'menuitem', label: t('phi.title', 'Bring photos home') },
       { sel: '.fm-new-tab-btn', role: 'menuitem', label: t('fmtab.new_tab_short', 'New tab') },
       { sel: '.fm-new-win-btn', role: 'menuitem', label: t('fm.m_new_window', 'New window') },
     ];

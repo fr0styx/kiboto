@@ -871,15 +871,20 @@ export function setView(/** @type {string} */ asked, /** @type {(() => void)|und
  *  folders; anyone else is told to ask one). Folders, in the sidebar, says what Kib still reads. */
 function drawEmptyLibrary(/** @type {any} */ ov) {
   const box = viewEl();
+  // anyone may bring their own photos home from Google or Apple (filescv-e), into a folder they may write
+  const bring = html`<button type="button" class="btn-pill-toggle empty-state-action" data-pa-bring-home>${t('phi.title', 'Bring photos home')}</button>`;
   box.innerHTML = html`${statusHtml(ov.reading)}${emptyHtml(
     emptyText(ov),
     ov.is_admin
-      ? html`<button type="button" class="btn-pill-toggle is-primary empty-state-action" data-pa-add-folders>${t('phs.folder_add', 'Add a folder…')}</button>`
-      : html`<p class="pa-note">${t('phb.ask_admin', 'Ask an administrator to add the folders that hold your photos.')}</p>`
+      ? html`<div class="pa-empty-acts"><button type="button" class="btn-pill-toggle is-primary empty-state-action" data-pa-add-folders>${t('phs.folder_add', 'Add a folder…')}</button>${bring}</div>`
+      : html`<p class="pa-note">${t('phb.ask_admin', 'Ask an administrator to add the folders that hold your photos.')}</p>${bring}`
   )}`;
   box
     .querySelector('[data-pa-add-folders]')
     ?.addEventListener('click', () => showSettings({ tab: 'household', section: 'folders' }));
+  box
+    .querySelector('[data-pa-bring-home]')
+    ?.addEventListener('click', () => import('../photo-import.js').then((m) => m.openBringHome()));
 }
 
 /** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view. */

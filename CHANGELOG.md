@@ -182,6 +182,8 @@ Files: Free up space shows its sets as the same cards, asks once naming how many
 
 The old Links I shared window is gone: Start, the share sheet's All my links and Settings open the Shared by me page instead. On a phone the page is one column.
 
+Files: Bring photos home is one guided dialog in three steps (where from, the check or the Apple sign-in, where to) that shows the space it needs and how the photos are filed, and it opens from Files › New and the empty Photos page too.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

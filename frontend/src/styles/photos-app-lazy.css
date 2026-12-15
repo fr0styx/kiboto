@@ -38,6 +38,7 @@
 .pa-note { margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.45; }
 .pa-empty { margin: 4px 0 12px; }
 .pa-empty .empty-state-icon { width: 28px; height: 28px; }
+.pa-empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 /* one notice for a view whose photos sleep (their drive is spun down): not a badge on every tile */
 .pa-asleep-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--kb-shade-25); font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text); }

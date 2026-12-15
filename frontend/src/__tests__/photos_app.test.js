@@ -819,6 +819,10 @@ describe('the window', () => {
     expect(app.emptyText({ index: true })).toMatch(/No photos you can open/);
     await nav('timeline');
     expect(view().querySelector('[data-pa-add-folders]')).not.toBeNull();
+    // anyone may bring photos home from Google or Apple from here (filescv-e): the dialog opens at its first step
+    view().querySelector('[data-pa-bring-home]').click();
+    await vi.waitFor(() => expect(document.querySelector('#modal-photo-import input[value="google"]')).not.toBeNull());
+    document.getElementById('phi-close').click();
     await nav('folders');
     expect(app.S.view).toBe('folders');
     expect(view().textContent).toMatch(/Photos has no folders to show yet/);

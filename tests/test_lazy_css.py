@@ -32,10 +32,7 @@ LAZY = {
     "drawer-lazy.css": [os.path.join(ROOT, "frontend", "src", "drawer-sheet.js")],
     "drive-health-lazy.css": [os.path.join(COMPONENTS, "drive-health.js")],
     "time-picker-lazy.css": [os.path.join(COMPONENTS, "time-picker.js")],
-    "photo-import-lazy.css": [
-        os.path.join(COMPONENTS, "photo-import.js"),
-        os.path.join(COMPONENTS, "icloud-photos.js"),
-    ],
+    "photo-import-lazy.css": [os.path.join(COMPONENTS, "photo-import.js")],
     "ai-workspace-lazy.css": [
         os.path.join(COMPONENTS, "kib-window.js"),
         os.path.join(COMPONENTS, "management", "ai.js"),

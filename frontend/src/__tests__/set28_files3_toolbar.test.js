@@ -48,6 +48,7 @@ describe('the header menus (filescv-a)', () => {
     expect(menuItems('new').map((i) => i.sel)).toEqual([
       '.fm-new-folder-btn',
       '.fm-new-file-btn',
+      '.fm-photo-import-btn',
       '.fm-new-tab-btn',
       '.fm-new-win-btn',
     ]);

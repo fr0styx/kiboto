@@ -243,7 +243,7 @@ describe('New text file, Details, Rename several', () => {
     expect(newBtn.getAttribute('aria-label')).toBe('New');
     newBtn.click();
     const items = [...win.windowEl.querySelectorAll('.fm-menu-item')].map((i) => i.textContent);
-    expect(items).toEqual(['New folder', 'New text file', 'New tab', 'New window']);
+    expect(items).toEqual(['New folder', 'New text file', 'Bring photos home', 'New tab', 'New window']);
     vi.mocked(api.post).mockResolvedValueOnce({ path: '/mnt/user/a/n.txt', name: 'n.txt', dirs: ['/mnt/user/a'] });
     const heard = vi.fn();
     KibotoEventBus.on('fm:refresh', heard);
@@ -263,6 +263,10 @@ describe('New text file, Details, Rename several', () => {
     win.mobileFab.click();
     const sheet = vi.mocked(showBottomSheet).mock.calls.at(-1)[0];
     expect(sheet.items.map((i) => i.label)).toContain('New text file');
+    // and Bring photos home (filescv-e), the guided dialog at its first step
+    sheet.items.find((i) => i.label === 'Bring photos home').onClick();
+    await until(() => document.querySelector('#modal-photo-import input[value="google"]'));
+    document.getElementById('phi-close')?.click();
   });
 
   it('Alt+Enter opens the details of the selection, or of the folder', async () => {

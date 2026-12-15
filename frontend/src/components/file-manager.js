@@ -849,6 +849,7 @@ export class FileManagerWindow {
         { icon: '⬆️', label: t('fm.sheet_upload', 'Upload files'), onClick: () => this.uploadInput?.click() },
         // photos into the person's Phone uploads folder, picking up after the phone slept (ADR 0023)
         { icon: '🖼️', label: t('fmph.title', 'Add photos'), onClick: () => this.openPhoneUpload() },
+        { icon: '🏠', label: t('phi.title', 'Bring photos home'), onClick: () => this.openBringHome() },
       ];
       if (_clipboard && _clipboard.items && _clipboard.items.length > 0) {
         fabItems.push({
@@ -1383,6 +1384,8 @@ export class FileManagerWindow {
     this.filterBar?.addEventListener('focusout', () => setTimeout(() => showFilterBar(this), 0), life);
     const tool = (sel) => this.windowEl.querySelector(`.fm-toolbar ${sel}`);
     tool('.fm-new-file-btn')?.addEventListener('click', () => this.newTextFile(), life);
+    // Bring photos home (filescv-e): the guided dialog at its first step, Choose… starting here
+    tool('.fm-photo-import-btn')?.addEventListener('click', () => this.openBringHome(), life);
     tool('.fm-details-btn')?.addEventListener('click', () => (host || this).details?.toggle(), life);
     // Files' own Settings (filesui-c), loaded when first opened
     tool('.fm-settings-btn')?.addEventListener('click', () => openFilesSettings(host || this), life);
@@ -4213,6 +4216,11 @@ export class FileManagerWindow {
       el.setAttribute('aria-label', isCurrent ? `${name} (${dir})` : name);
       el.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
     });
+  }
+
+  /** New › "Bring photos home" (filescv-e): the guided dialog, loaded when asked for. */
+  openBringHome() {
+    return import('./photo-import.js').then((m) => m.openBringHome({ folder: this.currentPath }));
   }
 
   /** "Add photos" on a phone (ADR 0023), loaded when asked for. */
