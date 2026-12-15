@@ -1158,9 +1158,9 @@ describe('the window', () => {
     expect(app.S.view).toBe('memories');
     expect(document.querySelector('[data-view="memories"]').getAttribute('aria-current')).toBe('page');
     expect(view().textContent).toMatch(/Jun 1, 2020 · 1 photo/);
-    expect(view().querySelector('.pa-mem').getAttribute('aria-label')).toBe(
-      'On this day · 2020, Jun 1, 2020 · 1 photo'
-    );
+    // its name is its own hidden words, so a screen reader's name holds what the card shows (axe)
+    expect(view().querySelector('.pa-mem .sr-only').textContent).toBe('On this day · 2020, Jun 1, 2020 · 1 photo');
+    expect(view().querySelector('.pa-mem').hasAttribute('aria-label')).toBe(false);
     view().querySelector('[data-mem="0"]').click();
     // the card's photos open in the viewer at once (all of them were in the answer: nothing more is read)
     await vi.waitFor(() => expect(viewer).toHaveBeenCalledWith(photo(1).path, 'p1.jpg', null, [photo(1)]));

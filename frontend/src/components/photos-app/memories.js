@@ -214,8 +214,8 @@ export function cardHtml(/** @type {Memory} */ m, /** @type {number} */ i) {
   const parts = m.parts || [m.sub];
   // "14 Dec 2019 ·" over "14 photos" on a narrow card, never "14 Dec 2019 · 14" over "photos"
   const sub = parts.map((p, n) => html`${n ? ' · ' : ''}<span class="pa-mem-nw">${p}</span>`);
-  return html`<li><button type="button" class="pa-mem" data-mem="${i}" data-mem-kind="${m.kind}" aria-label="${`${m.short || m.title}, ${m.sub}`}">
-    ${pic}<span class="pa-mem-text" aria-hidden="true"><span class="pa-mem-t${short ? ' pa-mem-wide' : ''}">${m.title}</span>${
+  return html`<li><button type="button" class="pa-mem" data-mem="${i}" data-mem-kind="${m.kind}">
+    ${pic}<span class="sr-only">${`${m.short || m.title}, ${m.sub}`}</span><span class="pa-mem-text" aria-hidden="true"><span class="pa-mem-t${short ? ' pa-mem-wide' : ''}">${m.title}</span>${
       short ? html`<span class="pa-mem-t pa-mem-short">${m.short}</span>` : ''
     }<span class="pa-mem-s">${sub}</span></span>
   </button></li>`;

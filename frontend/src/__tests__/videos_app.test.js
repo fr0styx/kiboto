@@ -520,7 +520,7 @@ describe('one header row (the Main and VideosPhone boards)', () => {
     const btn = /** @type {HTMLElement} */ (slot.querySelector('[data-vapp-status-open]'));
     expect(btn).not.toBeNull();
     expect(btn.querySelector('use')?.getAttribute('href')).toBe('/zi-sprite.svg#zi-moon');
-    expect(btn.textContent?.trim()).toBe('1');
+    expect(btn.querySelector('span[aria-hidden="true"]')?.textContent).toBe('1');
     btn.click();
     await vi.waitFor(() => expect(win.querySelector('.vapp-menu')?.textContent).toContain('Library status'));
     expect(win.querySelector('.vapp-menu')?.textContent).toContain('Disk 2');

@@ -200,19 +200,21 @@ export function newShowHtml(g) {
 }
 
 /**
- * One of Home's rows: a real heading, See all when there is a whole list, the tiles in one line that
- * scrolls on its own (videos-rows.js: one Tab stop, arrow keys inside, arrow buttons on hover).
+ * One of Home's rows: a real heading with a short note on how the row is built ("Grouped by show"),
+ * See all when there is a whole list, the tiles in one line that scrolls on its own (videos-rows.js:
+ * one Tab stop, arrow keys inside, arrow buttons on hover).
  */
 export function rowHtml(
   key,
   title,
   cards,
-  opts = /** @type {{shape?: string, more?: string, moreText?: string}} */ ({})
+  opts = /** @type {{shape?: string, more?: string, moreText?: string, note?: string}} */ ({})
 ) {
   if (!cards.length) return '';
   return html`<section class="vapp-section" aria-labelledby="vapp-h-${key}">
     <div class="vapp-section-head">
       <h2 class="vapp-h is-row" id="vapp-h-${key}">${title}</h2>
+      ${opts.note ? html`<p class="vapp-row-note">${opts.note}</p>` : ''}
       ${opts.more ? html`<button type="button" class="vapp-link" data-vapp-go="${opts.more}">${opts.moreText || t('vhome.see_all', 'See all')}</button>` : ''}
     </div>
     <div class="vapp-rowwrap">
@@ -238,7 +240,8 @@ function resumeWords(item) {
  * The banner at the top of Home: the first Up next video, its art on the right two thirds behind a
  * dark scrim (dark in every theme, so its words stay readable on light ones too), its title, one
  * line of facts, one line of plot when known, Resume and details. No autoplay, no turning pages;
- * none when nothing waits; under 520 px it hides and that video is the row's first tile.
+ * none when nothing waits; under 520 px (the VideosPhone board) it is a card: the art on top, the
+ * title, the facts and a wide Resume, and Up next starts with the video after it.
  */
 export function spotHtml(item) {
   if (!item) return '';
@@ -316,8 +319,8 @@ export function statusHtml(st, canManage) {
       ${w.sleep ? html`<span class="vapp-status-sleep"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-moon"/></svg>${w.sleep}</span>` : ''}
       ${act}
     </p>
-    <button type="button" class="vapp-status-btn" data-vapp-status-open aria-label="${t('vhome.status_label', 'Library status')}: ${[w.counts, w.reading, w.sleep].filter(Boolean).join(' ')}">
-      <svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-${asleep ? 'moon' : 'folder'}"/></svg><span aria-hidden="true">${asleep || st.folders || 0}</span>
+    <button type="button" class="vapp-status-btn" data-vapp-status-open>
+      <span class="sr-only">${t('vhome.status_label', 'Library status')}: ${[w.counts, w.reading, w.sleep].filter(Boolean).join(' ')}</span><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-${asleep ? 'moon' : 'folder'}"/></svg><span aria-hidden="true">${asleep || st.folders || 0}</span>
     </button>
   </div>`;
 }

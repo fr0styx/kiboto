@@ -332,7 +332,7 @@ describe("a show's page", () => {
     expect(host.heading.textContent).toBe('Harbour Lights');
     expect(host.body.textContent).toContain('1 of 4 watched');
     expect(host.body.querySelector('.vapp-season[aria-selected="true"]')?.textContent).toBe('Season 1');
-    expect(host.body.querySelectorAll('.vapp-ep.is-done .vapp-tick').length).toBe(1);
+    expect(host.body.querySelectorAll('.vapp-ep.is-done .vapp-ep-state.is-done').length).toBe(1);
     expect(host.body.textContent).toContain('10 min left');
     expect(host.body.querySelector('.vapp-actions .is-primary')?.textContent?.trim()).toBe('Resume S1 E2');
     const tabs = [...host.body.querySelectorAll('.vapp-season')].map((b) => b.textContent);
@@ -354,6 +354,30 @@ describe("a show's page", () => {
     click(host, `[data-vapp-open="${ep(1, 2).path}"]`);
     const gallery = host.open.mock.calls.at(-1)[2];
     expect(gallery.map((g) => g.name)).toEqual([ep(1, 1).name, ep(1, 2).name, ep(2, 1).name, ep(0, 1).name]);
+  });
+});
+
+describe("a show's page: Mark season as watched beside Resume (mediacv-a)", () => {
+  it('the button marks the season shown at once, by path', async () => {
+    answers['/api/videos/show?key=harbour%20lights'] = () => ({
+      key: 'harbour lights',
+      name: 'Harbour Lights',
+      seasons: [{ season: 1, episodes: [ep(1, 1, { progress: done }), ep(1, 2)] }],
+      next: ep(1, 2),
+      next_how: 'next',
+    });
+    await h.show('harbour lights');
+    await shown(host);
+    const btn = /** @type {HTMLElement} */ (host.body.querySelector('[data-vapp-season-mark]'));
+    expect(btn.textContent).toBe('Mark season as watched');
+    btn.click();
+    await vi.waitFor(() =>
+      expect(calls).toContainEqual([
+        'POST',
+        '/api/videos/marks',
+        { paths: [ep(1, 1).path, ep(1, 2).path], action: 'watched' },
+      ])
+    );
   });
 });
 
@@ -987,7 +1011,8 @@ describe('Home: tiles, Up next banner, library line and rows (vidui-a)', () => {
     expect(box.textContent).toContain('Ask an admin to add folders');
     expect(box.querySelector('[data-vapp-go]')).toBeNull();
     expect(box.querySelector('.vapp-dot.is-reading')).not.toBeNull();
-    expect(box.querySelector('[data-vapp-status-open]')?.textContent?.trim()).toBe('2');
+    expect(box.querySelector('[data-vapp-status-open] [aria-hidden="true"]:not(svg)')?.textContent).toBe('2');
+    expect(box.querySelector('[data-vapp-status-open] .sr-only')?.textContent).toContain('Library status: ');
     expect(m.statusHtml(null, true)).toBe('');
     // the phone button opens the same words as a sheet; Choose folders goes to Video settings
     answers['/api/videos/home'] = {
@@ -1276,10 +1301,11 @@ describe('detail and show pages, browse grids and home videos (vidui-b)', () => 
     const rows = [...host.body.querySelectorAll('.vapp-ep')];
     const img = (r) => r.querySelector('.vapp-poster.is-wide.is-ep img')?.getAttribute('src') || '';
     expect(rows.map(img).map((src) => src.split('&')[0])).toEqual([still(1), still(2), still(3)]); // not the show's poster
-    expect(rows[0].querySelector('.vapp-sub')?.textContent).toBe('S1 E1 · 48 min · Watched');
-    expect(rows[0].querySelector('.vapp-tick')).not.toBeNull();
+    expect(rows[0].querySelector('.vapp-sub')?.textContent).toBe('48 min');
+    expect(rows[0].querySelector('.vapp-ep-state.is-done')?.textContent).toBe('Watched');
     expect(rows[1].querySelector('.vapp-fill')?.getAttribute('data-pct')).toBe('50');
-    expect(rows[1].querySelector('.vapp-sub')?.textContent).toBe('S1 E2 · 20 min · 10 min left');
+    expect(rows[1].querySelector('.vapp-sub')?.textContent).toBe('20 min');
+    expect(rows[1].querySelector('.vapp-ep-state.is-left')?.textContent).toBe('10 min left');
     expect(rows[2].querySelector('.vapp-ep-title')?.textContent).toBe('3 · Tide 1.3');
     expect(host.body.querySelectorAll('.is-spoiler').length).toBe(0); // off by default
     const box = /** @type {HTMLInputElement} */ (host.body.querySelector('[data-vapp-spoilers]'));
@@ -1466,7 +1492,7 @@ describe('the phone layout', () => {
     expect(rule('.vapp-body')).toContain('container: vapp / size');
     const narrow = css.slice(css.indexOf('@container vapp (max-width: 519px)'));
     const block = narrow.slice(0, narrow.indexOf('\n}'));
-    expect(block).toMatch(/\.vapp-spot \{ display: none; \}/);
+    expect(block).toMatch(/\.vapp-spot \{ flex-direction: column;/); // a card with the art on top (VideosPhone)
     expect(block).toMatch(/\.vapp-row\.is-wide \{ --vapp-tile: 72cqw; \}/);
     expect(block).toMatch(/\.vapp-status-line \{ display: none; \}/);
     expect(block).toMatch(/\.vapp-status-btn \{ display: inline-flex; \}/);

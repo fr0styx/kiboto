@@ -110,6 +110,11 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         # the PDF page a passage starts on, for its citation (AI-21); 0 = not a PDF or indexed before
         ("document_chunks", "page", "INTEGER NOT NULL DEFAULT 0"),
     ],
+    # Videos' online details (cache/videos_online/meta.db, services/video_meta.py)
+    "videos_meta.db": [
+        # each episode's name, air date and summary from TMDb's seasons; NULL: a show fetched before
+        ("titles", "ep_info", "TEXT DEFAULT NULL"),
+    ],
 }
 
 

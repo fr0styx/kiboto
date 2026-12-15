@@ -195,6 +195,18 @@ def _entry(
     return out
 
 
+def _add_sizes(built: list[dict[str, Any]]) -> None:
+    """Each entry's picture size and length (w, h, secs) when the indexer kept them for this very
+    file (video_sizes); none for a file changed since it was read."""
+    from backend.services import video_sizes
+
+    kept = video_sizes.known({e["path"] for e in built})
+    for e in built:
+        got = video_sizes.matching(e, kept)
+        if got:
+            e["w"], e["h"], e["secs"] = got
+
+
 def entries() -> list[dict[str, Any]]:
     """Every video of the index, classified (an empty list while there is no index); the same list
     object until the index or the folder overrides change. Only the index's cheap version is read
@@ -217,6 +229,7 @@ def entries() -> list[dict[str, Any]]:
         conn.close()
     seen = _first_seen([(r[0], float(r[4] or 0) or time.time()) for r in rows])
     built = [_entry(r, kinds, nfo, seen, art) for r in rows]
+    _add_sizes(built)
     with _lock:
         _cache.update(key=full_key, entries=built, by_path={e["path"]: e for e in built})
     return built

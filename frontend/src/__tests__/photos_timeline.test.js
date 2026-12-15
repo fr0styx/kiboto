@@ -370,6 +370,22 @@ describe('the Days grid', () => {
     expect(tl.dayShort('2024-03')).toBe(monthTitle('2024-03'));
   });
 
+  it('on a phone the month floats as a pill while scrolling, over the month’s own heading too (mediacv-a)', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = /** @type {any} */ ((q) => ({ matches: q === '(max-width: 768px)', media: q }));
+    try {
+      library(['2024-03', '2024-01'], 6);
+      await open();
+      await scroll(1); // a plain scroll at the very top, the month's heading still in view
+      const bar = document.querySelector('[data-pa-mbar]');
+      expect(bar.hidden).toBe(false);
+      expect(bar.textContent).toContain(monthTitle('2024-03'));
+      expect(bar.classList.contains('is-scrolling')).toBe(true);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it('leaves nothing behind when the timeline closes right after a scroll', async () => {
     library(['2024-03', '2024-01'], 6);
     const t = await open();

@@ -313,7 +313,7 @@ describe('Memories', () => {
     // a narrow card breaks the line between the date and the count, never inside either
     expect([...a.querySelectorAll('.pa-mem-nw')].map((e) => e.textContent)).toEqual(['Dec 8, 2019', '14 photos']);
     expect(b.querySelectorAll('.pa-mem-nw')).toHaveLength(1);
-    expect(a.getAttribute('aria-label')).toBe('On this day · 2019, Dec 8, 2019 · 14 photos');
+    expect(a.querySelector('.sr-only')?.textContent).toBe('On this day · 2019, Dec 8, 2019 · 14 photos');
     expect(a.dataset.memKind).toBe('day');
     // a trip's title is the same on a phone: one title only
     expect(b.querySelectorAll('.pa-mem-t')).toHaveLength(1);

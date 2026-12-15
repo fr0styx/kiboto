@@ -20,7 +20,9 @@
 .pa-nav-item.is-active::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ok2); }
 .pa-nav-item:focus-visible, .pa-tile:focus-visible, .pa-card:focus-visible, .pa-person-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pa-nav-ic { width: 15px; height: 15px; flex: 0 0 auto; }
-.pa-search { margin: 0 0 8px; }
+.pa-search { position: relative; margin: 0 0 8px; }
+.pa-search-ic { position: absolute; z-index: 1; left: 11px; top: 10px; width: 16px; height: 16px; color: var(--kb-text-muted); pointer-events: none; }
+.pa-search-ic + .pa-input { padding-left: 34px; }
 .pa-search-full { margin: 0 0 12px; }
 .pa-input { width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 12px; border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-14); background: var(--kb-shade-25); color: var(--kb-text-strong); font-size: var(--kb-fs); }
 .pa-input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
@@ -252,7 +254,7 @@
 .pa-is-icons .pa-nav { flex-basis: 60px; padding: 12px 8px; }
 .pa-is-icons .pa-nav-item { justify-content: center; padding: 6px; }
 .pa-is-icons .pa-nav-label, .pa-is-icons .pa-nav-h { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.pa-is-icons .pa-nav-count, .pa-is-icons .pa-search .pa-input { display: none; }
+.pa-is-icons .pa-nav-count, .pa-is-icons .pa-search .pa-input, .pa-is-icons .pa-search-ic { display: none; }
 .pa-is-icons .pa-search-btn { display: flex; }
 .pa-is-icons .pa-nav-item.is-active::before { top: 8px; bottom: 8px; }
 /* on a phone Photos' own tabs stand in for the phone's (one bar, the PhotosPhone board's), as App Center's do */
@@ -456,7 +458,7 @@ body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: cal
 .pa-vmenu-item[aria-checked="true"] .pa-vmenu-check::after { content: ''; display: block; width: 4px; height: 8px; margin: 0 auto; border: solid var(--kb-text-strong); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .pa-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* the grid keeps its own place when rows come and go: the browser's scroll anchoring would move it twice */
-.pa-vt { position: relative; margin-right: 26px; overflow-anchor: none; }
+.pa-vt { position: relative; margin-right: 40px; overflow-anchor: none; }
 /* the rail stands in for the scroll bar, which it would cover */
 .pa-view.is-railed { scrollbar-width: none; }
 .pa-view.is-railed::-webkit-scrollbar { display: none; }
@@ -473,17 +475,17 @@ body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: cal
 .pa-jrow .pa-tile:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
 /* photos not loaded yet: plain rows (placeholders stay neutral) */
 .pa-jrest { background: repeating-linear-gradient(to bottom, var(--kb-shade-25) 0 150px, transparent 150px 154px); opacity: 0.6; }
-.pa-mbar { position: absolute; top: 0; left: 0; right: 26px; z-index: 6; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--lt-b-132023e0, var(--kb-menu-surface)); pointer-events: none; }
+.pa-mbar { position: absolute; top: 0; left: 0; right: 40px; z-index: 6; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 16px; border-bottom: 1px solid var(--kb-line-8); background: var(--lt-b-132023e0, var(--kb-menu-surface)); pointer-events: none; }
 .pa-mbar[hidden] { display: none; }
-/* the date rail: slim at rest, wider with its years on hover, drag or focus */
-.pa-scrub-host { position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; width: 26px; }
+/* the date rail: the years down the edge at rest (the one shown in accent), wider on hover, drag or focus */
+.pa-scrub-host { position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; width: 40px; }
 .pa-scrub-host[hidden] { display: none; }
-.pa-scrub { position: absolute; top: 8px; right: 0; bottom: 8px; width: 26px; touch-action: none; cursor: ns-resize; outline: none; transition: width 0.15s ease; }
+.pa-scrub { position: absolute; top: 8px; right: 0; bottom: 8px; width: 40px; touch-action: none; cursor: ns-resize; outline: none; transition: width 0.15s ease; }
 .pa-scrub:hover, .pa-scrub:focus-visible, .pa-scrub.is-dragging { width: 56px; background: var(--kb-glaze-5); border-radius: var(--kb-radius-sm) 0 0 var(--kb-radius-sm); }
 .pa-scrub:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring); }
 .pa-scrub-years { position: absolute; inset: 0; }
-.pa-scrub-year { position: absolute; right: 6px; font-size: var(--kb-fs-xs); line-height: 1; color: var(--kb-text-muted); opacity: 0; transition: opacity 0.15s ease; }
-.pa-scrub:hover .pa-scrub-year, .pa-scrub:focus-visible .pa-scrub-year, .pa-scrub.is-dragging .pa-scrub-year { opacity: 1; }
+.pa-scrub-year { position: absolute; right: 6px; margin-top: 5px; font-size: var(--kb-fs-xs); line-height: 1; color: var(--kb-text-muted); }
+.pa-scrub-year.is-now { font-weight: 700; color: var(--kb-text-accent); }
 .pa-scrub-thumb { position: absolute; right: 4px; width: 12px; height: 3px; margin-top: -1px; border-radius: 2px; background: var(--kb-text-accent); }
 .pa-scrub-bubble { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); padding: 6px 10px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius-sm); background: var(--lt-b-132023e0, var(--kb-menu-surface)); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; pointer-events: none; }
 .pa-scrub-bubble[hidden] { display: none; }
@@ -525,7 +527,7 @@ body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: cal
   .pa-scrub-thumb { right: 0; width: 20px; height: 44px; margin-top: -22px; border-radius: 10px 0 0 10px; background: var(--lt-b-132023e0, var(--kb-menu-surface)); border: 1px solid var(--kb-line-14); border-right: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pa-scrub, .pa-scrub-year, .pa-mbar { transition: none; }
+  .pa-scrub, .pa-mbar { transition: none; }
 }
 
 /* the Library on a phone or in a narrow window (the PhotosPhone board): "Library" big with Select (and,
@@ -548,7 +550,7 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-is-tabs .pa-view:has(> .pa-vt) .pa-lib-head { margin-right: 0; }
 
 /* the Library's head (photos-app.js): Kib's status line, and the row of Memories (memories.js) */
-.pa-lib-head { margin-right: 26px; }
+.pa-lib-head { margin-right: 40px; }
 .pa-status { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.45; }
 .pa-status-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .pa-memories { margin: 0 0 6px; }

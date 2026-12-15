@@ -73,7 +73,7 @@ const item = (/** @type {string} */ v) =>
 /** The sidebar: search, Library, and the Collections under their heading. */
 export function navHtml() {
   return html`<form class="pa-search" role="search" data-pa-search>
-      <input type="search" class="pa-input" name="q" maxlength="200" placeholder="${t('photos.search', 'Search photos')}"
+      ${icon('search', 'pa-search-ic')}<input type="search" class="pa-input" name="q" maxlength="200" placeholder="${t('photos.search', 'Search photos')}"
         data-i18n-aria-label="photos.search" aria-label="${t('photos.search', 'Search photos')}" />
       <button type="button" class="pa-nav-item pa-search-btn" data-pa-search-open data-i18n-title="photos.search" data-i18n-aria-label="photos.search"
         title="${t('photos.search', 'Search photos')}"

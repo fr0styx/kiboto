@@ -1,5 +1,5 @@
-// Photos' date scrubber: a slim rail on the right edge of the timeline with the years on it. It widens
-// on hover or drag, a label with the month and year follows the pointer, and dragging or clicking
+// Photos' date scrubber: a slim rail on the right edge of the timeline with the years down it, the year
+// shown at the top in accent. It widens on hover or drag, a label with the month and year follows the pointer, and dragging or clicking
 // jumps there. It is a slider for the keyboard (up/down a month, Page Up/Down a year, Home/End) and
 // is built from the months' counts alone, so it never waits for a thumbnail. On a phone it is a grab
 // tab that shows the month while dragging (photos-app-lazy.css).
@@ -160,7 +160,8 @@ export function mountScrubber(host, api) {
       rail.setAttribute('aria-valuemax', String(Math.max(0, list.length - 1)));
       years.innerHTML = String(
         html`${yearMarks(list, api.total(), height()).map(
-          (m) => html`<span class="pa-scrub-year" data-y="${m.y}">${m.year || t('photos.no_date', 'No date')}</span>`
+          (m) =>
+            html`<span class="pa-scrub-year" data-y="${m.y}" data-year="${m.year}">${m.year || t('photos.no_date', 'No date')}</span>`
         )}`
       );
       years.querySelectorAll('[data-y]').forEach((el) => {
@@ -174,6 +175,10 @@ export function mountScrubber(host, api) {
       const m = list[i];
       rail.setAttribute('aria-valuenow', String(i));
       if (m) rail.setAttribute('aria-valuetext', api.title(m.key));
+      const year = m ? m.key.slice(0, 4) : '';
+      years.querySelectorAll('[data-year]').forEach((el) => {
+        el.classList.toggle('is-now', /** @type {HTMLElement} */ (el).dataset.year === year);
+      });
       const total = api.total();
       thumb.style.top = `${Math.round(total > 0 ? (y / total) * height() : 0)}px`;
     },

@@ -34,6 +34,7 @@ from backend.services import (  # noqa: F401
     generated_folders,
     rag_cjk,
     rag_standby,
+    video_sizes,
 )
 from backend.services.ai_activity import upgrade_window_open
 from backend.services.rag_documents import (  # noqa: F401
@@ -1337,6 +1338,8 @@ class RagIndexingMixin:
         except Exception as e:
             logger.debug("[RAG] Failed reading %s: %s", canonical_path, e)
             return None
+        if is_video:  # Videos' picture size and length, read now while the drive is awake anyway
+            video_sizes.remember(canonical_path, size_bytes, mtime_ns)
 
         # Touch immunity: if SHA-256 matches existing row at same path, just update mtime_ns
         if (

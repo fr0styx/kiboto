@@ -18,16 +18,20 @@ export function backdropHtml(url) {
     : '';
 }
 
-/** The facts line: the plain facts joined by dots, the age rating as a small badge, then the genres. */
-export function metaLineHtml(facts, rating, genres) {
+/**
+ * The facts line: the plain facts joined by dots, the age rating and the picture size ("1080p") as
+ * small badges, then the genres.
+ */
+export function metaLineHtml(facts, rating, genres, size = '') {
   const list = (genres || []).slice(0, 4);
   const plain = (facts || []).filter(Boolean);
-  if (!plain.length && !rating && !list.length) return '';
+  if (!plain.length && !rating && !size && !list.length) return '';
   const parts = [
     ...plain.map((f) => html`<span>${f}</span>`),
     rating
       ? html`<span class="vapp-rating" title="${t('vmeta.rating', 'Age rating')}" data-i18n-title="vmeta.rating">${rating}</span>`
       : '',
+    size ? html`<span class="vapp-rating is-size">${size}</span>` : '',
     list.length ? html`<span class="vapp-genres">${list.join(' · ')}</span>` : '',
   ].filter(Boolean);
   return html`<p class="vapp-metaline">${parts.map((p, i) => html`${i ? html` <span class="vapp-dotsep" aria-hidden="true">·</span> ` : ''}${p}`)}</p>`;
@@ -35,8 +39,8 @@ export function metaLineHtml(facts, rating, genres) {
 
 /**
  * The header. h: {backdrop, poster, blur (an unwatched episode's own frame while Hide spoilers is
- * on), title, line (the episode's "S2 E4 · title"), facts, rating, genres, extra, plot, actions,
- * after}.
+ * on), title, line (the episode's "S2 E4 · title"), facts, rating, size, genres, extra, plot,
+ * actions, after}.
  */
 export function headHtml(h) {
   return html`<header class="vapp-head${h.backdrop ? ' has-art' : ''}">
@@ -49,7 +53,7 @@ export function headHtml(h) {
       <div class="vapp-hero-text">
         <h3 class="vapp-title">${h.title}</h3>
         ${h.line ? html`<p class="vapp-epline">${h.line}</p>` : ''}
-        ${metaLineHtml(h.facts, h.rating, h.genres)}
+        ${metaLineHtml(h.facts, h.rating, h.genres, h.size)}
         ${h.extra || ''}
         ${h.plot || ''}
         <div class="vapp-actions is-head">${h.actions}</div>

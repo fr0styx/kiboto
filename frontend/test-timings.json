@@ -481,6 +481,7 @@
   "frontend/src/__tests__/media_auto_ingest_dialog.test.js": 0.18,
   "frontend/src/__tests__/media_online_card.test.js": 0.05,
   "frontend/src/__tests__/media_support.test.js": 0.06,
+  "frontend/src/__tests__/mediacv_a_media.test.js": 0.16,
   "frontend/src/__tests__/metrics_chart.test.js": 0.42,
   "frontend/src/__tests__/metrics_chart_gaps.test.js": 0.05,
   "frontend/src/__tests__/metrics_chart_words.test.js": 0.04,

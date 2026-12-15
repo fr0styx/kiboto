@@ -106,6 +106,7 @@
 .vapp-item:hover .vapp-more, .vapp-item:focus-within .vapp-more, .vapp-ep .vapp-more { opacity: 1; }
 @media (hover: none) { .vapp-more { opacity: 1; } }
 .vapp-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.vapp-row-note { margin: 0 auto 0 0; font-size: var(--kb-fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vapp-link { padding: 4px 2px; border: 0; background: none; color: var(--kb-text-accent, var(--kb-text)); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
 .vapp-count { margin-left: 6px; font-weight: 400; color: var(--muted); }
 .vapp-row.is-folders { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin-bottom: 16px; }
@@ -155,16 +156,29 @@
 @container vapp (max-height: 300px) {
   .vapp-spot { display: none; }
 }
-/* a narrow window (a phone): the banner's video is the first tile of Up next; wide tiles take most of
+/* a narrow window (a phone): the banner is a card with the art on top; wide tiles take most of
    the width and tall ones about a third, so a part tile at the edge shows the row goes on; the
    library line becomes a button that opens its details */
 @container vapp (max-width: 519px) {
-  .vapp-spot { display: none; }
+  .vapp-spot { flex-direction: column; align-items: stretch; height: auto; }
+  .vapp-spot-art { position: relative; width: auto; height: 170px; }
+  .vapp-spot-art::after { background: linear-gradient(180deg, rgba(var(--kb-scrim-rgb), 0) 45%, rgba(var(--kb-scrim-rgb), 0.85) 100%); }
+  .vapp-spot-text { max-width: none; padding: 12px 14px 14px; }
+  .vapp-spot-label, .vapp-spot-plot, .vapp-spot-btn:not(.is-primary) { display: none; }
+  .vapp-spot-title { font-size: var(--kb-fs-heading); }
+  .vapp-spot-btn.is-primary { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+  .vapp-spot-art ~ .vapp-bar.is-spot { top: 166px; bottom: auto; }
+  .vapp-row-note { display: none; }
   .vapp-row.is-wide { --vapp-tile: 72cqw; }
   .vapp-row.is-tall { --vapp-tile: 38cqw; }
   .vapp-h.is-row { font-size: var(--kb-fs-title); }
   .vapp-status-line { display: none; }
   .vapp-status-btn { display: inline-flex; }
+}
+/* the phone's card plays Up next's first video, so the row starts with the one after it */
+@container vapp (max-width: 519px) and (min-height: 301px) {
+  .vapp-spot ~ .vapp-section .vapp-row[data-vapp-row="up"] > .vapp-item:first-child { display: none; }
+  .vapp-spot ~ .vapp-section:has(.vapp-row[data-vapp-row="up"] > .vapp-item:only-child) { display: none; }
 }
 /* a phone or a narrow window (the VideosPhone board): one header, the name big with round search, the
    library's button and the gear beside it, the tabs as outlined pills under it; search opens from its
@@ -267,16 +281,23 @@
 .vapp-season { flex: none; min-height: 34px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); cursor: pointer; }
 .vapp-season[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); font-weight: 600; }
 .vapp-spoil { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; font-size: var(--kb-fs-xs); color: var(--kb-text); cursor: pointer; }
-.vapp-episodes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.vapp-ep { position: relative; display: flex; align-items: center; gap: 4px; border-radius: 10px; }
+.vapp-episodes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--kb-line-8); }
+.vapp-ep { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--kb-line-8); }
 .vapp-ep:hover { background: var(--kb-glaze-12); }
 .vapp-ep-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 6px 10px 6px 6px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .vapp-poster.is-ep { flex: 0 0 160px; width: 160px; margin-bottom: 0; }
 .vapp-ep-no { color: var(--muted); }
-.vapp-ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.vapp-ep-title { font-size: var(--kb-fs); font-weight: 600; color: var(--kb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vapp-ep.is-done .vapp-ep-title { color: var(--kb-text); font-weight: 400; }
-.vapp-tick { flex: none; width: 20px; height: 20px; fill: none; stroke: rgba(var(--accent-rgb), 1); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.vapp-ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-self: flex-start; padding-top: 4px; }
+.vapp-ep-line { display: flex; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.vapp-ep-line .vapp-sub { flex: none; }
+.vapp-ep-title { min-width: 0; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vapp-ep-plot { font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.vapp-ep-plot.is-hidden { color: var(--muted); }
+/* the row's state at the right: Watched (green), minutes left (the accent), New (the badge colour) */
+.vapp-ep-state { flex: none; align-self: flex-start; padding-top: 4px; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; }
+.vapp-ep-state.is-done { color: var(--ok); }
+.vapp-ep-state.is-left { color: var(--kb-text-accent, var(--kb-text-strong)); }
+.vapp-ep-state.is-new { color: var(--kb-badge-new); }
 .vapp-ep .vapp-more { position: static; flex: none; background: none; color: var(--kb-text); }
 
 /* the page follows the window, not the screen: under 520 px the poster sits above the title and the

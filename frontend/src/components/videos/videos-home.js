@@ -94,10 +94,15 @@ function section(key, title, cards, opts = /** @type {{wide?: boolean, more?: st
 const opensPage = (item) => item.kind === 'film' || item.kind === 'episode';
 
 /** A row of videos on Home, tall only when every tile in it has a real poster. */
-function videoRow(key, title, items, opts = /** @type {{play?: boolean, more?: string, moreText?: string}} */ ({})) {
+function videoRow(
+  key,
+  title,
+  items,
+  opts = /** @type {{play?: boolean, more?: string, moreText?: string, note?: string}} */ ({})
+) {
   const shape = opts.play ? 'wide' : rowShape(items);
   const cards = items.map((i) => cardHtml(i, folderOf(i.path), { detail: !opts.play && opensPage(i), shape }));
-  return rowHtml(key, title, cards, { shape, more: opts.more, moreText: opts.moreText });
+  return rowHtml(key, title, cards, { shape, more: opts.more, moreText: opts.moreText, note: opts.note });
 }
 
 function listsHtml(lists) {
@@ -127,8 +132,15 @@ export function homeHtml(data) {
   const up = d.up_next || [];
   const shows = (d.new_shows || []).map(newShowHtml);
   const rows = [
-    videoRow('up', t('vhome.next_up', 'Up next'), up, { play: true }),
-    rowHtml('new-shows', t('vhome.new_episodes', 'New episodes'), shows, { shape: 'wide' }),
+    videoRow('up', t('vhome.next_up', 'Up next'), up, {
+      play: true,
+      note: t('vhome.note_up', 'One card per show, newest first'),
+    }),
+    rowHtml('new-shows', t('vhome.new_episodes', 'New episodes'), shows, {
+      shape: 'wide',
+      note: t('vhome.note_new', 'Grouped by show'),
+      more: 'shows',
+    }),
     videoRow('new-films', t('vhome.new_films', 'New films'), d.new_films || []),
     videoRow('new-home', t('vhome.new_home', 'New home videos'), d.new_home || [], { play: true }),
     ...listsHtml(d.lists),
@@ -828,6 +840,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     ['vappList', (v, d) => doList(v, [st.data.item.path], d.vappListAct || 'add')],
     ['vappDetailMore', (_v, _d, el) => detailMenu(el)],
     ['vappShowMore', (_v, _d, el) => showMenu(el)],
+    ['vappSeasonMark', (v) => doMark(seasonPaths(), v)],
     ['vappSeason', (v) => pickSeason(v)],
     ['vappLetter', (v) => jumpTo(host.body, v)],
     ['vappFilter', (v) => setLook({ show: v }, `[data-vapp-filter="${v}"]`)],

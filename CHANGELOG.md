@@ -248,6 +248,10 @@ Settings › Security has a Sign-in rules page: the two-step sign-in rule per ro
 
 On a phone every Settings page has "‹ Settings" back to the overview and a search icon at the top, with the page's name in big letters below.
 
+Videos Home: Up next and New episodes say how they are built (one card per show, newest first; grouped by show), and New episodes has See all. On a phone the video to go on with is a card with its picture on top and a full-width Resume, and Up next starts after it.
+
+Photos: the years stay down the date scrubber at rest, the one shown in accent; the sidebar search field has its search icon; and on a phone the month floats at the top while scrolling.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -428,6 +432,8 @@ Virtual Machines: snapshots you took yourself carry a "Kept" lock, since automat
 
 Settings › Hardware & power › Front panel, shown only on a machine with a front screen, a light bar or a copy button; it opens their settings as before.
 
+Videos: a show's page has Mark season as watched beside Resume (which now says the minutes left), the picture size such as 1080p, and episode rows with each episode's air date and summary (from TMDb, when online details are on), its length, and a coloured word on the right: Watched, minutes left, or New for the show's newest episodes of the last two weeks. With Hide spoilers on, an episode not watched yet says "Summary hidden until you watch it." The picture size and length are read only while Kib's index reads a video anyway, so files read before show them after Kib reads them again.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -505,6 +511,8 @@ Calendar: subscribed links (Google, iCal) are now read again every 6 hours, as C
 Virtual Machines on phones: a machine's or disc image's sheet rises from the bottom over the dimmed list, with a grabber, instead of filling the screen.
 
 Phones: after opening a Settings page by its address (Settings › Hardware, for example), the tabs at the bottom and the phone's own Back opened the same page again instead of leaving it. Leaving a page now goes where you tapped, and Back closes it.
+
+Screen readers: the Memories cards in Photos and the Videos library button on phones are named by words that include what they show.
 
 #### Removed
 

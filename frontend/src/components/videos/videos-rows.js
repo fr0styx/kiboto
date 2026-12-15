@@ -13,9 +13,19 @@ export function rowsIn(root) {
   return /** @type {HTMLElement[]} */ ([...root.querySelectorAll('.vapp-row:not(.is-grid)')]);
 }
 
+/**
+ * A row's tiles that are drawn (on a phone Up next's first tile is the spotlight card above it and
+ * is not drawn in the row); every tile when none has a layout yet.
+ */
+export function cardsOf(row) {
+  const all = /** @type {HTMLElement[]} */ ([...row.querySelectorAll('.vapp-card')]);
+  const shown = all.filter((c) => c.getClientRects().length > 0);
+  return shown.length ? shown : all;
+}
+
 /** One Tab stop per row: the first tile (or the one last focused) takes it; the rest and every ⋯ wait. */
 export function rove(row, current = null) {
-  const cards = /** @type {HTMLElement[]} */ ([...row.querySelectorAll('.vapp-card')]);
+  const cards = cardsOf(row);
   const on = current && cards.includes(current) ? current : cards[0];
   for (const c of cards) c.tabIndex = c === on ? 0 : -1;
   for (const m of row.querySelectorAll('.vapp-more')) /** @type {HTMLElement} */ (m).tabIndex = -1;
@@ -47,7 +57,7 @@ export function moveIn(e) {
   const card = /** @type {HTMLElement} */ (e.target).closest?.('.vapp-card');
   const row = /** @type {HTMLElement | null} */ (card?.closest('.vapp-row:not(.is-grid)') || null);
   if (!card || !row) return false;
-  const cards = /** @type {HTMLElement[]} */ ([...row.querySelectorAll('.vapp-card')]);
+  const cards = cardsOf(row);
   const i = cards.indexOf(/** @type {HTMLElement} */ (card));
   const rtl = getComputedStyle(row).direction === 'rtl';
   const step = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key] || 0;

@@ -14,6 +14,8 @@ import { mountScrubber } from './scrubber.js';
 import { monthsHtml, monthTitle, yearsHtml, zoomToolsHtml } from './zoom.js';
 
 export const MONTH_H = 52; // a month's heading row
+/** A phone-sized screen (the month bar is a pill there, photos-app-lazy.css). */
+const phoneSized = () => typeof matchMedia === 'function' && Boolean(matchMedia('(max-width: 768px)')?.matches);
 export const DAY_H = 34; // a day's heading row
 const MONTH_GAP = 12;
 export const CHUNK = 300; // photos asked at a time within a month
@@ -567,7 +569,9 @@ export class Timeline {
     const m = this.months[i];
     if (!m) return;
     const bar = this.ctx.bar;
-    const show = top > m.top + MONTH_H * 0.6;
+    // on a phone the month floats as a pill while scrolling, over its own heading too (PhotosPhone);
+    // elsewhere the bar shows once the month's heading has scrolled away
+    const show = phoneSized() || top > m.top + MONTH_H * 0.6;
     if (show && bar.dataset.month !== m.key) {
       bar.dataset.month = m.key;
       bar.innerHTML = String(

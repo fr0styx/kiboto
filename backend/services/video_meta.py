@@ -46,6 +46,9 @@ INTERVAL_S = 6 * 3600
 START_DELAY_S = 120
 NOT_FOUND_AGAIN_S = 7 * 86400
 REFRESH_S = 60 * 86400
+SEASONS_MAX = 12  # a show's seasons asked for their episodes' air dates and summaries (its newest in the index)
+EP_PLOT_MAX = 1200
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 GONE_S = 30 * 86400  # a title no longer in the index is forgotten after this long
 CACHE_CAP = 256 * 1024 * 1024
 _IMG_PATH = re.compile(r"^/[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png)$")
@@ -239,6 +242,24 @@ def tvmaze_episodes(show: str, http: Http) -> dict[str, str]:
     return out
 
 
+def season_episodes(tmdb_id: int, seasons: list[int], key: str, http: Http) -> dict[str, dict[str, str]]:
+    """Each episode's name, air date and summary by "season:episode", for the seasons the index holds
+    (one TMDb request a season, at most SEASONS_MAX; a season TMDb doesn't know gives nothing)."""
+    out: dict[str, dict[str, str]] = {}
+    for n in sorted(set(seasons))[-SEASONS_MAX:]:
+        found = _tmdb(f"/tv/{int(tmdb_id)}/season/{int(n)}", {}, key, http) or {}
+        for ep in found.get("episodes") or []:
+            if not isinstance(ep, dict) or not isinstance(ep.get("episode_number"), int):
+                continue
+            aired = str(ep.get("air_date") or "")
+            out[f"{int(n)}:{ep['episode_number']}"] = {
+                "name": str(ep.get("name") or "")[:200],
+                "aired": aired if _DAY.match(aired) else "",
+                "plot": str(ep.get("overview") or "")[:EP_PLOT_MAX],
+            }
+    return out
+
+
 # --- the cache ----------------------------------------------------------------------------------
 
 
@@ -258,8 +279,11 @@ def _connect() -> sqlite3.Connection:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS titles (qkey TEXT PRIMARY KEY, id TEXT UNIQUE, kind TEXT, found INTEGER,"
         " tmdb_id INTEGER, title TEXT, year INTEGER, plot TEXT, genres TEXT, certs TEXT, poster TEXT,"
-        " backdrop TEXT, episodes TEXT, fetched REAL, wanted REAL)"
+        " backdrop TEXT, episodes TEXT, fetched REAL, wanted REAL, ep_info TEXT DEFAULT NULL)"
     )
+    from backend.db_schema import ensure_columns
+
+    ensure_columns(conn, "videos_meta.db")  # the episodes' details, on a cache from before them
     return conn
 
 
@@ -283,6 +307,10 @@ def _row(r: sqlite3.Row) -> dict[str, Any]:
             d[col] = json.loads(d.get(col) or "null") or empty
         except ValueError:
             d[col] = empty
+    try:  # None: a show fetched before episodes' details were kept (asked again once, see _due)
+        d["ep_info"] = json.loads(d["ep_info"]) if d.get("ep_info") is not None else None
+    except ValueError:
+        d["ep_info"] = {}
     return d
 
 
@@ -386,10 +414,21 @@ def details(e: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def episode_name(e: dict[str, Any]) -> str:
+    """The episode's name from TVmaze, else from TMDb's season ('' when neither knew it)."""
     if e.get("kind") != "episode" or e.get("season") is None or e.get("episode") is None:
         return ""
-    hit = rows().get(qkey_of(e) or "")
-    return str(((hit or {}).get("episodes") or {}).get(f"{e['season']}:{e['episode']}") or "")
+    hit = rows().get(qkey_of(e) or "") or {}
+    se = f"{e['season']}:{e['episode']}"
+    return str((hit.get("episodes") or {}).get(se) or ((hit.get("ep_info") or {}).get(se) or {}).get("name") or "")
+
+
+def episode_info(e: dict[str, Any]) -> dict[str, str]:
+    """An episode's air date ("2023-03-12") and summary from TMDb's season, {} when not known."""
+    if e.get("kind") != "episode" or e.get("season") is None or e.get("episode") is None:
+        return {}
+    hit = rows().get(qkey_of(e) or "") or {}
+    got = (hit.get("ep_info") or {}).get(f"{e['season']}:{e['episode']}") or {}
+    return {k: str(got[k]) for k in ("aired", "plot") if got.get(k)}
 
 
 def _image(rel: Any, size: str, tid: str, suffix: str, http: Http) -> str | None:
@@ -410,7 +449,7 @@ def _image(rel: Any, size: str, tid: str, suffix: str, http: Http) -> str | None
 def _save(conn: sqlite3.Connection, k: str, kind: str, got: dict[str, Any], now: float) -> None:
     conn.execute(
         "INSERT OR REPLACE INTO titles (qkey, id, kind, found, tmdb_id, title, year, plot, genres, certs, poster,"
-        " backdrop, episodes, fetched, wanted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " backdrop, episodes, fetched, wanted, ep_info) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             k,
             title_id(k),
@@ -427,6 +466,7 @@ def _save(conn: sqlite3.Connection, k: str, kind: str, got: dict[str, Any], now:
             json.dumps(got.get("episodes") or {}),
             now,
             now,
+            json.dumps(got["ep_info"]) if "ep_info" in got else None,
         ),
     )
     conn.commit()
@@ -451,14 +491,18 @@ def wanted(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         if e["kind"] == "film" and (e.get("title") or "").strip():
             out.setdefault(k, {"kind": "film", "title": e["title"].strip(), "year": e.get("year")})
         elif e["kind"] == "episode" and (e.get("show") or "").strip():
-            q = out.setdefault(k, {"kind": "show", "title": e["show"].strip(), "year": None})
+            q = out.setdefault(k, {"kind": "show", "title": e["show"].strip(), "year": None, "seasons": []})
             q["year"] = q["year"] or e.get("year")
+            if isinstance(e.get("season"), int) and e["season"] not in q["seasons"]:
+                q["seasons"].append(e["season"])
     return out
 
 
 def _due(row: dict[str, Any] | None, now: float) -> bool:
     if row is None:
         return True
+    if row.get("found") and row.get("kind") == "show" and row.get("ep_info") is None:
+        return True  # fetched before episodes' air dates and summaries were kept: once more
     age = now - float(row.get("fetched") or 0)
     return age > (REFRESH_S if row.get("found") else NOT_FOUND_AGAIN_S)
 
@@ -469,6 +513,8 @@ def _fetch_one(q: dict[str, Any], tid: str, key: str, http: Http) -> dict[str, A
     got = lookup(q, key, http)
     if not got.get("found"):
         return got
+    if q["kind"] == "show":
+        got["ep_info"] = season_episodes(got["tmdb_id"], q.get("seasons") or [], key, http)
     if q["kind"] == "show" and video_online.tvmaze_on():
         try:
             got["episodes"] = tvmaze_episodes(q["title"], http)

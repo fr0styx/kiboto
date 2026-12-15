@@ -74,6 +74,11 @@ def _conn():
             )
             # when the Videos app first saw each video, for a truthful "Recently added" (video_catalog)
             conn.execute("CREATE TABLE IF NOT EXISTS first_seen (path TEXT PRIMARY KEY, seen REAL NOT NULL)")
+            # each video's picture size and length, kept while Kib's indexer reads it (video_sizes)
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS video_sizes (path TEXT PRIMARY KEY, size INTEGER NOT NULL,"
+                " mtime_ns INTEGER NOT NULL, w INTEGER NOT NULL, h INTEGER NOT NULL, secs REAL NOT NULL DEFAULT 0)"
+            )
             # My list and the family lists, by path (video_lists)
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS video_lists (

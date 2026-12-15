@@ -250,21 +250,54 @@ def _show_next(eps: list[Entry], places: Places) -> tuple[Entry | None, str]:
     return (first, "start") if first else (eps[0] if eps else None, "again")
 
 
-def show(key: str, vis: list[Entry], places: Places) -> dict[str, Any] | None:
+def _new_since(eps: list[Entry], now: float) -> float | None:
+    """When the show's newest episodes came (the same batch Home's New episodes counts), or None
+    when that was more than two weeks ago: only then are its unplayed episodes "New"."""
+    newest = max((e.get("seen") or 0) for e in eps)
+    return newest - NEW_BATCH_DAYS * 86400 if newest >= now - NEW_BATCH_DAYS * 86400 else None
+
+
+def _resolution(eps: list[Entry]) -> str:
+    """The show's picture size as most of its episodes the indexer read have it ("1080p"), else ''."""
+    from collections import Counter
+
+    from backend.services.video_sizes import label
+
+    found = Counter(label(e.get("w"), e.get("h")) for e in eps if e.get("w"))
+    found.pop("", None)
+    return found.most_common(1)[0][0] if found else ""
+
+
+def _episode(e: Entry, places: Places, since: float | None) -> dict[str, Any]:
+    """One episode's row: its card, its own name and picture, length (from the indexer's read when
+    nobody played it yet), TMDb's air date and summary, and whether it is New."""
+    from backend.services import video_meta
+
+    place = places.get(e["path"]) or {}
+    info = video_meta.episode_info(e)
+    fresh = since is not None and (e.get("seen") or 0) >= since and not place.get("finished")
+    return item(e, places) | {
+        "ep_title": e.get("title") or video_meta.episode_name(e) or "",
+        # its own 16:9 picture (a cached frame, or one made while the drive is awake), not the show's poster
+        "still_url": video_library.poster_url(e["path"], e.get("mtime_ns")),
+        "secs": e.get("secs") or None,
+        "aired": info.get("aired", ""),
+        "summary": info.get("plot", ""),
+        "new": bool(fresh and not (place.get("position") or 0)),
+    }
+
+
+def show(key: str, vis: list[Entry], places: Places, now: float | None = None) -> dict[str, Any] | None:
     """One show: its seasons (Specials last) with their episodes, and what to play next."""
     from backend.services import video_meta
 
     eps = _by_show(vis).get(key)
     if not eps:
         return None
+    since = _new_since(eps, time.time() if now is None else now)
     seasons: dict[int, list[dict[str, Any]]] = {}
     for e in eps:
-        ep_title = e.get("title") or video_meta.episode_name(e) or ""
-        # its own 16:9 picture (a cached frame, or one made while the drive is awake), not the show's poster
-        still = video_library.poster_url(e["path"], e.get("mtime_ns"))
-        seasons.setdefault(e.get("season") or 0, []).append(
-            item(e, places) | {"ep_title": ep_title, "still_url": still}
-        )
+        seasons.setdefault(e.get("season") or 0, []).append(_episode(e, places, since))
     nxt, how = _show_next(eps, places)
     first = eps[0]
     online_poster, rating, _backdrop = _online(first)
@@ -284,6 +317,7 @@ def show(key: str, vis: list[Entry], places: Places) -> dict[str, Any] | None:
         "next": item(nxt, places) if nxt else None,
         "next_how": how,
         "rating": rating,
+        "resolution": _resolution(eps),
     }
 
 
