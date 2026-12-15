@@ -255,7 +255,44 @@ CASES = {
     # German words and the light look
     "german": {"viewport": {"width": 1440, "height": 900}, "store": {**ENGLISH, "kiboto_language": "de"}},
     "light": {"viewport": {"width": 1440, "height": 900}, "store": {**ENGLISH, "kiboto_look": LIGHT}},
+    # a household wallpaper: a refresh shows it from the first frame, a hard one its colour until it is in
+    "wallpaper": {"viewport": {"width": 1440, "height": 900}, "store": ENGLISH, "wallpaper": True},
+    "wallpaper-hard": {"viewport": {"width": 1440, "height": 900}, "store": ENGLISH, "wallpaper": True, "hard": True},
 }
+
+# One colour all over, so the colour shown while it loads is the picture itself: a frame with
+# anything else (the theme's background, black) differs
+WALLPAPER_RGB = (58, 111, 142)
+
+# The administrator adds the picture to everyone's set and makes it the household default; None
+# puts the default back and deletes it
+HOUSEHOLD_WALLPAPER = """async ([image, name]) => {
+  const page = localStorage.getItem('kiboto_page_key') || '';
+  const ask = (method, url, body) =>
+    fetch(url, {
+      method,
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(page ? { 'X-Kiboto-Page': page } : {}) },
+      body: body && JSON.stringify(body),
+    }).then((r) => r.json());
+  if (image) {
+    const added = await ask('POST', '/api/wallpapers/upload', { image, filename: 'reload-test.png', own: false });
+    await ask('POST', '/api/wallpapers/select', { name: added.filename });
+    return added.filename;
+  }
+  await ask('POST', '/api/wallpapers/select', { name: null });
+  await ask('DELETE', '/api/wallpapers/' + encodeURIComponent(name));
+  return null;
+}"""
+
+
+def _picture():
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), WALLPAPER_RGB).save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
 
 # The account keeps the desktop's language (account-desktop-prefs.js) and gives it to every page it
 # signs in: the case's language is put there, and English again for the tests after
@@ -281,9 +318,12 @@ def _check(case):
         for key, value in spec.get("store", {}).items():
             context.add_init_script(f"localStorage.setItem({json.dumps(key)}, {json.dumps(value)})")
         page = context.new_page()
+        picture = None
         try:
             _sign_in(page)
             page.evaluate(PUT_LANGUAGE, spec["store"]["kiboto_language"])
+            if spec.get("wallpaper"):
+                picture = page.evaluate(HOUSEHOLD_WALLPAPER, [_picture(), None])
             _settle(page)
             frames, fcp, shifts = record_reload(page, context, hard=spec.get("hard", False))
             assert any(t >= 0 for t, _ in frames), f"{case}: no frame of the refreshed page was recorded"
@@ -293,6 +333,8 @@ def _check(case):
             changed = changed_squares(page, frames, fcp, areas)
         finally:
             page.evaluate(PUT_LANGUAGE, "en")
+            if picture:
+                page.evaluate(HOUSEHOLD_WALLPAPER, [None, picture])
             browser.close()
     assert not moved and not changed, (
         f"{case}: after the refresh the page moved: {moved or 'no'}; frames differ outside the numbers: "
@@ -307,4 +349,9 @@ def test_a_refresh_changes_only_the_numbers(case):
 
 @pytest.mark.parametrize("case", ["german", "light"])
 def test_a_refresh_in_german_or_the_light_look_changes_only_the_numbers(case):
+    _check(case)
+
+
+@pytest.mark.parametrize("case", ["wallpaper", "wallpaper-hard"])
+def test_a_refresh_with_a_wallpaper_shows_it_from_the_first_frame(case):
     _check(case)

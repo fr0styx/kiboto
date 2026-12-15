@@ -7,7 +7,7 @@ import threading
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -273,6 +273,9 @@ def list_wallpapers(principal: AuthenticatedPrincipal = Depends(get_current_prin
         "household": active,
         "mine": mine,
         "mine_version": max((_version_of(own, f) or 0 for f in mine), default=None),
+        # each picture's own version, the `v` of its one fixed address (cached for good, see _serve)
+        "versions": {f: _version_of(WALLPAPERS_DIR, f) for f in _listed(WALLPAPERS_DIR)},
+        "mine_versions": {f: _version_of(own, f) for f in mine},
         "choice": _choice_for(principal),
         "can_manage": _can_manage(principal),
         "can_upload": _can_upload(principal),
@@ -282,6 +285,32 @@ def list_wallpapers(principal: AuthenticatedPrincipal = Depends(get_current_prin
 
 _SHARED_CACHE = "public, max-age=604800, stale-while-revalidate=86400"
 _OWN_CACHE = "private, max-age=604800"
+# An address with the picture's own version (`?v=`, its time) names those bytes for good: a changed picture
+# gets another address, so the browser keeps it a year without asking again (no wallpaper flash on a refresh)
+_YEAR = "max-age=31536000, immutable"
+
+
+def _cache_for(request: Request, wp_path: str, cache: str) -> str:
+    v = request.query_params.get("v")
+    try:
+        fixed = v is not None and v == str(int(os.path.getmtime(wp_path)))
+    except OSError:
+        fixed = False
+    return f"{cache.split(',')[0]}, {_YEAR}" if fixed else cache
+
+
+def _answer(request: Request, serve_path: str, media_type: str, cache: str, vary: bool = False) -> Response:
+    """The file, or 304 when the browser already holds these bytes (its If-None-Match is their ETag):
+    Starlette's FileResponse sends the ETag but always sends the whole file."""
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": cache}
+    if vary:
+        headers["Vary"] = "Accept"  # WebP or the original, by what the browser takes
+    answer = FileResponse(serve_path, media_type=media_type, headers=headers, stat_result=os.stat(serve_path))
+    etag = answer.headers.get("etag", "")
+    held = request.headers.get("if-none-match", "")
+    if etag and etag in [h.strip().removeprefix("W/") for h in held.split(",")]:
+        return Response(status_code=304, headers={**headers, "ETag": etag})
+    return answer
 
 
 async def _serve(safe: str, wp_path: str, request: Request, cache: str):
@@ -295,16 +324,12 @@ async def _serve(safe: str, wp_path: str, request: Request, cache: str):
     else:
         serve_path = wp_path
         media_type = ALLOWED_TYPES.get(os.path.splitext(safe)[1].lower(), "application/octet-stream")
-    return FileResponse(
-        serve_path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache}
-    )
+    return _answer(request, serve_path, media_type, _cache_for(request, wp_path, cache), vary=True)
 
 
-async def _serve_thumb(safe: str, wp_path: str, cache: str):
+async def _serve_thumb(safe: str, wp_path: str, request: Request, cache: str):
     serve_path, media_type = await run_in_threadpool(_get_thumbnail_wallpaper_path, safe, wp_path)
-    return FileResponse(
-        serve_path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache}
-    )
+    return _answer(request, serve_path, media_type, _cache_for(request, wp_path, cache))
 
 
 @router.get("/wallpapers/download/{filename}")
@@ -317,11 +342,11 @@ async def download_wallpaper(filename: str, request: Request):
 
 
 @router.get("/wallpapers/thumb/{filename}")
-async def get_wallpaper_thumbnail(filename: str):
+async def get_wallpaper_thumbnail(filename: str, request: Request):
     safe, wp_path = _path_for(filename)
     if not safe or not os.path.isfile(wp_path):
         return error_response(404, "Wallpaper not found.")
-    return await _serve_thumb(safe, wp_path, _SHARED_CACHE)
+    return await _serve_thumb(safe, wp_path, request, _SHARED_CACHE)
 
 
 def _own_file(principal: AuthenticatedPrincipal, filename: str) -> tuple[str | None, str]:
@@ -346,12 +371,13 @@ async def download_own_wallpaper(
 @router.get("/wallpapers/mine/thumb/{filename}")
 async def get_own_wallpaper_thumbnail(
     filename: str,
+    request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
 ):
     safe, path = _own_file(principal, filename)
     if not safe:
         return error_response(404, "Wallpaper not found.")
-    return await _serve_thumb(safe, path, _OWN_CACHE)
+    return await _serve_thumb(safe, path, request, _OWN_CACHE)
 
 
 def _decode_upload(body) -> tuple[bytes | None, str, JSONResponse | None]:

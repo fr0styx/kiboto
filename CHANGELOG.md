@@ -350,6 +350,10 @@ Desktop widgets: after a refresh they show the last numbers this browser tab dre
 
 Phone: after a refresh the status summary keeps its place, so the readings and widgets below it no longer jump down when it arrives.
 
+Wallpapers: a household wallpaper keeps one address that the browser keeps for good, so a refresh shows it at once without loading it again. A changed picture gets a new address.
+
+Wallpapers: after a hard refresh the screen shows the wallpaper's own colour until the picture is in, instead of a dark background.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -831,6 +835,8 @@ Front panel: "Your own colour" now colours everything on the screen (rings, bars
 Desktop widgets: the first numbers after a page load were drawn only when they next changed, because the widgets started listening after they had arrived.
 
 Weather widget: without a chosen place it asks for one from the first frame, instead of showing an empty forecast first.
+
+Wallpapers: a person's own wallpaper is shown from the first moment of a refresh too, and a new wallpaper appears only once it has fully loaded, never half drawn or flashing.
 
 #### Removed
 
