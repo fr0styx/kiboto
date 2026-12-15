@@ -144,10 +144,13 @@ def test_the_helpers_own_page_reads_and_a_refused_change_is_logged(client, helpe
     assert me.json()["helper_ends"] == pytest.approx(helper["ends_at"])
     r = client.delete("/api/v1/users/someone", headers=helper["h"])
     assert r.status_code == 403 and r.json()["text"]["msg_key"] == "srv.helper_refused"
-    log = users_db.query_security_audit_logs(limit=5)
-    hit = next(e for e in log if e["event_type"] == "helper.refused")
-    assert hit["actor_username"] == helper["username"]
-    assert hit["details"] == {"helper": True, "method": "DELETE", "area": "/api/users", "why": "never"}
+    # the whole log: other tests may leave lines dated later (a moved clock); look for this one
+    log = users_db.query_security_audit_logs(limit=100000)
+    want = {"helper": True, "method": "DELETE", "area": "/api/users", "why": "never"}
+    assert any(
+        e["event_type"] == "helper.refused" and e["actor_username"] == helper["username"] and e["details"] == want
+        for e in log
+    ), [e for e in log if e["event_type"] == "helper.refused"]
 
 
 def test_every_websocket_is_refused_to_a_helper():
@@ -214,7 +217,7 @@ def test_the_end_time_holds_for_open_sessions_and_new_sign_ins(client, helper, m
     r = client.post("/api/auth/login", json={"username": helper["username"], "password": helper["password"]})
     assert r.status_code == 403 and r.json()["error"] == helper_access.ENDED
     # several log lines can share one timestamp (fast machines): look for the line, not the newest one
-    assert any(e["event_type"] == "helper.signin_ended" for e in users_db.query_security_audit_logs(limit=20))
+    assert any(e["event_type"] == "helper.signin_ended" for e in users_db.query_security_audit_logs(limit=100000))
     fresh = users_db.create_user_session(helper["id"], helper["username"])
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {fresh}"}).status_code == 401
 
@@ -280,7 +283,7 @@ def test_administrators_add_give_more_time_and_end(client, auth_headers, helper)
     assert back.json()["ended"] is False  # more time lets the helper sign in again
     assert client.post("/api/helpers/nobody/end", headers=auth_headers).status_code == 404
     assert client.post("/api/helpers", headers=auth_headers, json={"name": "  "}).json()["error"] == "helper_invalid"
-    kinds = [e["event_type"] for e in users_db.query_security_audit_logs(limit=20)]
+    kinds = [e["event_type"] for e in users_db.query_security_audit_logs(limit=100000)]
     assert {"helper.added", "helper.extended", "helper.ended"} <= set(kinds)
 
 
@@ -366,7 +369,7 @@ def test_a_helpers_sign_in_tells_the_administrators_once(client, helper, monkeyp
     ((args, kw),) = sent
     assert args[0] == "A helper signed in" and kw["event_type"] == "security"
     assert kw["text"]["title_key"] == "alert.helper_signin.title" and kw["text"]["params"]["name"] == "Den Fixer"
-    logins = [e for e in users_db.query_security_audit_logs(limit=50) if e["event_type"] == "auth.login.success"]
+    logins = [e for e in users_db.query_security_audit_logs(limit=100000) if e["event_type"] == "auth.login.success"]
     # the helper's own sign-in line (an administrator's may share its timestamp on fast machines)
     assert any((e.get("details") or {}).get("helper") is True for e in logins), logins
 
