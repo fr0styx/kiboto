@@ -57,14 +57,14 @@ describe('window glass and the wallpaper blur in the stylesheets', () => {
 });
 
 describe('Fine-tune is part of the Windows card', () => {
-  it('sits at the bottom of the card with the three looks, before Corners', () => {
+  it('sits at the bottom of the card, after the three looks and Corners (SettingsLook, setcv-c)', () => {
     const html = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
     const looks = html.indexOf('data-window-style="solid"');
-    const fine = html.indexOf('<details class="effects-fine effects-fine--inside">');
+    const fine = html.indexOf('<details class="effects-fine effects-fine--inside look-fine">');
     const corners = html.indexOf('id="effects-corners-label"');
     expect(looks).toBeGreaterThan(0);
-    expect(fine).toBeGreaterThan(looks);
-    expect(corners).toBeGreaterThan(fine);
+    expect(corners).toBeGreaterThan(looks);
+    expect(fine).toBeGreaterThan(corners);
     const between = html.slice(looks, fine);
     expect(between).not.toContain('<div class="drawer-card'); // no new card opened in between
   });

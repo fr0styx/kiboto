@@ -107,8 +107,9 @@ describe('Effects: the markup', () => {
   it('three looks, corners in words, fine controls folded, no Eco switch', () => {
     for (const n of ['glass', 'soft', 'solid']) expect(html).toContain(`data-window-style="${n}"`);
     expect(html).toContain('data-i18n="effects.extra_round"');
+    // the glow switch is a row of the Windows card above the fold (SettingsLook, setcv-c)
     expect(html).toMatch(
-      /<details class="effects-fine effects-fine--inside">[\s\S]*id="glass-blur-slider"[\s\S]*id="window-glow-toggle"[\s\S]*<\/details>/
+      /id="window-glow-toggle"[\s\S]*<details class="effects-fine[^"]*">[\s\S]*id="glass-blur-slider"[\s\S]*<\/details>/
     );
     expect(html).not.toContain('eco-mode-toggle');
     expect(html).not.toContain('Sharp (6px)');

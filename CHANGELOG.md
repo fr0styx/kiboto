@@ -232,6 +232,10 @@ Videos: finding intros by comparing episodes is on unless an administrator turne
 
 Videos: each folder in Video settings has a ⋯ menu for what it holds, Read again and Stop reading; the graphics chip has Test again; DLNA and casting say whether they are on; turning offline copies off asks first, since every saved copy is deleted.
 
+Settings › You › Look is one page in three columns: the preview and Windows (Glass, Soft or Solid, corners, the glow), Colours (mode, True black, theme, tint, accent colour, Match my wallpaper) and Wallpaper with Dim it and Blur it, plus Language and time at a glance; on a phone it is one column. The wallpaper groups are called Neon and Black (the saved choices stay).
+
+Settings › Away from home shows how you get in (the address with Copy and a QR code) and what can be reached from outside as rows, with the devices on your tailnet, Tailscale's options and Dynamic DNS as one folded row beside them.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -399,6 +403,8 @@ App Center: the Logs tab shows every part's log at once or one part's, by time o
 App Center: the Compose tab shows the file, its .env and its parts with the changed lines marked, what Apply will do, Apply, Save the file only and Undo; it is read-only on a phone.
 
 Videos: two choices for each person in Video settings, both new: Styled subtitles as the film made them or in your own look, and Skip intros by themselves (off unless turned on, and never while watching together).
+
+Settings › System › About and name: the NAS's name, version and update line, tiles for the processor, memory, drive bays, running time and graphics, and for administrators Rename…, which changes the network name and its links through the same checks as Find this NAS by name; the old name keeps answering.
 
 #### Security
 

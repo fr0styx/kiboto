@@ -139,6 +139,11 @@ describe("Appearance's resets", () => {
     const toast = await import('../toast.js');
     const undo = vi.spyOn(toast, 'showActionToast').mockImplementation(() => {});
     settings.initDesktopThemeControls();
+    const { state } = await import('../state.js');
+    state.desktopCustomAccent = '';
+    document.getElementById('desktop-theme-reset-accent-btn')?.click(); // already the theme's colour (setcv-c)
+    expect(document.getElementById('confirm-toast-ok')).toBeNull();
+    state.desktopCustomAccent = '#a855f7';
     for (const [id, title] of [
       ['desktop-theme-reset-accent-btn', 'Back to the theme colour?'],
       ['theme-reset-all-btn', 'Reset the look?'],

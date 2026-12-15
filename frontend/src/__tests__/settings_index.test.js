@@ -88,7 +88,7 @@ describe('the index (built from the markup)', () => {
   });
 
   it('picks up a new setting row, and refuses one without a name', () => {
-    const pane = '<div id="mgmt-pane-glass" class="mgmt-tab-pane" style="display: block;">';
+    const pane = '<div id="mgmt-pane-glass" class="mgmt-tab-pane look-card" style="display: block;">';
     const row = `${pane}<label><input type="checkbox" id="x-new"> <span data-i18n="look.true_black">x</span></label>
       <input type="checkbox" id="x-nameless"><div id="x-new-mount"></div>`;
     const out = extractSettingsIndex(html.replace(pane, row));

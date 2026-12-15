@@ -66,7 +66,7 @@ export async function installHealthSignal(root = document) {
   const card = document.createElement('div');
   card.id = CARD_ID;
   // Help comes last on General, with the report for support (SET-23); next to updates where that page isn't
-  const body = updates.closest('.mgmt-detail-body');
+  const body = root.getElementById('about-side') || updates.closest('.mgmt-detail-body'); // setcv-c: its column
   if (body) body.append(card);
   else updates.insertAdjacentElement('afterend', card);
   try {

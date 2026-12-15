@@ -258,8 +258,6 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
     const langs = ['en', 'de', 'zh', 'fr', 'es'];
     const requiredKeys = [
       'mgmt.subtab_theme',
-      'mgmt.theme_title',
-      'mgmt.theme_desc',
       'mgmt.theme_presets_label',
       'settings.lcd_theme_title',
       'settings.lcd_theme_desc',

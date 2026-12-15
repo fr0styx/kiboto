@@ -983,6 +983,10 @@ export function syncDesktopThemeUI() {
   document.querySelectorAll('.desktop-color-chip').forEach((chip) => {
     chip.classList.toggle('active', chip.dataset.color && chip.dataset.color.toLowerCase() === curAccent.toLowerCase());
   });
+  // the first dot is the theme's own colour (setcv-c, SettingsLook): chosen while no colour of your own is
+  const own = $('desktop-theme-reset-accent-btn');
+  own?.classList.toggle('active', !curAccent);
+  own?.setAttribute('aria-pressed', curAccent ? 'false' : 'true');
 }
 
 export function renderExtractedChips(colors) {
@@ -1421,17 +1425,21 @@ export function initDesktopThemeControls() {
 
   const resetBtn = $('desktop-theme-reset-accent-btn');
   if (resetBtn) {
-    resetBtn.addEventListener('click', () =>
-      askReset(
-        t('settings.reset_accent_title', 'Back to the theme colour?'),
-        t('settings.reset_accent_msg', 'The colour you chose goes, and the theme shows its own colour again.'),
-        () => {
-          ownAccent();
-          applyDesktopTheme(state.desktopTheme, '');
-          saveDesktopThemeToServer(state.desktopTheme, '');
-          syncDesktopThemeUI();
-        }
-      )
+    resetBtn.addEventListener(
+      'click',
+      () =>
+        // already the theme's colour: nothing to ask
+        (state.desktopCustomAccent || loadLook().accent) &&
+        askReset(
+          t('settings.reset_accent_title', 'Back to the theme colour?'),
+          t('settings.reset_accent_msg', 'The colour you chose goes, and the theme shows its own colour again.'),
+          () => {
+            ownAccent();
+            applyDesktopTheme(state.desktopTheme, '');
+            saveDesktopThemeToServer(state.desktopTheme, '');
+            syncDesktopThemeUI();
+          }
+        )
     );
   }
 

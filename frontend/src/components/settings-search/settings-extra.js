@@ -269,7 +269,7 @@ export const SYNONYMS = {
   'mgmt.about_title': 'update, upgrade, version',
   'mgmt.sidebar_network': 'ip, ip address, dhcp, static ip, dns, gateway, ethernet, lan, mtu',
   'mgmt.network_sec_title': 'ip, dhcp, dns, gateway, ethernet, lan',
-  'net.ts_details_title': 'vpn, tailscale, wireguard',
+  'net.ts_this_nas': 'vpn, tailscale, wireguard',
   'fw.title': 'firewall, ports, block, nftables',
   'tls.title': 'https, ssl, tls, certificate, letsencrypt',
   'https.title': 'https, ssl, certificate, acme',
@@ -304,7 +304,7 @@ export const SYNONYMS = {
   'mgmt.sidebar_activity': 'event log, events, history, activity, monitor',
   'setx.apps': 'app center, containers, docker, apps and ai',
   'sec.advisor_title': 'security check, security and access, sign-in, protection',
-  'mgmt.sidebar_appearance': 'look, theme, wallpaper',
+  'mgmt.subtab_look': 'appearance, theme, wallpaper',
   'setx.m_scrub': 'scrub, pool check, data errors, bit rot',
   'setx.m_locate': 'locate, blink, which drive, bay light',
 };

@@ -77,6 +77,12 @@ function html(st) {
     </form>`;
 }
 
+/** The row it folds into on Away from home: "Dynamic DNS · Off" (SettingsAway). */
+export function foldLine(st, doc = document) {
+  const line = doc.getElementById('ddns-fold-line');
+  if (line) line.textContent = `${t('setcv.ddns', 'Dynamic DNS')} · ${ddnsStatus(st)}`;
+}
+
 /** Draws the card into mount and wires it; returns the state shown. */
 export async function renderDdnsCard(mount = document.getElementById('ddns-card')) {
   if (!mount) return null;
@@ -88,6 +94,7 @@ export async function renderDdnsCard(mount = document.getElementById('ddns-card'
     return null;
   }
   mount.innerHTML = html(st);
+  foldLine(st);
   const $ = (id) => /** @type {any} */ (mount.querySelector(`#${id}`));
   const err = $('ddns-error');
   const say = (msg) => {
@@ -127,6 +134,7 @@ export async function renderDdnsCard(mount = document.getElementById('ddns-card'
     try {
       const after = await api.post('/api/network/ddns/update', {});
       $('ddns-status').textContent = ddnsStatus({ ...after, enabled: true });
+      foldLine({ ...after, enabled: true });
       if (after.last_error) say(after.last_error);
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));

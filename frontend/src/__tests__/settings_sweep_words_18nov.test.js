@@ -13,23 +13,9 @@ describe('Settings sweep words (18 Nov)', () => {
     await setLanguage('en');
   });
 
-  it('the slider scales and the preview label carry their keys', () => {
-    for (const k of [
-      'gls.dim_0',
-      'gls.dim_mid',
-      'gls.dim_max',
-      'gls.wblur_0',
-      'gls.wblur_15',
-      'gls.wblur_30',
-      'gls.gblur_0',
-      'gls.gblur_24',
-      'gls.gblur_40',
-      'gls.op_30',
-      'gls.op_72',
-      'gls.op_95',
-      'mgmt.preview_ratio',
-      'upx.policy_on',
-    ]) {
+  it('the preview label and the UPS policy carry their keys', () => {
+    // the slider scales went with the Look board (setcv-c): each slider says its own value
+    for (const k of ['mgmt.preview_title', 'upx.policy_on']) {
       expect(MW).toContain(`data-i18n="${k}"`);
     }
     expect(MW).not.toMatch(/High Sheer|Ultra-Deep|16:9 PREVIEW|>ACTIVE<|>ONLINE</);

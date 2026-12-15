@@ -18,7 +18,7 @@ import { renderHome, renderPortRows, showTailscaleOptions } from './network-home
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
-import { formatBytes as formatSize, formatDateTime, formatFixed } from '../../format.js';
+import { formatBytes as formatSize, formatDate, formatDateTime, formatFixed } from '../../format.js';
 import { hideAdminOnly } from '../../admin-only.js';
 import { setIconLabel } from '../../ui/primitives.js';
 
@@ -382,6 +382,21 @@ export function keyExpiryText(ts) {
   return { text: t('net.ts_key_expired', 'Expired: sign in again'), tone: 'crit' };
 }
 
+/** "sign-in renews 3 Mar 2027" on Away from home's connected line (SettingsAway), when it ever does. */
+export function renewsText(ts) {
+  const days = ts?.key_expiry_days; // null: the sign-in never expires
+  if (!ts?.key_expiry || days === null || days === undefined) return '';
+  return t('setcv.renews', 'sign-in renews {date}', { date: formatDate(ts.key_expiry) });
+}
+
+function showRenews(ts) {
+  const box = document.getElementById('ts-details');
+  if (box) box.dataset.renews = renewsText(ts);
+  const line = document.getElementById('away-how-line');
+  if (line?.textContent && box?.dataset.renews && !line.textContent.includes(box.dataset.renews))
+    line.textContent += ` · ${box.dataset.renews}`;
+}
+
 /** The exit node's state in words (D5: "Use your home internet when away"). */
 export function homeInternetText(ts) {
   if (ts?.is_exit_node) return t('net.ts_exit_in_use', 'In use');
@@ -437,6 +452,7 @@ async function loadTailscaleDetails() {
     expiryEl.textContent = expiry.text;
     expiryEl.dataset.tone = expiry.tone;
   }
+  showRenews(ts);
   const reauth = document.getElementById('btn-ts-reauth');
   if (reauth) reauth.style.display = '';
 

@@ -152,6 +152,18 @@ export function syncPageHead(entry, group, hub, root = document) {
   return head;
 }
 
+// pages drawn to their boards by settings-pages.js (setcv-c), loaded when one of them opens
+const DRAWN = ['you/look', 'you/desktop', 'away/away', 'system/about', 'system/updates'];
+
+/** The open page is named on the window (its layout follows it) and a drawn page is drawn. */
+export function drawPageOf(page, root = document) {
+  const win = root.getElementById?.('management-window');
+  if (win) win.dataset.settingsAt = page || '';
+  if (!DRAWN.includes(page || '')) return false;
+  import('./settings-pages.js').then((m) => m.drawPage(page, root)).catch(() => {});
+  return true;
+}
+
 /**
  * Back on a phone (phone-shell.js calls the window's pageBack): a page opened from the Overview's
  * list goes back to the list; anything else lets the phone close Settings.
@@ -197,6 +209,7 @@ export function syncSettingsNav(entry, root = document, win = window) {
   syncPageHead(entry, group, hub, root);
   const page = entry.getAttribute('data-settings-page');
   if (page) writeAddress(page, win);
+  drawPageOf(page, root);
   return group;
 }
 

@@ -6,6 +6,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
+import { copyText } from '../utils.js';
 import { pollWhileOpen } from '../poll-while-open.js';
 import { stateBlock } from './state-block.js';
 import { installExposure, renderExposure, LINE_ID } from './exposure-line.js';
@@ -319,51 +320,101 @@ export function addressesView(addresses = {}, open = appsOpen()) {
   return el('div', { class: 'remote-addr-col' }, main, fold);
 }
 
-async function connectedView(s) {
-  const kiboto = kibotoAddress(s.addresses || {});
-  const apps = (s.addresses || {}).apps || [];
-  const list = addressesView(s.addresses || {});
-  // an app installed after HTTPS was turned on still has a plain address (NFEAT-5)
-  const newApps = s.https && apps.some((a) => !a.url.startsWith('https://'));
-  const actions = el(
-    'div',
-    { class: 'kb-row remote-actions' },
-    !kiboto.startsWith('https://')
-      ? button(t('remote.publish', 'Turn on HTTPS'), 'publish', true)
-      : newApps
-        ? button(t('remote.publish_apps', 'Turn on HTTPS for new apps'), 'publish', true)
-        : null,
-    button(t('remote.disconnect', 'Disconnect'), 'disconnect')
+/** The NAS's short name on the tailnet ("kiboto-home"), else its first address. */
+const shortName = (s) => String(s.name || (s.ips || [])[0] || '').split('.')[0];
+
+/** "As kiboto-home · nothing opened on your router · sign-in renews 3 Mar 2027" (SettingsAway): the
+ *  renewal date comes from the Tailscale details below, once they are read (network.js). */
+export function connectedLine(s, renews = '') {
+  return [
+    t('setcv.as_name', 'As {name}', { name: shortName(s) }),
+    t('setcv.no_router', 'nothing opened on your router'),
+    renews,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Copy and QR code for Kiboto's address, under "Open Kiboto from your phone or laptop". */
+async function addressBox(kiboto) {
+  const copy = el('button', { type: 'button', class: 'btn-pill-toggle is-small', text: t('mw.copy', 'Copy') });
+  copy.addEventListener('click', () =>
+    copyText(kiboto)
+      .then(() => showToast(t('common.copied', 'Copied to clipboard'), 'success'))
+      .catch(() => showToast(t('toast.failed_to_copy', 'Failed to copy'), 'error'))
   );
+  const qr = el(
+    'details',
+    { class: 'away-qr' },
+    el('summary', { class: 'btn-pill-toggle is-small', text: t('fa.qr', 'QR code') })
+  );
+  qr.append(await qrBox(kiboto, t('remote.addr_qr', 'Kiboto address as a QR code')));
   return el(
     'div',
-    { class: 'remote-step' },
-    el('p', {
-      text: t(
-        'remote.connected',
-        'Connected as {name}. On a phone with the Tailscale app signed in to the same network, scan the code to open Kiboto.',
-        { name: s.name || (s.ips || [])[0] || '' }
-      ),
-    }),
+    { class: 'away-addr' },
     el(
       'div',
-      { class: 'kb-row' },
-      kiboto ? await qrBox(kiboto, t('remote.addr_qr', 'Kiboto address as a QR code')) : null,
-      list
+      { class: 'away-addr-text' },
+      el('span', { class: 'sth-muted', text: t('setcv.open_from', 'Open Kiboto from your phone or laptop') }),
+      el('code', { title: kiboto, text: kiboto })
     ),
+    copy,
+    qr
+  );
+}
+
+async function connectedView(s, more = null) {
+  const kiboto = kibotoAddress(s.addresses || {});
+  const apps = (s.addresses || {}).apps || [];
+  const list = addressesView({ ...(s.addresses || {}), kiboto: '' });
+  // an app installed after HTTPS was turned on still has a plain address (NFEAT-5)
+  const newApps = s.https && apps.some((a) => !a.url.startsWith('https://'));
+  const publish = !kiboto.startsWith('https://')
+    ? button(t('remote.publish', 'Turn on HTTPS'), 'publish', true)
+    : newApps
+      ? button(t('remote.publish_apps', 'Turn on HTTPS for new apps'), 'publish', true)
+      : null;
+  // Change…: leave the tailnet (then Tailscale, Headscale or NetBird can be chosen again), or family without VPN
+  const change = el(
+    'details',
+    { class: 'away-change' },
+    el('summary', { class: 'btn-pill-toggle', text: t('setcv.change', 'Change…') }),
+    el('div', { class: 'kb-row remote-actions' }, button(t('remote.disconnect', 'Disconnect'), 'disconnect'), more)
+  );
+  const renews = document.getElementById('ts-details')?.dataset.renews || '';
+  return el(
+    'div',
+    { class: 'remote-step away-how' },
+    el(
+      'div',
+      { class: 'away-how-head' },
+      el(
+        'div',
+        { class: 'away-how-text' },
+        el('strong', {
+          text: s.login_server
+            ? t('setcv.on_headscale', 'Connected to your Headscale server')
+            : t('setcv.on_tailscale', 'Connected to Tailscale'),
+        }),
+        el('span', { class: 'sth-muted', id: 'away-how-line', text: connectedLine(s, renews) })
+      ),
+      change
+    ),
+    kiboto ? await addressBox(kiboto) : null,
+    list.querySelector('li') ? list : null,
     httpsHint(s),
-    actions
+    publish ? el('div', { class: 'kb-row remote-actions' }, publish) : null
   );
 }
 
 /** The card's body for a status from GET /api/network/remote-access. */
-export async function remoteBody(s, nb = null) {
-  const body = await viewFor(s, nb);
+export async function remoteBody(s, nb = null, more = null) {
+  const body = await viewFor(s, nb, more);
   return mayChange() ? body : lookOnly(body);
 }
 
-async function viewFor(s, nb) {
-  if (s.state === 'Running') return connectedView(s);
+async function viewFor(s, nb, more = null) {
+  if (s.state === 'Running') return connectedView(s, more);
   if (nb && nb.state === 'Connected' && nb.ip) return netbirdView(nb);
   if (s.state === 'NeedsLogin' && s.auth_url) return signInView(s);
   return connectForm();
@@ -410,17 +461,20 @@ export async function renderRemoteAccess(card, s = null) {
   zeroVpnBtn.addEventListener('click', () => {
     import('./zero-vpn-dialog.js').then((m) => m.openZeroVpnDialog()).catch(() => {});
   });
+  const running = status.state === 'Running'; // connected: the button goes under Change… (SettingsAway)
   card.replaceChildren(
     el(
       'div',
       { class: 'kb-card kb-card--boxed' },
-      el(
-        'div',
-        { class: 'kb-zvpn-head' },
-        el('div', { class: 'kb-title', text: t('remote.title', 'Use from anywhere') }),
-        zeroVpnBtn
-      ),
-      await remoteBody(status, nb)
+      running
+        ? null
+        : el(
+            'div',
+            { class: 'kb-zvpn-head' },
+            el('div', { class: 'kb-title', text: t('remote.title', 'Use from anywhere') }),
+            zeroVpnBtn
+          ),
+      await remoteBody(status, nb, running ? zeroVpnBtn : null)
     )
   );
   card.querySelector('[data-remote-form]')?.addEventListener('submit', async (e) => {
@@ -522,7 +576,7 @@ export async function installRemoteAccess(mount) {
     card = el('div', { id: CARD_ID });
     mount.append(card);
   }
-  installExposure(mount);
+  installExposure(document.getElementById('away-head-line') || mount); // under the page's title
   loadAwayCards();
   await renderRemoteAccess(card);
 }

@@ -13,7 +13,7 @@ describe('the four Settings tabs carry no fixed English (SET-14)', () => {
   it('the 2FA button and the uptime heading are translated', () => {
     // the 2FA shortcut became My account (SET-19), a page of You (setui-a)
     expect(html).toMatch(/data-settings-page="you\/account"[\s\S]*?data-i18n="account.title"/);
-    expect(html).toContain('data-i18n="mw.uptime_caps"');
+    expect(html).toContain('data-i18n="vmx.f_up"'); // "Running for" on About and name (setcv-c)
     expect(html).not.toContain('>Configure 2FA');
   });
 
