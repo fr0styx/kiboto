@@ -77,3 +77,45 @@ export async function openWhyStopped(vmId, actions = {}) {
   run('start', actions.onStart);
   return modal;
 }
+
+/**
+ * What a machine that is off and short of memory needs ("See why and fix" on its tile): how much it
+ * needs and how much is free for machines now, the machines that hold memory (running or paused),
+ * and the way out: give it less memory in its Settings, or shut one of those down first (from its
+ * own tile; this dialog starts and stops nothing).
+ * @param {string} vmId
+ * @param {{ onEdit?: () => void }} [actions]
+ */
+export function openRoomProblem(vmId, actions = {}) {
+  const vm = vmState.list.find((v) => v.id === vmId) || { id: vmId };
+  const name = vm.name || t('vmm.appliance', 'Virtual machine');
+  const free = vmState.telemetry?.memory_budget?.safe_headroom_gb;
+  const holders = vmState.list.filter((v) => v.id !== vmId && (v.state === 'running' || v.state === 'paused'));
+  const body = html`<p class="vmx-why-text">${t(
+    'vmcv.room_text',
+    '{name} needs {want} GB of memory to start, and {free} GB is free for machines now.',
+    { name, want: vm.ram_gb ?? '—', free: typeof free === 'number' ? free : '—' }
+  )}</p>
+    ${
+      holders.length
+        ? html`<p class="vmx-why-label">${t('vmcv.room_held', 'Memory held now:')}</p>
+          <ul class="vmx-room-list">${holders.map(
+            (v) =>
+              html`<li><span>${v.name}</span><span class="vmx-muted">${t('vmcv.gb', '{gb} GB', { gb: v.ram_gb ?? '—' })}</span></li>`
+          )}</ul>`
+        : ''
+    }
+    <p class="vmx-why-tips">${t('vmcv.room_fix', 'Give it less memory in its Settings, or shut down one of the machines above first.')}</p>`;
+  const footer = html`<button type="button" class="btn-pill-toggle is-small is-primary" data-why="edit">${t('vmcv.room_less', 'Give it less memory')}</button>`;
+  const { modal, close } = openVmDialog({
+    id: 'modal-vm-why',
+    title: t('vmcv.room_title', 'Why {name} cannot start', { name }),
+    body,
+    footer,
+  });
+  modal.querySelector('[data-why="edit"]')?.addEventListener('click', () => {
+    close();
+    actions.onEdit?.();
+  });
+  return modal;
+}

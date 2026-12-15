@@ -71,7 +71,7 @@ export function connectItems(vm) {
  * may only look gets the ways to connect and nothing it would be refused.
  * @returns {import('./menu.js').MenuItem[]}
  */
-export function moreItems(vm, manage = mayManageVms()) {
+export function moreItems(vm, manage = mayManageVms(), short = false) {
   const items = [];
   if (isRunning(vm)) items.push({ cmd: 'all', label: t('vmx.c_all', 'All ways to connect…') });
   if (!manage) return items;
@@ -86,7 +86,8 @@ export function moreItems(vm, manage = mayManageVms()) {
   if (isRunning(vm) || isPaused(vm))
     items.push({ cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true });
   if (isOff(vm)) {
-    if (stoppedByItself(vm)) items.unshift({ cmd: 'start', label: t('vm.start', 'Start') }); // the main button is "See why and fix"
+    // the main button is "See why and fix" (stopped by itself, or short of memory): Start stays here
+    if (stoppedByItself(vm) || short) items.unshift({ cmd: 'start', label: t('vm.start', 'Start') });
     items.push({ cmd: 'clone', label: t('vmx.m_clone', 'Make a copy') });
     items.push({ cmd: 'export', label: t('vmx.m_export', 'Export') });
     // not while it is moved, restored, backed up or copied: the item stays and says why (the server refuses too)
@@ -223,9 +224,10 @@ function crashHtml(vm) {
 }
 
 /** The one main button for the machine's state (nothing an account may not do). A machine that
- *  stopped by itself offers "See why and fix" first; Start is then in "⋯". On the machine's page the
- *  button is the header's main one, so it is drawn filled (`strong`). */
-export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConsole(), strong = false) {
+ *  stopped by itself, or that is off and needs more memory than is free (`short`, roomProblem),
+ *  offers "See why and fix" first; Start is then in "⋯". On the machine's page the button is the
+ *  header's main one, so it is drawn filled (`strong`). */
+export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConsole(), strong = false, short = false) {
   const soft = strong ? 'is-primary' : 'is-soft';
   if (isShuttingDown(vm)) return manage ? raw(shuttingDownActionsHtml(vm)) : '';
   if (isRestarting(vm)) return manage || !vm.restart_late ? raw(restartingActionsHtml(vm)) : '';
@@ -241,8 +243,8 @@ export function mainActions(vm, manage = mayManageVms(), console_ = mayOpenConso
   if (isPaused(vm)) {
     return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main ${soft}" data-act="resume">${t('vm.resume', 'Resume')}</button>`;
   }
-  if (stoppedByItself(vm))
-    return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main" data-act="why">${t('vmcv.see_why', 'See why and fix')}</button>`;
+  if (stoppedByItself(vm) || short)
+    return html`<button type="button" class="btn-pill-toggle is-small vmx-act vmx-main" data-act="${stoppedByItself(vm) ? 'why' : 'room'}">${t('vmcv.see_why', 'See why and fix')}</button>`;
   return html`<button type="button" class="btn-pill-toggle is-small is-primary vmx-act vmx-main btn-vm-start" data-act="start">${t('vm.start', 'Start')}</button>`;
 }
 
@@ -284,9 +286,9 @@ function screenHtml(vm, badge) {
  */
 export function cardHtml(vm, ctx = {}) {
   const badge = stateBadge(vm);
-  const more = moreItems(vm);
-  const id = String(vm.id);
   const problem = roomProblem(vm, ctx.mem);
+  const more = moreItems(vm, mayManageVms(), !!problem);
+  const id = String(vm.id);
   const line = tileLine(vm, ctx.lastBackup || '');
   const ip = shownIp(vm);
   return html`<article class="vmx-card glassmorphic-card kb-box" data-vm-id="${id}" data-tone="${badge.tone}" data-problem="${problem ? '1' : '0'}" data-search="${`${vm.name} ${vm.description || ''}`.toLowerCase()}">
@@ -324,7 +326,7 @@ export function cardHtml(vm, ctx = {}) {
       }
       ${notesHtml(vm, ctx.kvmFix || '')}
       ${discHtml(vm)}
-      <div class="vmx-actions vm-card-actions">${mainActions(vm)}</div>
+      <div class="vmx-actions vm-card-actions">${mainActions(vm, mayManageVms(), mayOpenConsole(), false, !!problem)}</div>
     </div>
   </article>`;
 }

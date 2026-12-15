@@ -6,9 +6,10 @@
  * the page; Go back asks first, as the Snapshots section does.
  */
 import { api } from '../../api.js';
-import { html } from '../../html.js';
+import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { signedUrl } from '../../signed-url.js';
+import { formatNumber } from '../../format.js';
 import { vmState } from './state.js';
 import { connectItems, hasScreen, osHue, osLetter } from './card.js';
 import { agentInstallLines } from './details.js';
@@ -64,6 +65,19 @@ function screenHtml(vm) {
   </div>`;
 }
 
+/** The disk in words: "41 of 128 GB used" while the server read what it takes (only while the
+ *  machine runs: vm_view.disk_used), else its size. */
+export function diskWords(vm) {
+  if (vm?.disk_size_gb == null) return '—';
+  const used = Number(vm.disk_used_bytes);
+  if (!vm.disk_used_bytes || !Number.isFinite(used)) return t('vmcv.gb', '{gb} GB', { gb: vm.disk_size_gb });
+  const gb = used / 1024 ** 3;
+  return t('vmcv.disk_used', '{used} of {size} GB used', {
+    used: formatNumber(gb, { maximumFractionDigits: gb >= 10 ? 0 : 1 }),
+    size: vm.disk_size_gb,
+  });
+}
+
 /** The facts in two columns: where to reach it, its system, guest tools, disk, last backup, start. */
 export function factGridHtml(vm, lastBackup = '') {
   const ip = shownIp(vm);
@@ -83,10 +97,7 @@ export function factGridHtml(vm, lastBackup = '') {
     },
     { k: t('vmcv.system', 'System'), v: vm.description || t('vmm.appliance', 'Virtual machine') },
     { k: t('vmx.agent_title', 'Guest tools'), v: tools },
-    {
-      k: t('vmcv.disk', 'Disk size'),
-      v: vm.disk_size_gb != null ? t('vmcv.gb', '{gb} GB', { gb: vm.disk_size_gb }) : '—',
-    },
+    { k: t('vmcv.disk', 'Disk size'), v: diskWords(vm) },
     {
       k: t('vmcv.last_backup_k', 'Last backup'),
       v: lastBackup || t('vmcv.none_yet', 'None yet'),
@@ -123,7 +134,23 @@ function cadenceWords(c) {
   return t('vmcv.cad_daily', 'daily');
 }
 
-/** The snapshots as a timeline: "You are here", then the newest few with Go back here. */
+const LOCK = raw(
+  '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+);
+
+/** True for a snapshot someone took by hand: the schedule's clean-up removes only its own
+ *  ("auto-" names, backend/services/vm_snapshots.py AUTO_PREFIX), so this one is kept. */
+export const keptSnap = (s) => !!s?.name && !String(s.name).startsWith('auto-');
+
+/** The "Kept" mark of a snapshot the automatic clean-up skips. */
+function keptHtml(s) {
+  if (!keptSnap(s)) return '';
+  const why = t('vmcv.kept_why', 'Kept: automatic clean-up skips it');
+  return html`<span class="vmov-kept" title="${why}"><span class="vmx-sr">${why}</span>${LOCK}<span aria-hidden="true">${t('vmcv.kept_snap', 'Kept')}</span></span>`;
+}
+
+/** The snapshots as a timeline: "You are here", then the newest few with Go back here; the ones
+ *  taken by hand carry "Kept" (the automatic clean-up skips them). */
 export function timelineHtml(vm, snaps, schedule, manage = mayManageVms()) {
   const auto =
     schedule && schedule.enabled
@@ -144,6 +171,7 @@ export function timelineHtml(vm, snaps, schedule, manage = mayManageVms()) {
           s
         ) => html`<li data-snap="${s.name}"><span class="vmov-node" aria-hidden="true"></span><span class="vmov-snap-t"><strong>${s.description || s.name}</strong>
           <span class="vmx-muted">${[s.date || whenShort(s.created_at), snapKind(s)].filter(Boolean).join(' · ')}</span></span>
+          ${keptHtml(s)}
           ${manage ? html`<button type="button" class="vmx-link" data-snap-back>${t('vmcv.go_back', 'Go back here…')}</button>` : ''}</li>`
       )}
     </ol>

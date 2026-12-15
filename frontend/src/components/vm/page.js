@@ -9,10 +9,10 @@
  */
 import { api } from '../../api.js';
 import { html, raw } from '../../html.js';
-import { t } from '../../i18n.js';
+import { getLanguage, t } from '../../i18n.js';
 import { keepFull, vmState } from './state.js';
 import { bindMenu, menuHtml } from './menu.js';
-import { mainActions, moreItems, osHue, osLetter } from './card.js';
+import { mainActions, moreItems, osHue, osLetter, roomProblem } from './card.js';
 import { seedHistory } from './live.js';
 import {
   bindTimeline,
@@ -68,7 +68,8 @@ const BACK_ICON = raw(
  *  the main one (Open screen, Start, Resume) last. */
 function headActions(vm, manage) {
   const extra = manage && isRunning(vm) && !isRestarting(vm);
-  const more = moreItems(vm, manage).filter((i) => !(extra && (i.cmd === 'restart' || i.cmd === 'stop')));
+  const short = !!roomProblem(vm, vmState.telemetry?.memory_budget);
+  const more = moreItems(vm, manage, short).filter((i) => !(extra && (i.cmd === 'restart' || i.cmd === 'stop')));
   return html`${
     extra
       ? html`<button type="button" class="btn-pill-toggle is-small vmx-act" data-act="stop">${t('vmm.shutdown', 'Shut down')}</button>
@@ -76,14 +77,31 @@ function headActions(vm, manage) {
       : ''
   }
     ${more.length ? menuHtml({ id: `vmpg-more-${vm.id}`, label: MORE_ICON, icon: true, items: more, aria: t('vmx.more_for', 'More for {name}', { name: vm.name }) }) : ''}
-    ${mainActions(vm, manage, mayOpenConsole(), true)}`;
+    ${mainActions(vm, manage, mayOpenConsole(), true, short)}`;
 }
 
-/** The line under the name: the state with its dot, and how long it runs. */
+/** "used by Ana and Sam": the accounts that have its screen, text console or remote desktop open
+ *  now (the server's `viewers`), or ''. */
+export function usedByWords(vm) {
+  const names = (Array.isArray(vm?.viewers) ? vm.viewers : []).map(String).filter(Boolean);
+  if (!names.length) return '';
+  let list = names.join(', ');
+  try {
+    list = new Intl.ListFormat(getLanguage(), { type: 'conjunction' }).format(names);
+  } catch {
+    // a browser without ListFormat keeps the commas
+  }
+  return t('vmcv.used_by', 'used by {names}', { names: list });
+}
+
+/** The line under the name: the state with its dot, how long it runs and who uses it now. */
 export function headLine(vm) {
   const badge = stateBadge(vm);
   const s = liveStats(vm);
-  if (s && s.uptime != null) return t('vmx.up', 'Running for {time}', { time: uptimeWords(s.uptime) });
+  if (s && s.uptime != null)
+    return [t('vmx.up', 'Running for {time}', { time: uptimeWords(s.uptime) }), usedByWords(vm)]
+      .filter(Boolean)
+      .join(' · ');
   return vm.description ? `${badge.text} · ${vm.description}` : badge.text;
 }
 
@@ -144,6 +162,7 @@ const shapeKey = (vm) =>
     vm.turn_off_offered,
     vm.held || '',
     mayManageVms(),
+    roomProblem(vm, vmState.telemetry?.memory_budget),
   ].join('|');
 
 async function drawSection(root, vm) {

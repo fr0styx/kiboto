@@ -39,7 +39,7 @@ import {
   sshKeysFrom,
   suggestName,
 } from './create-choices.js';
-import { choiceForEntry, expressHtml, expressOk, gridHtml, pickerHtml } from './create-picker.js';
+import { choiceForEntry, expressHtml, expressOk, gridHtml, newMachinePlace, pickerHtml } from './create-picker.js';
 
 const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
 export const STEP_COUNT = 4;
@@ -722,6 +722,7 @@ async function readHomeForNew() {
     .then(() => api.get('/api/vms/household'))
     .catch(() => null);
   vmState.homeForNew = house?.settings?.network === 'home';
+  vmState.newPlace = newMachinePlace(house);
 }
 
 async function loadData(s) {
@@ -793,7 +794,7 @@ export function openVmCreateWizard(opts = {}) {
       else li.removeAttribute('aria-current');
     });
     const picked = s.step === 1 && !!s.choice;
-    slot.innerHTML = s.step === 1 ? String(expressHtml(s, vmState.telemetry)) : '';
+    slot.innerHTML = s.step === 1 ? String(expressHtml(s, vmState.telemetry, vmState.newPlace)) : '';
     btn('back').hidden = s.step === 1;
     btn('cancel').hidden = s.step === 1; // the header's ✕ closes the first screen
     btn('next').hidden = s.step === STEP_COUNT || (s.step === 1 && !picked);

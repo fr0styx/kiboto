@@ -282,8 +282,8 @@
     margin-top: 6px !important;
   }
 
-  /* General Modals on Mobile */
-  .smart-modal-window:not(#copy-toast),
+  /* General Modals on Mobile (a VM sheet rises from the bottom instead: 90-vm-rebuild.css) */
+  .smart-modal-window:not(#copy-toast):not(.vmx-sheet),
   #folder-browser-modal .smart-modal-window,
   #setup-wizard-modal .smart-modal-window,
   .container-inspector-window,

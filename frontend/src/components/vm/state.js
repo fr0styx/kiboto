@@ -17,11 +17,13 @@ export const vmState = {
   /** @type {null | { last: Map<string, number>, covered: Set<string>, count: Map<string, number> }} each machine's newest backup (library.js backupFacts) */
   backups: null,
   homeForNew: false, // the household gives new machines the home network (Virtual Machines settings)
+  /** @type {null | { pool: string, free: number }} where new machines are made and its free space (create-picker.js) */
+  newPlace: null,
   loaded: false, // the first read of the list has answered (the library shows tiles, not placeholders)
 };
 
 /** The fields the light list carries (backend/services/vm_view.py: _LIGHT_KEYS, then ip, network,
- *  stats and held): one it leaves out is no longer true, the rest of the record stays. */
+ *  stats, pending, viewers and held): one it leaves out is no longer true, the rest of the record stays. */
 export const LIGHT_FIELDS = [
   'id',
   'name',
@@ -44,6 +46,7 @@ export const LIGHT_FIELDS = [
   'stats',
   'held',
   'pending',
+  'viewers',
 ];
 
 /**

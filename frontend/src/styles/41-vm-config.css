@@ -44,9 +44,13 @@
   min-height: 400px;
   background: var(--lt-b-0e1a1cff, #0e1a1c) !important;
   border: 1px solid var(--kb-line-12) !important;
-  border-radius: var(--window-radius, 14px) !important;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
   transition: width 0.18s ease, height 0.18s ease, border-radius 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* a VM sheet keeps its own top-only corners (90-vm-rebuild.css) */
+.vm-modal-window:not(.vmx-sheet) {
+  border-radius: var(--window-radius, 14px) !important;
 }
 
 .vm-modal-window.active-window {

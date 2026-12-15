@@ -1605,6 +1605,13 @@ def _ws_credential(websocket: WebSocket) -> tuple[str | None, bool]:
     return cookie, bool(cookie)
 
 
+def _viewer_name(who: dict[str, Any]) -> str:
+    """The name the machine's page shows for whoever opened its screen or console."""
+    from backend.services import vm_viewers
+
+    return vm_viewers.shown_name(who.get("user_id"), who.get("username"))
+
+
 SCREEN_GONE = "The machine is not running. Start it first."  # close reason: ASCII, under 123 bytes
 
 
@@ -1660,11 +1667,15 @@ async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
     sock = vm_qemu.vnc_socket(vm_id)
     use_sock = await asyncio.to_thread(os.path.exists, sock)
 
+    from backend.services import vm_viewers
     from backend.services.console_proxy import stream_socket_to_websocket
 
-    await stream_socket_to_websocket(
-        websocket, vnc_host, vnc_port, path=sock if use_sock else None, **console_shares.proxy_options(share)
-    )
+    # the page says who has the screen open; a share link names no one
+    who_name = "" if share is not None else await asyncio.to_thread(_viewer_name, who)
+    with vm_viewers.watching(vm_id, who_name):
+        await stream_socket_to_websocket(
+            websocket, vnc_host, vnc_port, path=sock if use_sock else None, **console_shares.proxy_options(share)
+        )
 
 
 @router.websocket("/{vm_id}/serial/ws")
@@ -1706,9 +1717,11 @@ async def websocket_vm_serial(websocket: WebSocket, vm_id: VmId):
     if not sock_path:
         sock_path = sock_candidates[0]
 
+    from backend.services import vm_viewers
     from backend.services.console_proxy import stream_unix_socket_to_websocket
 
-    await stream_unix_socket_to_websocket(websocket, sock_path)
+    with vm_viewers.watching(vm_id, await asyncio.to_thread(_viewer_name, who)):
+        await stream_unix_socket_to_websocket(websocket, sock_path)
 
 
 _START_KEEPS = (

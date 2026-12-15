@@ -495,6 +495,7 @@
 .vmov-snap-t strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kb-text-strong); }
 .vmov-snap-t .vmx-muted { font-size: var(--kb-fs-xs); }
 .vmov-line .vmx-link { min-height: 32px; font-size: var(--kb-fs-sm); }
+.vmov-kept { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .vmov-note { margin: 0; }
 @media (max-width: 1024px) {
   .vmov { grid-template-columns: minmax(0, 1fr); }
@@ -553,17 +554,29 @@
    as a bar with one line, compact rows (a small screen, the name, the state and one button), and a
    tap raises the machine's sheet from the bottom. */
 .vmx-ph-line, .vmx-mem-phone { display: none; }
-.vmx-backdrop.is-sheet { align-items: flex-end; padding: 0; }
-.vmx-backdrop.is-sheet > .smart-modal-window.vm-modal-window.vmx-dlg { width: 100%; max-width: 560px; max-height: 86vh; border-radius: 18px 18px 0 0; }
-.vmsh { display: flex; flex-direction: column; gap: 12px; }
-.vmsh-head { display: flex; align-items: center; gap: 10px; }
-#vm-manager-window .vmx-os.vmsh-os, .vmx-os.vmsh-os { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 10px; font-size: var(--kb-fs-lg); font-weight: 800; color: rgb(var(--kb-on-scrim-rgb)); }
+/* the list stays readable behind the sheet, dimmed but not blurred (VMPhone) */
+.vmx-backdrop.is-sheet { align-items: flex-end; padding: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* on the phone it rises to the tab bar, which stays on top (56-phone.css) */
+body.phone-shell .vmx-backdrop.is-sheet { padding-bottom: var(--phone-page-bottom, calc(61px + env(safe-area-inset-bottom, 0px))); }
+.vmx-backdrop.is-sheet > .smart-modal-window.vm-modal-window.vmx-dlg.vmx-sheet { width: 100%; max-width: 560px; height: auto; max-height: 86vh; margin: 0; border-radius: 22px 22px 0 0; display: flex; flex-direction: column; }
+.vmx-sheet > .vmx-dlg-body { padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+.vmx-grab { flex: none; display: grid; place-items: center; align-self: center; width: 64px; min-height: 24px; margin: 4px 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.vmx-grab > span { width: 40px; height: 5px; border-radius: 3px; background: var(--kb-text-muted); }
+.vmx-grab:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+.vmsh { display: flex; flex-direction: column; gap: 14px; }
+.vmsh-head { display: flex; align-items: center; gap: 12px; }
+#vm-manager-window .vmx-os.vmsh-os, .vmx-os.vmsh-os { display: grid; place-items: center; flex: none; width: 84px; height: 48px; padding: 0; border-radius: 8px; font-size: var(--kb-fs-lg); font-weight: 800; color: rgb(var(--kb-on-scrim-rgb)); }
+.vmsh-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vmsh-name { margin: 0; overflow: hidden; font-size: var(--kb-fs-heading); font-weight: 800; color: var(--kb-text-strong); white-space: nowrap; text-overflow: ellipsis; }
 .vmsh-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
-.vmsh-main { min-height: 48px; justify-content: center; font-size: var(--kb-fs); }
-.vmsh-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
-.vmsh-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; padding: 8px 4px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-4); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
-.vmsh-rows { display: flex; flex-direction: column; }
-.vmsh-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 4px; border: 0; border-top: 1px solid var(--kb-line-8); background: none; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.vmsh-main { min-height: 52px; justify-content: center; gap: 8px; border-radius: 14px; font-size: var(--kb-fs); }
+.vmsh-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.vmsh-tile { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--kb-glaze-6); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); font-weight: 700; text-align: left; cursor: pointer; }
+.vmsh-tile > svg { flex: none; color: var(--kb-text-muted); }
+.vmsh-rows { display: flex; flex-direction: column; padding-top: 4px; border-top: 1px solid var(--kb-line-8); }
+.vmsh-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 2px; border: 0; background: none; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.vmx-room-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.vmx-room-list > li { display: flex; justify-content: space-between; gap: 12px; }
 .vmsh-row > span { display: flex; flex-direction: column; gap: 1px; }
 .vmsh-row .vmx-muted { font-size: var(--kb-fs-xs); }
 .vmsh-row.is-danger { color: var(--kb-text-crit); }

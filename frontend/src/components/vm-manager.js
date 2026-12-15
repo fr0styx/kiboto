@@ -31,7 +31,7 @@ import { bindMenu, menuHtml } from './vm/menu.js';
 import { cardHtml, cardStructKey, patchLive, roomProblem, sizeBars, sshCommand } from './vm/card.js';
 import { isPhone, openPhoneSheet } from './vm/phone-sheet.js';
 import { recordHistory, refreshShots, startLive, stopLive, watchThumbs } from './vm/live.js';
-import { openWhyStopped } from './vm/why-stopped.js';
+import { openRoomProblem, openWhyStopped } from './vm/why-stopped.js';
 import { openAllBackups } from './vm/backups-all.js';
 import { openVmDevicesPage } from './vm/devices-page.js';
 import { openVmSettings } from './vm/settings-page.js';
@@ -595,7 +595,8 @@ function tileKey(vm, index) {
 function renderSummary(vms) {
   const summary = document.getElementById('vm-summary');
   if (!summary) return;
-  const parts = vms && vms.length ? summaryParts(vms) : [];
+  const mem = vmState.telemetry?.memory_budget;
+  const parts = vms && vms.length ? summaryParts(vms, (v) => !!roomProblem(v, mem)) : [];
   summary.innerHTML = String(
     html`${parts.map((p) => html`<span class="vmx-count" data-tone="${p.tone}"><i class="vmx-dot" aria-hidden="true"></i>${p.text}</span>`)}`
   );
@@ -724,6 +725,7 @@ export function runCardAction(vmId, act) {
     snapshots: () => openMachinePage(vmId, 'snapshots'),
     backups: () => openMachinePage(vmId, 'backups'),
     why: () => openWhyStoppedFor(vmId),
+    room: () => openRoomProblem(vmId, { onEdit: () => openMachinePage(vmId, 'settings') }),
     clone: () => openCloneDialog(vm),
     export: () => openExportDialog(vm),
     eject: () => ejectDisc(vm),

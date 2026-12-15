@@ -7,6 +7,7 @@
  */
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { formatBytes } from '../../format.js';
 import { osHue, osLetter } from './card.js';
 import { networkChoices } from './edit-extra.js';
 import { networkChoiceWords } from './words.js';
@@ -78,8 +79,23 @@ export function filterTiles(tiles, filter = 'all', query = '') {
 /** True when the chosen system needs nothing more to be made and started (Express setup). */
 export const expressOk = (s) => !!s.entry && (s.choice === 'download' || s.choice === 'haos');
 
-/** The checks under the Express setup: free memory, and what is downloaded first. */
-export function expressChecks(s, telemetry) {
+/**
+ * Where new machines are made and its free space from the last reading (GET /api/vms/household: the
+ * pool offered whose machines' folder is the one in use; no drive is woken to read it), or null on a
+ * NAS whose pools Kiboto does not manage or before the pool was ever read.
+ * @param {any} house
+ * @returns {{ pool: string, free: number } | null}
+ */
+export function newMachinePlace(house) {
+  const at = house?.places?.machines;
+  const c = (house?.choices?.places || []).find((p) => p && p.machines === at);
+  const free = c?.space?.free;
+  return c && typeof free === 'number' ? { pool: String(c.pool || ''), free } : null;
+}
+
+/** The checks under the Express setup: free memory, the free space where the machine is made (the
+ *  disk grows up to its size there), and what is downloaded first. */
+export function expressChecks(s, telemetry, place = null) {
   const out = [];
   const free = Number(telemetry?.memory_budget?.safe_headroom_gb);
   const need = Number(s.hw?.ram_gb) || 0;
@@ -89,6 +105,22 @@ export function expressChecks(s, telemetry) {
         ? { tone: 'ok', text: t('vmcv.mem_ok', 'Enough memory: {need} of {free} GB free', { need, free }) }
         : { tone: 'warn', text: t('vmcv.mem_short', 'Needs {need} GB of memory, {free} GB is free', { need, free }) }
     );
+  if (place && place.pool) {
+    const gb = Number(s.hw?.disk_size_gb) || 0;
+    const size = formatBytes(place.free);
+    out.push(
+      place.free >= gb * 1024 ** 3
+        ? { tone: 'ok', text: t('vmcv.pool_free', '{pool} has {size} free', { pool: place.pool, size }) }
+        : {
+            tone: 'warn',
+            text: t('vmcv.pool_tight', '{pool} has {size} free, less than the {gb} GB disk', {
+              pool: place.pool,
+              size,
+              gb,
+            }),
+          }
+    );
+  }
   if (s.entry && !s.entry.downloaded)
     out.push({
       tone: '',
@@ -212,7 +244,7 @@ export function pickerHtml(s, planned) {
 }
 
 /** The Express setup in the footer: the chips (each opens Customize) and the checks. */
-export function expressHtml(s, telemetry) {
+export function expressHtml(s, telemetry, place = null) {
   if (!s.choice || !['download', 'cloud', 'haos', 'windows'].includes(s.choice)) return '';
   const net = networkChoices().find((n) => n.id === s.network) || { id: s.network };
   const chips = [
@@ -225,7 +257,7 @@ export function expressHtml(s, telemetry) {
   return html`<div class="vmcr-express">
     <div class="vmcr-chips"><span class="vmcr-x">${t('vmcv.express', 'Express setup')}</span>
       ${chips.map(([k, v]) => html`<button type="button" class="vmcr-chip" data-wiz="next" aria-label="${t('vmcv.change_x', 'Change {what}: {value}', { what: k, value: v })}">${v}</button>`)}</div>
-    <div class="vmcr-checks">${expressChecks(s, telemetry).map((c) => html`<span data-tone="${c.tone}"><i class="vmx-dot" aria-hidden="true"></i>${c.text}</span>`)}</div>
+    <div class="vmcr-checks">${expressChecks(s, telemetry, place).map((c) => html`<span data-tone="${c.tone}"><i class="vmx-dot" aria-hidden="true"></i>${c.text}</span>`)}</div>
     ${expressOk(s) ? '' : html`<p class="vmx-muted">${t('vmcv.needs_more', 'This system needs a few answers first: Customize first asks them.')}</p>`}
     <div class="vmx-progress" hidden><progress class="vmx-progress-bar" max="100"></progress><p class="vmx-progress-words" role="status" aria-live="polite"></p></div>
   </div>`;

@@ -12,7 +12,8 @@ import { asDialog } from './dialog-a11y.js';
  * keepOpen: while it answers true, a click on the backdrop or Escape leaves the dialog open (its own
  * Close buttons still close it), e.g. while it shows something that is shown only once.
  * host: a window to fill instead of a dialog over the page (the new machine inside the VM window).
- * sheet: raised from the bottom, as on a phone (a machine's sheet).
+ * sheet: raised from the bottom over the dimmed page, as on a phone (a machine's sheet): no title bar,
+ *   a grabber on top that closes it (as a tap beside it and Escape do); the body names what it is for.
  * head: markup in place of the plain title (a badge and a line under it); title still names the dialog.
  * @param {{ id: string, title: string, body: any, footer?: any, wide?: boolean, onClose?: () => void,
  *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean, head?: any }} o
@@ -24,11 +25,16 @@ export function openVmDialog(o) {
   const modal = document.createElement('div');
   modal.id = o.id;
   modal.className = `smart-modal-backdrop vmx-backdrop${o.host ? ' is-page' : ''}${o.sheet ? ' is-sheet' : ''}`;
-  modal.innerHTML = html`<div class="smart-modal-window vm-modal-window vmx-dlg${o.wide ? ' is-wide' : ''}">
-    <div class="smart-modal-header">
+  const close_ = t('diagnostics.close_btn', 'Close');
+  modal.innerHTML = html`<div class="smart-modal-window vm-modal-window vmx-dlg${o.wide ? ' is-wide' : ''}${o.sheet ? ' vmx-sheet' : ''}"${o.sheet ? html` aria-label="${o.title}"` : ''}>
+    ${
+      o.sheet
+        ? html`<button type="button" class="vmx-close vmx-grab" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true"></span></button>`
+        : html`<div class="smart-modal-header">
       <div class="smart-modal-title">${o.head || html`<span>${o.title}</span>`}</div>
-      <button type="button" class="btn-pill-toggle is-ghost is-small vmx-close" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
-    </div>
+      <button type="button" class="btn-pill-toggle is-ghost is-small vmx-close" aria-label="${close_}" data-i18n-aria-label="diagnostics.close_btn" title="${close_}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
+    </div>`
+    }
     <div class="smart-modal-body vmx-dlg-body">${o.body}</div>
     ${o.footer ? html`<div class="smart-modal-footer vmx-dlg-foot">${o.footer}</div>` : ''}
   </div>`;

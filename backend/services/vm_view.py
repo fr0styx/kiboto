@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 from typing import Any
 
-from backend.services import vm_guest, vm_host, vm_net, vm_pending, vm_stats, vm_store
+from backend.services import vm_guest, vm_host, vm_net, vm_pending, vm_stats, vm_store, vm_viewers
 
 ALIVE = ("running", "paused", "shutting_down")
 SRV = "srv."  # the server texts' key prefix in the locale files
@@ -172,6 +173,7 @@ def light(vm: dict[str, Any], running: bool) -> dict[str, Any]:
         network=vm_net.view(vm, running),
         stats=vm_stats.stats(vm) if running else None,
         pending=vm_pending.changes(vm) if running else [],  # "Changes apply after a restart"
+        viewers=vm_viewers.names(str(vm.get("id") or "")) if running else [],  # "used by Ana and Sam"
     )
     out.update(restart_view(str(vm.get("id") or "")))
     return out
@@ -190,6 +192,21 @@ def launcher(vm: dict[str, Any], console: bool) -> dict[str, Any]:
     }
 
 
+def disk_used(vm: dict[str, Any], running: bool) -> int | None:
+    """What the machine's disk takes on its pool now (the blocks its file holds; a qcow2 or sparse
+    disk grows up to its size), or None. Read only while it runs, when its pool is awake: a page
+    of a stopped machine must not wake a sleeping drive. A disk that is not a plain file (a block
+    device) has no such number."""
+    path = str(vm.get("disk_path") or "")
+    if not running or not path:
+        return None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return int(st.st_blocks) * 512 if stat.S_ISREG(st.st_mode) else None
+
+
 def full(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     """The machine with everything the pages show."""
     out = dict(vm)
@@ -202,6 +219,7 @@ def full(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     out["ssh_command"] = ssh_command(vm, out["ip"])
     out["clipboard"] = {"channel": bool(vm.get("clipboard_channel"))}
     out["disk_bus"] = vm.get("disk_bus") or "virtio"
+    out["disk_used_bytes"] = disk_used(vm, running)  # "41 of 128 GB used" on the machine's page
     # the readings kept while Kiboto runs, so a machine's page draws its graphs at once
     out["stats_history"] = vm_stats.history(str(vm.get("id") or "")) if running else None
     return out

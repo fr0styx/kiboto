@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
-from backend.services import cast_find, console_shares, vm_desktop, vm_spice
+from backend.services import cast_find, console_shares, vm_desktop, vm_spice, vm_viewers
 
 router = APIRouter(tags=["Virtual Machines"])
 VmId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -223,7 +223,9 @@ async def desktop_tunnel(websocket: WebSocket, vm_id: VmId):
         await asyncio.to_thread(vm_desktop.remember_session, entry)
 
     on_open = opened if entry.get("remember") else None
-    await guac_tunnel.run(websocket, address, entry["params"], entry["screen"], on_open=on_open)
+    name = await asyncio.to_thread(vm_viewers.shown_name, entry.get("user_id"))
+    with vm_viewers.watching(vm_id, name):  # the machine's page says who uses it
+        await guac_tunnel.run(websocket, address, entry["params"], entry["screen"], on_open=on_open)
 
 
 @router.post("/vms/{vm_id}/spice/file", dependencies=[Depends(require_scope(*USE_SCOPES))])

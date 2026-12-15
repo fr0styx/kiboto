@@ -342,8 +342,8 @@ body.mobile-mode #desktop-widgets-container .cal-glance-bar {
   margin-top: 6px !important;
 }
 
-  /* General Modals on Mobile */
-  body.mobile-mode .smart-modal-window:not(#copy-toast),
+  /* General Modals on Mobile (a VM sheet rises from the bottom instead: 90-vm-rebuild.css) */
+  body.mobile-mode .smart-modal-window:not(#copy-toast):not(.vmx-sheet),
   body.mobile-mode #folder-browser-modal .smart-modal-window,
   body.mobile-mode #setup-wizard-modal .smart-modal-window,
   body.mobile-mode .container-inspector-window,

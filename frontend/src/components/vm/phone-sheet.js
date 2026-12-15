@@ -1,6 +1,6 @@
 /**
- * A machine on a phone (VMPhone board): a tap on its row raises a sheet from the bottom with the
- * state, a big Open screen, tiles for the usual steps (Shut down, Restart or Start, Snapshots,
+ * A machine on a phone (VMPhone board): a tap on its row raises a sheet from the bottom over the
+ * dimmed list (a grabber on top, no title bar) with its name and state, a big Open screen, tiles for the usual steps (Shut down, Restart or Start, Snapshots,
  * Settings), Take a snapshot now, All details and Force off. Each button does what the same button
  * on the tile or the page does (vmState.act), or opens the machine's page on its section.
  */
@@ -25,6 +25,7 @@ const ICON = {
   take: 'M12 5v14 M5 12h14',
   page: 'M9 6l6 6-6 6',
   force_off: 'M18 6L6 18 M6 6l12 12',
+  screen: 'M3 5h18v11H3z M8 20h8 M12 16v4',
 };
 const icon = (k) =>
   raw(
@@ -85,9 +86,10 @@ export function sheetHtml(vm, manage = mayManageVms(), console_ = mayOpenConsole
   return html`<div class="vmsh">
     <div class="vmsh-head">
       <span class="vmx-os vmsh-os" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
-      <p class="vmsh-line" data-tone="${badge.tone}"><i class="vmx-dot" aria-hidden="true"></i>${sheetLine(vm)}</p>
+      <div class="vmsh-title"><h2 class="vmsh-name">${vm.name}</h2>
+        <p class="vmsh-line" data-tone="${badge.tone}"><i class="vmx-dot" aria-hidden="true"></i>${sheetLine(vm)}</p></div>
     </div>
-    ${it.main ? html`<button type="button" class="btn-pill-toggle is-primary vmsh-main" data-act="screen">${t('vmcv.open_screen', 'Open screen')}</button>` : ''}
+    ${it.main ? html`<button type="button" class="btn-pill-toggle is-primary vmsh-main" data-act="screen">${icon('screen')}${t('vmcv.open_screen', 'Open screen')}</button>` : ''}
     <div class="vmsh-tiles">${it.tiles.map(
       (x) => html`<button type="button" class="vmsh-tile" ${attrs(x)}>${icon(x.k)}<span>${x.label}</span></button>`
     )}</div>

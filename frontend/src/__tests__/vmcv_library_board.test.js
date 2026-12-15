@@ -113,7 +113,7 @@ describe('the library head and the Memory card (VMLibrary)', () => {
     expect(summaryParts([HA, DEB, MC, UBU, CRASHED])).toEqual([
       { tone: 'ok', text: '2 running' },
       { tone: 'plain', text: '1 paused · 1 off' },
-      { tone: 'warn', text: '1 need a look' },
+      { tone: 'warn', text: '1 needs a look' },
     ]);
     expect(summaryParts([HA])).toEqual([{ tone: 'ok', text: '1 running' }]);
   });
@@ -124,7 +124,9 @@ describe('the library head and the Memory card (VMLibrary)', () => {
     await flush();
     expect($('.vmx-top .vmx-title').textContent).toBe('Machines');
     const counts = [...document.querySelectorAll('#vm-summary .vmx-count')];
-    expect(counts.map((c) => c.dataset.tone)).toEqual(['ok', 'plain']);
+    // Fedora test needs 10 GB and 8 GB is free: it is off and needs a look, as the board counts it
+    expect(counts.map((c) => c.dataset.tone)).toEqual(['ok', 'plain', 'warn']);
+    expect(counts.map((c) => c.textContent)).toEqual(['2 running', '1 paused · 2 off', '1 needs a look']);
     expect(counts[0].querySelector('.vmx-dot')).not.toBeNull();
     expect($('#vm-search-box').hidden).toBe(false);
     expect($('#btn-vm-create').textContent).toContain('New machine');

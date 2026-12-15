@@ -240,6 +240,8 @@ Settings › System › Diagnostics lists its read-only tools in groups (Space a
 
 Where the space goes opens in the same side sheet, from Diagnostics or from a shared folder's Space button, with a folder picker, the biggest folders, kinds of files with their share and the biggest files with Show.
 
+Virtual Machines: a machine that has too little memory to start counts under "needs a look" and offers "See why and fix", which lists the memory each machine holds and opens its memory settings.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -414,6 +416,10 @@ Settings › System › Diagnostics has Make a file for support, the same file a
 
 Calendar: a QR code for DAVx⁵ beside the Android steps, and the sidebar says on how many phones your calendars are.
 
+Virtual Machines: a machine's page says who has its screen, text console or remote desktop open ("used by Ana and Sam"), and its Disk fact shows how much of the disk is used while it runs.
+
+Virtual Machines: snapshots you took yourself carry a "Kept" lock, since automatic clean-up never removes them; Express setup checks the pool's free space beside the memory check.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -487,6 +493,8 @@ Settings: a link to Date and time, Diagnostics or another page of System could s
 Network: Network check and the speed test open even when the network layout cannot be read.
 
 Calendar: subscribed links (Google, iCal) are now read again every 6 hours, as Calendar's settings said; a link that can't be read keeps its last events and says when it last worked, and Jobs' Coming up lists the refresh.
+
+Virtual Machines on phones: a machine's or disc image's sheet rises from the bottom over the dimmed list, with a grabber, instead of filling the screen.
 
 #### Removed
 

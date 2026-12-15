@@ -137,7 +137,7 @@ describe('address, load and uptime only while it runs (VM rebuild)', () => {
 
   it('sums the machines up for the header', () => {
     expect(summaryWords([{ state: 'running' }, { state: 'stopped' }, CRASHED, { state: 'paused' }])).toBe(
-      '1 running · 1 stopped · 1 need a look'
+      '1 running · 1 stopped · 1 needs a look'
     );
     expect(summaryWords([])).toBe('');
   });

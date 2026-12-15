@@ -113,7 +113,10 @@ describe("a machine's sheet (VMPhone)", () => {
     expect(isPhone()).toBe(true);
     const sheet = $('#modal-vm-sheet');
     expect(sheet.classList.contains('is-sheet')).toBe(true);
-    expect(sheet.querySelector('.smart-modal-title').textContent).toBe('Windows 11');
+    // no title bar: the name is the sheet's own heading and its label; a grabber closes it
+    expect(sheet.querySelector('.smart-modal-header')).toBeNull();
+    expect(sheet.querySelector('.vmsh-name').textContent).toBe('Windows 11');
+    expect(sheet.querySelector('.vmx-sheet').getAttribute('aria-label')).toBe('Windows 11');
     expect($('#vm-page').hidden).toBe(true);
     // Settings on the sheet opens the page on Settings
     /** @type {HTMLElement} */ (sheet.querySelector('[data-go="settings"]')).click();
