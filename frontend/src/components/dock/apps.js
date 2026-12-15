@@ -264,7 +264,7 @@ export const APP_VIEW_OPENERS = {
         .catch((err) => console.error('Could not open the notification settings:', err)),
   },
   fm: {
-    // the links the person made: the list over the window, as its side panel's place opens it
+    // the links the person made: Files at its page Shared by me (filescv-d), as its side panel opens it
     'shared-links': () => {
       openFm();
       return import('../shared-links.js')

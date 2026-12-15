@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1354 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1356 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -528,6 +528,8 @@ request and response schemas.
 | `GET` | `/api/v1/fs/share-links` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | Lists active public share links created by the current user or all if admin |
 | `POST` | `/api/v1/fs/share-links` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | Generates a secure, temporary or password-protected public share link for a file or folder |
 | `DELETE` | `/api/v1/fs/share-links/{token}` | any of `files:write`, `shares:user_write`, `storage:admin` | Revokes and deletes an existing share link |
+| `PATCH` | `/api/v1/fs/share-links/{token}` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | Changes when a link stops working and whether it asks for a password |
+| `GET` | `/api/v1/fs/shared-by-me` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | The shared folders opened to people by name or by group, with who and what they can do |
 | `GET` | `/api/v1/fs/shared/{token}` | public ⏱ | Public access endpoint for shared files and folders (no session needed) |
 | `POST` | `/api/v1/fs/shared/{token}` | public ⏱ | Same as the GET route, with the password in a form or JSON body instead of the URL (SEC-21) |
 | `POST` | `/api/v1/fs/shared/{token}/upload` | public ⏱ | A file sent through a send-me-files link (NFEAT-2): the body is the file, X-File-Name its name (URL-encoded), X-Share-Password the link's… |

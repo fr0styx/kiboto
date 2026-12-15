@@ -26,6 +26,7 @@ from backend.api.files import (
     recent,
     search,
     share_links,
+    shared_by_me,
     tasks,
     trash,
     uploads,
@@ -181,6 +182,7 @@ for _area in (
     preview,
     media_player,
     share_links,
+    shared_by_me,  # filescv-d: Files › Shared by me (folders opened to people, link changes)
     favorites,
     labels,
     activity,

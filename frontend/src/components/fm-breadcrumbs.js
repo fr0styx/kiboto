@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import { shownFolderName } from './file-kind.js';
 import { fmHome, onMenuKeys } from './file-manager-helpers.js';
 import { crumbName, imageListing, isImagePath } from './fm-disc-image.js';
-import { FM_HOME, homesDir, placeOf } from './fm-places.js';
+import { FM_HOME, FM_SHARED, homesDir, placeOf } from './fm-places.js';
 
 const MENU_ID = 'fm-crumb-menu';
 const MAX_ITEMS = 300;
@@ -50,6 +50,7 @@ export function crumbParts(path) {
 /** A folder's name as Files says it in a title or a button: the place's name, "Home", "Recycle Bin". */
 export function folderLabel(path) {
   if (path === FM_HOME) return t('fmhome.home', 'Home');
+  if (path === FM_SHARED) return t('fm.shared_by_me', 'Shared by me');
   const parts = crumbParts(path);
   return shownFolderName(parts[parts.length - 1]?.name || '/');
 }

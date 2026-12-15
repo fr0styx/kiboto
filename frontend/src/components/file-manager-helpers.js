@@ -24,7 +24,7 @@ import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } fr
 import { mayManageIndex, textIndexAction } from './fm-content-search.js';
 import { actionList, menuHtml } from './fm-menu-list.js';
 import { cloudItemsHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
-import { FM_HOME, asleepMark, placeMeta, setPlaces } from './fm-places.js';
+import { FM_HOME, FM_SHARED, asleepMark, placeMeta, setPlaces } from './fm-places.js';
 import { sideIcon } from './fm-icons.js';
 /** Where this server keeps its files: the main pool it reported (/api/fs/roots), else the first
  *  folder Files may show, else Unraid's /mnt/user. Files used /mnt/user everywhere, which does not
@@ -483,7 +483,7 @@ export class FmSidebarTree {
             : '',
           // kept by the owner's decisions: links live here (D4), Free up space is Files' (D3), Photos has an entry (P4)
           canOpen('links', currentUser())
-            ? view('data-shared-links', I('link'), t('fm.shared_by_me', 'Shared by me'))
+            ? view('data-shared-links', I('link'), t('fm.shared_by_me', 'Shared by me'), Boolean(this.fm._atShared))
             : '',
           canOpen('duplicates', currentUser()) // its one action moves copies to the Bin: not for guests
             ? view(
@@ -564,7 +564,7 @@ export class FmSidebarTree {
         else if ('fmHome' in item.dataset) this.fm.loadPath(FM_HOME);
         else if ('recent' in item.dataset) this.fm.showRecent?.();
         else if ('sharedHome' in item.dataset) this.fm.showSharedWithMe?.();
-        else if ('sharedLinks' in item.dataset) import('./shared-links.js').then((m) => m.openSharedLinks());
+        else if ('sharedLinks' in item.dataset) this.fm.loadPath(FM_SHARED); // its own page (filescv-d)
         else if ('freeSpace' in item.dataset) import('./fm-free-space.js').then((m) => m.openFreeSpace());
         else if ('photosApp' in item.dataset) import('./photos-app/photos-app.js').then((m) => m.openPhotos());
         else if ('videosApp' in item.dataset) import('./videos/videos-app.js').then((m) => m.openVideosApp());
@@ -627,8 +627,9 @@ export class FmSidebarTree {
     const atHome = Boolean(this.fm?.atHome);
     this.container.querySelectorAll('.fm-tree-item').forEach((item) => {
       const p = item.dataset.path;
-      if (atHome || 'fmHome' in item.dataset) {
-        const on = atHome && 'fmHome' in item.dataset;
+      if (atHome || this.fm?._atShared || 'fmHome' in item.dataset || 'sharedLinks' in item.dataset) {
+        const on =
+          (atHome && 'fmHome' in item.dataset) || (Boolean(this.fm?._atShared) && 'sharedLinks' in item.dataset);
         item.classList.toggle('active', on);
         if (on) item.setAttribute('aria-current', 'true');
         else item.removeAttribute('aria-current');

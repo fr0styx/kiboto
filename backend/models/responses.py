@@ -197,6 +197,22 @@ class RevokeShareLinkResponse(_Doc):
     status: str
 
 
+class ChangeShareLinkResponse(_Doc):
+    """PATCH /fs/share-links/{token}"""
+
+    expires_at: float | None = None
+    has_password: bool  # gitleaks:allow (a field name and its type, not a secret)
+    status: str
+    token: str  # gitleaks:allow (a field name and its type, not a secret)
+
+
+class SharedByMeResponse(_Doc):
+    """GET /fs/shared-by-me"""
+
+    can_change: bool
+    folders: list[dict[str, Any]]
+
+
 class FsClearCompletedTransfersResponse(_Doc):
     """DELETE /fs/transfers/completed"""
 
@@ -9547,6 +9563,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /fs/roots": FsRootsResponse,
     "GET /fs/search": FsSearchResponse,
     "GET /fs/share-links": list[ListShareLinksResponseItem],
+    "GET /fs/shared-by-me": SharedByMeResponse,
     "GET /fs/shared/join/{token}/state": FamilyJoinStateResponse,
     "GET /fs/shared/{token}": AccessSharedFileResponse,
     "GET /fs/stream/compat/start": FsStreamCompatStartResponse,
@@ -9683,6 +9700,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /wallpaper_url": GetWallpaperUrlResponse,
     "GET /wallpapers": ListWallpapersResponse,
     "GET /webdav/status": GetWebdavStatusResponse,
+    "PATCH /fs/share-links/{token}": ChangeShareLinkResponse,
     "PATCH /vms/{vm_id}": UpdateVmResponse,
     "POST /activity/unlock": UnlockHouseholdActivityResponse,
     "POST /ai/apps/keys": CreateAppKeyResponse,

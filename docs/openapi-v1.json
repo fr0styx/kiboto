@@ -4425,6 +4425,40 @@
     "title": "CastStart",
     "type": "object"
    },
+   "ChangeShareLinkRequest": {
+    "properties": {
+     "expires_hours": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": -1,
+      "title": "Expires Hours"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Password"
+     },
+     "password_off": {
+      "default": false,
+      "title": "Password Off",
+      "type": "boolean"
+     }
+    },
+    "title": "ChangeShareLinkRequest",
+    "type": "object"
+   },
    "ChangeUserPasswordResponse": {
     "additionalProperties": true,
     "description": "POST /users/{user_id}/password",
@@ -103571,6 +103605,109 @@
     "x-required-scopes": [
      "files:write",
      "shares:user_write",
+     "storage:admin"
+    ]
+   },
+   "patch": {
+    "description": "Changes when a link stops working and whether it asks for a password. Only its maker may,\nonly while it works; an administrator stops other people's links but does not change them.",
+    "operationId": "change_share_link_api_v1_fs_share_links__token__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeShareLinkRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Change Share Link Api V1 Fs Share Links  Token  Patch",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Change Share Link",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-rate-limit": {
+     "requests": 60,
+     "seconds": 3600
+    },
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/shared-by-me": {
+   "get": {
+    "description": "The shared folders opened to people by name or by group, with who and what they can do. Only\nthe people who decide that (Files' sharing with people at home) get them; for anyone else the\nlist is empty. Reads settings only: no drive wakes.",
+    "operationId": "shared_by_me_api_v1_fs_shared_by_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Shared By Me Api V1 Fs Shared By Me Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Shared By Me",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "files:read",
+     "shares:user_write",
+     "storage:read",
      "storage:admin"
     ]
    }

@@ -1268,6 +1268,39 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "shared_by_me",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal"
+   ],
+   "path": "/fs/shared-by-me",
+   "response_model": "dict",
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope",
+    "rate_limit"
+   ],
+   "endpoint": "change_share_link",
+   "methods": [
+    "PATCH"
+   ],
+   "params": [
+    "principal",
+    "req",
+    "token"
+   ],
+   "path": "/fs/share-links/{token}",
+   "response_model": "dict",
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_list_favorites",
    "methods": [
     "GET"

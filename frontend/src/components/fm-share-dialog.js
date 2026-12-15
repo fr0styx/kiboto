@@ -449,7 +449,10 @@ function wireForm(modal, paths, close, place) {
   }
   modal.querySelector('#fm-share-cancel').onclick = close;
   for (const id of ['#fm-share-mine', '#fm-share-mine-2'])
-    modal.querySelector(id).onclick = () => import('./shared-links.js').then((m) => m.openSharedLinks());
+    modal.querySelector(id).onclick = () => {
+      close(); // Files › Shared by me takes the window (filescv-d)
+      return import('./shared-links.js').then((m) => m.openSharedLinks());
+    };
   const sw = /** @type {HTMLButtonElement} */ (modal.querySelector('#fm-share-link-on'));
   sw.onclick = () =>
     /** @type {HTMLButtonElement} */ (

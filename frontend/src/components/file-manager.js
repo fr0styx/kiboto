@@ -91,7 +91,7 @@ import { closeCrumbMenu, folderLabel, renderCrumbs, wherePath } from './fm-bread
 import { noMatchBox } from './fm-no-match.js';
 import { leaveHome, redrawHome, showHome } from './fm-home.js';
 import { emptyFolderBox, loadingSoon } from './fm-states.js';
-import { FM_HOME, getPlaces } from './fm-places.js';
+import { FM_HOME, FM_SHARED, getPlaces } from './fm-places.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 import { onlyYou, whoShort } from './fm-who.js';
 
@@ -194,6 +194,16 @@ export function getActiveFmInstance() {
  * navigation history stacks, client/server search, and inter-window drag-and-drop.
  */
 
+/** Leaves Shared by me for a folder or Home: the list comes back (fm-shared-page.js drew the page). */
+function leaveShared(fm) {
+  if (!fm._atShared) return;
+  fm._atShared = false;
+  fm.windowEl?.classList.remove('fm-shared-win');
+  const pane = fm.viewport?.closest('.fm-main-pane');
+  pane?.classList.remove('fm-at-shared');
+  pane?.querySelector(':scope > .fmsb')?.remove();
+}
+
 export class FileManagerWindow {
   /**
    * @param {string} id the window element's id
@@ -210,6 +220,7 @@ export class FileManagerWindow {
     this.prefix = slot ? slotIds(slot).prefix : `${id}-`;
     this.pane = new ExplorerPane(initialPath || FM_HOME); // a new window starts at Home (filesui-a)
     this.atHome = false; // true while the pane shows Home (fm-home.js)
+    this._atShared = false; // true while it shows Shared by me (fm-shared-page.js)
     // view, sort and hidden files follow the person (SET-28 Files 4)
     const start = startingView();
     this.viewMode = start.view;
@@ -1811,6 +1822,7 @@ export class FileManagerWindow {
 
   handleSearchInput(val) {
     if (this._inBin) return binSearch(this, val); // the bin's page looks through its own items
+    if (this._atShared) return import('./fm-shared-page.js').then((m) => m.sharedSearch(this, val));
     this.searchQuery = (val || '').trim();
     this.lastSearch = this.searchQuery;
     this._serverSearch = null; // typing narrows this folder's list again
@@ -1841,6 +1853,7 @@ export class FileManagerWindow {
 
   async executeBackendSearch(query) {
     if (this._inBin) return binSearch(this, query);
+    if (this._atShared) return import('./fm-shared-page.js').then((m) => m.sharedSearch(this, query));
     const q = (query || '').trim();
     clearTimeout(this._liveTimer);
     if (!q && !narrowing(this.pane.filters)) return; // a filter searches without words
@@ -2216,7 +2229,7 @@ export class FileManagerWindow {
   /** Who can open the folder in view, in a few words (filescv-a): the chip beside its name and the
    *  list's column; nothing on Home, in the Recycle Bin, or where this page may not know. */
   renderWho() {
-    const words = this.atHome || this._inBin ? '' : whoShort(this.currentPath);
+    const words = this.atHome || this._inBin || this._atShared ? '' : whoShort(this.currentPath);
     const chip = /** @type {HTMLElement | null} */ (this.whoChip);
     if (chip) {
       chip.hidden = !words;
@@ -2230,7 +2243,7 @@ export class FileManagerWindow {
     }
     this.windowEl?.classList.toggle('fm-has-who', Boolean(words));
     // the search box says where it looks (the boards): everywhere from Home, else this folder
-    if (this.searchInput && !this.aiSearchMode) {
+    if (this.searchInput && !this.aiSearchMode && !this._atShared) {
       this.searchInput.placeholder = this.atHome
         ? t('fmw.search_all', 'Search your files and shared folders')
         : t('fmw.search_in', 'Search in {name}', { name: folderLabel(this.currentPath) });
@@ -2397,15 +2410,24 @@ export class FileManagerWindow {
   async loadPath(path, isNavigatingHistory = false, keepSelection = false, opts = {}) {
     const background = Boolean(opts.background);
     const keepView = Boolean(opts.keepView);
-    if (path === FM_HOME) {
+    if (path === FM_HOME || path === FM_SHARED) {
       this._stuck = null;
       leaveBin(this);
+      if (path === FM_SHARED) {
+        // Shared by me (filescv-d): its own page, like Home; its code loads when first opened
+        leaveHome(this);
+        const page = await import('./fm-shared-page.js');
+        await page.showShared(this, isNavigatingHistory, { background: background || keepView });
+        return;
+      }
+      leaveShared(this);
       await showHome(this, isNavigatingHistory); // Home: no folder is read (filesui-a)
       return;
     }
-    if (this.atHome && (background || keepView)) return; // a refresh of the folder left behind stays out
+    if ((this.atHome || this._atShared) && (background || keepView)) return; // the folder left behind stays out
     if (this._stuck && background) return; // the folder that failed is on screen, not the one before
     leaveHome(this);
+    leaveShared(this);
     const loaded = background || keepView ? () => {} : loadingSoon(this); // "Opening the folder…" if slow
     if (this.abortController) {
       try {

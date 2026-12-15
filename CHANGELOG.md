@@ -180,6 +180,8 @@ Photos: Look-alikes shows each set as a card of large pictures with their size, 
 
 Files: Free up space shows its sets as the same cards, asks once naming how many copies and their size, and offers Undo after moving them to the Bin.
 
+The old Links I shared window is gone: Start, the share sheet's All my links and Settings open the Shared by me page instead. On a phone the page is one column.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -337,6 +339,10 @@ Videos: administrators can turn on Find intros in TV shows (Video settings → S
 The Hardware panel shows the Front screen, Front light and Copy button sections again on machines that have them, with a button to open Front panel.
 
 Calendar on phones: a calendar recoloured or moved in a phone's calendar list keeps its colour and place, for that person alone; nobody else's phone or Calendar changes. It works on the calendars the person may change (kids keep Kiboto's colour on Family and shared calendars). On your own calendars, Kiboto's Calendar takes the nearest of its colours.
+
+Files › Shared by me is a page of Files: the shared folders opened to people at home with who can change or only look, every link with Working, Ended and Not working chips, a search, Copy and Stop sharing, and an Everyone's tab for administrators that Settings now opens.
+
+A chosen link opens in a side panel with its state, Copy, a QR code, how often it was opened and whether it works away from home; its maker changes when it stops and its password there, within the household's rules.
 
 #### Security
 

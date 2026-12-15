@@ -11,6 +11,8 @@ import { formatBytes } from '../format.js';
 
 /** The Home page's place in a window's history (never a folder on the server). */
 export const FM_HOME = 'kiboto:home';
+/** Files › Shared by me (filescv-d): a page of its own in the history, like Home. */
+export const FM_SHARED = 'kiboto:shared';
 
 /** @type {any} the last /fs/roots answer */
 let roots = null;

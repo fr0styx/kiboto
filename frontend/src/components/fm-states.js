@@ -38,7 +38,7 @@ export function loadingSoon(fm, after = LOADING_AFTER_MS) {
 
 /** Whether new files may be put here: the server said so, and it is not the Recycle Bin. */
 function mayAdd(fm) {
-  return fm.canWrite !== false && !fm._inBin && !fm.atHome;
+  return fm.canWrite !== false && !fm._inBin && !fm.atHome && !fm._atShared;
 }
 
 function pill(label, onClick) {

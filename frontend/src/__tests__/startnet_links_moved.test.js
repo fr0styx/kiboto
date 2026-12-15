@@ -164,15 +164,17 @@ describe('old shortcuts and links', () => {
 });
 
 describe("Files's side panel", () => {
-  it('lists the links under "Shared by me" and opens them from there', async () => {
+  it('lists the links under "Shared by me" and opens its page there (filescv-d)', () => {
     w.kibotoUser = ADULT;
     document.body.innerHTML = '<div id="tree"><div class="fm-tree-scroll"></div></div>';
-    const tree = new FmSidebarTree({ currentPath: '/', loadPath: vi.fn() }, document.getElementById('tree'));
+    const fm = { currentPath: '/', loadPath: vi.fn() };
+    const tree = new FmSidebarTree(fm, document.getElementById('tree'));
     tree.render();
     const place = $('[data-shared-links]');
     expect(place.querySelector('.fm-tree-label')?.textContent).toBe('Shared by me');
     place.click();
-    await vi.waitFor(() => expect(openSharedLinks).toHaveBeenCalledTimes(1));
+    expect(fm.loadPath).toHaveBeenCalledWith('kiboto:shared');
+    expect(openSharedLinks).not.toHaveBeenCalled();
   });
 });
 

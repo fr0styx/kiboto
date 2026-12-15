@@ -268,6 +268,42 @@ def shared_with(username: str) -> list[dict[str, Any]]:
     return sorted(out, key=lambda s: s["name"].lower())
 
 
+def opened_to_people(users: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The shared folders opened to people by name or by group (Files › Shared by me, filescv-d):
+    [{name, path, people: [{kind, id, name, level, members?}]}], only folders with someone on them.
+    A household or role default, which everyone gets, is not an opening; administrators always can,
+    so they are left out. Reads the settings and the known shares only, never a disk."""
+    cfg = load_config()
+    from backend.services.people_groups import list_groups
+
+    groups = list_groups()
+    people = {
+        str(u.get("username") or "").lower(): u
+        for u in users
+        if (u.get("status") or "active") == "active" and str(u.get("role_id") or "") not in ADMIN_ROLES
+    }
+    out = []
+    for share in known_shares():
+        entry = cfg["shares"].get(share["name"], {})
+        named = {str(k).lower(): v for k, v in (entry.get("users") or {}).items()}
+        rows = []
+        for name in sorted(people):
+            samba = share.get("samba") or {}
+            on_samba = any(name in (samba.get(k) or ()) for k in ("valid", "read", "write"))
+            level = named.get(name) or (_samba_level(samba, name) if on_samba else None)
+            if level in ("read", "write"):
+                who = people[name]
+                rows.append({"kind": "person", "id": name, "name": who.get("display_name") or name, "level": level})
+        for group, level in sorted((entry.get("groups") or {}).items()):
+            if level in ("read", "write"):
+                rows.append(
+                    {"kind": "group", "id": group, "name": group, "level": level, "members": len(groups.get(group, []))}
+                )
+        if rows:
+            out.append({"name": share["name"], "path": share["path"], "people": rows})
+    return sorted(out, key=lambda s: s["name"].lower())
+
+
 def invalidate() -> None:
     with _lock:
         _cache["ts"] = 0.0

@@ -93,15 +93,6 @@
 .fm-ctx-check { display: inline-block; width: 1.1em; }
 .fm-ctx-item.is-current { font-weight: 600; }
 
-/* Links I shared (SET-01): one row per link, wrapping on a phone */
-.shared-links-window { width: min(640px, 94vw); height: auto; min-width: 0; min-height: 0; max-height: 86vh; }
-.shared-links-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
-.shared-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--kb-line); border-radius: 8px; }
-.shared-link.is-ended { opacity: 0.7; }
-.shared-link-what { flex: 1 1 220px; min-width: 0; }
-.shared-link-name { font-weight: 600; overflow-wrap: anywhere; }
-.shared-link-meta { color: var(--kb-text-muted); font-size: var(--kb-fs-xs); }
-
 /* Coloured labels (re-audit R11): a dot before the name; the colour's name is said to screen readers */
 .fm-label-dot, .fm-row[data-label] .fm-name-text::before, .fm-grid-card[data-label] .fm-card-name::before {
   content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; flex: none; background: var(--fm-label, transparent);
