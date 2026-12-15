@@ -26,6 +26,24 @@ import {
   setWallpaper,
 } from './wallpapers.js';
 
+/** The card of the picture shown is marked, whoever changed it. */
+function _updateGalleryActiveState(choice) {
+  const cards = document.querySelectorAll('.wallpaper-card');
+  cards.forEach((card) => {
+    const isThisActive = (card.getAttribute('data-choice') || '') === (choice || '');
+    if (isThisActive) {
+      card.classList.add('active');
+      const badge = card.querySelector('.wallpaper-card-active-indicator');
+      if (badge) badge.style.display = 'flex';
+    } else {
+      card.classList.remove('active');
+      const badge = card.querySelector('.wallpaper-card-active-indicator');
+      if (badge) badge.style.display = 'none';
+    }
+  });
+}
+KibotoEventBus.on('wallpaper:set', () => _updateGalleryActiveState(readChoice()));
+
 let _wallpapersInitialized = false;
 let _view = {}; // the last list drawn: shared set, own pictures, household default, rights
 
@@ -175,7 +193,7 @@ function makeCard(c) {
   const icons = { 'rename-btn': ICON_RENAME, 'delete-btn': ICON_DELETE };
   const actions = c.actions || [];
   const preview = c.thumb
-    ? html`<img class="wallpaper-card-thumb" src="${signedUrl(c.thumb)}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
+    ? html`<img class="wallpaper-card-thumb" src="${c.thumb.startsWith('/api/wallpapers/mine/') ? signedUrl(c.thumb) : c.thumb}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
     : html`<div class="wallpaper-gradient-preview"></div>`;
   // the card's own button ("use this") lies over the card; Rename and Delete sit beside it, not inside it
   card.innerHTML = html`
@@ -220,8 +238,10 @@ function galleryCards(files, v, current) {
   const manage = Boolean(v.can_manage);
   const household = v.household !== undefined ? v.household : v.active;
   const homeBadge = t('wpown.household', 'Household default');
-  const ver = v.version ? `?v=${v.version}` : '';
-  const mineVer = v.mine_version ? `?v=${v.mine_version}` : '';
+  // each picture's own version: its addresses stay the same until it changes (cached for good)
+  const at = (n) => (n ? `?v=${n}` : '');
+  const ver = (f) => at(v.versions?.[f] ?? v.version);
+  const mineVer = (f) => at(v.mine_versions?.[f] ?? v.mine_version);
   const out = [
     makeCard({
       choice: '',
@@ -229,7 +249,7 @@ function galleryCards(files, v, current) {
         ? t('wpown.household_hint', 'Everyone who has not picked their own picture sees the household default.')
         : t('wpown.use_household', 'Use the household default'),
       label: homeBadge,
-      thumb: household ? `/api/wallpapers/thumb/${encodeURIComponent(household)}${ver}` : '',
+      thumb: household ? `/api/wallpapers/thumb/${encodeURIComponent(household)}${ver(household)}` : '',
       current,
     }),
     makeCard({
@@ -253,8 +273,8 @@ function galleryCards(files, v, current) {
         file: f,
         title: t('wp.set_title', 'Use {name} as the wallpaper', { name: f }),
         label: f,
-        thumb: `/api/wallpapers/thumb/${encodeURIComponent(f)}${ver}`,
-        full: `/api/wallpapers/download/${encodeURIComponent(f)}${ver}`,
+        thumb: `/api/wallpapers/thumb/${encodeURIComponent(f)}${ver(f)}`,
+        full: `/api/wallpapers/download/${encodeURIComponent(f)}${ver(f)}`,
         badge: manage && f === household ? homeBadge : '',
         actions: /** @type {Array<[string, Function]>} */ (actions),
         current,
@@ -270,8 +290,8 @@ function galleryCards(files, v, current) {
         file: f,
         title: t('wp.set_title', 'Use {name} as the wallpaper', { name: f }),
         label: f,
-        thumb: `/api/wallpapers/mine/thumb/${encodeURIComponent(f)}${mineVer}`,
-        full: `/api/wallpapers/mine/${encodeURIComponent(f)}${mineVer}`,
+        thumb: `/api/wallpapers/mine/thumb/${encodeURIComponent(f)}${mineVer(f)}`,
+        full: `/api/wallpapers/mine/${encodeURIComponent(f)}${mineVer(f)}`,
         actions: [
           ['rename-btn', () => renameWallpaper(f, true)],
           ['delete-btn', () => deleteWallpaper(f, true)],
@@ -489,7 +509,7 @@ export function initWallpaperPane() {
     selectDropdown.addEventListener('change', (e) => {
       const val = /** @type {HTMLInputElement} */ (e.target).value;
       if (val) {
-        setWallpaper(`/api/wallpapers/download/${encodeURIComponent(val)}`, val);
+        setWallpaper(resolveWallpaper(`shared:${val}`, { ..._view, files: [val] }).url, val);
       } else {
         setWallpaper(null);
       }

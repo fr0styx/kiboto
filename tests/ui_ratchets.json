@@ -467,12 +467,6 @@
   "styles": 1,
   "templates": 0
  },
- "frontend/src/components/wallpapers.js": {
-  "buttons": 0,
-  "globals": 4,
-  "styles": 0,
-  "templates": 0
- },
  "frontend/src/components/widgets.js": {
   "buttons": 0,
   "globals": 9,
