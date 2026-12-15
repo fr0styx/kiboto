@@ -850,6 +850,8 @@ The reading windows (processor, memory, storage, fans, network) show their numbe
 
 Desktop refresh: on a NAS with an NPU and a GPU, the AI chips widget grew by a line when its first readings came in and moved the widgets below it; the chip state now always sits under the chip name. The top bar's UPS pill keeps the room of its charge from the first frame, so the pills beside it no longer move.
 
+Desktop: the Network IO widget's Upload column no longer moves when the rates change; both rates keep the width of the longest one.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

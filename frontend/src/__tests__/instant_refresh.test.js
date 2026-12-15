@@ -356,4 +356,12 @@ describe('hardware readings at start-up', () => {
     expect(ups['min-width']).toBe('5ch');
     expect(ups['font-variant-numeric']).toBe('tabular-nums');
   });
+
+  it('keeps the network rates as wide as the longest the server writes, so the Upload column stays put', () => {
+    for (const sel of ['#w-net-rx', '#w-net-tx']) {
+      const rate = declared(css, sel);
+      expect(rate['min-width'], sel).toBe('11ch');
+      expect(rate['font-family'], sel).toBe('var(--font-mono)');
+    }
+  });
 });
