@@ -29,26 +29,21 @@ export function readChoice() {
  * The picture a choice shows: { url, name, own }, or null for the theme gradient. A picture that is
  * gone, or no choice at all, is the household default (the admin's choice for everyone).
  * @param {string} choice
- * @param {{files?: string[], mine?: string[], household?: string|null, active?: string|null, version?: number|null, mine_version?: number|null}} view
+ * @param {{files?: string[], mine?: string[], household?: string|null, active?: string|null, version?: number|null, mine_version?: number|null, versions?: Record<string, number|null>, mine_versions?: Record<string, number|null>}} view
  */
 export function resolveWallpaper(choice, view) {
   const v = view || {};
-  const shared = (name) => ({
-    url: `/api/wallpapers/download/${encodeURIComponent(name)}${v.version ? `?v=${v.version}` : ''}`,
-    name,
-    own: false,
-  });
+  // each picture's one address: its name and its own version (the server keeps it cached for good)
+  const at = (route, name, version) =>
+    `/api/wallpapers/${route}/${encodeURIComponent(name)}${version ? `?v=${version}` : ''}`;
+  const shared = (name) => ({ url: at('download', name, v.versions?.[name] ?? v.version), name, own: false });
   if (choice === 'none') return null;
-  const at = (choice || '').indexOf(':');
-  const kind = at > 0 ? choice.slice(0, at) : '';
-  const name = at > 0 ? choice.slice(at + 1) : '';
+  const colon = (choice || '').indexOf(':');
+  const kind = colon > 0 ? choice.slice(0, colon) : '';
+  const name = colon > 0 ? choice.slice(colon + 1) : '';
   if (kind === 'shared' && (v.files || []).includes(name)) return shared(name);
   if (kind === 'mine' && (v.mine || []).includes(name))
-    return {
-      url: `/api/wallpapers/mine/${encodeURIComponent(name)}${v.mine_version ? `?v=${v.mine_version}` : ''}`,
-      name,
-      own: true,
-    };
+    return { url: at('mine', name, v.mine_versions?.[name] ?? v.mine_version), name, own: true };
   const household = v.household !== undefined ? v.household : v.active;
   return household ? shared(household) : null;
 }
@@ -60,15 +55,36 @@ export function applyWallpaperChoice(view = _view) {
   else setWallpaper(null);
 }
 
+let _shown = ''; // the address on the screen
+let _turn = 0;
+
+/**
+ * Shows a picture once the browser has it whole: the one on screen stays until then, and the same
+ * address again changes nothing. Everyone's pictures keep one plain address (public, cached for good);
+ * the person's own are signed with the page key (ADR 0025).
+ */
 export function setWallpaper(picture, filename = null) {
-  const url = signedUrl(picture); // the person's own pictures need the page key's signature (ADR 0025)
+  const url = picture?.startsWith('/api/wallpapers/download/') ? picture : signedUrl(picture);
   if (
     state.isLcdDirect ||
     (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||
     (document.body && document.body.classList.contains('lcd-direct'))
   )
     return;
+  const turn = ++_turn;
+  const early = document.getElementById('kiboto-wallpaper-early-style');
+  const img = url && url !== (_shown || (early && localStorage.getItem('kiboto_active_wallpaper_url'))) && new Image();
+  if (!img || !img.decode) return showWallpaper(url, filename);
+  img.src = url;
+  img
+    .decode()
+    .then(() => import('./wallpaper-colour.js').then((m) => m.keepColour(img)))
+    .catch(() => {})
+    .then(() => turn === _turn && showWallpaper(url, filename));
+}
 
+function showWallpaper(url, filename) {
+  _shown = url || '';
   const wpLayer = typeof document !== 'undefined' ? document.getElementById('desktop-wallpaper') : null;
 
   if (url) {
@@ -92,12 +108,13 @@ export function setWallpaper(picture, filename = null) {
     document.body.style.setProperty('background-position', 'center center', 'important');
     document.body.style.setProperty('background-repeat', 'no-repeat', 'important');
     document.body.style.setProperty('background-attachment', 'fixed', 'important');
-    KibotoEventBus.emit?.('wallpaper:set', { url }); // "Match my wallpaper" (APP-D) listens
   } else {
     try {
       localStorage.removeItem('kiboto_active_wallpaper');
       localStorage.removeItem('kiboto_active_wallpaper_url');
+      localStorage.removeItem('kiboto_wallpaper_colour');
     } catch (e) {}
+    document.documentElement.style.removeProperty('--wallpaper-colour');
     if (wpLayer) {
       wpLayer.style.removeProperty('background-image');
       wpLayer.style.display = 'none';
@@ -113,29 +130,12 @@ export function setWallpaper(picture, filename = null) {
     document.body.style.removeProperty('background-attachment');
   }
 
-  // Update active state in visual gallery grid if rendered
-  _updateGalleryActiveState(readChoice());
-
   const earlyWp = document.getElementById('kiboto-wallpaper-early-style');
   if (earlyWp && earlyWp.parentNode) {
     earlyWp.parentNode.removeChild(earlyWp);
   }
-}
-
-function _updateGalleryActiveState(choice) {
-  const cards = document.querySelectorAll('.wallpaper-card');
-  cards.forEach((card) => {
-    const isThisActive = (card.getAttribute('data-choice') || '') === (choice || '');
-    if (isThisActive) {
-      card.classList.add('active');
-      const badge = card.querySelector('.wallpaper-card-active-indicator');
-      if (badge) badge.style.display = 'flex';
-    } else {
-      card.classList.remove('active');
-      const badge = card.querySelector('.wallpaper-card-active-indicator');
-      if (badge) badge.style.display = 'none';
-    }
-  });
+  // "Match my wallpaper" (APP-D) and the gallery's marked card (wallpaper-pane.js) listen
+  KibotoEventBus.emit?.('wallpaper:set', { url });
 }
 
 export function loadWallpapers() {
@@ -179,11 +179,6 @@ export function initWallpapers() {
   restoreSolidLook();
   loadWallpapers(); // applies the active wallpaper right away
   onManagementDom(() => import('./wallpaper-pane.js').then((pane) => pane.initWallpaperPane()), 'mgmt-sec-wallpaper');
-}
-
-if (typeof window !== 'undefined') {
-  window.loadWallpapers = loadWallpapers;
-  window.setWallpaper = setWallpaper;
 }
 
 /**
@@ -238,7 +233,6 @@ export function applyWallpaperReadability(dimPercent, blurPx, persist = true) {
     KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too
   }
 }
-if (typeof window !== 'undefined') window.applyWallpaperReadability = applyWallpaperReadability;
 
 /**
  * Glassmorphism & Visual Effects Engine (Acrylic Blur, Opacity, Radius, Specular Glow)
@@ -300,7 +294,6 @@ export function applyGlassSettings(blurPx, opacityPercent, radiusPx, glowEnabled
     KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too
   }
 }
-if (typeof window !== 'undefined') window.applyGlassSettings = applyGlassSettings;
 
 function stored(key, fallback) {
   try {

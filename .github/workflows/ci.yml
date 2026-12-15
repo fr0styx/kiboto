@@ -437,6 +437,7 @@ jobs:
               tests/test_e2e_integration.py tests/test_e2e_keyboard_german.py::test_a_keyboard_only_journey
               tests/test_e2e_keyboard_german.py::test_start_menu_by_keyboard
               tests/test_e2e_a11y.py::test_main_views_have_no_serious_accessibility_issues
+              tests/test_e2e_reload.py::test_a_refresh_with_a_wallpaper_shows_it_from_the_first_frame
             idle: false
           - shard: "3 of 4"
             tests: >-

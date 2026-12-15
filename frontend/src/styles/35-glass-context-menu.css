@@ -14,6 +14,7 @@
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
+  background-color: var(--wallpaper-colour); /* the picture's colour while it loads (none: transparent) */
   filter: blur(var(--wallpaper-blur, 0px));
   -webkit-filter: blur(var(--wallpaper-blur, 0px));
   transform: translate3d(0, 0, 0);

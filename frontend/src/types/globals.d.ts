@@ -24,11 +24,9 @@ declare global {
     announceA11y: any;
     applyDashboardLayout: any;
     applyDockSettings: any;
-    applyGlassSettings: any;
     applyScreensaverSettings: any;
     applyScreensaverMotion: any;
     applyStats: any;
-    applyWallpaperReadability: any;
     askKibAbout: any;
     attachGlassTimePicker: any;
     bringToFront: any;
@@ -72,7 +70,6 @@ declare global {
     initWorkspaceSwitcher: any;
     isEventChecked: any;
     loadSavedWindowBounds: any;
-    loadWallpapers: any;
     lockDesktop: any;
     lockDesktopScreen: any;
     makeDesktopIconDraggable: any;
@@ -128,7 +125,6 @@ declare global {
     saveWindowBounds: any;
     selectWallpaper: any;
     setUpsConfigLoaded: any;
-    setWallpaper: any;
     setWindowRestorationComplete: any;
     showDesktopContextMenu: any;
     showWidgetContextMenu: any;

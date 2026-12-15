@@ -1121,6 +1121,7 @@
   "frontend/src/__tests__/vmui_b_settings_page.test.js": 0.34,
   "frontend/src/__tests__/wake_on_lan_card.test.js": 0.1,
   "frontend/src/__tests__/wallpaper_per_person.test.js": 0.12,
+  "frontend/src/__tests__/wallpaper_refresh.test.js": 0.3,
   "frontend/src/__tests__/watch_together_page.test.js": 0.2,
   "frontend/src/__tests__/watch_together_panel.test.js": 1.14,
   "frontend/src/__tests__/watch_together_sync.test.js": 0.03,
