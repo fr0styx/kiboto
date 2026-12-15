@@ -155,36 +155,30 @@ describe('new versions and the way back', () => {
 
 describe('restore from a backup', () => {
   it('says where backups are on a page without Settings', () => {
-    expect(openAppRestore('web')).toBe(false);
+    expect(openAppRestore()).toBe(false);
     expect(showToast).toHaveBeenCalledWith('App backups are under Settings, Backup.', 'info');
   });
 
-  it('opens Backup and narrows the list to the app when it has backups', () => {
+  it('opens the one-app restore for an app', async () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ sources: [], held_back: [], replace_offsite: true });
+    expect(openAppRestore('web')).toBe(true);
+    await vi.waitFor(() => expect(document.getElementById('app-restore-dialog')).not.toBeNull());
+    expect(get).toHaveBeenCalledWith('/api/backup/app-restore/web/sources?wake=false');
+    document.getElementById('app-restore-dialog')?.remove();
+  });
+
+  it('opens Backup at App backups with no app', () => {
     vi.useFakeTimers();
     window.openManagementSection = vi.fn();
-    document.body.innerHTML = `<section><select id="app-backups-filter-app">
-      <option value="">All apps</option><option value="web">web</option></select></section>`;
-    const pick = /** @type {HTMLSelectElement} */ (document.getElementById('app-backups-filter-app'));
-    const changed = vi.fn();
-    pick.addEventListener('change', changed);
+    document.body.innerHTML = `<section><select id="app-backups-filter-app"><option value="">All apps</option></select></section>`;
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
-    expect(openAppRestore('web')).toBe(true);
+    expect(openAppRestore()).toBe(true);
     expect(window.openManagementSection).toHaveBeenCalledWith('settings/backup/restore'); // Get something back (setcv-e)
     vi.advanceTimersByTime(400);
-    expect(pick.value).toBe('web');
-    expect(changed).toHaveBeenCalledTimes(1);
     expect(scroll).toHaveBeenCalled();
-    // an app without backups: the list stays as it is, still scrolled to
-    openAppRestore('other');
-    vi.advanceTimersByTime(400);
-    expect(pick.value).toBe('web');
-    expect(changed).toHaveBeenCalledTimes(1);
-    openAppRestore();
-    vi.advanceTimersByTime(400);
-    expect(changed).toHaveBeenCalledTimes(1);
     // the Backup page drew no list
     document.body.innerHTML = '';
-    openAppRestore('web');
+    openAppRestore();
     expect(() => vi.advanceTimersByTime(400)).not.toThrow();
   });
 });

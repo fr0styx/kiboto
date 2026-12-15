@@ -4,7 +4,7 @@ import os
 import tempfile
 import time
 import zipfile
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 
 import aiofiles
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -569,3 +569,120 @@ async def delete_app_backup_endpoint(backup_id: str):
     except Exception as e:
         logger.error(f"[App Backup] Failed to delete backup {backup_id}: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+# -------------------------------------------------------------------------
+# Restore one app from any backup that holds it (mkt-a): administrators and app managers
+# -------------------------------------------------------------------------
+
+_APP_RESTORE_STATUS = {"no_room": 507, "asleep": 409, "busy": 409, "not_found": 404, "unreadable": 502}
+
+
+class AppRestoreOnePlace(BaseModel):
+    kind: Literal["here", "other_pool", "usb", "network", "server", "cloud"] = Field(
+        description="where the backup is: the apps' pool, another pool, a USB disk, a network share, a backup server, a cloud"
+    )
+    name: str = Field(description="the pool, disk, share, server or cloud remote")
+
+
+class AppRestoreSource(BaseModel):
+    id: str = Field(description="archive:<backup id> or offsite:<repository>:<version>")
+    kind: Literal["archive", "offsite"]
+    when: float = Field(description="when the backup was made (seconds since 1970)")
+    place: AppRestoreOnePlace
+    size_bytes: int | None = Field(None, description="its size; for an off-site version said once it is checked")
+    reason: str = Field("", description="why an app's archive was made: on-demand, uninstall, before an update")
+    repo_name: str = Field("", description="the off-site backup's name")
+    asleep: bool = Field(description="its drive sleeps: reading it wakes it (Wake and restore)")
+    missing: bool = Field(description="its file is not there right now")
+
+
+class AppRestoreHeldBack(BaseModel):
+    repo: str
+    name: str
+    why: Literal["away", "asleep", "unreadable"] = Field(description="why its versions are not listed now")
+
+
+class AppRestoreSourcesOut(BaseModel):
+    app: str
+    folder: str = Field(description="the app's own folder, which an off-site version must hold")
+    sources: list[AppRestoreSource] = Field(description="every backup that holds the app, newest first")
+    held_back: list[AppRestoreHeldBack] = Field(description="off-site backups not read now, and why")
+    replace_offsite: bool = Field(description="an off-site version can replace the app here (else only a copy)")
+
+
+class AppRestoreCheckOut(BaseModel):
+    source: str
+    how: Literal["copy", "replace"]
+    size_bytes: int
+    need_bytes: int = Field(description="the room it needs: its size and a tenth more")
+    free_bytes: int = Field(description="the room there is where it goes")
+    fits: bool
+    where: str = Field(description="the folder it goes into")
+    copy_name: str = Field(description="the copy's name ('' for replace)")
+
+
+class AppRestoreOneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str = Field(max_length=300, description="a source id from .../sources")
+    how: Literal["copy", "replace"] = Field("copy", description="a new stopped copy (the default), or replace the app")
+    wake: bool = Field(False, description="the person chose Wake and restore: its drive may be woken")
+
+
+class AppRestoreStartOut(BaseModel):
+    status: str
+    job: str = Field(description="the job in Jobs, with its progress")
+    copy_name: str
+
+
+def _app_restore(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    from backend.services.app_restore_one import Refused
+
+    try:
+        return fn(*args, **kwargs)
+    except Refused as e:
+        raise ApiError(_APP_RESTORE_STATUS.get(e.code, 400), str(e), e.code, extra=dict(e.params)) from None
+
+
+@router.get(
+    "/backup/app-restore/{app}/sources",
+    response_model=AppRestoreSourcesOut,
+    dependencies=[Depends(require_scope("containers:manage"))],
+)
+async def app_restore_sources(app: str, wake: bool = False):
+    """Every backup that holds this app (its archives, the off-site versions of its folder), newest
+    first. An off-site backup on a sleeping drive is read only with wake=true."""
+    from backend.services import app_restore_one
+
+    return await asyncio.to_thread(_app_restore, app_restore_one.sources, app, wake)
+
+
+@router.get(
+    "/backup/app-restore/{app}/check",
+    response_model=AppRestoreCheckOut,
+    dependencies=[Depends(require_scope("containers:manage"))],
+)
+async def app_restore_check(app: str, source: str, how: Literal["copy", "replace"] = "copy", wake: bool = False):
+    """What restoring one backup takes before anything is written: its size, the room needed and
+    free, the copy's name; refused when the backup does not hold the app or its drive sleeps."""
+    from backend.services import app_restore_one
+
+    return await asyncio.to_thread(_app_restore, app_restore_one.check, app, source, how, wake)
+
+
+@router.post(
+    "/backup/app-restore/{app}",
+    response_model=AppRestoreStartOut,
+    dependencies=[Depends(require_scope("containers:manage"))],
+)
+async def app_restore_start(
+    app: str, req: AppRestoreOneRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Restores the app from one backup as a job: a new stopped copy, or in its place (today's folders
+    kept). Refused when there is not room for it (507, with need and free)."""
+    from backend.services import app_restore_one, change_record
+
+    change_record.detail(app=app)  # Activity: "Restored Jellyfin from a backup"
+    owner = principal.username if principal else None
+    return await asyncio.to_thread(_app_restore, app_restore_one.start, app, req.source, req.how, req.wake, owner=owner)

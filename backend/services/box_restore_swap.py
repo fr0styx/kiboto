@@ -168,12 +168,13 @@ def kiboto_entries(path: str) -> tuple[str, ...]:
     return tuple(sorted(out))
 
 
-def replace_folder(path: str, restore_into: Callable[[str], Any]) -> dict[str, Any]:
+def replace_folder(path: str, restore_into: Callable[[str], Any], origin: str = "box_restore") -> dict[str, Any]:
     """`restore_into(stage)` puts the backup's copy of `path` into a hidden stage inside it; then
     the apps working in the entries the stage holds stop and those entries take their places (by
     renames, what was there kept in a hidden folder inside `path`, never beside it, where it would
     be a new top-level share on Unraid). Every other entry, and Kiboto's own folders, stay as they
-    are. A failure before the swap leaves the folder as it was. {kept, stopped, restarted}."""
+    are. A failure before the swap leaves the folder as it was. `origin`: how Storage's kept copies
+    name the copy kept (one app's restore: "app_restore"). {kept, stopped, restarted}."""
     from backend.services import folder_swap, kept_copies
 
     os.makedirs(path, exist_ok=True)
@@ -198,7 +199,7 @@ def replace_folder(path: str, restore_into: Callable[[str], Any]) -> dict[str, A
     _note_replaced(path)
     if kept:
         logger.warning("[Restore] What %s held before the restore is kept in %s", path, kept)
-        kept_copies.note(kept, "box_restore", os.path.basename(path.rstrip("/")) or path)
+        kept_copies.note(kept, origin, os.path.basename(path.rstrip("/")) or path)
     return {"kept": kept, "stopped": stopped, "restarted": restarted}
 
 

@@ -167,6 +167,7 @@ LABELS: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", "/api/backup/schedule"): ("backup_add", "Added a backup"),
     ("DELETE", "/api/backup/schedule/{job_id}"): ("backup_remove", "Removed a backup"),
     ("POST", "/api/backup/schedule/{job_id}/run"): ("backup_run", "Started a backup"),
+    ("POST", "/api/backup/app-restore/{app}"): ("app_restore", "Restored an app from a backup"),
     ("POST", "/api/system/reboot"): ("reboot", "Restarted the NAS"),
     ("POST", "/api/system/shutdown"): ("shutdown", "Shut down the NAS"),
     ("POST", "/api/system/updates/apply"): ("update", "Updated Kiboto"),
@@ -227,6 +228,7 @@ REFUSED: dict[str, tuple[str, str]] = {
 DETAILED: dict[str, tuple[str, str]] = {
     "app_install": ("d_app_install", "Installed {app}"),
     "app_remove": ("d_app_remove", "Removed {app}"),
+    "app_restore": ("d_app_restore", "Restored {app} from a backup"),
     "share_add": ("d_share_add", "Added the shared folder {name}"),
     "share_remove": ("d_share_remove", "Removed the shared folder {name}"),
     "user_add": ("d_user_add", "Added {name}"),

@@ -244,7 +244,9 @@ describe('versions, backups and access in the overview', () => {
     /** @type {HTMLElement} */ (el.querySelector('[data-more="back"]')).click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Put “web” back on the version before its update?');
     /** @type {HTMLElement} */ (el.querySelector('[data-more="restore"]')).click();
-    expect(showToast).toHaveBeenLastCalledWith('App backups are under Settings, Backup.', 'info');
+    // every backup that holds web, as a copy or in its place (mkt-a)
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/backup/app-restore/web/sources?wake=false'));
+    document.getElementById('app-restore-dialog')?.remove();
     /** @type {HTMLElement} */ (el.querySelector('[data-more="access"]')).click();
     expect(window.openAppAccess).toHaveBeenCalledWith('web');
     el.click(); // not a button: nothing

@@ -111,8 +111,13 @@ export function updateItems(c, cache, wayBack, reload) {
   return items;
 }
 
-/** Opens Backup at App backups, with the list narrowed to this app when it has backups. */
+/** One app: every backup that holds it, as a copy or in its place (mkt-a). No app: Backup's App
+ *  backups, where each archive is listed. */
 export function openAppRestore(name = '') {
+  if (name) {
+    import('./app-restore-one.js').then((m) => m.openAppRestoreOne(name));
+    return true;
+  }
   const w = /** @type {any} */ (window);
   if (typeof w.openManagementSection !== 'function') {
     showToast(t('apv.restore_where', 'App backups are under Settings, Backup.'), 'info');
@@ -120,13 +125,8 @@ export function openAppRestore(name = '') {
   }
   w.openManagementSection('settings/backup/restore'); // Backup › Get something back holds them (setcv-e)
   setTimeout(() => {
-    const pick = /** @type {HTMLSelectElement | null} */ (document.getElementById('app-backups-filter-app'));
-    if (!pick) return;
-    if (name && [...pick.options].some((o) => o.value === name)) {
-      pick.value = name;
-      pick.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    pick.closest('.kb-card, section, .mgmt-card, div')?.scrollIntoView({ block: 'start', behavior: scrollMotion() });
+    const pick = document.getElementById('app-backups-filter-app');
+    pick?.closest('.kb-card, section, .mgmt-card, div')?.scrollIntoView({ block: 'start', behavior: scrollMotion() });
   }, 400);
   return true;
 }

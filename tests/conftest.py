@@ -444,6 +444,14 @@ def _fresh_share_link_tries(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_app_restores(monkeypatch):
+    """No app stays "being restored" after the test that restored it (app_restore_one._BUSY)."""
+    from backend.services import app_restore_one
+
+    monkeypatch.setattr(app_restore_one, "_BUSY", set())
+
+
+@pytest.fixture(autouse=True)
 def _fresh_terminal_permits(monkeypatch):
     """No terminal permit one test was given is still there for the next (terminal_gate._permits)."""
     from backend.services import terminal_gate

@@ -1786,6 +1786,151 @@
     "title": "AppRequestsOut",
     "type": "object"
    },
+   "AppRestoreCheckOut": {
+    "properties": {
+     "copy_name": {
+      "description": "the copy's name ('' for replace)",
+      "title": "Copy Name",
+      "type": "string"
+     },
+     "fits": {
+      "title": "Fits",
+      "type": "boolean"
+     },
+     "free_bytes": {
+      "description": "the room there is where it goes",
+      "title": "Free Bytes",
+      "type": "integer"
+     },
+     "how": {
+      "enum": [
+       "copy",
+       "replace"
+      ],
+      "title": "How",
+      "type": "string"
+     },
+     "need_bytes": {
+      "description": "the room it needs: its size and a tenth more",
+      "title": "Need Bytes",
+      "type": "integer"
+     },
+     "size_bytes": {
+      "title": "Size Bytes",
+      "type": "integer"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "where": {
+      "description": "the folder it goes into",
+      "title": "Where",
+      "type": "string"
+     }
+    },
+    "required": [
+     "source",
+     "how",
+     "size_bytes",
+     "need_bytes",
+     "free_bytes",
+     "fits",
+     "where",
+     "copy_name"
+    ],
+    "title": "AppRestoreCheckOut",
+    "type": "object"
+   },
+   "AppRestoreHeldBack": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "repo": {
+      "title": "Repo",
+      "type": "string"
+     },
+     "why": {
+      "description": "why its versions are not listed now",
+      "enum": [
+       "away",
+       "asleep",
+       "unreadable"
+      ],
+      "title": "Why",
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "name",
+     "why"
+    ],
+    "title": "AppRestoreHeldBack",
+    "type": "object"
+   },
+   "AppRestoreOnePlace": {
+    "properties": {
+     "kind": {
+      "description": "where the backup is: the apps' pool, another pool, a USB disk, a network share, a backup server, a cloud",
+      "enum": [
+       "here",
+       "other_pool",
+       "usb",
+       "network",
+       "server",
+       "cloud"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "description": "the pool, disk, share, server or cloud remote",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ],
+    "title": "AppRestoreOnePlace",
+    "type": "object"
+   },
+   "AppRestoreOneRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "how": {
+      "default": "copy",
+      "description": "a new stopped copy (the default), or replace the app",
+      "enum": [
+       "copy",
+       "replace"
+      ],
+      "title": "How",
+      "type": "string"
+     },
+     "source": {
+      "description": "a source id from .../sources",
+      "maxLength": 300,
+      "title": "Source",
+      "type": "string"
+     },
+     "wake": {
+      "default": false,
+      "description": "the person chose Wake and restore: its drive may be woken",
+      "title": "Wake",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "source"
+    ],
+    "title": "AppRestoreOneRequest",
+    "type": "object"
+   },
    "AppRestoreRequest": {
     "additionalProperties": false,
     "description": "An app's folders go back only where the app had them, inside the apps' folders: a request\nnaming other places is refused (storage re-audit ST-1).",
@@ -1798,6 +1943,142 @@
      }
     },
     "title": "AppRestoreRequest",
+    "type": "object"
+   },
+   "AppRestoreSource": {
+    "properties": {
+     "asleep": {
+      "description": "its drive sleeps: reading it wakes it (Wake and restore)",
+      "title": "Asleep",
+      "type": "boolean"
+     },
+     "id": {
+      "description": "archive:<backup id> or offsite:<repository>:<version>",
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "archive",
+       "offsite"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "missing": {
+      "description": "its file is not there right now",
+      "title": "Missing",
+      "type": "boolean"
+     },
+     "place": {
+      "$ref": "#/components/schemas/AppRestoreOnePlace"
+     },
+     "reason": {
+      "default": "",
+      "description": "why an app's archive was made: on-demand, uninstall, before an update",
+      "title": "Reason",
+      "type": "string"
+     },
+     "repo_name": {
+      "default": "",
+      "description": "the off-site backup's name",
+      "title": "Repo Name",
+      "type": "string"
+     },
+     "size_bytes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "its size; for an off-site version said once it is checked",
+      "title": "Size Bytes"
+     },
+     "when": {
+      "description": "when the backup was made (seconds since 1970)",
+      "title": "When",
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "when",
+     "place",
+     "asleep",
+     "missing"
+    ],
+    "title": "AppRestoreSource",
+    "type": "object"
+   },
+   "AppRestoreSourcesOut": {
+    "properties": {
+     "app": {
+      "title": "App",
+      "type": "string"
+     },
+     "folder": {
+      "description": "the app's own folder, which an off-site version must hold",
+      "title": "Folder",
+      "type": "string"
+     },
+     "held_back": {
+      "description": "off-site backups not read now, and why",
+      "items": {
+       "$ref": "#/components/schemas/AppRestoreHeldBack"
+      },
+      "title": "Held Back",
+      "type": "array"
+     },
+     "replace_offsite": {
+      "description": "an off-site version can replace the app here (else only a copy)",
+      "title": "Replace Offsite",
+      "type": "boolean"
+     },
+     "sources": {
+      "description": "every backup that holds the app, newest first",
+      "items": {
+       "$ref": "#/components/schemas/AppRestoreSource"
+      },
+      "title": "Sources",
+      "type": "array"
+     }
+    },
+    "required": [
+     "app",
+     "folder",
+     "sources",
+     "held_back",
+     "replace_offsite"
+    ],
+    "title": "AppRestoreSourcesOut",
+    "type": "object"
+   },
+   "AppRestoreStartOut": {
+    "properties": {
+     "copy_name": {
+      "title": "Copy Name",
+      "type": "string"
+     },
+     "job": {
+      "description": "the job in Jobs, with its progress",
+      "title": "Job",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "job",
+     "copy_name"
+    ],
+    "title": "AppRestoreStartOut",
     "type": "object"
    },
    "AppScanSettings": {
@@ -87950,6 +88231,203 @@
     "summary": "List Public Users",
     "tags": [
      "Authentication & Security"
+    ]
+   }
+  },
+  "/api/v1/backup/app-restore/{app}": {
+   "post": {
+    "description": "Restores the app from one backup as a job: a new stopped copy, or in its place (today's folders\nkept). Refused when there is not room for it (507, with need and free).",
+    "operationId": "app_restore_start_api_v1_backup_app_restore__app__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppRestoreOneRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppRestoreStartOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "App Restore Start",
+    "tags": [
+     "Backup"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/backup/app-restore/{app}/check": {
+   "get": {
+    "description": "What restoring one backup takes before anything is written: its size, the room needed and\nfree, the copy's name; refused when the backup does not hold the app or its drive sleeps.",
+    "operationId": "app_restore_check_api_v1_backup_app_restore__app__check_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "source",
+      "required": true,
+      "schema": {
+       "title": "Source",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "how",
+      "required": false,
+      "schema": {
+       "default": "copy",
+       "enum": [
+        "copy",
+        "replace"
+       ],
+       "title": "How",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Wake",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppRestoreCheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "App Restore Check",
+    "tags": [
+     "Backup"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/backup/app-restore/{app}/sources": {
+   "get": {
+    "description": "Every backup that holds this app (its archives, the off-site versions of its folder), newest\nfirst. An off-site backup on a sleeping drive is read only with wake=true.",
+    "operationId": "app_restore_sources_api_v1_backup_app_restore__app__sources_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "wake",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Wake",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppRestoreSourcesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "App Restore Sources",
+    "tags": [
+     "Backup"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
     ]
    }
   },

@@ -1796,7 +1796,13 @@ function cwTailItems(row) {
   const key = appKey(row);
   /** @type {Array<{ icon: string, label: string, onClick: () => unknown, destructive?: boolean }>} */
   const items = [...dismissItems(row, reloadCw)];
-  items.push({ icon: '↩', label: t('apv.restore_from', 'Restore from a backup'), onClick: () => openAppRestore(key) });
+  // every backup of it, as a copy or in its place: administrators and app managers (mkt-a)
+  if (canManageApps())
+    items.push({
+      icon: '↩',
+      label: t('apv.restore_from', 'Restore from a backup'),
+      onClick: () => openAppRestore(key),
+    });
   items.push(...wireItems(row, _cwContainersList)); // "Connect Radarr to Prowlarr?"
   return items;
 }

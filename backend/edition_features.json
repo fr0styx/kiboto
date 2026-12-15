@@ -31,6 +31,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "app_restore_one": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "app_use_per_person": {
    "beside": "partly",
    "linux": "partly",

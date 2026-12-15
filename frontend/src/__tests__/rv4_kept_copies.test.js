@@ -4,7 +4,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
 import * as toast from '../toast.js';
 import { keptHtml, originSaid, renderKeptCopies, sizeSaid } from '../components/kept-copies.js';
-import { restoredSaid } from '../components/management/app-restore-said.js';
 import { skippedSaid } from '../components/app-backup-said.js';
 
 const ROW = {
@@ -116,25 +115,7 @@ describe('kept copies (ST-11)', () => {
   });
 });
 
-describe('app restores and backups name what they left alone (ST-1, ST-6)', () => {
-  it('names the folders a restore did not put back', () => {
-    const [text, kind] = restoredSaid(
-      {
-        restored_mounts: ['/mnt/pool/appdata/kuma'],
-        outcome: 'running_again',
-        refused_mounts: [{ source: '/mnt/pool/Media', reason: 'shared_folder' }, {}],
-      },
-      'kuma'
-    );
-    expect(text).toBe(
-      '"kuma" was restored (1 folder) and runs again. Not put back, because they are outside the apps\' folders: /mnt/pool/Media, ?.'
-    );
-    expect(kind).toBe('warn');
-    expect(restoredSaid({ restored_mounts: ['/a'], outcome: 'running_again', refused_mounts: [] }, 'kuma')[1]).toBe(
-      'success'
-    );
-  });
-
+describe('app backups name what they left alone (ST-6)', () => {
   it('says a shared folder is backed up with the shares', () => {
     expect(skippedSaid({ skipped: [{ source: '/mnt/pool/Photos', reason: 'shared_folder' }] })).toBe(
       'Not in this backup: /mnt/pool/Photos (a shared folder; it is backed up with the shares).'

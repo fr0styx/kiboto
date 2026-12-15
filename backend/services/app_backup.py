@@ -724,6 +724,19 @@ def _door_unpack(write: Callable[[Any], None], target: str, backup_dir: str) -> 
     return str((res or {}).get("kept") or "") if isinstance(res, dict) else ""
 
 
+def unpack_as_root(tar: tarfile.TarFile, mount: dict[str, Any], target: str, backup_dir: str) -> bool:
+    """One folder of an app's archive unpacked into `target` by the root service, owners kept, where
+    that is how it must come back: a part the root service archived (B3-8), or on Kiboto OS any folder
+    inside the apps' folders. False when this process unpacks it itself. An app restored as a copy
+    (app_restore_one) puts its folders into its own new folder this way."""
+    prefix = str(mount.get("archive_prefix") or "").rstrip("/")
+    if mount.get("root") and _restore_root_part(tar, prefix, target, backup_dir) is not None:
+        return True
+    if _root_reads() and _door_takes(os.path.realpath(target)):
+        return _restore_as_root(tar, prefix, target, backup_dir) is not None
+    return False
+
+
 def _check_whole(tar: tarfile.TarFile) -> None:
     """Every file in the archive read to its end before anything is changed: a damaged archive
     (cut short, bad blocks) raises here, with the app and its folders untouched."""

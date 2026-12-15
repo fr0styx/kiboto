@@ -429,7 +429,20 @@ export function versionsHtml(versions) {
       (
         v
       ) => `<li class="offsite-version"><span>${escapeHtml(formatDateTime(v.time))}</span><span class="offsite-meta">${escapeHtml(v.paths.join(', '))}</span>
-        <button type="button" class="btn-pill-toggle is-small" data-ver="${escapeHtml(v.id)}" data-path="${escapeHtml(v.paths[0] || '/')}">${escapeHtml(t('offsite.open', 'Open'))}</button></li>`
+        <button type="button" class="btn-pill-toggle is-small" data-ver="${escapeHtml(v.id)}" data-path="${escapeHtml(v.paths[0] || '/')}">${escapeHtml(t('offsite.open', 'Open'))}</button>
+        <button type="button" class="btn-pill-toggle is-small is-ghost" data-apps="${escapeHtml(v.id)}">${escapeHtml(t('aro.apps_in', 'Apps in it'))}</button></li>`
+    )
+    .join('')}</ul>`;
+}
+
+/** The apps a version holds, each restorable on its own (mkt-a). */
+export function versionAppsHtml(found) {
+  const apps = (found?.apps || []).filter((a) => a.in_version);
+  if (!apps.length) return `<p class="snap-help">${escapeHtml(t('aro.no_apps', 'This version holds no apps.'))}</p>`;
+  return `<ul class="offsite-list">${apps
+    .map(
+      (a) => `<li class="offsite-version"><span>${escapeHtml(a.name)}</span>
+        <button type="button" class="btn-pill-toggle is-small" data-aro="${escapeHtml(a.name)}">${escapeHtml(t('aro.restore_app', 'Restore this app…'))}</button></li>`
     )
     .join('')}</ul>`;
 }
@@ -477,7 +490,17 @@ async function openVersions(repoId) {
       const ver = /** @type {HTMLElement} */ (e.target).closest('[data-ver]');
       const open = /** @type {HTMLElement} */ (e.target).closest('[data-open]');
       const rest = /** @type {HTMLElement} */ (e.target).closest('[data-restore]');
-      if (ver) {
+      const apps = /** @type {HTMLElement} */ (e.target).closest('[data-apps]');
+      const one = /** @type {HTMLElement} */ (e.target).closest('[data-aro]');
+      if (apps) {
+        version = apps.dataset.apps;
+        body().innerHTML = versionAppsHtml(
+          await api.get(`/api/offsite/repos/${id}/snapshots/${encodeURIComponent(version)}/apps`)
+        );
+      } else if (one) {
+        const source = `offsite:${repoId}:${version}`;
+        import('./app-restore-one.js').then((m) => m.openAppRestoreOne(one.dataset.aro, { source }));
+      } else if (ver) {
         version = ver.dataset.ver;
         await showFiles(ver.dataset.path);
       } else if (open) await showFiles(open.dataset.open);

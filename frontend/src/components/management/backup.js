@@ -3,10 +3,9 @@
  * Split out of management.js (ARCH-1); management.js re-exports everything here.
  */
 import { api } from '../../api.js';
-import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
+import { showToast, showConfirmToast } from '../../toast.js';
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
-import { restoredSaid } from './app-restore-said.js';
 import { formatBytes, formatDateTime } from '../../format.js';
 import { emptyStateHtml } from '../empty-state.js';
 import { openSnapshotBrowser, renderSnapshotSchedules } from '../snapshot-browser.js';
@@ -565,7 +564,7 @@ export async function fetchAndRenderAppBackups(mountEl, filterApp = '') {
               <button class="btn-rect btn-download-app-backup" data-backup-id="${escapeHtml(b.id)}" data-file="${escapeHtml(fileName)}"${b.missing ? ' disabled' : ''} title="${t('ui.download_archive_tar_gz', 'Download Archive (.tar.gz)')}" data-i18n-title="ui.download_archive_tar_gz">
                 <span aria-hidden="true">⬇️</span> ${escapeHtml(t('backup.download', 'Download'))}
               </button>
-              <button class="btn-rect btn-restore-app-backup" data-backup-id="${escapeHtml(b.id)}" data-app-name="${escapeHtml(appName)}"${b.missing ? ' disabled' : ''} title="${t('ui.restore_configuration_data', 'Restore configuration & data')}" data-i18n-title="ui.restore_configuration_data">
+              <button class="btn-rect btn-restore-app-backup" data-backup-id="${escapeHtml(b.id)}" data-app-name="${escapeHtml(b.stack || b.app_name || appName)}"${b.missing ? ' disabled' : ''} title="${t('ui.restore_configuration_data', 'Restore configuration & data')}" data-i18n-title="ui.restore_configuration_data">
                 <span aria-hidden="true">🔄</span> ${escapeHtml(t('backup.restore', 'Restore'))}
               </button>
               <button class="btn-rect danger btn-delete-app-backup" data-backup-id="${escapeHtml(b.id)}" data-file="${escapeHtml(fileName)}" title="${t('ui.delete_backup_archive', 'Delete backup archive')}" data-i18n-title="ui.delete_backup_archive">
@@ -615,34 +614,13 @@ export async function fetchAndRenderAppBackups(mountEl, filterApp = '') {
       });
     });
 
-    // Restore action
+    // Restore: every backup of the app, this one picked; as a copy or in its place (mkt-a)
     mount.querySelectorAll('.btn-restore-app-backup').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const backupId = btn.dataset.backupId;
-        const appName = btn.dataset.appName;
-        showDangerConfirm(
-          t('backup.app_restore_title', 'Restore the data of "{app}"?', { app: appName }),
-          t(
-            'backup.app_restore_msg',
-            'Its settings and data go back to the folders they came from and replace what is there now. If the app runs, it is stopped while this happens and started again afterwards.'
-          ),
-          async () => {
-            try {
-              showToast(t('toast.restoring', 'Restoring {appName}…', { appName: appName }), 'info');
-              const res = await api.post(`/api/backup/apps/${encodeURIComponent(backupId)}/restore`);
-              showToast(...restoredSaid(res?.result || res, appName));
-              fetchAndRenderAppBackups(
-                mount,
-                /** @type {HTMLSelectElement} */ (document.getElementById('app-backups-filter-app'))?.value || ''
-              );
-            } catch (err) {
-              showToast(t('toast.restore_failed', 'Restore failed: {error}', { error: err.message }), 'error');
-            }
-          },
-          null,
-          { okText: t('backup.app_restore_ok', 'Restore'), cancelText: t('common.cancel', 'Cancel') }
-        );
-      });
+      btn.addEventListener('click', () =>
+        import('../app-restore-one.js').then((m) =>
+          m.openAppRestoreOne(btn.dataset.appName || '', { source: `archive:${btn.dataset.backupId}` })
+        )
+      );
     });
 
     // Delete action

@@ -773,3 +773,33 @@ def apply_built(
         docker.request("DELETE", f"/containers/{a['aside']}?v=false")
     progress("Done", 100)
     return {"ok": True, "steps": the_plan["steps"], "error": ""}
+
+
+def create_stopped(
+    built: dict[str, Any],
+    docker: Docker,
+    elevated_reasons: Callable[[dict[str, Any]], list[str]] = lambda body: [],
+) -> dict[str, Any]:
+    """The containers of a built file made but not started: an app restored as a copy waits for a
+    person to start it (mkt-a). Never a part that asks for host-level access: that waits for a
+    person's look at the file. An image that is not here is pulled first; when a part can't be
+    made, the parts made before it are removed again. {ok, made, error, elevated}."""
+    elevated = sorted(s["name"] for s in built["services"] if elevated_reasons(s["body"]))
+    if elevated:
+        return {"ok": False, "made": [], "elevated": elevated, "error": "The file asks for host-level access."}
+    for image in sorted({s["body"]["Image"] for s in built["services"]}):
+        st, _ = docker.request("GET", f"/images/{image}/json")
+        if st != 200:
+            ok, err = docker.pull(image)
+            if not ok:
+                return {"ok": False, "made": [], "elevated": [], "error": f"{image} could not be downloaded: {err}"}
+    _ensure_network(docker, built)
+    made: list[str] = []
+    for s in built["services"]:
+        st, resp = docker.request("POST", f"/containers/create?name={s['container']}", body=s["body"])
+        if st != 201 or not isinstance(resp, dict) or not resp.get("Id"):
+            for cid in made:
+                docker.request("DELETE", f"/containers/{cid}?force=true&v=false")
+            return {"ok": False, "made": [], "elevated": [], "error": f"{s['name']} could not be made: {resp}"}
+        made.append(str(resp["Id"]))
+    return {"ok": True, "made": [s["container"] for s in built["services"]], "elevated": [], "error": ""}
