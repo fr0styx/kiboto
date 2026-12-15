@@ -103,3 +103,19 @@ def test_a_persons_own_picture_stays_private_and_needs_them(client, auth_headers
         client.get(f"/api/wallpapers/download/{name}", headers={"If-None-Match": got.headers["etag"]}).status_code
         == 404
     )
+
+
+def test_a_path_outside_the_wallpapers_folder_is_never_served(tmp_path, monkeypatch):
+    from backend.api import wallpapers as wp
+
+    monkeypatch.setattr(wp, "WALLPAPERS_DIR", str(tmp_path / "wallpapers"))
+    inside = os.path.join(wp.WALLPAPERS_DIR, "people", "u1", "lake.png")
+    assert wp._within_wallpapers(inside) == os.path.normpath(inside)
+    for outside in (
+        str(tmp_path / "secret.png"),
+        os.path.join(wp.WALLPAPERS_DIR, "..", "secret.png"),
+        wp.WALLPAPERS_DIR + "-other/lake.png",
+        wp.WALLPAPERS_DIR,
+    ):
+        with pytest.raises(ValueError):
+            wp._within_wallpapers(outside)
