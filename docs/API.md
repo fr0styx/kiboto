@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1378 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1381 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1248,6 +1248,9 @@ request and response schemas.
 | `GET` | `/api/v1/storage/analysis/{share}` | `storage:admin` | The last analysis of a share (none yet: result is null), and whether one is running |
 | `GET` | `/api/v1/storage/connect` | signed in | The address a computer at home opens the shared folders with (SET-22, Shares 3): the NAS's own address on the home network, not the one t… |
 | `GET` | `/api/v1/storage/damaged-files` | any of `storage:read`, `system:view` | The files the last check (scrub) found damaged, per pool, as ZFS names them |
+| `POST` | `/api/v1/storage/damaged-files/handled` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Marks a damaged file as handled (or not) |
+| `GET` | `/api/v1/storage/damaged-files/list` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | The damaged files the last checks found that this person may see, each with what they may do; `handled` also lists those marked as handled |
+| `POST` | `/api/v1/storage/damaged-files/put-back` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Puts the newest good copy back, as a job: beside the file as "<name> (restored)", or over it (`how` "replace"; the damaged file goes to t… |
 | `GET` | `/api/v1/storage/disks` | any of `storage:read`, `system:view` | Returns detected physical disks discovered via DiskDiscoveryHAL |
 | `GET` | `/api/v1/storage/disks/io` | `storage:read` | Samples `/proc/diskstats` for live per-drive throughput, IOPS, queue depth, and % busy without waking sleeping drives |
 | `GET` | `/api/v1/storage/disks/nvme-health` | `storage:read` | Returns NVMe controller wear, spare capacity, media errors, TBW, and PCIe link speed |

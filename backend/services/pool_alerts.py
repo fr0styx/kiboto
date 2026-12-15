@@ -323,15 +323,43 @@ def _read() -> tuple[list[Any], dict[str, dict[str, Any] | None]]:
     return pools, scrubs
 
 
+def _checked(pools: list[Any], scrubs: dict[str, dict[str, Any] | None]) -> list[dict[str, Any]]:
+    """Each pool's last check as the damaged-files list reads it (mkt-b): where the pool is, its
+    drives, and what its last scrub found, without the pool objects."""
+    out = []
+    for p in pools:
+        scrub = scrubs.get(p.id) or {}
+        out.append(
+            {
+                "id": str(p.id),
+                "name": str(getattr(p, "name", "") or p.id),
+                "fs_type": str(getattr(p, "fs_type", "") or ""),
+                "mountpoint": str(getattr(p, "mountpoint", "") or ""),
+                "devices": [
+                    os.path.basename(str(getattr(m, "device", "") or ""))
+                    for m in list(getattr(p, "members", None) or [])
+                    if getattr(m, "device", "")
+                ],
+                "state": str(scrub.get("state") or ""),
+                "errors": int(scrub.get("errors") or 0),
+                "finished_at": scrub.get("finished_at"),
+                "damaged": dict(scrub.get("damaged") or {}),
+            }
+        )
+    return out
+
+
 def current(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str, Any]]:
     """The problems now, read at most every max_age seconds (the Overview asks often)."""
     now = now or time.time()
     with _cache_lock:
         if now - _cache["at"] < max_age:
             return list(_cache["items"])
+    checked = None
     try:
         pools, scrubs = _read()
         items, ok = problems(pools, scrubs, _out_of_use(), _where, now), True
+        checked = _checked(pools, scrubs)
     except Exception:
         # a read that failed says nothing about the pools: keep what was known (NREL-8)
         logger.debug("[PoolAlerts] could not read the pools", exc_info=True)
@@ -340,7 +368,16 @@ def current(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str
         ok = False
     with _cache_lock:
         _cache.update(at=now, items=items, ok=ok, failures=0 if ok else int(_cache.get("failures") or 0) + 1)
+        if checked is not None:
+            _cache["checked"] = checked
     return list(items)
+
+
+def checks(max_age: float = CACHE_S, now: float | None = None) -> list[dict[str, Any]]:
+    """Each pool's last check (scrub) as read with the problems (current): no more is read for it."""
+    current(max_age, now)
+    with _cache_lock:
+        return [dict(c) for c in _cache.get("checked") or []]
 
 
 # --- alerts ------------------------------------------------------------------------------------
@@ -394,6 +431,17 @@ def _text(item: dict[str, Any], lang: str = "en") -> tuple[str, str]:
     return title, i18n.t("alert.pool.msg", "{title}. {advice}", {"title": title, "advice": advice}, lang).strip()
 
 
+# what a check found damaged is listed file by file (mkt-b): its alert opens that list
+DAMAGED_LIST = "drives/damaged"
+
+
+def _leads_to(item: dict[str, Any]) -> dict[str, Any]:
+    """The place an alert's entry opens, where it is not the storage page."""
+    if item.get("kind") in ("damaged_files", "scrub_errors"):
+        return {"text": {"link": DAMAGED_LIST}}
+    return {}
+
+
 def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]:
     """Every CHECK_EVERY_S from the scheduler: new problems alert, critical ones are repeated
     daily, fixed ones get a short note. Returns what was sent, by kind of message."""
@@ -443,6 +491,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                     level=item["level"],
                     event_type="storage",
                     dedup_key=pid,
+                    **_leads_to(item),
                 )
                 state[pid] = {"first": now, "last_sent": now, "level": item["level"], "title": title_en, "item": item}
                 sent["new"].append(pid)
@@ -453,6 +502,7 @@ def check_and_alert(now: float | None = None, send=None) -> dict[str, list[str]]
                     level="critical",
                     event_type="storage",
                     dedup_key=f"{pid}:reminder",
+                    **_leads_to(item),
                 )
                 prev.update(last_sent=now, level=item["level"])
                 sent["reminded"].append(pid)

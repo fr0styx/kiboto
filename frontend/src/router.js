@@ -25,6 +25,8 @@ export const ROUTES = {
   drives: () => KibotoEventBus.emit('modal:smart:open', null),
   // a drive taken out of use: Drive Health on it with its replacement guide over it (the Overview's Open)
   'drives/out': () => window.openDriveReplace?.(null),
+  // the files a pool's check found damaged, each with "Put back an earlier version" (the alert's Open, mkt-b)
+  'drives/damaged': () => tool(import('./components/damaged-files.js'), (m) => m.openDamagedFiles()),
   shares: () => window.openManagementSection?.('mgmt-pane-storage-shares'),
   backup: () => window.openManagementSection?.('mgmt-pane-backups'),
   users: () => window.openManagementSection?.('mgmt-pane-users'),

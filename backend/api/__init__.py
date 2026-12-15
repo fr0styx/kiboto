@@ -25,6 +25,7 @@ from backend.api.catalog import router as catalog_router
 from backend.api.chassis import router as chassis_router
 from backend.api.cloud_folders import router as cloud_folders_router
 from backend.api.console_share import router as console_share_router
+from backend.api.damaged_files import router as damaged_files_router
 from backend.api.ddns import router as ddns_router
 from backend.api.desktop_lock import router as desktop_lock_router
 from backend.api.diagnostics import router as diagnostics_router
@@ -116,6 +117,7 @@ api_router.include_router(jobs_router)
 api_router.include_router(setup_router)
 api_router.include_router(snapshots_router)
 api_router.include_router(file_versions_router)
+api_router.include_router(damaged_files_router)
 api_router.include_router(offsite_router)
 api_router.include_router(passkeys_router)
 api_router.include_router(invites_router)

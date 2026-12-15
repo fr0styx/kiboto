@@ -266,6 +266,19 @@ def _second_steps_copy(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_damaged_files():
+    """The pools' last checks kept with the alerts and the damaged-files marks (mkt-b): each test
+    starts with none, so a check or a mark of one test never shows in another's list."""
+    from backend import config
+    from backend.services import pool_alerts
+
+    pool_alerts._cache.pop("checked", None)
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(config.DATA_DIR, "damaged_files.json"))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _fresh_health_check():
     """/api/health caches its database check (PERF-30): each test starts without a cached answer."""
     from backend.api import system

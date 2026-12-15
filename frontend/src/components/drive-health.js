@@ -603,6 +603,7 @@ function renderHome() {
       events: _events,
       eventText: reasonText,
       schedule: _schedule,
+      damaged: _damaged,
       checked: _checked,
       canSettings: may(RIGHTS.admin) || may(RIGHTS.alerts),
       phone: onPhone(),
@@ -620,11 +621,13 @@ export async function showHome() {
   renderHome();
   showDetailView(true);
   const drives = _drives;
-  const [timelines, schedule] = await Promise.all([
+  const [timelines, schedule, damaged] = await Promise.all([
     timelinesBySerial(drives),
     _schedule ? _schedule : api.get('/api/storage/smart/schedule', { ttlMs: 15000 }).catch(() => null),
+    api.get('/api/storage/damaged-files/list', { ttlMs: 60000 }).catch(() => null), // what the pools' checks found (mkt-b)
   ]);
   _schedule = schedule || _schedule;
+  _damaged = damaged;
   _events = drives.flatMap((d) => (timelines[d.serial] || []).map((e) => ({ ...e, name: driveName(d, _bays) })));
   renderHome();
   renderList();
@@ -827,6 +830,7 @@ function onWindowClick(e) {
   if (target.closest('[data-dh-report]')) return void openReport('drive');
   if (target.closest('[data-dh-notes]')) return void editNotes();
   if (target.closest('[data-dh-compare]')) return void showCompare();
+  if (target.closest('[data-dh-damaged]')) return void import('./damaged-files.js').then((m) => m.openDamagedFiles());
   const ack = /** @type {HTMLElement | null} */ (target.closest('[data-dh-ack], [data-dh-unack]'));
   if (ack) return void ackFinding(ack.dataset.dhAck || ack.dataset.dhUnack || '', Boolean(ack.dataset.dhAck));
   const open = /** @type {HTMLElement | null} */ (target.closest('[data-dh-open]'));
@@ -1227,6 +1231,7 @@ function showAllTests() {
 }
 
 let _schedule = null;
+let _damaged = null; // GET /api/storage/damaged-files/list: the files the pools' last checks found damaged
 
 async function loadSchedule(pane) {
   // the address was /api/smart/schedule, which no route answers: the line always said "off"

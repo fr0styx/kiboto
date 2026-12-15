@@ -23,6 +23,8 @@ export const ROUTE_SCOPES = {
   storage: ['storage:read'],
   drives: ['storage:read', 'hardware:read'],
   'drives/out': ['storage:read', 'hardware:read'],
+  // the list answers each person with what they may open (backend/api/damaged_files.py)
+  'drives/damaged': ['shares:read', 'shares:user_write', 'storage:read', 'storage:write', 'storage:admin'],
   shares: ['shares:manage', 'storage:admin'],
   backup: ['backup:read', 'backup:manage'],
   users: ['users:read'],
@@ -69,6 +71,7 @@ export const ROUTE_ALSO = {
 // their list could only stay empty
 export const ROUTE_ROLES_OUT = {
   links: ['kid', 'guest'],
+  'drives/damaged': ['kid', 'guest'], // a kid never sees the damaged files; a guest changes nothing (mkt-b)
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's
   'app-list': ['kid', 'guest'], // Settings › Apps (setui-b): each row is then checked by its app's own place
 };

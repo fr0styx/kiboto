@@ -83,9 +83,11 @@ def _drives() -> list[dict[str, Any]]:
 
 def _pools() -> list[dict[str, Any]]:
     """Per pool (REL-11): degraded, a disk out, errors, scrub errors, 85 % / 95 % full."""
-    from backend.services.pool_alerts import current
+    from backend.services.pool_alerts import DAMAGED_LIST, current
 
     opens = {"disk_disabled": "drives", "disk_errors": "drives", "drive_out_of_use": "drives/out"}  # its guide
+    # what a check found damaged: the list of those files, each with "Put back an earlier version" (mkt-b)
+    opens.update(damaged_files=DAMAGED_LIST, scrub_errors=DAMAGED_LIST)
     return [{**i, "open": opens.get(i["kind"], "storage")} for i in current()]
 
 
