@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1388 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1393 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -531,6 +531,11 @@ request and response schemas.
 | `PUT` | `/api/v1/fs/photo/meta` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Changes the fields sent (a null label, empty tags or caption remove them) in the photo's sidecar <file>.xmp, made beside it when missing;… |
 | `GET` | `/api/v1/fs/photo/motion` | any of `shares:read`, `storage:read`, `system:view` | The clip of a Live Photo (the MOV/MP4 beside it) or of a Motion Photo (inside it), with range requests |
 | `GET` | `/api/v1/fs/photo/pairs` | any of `shares:read`, `storage:read`, `system:view` | The folder's photos that go together: RAW+JPEG, Live Photos, Motion Photos and bursts, as [{primary, members, kind}] |
+| `DELETE` | `/api/v1/fs/photo/raw-adjust` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Reset: takes the adjustments' crs: fields out of the RAW file's sidecar (the rest stays) |
+| `GET` | `/api/v1/fs/photo/raw-adjust` | any of `shares:read`, `storage:read`, `system:view` | A RAW file's exposure, white balance and crop, as its XMP sidecar keeps them (Camera Raw crs: fields; the crop as parts of the picture sh… |
+| `PUT` | `/api/v1/fs/photo/raw-adjust` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Saves a RAW file's exposure, white balance and crop ONLY in its XMP sidecar, as the Camera Raw fields Lightroom reads (crs:Exposure2012,… |
+| `GET` | `/api/v1/fs/photo/raw-adjust/draft` | any of `shares:read`, `storage:read`, `system:view` | The adjust panel's picture: the RAW file developed with the exposure and white balance asked (nothing saved), upright, uncropped (the pan… |
+| `POST` | `/api/v1/fs/photo/raw-adjust/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Puts the RAW file's sidecar back as it was before an adjustment or a reset, within 10 minutes, if it hasn't changed since |
 | `GET` | `/api/v1/fs/photo/timeline` | any of `shares:read`, `storage:read`, `system:view` | The folder's photos by the day they were taken (EXIF date, else the file's date), newest first, a page at a time |
 | `GET` | `/api/v1/fs/preview` | any of `shares:read`, `storage:read`, `system:view` | Universal Quick Look preview generator |
 | `GET` | `/api/v1/fs/preview/image` | any of `shares:read`, `storage:read`, `system:view` | Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and video frames, cached on disk (backend/services/thumb… |

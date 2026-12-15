@@ -460,10 +460,16 @@ def _prefixes(raw: bytes, uri: str) -> set[bytes]:
 def _set_found(raw: bytes, prefixes: set[bytes], value: int | None) -> tuple[bytes, int]:
     """Changes (or, for None, takes out) every tiff:Orientation the packet states, as an attribute
     or as an element; returns the packet and how many there were."""
+    return _set_named(raw, prefixes, b"Orientation", str(value).encode() if value is not None else None)
+
+
+def _set_named(raw: bytes, prefixes: set[bytes], field: bytes, value: bytes | None) -> tuple[bytes, int]:
+    """Changes (or, for None, takes out) every <prefix>:<field> the packet states, as an attribute
+    or as a simple element; returns the packet and how many there were."""
     count = 0
-    text = str(value).encode() if value is not None else b""
+    text = value or b""
     for p in prefixes:
-        name = re.escape(p) + rb":Orientation"
+        name = re.escape(p) + rb":" + re.escape(field)
         attr = re.compile(rb"(\s+" + name + rb"\s*=\s*)([\"'])[^\"']*\2")
         elem = re.compile(rb"(<" + name + rb"(?:\s[^>]*)?>)[^<]*(</" + name + rb"\s*>)")
         if value is None:
@@ -502,17 +508,26 @@ def set_orientation(raw: bytes | None, value: int | None) -> bytes:
 def _insert(raw: bytes, value: int) -> bytes:
     """tiff:Orientation added to the packet's first rdf:Description, with the tiff namespace
     declared on it (under a prefix that means nothing else in the packet)."""
+    return _insert_named(raw, TIFF_URI, b"tiff", [(b"Orientation", str(value).encode())])
+
+
+def _insert_named(raw: bytes, uri: str, want: bytes, items: list[tuple[bytes, bytes]]) -> bytes:
+    """Attributes <prefix>:<field>="<value>" added to the packet's first rdf:Description, with the
+    namespace `uri` declared on it when it isn't (under `want`, or a prefix that means nothing else
+    in the packet). Values are plain numbers and words: nothing in them needs escaping."""
     rdf = _prefixes(raw, NS["rdf"]) or {b"rdf"}
     starts = [m for p in rdf for m in [re.search(rb"<" + re.escape(p) + rb":Description(?=[\s/>])", raw)] if m]
     if not starts:
         raise ValueError("the sidecar has no description to add the turn to")
     at = min(starts, key=lambda m: m.start())
-    taken = {m.group(1) for m in _DECL.finditer(raw)}
-    prefix = b"tiff" if b"tiff" not in taken else b"kbtiff"
     tag_end = raw.index(b">", at.end())
-    declared = re.search(rb"xmlns:" + prefix + rb"\s*=", raw[at.start() : tag_end])
-    words = b"" if declared else b" xmlns:" + prefix + b'="' + TIFF_URI.encode() + b'"'
-    words += b" " + prefix + b':Orientation="' + str(value).encode() + b'"'
+    head = raw[at.start() : tag_end]
+    mine = [m.group(1) for m in _DECL.finditer(head) if m.group(3) == uri.encode()]
+    taken = {m.group(1) for m in _DECL.finditer(raw)}
+    prefix = mine[0] if mine else (want if want not in taken else b"kb" + want)
+    words = b"" if mine else b" xmlns:" + prefix + b'="' + uri.encode() + b'"'
+    for field, value in items:
+        words += b" " + prefix + b":" + field + b'="' + value + b'"'
     return raw[: at.end()] + words + raw[at.end() :]
 
 
@@ -566,3 +581,147 @@ def put_bytes(target: str, data: bytes, before: os.stat_result | None) -> None:
     atomic_write_text(target, data.decode("utf-8"), mode=(before.st_mode & 0o7777) if before else 0o664)
     if before is not None:
         owned.like_before(target, before)
+
+
+# ---------- a RAW file's adjustments (Camera Raw crs: fields), changed in place ----------
+
+CRS_URI = NS["crs"]
+WHITE_BALANCES = ("As Shot", "Auto", "Daylight", "Cloudy", "Shade", "Tungsten", "Fluorescent", "Flash", "Custom")
+CROP_FIELDS = ("CropTop", "CropLeft", "CropBottom", "CropRight")
+# what Kiboto writes, and what Reset takes out (ProcessVersion only when nothing else of crs: is left)
+ADJUST_FIELDS = ("Exposure2012", "WhiteBalance", "Temperature", "Tint", "HasCrop", *CROP_FIELDS, "CropAngle")
+PROCESS_VERSION = b"11.0"  # Lightroom Classic's current process: Exposure2012 is read in it
+
+
+def adjustments_in(raw: bytes | None) -> dict[str, Any]:
+    """The adjustments an XMP packet states: {exposure, white_balance, temperature, tint, crop}, each
+    None when it states none; crop is {top, left, bottom, right} (fractions of the picture as the
+    sensor stores it, before any turn) only with crs:HasCrop True."""
+    out: dict[str, Any] = {"exposure": None, "white_balance": None, "temperature": None, "tint": None, "crop": None}
+    root = parse(raw) if raw else None
+    if root is None:
+        return out
+    exposure = _number(_value(root, "crs", "Exposure2012"))
+    if exposure is not None and -5 <= exposure <= 5:
+        out["exposure"] = round(exposure, 2)
+    wb = _first(_value(root, "crs", "WhiteBalance"))
+    out["white_balance"] = wb if wb in WHITE_BALANCES else None
+    temperature = _number(_value(root, "crs", "Temperature"))
+    out["temperature"] = int(temperature) if temperature is not None and 2000 <= temperature <= 50000 else None
+    tint = _number(_value(root, "crs", "Tint"))
+    out["tint"] = int(tint) if tint is not None and -150 <= tint <= 150 else None
+    if str(_first(_value(root, "crs", "HasCrop")) or "").lower() == "true":
+        top, left, bottom, right = (_number(_value(root, "crs", f)) for f in CROP_FIELDS)
+        if None not in (top, left, bottom, right):
+            box = {"top": float(top), "left": float(left), "bottom": float(bottom), "right": float(right)}  # type: ignore[arg-type]
+            if 0 <= box["left"] < box["right"] <= 1 and 0 <= box["top"] < box["bottom"] <= 1:
+                out["crop"] = box
+    return out
+
+
+def _signed(value: float, digits: int) -> bytes:
+    return f"{value:+.{digits}f}".encode()
+
+
+def crs_values(adjust: dict[str, Any]) -> dict[bytes, bytes | None]:
+    """The crs: fields for the adjustments (None: the field taken out), as Lightroom writes them."""
+    out: dict[bytes, bytes | None] = {f.encode(): None for f in ADJUST_FIELDS}
+    exposure = adjust.get("exposure")
+    if exposure is not None and abs(float(exposure)) >= 0.005:
+        out[b"Exposure2012"] = _signed(float(exposure), 2)
+    wb = adjust.get("white_balance")
+    if wb in WHITE_BALANCES and wb != "As Shot":
+        out[b"WhiteBalance"] = str(wb).encode()
+        if wb != "Auto" and adjust.get("temperature") is not None:
+            out[b"Temperature"] = str(int(adjust["temperature"])).encode()
+            out[b"Tint"] = _signed(int(adjust.get("tint") or 0), 0)
+    crop = adjust.get("crop")
+    if crop:
+        out[b"HasCrop"] = b"True"
+        for field in CROP_FIELDS:
+            out[field.encode()] = f"{float(crop[field[4:].lower()]):.6f}".encode()
+        out[b"CropAngle"] = b"0"
+    return out
+
+
+def set_adjustments(raw: bytes | None, adjust: dict[str, Any] | None) -> bytes:
+    """The sidecar `raw` (None: none yet) with its crs: adjustments set to `adjust` (None: all taken
+    out, Reset). Only those fields change: every other byte stays as it was, other programs' develop
+    settings included. Raises ValueError for a sidecar that can't be read or changed safely."""
+    values = crs_values(adjust or {})
+    wanted = {k: v for k, v in values.items() if v is not None}
+    if not raw:
+        if not wanted:
+            raise ValueError("no sidecar to change")
+        raw = _SKELETON.encode()
+        prefixes: set[bytes] = set()
+    else:
+        if parse(raw) is None:
+            raise ValueError("the sidecar can't be read")
+        raw.decode("utf-8")  # only UTF-8 sidecars are changed
+        prefixes = _prefixes(raw, CRS_URI)
+    out = raw
+    missing: list[tuple[bytes, bytes]] = []
+    for field, value in values.items():
+        out, count = _set_named(out, prefixes, field, value)
+        if not count and value is not None:
+            missing.append((field, value))
+    if wanted and not _states(out, prefixes, b"ProcessVersion"):
+        missing.insert(0, (b"ProcessVersion", PROCESS_VERSION))
+    if missing:
+        out = _insert_named(out, CRS_URI, b"crs", missing)
+    elif not wanted and _only_process_version(out, prefixes):
+        out, _ = _set_named(out, prefixes, b"ProcessVersion", None)
+    if not _same(adjustments_in(out), adjust or {}):
+        raise ValueError("the sidecar's adjustments could not be changed safely")
+    return out
+
+
+def _states(raw: bytes, prefixes: set[bytes], field: bytes) -> bool:
+    return any(re.search(re.escape(p) + rb":" + re.escape(field) + rb"[\s=>]", raw) for p in prefixes)
+
+
+def _only_process_version(raw: bytes, prefixes: set[bytes]) -> bool:
+    """Whether the only crs: field left is ProcessVersion (Kiboto's own, once Reset took out the rest)."""
+    found = {m.group(1) for p in prefixes for m in re.finditer(re.escape(p) + rb":([A-Za-z0-9]+)(?=[\s=>])", raw)}
+    return found == {b"ProcessVersion"}
+
+
+def _same(found: dict[str, Any], adjust: dict[str, Any]) -> bool:
+    """Whether a packet read back states what was written (to the precision written)."""
+    want = adjustments_in(set_check_packet(crs_values(adjust)))
+    return found == want
+
+
+def set_check_packet(values: dict[bytes, bytes | None]) -> bytes:
+    """A packet stating only `values`: what reading the written fields back must give."""
+    words = b"".join(b" crs:" + k + b'="' + v + b'"' for k, v in values.items() if v is not None)
+    return (
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        b'<rdf:Description rdf:about="" xmlns:crs="' + CRS_URI.encode() + b'"' + words + b"/></rdf:RDF></x:xmpmeta>"
+    )
+
+
+def raw_adjustments(path: str) -> dict[str, Any]:
+    """The adjustments of the RAW file `path`, from the sidecar its turn and adjustments go in
+    (turn_sidecar); all None when it has none or it can't be read."""
+    try:
+        raw, _st = read_plain(turn_sidecar(path))
+    except (OSError, ValueError):
+        raw = None
+    return adjustments_in(raw)
+
+
+def write_adjustments(path: str, adjust: dict[str, Any] | None) -> tuple[str, bytes | None, bytes]:
+    """Sets the RAW file `path`'s adjustments in its sidecar (turn_sidecar), made beside it when
+    missing; the RAW file is never written. Returns (sidecar, its bytes before or None, after)."""
+    from backend import owned
+
+    target = turn_sidecar(path)
+    with lock_for(target):
+        before, before_st = read_plain(target)
+        after = set_adjustments(before, adjust)
+        put_bytes(target, after, before_st)
+        if before_st is None:
+            owned.like_folder(target)
+    return target, before, after

@@ -334,6 +334,8 @@ Developing a RAW photo runs as a separate program (LibRaw's dcraw_emu), never as
 
 Images and Kiboto OS: LibRaw's dcraw_emu (Debian's libraw-bin) is included, with its licence and source offer in the third-party notices.
 
+RAW adjustments are saved only in the photo's XMP file, as the Camera Raw fields Lightroom reads; every other field of that file stays as it was, and the RAW file is never changed. The developed photo, its thumbnails, Kib's small picture and Download as JPEG follow them. Where a RAW photo is not developed, its thumbnail takes the crop and the exposure from the preview the camera stored.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -571,6 +573,8 @@ Photos: RAW photos can be developed on the NAS with LibRaw. An administrator tur
 Photos viewer: Download as JPEG in Info for a RAW photo or the RAW of a pair. Where the NAS does not develop RAW photos, it saves the preview the camera stored.
 
 Kib: a RAW photo whose camera stored only a tiny preview gets its small picture from the developed photo, where developing is on.
+
+Photos viewer: Adjust for a RAW photo, where the NAS develops RAW photos: exposure, white balance (As shot, Auto, Daylight, Cloudy, Shade, Tungsten light, Fluorescent light, Flash or your own temperature and tint) and crop, with the photo developed as you change them. Save keeps them with Undo; Reset takes them out.
 
 #### Security
 

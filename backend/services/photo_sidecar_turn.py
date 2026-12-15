@@ -82,17 +82,17 @@ def undo(path: str | None, token: str, user: str) -> int:
 # ---------- Kib's index: the small picture the Photos grid draws ----------
 
 
-def follow_in_index(path: str, delta: int) -> bool:
+def follow_in_index(path: str, delta: int, again: bool = False) -> bool:
     """Turns the small picture Kib's index keeps of the photo by `delta` (an EXIF orientation), and
     with it the photo's width and height and the boxes of the faces found in it. It is made again
     from the photo (its drive is awake: its sidecar was just written), one pixel smaller or larger
-    than before, so its address changes and no browser keeps the old one. Returns whether the
-    index had the photo."""
+    than before, so its address changes and no browser keeps the old one. `again`: made again with
+    no turn (the photo's adjustments changed, raw_adjust). Returns whether the index had the photo."""
     import sqlite3
 
     from backend.services import photo_index
 
-    if delta == 1:
+    if delta == 1 and not again:
         return False
     engine = photo_index._engine()
     if not os.path.exists(getattr(engine, "db_path", "") or ""):

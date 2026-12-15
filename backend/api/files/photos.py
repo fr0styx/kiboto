@@ -34,7 +34,9 @@ from backend.services import (
     photo_tiles,
     photo_timeline,
     photo_xmp,
+    raw_adjust,
     raw_develop,
+    raw_look,
     sleep_wait,
 )
 from backend.services.path_access import check_user_path_access
@@ -532,6 +534,165 @@ async def fs_photo_edit(
     view = await asyncio.to_thread(_write_meta, target, {"edit": edit or None}, principal)
     view["edited_url"] = f"/api/fs/image?path={_q(target)}&edited=1" if edit else None
     return view
+
+
+# ---------- a RAW file's adjustments: exposure, white balance, crop (crs: in its XMP sidecar) ----------
+
+WhiteBalance = Literal["As Shot", "Auto", "Daylight", "Cloudy", "Shade", "Tungsten", "Fluorescent", "Flash", "Custom"]
+
+
+class RawAdjustIn(BaseModel):
+    exposure: float = Field(0, ge=-5, le=5, description="stops, as Lightroom's Exposure")
+    white_balance: WhiteBalance = "As Shot"
+    temperature: int | None = Field(None, ge=2000, le=50000, description="kelvin (a preset's when left out)")
+    tint: int | None = Field(None, ge=-150, le=150, description="green (-) to magenta (+)")
+    crop: PhotoCrop | None = Field(None, description="x, y, w, h: parts of the picture as it is shown")
+
+
+class RawCrop(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class RawAdjustView(BaseModel):
+    exposure: float
+    white_balance: str
+    temperature: int | None = None
+    tint: int | None = None
+    crop: RawCrop | None = None
+    adjusted: bool
+
+
+class RawAdjustOut(BaseModel):
+    status: str = "ok"
+    path: str
+    adjust: RawAdjustView
+    can_adjust: bool = Field(description="the household develops RAW photos and the person may write the folder")
+    undo: dict[str, Any] | None = None
+
+
+async def _raw(path: str, principal: AuthenticatedPrincipal, write: bool = False) -> str:
+    target = await _file(path, principal, write=write)
+    if not photo_formats.is_raw(target):
+        raise ApiError(415, "Only a RAW file is adjusted here", "not_raw")
+    return target
+
+
+def _may_write(path: str, principal: Any) -> bool:
+    try:
+        check_user_path_access(path, principal, write=True)
+    except HTTPException:
+        return False
+    return True
+
+
+def _adjust_out(target: str, principal: Any, done: dict[str, Any] | None = None) -> dict[str, Any]:
+    can = raw_develop.enabled() and not raw_develop.left_alone(target) and _may_write(target, principal)
+    adjust = done["adjust"] if done else raw_adjust.state(target)
+    return {"status": "ok", "path": target, "adjust": adjust, "can_adjust": can, "undo": (done or {}).get("undo")}
+
+
+def _adjust_save(target: str, wanted: dict[str, Any] | None, principal: Any) -> dict[str, Any]:
+    if not raw_develop.enabled():
+        raise ApiError(409, "Developing RAW photos is off", "raw_develop_off")
+    try:
+        done = raw_adjust.save(target, wanted, _user(principal))
+    except (ValueError, PermissionError) as e:
+        raise _sidecar_refused(e) from e
+    return _adjust_out(target, principal, done)
+
+
+@router.get("/fs/photo/raw-adjust", dependencies=[READ], response_model=RawAdjustOut)
+async def fs_photo_raw_adjust(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """A RAW file's exposure, white balance and crop, as its XMP sidecar keeps them (Camera Raw crs:
+    fields; the crop as parts of the picture shown), and whether the person may change them."""
+    target = await _raw(path, principal)
+    return await asyncio.to_thread(_adjust_out, target, principal)
+
+
+@router.put("/fs/photo/raw-adjust", dependencies=[WRITE], response_model=RawAdjustOut)
+async def fs_photo_raw_adjust_put(
+    path: str, req: RawAdjustIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Saves a RAW file's exposure, white balance and crop ONLY in its XMP sidecar, as the Camera Raw
+    fields Lightroom reads (crs:Exposure2012, WhiteBalance, Temperature, Tint, HasCrop, Crop*); every
+    other byte of the sidecar stays, and the RAW file is never written. The developed picture, the
+    thumbnails and "Download as JPEG" follow. Needs the household's "Develop RAW photos on this NAS"
+    (409 raw_develop_off). Undo within 10 minutes: POST /fs/photo/raw-adjust/undo with the token."""
+    target = await _raw(path, principal, write=True)
+    common._observe("write", target, principal)
+    wanted = req.model_dump()
+    return await asyncio.to_thread(_adjust_save, target, wanted, principal)
+
+
+@router.delete("/fs/photo/raw-adjust", dependencies=[WRITE], response_model=RawAdjustOut)
+async def fs_photo_raw_adjust_reset(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Reset: takes the adjustments' crs: fields out of the RAW file's sidecar (the rest stays)."""
+    target = await _raw(path, principal, write=True)
+    common._observe("write", target, principal)
+    return await asyncio.to_thread(_adjust_save, target, None, principal)
+
+
+def _adjust_undo(target: str, token: str, principal: Any) -> dict[str, Any]:
+    raw_adjust.undo(target, token, _user(principal))
+    return _adjust_out(target, principal)
+
+
+@router.post("/fs/photo/raw-adjust/undo", dependencies=[WRITE], response_model=RawAdjustOut)
+async def fs_photo_raw_adjust_undo(
+    req: PhotoUndoIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Puts the RAW file's sidecar back as it was before an adjustment or a reset, within 10 minutes,
+    if it hasn't changed since."""
+    target = await _raw(req.path, principal, write=True)
+    try:
+        return await asyncio.to_thread(_adjust_undo, target, req.token, principal)
+    except photo_rotate.Refused as e:
+        raise _refused(e) from e
+
+
+def _draft(target: str, wanted: dict[str, Any], limit: int) -> bytes:
+    import io
+
+    img = raw_look.picture(target, limit, adjust=raw_adjust.stored(target, wanted), crop=False)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=85)
+    return buf.getvalue()
+
+
+@router.get("/fs/photo/raw-adjust/draft", dependencies=[READ])
+async def fs_photo_raw_adjust_draft(
+    path: str,
+    exposure: float = 0,
+    white_balance: WhiteBalance = "As Shot",
+    temperature: int | None = None,
+    tint: int | None = None,
+    size: int = 1600,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """The adjust panel's picture: the RAW file developed with the exposure and white balance asked
+    (nothing saved), upright, uncropped (the panel draws the crop), at most `size` pixels (JPEG).
+    Busy 503 raw_busy (Retry-After), 409 raw_develop_off, as /fs/image?developed=1."""
+    target = await _raw(path, principal)
+    if not await asyncio.to_thread(_develop_here, target, True):
+        raise ApiError(409, "Developing RAW photos is off", "raw_develop_off")
+    wanted = {
+        "exposure": max(-5.0, min(5.0, exposure)),
+        "white_balance": white_balance,
+        "temperature": None if temperature is None else max(2000, min(50000, temperature)),
+        "tint": None if tint is None else max(-150, min(150, tint)),
+    }
+    try:
+        data = await asyncio.to_thread(_draft, target, wanted, max(256, min(2048, size)))
+    except raw_develop.NotDeveloped as e:
+        status, key = _NOT_DEVELOPED.get(e.code, (422, "raw_failed"))
+        err = ApiError(status, e.detail, key)
+        if e.code == "busy":
+            err.headers = {"Retry-After": "5"}
+        raise err from e
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 # ---------- what Kib knows, and photos together ----------

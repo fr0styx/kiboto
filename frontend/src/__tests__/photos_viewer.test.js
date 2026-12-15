@@ -166,7 +166,7 @@ describe('the viewer', () => {
     expect(pv.viewerOpen()).toBe(true);
     expect(vw().querySelector('[data-vw-when]').textContent).toBe('Thu, Oct 1, 2026 · 04:42 PM');
     expect(vw().querySelector('[data-vw-where]').textContent).toBe('Porto');
-    expect([...vw().querySelectorAll('.pa-vw-act')].map((b) => b.textContent.trim())).toEqual([
+    expect([...vw().querySelectorAll('.pa-vw-act:not([hidden])')].map((b) => b.textContent.trim())).toEqual([
       'Favourite',
       'Share',
       'Turn',

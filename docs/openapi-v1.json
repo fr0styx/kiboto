@@ -67452,6 +67452,198 @@
     "title": "RatedPowerIn",
     "type": "object"
    },
+   "RawAdjustIn": {
+    "properties": {
+     "crop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PhotoCrop"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "x, y, w, h: parts of the picture as it is shown"
+     },
+     "exposure": {
+      "default": 0,
+      "description": "stops, as Lightroom's Exposure",
+      "maximum": 5.0,
+      "minimum": -5.0,
+      "title": "Exposure",
+      "type": "number"
+     },
+     "temperature": {
+      "anyOf": [
+       {
+        "maximum": 50000.0,
+        "minimum": 2000.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "kelvin (a preset's when left out)",
+      "title": "Temperature"
+     },
+     "tint": {
+      "anyOf": [
+       {
+        "maximum": 150.0,
+        "minimum": -150.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "green (-) to magenta (+)",
+      "title": "Tint"
+     },
+     "white_balance": {
+      "default": "As Shot",
+      "enum": [
+       "As Shot",
+       "Auto",
+       "Daylight",
+       "Cloudy",
+       "Shade",
+       "Tungsten",
+       "Fluorescent",
+       "Flash",
+       "Custom"
+      ],
+      "title": "White Balance",
+      "type": "string"
+     }
+    },
+    "title": "RawAdjustIn",
+    "type": "object"
+   },
+   "RawAdjustOut": {
+    "properties": {
+     "adjust": {
+      "$ref": "#/components/schemas/RawAdjustView"
+     },
+     "can_adjust": {
+      "description": "the household develops RAW photos and the person may write the folder",
+      "title": "Can Adjust",
+      "type": "boolean"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "undo": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Undo"
+     }
+    },
+    "required": [
+     "path",
+     "adjust",
+     "can_adjust"
+    ],
+    "title": "RawAdjustOut",
+    "type": "object"
+   },
+   "RawAdjustView": {
+    "properties": {
+     "adjusted": {
+      "title": "Adjusted",
+      "type": "boolean"
+     },
+     "crop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RawCrop"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "exposure": {
+      "title": "Exposure",
+      "type": "number"
+     },
+     "temperature": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Temperature"
+     },
+     "tint": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tint"
+     },
+     "white_balance": {
+      "title": "White Balance",
+      "type": "string"
+     }
+    },
+    "required": [
+     "exposure",
+     "white_balance",
+     "adjusted"
+    ],
+    "title": "RawAdjustView",
+    "type": "object"
+   },
+   "RawCrop": {
+    "properties": {
+     "h": {
+      "title": "H",
+      "type": "number"
+     },
+     "w": {
+      "title": "W",
+      "type": "number"
+     },
+     "x": {
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "title": "Y",
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y",
+     "w",
+     "h"
+    ],
+    "title": "RawCrop",
+    "type": "object"
+   },
    "ReauthIn": {
     "description": "Adding or removing a passkey asks who you are again, like turning off two-step sign-in.",
     "properties": {
@@ -105210,6 +105402,320 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/raw-adjust": {
+   "delete": {
+    "description": "Reset: takes the adjustments' crs: fields out of the RAW file's sidecar (the rest stays).",
+    "operationId": "fs_photo_raw_adjust_reset_api_v1_fs_photo_raw_adjust_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RawAdjustOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Raw Adjust Reset",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   },
+   "get": {
+    "description": "A RAW file's exposure, white balance and crop, as its XMP sidecar keeps them (Camera Raw crs:\nfields; the crop as parts of the picture shown), and whether the person may change them.",
+    "operationId": "fs_photo_raw_adjust_api_v1_fs_photo_raw_adjust_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RawAdjustOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Raw Adjust",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Saves a RAW file's exposure, white balance and crop ONLY in its XMP sidecar, as the Camera Raw\nfields Lightroom reads (crs:Exposure2012, WhiteBalance, Temperature, Tint, HasCrop, Crop*); every\nother byte of the sidecar stays, and the RAW file is never written. The developed picture, the\nthumbnails and \"Download as JPEG\" follow. Needs the household's \"Develop RAW photos on this NAS\"\n(409 raw_develop_off). Undo within 10 minutes: POST /fs/photo/raw-adjust/undo with the token.",
+    "operationId": "fs_photo_raw_adjust_put_api_v1_fs_photo_raw_adjust_put",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RawAdjustIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RawAdjustOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Raw Adjust Put",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/raw-adjust/draft": {
+   "get": {
+    "description": "The adjust panel's picture: the RAW file developed with the exposure and white balance asked\n(nothing saved), upright, uncropped (the panel draws the crop), at most `size` pixels (JPEG).\nBusy 503 raw_busy (Retry-After), 409 raw_develop_off, as /fs/image?developed=1.",
+    "operationId": "fs_photo_raw_adjust_draft_api_v1_fs_photo_raw_adjust_draft_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "exposure",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Exposure",
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "white_balance",
+      "required": false,
+      "schema": {
+       "default": "As Shot",
+       "enum": [
+        "As Shot",
+        "Auto",
+        "Daylight",
+        "Cloudy",
+        "Shade",
+        "Tungsten",
+        "Fluorescent",
+        "Flash",
+        "Custom"
+       ],
+       "title": "White Balance",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "temperature",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Temperature"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tint",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tint"
+      }
+     },
+     {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+       "default": 1600,
+       "title": "Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Raw Adjust Draft",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/raw-adjust/undo": {
+   "post": {
+    "description": "Puts the RAW file's sidecar back as it was before an adjustment or a reset, within 10 minutes,\nif it hasn't changed since.",
+    "operationId": "fs_photo_raw_adjust_undo_api_v1_fs_photo_raw_adjust_undo_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoUndoIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RawAdjustOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Raw Adjust Undo",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },

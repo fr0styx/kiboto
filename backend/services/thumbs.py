@@ -76,14 +76,16 @@ def _key(path: str, st: os.stat_result, limit: int) -> str:
 
 
 def turn_of(path: str) -> str:
-    """ "" for a picture shown as its file says; for a RAW file turned in its XMP sidecar (the RAW
-    is never written, photo_sidecar_turn), "o" and the sidecar's turn: its pictures change with it."""
+    """ "" for a picture shown as its file says; for a RAW file turned or adjusted in its XMP sidecar
+    (the RAW is never written: photo_sidecar_turn, raw_adjust), "o" and the sidecar's turn and "a"
+    and its adjustments: its pictures change with them."""
     if not photo_formats.is_raw(path):
         return ""
-    from backend.services import photo_xmp
+    from backend.services import photo_xmp, raw_look
 
     value = photo_xmp.raw_orientation(path)
-    return f"o{value}" if value else ""
+    look = raw_look.signature(photo_xmp.raw_adjustments(path))  # its adjustments (crs:) too
+    return (f"o{value}" if value else "") + (f"|a{look}" if look else "")
 
 
 def _key_of(path: str, size: int, mtime_ns: int, limit: int, turn: str = "") -> str:
@@ -233,6 +235,9 @@ def _open_raw(path: str, limit: int):
 
     from backend.services import photo_xmp, raw_look, raw_preview
 
+    developed = raw_look.cached_picture(path, limit)  # adjusted in its sidecar and developed already
+    if developed is not None:
+        return developed
     found = raw_preview.preview_file(path, limit)
     if found is None:
         return None
@@ -243,7 +248,7 @@ def _open_raw(path: str, limit: int):
     orientation = photo_xmp.raw_orientation(path) or orientation  # the preview is stored as the sensor is
     if orientation == raw_preview.UNKNOWN_ORIENTATION:
         return ImageOps.exif_transpose(img)  # the JPEG's own EXIF says how it stands
-    return raw_look.turned(img, orientation)
+    return raw_look.turned(raw_look.preview_adjusted(img, path), orientation)  # its crop and exposure
 
 
 def open_upright(path: str, limit: int):

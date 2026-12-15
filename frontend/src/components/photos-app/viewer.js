@@ -8,7 +8,8 @@
 // photo: "JPEG / RAW" on top shows either file (the RAW as the preview its camera stored, or developed
 // on this NAS where the household develops RAW photos: raw-develop.js), Turn turns both (the RAW in its
 // XMP sidecar) and Delete asks which files go. A RAW photo zoomed past its preview's pixels is shown
-// developed at its full size; Details offers "Download as JPEG".
+// developed at its full size; Details offers "Download as JPEG". Adjust (raw-adjust.js, loaded when
+// opened) changes a RAW file's exposure, white balance and crop, kept only in its XMP sidecar.
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
@@ -192,6 +193,7 @@ function createViewer(host, list, start) {
     const picture = isPicture(p.name);
     root.classList.toggle('is-video', !picture);
     drawSides();
+    drawAdjust();
     img.removeAttribute('src');
     img.src = picture ? screenUrl(p, screenMax(), hdrScreen()) : thumbUrl(p) || '';
     img.alt = p.name;
@@ -247,6 +249,7 @@ function createViewer(host, list, start) {
     S.rotation = 0;
     S.developed = S.developing = '';
     drawSides();
+    drawAdjust();
     img.src = screenUrl(shownFile(), screenMax(), side === 'lead' && hdrScreen());
     paint();
     if (side === 'raw' && develops()) swapDeveloped(shownFile(), screenMax());
@@ -477,6 +480,25 @@ function createViewer(host, list, start) {
     if (typeof w.openFileManager === 'function') w.openFileManager(folder);
   }
 
+  /** Adjust, for a RAW file shown where the household develops RAW photos. */
+  function drawAdjust() {
+    const b = root.querySelector('[data-vw-act="adjust"]');
+    if (b) /** @type {HTMLElement} */ (b).hidden = !(develops() && isRaw(shownFile().name));
+  }
+
+  async function adjust() {
+    const file = shownFile();
+    const { openAdjust } = await import('./raw-adjust.js');
+    const again = () => {
+      // the pictures follow the sidecar: the developed one again, and the grid's small pictures
+      S.developed = S.developing = '';
+      if (shownFile().path === file.path) swapDeveloped(file, screenMax());
+      appHooks().refresh('adjust');
+    };
+    await openAdjust(/** @type {HTMLElement} */ (root.querySelector('.pa-vw-main')), file, { onChanged: again });
+    /** @type {HTMLElement|null} */ (root.querySelector('[data-vw-act="adjust"]'))?.focus();
+  }
+
   async function play() {
     const p = current();
     const m = await import('../file-preview-modal.js');
@@ -490,6 +512,7 @@ function createViewer(host, list, start) {
     fav: () => saveMarks({ favourite: !S.data?.marks?.favourite }),
     share: () => sharePhoto(current().path, root.querySelector('[data-vw-act="share"]')),
     turn: () => turn(),
+    adjust: () => adjust(),
     info: () => toggleInfo(),
     bin: () => (current().raw ? binPair() : toBin()),
     play: () => play(),
@@ -603,8 +626,14 @@ function createViewer(host, list, start) {
 
 /** The viewer's frame; the photo, the filmstrip and Details are filled in by createViewer. */
 function frameHtml(/** @type {{mark: boolean, share: boolean}} */ may) {
-  const act = (/** @type {string} */ id, /** @type {string} */ icon, /** @type {string} */ words, pressed = false) =>
-    html`<button type="button" class="pa-vw-act" data-vw-act="${id}"${raw(pressed ? ' aria-pressed="false"' : '')}>${zi(icon)}<span>${words}</span></button>`;
+  const act = (
+    /** @type {string} */ id,
+    /** @type {string} */ icon,
+    /** @type {string} */ words,
+    pressed = false,
+    hidden = false
+  ) =>
+    html`<button type="button" class="pa-vw-act" data-vw-act="${id}"${raw(pressed ? ' aria-pressed="false"' : '')}${raw(hidden ? ' hidden' : '')}>${zi(icon)}<span>${words}</span></button>`;
   const back = t('fm.back', 'Back');
   return html`<div class="pa-vw-main">
       <div class="pa-vw-top">
@@ -619,6 +648,7 @@ function frameHtml(/** @type {{mark: boolean, share: boolean}} */ may) {
         ${may.mark ? act('fav', 'star', t('phb.sel_fav', 'Favourite'), true) : ''}
         ${may.share ? act('share', 'link', t('snap.share', 'Share')) : ''}
         ${may.mark ? act('turn', 'refresh-cw', t('pv.turn', 'Turn')) : ''}
+        ${may.mark ? act('adjust', 'sliders-horizontal', t('rawa.adjust', 'Adjust'), false, true) : ''}
         ${act('info', 'info', t('pv.info', 'Info'), true)}
         ${may.mark ? act('bin', 'trash-2', t('vm.delete', 'Delete')) : ''}
       </div>
