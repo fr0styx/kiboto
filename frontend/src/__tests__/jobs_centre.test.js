@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn() }, auth: {}, ApiError: class extends Error {} }));
@@ -58,20 +60,20 @@ const DATA = {
   ],
 };
 
+// the top bar's button as index.html draws it
+const BUTTON = fs
+  .readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8')
+  .match(/<button type="button" id="topbar-jobs-btn"[\s\S]*?<\/button>/)[0];
+
 describe('Jobs centre', () => {
   beforeEach(() => {
     _resetJobsCentreForTesting();
-    document.body.innerHTML = '<div class="suite-telemetry-pills"></div>';
+    document.body.innerHTML = `<div class="suite-telemetry-pills">${BUTTON}</div>`;
     api.get.mockResolvedValue(DATA);
     api.post.mockResolvedValue({ status: 'cancelling' });
   });
 
   it('wires the button index.html draws (there from the first frame), once', async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const index = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
-    const markup = index.match(/<button type="button" id="topbar-jobs-btn"[\s\S]*?<\/button>/)[0];
-    document.body.innerHTML = `<div class="suite-telemetry-pills">${markup}</div>`;
     initJobsCentre();
     initJobsCentre();
     expect(document.querySelectorAll('#topbar-jobs-btn')).toHaveLength(1);
@@ -165,7 +167,7 @@ describe('Jobs centre', () => {
 describe('Clearing finished jobs', () => {
   beforeEach(() => {
     _resetJobsCentreForTesting();
-    document.body.innerHTML = '<div class="suite-telemetry-pills"></div>';
+    document.body.innerHTML = `<div class="suite-telemetry-pills">${BUTTON}</div>`;
     api.post.mockResolvedValue({ cleared: 1 });
   });
 

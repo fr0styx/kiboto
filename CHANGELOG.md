@@ -344,6 +344,12 @@ Desktop: a refresh shows the desktop as it was left from the first frame: the ic
 
 Desktop widgets: readings show a dash until the first numbers arrive, instead of sample values such as a full UPS battery, ONLINE or NPU + GPU, and a new value no longer moves the cards. The bars and dials take their first value at once instead of growing from zero.
 
+Desktop: a refresh shows the dock with its Start button, the person's name, the chosen look and the desktop's words in the person's language from the first frame, instead of filling them in a moment later.
+
+Desktop widgets: after a refresh they show the last numbers this browser tab drew (if at most 10 minutes old, and not while the desktop is locked) until the live ones arrive. They are kept in that tab only and are forgotten at every sign-in, sign-out and when the session runs out.
+
+Phone: after a refresh the status summary keeps its place, so the readings and widgets below it no longer jump down when it arrives.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

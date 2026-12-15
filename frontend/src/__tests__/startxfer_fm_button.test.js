@@ -4,6 +4,13 @@
  * pops a window open after 0.7 s: the ⇅ button pulses instead.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// the top bar's Jobs button as index.html draws it
+const JOBS_BUTTON = fs
+  .readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8')
+  .match(/<button type="button" id="topbar-jobs-btn"[\s\S]*?<\/button>/)[0];
 
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(async () => ({ active: [], history: [] })), post: vi.fn(async () => ({})) },
@@ -37,7 +44,7 @@ beforeEach(() => {
   jobs._resetJobsCentreForTesting();
   transferCenter.tasks.clear();
   transferCenter.watch.clear();
-  document.body.innerHTML = `<div class="suite-telemetry-pills"></div>
+  document.body.innerHTML = `<div class="suite-telemetry-pills">${JOBS_BUTTON}</div>
     <div class="fm-toolbar"><button class="fm-btn-transfers-toggle"><span class="fm-transfers-count-badge"></span></button></div>`;
   $('.fm-btn-transfers-toggle').addEventListener('click', () => transferCenter.toggle());
   w.kibotoUser = { username: 'Den', scopes: ['*'] };

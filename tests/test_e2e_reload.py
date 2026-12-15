@@ -36,20 +36,11 @@ SHOTS = os.environ.get("KIBOTO_RELOAD_SHOTS", "")
 CELL = 32  # the frames are compared in squares of this many pixels
 MOST = 10  # the largest mean difference (of 255) a square may show: antialiasing and image coding
 
-# Drawn after the first frame still, until the dock and the account's name come with the first frame
-# too: their boxes are blanked and their own shifts let through. Nothing else may move.
-NOT_YET = ["#os-dock-container", "#topbar-user-pill"]
-
 # Every layout shift and the first paint, from the very start of each page (an init script runs
 # before the page's own scripts, and DevTools scripts are not held by the page's CSP).
 WATCH = r"""
 (() => {
-  const notYet = NOT_YET_LIST;
   const log = (window.__kbReload = { shifts: [] });
-  const later = (n) => {
-    const el = n && (n.closest ? n : n.parentElement);
-    return Boolean(el && notYet.some((sel) => el.closest(sel)));
-  };
   const name = (n) => {
     if (!n || !n.tagName) return String(n && n.nodeName);
     const cls = typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\s+/)[0] : '';
@@ -58,30 +49,27 @@ WATCH = r"""
   try {
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
-        const sources = (e.sources || []).filter((s) => !later(s.node));
-        if (e.sources && e.sources.length && !sources.length) continue;
         log.shifts.push({
           t: Math.round(e.startTime),
           value: e.value,
-          moved: sources.map((s) => name(s.node)),
+          moved: (e.sources || []).map((s) => name(s.node)),
         });
       }
     }).observe({ type: 'layout-shift', buffered: true });
   } catch (e) {}
 })();
-""".replace("NOT_YET_LIST", json.dumps(NOT_YET))
+"""
 
-# The number areas of the settled page: data-live elements, endless animations (pseudo-elements
-# too) and the NOT_YET parts, as boxes of the frame.
+# The number areas of the settled page: data-live elements and endless animations (pseudo-elements
+# too), as boxes of the frame.
 NUMBER_AREAS = r"""
-(notYet) => {
+() => {
   const out = [];
   const add = (el, pad) => {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) out.push([r.left - pad, r.top - pad, r.right + pad, r.bottom + pad]);
   };
   document.querySelectorAll('[data-live]').forEach((el) => add(el, 2));
-  notYet.forEach((sel) => document.querySelectorAll(sel).forEach((el) => add(el, 2)));
   // an endless animation (a pulse, a blink, a hop) may draw past its box: its whole picture, and a margin
   const endless = (cs) => cs.animationName !== 'none' && cs.animationIterationCount === 'infinite';
   for (const el of document.body.querySelectorAll('*')) {
@@ -122,8 +110,7 @@ def _sign_in(page):
 
 
 def _settle(page):
-    """Signed in, no first-run window, Getting started put away, the idle loads done."""
-    _sign_in(page)
+    """Once signed in: no first-run window, Getting started put away, the idle loads done."""
     page.reload(wait_until="domcontentloaded")
     _close_wizard(page)
     page.evaluate("() => localStorage.setItem('kiboto_getting_started_hidden', '1')")
@@ -252,14 +239,38 @@ def keep_shots(name, frames, fcp, areas):
         json.dump({"first_paint_ms": round(fcp), "strip_ms": [round(t) for t, _ in strip]}, f)
 
 
+# Each case: the window, the browser's language, what the page has stored before it loads (an init
+# script, so every load starts with it; the account itself is not changed) and a hard refresh (the
+# browser's caches skipped, Ctrl+Shift+R).
+DARK = json.dumps({"theme": "lagoon", "mode": "dark"})
+LIGHT = json.dumps({"theme": "lagoon", "mode": "light"})
+ENGLISH = {"kiboto_language": "en", "kiboto_look": DARK}
 CASES = {
-    # the desktop at a laptop's size, in English and the default look
-    "desktop": {"viewport": {"width": 1440, "height": 900}},
+    # a laptop, English, the default look
+    "desktop": {"viewport": {"width": 1440, "height": 900}, "store": ENGLISH},
+    # the same with nothing from the browser's caches
+    "hard": {"viewport": {"width": 1440, "height": 900}, "store": ENGLISH, "hard": True},
+    # a phone
+    "phone": {"viewport": {"width": 390, "height": 844}, "store": ENGLISH},
+    # German words and the light look
+    "german": {"viewport": {"width": 1440, "height": 900}, "store": {**ENGLISH, "kiboto_language": "de"}},
+    "light": {"viewport": {"width": 1440, "height": 900}, "store": {**ENGLISH, "kiboto_look": LIGHT}},
 }
 
+# The account keeps the desktop's language (account-desktop-prefs.js) and gives it to every page it
+# signs in: the case's language is put there, and English again for the tests after
+PUT_LANGUAGE = """async (lang) => {
+  const page = localStorage.getItem('kiboto_page_key') || '';
+  await fetch('/api/auth/me/preferences', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...(page ? { 'X-Kiboto-Page': page } : {}) },
+    body: JSON.stringify({ desktop: { kiboto_language: lang } }),
+  });
+}"""
 
-@pytest.mark.parametrize("case", sorted(CASES))
-def test_a_refresh_changes_only_the_numbers(case):
+
+def _check(case):
     from playwright.sync_api import sync_playwright
 
     spec = CASES[case]
@@ -267,16 +278,33 @@ def test_a_refresh_changes_only_the_numbers(case):
         browser = _browser(p)
         context = browser.new_context(viewport=spec["viewport"], device_scale_factor=1, locale="en-US")
         context.add_init_script(WATCH)
+        for key, value in spec.get("store", {}).items():
+            context.add_init_script(f"localStorage.setItem({json.dumps(key)}, {json.dumps(value)})")
         page = context.new_page()
-        _settle(page)
-        frames, fcp, shifts = record_reload(page, context)
-        assert any(t >= 0 for t, _ in frames), f"{case}: no frame of the refreshed page was recorded"
-        areas = page.evaluate(NUMBER_AREAS, NOT_YET)
-        keep_shots(case, frames, fcp, areas)
-        moved = [s for s in shifts if s["value"] > 0]
-        changed = changed_squares(page, frames, fcp, areas)
-        assert not moved and not changed, (
-            f"{case}: after the refresh the page moved: {moved or 'no'}; frames differ outside the numbers: "
-            + ("; ".join(changed) or "no")
-        )
-        browser.close()
+        try:
+            _sign_in(page)
+            page.evaluate(PUT_LANGUAGE, spec["store"]["kiboto_language"])
+            _settle(page)
+            frames, fcp, shifts = record_reload(page, context, hard=spec.get("hard", False))
+            assert any(t >= 0 for t, _ in frames), f"{case}: no frame of the refreshed page was recorded"
+            areas = page.evaluate(NUMBER_AREAS)
+            keep_shots(case, frames, fcp, areas)
+            moved = [s for s in shifts if s["value"] > 0]
+            changed = changed_squares(page, frames, fcp, areas)
+        finally:
+            page.evaluate(PUT_LANGUAGE, "en")
+            browser.close()
+    assert not moved and not changed, (
+        f"{case}: after the refresh the page moved: {moved or 'no'}; frames differ outside the numbers: "
+        + ("; ".join(changed) or "no")
+    )
+
+
+@pytest.mark.parametrize("case", ["desktop", "hard", "phone"])
+def test_a_refresh_changes_only_the_numbers(case):
+    _check(case)
+
+
+@pytest.mark.parametrize("case", ["german", "light"])
+def test_a_refresh_in_german_or_the_light_look_changes_only_the_numbers(case):
+    _check(case)

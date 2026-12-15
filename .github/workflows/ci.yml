@@ -444,7 +444,7 @@ jobs:
               tests/test_e2e_journeys.py::test_the_first_seconds_stay_within_their_byte_budget
               tests/test_e2e_start_phone.py
               tests/test_e2e_a11y.py::test_settings_in_the_light_theme_have_no_serious_accessibility_issues
-              tests/test_e2e_reload.py
+              tests/test_e2e_reload.py::test_a_refresh_changes_only_the_numbers
             idle: false
           - shard: "4 of 4"
             tests: >-
@@ -452,6 +452,7 @@ jobs:
               tests/test_e2e_keyboard_german.py::test_german_text_fits
               tests/test_e2e_a11y.py::test_settings_in_the_dark_theme_have_no_serious_accessibility_issues
               tests/test_e2e_a11y.py::test_the_other_light_themes_have_no_serious_accessibility_issues
+              tests/test_e2e_reload.py::test_a_refresh_in_german_or_the_light_look_changes_only_the_numbers
             idle: false
           # the idle minute (PERF-10, 90 s) on a server no test has touched, and nothing after it
           - shard: "idle minute"

@@ -95,59 +95,6 @@
       }
     } catch (e) {}
 
-    // Instant refresh: the desktop as last drawn, before the first paint (boot-hints.js)
-    try {
-      var root = document.documentElement;
-      if (root.classList.contains('has-auth-session')) root.classList.add('kb-booting');
-      setTimeout(function() { root.classList.remove('kb-booting'); }, 3000);
-      var made = {};
-      var wc = JSON.parse(localStorage.getItem('kiboto_widgets_config') || '{}') || {};
-      if (!(wc.weatherAuto || String(wc.weatherCity || '').trim() || (wc.weatherLat != null && wc.weatherLon != null))) {
-        made['w-weather-body'] = function(el) { el.style.display = 'none'; };
-        made['w-weather-ask'] = function(el) { el.hidden = false; };
-        made['w-weather-city'] = function(el) { el.hidden = true; };
-      }
-      var hints = JSON.parse(localStorage.getItem('kiboto_boot_hints') || 'null');
-      if (hints && hints.u && hints.u === localStorage.getItem('kiboto_desktop_owner')) {
-        var ic = '';
-        var at = hints.w === window.innerWidth && hints.h === window.innerHeight && hints.at || {};
-        for (var icon in at) {
-          if (/^[\w-]+$/.test(icon) && at[icon]) ic += '#desktop-icons-container #' + icon + '{left:' + Number(at[icon][0]) + 'px;top:' + Number(at[icon][1]) + 'px}';
-        }
-        (hints.hide || []).forEach(function(id) { if (/^[\w-]+$/.test(id)) ic += '#desktop-icons-container #' + id + '{display:none}'; });
-        if (ic) {
-          var sIc = document.createElement('style');
-          sIc.id = 'kiboto-icons-early-style';
-          sIc.textContent = ic;
-          document.head.appendChild(sIc);
-        }
-        var tall = '';
-        for (var part in hints.tall || {}) {
-          if (/^[\w-]+$/.test(part)) tall += '#' + part + '{box-sizing:border-box;height:' + Number(hints.tall[part]) + 'px;overflow:hidden}';
-        }
-        if (tall) {
-          var sTall = document.createElement('style');
-          sTall.id = 'kiboto-tall-early-style';
-          sTall.textContent = tall;
-          document.head.appendChild(sTall);
-        }
-        var on = hints.on || [];
-        if (on.indexOf('hw') !== -1) made['hw-drawer-btn'] = function(el) { el.hidden = false; };
-        if (on.indexOf('ups') !== -1) made['topbar-ups-pill'] = function(el) { el.classList.remove('hidden'); };
-        if (on.indexOf('nokib') !== -1) made['kib-buddy'] = function(el) { el.hidden = true; };
-      }
-      var mo = new MutationObserver(function() {
-        for (var id in made) {
-          var el = document.getElementById(id);
-          if (el) { made[id](el); delete made[id]; }
-        }
-        for (id in made) return;
-        mo.disconnect();
-      });
-      mo.observe(root, { childList: true, subtree: true });
-      document.addEventListener('DOMContentLoaded', function() { mo.disconnect(); });
-    } catch (e) {}
-
     // Pre-initialize lockscreen state from sessionStorage to eliminate any desktop exposure on back/forward or reload
     try {
       if (sessionStorage.getItem('kiboto_desktop_locked') === 'true') {

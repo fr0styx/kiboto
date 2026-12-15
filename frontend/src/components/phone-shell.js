@@ -26,6 +26,7 @@ const overview = () => import('./management/overview.js');
 import { announceChange } from '../a11y.js';
 import { hideUnusable } from '../route-access.js';
 import { formatFixed } from '../format.js';
+import { readHints } from '../boot-hints.js';
 import { openPhoneApps, warmPhoneApps } from './start/start-button.js';
 
 const PAGE_SELECTOR =
@@ -103,7 +104,7 @@ function adoptWidgets(on) {
 export function statusHtml() {
   // data-i18n: built before the language has loaded, the labels still follow it
   const cell = (key, label, i18n) =>
-    `<div class="phone-stat"><span class="phone-stat-label" data-i18n="${i18n}">${escapeHtml(label)}</span><span class="phone-stat-val" data-phone-stat="${key}">–</span></div>`;
+    `<div class="phone-stat"><span class="phone-stat-label" data-i18n="${i18n}">${escapeHtml(label)}</span><span class="phone-stat-val" data-phone-stat="${key}" data-live>–</span></div>`;
   return `<section class="phone-status" aria-label="${escapeHtml(t('phone.status', 'System status'))}" data-i18n-aria-label="phone.status">${[
     cell('cpu', t('phone.cpu', 'CPU'), 'phone.cpu'),
     cell('ram', t('phone.ram', 'Memory'), 'phone.ram'),
@@ -113,7 +114,8 @@ export function statusHtml() {
 }
 
 export function launcherHtml() {
-  const health = `<section class="phone-health" aria-label="${escapeHtml(t('overview.status_label', 'Status'))}" data-i18n-aria-label="overview.status_label" hidden></section>`;
+  // the server's own status, live like the numbers (data-live)
+  const health = `<section class="phone-health" aria-label="${escapeHtml(t('overview.status_label', 'Status'))}" data-i18n-aria-label="overview.status_label" data-live hidden></section>`;
   const title = `<h2 id="phone-settings-title" class="phone-settings-title" data-i18n="mgmt.sidebar_system">${escapeHtml(t('mgmt.sidebar_system', 'Settings'))}</h2>`;
   // "Search settings" (SET-20): its code loads when the field is first used (wireSettingsSearch)
   const label = escapeHtml(t('mgmt.sidebar_search', 'Find a setting'));
@@ -469,7 +471,24 @@ export async function refreshHealth(force = false, root = document) {
   } catch {
     box.hidden = true; // not allowed or not reachable: the launcher still works
     return null;
+  } finally {
+    keepHealthRoom(box);
   }
+}
+
+/** The summary's room: kept for the next refresh, which leaves it free from the first frame (boot-hints.js). */
+function keepHealthRoom(box) {
+  box.style.removeProperty('min-height');
+  KibotoEventBus.emit('boot:tall', { id: 'phone-health', px: box.hidden ? 0 : box.offsetHeight });
+}
+
+/** Leaves the room the summary took last time until it is read again. */
+export function holdHealthRoom(root = document) {
+  const box = /** @type {HTMLElement | null} */ (root.querySelector('#phone-shell .phone-health'));
+  const px = Number(readHints().tall?.['phone-health']);
+  if (!box || !(px > 0)) return;
+  box.hidden = false;
+  box.style.setProperty('min-height', `${px}px`);
 }
 
 let unwatch = null;
@@ -556,6 +575,7 @@ export function enablePhoneShell(on) {
     <div id="phone-launcher" class="phone-launcher" data-view="home">${launcherHtml()}</div>
     <nav id="phone-tabs" class="phone-tabs" data-i18n-aria-label="phone.tabs" aria-label="${escapeHtml(t('phone.tabs', 'Main sections'))}">${tabsHtml()}</nav>`;
   document.body.appendChild(shell);
+  holdHealthRoom();
   followTopBar(document.querySelector('.suite-navbar'));
   adoptWidgets(true);
   import('./session.js') // the account may be known already
