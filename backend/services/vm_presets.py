@@ -7,6 +7,10 @@
   start with it), a virtio disk and network on the home bridge, and the USB sticks chosen.
 - cloud: an Ubuntu or Debian cloud image as the disk, started with a cloud-init seed disc
   (vm_cloudinit) that makes the user and puts the SSH keys in.
+- android: an Android-x86 or BlissOS disc the person saved into the installer folders (Kiboto
+  bundles and downloads none), UEFI without Secure Boot, a SATA disk (every Android-x86 installer
+  sees it), the standard virtio screen (std VGA fallback inside) and a tablet pointer, so the mouse
+  lands where it points on the console.
 
 A setting the person sent is kept; a preset only fills what was left out.
 """
@@ -44,10 +48,23 @@ CLOUD = {
     "disk_bus": "virtio",
     "boot_order": "disk",
 }
+ANDROID = {
+    "os_family": "linux",
+    "firmware": "uefi",
+    "machine": "q35",
+    "secure_boot": False,
+    "disk_bus": "sata",
+    "video_adapter": "virtio-gpu",
+    "boot_order": "iso",
+    "tablet_input": True,
+}
+# the file names Android-x86, BlissOS and their kin publish their discs under
+ANDROID_FIND = ["android-x86*.iso", "bliss*.iso", "*android*.iso"]
 MINIMUMS = {
     "windows11": {"vcpus": 2, "ram_gb": 4.0, "disk_size_gb": 64},
     "home_assistant": {"vcpus": 2, "ram_gb": 2.0, "disk_size_gb": 32},
     "cloud": {"vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10},
+    "android": {"vcpus": 2, "ram_gb": 4.0, "disk_size_gb": 32},
 }
 CLOUD_IMAGES = ("ubuntu-2404-cloud", "debian-13-cloud")
 
@@ -71,7 +88,7 @@ def apply(
     if not preset:
         return fields
     out = dict(fields)
-    base = {"windows11": WINDOWS11, "home_assistant": HOME_ASSISTANT, "cloud": CLOUD}[preset]
+    base = {"windows11": WINDOWS11, "home_assistant": HOME_ASSISTANT, "cloud": CLOUD, "android": ANDROID}[preset]
     for key, value in base.items():
         if key not in sent or key in ("machine", "firmware"):
             out[key] = value
@@ -83,6 +100,8 @@ def apply(
         _windows(out, sent, files)
     elif preset == "home_assistant":
         _home_assistant(out, sent, files)
+    elif preset == "android":
+        _android(out, sent, isos)
     else:
         _cloud(out, files)
     out["preset"] = preset
@@ -102,6 +121,14 @@ def _windows(out: dict[str, Any], sent: set[str], files: list[dict[str, Any]]) -
             "srv.vmx_preset_no_windows",
             url=vm_catalog.WINDOWS_GUIDED_URL,
         )
+
+
+def _android(out: dict[str, Any], sent: set[str], isos: list[dict[str, Any]]) -> None:
+    if "iso_path" not in sent or not out.get("iso_path"):
+        found = vm_catalog.found_guided({"find": ANDROID_FIND}, isos)
+        out["iso_path"] = found["path"] if found else None
+    if not out.get("iso_path"):
+        raise PresetError("Save an Android-x86 or BlissOS disc into the ISO folder first.", "srv.vmx_preset_no_android")
 
 
 def _home_assistant(out: dict[str, Any], sent: set[str], files: list[dict[str, Any]]) -> None:

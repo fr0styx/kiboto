@@ -180,8 +180,9 @@ class VmCreateRequest(BaseModel):
     pci_passthrough: list[dict[str, Any]] = Field(default_factory=list)
     secure_boot: bool | None = None
     clipboard_channel: bool = False
-    # one-click machines (vm_presets): Windows 11, Home Assistant OS, or a cloud image with cloud-init
-    preset: str | None = Field(None, pattern="^(windows11|home_assistant|cloud)$")
+    # one-click machines (vm_presets): Windows 11, Home Assistant OS, a cloud image with cloud-init,
+    # or Android from the person's own disc
+    preset: str | None = Field(None, pattern="^(windows11|home_assistant|cloud|android)$")
     cloud_image_id: str | None = Field(None, max_length=64)
     # the catalog entry the machine starts from (downloaded first by the page); a cloud image's id
     # stands for cloud_image_id
@@ -946,7 +947,7 @@ def _cloud_seed(new_vm: dict[str, Any], raw: dict[str, Any] | None) -> None:
 @vm_qemu.locked
 def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Provisions a new virtual machine with dynamic headroom validation and volume mappings.
-    preset "windows11", "home_assistant" or "cloud" (with cloud_init) fills in the rest."""
+    preset "windows11", "home_assistant", "cloud" (with cloud_init) or "android" fills in the rest."""
     vm_store._validate_vm_inputs(req.secondary_disks, req.iso_path, req.host_shares)
     vm_store._validate_vm_inputs([], req.driver_iso_path, [])
     vm_store._validate_vm_inputs([], req.disk_image_path, [])

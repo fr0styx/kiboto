@@ -5,7 +5,7 @@
  */
 import { t } from '../../i18n.js';
 
-export const CHOICE_IDS = ['download', 'windows', 'cloud', 'haos', 'own', 'import'];
+export const CHOICE_IDS = ['download', 'windows', 'cloud', 'haos', 'own', 'import', 'android'];
 
 /** The six first choices, in words. */
 export function choiceCards() {
@@ -43,6 +43,14 @@ export function choiceCards() {
       id: 'own',
       title: t('vmx.ch_own', 'My own ISO or disk'),
       desc: t('vmx.ch_own_d', 'An installer or a disk file you already put in the installer folder.'),
+    },
+    {
+      id: 'android',
+      title: t('vmand.name', 'Android'),
+      desc: t(
+        'vmand.card_d',
+        'Android-x86, BlissOS or similar from a disc you bring. Kiboto sets up UEFI, a SATA disk and a tablet pointer.'
+      ),
     },
     {
       id: 'import',
@@ -118,6 +126,9 @@ export function defaultsFor(choice, entry = null) {
   }
   if (choice === 'haos')
     return { ...base, vcpus: 2, ram_gb: 4, disk_size_gb: 32, firmware: 'uefi', boot_order: 'disk' };
+  // Android-x86 and BlissOS: every installer sees a SATA disk; the virtio screen keeps a VGA fallback
+  if (choice === 'android')
+    return { ...base, vcpus: 2, ram_gb: 4, disk_size_gb: 32, firmware: 'uefi', disk_bus: 'sata' };
   if (choice === 'cloud')
     return {
       ...base,
@@ -266,6 +277,7 @@ export function createPayload(s) {
     secondary_disks: [],
   };
   if (s.catalogId) body.catalog_id = s.catalogId;
+  if (s.choice === 'android') body.preset = 'android'; // the server adds the tablet pointer (vm_presets)
   if (s.choice === 'cloud' && s.cloud) {
     const ci = { user: s.cloud.user, ssh_keys: s.cloud.keys };
     if (s.cloud.password) ci.password = s.cloud.password;

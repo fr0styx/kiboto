@@ -80206,7 +80206,7 @@
      "preset": {
       "anyOf": [
        {
-        "pattern": "^(windows11|home_assistant|cloud)$",
+        "pattern": "^(windows11|home_assistant|cloud|android)$",
         "type": "string"
        },
        {
@@ -140215,7 +140215,7 @@
     ]
    },
    "post": {
-    "description": "Provisions a new virtual machine with dynamic headroom validation and volume mappings.\npreset \"windows11\", \"home_assistant\" or \"cloud\" (with cloud_init) fills in the rest.",
+    "description": "Provisions a new virtual machine with dynamic headroom validation and volume mappings.\npreset \"windows11\", \"home_assistant\", \"cloud\" (with cloud_init) or \"android\" fills in the rest.",
     "operationId": "create_vm_api_v1_vms_post",
     "requestBody": {
      "content": {

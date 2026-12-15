@@ -875,6 +875,8 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
             os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
     # always a USB controller, so a device can be attached while the machine runs (ADR 0014)
     c.extend(vm_usb.qemu_args(vm_id, target_vm))
+    if target_vm.get("tablet_input"):  # Android (vm_presets): the pointer lands where the console points
+        c.extend(["-device", "usb-tablet,bus=xhci.0,id=tablet0"])
 
     for idx_p, pdev in enumerate(vm_host._sanitize_pci_list(target_vm.get("pci_passthrough"))):
         c.extend(["-device", f"vfio-pci,host={pdev['slot']},id=vfio_pass_{idx_p}"])

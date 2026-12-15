@@ -83,13 +83,14 @@ describe('the systems of the picker', () => {
       'download:home',
       'cloud:linux',
       'windows:windows',
+      'android:linux',
     ]);
     expect(tiles[0].version).toBe('13.2');
     expect(tiles[1].version).toBe(''); // the name says it already
     expect(filterTiles(tiles, 'home').map((x) => x.name)).toEqual(['Home Assistant OS 16.3', 'OpenWrt']);
     expect(filterTiles(tiles, 'all', 'steady').map((x) => x.name)).toEqual(['Debian 13']);
-    expect(systemTiles([{ id: 'w', name: 'Windows 11', category: 'windows' }])).toHaveLength(1);
-    expect(systemTiles(null).map((x) => x.choice)).toEqual(['windows']);
+    expect(systemTiles([{ id: 'w', name: 'Windows 11', category: 'windows' }])).toHaveLength(2);
+    expect(systemTiles(null).map((x) => x.choice)).toEqual(['windows', 'android']);
   });
 
   it('offers Express only for a system that needs no more answers, and checks memory and the download', () => {
@@ -210,6 +211,59 @@ describe('the new machine screen (VMCreate)', () => {
     $('.vmx-dlg-foot > [data-wiz="next"]').click();
     expect(wiz().dataset.step).toBe('2');
     expect(wiz().querySelector('#vmx-wiz-iso')).not.toBeNull();
+  });
+
+  it('Android brings its own disc: plain steps, the limits, and the preset with a tablet pointer', async () => {
+    api.get.mockImplementation(async (url) => {
+      if (url === '/api/vms/catalog') return CATALOG;
+      if (url === '/api/vms/isos')
+        return [
+          { name: 'a.iso', path: '/isos/a.iso' },
+          { name: 'Bliss-v16.9.7-x86_64.iso', path: '/isos/bliss.iso' },
+        ];
+      if (url === '/api/jobs') return { active: [], history: [] };
+      return [];
+    });
+    openVmCreateWizard();
+    await flush();
+    $('.vmcr-sys[data-choice="android"]').click();
+    expect($('.vmcr-sys[data-choice="android"]').getAttribute('aria-pressed')).toBe('true');
+    expect($('.vmcr-about h3').textContent).toBe('About Android');
+    expect($('.vmcr-about').textContent).toContain('Kiboto bundles and downloads none');
+    expect([...wiz().querySelectorAll('.vmcr-will li')].map((li) => li.textContent)).toEqual([
+      'Make the machine and its 32 GB disk',
+      'Add a tablet pointer, so the mouse lands where you point',
+      'Start it',
+    ]);
+    expect($('.vmx-dlg-foot > [data-wiz="express"]').hidden).toBe(true); // the disc is chosen first
+    $('.vmx-dlg-foot > [data-wiz="next"]').click();
+    expect(wiz().dataset.step).toBe('2');
+    expect(/** @type {HTMLSelectElement} */ ($('#vmx-wiz-iso')).value).toBe('/isos/bliss.iso'); // found by name
+    expect(wiz().textContent).toContain('Google Play services are not guaranteed');
+    /** @type {HTMLSelectElement} */ ($('#vmx-wiz-iso')).value = '';
+    $('.vmx-dlg-foot > [data-wiz="next"]').click();
+    expect($('.vmx-wiz-problem').textContent).toBe('Save an Android disc into Disc images and choose it here.');
+    /** @type {HTMLSelectElement} */ ($('#vmx-wiz-iso')).value = '/isos/bliss.iso';
+    $('.vmx-dlg-foot > [data-wiz="next"]').click(); // the size
+    $('.vmx-dlg-foot > [data-wiz="next"]').click(); // the review
+    $('.vmx-dlg-foot > [data-wiz="create"]').click();
+    await flush(12);
+    const body = api.post.mock.calls.find((c) => c[0] === '/api/vms')[1];
+    expect(body).toMatchObject({
+      name: 'Android',
+      preset: 'android',
+      iso_path: '/isos/bliss.iso',
+      boot_order: 'iso',
+      firmware: 'uefi',
+      secure_boot: false,
+      disk_bus: 'sata',
+      video_adapter: 'virtio-gpu',
+      vcpus: 2,
+      ram_gb: 4,
+      disk_size_gb: 32,
+      bridge: 'nat',
+    });
+    expect(api.post.mock.calls.some((c) => String(c[0]).startsWith('/api/vms/catalog/'))).toBe(false); // nothing downloaded
   });
 
   it('an own disc image, an import or an empty machine go straight to their questions', async () => {

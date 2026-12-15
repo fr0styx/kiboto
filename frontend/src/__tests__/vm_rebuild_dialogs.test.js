@@ -129,6 +129,7 @@ describe('the create wizard (VM rebuild)', () => {
       'haos:haos',
       'windows:win11',
       'cloud:deb-cloud',
+      'android:',
     ]);
     expect(wiz().querySelector('.vmx-dlg-foot > [data-wiz="next"]').hidden).toBe(true); // nothing chosen yet
     click('[data-wiz="next"]');

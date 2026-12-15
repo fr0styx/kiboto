@@ -139,6 +139,23 @@ function detailsWindows(s) {
     ${nameField(s)}`;
 }
 
+/** Android: the person brings the disc (Android-x86, BlissOS); plain install steps and the limits. */
+function detailsAndroid(s) {
+  const isos = s.data.isos.filter((i) => !/virtio/i.test(i.name));
+  if (!s.isoPath) s.isoPath = isos.find((i) => /android|bliss/i.test(i.name))?.path || ''; // one Kiboto found
+  return html`<ol class="vmx-guide">
+      <li><span class="vmx-guide-text">${t('vmand.step_get', 'Download an Android-x86 or BlissOS disc (ISO) from the project’s own site.')}</span></li>
+      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}
+        <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></span>
+        <button type="button" class="btn-pill-toggle is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button></li>
+      <li><label class="vmx-label" for="vmx-wiz-iso">${t('vmand.step_pick', 'Choose the Android installer:')}</label>
+        <select id="vmx-wiz-iso" class="tz-select vmx-select">${isoOptions(withPicked(isos, s.isoPath), s.isoPath, isos.length ? t('vmx.own_none', 'Choose…') : t('vmx.win_none', 'Not found yet'))}</select></li>
+    </ol>
+    <p class="vmx-hint">${t('vmand.install', 'In the installer, make one partition on the disk, format it as ext4 and say yes to GRUB. Then take the disc out in the machine’s settings and restart it.')}</p>
+    <p class="vmx-note is-warn">${t('vmand.limits', 'Known limits: Google Play services are not guaranteed, there is no 3D graphics acceleration, and apps made only for ARM phones may not run.')}</p>
+    ${nameField(s)}`;
+}
+
 function detailsCloud(s) {
   const c = s.cloud;
   return html`${entryRadios(catalogFor('cloud', s.data.catalog), s, t('vmx.cloud_none', 'This Kiboto offers no cloud images yet. Update Kiboto, or choose “Download for me”.'))}
@@ -264,6 +281,7 @@ function stepDetails(s) {
   }
   const by = {
     windows: detailsWindows,
+    android: detailsAndroid,
     cloud: detailsCloud,
     haos: detailsHaos,
     own: detailsOwn,
@@ -424,6 +442,8 @@ export function plannedSteps(s) {
   if (s.choice === 'windows') out.push(t('vmx.do_drivers', 'Add the Windows driver disc (downloaded once if needed)'));
   if (s.choice === 'import') out.push(t('vmx.do_import', 'Convert and copy the machine’s disks'));
   else out.push(t('vmx.do_create', 'Make the machine and its {gb} GB disk', { gb: s.hw.disk_size_gb }));
+  if (s.choice === 'android')
+    out.push(t('vmand.do_tablet', 'Add a tablet pointer, so the mouse lands where you point'));
   if (s.choice === 'cloud') out.push(t('vmx.do_cloud', 'Set up your user and key on its first start'));
   if (s.startNow) out.push(t('vmx.do_start', 'Start it'));
   return out;
@@ -467,7 +487,7 @@ function readDetails(root, s) {
   const picked = q(root, 'input[name="vmx-entry"]:checked');
   if (picked) s.entry = s.data.catalog.find((e) => e.id === picked.value) || null;
   if (s.choice === 'haos') s.entry = catalogFor('haos', s.data.catalog)[0] || null;
-  if (s.choice === 'windows' || s.choice === 'own') s.isoPath = q(root, '#vmx-wiz-iso')?.value || '';
+  if (['windows', 'own', 'android'].includes(s.choice)) s.isoPath = q(root, '#vmx-wiz-iso')?.value || '';
   if (s.choice === 'windows') s.sata = !!q(root, '#vmx-wiz-sata')?.checked;
   if (s.choice === 'own') {
     s.ownKind = q(root, 'input[name="vmx-own"]:checked')?.value || 'iso';
@@ -558,6 +578,8 @@ export function stepProblem(s) {
     return t('vmx.need_entry', 'Choose one from the list.');
   if (s.choice === 'windows' && !s.isoPath)
     return t('vmx.need_win_iso', 'Download the Windows installer and choose it here.');
+  if (s.choice === 'android' && !s.isoPath)
+    return t('vmand.need_iso', 'Save an Android disc into Disc images and choose it here.');
   if (s.choice === 'own' && !s.isoPath && !s.diskImagePath)
     return t('vmx.need_file', 'Choose an installer or a disk file.');
   if (s.choice === 'import' && !s.importPath) return t('vmx.need_import', 'Choose the file to import.');
@@ -817,9 +839,10 @@ export function openVmCreateWizard(opts = {}) {
 
   /** A system of the grid is chosen: its name, size and network are set, and the screen shows them. */
   const choose = (choice, entryId) => {
-    // Windows comes from Microsoft's page (its entry is a guide, not a download)
+    // Windows comes from Microsoft's page (its entry is a guide, not a download); Android has no entry
     const entry = entryId && choice !== 'windows' ? s.data.catalog.find((x) => String(x.id) === entryId) || null : null;
     if (s.choice !== choice || (s.entry?.id || '') !== (entry?.id || '')) {
+      if (choice === 'android') s.isoPath = ''; // not a disc another choice picked
       s.choice = choice;
       s.entry = entry;
       s.nameTouched = false;

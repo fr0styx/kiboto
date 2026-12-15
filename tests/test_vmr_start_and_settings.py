@@ -249,6 +249,32 @@ def test_home_assistant_preset_and_cloud_preset():
         vm_presets.apply("cloud", {"cloud_image_id": "debian-13-cloud"}, {"cloud_image_id"}, isos, [])
 
 
+def test_android_preset_takes_the_persons_own_disc():
+    isos = [
+        {"name": "debian-13.iso", "path": "/isos/debian-13.iso", "mtime": 9},
+        {"name": "android-x86_64-9.0-r2.iso", "path": "/isos/android-x86_64-9.0-r2.iso", "mtime": 1},
+        {"name": "Bliss-v16.9.7-x86_64.iso", "path": "/isos/Bliss-v16.9.7-x86_64.iso", "mtime": 2},
+    ]
+    out = vm_presets.apply("android", {"vcpus": 1, "ram_gb": 2, "disk_size_gb": 10}, set(), isos, [])
+    assert out["iso_path"] == "/isos/Bliss-v16.9.7-x86_64.iso"  # the newest Android disc, not Debian
+    assert out["firmware"] == "uefi" and out["machine"] == "q35" and out["secure_boot"] is False
+    assert out["disk_bus"] == "sata" and out["video_adapter"] == "virtio-gpu" and out["tablet_input"] is True
+    assert (out["vcpus"], out["ram_gb"], out["disk_size_gb"], out["preset"]) == (2, 4.0, 32, "android")
+    picked = vm_presets.apply("android", {"iso_path": "/isos/my.iso"}, {"iso_path"}, isos, [])
+    assert picked["iso_path"] == "/isos/my.iso"  # the disc the person chose is kept
+    with pytest.raises(vm_presets.PresetError) as e:
+        vm_presets.apply("android", {}, set(), isos[:1], [])
+    assert e.value.text_key == "srv.vmx_preset_no_android"
+
+
+def test_android_preset_without_a_disc_answers_409(client, auth_headers, monkeypatch):
+    _roomy(monkeypatch)
+    monkeypatch.setattr(vm_host, "scan_isos", lambda *a, **k: [])
+    monkeypatch.setattr(vm_host, "scan_disk_images", lambda *a, **k: [])
+    res = client.post("/api/vms", json={"name": "tablet", "preset": "android"}, headers=auth_headers)
+    assert res.status_code == 409 and res.json()["text"]["msg_key"] == "srv.vmx_preset_no_android"
+
+
 def test_preset_missing_file_answers_409_with_its_key(client, auth_headers, monkeypatch):
     _roomy(monkeypatch)
     monkeypatch.setattr(vm_host, "scan_isos", lambda *a, **k: [])

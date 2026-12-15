@@ -586,6 +586,8 @@ Backup › Computers (administrators): whole-PC backups of the Windows, Mac and 
 
 People › Add a helper: a sign-in for someone helping you, for 1 hour, 24 hours, 3 days or 7 days, with a note. Kiboto makes the sign-in name and a password, shown once. A helper sees status, logs and the settings pages, changes a few settings (time, power profile, fans, front panel, UPS) and starts or restarts apps; the server refuses everything else on every request, including anything with people, passwords, sign-in rules or access keys, deleting, anyone's files or photos, terminals, restoring settings and updates. Sign-in stops at the end time and open sessions end with it; an administrator can end it early or give more time. People shows Helper and the time left, Activity marks what a helper did, and the administrators get a notice when a helper signs in.
 
+Virtual machines: New machine › Android makes an Android-x86 or BlissOS machine from a disc you save into Disc images (Kiboto bundles and downloads none), with UEFI, a SATA disk, 2 processors, 4 GB of memory, a 32 GB disk and a tablet pointer so the mouse lands where it points. The page gives the install steps and the known limits: Google Play services are not guaranteed, there is no 3D graphics acceleration, and apps made only for ARM phones may not run.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

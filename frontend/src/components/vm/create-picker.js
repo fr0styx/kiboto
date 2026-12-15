@@ -62,6 +62,16 @@ export function systemTiles(catalog) {
       note: t('vmcv.win_note', 'Bring your own licence · drivers added'),
       group: 'windows',
     });
+  // Android from the person's own disc: Kiboto bundles and downloads none
+  tiles.push({
+    key: 'android:',
+    choice: 'android',
+    entry: null,
+    name: t('vmand.name', 'Android'),
+    version: '',
+    note: t('vmand.note', 'Bring your own disc · Android-x86 or BlissOS'),
+    group: 'linux',
+  });
   return tiles;
 }
 
@@ -187,7 +197,8 @@ function doorsHtml(s) {
 export function gridHtml(s) {
   const pick = s.pick || { filter: 'all', query: '' };
   const tiles = filterTiles(systemTiles(s.data?.catalog), pick.filter, pick.query);
-  const on = (x) => x.choice === s.choice && (x.choice === 'windows' || (x.entry?.id || '') === (s.entry?.id || ''));
+  const on = (x) =>
+    x.choice === s.choice && (!x.entry || x.choice === 'windows' || (x.entry?.id || '') === (s.entry?.id || ''));
   if (!tiles.length) return html`<p class="vmx-muted vmcr-none">${t('vmcv.sys_none', 'No system matches.')}</p>`;
   return html`${tiles.map(
     (
@@ -199,11 +210,15 @@ export function gridHtml(s) {
   )}`;
 }
 
+/** The choices the about box and the Express setup are drawn for. */
+const SHOWN = ['download', 'cloud', 'haos', 'windows', 'android'];
+
 /** What the chosen system is, and the steps Kiboto takes for it. */
 function aboutHtml(s, planned) {
-  if (!s.choice || !['download', 'cloud', 'haos', 'windows'].includes(s.choice)) return '';
-  const name = s.entry?.name || t('vmx.ch_windows', 'Windows 11');
-  const spec = s.entry?.recommended_specs || {};
+  if (!SHOWN.includes(s.choice)) return '';
+  const android = s.choice === 'android';
+  const name = s.entry?.name || (android ? t('vmand.name', 'Android') : t('vmx.ch_windows', 'Windows 11'));
+  const spec = s.entry?.recommended_specs || (android ? { min_vcpus: 2, min_ram_gb: 4, min_disk_gb: 32 } : {});
   const rec = [
     spec.min_vcpus ? t('vmcv.rec_cpu', '{n} CPU', { n: spec.min_vcpus }) : '',
     spec.min_ram_gb ? t('vmcv.gb', '{gb} GB', { gb: spec.min_ram_gb }) : '',
@@ -211,7 +226,7 @@ function aboutHtml(s, planned) {
   ].filter(Boolean);
   return html`<section class="vmcr-about" aria-label="${t('vmcv.about', 'About {name}', { name })}">
     <div><h3>${t('vmcv.about', 'About {name}', { name })}</h3>
-      <p>${s.entry?.description || t('vmx.ch_windows_d', 'Kiboto sets up UEFI, Secure Boot, the security chip and the driver disc. You download Windows from Microsoft.')}</p>
+      <p>${s.entry?.description || (android ? t('vmand.about', 'Android-x86, BlissOS or a similar build, installed from a disc you bring. Kiboto bundles and downloads none.') : '') || t('vmx.ch_windows_d', 'Kiboto sets up UEFI, Secure Boot, the security chip and the driver disc. You download Windows from Microsoft.')}</p>
       ${rec.length ? html`<span class="vmx-muted">${t('vmcv.rec', 'Recommended: {list}', { list: rec.join(' · ') })}</span>` : ''}</div>
     <div><h3>${t('vmcv.will', 'Kiboto will')}</h3>
       <ol class="vmcr-will">${planned.map((p) => html`<li>${p}</li>`)}</ol></div>
@@ -259,7 +274,7 @@ export function checkIcon(tone) {
 
 /** The Express setup in the footer: the chips (each opens Customize) and the checks. */
 export function expressHtml(s, telemetry, place = null) {
-  if (!s.choice || !['download', 'cloud', 'haos', 'windows'].includes(s.choice)) return '';
+  if (!SHOWN.includes(s.choice)) return '';
   const net = networkChoices().find((n) => n.id === s.network) || { id: s.network };
   const chips = [
     [t('vmd.name_label', 'Machine name *'), s.name],

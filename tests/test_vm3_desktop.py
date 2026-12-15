@@ -633,6 +633,13 @@ def test_the_reference_check_catches_a_port_before_its_bus():
     assert _undefined_refs(["-chardev", "socket,id=c0", "-device", "virtio-serial-pci,id=qga-serial"]) == []
 
 
+def test_an_android_machine_gets_a_tablet_pointer_on_the_usb_controller(data, tmp_path, monkeypatch):
+    cmd = _whole_command(tmp_path, monkeypatch, tablet_input=True)
+    assert "usb-tablet,bus=xhci.0,id=tablet0" in cmd
+    assert _undefined_refs(cmd) == []  # the controller comes first
+    assert not any("usb-tablet" in a for a in _whole_command(tmp_path, monkeypatch))  # others: none
+
+
 @pytest.mark.parametrize("clipboard", [False, True])
 def test_a_machine_with_spice_on_gets_a_command_qemu_can_start(data, tmp_path, monkeypatch, clipboard):
     vm_desktop.set_machine("vm1", spice=True)

@@ -855,6 +855,7 @@ export default {
   "srv.vmx_net_private": "Private network: the machine reaches out, nothing on your network reaches it.",
   "srv.vmx_no_disk": "This machine has no disk yet. Start it once, then shut it down.",
   "srv.vmx_preset_bad_cloud": "Choose an Ubuntu or Debian cloud image.",
+  "srv.vmx_preset_no_android": "Save an Android-x86 or BlissOS disc into the ISO folder first.",
   "srv.vmx_preset_no_image": "Download {name} first.",
   "srv.vmx_preset_no_windows": "Save the Windows 11 disc from Microsoft's page into the ISO folder first.",
   "srv.vmx_restart_not_running": "{name} is not running, so it can't be restarted. Start it instead.",
