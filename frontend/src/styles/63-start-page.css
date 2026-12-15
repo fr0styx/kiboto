@@ -96,7 +96,7 @@
 #smart-modal-overlay .smo-fs20 { font-size: 20px; padding: 2px; margin-right: 8px; }
 #smart-modal-overlay .smo-xs-muted { color: var(--muted); font-size: var(--kb-fs-xs); margin-top: 2px; }
 #smart-modal-overlay .smo-xs-box { margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: var(--kb-fs-xs); line-height: 1.4; border: 1px solid var(--kb-line-8); background: var(--kb-shade-25); }
-#smart-modal-overlay .smo-box { gap: 8px; align-items: center; padding: 8px 10px; background: var(--kb-glaze-3); border: 1px solid var(--kb-line-6); border-radius: 8px; }
+#smart-modal-overlay .smo-box { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: var(--kb-glaze-3); border: 1px solid var(--kb-line-6); border-radius: 8px; }
 #smart-modal-overlay .smo-xs-bold-muted { font-size: var(--kb-fs-xs); font-weight: 800; color: var(--muted); letter-spacing: 0.8px; }
 #smart-modal-overlay .smo-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); margin-left: auto; }
 #smart-modal-overlay .smo-size { width: 0%; }
@@ -164,7 +164,7 @@
 #setup-wizard-modal .swz-col { display: flex; flex-direction: column; gap: 8px; }
 #setup-wizard-modal .swz-xs-bold-muted-2 { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); margin-bottom: 4px; }
 #setup-wizard-modal .swz-xs-strong-box { width: 100%; font-size: var(--kb-fs-xs); padding: 8px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--kb-text-strong); }
-#setup-wizard-modal .swz-xs-semi-crit { margin-top: 8px; font-size: var(--kb-fs-xs); color: var(--crit); font-weight: 600; }
+#setup-wizard-modal .swz-xs-semi-crit { display: none; margin-top: 8px; font-size: var(--kb-fs-xs); color: var(--crit); font-weight: 600; }
 #setup-wizard-modal .swz-xs-muted-box { padding: 10px 12px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-10); border-radius: 6px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 #setup-wizard-modal .swz-xs-soft-2 { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); margin-bottom: 8px; }
 #setup-wizard-modal .swz-row-box { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; border-top: 1px solid var(--kb-line-6); padding-top: 16px; }

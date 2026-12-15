@@ -5,7 +5,7 @@ import { eventPlace } from './event-view.js';
 import { KibotoEventBus } from './event-bus.js';
 import { DockManager, bringToFront, makeDraggable } from './components/dock.js';
 import { copyText, trapFocus } from './utils.js';
-import { t } from './i18n.js';
+import { applyTranslations, t } from './i18n.js';
 import { formatDateTime, formatFixed } from './format.js';
 // Metric detail windows (CPU, memory, network…) and the event detail window. Drives have
 // their own app, Drive Health (components/drive-health.js).
@@ -30,8 +30,39 @@ let _eventDetailOverlay = null;
 let _unbindEventDetailTrap = null;
 let _currentEventDetailData = null;
 
-window.addEventListener('DOMContentLoaded', () => {
-  smartOverlay = document.getElementById('smart-modal-overlay');
+// The metric window's markup is not in index.html (budgetmv2: first-load room): it is put in the
+// page the first time a reading is opened, from src/windows/smart-dialog.html.
+let _smartDom = null;
+
+/** Puts the metric window in the page (once) and wires its buttons. */
+export function ensureSmartDom() {
+  if (document.getElementById('smart-modal-overlay')) {
+    bindSmartDialog();
+    return Promise.resolve();
+  }
+  _smartDom ||= import('./windows/smart-dialog.html?raw')
+    .then(({ default: markup }) => {
+      if (!document.getElementById('smart-modal-overlay')) {
+        const slot = document.getElementById('smart-modal-slot');
+        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+        else document.body.insertAdjacentHTML('beforeend', markup);
+        slot?.remove();
+      }
+      applyTranslations(document.getElementById('smart-modal-overlay') || document);
+      bindSmartDialog();
+    })
+    .catch((err) => {
+      _smartDom = null;
+      throw err;
+    });
+  return _smartDom;
+}
+
+function bindSmartDialog() {
+  const overlay = document.getElementById('smart-modal-overlay');
+  if (!overlay || overlay.dataset.bound) return;
+  overlay.dataset.bound = '1';
+  smartOverlay = overlay;
   smartCloseBtn = document.getElementById('smart-modal-close');
   smartTitle = document.getElementById('smart-modal-title');
   smartModel = document.getElementById('smart-meta-model');
@@ -76,11 +107,15 @@ window.addEventListener('DOMContentLoaded', () => {
     minBtn.addEventListener('click', handleMin);
     minBtn.addEventListener('touchend', handleMin);
   }
-  if (smartOverlay) {
-    smartOverlay.addEventListener('click', (e) => {
-      if (e.target === smartOverlay) closeSmartModal();
-    });
-  }
+  smartOverlay.addEventListener('click', (e) => {
+    if (e.target === smartOverlay) closeSmartModal();
+  });
+  const modalWin = smartOverlay.querySelector('.smart-modal-window');
+  if (modalWin) makeDraggable(modalWin, smartOverlay.querySelector('.smart-modal-header'), 'smart');
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  bindSmartDialog();
 
   // Event Detail Modal Setup
   _eventDetailOverlay = document.getElementById('event-detail-modal-overlay');
@@ -188,8 +223,15 @@ function updateMetricModalLive() {
 
 function openMetricModal(type) {
   const s = _latestStats;
-  if (!smartOverlay) smartOverlay = document.getElementById('smart-modal-overlay');
-  if (!smartOverlay || !s) return;
+  if (!s) return;
+  if (!document.getElementById('smart-modal-overlay')) {
+    ensureSmartDom()
+      .then(() => openMetricModal(type))
+      .catch((err) => console.warn('The reading window did not load:', err));
+    return;
+  }
+  bindSmartDialog();
+  if (!smartOverlay) return;
   activeModalType = type;
   smartOverlay.style.display = 'flex';
   smartOverlay.classList.remove('window-minimized');
@@ -236,21 +278,21 @@ function openMetricModal(type) {
     smartLbl3.textContent = t('modal.utilization', 'In use');
     smartLbl4.textContent = t('modal.target_pool', 'Pool');
     smartHours.textContent = '/mnt/user';
-    smartRawTitle.textContent = t('modal.raw_title_storage', 'Disks in use');
+    if (smartRawTitle) smartRawTitle.textContent = t('modal.raw_title_storage', 'Disks in use');
   } else if (type === 'cpu') {
     smartTitle.innerHTML = `<svg class="ic"><use href="#i-cpu"/></svg> ${t('modal.cpu_diag', 'Processor diagnostics')}`;
     smartLbl1.textContent = t('modal.core_temp', 'Temperature');
     smartLbl2.textContent = t('modal.active_util', 'Busy');
     smartLbl3.textContent = t('modal.thermal_state', 'Heat');
     smartLbl4.textContent = t('modal.system_uptime', 'Running for');
-    smartRawTitle.textContent = t('modal.raw_title_cpu', 'Processor details');
+    if (smartRawTitle) smartRawTitle.textContent = t('modal.raw_title_cpu', 'Processor details');
   } else if (type === 'mem') {
     smartTitle.innerHTML = `<svg class="ic"><use href="#i-mem"/></svg> ${t('modal.mem_diag', 'Memory distribution')}`;
     smartLbl1.textContent = t('modal.ram_used', 'Memory used');
     smartLbl2.textContent = t('modal.ram_total', 'Memory total');
     smartLbl3.textContent = t('modal.usage', 'Usage');
     smartLbl4.textContent = t('modal.free_mem', 'Free memory');
-    smartRawTitle.textContent = t('modal.raw_title_mem', 'Memory details');
+    if (smartRawTitle) smartRawTitle.textContent = t('modal.raw_title_mem', 'Memory details');
   } else if (type === 'fans') {
     smartTitle.innerHTML = `<svg class="ic"><use href="#i-fan"/></svg> ${t('modal.fans_diag', 'Cooling & fan tachometers')}`;
     smartLbl1.textContent = t('modal.rear_fan_1', 'Rear fan 1');
@@ -259,14 +301,14 @@ function openMetricModal(type) {
     smartHealth.style.color = 'var(--ok2)';
     smartLbl4.textContent = t('modal.hwmon_chip', 'Sensor chip');
     smartHours.textContent = 'zettlab_d8_fans';
-    smartRawTitle.textContent = t('modal.raw_title_fans', 'Fan sensors');
+    if (smartRawTitle) smartRawTitle.textContent = t('modal.raw_title_fans', 'Fan sensors');
   } else if (type === 'net') {
     smartTitle.innerHTML = `<svg class="ic"><use href="#i-net"/></svg> ${t('modal.net_diag', 'Network throughput diagnostics')}`;
     smartLbl1.textContent = t('modal.current_tx', 'Sending now');
     smartLbl2.textContent = t('modal.current_rx', 'Receiving now');
     smartLbl3.textContent = t('modal.link_state', 'Connection');
     smartLbl4.textContent = t('modal.primary_ip', 'IP address');
-    smartRawTitle.textContent = t('modal.raw_title_net', 'Network interface');
+    if (smartRawTitle) smartRawTitle.textContent = t('modal.raw_title_net', 'Network interface');
   }
   updateMetricModalLive();
 }

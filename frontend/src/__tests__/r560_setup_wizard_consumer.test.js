@@ -4,10 +4,8 @@ import { wireAlertPresets } from '../components/setup-wizard.js';
 
 describe('Batch 2.2 (r560): consumer-focused Setup Wizard', () => {
   it('removes desktop min/max chrome and collapses hardware details on Step 1', () => {
-    const html = fs.readFileSync('frontend/index.html', 'utf8');
-    const start = html.indexOf('id="setup-wizard-modal"');
-    const end = html.indexOf('id="drawer-overlay"', start);
-    const modal = html.slice(start, end);
+    // the wizard's markup comes with its code (budgetmv2)
+    const modal = fs.readFileSync('frontend/src/windows/setup-wizard.html', 'utf8');
     expect(modal).not.toContain('id="setup-wizard-min"');
     expect(modal).not.toContain('id="setup-wizard-max"');
     expect(modal).toContain('id="setup-wizard-close"');
