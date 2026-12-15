@@ -115,7 +115,9 @@ export async function renderAppScan() {
     card.id = 'sec-app-scan';
     card.className = 'sec-advisor-card';
     card.innerHTML = html`<div class="sec-row"><span class="sec-row-sm-bold-strong">${t('ascan.title', 'Known weaknesses in app images')}</span></div><div data-ascan-body aria-live="polite">…</div>`;
-    (document.getElementById('sec-malware-scan') || document.getElementById('sec-mfa-policy') || anchor).after(card);
+    (document.getElementById('sec-malware-scan') || document.getElementById('sec-outside-checks') || anchor).after(
+      card
+    );
   }
   const box = /** @type {HTMLElement} */ (card.querySelector('[data-ascan-body]'));
   if (!box.dataset.bound) {

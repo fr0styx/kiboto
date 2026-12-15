@@ -53,7 +53,7 @@ export function outsideChecksNodes(checks) {
 }
 
 export async function renderOutsideChecks() {
-  const anchor = document.getElementById('sec-mfa-policy') || document.getElementById('sec-advisor-card');
+  const anchor = document.getElementById('sec-advisor-card'); // the two-step rule is on Sign-in rules (setcv-e)
   if (!anchor) return false;
   let box = document.getElementById('sec-outside-checks');
   if (!box) {
@@ -70,7 +70,7 @@ export async function renderOutsideChecks() {
     return false;
   }
   box.hidden = false;
-  const title = Object.assign(document.createElement('h4'), {
+  const title = Object.assign(document.createElement('h3'), {
     textContent: t('sec.oc_title', 'Checks that use the internet'),
   });
   const intro = Object.assign(document.createElement('p'), {

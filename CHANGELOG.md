@@ -242,6 +242,12 @@ Where the space goes opens in the same side sheet, from Diagnostics or from a sh
 
 Virtual Machines: a machine that has too little memory to start counts under "needs a look" and offers "See why and fix", which lists the memory each machine holds and opens its memory settings.
 
+Settings › Backup is six pages in the sidebar: Are your files safe?, Get something back, Copies elsewhere (off-site copies, other Kiboto boxes, the standby NAS, two-way sync and copies to another pool), Earlier versions (schedules, kept copies and all earlier versions), Phones and computers, and Kiboto's own settings (the copy of its settings on a pool, settings backups on a schedule, and the settings file). Nothing is folded under "More" any more; old Backup links open the first page, and links to a card open the page that holds it.
+
+Settings › Security has a Sign-in rules page: the two-step sign-in rule per role and "Show the people on the sign-in page" are set there, and People's "Two-step sign-in per role" opens it.
+
+On a phone every Settings page has "‹ Settings" back to the overview and a search icon at the top, with the page's name in big letters below.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -419,6 +425,8 @@ Calendar: a QR code for DAVx⁵ beside the Android steps, and the sidebar says o
 Virtual Machines: a machine's page says who has its screen, text console or remote desktop open ("used by Ana and Sam"), and its Disk fact shows how much of the disk is used while it runs.
 
 Virtual Machines: snapshots you took yourself carry a "Kept" lock, since automatic clean-up never removes them; Express setup checks the pool's free space beside the memory check.
+
+Settings › Hardware & power › Front panel, shown only on a machine with a front screen, a light bar or a copy button; it opens their settings as before.
 
 #### Security
 

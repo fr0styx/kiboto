@@ -70,7 +70,7 @@ describe('setup on a machine of its own', () => {
     const opened = vi.fn();
     /** @type {any} */ (window).openManagementSection = opened;
     byId('setup-wizard-submit').click();
-    await vi.waitFor(() => expect(opened).toHaveBeenCalledWith('mgmt-pane-backups'));
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledWith('settings/backup/settings')); // Kiboto's own settings (setcv-e)
     expect(card.lookWhenShown).toHaveBeenCalledTimes(1);
     delete (/** @type {any} */ (window).openManagementSection);
   });

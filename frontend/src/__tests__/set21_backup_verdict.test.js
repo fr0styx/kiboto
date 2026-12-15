@@ -78,8 +78,12 @@ describe('Are your files safe? (SET-21)', () => {
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Backing up B2 now.', 'success'));
     /** @type {HTMLElement} */ (buttons[1]).click();
     await vi.waitFor(() => expect(offerRecoveryKit).toHaveBeenCalledWith({ id: 'r1' }, expect.any(Function)));
+    const open = vi.fn();
+    /** @type {any} */ (window).openManagementSection = open;
     /** @type {HTMLElement} */ (buttons[2]).click();
-    expect(document.getElementById('backup-jobs-mount')?.scrollIntoView).toHaveBeenCalled();
+    // the page of Backup that holds it (setcv-e)
+    expect(open).toHaveBeenCalledWith('mgmt-sec-system-group', 'backup-jobs-mount');
+    delete (/** @type {any} */ (window).openManagementSection);
     post.mockRejectedValueOnce(new Error('No such backup.'));
     /** @type {HTMLElement} */ (buttons[0]).click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('No such backup.', 'error'));

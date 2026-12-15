@@ -45,7 +45,7 @@ export function whyText(j) {
 
 export function jobsHtml(jobs, { switches = false } = {}) {
   if (!jobs.length)
-    return html`<p class="kb-muted">${t('prot.none', 'Nothing protects your data yet. Set up a backup below.')}</p>`;
+    return html`<p class="kb-muted">${t('prot.none', 'Nothing protects your data yet. Set up a backup on Backup › Copies elsewhere.')}</p>`;
   return html`<table class="kb-table prot-table"><thead><tr><th>${t('prot.what', 'What')}</th><th>${t('prot.name', 'Name')}</th>
     <th>${t('prot.state', 'State')}</th><th>${t('prot.last_ok', 'Last success')}</th><th></th></tr></thead>
     <tbody>${jobs.map(

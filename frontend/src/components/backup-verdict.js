@@ -135,8 +135,11 @@ export async function renderVerdict(mount) {
     } else if (b.dataset.bkAct === 'protect') {
       import('./protect-nas.js').then((m) => m.openProtectGuide()).catch(() => {});
     } else {
-      const target = document.getElementById(OPENS[issue.engine] || 'backup-jobs-mount');
-      target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      // the page of Backup that holds it (setcv-e), at the card
+      /** @type {any} */ (window).openManagementSection?.(
+        'mgmt-sec-system-group',
+        OPENS[issue.engine] || 'backup-jobs-mount'
+      );
     }
   };
   return v;

@@ -7,13 +7,18 @@
  * (management-window.html, data-settings-page).
  */
 import { t } from '../../i18n.js';
-import { EMPTY_GROUP, mark, tidyHeadings } from '../../hide-marks.js';
+import { EMPTY_GROUP, NOT_HERE, mark, tidyHeadings } from '../../hide-marks.js';
 
 const ITEM = '.mgmt-sidebar-item';
 const PATH = /^[a-z]+(?:\/[a-z]+)?$/;
 const HUB = 'management-hub-view';
 // pages that were renamed or split (setui-b): an old address lands on the page that holds it now
-const RENAMED = { 'security/connections': 'security/keys', 'system/machine': 'system/about' };
+// (setcv-e) Backup became six pages: its one page's address opens the first, "Are your files safe?"
+const RENAMED = {
+  'security/connections': 'security/keys',
+  'system/machine': 'system/about',
+  'backup/backup': 'backup/safe',
+};
 // pages that left the sidebar for their apps (setui-b): the old address opens the app's settings
 // (management.js openInApp), or Performance's page, which has no sidebar entry
 const LEFT = {
@@ -68,8 +73,11 @@ export function pageEntry(path, root = document) {
       .replace(/\/$/, '') || 'overview';
   if (!PATH.test(p)) return null;
   if (RENAMED[p]) return pageEntry(RENAMED[p], root);
-  const exact = root.querySelector(`${ITEM}[data-settings-page="${p}"]`);
-  if (exact) return /** @type {HTMLElement} */ (exact);
+  const exact = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-settings-page="${p}"]`));
+  // Front panel on a machine without one (or before the machine has said): the Hardware page, which
+  // holds the same tabs where they exist (setcv-e)
+  if (exact && p === 'hardware/front' && exact.hidden) return pageEntry('hardware/hardware', root);
+  if (exact) return exact;
   if (p.includes('/')) return pageEntry(p.split('/')[0], root); // a page that moved within its group
   return firstPage(root.querySelector(`${ITEM}[data-settings-group="${p}"]`), root);
 }
@@ -115,6 +123,83 @@ export function clearAddress(win = window) {
   return true;
 }
 
+/** Goes to the Overview (a phone's "‹ Settings"), and puts the focus in its Find a setting field when
+ *  asked (the search icon beside it). */
+export function toOverview(find = false, root = document) {
+  const home = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]`));
+  if (!home || home.hidden) return false;
+  home.click();
+  // the Overview shows as the click is handled; focus once it can take it
+  const field = () => /** @type {HTMLElement | null} */ (root.getElementById?.('mgmt-phone-search') || null);
+  if (find) setTimeout(() => field()?.focus(), 0);
+  return true;
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+function icon(path) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG, 'path');
+  p.setAttribute('d', path);
+  svg.append(p);
+  return svg;
+}
+
+/**
+ * A phone's head of every Settings page (setcv-e, the SettingsPhonePage board): "‹ Settings" back to the
+ * Overview and a search icon on one line, then the page's name in big letters. Only phones show it
+ * (60-mgmt-window.css); a page that draws its own head shows the line and not the name.
+ * @param {HTMLElement} head the page head (#mgmt-page-head)
+ * @param {Element} entry the open page's sidebar entry
+ */
+export function phoneBar(head, entry, root = document) {
+  let bar = head.querySelector('.mgmt-phone-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.className = 'mgmt-phone-bar';
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'mgmt-phone-back';
+    back.append(icon('M15 18l-6-6 6-6'), document.createElement('span'));
+    back.addEventListener('click', () => toOverview(false, root));
+    const find = document.createElement('button');
+    find.type = 'button';
+    find.className = 'mgmt-phone-find';
+    find.append(icon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4'));
+    find.addEventListener('click', () => toOverview(true, root));
+    const name = document.createElement('p'); // not a heading: each page's own headings start below it
+    name.className = 'mgmt-phone-name';
+    bar.append(back, find);
+    head.prepend(bar, name);
+  }
+  /** @type {HTMLElement} */ (bar.querySelector('.mgmt-phone-back span')).textContent = t('mgmt.title', 'Settings');
+  bar.querySelector('.mgmt-phone-find')?.setAttribute('aria-label', t('mgmt.sidebar_search', 'Find a setting'));
+  const name = /** @type {HTMLElement} */ (head.querySelector('.mgmt-phone-name'));
+  name.textContent = entry.querySelector('.mgmt-sidebar-text')?.textContent?.trim() || '';
+  return bar;
+}
+
+/**
+ * Pages that are parts of one pane (setcv-e: Backup's six pages, Security's check and Sign-in rules):
+ * only the open page's part shows. The part is the one the page's entry names, or holds what it names;
+ * an entry that names the whole pane opens its first part. Nothing changes for any other page.
+ * @param {Element | null} entry the open page's sidebar entry
+ * @returns {HTMLElement | null} the part shown
+ */
+export function showPart(entry, root = document) {
+  const id = entry?.getAttribute('data-mgmt-pane');
+  const named = id && root.getElementById ? root.getElementById(id) : null;
+  if (!named) return null;
+  const part = /** @type {HTMLElement | null} */ (
+    named.classList.contains('mgmt-tab-pane') ? named.querySelector(':scope > .set-part') : named.closest('.set-part')
+  );
+  if (!part?.parentElement) return null;
+  for (const p of part.parentElement.querySelectorAll(':scope > .set-part'))
+    /** @type {HTMLElement} */ (p).hidden = p !== part;
+  return part;
+}
+
 /**
  * The line under a page's name (setui-c, SettingsPage): how its group stands, as the Overview's row
  * says it, and "Changes save at once" on a page where every switch saves as it is changed (marked
@@ -139,8 +224,14 @@ export function syncPageHead(entry, group, hub, root = document) {
     head.append(line, saves);
     content.prepend(head);
   }
-  head.hidden = hub || entry.hasAttribute('data-own-head'); // a page that draws its own head (Storage)
+  // a page that draws its own head (Storage) has none of this one, but on a phone its bar (setcv-e)
+  const own = entry.hasAttribute('data-own-head');
+  const phone = !!document.body?.classList.contains('phone-shell');
+  head.hidden = hub || (own && !phone);
   if (head.hidden) return head;
+  head.classList.toggle('is-own', own);
+  phoneBar(head, entry, root);
+  if (own) return head;
   const name = /** @type {HTMLElement | null} */ (group)?.dataset.settingsGroup || '';
   const row = name ? root.querySelector(`.mgmt-home-row[data-home-group="${name}"] .mgmt-home-row-line`) : null;
   const line = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-line'));
@@ -171,10 +262,7 @@ export function drawPageOf(page, root = document) {
  */
 export function settingsBack(root = document) {
   if (!fromHome || lastWasHub) return false;
-  const home = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]`));
-  if (!home || home.hidden) return false;
-  home.click();
-  return true;
+  return toOverview(false, root);
 }
 
 /**
@@ -201,16 +289,49 @@ export function syncSettingsNav(entry, root = document, win = window) {
   const title = root.getElementById ? root.getElementById('management-header-title-text') : null;
   const name = hub ? t('mgmt.title', 'Settings') : entry.querySelector('.mgmt-sidebar-text')?.textContent?.trim();
   if (title && name) title.textContent = name;
+  // the window as a landmark says Settings and the page (setcv-e): a page named as its first card
+  // ("Are your files safe?") would otherwise name two regions alike
+  const winEl = root.getElementById?.('management-window');
+  if (winEl && name) {
+    winEl.removeAttribute('aria-labelledby');
+    winEl.setAttribute('aria-label', hub ? name : `${t('mgmt.title', 'Settings')}: ${name}`);
+  }
   const icon = root.querySelector('#management-window-header .mgmt-title-ic use');
   const own = hub ? '' : group?.querySelector('.mgmt-sidebar-svg use')?.getAttribute('href');
   if (icon) icon.setAttribute('href', own || '#i-management');
   fromHome = !hub && (lastWasHub || fromHome);
   lastWasHub = hub;
+  if (!hub) showPart(entry, root); // before the page's cards load: a hidden part loads when it is shown
   syncPageHead(entry, group, hub, root);
   const page = entry.getAttribute('data-settings-page');
   if (page) writeAddress(page, win);
   drawPageOf(page, root);
   return group;
+}
+
+// the front panel's parts on the Hardware page, in the order its entry opens the first one found
+const FRONT = {
+  lcd: ['mgmt-pane-hardware-lcd'],
+  led: ['mgmt-pane-hardware-led'],
+  copy: ['mgmt-pane-hardware-copy', 'mgmt-pane-copy'],
+};
+
+/**
+ * Hardware & power › Front panel (setcv-e, SettingsMap): shown only where the machine has a front
+ * screen, a light bar or a copy button, as their tabs on the Hardware page are. It opens the first of
+ * them (on a machine whose screen Kiboto drives, the Front panel app: management.js openInApp) and
+ * stands for all three, so their tabs keep it current.
+ * @param {{lcd?: boolean, led?: boolean, copy?: boolean}} has what the machine has (hw-overview.js)
+ */
+export function syncFrontEntry(has, root = document) {
+  const entry = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-settings-page="hardware/front"]`));
+  if (!entry) return null;
+  const found = Object.keys(FRONT).filter((k) => has?.[/** @type {'lcd' | 'led' | 'copy'} */ (k)]);
+  mark(entry, NOT_HERE, !found.length);
+  if (!found.length) return entry;
+  entry.dataset.mgmtPane = FRONT[/** @type {'lcd' | 'led' | 'copy'} */ (found[0])][0];
+  entry.dataset.mgmtAlso = found.flatMap((k) => FRONT[/** @type {'lcd' | 'led' | 'copy'} */ (k)]).join(' ');
+  return entry;
 }
 
 /** A group whose pages are all hidden (rights, a part the machine lacks) is hidden too, and a cluster

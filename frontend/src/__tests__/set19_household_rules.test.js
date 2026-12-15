@@ -60,7 +60,7 @@ describe('Household rules (SET-19, setui-b)', () => {
     w.openManagementSection = vi.fn();
     w.openKibWindow = vi.fn();
     /** @type {HTMLElement} */ (mount.querySelector('[data-hh-open="security"]')).click();
-    expect(w.openManagementSection).toHaveBeenCalledWith('mgmt-pane-security');
+    expect(w.openManagementSection).toHaveBeenCalledWith('settings/security/signin'); // the rule's one place (setcv-e)
     /** @type {HTMLElement} */ (mount.querySelector('[data-hh-open="kib"]')).click();
     expect(w.openKibWindow).toHaveBeenCalledWith('settings');
     expect(put).not.toHaveBeenCalled();

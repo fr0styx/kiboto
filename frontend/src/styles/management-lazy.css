@@ -316,13 +316,13 @@
 .protect-more > summary { cursor: pointer; font-weight: 700; }
 .protect-keep { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0; }
 .protect-keep input { width: 6em; }
-/* Backup in the report's order (SET-21 stage 4) */
-.bk-more, .bk-all-versions { margin-top: 12px; }
+/* Backup in the report's order (SET-21 stage 4), as six pages since setcv-e */
+.bk-all-versions { margin-top: 12px; }
 .bk-runs .bk-run-took { white-space: nowrap; }
-.bk-more > summary, .bk-all-versions > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.bk-all-versions > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.bk-app-pick { font-size: var(--kb-fs-xs); padding: 5px 8px; min-width: 140px; }
 /* Backups & Recovery: one look for its forms, buttons and tables */
 #mgmt-pane-backups input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }
-#mgmt-pane-backups .bk-more > summary { font-size: 14px; color: var(--kb-text-strong); }
 #mgmt-pane-backups .bk-verdict-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 #mgmt-pane-backups .bk-verdict-icon { font-size: 14px; line-height: 1; }
 #mgmt-pane-backups [data-bk-act="protect"] { margin-bottom: 12px; }
@@ -1229,7 +1229,9 @@ dialog.drive-guide::backdrop {
 .invite-hours [data-invite-hours] { text-align: left; }
 /* Security: the roles that must use two-step sign-in in columns; the verdict as a pill */
 .sec-role-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 16px; }
-.sec-role-grid > label { display: inline-flex; align-items: center; gap: 8px; }
+.sec-role-grid > label { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; }
+/* a card's title under the window's name (level 2): a level-3 heading that looks as the level-4 one did */
+.sec-advisor-card > h3 { margin: 1.33em 0; font-size: 1em; }
 #sec-advisor-score-badge { border-radius: 999px; padding: 2px 10px; }
 #btn-launch-setup-wizard { align-self: flex-start; }
 .people-group-h { margin-top: 24px; }
@@ -1603,3 +1605,5 @@ input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }
   .look-row, .look-link, .look-seg .window-radius-btn { min-height: 44px; }
   .look-head .sth-head-acts { width: 100%; justify-content: space-between; }
 }
+/* Security's warning while the first-run password is still in use (its own code shows it) */
+.sec-pwd-warn { margin: 12px 0; padding: 12px 14px; font-size: var(--kb-fs-sm); font-weight: 600; line-height: 1.45; }

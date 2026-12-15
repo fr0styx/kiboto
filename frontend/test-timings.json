@@ -1089,5 +1089,6 @@
   "frontend/src/__tests__/drivecv_compare_burnin.test.js": 0.19,
   "frontend/src/__tests__/setcv_d_diagnostics.test.js": 0.38,
   "frontend/src/__tests__/setcv_d_system_pages.test.js": 0.12,
-  "frontend/src/__tests__/vmcv_f_open_items.test.js": 0.1
+  "frontend/src/__tests__/vmcv_f_open_items.test.js": 0.1,
+  "frontend/src/__tests__/setcv_e_settings.test.js": 1.06
 }

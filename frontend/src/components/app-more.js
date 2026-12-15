@@ -118,7 +118,7 @@ export function openAppRestore(name = '') {
     showToast(t('apv.restore_where', 'App backups are under Settings, Backup.'), 'info');
     return false;
   }
-  w.openManagementSection('mgmt-pane-backups');
+  w.openManagementSection('settings/backup/restore'); // Backup › Get something back holds them (setcv-e)
   setTimeout(() => {
     const pick = /** @type {HTMLSelectElement | null} */ (document.getElementById('app-backups-filter-app'));
     if (!pick) return;

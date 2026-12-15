@@ -8,14 +8,17 @@ import { t } from '../../i18n.js';
 import { cardTrouble } from './card-state.js';
 
 export async function renderLoginChooser() {
+  // a sign-in rule: on Security › Sign-in rules, after the two-step rule (setcv-e)
+  const page = document.getElementById('sec-signin');
   const anchor = document.getElementById('sec-outside-checks') || document.getElementById('sec-advisor-card');
-  if (!anchor) return false;
+  if (!page && !anchor) return false;
   let box = document.getElementById('sec-login-chooser');
   if (!box) {
     box = document.createElement('div');
     box.id = 'sec-login-chooser';
     box.className = 'sec-advisor-card';
-    anchor.after(box);
+    if (page) page.append(box);
+    else anchor?.after(box);
   }
   let view;
   try {

@@ -164,7 +164,8 @@ def checklist(username: str, is_admin: bool = False, scopes: list[str] | None = 
         ("alerts", "mgmt-pane-notifications", _safe(_alerts_set_up), True),
         ("away", "mgmt-pane-network-wireguard", _safe(_reachable_away), True),
         ("ai_folder", "ai", _safe(_ai_has_files), True),
-        ("phone_backup", "mgmt-pane-backups", _safe(lambda: _phone_backs_up(username)), False),
+        # Backup's page for phones (setcv-e: Backup has six pages; its pane opens the first)
+        ("phone_backup", "settings/backup/devices", _safe(lambda: _phone_backs_up(username)), False),
     ]
 
     def shown(item_id: str, admin_only: bool) -> bool:

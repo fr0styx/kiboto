@@ -91,7 +91,7 @@ describe('the page addresses', () => {
       'mgmt-pane-users': 'people/people',
       'mgmt-pane-storage-topo': 'storage/drives',
       'mgmt-pane-storage-shares': 'folders/folders',
-      'mgmt-pane-backups': 'backup/backup',
+      'mgmt-pane-backups': 'backup/safe', // Backup's first page (setcv-e)
       'mgmt-pane-apps': 'apps/apps',
       'mgmt-pane-network-ports': 'network/network',
       'mgmt-pane-network-wireguard': 'away/away',

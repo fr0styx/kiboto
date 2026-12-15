@@ -1,6 +1,7 @@
 /**
- * "Require two-step sign-in" per role, in Mission Control → Security (administrators).
- * People in a ticked role who haven't turned it on can sign in only to set it up.
+ * "Require two-step sign-in" per role, in Settings › Security › Sign-in rules (administrators; setcv-e:
+ * People's Household rules says it and links here). People in a ticked role who haven't turned it on
+ * can sign in only to set it up.
  */
 import { api } from '../../api.js';
 import { showToast, showConfirmToast } from '../../toast.js';
@@ -30,7 +31,7 @@ export function mfaPolicyHtml(view) {
       : '';
     return `<label><input type="checkbox" data-mfa-role="${escapeHtml(role)}"${required.has(role) ? ' checked' : ''}> ${escapeHtml(formatRole(role))}${note}</label>`;
   }).join('');
-  return `<h4>${escapeHtml(t('sec.mfa_policy_title', 'Require two-step sign-in'))}</h4>
+  return `<h3>${escapeHtml(t('sec.mfa_policy_title', 'Require two-step sign-in'))}</h3>
     <p class="immich-note">${escapeHtml(t('sec.mfa_policy_desc', 'People in the roles you tick must turn on two-step sign-in. Until they do, they can sign in only to set it up.'))}</p>
     <div class="sec-col-xs sec-role-grid">${rows}</div>`;
 }
@@ -42,14 +43,16 @@ export function selectedRoles(root) {
 }
 
 export async function renderMfaPolicy() {
+  const page = document.getElementById('sec-signin'); // Sign-in rules (setcv-e)
   const anchor = document.getElementById('sec-advisor-card');
-  if (!anchor) return;
+  if (!page && !anchor) return;
   let box = document.getElementById('sec-mfa-policy');
   if (!box) {
     box = document.createElement('div');
     box.id = 'sec-mfa-policy';
     box.className = 'sec-advisor-card';
-    anchor.after(box);
+    if (page) page.prepend(box);
+    else anchor?.after(box);
   }
   let view;
   try {

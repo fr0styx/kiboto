@@ -26,7 +26,7 @@ def test_a_backup_operator_sees_backup_but_not_shares_apps_or_people():
 
 def test_phone_backup_opens_the_backup_page():
     row = next(i for i in gs.checklist("someone", scopes=["*"])["items"] if i["id"] == "phone_backup")
-    assert row["open"] == "mgmt-pane-backups"
+    assert row["open"] == "settings/backup/devices"  # Backup › Phones and computers (setcv-e)
 
 
 def test_invite_is_done_once_someone_else_has_an_account():

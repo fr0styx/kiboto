@@ -7,9 +7,6 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
 
-/** A smooth scroll, or a jump when the person asked for less motion (OS9-UI-23l). */
-const smoothScroll = () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-
 /** The folder a snapshot belongs to: the part before "@" (Kiboto's naming), else its path's last part. */
 export function folderOf(snap) {
   const name = String(snap.name || '');
@@ -46,7 +43,7 @@ export function doorHtml() {
 export function foldersHtml(groups, mode) {
   const names = Object.keys(groups).sort((a, b) => a.localeCompare(b));
   if (!names.length) {
-    return `<p class="rd-none">${escapeHtml(mode === 'folder' ? t('rd.none_folder', 'No folder can go back to an earlier day yet: a folder needs scheduled earlier versions first (further down this page).') : t('rd.none', 'No earlier versions on this Kiboto yet.'))}</p>
+    return `<p class="rd-none">${escapeHtml(mode === 'folder' ? t('rd.none_folder', 'No folder can go back to an earlier day yet: a folder needs scheduled earlier versions first (Backup › Earlier versions).') : t('rd.none', 'No earlier versions on this Kiboto yet.'))}</p>
       <p class="rd-none">${escapeHtml(t('rd.offsite_hint', 'An off-site backup can still bring files back: Browse on its row.'))} <button type="button" class="rd-link" data-rd="offsite">${escapeHtml(t('rd.to_offsite', 'Go to off-site backups'))}</button></p>`;
   }
   return `<p class="rd-step" id="rd-step-title">${escapeHtml(t('rd.which_folder', 'Which folder?'))}</p>
@@ -102,7 +99,8 @@ export function installRestoreDoor(mount, deps = {}) {
       const m = await (deps.restoreBox || (() => import('./restore-box.js')))();
       m.openRestoreBox();
     } else if (act === 'offsite')
-      document.getElementById('offsite-title')?.scrollIntoView?.({ behavior: smoothScroll(), block: 'start' });
+      // Backup › Copies elsewhere (setcv-e), at the copies
+      /** @type {any} */ (window).openManagementSection?.('mgmt-sec-system-group', 'offsite-title');
     else if (act === 'file' || act === 'folder') await open(act);
     else if (el.hasAttribute('data-rd-back')) {
       pick.innerHTML = foldersHtml(st.groups, st.mode);

@@ -84,10 +84,13 @@ describe('Get something back (SET-21 stage 2)', () => {
     /** @type {HTMLElement} */ (mount.querySelector('[data-rd="file"]')).click();
     await vi.waitFor(() => expect(mount.querySelector('[data-rd="offsite"]')).not.toBeNull());
     expect(mount.textContent).toContain('No earlier versions on this Kiboto yet.');
-    Element.prototype.scrollIntoView = vi.fn();
+    const open = vi.fn();
+    /** @type {any} */ (window).openManagementSection = open;
     /** @type {HTMLElement} */ (mount.querySelector('[data-rd="offsite"]')).click();
-    expect(document.getElementById('offsite-title')?.scrollIntoView).toHaveBeenCalled();
-    expect(rd.foldersHtml({}, 'folder')).toContain('further down this page');
+    // Backup › Copies elsewhere, at the copies (setcv-e: they are on a page of their own)
+    expect(open).toHaveBeenCalledWith('mgmt-sec-system-group', 'offsite-title');
+    delete (/** @type {any} */ (window).openManagementSection);
+    expect(rd.foldersHtml({}, 'folder')).toContain('Backup › Earlier versions');
     expect(rd.installRestoreDoor(null)).toBeNull();
   });
 });

@@ -311,8 +311,32 @@ export async function fetchAndRenderBackupHistory(mountEl) {
 // Storage Pool Snapshots & Revert
 // =========================================================================
 
-/** Runs `load` when the folded group around `el` opens (now, if it is open or there is none). */
+/** What waits for its page to show, by the element it fills: one wait each. */
+const waits = new WeakMap();
+function stopWaiting(el) {
+  if (!el) return;
+  waits.get(el)?.disconnect();
+  waits.delete(el);
+}
+
+/** Runs `load` when the folded group around `el` opens (now, if it is open or there is none), and
+ *  only once the page that holds it shows (a part of Backup's pane hidden while another page is open,
+ *  setcv-e). */
 export function whenOpen(el, load) {
+  const part = /** @type {HTMLElement | null} */ (el ? el.closest('.set-part') : null);
+  if (part?.hidden) {
+    if (!waits.has(el)) {
+      const seen = new MutationObserver(() => {
+        if (part.hidden) return;
+        stopWaiting(el);
+        whenOpen(el, load);
+      });
+      seen.observe(part, { attributes: true, attributeFilter: ['hidden'] });
+      waits.set(el, seen);
+    }
+    return false;
+  }
+  stopWaiting(el); // shown and loaded now: a wait from before would load it twice
   const fold = /** @type {HTMLDetailsElement | null} */ (el ? el.closest('details') : null);
   if (!fold || fold.open) {
     load();
@@ -327,20 +351,20 @@ export function whenOpen(el, load) {
   return false;
 }
 
-/** Backup when it opens (SET-21, B13): the open sections now; More and All earlier versions when opened. */
+/** Backup when it opens (SET-21, B13): what the open page shows now; each other page's lists when it is
+ *  opened (setcv-e: what "More" folded is on its own pages), All earlier versions when unfolded. */
 export function loadBackupPane(doc = document) {
-  const more = doc.getElementById('backup-jobs-mount');
-  whenOpen(more, () => {
+  const jobs = doc.getElementById('backup-jobs-mount');
+  whenOpen(jobs, () => {
     fetchAndRenderBackupJobs();
     const runs = runsFold(doc);
     if (runs) whenOpen(runs, () => fetchAndRenderBackupHistory(runs));
-    fetchAndRenderAppBackups();
-    const sync2 = doc.getElementById('two-way-sync-mount');
-    if (sync2) import('../two-way-sync.js').then((m) => m.renderTwoWaySync(sync2)).catch(() => {}); // FEAT-06
-    import('./protection.js')
-      .then((p) => p.installProtectionJobs(doc.getElementById('protection-jobs-mount')))
-      .catch(() => {});
   });
+  whenOpen(doc.getElementById('app-backups-mount'), () => fetchAndRenderAppBackups());
+  const sync2 = doc.getElementById('two-way-sync-mount');
+  whenOpen(sync2, () => import('../two-way-sync.js').then((m) => m.renderTwoWaySync(sync2)).catch(() => {})); // FEAT-06
+  const prot = doc.getElementById('protection-jobs-mount');
+  whenOpen(prot, () => import('./protection.js').then((p) => p.installProtectionJobs(prot)).catch(() => {}));
   fetchAndRenderSystemSnapshots(null, { lazy: true });
 }
 

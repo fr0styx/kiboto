@@ -64,6 +64,6 @@ describe('one place for each job (UX-25)', () => {
     expect(settingsHtml({}, false)).toContain('data-immich-phone-backup');
     window.openManagementWindow = vi.fn();
     openPhoneBackup();
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-pane-backups');
+    expect(window.openManagementWindow).toHaveBeenCalledWith('settings/backup/devices'); // Phones and computers (setcv-e)
   });
 });

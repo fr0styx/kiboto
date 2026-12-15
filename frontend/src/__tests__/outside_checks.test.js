@@ -34,16 +34,17 @@ describe('checks that use the internet', () => {
     expect(all[2].textContent).toContain('Nothing about your NAS is sent');
   });
 
-  it('sits under the two-step rule, saves a change and says so', async () => {
-    document.body.innerHTML = '<div id="sec-advisor-card"></div><div id="sec-mfa-policy"></div>';
+  it('sits under the security check (the two-step rule has its own page, setcv-e), saves a change and says so', async () => {
+    document.body.innerHTML =
+      '<div id="sec-advisor-card"></div><div id="sec-signin"><div id="sec-mfa-policy"></div></div>';
     vi.spyOn(api, 'get').mockResolvedValue({ checks: [{ name: 'leaked_passwords', enabled: false }] });
     const put = vi.spyOn(api, 'put').mockResolvedValue({});
     expect(await renderOutsideChecks()).toBe(true);
     await renderOutsideChecks(); // drawn again: still one box, bound once
     const box = document.getElementById('sec-outside-checks');
     expect(document.querySelectorAll('#sec-outside-checks').length).toBe(1);
-    expect(box.previousElementSibling.id).toBe('sec-mfa-policy');
-    expect(box.querySelector('h4').textContent).toBe('Checks that use the internet');
+    expect(box.previousElementSibling.id).toBe('sec-advisor-card');
+    expect(box.querySelector('h3').textContent).toBe('Checks that use the internet');
     const input = box.querySelector('input');
     input.checked = true;
     input.dispatchEvent(new Event('change', { bubbles: true }));

@@ -79,10 +79,19 @@
             <svg class="mgmt-sidebar-svg"><use href="#i-storage"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_shared_folders">Shared folders</span>
           </button>
-          <button class="mgmt-sidebar-item" data-settings-group="backup" data-settings-page="backup/backup" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-backups" data-route="backup" title="Backup" data-i18n-title="mgmt.sidebar_backup">
+          <!-- setcv-e: six pages, each a part of the one Backup pane (SettingsMap) -->
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="backup" aria-expanded="false" aria-controls="mgmt-pages-backup" title="Backup" data-i18n-title="mgmt.sidebar_backup">
             <svg class="mgmt-sidebar-svg"><use href="#i-save"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_backup">Backup</span>
           </button>
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-backup" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/safe" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-backups" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="bk.v_title">Are your files safe?</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/restore" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-restore" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="rd.title">Get something back</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/copies" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-copies" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_copies">Copies elsewhere</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/versions" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-versions" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="fmdet.versions">Earlier versions</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/devices" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-devices" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="bk.devices_title">Phones and computers</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/settings" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-settings" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_own">Kiboto’s own settings</span></button>
+          </div>
           <button class="mgmt-sidebar-item" data-settings-group="apps" data-settings-page="apps/apps" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-apps" data-route="app-list" title="Apps" data-i18n-title="setx.apps">
             <svg class="mgmt-sidebar-svg"><use href="#i-chip"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="setx.apps">Apps</span>
@@ -105,6 +114,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/security" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-security" data-route="security">
               <span class="mgmt-sidebar-text" data-i18n="sec.advisor_title">Security check</span>
             </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/signin" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="sec-signin" data-route="security"><span class="mgmt-sidebar-text" data-i18n="setcv.page_signin">Sign-in rules</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="security/keys" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-connections" data-route="connections">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_keys">Keys for apps and scripts</span>
             </button>
@@ -126,6 +136,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/hardware" data-mgmt-target="mgmt-sec-hardware" data-route="hardware">
               <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_hardware">Hardware</span>
             </button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/front" data-mgmt-target="mgmt-sec-hardware" data-mgmt-pane="mgmt-pane-hardware-lcd" data-route="hardware" data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="front.title">Front panel</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/power" data-mgmt-target="mgmt-sec-ups" data-route="power">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_power">UPS and power use</span>
               <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ups-badge" data-sample style="display: none;">Power</span>
@@ -2302,11 +2313,13 @@
             </div>
 
             <div id="mgmt-pane-security" class="mgmt-tab-pane sec-x">
+          <!-- setcv-e: Security check and Sign-in rules are two parts of this pane (settings-nav.js shows one) -->
+          <div class="set-part" id="sec-check">
           <div class="mgmt-card-intro">
             <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-shield"/></svg> <span data-i18n="mgmt.sec_title">Security</span></div>
             <div class="mgmt-card-intro-desc" data-i18n="mgmt.sec_desc">What keeps this NAS safe: what needs a look, who must use two-step sign-in, the firewall and what is watched.</div>
           </div>
-          <div class="kb-note--crit kb-box" id="sec-default-pwd-warning" style="display: none; margin: 12px 0; padding: 12px 14px; font-size: var(--kb-fs-sm); font-weight: 600; line-height: 1.45;"><span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_default_warning">DEFAULT PASSWORD ACTIVE: Your server still uses its default or first-time password. Please set a custom password below immediately.</span></div>
+          <div class="kb-note--crit kb-box sec-pwd-warn" id="sec-default-pwd-warning" style="display: none;"><span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_default_warning">DEFAULT PASSWORD ACTIVE: Your server still uses its default or first-time password. Please set a custom password below immediately.</span></div>
           <div id="sec-advisor-card" class="sec-advisor-card" data-admin-only>
             <div class="sec-row">
               <span class="sec-row-sm-bold-strong">
@@ -2337,10 +2350,11 @@
               <!-- leads to the Activity app -->
               <div id="activity-log-mount" class="kb-card kb-card--divided" hidden></div>
 
-              <!-- Scoped API Tokens -->
 
             </div>
           </div>
+          </div>
+          <div class="set-part" id="sec-signin" hidden></div>
         </div>
 
         <!-- Users & Roles Pane -->
@@ -2398,7 +2412,7 @@
                 <summary data-i18n="people.advanced">Advanced</summary>
                 <div class="people-advanced-body">
                   <button type="button" id="btn-share-access" class="btn-pill-toggle" data-i18n="people.all_folders">All shared folders at a glance</button>
-                  <a class="btn-pill-toggle" href="#/security" data-i18n="people.per_role">Two-step sign-in per role</a>
+                  <a class="btn-pill-toggle" href="#/settings/security/signin" data-i18n="people.per_role">Two-step sign-in per role</a>
                   <a class="btn-pill-toggle" href="#/security" data-i18n="people.company">Company sign-in (OpenID Connect, LDAP)</a>
                 </div>
               </details>
@@ -2660,32 +2674,89 @@
               </section>
             </div>
             <div id="mgmt-pane-backups" class="mgmt-tab-pane" style="display: none;">
-              <!-- Are your files safe? First on Backup (SET-21, Backup report section 4) -->
+              <!-- six pages, a part each (setcv-e, SettingsMap): settings-nav.js shows the open one -->
+              <div class="set-part" id="bkp-safe">
               <section id="backup-verdict" class="bk-verdict" aria-labelledby="bk-verdict-title" hidden>
                 <h2 id="bk-verdict-title" class="account-h" data-i18n="bk.v_title">Are your files safe?</h2>
                 <div id="backup-verdict-mount" aria-live="polite"></div>
               </section>
-              <!-- Get something back (SET-21) -->
+                <div id="protection-jobs-mount"></div>
+              </div>
+              <div class="set-part" id="bkp-restore">
               <section id="backup-restore" class="bk-verdict" aria-labelledby="bk-restore-title">
                 <h2 id="bk-restore-title" class="account-h" data-i18n="rd.title">Get something back</h2>
                 <div id="backup-restore-mount" aria-live="polite"></div>
               </section>
-              <!-- pool-copy-card.js -->
-              <section id="pool-copy-card" class="bk-verdict" aria-labelledby="pcopy-title" data-admin-only hidden></section>
-          
-          <div class="mgmt-detail-body">
-            <!-- 3. Copies outside this Kiboto (SET-21) -->
+            <div class="drawer-card bk-section">
+              <div class="bk-head">
+                <div>
+                  <span class="card-head-title bk-title">
+                    <span aria-hidden="true">📦</span>
+                    <span data-i18n="mgmt.app_backups_title">App backups</span>
+                  </span>
+                  <div class="bk-desc" data-i18n="mgmt.app_backups_desc">A copy of an app's settings and data, made when you remove the app or ask for one.</div>
+                </div>
+                <div class="bk-actions bk-actions--center">
+                  <select id="app-backups-filter-app" class="tz-select-input bk-app-pick" title="Filter by Application" data-i18n-title="ui.filter_by_application" aria-label="Filter by Application" data-i18n-aria-label="ui.filter_by_application">
+                    <option value="" data-i18n="mgmt.app_backups_all">All apps</option>
+                  </select>
+                </div>
+              </div>
+              <div id="app-backups-mount">
+                <div class="bk-empty" data-i18n="backup.apps_loading">Loading app backups…</div>
+              </div>
+            </div>
+              </div>
+              <div class="set-part" id="bkp-copies">
             <section class="drawer-card offsite-card" aria-labelledby="offsite-title">
               <div class="bk-copies-head"><h3 id="offsite-title" class="offsite-title" data-i18n="offsite.title">Copies outside this Kiboto</h3>
-                <!-- One way to add a copy: the guide (SET-21 stage 3) -->
-                <button type="button" class="btn-pill-toggle is-primary" id="btn-add-copy" data-i18n="bk.add_copy">Add a copy</button></div>
+                  <button type="button" class="btn-pill-toggle is-primary" id="btn-add-copy" data-i18n="bk.add_copy">Add a copy</button></div>
               <p class="offsite-note" data-i18n="offsite.desc">Copies on a USB disk, another NAS or in the cloud. Earlier versions are kept, and the copy is encrypted.</p>
               <div id="offsite-backup-mount"></div>
-              <!-- Your Kiboto boxes (SET-24) -->
-                            <div class="nsv-grid" id="backup-fleet-grid"></div>
+              <div class="nsv-grid" id="backup-fleet-grid"></div>
             </section>
+            <section class="drawer-card offsite-card" aria-labelledby="two-way-sync-title">
+              <h3 id="two-way-sync-title" class="offsite-title" data-i18n="sync2.title">Two-way sync with the cloud</h3>
+              <p class="offsite-note" data-i18n="sync2.desc">Keeps a folder here and a cloud folder the same both ways. A file changed on both sides is kept twice. Nothing runs until you have seen a preview.</p>
+              <div id="two-way-sync-mount"></div>
+            </section>
+            <section id="bk-replication" class="drawer-card offsite-card" hidden>
+              <div class="mgmt-card-intro srep-row">
+                <div>
+                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-refresh"/></svg> <span data-i18n="mw.automated_snapshot_replication_pipelines">Copies to another pool on a schedule</span></div>
+                  <div class="mgmt-card-intro-desc" data-i18n="mw.asynchronous_recursive_dataset_transfers_support">Asynchronous recursive dataset transfers supporting local pools and remote SSH/WireGuard endpoints with bandwidth throttling and retention.</div>
+                </div>
+                <div class="srep-row-2">
+                  <button class="btn-pill-toggle is-primary" id="btn-create-replication-job" title="Create Replication Pipeline" data-i18n-title="ui.create_replication_pipeline"><span aria-hidden="true">+</span> <span data-i18n="mw.new_replication_pipeline">New copy schedule</span></button>
+                  <button class="btn-pill-toggle" id="btn-refresh-replication" title="Refresh Replication Jobs" data-i18n-title="ui.refresh_replication_jobs"><span aria-hidden="true">🔄</span> <span data-i18n="mw.refresh">Refresh</span></button>
+                </div>
+              </div>
+              <div class="mgmt-detail-body">
+                <div class="network-section-header srep-x">
+                  <span class="network-section-title" data-i18n="mw.active_replication_pipelines">Active replications</span>
+                </div>
+                <div class="srep-box">
+                  <table class="copy-history-table">
+                    <tbody id="replication-jobs-tbody">
+                      <tr><td class="srep-muted" colspan="8" data-i18n="mw.loading_replication_pipelines">Loading replication pipelines...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
 
-            <!-- 4. Earlier versions on this Kiboto (SET-21 stage 4) -->
+                <div class="network-section-header">
+                  <span class="network-section-title" data-i18n="mw.replication_transfer_history">Replication history</span>
+                </div>
+                <div class="srep-box-2">
+                  <table class="copy-history-table">
+                    <tbody id="replication-history-tbody">
+                      <tr><td class="srep-muted" colspan="6" data-i18n="mw.loading_history">Loading history...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+              </div>
+              <div class="set-part" id="bkp-versions">
             <div class="drawer-card bk-section">
               <div class="bk-head">
                 <div>
@@ -2712,18 +2783,16 @@
                 </div>
               </details>
             </div>
-
-            <!-- 5. Phones and computers (SET-21 stage 4) -->
+              </div>
+              <div class="set-part" id="bkp-devices">
             <section class="drawer-card bk-section" aria-labelledby="bk-devices-title">
               <h3 id="bk-devices-title" class="offsite-title" data-i18n="bk.devices_title">Phones and computers</h3>
               <div id="phone-backup-mount"></div>
               <p class="bk-desc"><span data-i18n="bk.devices_pc">A Mac backs up with Time Machine and a PC with File History to a shared folder here.</span> <a class="net-link" href="#/shares" data-i18n="bk.devices_pc_link">Shared folders</a></p>
             </section>
-
-            <!-- 6. More (folded, SET-21) -->
-            <details class="bk-more">
-              <summary data-i18n="bk.more">More: Kiboto's settings, app backups, two-way sync, disk check</summary>
-            <!-- Kiboto's settings on a schedule (the job dialog's one purpose since stage 3) -->
+              </div>
+              <div class="set-part" id="bkp-settings">
+              <section id="pool-copy-card" class="bk-verdict" aria-labelledby="pcopy-title" data-admin-only hidden></section>
             <div class="drawer-card bk-section">
               <div class="bk-head">
                 <div>
@@ -2743,8 +2812,6 @@
                 <div class="bk-empty" data-i18n="backup.jobs_loading">Loading backup jobs…</div>
               </div>
             </div>
-
-            <!-- System Configuration Backup & Restore -->
             <div class="drawer-card bk-section">
               <div class="card-headline">
                 <span class="card-head-title bk-title-block" data-i18n="settings.backup_title">Kiboto's settings file</span>
@@ -2757,7 +2824,7 @@
                   <svg class="ic" aria-hidden="true"><use href="#i-disk"/></svg> <span data-i18n="settings.btn_download_backup">Download a settings backup</span>
                 </button>
                 <div class="bk-upload">
-                  <input class="bk-file-overlay" type="file" id="backup-upload-input" accept=".zip,.kibak,.zettbak" title="Upload backup file" data-i18n-title="ui.upload_backup_file">
+                  <input class="bk-file-overlay" type="file" id="backup-upload-input" accept=".zip,.kibak,.zettbak" title="Upload backup file" data-i18n-title="ui.upload_backup_file" aria-label="Restore from a settings backup" data-i18n-aria-label="settings.btn_restore_backup">
                   <button type="button" class="btn-pill-toggle bk-no-pointer" tabindex="-1">
                     <svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg> <span data-i18n="settings.btn_restore_backup">Restore from a settings backup</span>
                   </button>
@@ -2765,96 +2832,8 @@
               </div>
               <div id="restore-staged-card" class="kb-alert kb-alert--danger bk-staged" role="status" hidden></div>
             </div>
-            <!-- Application Backups & Disaster Recovery (Per-App & Box-Wide) -->
-            <div class="drawer-card bk-section">
-              <div class="bk-head">
-                <div>
-                  <span class="card-head-title bk-title">
-                    <span aria-hidden="true">📦</span>
-                    <span data-i18n="mgmt.app_backups_title">App backups</span>
-                  </span>
-                  <div class="bk-desc" data-i18n="mgmt.app_backups_desc">A copy of an app's settings and data, made when you remove the app or ask for one.</div>
-                </div>
-                <div class="bk-actions bk-actions--center">
-                  <select id="app-backups-filter-app" class="tz-select-input" title="Filter by Application" data-i18n-title="ui.filter_by_application" style="font-size: var(--kb-fs-xs); padding: 5px 8px; min-width: 140px;">
-                    <option value="" data-i18n="mgmt.app_backups_all">All apps</option>
-                  </select>
-                </div>
-              </div>
-              <div id="app-backups-mount">
-                <div class="bk-empty" data-i18n="backup.apps_loading">Loading app backups…</div>
               </div>
             </div>
-
-            <!-- Two-way sync with a cloud folder (FEAT-06) -->
-            <section class="drawer-card offsite-card" aria-labelledby="two-way-sync-title">
-              <h3 id="two-way-sync-title" class="offsite-title" data-i18n="sync2.title">Two-way sync with the cloud</h3>
-              <p class="offsite-note" data-i18n="sync2.desc">Keeps a folder here and a cloud folder the same both ways. A file changed on both sides is kept twice. Nothing runs until you have seen a preview.</p>
-              <div id="two-way-sync-mount"></div>
-            </section>
-
-            <!-- Replication (SET-22, REL-5) -->
-            <section id="bk-replication" class="drawer-card offsite-card" hidden>
-              <div class="mgmt-card-intro srep-row">
-                <div>
-                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-refresh"/></svg> <span data-i18n="mw.automated_snapshot_replication_pipelines">Copies to another pool on a schedule</span></div>
-                  <div class="mgmt-card-intro-desc" data-i18n="mw.asynchronous_recursive_dataset_transfers_support">Asynchronous recursive dataset transfers supporting local pools and remote SSH/WireGuard endpoints with bandwidth throttling and retention.</div>
-                </div>
-                <div class="srep-row-2">
-                  <button class="btn-pill-toggle is-primary" id="btn-create-replication-job" title="Create Replication Pipeline" data-i18n-title="ui.create_replication_pipeline"><span aria-hidden="true">+</span> <span data-i18n="mw.new_replication_pipeline">New copy schedule</span></button>
-                  <button class="btn-pill-toggle" id="btn-refresh-replication" title="Refresh Replication Jobs" data-i18n-title="ui.refresh_replication_jobs"><span aria-hidden="true">🔄</span> <span data-i18n="mw.refresh">Refresh</span></button>
-                </div>
-              </div>
-              <div class="mgmt-detail-body">
-                <div class="network-section-header srep-x">
-                  <span class="network-section-title" data-i18n="mw.active_replication_pipelines">Active replications</span>
-                </div>
-                <div class="srep-box">
-                  <table class="copy-history-table">
-                    <thead>
-                      <tr>
-                        <th data-i18n="mw.pipeline_name">Pipeline name</th>
-                        <th data-i18n="mw.source_pool_subvol">From pool or subvolume</th>
-                        <th data-i18n="mw.target_destination">Target destination</th>
-                        <th data-i18n="mw.schedule">Schedule</th>
-                        <th data-i18n="mw.rate_limit">Rate limit</th>
-                        <th data-i18n="mw.retention">Retention</th>
-                        <th data-i18n="mw.status">State</th>
-                        <th class="srep-x-2" data-i18n="mw.actions">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody id="replication-jobs-tbody">
-                      <tr><td class="srep-muted" colspan="8" data-i18n="mw.loading_replication_pipelines">Loading replication pipelines...</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div class="network-section-header">
-                  <span class="network-section-title" data-i18n="mw.replication_transfer_history">Replication history</span>
-                </div>
-                <div class="srep-box-2">
-                  <table class="copy-history-table">
-                    <thead>
-                      <tr>
-                        <th data-i18n="mw.timestamp">Timestamp</th>
-                        <th data-i18n="mw.job_id">Job ID</th>
-                        <th data-i18n="mw.target">Target</th>
-                        <th data-i18n="mw.bytes_transferred">Bytes transferred</th>
-                        <th data-i18n="mw.duration">Duration</th>
-                        <th data-i18n="mw.status_outcome">Status / outcome</th>
-                      </tr>
-                    </thead>
-                    <tbody id="replication-history-tbody">
-                      <tr><td class="srep-muted" colspan="6" data-i18n="mw.loading_history">Loading history...</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
-            <div id="protection-jobs-mount"></div>
-            </details>
-          </div>
-        </div>
 
         <!-- 5d. About & Updates Pane -->
         <div id="mgmt-pane-about" class="mgmt-tab-pane" style="display: none;">
@@ -4499,7 +4478,7 @@
           <option value="remote" hidden data-i18n="backup.dest_remote">Snapshots here, plus a copy in a cloud</option>
           <option value="local_folder" hidden data-i18n="backup.dest_folder">A folder in the pool</option>
         </select>
-        <div class="bjob-xs-muted" id="backup-dest-cloud-hint" data-i18n="backup.dest_cloud_hint">To copy a folder to a cloud or to another disk, add an off-site backup instead (further down this page): it keeps versions and is encrypted.</div>
+        <div class="bjob-xs-muted" id="backup-dest-cloud-hint" data-i18n="backup.dest_cloud_hint">To copy a folder to a cloud or to another disk, add an off-site backup instead (Backup › Copies elsewhere): it keeps versions and is encrypted.</div>
       </div>
       <div id="backup-local-fields" hidden>
         <label class="bjob-xs-bold-muted" for="backup-job-local-path" data-i18n="backup.f_local_path">Folder in the pool</label>

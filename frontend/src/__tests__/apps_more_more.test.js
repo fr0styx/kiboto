@@ -169,7 +169,7 @@ describe('restore from a backup', () => {
     pick.addEventListener('change', changed);
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
     expect(openAppRestore('web')).toBe(true);
-    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-pane-backups');
+    expect(window.openManagementSection).toHaveBeenCalledWith('settings/backup/restore'); // Get something back (setcv-e)
     vi.advanceTimersByTime(400);
     expect(pick.value).toBe('web');
     expect(changed).toHaveBeenCalledTimes(1);

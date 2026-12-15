@@ -269,8 +269,14 @@ export function highlight(el, ms = 2600) {
 export async function openSettingsResult(item, doc = document) {
   const w = /** @type {any} */ (window);
   if (item.open) return openAppSettings(item.open);
-  w.openManagementWindow?.(item.section, item.pane === item.section ? null : item.pane);
+  // a pane of several pages (Backup, Security, setcv-e): the page whose part holds the result
+  const partOf = (/** @type {Element | null} */ el) =>
+    /** @type {HTMLElement | null} */ (el?.closest('.set-part') || null);
+  const part = partOf(anchorOf(item, doc));
+  w.openManagementWindow?.(item.section, part ? part.id : item.pane === item.section ? null : item.pane);
   const el = await waitForAnchor(item, doc);
+  const late = partOf(el); // a card its code drew after the page opened
+  if (late?.hidden) w.openManagementWindow?.(item.section, late.id);
   return el ? highlight(el) : null;
 }
 

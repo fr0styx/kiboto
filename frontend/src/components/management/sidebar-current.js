@@ -10,15 +10,31 @@ const ENTRIES = '.mgmt-sidebar-item';
 export function entryFor(sectionId, paneId, root = document) {
   const items = Array.from(root.querySelectorAll(ENTRIES));
   const el = /** @param {Element} b */ (b) => /** @type {HTMLElement} */ (b);
-  const ofPane = (id) => (id ? items.find((b) => el(b).dataset.mgmtPane === id) : undefined);
-  // a part of a page (the pools on Drives and pools, setui-b): the page of the pane that holds it
-  const holder = paneId && root.getElementById ? root.getElementById(paneId)?.closest('.mgmt-tab-pane')?.id : '';
+  // an entry may stand for more panes than the one it opens (Front panel: the screen, light and copy
+  // button tabs, setcv-e)
+  const also = (b, id) => (el(b).dataset.mgmtAlso || '').split(' ').includes(id);
+  const ofPane = (id) =>
+    id ? items.find((b) => el(b).dataset.mgmtPane === id) || items.find((b) => also(b, id)) : undefined;
   return (
     ofPane(paneId) ||
-    ofPane(holder) ||
+    holderEntry(paneId, ofPane, root) ||
     items.find((b) => el(b).dataset.mgmtTarget === sectionId && !el(b).dataset.mgmtPane) ||
     null
   );
+}
+
+/** A part of a page (the pools on Drives and pools, setui-b; a card of one of Backup's pages, setcv-e):
+ *  the entry of the nearest part, page or pane around it that has one. */
+function holderEntry(paneId, ofPane, root) {
+  for (
+    let n = paneId && root.getElementById ? root.getElementById(paneId)?.parentElement : null;
+    n;
+    n = n.parentElement
+  ) {
+    const hit = n.id ? ofPane(n.id) : undefined;
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /** Highlights the entry of the open page and returns it. */

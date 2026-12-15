@@ -83,7 +83,13 @@ PANES = [
     "mgmt-pane-apps",  # Apps: the way into each app's settings (setui-b)
     "mgmt-pane-security",
     "mgmt-pane-users",
-    "mgmt-pane-backups",
+    "mgmt-pane-backups",  # Backup's first page; its other five are parts of it, Sign-in rules one of Security (setcv-e)
+    "settings/backup/restore",
+    "settings/backup/copies",
+    "settings/backup/versions",
+    "settings/backup/devices",
+    "settings/backup/settings",
+    "settings/security/signin",
     "mgmt-pane-events",
     "mgmt-pane-about",
     "mgmt-pane-wallpaper",
@@ -105,13 +111,22 @@ PANES = [
     "mgmt-pane-widgets",
 ]
 MGMT = "#management-window"
+# a page that is a part of its pane (setcv-e): what shows when it is open
+PART_OF = {
+    "settings/backup/restore": "bkp-restore",
+    "settings/backup/copies": "bkp-copies",
+    "settings/backup/versions": "bkp-versions",
+    "settings/backup/devices": "bkp-devices",
+    "settings/backup/settings": "bkp-settings",
+    "settings/security/signin": "sec-signin",
+}
 
 
 def _panes(page, results, prefix):
     for pane in PANES:
         page.evaluate(f"() => (window.openManagementSection || window.openManagementWindow)({json.dumps(pane)})")
         try:
-            page.wait_for_selector(f"#{pane}", state="visible", timeout=6000)
+            page.wait_for_selector(f"#{PART_OF.get(pane, pane)}", state="visible", timeout=6000)
         except Exception:
             results[f"{prefix}{pane}"] = [
                 {"id": "view-did-not-open", "impact": "critical", "count": 1, "sample": [pane]}

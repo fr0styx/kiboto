@@ -48,6 +48,7 @@ import { loadMovedPage } from './management/moved-pages.js';
 import {
   clearAddress,
   settingsBack,
+  syncFrontEntry,
   settingsTarget,
   syncSettingsNav,
   wireSettingsNav,
@@ -613,6 +614,7 @@ export function updateManagementTelemetry(stats) {
       document.getElementById('mgmt-pane-hardware-lcd')?.classList.toggle('hw-absent', !has.lcd);
       const inApp = frontScreenHere(stats);
       showHardwareTabs(inApp ? { ...has, lcd: false, led: false, copy: false } : has);
+      syncFrontEntry(has); // Hardware & power › Front panel, where the machine has one (setcv-e)
       for (const id of ['lcd', 'led', 'copy']) {
         // still found by Settings search, which opens them in the app
         const tab = document.getElementById(`mgmt-tab-hw-${id}`);
@@ -1295,7 +1297,9 @@ export function initManagement() {
         // the section starts at the top, or at the pane the link names when it is not the tab's first
         const contentPane = parentCard.closest('.mgmt-content-pane') || document.querySelector('.mgmt-content-pane');
         if (contentPane) contentPane.scrollTop = 0;
-        (scrollTo || (panes[0] !== desiredSubPane ? document.getElementById(desiredSubPane) : null))?.scrollIntoView?.({
+        // a page that is a part of its pane (setcv-e) starts at the top, under its head
+        const scrollAt = scrollTo?.classList.contains('set-part') ? null : scrollTo;
+        (scrollAt || (panes[0] !== desiredSubPane ? document.getElementById(desiredSubPane) : null))?.scrollIntoView?.({
           block: 'start',
         });
       } else {

@@ -1,5 +1,5 @@
 // Household rules on People (SET-19 stage 4d): what the household's rules are and where each is set.
-// setui-b: each setting lives in one place, so the two-step rule is set in Security (Sign-in rules) and
+// setui-b: each setting lives in one place, so the two-step rule is set in Security › Sign-in rules and
 // what kids and guests may do with Kib in Kib's settings; this says the state with a button to each.
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
@@ -48,7 +48,7 @@ export function householdHtml(view, access) {
 /** Where each button leads. */
 export function openRulePlace(place, w = /** @type {any} */ (window)) {
   if (place === 'security' && typeof w.openManagementSection === 'function') {
-    w.openManagementSection('mgmt-pane-security');
+    w.openManagementSection('settings/security/signin'); // the two-step rule's one place (setcv-e)
     return true;
   }
   if (place === 'kib' && typeof w.openKibWindow === 'function') {

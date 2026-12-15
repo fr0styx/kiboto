@@ -80,18 +80,15 @@ describe('B12b (REL-5): replication shows where it can run', () => {
     expect(row).toContain('error');
   });
 
-  it('the page has Replication in Backup -> More and no Storage tab for it (SET-22 Storage 3)', async () => {
+  it('the page has Replication in Backup › Copies elsewhere and no Storage tab for it (SET-22 Storage 3, setcv-e)', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const html = readFileSync(resolve(__dirname, '../windows/management-window.html'), 'utf8');
     expect(html).not.toContain('data-tab-target="mgmt-pane-storage-replication"');
     expect(html).not.toContain('id="mgmt-pane-storage-replication"');
-    const more = html.slice(
-      html.indexOf('<details class="bk-more">'),
-      html.indexOf('</details>', html.indexOf('<details class="bk-more">'))
-    );
-    expect(more).toContain('id="bk-replication"');
-    expect(more).toContain('id="replication-jobs-tbody"');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const copies = /** @type {HTMLElement} */ (doc.getElementById('bkp-copies'));
+    expect(copies.querySelector('#bk-replication #replication-jobs-tbody')).not.toBeNull();
     const mgmt = readFileSync(resolve(__dirname, '../components/management.js'), 'utf8');
     expect(mgmt).toContain(
       "'mgmt-pane-storage-replication': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-backups' }"

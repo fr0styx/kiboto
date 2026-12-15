@@ -483,10 +483,7 @@ async function onClick(e) {
 
 /** Draws the card on System › Services and your own scripts (setui-b: it was on Security); false when it is not shown. */
 export async function renderScriptsCard() {
-  const anchor =
-    document.getElementById('sec-outside-checks') ||
-    document.getElementById('sec-mfa-policy') ||
-    document.getElementById('sec-advisor-card');
+  const anchor = document.getElementById('sec-outside-checks') || document.getElementById('sec-advisor-card');
   let box = document.getElementById('sec-scripts');
   if (!box && !anchor) return false;
   if (!box && anchor) {

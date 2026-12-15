@@ -160,10 +160,56 @@ export async function forgetHostKey(btn) {
   }
 }
 
+// the two tables' column names, drawn here and not kept in the window's markup (setcv-e: its budget)
+const REPL_HEAD = [
+  ['mw.pipeline_name', 'Pipeline name'],
+  ['mw.source_pool_subvol', 'From pool or subvolume'],
+  ['mw.target_destination', 'Target destination'],
+  ['mw.schedule', 'Schedule'],
+  ['mw.rate_limit', 'Rate limit'],
+  ['mw.retention', 'Retention'],
+  ['mw.status', 'State'],
+  ['mw.actions', 'Actions'],
+];
+const HIST_HEAD = [
+  ['mw.timestamp', 'Timestamp'],
+  ['mw.job_id', 'Job ID'],
+  ['mw.target', 'Target'],
+  ['mw.bytes_transferred', 'Bytes transferred'],
+  ['mw.duration', 'Duration'],
+  ['mw.status_outcome', 'Status / outcome'],
+];
+
+/** Puts the column names over a table's rows, once; the last column of the copies is narrow. The box
+ *  it scrolls sideways in can take the focus, so the keyboard scrolls it too (setcv-e: on a page of
+ *  its own now, no longer folded away). */
+export function tableHead(tbody, cols, lastClass = '', label = '') {
+  const table = tbody?.closest('table');
+  const box = table?.parentElement;
+  if (box && label && !box.hasAttribute('tabindex')) {
+    box.tabIndex = 0;
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', label);
+  }
+  if (!table || table.tHead) return table?.tHead || null;
+  const row = document.createElement('tr');
+  cols.forEach(([key, text], i) => {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.dataset.i18n = key;
+    th.textContent = t(key, text);
+    if (lastClass && i === cols.length - 1) th.className = lastClass;
+    row.append(th);
+  });
+  return table.createTHead().appendChild(row).parentElement;
+}
+
 export async function fetchAndRenderReplication() {
   const tbody = document.getElementById('replication-jobs-tbody');
   const histTbody = document.getElementById('replication-history-tbody');
   if (!tbody) return;
+  tableHead(tbody, REPL_HEAD, 'srep-x-2', t('mw.active_replication_pipelines', 'Active replications'));
+  if (histTbody) tableHead(histTbody, HIST_HEAD, '', t('mw.replication_transfer_history', 'Replication history'));
 
   try {
     const [jobsRes, histRes] = await Promise.all([

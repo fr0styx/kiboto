@@ -716,7 +716,7 @@ export async function offerDrives(button) {
 export function lookOnDrivesAfterSetup() {
   return import('./pool-copy-card.js').then((m) => {
     m.lookWhenShown();
-    /** @type {any} */ (window).openManagementSection?.('mgmt-pane-backups');
+    /** @type {any} */ (window).openManagementSection?.('settings/backup/settings'); // Kiboto's own settings (setcv-e)
   });
 }
 

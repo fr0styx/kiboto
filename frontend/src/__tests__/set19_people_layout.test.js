@@ -20,7 +20,7 @@ describe("People's layout (SET-19, Users report section 5)", () => {
     expect(advanced.open).toBe(false);
     expect(advanced.querySelector('#btn-share-access')).not.toBeNull();
     expect([...advanced.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
-      '#/security',
+      '#/settings/security/signin', // Two-step sign-in per role: Security › Sign-in rules (setcv-e)
       '#/security',
     ]);
   });

@@ -24,8 +24,7 @@ export function immichResultsHtml(items) {
 /** Opens Settings → Backups at the "Back up my phone" card. */
 export function openPhoneBackup() {
   if (typeof window.openManagementWindow !== 'function') return;
-  window.openManagementWindow('mgmt-pane-backups');
-  setTimeout(() => document.getElementById('phone-backup-mount')?.scrollIntoView?.({ block: 'start' }), 300);
+  window.openManagementWindow('settings/backup/devices'); // Backup › Phones and computers (setcv-e)
 }
 
 export function settingsHtml(s, isAdmin) {
