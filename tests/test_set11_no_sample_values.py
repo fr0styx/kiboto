@@ -10,7 +10,13 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGES = ("frontend/src/windows/management-window.html", "frontend/index.html")
+# the reading window and the setup wizard left index.html for the code that opens them (budgetmv2)
+PAGES = (
+    "frontend/src/windows/management-window.html",
+    "frontend/index.html",
+    "frontend/src/windows/smart-dialog.html",
+    "frontend/src/windows/setup-wizard.html",
+)
 
 # prompts and "still looking" words that are true before anything is known; adding to this list
 # is a claim that the text is no reading

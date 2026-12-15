@@ -1,0 +1,125 @@
+<div id="setup-wizard-modal" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-wizard-title">
+  <div class="smart-modal-window ixswm-div1">
+    <div class="smart-modal-header ixswm-div2">
+      <span class="smart-modal-title swz-x" id="setup-wizard-title">
+        <span class="swz-fs18">⚡</span> <span data-i18n="setup.title">Kiboto setup wizard</span>
+      </span>
+      <div class="os-window-controls">
+        <button class="win-btn close-btn" id="setup-wizard-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+      </div>
+    </div>
+    <div class="smart-modal-body swz-x-2">
+      <div class="ixswm-div3" data-setup-step="1">
+        <div class="ixswm-div4" data-i18n="setup.welcome_title">Welcome to your Kiboto!</div>
+        <div class="swz-xs-muted" data-i18n="setup.welcome_desc">Find any file by what is in it, and ask Kib about your files. The search runs on this server, and your files and their index stay here. No account, no subscription. First, set your password and name the server.</div>
+      </div>
+
+      <div data-setup-step="1" class="setup-restore-offer">
+        <span class="swz-xs-muted" data-i18n="setup.restore_offer">Had a Kiboto before? Bring it back from the recovery kit of its off-site backup.</span>
+        <button type="button" class="btn-pill-toggle is-small" id="setup-restore-box" data-i18n="setup.restore_open">Restore from a recovery kit</button>
+        <button type="button" class="btn-pill-toggle is-small" id="setup-restore-drives" data-i18n="setup.restore_drives" hidden>Look on this machine's drives</button>
+      </div>
+
+      <details data-setup-step="1" class="setup-hw-details">
+        <summary class="swz-xs-bold-muted" data-i18n="setup.hw_details_toggle">Hardware details (optional)</summary>
+        <div class="smart-meta-grid swz-x-3">
+          <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.chassis_model">Model</span><span class="val swz-xs-accent" id="setup-hw-chassis" data-sample>Detecting...</span></div>
+          <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.lcd_screen">Front screen</span><span class="val" id="setup-hw-fb">…</span></div>
+          <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.fans_controller">Fans</span><span class="val" id="setup-hw-fans">…</span></div>
+          <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.argb_lightbar">Light bar</span><span class="val" id="setup-hw-leds">…</span></div>
+        </div>
+        <div class="swz-xs-muted-box" id="setup-hw-ups">
+          <span id="setup-ups-badge"></span>
+          <span id="setup-ups-text" data-i18n="setup.ups_none">Checking UPS status...</span>
+        </div>
+      </details>
+
+      <div data-setup-step="1">
+        <label for="setup-server-name" class="setup-label" data-i18n="setup.server_name">Name this server</label>
+        <input id="setup-server-name" type="text" maxlength="40" placeholder="Home server" data-i18n-placeholder="setup.server_name_placeholder" class="input-text setup-input">
+        <div class="setup-hint" data-i18n="setup.server_name_hint">Shown in the browser tab, so you know which server you are on.</div>
+      </div>
+
+      <div data-setup-step="2">
+        <div class="swz-xs-bold-muted" data-i18n="setup.step2_title">Choose your password</div>
+        <div class="swz-xs-soft" data-i18n="setup.step2_desc">The default or first-time password is still active. Replace it with your own password (minimum 8 characters).</div>
+        <div class="swz-xs-soft setup-restore-note" id="setup-restore-note" hidden data-i18n="setup.restore_note">Choose a password for now. The restore brings back your people and their old passwords.</div>
+
+        <div class="swz-col">
+          <div>
+            <label class="swz-xs-bold-muted-2" for="setup-current-pwd" data-i18n="setup.cur_pwd">Current password</label>
+            <input id="setup-current-pwd" aria-label="Current password" data-i18n-aria-label="setup.current_password" type="password" value="" autocomplete="current-password" class="input-text swz-xs-strong-box">
+          </div>
+          <div>
+            <label class="swz-xs-bold-muted-2" for="setup-new-pwd" data-i18n="setup.new_pwd">New password</label>
+            <input id="setup-new-pwd" type="password" placeholder="At least 8 characters..." data-i18n-placeholder="setup.new_pwd_placeholder" class="input-text swz-xs-strong-box">
+          </div>
+          <div>
+            <label class="swz-xs-bold-muted-2" for="setup-confirm-pwd" data-i18n="setup.confirm_pwd">Confirm new password</label>
+            <input id="setup-confirm-pwd" type="password" placeholder="Repeat new password..." data-i18n-placeholder="setup.confirm_pwd_placeholder" class="input-text swz-xs-strong-box">
+          </div>
+        </div>
+        <div class="swz-xs-semi-crit" id="setup-wizard-err"></div>
+      </div>
+
+
+
+      <div data-setup-step="3">
+        <div class="setup-head" data-i18n="setup.storage_title">Your storage</div>
+        <div id="setup-storage-info" class="setup-desc" data-i18n="setup.storage_loading">Looking at your drives…</div>
+        <button type="button" class="btn-pill-toggle is-small" id="setup-make-pool" data-i18n="setup.make_pool" hidden>Make a storage pool</button>
+      </div>
+
+      <div data-setup-step="4">
+        <div class="setup-head" data-i18n="setup.share_title">A folder for everyone</div>
+        <div id="setup-share-host" class="setup-desc" hidden></div>
+        <div id="setup-share-form">
+          <div class="setup-desc" data-i18n="setup.share_desc">A shared folder that computers and phones at home can open, for photos, documents and anything else you want in one place.</div>
+          <label class="setup-check"><input type="checkbox" id="setup-share-create" checked> <span data-i18n="setup.share_create">Create a shared folder</span></label>
+          <label for="setup-share-name" class="setup-label setup-gap" data-i18n="setup.share_name">Its name</label>
+          <input id="setup-share-name" type="text" maxlength="32" value="Family" class="input-text setup-input">
+        </div>
+      </div>
+
+      <div data-setup-step="5">
+        <div class="setup-head" data-i18n="setup.people_title">Who else uses it?</div>
+        <div class="setup-desc" data-i18n="setup.people_desc">Give someone their own sign-in and private folder. You can add more people later in Users.</div>
+        <label for="setup-person-name" class="setup-label" data-i18n="setup.person_name">Their user name (optional)</label>
+        <input id="setup-person-name" type="text" maxlength="32" autocomplete="off" class="input-text setup-input">
+        <label for="setup-person-pwd" class="setup-label setup-gap" data-i18n="setup.person_pwd">Their password</label>
+        <input id="setup-person-pwd" type="password" autocomplete="new-password" placeholder="At least 8 characters..." data-i18n-placeholder="setup.new_pwd_placeholder" class="input-text setup-input">
+        <label for="setup-person-role" class="setup-label setup-gap" data-i18n="setup.person_role">They are</label>
+        <select id="setup-person-role" class="input-text setup-input">
+          <option value="share_user" data-i18n="setup.role_family">A family member</option>
+          <option value="kid" data-i18n="setup.role_kid">A child (no settings, no web search)</option>
+          <option value="guest" data-i18n="setup.role_guest">A guest (can only look)</option>
+        </select>
+      </div>
+
+      <div data-setup-step="6">
+        <label for="setup-timezone" class="setup-label" data-i18n="setup.timezone">Time zone</label>
+        <select id="setup-timezone" class="input-text setup-input"></select>
+        <div class="setup-hint" data-i18n="setup.timezone_hint">Schedules such as nightly backups run at this time of day.</div>
+      </div>
+
+      <div data-setup-step="6">
+        <div class="swz-xs-bold-muted" data-i18n="setup.step5_title">Alerts (optional)</div>
+        <div class="swz-xs-soft-2" data-i18n="setup.notif_desc">Receive instant alerts for power outages, failing drives, and emergency thermal clamps.</div>
+        <div class="setup-alert-presets" id="setup-alert-presets" role="group" aria-label="Alert presets" data-i18n-aria-label="setup.alert_presets_label">
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="mailto://user:app_password@gmail.com" data-i18n="setup.preset_email">Email</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="ntfy://your-private-topic" data-i18n="setup.preset_ntfy">ntfy push</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="tgram://bot_token/chat_id" data-i18n="setup.preset_telegram">Telegram</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="discord://webhook_id/token" data-i18n="setup.preset_discord">Discord</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="json://example.com/webhook" data-i18n="setup.preset_webhook">Webhook</button>
+        </div>
+        <div id="setup-alert-structured" class="setup-alert-structured" hidden></div>
+        <input id="setup-notif-url" type="text" placeholder="e.g., discord://webhook_id/token or tgram://bot_token/chat_id" data-i18n-placeholder="setup.notif_placeholder" class="input-text swz-xs-strong-box" aria-label="e.g., discord://webhook_id/token or tgram://bot_token/chat_id" data-i18n-aria-label="setup.notif_placeholder">
+      </div>
+
+      <div class="swz-row-box">
+        <button id="setup-wizard-skip" class="btn-cancel swz-xs" data-i18n="setup.remind_later">Remind me later</button>
+        <button id="setup-wizard-submit" class="btn-pill-toggle is-primary" data-i18n="setup.submit">Complete setup & save</button>
+      </div>
+    </div>
+  </div>
+</div>

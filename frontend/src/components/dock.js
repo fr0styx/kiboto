@@ -192,9 +192,7 @@ export function initDockSystem() {
 
   initDraggableDesktopIcons();
 
-  const smartModal = document.querySelector('#smart-modal-overlay .smart-modal-window');
-  const smartHeader = document.querySelector('#smart-modal-overlay .smart-modal-header');
-  if (smartModal) makeDraggable(smartModal, smartHeader, 'smart');
+  // the reading window is made draggable when modals.js puts it in the page (budgetmv2)
 
   const fbModal = document.querySelector('#folder-browser-modal .smart-modal-window');
   const fbHeader = document.querySelector('#folder-browser-modal .smart-modal-header');
