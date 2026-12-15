@@ -1,6 +1,6 @@
 /**
- * PCIe & USB hardware inventory dialog (drivers, IOMMU groups, attached USB devices).
- * Loaded on demand from the "This machine" card.
+ * PCIe & USB hardware inventory (drivers, IOMMU groups, attached USB devices).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -21,29 +21,12 @@ export function filterHardwareDevices(items, query) {
   );
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 /**
- * Opens the PCIe & USB Hardware Inventory dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the PCIe & USB Hardware Inventory into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openHardwareInventoryDialog() {
-  document.getElementById('machine-hw-inventory-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-hw-inventory-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('aria-labelledby', 'hwi-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let activeTab = 'pci';
   let query = '';
   /** @type {any} */
@@ -129,41 +112,25 @@ export async function openHardwareInventoryDialog() {
           <div id="hwi-list">${renderList(data)}</div>`
       : '';
 
-    dlg.innerHTML = html`<h2 id="hwi-title" class="drive-guide-title">
-        ${t('hwi.title', 'Hardware inventory')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hwi.intro', 'Inspect attached PCIe cards (with kernel drivers and IOMMU groups) and USB peripherals.')}
       </p>
       ${bodyHtml}
-      <p class="fw-error" id="hwi-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <div class="drive-guide-actions">
-        <button type="button" class="btn-pill-toggle is-small" id="hwi-refresh">${t('hwi.refresh', 'Refresh')}</button>
-        <button type="button" class="btn-pill-toggle is-primary" data-hwi-close>${t('dg.close', 'Close')}</button>
-      </div>`;
-
-    dlg.querySelector('[data-hwi-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hwi-refresh')?.addEventListener('click', () => load());
-    dlg.querySelectorAll('[data-hwi-tab]').forEach((btn) => {
+      <p class="fw-error" id="hwi-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
+    host.querySelectorAll('[data-hwi-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeTab = /** @type {HTMLElement} */ (btn).dataset.hwiTab || 'pci';
         draw(state);
       });
     });
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hwi-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hwi-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hwi-list');
+      const listEl = host.querySelector('#hwi-list');
       if (listEl && state) listEl.innerHTML = html`${renderList(state)}`;
     });
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

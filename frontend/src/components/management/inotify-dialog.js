@@ -1,6 +1,6 @@
 /**
- * Filesystem watchers (inotify) & kernel AIO limits auditor dialog.
- * Loaded on demand from the "This machine" card in Management.
+ * Filesystem watchers (inotify) & kernel AIO limits auditor.
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -20,17 +20,6 @@ export function filterInotifyConsumers(rows, query) {
   );
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 function renderConsumers(rows) {
   if (!rows.length) {
     return html`<p class="dr-intro">${t('hino.no_matches', 'No matching processes holding inotify watchers found.')}</p>`;
@@ -48,18 +37,11 @@ function renderConsumers(rows) {
 }
 
 /**
- * Opens the filesystem watchers (inotify) & kernel AIO limits dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the filesystem watchers (inotify) & kernel AIO limits into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openInotifyDialog() {
-  document.getElementById('machine-inotify-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-inotify-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hino-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let query = '';
   /** @type {any} */
   let state = null;
@@ -81,10 +63,7 @@ export async function openInotifyDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hino.unavailable', 'Kernel inotify watcher telemetry is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hino-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hino.summary_label', 'inotify watchers:')}</strong>
@@ -119,45 +98,23 @@ export async function openInotifyDialog() {
               />
             </div>
             <div id="hino-list">${renderConsumers(filtered)}</div>
-            <p class="fw-error" id="hino-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hino-refresh">${t('hino.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hino-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hino-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hino-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hino-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hino-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hino-title" class="drive-guide-title">
-        ${t('hino.title', 'File watchers (inotify) & AIO')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hino.intro', 'Monitor active inotify file watches against kernel limits to catch ENOSPC watcher exhaustion from media and sync apps.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hino-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hino-refresh')?.addEventListener('click', () => load());
-
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hino-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hino-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hino-list');
+      const listEl = host.querySelector('#hino-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderConsumers(filterInotifyConsumers(state.consumers || [], query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

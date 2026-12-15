@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterInotifyConsumers, openInotifyDialog } from '../components/management/inotify-dialog.js';
+import { filterInotifyConsumers, mountTool } from '../components/management/inotify-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openInotifyDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -29,7 +37,7 @@ describe('inotify-dialog', () => {
     expect(filterInotifyConsumers(rows, 'zzz')).toEqual([]);
   });
 
-  it('renders full & sparse inotify payloads, filters, refreshes, and closes', async () => {
+  it('renders full & sparse inotify payloads, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       max_user_watches: 524288,
@@ -69,42 +77,22 @@ describe('inotify-dialog', () => {
       hint: '',
       consumers: [],
     });
-    dlg.querySelector('#hino-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hino-close]').click();
-    expect(document.getElementById('machine-inotify-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, consumers: [] });
-      const dlgUnavail = await openInotifyDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-inotify-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false, consumers: [] });
+    const dlgUnavail = await openInotifyDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw inotify err');
-      const dlgStr = await openInotifyDialog();
-      expect(dlgStr.querySelector('#hino-error').textContent).toContain('raw inotify err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-inotify-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw inotify err');
+    const dlgStr = await openInotifyDialog();
+    expect(dlgStr.querySelector('#hino-error').textContent).toContain('raw inotify err');
 
-      api.get.mockRejectedValue(new Error('Inotify API failed'));
-      const dlgErr = await openInotifyDialog();
-      expect(dlgErr.querySelector('#hino-error').textContent).toContain('Inotify API failed');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('Inotify API failed'));
+    const dlgErr = await openInotifyDialog();
+    expect(dlgErr.querySelector('#hino-error').textContent).toContain('Inotify API failed');
   });
 });

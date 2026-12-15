@@ -26,7 +26,12 @@ export const PAGE_LOADERS = {
     import('./server-zone.js').then((m) => m.renderServerZone()).catch(() => {});
   },
   'mgmt-pane-sys-boot': () => renderMachineCard(),
-  'mgmt-pane-sys-diag': () => renderMachineCard(),
+  // the four cheap verdict lines are read only when Diagnostics itself opens (setcv-d)
+  'mgmt-pane-sys-diag': () =>
+    renderMachineCard()
+      .then(() => import('./diag-tools.js'))
+      .then((m) => m.readVerdicts())
+      .catch(() => {}),
   'mgmt-pane-sys-services': () => {
     renderMachineCard();
     import('./scripts-card.js').then((m) => m.renderScriptsCard()).catch(() => {});

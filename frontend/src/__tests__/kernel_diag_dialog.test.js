@@ -8,7 +8,15 @@ vi.mock('../api.js', () => ({
   },
 }));
 
-import { openKernelDiagDialog, subsystemLabel } from '../components/management/kernel-diag-dialog.js';
+import { mountTool, subsystemLabel } from '../components/management/kernel-diag-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openKernelDiagDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 const SAMPLE = {
   dmesg_available: true,
@@ -59,20 +67,15 @@ describe('kernel-diag-dialog', () => {
       expect(apiGet).toHaveBeenLastCalledWith('/api/system/machine/kernel-diagnostics?include_warnings=true&limit=80')
     );
     expect(dlg.textContent).toContain('No kernel errors logged');
-
-    /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-kd-close]')).click();
-    expect(document.getElementById('machine-kernel-diag-dialog')).toBeNull();
   });
 
   it('handles restricted dmesg and API errors cleanly', async () => {
     apiGet.mockResolvedValueOnce({ ...SAMPLE, dmesg_available: false, dmesg_note: 'restricted' });
     const dlgR = await openKernelDiagDialog();
     expect(dlgR.textContent).toContain('restricted');
-    /** @type {HTMLButtonElement} */ (dlgR.querySelector('[data-kd-close]')).click();
 
     apiGet.mockRejectedValueOnce(new Error('door offline'));
     const dlgErr = await openKernelDiagDialog();
     expect(dlgErr.querySelector('#kd-error')?.textContent).toContain('door offline');
-    /** @type {HTMLButtonElement} */ (dlgErr.querySelector('[data-kd-close]')).click();
   });
 });

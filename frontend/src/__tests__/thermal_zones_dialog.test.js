@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterThermalZones, openThermalZonesDialog } from '../components/management/thermal-zones-dialog.js';
+import { filterThermalZones, mountTool } from '../components/management/thermal-zones-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openThermalZonesDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -25,7 +33,7 @@ describe('thermal-zones-dialog', () => {
     expect(filterThermalZones(rows, 'zzz')).toEqual([]);
   });
 
-  it('renders thermal zones & cooling devices with full and sparse fields, filters, refreshes, and closes', async () => {
+  it('renders thermal zones & cooling devices with full and sparse fields, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       throttling_count: 1,
@@ -57,42 +65,22 @@ describe('thermal-zones-dialog', () => {
     expect(dlg.querySelector('#htz-list').textContent).toContain('No matching');
 
     api.get.mockResolvedValue({ available: true, throttling_count: 0, zones: [], cooling_devices: [] });
-    dlg.querySelector('#htz-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-htz-close]').click();
-    expect(document.getElementById('machine-thermal-zones-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, throttling_count: 0, zones: [], cooling_devices: [] });
-      const dlgUnavail = await openThermalZonesDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-thermal-zones-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false, throttling_count: 0, zones: [], cooling_devices: [] });
+    const dlgUnavail = await openThermalZonesDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw tz err');
-      const dlgStr = await openThermalZonesDialog();
-      expect(dlgStr.querySelector('#htz-error').textContent).toContain('raw tz err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-thermal-zones-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw tz err');
+    const dlgStr = await openThermalZonesDialog();
+    expect(dlgStr.querySelector('#htz-error').textContent).toContain('raw tz err');
 
-      api.get.mockRejectedValue(new Error('Thermal API error'));
-      const dlgErr = await openThermalZonesDialog();
-      expect(dlgErr.querySelector('#htz-error').textContent).toContain('Thermal API error');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('Thermal API error'));
+    const dlgErr = await openThermalZonesDialog();
+    expect(dlgErr.querySelector('#htz-error').textContent).toContain('Thermal API error');
   });
 });

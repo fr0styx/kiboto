@@ -1,6 +1,6 @@
 /**
- * Scheduled systemd maintenance timers dialog for Kiboto OS / systemd hosts.
- * Loaded on demand from the "This machine" card in Management.
+ * Scheduled systemd maintenance timers for Kiboto OS / systemd hosts.
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { formatDateTime } from '../../format.js';
@@ -25,17 +25,6 @@ export function filterTimers(rows, category, query) {
         .includes(q)
     );
   });
-}
-
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
 }
 
 function fmtIso(iso) {
@@ -76,17 +65,11 @@ function renderList(rows) {
 }
 
 /**
- * Opens the scheduled systemd timers inspector dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the scheduled systemd timers inspector into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openTimersDialog() {
-  document.getElementById('machine-timers-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-timers-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('aria-labelledby', 'htm-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let category = 'all';
   let query = '';
   /** @type {any} */
@@ -109,10 +92,7 @@ export async function openTimersDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('htm.unavailable', 'Systemd timers are not available on this host environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-htm-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('htm.summary_label', 'Scheduled tasks:')}</strong>
@@ -167,49 +147,30 @@ export async function openTimersDialog() {
               />
             </div>
             <div id="htm-list">${renderList(filtered)}</div>
-            <p class="fw-error" id="htm-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="htm-refresh">${t('htm.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-htm-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="htm-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-htm-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="htm-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="htm-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="htm-title" class="drive-guide-title">
-        ${t('htm.title', 'Scheduled host timers')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('htm.intro', 'Inspect upcoming and past systemd maintenance timers including filesystem scrubs, SSD TRIM, updates, and log rotation.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-htm-close]')?.addEventListener('click', close);
-    dlg.querySelector('#htm-refresh')?.addEventListener('click', () => load());
-
-    dlg.querySelectorAll('[data-htm-cat]').forEach((btn) => {
+    host.querySelectorAll('[data-htm-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         category = /** @type {HTMLElement} */ (btn).dataset.htmCat || 'all';
         draw(state);
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#htm-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#htm-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#htm-list');
+      const listEl = host.querySelector('#htm-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderList(filterTimers(state.timers || [], category, query))}`;
     });
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterProcesses, openProcessesDialog } from '../components/management/processes-dialog.js';
+import { filterProcesses, mountTool } from '../components/management/processes-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openProcessesDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -25,7 +33,7 @@ describe('processes-dialog', () => {
     expect(filterProcesses(rows, '202')).toEqual([rows[1]]);
   });
 
-  it('renders processes, switches sort mode, filters, refreshes, and closes', async () => {
+  it('renders processes, switches sort mode, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       total_processes: 2,
@@ -59,9 +67,6 @@ describe('processes-dialog', () => {
     input.value = 'none';
     input.dispatchEvent(new Event('input'));
     expect(dlg.querySelector('#hpr-list').textContent).toContain('No matching');
-
-    dlg.querySelector('[data-hpr-close]').click();
-    expect(document.getElementById('machine-processes-dialog')).toBeNull();
   });
 
   it('handles unavailable state and API failures cleanly', async () => {

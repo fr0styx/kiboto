@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { buildVmStatRows, openVmstatDialog } from '../components/management/vmstat-dialog.js';
+import { buildVmStatRows, mountTool } from '../components/management/vmstat-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openVmstatDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -20,7 +28,7 @@ describe('vmstat-dialog', () => {
     expect(buildVmStatRows(null)[0].value).toBe(0);
   });
 
-  it('renders attention & healthy payloads with and without tunables, refreshes, and closes', async () => {
+  it('renders attention & healthy payloads with and without tunables, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       oom_kills: 1,
@@ -58,43 +66,23 @@ describe('vmstat-dialog', () => {
       status: 'ok',
       hint: '',
     });
-    dlg.querySelector('#hvms-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
     expect(dlg.textContent).toContain('Healthy');
-
-    dlg.querySelector('[data-hvms-close]').click();
-    expect(document.getElementById('machine-vmstat-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false });
-      const dlgUnavail = await openVmstatDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-vmstat-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false });
+    const dlgUnavail = await openVmstatDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw vmstat err');
-      const dlgStr = await openVmstatDialog();
-      expect(dlgStr.querySelector('#hvms-error').textContent).toContain('raw vmstat err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-vmstat-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw vmstat err');
+    const dlgStr = await openVmstatDialog();
+    expect(dlgStr.querySelector('#hvms-error').textContent).toContain('raw vmstat err');
 
-      api.get.mockRejectedValue(new Error('VMstat API failed'));
-      const dlgErr = await openVmstatDialog();
-      expect(dlgErr.querySelector('#hvms-error').textContent).toContain('VMstat API failed');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('VMstat API failed'));
+    const dlgErr = await openVmstatDialog();
+    expect(dlgErr.querySelector('#hvms-error').textContent).toContain('VMstat API failed');
   });
 });

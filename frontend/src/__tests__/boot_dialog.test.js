@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterBootUnits, formatDurationMs, openBootProfileDialog } from '../components/management/boot-dialog.js';
+import { filterBootUnits, formatDurationMs, mountTool } from '../components/management/boot-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openBootProfileDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -27,7 +35,7 @@ describe('boot-dialog', () => {
     expect(filterBootUnits(rows, 'zfs')).toEqual([rows[1]]);
   });
 
-  it('renders boot stages, startup units, filters, refreshes, and closes', async () => {
+  it('renders boot stages, startup units, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       summary: 'Startup finished in 15.25s',
@@ -65,42 +73,22 @@ describe('boot-dialog', () => {
       userspace_ms: 0,
       units: [],
     });
-    dlg.querySelector('#hbt-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hbt-close]').click();
-    expect(document.getElementById('machine-boot-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API failures', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, summary: '', total_ms: 0, units: [] });
-      const dlgUnavail = await openBootProfileDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-boot-dialog')).toBeNull();
+  it('handles unavailable, and API failures', async () => {
+    api.get.mockResolvedValue({ available: false, summary: '', total_ms: 0, units: [] });
+    const dlgUnavail = await openBootProfileDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('boot string err');
-      const dlgStrErr = await openBootProfileDialog();
-      expect(dlgStrErr.querySelector('#hbt-error').textContent).toContain('boot string err');
-      dlgStrErr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-boot-dialog')).toBeNull();
+    api.get.mockRejectedValue('boot string err');
+    const dlgStrErr = await openBootProfileDialog();
+    expect(dlgStrErr.querySelector('#hbt-error').textContent).toContain('boot string err');
 
-      api.get.mockRejectedValue(new Error('Could not read system boot profile.'));
-      const dlgErr = await openBootProfileDialog();
-      expect(dlgErr.querySelector('#hbt-error').textContent).toContain('Could not read system boot profile.');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('Could not read system boot profile.'));
+    const dlgErr = await openBootProfileDialog();
+    expect(dlgErr.querySelector('#hbt-error').textContent).toContain('Could not read system boot profile.');
   });
 });

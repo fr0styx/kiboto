@@ -1140,8 +1140,8 @@ export function initManagement() {
     if (!desiredSubPane && SUBPANE_MAP[targetId]) {
       desiredSubPane = SUBPANE_MAP[targetId].pane;
       targetId = SUBPANE_MAP[targetId].section;
-    } else if (SUBPANE_MAP[targetId]) {
-      targetId = SUBPANE_MAP[targetId].section;
+    } else if (SUBPANE_MAP[targetId] && SUBPANE_MAP[desiredSubPane || '']?.section !== targetId) {
+      targetId = SUBPANE_MAP[targetId].section; // an old name, unless the page asked lives in it (System's own pages)
     }
     if (openInApp(targetId, desiredSubPane)) {
       document.getElementById('kiboto-mgmt-early-style')?.remove();

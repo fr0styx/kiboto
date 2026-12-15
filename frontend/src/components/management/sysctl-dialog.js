@@ -1,6 +1,6 @@
 /**
- * Read-only Linux kernel sysctl tuning inspector (`/proc/sys`) dialog.
- * Loaded on demand from the "This machine" card in Management.
+ * Read-only Linux kernel sysctl tuning inspector (`/proc/sys`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -30,17 +30,6 @@ export function filterSysctlParams(params, filter, query) {
   });
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 function catLabel(cat) {
   const c = String(cat || 'kernel').toLowerCase();
   if (c === 'memory') return t('hsy.cat_memory', 'Memory');
@@ -66,17 +55,11 @@ function renderList(params) {
 }
 
 /**
- * Opens the Linux kernel sysctl tuning inspector dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the Linux kernel sysctl tuning inspector into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openSysctlDialog() {
-  document.getElementById('machine-sysctl-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-sysctl-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('aria-labelledby', 'hsy-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let filter = 'all';
   let query = '';
   /** @type {any} */
@@ -157,49 +140,30 @@ export async function openSysctlDialog() {
             />
           </div>
           <div id="hsy-list">${renderList(filtered)}</div>
-          <p class="fw-error" id="hsy-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-small" id="hsy-refresh">${t('hsy.refresh', 'Refresh')}</button>
-            <button type="button" class="btn-pill-toggle is-primary" data-hsy-close>${t('dg.close', 'Close')}</button>
-          </div>`
-      : html`<p class="fw-error" id="hsy-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hsy-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+          <p class="fw-error" id="hsy-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hsy-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hsy-title" class="drive-guide-title">
-        ${t('hsy.title', 'Kernel sysctl tuning')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hsy.intro', 'Inspect live Linux /proc/sys tuning parameters for memory, networking, and file watches alongside NAS performance advisories.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hsy-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hsy-refresh')?.addEventListener('click', () => load());
-
-    dlg.querySelectorAll('[data-hsy-filter]').forEach((btn) => {
+    host.querySelectorAll('[data-hsy-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         filter = /** @type {HTMLElement} */ (btn).dataset.hsyFilter || 'all';
         draw(state);
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hsy-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hsy-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hsy-list');
+      const listEl = host.querySelector('#hsy-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderList(filterSysctlParams(state.parameters || [], filter, query))}`;
     });
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

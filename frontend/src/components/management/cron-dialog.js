@@ -1,6 +1,6 @@
 /**
- * System cron & periodic jobs auditor dialog (`/etc/crontab`, `/etc/cron.*`).
- * Loaded on demand from the "This machine" card in Management.
+ * System cron & periodic jobs auditor (`/etc/crontab`, `/etc/cron.*`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -33,17 +33,6 @@ export function filterCronJobs(rows, kind, query) {
   });
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 function renderList(rows) {
   if (!rows.length) {
     return html`<p class="dr-intro">${t('hcr.no_matches', 'No matching cron jobs found.')}</p>`;
@@ -59,18 +48,11 @@ function renderList(rows) {
 }
 
 /**
- * Opens the system cron & periodic jobs auditor dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the system cron & periodic jobs auditor into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openCronDialog() {
-  document.getElementById('machine-cron-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-cron-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hcr-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let kindFilter = 'all';
   let query = '';
   /** @type {any} */
@@ -93,10 +75,7 @@ export async function openCronDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hcr.unavailable', 'System cron audit is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hcr-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hcr.summary_label', 'Cron jobs:')}</strong>
@@ -145,52 +124,30 @@ export async function openCronDialog() {
               />
             </div>
             <div id="hcr-list">${renderList(filtered)}</div>
-            <p class="fw-error" id="hcr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hcr-refresh">${t('hcr.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hcr-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hcr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hcr-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hcr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hcr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hcr-title" class="drive-guide-title">
-        ${t('hcr.title', 'System cron & periodic jobs')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hcr.intro', 'Audit scheduled tasks configured in /etc/crontab, /etc/cron.d, and periodic cron directories.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hcr-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hcr-refresh')?.addEventListener('click', () => load());
-
-    dlg.querySelectorAll('[data-hcr-kind]').forEach((btn) => {
+    host.querySelectorAll('[data-hcr-kind]').forEach((btn) => {
       btn.addEventListener('click', () => {
         kindFilter = /** @type {HTMLElement} */ (btn).dataset.hcrKind || 'all';
         draw(state);
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hcr-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hcr-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hcr-list');
+      const listEl = host.querySelector('#hcr-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderList(filterCronJobs(state.jobs || [], kindFilter, query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

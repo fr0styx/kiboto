@@ -8,7 +8,15 @@ vi.mock('../api.js', () => ({
   },
 }));
 
-import { formatPsiRow, openPressureDialog } from '../components/management/pressure-dialog.js';
+import { formatPsiRow, mountTool } from '../components/management/pressure-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openPressureDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 const SAMPLE = {
   psi_supported: true,
@@ -43,24 +51,20 @@ describe('pressure-dialog', () => {
     expect(formatPsiRow(null)).toContain('Not available');
   });
 
-  it('renders RAM breakdown, PSI metrics, swaps, refreshes, and closes', async () => {
+  it('renders RAM breakdown, PSI metrics, swaps, refreshes', async () => {
     apiGet.mockResolvedValueOnce(SAMPLE);
     const dlg = await openPressureDialog();
     expect(dlg.textContent).toContain('/dev/zram0');
     expect(dlg.textContent).toContain('5.00%');
 
     apiGet.mockResolvedValueOnce({ ...SAMPLE, psi_supported: false, swap_count: 0, swaps: [] });
-    /** @type {HTMLButtonElement} */ (dlg.querySelector('#rp-refresh')).click();
+    dlg.refresh();
     await vi.waitFor(() => expect(dlg.textContent).toContain('No swap or ZRAM devices'));
-
-    /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-rp-close]')).click();
-    expect(document.getElementById('machine-pressure-dialog')).toBeNull();
   });
 
   it('handles API errors cleanly', async () => {
     apiGet.mockRejectedValueOnce(new Error('proc unreadable'));
     const dlg = await openPressureDialog();
     expect(dlg.querySelector('#rp-error')?.textContent).toContain('proc unreadable');
-    /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-rp-close]')).click();
   });
 });

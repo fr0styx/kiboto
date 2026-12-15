@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterKernelModules, openModulesDialog } from '../components/management/modules-dialog.js';
+import { filterKernelModules, mountTool } from '../components/management/modules-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openModulesDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -29,7 +37,7 @@ describe('modules-dialog', () => {
     expect(filterKernelModules(rows, 'all', 'zzz')).toEqual([]);
   });
 
-  it('renders all categories, filters by category and search, refreshes, and closes', async () => {
+  it('renders all categories, filters by category and search, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       total_count: 7,
@@ -66,42 +74,22 @@ describe('modules-dialog', () => {
     input.dispatchEvent(new Event('input'));
     expect(dlg.querySelector('#hmod-list').textContent).toContain('No matching');
 
-    dlg.querySelector('#hmod-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hmod-close]').click();
-    expect(document.getElementById('machine-modules-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable state, and API failures', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, total_count: 0, total_bytes: 0, modules: [] });
-      const dlgUnavail = await openModulesDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-modules-dialog')).toBeNull();
+  it('handles unavailable state, and API failures', async () => {
+    api.get.mockResolvedValue({ available: false, total_count: 0, total_bytes: 0, modules: [] });
+    const dlgUnavail = await openModulesDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw module error');
-      const dlgStrErr = await openModulesDialog();
-      expect(dlgStrErr.querySelector('#hmod-error').textContent).toContain('raw module error');
-      dlgStrErr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-modules-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw module error');
+    const dlgStrErr = await openModulesDialog();
+    expect(dlgStrErr.querySelector('#hmod-error').textContent).toContain('raw module error');
 
-      api.get.mockRejectedValue(new Error('Could not read kernel modules.'));
-      const dlgErr = await openModulesDialog();
-      expect(dlgErr.querySelector('#hmod-error').textContent).toContain('Could not read kernel modules.');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('Could not read kernel modules.'));
+    const dlgErr = await openModulesDialog();
+    expect(dlgErr.querySelector('#hmod-error').textContent).toContain('Could not read kernel modules.');
   });
 });

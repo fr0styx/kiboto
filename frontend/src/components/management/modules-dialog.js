@@ -1,6 +1,6 @@
 /**
- * Loaded Linux kernel modules & hardware drivers inspector dialog (`/proc/modules`).
- * Loaded on demand from the "This machine" card in Management.
+ * Loaded Linux kernel modules & hardware drivers inspector (`/proc/modules`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -27,17 +27,6 @@ export function filterKernelModules(rows, category, query) {
         .includes(q)
     );
   });
-}
-
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
 }
 
 function categoryLabel(cat) {
@@ -72,18 +61,11 @@ function renderList(rows) {
 }
 
 /**
- * Opens the loaded kernel modules & drivers inspector dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the loaded kernel modules & drivers inspector into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openModulesDialog() {
-  document.getElementById('machine-modules-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-modules-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hmod-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let category = 'all';
   let query = '';
   /** @type {any} */
@@ -106,10 +88,7 @@ export async function openModulesDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hmod.unavailable', 'Kernel module telemetry is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hmod-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hmod.summary_label', 'Loaded modules:')}</strong>
@@ -151,52 +130,30 @@ export async function openModulesDialog() {
               />
             </div>
             <div id="hmod-list">${renderList(filtered)}</div>
-            <p class="fw-error" id="hmod-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hmod-refresh">${t('hmod.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hmod-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hmod-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hmod-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hmod-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hmod-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hmod-title" class="drive-guide-title">
-        ${t('hmod.title', 'Loaded kernel modules & drivers')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hmod.intro', 'Verify loaded Linux storage, filesystem, network, GPU, and virtualization kernel drivers and their memory footprint.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hmod-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hmod-refresh')?.addEventListener('click', () => load());
-
-    dlg.querySelectorAll('[data-hmod-cat]').forEach((btn) => {
+    host.querySelectorAll('[data-hmod-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
         category = /** @type {HTMLElement} */ (btn).dataset.hmodCat || 'all';
         draw(state);
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hmod-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hmod-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hmod-list');
+      const listEl = host.querySelector('#hmod-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderList(filterKernelModules(state.modules || [], category, query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

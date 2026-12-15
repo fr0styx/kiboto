@@ -1,6 +1,6 @@
 /**
- * Active host login sessions (`who`) and recent SSH authentication audit dialog.
- * Loaded on demand from the "This machine" card in Management.
+ * Active host login sessions (`who`) and recent SSH authentication audit.
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -30,17 +30,6 @@ export function filterLoginEvents(events, outcomeFilter, query) {
       oc.includes(q)
     );
   });
-}
-
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
 }
 
 function outcomeLabel(outcome) {
@@ -79,17 +68,11 @@ function renderEvents(events) {
 }
 
 /**
- * Opens the active host logins & SSH audit dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the active host logins & SSH audit into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openLoginsDialog() {
-  document.getElementById('machine-logins-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-logins-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('aria-labelledby', 'hlg-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let tab = 'events';
   let outcomeFilter = 'all';
   let query = '';
@@ -114,10 +97,7 @@ export async function openLoginsDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hlg.unavailable', 'Host login session auditing is not available on this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hlg-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hlg.summary_label', 'Host access:')}</strong>
@@ -186,56 +166,37 @@ export async function openLoginsDialog() {
                     <div id="hlg-list">${renderEvents(filteredEvents)}</div>`
                 : html`<div id="hlg-list">${renderActive(active)}</div>`
             }
-            <p class="fw-error" id="hlg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hlg-refresh">${t('hlg.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hlg-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hlg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hlg-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hlg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hlg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hlg-title" class="drive-guide-title">
-        ${t('hlg.title', 'Host logins & SSH audit')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hlg.intro', 'Monitor active terminal sessions and review recent accepted or failed SSH sign-in attempts on this machine.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hlg-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hlg-refresh')?.addEventListener('click', () => load());
-
-    dlg.querySelectorAll('[data-hlg-tab]').forEach((btn) => {
+    host.querySelectorAll('[data-hlg-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         tab = /** @type {HTMLElement} */ (btn).dataset.hlgTab || 'events';
         draw(state);
       });
     });
 
-    dlg.querySelectorAll('[data-hlg-outcome]').forEach((btn) => {
+    host.querySelectorAll('[data-hlg-outcome]').forEach((btn) => {
       btn.addEventListener('click', () => {
         outcomeFilter = /** @type {HTMLElement} */ (btn).dataset.hlgOutcome || 'all';
         draw(state);
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hlg-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hlg-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hlg-list');
+      const listEl = host.querySelector('#hlg-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderEvents(filterLoginEvents(state.recent_events || [], outcomeFilter, query))}`;
     });
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

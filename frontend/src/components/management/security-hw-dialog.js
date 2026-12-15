@@ -1,6 +1,6 @@
 /**
- * Hardware security posture dialog (TPM 2.0, EFI Secure Boot, AES-NI & kernel entropy).
- * Loaded on demand from the "This machine" card in Management.
+ * Hardware security posture (TPM 2.0, EFI Secure Boot, AES-NI & kernel entropy).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -15,31 +15,12 @@ export function secureBootLabel(state) {
   return t('hsec.sb_unknown', 'UEFI (state unreadable)');
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 /**
- * Opens the hardware security posture dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the hardware security posture into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openHardwareSecurityDialog() {
-  document.getElementById('machine-hw-security-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-hw-security-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hsec-title');
-
-  const close = () => closeDialog(dlg);
-
+export async function mountTool(host) {
   const load = async () => {
     try {
       const data = await api.get('/api/system/machine/hardware-security');
@@ -94,37 +75,15 @@ export async function openHardwareSecurityDialog() {
               }
             </p>
           </div>
-          <p class="fw-error" id="hsec-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-small" id="hsec-refresh">${t('hsec.refresh', 'Refresh')}</button>
-            <button type="button" class="btn-pill-toggle is-primary" data-hsec-close>${t('dg.close', 'Close')}</button>
-          </div>`
-      : html`<p class="fw-error" id="hsec-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hsec-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+          <p class="fw-error" id="hsec-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hsec-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hsec-title" class="drive-guide-title">
-        ${t('hsec.title', 'Hardware security posture')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hsec.intro', 'Verify TPM 2.0 readiness for encrypted pool auto-unlock, EFI Secure Boot state, CPU AES-NI crypto offload, and kernel entropy.')}
       </p>
       ${bodyHtml}`;
-
-    dlg.querySelector('[data-hsec-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hsec-refresh')?.addEventListener('click', () => load());
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

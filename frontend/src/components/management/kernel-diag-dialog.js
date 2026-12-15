@@ -1,6 +1,6 @@
 /**
- * Kernel hardware error log (`dmesg`) and BIOS/UEFI firmware diagnostics dialog.
- * Loaded on demand from the "This machine" card.
+ * Kernel hardware error log (`dmesg`) and BIOS/UEFI firmware diagnostics.
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -16,29 +16,12 @@ export function subsystemLabel(sub) {
   return t('kd.sub_kernel', 'Kernel');
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 /**
- * Opens the Kernel & Hardware Diagnostics dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the Kernel & Hardware Diagnostics into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openKernelDiagDialog() {
-  document.getElementById('machine-kernel-diag-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-kernel-diag-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('aria-labelledby', 'kd-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let includeWarnings = false;
 
   const load = async () => {
@@ -103,33 +86,17 @@ export async function openKernelDiagDialog() {
           ${entriesHtml}`
       : '';
 
-    dlg.innerHTML = html`<h2 id="kd-title" class="drive-guide-title">
-        ${t('kd.title', 'Kernel & hardware log')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('kd.intro', 'Inspect BIOS/UEFI firmware details and kernel hardware errors (NVMe/SATA, memory/MCE, network, USB) since boot.')}
       </p>
       ${bodyHtml}
-      <p class="fw-error" id="kd-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <div class="drive-guide-actions">
-        <button type="button" class="btn-pill-toggle is-small" id="kd-refresh">${t('kd.refresh', 'Refresh')}</button>
-        <button type="button" class="btn-pill-toggle is-primary" data-kd-close>${t('dg.close', 'Close')}</button>
-      </div>`;
-
-    dlg.querySelector('[data-kd-close]')?.addEventListener('click', close);
-    dlg.querySelector('#kd-refresh')?.addEventListener('click', () => load());
-    dlg.querySelector('#kd-toggle-warn')?.addEventListener('click', () => {
+      <p class="fw-error" id="kd-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
+    host.querySelector('#kd-toggle-warn')?.addEventListener('click', () => {
       includeWarnings = !includeWarnings;
       load();
     });
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

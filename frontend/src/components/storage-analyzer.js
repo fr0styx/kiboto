@@ -1,13 +1,14 @@
 import '../styles/78-storage-analyzer.css';
 /**
  * Where a share's space goes (storage analyzer): a treemap of its folders you can click into, the
- * kinds of files, and the biggest files. The analysis runs on request, as a job (it reads the
- * share's folder listing); the last one is kept, so opening this again reads nothing.
+ * kinds of files, and the biggest files, drawn in System › Diagnostics' side sheet (diag-tools.js),
+ * which a shared folder's Space button opens too. The analysis runs on request, as a job (it reads
+ * the share's folder listing); the last one is kept, so opening this again reads nothing.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
-import { formatBytes, formatDateTime, formatNumber } from '../format.js';
+import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../format.js';
 import { showToast } from '../toast.js';
 
 const W = 600;
@@ -89,8 +90,10 @@ export function childrenOf(result, prefix) {
   return loose > 0 ? [...kids, { path: prefix, bytes: loose, loose: true }] : kids;
 }
 
-function treemapSvg(result, prefix) {
-  const cells = squarify(childrenOf(result, prefix));
+/** `width` is the sheet's own width in pixels where known, so a phone's labels stay readable. */
+function treemapSvg(result, prefix, width = W) {
+  const height = width >= W ? H : Math.max(180, Math.round(width * 0.6));
+  const cells = squarify(childrenOf(result, prefix), 0, 0, width, height);
   if (!cells.length)
     return `<p class="immich-note">${escapeHtml(t('space.empty', 'Nothing in here takes space.'))}</p>`;
   const rects = cells.map(({ item, x, y, w, h }, i) => {
@@ -98,15 +101,15 @@ function treemapSvg(result, prefix) {
     const label = `${name} · ${formatBytes(item.bytes)}`;
     const text =
       w > 70 && h > 22
-        ? `<text x="${r1(x + 6)}" y="${r1(y + 16)}" class="space-cell-label">${escapeHtml(name.length > w / 7 ? `${name.slice(0, Math.max(3, Math.floor(w / 7) - 1))}…` : name)}</text>`
+        ? `<text x="${r1(x + 6)}" y="${r1(y + 16)}" class="space-cell-label">${escapeHtml(name.length > w / 7 ? `${name.slice(0, Math.max(3, Math.floor(w / 7) - 1))}…` : name)}</text>${h > 40 ? `<text x="${r1(x + 6)}" y="${r1(y + 32)}" class="space-cell-size">${escapeHtml(formatBytes(item.bytes))}</text>` : ''}`
         : '';
     const drill =
       item.loose || !(result.folders || []).some((f) => f.path.startsWith(`${item.path}/`))
         ? ''
-        : ` data-space-open="${escapeHtml(item.path)}" role="button" tabindex="0"`;
+        : ` data-space-open="${escapeHtml(item.path)}" role="button" tabindex="0" aria-label="${escapeHtml(label)}"`;
     return `<g class="space-cell${drill ? ' is-open' : ''}"${drill}><rect x="${r1(x)}" y="${r1(y)}" width="${r1(Math.max(0, w - 2))}" height="${r1(Math.max(0, h - 2))}" rx="3" class="space-cell-rect space-tone-${i % 6}"><title>${escapeHtml(label)}</title></rect>${text}</g>`;
   });
-  return `<svg class="space-treemap" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(t('space.folders', 'Biggest folders'))}" data-i18n-aria-label="space.folders">${rects.join('')}</svg>`;
+  return `<svg class="space-treemap" viewBox="0 0 ${width} ${height}" role="group" aria-label="${escapeHtml(t('space.folders', 'Biggest folders'))}" data-i18n-aria-label="space.folders">${rects.join('')}</svg>`;
 }
 
 function kindsSvg(result) {
@@ -123,77 +126,118 @@ function kindsSvg(result) {
       `<rect x="${r1(x)}" y="0" width="${r1(w)}" height="14" class="${tone}"><title>${escapeHtml(`${name}: ${formatBytes(v.bytes)}`)}</title></rect>`
     );
     legend.push(
-      `<li><svg class="space-swatch" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" class="${tone}"/></svg>${escapeHtml(name)} <span class="immich-note">${escapeHtml(formatBytes(v.bytes))}</span></li>`
+      `<li title="${escapeHtml(formatBytes(v.bytes))}"><svg class="space-swatch" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" class="${tone}"/></svg>${escapeHtml(name)} <span class="immich-note">${escapeHtml(formatPercent((v.bytes / total) * 100))}</span></li>`
     );
     x += w;
   }
   return `<svg class="space-kinds" viewBox="0 0 ${W} 14" preserveAspectRatio="none" aria-hidden="true">${bars.join('')}</svg><ul class="space-legend">${legend.join('')}</ul>`;
 }
 
-export function analysisHtml(share, data, prefix = '') {
+/** A biggest file: its name, the folders it is in (Videos › 2019), its size and Show. */
+function largestRow(f, canShow) {
+  const parts = String(f.path || '').split('/');
+  const name = parts.pop() || '';
+  return `<li><span class="space-file"><strong class="space-path">${escapeHtml(name)}</strong><span class="immich-note space-path">${escapeHtml(parts.join(' › '))}</span></span><span class="space-size">${escapeHtml(formatBytes(f.bytes))}</span>${canShow ? `<button type="button" class="dgs-link" data-space-show="${escapeHtml(f.path)}">${escapeHtml(t('space.show', 'Show'))}</button>` : ''}</li>`;
+}
+
+/** The analysis drawn in the sheet's body, in the board's order: folders, kinds, files. */
+export function analysisHtml(share, data, prefix = '', canShow = true, width = W) {
   const r = data?.result;
-  const button = data?.running
+  const running = data?.running
     ? `<p class="immich-note" data-space-running>${escapeHtml(t('space.running', 'Adding up… It carries on in Jobs if you close this.'))}</p>`
-    : `<button type="button" class="btn-pill-toggle is-primary" data-space-start>${escapeHtml(r ? t('space.again', 'Analyse again') : t('space.start', 'Analyse'))}</button>`;
-  if (!r) {
-    return `<p class="immich-note">${escapeHtml(t('space.none', "Kiboto hasn't looked at this share yet. Analysing reads its folder listing, not the files themselves; its disks wake up if they are asleep."))}</p>${button}`;
-  }
+    : '';
+  const note = `<p class="dgs-foot">${escapeHtml(t('space.note', 'Adding up reads only the folder list, not the files. Its drives wake up if they are asleep.'))}</p>`;
+  if (!r)
+    return `${running || `<p class="immich-note">${escapeHtml(t('space.none', 'Nothing added up for this folder yet.'))}</p>`}${note}`;
   const crumbs = prefix
     ? `<p class="space-crumbs"><button type="button" class="btn-pill-toggle is-small" data-space-up>${escapeHtml(t('space.up', 'Up'))}</button> <strong>${escapeHtml(`${share}/${prefix}`)}</strong></p>`
     : '';
   const largest = (r.largest || [])
     .slice(0, 20)
-    .map(
-      (f) =>
-        `<li><span class="space-path">${escapeHtml(f.path)}</span><span class="immich-note">${escapeHtml(formatBytes(f.bytes))}</span><button type="button" class="btn-pill-toggle is-small" data-space-show="${escapeHtml(f.path)}">${escapeHtml(t('space.show', 'Show'))}</button></li>`
-    )
+    .map((f) => largestRow(f, canShow))
     .join('');
-  return `<p class="immich-note">${escapeHtml(t('space.summary', '{files} files, {size}, analysed {when}', { files: formatNumber(r.files || 0), size: formatBytes(r.bytes || 0), when: formatDateTime((r.scanned_at || 0) * 1000) }))}</p>
+  return `${running}
+    <h3 class="dgs-h">${escapeHtml(t('space.folders', 'Biggest folders'))} <span class="dgs-h-note">${escapeHtml(t('space.folders_in', 'in {share} · choose one to look inside', { share: prefix ? `${share}/${prefix}` : share }))}</span></h3>${crumbs}<div data-space-map>${treemapSvg(r, prefix, width)}</div>
     ${r.complete === false ? `<p class="immich-note">${escapeHtml(t('space.incomplete', 'Stopped before the end: these numbers are for part of the share.'))}</p>` : ''}
-    <h4>${escapeHtml(t('space.kinds', 'Kinds of files'))}</h4>${kindsSvg(r)}
-    <h4>${escapeHtml(t('space.folders', 'Biggest folders'))}</h4>${crumbs}<div data-space-map>${treemapSvg(r, prefix)}</div>
-    <h4>${escapeHtml(t('space.largest', 'Biggest files'))}</h4><ul class="space-largest">${largest}</ul>
-    <div class="space-actions">${button}<button type="button" class="btn-pill-toggle" data-space-dups>${escapeHtml(t('space.duplicates', 'Find duplicates'))}</button></div>`;
+    <h3 class="dgs-h">${escapeHtml(t('space.kinds', 'Kinds of files'))}</h3>${kindsSvg(r)}
+    <div class="dgs-h-row"><h3 class="dgs-h">${escapeHtml(t('space.largest', 'Biggest files'))}</h3><button type="button" class="dgs-link" data-space-dups>${escapeHtml(t('space.duplicates', 'Find duplicates'))} <span aria-hidden="true">›</span></button></div><ul class="space-largest">${largest}</ul>${note}`;
 }
 
-export async function openStorageAnalyzer(share, root = '') {
-  document.getElementById('space-modal')?.remove();
-  const backdrop = document.createElement('div');
-  backdrop.id = 'space-modal';
-  backdrop.className = 'smart-modal-backdrop open';
-  backdrop.innerHTML = `<div class="smart-modal-window space-window" role="dialog" aria-modal="true" aria-labelledby="space-title">
-      <div class="smart-modal-header"><span class="smart-modal-title" id="space-title">${escapeHtml(t('space.title', 'Space in {share}', { share }))}</span>
-        <div class="os-window-controls"><button type="button" class="win-btn close-btn" data-space-close aria-label="${escapeHtml(t('diagnostics.close_btn', 'Close'))}" data-i18n-aria-label="diagnostics.close_btn"></button></div></div>
-      <div class="smart-modal-body" data-space-body><p class="immich-note">…</p></div></div>`;
-  document.body.appendChild(backdrop);
-  const body = backdrop.querySelector('[data-space-body]');
+/** The sheet's head: which shared folder, and Add up (again). */
+function headHtml(shares, share, data) {
+  const opts = shares
+    .map(
+      (s) =>
+        `<option value="${escapeHtml(s.name)}"${s.name === share ? ' selected' : ''}>${escapeHtml(s.name)}</option>`
+    )
+    .join('');
+  const label = escapeHtml(t('space.folder', 'Shared folder'));
+  const start = data?.result ? t('space.again', 'Add up again') : t('space.start', 'Add up');
+  return `<select class="dgs-select" data-space-share aria-label="${label}" title="${label}">${opts}</select><button type="button" class="btn-pill-toggle is-small" data-space-start${data?.running ? ' disabled' : ''}>${escapeHtml(start)}</button>`;
+}
+
+/**
+ * Draws where a shared folder's space goes into `host`, the Diagnostics side sheet: the folder menu
+ * and Add up in the sheet's head, the summary under its title. Adding up runs only when asked, as a
+ * job (it reads the folder list); the last result is kept, so opening this reads nothing new.
+ * @param {HTMLElement} host
+ * @param {{tools: HTMLElement, sub: HTMLElement}} sheet
+ * @param {{share?: string, root?: string}} [first] the folder to show first and where it lives
+ */
+export async function mountTool(host, sheet, { share = '', root = '' } = {}) {
+  /** @type {{name: string, mountpoint?: string}[]} */
+  let shares = share ? [{ name: share, mountpoint: root }] : [];
+  try {
+    const list = (await api.get('/api/storage/shares'))?.shares;
+    if (Array.isArray(list) && list.length) shares = list.filter((s) => s && s.name);
+  } catch {
+    // the folder it opened for is still there
+  }
+  let current = share || shares[0]?.name || '';
   let data = null;
   let prefix = '';
   let timer = null;
-  const close = () => {
-    clearTimeout(timer);
-    backdrop.remove();
-  };
+  const rootOf = () => shares.find((s) => s.name === current)?.mountpoint || (current === share ? root : '') || '';
   const render = () => {
-    body.innerHTML = analysisHtml(share, data, prefix);
+    sheet.tools.innerHTML = current ? headHtml(shares, current, data) : '';
+    const r = data?.result;
+    sheet.sub.textContent = r
+      ? t('space.summary', '{share} · {size} in {files} files · added up {when}', {
+          share: current,
+          files: formatNumber(r.files || 0),
+          size: formatBytes(r.bytes || 0),
+          when: formatDateTime((r.scanned_at || 0) * 1000),
+        })
+      : current;
+    const width = host.clientWidth >= 200 && host.clientWidth < W ? Math.round(host.clientWidth) : W;
+    host.innerHTML = current ? analysisHtml(current, data, prefix, Boolean(rootOf()), width) : '';
   };
   const load = async () => {
+    clearTimeout(timer);
+    if (!current) return render();
     try {
-      data = await api.get(`/api/storage/analysis/${encodeURIComponent(share)}`);
+      data = await api.get(`/api/storage/analysis/${encodeURIComponent(current)}`);
     } catch (err) {
-      body.innerHTML = `<p class="immich-note">${escapeHtml(err?.message || '')}</p>`;
+      data = null;
+      host.innerHTML = `<p class="fw-error" role="alert">${escapeHtml(err?.message || '')}</p>`;
       return;
     }
     render();
-    clearTimeout(timer);
-    if (data?.running && document.body.contains(backdrop)) timer = setTimeout(load, 2000);
+    if (data?.running && host.isConnected) timer = setTimeout(load, 2000);
   };
-  backdrop.addEventListener('click', async (e) => {
+  sheet.tools.addEventListener('change', (e) => {
+    const sel = /** @type {HTMLSelectElement} */ (e.target);
+    if (!sel.matches('[data-space-share]')) return;
+    current = sel.value;
+    prefix = '';
+    data = null;
+    load();
+  });
+  const onClick = async (e) => {
     const target = /** @type {Element} */ (e.target);
-    if (target === backdrop || target.closest('[data-space-close]')) return close();
     if (target.closest('[data-space-start]')) {
       try {
-        await api.post('/api/storage/analysis', { share });
+        await api.post('/api/storage/analysis', { share: current });
         data = { ...(data || {}), running: true };
         render();
         timer = setTimeout(load, 1500);
@@ -202,9 +246,9 @@ export async function openStorageAnalyzer(share, root = '') {
       }
       return;
     }
-    const open = target.closest('[data-space-open]');
-    if (open) {
-      prefix = open.getAttribute('data-space-open') || '';
+    const drill = target.closest('[data-space-open]');
+    if (drill) {
+      prefix = drill.getAttribute('data-space-open') || '';
       return render();
     }
     if (target.closest('[data-space-up]')) {
@@ -212,9 +256,9 @@ export async function openStorageAnalyzer(share, root = '') {
       return render();
     }
     const show = target.closest('[data-space-show]');
-    if (show && root) {
+    if (show && rootOf()) {
       const rel = show.getAttribute('data-space-show') || '';
-      const folder = rel.includes('/') ? `${root}/${rel.slice(0, rel.lastIndexOf('/'))}` : root;
+      const folder = rel.includes('/') ? `${rootOf()}/${rel.slice(0, rel.lastIndexOf('/'))}` : rootOf();
       const { KibotoEventBus } = await import('../event-bus.js');
       KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: folder });
       return;
@@ -224,6 +268,16 @@ export async function openStorageAnalyzer(share, root = '') {
       const { KibotoEventBus } = await import('../event-bus.js');
       KibotoEventBus.emit('app:open', { id: 'duplicates' });
     }
+  };
+  host.addEventListener('click', onClick);
+  sheet.tools.addEventListener('click', onClick);
+  // a folder you choose to look inside opens with Enter or Space too, as its role says
+  host.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && /** @type {Element} */ (e.target).closest('[data-space-open]')) {
+      e.preventDefault();
+      onClick(e);
+    }
   });
   await load();
+  return null; // Add up again is its refresh: a read again would show the same kept result
 }

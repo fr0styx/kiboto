@@ -1,6 +1,6 @@
 /**
- * Network diagnostics dialog: per-NIC link & error/drop counters + Ping/TCP & DNS/PTR lookup.
- * Loaded on demand from the Network tab in Management.
+ * Network check: per-NIC link & error/drop counters + Ping/TCP & DNS/PTR lookup. A tool of System ›
+ * Diagnostics, drawn in its side sheet (diag-tools.js), which the Network page opens too.
  */
 import { api } from '../../api.js';
 import { formatFixed } from '../../format.js';
@@ -29,35 +29,6 @@ export function filterInterfaces(nics, mode) {
     if (m === 'warn') return Boolean(nic.has_errors);
     return true;
   });
-}
-
-function attachLightDismiss(dlg, close) {
-  dlg.setAttribute('closedby', 'any');
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    let pressedOutside = false;
-    const isOutside = (e) => {
-      const r = dlg.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    dlg.addEventListener('pointerdown', (e) => {
-      pressedOutside = isOutside(e);
-    });
-    dlg.addEventListener('pointerup', (e) => {
-      if (pressedOutside && isOutside(e)) close();
-      pressedOutside = false;
-    });
-  }
-}
-
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
 }
 
 function nicStateBadge(operstate) {
@@ -249,19 +220,11 @@ function renderNicCards(nics) {
 }
 
 /**
- * Opens the Network Diagnostics dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the network check into `host`, the Diagnostics side sheet, and reads the interfaces.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads them again
  */
-export async function openNetDiagnosticsDialog() {
-  document.getElementById('net-diagnostics-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'net-diagnostics-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('aria-labelledby', 'nd-title');
-
-  const close = () => closeDialog(dlg);
-  attachLightDismiss(dlg, close);
-
+export async function mountTool(host) {
   /** @type {any[]} */
   let interfaces = [];
   /** @type {any} */
@@ -288,15 +251,9 @@ export async function openNetDiagnosticsDialog() {
     const shownNics = filterInterfaces(interfaces, nicFilter);
     const hasResults = Boolean(pingResult || dnsResult);
 
-    dlg.innerHTML = html`<header class="nd-head">
-        <div class="nd-head-text">
-          <h2 id="nd-title" class="drive-guide-title">${t('nd.title', 'Network diagnostics')}</h2>
-          <p class="dr-intro">
-            ${t('nd.intro', 'Check interface link health and error counters, or run ping and DNS lookups directly from this NAS.')}
-          </p>
-        </div>
-        <button type="button" class="nd-close-x" data-nd-close aria-label="${t('dg.close', 'Close')}" data-i18n-aria-label="dg.close">×</button>
-      </header>
+    host.innerHTML = html`<p class="dr-intro">
+        ${t('nd.intro', 'Check interface link health and error counters, or run ping and DNS lookups directly from this NAS.')}
+      </p>
 
       <form id="nd-probe-form" class="nd-probe-card">
         <label class="nd-probe-label" for="nd-target">
@@ -390,27 +347,19 @@ export async function openNetDiagnosticsDialog() {
         </div>
       </div>
 
-      ${renderNicCards(shownNics)}
+      ${renderNicCards(shownNics)}`;
 
-      <footer class="nd-footer">
-        <button type="button" class="btn-pill-toggle is-small" id="nd-refresh">${t('nd.refresh', 'Refresh')}</button>
-        <button type="button" class="btn-pill-toggle is-primary" data-nd-close>${t('dg.close', 'Close')}</button>
-      </footer>`;
-
-    dlg.querySelectorAll('[data-nd-close]').forEach((el) => el.addEventListener('click', close));
-    dlg.querySelector('#nd-refresh')?.addEventListener('click', () => loadInterfaces());
-
-    dlg.querySelectorAll('[data-nd-nic-filter]').forEach((btn) => {
+    host.querySelectorAll('[data-nd-nic-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         nicFilter = /** @type {HTMLElement} */ (btn).dataset.ndNicFilter || 'all';
         draw();
       });
     });
 
-    dlg.querySelectorAll('[data-nd-preset]').forEach((chip) => {
+    host.querySelectorAll('[data-nd-preset]').forEach((chip) => {
       chip.addEventListener('click', () => {
         const val = /** @type {HTMLElement} */ (chip).dataset.ndPreset || '';
-        const input = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#nd-target'));
+        const input = /** @type {HTMLInputElement | null} */ (host.querySelector('#nd-target'));
         if (input && val) {
           input.value = val;
           lastTarget = val;
@@ -420,7 +369,7 @@ export async function openNetDiagnosticsDialog() {
     });
 
     const runProbe = async (kind) => {
-      const input = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#nd-target'));
+      const input = /** @type {HTMLInputElement | null} */ (host.querySelector('#nd-target'));
       const target = (input?.value || '').trim();
       lastTarget = target;
       if (!target) return;
@@ -440,21 +389,15 @@ export async function openNetDiagnosticsDialog() {
       }
     };
 
-    dlg.querySelector('#nd-probe-form')?.addEventListener('submit', async (e) => {
+    host.querySelector('#nd-probe-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       await runProbe('ping');
     });
-    dlg.querySelector('#nd-run-dns')?.addEventListener('click', async () => {
+    host.querySelector('#nd-run-dns')?.addEventListener('click', async () => {
       await runProbe('dns');
     });
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await loadInterfaces();
-  return dlg;
+  return loadInterfaces;
 }

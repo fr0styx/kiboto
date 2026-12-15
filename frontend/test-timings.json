@@ -1088,5 +1088,7 @@
   "frontend/src/__tests__/appupd_updates_refresh.test.js": 0.4,
   "frontend/src/__tests__/frontcv_copy_button_cards.test.js": 0.39,
   "frontend/src/__tests__/frontcv_dock_restore.test.js": 0.56,
-  "frontend/src/__tests__/drivecv_compare_burnin.test.js": 0.19
+  "frontend/src/__tests__/drivecv_compare_burnin.test.js": 0.19,
+  "frontend/src/__tests__/setcv_d_diagnostics.test.js": 0.38,
+  "frontend/src/__tests__/setcv_d_system_pages.test.js": 0.12
 }

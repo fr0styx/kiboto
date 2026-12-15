@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterTimers, openTimersDialog } from '../components/management/timers-dialog.js';
+import { filterTimers, mountTool } from '../components/management/timers-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openTimersDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -63,9 +71,6 @@ describe('timers-dialog', () => {
     input.value = 'none';
     input.dispatchEvent(new Event('input'));
     expect(dlg.querySelector('#htm-list').textContent).toContain('No matching');
-
-    dlg.querySelector('[data-htm-close]').click();
-    expect(document.getElementById('machine-timers-dialog')).toBeNull();
   });
 
   it('handles unavailable systemd and API failures cleanly', async () => {

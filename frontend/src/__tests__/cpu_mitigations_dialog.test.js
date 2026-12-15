@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterVulnerabilities, openCpuMitigationsDialog } from '../components/management/cpu-mitigations-dialog.js';
+import { filterVulnerabilities, mountTool } from '../components/management/cpu-mitigations-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openCpuMitigationsDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -28,7 +36,7 @@ describe('cpu-mitigations-dialog', () => {
     expect(filterVulnerabilities(rows, 'all', 'zzz')).toEqual([]);
   });
 
-  it('renders all states, filters by pill and search, refreshes, and closes', async () => {
+  it('renders all states, filters by pill and search, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       model: 'Test CPU',
@@ -73,42 +81,22 @@ describe('cpu-mitigations-dialog', () => {
       not_affected_count: 0,
       vulnerabilities: [],
     });
-    dlg.querySelector('#hcm-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hcm-close]').click();
-    expect(document.getElementById('machine-cpu-mitigations-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, vulnerabilities: [] });
-      const dlgUnavail = await openCpuMitigationsDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-cpu-mitigations-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false, vulnerabilities: [] });
+    const dlgUnavail = await openCpuMitigationsDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw cpu err');
-      const dlgStr = await openCpuMitigationsDialog();
-      expect(dlgStr.querySelector('#hcm-error').textContent).toContain('raw cpu err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-cpu-mitigations-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw cpu err');
+    const dlgStr = await openCpuMitigationsDialog();
+    expect(dlgStr.querySelector('#hcm-error').textContent).toContain('raw cpu err');
 
-      api.get.mockRejectedValue(new Error('CPU mitigations failed'));
-      const dlgErr = await openCpuMitigationsDialog();
-      expect(dlgErr.querySelector('#hcm-error').textContent).toContain('CPU mitigations failed');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('CPU mitigations failed'));
+    const dlgErr = await openCpuMitigationsDialog();
+    expect(dlgErr.querySelector('#hcm-error').textContent).toContain('CPU mitigations failed');
   });
 });

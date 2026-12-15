@@ -1,6 +1,6 @@
 /**
- * Linux PSI stall pressure (CPU, memory, I/O contention), RAM cache/slab breakdown, and swap/ZRAM dialog.
- * Loaded on demand from the "This machine" card.
+ * Linux PSI stall pressure (CPU, memory, I/O contention), RAM cache/slab breakdown, and swap/ZRAM.
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { formatBytes, formatFixed } from '../../format.js';
@@ -18,30 +18,12 @@ export function formatPsiRow(section) {
   });
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 /**
- * Opens the Memory, Swap & Resource Pressure dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the Memory, Swap & Resource Pressure into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openPressureDialog() {
-  document.getElementById('machine-pressure-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-pressure-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('aria-labelledby', 'rp-title');
-
-  const close = () => closeDialog(dlg);
-
+export async function mountTool(host) {
   const load = async () => {
     try {
       draw(await api.get('/api/system/machine/pressure'));
@@ -107,29 +89,13 @@ export async function openPressureDialog() {
           ${swapHtml}`
       : '';
 
-    dlg.innerHTML = html`<h2 id="rp-title" class="drive-guide-title">
-        ${t('rp.title', 'Memory, swap & stall pressure')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('rp.intro', 'Spot CPU, memory, or disk I/O bottlenecks with Linux PSI metrics and inspect kernel cache and swap usage.')}
       </p>
       ${bodyHtml}
-      <p class="fw-error" id="rp-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-      <div class="drive-guide-actions">
-        <button type="button" class="btn-pill-toggle is-small" id="rp-refresh">${t('rp.refresh', 'Refresh')}</button>
-        <button type="button" class="btn-pill-toggle is-primary" data-rp-close>${t('dg.close', 'Close')}</button>
-      </div>`;
-
-    dlg.querySelector('[data-rp-close]')?.addEventListener('click', close);
-    dlg.querySelector('#rp-refresh')?.addEventListener('click', () => load());
+      <p class="fw-error" id="rp-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
   };
 
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

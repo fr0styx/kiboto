@@ -1,6 +1,6 @@
 /**
- * PCIe link negotiation & bandwidth bottleneck auditor dialog (`/sys/bus/pci/devices`).
- * Loaded on demand from the "This machine" card in Management.
+ * PCIe link negotiation & bandwidth bottleneck auditor (`/sys/bus/pci/devices`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -32,17 +32,6 @@ export function filterPcieLinks(rows, mode, query) {
   });
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 function renderDevices(rows) {
   if (!rows.length) {
     return html`<p class="dr-intro">${t('hpci.no_matches', 'No matching PCIe endpoints found.')}</p>`;
@@ -70,18 +59,11 @@ function renderDevices(rows) {
 }
 
 /**
- * Opens the PCIe link negotiation & bandwidth bottleneck auditor dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the PCIe link negotiation & bandwidth bottleneck auditor into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openPcieLinksDialog() {
-  document.getElementById('machine-pcie-links-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-pcie-links-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hpci-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let mode = 'all';
   let query = '';
   /** @type {any} */
@@ -104,10 +86,7 @@ export async function openPcieLinksDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hpci.unavailable', 'PCIe sysfs link telemetry is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hpci-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hpci.summary_label', 'PCIe endpoints:')}</strong>
@@ -137,51 +116,29 @@ export async function openPcieLinksDialog() {
               />
             </div>
             <div id="hpci-list">${renderDevices(filtered)}</div>
-            <p class="fw-error" id="hpci-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hpci-refresh">${t('hpci.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hpci-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hpci-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hpci-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hpci-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hpci-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hpci-title" class="drive-guide-title">
-        ${t('hpci.title', 'PCIe link negotiation')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hpci.intro', 'Compare negotiated vs. rated PCIe speed and lane width to spot NVMe, HBA, NIC, or GPU slot bottlenecks.')}
       </p>
       ${bodyHtml}`;
-
-    dlg.querySelector('[data-hpci-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hpci-refresh')?.addEventListener('click', () => load());
-    dlg.querySelectorAll('[data-hpci-mode]').forEach((btn) => {
+    host.querySelectorAll('[data-hpci-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         mode = /** @type {HTMLElement} */ (btn).dataset.hpciMode || 'all';
         draw(state);
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hpci-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hpci-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hpci-list');
+      const listEl = host.querySelector('#hpci-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderDevices(filterPcieLinks(state.devices || [], mode, query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

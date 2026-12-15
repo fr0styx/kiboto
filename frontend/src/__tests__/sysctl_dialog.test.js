@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterSysctlParams, openSysctlDialog } from '../components/management/sysctl-dialog.js';
+import { filterSysctlParams, mountTool } from '../components/management/sysctl-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openSysctlDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -32,7 +40,7 @@ describe('sysctl-dialog', () => {
     expect(filterSysctlParams(rows, 'all', 'bbr')).toEqual([rows[1]]);
   });
 
-  it('renders sysctl parameters, advisory filter, search, and closes cleanly', async () => {
+  it('renders sysctl parameters, advisory filter, search', async () => {
     api.get.mockResolvedValue({
       total_count: 2,
       attention_count: 1,
@@ -69,9 +77,6 @@ describe('sysctl-dialog', () => {
     input.value = 'none';
     input.dispatchEvent(new Event('input'));
     expect(dlg.querySelector('#hsy-list').textContent).toContain('No matching');
-
-    dlg.querySelector('[data-hsy-close]').click();
-    expect(document.getElementById('machine-sysctl-dialog')).toBeNull();
   });
 
   it('renders error banner when API request fails', async () => {

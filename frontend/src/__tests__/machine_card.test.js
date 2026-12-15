@@ -217,11 +217,12 @@ describe('This machine', () => {
     expect(errIn('machine-bridge-mount').textContent).toBe('The machine did not take the change.');
   });
 
-  it('puts the inspectors on Diagnostics, open, and the boot copies on a page of their own', async () => {
+  it('puts the tools on Diagnostics as one list, and the boot copies on a page of their own', async () => {
     await renderMachineCard();
     const details = /** @type {HTMLElement} */ (document.querySelector('#machine-diag-mount #machine-diag-details'));
-    expect(details.tagName).toBe('DIV'); // the page is the diagnostics: no fold
-    expect(details.querySelectorAll('button[id^="machine-"]').length).toBe(23);
+    expect(details.tagName).toBe('DIV'); // the page is the diagnostics: the groups are open
+    expect(details.querySelectorAll('[data-diag-tool]').length).toBe(24); // 23 tools + the space analyzer
+    expect(details.querySelectorAll('details [data-diag-tool]').length).toBe(12); // For experts, folded
     expect(document.querySelector('#machine-boot-envs-btn')?.closest('#machine-boot-mount')).not.toBeNull();
     expect(document.querySelector('#machine-services-btn')?.closest('#machine-diag-details')).toBeNull();
     expect(document.querySelector('#machine-power-btn')?.closest('#machine-diag-details')).toBeNull();

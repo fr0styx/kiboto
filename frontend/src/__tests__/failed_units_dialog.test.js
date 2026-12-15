@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterFailedUnits, openFailedUnitsDialog } from '../components/management/failed-units-dialog.js';
+import { filterFailedUnits, mountTool } from '../components/management/failed-units-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openFailedUnitsDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -29,7 +37,7 @@ describe('failed-units-dialog', () => {
     expect(filterFailedUnits(rows, 'zzz')).toEqual([]);
   });
 
-  it('renders failed units, boot errors, sparse items, filters, refreshes, and closes', async () => {
+  it('renders failed units, boot errors, sparse items, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       failed_count: 2,
@@ -51,42 +59,22 @@ describe('failed-units-dialog', () => {
     expect(dlg.querySelector('#hfu-list').textContent).toContain('No failed');
 
     api.get.mockResolvedValue({ available: true, failed_count: 0, units: [], boot_errors: [] });
-    dlg.querySelector('#hfu-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hfu-close]').click();
-    expect(document.getElementById('machine-failed-units-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, failed_count: 0, units: [], boot_errors: [] });
-      const dlgUnavail = await openFailedUnitsDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-failed-units-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false, failed_count: 0, units: [], boot_errors: [] });
+    const dlgUnavail = await openFailedUnitsDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw failed units err');
-      const dlgStr = await openFailedUnitsDialog();
-      expect(dlgStr.querySelector('#hfu-error').textContent).toContain('raw failed units err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-failed-units-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw failed units err');
+    const dlgStr = await openFailedUnitsDialog();
+    expect(dlgStr.querySelector('#hfu-error').textContent).toContain('raw failed units err');
 
-      api.get.mockRejectedValue(new Error('Failed units error'));
-      const dlgErr = await openFailedUnitsDialog();
-      expect(dlgErr.querySelector('#hfu-error').textContent).toContain('Failed units error');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('Failed units error'));
+    const dlgErr = await openFailedUnitsDialog();
+    expect(dlgErr.querySelector('#hfu-error').textContent).toContain('Failed units error');
   });
 });

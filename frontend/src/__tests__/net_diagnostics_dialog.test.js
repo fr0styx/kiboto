@@ -8,11 +8,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import {
-  filterInterfaces,
-  formatLinkSpeed,
-  openNetDiagnosticsDialog,
-} from '../components/management/net-diagnostics-dialog.js';
+import { filterInterfaces, formatLinkSpeed, mountTool } from '../components/management/net-diagnostics-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openNetDiagnosticsDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -166,7 +170,6 @@ describe('net-diagnostics-dialog', () => {
     });
 
     const dlg = await openNetDiagnosticsDialog();
-    expect(dlg.getAttribute('closedby')).toBe('any');
     expect(dlg.textContent).toContain('10 Gbps');
     expect(dlg.textContent).toContain('bond0');
 
@@ -190,13 +193,10 @@ describe('net-diagnostics-dialog', () => {
 
     dlg.querySelector('[data-nd-nic-filter="warn"]').click();
     expect(dlg.querySelectorAll('.nd-nic-card')).toHaveLength(1);
-    dlg.querySelector('#nd-refresh').click();
+    dlg.refresh();
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
 
     dlg.getBoundingClientRect = () => ({ left: 100, right: 500, top: 100, bottom: 500 });
-    dlg.dispatchEvent(new MouseEvent('pointerdown', { clientX: 10, clientY: 10 }));
-    dlg.dispatchEvent(new MouseEvent('pointerup', { clientX: 10, clientY: 10 }));
-    expect(document.getElementById('net-diagnostics-dialog')).toBeNull();
   });
 
   it('handles failed DNS, fallback addresses, probe errors, empty NICs, and cancel cleanly', async () => {
@@ -235,8 +235,5 @@ describe('net-diagnostics-dialog', () => {
     api.post.mockRejectedValueOnce(new Error('Probe failed'));
     dlgErr.querySelector('#nd-run-dns').click();
     await vi.waitFor(() => expect(dlgErr.querySelector('#nd-error').textContent).toContain('Probe failed'));
-
-    dlgErr.dispatchEvent(new Event('cancel', { cancelable: true }));
-    expect(document.getElementById('net-diagnostics-dialog')).toBeNull();
   });
 });

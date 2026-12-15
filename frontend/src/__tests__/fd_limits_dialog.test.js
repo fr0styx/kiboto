@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterFdHolders, openFdLimitsDialog } from '../components/management/fd-limits-dialog.js';
+import { filterFdHolders, mountTool } from '../components/management/fd-limits-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openFdLimitsDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -25,7 +33,7 @@ describe('fd-limits-dialog', () => {
     expect(filterFdHolders(rows, 'zzz')).toEqual([]);
   });
 
-  it('renders FD limits with and without optional metadata, filters, refreshes, and closes', async () => {
+  it('renders FD limits with and without optional metadata, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       allocated_fds: 2048,
@@ -60,49 +68,29 @@ describe('fd-limits-dialog', () => {
       hint: '',
       top_holders: [],
     });
-    dlg.querySelector('#hfd-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hfd-close]').click();
-    expect(document.getElementById('machine-fd-limits-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable /proc, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({
-        available: false,
-        allocated_fds: 0,
-        max_fds: 0,
-        usage_pct: 0,
-        threads_max: 0,
-        top_holders: [],
-      });
-      const dlgUnavail = await openFdLimitsDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-fd-limits-dialog')).toBeNull();
+  it('handles unavailable /proc, and API errors', async () => {
+    api.get.mockResolvedValue({
+      available: false,
+      allocated_fds: 0,
+      max_fds: 0,
+      usage_pct: 0,
+      threads_max: 0,
+      top_holders: [],
+    });
+    const dlgUnavail = await openFdLimitsDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw fd err');
-      const dlgStr = await openFdLimitsDialog();
-      expect(dlgStr.querySelector('#hfd-error').textContent).toContain('raw fd err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-fd-limits-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw fd err');
+    const dlgStr = await openFdLimitsDialog();
+    expect(dlgStr.querySelector('#hfd-error').textContent).toContain('raw fd err');
 
-      api.get.mockRejectedValue(new Error('FD error'));
-      const dlgErr = await openFdLimitsDialog();
-      expect(dlgErr.querySelector('#hfd-error').textContent).toContain('FD error');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('FD error'));
+    const dlgErr = await openFdLimitsDialog();
+    expect(dlgErr.querySelector('#hfd-error').textContent).toContain('FD error');
   });
 });

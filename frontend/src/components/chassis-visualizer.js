@@ -1966,8 +1966,13 @@ function bindSharesGridEvents(grid, container) {
 
     const spaceBtn = e.target.closest('.btn-share-space');
     if (spaceBtn) {
-      import('./storage-analyzer.js').then((m) =>
-        m.openStorageAnalyzer(spaceBtn.dataset.shareName, spaceBtn.dataset.path || '')
+      // the Diagnostics side sheet's Where the space goes, at this folder (setcv-d)
+      import('./management/diag-tools.js').then((m) =>
+        m.openDiagTool('space', {
+          from: spaceBtn,
+          share: spaceBtn.dataset.shareName,
+          root: spaceBtn.dataset.path || '',
+        })
       );
       return;
     }

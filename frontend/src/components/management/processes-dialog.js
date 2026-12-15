@@ -1,6 +1,6 @@
 /**
- * Top CPU & memory process inspector dialog (`/proc`).
- * Loaded on demand from the "This machine" card in Management.
+ * Top CPU & memory process inspector (`/proc`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -26,17 +26,6 @@ export function filterProcesses(rows, query) {
         .includes(q) ||
       String(p.pid || '').includes(q)
   );
-}
-
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
 }
 
 function stateLabel(state) {
@@ -69,18 +58,11 @@ function renderList(rows) {
 }
 
 /**
- * Opens the top CPU & memory process inspector dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the top CPU & memory process inspector into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openProcessesDialog() {
-  document.getElementById('machine-processes-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-processes-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hpr-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let sortBy = 'memory';
   let query = '';
   /** @type {any} */
@@ -103,10 +85,7 @@ export async function openProcessesDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hpr.unavailable', 'Process telemetry is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hpr-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hpr.summary_label', 'Active processes:')}</strong>
@@ -148,52 +127,30 @@ export async function openProcessesDialog() {
               />
             </div>
             <div id="hpr-list">${renderList(filtered)}</div>
-            <p class="fw-error" id="hpr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hpr-refresh">${t('hpr.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hpr-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hpr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hpr-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hpr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hpr-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hpr-title" class="drive-guide-title">
-        ${t('hpr.title', 'Top CPU & memory processes')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hpr.intro', 'Inspect the highest-memory and highest-CPU processes currently running on this system.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hpr-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hpr-refresh')?.addEventListener('click', () => load());
-
-    dlg.querySelectorAll('[data-hpr-sort]').forEach((btn) => {
+    host.querySelectorAll('[data-hpr-sort]').forEach((btn) => {
       btn.addEventListener('click', () => {
         sortBy = /** @type {HTMLElement} */ (btn).dataset.hprSort || 'memory';
         load();
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hpr-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hpr-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hpr-list');
+      const listEl = host.querySelector('#hpr-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderList(filterProcesses(state.processes || [], query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

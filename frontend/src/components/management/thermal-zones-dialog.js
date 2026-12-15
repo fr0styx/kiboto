@@ -1,6 +1,6 @@
 /**
- * Linux sysfs thermal zones, trip points & cooling device throttling dialog.
- * Loaded on demand from the "This machine" card in Management.
+ * Linux sysfs thermal zones, trip points & cooling device throttling.
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -21,17 +21,6 @@ export function filterThermalZones(rows, query) {
         .toLowerCase()
         .includes(q)
   );
-}
-
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
 }
 
 function renderZones(rows) {
@@ -55,18 +44,11 @@ function renderZones(rows) {
 }
 
 /**
- * Opens the thermal zones & cooling devices inspector dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the thermal zones & cooling devices inspector into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openThermalZonesDialog() {
-  document.getElementById('machine-thermal-zones-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-thermal-zones-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'htz-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let query = '';
   /** @type {any} */
   let state = null;
@@ -89,10 +71,7 @@ export async function openThermalZonesDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('htz.unavailable', 'Sysfs thermal zone telemetry is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-htz-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('htz.summary_label', 'Thermal sensors:')}</strong>
@@ -130,45 +109,23 @@ export async function openThermalZonesDialog() {
                 </div>`
                 : ''
             }
-            <p class="fw-error" id="htz-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="htz-refresh">${t('htz.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-htz-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="htz-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-htz-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="htz-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="htz-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="htz-title" class="drive-guide-title">
-        ${t('htz.title', 'Thermal zones & throttling')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('htz.intro', 'Inspect ACPI, CPU, chipset, and NVMe thermal zones, critical trip points, and processor cooling throttle states.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-htz-close]')?.addEventListener('click', close);
-    dlg.querySelector('#htz-refresh')?.addEventListener('click', () => load());
-
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#htz-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#htz-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#htz-list');
+      const listEl = host.querySelector('#htz-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderZones(filterThermalZones(state.zones || [], query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

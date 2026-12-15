@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterPcieLinks, openPcieLinksDialog } from '../components/management/pcie-links-dialog.js';
+import { filterPcieLinks, mountTool } from '../components/management/pcie-links-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openPcieLinksDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -30,7 +38,7 @@ describe('pcie-links-dialog', () => {
     expect(filterPcieLinks(rows, 'all', 'zzz')).toEqual([]);
   });
 
-  it('renders full & downgraded devices, toggles mode, filters, refreshes, and closes', async () => {
+  it('renders full & downgraded devices, toggles mode, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       device_count: 2,
@@ -81,42 +89,22 @@ describe('pcie-links-dialog', () => {
     input.dispatchEvent(new Event('input'));
     expect(dlg.querySelector('#hpci-list').textContent).toContain('No matching');
 
-    dlg.querySelector('#hpci-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hpci-close]').click();
-    expect(document.getElementById('machine-pcie-links-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, device_count: 0, downgraded_count: 0, devices: [] });
-      const dlgUnavail = await openPcieLinksDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-pcie-links-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false, device_count: 0, downgraded_count: 0, devices: [] });
+    const dlgUnavail = await openPcieLinksDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw pci err');
-      const dlgStr = await openPcieLinksDialog();
-      expect(dlgStr.querySelector('#hpci-error').textContent).toContain('raw pci err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-pcie-links-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw pci err');
+    const dlgStr = await openPcieLinksDialog();
+    expect(dlgStr.querySelector('#hpci-error').textContent).toContain('raw pci err');
 
-      api.get.mockRejectedValue(new Error('PCIe API error'));
-      const dlgErr = await openPcieLinksDialog();
-      expect(dlgErr.querySelector('#hpci-error').textContent).toContain('PCIe API error');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('PCIe API error'));
+    const dlgErr = await openPcieLinksDialog();
+    expect(dlgErr.querySelector('#hpci-error').textContent).toContain('PCIe API error');
   });
 });

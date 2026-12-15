@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterCronJobs, openCronDialog } from '../components/management/cron-dialog.js';
+import { filterCronJobs, mountTool } from '../components/management/cron-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openCronDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -32,7 +40,7 @@ describe('cron-dialog', () => {
     expect(filterCronJobs(rows, 'all', 'logrotate')).toEqual([rows[1]]);
   });
 
-  it('renders cron jobs, switches filter tabs, searches, refreshes, and closes', async () => {
+  it('renders cron jobs, switches filter tabs, searches, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       total_count: 2,
@@ -64,12 +72,9 @@ describe('cron-dialog', () => {
     input.dispatchEvent(new Event('input'));
     expect(dlg.querySelector('#hcr-list').textContent).toContain('No matching');
 
-    dlg.querySelector('#hcr-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hcr-close]').click();
-    expect(document.getElementById('machine-cron-dialog')).toBeNull();
   });
 
   it('handles unavailable state and API failures cleanly', async () => {

@@ -1,6 +1,6 @@
 /**
- * Kernel virtual memory, OOM kill & reclaim stall auditor dialog (`/proc/vmstat`).
- * Loaded on demand from the "This machine" card in Management.
+ * Kernel virtual memory, OOM kill & reclaim stall auditor (`/proc/vmstat`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -19,31 +19,12 @@ export function buildVmStatRows(data) {
   ];
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 /**
- * Opens the kernel virtual memory & OOM event auditor dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the kernel virtual memory & OOM event auditor into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openVmstatDialog() {
-  document.getElementById('machine-vmstat-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-vmstat-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hvms-title');
-
-  const close = () => closeDialog(dlg);
-
+export async function mountTool(host) {
   const load = async () => {
     try {
       const data = await api.get('/api/system/machine/vmstat');
@@ -68,10 +49,7 @@ export async function openVmstatDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hvms.unavailable', 'Kernel VM event telemetry (/proc/vmstat) is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hvms-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hvms.status_label', 'Memory event status:')}</strong>
@@ -87,37 +65,15 @@ export async function openVmstatDialog() {
                 </div>`
               )}
             </div>
-            <p class="fw-error" id="hvms-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hvms-refresh">${t('hvms.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hvms-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hvms-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hvms-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hvms-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hvms-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hvms-title" class="drive-guide-title">
-        ${t('hvms.title', 'Virtual memory & OOM events')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hvms.intro', 'Audit kernel OOM killer terminations, memory reclaim stalls, swap paging activity, and active /proc/sys/vm tuning.')}
       </p>
       ${bodyHtml}`;
-
-    dlg.querySelector('[data-hvms-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hvms-refresh')?.addEventListener('click', () => load());
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

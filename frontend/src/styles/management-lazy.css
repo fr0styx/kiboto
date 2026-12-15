@@ -830,49 +830,7 @@ dialog.drive-guide::backdrop {
   color: var(--kb-text-strong);
 }
 
-/* Network Diagnostics dialog dedicated layout */
-.nd-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.nd-head-text {
-  min-width: 0;
-  flex: 1;
-}
-.nd-head-text .drive-guide-title {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.nd-head-text .dr-intro {
-  margin: 0;
-}
-.nd-close-x {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid var(--kb-line-10);
-  background: transparent;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-.nd-close-x:hover,
-.nd-close-x:focus-visible {
-  background: var(--kb-glaze-6);
-  color: var(--kb-text-strong);
-  border-color: var(--kb-line-20);
-}
+/* Network check (System › Diagnostics' side sheet, setcv-d) */
 .nd-probe-card {
   background: var(--kb-glaze-3);
   border: 1px solid var(--kb-line-10);
@@ -1161,15 +1119,6 @@ dialog.drive-guide::backdrop {
 .nd-nic-dir-errs.is-nonzero {
   color: var(--warn);
   font-weight: 600;
-}
-.nd-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--kb-line-8);
 }
 
 /* Connections pane card framing & API tokens vertical flow */

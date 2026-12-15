@@ -1,6 +1,6 @@
 /**
- * Open file descriptors & kernel resource limits auditor dialog (`/proc/sys/fs/file-nr`).
- * Loaded on demand from the "This machine" card in Management.
+ * Open file descriptors & kernel resource limits auditor (`/proc/sys/fs/file-nr`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -20,17 +20,6 @@ export function filterFdHolders(rows, query) {
   );
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 function renderHolders(rows) {
   if (!rows.length) {
     return html`<p class="dr-intro">${t('hfd.no_matches', 'No matching processes with open file descriptors found.')}</p>`;
@@ -46,18 +35,11 @@ function renderHolders(rows) {
 }
 
 /**
- * Opens the open file descriptors & kernel limits auditor dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the open file descriptors & kernel limits auditor into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openFdLimitsDialog() {
-  document.getElementById('machine-fd-limits-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-fd-limits-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hfd-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let query = '';
   /** @type {any} */
   let state = null;
@@ -79,10 +61,7 @@ export async function openFdLimitsDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hfd.unavailable', 'File descriptor telemetry (/proc/sys/fs/file-nr) is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hfd-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hfd.summary_label', 'Kernel file descriptors:')}</strong>
@@ -110,45 +89,23 @@ export async function openFdLimitsDialog() {
               />
             </div>
             <div id="hfd-list">${renderHolders(filtered)}</div>
-            <p class="fw-error" id="hfd-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hfd-refresh">${t('hfd.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hfd-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hfd-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hfd-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hfd-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hfd-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hfd-title" class="drive-guide-title">
-        ${t('hfd.title', 'Open file descriptors & limits')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hfd.intro', 'Monitor system-wide open file descriptors against fs.file-max and inspect top processes holding file handles.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hfd-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hfd-refresh')?.addEventListener('click', () => load());
-
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hfd-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hfd-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hfd-list');
+      const listEl = host.querySelector('#hfd-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderHolders(filterFdHolders(state.top_holders || [], query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

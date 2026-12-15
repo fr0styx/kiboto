@@ -881,6 +881,7 @@ export function showTopologyFailed(error) {
       part.replaceChildren(item);
     } else part.replaceChildren(block);
   }
+  initNetworkControls(); // Network check is for exactly this: it opens when the layout cannot be read (setcv-d)
 }
 
 let _currentPortIface = null;
@@ -1611,7 +1612,8 @@ export function initNetworkControls() {
   if (diag && !diag.dataset.bound) {
     diag.dataset.bound = '1';
     diag.addEventListener('click', () => {
-      import('./net-diagnostics-dialog.js').then((m) => m.openNetDiagnosticsDialog()).catch(() => {});
+      // the same side sheet as System › Diagnostics › Network check (setcv-d)
+      import('./diag-tools.js').then((m) => m.openDiagTool('net', { from: diag })).catch(() => {});
     });
   }
   const lpBtn = document.getElementById('btn-listening-ports');

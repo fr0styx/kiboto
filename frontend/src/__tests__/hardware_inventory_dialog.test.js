@@ -8,10 +8,15 @@ vi.mock('../api.js', () => ({
   },
 }));
 
-import {
-  filterHardwareDevices,
-  openHardwareInventoryDialog,
-} from '../components/management/hardware-inventory-dialog.js';
+import { filterHardwareDevices, mountTool } from '../components/management/hardware-inventory-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openHardwareInventoryDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 const SAMPLE = {
   pci_count: 1,
@@ -41,7 +46,7 @@ describe('hardware-inventory-dialog', () => {
     expect(filterHardwareDevices(SAMPLE.pci_devices, '')).toHaveLength(1);
   });
 
-  it('renders PCIe devices, filters, switches to USB devices, and closes', async () => {
+  it('renders PCIe devices, filters, switches to USB devices', async () => {
     apiGet.mockResolvedValueOnce(SAMPLE);
     const dlg = await openHardwareInventoryDialog();
     expect(dlg.textContent).toContain('Integrated Graphics');
@@ -56,15 +61,11 @@ describe('hardware-inventory-dialog', () => {
     filter.dispatchEvent(new Event('input'));
     /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-hwi-tab="usb"]')).click();
     expect(dlg.querySelector('#hwi-list')?.textContent).toContain('Generic UPS Device');
-
-    /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-hwi-close]')).click();
-    expect(document.getElementById('machine-hw-inventory-dialog')).toBeNull();
   });
 
   it('displays API errors cleanly', async () => {
     apiGet.mockRejectedValueOnce(new Error('sysfs error'));
     const dlg = await openHardwareInventoryDialog();
     expect(dlg.querySelector('#hwi-error')?.textContent).toContain('sysfs error');
-    /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-hwi-close]')).click();
   });
 });

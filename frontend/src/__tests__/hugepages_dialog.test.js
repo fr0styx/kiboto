@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { formatHugepagesLine, openHugepagesDialog } from '../components/management/hugepages-dialog.js';
+import { formatHugepagesLine, mountTool } from '../components/management/hugepages-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openHugepagesDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -22,7 +30,7 @@ describe('hugepages-dialog', () => {
     expect(formatHugepagesLine(null)).toContain('0 used / 0 total');
   });
 
-  it('renders THP, static HugePages, and NUMA nodes with full & sparse payloads, refreshes, and closes', async () => {
+  it('renders THP, static HugePages, and NUMA nodes with full & sparse payloads, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       thp_enabled: 'always',
@@ -56,43 +64,23 @@ describe('hugepages-dialog', () => {
       numa_nodes: [],
       hint: '',
     });
-    dlg.querySelector('#hhpg-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
     expect(dlg.textContent).toContain('Single uniform memory domain');
-
-    dlg.querySelector('[data-hhpg-close]').click();
-    expect(document.getElementById('machine-hugepages-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, numa_nodes: [] });
-      const dlgUnavail = await openHugepagesDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-hugepages-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false, numa_nodes: [] });
+    const dlgUnavail = await openHugepagesDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw hp err');
-      const dlgStr = await openHugepagesDialog();
-      expect(dlgStr.querySelector('#hhpg-error').textContent).toContain('raw hp err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-hugepages-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw hp err');
+    const dlgStr = await openHugepagesDialog();
+    expect(dlgStr.querySelector('#hhpg-error').textContent).toContain('raw hp err');
 
-      api.get.mockRejectedValue(new Error('HugePages API error'));
-      const dlgErr = await openHugepagesDialog();
-      expect(dlgErr.querySelector('#hhpg-error').textContent).toContain('HugePages API error');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('HugePages API error'));
+    const dlgErr = await openHugepagesDialog();
+    expect(dlgErr.querySelector('#hhpg-error').textContent).toContain('HugePages API error');
   });
 });

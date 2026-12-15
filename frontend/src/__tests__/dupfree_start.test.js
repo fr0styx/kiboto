@@ -158,8 +158,8 @@ describe('the other ways in', () => {
 
   it("Storage's Find duplicates opens the same place", async () => {
     KibotoEventBus.emit('session:user', ADULT);
-    const { openStorageAnalyzer } = await import('../components/storage-analyzer.js');
-    await openStorageAnalyzer('media', '/mnt/user/media');
+    const { openDiagTool } = await import('../components/management/diag-tools.js');
+    await openDiagTool('space', { share: 'media', root: '/mnt/user/media' }); // its side sheet (setcv-d)
     await vi.waitFor(() => expect($('[data-space-dups]')).not.toBeNull());
     $('[data-space-dups]').click();
     await vi.waitFor(() => expect(seen).toContainEqual({ id: 'duplicates' }));

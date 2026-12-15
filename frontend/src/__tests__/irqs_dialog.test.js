@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterIrqRows, openIrqsDialog } from '../components/management/irqs-dialog.js';
+import { filterIrqRows, mountTool } from '../components/management/irqs-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openIrqsDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -25,7 +33,7 @@ describe('irqs-dialog', () => {
     expect(filterIrqRows(rows, 'zzz')).toEqual([]);
   });
 
-  it('renders balanced & imbalanced IRQs, filters, refreshes, and closes', async () => {
+  it('renders balanced & imbalanced IRQs, filters, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       cpu_count: 4,
@@ -48,42 +56,22 @@ describe('irqs-dialog', () => {
     expect(dlg.querySelector('#hirq-list').textContent).toContain('No matching');
 
     api.get.mockResolvedValue({ available: true, cpu_count: 0, total_irqs: 0, imbalanced_count: 0, irqs: [] });
-    dlg.querySelector('#hirq-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.querySelector('[data-hirq-close]').click();
-    expect(document.getElementById('machine-irqs-dialog')).toBeNull();
   });
 
-  it('handles showModal/close, backdrop click, cancel, unavailable, and API errors', async () => {
-    const origShow = HTMLDialogElement.prototype.showModal;
-    const origClose = HTMLDialogElement.prototype.close;
-    HTMLDialogElement.prototype.showModal = function () {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function () {
-      this.removeAttribute('open');
-    };
-    try {
-      api.get.mockResolvedValue({ available: false, irqs: [] });
-      const dlgUnavail = await openIrqsDialog();
-      expect(dlgUnavail.textContent).toContain('not available');
-      dlgUnavail.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(document.getElementById('machine-irqs-dialog')).toBeNull();
+  it('handles unavailable, and API errors', async () => {
+    api.get.mockResolvedValue({ available: false, irqs: [] });
+    const dlgUnavail = await openIrqsDialog();
+    expect(dlgUnavail.textContent).toContain('not available');
 
-      api.get.mockRejectedValue('raw irq err');
-      const dlgStr = await openIrqsDialog();
-      expect(dlgStr.querySelector('#hirq-error').textContent).toContain('raw irq err');
-      dlgStr.dispatchEvent(new Event('cancel', { cancelable: true }));
-      expect(document.getElementById('machine-irqs-dialog')).toBeNull();
+    api.get.mockRejectedValue('raw irq err');
+    const dlgStr = await openIrqsDialog();
+    expect(dlgStr.querySelector('#hirq-error').textContent).toContain('raw irq err');
 
-      api.get.mockRejectedValue(new Error('IRQ API error'));
-      const dlgErr = await openIrqsDialog();
-      expect(dlgErr.querySelector('#hirq-error').textContent).toContain('IRQ API error');
-    } finally {
-      HTMLDialogElement.prototype.showModal = origShow;
-      HTMLDialogElement.prototype.close = origClose;
-    }
+    api.get.mockRejectedValue(new Error('IRQ API error'));
+    const dlgErr = await openIrqsDialog();
+    expect(dlgErr.querySelector('#hirq-error').textContent).toContain('IRQ API error');
   });
 });

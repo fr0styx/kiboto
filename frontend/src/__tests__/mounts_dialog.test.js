@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterMounts, openMountsDialog } from '../components/management/mounts-dialog.js';
+import { filterMounts, mountTool } from '../components/management/mounts-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openMountsDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -25,7 +33,7 @@ describe('mounts-dialog', () => {
     expect(filterMounts(rows, 'all', 'tmpfs')).toEqual([rows[1]]);
   });
 
-  it('renders mounts, filters attention & search, refreshes, and closes cleanly', async () => {
+  it('renders mounts, filters attention & search, refreshes', async () => {
     api.get.mockResolvedValue({
       available: true,
       mount_count: 2,
@@ -79,12 +87,9 @@ describe('mounts-dialog', () => {
     input.dispatchEvent(new Event('input'));
     expect(dlg.querySelector('#hmnt-list').textContent).toContain('No matching');
 
-    dlg.querySelector('#hmnt-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(document.getElementById('machine-mounts-dialog')).toBeNull();
   });
 
   it('handles unavailable state and API failures cleanly', async () => {

@@ -1,6 +1,6 @@
 /**
- * Mounted filesystems, read-only health, and inode capacity inspector dialog.
- * Loaded on demand from the "This machine" card in Management.
+ * Mounted filesystems, read-only health, and inode capacity inspector.
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -28,17 +28,6 @@ export function filterMounts(rows, filterMode, query) {
         .includes(q)
     );
   });
-}
-
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
 }
 
 function statusLabel(status) {
@@ -80,18 +69,11 @@ function renderList(rows) {
 }
 
 /**
- * Opens the mounted filesystems & inode capacity inspector dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the mounted filesystems & inode capacity inspector into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openMountsDialog() {
-  document.getElementById('machine-mounts-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-mounts-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hmnt-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let filterMode = 'all';
   let query = '';
   /** @type {any} */
@@ -114,10 +96,7 @@ export async function openMountsDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hmnt.unavailable', 'Mounted filesystem telemetry is not available in this environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hmnt-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hmnt.summary_label', 'Mounted filesystems:')}</strong>
@@ -158,52 +137,30 @@ export async function openMountsDialog() {
               />
             </div>
             <div id="hmnt-list">${renderList(filtered)}</div>
-            <p class="fw-error" id="hmnt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hmnt-refresh">${t('hmnt.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hmnt-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hmnt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hmnt-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hmnt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hmnt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hmnt-title" class="drive-guide-title">
-        ${t('hmnt.title', 'Mounted filesystems & inodes')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hmnt.intro', 'Inspect local filesystem space, inode utilization, and unexpected read-only mounts without probing remote network shares.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hmnt-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hmnt-refresh')?.addEventListener('click', () => load());
-
-    dlg.querySelectorAll('[data-hmnt-filter]').forEach((btn) => {
+    host.querySelectorAll('[data-hmnt-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         filterMode = /** @type {HTMLElement} */ (btn).dataset.hmntFilter || 'all';
         draw(state);
       });
     });
 
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hmnt-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hmnt-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hmnt-list');
+      const listEl = host.querySelector('#hmnt-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderList(filterMounts(state.mounts || [], filterMode, query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

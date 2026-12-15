@@ -201,4 +201,11 @@ describe('Batch 5: the Network page layout', () => {
     expect(document.getElementById('net-home').textContent).toBe('Could not load the network layout: Connection lost');
     expect(document.querySelector('#net-port-rows > li .state-block.is-failed')).not.toBeNull();
   });
+
+  it('still wires Network check when the layout cannot be read (setcv-d)', async () => {
+    container.insertAdjacentHTML('beforeend', '<button id="btn-net-diagnostics">Network check</button>');
+    vi.spyOn(api, 'get').mockResolvedValueOnce({ status: 'error', message: 'Sysfs net directory not found' });
+    await fetchAndRenderNetworkTopology();
+    expect(document.getElementById('btn-net-diagnostics')?.dataset.bound).toBe('1');
+  });
 });

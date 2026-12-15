@@ -7,7 +7,15 @@ vi.mock('../api.js', () => ({
 }));
 
 import { api } from '../api.js';
-import { filterLoginEvents, openLoginsDialog } from '../components/management/logins-dialog.js';
+import { filterLoginEvents, mountTool } from '../components/management/logins-dialog.js';
+
+/** The tool drawn into a host, as the Diagnostics side sheet does; `refresh` reads it again. */
+async function openLoginsDialog() {
+  const host = /** @type {any} */ (document.createElement('div'));
+  document.body.appendChild(host);
+  host.refresh = await mountTool(host);
+  return host;
+}
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -26,7 +34,7 @@ describe('logins-dialog', () => {
     expect(filterLoginEvents(rows, 'all', '192.168.1.99')).toEqual([rows[1]]);
   });
 
-  it('renders audit events, outcome filters, active sessions tab, and closes cleanly', async () => {
+  it('renders audit events, outcome filters, active sessions tab', async () => {
     api.get.mockResolvedValue({
       available: true,
       active_count: 1,
@@ -62,9 +70,6 @@ describe('logins-dialog', () => {
 
     dlg.querySelector('[data-hlg-tab="active"]').click();
     expect(dlg.querySelector('#hlg-list').textContent).toContain('sshd');
-
-    dlg.querySelector('[data-hlg-close]').click();
-    expect(document.getElementById('machine-logins-dialog')).toBeNull();
   });
 
   it('handles unavailable state and API failures cleanly', async () => {
@@ -112,11 +117,8 @@ describe('logins-dialog', () => {
     dlg.querySelector('[data-hlg-tab="active"]').click();
     expect(dlg.querySelector('#hlg-list').textContent).toContain('No active');
 
-    dlg.querySelector('#hlg-refresh').click();
+    dlg.refresh();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.get).toHaveBeenCalledTimes(2);
-
-    dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
-    expect(document.getElementById('machine-logins-dialog')).toBeNull();
   });
 });

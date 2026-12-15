@@ -1,6 +1,6 @@
 /**
- * Systemd boot time breakdown & slow-unit startup profiler dialog (`systemd-analyze`).
- * Loaded on demand from the "This machine" card in Management.
+ * Systemd boot time breakdown & slow-unit startup profiler (`systemd-analyze`).
+ * A tool of System › Diagnostics, drawn in its side sheet (diag-tools.js).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -30,17 +30,6 @@ export function filterBootUnits(rows, query) {
   );
 }
 
-function showDialog(dlg) {
-  document.body.appendChild(dlg);
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
-}
-
-function closeDialog(dlg) {
-  if (typeof dlg.close === 'function' && dlg.open) dlg.close();
-  dlg.remove();
-}
-
 function renderUnits(rows) {
   if (!rows.length) {
     return html`<p class="dr-intro">${t('hbt.no_matches', 'No matching startup units found.')}</p>`;
@@ -55,18 +44,11 @@ function renderUnits(rows) {
 }
 
 /**
- * Opens the systemd boot time & startup unit profiler dialog.
- * @returns {Promise<HTMLDialogElement>}
+ * Draws the systemd boot time & startup unit profiler into `host`, the Diagnostics side sheet, and reads it.
+ * @param {HTMLElement} host
+ * @returns {Promise<() => Promise<void>>} reads it again
  */
-export async function openBootProfileDialog() {
-  document.getElementById('machine-boot-dialog')?.remove();
-  const dlg = document.createElement('dialog');
-  dlg.id = 'machine-boot-dialog';
-  dlg.className = 'drive-guide';
-  dlg.setAttribute('closedby', 'any');
-  dlg.setAttribute('aria-labelledby', 'hbt-title');
-
-  const close = () => closeDialog(dlg);
+export async function mountTool(host) {
   let query = '';
   /** @type {any} */
   let state = null;
@@ -98,10 +80,7 @@ export async function openBootProfileDialog() {
       ? !data.available
         ? html`<p class="dr-intro">
               ${t('hbt.unavailable', 'Boot startup profiling is not available in this host environment.')}
-            </p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-primary" data-hbt-close>${t('dg.close', 'Close')}</button>
-            </div>`
+            </p>`
         : html`<div class="cpool-box">
               <p>
                 <strong>${t('hbt.total_label', 'Total boot time:')}</strong>
@@ -120,45 +99,23 @@ export async function openBootProfileDialog() {
               />
             </div>
             <div id="hbt-list">${renderUnits(filtered)}</div>
-            <p class="fw-error" id="hbt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-            <div class="drive-guide-actions">
-              <button type="button" class="btn-pill-toggle is-small" id="hbt-refresh">${t('hbt.refresh', 'Refresh')}</button>
-              <button type="button" class="btn-pill-toggle is-primary" data-hbt-close>${t('dg.close', 'Close')}</button>
-            </div>`
-      : html`<p class="fw-error" id="hbt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
-          <div class="drive-guide-actions">
-            <button type="button" class="btn-pill-toggle is-primary" data-hbt-close>${t('dg.close', 'Close')}</button>
-          </div>`;
+            <p class="fw-error" id="hbt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
+      : html`<p class="fw-error" id="hbt-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`;
 
-    dlg.innerHTML = html`<h2 id="hbt-title" class="drive-guide-title">
-        ${t('hbt.title', 'Boot time & startup profiler')}
-      </h2>
-      <p class="dr-intro">
+    host.innerHTML = html`<p class="dr-intro">
         ${t('hbt.intro', 'Inspect firmware, kernel, and userspace boot stages alongside the slowest systemd startup units.')}
       </p>
       ${bodyHtml}`;
 
-    dlg.querySelector('[data-hbt-close]')?.addEventListener('click', close);
-    dlg.querySelector('#hbt-refresh')?.addEventListener('click', () => load());
-
-    const filterInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#hbt-filter'));
+    const filterInput = /** @type {HTMLInputElement | null} */ (host.querySelector('#hbt-filter'));
     filterInput?.addEventListener('input', () => {
       query = filterInput.value;
-      const listEl = dlg.querySelector('#hbt-list');
+      const listEl = host.querySelector('#hbt-list');
       if (!listEl || !state) return;
       listEl.innerHTML = html`${renderUnits(filterBootUnits(state.units || [], query))}`;
     });
   };
 
-  dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) close();
-  });
-  dlg.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    close();
-  });
-
-  showDialog(dlg);
   await load();
-  return dlg;
+  return load;
 }

@@ -236,6 +236,10 @@ Settings › You › Look is one page in three columns: the preview and Windows 
 
 Settings › Away from home shows how you get in (the address with Copy and a QR code) and what can be reached from outside as rows, with the devices on your tailnet, Tailscale's options and Dynamic DNS as one folded row beside them.
 
+Settings › System › Diagnostics lists its read-only tools in groups (Space and files, Network, Speed and memory, Hardware, Start-up, Security, and 12 more under For experts) instead of a button and a dialog for each. The chosen tool opens in a side sheet beside the list, full screen on a phone. Memory strain, failed services, hardware errors and start-up time show a short verdict in the list. Opening the page wakes no drive. Each tool shows the same as before, to the same people.
+
+Where the space goes opens in the same side sheet, from Diagnostics or from a shared folder's Space button, with a folder picker, the biggest folders, kinds of files with their share and the biggest files with Show.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -406,6 +410,8 @@ Videos: two choices for each person in Video settings, both new: Styled subtitle
 
 Settings › System › About and name: the NAS's name, version and update line, tiles for the processor, memory, drive bays, running time and graphics, and for administrators Rename…, which changes the network name and its links through the same checks as Find this NAS by name; the old name keeps answering.
 
+Settings › System › Diagnostics has Make a file for support, the same file as before.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -473,6 +479,10 @@ App Center: Updates refreshes by itself while and after apps are updated, withou
 Jobs: updating one app from its Update button shows in Jobs with its steps, and Update all says how many apps it updates.
 
 App Center: the container settings form no longer needs the real passwords; hidden values are put back by name when it is saved.
+
+Settings: a link to Date and time, Diagnostics or another page of System could show the wrong page until System had been opened once.
+
+Network: Network check and the speed test open even when the network layout cannot be read.
 
 #### Removed
 

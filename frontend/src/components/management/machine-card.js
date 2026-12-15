@@ -2,7 +2,7 @@
  * This machine, on a machine set up for Kiboto: its parts are drawn where each belongs in Settings
  * (setui-b): the system disk on System › About, its clock on System › Date and time, SSH on
  * Security, virtual machines on the home network on Network, CPU power mode on Hardware & power ›
- * Power, the services on System › Services, the inspectors on System › Diagnostics and the boot
+ * Power, the services on System › Services, the Diagnostics list (diag-tools.js) and the boot
  * copies on System › Start from before an update. Where Kiboto is a guest (Unraid, a Docker host)
  * every part stays hidden, with the System pages that only hold them: all of that belongs to the host.
  */
@@ -10,6 +10,7 @@ import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { escapeHtml, formatBytes } from '../../utils.js';
 import { NOT_HERE, mark } from '../../hide-marks.js';
+import { diagListHtml, wireDiagList } from './diag-tools.js';
 
 /** The line under "Set the clock from the internet". */
 export function clockStatus(clock) {
@@ -105,35 +106,7 @@ export function machineParts(st) {
     'machine-bridge-mount': `${row('machine-bridge', '🖧', t('machine.bridge', 'Virtual machines on the home network'), bridgeStatus(st.bridge), Boolean(st.bridge?.on), Boolean(st.bridge?.can))}${ERR}`,
     'machine-services-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsvc.card_hint', 'Check background NAS services, view journal logs, or restart a service.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-services-btn">${escapeHtml(t('hsvc.btn_label', 'System services'))}</button></div>`,
     'machine-power-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('pp.card_hint', 'Tune CPU frequency scaling between quiet power saving and peak performance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-power-btn">${escapeHtml(t('pp.btn_label', 'Power mode'))}</button></div>`,
-    'machine-diag-mount': `<div id="machine-diag-details">
-      <div class="nsv-xs-muted-2">${escapeHtml(t('machine.diag_perf', 'Performance & memory'))}</div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hpr.card_hint', 'Inspect top processes by resident memory (RSS) or cumulative CPU time.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-processes-btn">${escapeHtml(t('hpr.btn_label', 'Processes'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('rp.card_hint', 'Inspect kernel RAM cache, swap/ZRAM, and CPU/memory/I/O stall pressure.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-pressure-btn">${escapeHtml(t('rp.btn_label', 'Memory & PSI'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hvms.card_hint', 'Audit kernel OOM kills, memory reclaim stalls, swap activity, and vm.* tunables.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-vmstat-btn">${escapeHtml(t('hvms.btn_label', 'VM & OOM'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hhpg.card_hint', 'Inspect Transparent HugePages policy, static HugePages, and NUMA memory nodes.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hugepages-btn">${escapeHtml(t('hhpg.btn_label', 'NUMA & HugePages'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfd.card_hint', 'Monitor kernel open file descriptors against fs.file-max and top FD holders.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-fd-limits-btn">${escapeHtml(t('hfd.btn_label', 'Open FDs'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hino.card_hint', 'Monitor inotify file watches and kernel AIO limits across running services.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-inotify-btn">${escapeHtml(t('hino.btn_label', 'File watchers'))}</button></div>
-      <div class="nsv-xs-muted-2">${escapeHtml(t('machine.diag_hw', 'Hardware & power'))}</div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hwi.card_hint', 'Inspect attached PCIe cards, kernel drivers, IOMMU groups, and USB devices.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hwi-btn">${escapeHtml(t('hwi.btn_label', 'Hardware'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hpci.card_hint', 'Audit PCIe link speed and lane width for NVMe, HBA, NIC, and GPU bottlenecks.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-pcie-links-btn">${escapeHtml(t('hpci.btn_label', 'PCIe links'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htz.card_hint', 'Inspect ACPI thermal zones, trip points, and CPU cooling throttling states.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-thermal-zones-btn">${escapeHtml(t('htz.btn_label', 'Thermal zones'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hacp.card_hint', 'Inspect ACPI wakeup devices, Wake-on-LAN readiness, and suspend modes.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-acpi-wakeup-btn">${escapeHtml(t('hacp.btn_label', 'ACPI wakeup'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hirq.card_hint', 'Inspect top NVMe, NIC, and HBA hardware interrupts and CPU IRQ balance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-irqs-btn">${escapeHtml(t('hirq.btn_label', 'Interrupts'))}</button></div>
-      <div class="nsv-xs-muted-2">${escapeHtml(t('machine.diag_boot', 'Storage, boot & schedules'))}</div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmnt.card_hint', 'Inspect local filesystem space, inode utilization, and read-only mounts.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-mounts-btn">${escapeHtml(t('hmnt.btn_label', 'Mounts & inodes'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbt.card_hint', 'Inspect systemd boot stages and the slowest startup units.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-btn">${escapeHtml(t('hbt.btn_label', 'Boot profile'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfu.card_hint', 'Check failed systemd units and error-level boot journal messages.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-failed-units-btn">${escapeHtml(t('hfu.btn_label', 'Failed units'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htm.card_hint', 'Inspect scheduled systemd maintenance timers (scrubs, TRIM, updates).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-timers-btn">${escapeHtml(t('htm.btn_label', 'Host timers'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcr.card_hint', 'Audit scheduled tasks in /etc/crontab, /etc/cron.d, and periodic cron folders.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cron-btn">${escapeHtml(t('hcr.btn_label', 'Cron jobs'))}</button></div>
-      <div class="nsv-xs-muted-2">${escapeHtml(t('machine.diag_sec', 'Kernel & security'))}</div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('kd.card_hint', 'Check BIOS/UEFI firmware info and kernel hardware errors since boot.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-kernel-btn">${escapeHtml(t('kd.btn_label', 'Kernel log'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmod.card_hint', 'Inspect loaded Linux storage, filesystem, network, and GPU kernel modules.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-modules-btn">${escapeHtml(t('hmod.btn_label', 'Kernel drivers'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsy.card_hint', 'Inspect live Linux /proc/sys tuning parameters (VM, TCP buffers, inotify).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-sysctl-btn">${escapeHtml(t('hsy.btn_label', 'Kernel sysctl'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hclk.card_hint', 'Verify active TSC clocksource health and core kernel hardening sysctls.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-clocksource-btn">${escapeHtml(t('hclk.btn_label', 'Clocksource'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcm.card_hint', 'Audit CPU microcode revision, SMT state, and Spectre/Meltdown mitigations.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cpu-mitigations-btn">${escapeHtml(t('hcm.btn_label', 'CPU mitigations'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsec.card_hint', 'Verify TPM 2.0, EFI Secure Boot, CPU AES-NI crypto offload, and hardware RNG.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hw-security-btn">${escapeHtml(t('hsec.btn_label', 'Hardware security'))}</button></div>
-      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hlg.card_hint', 'Monitor active terminal sessions and recent accepted or failed SSH logins.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-logins-btn">${escapeHtml(t('hlg.btn_label', 'SSH & logins'))}</button></div>
-    </div>`,
+    'machine-diag-mount': String(diagListHtml()),
     'machine-boot-mount': `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbe.card_hint', 'Copies of the system kept before updates, to start from if one goes wrong.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-envs-btn">${escapeHtml(t('hbe.btn_label', 'Boot environments'))}</button></div>`,
   };
 }
@@ -183,104 +156,13 @@ export async function renderMachineCard(mount = document.getElementById('machine
     }
     await renderMachineCard(mount);
   };
+  wireDiagList(/** @type {HTMLElement | undefined} */ (shown.find((el) => el.id === 'machine-diag-mount')));
   $('machine-clock-toggle')?.addEventListener('click', () =>
     send({ clock_automatic: !st.clock.automatic }, 'machine-clock-toggle')
   );
-  $('machine-pressure-btn')?.addEventListener('click', async () => {
-    const { openPressureDialog } = await import('./pressure-dialog.js');
-    openPressureDialog();
-  });
-  $('machine-timers-btn')?.addEventListener('click', async () => {
-    const { openTimersDialog } = await import('./timers-dialog.js');
-    openTimersDialog();
-  });
-  $('machine-logins-btn')?.addEventListener('click', async () => {
-    const { openLoginsDialog } = await import('./logins-dialog.js');
-    openLoginsDialog();
-  });
-  $('machine-sysctl-btn')?.addEventListener('click', async () => {
-    const { openSysctlDialog } = await import('./sysctl-dialog.js');
-    openSysctlDialog();
-  });
-  $('machine-mounts-btn')?.addEventListener('click', async () => {
-    const { openMountsDialog } = await import('./mounts-dialog.js');
-    openMountsDialog();
-  });
-  $('machine-processes-btn')?.addEventListener('click', async () => {
-    const { openProcessesDialog } = await import('./processes-dialog.js');
-    openProcessesDialog();
-  });
-  $('machine-cron-btn')?.addEventListener('click', async () => {
-    const { openCronDialog } = await import('./cron-dialog.js');
-    openCronDialog();
-  });
-  $('machine-modules-btn')?.addEventListener('click', async () => {
-    const { openModulesDialog } = await import('./modules-dialog.js');
-    openModulesDialog();
-  });
-  $('machine-boot-btn')?.addEventListener('click', async () => {
-    const { openBootProfileDialog } = await import('./boot-dialog.js');
-    openBootProfileDialog();
-  });
   $('machine-boot-envs-btn')?.addEventListener('click', async () => {
     const { openBootEnvironmentsDialog } = await import('./boot-envs-dialog.js');
     openBootEnvironmentsDialog();
-  });
-  $('machine-fd-limits-btn')?.addEventListener('click', async () => {
-    const { openFdLimitsDialog } = await import('./fd-limits-dialog.js');
-    openFdLimitsDialog();
-  });
-  $('machine-hw-security-btn')?.addEventListener('click', async () => {
-    const { openHardwareSecurityDialog } = await import('./security-hw-dialog.js');
-    openHardwareSecurityDialog();
-  });
-  $('machine-failed-units-btn')?.addEventListener('click', async () => {
-    const { openFailedUnitsDialog } = await import('./failed-units-dialog.js');
-    openFailedUnitsDialog();
-  });
-  $('machine-cpu-mitigations-btn')?.addEventListener('click', async () => {
-    const { openCpuMitigationsDialog } = await import('./cpu-mitigations-dialog.js');
-    openCpuMitigationsDialog();
-  });
-  $('machine-pcie-links-btn')?.addEventListener('click', async () => {
-    const { openPcieLinksDialog } = await import('./pcie-links-dialog.js');
-    openPcieLinksDialog();
-  });
-  $('machine-thermal-zones-btn')?.addEventListener('click', async () => {
-    const { openThermalZonesDialog } = await import('./thermal-zones-dialog.js');
-    openThermalZonesDialog();
-  });
-  $('machine-vmstat-btn')?.addEventListener('click', async () => {
-    const { openVmstatDialog } = await import('./vmstat-dialog.js');
-    openVmstatDialog();
-  });
-  $('machine-inotify-btn')?.addEventListener('click', async () => {
-    const { openInotifyDialog } = await import('./inotify-dialog.js');
-    openInotifyDialog();
-  });
-  $('machine-acpi-wakeup-btn')?.addEventListener('click', async () => {
-    const { openAcpiWakeupDialog } = await import('./acpi-wakeup-dialog.js');
-    openAcpiWakeupDialog();
-  });
-  $('machine-clocksource-btn')?.addEventListener('click', async () => {
-    const { openClocksourceDialog } = await import('./clocksource-dialog.js');
-    openClocksourceDialog();
-  });
-  $('machine-irqs-btn')?.addEventListener('click', async () => {
-    const { openIrqsDialog } = await import('./irqs-dialog.js');
-    openIrqsDialog();
-  });
-  $('machine-hugepages-btn')?.addEventListener('click', async () => {
-    const { openHugepagesDialog } = await import('./hugepages-dialog.js');
-    openHugepagesDialog();
-  });
-  $('machine-hwi-btn')?.addEventListener('click', async () => {
-    const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
-    openHardwareInventoryDialog();
-  });
-  $('machine-kernel-btn')?.addEventListener('click', async () => {
-    const { openKernelDiagDialog } = await import('./kernel-diag-dialog.js');
-    openKernelDiagDialog();
   });
   $('machine-power-btn')?.addEventListener('click', async () => {
     const { openPowerProfileDialog } = await import('./power-profile-dialog.js');

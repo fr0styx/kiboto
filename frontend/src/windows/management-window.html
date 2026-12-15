@@ -1221,7 +1221,7 @@
                   <div class="net-tools" role="group" aria-labelledby="net-tools-title">
                     <h4 class="net-tools-h" id="net-tools-title" data-i18n="net.tools_title">Tools for a closer look</h4>
                     <div class="net-tools-row">
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-diagnostics" data-i18n="nd.btn_label">Network diagnostics</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-diagnostics" data-i18n="dgt.t_net" aria-haspopup="dialog">Network check</button>
                       <button type="button" class="btn-pill-toggle is-small" id="btn-listening-ports" data-admin-only data-i18n="lp.btn_label">Listening ports</button>
                       <button type="button" class="btn-pill-toggle is-small" id="btn-net-neighbors" data-i18n="nnb.btn_label">Routes and neighbours</button>
                       <button type="button" class="btn-pill-toggle is-small" id="btn-net-sockets" data-i18n="nsock.btn_label">Connections</button>
@@ -3220,10 +3220,12 @@
             <div id="mgmt-pane-sys-diag" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
                 <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span data-i18n="setb.page_diag">Diagnostics</span></div>
-                <div class="mgmt-card-intro-desc" data-i18n="setb.diag_desc">Read-only views of the machine for finding a problem: memory, hardware, start-up, the kernel.</div>
+                <div class="mgmt-card-intro-desc" data-i18n="setb.diag_desc">Looks at the machine, for finding a problem. Nothing here changes anything, and opening this page wakes no drive.</div>
+                <!-- setcv-d: the file for support, as About's Diagnostics for support makes it (administrators only, as its read) -->
+                <button type="button" class="btn-pill-toggle dgx-support" id="dgx-support-file" data-admin-only><svg class="dgx-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg> <span data-i18n="dgt.support">Make a file for support</span></button>
               </div>
               <div class="mgmt-detail-body">
-                <div class="nsv-col-box" id="machine-diag-mount" hidden></div>
+                <div class="dgx-mount" id="machine-diag-mount" hidden></div>
               </div>
             </div>
             <div id="mgmt-pane-sys-power" class="mgmt-tab-pane" style="display: none;">
