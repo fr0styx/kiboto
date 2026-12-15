@@ -13,11 +13,15 @@ import datetime
 import json
 import os
 import sqlite3
+import threading
+import time
+from array import array
 from collections.abc import Callable
 from typing import Any
 
+from backend import db_crypto
 from backend.config import logger
-from backend.services import generated_folders
+from backend.services import generated_folders, index_stamp
 
 SIMILAR_BITS = 6  # perceptual hashes this close count as the same scene
 MAX_LISTED = 20
@@ -161,16 +165,70 @@ def _same(row: sqlite3.Row, principal: Any) -> tuple[list[str], int]:
     )
     dups = {r["canonical_path"] for r in dup_rows}
     similar = 0
-    if phash:
+    near = _near(phash) if phash else []
+    for i in range(0, len(near), _IDS_AT_ONCE):
+        part = near[i : i + _IDS_AT_ONCE]
         sql = "SELECT f.canonical_path, p.phash_hex FROM indexed_files f JOIN photo_assets p ON p.file_id = f.file_id "
-        sql += "WHERE p.phash_hex != '' AND f.canonical_path != ? AND {rbac}"
-        for r in _query(sql, [me], principal):
+        sql += f"WHERE p.file_id IN ({','.join('?' for _ in part)}) AND p.phash_hex != '' AND f.canonical_path != ? "
+        sql += "AND {rbac}"  # the person's access, checked on the near ones alone as on every row before
+        for r in _query(sql, [*part, me], principal):
             d = hamming(phash, r["phash_hex"])
             if d == 0:
                 dups.add(r["canonical_path"])
             elif d <= SIMILAR_BITS:
                 similar += 1
     return sorted(dups)[:MAX_LISTED], similar
+
+
+_IDS_AT_ONCE = 500
+# Every photo's perceptual hash, kept while the index's files stay as they were (index_stamp): the
+# viewer's insights compared the photo shown with each photo of the library, read from the index
+# for every photo shown (A11-PERF-8). Two arrays of numbers, 16 bytes a photo.
+_HASHES: dict[str, Any] = {"stamp": None, "path": "", "ids": array("q"), "hashes": array("Q")}
+_HASHES_LOCK = threading.Lock()
+
+
+def _all_hashes() -> tuple[array, array]:
+    """(file ids, hashes as numbers) of every photo with a hash, from the index or as kept."""
+    engine = _engine()
+    stamp = index_stamp.look(engine.db_path)
+    with _HASHES_LOCK:
+        if stamp is not None and _HASHES["stamp"] == stamp and _HASHES["path"] == engine.db_path:
+            return _HASHES["ids"], _HASHES["hashes"]
+    looked = time.time()
+    ids, hashes = array("q"), array("Q")
+    conn = _conn(engine)
+    if conn is None:
+        return ids, hashes
+    try:
+        sql = "SELECT p.file_id, p.phash_hex FROM photo_assets p JOIN indexed_files f ON f.file_id = p.file_id "
+        for fid, hexed in conn.execute(sql + "WHERE p.phash_hex != ''"):
+            try:
+                value = int(hexed, 16)
+            except (TypeError, ValueError):
+                continue  # compared as 64 bits apart before: never near
+            if 0 <= value < 1 << 64:
+                ids.append(int(fid))
+                hashes.append(value)
+    except (*db_crypto.errors(), ValueError):  # the stdlib's or SQLCipher's
+        logger.debug("[Photos] the photo hashes could not be read", exc_info=True)
+        return array("q"), array("Q")
+    finally:
+        conn.close()
+    with _HASHES_LOCK:
+        kept = stamp if index_stamp.settled(stamp, looked) else None
+        _HASHES.update(stamp=kept, path=engine.db_path, ids=ids, hashes=hashes)
+    return ids, hashes
+
+
+def _near(phash: str) -> list[int]:
+    """The file ids of the photos whose hash is at most SIMILAR_BITS bits from `phash`."""
+    try:
+        mine = int(phash, 16)
+    except ValueError:
+        return []
+    ids, hashes = _all_hashes()
+    return [ids[i] for i, h in enumerate(hashes) if (h ^ mine).bit_count() <= SIMILAR_BITS]
 
 
 def insights(path: str, principal: Any) -> dict[str, Any] | None:
@@ -207,8 +265,8 @@ def folder_rows(folder: str, recursive: bool, principal: Any) -> list[dict[str, 
     (epoch, None when the photo has no date), mtime, width, height, phash."""
     folder = folder.rstrip("/") or "/"
     if recursive:
-        pattern = folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
-        where, params = "f.canonical_path LIKE ? ESCAPE '\\'", [pattern]
+        # a range of the path index ('0' sorts right after '/'), not a LIKE that reads every row (A11-PERF-15)
+        where, params = "f.canonical_path >= ? AND f.canonical_path < ?", [folder + "/", folder + "0"]
     else:
         where, params = "f.parent_dir = ?", [folder]
     out = []

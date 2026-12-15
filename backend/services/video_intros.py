@@ -39,6 +39,9 @@ MAX_MARK_S = 600.0  # a mark is at most ten minutes long
 COMPARE = 4  # an episode is compared with at most this many others
 MAX_EPISODES = 40  # episodes of one season read at most
 TICK_S = 600.0  # one season every ten minutes at most
+# Seasons are read only at night, local time (A11-PERF-17): a big library takes days of reading, and
+# by day each read kept the drives it woke up from going back to sleep
+NIGHT_HOURS = (1, 6)
 PAUSE_S = 2.0  # between two episodes, so the reading never takes the processor for long
 
 
@@ -326,7 +329,7 @@ def tick(now: float | None = None) -> str | None:
     """Reads one season that changed since it was last read and whose drives are all awake; the
     season's key, or None when there was nothing to do (off, not ready, too soon, all read)."""
     now = time.time() if now is None else now
-    if not is_on() or not ready() or now - _LAST["at"] < TICK_S:
+    if not is_on() or not ready() or not at_night(now) or now - _LAST["at"] < TICK_S:
         return None
     _LAST["at"] = now
     done = _table(_read(cached=False), "seasons")
@@ -341,6 +344,11 @@ def tick(now: float | None = None) -> str | None:
     return None
 
 
-def due() -> bool:
-    """Whether the scheduler should start a pass (cheap: the setting and the program)."""
-    return is_on() and ready()
+def at_night(now: float) -> bool:
+    """Whether `now` falls in NIGHT_HOURS on this NAS's clock."""
+    return NIGHT_HOURS[0] <= time.localtime(now).tm_hour < NIGHT_HOURS[1]
+
+
+def due(now: float | None = None) -> bool:
+    """Whether the scheduler should start a pass (cheap: the setting, the program and the hour)."""
+    return is_on() and ready() and at_night(time.time() if now is None else now)

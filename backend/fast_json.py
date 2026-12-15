@@ -72,13 +72,22 @@ def _clean(obj: Any) -> Any:
 
 
 def _encode(obj: Any, handler: Callable[[Any], Any]) -> bytes:
-    def deep(o: Any) -> Any:
-        # what the handler returns (a numpy array's list, a dataclass's dict) is cleaned too
-        return _clean(handler(o))
+    # Almost every answer has string (or int) keys and no NaN: json.dumps takes it as it is, and the
+    # copy _clean makes in pure Python (most of the cost, A11-PERF-13) is skipped. allow_nan=False
+    # makes NaN or Infinity raise ValueError and a key json refuses (a date, an Enum) raises
+    # TypeError; only then is everything cleaned first, with the same output as always.
+    try:
+        text = json.dumps(obj, default=handler, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    except (ValueError, TypeError):  # cleaned below; a value nothing can serialize raises there again
+        text = None
+    if text is None:
 
-    return json.dumps(_clean(obj), default=deep, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode(
-        "utf-8"
-    )
+        def deep(o: Any) -> Any:
+            # what the handler returns (a numpy array's list, a dataclass's dict) is cleaned too
+            return _clean(handler(o))
+
+        text = json.dumps(_clean(obj), default=deep, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return text.encode("utf-8")
 
 
 def dumps_bytes(obj: Any, default: Callable[[Any], Any] | None = None) -> bytes:

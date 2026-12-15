@@ -1561,7 +1561,7 @@ request and response schemas.
 | `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({up_next, new_shows, new_films, new_home, lists, counts, status, indexed, why, can_manage, limited}): `up_next` has one card… |
 | `DELETE` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Removes the video's mark; `intro` is what is left (one found by comparing episodes) or null |
 | `PUT` | `/api/v1/videos/intro` | any of `shares:read`, `storage:read`, `system:view` | Marks where the video's intro starts and ends (seconds), for everyone who may watch it; a mark wins over an intro that was found |
-| `PUT` | `/api/v1/videos/intros` | `system:config` | Turns finding intros on or off for the household: each season's episodes are compared while their drives are awake, one season at a time |
+| `PUT` | `/api/v1/videos/intros` | `system:config` | Turns finding intros on or off for the household: each season's episodes are compared at night (01:00 to 06:00) while their drives are aw… |
 | `GET` | `/api/v1/videos/item` | any of `shares:read`, `storage:read`, `system:view` | A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index and the person's records hold, and whether its… |
 | `GET` | `/api/v1/videos/library` | any of `shares:read`, `storage:read`, `system:view` | Where the videos come from: the folders Kib reads (for Videos, Photos and search together) with each one's number of videos, state (readi… |
 | `PUT` | `/api/v1/videos/library/kind` | `ai:manage` | What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home videos, or auto (guess again) |

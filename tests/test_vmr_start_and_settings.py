@@ -279,3 +279,44 @@ def test_screen_picture_is_cheap_and_204_when_there_is_none(client, auth_headers
     again = client.get("/api/vms/vm-scr/screenshot", headers=auth_headers)
     assert first.status_code == 200 and first.headers["content-type"] == "image/png" and again.content == first.content
     assert len(asked) == 1 and asked[0]["format"] == "png"  # one dump for both: kept a few seconds
+
+
+def test_the_screen_picture_is_written_beside_the_sockets_not_on_the_pool(client, auth_headers, monkeypatch, tmp_path):
+    """A11-PERF-3: QEMU writes the picture into the machine's runtime folder (memory, under /run);
+    the machine's pool folder only when that fails."""
+    import backend.api.vms as vms_api
+    from backend.services import vm_unit
+
+    vm_qemu._save_vms([rec("vm-run", "run")])
+    monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: True)
+    run = tmp_path / "run" / "vm-run"
+    run.mkdir(parents=True)
+    monkeypatch.setattr(vm_unit, "vm_socket_dir", lambda vm_id: str(run))
+    written = []
+    refuse = []
+
+    def dump(vm_id, cmd, args=None, *a, **k):
+        written.append(os.path.dirname(args["filename"]))
+        if args["filename"].startswith(str(run)) and refuse:
+            return {"error": {"desc": "could not open"}}
+        with open(args["filename"], "wb") as f:
+            f.write(b"\x89PNG fake")
+        return {"return": {}}
+
+    monkeypatch.setattr(vm_qemu, "_qmp_command", dump)
+    vms_api._SCREENS.clear()
+    assert client.get("/api/vms/vm-run/screenshot", headers=auth_headers).status_code == 200
+    assert written == [str(run)]
+    refuse.append(1)
+    vms_api._SCREENS.clear()
+    assert client.get("/api/vms/vm-run/screenshot", headers=auth_headers).status_code == 200
+    assert written[1] == str(run)  # tried there first (as PNG, then as the older QEMU's picture)
+    assert os.path.basename(written[-1]) == "vm-run" and os.path.dirname(written[-1]).endswith("vms")
+    monkeypatch.setattr(vm_unit, "vm_socket_dir", lambda vm_id: "/tmp")  # the shared fallback: never used
+    assert vms_api._screen_dir("vm-run") == ""
+
+    def bad(vm_id):
+        raise ValueError("Invalid virtual machine id.")
+
+    monkeypatch.setattr(vm_unit, "vm_socket_dir", bad)
+    assert vms_api._screen_dir("vm-run") == ""

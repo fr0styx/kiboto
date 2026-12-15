@@ -100,6 +100,35 @@ def _paths(key: str) -> tuple[str, str]:
 TOUCH_EVERY_SECS = 86400.0
 
 
+def cached_as(path: str, size: int, mtime_ns: int, limit: int = THUMB_SIZE) -> bool:
+    """cached() for a file whose size and time the caller already knows (the AI index's row): the
+    original is not looked at (A11-PERF-4). A RAW file still reads its sidecar's turn."""
+    limit = max(32, min(int(limit), MAX_SIZE))
+    hit, fail = _paths(_key_of(path, int(size), int(mtime_ns), limit, turn_of(path)))
+    return os.path.exists(hit) or os.path.exists(fail)
+
+
+def cache_bytes() -> int:
+    """About how much the cache holds: counted once by walking it, then kept up to date by writes
+    and trims (the cache is in the data folder, not on the array's disks)."""
+    global _approx_bytes
+    with _state_lock:
+        known = _approx_bytes
+    if known is not None:
+        return known
+    total = 0
+    for root, _dirs, files in os.walk(cache_dir()):
+        for name in files:
+            try:
+                total += os.stat(os.path.join(root, name)).st_size
+            except OSError:
+                logger.debug("Cache entry vanished: %s", name)
+    with _state_lock:
+        if _approx_bytes is None:
+            _approx_bytes = total
+        return _approx_bytes
+
+
 def cached(path: str, limit: int = THUMB_SIZE) -> bool:
     """True when the thumbnail, or the note that the file can't be decoded, is already cached."""
     limit = max(32, min(int(limit), MAX_SIZE))

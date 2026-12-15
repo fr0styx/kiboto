@@ -396,8 +396,8 @@ def _run_media_sweep(now: float) -> None:
 
 
 def _run_intros(now: float) -> None:
-    """Skip intro: one season's episodes compared while their drives are awake (video_intros; on
-    unless an administrator turned it off, and only where fpcalc may run)."""
+    """Skip intro: one season's episodes compared at night while their drives are awake
+    (video_intros; on unless an administrator turned it off, and only where fpcalc may run)."""
     try:
         from backend.services import video_intros
 

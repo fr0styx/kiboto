@@ -221,9 +221,12 @@ def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any
         img_format = str(img.format or "JPEG").upper()
         info_dict = dict(img.info or {})
 
+        # A JPEG is decoded at about twice the small picture's size, not whole (A11-PERF-6): the
+        # size kept is the photo's own
+        stored = photo_thumb.reduced_decode(img)
         # Turned upright first: its size, thumbnail and colours are the photo as it is seen
-        seen, _turn = photo_thumb.upright(img)
-        orig_w, orig_h = seen.size
+        seen, turn = photo_thumb.upright(img)
+        orig_w, orig_h = photo_thumb.upright_size(stored, turn)
         rgb_img = seen.convert("RGB")
 
         # 1. The index's small picture for zero-disk-touch UI grids

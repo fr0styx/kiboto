@@ -266,6 +266,32 @@ Photos: a pair's stars, tags, caption and favourite are one set, kept in the pai
 
 Phones: the dock and the bottom sheet no longer draw a blur nobody could see through their nearly solid fill, so scrolling is smoother.
 
+Videos: Home, the sections and a video's page answer from the catalogue Kiboto already holds while Kib's index is unchanged, instead of reading the whole file index for each video on the page. On a large index Videos Home opens in a moment instead of taking many seconds.
+
+Videos: Films, TV shows and Home videos can be asked for a page at a time (limit and offset on the section request, with the total and where the next page starts). Without them the whole section comes as before.
+
+Photos: the pages that follow the first one in the library come from the list read for the first page (kept 30 seconds, for that person and sign-in only, and read again when the index changes), so scrolling a large library no longer reads and sorts all of it for every 300 photos.
+
+Photos: the viewer's details (look-alikes and copies) compare the open photo with the library from a list of picture fingerprints kept in memory, instead of reading every photo's fingerprint from the index for each photo shown.
+
+Photos: a page of thumbnails checks the person's access with one set of rules, built once every two seconds at most, and reads the index through its warm connection.
+
+Photos: reading faces waits while the NAS is busy, uses at most half the processor cores at the lowest priority, reads the library once per pass instead of passing every photo already read again for each batch, and no longer holds up Kib's indexing while it looks for photos to read.
+
+Kib's index: a JPEG photo is decoded at about 1024 pixels instead of at full size to make its small picture and fingerprint (a 24-megapixel photo used about 70 MB for this, now a few), and the background reading runs at a lower processor and disk priority so file sharing and the pages stay quick.
+
+Kib's index: reading a folder again no longer loads every file Kib knows under it into memory first; it looks up one folder at a time.
+
+Thumbnails: the background pass that makes thumbnails ahead of time skips photos Kib's index already has a picture of, tells from the index whether a thumbnail is made without looking at the file on its drive, and stops once the thumbnail cache is 70% full, so it no longer makes again what the cache had to drop.
+
+Videos: Skip intro compares episodes only at night (01:00 to 06:00), still only from drives that are awake, so drives that woke up by day can go back to sleep.
+
+Virtual Machines: the live screen picture of a running machine is written to its folder in memory beside its connections, not to its folder on the pool.
+
+Files: Recent on Files Home, the photo timeline of a folder and Search in a folder and its subfolders find their rows through the index's own lookups instead of reading the whole file index or activity log, and a folder's photo list is parsed once while it is unchanged.
+
+Every API answer is written out about three times faster when it holds nothing that needs cleaning first (almost all of them).
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

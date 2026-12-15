@@ -386,17 +386,21 @@ def mask_home(path: str, homes: str) -> str:
     return prefix + owner + ("/…" if rest else "")
 
 
+_FOR_USER_COLS = ("ts", "ip", "action", "path", "target", "detail", "via", "protocol", "device")
+# lower(username) is read from its own index (db.idx_file_activity_user_lower), not by walking the log
+_FOR_USER_SQL = (
+    f"SELECT {', '.join(_FOR_USER_COLS)} FROM file_activity WHERE lower(username) = lower(?) ORDER BY id DESC LIMIT ?"
+)
+
+
 def for_user(username: str, limit: int = 5000) -> list[dict[str, Any]]:
     """Their own entries, newest first (export, SEC-32; their Recent list, FM-1), with their own
     changes inside private folders that are kept in memory only."""
     from backend.db import db_read_session
 
-    cols = ("ts", "ip", "action", "path", "target", "detail", "via", "protocol", "device")
+    cols = _FOR_USER_COLS
     with db_read_session() as conn:
-        rows = conn.execute(
-            f"SELECT {', '.join(cols)} FROM file_activity WHERE lower(username) = lower(?) ORDER BY id DESC LIMIT ?",
-            (username, limit),
-        ).fetchall()
+        rows = conn.execute(_FOR_USER_SQL, (username, limit)).fetchall()
     out = [_row(dict(zip(cols, r, strict=True))) for r in rows]
     with _PRIVATE_LOCK:
         mine = list(_PRIVATE.get((username or "").lower()) or [])

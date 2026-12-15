@@ -225,13 +225,13 @@ def test_an_episode_fpcalc_cannot_read_is_left_without_an_intro(season, monkeypa
 def test_the_scheduler_starts_a_pass_only_when_it_is_due(monkeypatch):
     started = []
     monkeypatch.setattr(scheduler, "on_its_own", lambda name, fn, *a, **_kw: started.append(name) or True)
-    monkeypatch.setattr(video_intros, "due", lambda: False)
+    monkeypatch.setattr(video_intros, "due", lambda *_a, **_kw: False)
     scheduler._run_intros(1.0)
-    monkeypatch.setattr(video_intros, "due", lambda: True)
+    monkeypatch.setattr(video_intros, "due", lambda *_a, **_kw: True)
     scheduler._run_intros(2.0)
     assert started == ["intros"]
 
-    def broken():
+    def broken(*_a, **_kw):
         raise OSError("disk")
 
     monkeypatch.setattr(video_intros, "due", broken)

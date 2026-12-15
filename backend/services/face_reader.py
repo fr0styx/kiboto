@@ -52,6 +52,9 @@ class Reader:
         cv2 = self.cv2
         if not hasattr(cv2, "FaceDetectorYN") or not hasattr(cv2, "FaceRecognizerSF"):
             raise RuntimeError("this OpenCV has no YuNet or SFace")
+        threads = getattr(cv2, "setNumThreads", None)
+        if callable(threads):  # half the cores at most: Samba and the web pages keep the rest (A11-PERF-7)
+            threads(max(1, (os.cpu_count() or 2) // 2))
         self.detector = cv2.FaceDetectorYN.create(detector, "", (320, 320), MIN_SCORE, NMS, TOP_K)
         self.recogniser = cv2.FaceRecognizerSF.create(recogniser, "")
 
@@ -127,5 +130,14 @@ def main(argv: list[str], stdin: Any = None, stdout: Any = None) -> int:
     return 0
 
 
+def gentle() -> None:
+    """This process gives way to everything else on the NAS: the lowest processor priority."""
+    try:
+        os.nice(19)
+    except OSError:
+        sys.stderr.write("face reader: the priority stays as it was\n")
+
+
 if __name__ == "__main__":
+    gentle()
     sys.exit(main(sys.argv))

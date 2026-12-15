@@ -70,9 +70,11 @@ class _Index:
         conn = sqlite3.connect(path)
         conn.execute(
             "CREATE TABLE indexed_files (file_id INTEGER PRIMARY KEY, canonical_path TEXT, modality TEXT,"
-            " parse_status TEXT, backing_dev TEXT)"
+            " parse_status TEXT, backing_dev TEXT, size_bytes INTEGER DEFAULT 0, mtime_ns INTEGER DEFAULT 0)"
         )
-        conn.executemany("INSERT INTO indexed_files VALUES (?, ?, ?, ?, ?)", rows)
+        conn.execute("CREATE TABLE photo_assets (file_id INTEGER PRIMARY KEY, thumb_webp BLOB)")
+        cols = "file_id, canonical_path, modality, parse_status, backing_dev"
+        conn.executemany(f"INSERT INTO indexed_files ({cols}) VALUES (?, ?, ?, ?, ?)", rows)
         conn.commit()
         conn.close()
 

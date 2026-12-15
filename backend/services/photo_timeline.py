@@ -23,6 +23,7 @@ import os
 import re
 import threading
 import time
+from collections import OrderedDict
 from typing import Any
 
 from backend import config
@@ -33,6 +34,10 @@ SCAN_TTL = 600.0
 MAX_FILES = 50_000
 _SCANS: dict[str, threading.Thread] = {}
 _SCANS_LOCK = threading.Lock()
+# the last kept scans as read, by file and its stamp: each page of a folder's timeline re-read and
+# re-parsed up to 8 MB of JSON (A11-PERF-15). Only a few, so a walk through many folders keeps little.
+_PARSED: OrderedDict[str, tuple[Any, Any]] = OrderedDict()
+_PARSED_MAX = 2
 _DATE = re.compile(r"(\d{4}):(\d\d):(\d\d)[ T](\d\d):(\d\d):(\d\d)")
 
 
@@ -132,9 +137,7 @@ def _run_scan(folder: str, recursive: bool, known: dict[str, float | None], key:
 
 def _cached(folder: str, recursive: bool, awake: bool) -> tuple[list[list[Any]] | None, bool]:
     """(items, fresh) of a kept scan; a stale one still answers while a new one is made."""
-    from backend.fsutil import read_json
-
-    data = read_json(_cache_file(folder, recursive), None)
+    data = _read_kept(_cache_file(folder, recursive))
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         return None, False
     fresh = time.time() - float(data.get("built_at") or 0) < SCAN_TTL
@@ -144,6 +147,28 @@ def _cached(folder: str, recursive: bool, awake: bool) -> tuple[list[list[Any]] 
         except OSError:
             fresh = False
     return data["items"], fresh
+
+
+def _read_kept(path: str) -> Any:
+    """A kept scan's JSON, parsed once per state of its file (None when there is none)."""
+    from backend.fsutil import file_stamp, read_json
+
+    try:
+        stamp = file_stamp(path)
+    except OSError:
+        return None
+    with _SCANS_LOCK:
+        hit = _PARSED.get(path)
+        if hit is not None and hit[0] == stamp:
+            _PARSED.move_to_end(path)
+            return hit[1]
+    data = read_json(path, None)
+    with _SCANS_LOCK:
+        _PARSED[path] = (stamp, data)
+        _PARSED.move_to_end(path)
+        while len(_PARSED) > _PARSED_MAX:
+            _PARSED.popitem(last=False)
+    return data
 
 
 def start_scan(folder: str, recursive: bool, known: dict[str, float | None]) -> bool:

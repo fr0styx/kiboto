@@ -13,9 +13,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -169,19 +169,51 @@ def _limited(principal: AuthenticatedPrincipal) -> bool:
     return video_ratings.limit_for(_user(principal)) is not None
 
 
+MAX_SECTION_PAGE = 1000
+
+
 @router.get("/videos/section", dependencies=[READ])
 def videos_section(
-    kind: Literal["films", "shows", "home"], principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    kind: Literal["films", "shows", "home"],
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_SECTION_PAGE)] = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first);
-    `limited` says an age limit hides some videos from this person."""
+    `limited` says an age limit hides some videos from this person. With `limit`, one page of them
+    from `offset` (A11-PERF-11), with `total` and `next_offset` (None after the last page); without
+    it, all of them as before."""
     readable = indexed_path_checker(principal)
     places = places_for(principal)
     vis = _visible(principal, readable)
     if kind == "shows":
-        return {"kind": kind, "shows": video_sections.shows(vis, places), "limited": _limited(principal)}
+        shows = video_sections.shows(vis, places)
+        return {
+            "kind": kind,
+            "shows": _paged(shows, offset, limit),
+            "limited": _limited(principal),
+            **_pages(shows, offset, limit),
+        }
     items = video_sections.films(vis, places) if kind == "films" else video_sections.home_videos(vis, places)
-    return {"kind": kind, "items": [i for i in items if allowed(principal, i)], "limited": _limited(principal)}
+    items = [i for i in items if allowed(principal, i)]
+    return {
+        "kind": kind,
+        "items": _paged(items, offset, limit),
+        "limited": _limited(principal),
+        **_pages(items, offset, limit),
+    }
+
+
+def _paged(found: list[Any], offset: int, limit: int | None) -> list[Any]:
+    return found if limit is None else found[offset : offset + limit]
+
+
+def _pages(found: list[Any], offset: int, limit: int | None) -> dict[str, Any]:
+    """total and next_offset of a section asked a page at a time (nothing when asked whole)."""
+    if limit is None:
+        return {}
+    nxt = offset + limit
+    return {"total": len(found), "offset": offset, "next_offset": nxt if nxt < len(found) else None}
 
 
 @router.get("/videos/show", dependencies=[READ])

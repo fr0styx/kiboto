@@ -13,6 +13,7 @@ awake, and 0 one that could not be made again (the old one stays).
 from __future__ import annotations
 
 import io
+import math
 from typing import Any
 
 from PIL import Image, ImageOps
@@ -43,6 +44,31 @@ def upright(img: Any) -> tuple[Any, int]:
         return ImageOps.exif_transpose(img), turn
     except (OSError, ValueError, SyntaxError):
         return img, 1
+
+
+DECODE_EDGE = 2 * EDGE  # what the index decodes a JPEG down to at least: the small picture stays sharp
+
+
+def reduced_decode(img: Any, edge: int = DECODE_EDGE) -> tuple[int, int]:
+    """Asks the decoder for a picture of at least `edge` pixels on its long side instead of the whole
+    photo (JPEG decodes at 1/2, 1/4 or 1/8 of its size: a 24 MP photo is no longer 72 MB of pixels,
+    and decoding takes half the time, A11-PERF-6); returns the photo's own size, as stored. Other
+    formats decode whole, as before. Call before anything loads the pixels."""
+    full = tuple(img.size)
+    w, h = int(full[0]), int(full[1])
+    if w <= edge and h <= edge:
+        return w, h
+    scale = edge / float(max(w, h))
+    try:
+        img.draft(img.mode, (max(1, math.ceil(w * scale)), max(1, math.ceil(h * scale))))
+    except (OSError, ValueError, AttributeError):  # not a format that can: decoded whole
+        return w, h
+    return w, h
+
+
+def upright_size(size: tuple[int, int], turn: int) -> tuple[int, int]:
+    """A stored size as the photo is seen once turned upright by EXIF orientation `turn`."""
+    return (size[1], size[0]) if turn in (5, 6, 7, 8) else (size[0], size[1])
 
 
 def encode(rgb: Any, edge: int = EDGE) -> tuple[bytes, int]:

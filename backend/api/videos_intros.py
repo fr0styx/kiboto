@@ -78,6 +78,6 @@ def delete_intro(path: str, principal: AuthenticatedPrincipal = Depends(get_curr
 
 @router.put("/videos/intros", dependencies=[CONFIG])
 def put_intros(body: IntrosIn) -> IntrosOut:
-    """Turns finding intros on or off for the household: each season's episodes are compared while
-    their drives are awake, one season at a time. Off by default."""
+    """Turns finding intros on or off for the household: each season's episodes are compared at
+    night (01:00 to 06:00) while their drives are awake, one season at a time. Off by default."""
     return IntrosOut.model_validate(video_intros.set_on(body.on))

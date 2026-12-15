@@ -337,6 +337,9 @@ def _create_file_activity(conn: sqlite3.Connection) -> None:
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_file_activity_ts ON file_activity(ts)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_file_activity_user ON file_activity(username, id)")
+    # one person's own entries, newest first, whatever case the name was written in (Files' Recent
+    # list, the export): without it each look walked the whole log (A11-PERF-16)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_file_activity_user_lower ON file_activity(lower(username), id)")
 
 
 def get_app_config_value(key: str, default: Any = None) -> Any:

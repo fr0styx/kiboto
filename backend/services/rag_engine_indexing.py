@@ -2,7 +2,6 @@
 
 # pyright: reportAttributeAccessIssue=false
 
-import bisect
 import hashlib
 import json
 import os
@@ -158,6 +157,51 @@ def folder_inside(path: str, folders: list[str]) -> str:
         if f and f != "." and (norm == f or norm.startswith(f.rstrip("/") + "/")):
             return f
     return ""
+
+
+SYNC_NICE = 10  # the background reading's processor priority (19 is the lowest)
+_KNOWN = (
+    "SELECT file_id, canonical_path, mtime_ns, size_bytes, sha256_hash, index_version, parse_status FROM indexed_files"
+)
+
+
+def known_in(conn: Any, folder: str) -> dict[str, Any]:
+    """The index's entries of the files right in `folder`, by path (idx_files_parent)."""
+    return {r["canonical_path"]: r for r in conn.execute(_KNOWN + " WHERE parent_dir = ?", (folder,))}
+
+
+def known_at(conn: Any, path: str, root: str) -> Any:
+    """The index's entry of one file inside `root` (the run's root itself included), or None."""
+    if path != root and not path.startswith(root.rstrip("/") + "/"):
+        return None
+    return conn.execute(_KNOWN + " WHERE canonical_path = ?", (path,)).fetchone()
+
+
+def gone_below(conn: Any, prefix: str, kept: set[str]) -> set[int]:
+    """The ids of every entry under the subfolders of the folder `prefix` (ending in "/") whose name
+    is not among `kept`: subfolders that are gone (AI-34). It steps from one subfolder to the next
+    through the folder index, skipping the whole of each one it has seen, so a folder costs a few
+    lookups per subfolder instead of a read of everything below it (A11-PERF-5)."""
+    out: set[int] = set()
+    done: set[str] = set()
+    hi, lo, op = prefix[:-1] + "0", prefix, ">="
+    while True:
+        row = conn.execute(
+            f"SELECT MIN(parent_dir) FROM indexed_files WHERE parent_dir {op} ? AND parent_dir < ?", (lo, hi)
+        )
+        found = row.fetchone()[0]
+        if found is None:
+            return out
+        first = found[len(prefix) :].split("/", 1)[0]
+        if first in done:  # inside a subfolder already seen: on past all of it
+            lo, op = prefix + first + "0", ">="
+            continue
+        done.add(first)
+        lo, op = found, ">"
+        if first not in kept:
+            child = prefix + first
+            sql = "SELECT file_id FROM indexed_files WHERE canonical_path >= ? AND canonical_path < ?"
+            out.update(int(r[0]) for r in conn.execute(sql, (child + "/", child + "0")))
 
 
 def read_nothing(status: str, path: str, message: str) -> dict[str, Any]:
@@ -417,6 +461,10 @@ class RagIndexingMixin:
                 ignored("backend.services.rag_engine.RagSearchEngine.start_background_sync")
 
         def _worker() -> None:
+            from backend.services import thread_priority
+
+            # the reading gives way to Samba, the pages and the streams (A11-PERF-6)
+            thread_priority.lower_this_thread(SYNC_NICE)
             try:
                 self.index_paths(
                     paths=paths,
@@ -722,27 +770,12 @@ class RagIndexingMixin:
         any_subpath_deferred = False
         stopped_early = False
 
+        walk_conn = None
         try:
-            # Preload existing file metadata for microsecond incremental fast-skip
-            conn_ro = self._get_conn(readonly=True)
-            try:
-                prefix_slash = norm_root.rstrip("/") + "/"
-                prefix_upper = norm_root.rstrip("/") + "0"
-                rows = conn_ro.execute(
-                    """
-                    SELECT file_id, canonical_path, mtime_ns, size_bytes, sha256_hash, index_version, parse_status
-                    FROM indexed_files
-                    WHERE canonical_path = ? OR (canonical_path >= ? AND canonical_path < ?)
-                    """,
-                    (norm_root, prefix_slash, prefix_upper),
-                ).fetchall()
-                existing_map: dict[str, sqlite3.Row] = {r["canonical_path"]: r for r in rows}
-            finally:
-                conn_ro.close()
-            by_dir: dict[str, list[sqlite3.Row]] = {}
-            for r in rows:
-                by_dir.setdefault(os.path.dirname(r["canonical_path"]), []).append(r)
-            sorted_paths = sorted(existing_map)
+            # What the index knows is read one folder at a time as the walk enters it (A11-PERF-5):
+            # holding every entry under the root took about 550 bytes a file (550 MB for a million)
+            walk_conn = self._get_conn(readonly=True)
+            excl_set = {os.path.normpath(p) for p in (cfg.get("excluded_paths") or []) if p}  # once per run
             # AI-34: a run that reached the file limit left a cursor; this one starts there
             cursor = [self._read_cursor(norm_root).split("/") or None]
             if cursor[0] == [""]:
@@ -751,24 +784,15 @@ class RagIndexingMixin:
             stale_ids: set[int] = set()
             upgrade_waiting = [0]
 
-            def _under(prefix: str) -> list[sqlite3.Row]:
-                lo = bisect.bisect_left(sorted_paths, prefix)
-                hi = bisect.bisect_left(sorted_paths, prefix[:-1] + "0")
-                return [existing_map[p] for p in sorted_paths[lo:hi]]
-
-            def _clean_dir(current_dir: str, kept_names: set[str], listed: bool) -> None:
+            def _clean_dir(current_dir: str, kept_names: set[str], listed: bool, here: dict[str, Any]) -> None:
                 """The index entries of a fully scanned folder that are gone: its files not seen
                 this run, and everything under subfolders that no longer exist (AI-34)."""
-                for r in by_dir.get(current_dir, []):
+                for r in here.values():
                     if int(r["file_id"]) not in seen_file_ids:
                         stale_ids.add(int(r["file_id"]))
                 if not listed or os.path.normpath(current_dir) in ("/mnt/user", "/mnt/storage"):
                     return  # an empty listing may be an unmounted pool; a union root, a stopped array
-                prefix = current_dir.rstrip("/") + "/"
-                for r in _under(prefix):
-                    first = r["canonical_path"][len(prefix) :].split("/", 1)[0]
-                    if first not in kept_names and "/" in r["canonical_path"][len(prefix) :]:
-                        stale_ids.add(int(r["file_id"]))
+                stale_ids.update(gone_below(walk_conn, current_dir.rstrip("/") + "/", kept_names))
 
             def _wait_if_paused_or_stopped() -> bool:
                 """Returns True if stop was requested, or blocks cooperatively while paused."""
@@ -834,7 +858,7 @@ class RagIndexingMixin:
                     return
 
                 is_top_union_root = os.path.normpath(current_dir) in ("/mnt/user", "/mnt/storage")
-                excl_set = {os.path.normpath(p) for p in (self.get_config().get("excluded_paths") or []) if p}
+                here = known_in(walk_conn, current_dir)  # this folder's entries in the index, by path
                 complete = True  # every entry handled: the folder may be cleaned (AI-34)
                 kept_names = {e.name for e in entries}
 
@@ -912,15 +936,13 @@ class RagIndexingMixin:
                     except Exception:
                         continue
 
-                    if ext not in VIDEO_EXTENSIONS and ext not in AUDIO_EXTENSIONS:
-                        if st.st_size <= 0 or st.st_size > MAX_INDEX_FILE_BYTES:
-                            continue
-                    else:
-                        if st.st_size <= 0:
-                            continue
+                    media = ext in VIDEO_EXTENSIONS or ext in AUDIO_EXTENSIONS  # no size limit
+                    if st.st_size <= 0 or (not media and st.st_size > MAX_INDEX_FILE_BYTES):
+                        continue
 
                     c_path = os.path.realpath(entry.path)
-                    cached_row = existing_map.get(c_path)
+                    in_here = os.path.dirname(c_path) == current_dir  # else reached through a link above
+                    cached_row = here.get(c_path) if in_here else known_at(walk_conn, c_path, norm_root)
                     unchanged = (
                         cached_row is not None
                         and int(cached_row["mtime_ns"]) == int(st.st_mtime_ns)
@@ -968,7 +990,7 @@ class RagIndexingMixin:
                         time.sleep(0.002)
 
                 if complete and not stopped_early:
-                    _clean_dir(current_dir, kept_names, bool(entries))
+                    _clean_dir(current_dir, kept_names, bool(entries), here)
 
             if os.path.isfile(norm_root):
                 if not _wait_if_paused_or_stopped():
@@ -982,7 +1004,7 @@ class RagIndexingMixin:
                         ext,
                         st.st_size,
                         st.st_mtime_ns,
-                        existing_map.get(c_path),
+                        known_at(walk_conn, c_path, norm_root),
                         respect_standby=respect_standby,
                         force_wake=force_wake,
                     )
@@ -1069,6 +1091,8 @@ class RagIndexingMixin:
                 "upgrade_waiting": upgrade_waiting[0],
             }
         finally:
+            if walk_conn is not None:
+                walk_conn.close()
             if _reset_control_flags:
                 self._is_indexing = False
 

@@ -9,7 +9,16 @@ table (tests/test_arc24_schema_home.py).
 
 META = "CREATE TABLE IF NOT EXISTS rag_meta (key TEXT PRIMARY KEY, value TEXT)"
 
-INDEX = """
+# The index's .nfo files and the pictures that can be a video's poster (media_sidecars.local_art's
+# names), for the Videos catalogue (video_catalog). Its own partial index below answers them without
+# reading every row: the query's WHERE must be this very text for SQLite to use it (A11-PERF-1).
+SIDE_FILES = (
+    "lower(file_name) LIKE '%.nfo' OR lower(file_name) LIKE '%poster.%' OR lower(file_name) LIKE '%cover.%'"
+    " OR lower(file_name) LIKE 'folder.%'"
+)
+
+INDEX = (
+    """
 CREATE TABLE IF NOT EXISTS indexed_files (
     file_id INTEGER PRIMARY KEY AUTOINCREMENT,
     canonical_path TEXT UNIQUE NOT NULL,
@@ -53,6 +62,11 @@ CREATE TABLE IF NOT EXISTS doc_tags_done (file_id INTEGER PRIMARY KEY);
 -- the fallback re-embed check runs every 5 minutes; without this it scanned every file (PERF-5)
 CREATE INDEX IF NOT EXISTS idx_files_fallback_vectors ON indexed_files(file_id)
     WHERE parse_status = 'ok' AND embedding_model = 'kiboto_lexical_384d';
+-- the Videos catalogue's side files (SIDE_FILES): every look at Videos counted them by reading
+-- every row (A11-PERF-1)
+CREATE INDEX IF NOT EXISTS idx_files_side ON indexed_files(file_id) WHERE """
+    + SIDE_FILES
+    + """;
 
 CREATE TABLE IF NOT EXISTS document_chunks (
     chunk_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -246,6 +260,7 @@ CREATE TABLE IF NOT EXISTS rag_deferred_queue (
 );
 CREATE INDEX IF NOT EXISTS idx_deferred_dev ON rag_deferred_queue(backing_dev, priority DESC);
 """
+)
 
 TAGS = (
     "CREATE TABLE IF NOT EXISTS doc_tags (file_id INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (file_id, tag))",

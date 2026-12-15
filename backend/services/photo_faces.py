@@ -32,13 +32,14 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from backend import config
+from backend import config, db_crypto
 from backend.config import logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import face_fetch, face_model, photo_index, rag_schema
 
 BATCH = 16
 PAUSE = 0.5  # seconds between batches, so the index stays free for searches
+BUSY_PAUSE_S = 30.0  # how long reading waits while the NAS is busy before it looks again (A11-PERF-7)
 MIN_FACES = 2  # a person shows once this many faces are theirs
 MAX_NAME = 60
 MAX_PEOPLE = 500
@@ -249,19 +250,42 @@ def _read_rows(model: Any, rows: list[Any], strikes: dict[int, int]) -> tuple[li
     return found, None
 
 
-def run_batch(model: Any, limit: int = BATCH) -> int:
+def _pending_rows(sql: str, params: list[Any]) -> list[Any]:
+    """The photos a batch reads, asked on a read-only connection outside the index's write lock (the
+    indexer waited behind it, A11-PERF-7); through the write lock only when that is not possible
+    (no face was read yet here: the tables are made there)."""
+    conn = photo_index._conn(_engine())
+    if conn is not None:
+        try:
+            return conn.execute(sql, params).fetchall()
+        except (*db_crypto.errors(), ValueError):  # the stdlib's or SQLCipher's (no face table yet)
+            logger.debug("[Photos] photos to read asked through the write lock", exc_info=True)
+        finally:
+            conn.close()
+    return _write(lambda c: c.execute(sql, params).fetchall())
+
+
+def run_batch(model: Any, limit: int = BATCH, walk: dict[str, Any] | None = None) -> int:
     """Reads faces from up to `limit` photos not read yet; returns how many photos were read. When
-    the model's reader stops, what was read is kept and face_model.ReaderGone is raised."""
+    the model's reader stops, what was read is kept and face_model.ReaderGone is raised.
+
+    `walk` (the worker's pass): the batch goes on below the oldest photo of the batch before, so a
+    pass reads the library once instead of passing every photo read so far again for each batch,
+    and people are tidied (_tidy) on its first batch only (A11-PERF-7)."""
     data = _raw()
     cfg, gen = settings(data), generation(data)
     if not cfg["enabled"] or model is None:
         return 0
     kid_sql, kid_params = _kid_clause(blocked_kids(cfg))
-    sql = "SELECT p.file_id, p.thumb_webp " + _PENDING.format(kids=kid_sql) + " ORDER BY f.mtime_ns DESC LIMIT ?"
-    rows = _write(lambda c: c.execute(sql, [model.name, *kid_params, int(limit)]).fetchall())
+    after = walk.get("after") if walk is not None else None
+    below = " AND f.mtime_ns <= ?" if after is not None else ""
+    sql = "SELECT p.file_id, p.thumb_webp, f.mtime_ns " + _PENDING.format(kids=kid_sql) + below
+    sql += " ORDER BY f.mtime_ns DESC LIMIT ?"
+    rows = _pending_rows(sql, [model.name, *kid_params, *([after] if after is not None else []), int(limit)])
     if not rows:
         return 0
     found, gone = _read_rows(model, rows, _STRIKES)
+    tidy = walk is None or not walk.get("tidied")
 
     def store(conn: Any) -> int:
         now_data = _raw()  # read again under the write lock: forgetting meanwhile drops this batch
@@ -281,23 +305,29 @@ def run_batch(model: Any, limit: int = BATCH) -> int:
                 )
                 first = cur.lastrowid if first is None else first
         if first is not None:
-            group(conn, model, first)
+            group(conn, model, first, tidy=tidy)
+            if walk is not None:
+                walk["tidied"] = True
         return len(found)
 
     stored = _write(store) if found else 0
     if gone is not None:
         gone.stored = stored
         raise gone
+    if walk is not None:
+        walk["after"] = int(rows[-1]["mtime_ns"] or 0)  # the batch was read whole: on below it
     return len(found)
 
 
-def group(conn: Any, model: Any, since: int = 0) -> int:
+def group(conn: Any, model: Any, since: int = 0, tidy: bool = True) -> int:
     """Puts each face without a person (face ids from `since`: the batch just stored) with the
     closest person, or starts a new one. A face no person fits once MAX_PEOPLE exist stays loose
     and is not compared again by later batches (they pass their own first id), so the write lock
     is never held over a growing pile of them. Centres are normalised once per call. People left
-    without faces (their photos gone) go first, so they never hold places under MAX_PEOPLE."""
-    _tidy(conn)
+    without faces (their photos gone) go first (`tidy`: once per pass of the worker), so they never
+    hold places under MAX_PEOPLE."""
+    if tidy:
+        _tidy(conn)
     people = {
         int(r["person_id"]): [unpack(r["centroid"]), int(r["faces"])]
         for r in conn.execute("SELECT person_id, centroid, faces FROM photo_face_people")
@@ -363,14 +393,26 @@ def _reader_name() -> str | None:
     return current.name if current is not None else face_fetch.model_name()
 
 
+def _idle() -> bool:
+    """Whether the NAS has room for face reading now (vision_queue.system_idle: the load, the
+    chat, the GPU queue and the processor's heat), as for the other background picture work."""
+    from backend.services import vision_queue
+
+    return vision_queue.system_idle()
+
+
 def _worker(key: str) -> None:
     _STRIKES.clear()
     stops = 0
+    walk: dict[str, Any] = {"after": None, "tidied": False}
     try:
         while settings()["enabled"]:
             if HELD.is_set():
                 face_fetch.unload()  # its memory is free while it waits; loaded again on Resume
                 time.sleep(HELD_LOOK_S)
+                continue
+            if not _idle():  # a busy NAS goes first: reading waits (A11-PERF-7)
+                time.sleep(BUSY_PAUSE_S)
                 continue
             if not pending(_reader_name()):
                 break  # everything is read: the model is not loaded (its files hashed, OpenCV started) for nothing
@@ -378,7 +420,7 @@ def _worker(key: str) -> None:
             if model is None:
                 break
             try:
-                read = run_batch(model)
+                read = run_batch(model, walk=walk)
             except face_model.ReaderGone as gone:
                 # the reader stopped: it is loaded again (with a pause), the photos not read wait
                 face_fetch.unload()
@@ -391,7 +433,13 @@ def _worker(key: str) -> None:
                 time.sleep(PAUSE * 4**stops)
                 continue
             if read == 0:
-                break
+                if walk["after"] is None or walk.get("again"):
+                    break
+                # once more from the newest: photos added while this pass read (once: a batch of
+                # photos that can't be read reads nothing either, and the pass ends as before)
+                walk.update(after=None, again=True)
+                continue
+            walk["again"] = False
             stops = 0
             time.sleep(PAUSE)
     except (OSError, RuntimeError, ValueError):

@@ -34,6 +34,9 @@ IDLE_CHECK_EVERY = 20
 PASS_PAUSE_S = 6 * 3600
 BUSY_PAUSE_S = 60.0
 STEP_PAUSE_S = 0.05
+# The background pass fills the cache to this part of its limit and no further: trims go down to 80%,
+# so the pass never pushes out what it made itself and makes it again 6 hours later (A11-PERF-4)
+FILL_TO = 0.7
 
 _lock = threading.Lock()
 _queue: collections.deque[str] = collections.deque()
@@ -195,17 +198,34 @@ class Backfill:
         self.job_id: str | None = None  # this pass in the Jobs centre, once it makes something (NJOB-1)
         self.last_id = 0
 
-    def rows(self) -> list[tuple[int, str, str]]:
+    def rows(self) -> list[tuple[int, str, str, int, int, int]]:
+        """(file id, path, disk, size, time, whether the index keeps its own picture of the photo)."""
         conn = self.engine._get_conn()
         try:
             return conn.execute(
-                """SELECT file_id, canonical_path, backing_dev FROM indexed_files
-                   WHERE modality IN ('image', 'video') AND parse_status = 'ok' AND file_id > ?
-                   ORDER BY file_id LIMIT ?""",
+                """SELECT f.file_id, f.canonical_path, f.backing_dev, f.size_bytes, f.mtime_ns,
+                          f.modality = 'image' AND EXISTS (SELECT 1 FROM photo_assets p
+                              WHERE p.file_id = f.file_id AND length(p.thumb_webp) > 0)
+                   FROM indexed_files f
+                   WHERE f.modality IN ('image', 'video') AND f.parse_status = 'ok' AND f.file_id > ?
+                   ORDER BY f.file_id LIMIT ?""",
                 (self.cursor, BATCH),
             ).fetchall()
         finally:
             conn.close()
+
+    @staticmethod
+    def _wanted(path: str, size: Any, mtime_ns: Any, pictured: Any) -> bool:
+        """Whether the pass makes this file's thumbnail (A11-PERF-4): not for a photo the index
+        already keeps a picture of (Photos shows that one; a folder opened in Files still makes it),
+        and not when the cache has it for the size and time the index knows, which needs no look at
+        the original (a sleeping disk's file is never looked at, a waking one not for every file)."""
+        if pictured:
+            return False
+        try:
+            return not thumbs.cached_as(path, int(size or 0), int(mtime_ns or 0))
+        except (OSError, ValueError):
+            return True
 
     def _detail(self) -> str:
         return f"{self.made} made, {self.deferred} waiting for sleeping disks"
@@ -280,6 +300,8 @@ class Backfill:
         if HELD.is_set() or not self.idle():
             return self._paused()
         self._restored_step()
+        if thumbs.cache_bytes() >= FILL_TO * thumbs.cache_limit_bytes():
+            return self._finish_pass()  # full enough: what is opened is made then (A11-PERF-4)
         rows = self.rows()
         if not rows:
             return self._finish_pass()
@@ -288,8 +310,8 @@ class Backfill:
                 return self._paused()
             chunk = rows[start : start + IDLE_CHECK_EVERY]
             todo = []
-            for _file_id, path, dev in chunk:
-                if _encrypted(path):
+            for _file_id, path, dev, size, mtime_ns, pictured in chunk:
+                if _encrypted(path) or not self._wanted(path, size, mtime_ns, pictured):
                     continue
                 if self.asleep(dev or ""):
                     self.deferred += 1

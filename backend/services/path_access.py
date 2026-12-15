@@ -234,6 +234,28 @@ def without_folders(principal: Any) -> Any:
     return AuthenticatedPrincipal({**getattr(principal, "raw_data", {}), "folders": []})
 
 
+def who_key(principal: Any) -> tuple:
+    """Everything about a request's principal that what it may read depends on, for a view kept
+    for that principal alone (A11-PERF): the whole sign-in it came with (account, role, scopes, a
+    token and its folders, tickets, sign-in hours...), the folders Kib was told to skip, and which
+    of other people's private folders its session opened, as of now (FM-25a)."""
+    import json
+
+    from backend.services import private_pass
+
+    raw = getattr(principal, "raw_data", None)
+    return (
+        str(getattr(principal, "username", "") or "").lower(),
+        str(getattr(principal, "role_id", "") or ""),
+        tuple(sorted(str(x) for x in (getattr(principal, "scopes", None) or ()))),
+        tuple(getattr(principal, "folders", None) or ()),
+        tuple(getattr(principal, "kib_skip", None) or ()),
+        json.dumps(raw, sort_keys=True, default=repr) if isinstance(raw, dict) else repr(principal),
+        private_pass.from_request(principal),
+        tuple(sorted(private_pass.open_owners(principal))),
+    )
+
+
 def indexed_path_checker(principal: AuthenticatedPrincipal | None, write: bool = False) -> Any:
     """Read access (with write, write access) for file paths taken from the AI index, without
     touching the disks.

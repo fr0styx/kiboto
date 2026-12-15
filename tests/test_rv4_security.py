@@ -556,7 +556,7 @@ def test_the_worker_ends_the_reader_when_it_is_done(monkeypatch):
 
     model = Model()
     monkeypatch.setattr(photo_faces, "settings", lambda: {"enabled": True, "kids_allowed": []})
-    monkeypatch.setattr(photo_faces, "run_batch", lambda m, limit=16: 0)
+    monkeypatch.setattr(photo_faces, "run_batch", lambda m, limit=16, **_kw: 0)
     face_model.register(model)
     try:
         photo_faces._RUN["faces"] = threading.current_thread()

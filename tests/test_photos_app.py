@@ -1058,3 +1058,53 @@ def test_the_route_answers_for_the_person_asking(client, auth_headers, lib, monk
         "/api/photos/in-albums", params={"path": str(root / "beach.jpg")}, headers=auth_headers
     ).json() == {"albums": []}
     assert client.get("/api/photos/in-albums", headers=auth_headers).status_code == 422
+
+
+# ---------- A11-PERF-2 and -7: the library kept for its later pages; face reading's pass ----------
+
+
+def test_later_pages_of_the_library_come_from_the_one_read_for_the_first(lib, monkeypatch):
+    engine, root = lib
+    sam = _person("sam", role="admin", scopes=("*",))
+    reads = []
+    real = photo_library.mine
+    monkeypatch.setattr(photo_library, "mine", lambda principal, *a, **k: reads.append(1) or real(principal, *a, **k))
+    first = photo_library.timeline(sam, 0, 2)
+    assert first["total"] == 5 and len(reads) == 1
+    rest = photo_library.timeline(sam, 2, 50)
+    oldest = photo_library.timeline(sam, 2, 50, oldest=True)
+    assert len(reads) == 1  # the later pages, either way round, read nothing again
+    assert len(_paths(rest)) == 3 and set(_paths(rest)) | set(_paths(first)) == set(_paths(oldest)) | set(
+        _paths(photo_library.timeline(sam, 0, 2, oldest=True))
+    )
+    assert len(reads) == 2  # a first page is always read afresh
+    alex = _person("alex", role="admin", scopes=("*",))
+    photo_library.timeline(alex, 2, 50)
+    assert len(reads) == 3  # someone else has a library of their own
+    _photo(root / "new.jpg", taken="2024:01:01 10:00:00", gps=False)
+    engine.index_directory(str(root), respect_standby=False, max_files=0)
+    assert photo_library.timeline(sam, 2, 50)["total"] == 6 and len(reads) == 4  # the index changed
+    photo_library.forget_snapshots()
+    assert not photo_library._SNAPSHOTS
+
+
+def test_a_face_pass_reads_on_below_the_batch_before(lib, model, monkeypatch):
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+    walk = {"after": None, "tidied": False}
+    tidied = []
+    real_tidy = photo_faces._tidy
+    monkeypatch.setattr(photo_faces, "_tidy", lambda conn: tidied.append(1) or real_tidy(conn))
+    total = 0
+    while read := photo_faces.run_batch(model, limit=2, walk=walk):
+        total += read
+        assert walk["after"] is not None
+    assert total == 5 and len(tidied) == 1  # people tidied once for the pass, not per batch
+    assert photo_faces.run_batch(model, limit=2) == 0 and not photo_faces.pending(model.name)
+
+
+def test_the_photos_to_read_are_asked_through_the_write_lock_when_the_index_cannot(lib, model, monkeypatch):
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+    monkeypatch.setattr(photo_index, "_conn", lambda engine: None)
+    assert photo_faces.run_batch(model, limit=16) == 5

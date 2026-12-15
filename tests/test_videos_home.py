@@ -240,6 +240,25 @@ def test_next_up_follows_finished_episodes_across_seasons(tree, tmp_path):
         assert video_sections.next_up(vis, video_library.places("bob")) == []  # per person
 
 
+def test_a_section_comes_a_page_at_a_time_when_asked(client, auth_headers, tree, tmp_path):
+    """A11-PERF-11: with `limit`, one page from `offset` with the total and where the next starts;
+    without it, the whole section as before (no paging keys)."""
+    engine = _index(tmp_path, _library_tree(tree))
+    get = lambda **p: client.get("/api/videos/section", params=p, headers=auth_headers)  # noqa: E731
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        whole = get(kind="home").json()
+        first = get(kind="home", limit=2).json()
+        rest = get(kind="home", limit=2, offset=first["next_offset"]).json()
+        shows = get(kind="shows", limit=1).json()
+        too_big = get(kind="films", limit=1001)
+        negative = get(kind="films", offset=-1)
+    assert "total" not in whole and "next_offset" not in whole and len(whole["items"]) == 3
+    assert first["items"] == whole["items"][:2] and (first["total"], first["offset"], first["next_offset"]) == (3, 0, 2)
+    assert rest["items"] == whole["items"][2:] and rest["next_offset"] is None
+    assert len(shows["shows"]) == 1 and shows["total"] == 1 and shows["next_offset"] is None
+    assert too_big.status_code == 422 and negative.status_code == 422
+
+
 def test_marks_never_open_a_file_and_follow_the_person(client, auth_headers, tree, tmp_path):
     engine = _index(tmp_path, _library_tree(tree))
     s1 = f"{tree}/TV/The Office (2005)/Season 1"

@@ -18,9 +18,13 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import threading
+import time
+from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from backend import db_crypto
 from backend.config import logger
 from backend.services import photo_formats, photo_index, photo_raw_pairs, photo_timeline
 
@@ -35,6 +39,16 @@ MAX_YEAR_ITEMS = 60  # On this day: photos shown per year
 MAX_ONE_YEAR = 1000  # On this day for one year (a memory opened in the viewer): every photo of that day
 MAX_WORDS = 8
 _CHUNK = 400
+# The whole library of one person, sorted, kept between the timeline's pages (A11-PERF-2): each page
+# of 300 re-read, re-checked and re-sorted everything. A view that starts (the first page, the
+# overview) always reads it afresh; the pages after it use it for SNAPSHOT_TTL_S. Kept for the last
+# SNAPSHOT_PEOPLE sign-ins (about 20 MB per 100,000 photos each). The photos of a page are read and
+# checked again as always (details), so the snapshot decides only their order and the day counts.
+SNAPSHOT_TTL_S = 30.0
+SNAPSHOT_PEOPLE = 2
+_SNAPSHOTS: OrderedDict[tuple, dict[str, Any]] = OrderedDict()
+_SNAP_LOCK = threading.Lock()
+_SNAP_BUILD = threading.Lock()  # pages asked at once wait for one reading instead of each making one
 
 _LIGHT_SQL = """
 SELECT f.file_id, f.canonical_path, f.mtime_ns, p.taken_at{extra}
@@ -270,18 +284,39 @@ def _day(ts: float | None) -> str:
 GROUP_LEN = {"day": 10, "month": 7, "year": 4}  # "2023-06-01", "2023-06", "2023"
 
 
+def _ordered(rows: list[Light], oldest: bool) -> list[Light]:
+    """Newest first unless `oldest`, undated last either way."""
+    sign = 1.0 if oldest else -1.0
+    return sorted(rows, key=lambda r: (r[2] is None, sign * (r[2] or 0.0), r[1]))
+
+
+def _totals(rows: list[Light]) -> dict[str, int]:
+    """How many photos each day holds (months and years are sums of these)."""
+    totals: dict[str, int] = {}
+    for r in rows:
+        day = _day(r[2])
+        totals[day] = totals.get(day, 0) + 1
+    return totals
+
+
 def page(
     rows: list[Light], principal: Any, offset: int = 0, limit: int = 200, group: str = "day", oldest: bool = False
 ) -> dict[str, Any]:
     """A page of photos by the day (or month, or year) they were taken, newest first unless
     `oldest` (undated last either way)."""
+    rows = _ordered(rows, oldest)
+    return _page_of(rows, _totals(rows), principal, offset, limit, group)
+
+
+def _page_of(
+    rows: list[Light], days_total: dict[str, int], principal: Any, offset: int, limit: int, group: str
+) -> dict[str, Any]:
+    """page() of rows already in their order, with the photos per day of all of them."""
     offset, limit = max(0, int(offset)), max(1, min(int(limit), MAX_PAGE))
     cut = GROUP_LEN.get(group, 10)
-    sign = 1.0 if oldest else -1.0
-    rows = sorted(rows, key=lambda r: (r[2] is None, sign * (r[2] or 0.0), r[1]))
     totals: dict[str, int] = {}
-    for r in rows:
-        totals[_day(r[2])[:cut]] = totals.get(_day(r[2])[:cut], 0) + 1
+    for day, n in days_total.items():
+        totals[day[:cut]] = totals.get(day[:cut], 0) + n
     chunk = rows[offset : offset + limit]
     found = details([r[0] for r in chunk], principal)
     days: list[dict[str, Any]] = []
@@ -304,7 +339,75 @@ def page(
 
 
 def timeline(principal: Any, offset: int = 0, limit: int = 200, group: str = "day", oldest: bool = False) -> dict:
-    return page(_lights(mine(principal)), principal, offset, limit, group, oldest)
+    snap = _snapshot(principal, fresh=int(offset) <= 0)
+    if snap is None:
+        return page(_lights(mine(principal)), principal, offset, limit, group, oldest)
+    with _SNAP_LOCK:
+        rows = snap["order"].get(oldest)
+        if rows is None:
+            rows = snap["order"][oldest] = _ordered(snap["rows"], oldest)
+    return _page_of(rows, snap["days"], principal, offset, limit, group)
+
+
+def _who(principal: Any) -> tuple | None:
+    """Everything the person's view of the library depends on in this request: who they are, how
+    they signed in (a token's folders, the session that opened a private folder and which ones are
+    open), the shared folders they may read and the folders the library leaves out. None: their
+    library is not kept (a person with an age limit, or no index)."""
+    from backend.services import index_age_limit, path_access
+
+    engine = photo_index._engine()
+    if index_age_limit.check_for(principal) is not None or not os.path.exists(engine.db_path):
+        return None
+    rbac_sql, rbac_params = engine._build_rbac_clause(principal, "f")
+    return (engine.db_path, path_access.who_key(principal), rbac_sql, tuple(rbac_params), tuple(scope(principal)))
+
+
+def _version() -> tuple | None:
+    """How many photos the index holds and its newest one: a photo added or gone changes it."""
+    engine = photo_index._engine()
+    conn = photo_index._conn(engine)
+    if conn is None:
+        return None
+    try:
+        return tuple(conn.execute("SELECT COUNT(*), MAX(file_id) FROM photo_assets").fetchone())
+    except (*db_crypto.errors(), ValueError):  # the stdlib's or SQLCipher's
+        logger.debug("[Photos] the photo index's version could not be read", exc_info=True)
+        return None
+    finally:
+        conn.close()
+
+
+def _snapshot(principal: Any, fresh: bool) -> dict[str, Any] | None:
+    """The person's whole library as light rows with its photos per day, kept SNAPSHOT_TTL_S while
+    the index holds the same photos; `fresh`: read it again whatever is kept (a view that starts)."""
+    who = _who(principal)
+    if who is None:
+        return None
+    with _SNAP_BUILD:
+        version = _version()
+        now = time.monotonic()
+        with _SNAP_LOCK:
+            for k in [k for k, v in _SNAPSHOTS.items() if now - v["at"] >= SNAPSHOT_TTL_S]:
+                del _SNAPSHOTS[k]
+            snap = _SNAPSHOTS.get(who)
+            if snap is not None and not fresh and version is not None and snap["version"] == version:
+                _SNAPSHOTS.move_to_end(who)
+                return snap
+        rows = _lights(mine(principal))
+        snap = {"at": now, "version": version, "rows": rows, "days": _totals(rows), "order": {}}
+        with _SNAP_LOCK:
+            _SNAPSHOTS[who] = snap
+            _SNAPSHOTS.move_to_end(who)
+            while len(_SNAPSHOTS) > SNAPSHOT_PEOPLE:
+                _SNAPSHOTS.popitem(last=False)
+    return snap
+
+
+def forget_snapshots() -> None:
+    """Drops every kept library (tests; a flushed index)."""
+    with _SNAP_LOCK:
+        _SNAPSHOTS.clear()
 
 
 MAX_COVERS = 5  # a month's mosaic in the Months zoom
@@ -579,5 +682,8 @@ def overview(principal: Any) -> dict[str, Any]:
     """How many photos the person has in the index, and whether there is an index at all."""
     engine = photo_index._engine()
     indexed = os.path.exists(engine.db_path)
-    rows = mine(principal) if indexed else []
-    return {"index": indexed, "photos": len(rows)}
+    if not indexed:
+        return {"index": False, "photos": 0}
+    # read afresh, and kept for the timeline's pages that follow the app's start
+    snap = _snapshot(principal, fresh=True)
+    return {"index": True, "photos": len(snap["rows"] if snap is not None else mine(principal))}

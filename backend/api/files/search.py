@@ -60,13 +60,14 @@ def _index_hits(root: str, query: str, recursive: bool, principal) -> list[dict]
     except Exception:
         return []
     base = root.rstrip("/") or "/"
-    like = base.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
     try:
         if recursive:
+            # everything below `base` as a range of the path index ('0' sorts right after '/'): a LIKE
+            # 'base/%' read every row of the index (A11-PERF-15)
             rows = conn.execute(
                 "SELECT canonical_path, file_name, size_bytes, mtime_ns FROM indexed_files "
-                "WHERE canonical_path LIKE ? ESCAPE '\\' AND instr(lower(file_name), ?) > 0 LIMIT 5000",
-                (like, query),
+                "WHERE canonical_path >= ? AND canonical_path < ? AND instr(lower(file_name), ?) > 0 LIMIT 5000",
+                (base + "/", base + "0", query),
             ).fetchall()
         else:
             rows = conn.execute(

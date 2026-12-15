@@ -24,19 +24,17 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
-from backend.services import video_library, video_names
+from backend.services import index_stamp, rag_schema, video_library, video_names
 
 MAX_ROWS = 50_000  # videos read from the index at most (a household library is far smaller)
 MAX_NFO = 20_000  # .nfo files and poster pictures read from the index at most
-# the index's .nfo files and the pictures that can be a video's poster (media_sidecars.local_art's names)
-_SIDE_FILES = (
-    "lower(file_name) LIKE '%.nfo' OR lower(file_name) LIKE '%poster.%' OR lower(file_name) LIKE '%cover.%'"
-    " OR lower(file_name) LIKE 'folder.%'"
-)
+# the index's .nfo files and the pictures that can be a video's poster (media_sidecars.local_art's
+# names); the index keeps a partial index of exactly these rows (rag_schema.idx_files_side)
+_SIDE_FILES = rag_schema.SIDE_FILES
 FOLDER_KINDS = ("auto", "films", "shows", "home")
 
 _lock = threading.Lock()
-_cache: dict[str, Any] = {"key": None, "entries": [], "by_path": {}}
+_cache: dict[str, Any] = {"key": None, "entries": [], "by_path": {}, "stamp": None}
 
 
 def kinds_file() -> str:
@@ -209,17 +207,27 @@ def _add_sizes(built: list[dict[str, Any]]) -> None:
 
 def entries() -> list[dict[str, Any]]:
     """Every video of the index, classified (an empty list while there is no index); the same list
-    object until the index or the folder overrides change. Only the index's cheap version is read
-    while nothing changed."""
+    object until the index or the folder overrides change. While the index's files are as they
+    were at the last look, nothing is read at all (Videos Home asks once per item, A11-PERF-1);
+    else only the index's cheap version is read, and rows only when it changed."""
+    kinds = folder_kinds()
+    db_path = video_library.index_path()
+    stamp = index_stamp.look(db_path) if db_path else None
+    with _lock:
+        if stamp is not None and _cache.get("stamp") == stamp and _cache["key"] is not None:
+            if _cache["key"][0] == db_path and _cache["key"][2] == json.dumps(kinds, sort_keys=True):
+                return _cache["entries"]
+    looked = time.time()
     conn = video_library._index_conn()
     if conn is None:
         return []
+    trusted = stamp if index_stamp.settled(stamp, looked) else None
     try:
         key, full = _key(conn)
-        kinds = folder_kinds()
         full_key = (video_library.index_path(), key, json.dumps(kinds, sort_keys=True))
         with _lock:
             if _cache["key"] == full_key:
+                _cache["stamp"] = trusted
                 return _cache["entries"]
         rows, nfo, art = _read(conn, full)
     except sqlite3.Error:
@@ -231,7 +239,7 @@ def entries() -> list[dict[str, Any]]:
     built = [_entry(r, kinds, nfo, seen, art) for r in rows]
     _add_sizes(built)
     with _lock:
-        _cache.update(key=full_key, entries=built, by_path={e["path"]: e for e in built})
+        _cache.update(key=full_key, entries=built, by_path={e["path"]: e for e in built}, stamp=trusted)
     return built
 
 
@@ -257,4 +265,4 @@ def visible(readable: Callable[[str], bool]) -> list[dict[str, Any]]:
 def forget() -> None:
     """Drops the kept catalogue (tests; a flushed index)."""
     with _lock:
-        _cache.update(key=None, entries=[], by_path={})
+        _cache.update(key=None, entries=[], by_path={}, stamp=None)

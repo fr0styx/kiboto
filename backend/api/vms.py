@@ -2060,6 +2060,17 @@ _SCREENS: dict[str, tuple[float, bytes, str]] = {}  # vm_id -> (when, picture, m
 SCREEN_TTL = 5.0
 
 
+def _screen_dir(vm_id: str) -> str:
+    """Where QEMU writes the screen picture: the machine's own runtime folder beside its sockets
+    (memory, under /run), not its folder on a pool that took a write every few seconds while the
+    picture was shown (A11-PERF-3). "" when there is none of its own (never the shared /tmp)."""
+    try:
+        folder = vm_unit.vm_socket_dir(vm_id)
+    except ValueError:
+        return ""
+    return folder if os.path.basename(folder.rstrip("/")) == vm_id else ""
+
+
 def _screendump(vm_id: str, vm_dir: str) -> tuple[bytes, str] | None:
     """A PNG of the screen from QEMU (QEMU 7.1 writes PNG itself; older ones a PPM, converted)."""
     png_path = os.path.join(vm_dir, "screen.png")
@@ -2106,9 +2117,12 @@ def get_vm_screenshot(vm_id: VmId):
     hit = _SCREENS.get(vm_id)
     if hit and time.monotonic() - hit[0] < SCREEN_TTL:
         return Response(content=hit[1], media_type=hit[2], headers={"Cache-Control": "no-store"})
-    vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
-    os.makedirs(vm_dir, exist_ok=True)
-    got = _screendump(vm_id, vm_dir)
+    run_dir = _screen_dir(vm_id)
+    got = _screendump(vm_id, run_dir) if run_dir else None
+    if not got:  # QEMU could not write there (or there is no such folder): the machine's own folder
+        vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
+        os.makedirs(vm_dir, exist_ok=True)
+        got = _screendump(vm_id, vm_dir)
     if not got:
         return Response(status_code=204)
     _SCREENS[vm_id] = (time.monotonic(), got[0], got[1])

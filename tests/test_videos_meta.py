@@ -681,7 +681,7 @@ def test_the_catalog_reads_rows_only_when_the_index_changed(tree, tmp_path):
         assert len(fetched()) == 2 and all(e["indexed"] is True for e in first)
         sql.clear()
         assert video_catalog.entries() is first and video_catalog.by_path(_library(tree)[0]) is not None
-        assert sql and fetched() == []  # only the cheap version was read
+        assert fetched() == []  # only the cheap version was read (or, once the files settled, nothing)
         conn = sqlite3.connect(engine.db_path)
         new = f"{tree}/Films/Tidewater (2015)/Tidewater (2015).mkv"
         conn.execute(
@@ -694,3 +694,41 @@ def test_the_catalog_reads_rows_only_when_the_index_changed(tree, tmp_path):
         sql.clear()
         again = video_catalog.entries()
     assert len(again) == len(first) + 1 and len(fetched()) == 2
+
+
+def test_the_catalog_reads_nothing_while_the_index_files_stay_as_they_were(tree, tmp_path, monkeypatch):
+    """A11-PERF-1: Videos Home asks the catalogue once per item; with the index's files as they were
+    at the last look (and settled), no connection is opened at all."""
+    from backend.services import index_stamp
+
+    engine = _index(tmp_path, _library(tree))
+    opened: list[int] = []
+
+    def counted(readonly=False):
+        opened.append(1)
+        return sqlite3.connect(engine.db_path)
+
+    settled = [False]
+    monkeypatch.setattr(index_stamp, "settled", lambda stamp, now: settled[0] and stamp is not None)
+    with patch("backend.services.rag_engine._RAG_ENGINE", SimpleNamespace(db_path=engine.db_path, _get_conn=counted)):
+        first = video_catalog.entries()
+        video_catalog.entries()
+        assert len(opened) == 2  # not settled yet: the index's version is asked each time
+        settled[0] = True
+        video_catalog.entries()
+        for _ in range(60):
+            assert video_catalog.by_path(_library(tree)[0]) is not None
+        assert len(opened) == 3 and video_catalog.entries() is first
+        conn = sqlite3.connect(engine.db_path)
+        new = f"{tree}/Films/Tidewater (2015)/Tidewater (2015).mkv"
+        conn.execute(
+            "INSERT INTO indexed_files (canonical_path, parent_dir, file_name, file_ext, modality, size_bytes, mtime_ns,"
+            " indexed_at) VALUES (?, ?, ?, '.mkv', 'video', 10, 1, 1700000100)",
+            (new, os.path.dirname(new), os.path.basename(new)),
+        )
+        conn.commit()
+        conn.close()
+        assert len(video_catalog.entries()) == len(first) + 1 and len(opened) == 4
+        video_catalog.forget()
+        video_catalog.entries()
+        assert len(opened) == 5

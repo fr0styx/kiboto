@@ -8,7 +8,9 @@ import json
 import os
 import re
 import struct
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Collection
 from typing import (  # noqa: F401
     Any,
@@ -413,6 +415,37 @@ def _load_chunk_candidate_rows(
             ).fetchall()
         )
     return rows
+
+
+# A page of Photos asks for hundreds of thumbnails at once, and each one built the person's access
+# rules again (their account, shared folders, groups, encrypted folders, remote grants; A11-PERF-14).
+# The rules are kept THUMB_CHECKER_S seconds per principal (path_access.who_key): a change of rights
+# reaches the thumbnails that much later at most.
+THUMB_CHECKER_S = 2.0
+_THUMB_CHECKERS: OrderedDict[tuple, tuple[float, Any]] = OrderedDict()
+_THUMB_CHECKERS_LOCK = threading.Lock()
+_THUMB_CHECKERS_MAX = 16
+
+
+def thumb_checker(principal: Any) -> Any:
+    """RagSearchMixin._post_rbac_checker(principal), kept THUMB_CHECKER_S for the same principal."""
+    from backend.services.path_access import who_key
+
+    if principal is None:
+        return RagSearchMixin._post_rbac_checker(principal)
+    key = who_key(principal)
+    now = time.monotonic()
+    with _THUMB_CHECKERS_LOCK:
+        hit = _THUMB_CHECKERS.get(key)
+        if hit is not None and now - hit[0] < THUMB_CHECKER_S:
+            return hit[1]
+    checker = RagSearchMixin._post_rbac_checker(principal)
+    with _THUMB_CHECKERS_LOCK:
+        _THUMB_CHECKERS[key] = (now, checker)
+        _THUMB_CHECKERS.move_to_end(key)
+        while len(_THUMB_CHECKERS) > _THUMB_CHECKERS_MAX:
+            _THUMB_CHECKERS.popitem(last=False)
+    return checker
 
 
 class RagSearchMixin:
@@ -1817,7 +1850,7 @@ class RagSearchMixin:
         """
         self._ensure_schema()
         rbac_sql, rbac_params = self._private_folders_clause(principal, "f")
-        conn = self._get_conn(readonly=True)
+        conn = self._search_conn()  # the warm read connection when it is free (A11-PERF-14)
         try:
             row = conn.execute(
                 f"""
@@ -1835,7 +1868,7 @@ class RagSearchMixin:
             raise KeyError(f"Asset {file_id} not found")
 
         # the index's own access rule too: another person's private photo needs its pass (FM-25a)
-        if not row["allowed"] or not self._check_post_rbac(row["canonical_path"], principal):
+        if not row["allowed"] or not thumb_checker(principal)(row["canonical_path"]):
             raise PermissionError("Access denied to this file path")
 
         blob = row["thumb_webp"]

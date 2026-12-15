@@ -371,6 +371,34 @@ def _fresh_job_pauses():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_kept_views(monkeypatch):
+    """No view one test kept is served in the next (A11-PERF): a person's Photos library
+    (photo_library._SNAPSHOTS), a folder's parsed timeline scan (photo_timeline._PARSED), the Videos
+    catalogue (video_catalog._cache), the photos' look-alike hashes (photo_index._HASHES), the
+    access rules thumbnails are checked with (rag_engine_search._THUMB_CHECKERS). Face reading never
+    waits for this machine to be idle (photo_faces._idle reads its load and heat): a test of that
+    wait gives its own."""
+    from array import array
+    from collections import OrderedDict
+
+    from backend.services import (
+        photo_faces,
+        photo_index,
+        photo_library,
+        photo_timeline,
+        rag_engine_search,
+        video_catalog,
+    )
+
+    monkeypatch.setattr(photo_library, "_SNAPSHOTS", OrderedDict())
+    monkeypatch.setattr(photo_index, "_HASHES", {"stamp": None, "path": "", "ids": array("q"), "hashes": array("Q")})
+    monkeypatch.setattr(rag_engine_search, "_THUMB_CHECKERS", OrderedDict())
+    monkeypatch.setattr(photo_timeline, "_PARSED", OrderedDict())
+    monkeypatch.setattr(video_catalog, "_cache", {"key": None, "entries": [], "by_path": {}, "stamp": None})
+    monkeypatch.setattr(photo_faces, "_idle", lambda: True)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_cast_reservations(monkeypatch):
     """No device stays reserved for a film one test was sending (cast_session._starting)."""
     from backend.services import cast_session
@@ -474,10 +502,14 @@ def _fresh_vm_restarts_and_graphs(monkeypatch):
 @pytest.fixture(autouse=True)
 def _fresh_intro_pass(monkeypatch):
     """When one test's intro pass ran does not hold back the next test's (video_intros._LAST), and no
-    test starts the real fpcalc: a test that reads fingerprints puts its own fake runner there."""
+    test starts the real fpcalc: a test that reads fingerprints puts its own fake runner there. It is
+    always night for the pass (video_intros.at_night reads this machine's clock and zone): a test of
+    the night hours calls the real one, kept as video_intros.real_at_night."""
     from backend.services import video_intros
 
     monkeypatch.setattr(video_intros, "_LAST", {"at": 0.0})
+    monkeypatch.setattr(video_intros, "real_at_night", video_intros.at_night, raising=False)
+    monkeypatch.setattr(video_intros, "at_night", lambda now: True)
     monkeypatch.setattr(video_intros, "RUNNER", lambda path, **_kw: None)
 
 

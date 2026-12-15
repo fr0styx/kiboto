@@ -135808,7 +135808,7 @@
   },
   "/api/v1/videos/intros": {
    "put": {
-    "description": "Turns finding intros on or off for the household: each season's episodes are compared while\ntheir drives are awake, one season at a time. Off by default.",
+    "description": "Turns finding intros on or off for the household: each season's episodes are compared at\nnight (01:00 to 06:00) while their drives are awake, one season at a time. Off by default.",
     "operationId": "put_intros_api_v1_videos_intros_put",
     "requestBody": {
      "content": {
@@ -136852,7 +136852,7 @@
   },
   "/api/v1/videos/section": {
    "get": {
-    "description": "One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first);\n`limited` says an age limit hides some videos from this person.",
+    "description": "One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first);\n`limited` says an age limit hides some videos from this person. With `limit`, one page of them\nfrom `offset` (A11-PERF-11), with `total` and `next_offset` (None after the last page); without\nit, all of them as before.",
     "operationId": "videos_section_api_v1_videos_section_get",
     "parameters": [
      {
@@ -136867,6 +136867,35 @@
        ],
        "title": "Kind",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 1000,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Limit"
       }
      }
     ],
