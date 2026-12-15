@@ -1,0 +1,10 @@
+/* Restore one app from any backup (mkt-a): loads with frontend/src/components/app-restore-one.js;
+   the sheet itself is app-git-lazy.css's .ag-dialog */
+.aro-list { max-height: 46vh; overflow: auto; }
+.aro-src { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
+.aro-src.is-off { cursor: default; opacity: 0.6; }
+.aro-src-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: var(--kb-fs-sm); }
+.aro-meta { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; margin: 0; overflow-wrap: anywhere; }
+.aro-sleep { color: var(--kb-text-warn); }
+.aro-held { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.aro-dialog input[type="radio"] { flex: none; }

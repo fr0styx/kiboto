@@ -314,6 +314,8 @@ Front panel › More holds only the overview cards with their presets, your own 
 
 Settings › Hardware & power › Hardware no longer shows the UPS, fans and temperature line at its top; the Settings overview still does.
 
+Backup: Restore beside an app backup opens the same choice, that backup picked; each off-site version has Apps in it, with Restore this app… for each app it holds.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -531,6 +533,8 @@ Photos viewer: a JPEG / RAW switch for a pair. RAW shows the preview the camera 
 Photos: Delete on a pair asks Both files, Only the JPEG or Only the RAW (Both first). Every file goes to the Recycle Bin of its folder. Each file's permission is checked on its own, and a file you may not move says why.
 
 Turn on a RAW file now works. The turn is saved in the file's XMP sidecar (tiff:Orientation, which Lightroom, darktable and digiKam read). Every other field of the sidecar stays as it was, and the RAW file itself is never written. Thumbnails and the viewer follow the turn. A RAW + JPEG pair turns both files. Undo within 10 minutes puts the sidecar back.
+
+App Center: Restore this app… on an app's page lists every backup that holds the app, newest first, with its date, where it is and its size: the app's own archives and the off-site versions that keep apps and their data. Restore as a copy (the default) makes a new stopped app with its own folder and ports and touches nothing of the running app; Replace this app keeps today's data beside it and asks once, naming the app and the backup's date. It runs as a job with progress and Cancel, is refused with the numbers when there is not room, and wakes a sleeping backup drive only after Wake and restore. For administrators and app managers; each restore is in the Activity log.
 
 #### Security
 

@@ -9,6 +9,7 @@ keeps the versions the retention rules ask for. The key lives in the data folder
 the backup can't be read, so the interface offers it for safe keeping.
 """
 
+import contextlib
 import ipaddress
 import json
 import os
@@ -18,7 +19,7 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from backend import config, legacy_names
@@ -972,6 +973,33 @@ def restore(repo_id: str, snapshot_id: str, path: str, target: str) -> dict[str,
     repo, args, restored_to = _restore_plan(repo_id, snapshot_id, path, target)
     _run_restore(repo, args, target)
     return {"restored_to": restored_to}
+
+
+@contextlib.contextmanager
+def held(repo_id: str) -> Iterator[None]:
+    """While one app is restored from this repository, nothing else runs restic on it (BusyError
+    when something does already)."""
+    with _LOCK:
+        if repo_id in _BUSY or repo_id in _RUNNING:
+            raise BusyError("A backup or restore of this repository is already running.")
+        _BUSY.add(repo_id)
+    try:
+        yield
+    finally:
+        _BUSY.discard(repo_id)
+
+
+def restore_contents(
+    repo_id: str, snapshot_id: str, folder: str, target: str, on_line: Callable[[str], Any] | None = None
+) -> None:
+    """What `folder` held in a backup version, put straight into `target` (restic's version:path),
+    by Kiboto itself as the whole-box restore's files step does; Stop (cancel) ends it. One app's
+    restore (app_restore_one) checks both folders first."""
+    repo = get_repo(repo_id)
+    if not re.fullmatch(r"[0-9a-f]{6,64}", snapshot_id) or not folder.startswith("/") or not target.startswith("/"):
+        raise ValueError("Pick a backup version and a folder in it.")
+    args = ["restore", "--json", f"{snapshot_id}:{folder}", "--target", target]
+    _run(repo, args, track=True, on_line=on_line or (lambda text: None))
 
 
 def start_restore(repo_id: str, snapshot_id: str, path: str, target: str, owner: str | None = None) -> dict[str, Any]:

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1375 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1378 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -177,6 +177,9 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/backup/app-restore/{app}` | `containers:manage` | Restores the app from one backup as a job: a new stopped copy, or in its place (today's folders kept) |
+| `GET` | `/api/v1/backup/app-restore/{app}/check` | `containers:manage` | What restoring one backup takes before anything is written: its size, the room needed and free, the copy's name; refused when the backup… |
+| `GET` | `/api/v1/backup/app-restore/{app}/sources` | `containers:manage` | Every backup that holds this app (its archives, the off-site versions of its folder), newest first |
 | `GET` | `/api/v1/backup/apps` | any of `backup:read`, `backup:manage`, `containers:read` | Lists saved app data & configuration archives, optionally filtered by app name |
 | `DELETE` | `/api/v1/backup/apps/{backup_id}` | any of `containers:manage`, `backup:write`, `backup:manage` | Deletes an application backup archive from disk and registry |
 | `GET` | `/api/v1/backup/apps/{backup_id}/download` | any of `backup:read`, `backup:manage` | Downloads an application backup archive (.tar.gz) |
