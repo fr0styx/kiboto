@@ -2,7 +2,8 @@
 
 For me: how Photos starts and sorts (Timeline or Folders, newest or oldest first, by day, month or
 year) and the folder Folders showed last, People (shown or not, people this person hides),
-Memories (On this day, year albums, dates to skip), the map (shown or not, how fine its squares are), whether the person's own phone uploads
+Memories (On this day, year albums, dates to skip), the order of Albums (last added to, name or
+newest photo), the map (shown or not, how fine its squares are), whether the person's own phone uploads
 show, and the default end of a new album link (30 days unless they pick 7 days or never) and
 whether it asks for a password (no by default), whether the timeline shows square tiles
 instead of each photo in its own shape (no by default), and whether the Library opens with a row of
@@ -35,6 +36,7 @@ CHOICES = {
     "order": ("newest", "oldest"),
     "group": ("day", "month", "year"),
     "map_detail": ("coarse", "normal", "fine"),
+    "album_sort": ("added", "name", "newest"),  # Albums' order: last added to, by name, newest photo
 }
 SWITCHES = ("people", "on_this_day", "year_albums", "map", "my_uploads", "link_password", "square", "memories")
 LINK_DAYS = (0, 7, 30)  # 0: the link never ends (it then needs a password, as before)
@@ -60,6 +62,7 @@ DEFAULTS: dict[str, Any] = {
     "square": False,  # the timeline's photos as square tiles instead of in their own shape
     "memories": True,  # the row of Memories over the Library (On this day, trips): from the index alone
     "folder": "",  # the folder Folders showed last ("" for the top); Photos checks it again on open
+    "album_sort": "added",
 }
 HOUSE_SWITCHES = ("raw", "jxl", "immich", "auto_add")
 RAW_EXTRA = frozenset(RAW_EXTS - {".dng"})  # DNG is read anyway

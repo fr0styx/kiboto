@@ -11,7 +11,6 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
-import { worldMapPointsSvg } from '../image-viewer/world-map.js';
 import { coverUrl, photosApi, errorText } from './api.js';
 import {
   asleepNoteHtml,
@@ -26,9 +25,9 @@ import {
 } from './grid.js';
 import { renderFolders } from './folders.js';
 import { renderPeople } from './people.js';
-import { renderShared } from './shared-albums.js';
+import { albumCounts, renderAlbums } from './albums.js';
 import { current as currentTimeline, renderTimeline, stopTimeline } from './timeline.js';
-import { renderAlbums, renderFavourites, renderMemories, renderTiles, statusHtml } from './collections.js';
+import { renderFavourites, renderMemories, renderTiles, statusHtml } from './collections.js';
 import { bindCards, dayPhotos, loadMemories, rowHtml } from './memories.js';
 import {
   ALIASES,
@@ -266,7 +265,7 @@ export async function loadCounts(again = false) {
   S.counts = {
     places: albums?.places?.length,
     things: albums?.things?.length,
-    shared: shared?.albums?.length,
+    ...albumCounts(shared?.albums),
     favourites: typeof ov.favourites === 'number' ? ov.favourites : undefined,
   };
   S.things = Array.isArray(albums?.things) ? albums.things.length : null;
@@ -285,6 +284,7 @@ export async function showSettings(/** @type {{tab?: string, section?: string}} 
   return m.openSettings(win, {
     ...opts,
     faces: typeof faces === 'boolean' ? faces : undefined,
+    reading: S.overview?.reading,
     onChange: (p) => applyPrefs(p),
     onPeople: () => setView('people'),
   });
@@ -602,53 +602,6 @@ async function showSmart(/** @type {'places'|'things'} */ which) {
   );
 }
 
-async function showMap() {
-  const my = turn();
-  const box = viewEl();
-  box.innerHTML = note(t('photos.loading', 'Reading…'));
-  let res;
-  try {
-    res = await photosApi.map();
-  } catch (err) {
-    if (isCurrent(my)) box.innerHTML = note(errorText(err), 'alert');
-    return;
-  }
-  if (!isCurrent(my)) return;
-  const points = res.points || [];
-  const open = (/** @type {any} */ p) =>
-    showList(p.place || t('photos.map_here', 'Here'), (o) => photosApi.album('cell', p.key, o), { back: 'map' });
-  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel('map')}</h2></div>
-    ${
-      points.length
-        ? html`<div class="pa-map" data-pa-map></div>
-          <p class="pa-note">${t('photos.map_note', 'The map is drawn on this NAS; no map service is asked.')}</p>
-          <ul class="pa-places" role="list">
-            ${points.map(
-              (/** @type {any} */ p, /** @type {number} */ i) => html`<li>
-                <button type="button" class="btn-pill-toggle is-small" data-point="${i}">
-                  ${p.place || t('photos.map_here', 'Here')} · ${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: p.count })}
-                </button>
-              </li>`
-            )}
-          </ul>`
-        : emptyHtml(t('photos.map_none', 'No photos with a location yet.'))
-    }`;
-  const map = box.querySelector('[data-pa-map]');
-  if (map) {
-    map.innerHTML = worldMapPointsSvg(points);
-    map.addEventListener('click', (e) => {
-      const key = /** @type {Element} */ (e.target).getAttribute?.('data-key');
-      const p = points.find((/** @type {any} */ x) => x.key === key);
-      if (p) open(p);
-    });
-  }
-  box
-    .querySelectorAll('[data-point]')
-    .forEach((el) =>
-      el.addEventListener('click', () => open(points[Number(/** @type {HTMLElement} */ (el).dataset.point)]))
-    );
-}
-
 const ctx = {
   get main() {
     return viewEl();
@@ -668,6 +621,9 @@ const ctx = {
   applyPrefs: (/** @type {any} */ p) => applyPrefs(p, false),
   prefs: () => S.prefs,
   months: () => S.months,
+  openSettings: (/** @type {any} */ opts) => showSettings(opts),
+  /** the person's own choices made in a view (Albums' order): kept at once, saved for next time */
+  savePrefs: (/** @type {any} */ changes) => timelineCtx.savePrefs(changes)?.catch?.(() => null),
 };
 
 /** Opens a memory: an On this day card's photos in the viewer (Back returns to the card), a trip's
@@ -848,11 +804,14 @@ export function setView(/** @type {string} */ asked, /** @type {(() => void)|und
     memories: () => renderMemories(ctx, openMemory),
     places: () => showSmart('places'),
     things: () => showSmart('things'),
-    map: showMap,
+    map: () => {
+      const my = ctx.turn(); // now: a view picked while the module loads wins
+      return import('./map-view.js').then((m) => (isCurrent(my) ? m.renderMap(ctx, my) : null));
+    },
     albums: () => renderAlbums(ctx),
     same: () => import('./look-alike.js').then((m) => m.renderLookAlike(ctx)),
     people: () => renderPeople(ctx),
-    shared: () => renderShared(ctx),
+    shared: () => renderAlbums(ctx, { only: 'shared' }),
     favourites: () => renderFavourites(ctx),
     // the folder kept in the settings may be gone or no longer allowed: then the top, quietly
     folders: () => renderFolders(foldersCtx, S.folder, { quiet: Boolean(S.folder) && S.folder === S.prefs?.folder }),

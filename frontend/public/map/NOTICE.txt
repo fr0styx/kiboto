@@ -1,0 +1,15 @@
+land-50m.json: the land outline Photos' Map draws (frontend/src/components/photos-app/map-view.js).
+Data only. It is loaded only when Map opens, from this NAS; no map service is asked.
+
+Source: Natural Earth, 1:50m physical vectors, "Land" (ne_50m_land), version 5.2.0-pre,
+fetched once from the official GitHub mirror:
+  https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_50m_land.geojson
+  sha256 of the file fetched: e874b27a51d146452be360cafb3cc50c86001074a67d534113e6534682f9826b
+
+Licence: public domain. "Made with Natural Earth. Free vector and raster map data
+@ naturalearthdata.com." No permission is needed to use it (https://www.naturalearthdata.com/about/terms-of-use/).
+
+How it was made smaller (1.6 MB to about 209 kB): each ring simplified with Douglas-Peucker at
+0.02 degrees, rings smaller than 0.005 square degrees left out, coordinates rounded to hundredths
+of a degree and stored as {"rings": [[lon0, lat0, dlon1, dlat1, ...], ...]}: integers, the first
+pair absolute and each next pair the change from the one before.

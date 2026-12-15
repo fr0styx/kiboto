@@ -199,6 +199,27 @@ def indexing(principal: Any) -> dict[str, Any]:
     }
 
 
+def folder_states(principal: Any, paths: list[str]) -> dict[str, dict[str, Any]]:
+    """Household → Folders Photos reads, one row each: how many photos the index has in the folder,
+    when Kib last read one of them, and whether Kib reads it now or waits for its drive (as Videos
+    says it for its folders). All from the index and Kib's state: no drive wakes."""
+    from backend.services import video_sources
+
+    rows = photo_library.mine(principal, extra=", f.last_verified_at")
+    progress, queue = _progress()
+    waiting = [str(q.get("path") or "") for q in queue if isinstance(q, dict)]
+    out: dict[str, dict[str, Any]] = {}
+    for path in paths:
+        top = path.rstrip("/")
+        inside = [r for r in rows if str(r["canonical_path"]).startswith(top + "/")]
+        out[path] = {
+            "count": len(inside),
+            "last_read": max((float(r["last_verified_at"] or 0) for r in inside), default=0.0) or None,
+            "state": video_sources._state(top, progress, waiting),
+        }
+    return out
+
+
 def _sharper_left(engine: Any) -> int:
     """How many photos still have an older small picture to be made again (photo_thumb_redo)."""
     from backend.services import photo_thumb_redo

@@ -42,7 +42,7 @@ const grid = await import('../components/photos-app/grid.js');
 const people = await import('../components/photos-app/people.js');
 const shared = await import('../components/photos-app/shared-albums.js');
 const app = await import('../components/photos-app/photos-app.js');
-const { worldMapPointsSvg } = await import('../components/image-viewer/world-map.js');
+const albums = await import('../components/photos-app/albums.js');
 const toast = await import('../toast.js');
 const dock = await import('../components/dock.js');
 
@@ -220,16 +220,123 @@ describe('the grid', () => {
   });
 });
 
-describe('the world map with many places', () => {
-  it('draws a dot per place, bigger for more photos', () => {
-    const svg = worldMapPointsSvg([
-      { key: '10:20', lat: 41.9, lon: 12.5, count: 9 },
-      { key: '-3:4"x', lat: 95, lon: -200, count: 1 },
+describe('the map, drawn on this NAS', () => {
+  it('projects, decodes the outline file and loads it once from Kiboto itself', async () => {
+    const mv = await import('../components/photos-app/map-view.js');
+    const [x0, y0] = mv.project(-180, 0);
+    const [x1] = mv.project(180, 0);
+    expect(x0).toBe(0);
+    expect(x1).toBe(25600);
+    expect(y0).toBeCloseTo(12800);
+    expect(mv.project(0, 89)[1]).toBe(mv.project(0, 85)[1]); // the poles are cut at 85°
+    // hundredths of a degree, the first pair as it is and the next ones as changes
+    const d = mv.outlinePath({ rings: [[0, 0, 1000, 0, 0, 1000], [1, 2], 'x'] });
+    expect(d.startsWith('M12800 12800L13511.1 12800L')).toBe(true);
+    expect(d.match(/M/g)).toHaveLength(1);
+    expect(mv.outlinePath(null)).toBe('');
+    const bad = vi.fn(async () => ({ ok: false }));
+    expect(await mv.loadOutline(bad)).toBe('');
+    const down = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    expect(await mv.loadOutline(down)).toBe(''); // asked again next time
+    const good = vi.fn(async () => ({ ok: true, json: async () => ({ rings: [[0, 0, 100, 0, 0, 100]] }) }));
+    expect(await mv.loadOutline(good)).toMatch(/^M12800 12800L/);
+    expect(await mv.loadOutline(good)).toMatch(/^M/);
+    expect(good).toHaveBeenCalledTimes(1);
+    expect(good).toHaveBeenCalledWith('/map/land-50m.json', { credentials: 'same-origin' });
+  });
+
+  it('joins places close on screen into one pin, named by their country when they share one', async () => {
+    const mv = await import('../components/photos-app/map-view.js');
+    const pins = mv.joinPins([
+      { key: 'b', x: 10, y: 10, count: 2, place: 'Lisbon', country: 'Portugal' },
+      { key: 'a', x: 30, y: 20, count: 5, place: 'Porto', country: 'Portugal' },
+      { key: 'c', x: 300, y: 20, count: 1, place: 'Rome', country: 'Italy' },
     ]);
-    expect(svg).toContain('data-key="10:20"');
-    expect(svg).toContain('data-key="-3:4"');
-    expect((svg.match(/iv-map-dot/g) || []).length).toBe(2);
-    expect(worldMapPointsSvg([])).toContain('iv-map-land');
+    expect(pins.map((p) => [p.key, p.count])).toEqual([
+      ['a,b', 7],
+      ['c', 1],
+    ]);
+    expect(mv.pinName(pins[0])).toBe('Portugal');
+    expect(mv.pinName(pins[1])).toBe('Rome');
+    expect(
+      mv.pinName({
+        members: [
+          { place: 'X', country: 'A' },
+          { place: 'Y', country: 'B' },
+        ],
+      })
+    ).toBe('X');
+    expect(mv.pinName({ members: [{}] })).toBe('Here');
+  });
+
+  it('says the months, groups the list by country with Other places last, and finds a place', async () => {
+    const mv = await import('../components/photos-app/map-view.js');
+    expect(mv.monthText('2024-06')).toBe('Jun 2024');
+    expect(mv.monthText('')).toBe('');
+    expect(mv.monthsText({ months: ['2024-06', '2023-01'] })).toBe('Jun 2024, Jan 2023');
+    expect(mv.monthsText({ months: ['2024-06', '2023-05', '2022-01'], first: '2021-12' })).toBe('Dec 2021 – Jun 2024');
+    const pts = [
+      { key: '1', place: 'Porto', country: 'Portugal', count: 3 },
+      { key: '2', place: 'Lisbon', country: 'Portugal', count: 9 },
+      { key: '3', place: 'Rome', country: 'Italy', count: 20 },
+      { key: '4', place: 'Sea', count: 1 },
+    ];
+    const most = mv.groupPlaces(pts);
+    expect(most.map((g) => g.country)).toEqual(['Italy', 'Portugal', '']);
+    expect(most[1].points.map((p) => p.place)).toEqual(['Lisbon', 'Porto']);
+    const az = mv.groupPlaces(pts, 'az');
+    expect(az.map((g) => g.country)).toEqual(['Italy', 'Portugal', '']);
+    expect(az[1].points.map((p) => p.place)).toEqual(['Lisbon', 'Porto']);
+    expect(mv.groupPlaces(pts, 'most', 'portu').map((g) => g.country)).toEqual(['Portugal']);
+    expect(mv.groupPlaces([{ key: '9', place: 'A', count: 1 }])).toHaveLength(1); // no country: flat
+    const box = document.createElement('div');
+    box.innerHTML = String(mv.rowsHtml(pts, new Set(['2'])));
+    expect([...box.querySelectorAll('.pa-map-country')].map((h) => h.textContent)).toEqual([
+      'Italy',
+      'Portugal',
+      'Other places',
+    ]);
+    expect(box.querySelector('[data-map-row="2"]').getAttribute('aria-pressed')).toBe('true');
+    box.innerHTML = String(mv.rowsHtml([{ key: '9', place: 'A', count: 1 }], new Set()));
+    expect(box.querySelector('.pa-map-country')).toBeNull();
+    box.innerHTML = String(mv.rowsHtml(pts, new Set(), 'most', 'nowhere'));
+    expect(box.textContent).toContain('No place has these words.');
+  });
+
+  it('fits the view to the places and puts the ones off the screen at its edges', async () => {
+    const mv = await import('../components/photos-app/map-view.js');
+    const one = mv.fitView([{ lon: 12.5, lat: 41.9 }], 800, 500);
+    expect(one.cx).toBeCloseTo(mv.project(12.5, 41.9)[0]);
+    expect(one.s).toBeGreaterThan(800 / 25600);
+    expect(mv.fitView([], 800, 500)).toEqual({ s: 800 / 25600, cx: 12800, cy: 12800 });
+    const wide = mv.fitView(
+      [
+        { lon: -170, lat: 60 },
+        { lon: 170, lat: -40 },
+      ],
+      800,
+      500
+    );
+    expect(wide.s).toBe(800 / 25600); // never smaller than the whole world
+    const box = document.createElement('div');
+    box.innerHTML = String(
+      mv.edgesHtml(
+        [
+          { key: 'l1', x: -40, y: 100, count: 2, place: 'Halifax' },
+          { key: 'l2', x: -90, y: 900, count: 7, place: 'New York' },
+          { key: 't', x: 400, y: -30, count: 1, place: 'Edinburgh' },
+        ],
+        800,
+        500
+      )
+    );
+    const edges = [...box.querySelectorAll('[data-map-edge]')];
+    expect(edges.map((e) => e.dataset.mapEdge)).toEqual(['l2', 't']);
+    expect(edges[0].dataset.at).toBe('NaN,464');
+    expect(edges[0].getAttribute('aria-label')).toBe('New York · 7 photos');
+    expect(edges[1].className).toContain('is-top');
   });
 });
 
@@ -526,16 +633,52 @@ describe('shared albums', () => {
     days: days(['2024-07-01', [photo(1), photo(2)]]),
   };
 
-  it('draws the album cards, who made it and the form', () => {
-    expect(String(shared.albumsHtml([]))).toMatch(/No shared albums yet/);
-    const cards = String(
-      shared.albumsHtml([
-        { id: 'a1', title: 'Summer', count: 2, cover_id: 7, cover_edge: 512 },
-        { id: 'a2', title: 'Empty', count: 0 },
-      ])
+  it('draws the album cards: mosaic, who made it, who is in it, the link and the form', () => {
+    const card = (a, me = 'ann', names = {}) => {
+      const ul = document.createElement('ul');
+      ul.innerHTML = String(albums.albumCardHtml(a, me, names));
+      return ul.firstElementChild;
+    };
+    const three = card({
+      id: 'a1',
+      title: 'Summer',
+      owner: 'ann',
+      users: ['ben', 'cy'],
+      groups: ['family'],
+      count: 2,
+      hidden: 1,
+      covers: [
+        { file_id: 7, edge: 512 },
+        { file_id: 8, edge: 512 },
+        { file_id: 9, edge: 512 },
+      ],
+      link: { expires_at: Date.UTC(2024, 6, 9) / 1000, password: false },
+    });
+    expect(three.querySelector('.pa-al-mosaic').className).toContain('is-3');
+    expect(three.querySelector('img').getAttribute('src')).toBe('/api/media/thumbnail/7?v=512');
+    expect(three.querySelector('.pa-al-meta').textContent).toBe('2 photos · Made by you');
+    expect(three.querySelector('.pa-al-who').textContent).toContain('with ben, cy, family');
+    expect(three.querySelectorAll('.pa-al-face')).toHaveLength(3); // two initials and +1
+    expect(three.querySelector('.pa-al-chip').textContent).toMatch(/^Link · ends (9 Jul|Jul 9)$/);
+    expect(three.textContent).toMatch(/1 photo is in folders you can/);
+    // the ⋯ is beside the card's button, never inside it
+    expect(three.querySelector('.pa-al-open [data-al-menu]')).toBeNull();
+    expect(three.querySelector('[data-al-menu="a1"]').getAttribute('aria-label')).toBe('More for Summer');
+
+    const theirs = card({ id: 'a2', title: 'Ski', owner: 'den', users: ['ann'], cover_id: 3, cover_edge: 256 }, 'ann', {
+      den: 'Den',
+    });
+    expect(theirs.querySelector('.pa-al-mosaic').className).toContain('is-1');
+    expect(theirs.querySelector('.pa-al-meta').textContent).toBe('0 photos · Made by Den');
+    expect(theirs.querySelector('.pa-al-who').textContent).toContain('with Den, you');
+    expect(card({ id: 'a3', title: 'Mine', owner: 'ann', link: { password: true } }).textContent).toMatch(
+      /only you[\s\S]*Link · password/
     );
-    expect(cards).toContain('/api/media/thumbnail/7?v=512');
-    expect(cards).toContain('pa-card-blank');
+    expect(card({ id: 'a4', title: 'Plain', owner: 'ann' }).querySelector('.pa-al-mosaic.is-blank')).not.toBeNull();
+    expect(String(albums.albumCardHtml({ id: 'a5', title: 'x', owner: 'ann' }, 'ann', {}, false))).not.toContain(
+      'data-al-menu'
+    );
+
     expect(shared.membersText(album, 'ann')).toBe('Made by you · with ben, family');
     expect(shared.membersText({ owner: 'ben' }, 'ann')).toBe('Made by ben');
     const box = document.createElement('div');
@@ -555,21 +698,77 @@ describe('shared albums', () => {
     expect(String(shared.formHtml({}))).not.toContain('pa-who');
   });
 
-  it('lists the albums and makes a new one', async () => {
-    answers['/api/photos/shared-albums'] = { albums: [{ id: 'a1', title: 'Summer', count: 2 }] };
+  it('sorts by last added to, A to Z or newest photo; counts and the summary line', () => {
+    const list = [
+      { id: 'a', title: 'beach', added_at: 5, newest: 30, users: ['ben'] },
+      { id: 'b', title: 'Alps', added_at: 9, newest: 10, users: [] },
+      { id: 'c', title: 'city', added_at: 1, groups: ['family'] },
+    ];
+    expect(albums.sortAlbums(list, 'added').map((a) => a.id)).toEqual(['b', 'a', 'c']);
+    expect(albums.sortAlbums(list, 'name').map((a) => a.id)).toEqual(['b', 'a', 'c']);
+    expect(albums.sortAlbums(list, 'newest').map((a) => a.id)).toEqual(['a', 'b', 'c']);
+    expect(albums.sortAlbums(list, 'odd').map((a) => a.id)).toEqual(['b', 'a', 'c']);
+    expect(albums.albumCounts(list)).toEqual({ albums: 3, shared: 2 });
+    expect(albums.albumCounts(null)).toEqual({ albums: undefined, shared: undefined });
+    expect(albums.summaryText(4, 9)).toBe('4 albums · 9 years');
+    expect(albums.summaryText(1, null)).toBe('1 album');
+    expect(albums.linkText(null)).toBe('');
+  });
+
+  it('draws the years as cover cards, a moon for a cover asleep, and folds the oldest into Earlier years', () => {
+    const years = Array.from({ length: 12 }, (_, i) => ({
+      year: 2024 - i,
+      count: i + 1,
+      cover: i === 1 ? null : { file_id: 100 + i, edge: 256, thumb: true },
+      asleep: i === 1,
+    }));
+    const box = document.createElement('div');
+    box.innerHTML = String(albums.yearsHtml(years));
+    expect(box.querySelectorAll('[data-year]')).toHaveLength(albums.YEARS_SHOWN);
+    expect(box.querySelector('[data-year="2024"] img').getAttribute('src')).toBe('/api/media/thumbnail/100?v=256');
+    expect(box.querySelector('[data-year="2023"]').className).toContain('is-plain');
+    expect(box.querySelector('[data-year="2023"]').textContent).toContain('Cover asleep');
+    expect(box.querySelector('[data-years-more]').textContent).toMatch(/Earlier years\s*2015 and before · 3 years/);
+    box.innerHTML = String(albums.yearsHtml(years, true));
+    expect(box.querySelectorAll('[data-year]')).toHaveLength(12);
+    box.innerHTML = String(albums.yearsHtml(years.slice(0, 10))); // one more than shown: no fold
+    expect(box.querySelector('[data-years-more]')).toBeNull();
+  });
+
+  it('lists the albums with the years, keeps the order chosen, and makes a new one', async () => {
+    answers['/api/photos/shared-albums'] = {
+      albums: [
+        { id: 'a1', title: 'Summer', owner: 'ann', count: 2, added_at: 1, users: ['ben'] },
+        { id: 'a2', title: 'Alps', owner: 'ben', users: ['ann'], count: 1, added_at: 5 },
+      ],
+    };
     answers['/api/photos/invitees'] = { users: [{ username: 'ben', name: 'Ben' }], groups: [] };
+    answers['/api/photos/on-this-day'] = { year_albums: [{ year: 2023, count: 4, cover: null }] };
     answers['POST /api/photos/shared-albums'] = { id: 'a9' };
     answers['/api/photos/shared-albums/a9'] = { ...album, id: 'a9', title: 'New' };
-    answers['/api/photos/shared-albums/a1'] = album;
     const main = document.createElement('div');
     document.body.appendChild(main);
-    const ctx = ctxOf(main);
-    expect(await shared.renderShared(ctx)).toHaveLength(1);
+    const savePrefs = vi.fn();
+    const ctx = ctxOf(main, { prefs: () => ({ year_albums: true }), savePrefs });
+    expect(await albums.renderAlbums(ctx)).toHaveLength(2);
+    expect(main.querySelector('.pa-al-sum').textContent).toBe('2 albums · 1 year');
+    const ids = () => [...main.querySelectorAll('[data-album]')].map((b) => b.dataset.album);
+    expect(ids()).toEqual(['a2', 'a1']); // last added to first
+    expect(main.querySelector('[data-album="a2"]').textContent).toContain('Made by Ben');
+    const sort = main.querySelector('[data-al-sort]');
+    sort.value = 'name';
+    sort.dispatchEvent(new Event('change'));
+    expect(ids()).toEqual(['a2', 'a1']);
+    expect(savePrefs).toHaveBeenCalledWith({ album_sort: 'name' });
+    expect(main.querySelector('.pa-al-grid li:last-child [data-sa-new-card]')).not.toBeNull(); // New album stays last
+    main.querySelector('[data-year="2023"]').click();
+    expect(ctx.showList).toHaveBeenCalledWith('2023', expect.any(Function), { back: 'albums' });
+
     main.querySelector('[data-sa-new]').click();
     await flush();
     main.querySelector('[data-sa-cancel]').click();
     expect(main.querySelector('form')).toBeNull();
-    main.querySelector('[data-sa-new]').click();
+    main.querySelector('[data-sa-new-card]').click();
     await flush();
     const form = main.querySelector('form');
     form.querySelector('[name="title"]').value = 'New';
@@ -579,6 +778,51 @@ describe('shared albums', () => {
     await flush();
     expect(calls.find((c) => c[0] === 'POST')[2]).toEqual({ title: 'New', users: ['ben'], groups: [] });
     expect(main.querySelector('.pa-title').textContent).toBe('New');
+    main.remove();
+  });
+
+  it('a card’s ⋯ menu: the album’s own actions, Escape closes it, Delete album… asks first', async () => {
+    const mine = { id: 'a1', title: 'Summer', owner: 'ann', users: ['ben'], can_manage: true, count: 1 };
+    const theirs = { id: 'a2', title: 'Alps', owner: 'ben', users: ['ann'], can_manage: false, count: 1 };
+    answers['/api/photos/shared-albums'] = { albums: [mine, theirs] };
+    answers['/api/photos/invitees'] = { users: [], groups: [] };
+    answers['/api/photos/shared-albums/a1'] = album;
+    answers['DELETE /api/photos/shared-albums/a1'] = {};
+    const main = document.createElement('div');
+    document.body.appendChild(main);
+    const ctx = ctxOf(main, { prefs: () => ({ album_sort: 'name' }) });
+    await albums.renderAlbums(ctx, { only: 'shared' });
+    expect(main.querySelector('.pa-al-h')).toBeNull(); // Shared albums: the list alone
+    const more = main.querySelector('[data-al-menu="a2"]');
+    more.click();
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    const acts = () => [...main.querySelectorAll('[data-al-act]')].map((b) => b.dataset.alAct);
+    expect(acts()).toEqual(['add', 'remove']); // a member: no change, link or delete
+    expect(document.activeElement.dataset.alAct).toBe('add');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(main.querySelector('.pa-al-menu')).toBeNull();
+    expect(document.activeElement).toBe(more);
+    more.click();
+    more.click(); // a second press closes it
+    expect(main.querySelector('.pa-al-menu')).toBeNull();
+
+    main.querySelector('[data-al-menu="a1"]').click();
+    expect(acts()).toEqual(['add', 'remove', 'change', 'link', 'delete']);
+    main.querySelector('[data-al-act="change"]').click();
+    expect(ctx.setView).toHaveBeenCalledWith('shared', expect.any(Function));
+    await flush();
+    expect(main.querySelector('form')).not.toBeNull(); // the album's page opened with Name and people
+    await albums.renderAlbums(ctx, { only: 'shared' });
+    main.querySelector('[data-al-menu="a1"]').click();
+    main.querySelector('[data-al-act="delete"]').click();
+    expect(toast.showDangerConfirm).toHaveBeenCalledWith(
+      'Delete this album?',
+      expect.any(String),
+      expect.any(Function)
+    );
+    await flush();
+    expect(calls.some((c) => c[0] === 'DELETE' && c[1] === '/api/photos/shared-albums/a1')).toBe(true);
+    main.remove();
   });
 
   it('makes one album however often "Make the album" is pressed while it is on its way', async () => {
@@ -592,7 +836,7 @@ describe('shared albums', () => {
     answers['/api/photos/shared-albums/a9'] = { ...album, id: 'a9', title: 'New' };
     const main = document.createElement('div');
     document.body.appendChild(main);
-    await shared.renderShared(ctxOf(main));
+    await albums.renderAlbums(ctxOf(main));
     main.querySelector('[data-sa-new]').click();
     await flush();
     const form = main.querySelector('form');
@@ -611,12 +855,14 @@ describe('shared albums', () => {
   it('hides New album from guests and says when the list cannot be read', async () => {
     answers['/api/photos/shared-albums'] = { albums: [] };
     const main = document.createElement('div');
-    await shared.renderShared(ctxOf(main, { overview: { can_name: false } }));
+    await albums.renderAlbums(ctxOf(main, { overview: { can_name: false } }));
     expect(main.querySelector('[data-sa-new]')).not.toBeNull(); // a kid can't name people but makes albums
-    await shared.renderShared(ctxOf(main, { overview: { can_name: false, can_album: false } }));
+    expect(main.textContent).toMatch(/No shared albums yet/);
+    await albums.renderAlbums(ctxOf(main, { overview: { can_name: false, can_album: false } }));
     expect(main.querySelector('[data-sa-new]')).toBeNull();
+    expect(main.querySelector('[data-sa-new-card]')).toBeNull();
     answers['/api/photos/shared-albums'] = new Error('down');
-    expect(await shared.renderShared(ctxOf(main))).toEqual([]);
+    expect(await albums.renderAlbums(ctxOf(main))).toEqual([]);
     expect(main.textContent).toContain('down');
   });
 
@@ -642,7 +888,7 @@ describe('shared albums', () => {
     expect(ctx.pick).toHaveBeenCalled();
     await ctx.pick.mock.calls[0][1](['/x']);
     expect(toasts.some(([m]) => m === '1 photo added')).toBe(true);
-    expect(ctx.setView).toHaveBeenCalledWith('shared', expect.any(Function));
+    expect(ctx.setView).toHaveBeenCalledWith('albums', expect.any(Function)); // back to where it was opened
     await flush();
 
     main.querySelector('[data-sa-act="remove"]').click();
@@ -674,9 +920,9 @@ describe('shared albums', () => {
     expect(calls.some((c) => c[0] === 'DELETE')).toBe(true);
     main.innerHTML = '';
     await shared.renderAlbum(ctx, 'a1');
+    ctx.setView.mockClear();
     main.querySelector('[data-sa-back]').click();
-    await flush();
-    expect(main.textContent).toMatch(/No shared albums yet/);
+    expect(ctx.setView).toHaveBeenCalledWith('albums'); // back to Albums, where it was opened from
   });
 
   it('a link that leaves photos out says how many it shows; an empty one is refused in words (R5-8)', async () => {
@@ -857,10 +1103,17 @@ describe('the window', () => {
     expect(calls.filter((c) => c[1] === '/api/photos/albums')).toHaveLength(1);
   });
 
-  it('draws the map and opens a place from a dot or the list', async () => {
+  it('draws the map: a pin per place, the list by country, the strip of the place picked', async () => {
+    await import('../components/photos-app/map-view.js'); // Map's own chunk, loaded
     answers['/api/photos/map'] = {
-      points: [{ key: '20:3', lat: 41.9, lon: 12.5, count: 2, place: 'Rome' }],
+      points: [
+        { key: '20:3', lat: 41.9, lon: 12.5, count: 2, place: 'Rome', country: 'Italy', months: ['2024-05'] },
+        { key: '9:9', lat: -33.9, lon: 151.2, count: 5, place: 'Sydney', country: 'Australia', months: ['2023-01'] },
+      ],
     };
+    // the outline comes from Kiboto itself (static data), never from a map service
+    const land = vi.fn(async () => ({ ok: true, json: async () => ({ rings: [] }) }));
+    vi.stubGlobal('fetch', land);
     answers['/api/photos/album'] = (url) => ({
       total: 1,
       next_offset: null,
@@ -868,21 +1121,32 @@ describe('the window', () => {
       days: days(['2024-01-01', [photo(1)]]),
     });
     await app.openPhotos({ view: 'map' });
-    const dot = view().querySelector('.iv-map-dot[data-key="20:3"]');
-    dot.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flush();
+    expect(view().querySelector('[data-pa-map]')).not.toBeNull();
+    expect(view().querySelector('.pa-title').textContent).toMatch(/7 photos in 2 places/);
+    // the place with the most photos is picked the first time: lit on the map and in the list
+    expect(view().querySelector('.pa-map-strip-h').textContent).toBe('Sydney');
+    expect(view().querySelector('[data-map-row="9:9"]').getAttribute('aria-pressed')).toBe('true');
+    expect([...view().querySelectorAll('.pa-map-country')].map((h) => h.textContent)).toEqual(['Australia', 'Italy']);
+    view().querySelector('[data-map-row="20:3"]').click();
+    await flush();
+    expect(view().querySelector('.pa-map-strip-h').textContent).toBe('Rome');
     expect(calls.at(-1)[1]).toContain('kind=cell&key=20%3A3');
-    expect(view().querySelector('.pa-tile.is-asleep')).not.toBeNull();
-    await nav('map');
-    view().querySelector('[data-point="0"]').click();
+    expect(view().querySelectorAll('.pa-map-ph')).toHaveLength(1);
+    view().querySelector('[data-map-show-all]').click();
     await flush();
     expect(view().querySelector('.pa-title').textContent).toBe('Rome');
+    expect(view().querySelector('.pa-tile.is-asleep')).not.toBeNull();
     answers['/api/photos/map'] = { points: [] };
     await nav('map');
+    await flush();
     expect(view().textContent).toMatch(/No photos with a location/);
     answers['/api/photos/map'] = new Error('map down');
     await nav('map');
+    await flush();
     expect(view().textContent).toContain('map down');
+    expect(land.mock.calls.every(([url]) => url === '/map/land-50m.json')).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it('shows On this day in Memories (an old "onthisday" link lands there), a card opening its photos', async () => {

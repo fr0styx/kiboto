@@ -132,20 +132,41 @@ def summary(album: dict[str, Any], principal: Any) -> dict[str, Any]:
         "hidden": len(items) - len(shown),
         "cover": shown[-1]["path"] if shown else None,
         "can_manage": _manages(album, principal),
+        # when a photo was last added (Albums' "Last added to" order): the album's own record
+        "added_at": max((i.get("added_at") or 0 for i in items), default=0) or album.get("created_at"),
     }
 
 
+MOSAIC = 3  # pictures on an album's card: the last ones added
+
+
 def mine(principal: Any) -> list[dict[str, Any]]:
-    """The albums this person made or is invited to, newest first."""
+    """The albums this person made or is invited to, newest first. Each card gets the index's own
+    small pictures of the last photos added (`covers`, at most MOSAIC; `cover_id` is the first) and
+    `newest`, when the newest photo in it was taken: all from the index, so no drive wakes."""
     me = _user(principal)
-    found = [summary(a, principal) for a in _load().values() if invited(a, me)]
-    found.sort(key=lambda a: -(a["created_at"] or 0))
-    covers = photo_library.of_paths(principal, [a["cover"] for a in found if a["cover"]])
-    shown = photo_library.details([lt[0] for lt in covers.values()], principal)
+    readable = photo_index.readable(principal)
+    albums = [a for a in _load().values() if invited(a, me)]
+    found = [summary(a, principal) for a in albums]
+    shown_paths = {a["id"]: [i["path"] for i in a.get("items", []) if readable(i["path"])] for a in albums}
+    lights = photo_library.of_paths(principal, sorted({p for ps in shown_paths.values() for p in ps}))
+    wanted = [lights[p][0] for ps in shown_paths.values() for p in ps[-MOSAIC * 4 :] if p in lights]
+    shown = photo_library.details(sorted(set(wanted)), principal)
     for a in found:
-        it = shown.get(covers[a["cover"]][0]) if a["cover"] in covers else None
-        a["cover_id"] = it["file_id"] if it and it["thumb"] else None  # the index's picture: no drive wakes
-        a["cover_edge"] = int(it.get("thumb_edge") or 0) if it and a["cover_id"] else 0  # in its address
+        paths = shown_paths[a["id"]]
+        taken = [t for p in paths if p in lights and (t := lights[p][2]) is not None]
+        a["newest"] = max(taken) if taken else None
+        covers = []
+        for p in reversed(paths[-MOSAIC * 4 :]):  # the last added first; one without a picture is skipped
+            it = shown.get(lights[p][0]) if p in lights else None
+            if it and it["thumb"]:
+                covers.append({"file_id": it["file_id"], "edge": int(it.get("thumb_edge") or 0)})
+            if len(covers) == MOSAIC:
+                break
+        a["covers"] = covers
+        a["cover_id"] = covers[0]["file_id"] if covers else None  # the index's picture: no drive wakes
+        a["cover_edge"] = covers[0]["edge"] if covers else 0  # in its address
+    found.sort(key=lambda a: -(a["created_at"] or 0))
     return found
 
 

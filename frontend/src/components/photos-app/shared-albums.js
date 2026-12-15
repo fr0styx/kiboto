@@ -4,31 +4,8 @@
 import { html, raw } from '../../html.js';
 import { getLanguage, t } from '../../i18n.js';
 import { showToast, showDangerConfirm, showPromptToast } from '../../toast.js';
-import { coverUrl, photosApi, errorText } from './api.js';
+import { photosApi, errorText } from './api.js';
 import { asleepNoteHtml, daysHtml, emptyHtml, flatten, openPhoto, paintTiles } from './grid.js';
-
-/** The album cards. */
-export function albumsHtml(/** @type {any[]} */ albums) {
-  if (!albums.length)
-    return emptyHtml(
-      t('photos.shared_none', 'No shared albums yet. Make one and invite your family: everyone invited can add photos.')
-    );
-  return html`<ul class="pa-cards" role="list">
-    ${albums.map(
-      (a) => html`<li>
-        <button type="button" class="pa-card" data-album="${a.id}">
-          ${
-            a.cover_id
-              ? html`<img class="pa-card-pic" src="${coverUrl(a.cover_id, a.cover_edge)}" alt="" loading="lazy" />`
-              : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
-          }
-          <span class="pa-card-name">${a.title}</span>
-          <span class="pa-card-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: a.count })}</span>
-        </button>
-      </li>`
-    )}
-  </ul>`;
-}
 
 /** Who an album is shared with, in one line. */
 export function membersText(/** @type {any} */ a, /** @type {string} */ me) {
@@ -84,7 +61,13 @@ export function readForm(/** @type {HTMLFormElement} */ form) {
   };
 }
 
-async function openForm(/** @type {any} */ ctx, /** @type {HTMLElement} */ slot, /** @type {any} */ album, done) {
+/** The form for a new album (or for changing one) in `slot`; `done` gets the album the NAS made or changed. */
+export async function openForm(
+  /** @type {any} */ ctx,
+  /** @type {HTMLElement} */ slot,
+  /** @type {any} */ album,
+  /** @type {(made: any) => any} */ done
+) {
   const who = await photosApi.invitees().catch(() => ({ users: [], groups: [] }));
   slot.innerHTML = formHtml(who, album);
   const form = /** @type {HTMLFormElement} */ (slot.querySelector('form'));
@@ -110,43 +93,6 @@ async function openForm(/** @type {any} */ ctx, /** @type {HTMLElement} */ slot,
       if (go) go.disabled = false;
     }
   });
-}
-
-/** Draws the list of albums into ctx.main. */
-export async function renderShared(/** @type {any} */ ctx) {
-  const my = ctx.turn?.();
-  const current = () => !ctx.isCurrent || ctx.isCurrent(my);
-  const box = /** @type {HTMLElement} */ (ctx.main);
-  box.innerHTML = html`<p class="pa-note">${t('photos.loading', 'Reading…')}</p>`;
-  /** @type {any[]} */ let albums;
-  try {
-    albums = (await photosApi.shared()).albums || [];
-  } catch (err) {
-    if (current()) box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
-    return [];
-  }
-  if (!current()) return []; // another view was picked while the list loaded
-  const guest = ctx.overview?.can_album === false;
-  box.innerHTML = html`<div class="pa-head">
-      <h2 class="pa-title">${t('photos.nav_shared', 'Shared albums')}</h2>
-      ${guest ? '' : html`<button type="button" class="btn-pill-toggle is-primary is-small" data-sa-new>${t('photos.album_new', 'New album')}</button>`}
-    </div>
-    <div data-sa-slot></div>
-    ${albumsHtml(albums)}`;
-  const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
-  box
-    .querySelector('[data-sa-new]')
-    ?.addEventListener('click', () =>
-      openForm(ctx, slot, null, (/** @type {any} */ made) => renderAlbum(ctx, made.id))
-    );
-  box
-    .querySelectorAll('[data-album]')
-    .forEach((el) =>
-      el.addEventListener('click', () =>
-        renderAlbum(ctx, /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.album))
-      )
-    );
-  return albums;
 }
 
 /** "The link shows 3 of 10 photos …" when a link leaves some of the album's photos out. */
@@ -239,8 +185,15 @@ function albumActions(/** @type {any} */ a, /** @type {any} */ ctx, /** @type {a
   </div>`;
 }
 
-/** Draws one album: who it is shared with, what you can do, its photos by day. */
-export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ id) {
+/**
+ * Draws one album: who it is shared with, what you can do, its photos by day. `back` is the view
+ * Back returns to (Albums unless given); `act` runs one of its actions at once (a card's ⋯ menu),
+ * only when the album's own page offers it to this person.
+ * @param {any} ctx @param {string} id @param {{back?: string, act?: string}} [opts]
+ */
+export async function renderAlbum(ctx, id, opts = {}) {
+  const back = opts.back || 'albums';
+  const leave = () => ctx.setView?.(back);
   const my = ctx.turn?.();
   const current = () => !ctx.isCurrent || ctx.isCurrent(my);
   const box = /** @type {HTMLElement} */ (ctx.main);
@@ -270,7 +223,7 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
     ${items.length ? daysHtml(a.days) : emptyHtml(t('photos.album_empty', 'No photos in this album yet.'))}`;
   paintTiles(box, items);
   const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
-  box.querySelector('[data-sa-back]')?.addEventListener('click', () => renderShared(ctx));
+  box.querySelector('[data-sa-back]')?.addEventListener('click', leave);
   box
     .querySelectorAll('.pa-tile[data-i]')
     .forEach((el) =>
@@ -290,7 +243,7 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
           } catch (err) {
             showToast(errorText(err), 'error');
           }
-          ctx.setView('shared', () => renderAlbum(ctx, a.id));
+          ctx.setView(back, () => renderAlbum(ctx, a.id, { back }));
         }
       ),
     remove: () =>
@@ -311,11 +264,11 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
           } catch (err) {
             showToast(errorText(err), 'error');
           }
-          renderAlbum(ctx, a.id);
+          renderAlbum(ctx, a.id, { back });
         }
       ),
     link: () => makeLink(a, slot, ctx.overview?.prefs),
-    change: () => openForm(ctx, slot, a, () => renderAlbum(ctx, a.id)),
+    change: () => openForm(ctx, slot, a, () => renderAlbum(ctx, a.id, { back })),
     delete: () =>
       showDangerConfirm(
         t('photos.album_delete_title', 'Delete this album?'),
@@ -326,7 +279,7 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
           } catch (err) {
             showToast(errorText(err), 'error');
           }
-          renderShared(ctx);
+          leave();
         }
       ),
   };
@@ -336,5 +289,8 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
       acts[act]?.();
     })
   );
+  // asked from a card's menu: the page's own button, so the album decides who may (Take photos out
+  // only with photos this person may take out)
+  if (opts.act) /** @type {HTMLElement|null} */ (box.querySelector(`[data-sa-act="${opts.act}"]`))?.click();
   return a;
 }

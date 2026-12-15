@@ -100,7 +100,7 @@ export const tabOf = (/** @type {string} */ view) =>
 /**
  * The views this person can't use now, so they leave the list: the ones they turned off in Photo
  * settings, People while people grouping is off (administrators keep it: they turn it on there),
- * Albums (the year albums) unless they turned them on, and Things when Kib named nothing.
+ * and Things when Kib named nothing. Albums stays: it holds the albums people made too.
  * @param {any} prefs @param {any} ov the overview @param {{things?: number|null}} [known] what the app counted
  */
 export function hiddenViews(prefs, ov = null, known = {}) {
@@ -109,7 +109,6 @@ export function hiddenViews(prefs, ov = null, known = {}) {
   else if (ov?.faces && ov.faces.enabled === false && !ov.is_admin) gone.push('people');
   if (prefs && !prefs.map) gone.push('map');
   if (prefs && !prefs.on_this_day && prefs.memories === false) gone.push('memories', 'onthisday');
-  if (prefs && !prefs.year_albums) gone.push('albums');
   if (known.things === 0) gone.push('things');
   return gone;
 }

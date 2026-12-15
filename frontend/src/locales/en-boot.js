@@ -415,6 +415,8 @@ export default {
   "passkeys.reset_done": "{n, plural, =0 {{name} had no passkeys.} one {Removed # passkey of {name}.} other {Removed # passkeys of {name}.}}",
   "people.signed_in_n": "{n, plural, one {Signed in on # device} other {Signed in on # devices}}",
   "pf.filter_on": "{n, plural, one {# person filtered} other {# people filtered}}",
+  "phal.n_albums": "{n, plural, one {# album} other {# albums}}",
+  "phmap.n_places": "{n, plural, one {# place} other {# places}}",
   "photos.added": "{n, plural, one {# photo added} other {# photos added}}",
   "photos.album_hidden": "{n, plural, one {# photo is} other {# photos are}} in folders you can’t open.",
   "photos.chosen": "{n, plural, =0 {None chosen} one {# chosen} other {# chosen}}",

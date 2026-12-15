@@ -220,6 +220,12 @@ Virtual Machines: Backups of all machines is one page, grouped by machine, with 
 
 Virtual Machines: Other ways in shows the machine's screen, SSH, Remote desktop and shared folders as cards with Copy. The speed check lists its four steps in order and shows only the fix that applies, and it checks again each time it opens.
 
+Photos: Albums shows the albums people made (your own and the ones you were invited to) as cards with their last three photos, who made each, who is in it and whether its link for outsiders works, with a ⋯ menu of each album's actions and a New album card, then the year albums as photo cards, the oldest folded into Earlier years. The order (last added to, A to Z or newest photo) is kept for each person. Shared albums now lists only the albums shared with other people.
+
+Photos: the Map shows your places as photo pins with a count on a finer land outline (Natural Earth, public domain) that Kiboto loads from itself only when Map opens, so no map service is ever asked. Close places join into one pin and split as you zoom; the places are listed beside it by country, with Most photos or A to Z and a search, and the place you pick shows its photos under the map.
+
+Photos: Photo settings is a page of cards, For me above Household, with Find a setting. Each folder Photos reads shows whether Kib is reading it, waiting for its drive or when it was read, and how many photos it holds; Faces shows the face model with Delete model. On a phone, For me and Household show one at a time.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

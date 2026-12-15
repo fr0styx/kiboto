@@ -899,7 +899,7 @@ request and response schemas.
 | `PUT` | `/api/v1/photos/settings/household` | `system:config` | An administrator changes the household's photo settings: RAW and JPEG XL photos read, Immich's library in Photos, folders photos arrive i… |
 | `PUT` | `/api/v1/photos/settings/me` | any of `shares:read`, `storage:read`, `system:view` | Changes the person's own photo settings (values Photos doesn't know are left as they were) |
 | `POST` | `/api/v1/photos/settings/scan` | `system:config` | Scan now: Kib reads Photos' folders on drives that are awake; the others wait for their drive to wake (no drive is woken for it) |
-| `GET` | `/api/v1/photos/shared-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums this person made or is invited to |
+| `GET` | `/api/v1/photos/shared-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums this person made or is invited to, each with its live link for outsiders (makers) |
 | `POST` | `/api/v1/photos/shared-albums` | any of `shares:user_write`, `files:write`, `storage:admin` | Makes an album and invites people and groups; everyone invited can add photos to it |
 | `DELETE` | `/api/v1/photos/shared-albums/{album_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Deletes the album (never the photos in it) and its share links: its maker or an administrator |
 | `GET` | `/api/v1/photos/shared-albums/{album_id}` | any of `shares:read`, `storage:read`, `system:view` | An album with the photos this person may open, by day; `hidden` counts the others |

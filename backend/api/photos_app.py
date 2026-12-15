@@ -267,6 +267,7 @@ class PhotosPrefsIn(BaseModel):
     square: bool | None = None
     memories: bool | None = None
     folder: str | None = Field(default=None, max_length=photo_settings.MAX_FOLDER)
+    album_sort: str | None = Field(default=None, max_length=16)
 
 
 class PhotosHouseholdIn(BaseModel):
@@ -287,7 +288,9 @@ def _household_view(principal: AuthenticatedPrincipal) -> dict[str, Any]:
     except (OSError, ValueError, RuntimeError, AttributeError):
         watched = []
     tab = media_folders.table()
-    folders = [{"path": str(p), "apps": media_folders.apps_of(str(p), tab)} for p in watched if str(p).strip()]
+    paths = [str(p) for p in watched if str(p).strip()]
+    states = photo_folders.folder_states(principal, paths)
+    folders = [{"path": p, "apps": media_folders.apps_of(p, tab), **states[p]} for p in paths]
     return {
         **photo_settings.household(),
         "jxl_decoder": jxl_decoder(),
@@ -579,10 +582,31 @@ async def photos_in_albums(
     return {"albums": await asyncio.to_thread(photo_albums.holding, path, principal)}
 
 
+def _with_links(albums: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
+    """Albums' cards say whether a link for outsiders works now: the newest live one of each album
+    the person may share (when it ends, whether it asks a password; never its address). The others
+    get None, so an invited person never learns of a maker's links."""
+    ids = {a["id"] for a in albums if a.get("can_manage")}
+    best: dict[str, dict[str, Any]] = {}
+    for link in share_links._load_share_links().values() if ids else ():
+        aid = link.get("album_id")
+        if link.get("kind") != "album" or aid not in ids or share_links._stopped(link):
+            continue
+        if link.get("expires_at") and now > link["expires_at"]:
+            continue
+        if (link.get("created_at") or 0) >= (best.get(aid, {}).get("created_at") or 0):
+            best[aid] = link
+    for a in albums:
+        live = best.get(a["id"])
+        a["link"] = {"expires_at": live.get("expires_at"), "password": bool(live.get("has_password"))} if live else None
+    return albums
+
+
 @router.get("/photos/shared-albums", dependencies=[READ])
 async def photos_shared_albums(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """The albums this person made or is invited to."""
-    return {"albums": await asyncio.to_thread(photo_albums.mine, principal)}
+    """The albums this person made or is invited to, each with its live link for outsiders (makers)."""
+    albums = await asyncio.to_thread(photo_albums.mine, principal)
+    return {"albums": await asyncio.to_thread(_with_links, albums, time.time())}
 
 
 @router.post("/photos/shared-albums", dependencies=[WRITE])

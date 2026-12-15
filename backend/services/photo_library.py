@@ -25,6 +25,8 @@ MAX_PLACES = 60
 MAX_THINGS = 40
 MIN_THING = 2  # a tag on fewer photos than this is no album
 MAX_POINTS = 600
+MAX_JOINED = 64  # map squares one pin of the map may join (an album of kind "cell" with several keys)
+MAX_MONTHS = 24  # months a map point lists (newest first)
 MAX_YEAR_ITEMS = 60  # On this day: photos shown per year
 MAX_ONE_YEAR = 1000  # On this day for one year (a memory opened in the viewer): every photo of that day
 MAX_WORDS = 8
@@ -280,13 +282,27 @@ def with_edges(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return cards
 
 
+_YEAR_EXTRA = ", (p.thumb_webp IS NOT NULL) AS has_thumb, p.dominant_hex, f.backing_dev, f.parent_dir"
+
+
 def years(principal: Any) -> list[dict[str, Any]]:
-    """Year albums: each year the person's photos were taken in, newest first, with how many."""
-    counts: dict[int, int] = {}
-    for _fid, _path, ts in _lights(mine(principal, "p.taken_at IS NOT NULL")):
-        y = datetime.datetime.fromtimestamp(ts or 0, tz=datetime.UTC).year
-        counts[y] = counts.get(y, 0) + 1
-    return [{"year": y, "count": counts[y]} for y in sorted(counts, reverse=True)]
+    """Year albums: each year the person's photos were taken in, newest first, with how many and a
+    cover: the year's newest photo whose small picture the index already has (no drive wakes for
+    it). A year with no such picture has none; `asleep` then says its newest photo's drive sleeps."""
+    by_year: dict[int, list[Any]] = {}
+    for r in mine(principal, "p.taken_at IS NOT NULL", extra=_YEAR_EXTRA):
+        y = datetime.datetime.fromtimestamp(float(r["taken_at"]), tz=datetime.UTC).year
+        by_year.setdefault(y, []).append(r)
+    sleep = Sleep()
+    out = []
+    for y in sorted(by_year, reverse=True):
+        rows = sorted(by_year[y], key=lambda r: -float(r["taken_at"]))
+        shown = next((r for r in rows if r["has_thumb"]), None)
+        card: dict[str, Any] = {"year": y, "count": len(rows), "cover": _cover(shown) if shown else None}
+        if shown is None:
+            card["asleep"] = sleep(rows[0]["backing_dev"] or "", rows[0]["parent_dir"] or "")
+        out.append(card)
+    return with_edges(out)
 
 
 def on_this_day(principal: Any, today: datetime.date, year: int | None = None) -> dict[str, Any]:
@@ -366,9 +382,9 @@ def _filter(kind: str, key: str, cell: float) -> tuple[str, Callable[[Any], bool
     if kind == "thing":
         want = key.strip().lower()
         return _ALBUM_EXTRA, lambda r: want in tags_of(r["scene_tags_json"])
-    if kind == "cell":
-        extra = ", p.gps_lat, p.gps_lon"
-        return extra, lambda r: r["gps_lat"] is not None and _cell_of(r["gps_lat"], r["gps_lon"], cell) == key
+    if kind == "cell":  # one map square, or several joined into one pin ("a:b,c:d")
+        extra, keys = ", p.gps_lat, p.gps_lon", set(key.split(",")[:MAX_JOINED])
+        return extra, lambda r: r["gps_lat"] is not None and _cell_of(r["gps_lat"], r["gps_lon"], cell) in keys
     if kind == "year":
         return "", lambda r: r["taken_at"] is not None and _day(r["taken_at"]).startswith(f"{key}-")
     raise ValueError("an album is a place, a thing, a map cell or a year")
@@ -393,8 +409,10 @@ def map_points(principal: Any, cell: float = 2.0) -> dict[str, Any]:
             cells.setdefault(_cell_of(r["gps_lat"], r["gps_lon"], cell), []).append(r)
     points = []
     for key, members in _ranked(cells, MAX_POINTS):
-        names = [place_parts(m["location_label"] or "")[0] for m in members]
-        named = [n for n in names if n]
+        parts = [place_parts(m["location_label"] or "") for m in members]
+        named = [n for n, _c in parts if n]
+        countries = [c for _n, c in parts if c]
+        months = sorted({_day(_time(m))[:7] for m in members}, reverse=True)
         points.append(
             {
                 "key": key,
@@ -402,7 +420,13 @@ def map_points(principal: Any, cell: float = 2.0) -> dict[str, Any]:
                 "lon": round(sum(m["gps_lon"] for m in members) / len(members), 4),
                 "count": len(members),
                 "place": max(set(named), key=named.count) if named else "",
-                "cover": _cover(members[0]),
+                # the country of the offline place names ("" when none has one: the list's "Other places")
+                "country": max(set(countries), key=countries.count) if countries else "",
+                # the months its photos were taken in, newest first, and the first month
+                "months": months[:MAX_MONTHS],
+                "first": months[-1],
+                # the cover is the newest photo whose small picture the index has: none wakes a drive
+                "cover": _cover(next((m for m in members if m["has_thumb"]), members[0])),
             }
         )
     return {"cell": cell, "total": len(rows), "points": with_edges(points)}

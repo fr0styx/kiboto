@@ -25,6 +25,7 @@ vi.mock('../components/dock.js', () => ({
 vi.mock('../components/file-preview-modal.js', () => ({ openFilePreviewModal: vi.fn() }));
 
 const app = await import('../components/photos-app/photos-app.js');
+await import('../components/photos-app/map-view.js'); // Map's own chunk, loaded: the races are about answers
 
 /** An answer that comes when the test says so. */
 function later() {
@@ -58,9 +59,14 @@ describe('Photos views that answer late', () => {
         days: [{ date: '2024-05-02', count: 1, items: [photo(1)] }],
       },
     };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, json: async () => ({ rings: [] }) }))
+    ); // Map's outline
     await app.openPhotos();
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     delete window.getActiveFmInstance;
   });
 

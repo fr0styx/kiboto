@@ -170,6 +170,27 @@ export function stateText(/** @type {any} */ st, admin = false) {
   return st.running ? t('photos.faces_running', 'Reading faces in photos…') : '';
 }
 
+/**
+ * The household's face switch (People's settings and Photo settings › Faces): off, or on with the
+ * face model on this NAS, saves at once; on without the model first asks to download it once.
+ * @param {HTMLInputElement} input @param {any} fetch the face model's state (faces' `fetch`)
+ * @param {(body: any) => any} save @param {() => any} again draws the part again when done
+ */
+export function switchFaces(input, fetch, save, again) {
+  if (!input.checked || !['absent', 'failed'].includes(fetch?.state)) return save({ enabled: input.checked });
+  return askToDownload(
+    fetch,
+    async () => {
+      await photosApi.setFaces({ enabled: true }).catch((/** @type {any} */ err) => showToast(errorText(err), 'error'));
+      await startDownload();
+      again();
+    },
+    () => {
+      input.checked = false;
+    }
+  );
+}
+
 function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx, /** @type {() => any} */ again) {
   const save = async (/** @type {any} */ body) => {
     try {
@@ -179,27 +200,11 @@ function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx, /*
     }
     again();
   };
-  box.querySelector('[data-faces-on]')?.addEventListener('change', (e) => {
-    const input = /** @type {HTMLInputElement} */ (e.target);
-    const fetch = ctx.faces?.fetch;
-    if (!input.checked || !['absent', 'failed'].includes(fetch?.state)) {
-      save({ enabled: input.checked });
-      return;
-    }
-    askToDownload(
-      fetch,
-      async () => {
-        await photosApi
-          .setFaces({ enabled: true })
-          .catch((/** @type {any} */ err) => showToast(errorText(err), 'error'));
-        await startDownload();
-        again();
-      },
-      () => {
-        input.checked = false;
-      }
+  box
+    .querySelector('[data-faces-on]')
+    ?.addEventListener('change', (e) =>
+      switchFaces(/** @type {HTMLInputElement} */ (e.target), ctx.faces?.fetch, save, again)
     );
-  });
   box.querySelectorAll('[data-faces-kid]').forEach((el) =>
     el.addEventListener('change', () => {
       const kids = [...box.querySelectorAll('[data-faces-kid]')]

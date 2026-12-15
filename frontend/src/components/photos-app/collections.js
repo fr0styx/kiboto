@@ -1,5 +1,5 @@
 // Photos' newer collections and the lines that say what is happening: Memories (every memory as a
-// card), Albums (the year albums), Favourites (the viewer's star), the phone's Collections tiles, and
+// card), Favourites (the viewer's star; Albums are in albums.js), the phone's Collections tiles, and
 // the Library's status line while Kib reads (how many files so far; the folder for administrators)
 // or while folders wait for a sleeping drive. All of it from Kib's index and what the overview says.
 import { html } from '../../html.js';
@@ -78,40 +78,6 @@ export async function renderMemories(/** @type {Ctx} */ ctx, /** @type {(m: any)
     ${list.length ? html`<ul class="pa-mem-grid" role="list">${list.map(cardHtml)}</ul>` : emptyHtml(empty)}`);
   bindCards(box, list, open);
   return list;
-}
-
-/** Albums: the year albums (each year the person's photos were taken in), when they turned them on. */
-export async function renderAlbums(/** @type {Ctx} */ ctx) {
-  const my = ctx.turn();
-  const box = ctx.main;
-  box.innerHTML = String(note(t('photos.loading', 'Reading…')));
-  let res;
-  try {
-    res = await photosApi.onThisDay();
-  } catch (err) {
-    if (ctx.isCurrent(my)) box.innerHTML = String(note(errorText(err), 'alert'));
-    return null;
-  }
-  if (!ctx.isCurrent(my)) return null;
-  const years = res?.year_albums || [];
-  const count = (/** @type {number} */ n) => t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n });
-  box.innerHTML = String(html`<div class="pa-head"><h2 class="pa-title">${label('albums')}</h2></div>
-    ${
-      years.length
-        ? html`<h3 class="pa-day-title">${t('phs.year_albums_h', 'Years')}</h3>
-          <div class="pa-places">${years.map(
-            (/** @type {any} */ y) =>
-              html`<button type="button" class="btn-pill-toggle is-small" data-year="${y.year}">${y.year} · ${count(y.count)}</button>`
-          )}</div>`
-        : emptyHtml(t('phb.albums_none', 'No year albums yet: they show once Kib has read photos with a date.'))
-    }`);
-  box.querySelectorAll('[data-year]').forEach((el) =>
-    el.addEventListener('click', () => {
-      const y = /** @type {HTMLElement} */ (el).dataset.year || '';
-      ctx.showList(y, (o) => photosApi.album('year', y, o), { back: 'albums' });
-    })
-  );
-  return years;
 }
 
 /** Favourites: the photos the person marked with the viewer's star. */

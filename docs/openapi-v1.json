@@ -56865,6 +56865,18 @@
    },
    "PhotosPrefsIn": {
     "properties": {
+     "album_sort": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Album Sort"
+     },
      "folder": {
       "anyOf": [
        {
@@ -118427,7 +118439,7 @@
   },
   "/api/v1/photos/shared-albums": {
    "get": {
-    "description": "The albums this person made or is invited to.",
+    "description": "The albums this person made or is invited to, each with its live link for outsiders (makers).",
     "operationId": "photos_shared_albums_api_v1_photos_shared_albums_get",
     "responses": {
      "200": {

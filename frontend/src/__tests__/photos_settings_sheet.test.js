@@ -1,6 +1,6 @@
-/** Photo settings is a solid panel inside the Photos window: under the title bar (its buttons stay in
- *  reach), smaller than the window on a computer, the whole app area on a phone. Solid, because a blur
- *  inside the see-through window shows the photos through its text. */
+/** Photo settings is a solid page inside the Photos window: under the title bar (its buttons stay in
+ *  reach), the whole app area (the boards PhotosSettings and PhotosSettingsPhone). Solid, because a blur
+ *  inside the see-through window shows the photos through its text. Narrow, it is the phone's page. */
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,15 +17,17 @@ describe('Photo settings panel', () => {
     expect(rule).not.toContain('!important');
   });
 
-  it('is smaller than the window and sits inside the app area', () => {
-    expect(rule).toMatch(/width: min\(\d+px, calc\(100% - \d+px\)\)/);
-    expect(rule).not.toMatch(/inset: 0/);
+  it('fills the app area and sits inside it, under the title bar', () => {
+    expect(rule).toMatch(/inset: 0/);
+    expect(rule).toMatch(/container-type: inline-size/);
     expect(css).toMatch(/\.pa-layout \{ position: relative;/);
     expect(js).toContain("win.querySelector('.pa-layout') || win");
   });
 
-  it('fills the app area on a phone', () => {
-    const phone = css.split('@media (max-width: 768px)').slice(1).join('');
-    expect(phone).toMatch(/\.pa-settings \{ inset: 0; width: auto;/);
+  it('is the phone page when narrow: one part at a time, 44 px switch, 52 px rows', () => {
+    const phone = css.split('@container (max-width: 560px)').slice(1).join('');
+    expect(phone).toMatch(/\.pa-set-part:not\(\.is-on\) \{ display: none; \}/);
+    expect(phone).toMatch(/\.pa-set-switch \.pa-seg-btn \{[^}]*min-height: 44px/);
+    expect(phone).toMatch(/\.pa-set-row \{ min-height: 52px;/);
   });
 });

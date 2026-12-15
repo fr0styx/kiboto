@@ -122,14 +122,15 @@ afterEach(() => {
 describe('the sidebar', () => {
   it('keeps each collection only for those who can use it', () => {
     expect(nav.hiddenViews(null)).toEqual([]);
-    expect(nav.hiddenViews(PREFS, { faces: { enabled: false }, is_admin: false })).toEqual(['people', 'albums']);
+    expect(nav.hiddenViews(PREFS, { faces: { enabled: false }, is_admin: false })).toEqual(['people']);
     // an administrator keeps People: Photo settings turns it on from there
-    expect(nav.hiddenViews(PREFS, { faces: { enabled: false }, is_admin: true })).toEqual(['albums']);
+    expect(nav.hiddenViews(PREFS, { faces: { enabled: false }, is_admin: true })).toEqual([]);
     expect(nav.hiddenViews({ ...PREFS, people: false, map: false, year_albums: true }, null)).toEqual([
       'people',
       'map',
     ]);
-    expect(nav.hiddenViews({ ...PREFS, on_this_day: false }, null)).toEqual(['albums']); // the trips stay
+    // Albums stays without year albums: it holds the albums people made too (the board PhotosAlbums)
+    expect(nav.hiddenViews({ ...PREFS, on_this_day: false }, null)).toEqual([]); // the trips stay
     expect(nav.hiddenViews({ ...PREFS, on_this_day: false, memories: false }, null)).toContain('memories');
     expect(nav.hiddenViews(PREFS, null, { things: 0 })).toContain('things');
     expect(nav.hiddenViews(PREFS, null, { things: 3 })).not.toContain('things');
@@ -137,7 +138,13 @@ describe('the sidebar', () => {
 
   it('marks the view shown, counts what the app has, and drops Things when Kib named nothing', async () => {
     answers['/api/photos/albums'] = { places: [{ key: 'a' }, { key: 'b' }], things: [] };
-    answers['/api/photos/shared-albums'] = { albums: [{ id: 'a1', title: 'Summer' }] };
+    // Shared albums counts only the albums shared with other people
+    answers['/api/photos/shared-albums'] = {
+      albums: [
+        { id: 'a1', title: 'Summer', users: ['den'] },
+        { id: 'a2', title: 'Mine alone', users: [] },
+      ],
+    };
     await open({ favourites: 3, faces: { enabled: false } }, {}, {});
     expect(item('timeline').getAttribute('aria-current')).toBe('page');
     expect(item('timeline').hasAttribute('data-focus-first')).toBe(true);

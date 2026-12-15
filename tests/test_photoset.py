@@ -16,7 +16,7 @@ from backend.services import (
     rag_text,
     sleep_wait,
 )
-from tests.test_photos_app import _login, _paths, _person, lib, places  # noqa: F401 (fixtures)
+from tests.test_photos_app import _login, _paths, _person, family, lib, places, private_is_hidden  # noqa: F401 (fixtures)
 
 SYSTEM = None
 REAL_ADD = photo_folders._add  # tests/conftest.py stands in for it in every test
@@ -233,12 +233,9 @@ def test_the_timeline_by_month_or_year_and_oldest_first(lib):
     by_year = photo_library.timeline(SYSTEM, group="year", oldest=True)
     assert [d["date"] for d in by_year["days"]] == ["2019", "2020", "2021", "2023"]
     assert photo_library.timeline(SYSTEM, group="decade")["group"] == "day"
-    assert photo_library.years(SYSTEM) == [
-        {"year": 2023, "count": 2},
-        {"year": 2021, "count": 1},
-        {"year": 2020, "count": 1},
-        {"year": 2019, "count": 1},
-    ]
+    years = photo_library.years(SYSTEM)
+    assert [(y["year"], y["count"]) for y in years] == [(2023, 2), (2021, 1), (2020, 1), (2019, 1)]
+    assert all(y["cover"]["thumb"] and y["cover"]["file_id"] for y in years) and "asleep" not in years[0]
 
 
 # ---------- the kinds of photo Kib reads ----------
@@ -368,7 +365,10 @@ def test_the_settings_routes(client, auth_headers, watched, monkeypatch):
     assert got["is_admin"] and got["me"]["start"] == "timeline" and got["immich"] == {"on": False, "connected": False}
     house = got["household"]
     assert house["auto_add"] is True and house["raw"] is False and "jxl_decoder" in house
-    assert house["folders"] == [{"path": str(root), "apps": "both"}] and house["indexing"]["photos"] == 5
+    assert [(f["path"], f["apps"], f["count"], f["state"]) for f in house["folders"]] == [(str(root), "both", 5, "ok")]
+    assert house["folders"][0]["last_read"] and house["indexing"]["photos"] == 5
+    me = client.put("/api/photos/settings/me", json={"album_sort": "name"}, headers=auth_headers).json()
+    assert me["me"]["album_sort"] == "name"
     me = client.put("/api/photos/settings/me", json={"group": "year", "link_days": 7}, headers=auth_headers).json()
     assert me["me"]["group"] == "year" and me["me"]["link_days"] == 7
     assert client.get("/api/photos/timeline", headers=auth_headers).json()["group"] == "year"
@@ -417,7 +417,11 @@ def test_the_folders_route_and_memories(client, auth_headers, watched, monkeypat
         headers=auth_headers,
     )
     otd = client.get("/api/photos/on-this-day", params={"date": "2024-06-01"}, headers=auth_headers).json()
-    assert otd["skipped"] is True and otd["years"] == [] and otd["year_albums"][0] == {"year": 2023, "count": 2}
+    assert (
+        otd["skipped"] is True
+        and otd["years"] == []
+        and (otd["year_albums"][0]["year"], otd["year_albums"][0]["count"]) == (2023, 2)
+    )
     client.put("/api/photos/settings/me", json={"skip_dates": [], "on_this_day": False}, headers=auth_headers)
     assert client.get("/api/photos/on-this-day", params={"date": "2024-06-01"}, headers=auth_headers).json()["skipped"]
     assert client.get("/api/photos/map", headers=auth_headers).json()["cell"] == 5.0
@@ -518,3 +522,104 @@ def test_an_install_set_up_after_b11_keeps_adding_no_folders_on_the_upgrade(tmp_
     assert install_defaults.apply_steps(existing_install=True) == ["photos_auto_add"]
     assert photo_settings.household()["auto_add"] is False
     assert install_defaults.apply_steps(existing_install=True) == []  # once
+
+
+# ---------- Albums, Map and Photo settings as the boards draw them ----------
+
+
+def test_a_year_without_a_small_picture_has_no_cover_and_says_whether_its_drive_sleeps(lib, monkeypatch):
+    engine, _root = lib
+    conn = engine._get_conn()
+    conn.execute("UPDATE photo_assets SET thumb_webp = NULL WHERE file_name IN ('party.jpg', 'beach.jpg')")
+    conn.commit()
+    conn.close()
+    from backend.services import rag_standby
+
+    asked = []
+    monkeypatch.setattr(sleep_wait, "path_asleep", lambda folder, *a, **k: asked.append(folder) or True)
+    monkeypatch.setattr(rag_standby, "is_backing_disk_in_standby", lambda dev, **k: asked.append(dev) or True)
+    years = {y["year"]: y for y in photo_library.years(SYSTEM)}
+    assert years[2019]["cover"] is None and years[2019]["asleep"] is True
+    assert years[2021]["cover"] is None and years[2021]["asleep"] is True
+    assert years[2023]["cover"]["thumb"] and "asleep" not in years[2023]
+    assert len(asked) == len(set(asked))  # one question per folder (the memo), and only for those without
+
+
+def test_the_map_names_each_places_country_months_and_a_cover(lib):
+    point = photo_library.map_points(SYSTEM)["points"][0]
+    assert point["country"] == "Italy" and point["place"] == "Rome"
+    assert point["months"] == ["2023-06"] and point["first"] == "2023-06"
+    assert point["cover"]["thumb"] and point["cover"]["file_id"]
+    # pins joined on the screen open as one: the keys, comma-joined (and capped)
+    joined = ",".join([point["key"], "0:0", "bad"] + ["1:1"] * 100)
+    assert photo_library.album(SYSTEM, "cell", joined)["total"] == 2
+
+
+def test_album_cards_carry_their_newest_photos_and_when_one_was_last_added(family, private_is_hidden):
+    from backend.services import photo_albums
+
+    _engine, root = family
+    ann = _person("ann")
+    aid = photo_albums.create(ann, "Trip", [], [])["id"]
+    empty = photo_albums.create(ann, "Empty", [], [])["id"]
+    photo_albums.add(aid, ann, [str(root / "beach.jpg"), str(root / "rome.jpg"), str(root / "kid" / "party.jpg")])
+    cards = {a["id"]: a for a in photo_albums.mine(ann)}
+    trip = cards[aid]
+    assert len(trip["covers"]) == photo_albums.MOSAIC and trip["cover_id"] == trip["covers"][0]["file_id"]
+    assert trip["newest"] and trip["added_at"] >= trip["created_at"]
+    assert cards[empty]["covers"] == [] and cards[empty]["cover_id"] is None and cards[empty]["newest"] is None
+    assert cards[empty]["added_at"] == cards[empty]["created_at"]
+
+
+def test_album_cards_show_a_live_link_to_their_maker_only(monkeypatch):
+    from backend.api import photos_app
+    from backend.api.files import share_links
+
+    links = {
+        "t1": {"kind": "album", "album_id": "a", "created_at": 1, "expires_at": 500, "has_password": False},
+        "t2": {"kind": "album", "album_id": "a", "created_at": 2, "expires_at": None, "has_password": True},
+        "t3": {"kind": "album", "album_id": "b", "created_at": 3, "expires_at": 50},  # ended
+        "t4": {"kind": "file", "album_id": "a", "created_at": 9},
+        "t5": {"kind": "album", "album_id": "c", "created_at": 1, "created_by": "gone"},  # stopped
+    }
+    monkeypatch.setattr(share_links, "_load_share_links", lambda: links)
+    monkeypatch.setattr(share_links, "_stopped", lambda link, users=None: link.get("created_by") == "gone")
+    cards = [
+        {"id": "a", "can_manage": True},
+        {"id": "b", "can_manage": True},
+        {"id": "c", "can_manage": True},
+        {"id": "a2", "can_manage": False},
+    ]
+    out = {a["id"]: a["link"] for a in photos_app._with_links(cards, now=100)}
+    assert out == {"a": {"expires_at": None, "password": True}, "b": None, "c": None, "a2": None}
+    seen = []
+    monkeypatch.setattr(share_links, "_load_share_links", lambda: seen.append(1) or {})
+    assert photos_app._with_links([{"id": "x", "can_manage": False}], now=1)[0]["link"] is None
+    assert seen == []  # nobody here may share: the links file is not read
+
+
+def test_each_folder_says_its_state_from_the_index(watched, monkeypatch):
+    from backend.services import rag_engine
+
+    _engine, root = watched
+    states = photo_folders.folder_states(SYSTEM, [str(root), str(root / "kid"), "/mnt/user/none"])
+    assert states[str(root)]["count"] == 5 and states[str(root)]["state"] == "ok" and states[str(root)]["last_read"]
+    assert states[str(root / "kid")]["count"] == 1
+    assert states["/mnt/user/none"] == {"count": 0, "last_read": None, "state": "ok"}
+
+    class Kib:
+        def get_sync_progress(self):
+            return {"state": "running", "current_path": str(root / "kid" / "party.jpg")}
+
+        def get_deferred_queue(self):
+            return [{"path": "/mnt/user/none"}, "junk"]
+
+    monkeypatch.setattr(rag_engine, "_RAG_ENGINE", Kib())
+    states = photo_folders.folder_states(SYSTEM, [str(root / "kid"), "/mnt/user/none"])
+    assert states[str(root / "kid")]["state"] == "reading" and states["/mnt/user/none"]["state"] == "waiting"
+
+
+def test_the_album_order_is_kept_with_the_person():
+    assert photo_settings.prefs("ann")["album_sort"] == "added"
+    assert photo_settings.save_prefs("ann", {"album_sort": "newest"})["album_sort"] == "newest"
+    assert photo_settings.save_prefs("ann", {"album_sort": "sideways"})["album_sort"] == "newest"

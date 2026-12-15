@@ -131,12 +131,20 @@ describe('the sheet', () => {
     document.querySelector('[data-pa-gear]').click();
     await vi.waitFor(() => expect(sheet()).not.toBeNull()); // the sheet's module loads lazily
     await flush();
-    const tabs = [...sheet().querySelectorAll('[role="tab"]')].map((b) => b.dataset.setTab);
+    // For me | Household: a switch of two buttons (a desktop shows both parts and goes to one; a phone shows one)
+    const tabs = [...sheet().querySelectorAll('[data-set-tab]')].map((b) => b.dataset.setTab);
     expect(tabs).toEqual(['me', 'household']);
+    expect(sheet().querySelector('[role="tab"]')).toBeNull();
     expect(panel().querySelector('[data-pref="group"]').value).toBe('day');
+    expect(panel().querySelector('[data-sec="folders"]')).not.toBeNull(); // both parts are drawn
+    expect(panel().querySelector('.pa-set-part.is-on').dataset.sec).toBe('me');
     sheet().querySelector('[data-set-tab="household"]').click();
-    expect(panel().querySelector('[data-sec="folders"]')).not.toBeNull();
-    expect(sheet().querySelector('[data-set-tab="household"]').getAttribute('aria-selected')).toBe('true');
+    expect(panel().querySelector('.pa-set-part.is-on').dataset.sec).toBe('household');
+    expect(sheet().querySelector('[data-set-tab="household"]').getAttribute('aria-pressed')).toBe('true');
+    expect(sheet().querySelector('[data-set-tab="me"]').getAttribute('aria-pressed')).toBe('false');
+    expect(sheet().textContent).toContain('Changes save at once');
+    // the header's pill: folders waiting for their drive (HOUSE.indexing)
+    expect(sheet().querySelector('[data-set-pill]').textContent).toBe('Folders waiting for a drive: 1');
     sheet().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(sheet()).toBeNull();
   });
@@ -360,7 +368,10 @@ describe('Household', () => {
     change(panel().querySelector('[data-house="immich"]'), true);
     await flush();
     expect(calls.filter((c) => c[0] === 'PUT').at(-1)[2]).toEqual({ immich: true });
-    expect(panel().querySelector('[data-ix]').textContent).toMatch(/waiting for a drive.*Photos known: 12\./);
+    // the RAW switch keeps its words
+    expect(panel().querySelector('[data-house="raw"]').closest('label').textContent).toContain(
+      'Also read RAW files from other cameras (through the preview inside them)'
+    );
   });
 
   it('scans now without waking drives, and leads to the People settings', async () => {
@@ -379,21 +390,119 @@ describe('Household', () => {
     expect(app.S.view).toBe('people');
   });
 
-  it('words for each reading state', () => {
-    expect(settings.indexingText(null)).toBe('');
-    expect(settings.indexingText({ state: 'reading', photos: 1, files: 1, waiting: 0 })).toMatch(
-      /reading folders now.*Photos known: 1\./
-    );
-    expect(settings.indexingText({ state: 'idle' })).toMatch(/not reading/);
-    expect(settings.indexingText({ state: 'other' })).toMatch(/not reading/);
+  it('the header pill: Kib reading, folders waiting, or nothing', () => {
+    expect(String(settings.pillHtml(null))).toBe('');
+    expect(String(settings.pillHtml({ state: 'idle', waiting: 0 }))).toBe('');
+    expect(String(settings.pillHtml({ state: 'waiting', waiting: 0 }))).toBe('');
+    const reading = document.createElement('div');
+    reading.innerHTML = String(settings.pillHtml({ state: 'reading', files: 412 }));
+    expect(reading.textContent).toBe('Kib is reading · 412 read so far');
+    expect(reading.querySelector('[role="status"]')).not.toBeNull();
   });
 
-  it('counts the photos still waiting for a sharper, upright small picture, and says nothing at none', () => {
-    const ix = { state: 'idle', photos: 9, files: 0, waiting: 0 };
-    expect(settings.indexingText({ ...ix, sharper: 120 })).toMatch(
-      /Photos known: 9\..*Photos waiting for a sharper, upright small picture: 120\. Each one is made while its drive is awake\.$/
+  it('each folder says its state from the index: read when, reading now, waiting for its drive', async () => {
+    const at = Date.UTC(2024, 4, 2, 9, 30) / 1000;
+    expect(settings.folderState({ state: 'reading', count: 3 })).toEqual({
+      cls: 'is-reading',
+      text: 'Reading now · 3 photos',
+    });
+    expect(settings.folderState({ state: 'waiting' }).cls).toBe('is-waiting');
+    expect(settings.folderState({ state: 'idle' }).cls).toBe('is-never');
+    expect(settings.folderState({ state: 'idle', last_read: at, count: 1 }).text).toMatch(/^Read .*May.* · 1 photo$/);
+    expect(settings.folderName('/mnt/user/Photos')).toBe('Photos');
+    expect(settings.folderName('/mnt/user/Photos/Holidays')).toBe('Photos › Holidays');
+    answers['/api/photos/settings'] = {
+      me: { ...ME },
+      is_admin: true,
+      household: {
+        ...structuredClone(HOUSE),
+        folders: [
+          { path: '/mnt/user/Photos', apps: 'both', count: 2, last_read: at, state: 'idle' },
+          { path: '/mnt/user/Old', apps: 'photos', count: 5, last_read: null, state: 'waiting' },
+        ],
+      },
+    };
+    await openHousehold();
+    const rows = [...panel().querySelectorAll('.pa-set-folder')];
+    expect(rows.map((r) => r.querySelector('strong').textContent)).toEqual(['Photos', 'Old']);
+    expect(rows[1].querySelector('.pa-set-moon')).not.toBeNull(); // asleep: a moon, never a woken drive
+    expect(panel().querySelector('[data-sec="folders"] .pa-set-count').textContent).toBe('2 folders · 7 photos');
+    expect(panel().textContent).toContain('Sleeping drives are never woken for this.');
+    // the ⋯ of a folder opens its menu (Take out of Photos)
+    const dots = rows[0].querySelector('[data-folder-menu]');
+    dots.click();
+    expect(dots.getAttribute('aria-expanded')).toBe('true');
+    expect(rows[0].querySelector('[role="menu"]').hidden).toBe(false);
+    dots.click();
+    expect(rows[0].querySelector('[role="menu"]').hidden).toBe(true);
+  });
+
+  it('Read all again waits while Kib reads, and counts the photos still waiting for a sharper picture', async () => {
+    const reading = { ...HOUSE, indexing: { state: 'reading', files: 5, waiting: 0, sharper: 120 } };
+    const box = document.createElement('div');
+    box.innerHTML = String(settings.householdHtml(reading, null));
+    const scan = box.querySelector('[data-scan]');
+    expect(scan.disabled).toBe(true);
+    expect(scan.title).toMatch(/Kib is reading now/);
+    expect(box.textContent).toMatch(
+      /Photos waiting for a sharper, upright small picture: 120\. Each one is made while its drive is awake\./
     );
-    expect(settings.indexingText({ ...ix, sharper: 0 })).not.toMatch(/sharper/);
+    box.innerHTML = String(settings.householdHtml({ ...HOUSE, indexing: { state: 'idle', sharper: 0 } }, null));
+    expect(box.querySelector('[data-scan]').disabled).toBe(false);
+    expect(box.textContent).not.toMatch(/sharper/);
+    box.innerHTML = String(settings.householdHtml({ ...HOUSE, folders: [] }, null));
+    expect(box.querySelector('[data-scan]')).toBeNull();
+    expect(box.textContent).toMatch(/No folders yet/);
+  });
+
+  it('Faces: the household switch, the face model on this NAS with Delete model…, and People settings', async () => {
+    answers['/api/photos/faces'] = {
+      enabled: true,
+      model: 'm',
+      fetch: { state: 'ready', download_bytes: 180_000_000 },
+    };
+    answers['PUT /api/photos/faces'] = { enabled: false };
+    await openHousehold('faces');
+    const faces = panel().querySelector('[data-sec="faces"]');
+    expect(faces.querySelector('[data-faces="on"]').checked).toBe(true);
+    expect(faces.textContent).toContain('Face model on this NAS');
+    expect(faces.textContent).toMatch(/180 MB · kept when faces are off/);
+    expect(faces.querySelector('[data-fm-delete]')).not.toBeNull();
+    change(faces.querySelector('[data-faces="on"]'), false);
+    await flush();
+    expect(calls.find((c) => c[0] === 'PUT' && c[1] === '/api/photos/faces')?.[2]).toEqual({ enabled: false });
+  });
+
+  it('Find a setting keeps the rows and cards with those words', async () => {
+    await openHousehold();
+    const find = sheet().querySelector('[data-set-find]');
+    find.value = 'jpeg xl';
+    find.dispatchEvent(new Event('input'));
+    expect(panel().querySelector('[data-house="jxl"]').closest('.pa-set-row').hidden).toBe(false);
+    expect(panel().querySelector('[data-house="raw"]').closest('.pa-set-row').hidden).toBe(true);
+    expect(panel().querySelector('[data-sec="looks"]').hidden).toBe(true);
+    expect(panel().querySelector('[data-set-none]').hidden).toBe(true);
+    find.value = 'zzz';
+    find.dispatchEvent(new Event('input'));
+    expect(panel().querySelector('[data-set-none]').hidden).toBe(false);
+    find.value = '';
+    find.dispatchEvent(new Event('input'));
+    expect([...panel().querySelectorAll('.pa-set-card')].every((c) => !c.hidden)).toBe(true);
+  });
+});
+
+describe('For me: the map’s places', () => {
+  it('Fewer, In between or More: one press saves it', async () => {
+    await app.openPhotos({ settings: 'me', section: 'map' });
+    await vi.waitFor(() => expect(panel()?.querySelector('[data-pref-seg]')).toBeTruthy());
+    const seg = (v) => panel().querySelector(`[data-pref-seg="map_detail"][data-v="${v}"]`);
+    expect(seg('normal').getAttribute('aria-pressed')).toBe('true');
+    expect(seg('coarse').title).toBe('Fewer, larger areas');
+    seg('normal').click(); // already chosen: nothing saved
+    seg('fine').click();
+    await flush();
+    expect(calls.filter((c) => c[0] === 'PUT')).toEqual([['PUT', '/api/photos/settings/me', { map_detail: 'fine' }]]);
+    expect(seg('fine').getAttribute('aria-pressed')).toBe('true');
   });
 });
 
