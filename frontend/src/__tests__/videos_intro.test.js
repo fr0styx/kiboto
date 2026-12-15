@@ -238,6 +238,7 @@ describe('Video settings', () => {
 
   it('the box turns it on, and goes back when the NAS refuses', async () => {
     const box = document.createElement('div');
+    box.dataset.vsetSec = 'intros'; // the card it sits in
     box.innerHTML = String(settings.introsHtml({ on: false, ready: true, found: 0, marked: 0 }));
     const check = /** @type {HTMLInputElement} */ (box.querySelector('[data-vset-intros]'));
     check.checked = true;

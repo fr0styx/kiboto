@@ -4,8 +4,8 @@ episodes of its season.
 - Marked by hand: anyone who may watch a video sets where its intro starts and ends (mark, unmark).
   A mark is the household's: everyone who may watch the video gets Skip intro there, and it wins over
   an intro that was found.
-- Found: with the household's setting on (off until an administrator turns it on), each tick of the
-  scheduler takes one season, reads a Chromaprint fingerprint of the first ten minutes of each
+- Found: with the household's setting on (on unless an administrator turned it off), each tick of
+  the scheduler takes one season, reads a Chromaprint fingerprint of the first ten minutes of each
   episode's sound and keeps the stretch two episodes share (15 seconds to 2 minutes) as their intro.
   A season is read only while the drives of all its episodes are awake, one episode after another,
   and again only when its episodes change. What was found is kept in DATA_DIR/videos_intros.json; the
@@ -128,8 +128,14 @@ def unmark(path: str) -> dict[str, Any] | None:
     return intro_for(path)
 
 
+def _on(data: dict[str, Any]) -> bool:
+    """On unless an administrator turned it off: a NAS whose file has no choice yet (a new one, or one
+    from before the setting was on by default) compares episodes; a stored False stays off."""
+    return data.get("on") is not False
+
+
 def is_on() -> bool:
-    return _read().get("on") is True
+    return _on(_read())
 
 
 def ready() -> bool:
@@ -144,7 +150,7 @@ def public() -> dict[str, Any]:
     intro found or marked."""
     data = _read()
     return {
-        "on": data.get("on") is True,
+        "on": _on(data),
         "ready": ready(),
         "found": len(_table(data, "found")),
         "marked": len(_table(data, "marked")),

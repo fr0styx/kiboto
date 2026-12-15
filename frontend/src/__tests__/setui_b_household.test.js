@@ -151,9 +151,11 @@ describe('your own TMDb and OpenSubtitles keys, in Video settings', () => {
     const body = document.createElement('div');
     const lib = { adult: true, folders: [] };
     body.innerHTML = String(vset.settingsHtml({ lib, online: null, ratings: null, offline: null }));
-    const mount = body.querySelector('.is-you [data-vset-own-online]');
+    const mount = body.querySelector('.is-me [data-vset-own-online]');
     expect(mount).not.toBeNull();
     const bound = vset.bindSettings({ body, get: vi.fn(), data: { lib }, reload: vi.fn() });
+    expect(install).not.toHaveBeenCalled(); // drawn the first time Add… opens it
+    /** @type {HTMLElement} */ (body.querySelector('[data-vset-toggle="vset-own"]')).click();
     await vi.waitFor(() => expect(install).toHaveBeenCalledWith(mount));
     bound.destroy();
   });

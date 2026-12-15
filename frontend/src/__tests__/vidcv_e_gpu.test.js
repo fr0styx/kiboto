@@ -176,6 +176,31 @@ describe('Use the graphics chip', () => {
     second.destroy();
   });
 
+  it('Test again runs the clip once more while on, or after a failed test; never before a test or while one runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T16:00:00Z'));
+    const at = Math.floor(Date.parse('2026-12-14T14:00:00Z') / 1000);
+    const passed = state({ on: true, decode: true, encode: true, tested_at: at });
+    const put = vi.fn(async () => passed);
+    const bound = mount(passed, put);
+    expect(document.querySelector('[data-vgpu-said]')?.textContent).toContain('Test clip passed 2 hours ago.');
+    expect(document.querySelector('.vset-state.is-ok')).not.toBeNull();
+    const again = /** @type {HTMLElement} */ (document.querySelector('[data-vgpu-test]'));
+    expect(again.textContent).toBe('Test again');
+    again.click();
+    expect(put).toHaveBeenCalledWith('/api/videos/gpu', { on: true });
+    expect(again.hasAttribute('disabled')).toBe(true);
+    await vi.waitFor(() => expect(document.querySelector('[data-vgpu-test]')).not.toBe(again)); // drawn again
+    bound.destroy();
+    const has = (g) =>
+      (document.body.innerHTML = String(gpuHtml(g))) && Boolean(document.querySelector('[data-vgpu-test]'));
+    expect(has(state())).toBe(false);
+    expect(has(state({ reason: 'failed' }))).toBe(true);
+    expect(has(state({ on: true, testing: true }))).toBe(false);
+    expect(has(state({ on: true, forced_off: true }))).toBe(false);
+    vi.useRealTimers();
+  });
+
   it('Video settings shows it to administrators in the household group, read without waking a drive', async () => {
     const asked = [];
     const answers = {

@@ -151,6 +151,59 @@ describe('video player screen', () => {
     c?.destroy();
   });
 
+  it('"Skip intros by themselves": off, the button shows; on, the intro is skipped once; never while watching together', async () => {
+    mockApi({ progress: { position: 0, duration: 5400, finished: false } });
+    const { renderMediaPlayer } = await import('../components/player/player.js');
+    const ctx = {
+      path: PATH,
+      name: 'Film (1999).mkv',
+      kind: 'video',
+      res: { status: 'ok', type: 'media', ext: '.mkv', size: 4096 },
+      metaEl: document.createElement('span'),
+      gallery: [{ path: PATH, name: 'Film (1999).mkv' }],
+      index: 0,
+      sizeText: String,
+      stale: () => false,
+      navigate: vi.fn(),
+      openIndex: vi.fn(),
+      openPath: vi.fn(),
+      download: vi.fn(),
+      addGalleryNav: vi.fn(),
+      from: 'start',
+    };
+    const play = async ({ autoSkip = false, together = false } = {}) => {
+      localStorage.setItem('kiboto_player', JSON.stringify({ autoSkip }));
+      const stage = document.createElement('div');
+      document.body.append(stage);
+      const c = await renderMediaPlayer(stage, ctx);
+      const video = /** @type {HTMLVideoElement} */ (stage.querySelector('video'));
+      await vi.waitFor(() => expect(video.getAttribute('src')).toContain('start=0.00'));
+      const root = /** @type {HTMLElement} */ (stage.querySelector('.kbp') || stage.firstElementChild);
+      if (together) root.dataset.together = 'on';
+      video.dispatchEvent(new Event('playing'));
+      video.dispatchEvent(new Event('timeupdate')); // at 0:00, inside "Opening"
+      return { stage, c, video, skip: /** @type {HTMLElement} */ (stage.querySelector('.kbp-skip')) };
+    };
+    const off = await play();
+    expect(off.skip.hidden).toBe(false);
+    expect(off.video.getAttribute('src')).toContain('start=0.00'); // nothing moved
+    off.c?.destroy();
+    off.stage.remove();
+
+    const on = await play({ autoSkip: true });
+    expect(on.skip.hidden).toBe(true);
+    // the converted stream restarts past it
+    await vi.waitFor(() => expect(on.video.getAttribute('src')).toContain('start=95.00'));
+    expect(on.stage.querySelector('.kbp-sr')?.textContent).toBe('Intro skipped.');
+    on.c?.destroy();
+    on.stage.remove();
+
+    const watching = await play({ autoSkip: true, together: true });
+    expect(watching.skip.hidden).toBe(false);
+    expect(watching.video.getAttribute('src')).toContain('start=0.00');
+    watching.c?.destroy();
+  });
+
   it('poster, blurred backdrop and the details panel with why it converts', async () => {
     mockApi({ progress: {} });
     await openFilePreviewModal(PATH, 'Film (1999).mkv', null, [{ path: PATH, name: 'Film (1999).mkv' }]);

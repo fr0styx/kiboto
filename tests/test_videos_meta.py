@@ -432,6 +432,7 @@ def test_a_limit_hides_and_refuses_everywhere_videos_lists_or_plays(client, auth
     assert len(adult) == 3  # nobody else changes
     me = next(p for p in people["people"] if p["username"] == kid)
     assert me["limit"]["max_age"] == 13 and people["details_on"] is True and "US" in people["choices"]
+    assert me["color"] == ""  # the initial's colour the person picked: none yet
     assert refused.status_code == 403 and unknown.status_code == 404 and wrong.status_code == 422
     assert unrated_on == {"films": 2, "shows": 1, "home": 1}
 

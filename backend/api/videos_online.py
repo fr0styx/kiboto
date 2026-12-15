@@ -119,8 +119,9 @@ def videos_art(
 
 @router.get("/videos/ratings", dependencies=[PEOPLE])
 def get_ratings() -> dict[str, Any]:
-    """Each person's age limit ({people: [{username, display_name, role, limit}], choices: {country:
-    [{rating, age}]}, details_on}); `limit` is null for no limit, which is everyone's start."""
+    """Each person's age limit ({people: [{username, display_name, role, color, limit}], choices:
+    {country: [{rating, age}]}, details_on}); `limit` is null for no limit, which is everyone's start,
+    and `color` the colour the person picked for their initial ("" for the theme's own)."""
     from backend.users_db import list_users
 
     limits = video_ratings.limits()
@@ -129,6 +130,7 @@ def get_ratings() -> dict[str, Any]:
             "username": u["username"],
             "display_name": u.get("display_name") or u["username"],
             "role": u.get("role_id") or "",
+            "color": u.get("avatar_color") or "",
             "limit": limits.get(str(u["username"]).lower()),
         }
         for u in list_users()

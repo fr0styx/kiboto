@@ -1,5 +1,5 @@
 /**
- * Video settings → Online details & artwork and Age limits & family (Videos P2), for administrators:
+ * Video settings → Online details and Age limits and family (Videos P2), for administrators:
  *
  * - Film and show details: the household's TMDb key (sent once, never shown again: the page only
  *   learns that one is set, with a Remove button), "fetch in the background" (on once a key is set),
@@ -69,46 +69,71 @@ export function statusText(st) {
 function secretRow(service, field, label, set, extra = '') {
   return set
     ? html`<div class="vonl-row"><span class="vonl-set">${label}: ${t('vonl.is_set', 'set')}</span>
-        <button type="button" class="btn-pill-toggle is-small is-ghost" data-vonl-remove="${service}:${field}">${t('vonl.remove', 'Remove')}</button></div>`
+        <button type="button" class="vset-link" data-vonl-remove="${service}:${field}">${t('vonl.remove', 'Remove')}</button></div>`
     : html`<label class="vonl-field"><span>${label}</span>
         <input type="password" class="vonl-input" data-vonl="${service}:${field}" autocomplete="off" spellcheck="false" maxlength="1000" ${extra}></label>`;
 }
 
+const sw = (service, field, on) =>
+  html`<input type="checkbox" role="switch" class="vset-sw" data-vonl-switch="${service}:${field}" ${on ? 'checked' : ''}>`;
+
+function lineHtml(label, note, control) {
+  return html`<label class="vset-line"><span class="vset-l"><b>${label}</b>${note ? html`<small>${note}</small>` : ''}</span>${control}</label>`;
+}
+
+/** TMDb: the key (set, with Remove; or a field and Save key), fetching, TVmaze, ratings' country. */
 export function tmdbHtml(o) {
   const tm = o.tmdb || {};
   const names = COUNTRY_NAMES();
-  return html`<section class="vonl-card" aria-labelledby="vonl-tmdb">
-    <h5 class="vapp-h" id="vonl-tmdb">${t('vonl.tmdb_title', 'Film and show details')}</h5>
-    <p class="vapp-note is-top">${t('vonl.tmdb_desc', 'Posters, plots, genres and age ratings from TMDb for the films and shows in your folders. Kiboto sends only the titles and years it reads from the file names, never a file. Nothing is written into your folders. Get a free key at themoviedb.org.')}</p>
-    ${secretRow('tmdb', 'key', t('vonl.tmdb_field', 'TMDb API key'), tm.key_set)}
-    ${
-      tm.key_set
-        ? html`<label class="vonl-check"><input type="checkbox" data-vonl-switch="tmdb:fetch" ${tm.fetch ? 'checked' : ''}> ${t('vonl.fetch', 'Fetch details in the background')}</label>
-          <label class="vonl-check"><input type="checkbox" data-vonl-switch="tmdb:tvmaze" ${tm.tvmaze ? 'checked' : ''}> ${t('vonl.tvmaze', 'Episode names from TVmaze (no key needed)')}</label>
-          <label class="vonl-field is-inline"><span>${t('vonl.country', 'Age ratings shown from')}</span>
-            <select class="vapp-select" data-vonl-country>${(o.countries || Object.keys(names)).map((c) => html`<option value="${c}" ${tm.country === c ? 'selected' : ''}>${names[c] || c}</option>`)}</select></label>
-          <p class="vonl-status" role="status" aria-live="polite" data-vonl-status>${statusText(o.status)}</p>
-          <div class="vapp-actions"><button type="button" class="btn-pill-toggle is-small" data-vonl-fetch title="${tm.fetch ? '' : t('vonl.fetch_off', 'Turn on “Fetch details in the background” first')}" ${tm.fetch ? '' : 'disabled'}>${t('vonl.fetch_now', 'Fetch now')}</button></div>`
-        : html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-primary" data-vonl-save="tmdb">${t('vonl.save_it', 'Save key')}</button></div>`
-    }
-    <p class="vapp-note vapp-credit">${t('vmeta.credit', 'Details and pictures from TMDb. This product uses the TMDB API but is not endorsed or certified by TMDB.')}${tm.tvmaze ? html` ${t('vonl.tvmaze_credit', 'Episode names from TVmaze (CC BY-SA).')}` : ''}</p>
-  </section>`;
+  if (!tm.key_set)
+    return html`<div class="vset-box">
+      <p class="vset-n">${t('vonl.tmdb_desc', 'Posters, plots, genres and age ratings from TMDb for the films and shows in your folders. Kiboto sends only the titles and years it reads from the file names, never a file. Nothing is written into your folders. Get a free key at themoviedb.org.')}</p>
+      ${secretRow('tmdb', 'key', t('vonl.tmdb_field', 'TMDb API key'), false)}
+      <div class="vset-acts"><button type="button" class="vset-btn is-primary" data-vonl-save="tmdb">${t('vonl.save_it', 'Save key')}</button></div>
+    </div>`;
+  return html`<div class="vset-box is-row"><span class="vset-l"><b>${t('vonl.tmdb_field', 'TMDb API key')}</b><small class="vset-mono">${t('vonl.is_set', 'set')}</small></span>
+      <button type="button" class="vset-link" data-vonl-remove="tmdb:key">${t('vonl.remove', 'Remove')}</button></div>
+    ${lineHtml(t('vonl.fetch', 'Fetch details in the background'), t('vsg.fetch_note', 'Posters, plots and age ratings.'), sw('tmdb', 'fetch', tm.fetch))}
+    ${lineHtml(t('vsg.tvmaze', 'Episode names from TVmaze'), t('vsg.no_key', 'No key needed.'), sw('tmdb', 'tvmaze', tm.tvmaze))}
+    ${lineHtml(
+      t('vsg.country', 'Age ratings from'),
+      '',
+      html`<select class="vapp-select vset-select" data-vonl-country>${(o.countries || Object.keys(names)).map((c) => html`<option value="${c}" ${tm.country === c ? 'selected' : ''}>${names[c] || c}</option>`)}</select>`
+    )}
+    <p class="vset-n" role="status" aria-live="polite" data-vonl-status>${statusText(o.status)}</p>
+    <div class="vset-acts"><button type="button" class="vset-btn" data-vonl-fetch title="${tm.fetch ? '' : t('vonl.fetch_off', 'Turn on “Fetch details in the background” first')}" ${tm.fetch ? '' : 'disabled'}>${t('vonl.fetch_now', 'Fetch now')}</button></div>`;
 }
 
-export function subsHtml(o) {
-  const os = o.opensubtitles || {};
-  return html`<section class="vonl-card" aria-labelledby="vonl-subs">
-    <h5 class="vapp-h" id="vonl-subs">${t('vonl.subs_title', 'Subtitles online')}</h5>
-    <p class="vapp-note is-top">${t('vonl.subs_desc', 'One OpenSubtitles account for the household, so everyone can find subtitles from a film’s page or the player. People who set their own account in My account keep using it. Found subtitles are kept on the NAS, never in your video folders.')}</p>
-    ${secretRow('opensubtitles', 'key', t('vonl.subs_field', 'OpenSubtitles API key'), os.key_set)}
+/** The household's OpenSubtitles account: its fields, then Save (what the box's Change opens). */
+function subsFields(os) {
+  return html`${secretRow('opensubtitles', 'key', t('vonl.subs_field', 'OpenSubtitles API key'), os.key_set)}
     ${
       os.key_set
-        ? html`${os.username ? html`<div class="vonl-row"><span class="vonl-set">${t('vonl.subs_user_is', 'Account: {name}', { name: os.username })}</span></div>` : html`<label class="vonl-field"><span>${t('vonl.subs_user', 'User name (optional, for more downloads a day)')}</span><input type="text" class="vonl-input" data-vonl="opensubtitles:username" autocomplete="off" spellcheck="false" maxlength="100"></label>`}
+        ? html`${os.username ? '' : html`<label class="vonl-field"><span>${t('vonl.subs_user', 'User name (optional, for more downloads a day)')}</span><input type="text" class="vonl-input" data-vonl="opensubtitles:username" autocomplete="off" spellcheck="false" maxlength="100"></label>`}
           ${secretRow('opensubtitles', 'password', t('vonl.subs_pw', 'Password'), os.password_set, 'autocomplete="new-password"')}
-          ${!os.username || !os.password_set ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle" data-vonl-save="opensubtitles">${t('vonl.save_account', 'Save account')}</button></div>` : ''}`
-        : html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-primary" data-vonl-save="opensubtitles">${t('vonl.save_it', 'Save key')}</button></div>`
-    }
-  </section>`;
+          ${!os.username || !os.password_set ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-vonl-save="opensubtitles">${t('vonl.save_account', 'Save account')}</button></div>` : ''}`
+        : html`<div class="vset-acts"><button type="button" class="vset-btn is-primary" data-vonl-save="opensubtitles">${t('vonl.save_it', 'Save key')}</button></div>`
+    }`;
+}
+
+/** Subtitles online: a box with the account (and Change, which opens its fields), or the fields. */
+export function subsHtml(o) {
+  const os = o.opensubtitles || {};
+  if (!os.key_set)
+    return html`<div class="vset-box"><span class="vset-l"><b>${t('vonl.subs_title', 'Subtitles online')}</b></span>
+      <p class="vset-n">${t('vonl.subs_desc', 'One OpenSubtitles account for the household, so everyone can find subtitles from a film’s page or the player. People who set their own account in My account keep using it. Found subtitles are kept on the NAS, never in your video folders.')}</p>
+      ${subsFields(os)}</div>`;
+  const who = os.username
+    ? t('vsg.subs_account', 'OpenSubtitles · account {name}', { name: os.username })
+    : t('vsg.subs_key', 'OpenSubtitles · key set');
+  return html`<div class="vset-box"><div class="vset-row"><span class="vset-l"><b>${t('vonl.subs_title', 'Subtitles online')}</b><small>${who}</small></span>
+      <button type="button" class="vset-link" data-vset-toggle="vset-subs" aria-controls="vset-subs" aria-expanded="false">${t('myac.change', 'Change')}</button></div>
+    <div class="vset-more" id="vset-subs" hidden>${subsFields(os)}</div></div>`;
+}
+
+/** The Online details card: TMDb, then the household's subtitle account. */
+export function onlineHtml(o) {
+  return html`<div class="vonl">${tmdbHtml(o)}${subsHtml(o)}</div>`;
 }
 
 /** The value a person's limit choice carries: "US:13", or "" for no limit. */
@@ -116,35 +141,38 @@ export function limitValue(lim) {
   return lim ? `${lim.country}:${lim.max_age}` : '';
 }
 
-function personHtml(p, choices) {
+const COLORS = ['teal', 'amber', 'violet', 'blue', 'green', 'coral'];
+
+function personHtml(p, choices, i) {
   const names = COUNTRY_NAMES();
   const v = limitValue(p.limit);
+  const letter = (String(p.display_name || p.username).match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
   return html`<li class="vonl-person">
-    <span class="vonl-who"><span class="vlib-name">${p.display_name}</span><span class="vapp-sub">${p.username}</span></span>
-    <span class="vonl-person-set">
-      <label class="vonl-field is-inline"><span class="vonl-sr">${t('vonl.limit_for', 'Age limit for {name}', { name: p.display_name })}</span>
-        <select class="vapp-select" data-vonl-limit="${p.username}">
-          <option value="" ${v ? '' : 'selected'}>${t('vonl.no_limit', 'No limit')}</option>
-          ${Object.entries(choices).map(
-            ([c, list]) =>
-              html`<optgroup label="${names[c] || c}">${list.map(
-                (r) =>
-                  html`<option value="${c}:${r.age}" ${v === `${c}:${r.age}` ? 'selected' : ''}>${t('vonl.up_to', 'Up to {rating}', { rating: r.rating })} (${names[c] || c})</option>`
-              )}</optgroup>`
-          )}
-        </select></label>
-      <label class="vonl-check"><input type="checkbox" data-vonl-unrated="${p.username}" ${p.limit && p.limit.unrated ? 'checked' : ''} ${p.limit ? '' : 'disabled'}> ${t('vonl.unrated', 'Allow videos without a rating')}</label>
-    </span>
-  </li>`;
+      <span class="vset-av" data-avatar-color="${p.color || COLORS[i % COLORS.length]}" aria-hidden="true">${letter}</span>
+      <span class="vlib-name" title="${p.username}">${p.display_name}</span>
+      <select class="vapp-select vset-select" data-vonl-limit="${p.username}" aria-label="${t('vonl.limit_for', 'Age limit for {name}', { name: p.display_name })}">
+        <option value="" ${v ? '' : 'selected'}>${t('vonl.no_limit', 'No limit')}</option>
+        ${Object.entries(choices).map(
+          ([c, list]) =>
+            html`<optgroup label="${names[c] || c}">${list.map(
+              (r) =>
+                html`<option value="${c}:${r.age}" ${v === `${c}:${r.age}` ? 'selected' : ''}>${t('vonl.up_to', 'Up to {rating}', { rating: r.rating })} (${names[c] || c})</option>`
+            )}</optgroup>`
+        )}
+      </select>
+    </li>
+    ${
+      p.limit
+        ? html`<li class="vonl-unrated"><label class="vset-line"><span class="vset-l"><b>${t('vonl.unrated', 'Allow videos without a rating')}</b></span>
+          <input type="checkbox" role="switch" class="vset-sw" data-vonl-unrated="${p.username}" aria-label="${t('vsg.unrated_for', '{name}: allow videos without a rating', { name: p.display_name })}" ${p.limit.unrated ? 'checked' : ''}></label></li>`
+        : ''
+    }`;
 }
 
+/** Age limits: each person with their limit; a person with one gets "Allow videos without a rating". */
 export function limitsHtml(r) {
-  return html`<section class="vonl-card" aria-labelledby="vonl-limits">
-    <h5 class="vapp-h" id="vonl-limits">${t('vonl.limits_title', 'Age limits')}</h5>
-    <p class="vapp-note is-top">${t('vonl.limits_desc', 'On top of folder permissions: a person with a limit sees and plays only films and shows rated up to it, in Videos and in Files. Nobody has a limit until you set one. Home videos always show when their folder is marked as home videos (or is a camera folder such as DCIM); other videos without a known rating count as unrated.')}</p>
-    ${r.details_on ? '' : html`<p class="vonl-warn" data-vonl-nokey>${t('vonl.limits_nodetails', 'Without a TMDb key no video has a rating, so a person with a limit sees only what “Allow videos without a rating” lets through.')}</p>`}
-    <ul class="vonl-people" role="list">${(r.people || []).map((p) => personHtml(p, r.choices || {}))}</ul>
-  </section>`;
+  return html`${r.details_on ? '' : html`<p class="vonl-warn" data-vonl-nokey>${t('vonl.limits_nodetails', 'Without a TMDb key no video has a rating, so a person with a limit sees only what “Allow videos without a rating” lets through.')}</p>`}
+    <ul class="vonl-people" role="list">${(r.people || []).map((p, i) => personHtml(p, r.choices || {}, i))}</ul>`;
 }
 
 /** What Save sends for a service: only the fields typed in. */

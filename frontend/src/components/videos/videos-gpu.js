@@ -2,11 +2,12 @@
  * Video settings → Converting videos (administrators): "Use the graphics chip". Off by default, also
  * where a GPU is passed in. Turning it on first runs a 5-second test clip on the GPU, and it is on
  * only when that passes; the line under it says what the GPU does (decoding, converting or both), or
- * why it stays off. GET and PUT /api/videos/gpu (backend/services/video_gpu.py).
+ * why it stays off, and "Test again" runs the test once more. GET and PUT /api/videos/gpu (backend/services/video_gpu.py).
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { ago } from './videos-library.js';
 
 /** Why the switch can't be used here ('' when it can). */
 export function gpuBlocked(g) {
@@ -38,15 +39,25 @@ export function gpuLine(g) {
   }
 }
 
-/** The section's card: the switch, what it does, and what the last test found. */
+/** Whether "Test again" makes sense: the chip can be used and a test ran (it passed or failed). */
+function canRetest(g) {
+  return Boolean(
+    g && !gpuBlocked(g) && !g.testing && (g.on || ['failed', 'too_slow', 'crashed', 'stopped'].includes(g.reason))
+  );
+}
+
+/** The card's body: the switch, what the chip does now (green while on), Test again, the HDR line. */
 export function gpuHtml(g) {
   const busy = Boolean(g && g.testing);
   const why = gpuBlocked(g) || (busy ? gpuLine(g) : '');
-  return html`<div class="vonl-card">
-    <p class="vapp-note is-top">${t('vgpu.desc', 'Converts videos on the graphics chip passed to Kiboto: faster, and the processor stays free. Turning it on first tests a 5-second clip; it turns on only if the clip passes, and an error later turns it off again.')}</p>
-    <label class="vonl-check" title="${why}"><input type="checkbox" data-vgpu-on ${g && g.on ? 'checked' : ''} ${why ? 'disabled' : ''}> ${t('vgpu.use', 'Use the graphics chip')}</label>
-    <p class="vonl-status" role="status" aria-live="polite" data-vgpu-said>${gpuLine(g)}</p>
-  </div>`;
+  const on = Boolean(g && g.on);
+  const passed =
+    on && g.tested_at ? ` ${t('vgpu.passed', 'Test clip passed {when}.', { when: ago(g.tested_at) })}` : '';
+  return html`<label class="vset-line" title="${why}"><span class="vset-l"><b>${t('vgpu.use', 'Use the graphics chip')}</b><small>${t('vgpu.short', 'Faster, and the processor stays free.')}</small></span>
+      <input type="checkbox" role="switch" class="vset-sw" data-vgpu-on ${on ? 'checked' : ''} ${why ? 'disabled' : ''}></label>
+    <p class="vset-state${on ? ' is-ok' : ''}" role="status" aria-live="polite" data-vgpu-said>${on ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>` : ''}<span>${gpuLine(g)}${passed}</span></p>
+    ${canRetest(g) ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-vgpu-test>${t('vgpu.again', 'Test again')}</button><small class="vset-n">${t('vgpu.error_off', 'An error turns it off by itself.')}</small></div>` : ''}
+    <p class="vset-n">${t('vgpu.hdr', 'HDR films are converted for screens without HDR.')}</p>`;
 }
 
 /**
@@ -56,13 +67,13 @@ export function gpuHtml(g) {
 export function bindGpu(host) {
   const put = host.put || ((url, body) => api.put(url, body));
 
-  async function onChange(e) {
-    const el = /** @type {HTMLInputElement} */ (e.target);
-    if (!el.matches?.('[data-vgpu-on]')) return;
+  /** Turns the chip on (after its test) or off; Test again is turning it on once more. */
+  async function run(el, want) {
     const box = /** @type {HTMLElement | null} */ (host.body.querySelector('[data-vset-body="gpu"]'));
     const said = host.body.querySelector('[data-vgpu-said]');
-    const want = el.checked;
-    el.disabled = true;
+    const input = /** @type {HTMLInputElement | null} */ (host.body.querySelector('[data-vgpu-on]'));
+    if (input) input.disabled = true;
+    el.setAttribute('disabled', '');
     if (said) said.textContent = want ? t('vgpu.testing', 'Testing a 5-second clip on the graphics chip…') : '';
     try {
       const g = await put('/api/videos/gpu', { on: want });
@@ -70,8 +81,11 @@ export function bindGpu(host) {
       box.innerHTML = String(gpuHtml(g));
       /** @type {HTMLInputElement | null} */ (box.querySelector('[data-vgpu-on]'))?.focus();
     } catch (err) {
-      el.checked = !want;
-      el.disabled = false;
+      if (input) {
+        input.checked = el === input ? !want : input.checked;
+        input.disabled = false;
+      }
+      el.removeAttribute('disabled');
       if (said)
         said.textContent = t('vgpu.error', 'Could not change it: {error}', {
           error: /** @type {any} */ (err)?.message || '',
@@ -79,10 +93,22 @@ export function bindGpu(host) {
     }
   }
 
+  function onChange(e) {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.matches?.('[data-vgpu-on]')) run(el, el.checked);
+  }
+
+  function onClick(e) {
+    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-vgpu-test]');
+    if (el && host.body.contains(el)) run(el, true);
+  }
+
   host.body.addEventListener('change', onChange);
+  host.body.addEventListener('click', onClick);
   return {
     destroy() {
       host.body.removeEventListener('change', onChange);
+      host.body.removeEventListener('click', onClick);
     },
   };
 }

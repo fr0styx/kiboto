@@ -278,6 +278,18 @@ describe('the subtitles menu with a styled track', () => {
     warn.mockRestore();
   });
 
+  it('"In my style" (Video settings) shows the words of a styled track in the person’s own look', async () => {
+    const { createSubtitles } = await import('../components/player/subs-ui.js');
+    const a = fakeP();
+    a.P.prefs = { ...a.P.prefs, subStyle: 'mine' };
+    const subs = createSubtitles(a.P);
+    await subs.init();
+    await subs.select('emb:2');
+    expect(start).not.toHaveBeenCalled();
+    expect(subs.styled).toBe(false);
+    expect(a.tracks[0].mode).toBe('showing');
+  });
+
   it('a styled start that finishes after another choice, or after the player closed, is dropped', async () => {
     const { createSubtitles } = await import('../components/player/subs-ui.js');
     let finish;

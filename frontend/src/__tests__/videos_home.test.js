@@ -719,18 +719,36 @@ describe('Video settings: folders', () => {
     expect(text).toContain('Waiting for its drive to wake');
     expect(text).toContain('Not read yet');
     expect(text).toContain('Files it could not read: 2');
-    expect(text).toContain('12 videos');
+    expect(text).toContain('Holds: TV shows');
     expect(text).toContain('Folders with no videos (1)');
     expect(text).toContain('Never read (1)');
-    expect(host.body.querySelector('[data-vlib-read="/mnt/user/media/Films"]')?.hasAttribute('disabled')).toBe(true);
+    // the folder being read offers no "Read again" in its ⋯ menu, only what it holds and Stop reading
+    const menu = () => [...document.querySelectorAll('.vapp-menu [data-vmenu]')];
+    click(host, '[data-vlib-more="/mnt/user/media/Films"]');
+    expect(menu().map((b) => b.textContent)).toEqual([
+      'Kiboto guesses from the names',
+      'Films',
+      'TV shows',
+      'Home videos',
+      'Stop reading',
+    ]);
+    expect(document.querySelector('.vapp-menu [aria-checked="true"]')?.textContent).toContain('Kiboto guesses');
+    /** @type {HTMLElement} */ (document.querySelector('.vapp-menu [data-vmenu-arg="films"]')).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toContainEqual(['PUT', '/api/videos/library/kind', { path: '/mnt/user/media/Films', kind: 'films' }]);
+    expect(document.querySelector('.vapp-menu')).toBeNull();
     // while Kib reads, the view asks again by itself
     await vi.advanceTimersByTimeAsync(library.POLL_MS);
     expect(calls.filter((c) => c[1] === '/api/videos/library').length).toBe(2);
-    expect(host.body.textContent).toContain('Kib is not reading anything now.');
+    expect(host.body.querySelector('[data-vset-pill]')?.textContent).toBe('4 folders · 42 videos');
     await vi.advanceTimersByTimeAsync(library.POLL_MS * 2);
     expect(calls.filter((c) => c[1] === '/api/videos/library').length).toBe(2);
 
-    click(host, '[data-vlib-read="/mnt/user/media/TV"]');
+    const pick = (path, act) => {
+      click(host, `[data-vlib-more="${path}"]`);
+      /** @type {HTMLElement} */ (document.querySelector(`.vapp-menu [data-vmenu="${act}"]`)).click();
+    };
+    pick('/mnt/user/media/TV', 'read');
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toContainEqual([
       'POST',
@@ -746,12 +764,7 @@ describe('Video settings: folders', () => {
     click(host, '[data-vlib-read-all]');
     await vi.advanceTimersByTimeAsync(0);
     expect(calls.at(-2)?.[2]?.paths?.length).toBe(4);
-    const kind = /** @type {HTMLSelectElement} */ (host.body.querySelector('[data-vlib-kind="/mnt/user/media/Films"]'));
-    kind.value = 'films';
-    kind.dispatchEvent(new Event('change', { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(calls).toContainEqual(['PUT', '/api/videos/library/kind', { path: '/mnt/user/media/Films', kind: 'films' }]);
-    click(host, '[data-vlib-remove="/mnt/user/new"]');
+    pick('/mnt/user/new', 'remove');
     await vi.advanceTimersByTimeAsync(0);
     expect(calls).toContainEqual([
       'POST',
@@ -790,8 +803,8 @@ describe('Video settings: folders', () => {
     await h.settings();
     await shown(host);
     expect(host.body.querySelector('[data-vlib-readonly]')).toBeTruthy();
-    expect(host.body.querySelector('[data-vlib-add],[data-vlib-read],[data-vlib-remove],[data-vlib-kind]')).toBeNull();
-    expect(host.body.textContent).toContain('What it holds: TV shows');
+    expect(host.body.querySelector('[data-vlib-add],[data-vlib-more],[data-vlib-read-all]')).toBeNull();
+    expect(host.body.textContent).toContain('Holds: TV shows');
     expect(host.body.textContent).toContain('Folders waiting for a drive to wake: 2.');
   });
 
@@ -1585,14 +1598,25 @@ describe("the player's settings follow the person", () => {
     await vi.advanceTimersByTimeAsync(prefs.SEND_DELAY_MS);
     expect(calls.filter((c) => c[0] === 'PUT').length).toBe(1);
     expect(
-      prefs.forAccount({ subSize: 'huge', audioLang: 'not a language', quality: '4k', speed: 9, volume: 3 })
+      prefs.forAccount({
+        subSize: 'huge',
+        audioLang: 'not a language',
+        quality: '4k',
+        speed: 9,
+        volume: 3,
+        subStyle: 'bold',
+        autoSkip: 'yes',
+      })
     ).toMatchObject({
       subSize: null,
       audioLang: null,
       quality: null,
       speed: 4,
       volume: 1,
+      subStyle: null,
+      autoSkip: true,
     });
+    expect(prefs.forAccount({ subStyle: 'mine' })).toMatchObject({ subStyle: 'mine', autoSkip: false });
     expect(prefs.accountPrefs(null)).toEqual({});
   });
 });

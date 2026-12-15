@@ -59838,6 +59838,17 @@
       ],
       "title": "Audiolang"
      },
+     "autoSkip": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Autoskip"
+     },
      "night": {
       "anyOf": [
        {
@@ -59927,6 +59938,21 @@
        }
       ],
       "title": "Subsize"
+     },
+     "subStyle": {
+      "anyOf": [
+       {
+        "enum": [
+         "made",
+         "mine"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Substyle"
      },
      "subsByAudio": {
       "anyOf": [
@@ -135701,7 +135727,7 @@
   },
   "/api/v1/videos/ratings": {
    "get": {
-    "description": "Each person's age limit ({people: [{username, display_name, role, limit}], choices: {country:\n[{rating, age}]}, details_on}); `limit` is null for no limit, which is everyone's start.",
+    "description": "Each person's age limit ({people: [{username, display_name, role, color, limit}], choices:\n{country: [{rating, age}]}, details_on}); `limit` is null for no limit, which is everyone's start,\nand `color` the colour the person picked for their initial (\"\" for the theme's own).",
     "operationId": "get_ratings_api_v1_videos_ratings_get",
     "responses": {
      "200": {

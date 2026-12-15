@@ -1,6 +1,7 @@
 /**
  * The player's per-person settings: subtitle look, sync offsets, the languages picked last, the
- * quality, surround and night mode choices, volume and speed. They follow the person to every device: kept with
+ * quality, surround and night mode choices, how styled subtitles show, skipping intros by
+ * themselves, volume and speed. They follow the person to every device: kept with
  * their account (preferences.player, Videos P1-9) and in this browser under their id, so the player
  * starts at once. Each file's subtitle timing stays in this browser only.
  */
@@ -14,6 +15,7 @@ export const SEND_DELAY_MS = 1000; // a burst of changes (dragging the volume) i
 export const SUB_SIZES = ['s', 'm', 'l', 'xl'];
 export const SUB_BGS = ['shadow', 'box', 'none'];
 export const SUB_POSITIONS = ['bottom', 'raised', 'top'];
+export const SUB_STYLES = ['made', 'mine']; // styled tracks: as the film made them, or in the person's look
 const QUALITIES = ['original', '1080', '720', 'phone'];
 const LANG = /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$/;
 
@@ -27,6 +29,8 @@ export const DEFAULTS = Object.freeze({
   quality: null,
   surround: false,
   night: false, // night mode: loud scenes quieter, voices clearer
+  subStyle: 'made',
+  autoSkip: false, // a known intro is skipped without pressing Skip intro (off unless turned on)
   volume: 1,
   speed: 1,
   sync: {}, // file path -> seconds (+ later, - earlier); this browser only
@@ -73,6 +77,8 @@ export function forAccount(prefs) {
     quality: QUALITIES.includes(prefs.quality) ? prefs.quality : null,
     surround: Boolean(prefs.surround),
     night: Boolean(prefs.night),
+    subStyle: SUB_STYLES.includes(prefs.subStyle) ? prefs.subStyle : null,
+    autoSkip: Boolean(prefs.autoSkip),
     volume: Math.max(0, Math.min(1, Number(prefs.volume ?? 1) || 0)),
     speed: Math.max(0.25, Math.min(4, Number(prefs.speed) || 1)),
   };

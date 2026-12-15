@@ -228,8 +228,10 @@ describe('Online details for administrators', () => {
   it('a set key is never shown: only "set" and Remove, and removing asks first', async () => {
     const { body, reload } = mount({ online: onlineState(), ratings: null });
     expect(body.querySelector('[data-vonl="tmdb:key"]')).toBeNull();
-    expect(body.textContent).toContain('TMDb API key: set');
-    expect(body.textContent).toContain('Episode names from TVmaze (CC BY-SA).');
+    expect(body.querySelector('.vset-box.is-row')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'TMDb API keyset Remove'
+    );
+    expect(String(online.onlineHtml(onlineState()))).toContain('data-vonl-remove="tmdb:key"');
     expect(body.querySelector('[data-vonl-status]')?.textContent).toContain('10 of 12');
     /** @type {HTMLElement} */ (body.querySelector('[data-vonl-remove="tmdb:key"]')).click();
     await vi.waitFor(() => expect(reload).toHaveBeenCalled());
@@ -278,12 +280,16 @@ describe('Online details for administrators', () => {
     calls.length = 0;
     const st = onlineState({ opensubtitles: { key_set: true } });
     const body = mount({ online: st, ratings: null }).body;
+    // a set account shows as one line; Change opens its fields (bindSettings shows them)
+    expect(body.querySelector('[data-vset-toggle="vset-subs"]')?.textContent).toBe('Change');
+    expect(body.textContent).toContain('OpenSubtitles · key set');
+    expect(body.querySelector('#vset-subs')?.hasAttribute('hidden')).toBe(true);
     /** @type {HTMLInputElement} */ (body.querySelector('[data-vonl="opensubtitles:username"]')).value = ' house ';
     /** @type {HTMLInputElement} */ (body.querySelector('[data-vonl="opensubtitles:password"]')).value = ' pw ';
     expect(online.typed(body, 'opensubtitles')).toEqual({ username: 'house', password: ' pw ' });
     const done = onlineState({ opensubtitles: { key_set: true, username: 'house', password_set: true } });
     const full = String(onlineHtml({ online: done, ratings: null }));
-    expect(full).toContain('Account: house');
+    expect(full).toContain('OpenSubtitles · account house');
     expect(full).not.toContain('data-vonl-save="opensubtitles"');
   });
 
@@ -294,7 +300,12 @@ describe('Online details for administrators', () => {
     const robinSel = /** @type {HTMLSelectElement} */ (body.querySelector('[data-vonl-limit="robin"]'));
     expect(adminSel.value).toBe('');
     expect(robinSel.value).toBe('DE:12');
-    expect(/** @type {HTMLInputElement} */ (body.querySelector('[data-vonl-unrated="admin"]')).disabled).toBe(true);
+    // only a person with a limit has "Allow videos without a rating", named for them
+    expect(body.querySelector('[data-vonl-unrated="admin"]')).toBeNull();
+    expect(body.querySelector('[data-vonl-unrated="robin"]')?.getAttribute('aria-label')).toBe(
+      'Robin: allow videos without a rating'
+    );
+    expect(body.querySelector('.vset-av')?.textContent).toBe('A');
     expect(online.limitValue(null)).toBe('');
     robinSel.value = 'US:13';
     robinSel.dispatchEvent(new Event('change', { bubbles: true }));

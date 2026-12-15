@@ -2,7 +2,8 @@
  * Copies to watch offline (Videos P3-5): "Save for offline" in a film's ⋯ menu makes a smaller copy
  * (720p) on the NAS as a background job, then "Download the phone copy" gives it to the phone, which keeps
  * it in its own Files or gallery app. Off until an administrator gives these copies room in Video
- * settings (then the page shows nothing of it); the person's copies are listed there too.
+ * settings (then the page shows nothing of it; turning it off again deletes every copy, asked first);
+ * the person's copies are listed there too.
  *
  * GET /api/videos/offline (and /item), POST and DELETE /api/videos/offline, the copy at
  * /api/videos/offline/file, the household's room at PUT /api/videos/offline/settings.
@@ -12,6 +13,7 @@ import { formatBytes } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
+import { showDangerConfirm } from '../../toast.js';
 
 export const POLL_MS = 3000;
 const enc = encodeURIComponent;
@@ -94,30 +96,25 @@ export function downloadCopy(path) {
 
 // ---- Video settings ---------------------------------------------------------------------------
 
-/** For administrators: the room everyone's copies may take (Off hides the feature). */
-export function capHtml(ov) {
+/** For administrators: the room everyone's copies may take (Off hides the feature), as a line of the
+ *  Sharing at home card. */
+export function roomHtml(ov) {
   const mb = Math.round((ov.cap_bytes || 0) / 1048576);
-  return html`<div class="vonl-card">
-    <p class="vapp-note is-top">${t('voff.cap_desc', 'People can save a smaller copy (720p) of a film from its page and download it to their phone. Copies are kept in Kiboto’s data folder, not in your video folders, and go when the film changes or is deleted. Turning this off deletes every copy.')}</p>
-    <label class="vonl-field is-inline"><span>${t('voff.cap_label', 'Room for everyone’s copies')}</span>
-      <select class="vapp-select" data-voff-cap>
+  return html`<label class="vset-line"><span class="vset-l"><b>${t('vsg.room', 'Room for offline copies')}</b>${ov.enabled ? html`<small>${t('vsg.used', '{size} used', { size: size(ov.used_bytes) })}</small>` : ''}</span>
+      <select class="vapp-select vset-select" data-voff-cap data-voff-used="${ov.used_bytes || 0}">
         ${(ov.choices_mb || []).map((c) => html`<option value="${c}" ${c === mb ? 'selected' : ''}>${c ? size(c * 1048576) : t('voff.cap_off', 'Off')}</option>`)}
-      </select></label>
-    ${ov.enabled ? html`<p class="vonl-status">${t('voff.used', 'Used: {used} of {cap}.', { used: size(ov.used_bytes), cap: size(ov.cap_bytes) })}</p>` : ''}
-  </div>`;
+      </select></label>`;
 }
 
-/** For the person: their copies, each with Download and Delete. */
+/** For the person: their copies, each with Download and Delete (behind Manage in Video settings). */
 export function copiesHtml(ov) {
   const list = ov.copies || [];
   if (!list.length)
-    return html`<p class="vapp-note is-top">${t('voff.none', 'None yet. Use “Save for offline” on a film’s page.')}</p>`;
-  return html`<ul class="vset-rows" role="list">${list.map(
-    (
-      c
-    ) => html`<li class="vset-row"><div class="vset-row-text"><h5 class="vapp-h">${c.name}</h5><p class="vapp-note is-top">${size(c.bytes)}</p></div>
-      <div class="vset-row-act"><button type="button" class="btn-pill-toggle is-small" data-voff-dl="${c.path}">${t('voff.dl_short', 'Download')}</button>
-      <button type="button" class="btn-pill-toggle is-small is-ghost" data-voff-del="${c.path}">${t('voff.del_short', 'Delete')}</button></div></li>`
+    return html`<p class="vset-n">${t('voff.none', 'None yet. Use “Save for offline” on a film’s page.')}</p>`;
+  return html`<ul class="vset-copies" role="list">${list.map(
+    (c) => html`<li class="vset-copy"><span class="vset-l"><b>${c.name}</b><small>${size(c.bytes)}</small></span>
+      <button type="button" class="vset-link" data-voff-dl="${c.path}">${t('voff.dl_short', 'Download')}</button>
+      <button type="button" class="vset-link" data-voff-del="${c.path}">${t('voff.del_short', 'Delete')}</button></li>`
   )}</ul>`;
 }
 
@@ -146,7 +143,20 @@ export function bindOfflineSettings(host) {
   function onChange(e) {
     const el = /** @type {HTMLSelectElement} */ (e.target);
     if (!el.matches?.('[data-voff-cap]')) return;
-    run(() => api.put('/api/videos/offline/settings', { cap_mb: Number(el.value) }), t('vonl.saved', 'Saved.'));
+    const save = () =>
+      run(() => api.put('/api/videos/offline/settings', { cap_mb: Number(el.value) }), t('vonl.saved', 'Saved.'));
+    // Off deletes every copy: asked first while there are some (the choice goes back on No)
+    if (Number(el.value) === 0 && Number(el.dataset.voffUsed) > 0)
+      showDangerConfirm(
+        t('vsg.off_title', 'Turn offline copies off?'),
+        t('vsg.off_text', 'Every saved copy is deleted.'),
+        save,
+        () => host.reload(),
+        {
+          okText: t('voff.cap_off', 'Off'),
+        }
+      );
+    else save();
   }
   host.body.addEventListener('click', onClick);
   host.body.addEventListener('change', onChange);

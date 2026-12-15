@@ -226,6 +226,12 @@ Photos: the Map shows your places as photo pins with a count on a finer land out
 
 Photos: Photo settings is a page of cards, For me above Household, with Find a setting. Each folder Photos reads shows whether Kib is reading it, waiting for its drive or when it was read, and how many photos it holds; Faces shows the face model with Delete model. On a phone, For me and Household show one at a time.
 
+Videos: Video settings is redrawn as one page with its own header (Back, For me and Household, Changes save at once, a line with the folders and videos, Find a setting) and cards in up to four columns, one on a phone. Every setting it had stays on it.
+
+Videos: finding intros by comparing episodes is on unless an administrator turned it off; a NAS where nobody chose yet compares episodes, and one where it was turned off keeps it off.
+
+Videos: each folder in Video settings has a ⋯ menu for what it holds, Read again and Stop reading; the graphics chip has Test again; DLNA and casting say whether they are on; turning offline copies off asks first, since every saved copy is deleted.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -391,6 +397,8 @@ A chosen link opens in a side panel with its state, Copy, a QR code, how often i
 App Center: the Logs tab shows every part's log at once or one part's, by time or number of lines, live, with a search, Copy and Download.
 
 App Center: the Compose tab shows the file, its .env and its parts with the changed lines marked, what Apply will do, Apply, Save the file only and Undo; it is read-only on a phone.
+
+Videos: two choices for each person in Video settings, both new: Styled subtitles as the film made them or in your own look, and Skip intros by themselves (off unless turned on, and never while watching together).
 
 #### Security
 

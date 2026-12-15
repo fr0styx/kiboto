@@ -5,15 +5,16 @@
  * a folder, so no drive wakes.
  *
  * Videos has no folder list of its own: these are the folders Kib reads (Settings → Kib), which also
- * feed Photos and search. People who manage Kib add and remove folders here, press "Read again"
- * (Kib's own reader, which leaves sleeping drives asleep) and say what a folder holds when the guess
- * from its names is wrong. Everyone else sees the list without the buttons.
+ * feed Photos and search. People who manage Kib add folders here and, from each folder's ⋯ menu,
+ * say what it holds when the guess from its names is wrong, press "Read again" (Kib's own reader,
+ * which leaves sleeping drives asleep) or stop reading it. Everyone else sees the list without them.
  */
 import { api } from '../../api.js';
 import { currentLocale } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showDangerConfirm, showPromptToast, showToast } from '../../toast.js';
+import { openMenu } from './videos-actions.js';
 
 export const POLL_MS = 4000; // how often the view asks again while Kib reads
 export const KINDS = ['auto', 'films', 'shows', 'home'];
@@ -76,49 +77,33 @@ const kindNames = () => ({
   home: t('vlib.kind_home', 'Home videos'),
 });
 
-function kindSelect(f) {
-  const names = kindNames();
-  return html`<label class="vapp-field is-inline vlib-kind"><span>${t('vset.kind_label', 'What it holds')}</span>
-    <select class="vapp-select" data-vlib-kind="${f.path}">
-      ${KINDS.map((k) => html`<option value="${k}" ${f.kind === k ? 'selected' : ''}>${names[k]}</option>`)}
-    </select></label>`;
-}
+const MOON = html`<svg class="vlib-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`;
 
+/** One folder: its name, its state with the count of videos, what it holds, and ⋯ for managers. */
 function folderHtml(f, manage) {
-  const facts = [
-    t('vapp.count', '{n, plural, one {# video} other {# videos}}', { n: f.count || 0 }),
-    f.last_read ? t('vlib.last_read', 'Read {when}', { when: ago(f.last_read) }) : '',
-  ].filter(Boolean);
-  return html`<li class="vlib-folder" data-vlib-folder="${f.path}">
-    <div class="vlib-main">
-      <svg class="vlib-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-      <div class="vlib-text">
-        <span class="vlib-name">${f.name}</span>
-        <span class="vapp-sub" title="${f.path}">${f.path}</span>
-        <span class="vlib-facts">
-          <span class="vlib-state is-${f.state}${!f.last_read && f.state === 'ok' ? ' is-never' : ''}">${stateText(f)}</span>
-          ${facts.map((x) => html`<span>${x}</span>`)}
-          ${f.errors ? html`<span class="vlib-errors">${t('vlib.errors', 'Files it could not read: {n}', { n: f.errors })}</span>` : ''}
-        </span>
-      </div>
+  // a folder that is up to date says how many videos it holds; one waiting or being read says only that
+  const ok = f.state === 'ok' && f.last_read;
+  const state = ok
+    ? `${stateText(f)} · ${t('vapp.count', '{n, plural, one {# video} other {# videos}}', { n: f.count || 0 })}`
+    : stateText(f);
+  const read = f.last_read ? t('vlib.last_read', 'Read {when}', { when: ago(f.last_read) }) : '';
+  const kind = f.kind && f.kind !== 'auto' ? kindNames()[f.kind] || f.kind : t('vsg.kind_auto', 'Kiboto guesses');
+  return html`<li class="vlib-folder" data-vlib-folder="${f.path}" data-vlib-name="${f.name}" data-vlib-kind-now="${f.kind || 'auto'}" data-vlib-state="${f.state}">
+    <div class="vlib-text">
+      <span class="vlib-name" title="${f.path}">${f.name}</span>
+      <span class="vlib-state is-${f.state}${!f.last_read && f.state === 'ok' ? ' is-never' : ''}" title="${read}">${f.state === 'waiting' ? MOON : html`<i class="vlib-dot" aria-hidden="true"></i>`}${state}</span>
+      <span class="vlib-holds">${t('vsg.holds', 'Holds: {kind}', { kind })}</span>
+      ${f.errors ? html`<span class="vlib-errors">${t('vlib.errors', 'Files it could not read: {n}', { n: f.errors })}</span>` : ''}
     </div>
     ${
       manage
-        ? html`<div class="vlib-actions">
-          ${kindSelect(f)}
-          <div class="vlib-btns" role="group" aria-label="${t('vset.actions_for', 'Actions for {name}', { name: f.name })}">
-            <button type="button" class="btn-pill-toggle is-small" data-vlib-read="${f.path}" aria-label="${t('vset.read_named', 'Read {name} again', { name: f.name })}" ${f.state === 'reading' ? html`disabled title="${t('vlib.busy', 'Kib is reading this folder now.')}" data-i18n-title="vlib.busy"` : ''}>${t('vlib.read_again', 'Read again')}</button>
-            <button type="button" class="btn-pill-toggle is-small is-ghost" data-vlib-remove="${f.path}" aria-label="${t('vlib.remove_named', 'Stop reading {name}', { name: f.name })}">${t('vlib.remove', 'Stop reading')}</button>
-          </div>
-        </div>`
-        : f.kind && f.kind !== 'auto'
-          ? html`<p class="vapp-sub vlib-kind-ro">${t('vset.holds', 'What it holds: {kind}', { kind: kindNames()[f.kind] || f.kind })}</p>`
-          : ''
+        ? html`<button type="button" class="vlib-more-b" data-vlib-more="${f.path}" aria-haspopup="menu" aria-label="${t('vset.actions_for', 'Actions for {name}', { name: f.name })}" title="${t('vset.actions_for', 'Actions for {name}', { name: f.name })}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>`
+        : ''
     }
   </li>`;
 }
 
-/** The status line at the top: what Kib is doing now. */
+/** What Kib is doing now, in words (the Folders card's status line and the header's pill). */
 export function readingText(lib) {
   const r = lib.reading || {};
   if (r.active) {
@@ -136,25 +121,26 @@ export function readingText(lib) {
   return t('vlib.idle', 'Kib is not reading anything now.');
 }
 
-/** Video settings' Folders section, from GET /api/videos/library. */
+/** Video settings' Folders card, from GET /api/videos/library. */
 export function foldersHtml(lib) {
   const manage = Boolean(lib.can_manage);
   const folders = lib.folders || [];
   const empty = folders.filter((f) => !f.count && f.last_read);
   const shown = folders.filter((f) => f.count || !f.last_read);
   const why = whyText(lib.why, manage);
+  const busy = Boolean(lib.reading && lib.reading.active);
   return html`<div class="vlib">
-    <p class="vapp-note vlib-intro">${t('vlib.intro', 'Videos shows the videos Kib finds in these folders. The same folders feed Photos and search.')}</p>
-    ${manage ? html`<p class="vapp-note">${t('vset.kind_note', '“What it holds” tells Kiboto how to sort a folder when its guess from the names is wrong. Home videos, and videos in camera folders such as DCIM, always show, whatever age limit someone has.')}</p>` : ''}
-    <p class="vlib-status${lib.reading && lib.reading.active ? ' is-reading' : ''}" role="status" aria-live="polite" data-vlib-status>${readingText(lib)}</p>
+    <p class="vset-n">${t('vsg.folders_note', 'The same list feeds Photos and search.')}</p>
+    <p class="vlib-status${busy ? ' is-reading' : ''}" role="status" aria-live="polite" data-vlib-status>${busy || (lib.reading && lib.reading.waiting) ? readingText(lib) : ''}</p>
     ${why ? html`<div class="vapp-empty is-inline" data-vlib-why="${lib.why}"><p>${why}</p></div>` : ''}
+    ${shown.length ? html`<ul class="vlib-list" role="list">${shown.map((f) => folderHtml(f, manage))}</ul>` : ''}
     ${
       manage
-        ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-primary" data-vlib-add>${t('vlib.add', 'Add a folder…')}</button>
-          ${folders.length ? html`<button type="button" class="btn-pill-toggle" data-vlib-read-all ${lib.reading && lib.reading.active ? html`disabled title="${t('vlib.busy_all', 'Kib is reading now. Try again when it has finished.')}" data-i18n-title="vlib.busy_all"` : ''}>${t('vlib.read_all', 'Read all again')}</button>` : ''}</div>`
-        : html`<p class="vapp-note" data-vlib-readonly>${t('vlib.read_only', 'Whoever runs this NAS chooses these folders. You see the ones you may open.')}</p>`
+        ? html`<div class="vset-acts"><button type="button" class="vset-btn" data-vlib-add><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${t('vlib.add', 'Add a folder…')}</button>
+          ${folders.length ? html`<button type="button" class="vset-btn" data-vlib-read-all ${busy ? html`disabled title="${t('vlib.busy_all', 'Kib is reading now. Try again when it has finished.')}" data-i18n-title="vlib.busy_all"` : ''}>${t('vlib.read_all', 'Read all again')}</button>` : ''}</div>`
+        : html`<p class="vset-n" data-vlib-readonly>${t('vlib.read_only', 'Whoever runs this NAS chooses these folders. You see the ones you may open.')}</p>`
     }
-    ${shown.length ? html`<ul class="vlib-list" role="list">${shown.map((f) => folderHtml(f, manage))}</ul>` : ''}
+    <p class="vset-n vlib-awake">${MOON}${t('vsg.awake', 'Folders are read while their drives are awake.')}</p>
     ${
       empty.length
         ? html`<details class="vlib-more"><summary>${t('vlib.no_videos_in', 'Folders with no videos ({n})', { n: empty.length })}</summary>
@@ -164,12 +150,23 @@ export function foldersHtml(lib) {
     ${
       (lib.excluded || []).length
         ? html`<details class="vlib-more"><summary>${t('vlib.never_read', 'Never read ({n})', { n: lib.excluded.length })}</summary>
-          <p class="vapp-note">${t('vset.never_read_note', 'Kib never reads these folders, so no video in them shows in Videos, Photos or search.')}</p>
+          <p class="vset-n">${t('vset.never_read_note', 'Kib never reads these folders, so no video in them shows in Videos, Photos or search.')}</p>
           <ul class="vlib-plain" role="list">${lib.excluded.map((p) => html`<li class="vapp-sub" title="${p}">${p}</li>`)}</ul></details>`
         : ''
     }
-    ${manage ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle is-ghost is-small" data-vset-place="kib">${t('vset.open_kib', 'Folder list in Kib’s settings')}</button></div>` : ''}
   </div>`;
+}
+
+/** The ⋯ menu's entries for one folder: what it holds (a choice), Read again and Stop reading. */
+export function folderEntries(row) {
+  const d = row.dataset;
+  const names = kindNames();
+  return [
+    { head: t('vset.kind_label', 'What it holds') },
+    ...KINDS.map((k) => ({ act: 'kind', arg: k, label: names[k], checked: d.vlibKindNow === k })),
+    ...(d.vlibState === 'reading' ? [] : [{ act: 'read', label: t('vlib.read_again', 'Read again') }]),
+    { act: 'remove', label: t('vlib.remove', 'Stop reading') },
+  ];
 }
 
 /**
@@ -248,13 +245,30 @@ export function bindLibrary(host) {
     );
   }
 
-  function onClick(e) {
-    const el = /** @type {HTMLElement} */ (e.target).closest(
-      '[data-vlib-read],[data-vlib-read-all],[data-vlib-add],[data-vlib-remove]'
+  const setKind = (path, kind) =>
+    act(
+      () => api.put('/api/videos/library/kind', { path, kind }),
+      (error) => t('vlib.kind_failed', 'The choice could not be kept: {error}', { error })
     );
+
+  /** The folder's ⋯ menu, over the window (a sheet at the bottom on phones). */
+  function more(btn) {
+    const row = /** @type {HTMLElement | null} */ (btn.closest('[data-vlib-folder]'));
+    const path = row?.dataset.vlibFolder;
+    if (!row || !path) return;
+    const win = /** @type {HTMLElement} */ (host.body.closest('.os-window') || host.body);
+    openMenu(win, btn, folderEntries(row), row.dataset.vlibName || path, (what, arg) => {
+      if (what === 'kind') setKind(path, arg);
+      else if (what === 'read') read([path]);
+      else if (what === 'remove') remove(path);
+    });
+  }
+
+  function onClick(e) {
+    const el = /** @type {HTMLElement} */ (e.target).closest('[data-vlib-more],[data-vlib-read-all],[data-vlib-add]');
     if (!el) return;
     const d = /** @type {HTMLElement} */ (el).dataset;
-    if (d.vlibRead) read([d.vlibRead]);
+    if (d.vlibMore) more(el);
     else if ('vlibReadAll' in d)
       read(
         [...host.body.querySelectorAll('[data-vlib-folder]')]
@@ -262,27 +276,15 @@ export function bindLibrary(host) {
           .filter(Boolean)
       );
     else if ('vlibAdd' in d) add();
-    else if (d.vlibRemove) remove(d.vlibRemove);
-  }
-
-  function onChange(e) {
-    const sel = /** @type {HTMLSelectElement} */ (e.target);
-    if (!sel.matches?.('[data-vlib-kind]')) return;
-    act(
-      () => api.put('/api/videos/library/kind', { path: sel.dataset.vlibKind, kind: sel.value }),
-      (error) => t('vlib.kind_failed', 'The choice could not be kept: {error}', { error })
-    );
   }
 
   host.body.addEventListener('click', onClick);
-  host.body.addEventListener('change', onChange);
   return {
     update: poll,
     destroy() {
       alive = false;
       clearTimeout(timer);
       host.body.removeEventListener('click', onClick);
-      host.body.removeEventListener('change', onChange);
     },
   };
 }

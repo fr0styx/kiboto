@@ -1,12 +1,13 @@
 """Skip intro (vidcv-f): marks by hand that win, the shared opening found in a season's
-fingerprints, and the background pass that is off by default, reads only awake drives, one season at a
-time, and does nothing while fpcalc may not run. fpcalc is faked: its prints are generated here."""
+fingerprints, and the background pass that is on unless an administrator turned it off, reads only
+awake drives, one season at a time, and does nothing while fpcalc may not run. fpcalc is faked: its prints are generated here."""
 
 import json
 import os
 import random
 import subprocess
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -151,11 +152,25 @@ def season(data, monkeypatch):
     return paths, entries, read
 
 
-def test_off_by_default_and_nothing_is_read(season):
+def test_on_by_default_when_never_chosen(season):
+    """A new NAS, and one whose file holds marks but no choice (from before it was on by default),
+    compares episodes; nothing is written until someone chooses."""
+    paths, entries, read = season
+    assert video_intros.public() == {"on": True, "ready": True, "found": 0, "marked": 0}
+    assert video_intros.due() is True
+    video_intros.mark(paths[0], 5, 40)  # an older file: marks, and no "on" key
+    assert "on" not in json.loads(Path(video_intros.data_file()).read_text())
+    assert video_intros.is_on() is True and video_intros.public()["on"] is True
+    assert video_intros.tick(10_000.0) == entries[0]["show_key"] + "|1" and read
+
+
+def test_turned_off_stays_off_and_nothing_is_read(season):
     _paths, _entries, read = season
-    assert video_intros.public() == {"on": False, "ready": True, "found": 0, "marked": 0}
-    assert video_intros.due() is False and video_intros.tick(10_000.0) is None
-    assert read == []
+    assert video_intros.set_on(False) == {"on": False, "ready": True, "found": 0, "marked": 0}
+    assert json.loads(Path(video_intros.data_file()).read_text())["on"] is False
+    assert video_intros.is_on() is False and video_intros.due() is False
+    assert video_intros.tick(10_000.0) is None and read == []
+    assert video_intros.set_on(True)["on"] is True and video_intros.due() is True
 
 
 def test_not_ready_while_fpcalc_may_not_run(season, monkeypatch):

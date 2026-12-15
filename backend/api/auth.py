@@ -1363,6 +1363,9 @@ class PlayerPrefs(BaseModel):
     quality: Literal["original", "1080", "720", "phone"] | None = None
     surround: bool | None = None
     night: bool | None = None  # night mode: loud scenes quieter, voices clearer
+    # styled (ASS/SSA) tracks drawn as the film made them, or as plain words in the person's own look
+    subStyle: Literal["made", "mine"] | None = None  # noqa: N815
+    autoSkip: bool | None = None  # noqa: N815 (skip a known intro without pressing Skip intro)
     volume: float | None = Field(default=None, ge=0, le=1)
     speed: float | None = Field(default=None, ge=0.25, le=4)
 

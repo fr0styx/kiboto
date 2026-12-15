@@ -221,7 +221,7 @@ describe('Video settings', () => {
   it('asks for the copies only while they are on, or for an administrator', async () => {
     answers['/api/videos/library'] = LIB;
     expect((await settingsMod.loadSettings((u) => (calls.push(['GET', u]), reply(u)))).offline).toBeNull();
-    expect(calls.map((c) => c[1])).toEqual(['/api/videos/library']);
+    expect(calls.map((c) => c[1])).toEqual(['/api/videos/library', '/api/media/online']);
     answers['/api/videos/library'] = { ...LIB, offline_on: true };
     answers['/api/videos/offline'] = OV;
     expect((await settingsMod.loadSettings(reply)).offline).toEqual(OV);
@@ -237,8 +237,10 @@ describe('Video settings', () => {
     const sel = /** @type {HTMLSelectElement} */ (body.querySelector('[data-voff-cap]'));
     expect([...sel.options].map((o) => o.textContent)).toEqual(['Off', '2 GB', '5 GB']);
     expect(sel.value).toBe('2048');
-    expect(body.textContent).toContain('Used: 350 MB of 2 GB.');
-    expect(body.querySelector('[data-vset-sec="saved"]')?.textContent).toContain('Amber.mkv');
+    expect(sel.closest('[data-vset-sec="sharing"]')?.textContent).toContain('350 MB used');
+    // the person's copies wait behind Manage, under "Saved for offline"
+    expect(body.querySelector('[data-vset-sec="browse"]')?.textContent).toContain('Phone copies: 1 · 350 MB');
+    expect(body.querySelector('#vset-copies[hidden]')?.textContent).toContain('Amber.mkv');
     const reload = vi.fn();
     const bound = settingsMod.bindSettings({ body, get: vi.fn(), data: d, reload });
     sel.value = '0';

@@ -1571,7 +1571,7 @@ request and response schemas.
 | `PUT` | `/api/v1/videos/online` | `system:config` | Sets the household's TMDb key, its switches (fetch in the background, episode names from TVmaze, the ratings' country) and the OpenSubtit… |
 | `POST` | `/api/v1/videos/online/fetch` | `system:config` | Fetches details soon instead of at the next turn (every few hours) |
 | `GET` | `/api/v1/videos/poster` | any of `shares:read`, `storage:read`, `system:view` | A video's poster as WebP |
-| `GET` | `/api/v1/videos/ratings` | `users:write` | Each person's age limit ({people: [{username, display_name, role, limit}], choices: {country: [{rating, age}]}, details_on}); `limit` is… |
+| `GET` | `/api/v1/videos/ratings` | `users:write` | Each person's age limit ({people: [{username, display_name, role, color, limit}], choices: {country: [{rating, age}]}, details_on}); `lim… |
 | `PUT` | `/api/v1/videos/ratings/{username}` | `users:write` | Sets a person's age limit (a country's rating system and the highest age, and whether videos without a rating are allowed); country or ma… |
 | `GET` | `/api/v1/videos/search` | any of `shares:read`, `storage:read`, `system:view` | The person's videos whose title, show name or file name hold the words, grouped ({groups: {shows, films, episodes, home}, items, spoken})… |
 | `GET` | `/api/v1/videos/section` | any of `shares:read`, `storage:read`, `system:view` | One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first); `limited` says an age limit hides some vid… |

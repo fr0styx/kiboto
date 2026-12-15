@@ -117,7 +117,8 @@ export function createSubtitles(P) {
   /** Draws choice `c` with its styles; false when that can't be done here (then its words show). */
   async function showStyled(c, seq) {
     const url = styledUrl(c);
-    if (!url || !canStyle(P.media)) return false;
+    // "In my style" (Video settings): the same words as plain subtitles in the person's own look
+    if (!url || P.prefs.subStyle === 'mine' || !canStyle(P.media)) return false;
     try {
       if (!st.raw.has(c.id)) {
         const r = await fetch(url, { credentials: 'same-origin', headers: pageHeaders() });

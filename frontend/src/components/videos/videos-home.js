@@ -382,6 +382,8 @@ export function createHome(host, get = (u) => api.get(u)) {
     // Video settings are a page of their own: no section tab is "current", and Back says where it goes.
     // One header row: the tabs on a section, Back and the page's name on a page opened from one.
     const inSettings = st.cur.view === 'settings';
+    // the settings page draws its own header (Back, Settings, For me | Household…), as the board does
+    host.root?.classList.toggle('is-vset', inSettings);
     if (host.tabs) host.tabs.hidden = inSettings || (st.stack.length > 0 && st.cur.view !== 'search');
     (host.find || host.search).hidden = inSettings;
     if (host.findOpen) host.findOpen.hidden = inSettings;
@@ -476,6 +478,7 @@ export function createHome(host, get = (u) => api.get(u)) {
         get,
         data: d,
         reload: () => refresh(),
+        back: () => back(),
         onView: (patch) => {
           st.look = { ...st.look, ...patch };
           saveView(st.look);

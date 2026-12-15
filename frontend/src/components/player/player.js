@@ -139,6 +139,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     ends: 0, // counts ends, plays and seeks: a late "next" answer after one of them is dropped
     thumbs: null,
     shownIntro: null,
+    autoSkipped: '', // the intro "Skip intros by themselves" jumped over (once a film)
     hls: /** @type {string | null} */ (null), // the NAS's HLS session while one plays
     hlsSeq: 0,
     hlsJs: /** @type {{destroy: () => void, recover: () => boolean} | null} */ (null), // hls.js playing it
@@ -644,11 +645,22 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     const intro =
       S.restarting || !root.classList.contains('has-played') ? null : introAt(chapters, now(), info && info.intro);
     const skip = $('.kbp-skip');
-    skip.hidden = !intro;
+    skip.hidden = !intro || autoSkip(intro);
+    if (skip.hidden) return;
     if (intro && S.shownIntro !== intro) {
       S.shownIntro = intro;
       announce(t('player.intro_now', 'The intro is playing. Press Skip intro to jump past it.'));
     }
+  }
+  /** "Skip intros by themselves" (Video settings, off unless turned on): each intro once per film, so
+   *  going back into it plays it; never during Watch together, where the host seeks for everyone. */
+  function autoSkip(intro) {
+    const key = `${intro.start}-${intro.end}`;
+    if (!prefs.autoSkip || root.dataset.together || S.autoSkipped === key) return false;
+    S.autoSkipped = key;
+    seekTo(intro.end);
+    announce(t('player.intro_skipped', 'Intro skipped.'));
+    return true;
   }
   $('.kbp-skip').addEventListener('click', (e) => {
     e.stopPropagation();

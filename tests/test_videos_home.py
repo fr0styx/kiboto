@@ -540,7 +540,15 @@ def test_folders_inside_folders(client, auth_headers, tree, tmp_path):
 
 
 def test_player_settings_and_the_videos_view_follow_the_person(client, auth_headers):
-    player = {"subSize": "l", "subsByAudio": {"en": "off"}, "audioLang": "de", "volume": 0.5, "speed": 1.5}
+    player = {
+        "subSize": "l",
+        "subsByAudio": {"en": "off"},
+        "audioLang": "de",
+        "volume": 0.5,
+        "speed": 1.5,
+        "subStyle": "mine",
+        "autoSkip": True,
+    }
     r = client.put(
         "/api/auth/me/preferences",
         json={"player": player, "videos": {"sort": "name", "show": "unwatched"}},
@@ -550,7 +558,9 @@ def test_player_settings_and_the_videos_view_follow_the_person(client, auth_head
     me = client.get("/api/auth/me", headers=auth_headers).json()
     saved = (me.get("preferences") or me.get("user", {}).get("preferences"))["player"]
     assert saved["subSize"] == "l" and saved["speed"] == 1.5 and saved["subsByAudio"] == {"en": "off"}
-    for bad in ({"speed": 9}, {"subsByAudio": {"en": "x" * 40}}, {"audioLang": "not a language"}):
+    assert saved["subStyle"] == "mine" and saved["autoSkip"] is True
+    bad_ones = ({"speed": 9}, {"subsByAudio": {"en": "x" * 40}}, {"audioLang": "not a language"}, {"subStyle": "bold"})
+    for bad in bad_ones:
         assert client.put("/api/auth/me/preferences", json={"player": bad}, headers=auth_headers).status_code == 422
 
 

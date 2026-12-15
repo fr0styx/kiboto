@@ -1,37 +1,40 @@
 /**
- * Video settings: everything about Videos on one page, opened by the Settings button at the top right
- * of the Videos window. Two groups, so nobody mistakes a household setting for their own:
+ * Video settings (the VideosSettings board): opened by the gear at the top right of the Videos
+ * window, a page of its own with the house settings header (Back, Settings, For me | Household,
+ * "Changes save at once", the library's state and Find a setting), then two parts as cards in a grid:
  *
- * - For the household: Folders (everyone sees the folders they may open; people who manage Kib add,
- *   read and sort them, videos-library.js), Online details & artwork and Age limits & family (for
- *   administrators, videos-online.js), Sharing at home (DLNA and casting live in Settings →
- *   Network; Watch together starts from the player), and Converting videos (administrators: Use the
- *   graphics chip, videos-gpu.js).
- * - For you: Playback and subtitles (the player's own choices, kept with the account so they follow
- *   the person to every device: player/prefs.js), your own TMDb and OpenSubtitles keys (drawn here by
- *   management/media-online.js; they were in My account until setui-b), your age
- *   limit when an administrator set one, and Watch together.
+ * - For me, only the person's own: Subtitles (size, background, position, and how styled subtitles
+ *   show), Playback (quality, surround, night mode, skipping intros by themselves), Browsing and
+ *   offline (Hide spoilers, their copies to watch offline) and Your account (their age limit when an
+ *   administrator set one, their own TMDb and OpenSubtitles keys, drawn by management/media-online.js).
+ *   The player's choices are kept with the account, so they follow the person (player/prefs.js).
+ * - Household, the same for everyone: Folders (everyone sees the folders they may open; people who
+ *   manage Kib add, read and sort them, videos-library.js), Online details and Age limits and family
+ *   (administrators, videos-online.js), Converting videos (videos-gpu.js), Skip intro (finding intros
+ *   by comparing episodes, on unless an administrator turned it off) and Sharing at home (Watch
+ *   together, DLNA and casting, which live in Settings → Network, and the room for offline copies).
+ *   "What Videos sends and keeps" opens the privacy points with TMDb's and TVmaze's credits.
  *
- * Then Privacy, in plain words, for everyone. A setting that lives in another app is a short row with
- * a button that opens that place, never a copy. GET /api/videos/library (and, for administrators,
- * GET /api/videos/online and /api/videos/ratings) feed it; none of them reads a folder, so opening the
- * page wakes no drive.
+ * A setting that lives in another app is a line with a link to that place, never a copy.
+ * GET /api/videos/library (and, for administrators, the online settings, age limits, the graphics
+ * chip, DLNA and casting) feed it; none of them reads a folder, so opening the page wakes no drive.
  */
 import { api } from '../../api.js';
-import { html } from '../../html.js';
+import { formatBytes, formatNumber } from '../../format.js';
+import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
-import { bindLibrary, foldersHtml } from './videos-library.js';
-import { bindOnline, limitsHtml, loadOnline, subsHtml, tmdbHtml } from './videos-online.js';
-import { loadPrefs, savePrefs, SUB_BGS, SUB_POSITIONS, SUB_SIZES } from '../player/prefs.js';
+import { bindLibrary, foldersHtml, readingText } from './videos-library.js';
+import { bindOnline, limitsHtml, loadOnline, onlineHtml } from './videos-online.js';
+import { loadPrefs, savePrefs, SUB_BGS, SUB_POSITIONS, SUB_SIZES, SUB_STYLES } from '../player/prefs.js';
 import { showToast } from '../../toast.js';
-import { bindOfflineSettings, capHtml, copiesHtml } from './videos-offline.js';
+import { bindOfflineSettings, copiesHtml, roomHtml } from './videos-offline.js';
 import { bindGpu, gpuHtml } from './videos-gpu.js';
+import { card, line, newBadge, plainLine, toggleButton } from './videos-set-parts.js';
 
 export const QUALITIES = ['auto', 'original', '1080', '720', 'phone'];
 
-/** Where each "Open" button leads: [Settings section, pane or the card to scroll to]. */
+/** Where each link leads: [Settings section, pane or the card to scroll to]. */
 export const PLACES = /** @type {Record<string, [string, string]>} */ ({
-  kib: ['mgmt-sec-ai', 'mgmt-pane-ai-index'],
   dlna: ['mgmt-sec-network', 'dlna-card'],
   cast: ['mgmt-sec-network', 'cast-card'],
 });
@@ -44,28 +47,38 @@ const COUNTRY = () => ({
   ES: t('vonl.c_es', 'Spain'),
 });
 
-/** The library and, for whoever may set them, the household's online settings and age limits; the
- *  copies to watch offline while they are on (and for administrators, who turn them on). */
+const quiet = (get, url) =>
+  Promise.resolve()
+    .then(() => get(url))
+    .catch(() => null);
+
+/** The library and, for whoever may set them, the household's online settings, age limits, the
+ *  graphics chip and whether DLNA and casting are on; the copies to watch offline while they are on
+ *  (and for administrators, who give them room); for adults, whether their own keys are set. */
 export async function loadSettings(get) {
   const lib = (await get('/api/videos/library')) || {};
   const caps = { online: Boolean(lib.can_set_online), limits: Boolean(lib.can_set_limits) };
-  const [extra, offline, gpu] = await Promise.all([
+  const [extra, offline, gpu, dlna, cast, own] = await Promise.all([
     caps.online || caps.limits ? loadOnline(get, caps) : { online: null, ratings: null },
-    lib.offline_on || caps.online
-      ? Promise.resolve()
-          .then(() => get('/api/videos/offline'))
-          .catch(() => null)
-      : null,
-    caps.online
-      ? Promise.resolve()
-          .then(() => get('/api/videos/gpu'))
-          .catch(() => null)
-      : null,
+    lib.offline_on || caps.online ? quiet(get, '/api/videos/offline') : null,
+    caps.online ? quiet(get, '/api/videos/gpu') : null,
+    caps.online ? quiet(get, '/api/dlna') : null,
+    caps.online ? quiet(get, '/api/cast/settings') : null,
+    lib.adult ? quiet(get, '/api/media/online') : null,
   ]);
-  return { lib, online: extra.online, ratings: extra.ratings, offline: offline || null, gpu: gpu || null };
+  const on = (x) => (x && typeof x.enabled === 'boolean' ? x.enabled : null);
+  return {
+    lib,
+    online: extra.online,
+    ratings: extra.ratings,
+    offline: offline || null,
+    gpu: gpu || null,
+    net: { dlna: on(dlna), cast: on(cast) },
+    ownKeys: Boolean(own && ((own.tmdb && own.tmdb.key_set) || (own.opensubtitles && own.opensubtitles.key_set))),
+  };
 }
 
-/** Opens the place in Settings a row points to; false when Settings is not there (tests, sign-out). */
+/** Opens the place in Settings a link points to; false when Settings is not there (tests, sign-out). */
 export function openPlace(name, w = /** @type {any} */ (window)) {
   const place = PLACES[name];
   if (!place || typeof w.openManagementSection !== 'function') return false;
@@ -73,111 +86,19 @@ export function openPlace(name, w = /** @type {any} */ (window)) {
   return true;
 }
 
-function placeButton(name, label) {
-  return html`<button type="button" class="btn-pill-toggle is-small" data-vset-place="${name}">${label}</button>`;
-}
+/** A switch; attr: its data attribute, written here (never text from the API). */
+const sw = (attr, on) =>
+  html`<input type="checkbox" role="switch" class="vset-sw" ${raw(attr)} ${on ? 'checked' : ''}>`;
 
-/** A row for a setting that lives elsewhere: what it is, and a button to it (or none). */
-function rowHtml(key, title, text, button = '') {
-  return html`<li class="vset-row" data-vset-row="${key}">
-    <div class="vset-row-text"><h5 class="vapp-h">${title}</h5><p class="vapp-note is-top">${text}</p></div>
-    ${button ? html`<div class="vset-row-act">${button}</div>` : ''}
-  </li>`;
-}
-
-function sectionHtml(id, title, body) {
-  return html`<section class="vset-sec" id="vset-${id}" data-vset-sec="${id}" aria-labelledby="vset-${id}-h" tabindex="-1">
-    <h4 class="vset-h" id="vset-${id}-h">${title}</h4>
-    <div class="vset-body" data-vset-body="${id}">${body}</div>
-  </section>`;
-}
-
-function groupHtml(id, title, note, sections) {
-  if (!sections.length) return '';
-  return html`<div class="vset-group is-${id}" role="group" aria-labelledby="vset-g-${id}">
-    <div class="vset-group-head"><h3 class="vset-group-h" id="vset-g-${id}">${title}</h3><p class="vapp-note is-top">${note}</p></div>
-    ${sections.map((s) => sectionHtml(s.id, s.title, s.body))}
-  </div>`;
-}
-
-const watchRow = () =>
-  rowHtml(
-    'together',
-    t('vset.together', 'Watch together'),
-    t(
-      'vset.together_text',
-      'Starts from the Watch together button in the player: each film gets its own link, guests watch and chat, and only the host pauses and seeks. Letting people outside the home join is a switch of each session, for administrators.'
-    )
-  );
-
-function sharingBody() {
-  return html`<ul class="vset-rows" role="list">
-    ${rowHtml(
-      'dlna',
-      t('vset.dlna', 'TVs and consoles at home (DLNA)'),
-      t(
-        'vset.dlna_text',
-        'Kiboto’s media server for TVs on the home network. Off until you turn it on; TVs see only the folders picked there, never hidden, app or encrypted folders.'
-      ),
-      placeButton('dlna', t('vset.open_network', 'Open in Settings → Network'))
-    )}
-    ${rowHtml(
-      'cast',
-      t('vset.cast', 'Cast to TVs and speakers'),
-      t(
-        'vset.cast_text',
-        'Lets the player’s Cast button find Chromecast, DLNA and AirPlay devices at home. Newer Apple TVs are paired there once.'
-      ),
-      placeButton('cast', t('vset.open_network', 'Open in Settings → Network'))
-    )}
-    ${watchRow()}
-  </ul>`;
-}
-
-function familyRow() {
-  return rowHtml(
-    'family',
-    t('vset.family', 'Family lists'),
-    t(
-      'vset.family_text',
-      'Adults make family lists from Home with “New family list…”. Each person sees only the videos in it they may open.'
-    ),
-    html`<button type="button" class="btn-pill-toggle is-small" data-vapp-go="home">${t('vset.open_home', 'Go to Home')}</button>`
-  );
-}
-
-/** "Up to PG-13 (United States)" and whether unrated videos show, for the person's own limit. */
-export function ownLimitText(lim) {
-  if (!lim) return '';
-  const rating = t('vonl.up_to', 'Up to {rating}', { rating: lim.rating || `${lim.max_age}+` });
-  const where = COUNTRY()[lim.country] || lim.country;
-  return lim.unrated
-    ? t('vset.limit_unrated', '{limit} ({country}). Videos without a rating show too.', {
-        limit: rating,
-        country: where,
-      })
-    : t('vset.limit_rated', '{limit} ({country}). Videos without a rating are hidden.', {
-        limit: rating,
-        country: where,
-      });
-}
-
-function yourBody(lib) {
-  const rows = [];
-  if (lib.adult)
-    rows.push(
-      html`<li class="vset-row" data-vset-row="accounts"><div class="vset-row-text">
-        <h5 class="vapp-h">${t('vset.own_accounts', 'Your own TMDb and OpenSubtitles accounts')}</h5>
-        <p class="vapp-note is-top">${t('vset.own_accounts_here', 'Use your own keys for posters and subtitles in the player, instead of or as well as the household’s. Only you use them.')}</p>
-        <div data-vset-own-online></div></div></li>`
-    );
-  if (lib.my_limit)
-    rows.push(
-      html`<li class="vset-row" data-vset-row="limit"><div class="vset-row-text"><h5 class="vapp-h">${t('vset.your_limit', 'Your age limit')}</h5>
-        <p class="vapp-note is-top" data-vset-limit>${ownLimitText(lib.my_limit)} ${t('vset.limit_who', 'An administrator set it; only they can change it.')}</p></div></li>`
-    );
-  if (lib.adult && !lib.can_set_online) rows.push(watchRow());
-  return rows.length ? html`<ul class="vset-rows" role="list">${rows}</ul>` : '';
+/** "On · Network ›" for DLNA and casting: their state and a link to where they are set. */
+function placeLink(name, on) {
+  const said =
+    on == null
+      ? t('mgmt.sidebar_network', 'Network')
+      : on
+        ? t('vsg.on_net', 'On · Network')
+        : t('vsg.off_net', 'Off · Network');
+  return html`<button type="button" class="vset-link" data-vset-place="${name}">${said}<span aria-hidden="true">›</span></button>`;
 }
 
 const PREF_NAMES = () => ({
@@ -206,51 +127,66 @@ const PREF_NAMES = () => ({
   },
 });
 
-function prefSelect(name, label, values, current) {
+function prefSelect(name, values, current) {
   const names = PREF_NAMES()[name];
-  return html`<label class="vonl-field is-inline vset-pref"><span>${label}</span>
-    <select class="vapp-select" data-vset-pref="${name}">
+  return html`<select class="vapp-select vset-select" data-vset-pref="${name}">
       ${values.map((v) => html`<option value="${v}" ${String(current) === v ? 'selected' : ''}>${names[v]}</option>`)}
-    </select></label>`;
+    </select>`;
 }
 
-/** The person's player choices; p = player/prefs.js loadPrefs(). */
-export function playbackHtml(p) {
-  return html`<div class="vonl-card">
-    <p class="vapp-note is-top">${t('vset.play_note', 'These follow you to every device. The player also remembers the languages, volume and speed you pick last.')}</p>
-    <div class="vset-prefs">
-      ${prefSelect('subSize', t('vset.sub_size', 'Subtitle size'), SUB_SIZES, p.subSize)}
-      ${prefSelect('subBg', t('vset.sub_bg', 'Subtitle background'), SUB_BGS, p.subBg)}
-      ${prefSelect('subPos', t('vset.sub_pos', 'Subtitle position'), SUB_POSITIONS, p.subPos)}
-      ${prefSelect('quality', t('vset.quality', 'Quality when the NAS converts a video'), QUALITIES, p.quality || 'auto')}
+/** Subtitles: size, background and position side by side, then how styled subtitles show. */
+export function subtitlesHtml(p) {
+  const pick = (name, label, values) =>
+    html`<label class="vset-pick"><span>${label}</span>${prefSelect(name, values, p[name])}</label>`;
+  const style = SUB_STYLES.includes(p.subStyle) ? p.subStyle : 'made';
+  const styleNames = {
+    made: t('vsg.style_made', 'As the film made them'),
+    mine: t('vsg.style_mine', 'In my style'),
+  };
+  return html`<div class="vset-trio">
+      ${pick('subSize', t('vsg.size', 'Size'), SUB_SIZES)}
+      ${pick('subBg', t('vsg.background', 'Background'), SUB_BGS)}
+      ${pick('subPos', t('player.position', 'Position'), SUB_POSITIONS)}
     </div>
-    <label class="vonl-check"><input type="checkbox" data-vset-pref="surround" ${p.surround ? 'checked' : ''}> ${t('player.surround', 'Keep surround sound (5.1)')}</label>
-    <label class="vonl-check"><input type="checkbox" data-vset-pref="night" ${p.night ? 'checked' : ''}> ${t('vset.night', 'Night mode: quieter loud scenes, clearer voices')}</label>
-    <p class="vonl-status" role="status" aria-live="polite" data-vset-pref-said></p>
-  </div>`;
+    <div class="vset-stack" role="radiogroup" aria-labelledby="vset-style-l">
+      <span class="vset-l" id="vset-style-l"><b>${t('vsg.styled', 'Styled subtitles')}${newBadge()}</b></span>
+      <span class="vset-seg">${SUB_STYLES.map(
+        (s) =>
+          html`<label class="vset-seg-o"><input type="radio" name="vset-substyle" value="${s}" data-vset-pref="subStyle" ${s === style ? 'checked' : ''}><span>${styleNames[s]}</span></label>`
+      )}</span>
+    </div>`;
 }
 
-/** Keeps one player choice (the select's or the box's value) with the person's account. */
+/** Playback: quality when converting, surround, night mode and skipping intros by themselves. */
+export function playbackHtml(p) {
+  return html`${line(t('vsg.quality', 'Quality when converting'), '', prefSelect('quality', QUALITIES, p.quality || 'auto'))}
+    ${line(t('player.surround', 'Keep surround sound (5.1)'), '', sw('data-vset-pref="surround"', p.surround))}
+    ${line(t('vsg.night', 'Night mode: clearer voices'), '', sw('data-vset-pref="night"', p.night))}
+    ${line(t('vsg.autoskip', 'Skip intros by themselves'), '', sw('data-vset-pref="autoSkip"', p.autoSkip), newBadge())}`;
+}
+
+/** Keeps one player choice (the select's, the switch's or the chosen radio's value) with the account. */
 export function savePref(el, save = savePrefs) {
   const name = el.dataset.vsetPref || '';
-  if (name === 'surround' || name === 'night')
+  if (name === 'surround' || name === 'night' || name === 'autoSkip')
     return save({ [name]: Boolean(/** @type {HTMLInputElement} */ (el).checked) });
   if (name === 'quality') return save({ quality: el.value === 'auto' ? null : el.value });
   return save({ [name]: el.value });
 }
 
-/** For administrators, once fpcalc may run here: finding intros (vidcv-f), off until turned on. */
+/** For administrators, once fpcalc may run here: finding intros by comparing episodes. */
 export function introsHtml(ix) {
-  return html`<div class="vonl-card">
-    <label class="vonl-check"><input type="checkbox" data-vset-intros ${ix.on ? 'checked' : ''}> ${t('vset.intros', 'Find intros in TV shows')}</label>
-    <p class="vapp-note is-top">${t('vset.intros_text', 'Kiboto compares the first ten minutes of the episodes of each season, one season at a time and only while their drive is awake, and offers Skip intro where they share an opening. Anyone who may watch an episode can also mark its intro from its page.')}</p>
-    <p class="vonl-status" role="status" aria-live="polite" data-vset-intros-said>${ix.on ? t('vset.intros_found', 'Intros found: {n}', { n: ix.found || 0 }) : ''}</p>
-  </div>`;
+  return html`${line(
+    t('vsg.intros', 'Find intros by comparing episodes'),
+    t('vsg.intros_note', 'Only while their drive is awake. Anyone can also mark one by hand in the player.'),
+    sw('data-vset-intros', ix.on)
+  )}
+    <p class="vset-said" role="status" aria-live="polite" data-vset-intros-said>${ix.on ? t('vset.intros_found', 'Intros found: {n}', { n: ix.found || 0 }) : ''}</p>`;
 }
 
-/** Turns finding intros on or off from its box; the box goes back when the NAS refuses. */
+/** Turns finding intros on or off from its switch; the switch goes back when the NAS refuses. */
 export async function saveIntros(el, http = api) {
-  const said = el.closest('.vonl-card')?.querySelector('[data-vset-intros-said]');
+  const said = el.closest('[data-vset-sec]')?.querySelector('[data-vset-intros-said]');
   try {
     await http.put('/api/videos/intros', { on: el.checked });
     if (said) said.textContent = t('vonl.saved', 'Saved.');
@@ -260,15 +196,134 @@ export async function saveIntros(el, http = api) {
   }
 }
 
-/** The person's own way of browsing: Hide spoilers (off unless they turn it on). view = their Videos view. */
-export function browseHtml(view) {
-  return html`<div class="vonl-card">
-    <label class="vonl-check"><input type="checkbox" data-vset-view="spoilers" ${view && view.spoilers ? 'checked' : ''}> ${t('vset.spoilers', 'Hide spoilers: blur the pictures and hide the plots of episodes you have not watched yet')}</label>
-    <p class="vonl-status" role="status" aria-live="polite" data-vset-view-said></p>
-  </div>`;
+/** Browsing (Hide spoilers, off unless turned on; view = their Videos view) and, while copies to
+ *  watch offline are on, the person's copies behind Manage. */
+export function browseHtml(view, offline) {
+  const copies = offline && offline.enabled ? offline.copies || [] : null;
+  const bytes = (copies || []).reduce((n, c) => n + (c.bytes || 0), 0);
+  return html`${line(
+    t('vshow.hide_spoilers', 'Hide spoilers'),
+    t('vsg.spoilers_note', 'Of episodes you haven’t seen.'),
+    sw('data-vset-view="spoilers"', view && view.spoilers)
+  )}
+    ${
+      copies
+        ? html`<div class="vset-rule"></div>
+          ${plainLine(
+            t('voff.sec_you', 'Saved for offline'),
+            t('vsg.copies', 'Phone copies: {n} · {size}', {
+              n: copies.length,
+              size: formatBytes(bytes, { decimals: 1 }),
+            }),
+            toggleButton('vset-copies', html`${t('vsg.manage', 'Manage')}<span aria-hidden="true">›</span>`)
+          )}
+          <div class="vset-more" id="vset-copies" hidden>${copiesHtml(offline)}</div>`
+        : ''
+    }`;
 }
 
-function privacyBody() {
+/** "Up to PG-13 (United States)" and whether unrated videos show, for the person's own limit. */
+export function ownLimitText(lim) {
+  if (!lim) return '';
+  const rating = t('vonl.up_to', 'Up to {rating}', { rating: lim.rating || `${lim.max_age}+` });
+  const where = COUNTRY()[lim.country] || lim.country;
+  return lim.unrated
+    ? t('vset.limit_unrated', '{limit} ({country}). Videos without a rating show too.', {
+        limit: rating,
+        country: where,
+      })
+    : t('vset.limit_rated', '{limit} ({country}). Videos without a rating are hidden.', {
+        limit: rating,
+        country: where,
+      });
+}
+
+/** Your account: the age limit an administrator set (or none), and an adult's own keys. */
+function yourHtml(lib, ownKeys) {
+  const lim = lib.my_limit;
+  const limit = plainLine(
+    t('vset.your_limit', 'Your age limit'),
+    lim ? `${ownLimitText(lim)} ${t('vset.limit_who', 'An administrator set it; only they can change it.')}` : '',
+    html`<span class="vset-val" data-vset-limit>${lim ? t('vonl.up_to', 'Up to {rating}', { rating: lim.rating || `${lim.max_age}+` }) : t('vonl.no_limit', 'No limit')}</span>`
+  );
+  if (!lib.adult) return limit;
+  return html`${limit}<div class="vset-rule"></div>
+    ${plainLine(
+      t('vsg.own_keys', 'My own TMDb and subtitle keys'),
+      t('vsg.own_note', 'Only you use them.'),
+      toggleButton('vset-own', ownKeys ? t('myac.change', 'Change') : t('vsg.add', 'Add…'), 'vset-btn')
+    )}
+    <div class="vset-more" id="vset-own" hidden data-vset-own-online></div>`;
+}
+
+/** Sharing at home: Watch together, DLNA and casting (links to Network) and the room for copies. */
+function sharingHtml(d) {
+  const lib = d.lib || {};
+  const together = plainLine(
+    t('vset.together', 'Watch together'),
+    t('vsg.together_note', 'Starts from its button in the player.'),
+    ''
+  );
+  const net = d.net || {};
+  // the room for copies goes with whoever may set it (the NAS says so), DLNA and casting with the online keys
+  const room = d.offline && d.offline.can_set ? roomHtml(d.offline) : '';
+  if (!lib.can_set_online) return html`${lib.adult ? together : ''}${room}`;
+  return html`${together}
+    ${plainLine(t('vsg.dlna', 'TVs and consoles (DLNA)'), '', placeLink('dlna', net.dlna))}
+    ${plainLine(t('vsg.cast', 'Cast to TVs'), '', placeLink('cast', net.cast))}
+    ${room}`;
+}
+
+function familyHtml(r) {
+  return html`${limitsHtml(r)}
+    <button type="button" class="vset-link" data-vapp-go="home">${t('vsg.family', 'Family lists: made from Home')}<span aria-hidden="true">›</span></button>`;
+}
+
+/** The cards this person sees, in order: [{id, title, body, col, badge?}] per part. A card's col is
+ *  its column of the grid (cards of one column stack). */
+export function sectionsFor(d) {
+  const lib = d.lib || {};
+  const p = d.prefs || loadPrefs();
+  const offlineOn = Boolean(d.offline && d.offline.enabled);
+  const you = [
+    { id: 'subtitles', col: 0, title: t('video.subtitles', 'Subtitles'), body: subtitlesHtml(p) },
+    { id: 'playback', col: 1, title: t('vsg.playback', 'Playback'), body: playbackHtml(p) },
+    {
+      id: 'browse',
+      col: 2,
+      title: offlineOn ? t('vsg.browse_offline', 'Browsing and offline') : t('vset.browsing', 'Browsing'),
+      body: browseHtml(d.view, d.offline),
+    },
+    { id: 'yours', col: 3, title: t('vset.yours', 'Your account'), body: yourHtml(lib, d.ownKeys) },
+  ];
+  const house = [{ id: 'folders', col: 0, title: t('vset.folders', 'Folders'), body: foldersHtml(lib) }];
+  if (d.online)
+    house.push({ id: 'online', col: 1, title: t('vsg.online', 'Online details'), body: onlineHtml(d.online) });
+  if (d.gpu && d.gpu.chip)
+    house.push({ id: 'gpu', col: 2, title: t('vgpu.title', 'Converting videos'), body: gpuHtml(d.gpu) });
+  if (lib.can_set_online && lib.intros && lib.intros.ready)
+    house.push({
+      id: 'intros',
+      col: 2,
+      title: t('player.skip_intro', 'Skip intro'),
+      badge: newBadge(),
+      body: introsHtml(lib.intros),
+    });
+  if (d.ratings)
+    house.push({ id: 'limits', col: 3, title: t('vset.limits', 'Age limits and family'), body: familyHtml(d.ratings) });
+  if (lib.adult || lib.can_set_online || (d.offline && d.offline.can_set))
+    house.push({ id: 'sharing', col: 3, title: t('vset.sharing', 'Sharing at home'), body: sharingHtml(d) });
+  return { house, you };
+}
+
+function gridHtml(cards) {
+  const cols = [0, 1, 2, 3].map((c) => cards.filter((s) => s.col === c)).filter((c) => c.length);
+  return html`<div class="vset-grid">${cols.map(
+    (c) => html`<div class="vset-col">${c.map((s) => card(s.id, s.title, s.body, s.badge || ''))}</div>`
+  )}</div>`;
+}
+
+function privacyHtml(d) {
   const points = [
     t(
       'vset.p_titles',
@@ -287,89 +342,112 @@ function privacyBody() {
       'TVs at home never see hidden, app or encrypted folders, and a video in an open encrypted folder is never copied to the system disk.'
     ),
   ];
-  return html`<ul class="vset-points" role="list">${points.map((p) => html`<li>${p}</li>`)}</ul>`;
+  const tvmaze = Boolean(d.online && d.online.tmdb && d.online.tmdb.tvmaze);
+  return html`<div class="vset-privacy" id="vset-privacy" data-vset-sec="privacy" hidden>
+    <ul class="vset-points" role="list">${points.map((p) => html`<li>${p}</li>`)}</ul>
+    <p class="vset-n">${t('vmeta.credit', 'Details and pictures from TMDb. This product uses the TMDB API but is not endorsed or certified by TMDB.')}${tvmaze ? html` ${t('vonl.tvmaze_credit', 'Episode names from TVmaze (CC BY-SA).')}` : ''}</p>
+  </div>`;
 }
 
-/** The sections this person sees, in order: [{id, title, body}] per group. */
-export function sectionsFor(d) {
-  const lib = d.lib || {};
-  const house = [{ id: 'folders', title: t('vset.folders', 'Folders'), body: foldersHtml(lib) }];
-  if (d.online)
-    house.push({
-      id: 'online',
-      title: t('vset.online', 'Online details and artwork'),
-      body: html`<div class="vonl">${tmdbHtml(d.online)}${subsHtml(d.online)}</div>`,
-    });
-  if (d.ratings)
-    house.push({
-      id: 'limits',
-      title: t('vset.limits', 'Age limits and family'),
-      body: html`<div class="vonl">${limitsHtml(d.ratings)}<ul class="vset-rows" role="list">${familyRow()}</ul></div>`,
-    });
-  if (lib.can_set_online)
-    house.push({ id: 'sharing', title: t('vset.sharing', 'Sharing at home'), body: sharingBody() });
-  if (lib.can_set_online && lib.intros && lib.intros.ready)
-    house.push({ id: 'intros', title: t('player.skip_intro', 'Skip intro'), body: introsHtml(lib.intros) });
-  if (d.offline && d.offline.can_set)
-    house.push({ id: 'offline', title: t('voff.sec_house', 'Copies to watch offline'), body: capHtml(d.offline) });
-  if (d.gpu && d.gpu.chip) house.push({ id: 'gpu', title: t('vgpu.title', 'Converting videos'), body: gpuHtml(d.gpu) });
-  const you = [
-    { id: 'playback', title: t('vset.playback', 'Playback and subtitles'), body: playbackHtml(d.prefs || loadPrefs()) },
-    { id: 'browse', title: t('vset.browsing', 'Browsing'), body: browseHtml(d.view) },
-  ];
-  if (d.offline && d.offline.enabled)
-    you.push({ id: 'saved', title: t('voff.sec_you', 'Saved for offline'), body: copiesHtml(d.offline) });
-  const own = yourBody(lib);
-  if (own) you.push({ id: 'yours', title: t('vset.yours', 'Your account'), body: own });
-  return { house, you };
+/** The header's pill: what Kib does now, or how many folders and videos the library holds. */
+export function pillText(lib) {
+  const r = lib.reading || {};
+  if (r.active || r.waiting) return readingText(lib);
+  const folders = lib.folders || [];
+  const videos = folders.reduce((n, f) => n + (f.count || 0), 0);
+  // the plural's # is the bare number: shown with the reader's digit grouping (1,240)
+  const many = (n, words) => words.replace(String(n), formatNumber(n));
+  return `${many(folders.length, t('offsite.folders_n', '{n, plural, one {# folder} other {# folders}}', { n: folders.length }))} · ${many(
+    videos,
+    t('vapp.count', '{n, plural, one {# video} other {# videos}}', { n: videos })
+  )}`;
 }
 
-/** The whole page. d = loadSettings()'s {lib, online, ratings}. */
+function headHtml(lib) {
+  const r = lib.reading || {};
+  const part = (id, label, on) =>
+    html`<button type="button" class="vset-part-b" data-vset-part="${id}" aria-pressed="${on ? 'true' : 'false'}">${label}</button>`;
+  return html`<div class="vset-head">
+    <button type="button" class="vset-back" data-vset-back aria-label="${t('vset.back', 'Back to videos')}" data-i18n-aria-label="vset.back" title="${t('vset.back', 'Back to videos')}" data-i18n-title="vset.back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h3 class="vset-title">${t('mgmt.title', 'Settings')}</h3>
+    <div class="vset-parts" role="group" aria-label="${t('vset.title', 'Video settings')}" data-i18n-aria-label="vset.title">${part('me', t('setb.for_me', 'For me'), true)}${part('house', t('setb.household', 'Household'), false)}</div>
+    <span class="vset-saves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>${t('kibs2.saves', 'Changes save at once')}</span>
+    <span class="vset-grow"></span>
+    <span class="vset-pill${r.active ? ' is-reading' : r.waiting ? ' is-waiting' : ''}" role="status" aria-live="polite" data-vset-pill>${pillText(lib)}</span>
+    <label class="vset-find"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-search" /></svg><input type="search" data-vset-find placeholder="${t('kibs2.find', 'Find a setting')}" aria-label="${t('kibs2.find', 'Find a setting')}" data-i18n-aria-label="kibs2.find"></label>
+  </div>`;
+}
+
+/** The whole page. d = loadSettings()'s {lib, online, ratings, offline, gpu, net, ownKeys}. */
 export function settingsHtml(d) {
   const lib = (d && d.lib) || {};
   const { house, you } = sectionsFor(d || {});
   const admin = Boolean(lib.can_set_online || lib.can_set_limits || lib.can_manage);
-  const all = [...house, ...you, { id: 'privacy', title: t('vset.privacy', 'Privacy') }];
   return html`<div class="vset">
-    <p class="vapp-note is-top vset-intro">${
-      admin
-        ? t(
-            'vset.intro_admin',
-            'Household settings apply to everyone and only administrators change them. What is under “For you” is yours alone.'
-          )
-        : t('vset.intro', 'Whoever runs this NAS sets the household’s part. What is under “For you” is yours alone.')
-    }</p>
-    <nav class="vset-nav" aria-label="${t('vset.on_page', 'On this page')}" data-i18n-aria-label="vset.on_page">
-      ${all.map((s) => html`<button type="button" class="vset-jump" data-vset-jump="${s.id}">${s.title}</button>`)}
-    </nav>
-    ${groupHtml(
-      'house',
-      t('vset.house', 'For the household'),
-      admin
-        ? t('vset.house_note', 'Changes here apply to everyone on this NAS.')
-        : t('vset.house_note_ro', 'Set by whoever runs this NAS. You see the folders you may open.'),
-      house
-    )}
-    ${groupHtml('you', t('vset.you', 'For you'), t('vset.you_note', 'Only your account. Nobody else sees or changes these.'), you)}
-    ${sectionHtml('privacy', t('vset.privacy', 'Privacy'), privacyBody())}
+    ${headHtml(lib)}
+    <section class="vset-part is-me" id="vset-me" aria-labelledby="vset-me-h">
+      <div class="vset-part-head"><h3 id="vset-me-h">${t('setb.for_me', 'For me')}</h3><small>${t('actv.for_me_sub', 'Only your account. Follows you to every device.')}</small></div>
+      ${gridHtml(you)}
+    </section>
+    <section class="vset-part is-house" id="vset-house" aria-labelledby="vset-house-h">
+      <div class="vset-part-head"><h3 id="vset-house-h">${t('setb.household', 'Household')}</h3><small>${
+        admin
+          ? t('actv.household_sub', 'Applies to everyone. Only administrators can change these.')
+          : t('vset.house_note_ro', 'Set by whoever runs this NAS. You see the folders you may open.')
+      }</small>
+        ${toggleButton('vset-privacy', html`${t('vsg.privacy', 'What Videos sends and keeps')}<span aria-hidden="true">›</span>`)}</div>
+      ${privacyHtml(d || {})}
+      ${gridHtml(house)}
+    </section>
   </div>`;
 }
 
-/** Scrolls the page (only Videos' own content area) to a section and moves focus there. */
+/** Scrolls the page (only Videos' own content area) to a part or card and moves focus there. */
 export function jumpToSection(body, id) {
-  const sec = /** @type {HTMLElement | null} */ (body.querySelector(`[data-vset-sec="${CSS.escape(id)}"]`));
+  const sec = /** @type {HTMLElement | null} */ (
+    body.querySelector(`[data-vset-sec="${CSS.escape(id)}"], #vset-${CSS.escape(id)}`)
+  );
   if (!sec) return false;
-  body.scrollTop = Math.max(0, sec.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 8);
+  const head = /** @type {HTMLElement | null} */ (body.querySelector('.vset-head'));
+  const top = sec.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+  body.scrollTop = Math.max(0, top - (head ? head.offsetHeight : 0) - 8);
+  if (!sec.hasAttribute('tabindex')) sec.setAttribute('tabindex', '-1');
   sec.focus({ preventScroll: true });
   return true;
 }
 
+/** Find a setting: cards whose words do not match step back; the first that does is shown. */
+export function findSetting(body, words) {
+  const q = String(words || '')
+    .trim()
+    .toLowerCase();
+  let first = /** @type {HTMLElement | null} */ (null);
+  body.querySelectorAll('.vset-card').forEach((el) => {
+    const hit = !q || (el.textContent || '').toLowerCase().includes(q);
+    el.classList.toggle('is-dim', !hit);
+    if (hit && q && !first) first = /** @type {HTMLElement} */ (el);
+  });
+  /** @type {HTMLElement | null} */ (first)?.scrollIntoView?.({ block: 'nearest' });
+  return first;
+}
+
+/** Shows or hides the part a toggle button names; the person's own keys are drawn the first time. */
+function toggle(body, btn) {
+  const box = /** @type {HTMLElement | null} */ (body.querySelector(`#${CSS.escape(btn.dataset.vsetToggle || '')}`));
+  if (!box) return;
+  box.hidden = !box.hidden;
+  btn.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+  if (!box.hidden && box.matches('[data-vset-own-online]'))
+    import('../management/media-online.js').then((m) => m.installMediaOnline(box)).catch(() => {});
+}
+
 /**
- * The page's behaviour inside host.body: the folder buttons and the online settings (their own
- * modules), the "On this page" jumps and the buttons to other places. While Kib reads, only the
- * Folders section is read again, so a key half typed into another section is not lost.
- * host: {body, get, data, reload(), onView?(patch)} (onView keeps a change to the person's Videos
- * view, such as Hide spoilers); returns {destroy()}.
+ * The page's behaviour inside host.body: the folder, online, offline and graphics chip parts (their
+ * own modules), Back, the two parts of the header, Find a setting, the toggles and the links to
+ * other places. While Kib reads, only the Folders card and the header's pill are read again, so a
+ * key half typed into another card is not lost.
+ * host: {body, get, data, reload(), back?(), onView?(patch)} (onView keeps a change to the person's
+ * Videos view, such as Hide spoilers); returns {destroy()}.
  */
 export function bindSettings(host) {
   let lib = /** @type {any} */ (null);
@@ -387,6 +465,8 @@ export function bindSettings(host) {
     const had = /** @type {HTMLElement | null} */ (document.activeElement);
     const again = had && box.contains(had) ? focusKey(had) : '';
     box.innerHTML = String(foldersHtml(fresh));
+    const pill = host.body.querySelector('[data-vset-pill]');
+    if (pill) pill.textContent = pillText(fresh);
     if (again) /** @type {HTMLElement | null} */ (box.querySelector(again))?.focus();
     lib?.update(fresh);
   }
@@ -396,18 +476,24 @@ export function bindSettings(host) {
   const online = bindOnline({ body: host.body, reload: host.reload });
   const offline = bindOfflineSettings({ body: host.body, reload: host.reload, say: showToast });
   const gpu = bindGpu({ body: host.body });
-  const own = host.body.querySelector('[data-vset-own-online]'); // your own keys (setui-b: from My account)
-  if (own)
-    import('../management/media-online.js')
-      .then((m) => m.installMediaOnline(/** @type {HTMLElement} */ (own)))
-      .catch(() => {});
 
   function onClick(e) {
-    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-vset-jump],[data-vset-place]');
+    const el = /** @type {HTMLElement} */ (e.target).closest?.(
+      '[data-vset-part],[data-vset-place],[data-vset-back],[data-vset-toggle]'
+    );
     if (!el || !host.body.contains(el)) return;
     const d = /** @type {HTMLElement} */ (el).dataset;
-    if (d.vsetJump) jumpToSection(host.body, d.vsetJump);
-    else if (d.vsetPlace) openPlace(d.vsetPlace);
+    if (d.vsetPart) {
+      host.body.querySelectorAll('[data-vset-part]').forEach((b) => {
+        b.setAttribute(
+          'aria-pressed',
+          /** @type {HTMLElement} */ (b).dataset.vsetPart === d.vsetPart ? 'true' : 'false'
+        );
+      });
+      jumpToSection(host.body, d.vsetPart);
+    } else if (d.vsetPlace) openPlace(d.vsetPlace);
+    else if ('vsetBack' in d) host.back?.();
+    else if (d.vsetToggle) toggle(host.body, el);
   }
 
   function onChange(e) {
@@ -416,19 +502,20 @@ export function bindSettings(host) {
       host.onView?.({
         [el.dataset.vsetView || '']: /** @type {HTMLInputElement} */ (/** @type {unknown} */ (el)).checked,
       });
-      const said = host.body.querySelector('[data-vset-view-said]');
-      if (said) said.textContent = t('vonl.saved', 'Saved.');
       return;
     }
     if (el.matches?.('[data-vset-intros]')) return void saveIntros(/** @type {any} */ (el));
-    if (!el.matches?.('[data-vset-pref]')) return;
-    savePref(el);
-    const said = host.body.querySelector('[data-vset-pref-said]');
-    if (said) said.textContent = t('vonl.saved', 'Saved.');
+    if (el.matches?.('[data-vset-pref]')) savePref(el);
+  }
+
+  function onInput(e) {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.matches?.('[data-vset-find]')) findSetting(host.body, el.value);
   }
 
   host.body.addEventListener('click', onClick);
   host.body.addEventListener('change', onChange);
+  host.body.addEventListener('input', onInput);
   return {
     destroy() {
       alive = false;
@@ -438,16 +525,15 @@ export function bindSettings(host) {
       gpu.destroy();
       host.body.removeEventListener('click', onClick);
       host.body.removeEventListener('change', onChange);
+      host.body.removeEventListener('input', onInput);
     },
   };
 }
 
-/** A selector that finds the same control after the section is drawn again. */
+/** A selector that finds the same control after the Folders card is drawn again. */
 function focusKey(el) {
-  for (const name of ['vlibKind', 'vlibRead', 'vlibRemove']) {
-    const v = el.dataset?.[name];
-    if (v) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`;
-  }
+  const v = el.dataset?.vlibMore;
+  if (v) return `[data-vlib-more="${CSS.escape(v)}"]`;
   if (el.matches?.('[data-vlib-add]')) return '[data-vlib-add]';
   if (el.matches?.('[data-vlib-read-all]')) return '[data-vlib-read-all]';
   return '';
