@@ -1,6 +1,6 @@
 // FE-04 + Batch 2.1b: Mission Control's shell loads on first open (~200 KiB instead of 403 KiB),
 // and eight large self-contained sections hydrate lazily on demand.
-import { applyTranslations } from './i18n.js';
+import { applyTranslations, loadTexts } from './i18n.js';
 import { KibotoEventBus } from './event-bus.js';
 import { ensureDrawerDom } from './drawer-dom.js';
 
@@ -104,7 +104,9 @@ export function ensureManagementDom(sectionId = '') {
   if (sectionId && isLazyManagementSection(sectionId)) return ensureManagementSection(sectionId);
   if (isManagementDomReady()) return Promise.resolve();
   if (!pending) {
-    pending = Promise.all([import('virtual:mgmt-shell'), ensureDrawerDom()]).then(([{ default: markup }]) => {
+    // the Settings window's words come first, so its markup is translated as it goes in (langsplit-a)
+    const parts = [import('virtual:mgmt-shell'), ensureDrawerDom(), loadTexts('settings')];
+    pending = Promise.all(parts).then(([{ default: markup }]) => {
       if (!isManagementDomReady()) {
         const slot = document.getElementById('management-window-slot');
         // The shell is Mission Control's window and about 17 dialogs beside it (HTTPS guide, create

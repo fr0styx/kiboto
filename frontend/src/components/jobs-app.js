@@ -10,7 +10,7 @@
  * this window only draws. Loaded the first time it opens, never with the page.
  */
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
 import { showToast } from '../toast.js';
@@ -36,6 +36,8 @@ import {
 import { backupAdvice } from './backup-advice.js';
 import { errorWords } from './transfer-center.js';
 import '../styles/jobs-app-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('jobs');
 
 export const WIN_ID = 'jobs-app-window';
 export const DOCK_ID = 'jobs';

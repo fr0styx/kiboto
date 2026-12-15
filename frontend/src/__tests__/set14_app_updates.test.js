@@ -1,8 +1,9 @@
 // SET-14: the update check says "up to date" only when it found out, and "Update all" says what
 // was updated and what was not.
 import { describe, it, expect, afterEach } from 'vitest';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
 import { checkSaid, updateAllSaid } from '../components/app-updates-said.js';
+await loadTexts('apps'); // the window's words, as its first module loads them (langsplit-a)
 
 describe('the update check', () => {
   afterEach(async () => {

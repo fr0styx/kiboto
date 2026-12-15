@@ -1,18 +1,19 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, it, expect } from 'vitest';
+import { collectLocaleParts, partSource } from '../../scripts/build-en-boot.mjs';
 
-// A11-PERF-12: German, Chinese, French and Spanish download their whole language after sign-in, and no
-// window opens before it is in. English is held to its budgets (en-boot, en-late, the first load); these
-// files had none. Each is held at its size of 15 Dec 2026 (rounded up to the next 10 kB): a bigger one
-// is a choice to make (split it per window, as the audit proposes), not something that just happens.
+// A11-PERF-12: German, Chinese, French and Spanish download the shell's words of their language after
+// sign-in, and no window opens before they are in. English is held to its budgets (en-boot, en-late, the
+// first load); these had none. Each is held at the size of the whole language on 15 Dec 2026 (rounded up
+// to the next 10 kB); since then each window brings its own words (langsplit-a, budgets in
+// i18n_locale_parts.test.js), so what loads after sign-in is the shell's part, measured as the browser gets it.
 const BUDGET = { de: 270_000, fr: 270_000, es: 260_000, zh: 250_000 };
 
 describe('the languages loaded after sign-in stay within their budget', () => {
   for (const [lang, most] of Object.entries(BUDGET)) {
-    it(`${lang}.js is under ${most / 1000} kB brotli`, { timeout: 30_000 }, () => {
-      const raw = fs.readFileSync(path.join(process.cwd(), `frontend/src/locales/${lang}.js`));
+    it(`${lang}-shared is under ${most / 1000} kB brotli`, { timeout: 30_000 }, async () => {
+      const parts = await collectLocaleParts(process.cwd());
+      const raw = Buffer.from(partSource(parts[`${lang}-shared`]));
       expect(zlib.brotliCompressSync(raw).length).toBeLessThan(most);
     });
   }

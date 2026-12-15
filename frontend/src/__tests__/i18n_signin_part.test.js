@@ -57,7 +57,10 @@ describe('the rest of the language after sign-in (i18n.js)', () => {
     await m.loadRestOfLanguage();
     window.removeEventListener('kiboto:lang-changed', told);
     expect(m.languagePartial('de')).toBe(false);
-    expect(Object.keys(m.TRANSLATIONS.de).length).toBe(Object.keys(de).length);
+    // the shell's words with the sign-in words; each window brings its own (langsplit-a)
+    const { default: shared } = await import('virtual:locale-part/de-shared');
+    const { default: signin } = await import('../locales/signin-de.js');
+    expect(Object.keys(m.TRANSLATIONS.de).length).toBe(Object.keys({ ...shared, ...signin }).length);
     expect(m.t('fm.search_results', 'x', { count: 2 })).toBe('2 Elemente gefunden');
     expect(told).toHaveBeenCalled(); // parts drawn in code draw themselves again
     await m.textsComplete();

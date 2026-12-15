@@ -20,12 +20,14 @@ import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html, raw } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { formatBytes, formatTime } from '../format.js';
 import { editionLine } from '../edition-line.js';
 import { guideSteps } from './drive-guide.js';
 import { progressText } from './drive-replace.js';
 import { spareSaid, statusSaid } from './drive-spare-words.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('drives');
 
 const POLL_MS = 5000;
 const ARRIVAL_POLL_MS = 15000; // looking for the new drive: records only, a sleeping drive is not read

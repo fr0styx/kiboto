@@ -7,12 +7,14 @@ describe('per-language files (FE-03)', () => {
     expect(await loadLanguage('xx')).toBe(false);
     await setLanguage('de');
     expect(getLanguage()).toBe('de');
-    expect(TRANSLATIONS.de).toBe(de);
+    // the shell's German words, as de.js has them; each window brings its own (langsplit-a)
+    expect(Object.entries(TRANSLATIONS.de).filter(([k, v]) => de[k] !== v)).toEqual([]);
+    expect(TRANSLATIONS.de['a11y.status_ok']).toBe('Alles in Ordnung.');
     await setLanguage('en');
     expect(getLanguage()).toBe('en');
     expect(TRANSLATIONS.en).toBeDefined();
     await setLanguage('de');
-    const key = Object.keys(de).find((k) => de[k] !== TRANSLATIONS.en[k]);
+    const key = Object.keys(TRANSLATIONS.de).find((k) => de[k] !== TRANSLATIONS.en[k]);
     expect(t(key)).toBe(de[key]);
     await setLanguage('en');
   });

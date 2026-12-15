@@ -1,7 +1,8 @@
 // The load moved from the Hardware page's Host tab to Activity → Right now (Hardware 3).
 import { describe, it, expect, afterEach } from 'vitest';
 import { loadLine, renderRightNow } from '../components/right-now.js';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
+await loadTexts('settings'); // the window's words, as its first module loads them (langsplit-a)
 
 describe('Right now: the load', () => {
   afterEach(async () => {

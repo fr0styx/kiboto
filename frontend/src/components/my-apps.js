@@ -7,10 +7,12 @@ import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
 import { html } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { renderAskSection } from './my-apps-ask.js';
 import '../styles/my-apps-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('myapps');
 
 const WIN_ID = 'my-apps-window';
 const POLL_MS = 2000;

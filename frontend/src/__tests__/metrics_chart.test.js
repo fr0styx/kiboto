@@ -33,7 +33,8 @@ vi.mock('../api.js', () => ({ api: { get: vi.fn(), put: vi.fn(async () => ({})) 
 
 const { api } = await import('../api.js');
 const { state } = await import('../state.js');
-const { setLanguage } = await import('../i18n.js');
+const { loadTexts, setLanguage } = await import('../i18n.js');
+await loadTexts('settings'); // the window's words, as its first module loads them (langsplit-a)
 const { initMetricsChart, fetchAndRenderMetrics, stopMetricsRefresh, showMetricsPage, savedGroup } =
   await import('../components/metrics-chart.js');
 const view = await import('../components/metrics-view.js');

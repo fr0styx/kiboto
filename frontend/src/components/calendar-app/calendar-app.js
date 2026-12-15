@@ -9,7 +9,7 @@
  * decides who sees and changes what (backend/api/calendar_app.py). Loaded the first time it
  * opens, never with the page.
  */
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { html } from '../../html.js';
 import { formatDate } from '../../format.js';
 import { api } from '../../api.js';
@@ -51,6 +51,8 @@ import * as S from './cal-settings.js';
 import * as P from './cal-phones.js';
 import * as F from './cal-files.js';
 import '../../styles/calendar-app-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('calendar');
 
 export const WIN_ID = 'calendar-window';
 export const DOCK_ID = 'calendar';

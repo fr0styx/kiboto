@@ -39,7 +39,7 @@ import { state } from '../state.js';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
 import { trapFocus, escapeHtml, copyTextToClipboard } from '../utils.js';
-import { t, getLanguage } from '../i18n.js';
+import { loadTexts, t, getLanguage } from '../i18n.js';
 import '../styles/management-lazy.css';
 import '../styles/bundles-lazy.css'; // Mission Control's own sheet loads with this code (ARC-12)
 import { wireTablists, markCurrent } from './tab-a11y.js';
@@ -98,6 +98,8 @@ import {
 import { watchSideScrollIn, watchTableCardsIn } from '../side-scroll.js';
 import { FIXED_PCT, askFixedSpeed, modeName } from './fan-modes.js';
 import { renderCoolingStatus } from './hw-status.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('settings');
 
 /** A smooth scroll, or a jump when the person asked for less motion (OS9-UI-23l). */
 const smoothScroll = () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');

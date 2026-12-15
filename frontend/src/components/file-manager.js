@@ -22,7 +22,7 @@ import {
   showBottomSheet,
   showActionToast,
 } from '../toast.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import {
   startingView,
   saveFilesView,
@@ -142,7 +142,10 @@ export {
   openShareLinksSettings,
   showAwayButton,
 };
-import '../styles/files-lazy.css'; // the explorer's own sheet loads with this code (PERF-9)
+import '../styles/files-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('files');
+// the explorer's own sheet loads with this code (PERF-9)
 // Virtualized DOM constants
 const ROW_HEIGHT = 42;
 const COMPACT_ROW_HEIGHT = 28;

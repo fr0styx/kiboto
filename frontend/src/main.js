@@ -28,19 +28,21 @@ import { showConfirmToast } from './toast.js';
 import { confirmTextFor } from './confirm-text.js';
 
 // Server-required confirmation for destructive actions (backend/confirmations.py), asked in the
-// person's language, red when it deletes or erases (NUX-2)
-setConfirmationHandler(
-  (info) =>
-    new Promise((resolve) => {
-      const { title, msg, options } = confirmTextFor(info);
-      showConfirmToast(
-        title,
-        msg,
-        () => resolve(true),
-        () => resolve(false),
-        options
-      );
-    })
+// person's language, red when it deletes or erases (NUX-2); its words load when the first one is asked (langsplit-a)
+setConfirmationHandler((info) =>
+  loadTexts('confirm').then(
+    () =>
+      new Promise((resolve) => {
+        const { title, msg, options } = confirmTextFor(info);
+        showConfirmToast(
+          title,
+          msg,
+          () => resolve(true),
+          () => resolve(false),
+          options
+        );
+      })
+  )
 );
 // Another person's private folder asks an administrator for their own password first (FM-25a)
 setPrivateFolderHandler((info) =>
@@ -95,7 +97,7 @@ import { installDialogChrome } from './dialog-chrome.js';
 import { initDesktopContextMenu } from './components/desktop-context-menu.js';
 import { initKibBuddy } from './components/kib-buddy.js';
 import { initDesktopDragAndDrop } from './components/desktop-drag-drop.js';
-import { initI18n, loadRestOfLanguage, textsComplete } from './i18n.js';
+import { initI18n, loadRestOfLanguage, loadTexts, textsComplete } from './i18n.js';
 import { initA11y } from './a11y.js';
 
 import './i18n.js';

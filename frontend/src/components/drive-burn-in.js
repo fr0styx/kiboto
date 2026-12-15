@@ -14,8 +14,10 @@
 import '../styles/drive-tools-lazy.css';
 import { api } from '../api.js';
 import { html, raw } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { formatBytes, formatDateTime, formatTime, formatUptime } from '../format.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('drives');
 
 const POLL_MS = 5000;
 

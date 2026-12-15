@@ -15,12 +15,14 @@
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
-import { t, getLanguage } from '../../i18n.js';
+import { loadTexts, t, getLanguage } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { formatTime } from '../../format.js';
 import { backupAdvice } from '../backup-advice.js';
 import { wireTablists } from '../tab-a11y.js';
 import '../../styles/notif-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('notif');
 
 /** Line icons of the board (24-px paths, drawn with the stroke). */
 export const PATHS = {

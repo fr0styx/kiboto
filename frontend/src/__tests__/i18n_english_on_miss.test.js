@@ -17,7 +17,10 @@ describe('English only for missing keys (PERF-9)', () => {
     expect(m.TRANSLATIONS.en).toBeUndefined();
     expect(m.t('fm.search_results', 'Found {count} item(s)', { count: 2 })).toBe('2 Elemente gefunden');
     expect(m.TRANSLATIONS.en).toBeUndefined(); // a key German has: still no English
+    // a key with its English beside it (a window's, before the window opened): that English, nothing fetched
     expect(m.t('no.such.key', 'Fallback text')).toBe('Fallback text');
+    expect(m.TRANSLATIONS.en).toBeUndefined();
+    expect(m.t('no.such.key')).toBe('no.such.key'); // nothing to show but the key: then English
     await vi.waitFor(() => expect(m.TRANSLATIONS.en).toBeDefined());
   });
 

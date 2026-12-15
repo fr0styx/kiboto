@@ -4,7 +4,8 @@
 // Saves ~138 kB brotli on every English page load without altering any visible string.
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assignKeys } from './locale-parts.mjs';
 
 const ROOT = process.cwd();
 const OUT_PATH = path.join(ROOT, 'frontend/src/locales/en-boot.js');
@@ -12,7 +13,8 @@ const LATE_PATH = path.join(ROOT, 'frontend/src/locales/en-late.js');
 
 const RUNTIME_PREFIXES = ['sec.check.', 'sec.fix.'];
 
-export async function collectEnBootOverrides(rootDir = ROOT) {
+/** Every key an English first paint could need, the app windows' included. */
+async function collectEnBootAll(rootDir = ROOT) {
   const { default: en } = await import(pathToFileURL(path.join(rootDir, 'frontend/src/locales/en.js')).href);
   const overrides = {};
 
@@ -81,14 +83,25 @@ export async function collectEnBootOverrides(rootDir = ROOT) {
   return sorted;
 }
 
+/** Only the shell's keys (locale-parts.mjs): a window's own come with the window (its part, en-<part>). */
+const shellOnly = async (rootDir, words, { named = false } = {}) => {
+  const { assign, nameless } = await assignKeys(rootDir);
+  return Object.fromEntries(Object.entries(words).filter(([k]) => assign[k] === '*' && !(named && nameless.has(k))));
+};
+
+/** The English keys of the first paint (en-boot.js): the shell's. */
+export async function collectEnBootOverrides(rootDir = ROOT) {
+  return shellOnly(rootDir, await collectEnBootAll(rootDir));
+}
+
 /**
  * The English keys no page names in full (t(`dh.f.${key}.title`, the server's words), alerts,
  * job titles, confirmations): until they arrive the server's own wording shows. They load right
  * after the page opens (en-late.js), never with the first paint.
  */
-export async function collectEnLate(rootDir = ROOT, boot = null) {
+async function collectEnLateAll(rootDir = ROOT, bootAll = null) {
   const { default: en } = await import(pathToFileURL(path.join(rootDir, 'frontend/src/locales/en.js')).href);
-  const inBoot = boot || (await collectEnBootOverrides(rootDir));
+  const inBoot = bootAll || (await collectEnBootAll(rootDir));
   let code = '';
   const walk = (dir) => {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -129,6 +142,13 @@ export async function collectEnLate(rootDir = ROOT, boot = null) {
     late[k] = en[k];
   }
   return late;
+}
+
+/** The shell's English keys built at run time (en-late.js); a window's own are in its part. A key nothing
+ *  names (no module writes it out or builds it, nor does the server) is never shown by its key, so English
+ *  needs no copy of it here; a t() call without its English beside it still fetches the whole en.js. */
+export async function collectEnLate(rootDir = ROOT) {
+  return shellOnly(rootDir, await collectEnLateAll(rootDir), { named: true });
 }
 
 // UI-19: the words of the sign-in screen in every other language. Before anyone is signed in a German,
@@ -206,13 +226,73 @@ export async function collectSignIn(rootDir = ROOT) {
   return out;
 }
 
+// The words of each language in parts (langsplit-a): <lang>-shared, the shell's words a language other than
+// English loads after sign-in (without the sign-in words it has already), and <lang>-<part>, the words of
+// one window, loaded when it opens (locale-parts.mjs says which key is whose). English has no shared part:
+// en-boot.js and en-late.js are its shell's words; en-<part> holds the window's boot and run-time keys.
+export const LANGS = ['en', ...SIGNIN_LANGS];
+
+/** name ('de-shared', 'de-files', 'en-files', ...) -> its words, keys sorted; parts with no words are left out. */
+export async function collectLocaleParts(rootDir = ROOT) {
+  const { assign } = await assignKeys(rootDir);
+  const bootAll = await collectEnBootAll(rootDir);
+  const english = { ...bootAll, ...(await collectEnLateAll(rootDir, bootAll)) };
+  const signin = new Set(collectSignInKeys(rootDir));
+  /** @type {Record<string, Record<string, string>>} */
+  const out = {};
+  for (const lang of LANGS) {
+    const { default: all } = await import(pathToFileURL(path.join(rootDir, `frontend/src/locales/${lang}.js`)).href);
+    for (const k of Object.keys(all).sort()) {
+      if (typeof all[k] !== 'string') continue;
+      const part = assign[k] || '*';
+      if (lang === 'en' ? part === '*' || !(k in english) : part === '*' && signin.has(k)) continue;
+      (out[`${lang}-${part === '*' ? 'shared' : part}`] ||= {})[k] = all[k];
+    }
+  }
+  return out;
+}
+
+/** A part as the browser gets it (the module the plugin makes; the budgets measure this). */
+export const partSource = (words) => `export default ${JSON.stringify(words)};\n`;
+
+const PART_ID = 'virtual:locale-part/';
+const INDEX_ID = 'virtual:locale-parts';
+
+/** Vite / Vitest plugin: virtual:locale-part/<name> is a part's words (export default), virtual:locale-parts
+ *  the loaders of the windows' parts by name (PARTS), for i18n.js. Made from the sources on every build. */
+export function localePartsPlugin() {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  /** @type {Promise<Record<string, Record<string, string>>> | null} */
+  let made = null;
+  return {
+    name: 'kiboto-locale-parts',
+    enforce: /** @type {const} */ ('pre'),
+    resolveId: (/** @type {string} */ id) => (id === INDEX_ID || id.startsWith(PART_ID) ? `\0${id}` : null),
+    watchChange() {
+      made = null;
+    },
+    async load(/** @type {string} */ id) {
+      if (!id.startsWith(`\0${INDEX_ID}`) && !id.startsWith(`\0${PART_ID}`)) return null;
+      made ||= collectLocaleParts(rootDir);
+      const parts = await made;
+      if (id === `\0${INDEX_ID}`) {
+        const names = Object.keys(parts).filter((n) => !n.endsWith('-shared'));
+        return `export const PARTS = {\n${names.map((n) => `  '${n}': () => import('${PART_ID}${n}'),`).join('\n')}\n};\n`;
+      }
+      return partSource(parts[id.slice(PART_ID.length + 1)] || {});
+    },
+  };
+}
+
 function fileOf(what, obj) {
   return `// Auto-generated by frontend/scripts/build-en-boot.mjs — ${what}.\nexport default ${JSON.stringify(obj, null, 2)};\n`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const overrides = await collectEnBootOverrides(ROOT);
-  const late = await collectEnLate(ROOT, overrides);
+  const late = await collectEnLate(ROOT);
+  const { problems } = await assignKeys(ROOT);
+  for (const p of problems) console.warn(`locale parts: ${p}`);
   const signin = await collectSignIn(ROOT);
   const files = [
     [OUT_PATH, fileOf('English boot overrides only', overrides), Object.keys(overrides).length],

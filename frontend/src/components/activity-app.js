@@ -8,7 +8,7 @@
  * The server checks every right itself: this window only decides what to draw. Loaded the first
  * time it opens, never with the page.
  */
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { setClockPrefs } from '../format.js';
 import { wireTablist } from './tab-a11y.js';
@@ -17,6 +17,8 @@ import { maySeeActivity, renderActivityLog } from './activity-log.js';
 import { myPrefs, renderMyActivity, roleName } from './my-activity.js';
 import { svgIcon } from './activity-rows.js';
 import '../styles/activity-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('activity');
 
 export const WIN_ID = 'activity-window';
 export const DOCK_ID = 'activity';

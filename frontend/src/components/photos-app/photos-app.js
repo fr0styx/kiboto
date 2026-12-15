@@ -7,7 +7,7 @@
 // mark, share, download or move to the bin (select.js). A photo opens in the picture viewer; one on
 // a sleeping drive asks first.
 import { html } from '../../html.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
@@ -46,6 +46,8 @@ import {
 import { SEL, chooseClick, chooseDay, drawBar, selecting, startSelect, stopSelect, useHooks } from './select.js';
 import '../../styles/photos-app-lazy.css';
 import { signedUrl } from '../../signed-url.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('photos');
 
 const WIN_ID = 'photos-window';
 const DOCK_ID = 'photos';

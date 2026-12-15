@@ -446,6 +446,7 @@
   "frontend/src/__tests__/i18n_english_on_miss.test.js": 0.14,
   "frontend/src/__tests__/i18n_language_budget.test.js": 4.69,
   "frontend/src/__tests__/i18n_lazy_locales.test.js": 0.04,
+  "frontend/src/__tests__/i18n_locale_parts.test.js": 4.6,
   "frontend/src/__tests__/i18n_signin_part.test.js": 0.3,
   "frontend/src/__tests__/i18n_text.test.js": 0.04,
   "frontend/src/__tests__/icons.test.js": 0.06,

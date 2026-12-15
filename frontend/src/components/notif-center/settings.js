@@ -18,13 +18,15 @@
 import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { hourLabel } from '../../format.js';
-import { t, applyTranslations, SUPPORTED_LANGUAGES } from '../../i18n.js';
+import { loadTexts, t, applyTranslations, SUPPORTED_LANGUAGES } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { ensureManagementDom } from '../../management-dom.js';
 import { APPS, icon, myChoices, saveChoices } from './center.js';
 import { deviceName } from '../push-card.js';
 import { wireTablists } from '../tab-a11y.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('notif');
 
 export const WIN_ID = 'notif-settings-window';
 const DOCK_ID = 'notif-settings';

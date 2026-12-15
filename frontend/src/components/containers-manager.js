@@ -40,7 +40,7 @@ import { openAppMenu } from './app-menu.js';
 import { sourceItems } from './app-source-items.js';
 import { followJob } from './stack-apply.js';
 import { withElevationPassword } from './elevation-password.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import {
   actionSaid,
   actionError,
@@ -132,6 +132,8 @@ import {
   appIconHtml,
   mainAction,
 } from './docker-table.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('apps');
 
 // An icon next to translated words: screen readers skip it (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;

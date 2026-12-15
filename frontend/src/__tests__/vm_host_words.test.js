@@ -1,7 +1,8 @@
 // Five-language sweep: the VM window words the host's KVM and processor state from the server's codes.
 import { describe, it, expect, afterEach } from 'vitest';
 import { kvmWords, cpuShareWords, kvmFix } from '../components/vm/host-words.js';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
+await loadTexts('vms'); // the window's words, as its first module loads them (langsplit-a)
 
 describe('VM host state in words', () => {
   afterEach(async () => {

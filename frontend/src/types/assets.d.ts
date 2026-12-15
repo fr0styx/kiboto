@@ -22,3 +22,12 @@ declare module 'virtual:settings-index' {
   /** mount id -> [place, flags] */
   export const mounts: Record<string, [number, number]>;
 }
+// Each window's words by language (frontend/scripts/build-en-boot.mjs localePartsPlugin, langsplit-a)
+declare module 'virtual:locale-part/*' {
+  const words: Record<string, string>;
+  export default words;
+}
+declare module 'virtual:locale-parts' {
+  /** 'de-files' -> its words */
+  export const PARTS: Record<string, () => Promise<{ default: Record<string, string> }>>;
+}

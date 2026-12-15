@@ -2,7 +2,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { heatStatus, renderHeatShutdownCard } from '../components/heat-shutdown-card.js';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
+await loadTexts('settings'); // the window's words, as its first module loads them (langsplit-a)
 
 const ST = { enabled: false, hdd_c: 60, nvme_c: 80, hold_min: 3, can_power_off: true, engaged: false, last: null };
 

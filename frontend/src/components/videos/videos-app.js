@@ -11,13 +11,15 @@
 import { api } from '../../api.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { html } from '../../html.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { pageBackByButton } from '../page-back.js';
 import { createHome } from './videos-home.js';
 import '../../styles/viewer-lazy.css'; // the player's look (shared with the file viewer)
 import '../../styles/videos-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('videos');
 
 export const HOME_ID = 'videos-window';
 export const DOCK_ID = 'videos';

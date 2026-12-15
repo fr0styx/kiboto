@@ -4,8 +4,10 @@
  * (fm-shared-page.js); this module keeps the words a link is said in, and opens that page for the
  * places that opened the old dialog (Start's search, a pinned "links", the share sheet, Settings).
  */
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('files');
 
 /** One sentence on whether a link still works. */
 export function linkState(link) {

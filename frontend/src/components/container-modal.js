@@ -12,7 +12,7 @@ import { showToast, showConfirmToast } from '../toast.js';
 import { escapeHtml, trapFocus, copyText, scrollMotion } from '../utils.js';
 import '../styles/containers-lazy.css'; // the inspector's own sheet loads with this code (NUX-15)
 import { appsDetailsOn } from './apps-details-pref.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { bringToFront, makeDraggable, DockManager } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { openStackModal } from './stack-modal.js';
@@ -24,6 +24,8 @@ import { withElevationPassword } from './elevation-password.js';
 import { backupSaid } from './app-backup-said.js';
 import { detailsAsContainer, renderInspectorExtras, renderWhyStopped, restartWords } from './app-why-stopped.js';
 import { conditionView } from './app-condition.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('apps');
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;

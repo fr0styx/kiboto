@@ -7,8 +7,9 @@ import {
   createNewAiConversation,
   renameAiConversation,
 } from '../components/management/ai.js';
-import { applyTranslations, setLanguage } from '../i18n.js';
+import { applyTranslations, loadTexts, setLanguage } from '../i18n.js';
 import { api } from '../api.js';
+await loadTexts('settings'); // the window's words, as its first module loads them (langsplit-a)
 
 describe('Kib window in other languages', () => {
   beforeEach(async () => {

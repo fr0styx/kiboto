@@ -1,0 +1,160 @@
+// langsplit-a (owner 15 Dec 2026: "Split per window"): each app window loads its own words when it opens;
+// the shell's words load after sign-in (the other languages) or with the page (English).
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { PARTS, TOPICS, assignKeys, moduleOwners } from '../../scripts/locale-parts.mjs';
+import { LANGS, collectLocaleParts, partSource } from '../../scripts/build-en-boot.mjs';
+import enBoot from '../locales/en-boot.js';
+import enLate from '../locales/en-late.js';
+
+const ROOT = process.cwd();
+const BUDGETS = JSON.parse(fs.readFileSync(path.join(ROOT, 'frontend/scripts/locale-parts-budget.json'), 'utf8'));
+const brotli = (words) => zlib.brotliCompressSync(Buffer.from(partSource(words))).length;
+
+afterEach(() => {
+  localStorage.removeItem('kiboto_language');
+  vi.restoreAllMocks();
+  vi.resetModules();
+});
+
+describe('which window each key belongs to (locale-parts.mjs)', () => {
+  it('finds every window, each waiting for its words at its top, and no shell module importing one', async () => {
+    const { problems } = await assignKeys(ROOT);
+    expect(problems).toEqual([]);
+    for (const roots of Object.values(PARTS))
+      for (const r of roots) expect(fs.existsSync(path.join(ROOT, 'frontend', r))).toBe(true);
+  });
+
+  it('names a missing wait, a shell module importing a window and a t() before any words', () => {
+    const { text } = moduleOwners(ROOT);
+    const files = { ...text };
+    files['src/components/jobs-app.js'] = "import { t } from '../i18n.js';\nexport const x = 1;\n";
+    files['src/main.js'] += "\nimport './components/jobs-app.js';\nconst early = t('a.b');\n";
+    const { problems } = moduleOwners(ROOT, files);
+    expect(problems).toContain(
+      "src/components/jobs-app.js: does not wait for its words at its top (await loadTexts('jobs'))"
+    );
+    expect(problems).toContain('src/main.js: imports src/components/jobs-app.js without import()');
+    expect(problems.some((p) => p.endsWith('t() runs before any words are in'))).toBe(true);
+  });
+
+  it(
+    "puts each key a window's modules write out in that window's part or the shell's, in every language",
+    { timeout: 60_000 },
+    async () => {
+      const { text, ownerOf } = moduleOwners(ROOT);
+      const parts = await collectLocaleParts(ROOT);
+      const signin = {};
+      for (const lang of LANGS.filter((l) => l !== 'en'))
+        signin[lang] = (await import(`../locales/signin-${lang}.js`)).default;
+      const english = new Set([...Object.keys(enBoot), ...Object.keys(enLate)]);
+      for (const name of Object.keys(parts))
+        if (name.startsWith('en-')) for (const k of Object.keys(parts[name])) english.add(k);
+      const wrong = [];
+      for (const [rel, src] of Object.entries(text)) {
+        const part = ownerOf(rel);
+        const used = [
+          ...src.matchAll(/\bt\(\s*(['"])([\w.-]+)\1/g),
+          ...src.matchAll(/\bdata-i18n(?:-[\w-]+)?="([\w.-]+)"/g),
+        ].map((m) => m[2] || m[1]);
+        for (const k of used)
+          for (const lang of LANGS) {
+            // a topic's file (the server's confirmations) waits for the topic's words before it asks
+            const topic = Object.keys(TOPICS).find(
+              (n) => k.startsWith(TOPICS[n].prefix) && TOPICS[n].files.includes(rel)
+            );
+            const own = parts[`${lang}-${topic || part}`] || {};
+            if (lang === 'en') {
+              // English shows the text beside each t() call: only a key with words of its own needs them here
+              if (english.has(k) && !(k in own) && !(k in enBoot) && !(k in enLate)) wrong.push(`${rel}: ${k} (en)`);
+            } else if (!(k in own) && !(k in parts[`${lang}-shared`]) && !(k in signin[lang])) {
+              const all = Object.values(parts).some((words) => k in words);
+              if (all) wrong.push(`${rel}: ${k} (${lang}, ${part})`);
+            }
+          }
+      }
+      expect(wrong).toEqual([]);
+    }
+  );
+
+  it('keeps each part and the shell within its budget, and gives every part one', { timeout: 60_000 }, async () => {
+    const parts = await collectLocaleParts(ROOT);
+    const over = [];
+    for (const [name, words] of Object.entries(parts)) {
+      if (name.endsWith('-shared')) continue; // i18n_language_budget.test.js; English: en-boot, en-late
+      if (!BUDGETS[name]) over.push(`${name}: no budget`);
+      else if (brotli(words) >= BUDGETS[name]) over.push(`${name}: ${brotli(words)} >= ${BUDGETS[name]}`);
+    }
+    expect(over).toEqual([]);
+    for (const name of Object.keys(BUDGETS)) expect(parts[name], name).toBeDefined();
+  });
+});
+
+describe('a window waits for its words (i18n.js loadTexts)', () => {
+  it('loads them in the language in use, once, and fills in the page', async () => {
+    const m = await import('../i18n.js');
+    await m.loadRestOfLanguage();
+    await m.setLanguage('de', { remember: false });
+    const { default: files } = await import('virtual:locale-part/de-files');
+    const key = Object.keys(files)[0];
+    expect(m.t(key, 'English')).toBe('English'); // not yet: the window has not opened
+    document.body.innerHTML = `<span data-i18n="${key}">English</span>`;
+    expect(await m.loadTexts('files')).toBe(true);
+    expect(m.t(key, 'English')).toBe(files[key]);
+    expect(document.querySelector('span')?.textContent).toBe(files[key]);
+    expect(m.loadTexts('files')).toBe(m.loadTexts('files'));
+  });
+
+  it("switching language brings the open windows' words in the new language before the page redraws", async () => {
+    const m = await import('../i18n.js');
+    await m.loadRestOfLanguage();
+    await m.setLanguage('de', { remember: false });
+    await m.loadTexts('vms');
+    const { default: fr } = await import('virtual:locale-part/fr-vms');
+    const key = Object.keys(fr)[0];
+    let seen = '';
+    window.addEventListener('kiboto:lang-changed', () => (seen = m.t(key, 'English')), { once: true });
+    await m.setLanguage('fr', { remember: false });
+    expect(seen).toBe(fr[key]);
+  });
+
+  it('English: a window brings the words its keys have in en.js', async () => {
+    localStorage.setItem('kiboto_language', 'en');
+    const m = await import('../i18n.js');
+    await m.setLanguage('en');
+    const { default: drives } = await import('virtual:locale-part/en-drives');
+    const [key, words] = Object.entries(drives)[0];
+    expect(m.t(key, 'the server says this')).toBe('the server says this');
+    await m.loadTexts('drives');
+    expect(m.t(key, 'the server says this')).toBe(words);
+    expect(m.TRANSLATIONS.en).toBeUndefined(); // still not the whole dictionary
+    expect(await m.loadTexts('no-such-window')).toBe(true); // a window with no words of its own
+  });
+
+  it("a part that can't be loaded leaves each key its English, and is tried again next time", async () => {
+    const m = await import('../i18n.js');
+    await m.loadRestOfLanguage();
+    await m.setLanguage('de', { remember: false });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await m.loadTexts('kib', () => Promise.reject(new Error('offline')))).toBe(false);
+    expect(warn).toHaveBeenCalled();
+    expect(m.t('kib.only.key', 'English words')).toBe('English words');
+    const list = () =>
+      Promise.resolve({ PARTS: { 'de-kib': () => Promise.resolve({ default: { 'kib.only.key': 'Deutsch' } }) } });
+    expect(await m.loadTexts('kib', list)).toBe(true);
+    expect(m.t('kib.only.key', 'English words')).toBe('Deutsch');
+  });
+
+  it("a language whose sign-in words can't be loaded is not called loaded", async () => {
+    vi.doMock('../locales/signin-es.js', () => {
+      throw new Error('offline');
+    });
+    const m = await import('../i18n.js');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await m.loadLanguage('es')).toBe(false);
+    expect(warn).toHaveBeenCalled();
+    vi.doUnmock('../locales/signin-es.js');
+  });
+});

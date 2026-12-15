@@ -16,13 +16,17 @@ export const SUPPORTED_LANGUAGES = [
 // Every language is its own file, loaded when it is used (FE-03). English too: every t()
 // call carries its English text, so the first paint doesn't wait for the dictionary (B6
 // first-load budget); it arrives right after and fills in the few strings that differ.
+// The other languages come in parts (langsplit-a, frontend/scripts/locale-parts.mjs): their sign-in
+// words, the shell's words after sign-in (LOADERS), and each app window's words when it opens (loadTexts).
 const LOADERS = {
   en: () => import('./locales/en.js'),
-  de: () => import('./locales/de.js'),
-  zh: () => import('./locales/zh.js'),
-  fr: () => import('./locales/fr.js'),
-  es: () => import('./locales/es.js'),
+  de: () => import('virtual:locale-part/de-shared'),
+  zh: () => import('virtual:locale-part/zh-shared'),
+  fr: () => import('virtual:locale-part/fr-shared'),
+  es: () => import('virtual:locale-part/es-shared'),
 };
+// each window's words by language ('de-files'): made by the build from the code (build-en-boot.mjs)
+const loadPartList = () => import('virtual:locale-parts');
 
 // The sign-in screen's words in each other language (UI-19, made by build-en-boot.mjs): before anyone
 // is signed in only these load, so a German or Chinese browser's first load stays within the budget
@@ -47,18 +51,31 @@ let _hadNonEnglish = false;
 
 const _loading = {};
 const _signinLoading = {};
-// languages whose TRANSLATIONS hold only the sign-in screen's words so far
+// languages whose TRANSLATIONS lack the shell's words so far (the sign-in words, a window's, or both)
 const _partial = {};
 // someone is signed in: languages load in full from now on
 let _rest = false;
 let _completeWaiters = [];
+// the windows whose words were asked for: a language chosen later brings theirs too
+const _wanted = new Set();
+const _parts = {};
+// the language the page is in, or is about to be in: a window's words come in it
+let _wantLang = 'en';
+
+/** Adds words to a language: its parts arrive in any order and hold different keys. */
+function _add(lang, words) {
+  if (lang === 'en' && !TRANSLATIONS.en) _enBoot = { ...(_enBoot || {}), ...words };
+  else if (lang !== 'en') {
+    if (!TRANSLATIONS[lang]) _partial[lang] = true;
+    TRANSLATIONS[lang] = { ...(TRANSLATIONS[lang] || {}), ...words };
+  }
+}
 
 function _ensureEnBoot() {
-  if (_enBoot) return Promise.resolve(true);
   if (!_enBootLoading) {
     _enBootLoading = loadEnBoot()
       .then((mod) => {
-        _enBoot = mod.default;
+        _add('en', mod.default);
         return true;
       })
       .catch((err) => {
@@ -70,14 +87,17 @@ function _ensureEnBoot() {
   return _enBootLoading;
 }
 
-/** Loads a language's strings in full (once). Resolves to false for unknown languages. */
+/** Loads a language's strings in full (once): for a language other than English, its sign-in words and
+ *  the shell's; each window brings its own (loadTexts). Resolves to false for unknown languages. */
 export function loadLanguage(lang) {
   if (TRANSLATIONS[lang] && !_partial[lang]) return Promise.resolve(true);
   if (!LOADERS[lang]) return Promise.resolve(false);
   if (!_loading[lang]) {
-    _loading[lang] = LOADERS[lang]()
-      .then((mod) => {
-        TRANSLATIONS[lang] = mod.default;
+    _loading[lang] = Promise.all([LOADERS[lang](), lang === 'en' || loadSignIn(lang)])
+      .then(([mod, signin]) => {
+        if (!signin) throw new Error('the sign-in words are missing');
+        if (lang === 'en') TRANSLATIONS.en = mod.default;
+        else _add(lang, mod.default);
         delete _partial[lang];
         return true;
       })
@@ -93,23 +113,47 @@ export function loadLanguage(lang) {
 /** Loads only the sign-in screen's words of a language (once); the whole language where it has no
  *  such part, or when that part can't be loaded. */
 function loadSignIn(lang) {
-  if (TRANSLATIONS[lang]) return Promise.resolve(true);
   if (!SIGNIN_LOADERS[lang]) return loadLanguage(lang);
   if (!_signinLoading[lang]) {
     _signinLoading[lang] = SIGNIN_LOADERS[lang]()
       .then((mod) => {
-        if (!TRANSLATIONS[lang]) {
-          TRANSLATIONS[lang] = mod.default;
-          _partial[lang] = true;
-        }
+        _add(lang, mod.default);
         return true;
       })
       .catch(() => {
         delete _signinLoading[lang];
-        return loadLanguage(lang);
+        return false;
       });
   }
   return _signinLoading[lang];
+}
+
+/** One window's words in one language (once); false when they could not be loaded. */
+function _loadPart(lang, part, list = loadPartList) {
+  const id = `${lang}-${part}`;
+  if (!_parts[id]) {
+    _parts[id] = list()
+      .then((m) => m.PARTS[id]?.())
+      .then((mod) => {
+        if (mod) _add(lang, mod.default);
+        if (mod && typeof document !== 'undefined') applyTranslations();
+        return true;
+      })
+      .catch((err) => {
+        delete _parts[id];
+        console.warn(`[i18n] Could not load the words of ${id}:`, err);
+        return false;
+      });
+  }
+  return _parts[id];
+}
+
+/** A window's words (frontend/scripts/locale-parts.mjs PARTS), in the language the page is in or is about
+ *  to be in: its first module waits for them at its top, so it draws in that language at once. A part that
+ *  can't be loaded leaves its keys to the English beside each t() call. Never rejects. */
+export function loadTexts(part, list = loadPartList) {
+  _wanted.add(part);
+  return _loadPart(_wantLang, part, list);
 }
 
 /** Whether only the sign-in screen's words of `lang` are in so far. */
@@ -177,6 +221,7 @@ function _browserLanguage() {
 (() => {
   const saved = _savedLanguage();
   const lang = saved && LOADERS[saved] ? saved : _browserLanguage() || 'en';
+  _wantLang = lang;
   if (lang === 'en') {
     _ensureEnBoot();
   } else {
@@ -308,8 +353,9 @@ export function t(key, fallback = '', params = null) {
       str = enDict[key];
     } else {
       str = fallback || key;
-      // not while only the sign-in words are in: the rest of the language comes after sign-in
-      if (!enDict && !_partial[_currentLang] && (_currentLang !== 'en' || !fallback)) _fetchEnglishForMisses();
+      // not while only the sign-in words are in: the rest of the language comes after sign-in; and only
+      // without the English beside the key (a key of a window not opened yet has it: langsplit-a)
+      if (!enDict && !_partial[_currentLang] && !fallback) _fetchEnglishForMisses();
     }
   }
 
@@ -330,16 +376,19 @@ export async function setLanguage(lang, { remember = true } = {}) {
   if (!isSupportedLanguage(lang)) {
     lang = 'en';
   }
+  _wantLang = lang;
   if (lang === 'en' && !_hadNonEnglish && !TRANSLATIONS.en) {
     await _ensureEnBoot();
     _whenIdle(() => loadEnglishLate());
   } else {
     if (lang !== 'en') _hadNonEnglish = true;
     if (!(await (_rest ? loadLanguage(lang) : loadSignIn(lang)))) {
-      lang = 'en';
+      lang = _wantLang = 'en';
       await _ensureEnBoot();
     }
   }
+  // the words of the windows opened so far, in this language too, before they draw themselves again
+  await Promise.all([..._wanted].map((part) => _loadPart(lang, part)));
   _currentLang = lang;
   try {
     if (remember) localStorage.setItem(STORAGE_KEY, lang);

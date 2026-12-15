@@ -20,7 +20,7 @@
  * may not change it see the same window with the controls off. Loaded the first time it opens.
  */
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { state } from '../state.js';
 import { showToast } from '../toast.js';
@@ -28,6 +28,8 @@ import { KibotoEventBus } from '../event-bus.js';
 import { bringToFront, makeDraggable } from './dock.js';
 import { dayWords } from './lcd-hold.js';
 import '../styles/front-screen-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('front');
 
 export const WIN_ID = 'fsapp-window';
 export const DOCK_ID = 'console';

@@ -4,12 +4,14 @@
 // so the button says that sleeping drives wake up. The last result is kept for each person, the
 // sets that free the most space first; a set keeps one copy and its others go to the Recycle Bin.
 import { api } from '../api.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { showToast } from '../toast.js';
 import { watchSideScroll } from '../side-scroll.js';
 import { setHtml, keptIn, confirmMove, withoutMoved, pick } from './dup-sets.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('files');
 
 const WIN_ID = 'fm-free-space';
 const PAGE = 50;

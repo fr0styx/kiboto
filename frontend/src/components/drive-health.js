@@ -20,7 +20,7 @@ import '../styles/drive-health-lazy.css';
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDate, formatDateTime, formatTime } from '../format.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 
 const ROLES = {
   data: ['dh.role_data', 'data'],
@@ -93,6 +93,8 @@ import { counterName, historyBody, mountHistory, tempLimits } from './drive-heal
 import { errorLogHtml } from './drive-health-errlog.js';
 import { degrees, myDrivePrefs } from './drive-health-prefs.js';
 import { DEFS } from './drive-health-art.js';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('drives');
 
 export { labelText, summaryText, reportCsv, historyBody, scheduleText };
 

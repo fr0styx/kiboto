@@ -14,13 +14,15 @@
 import { api } from '../../api.js';
 import { isTouch } from '../../device.js';
 import { html } from '../../html.js';
-import { t } from '../../i18n.js';
+import { loadTexts, t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { bringToFront, makeDraggable } from '../dock.js';
 import { mayTurnOnRdp, userMay } from './rdp-offer.js';
 // its window's rules: a window restored after a reload opens from here, before the VM window's code
 // (and its sheet) ever loaded (vmui-b)
 import '../../styles/vm-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('vms');
 
 const WIN_ID = 'vm-rdp-window';
 const DOCK_ID = 'vm-rdp';

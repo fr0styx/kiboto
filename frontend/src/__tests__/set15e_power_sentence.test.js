@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
 import { upsState, upsSentence } from '../components/management/ups.js';
+await loadTexts('settings'); // the window's words, as its first module loads them (langsplit-a)
 
 afterEach(async () => {
   await setLanguage('en');

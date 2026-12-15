@@ -2,7 +2,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { quietStatus, renderQuietNightCard } from '../components/quiet-night-card.js';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
+await loadTexts('settings'); // the window's words, as its first module loads them (langsplit-a)
 
 const ST = { enabled: false, start: '23:00', end: '07:00', shift_c: 4, warm_c: 50, active_now: false };
 

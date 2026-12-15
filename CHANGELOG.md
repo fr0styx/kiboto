@@ -300,6 +300,12 @@ Windows with text never get more see-through than 88%, whatever the glass slider
 
 A chosen tab, view or filter (Day/Week/Month, Photos' zoom, Notifications and Jobs tabs, Appearance's Mode and Corners and others) now has an edge and an accent underline, not only a faint background.
 
+German, Chinese, French and Spanish: after sign-in a browser downloads the words of the desktop, the dock, the top bar and the dialogs (about 150 to 160 kB instead of 245 to 265 kB), and each app window downloads its own words the first time it opens, before it shows anything. Switching language brings the words of the windows already opened in the new language too.
+
+English: the words downloaded with the page and right after it hold only the desktop's; each app window brings its own (en-boot 25.5 kB to 20.9 kB, en-late 29.9 kB to 16.7 kB brotli).
+
+A key with its English text beside it no longer downloads the whole English dictionary when a language other than English is missing it; that English is shown for the key.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

@@ -4,7 +4,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { upsStateWord } from '../components/management/ups.js';
-import { setLanguage } from '../i18n.js';
+import { loadTexts, setLanguage } from '../i18n.js';
+await loadTexts('settings'); // the window's words, as its first module loads them (langsplit-a)
 
 const MW = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
 

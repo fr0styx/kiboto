@@ -13,7 +13,7 @@ import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { showToast, showConfirmToast } from '../toast.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
 import { kvmWords, cpuShareWords } from './vm/host-words.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { pageBackByButton } from './page-back.js';
@@ -41,7 +41,10 @@ import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
 import { openFreeSpaceDialog, openKeptCopyDialog } from './vm/free-space.js';
 import { installConsoleExtras } from './vm/console-extras.js';
 import { refusalText, shownIp, summaryParts } from './vm/words.js';
-import '../styles/vm-lazy.css'; // the VM windows' own sheet loads with this code (PERF-9)
+import '../styles/vm-lazy.css';
+// this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
+await loadTexts('vms');
+// the VM windows' own sheet loads with this code (PERF-9)
 export { kvmChecks, openKvmDiagnosticsModal, openVmConnectModal, vmStateLabel } from './vm/connect-modal.js';
 export { applyTerminalStream, formatAnsiToHtml, parseAnsiToHtml } from './vm/console-ansi.js';
 export {
