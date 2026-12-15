@@ -193,16 +193,12 @@ describe('the next refresh (instant refresh, boot-hints.js)', () => {
     localStorage.removeItem('kiboto_boot_hints');
   });
 
-  it('is told where the icons were drawn and which were hidden', async () => {
+  it('is told which icons were hidden', async () => {
     const { initDraggableDesktopIcons } = await import('../components/dock/desktop-icons.js');
     const { readHints } = await import('../boot-hints.js');
     desktop();
     initDraggableDesktopIcons();
-    const hints = readHints();
-    expect(hints.at['fm-desktop-icon']).toEqual([24, 189]);
-    expect(hints.at['vm-desktop-icon']).toBeUndefined();
-    expect(hints.hide).toEqual([...HIDDEN].sort());
-    expect([hints.w, hints.h]).toEqual([1600, 1000]);
+    expect(readHints().hide).toEqual([...HIDDEN].sort());
   });
 
   it('keeps the icons hidden last time out of the layout until the account is known', async () => {

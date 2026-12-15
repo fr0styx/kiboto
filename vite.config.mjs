@@ -33,9 +33,20 @@ export const withSmallScripts = (html) =>
     if (out.errors?.length) throw new Error(`index.html inline script: ${out.errors[0].message}`);
     return `<script>${out.code.trim()}</script>`;
   });
+// The desktop's own script holds the first paint until it has run (instant refresh): the first frame
+// then has the dock, the Start button and what boot-hints.js kept, instead of the bare page. The
+// build drops the attribute from the source tag, so it is put back on the built one.
+export const withRenderBlocking = (html) =>
+  html.replace(
+    /<script type="module" crossorigin src="(\/assets\/main-[\w-]+\.js)">/,
+    '<script type="module" crossorigin blocking="render" src="$1">'
+  );
 export const stripHtmlComments = () => ({
   name: 'kb-strip-html-comments',
-  transformIndexHtml: { order: 'post', handler: (html) => withSmallScripts(withoutIndent(withoutComments(html))) },
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) => withRenderBlocking(withSmallScripts(withoutIndent(withoutComments(html)))),
+  },
 });
 
 // the repository's folder (tests load this file where import.meta.url is not a file: URL)

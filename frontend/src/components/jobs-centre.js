@@ -498,25 +498,12 @@ export function closeJobsCentre() {
 }
 
 export function initJobsCentre() {
-  const pills = document.querySelector('.suite-telemetry-pills');
-  const inPage = document.getElementById('topbar-jobs-btn'); // in index.html: there from the first frame
-  if (inPage && !inPage.dataset.wired) {
-    inPage.dataset.wired = '1';
-    inPage.addEventListener('click', () => openJobsCentre());
-  }
-  if (pills && !inPage) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'topbar-jobs-btn';
-    btn.className = 'topbar-jobs-btn';
-    // the name stays Jobs; the tip says what is in it (copies and uploads too, D5)
-    btn.title = t('jobs.tip', 'Copies, uploads and other jobs');
-    btn.setAttribute('data-i18n-title', 'jobs.tip');
-    btn.setAttribute('aria-label', t('jobs.title', 'Jobs'));
-    btn.setAttribute('data-i18n-aria-label', 'jobs.title'); // followed when the language arrives or changes
-    btn.innerHTML = `<span class="topbar-jobs-icon" aria-hidden="true">⇅</span><span id="topbar-jobs-count" class="topbar-jobs-count" hidden>0</span>`;
+  // the top bar's button is in index.html, so it is there from the first frame (instant refresh); the
+  // name stays Jobs, the tip says what is in it (copies and uploads too, D5)
+  const btn = document.getElementById('topbar-jobs-btn');
+  if (btn && !btn.dataset.wired) {
+    btn.dataset.wired = '1';
     btn.addEventListener('click', () => openJobsCentre());
-    pills.insertBefore(btn, pills.firstChild);
   }
   window.openJobsCentre = openJobsCentre;
   clearInterval(_badgeTimer);

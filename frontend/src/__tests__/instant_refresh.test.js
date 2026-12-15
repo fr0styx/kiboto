@@ -1,33 +1,31 @@
-// Instant refresh (reload-a): a refresh draws the desktop as it was left. The head script of
-// index.html puts what boot-hints.js kept (icon places, hidden icons, top-bar buttons, the drive
-// grid's height) in before the first paint, only for the person this browser holds; the widgets draw
-// the numbers that came before they listened; nothing animates until the first numbers are drawn.
+// Instant refresh (reload-a): a refresh draws the desktop as it was left. drawKept() (boot-hints.js)
+// puts in what was kept for the person this browser holds before the first paint (hidden icons,
+// top-bar buttons, Kib's face, the drive grid's height, the name, the desktop's words); the widgets
+// draw the numbers that came before they listened, or the ones this tab kept for a refresh; nothing
+// animates until the first numbers are drawn.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
 import { KibotoEventBus } from '../event-bus.js';
-import { noteIcons, noteShown, noteTall, readHints } from '../boot-hints.js';
-import { initWidgets, startedUp } from '../components/widgets.js';
+import { drawKept, noteHidden, noteMe, noteShown, noteTall, noteWords, readHints } from '../boot-hints.js';
+import { initWidgets, keepNumbers, lastNumbers, startedUp } from '../components/widgets.js';
+import { auth, forgetNumbers } from '../api.js';
 import { state } from '../state.js';
 
-const INDEX = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
-const EARLY = /** @type {RegExpMatchArray} */ (INDEX.match(/<script>([\s\S]*?)<\/script>/))[1];
 const root = document.documentElement;
 const OWNER = 'u-sam';
 
-/** Runs the head script as a fresh page would, then lets the parser "make" the given markup. */
-async function load(markup = '') {
+/** A fresh page with this markup, then start-up. */
+function load(markup = '') {
   document.head.innerHTML = '';
-  document.body.innerHTML = '';
-  new Function(EARLY)();
   document.body.innerHTML = markup;
-  await Promise.resolve(); // mutation observers run before the browser paints
+  drawKept();
 }
 
 const style = (id) => document.getElementById(id)?.textContent || '';
+const hints = (h) => localStorage.setItem('kiboto_boot_hints', JSON.stringify({ u: OWNER, ...h }));
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   root.className = 'has-auth-session';
   localStorage.setItem('kiboto_desktop_owner', OWNER);
   localStorage.setItem('kiboto_widgets_config', JSON.stringify({ weatherCity: 'Berlin' }));
@@ -37,67 +35,46 @@ afterEach(() => {
   root.className = '';
 });
 
-describe('the head script', () => {
-  const hints = (h) => localStorage.setItem('kiboto_boot_hints', JSON.stringify({ u: OWNER, ...h }));
-  const size = { w: window.innerWidth, h: window.innerHeight };
-
-  it('puts the icons where they were drawn, and hides the ones hidden, before the first paint', async () => {
-    hints({ ...size, at: { 'fm-desktop-icon': [180, 77] }, hide: ['vm-desktop-icon'] });
-    await load();
-    expect(style('kiboto-icons-early-style')).toBe(
-      '#desktop-icons-container #fm-desktop-icon{left:180px;top:77px}' +
-        '#desktop-icons-container #vm-desktop-icon{display:none}'
-    );
-  });
-
-  it('keeps the places only for the same window size; the hidden icons stay hidden', async () => {
-    hints({ w: size.w + 1, h: size.h, at: { 'fm-desktop-icon': [180, 77] }, hide: ['vm-desktop-icon'] });
-    await load();
+describe('start-up (drawKept)', () => {
+  it('hides the icons hidden last time and keeps the drive grid at its height', () => {
+    hints({ hide: ['vm-desktop-icon'], tall: { 'w-drive-temp-grid': 46 } });
+    load();
     expect(style('kiboto-icons-early-style')).toBe('#desktop-icons-container #vm-desktop-icon{display:none}');
-  });
-
-  it('uses nothing kept for someone else, or for no one', async () => {
-    localStorage.setItem(
-      'kiboto_boot_hints',
-      JSON.stringify({ u: 'u-alex', ...size, at: { 'fm-desktop-icon': [1, 2] }, on: ['hw'] })
-    );
-    await load('<button id="hw-drawer-btn" hidden></button>');
-    expect(document.getElementById('kiboto-icons-early-style')).toBeNull();
-    expect(document.getElementById('hw-drawer-btn').hidden).toBe(true);
-    localStorage.removeItem('kiboto_desktop_owner');
-    localStorage.setItem('kiboto_boot_hints', JSON.stringify({ u: null, at: { x: [1, 2] } }));
-    await load();
-    expect(document.getElementById('kiboto-icons-early-style')).toBeNull();
-  });
-
-  it('writes no CSS from a name or a number it does not trust', async () => {
-    hints({
-      ...size,
-      at: { 'a}body{display:none': [1, 2], 'ok-icon': ['3px}body{color:red', 4] },
-      hide: ['x;y', 'fine-icon'],
-      tall: { 'w-drive-temp-grid': '9px}*{x:1', 'b{': 2 },
-      on: ['h w', 'hw'],
-    });
-    await load();
-    expect(style('kiboto-icons-early-style')).toBe(
-      '#desktop-icons-container #ok-icon{left:NaNpx;top:4px}#desktop-icons-container #fine-icon{display:none}'
-    );
-    expect(style('kiboto-tall-early-style')).toBe(
-      '#w-drive-temp-grid{box-sizing:border-box;height:NaNpx;overflow:hidden}'
-    );
-  });
-
-  it('keeps the drive grid at the height it was drawn', async () => {
-    hints({ tall: { 'w-drive-temp-grid': 46 } });
-    await load();
     expect(style('kiboto-tall-early-style')).toBe(
       '#w-drive-temp-grid{box-sizing:border-box;height:46px;overflow:hidden}'
     );
   });
 
-  it('shows the top-bar parts shown last time, and hides Kib where it was put away, as the parser makes them', async () => {
+  it('uses nothing kept for someone else, for no one, or on the sign-in page', () => {
+    localStorage.setItem('kiboto_boot_hints', JSON.stringify({ u: 'u-alex', hide: ['x'], on: ['hw'] }));
+    load('<button id="hw-drawer-btn" hidden></button>');
+    expect(document.getElementById('kiboto-icons-early-style')).toBeNull();
+    expect(document.getElementById('hw-drawer-btn').hidden).toBe(true);
+    localStorage.removeItem('kiboto_desktop_owner');
+    localStorage.setItem('kiboto_boot_hints', JSON.stringify({ u: null, hide: ['x'] }));
+    load();
+    expect(document.getElementById('kiboto-icons-early-style')).toBeNull();
+    localStorage.setItem('kiboto_desktop_owner', OWNER);
+    hints({ hide: ['x'] });
+    root.className = '';
+    load();
+    expect(document.getElementById('kiboto-icons-early-style')).toBeNull();
+    expect(root.classList.contains('kb-booting')).toBe(false);
+  });
+
+  it('writes no CSS from a name or a number it does not trust', () => {
+    hints({ hide: ['a}body{display:none', 'x;y', 'fine-icon', 3], tall: { 'w-drive-temp-grid': '9px}*{x:1' } });
+    load();
+    expect(style('kiboto-icons-early-style')).toBe('#desktop-icons-container #fine-icon{display:none}');
+    expect(document.getElementById('kiboto-tall-early-style')).toBeNull();
+    hints({ hide: 'not a list', tall: { 'w-drive-temp-grid': -4 }, on: 'hw' });
+    expect(() => load()).not.toThrow();
+    expect(document.getElementById('kiboto-tall-early-style')).toBeNull();
+  });
+
+  it('shows the top-bar parts shown last time and hides Kib where it was put away', () => {
     hints({ on: ['hw', 'nokib', 'ups'] });
-    await load(
+    load(
       '<button id="hw-drawer-btn" hidden></button><div id="topbar-ups-pill" class="suite-pill hidden"></div>' +
         '<button id="kib-buddy"></button>'
     );
@@ -106,40 +83,68 @@ describe('the head script', () => {
     expect(document.getElementById('kib-buddy').hidden).toBe(true);
   });
 
-  it('asks for a weather place from the first frame only when none is chosen', async () => {
+  it('draws the name and initial kept, and the desktop words in the language kept', () => {
+    const page =
+      '<header><span id="topbar-user-avatar"><span id="topbar-user-avatar-initial">A</span></span>' +
+      '<span id="topbar-user-display-name">—</span><span data-i18n="nav.ai">AI</span></header>' +
+      '<div id="desktop-widgets-container"><span data-i18n="widget.storage">Storage pool</span>' +
+      '<b data-i18n="has.child"><i>x</i></b></div><p data-i18n="elsewhere">Elsewhere</p>';
+    load(page);
+    localStorage.setItem('kiboto_language', 'de');
+    document.querySelector('[data-i18n="widget.storage"]').textContent = 'Speicherpool';
+    noteWords('de');
+    noteMe({ n: 'Sam', l: 'S', c: 'teal' });
+    load(page);
+    expect(document.getElementById('topbar-user-display-name').textContent).toBe('Sam');
+    expect(document.getElementById('topbar-user-avatar-initial').textContent).toBe('S');
+    expect(document.getElementById('topbar-user-avatar').dataset.avatarColor).toBe('teal');
+    expect(document.querySelector('[data-i18n="widget.storage"]').textContent).toBe('Speicherpool');
+    expect(document.querySelector('[data-i18n="elsewhere"]').textContent).toBe('Elsewhere'); // not the desktop's
+    expect(document.querySelector('[data-i18n="has.child"] i')).not.toBeNull(); // markup inside is left alone
+    localStorage.setItem('kiboto_language', 'fr'); // another language now: the page's own words
+    load(page);
+    expect(document.querySelector('[data-i18n="widget.storage"]').textContent).toBe('Storage pool');
+    noteWords('en');
+    expect(readHints().words).toBeUndefined();
+  });
+
+  it('keeps the words of each language applied (the language event)', () => {
+    document.body.innerHTML = '<header><span data-i18n="nav.ai">KI</span></header>';
+    window.dispatchEvent(new CustomEvent('kiboto:lang-changed', { detail: { lang: 'de' } }));
+    expect(readHints().words).toEqual({ lang: 'de', t: { 'nav.ai': 'KI' } });
+  });
+
+  it('asks for a weather place from the first frame only when none is chosen', () => {
     const card =
       '<span id="w-weather-city">Berlin</span><div id="w-weather-body"></div><div id="w-weather-ask" hidden></div>';
-    await load(card);
+    load(card);
     expect(document.getElementById('w-weather-ask').hidden).toBe(true);
     for (const cfg of [{}, { weatherCity: '  ' }, { weatherLat: 1 }]) {
       localStorage.setItem('kiboto_widgets_config', JSON.stringify(cfg));
-      await load(card);
+      load(card);
       expect(document.getElementById('w-weather-ask').hidden).toBe(false);
       expect(document.getElementById('w-weather-body').style.display).toBe('none');
       expect(document.getElementById('w-weather-city').hidden).toBe(true);
     }
     for (const cfg of [{ weatherAuto: true }, { weatherLat: 1, weatherLon: 2 }]) {
       localStorage.setItem('kiboto_widgets_config', JSON.stringify(cfg));
-      await load(card);
+      load(card);
       expect(document.getElementById('w-weather-ask').hidden).toBe(true);
     }
   });
 
-  it('holds animations while a signed-in desktop starts, for 3 s at most', async () => {
+  it('holds animations while a signed-in desktop starts, for 3 s at most', () => {
     vi.useFakeTimers();
-    await load();
+    load();
     expect(root.classList.contains('kb-booting')).toBe(true);
     vi.advanceTimersByTime(3000);
     expect(root.classList.contains('kb-booting')).toBe(false);
-    root.className = '';
-    await load();
-    expect(root.classList.contains('kb-booting')).toBe(false);
   });
 
-  it('survives broken stored values', async () => {
+  it('survives broken stored values', () => {
     localStorage.setItem('kiboto_boot_hints', '{not json');
-    localStorage.setItem('kiboto_widgets_config', 'null');
-    await expect(load()).resolves.toBeUndefined();
+    localStorage.setItem('kiboto_widgets_config', '{not json');
+    expect(() => load()).not.toThrow();
   });
 });
 
@@ -156,14 +161,11 @@ describe('boot-hints.js', () => {
     set.mockRestore();
   });
 
-  it('notes icon places with the window size, the hidden icons and the grid height', () => {
-    noteIcons({ 'fm-desktop-icon': [24, 77] }, new Set(['vm-desktop-icon', 'dh-desktop-icon']));
+  it('notes the hidden icons and the grid height', () => {
+    noteHidden(new Set(['vm-desktop-icon', 'dh-desktop-icon']));
     noteTall('w-drive-temp-grid', 40);
     expect(readHints()).toEqual({
       u: OWNER,
-      w: window.innerWidth,
-      h: window.innerHeight,
-      at: { 'fm-desktop-icon': [24, 77] },
       hide: ['dh-desktop-icon', 'vm-desktop-icon'],
       tall: { 'w-drive-temp-grid': 40 },
     });
@@ -172,7 +174,12 @@ describe('boot-hints.js', () => {
   it('hears lazy modules through the event bus', () => {
     KibotoEventBus.emit('boot:shown', { name: 'ups', shown: true });
     KibotoEventBus.emit('boot:tall', { id: 'w-drive-temp-grid', px: 12 });
-    expect(readHints()).toMatchObject({ on: ['ups'], tall: { 'w-drive-temp-grid': 12 } });
+    KibotoEventBus.emit('boot:me', { n: 'Sam', l: 'S', c: '' });
+    expect(readHints()).toMatchObject({
+      on: ['ups'],
+      tall: { 'w-drive-temp-grid': 12 },
+      me: { n: 'Sam', l: 'S', c: '' },
+    });
   });
 
   it('reads nothing kept for someone else, and keeps nothing without an owner', () => {
@@ -250,5 +257,66 @@ describe('the widgets at start-up', () => {
     startedUp(root);
     expect(raf).not.toHaveBeenCalled();
     raf.mockRestore();
+  });
+});
+
+describe('the numbers kept in this tab for a refresh', () => {
+  const NUMBERS = { cpu: { util: 21 }, mem: { pct: 40 }, events: [{ secret: 'not kept' }] };
+
+  it('keeps the numbers the widgets read, for the person signed in, every 5 s at most', () => {
+    keepNumbers(NUMBERS, 1_000_000);
+    expect(JSON.parse(sessionStorage.getItem(`kiboto_last_numbers:${OWNER}`))).toEqual({
+      at: 1_000_000,
+      s: { cpu: { util: 21 }, mem: { pct: 40 } },
+    });
+    keepNumbers({ cpu: { util: 99 } }, 1_002_000);
+    expect(lastNumbers(1_002_000)).toEqual({ cpu: { util: 21 }, mem: { pct: 40 } });
+  });
+
+  it('shows them at most 10 minutes old, and only to the person they were kept for', () => {
+    keepNumbers(NUMBERS, 2_000_000);
+    expect(lastNumbers(2_000_000 + 10 * 60 * 1000)).not.toBeNull();
+    expect(lastNumbers(2_000_000 + 10 * 60 * 1000 + 1)).toBeNull();
+    expect(lastNumbers(1_999_999)).toBeNull(); // a clock set back
+    document.documentElement.classList.add('is-desktop-locked'); // nothing behind the lock screen
+    expect(lastNumbers(2_000_000)).toBeNull();
+    document.documentElement.classList.remove('is-desktop-locked');
+    expect(lastNumbers(2_000_000)).not.toBeNull();
+    localStorage.setItem('kiboto_desktop_owner', 'u-ana'); // a child signed in on this tab
+    expect(lastNumbers(2_000_000)).toBeNull();
+    localStorage.removeItem('kiboto_desktop_owner');
+    expect(lastNumbers(2_000_000)).toBeNull();
+    keepNumbers(NUMBERS, 3_000_000); // no one: nothing kept
+    expect(Object.keys(sessionStorage).filter((k) => k.startsWith('kiboto_last_numbers'))).toEqual([
+      `kiboto_last_numbers:${OWNER}`,
+    ]);
+  });
+
+  it('are forgotten at sign-in, at sign-out and when the session runs out', () => {
+    for (const end of [() => auth.setToken('t'), () => auth.clearToken(), () => forgetNumbers()]) {
+      sessionStorage.setItem(`kiboto_last_numbers:${OWNER}`, '{}');
+      sessionStorage.setItem('kiboto_last_numbers:u-den', '{}');
+      sessionStorage.setItem('kiboto_desktop_locked', '1');
+      end();
+      expect(Object.keys(sessionStorage)).toEqual(['kiboto_desktop_locked']);
+      sessionStorage.clear();
+    }
+    expect(() => forgetNumbers(/** @type {any} */ (null))).not.toThrow();
+  });
+
+  it('are drawn by the widgets when no live numbers are here yet, not dimmed', () => {
+    document.body.innerHTML = `
+      <div id="desktop-widgets-container">
+        <div class="desktop-widget" id="widget-system"><span id="w-cpu-val">—</span><div id="w-cpu-bar"></div></div>
+      </div>`;
+    state.latestStats = null;
+    sessionStorage.setItem(
+      `kiboto_last_numbers:${OWNER}`,
+      JSON.stringify({ at: Date.now(), s: { cpu: { util: 64 } } })
+    );
+    initWidgets();
+    const cpu = document.getElementById('w-cpu-val');
+    expect(cpu.textContent).toContain('64');
+    expect(getComputedStyle(cpu).opacity === '' || getComputedStyle(cpu).opacity === '1').toBe(true);
   });
 });

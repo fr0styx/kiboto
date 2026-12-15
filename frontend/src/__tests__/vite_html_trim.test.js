@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { withSmallScripts, withoutComments, withoutIndent } from '../../../vite.config.mjs';
+import { withRenderBlocking, withSmallScripts, withoutComments, withoutIndent } from '../../../vite.config.mjs';
 
 describe('index.html is trimmed at build time (FE-01 budget)', () => {
   it('drops comments, even nested ones, but keeps conditional comments', () => {
@@ -33,5 +33,15 @@ describe('index.html is trimmed at build time (FE-01 budget)', () => {
 
   it('stops the build on a script it cannot read', () => {
     expect(() => withSmallScripts('<script>var = ;</script>')).toThrow(/inline script/);
+  });
+
+  it("holds the first paint for the desktop's own script only (instant refresh)", () => {
+    const html =
+      '<script type="module" crossorigin src="/assets/main-Ab_1-x.js"></script>' +
+      '<script type="module" crossorigin src="/assets/watch-Cd2.js"></script>';
+    expect(withRenderBlocking(html)).toBe(
+      '<script type="module" crossorigin blocking="render" src="/assets/main-Ab_1-x.js"></script>' +
+        '<script type="module" crossorigin src="/assets/watch-Cd2.js"></script>'
+    );
   });
 });
