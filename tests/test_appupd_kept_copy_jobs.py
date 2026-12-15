@@ -56,6 +56,11 @@ def _named(monkeypatch):
     monkeypatch.setattr(safe_update, "inspect", lambda c: {"Name": f"/{names[c]}"} if c in names else {})
 
 
+def _mine(listed):
+    """Only app-update jobs: another test's background job (a file copy) can end late into this list on CI."""
+    return {k: [j for j in v if j.get("kind") == "app_update"] for k, v in listed.items()}
+
+
 def _docker(monkeypatch, name="dozzle", cid=OLD):
     """A Docker that knows one container and makes a new one for each update (nothing real is touched)."""
     made = []
@@ -154,7 +159,7 @@ def test_the_update_button_is_a_job_while_it_runs_and_done_after(client, auth_he
 
     def update(name, database_ok=False, reauth=None, bar=None):
         bar.say(0.0, "Keeping a copy first", "jobs.d.app_copy_first", {})
-        during.extend(manager.list(everyone=True)["active"])
+        during.extend(_mine(manager.list(everyone=True))["active"])
         return {"status": "success", "new_id": NEW}
 
     monkeypatch.setattr(safe_update, "update_container_safely", update)
@@ -168,7 +173,7 @@ def test_the_update_button_is_a_job_while_it_runs_and_done_after(client, auth_he
         {"name": "dozzle"},
     )
     assert job["detail_id"] == "jobs.d.app_copy_first" and job["owner"]
-    listed = manager.list(everyone=True)
+    listed = _mine(manager.list(everyone=True))
     assert listed["active"] == []
     assert [(j["id"], j["status"]) for j in listed["history"]] == [(job["id"], "done")]
 
@@ -180,7 +185,7 @@ def test_an_update_put_back_ends_its_job_as_failed(client, auth_headers, manager
     monkeypatch.setattr(safe_update, "update_container_safely", update)
     r = client.post("/api/docker/containers/dozzle/update-image", headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == "update_rolled_back"
-    (done,) = manager.list(everyone=True)["history"]
+    (done,) = _mine(manager.list(everyone=True))["history"]
     assert done["status"] == "error" and done["error_params"]["failed"] == "dozzle"
 
 
@@ -191,7 +196,7 @@ def test_an_update_that_stops_to_ask_leaves_no_job(client, auth_headers, manager
     monkeypatch.setattr(safe_update, "update_container_safely", update)
     r = client.post("/api/docker/containers/dozzle/update-image", headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == "database_upgrade_waiting"
-    assert manager.list(everyone=True) == {"active": [], "history": []}
+    assert _mine(manager.list(everyone=True)) == {"active": [], "history": []}
     assert not update_runs._REPORTS
 
 
@@ -202,7 +207,7 @@ def test_a_failed_update_ends_its_job_with_the_reason(manager, monkeypatch):
     monkeypatch.setattr(safe_update, "update_container_safely", update)
     with pytest.raises(RuntimeError):
         update_runs.update_now("dozzle", "sam")
-    (done,) = manager.list(everyone=True)["history"]
+    (done,) = _mine(manager.list(everyone=True))["history"]
     assert done["status"] == "error" and done["owner"] == "sam"
     (line,) = [ln for r in update_runs._REPORTS.values() for ln in r["apps"]]
     assert line["status"] == "failed" and "no space left" in line["reason"]

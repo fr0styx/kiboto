@@ -72,6 +72,9 @@ def test_the_fan_loop_reads_the_shifted_curve_in_the_curve_modes(qn, monkeypatch
         return 100
 
     monkeypatch.setattr(fan_control, "calc_curve_pwm", fake_curve)
+    # the clock fixed at night: a window of 00:00-23:59 leaves out 23:59 itself, and a run then failed (14 Dec)
+    real_active = qn.active
+    monkeypatch.setattr(qn, "active", lambda now=None, st=None: real_active(now or NIGHT, st))
     qn.save(True, "00:00", "23:59")
     assert (fan_control._drive_curve_temp(40, "auto"), fan_control._drive_curve_temp(41, "auto")) == (36, 37)
     assert fan_control._drive_curve_temp(40, "quiet") == 36  # Quiet, Balanced, Performance are curves too
