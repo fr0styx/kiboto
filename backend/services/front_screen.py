@@ -12,6 +12,8 @@
 - "Turn off when idle" (frontcv-b, ``idle_off``, off until chosen): the screen goes dark after the chosen
   time with no front-button press, sign-in, card copy or new warning; a card copy, a warning (new or
   held) and a button press bring it back (``tick`` here, button_listener, the sign-in).
+- A look that shows a page in parts (fpstyle-a, lcd_pil.parts_for): the page speed turns its parts first,
+  then the page; so do the front button and the app's Next.
 - Colours "Same as Appearance" (frontcv-b, ``lcd_theme: "appearance"`` in the household's client
   preferences): the first administrator's look, its theme and accent mapped to the screen's palettes
   (``screen_prefs``), for both renderers and the app's preview.
@@ -176,7 +178,7 @@ def tick(now: float | None = None) -> int:
     if page not in shown_pages(cfg):  # a page just taken off the list, or the night's clock page
         return Z_STATE.set_lcd_page(step_page(page, cfg), count=len(PAGES))
     secs = cycle_seconds(cfg)
-    if secs > 0 and now - Z_STATE.last_lcd_cycle_time >= secs:
+    if secs > 0 and now - Z_STATE.last_lcd_cycle_time >= secs and not Z_STATE.next_lcd_part():
         page = Z_STATE.set_lcd_page(step_page(page, cfg), count=len(PAGES))
     return page
 
@@ -195,6 +197,8 @@ def lcd_stats(cfg: dict[str, Any] | None = None, now: float | None = None) -> di
         "held": held[0] if held else "",
         "next_in": max(0, round(Z_STATE.last_lcd_cycle_time + secs - now)) if secs and not held else 0,
         "asleep": idle_asleep(cfg),  # off for being idle: the app's preview and the web screen go dark
+        "part": Z_STATE.lcd.part,  # the part of the page on the screen, of "parts" (a look's, fpstyle-a)
+        "parts": Z_STATE.lcd.parts,
     }
     if held is not None and held[2] is not None:
         out["warning"] = str(held[2].get("title") or "")
@@ -210,7 +214,10 @@ def pause(on: bool, now: float | None = None) -> None:
 
 
 def turn_page(step: int) -> int:
-    """Next (1) or previous (-1) among the shown pages, from the app or the copy button."""
+    """Next (1) or previous (-1) among the shown pages, from the app or the copy button; Next shows the
+    page's next part first where the look shows it in parts."""
+    if step > 0 and Z_STATE.next_lcd_part():
+        return Z_STATE.current_lcd_page
     return Z_STATE.set_lcd_page(step_page(Z_STATE.current_lcd_page, get_screen_state(), step), count=len(PAGES))
 
 

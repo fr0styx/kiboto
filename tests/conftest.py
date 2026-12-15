@@ -750,6 +750,7 @@ _PROCESS_STORES = (
     ("file_activity", "_other_homes"),
     ("firewall", "_PEERS"),
     ("kind_counts", "_KEPT"),
+    ("lcd_looks", "SCOPE"),
     ("lcd_pil", "_PREVIEWS"),
     ("photo_smart_albums", "_CARDS"),
     ("place_space", "_LAST"),

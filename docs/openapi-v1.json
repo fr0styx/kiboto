@@ -110843,7 +110843,7 @@
   },
   "/api/v1/lcd/preview.png": {
    "get": {
-    "description": "The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG: the page now on the\nscreen, or the one asked for. The Front panel app's \"Showing now\" and page list show it where the\nscreen is drawn this way (fpfix-a). Drawn from the last live readings only (no drive is asked, so\nnone wakes), at most once a second for the same page and choices.",
+    "description": "The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG: the page now on the\nscreen, or the one asked for. The Front panel app's \"Showing now\" shows it where the screen is\ndrawn this way (fpfix-a), and its gallery shows each look (``look``: cards, big, splitflap, retro,\npaper, pet, scope, horizon or swiss, fpstyle-a) on the overview's first part. Drawn from the last\nlive readings only (no drive is asked, so none wakes), at most once a second for the same page and\nchoices.",
     "operationId": "get_lcd_preview_api_v1_lcd_preview_png_get",
     "parameters": [
      {
@@ -110879,6 +110879,23 @@
         }
        ],
        "title": "Theme"
+      }
+     },
+     {
+      "in": "query",
+      "name": "look",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z]{2,12}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Look"
       }
      }
     ],

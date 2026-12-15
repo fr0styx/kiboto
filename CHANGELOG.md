@@ -320,6 +320,8 @@ The damaged-files and scrub-error pool alerts, their notification and the Overvi
 
 Front panel: the window no longer repeats its name as a big heading.
 
+Front panel › Screen: the Style switch is gone (Cards and Big and clear are looks now), and the pages are a row of chips under the gallery: on or off, drag to reorder, click a name to show it now.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -549,6 +551,8 @@ Front panel › Pages: click a page's picture to show that page on the screen ri
 Photos › Albums: smart albums. New smart album makes an album from rules (a person, a place, a thing in the photo, dates or a year, the camera, with or without RAW, favourites, words, a folder), matching every rule or any of them. It fills itself from Kib's index each time it opens, keeps no copy and no list, and each person sees only the photos they may open.
 
 Photos › Albums: a smart album shows among the albums people made with a Smart mark and its rules in words; its maker changes its rules, name and people or deletes it from the ⋯ menu or its page (deleting it never touches a photo). Kids can make their own; guests can't.
+
+Front panel › Screen: a Look gallery with nine looks for the front screen, each tile the screen's own picture of that look with today's readings: Cards, Big and clear, and seven new whole-screen looks — Split-flap board, Retro display, Morning paper, Pixel pet, Oscilloscope, Horizon and Swiss poster. Each shows only the overview cards ticked, in their order, in turns when they don't all fit, follows the screen's theme and own colour and keeps warnings first and in their colours.
 
 #### Security
 

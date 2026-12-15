@@ -23,6 +23,13 @@
  *   holds what the cards above do not: the overview's cards, your own colour and crisp text, the
  *   clock, and the start-up animation last (front-screen-lazy.css orders and hides the moved cards).
  *
+ * - fpstyle-a: the page list became "Look": a gallery of the screen's nine looks (Cards, Big and clear and
+ *   seven whole-screen ones), each tile the drawer's own picture of that look with today's readings
+ *   (GET /api/lcd/preview.png?look=), the chosen one marked; the household's choice is the client
+ *   preference lcd_screen_look (lcd_pil.look_of). Big and clear is also the layout's style, so the
+ *   browser renderer keeps drawing it; that renderer draws Cards for the other looks, and the gallery says
+ *   so on those machines. The pages stay as chips under it: on or off, the order, show one now.
+ *
  * The server checks every change (POST /api/screen and /api/lcd/page need system:config); people who
  * may not change it see the same window with the controls off. Loaded the first time it opens.
  */
@@ -33,7 +40,6 @@ import { state } from '../state.js';
 import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { bringToFront, makeDraggable } from './dock.js';
-import { dayWords } from './lcd-hold.js';
 import '../styles/front-screen-lazy.css';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('front');
@@ -48,7 +54,7 @@ export const PAGES = ['overview', 'drives', 'network', 'copy', 'clock'];
 export const SCREEN_W = 640;
 export const SCREEN_H = 172;
 const FRAME_MS = 1000; // "Showing now" asks for a new frame at most once a second (the server keeps one that long)
-const THUMB_MS = 10000; // the page list's pictures, every ten seconds or after a change
+const THUMB_MS = 10000; // the gallery's pictures, every ten seconds or after a change
 const PAGE_NAME = {
   overview: () => t('hwo.tab', 'Overview'),
   drives: () => t('dh.drives', 'Drives'),
@@ -62,6 +68,21 @@ const PAGE_WHAT = {
   network: () => t('fscr.w_network', 'Speed in and out, and the highest since the start.'),
   copy: () => t('fscr.w_copy', 'The storage array, and a card copy while one runs.'),
   clock: () => t('fscr.w_clock', 'A big, dim clock. Shown at night by itself.'),
+};
+/** The screen's looks, in the gallery's order (backend/services/lcd_pil.py LOOK_IDS). */
+export const LOOKS = ['cards', 'big', 'splitflap', 'retro', 'paper', 'pet', 'scope', 'horizon', 'swiss'];
+/** The household's choice of look (a client preference; lcd_pil.LOOK_PREF). */
+export const LOOK_PREF = 'lcd_screen_look';
+const LOOK_NAME = {
+  cards: () => t('apv.view_cards', 'Cards'),
+  big: () => t('fscr.big', 'Big and clear'),
+  splitflap: () => t('fscr.lk_splitflap', 'Split-flap board'),
+  retro: () => t('fscr.lk_retro', 'Retro display'),
+  paper: () => t('fscr.lk_paper', 'Morning paper'),
+  pet: () => t('fscr.lk_pet', 'Pixel pet'),
+  scope: () => t('fscr.lk_scope', 'Oscilloscope'),
+  horizon: () => t('fscr.lk_horizon', 'Horizon'),
+  swiss: () => t('fscr.lk_swiss', 'Swiss poster'),
 };
 const THEMES = ['cyber', 'amber', 'emerald', 'sapphire', 'amethyst', 'crimson', 'light'];
 const THEME_NAME = {
@@ -142,7 +163,7 @@ let _renderer = ''; // what draws the device's screen (GET /api/lcd_status): 'pi
 let _frameAt = 0;
 let _framePage = -1;
 let _thumbBump = 0;
-const _thumbs = /** @type {Map<number, { img: HTMLImageElement, v: string }>} */ (new Map());
+const _pics = /** @type {Map<string, { img: HTMLImageElement, v: string }>} */ (new Map());
 
 const svg = (/** @type {string} */ d) =>
   html`<svg class="fsapp-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -199,9 +220,12 @@ function shell() {
             <div class="fsapp-frame" data-fsapp-frame><div class="fsapp-fit" data-fsapp-fit></div></div>
             <p class="fsapp-foot-note">${t('fscr.real_size', 'Real size 640 × 172, no touch. What you see here is what the screen shows, live.')}</p>
           </section>
-          <section class="fsapp-pages-sec" aria-labelledby="fsapp-pages-title">
-            <div class="fsapp-sec-head"><h2 id="fsapp-pages-title">${t('fscr.pages', 'Pages')}</h2><span class="fsapp-note">${t('fscr.pages_hint', 'Tick the pages to show. Drag to change the order.')}</span></div>
-            <ol class="fsapp-pages" data-fsapp-pages></ol>
+          <section class="fsapp-pages-sec" aria-labelledby="fsapp-looks-title">
+            <div class="fsapp-sec-head"><h2 id="fsapp-looks-title">${t('fscr.looks', 'Look')}</h2><span class="fsapp-note">${t('fscr.looks_hint', 'Each look shows the overview cards ticked under More, in their order.')}</span></div>
+            <div class="fsapp-looks" role="group" aria-labelledby="fsapp-looks-title" data-fsapp-looks></div>
+            <p class="fsapp-small" data-fsapp-looks-browser hidden>${t('fscr.looks_browser', 'Here a browser draws the screen: it shows Cards for the other looks.')}</p>
+            <div class="fsapp-sec-head fsapp-chips-head"><h3 id="fsapp-pages-title">${t('fscr.pages', 'Pages')}</h3><span class="fsapp-note">${t('fscr.pages_hint', 'Tick the pages to show. Drag to change the order.')}</span></div>
+            <ol class="fsapp-pages" aria-labelledby="fsapp-pages-title" data-fsapp-pages></ol>
           </section>
           <details class="fsapp-more" data-fsapp-more><summary>${t('fm.m_more', 'More')}</summary><div class="fsapp-moved" data-fsapp-slot="screen"></div></details>
         </div>
@@ -218,12 +242,6 @@ function shell() {
           <section class="fsapp-card" aria-labelledby="fsapp-look-title">
             <h2 id="fsapp-look-title">${t('fscr.look', 'Pages and look')}</h2>
             <div class="fsapp-row"><label class="fsapp-label" for="fsapp-speed">${t('fscr.speed', 'Next page every')}</label><select id="fsapp-speed" class="tz-select-input fsapp-select">${speed}</select></div>
-            <div class="fsapp-row"><span class="fsapp-label" id="fsapp-style-label">${t('fscr.style', 'Style')}</span>
-              <div class="fsapp-seg" role="radiogroup" aria-labelledby="fsapp-style-label">
-                <button type="button" class="fsapp-seg-btn" role="radio" aria-checked="false" data-fsapp-style="classic">${t('apv.view_cards', 'Cards')}</button>
-                <button type="button" class="fsapp-seg-btn" role="radio" aria-checked="false" data-fsapp-style="streamline">${t('fscr.big', 'Big and clear')}</button>
-              </div></div>
-            <p class="fsapp-small">${t('fscr.big_note', 'Big and clear: one reading at a time, high contrast.')}</p>
             <div class="fsapp-row"><label class="fsapp-label" for="fsapp-colours">${t('fscr.colours', 'Colours')}</label><select id="fsapp-colours" class="tz-select-input fsapp-select">${colours}</select></div>
             <div class="fsapp-tr"><div><span class="fsapp-label" id="fsapp-warn-label">${t('fscr.warn', 'Warnings jump to the front')}</span><span class="fsapp-small">${t('fscr.warn_note', 'A drive or backup problem stays on screen until someone looks.')}</span></div>${sw('fsapp-warn', 'fsapp-warn-label', false)}</div>
           </section>
@@ -237,44 +255,6 @@ function shell() {
       <div class="fsapp-pane fsapp-moved" id="fsapp-pane-copy" role="tabpanel" aria-labelledby="fsapp-tab-copy" data-fsapp-slot="copy" hidden></div>
     </div>
   </div>`;
-}
-
-/** The mini picture of a page in the list, from the live stats: what the page leads with. */
-export function miniOf(id, s = state.latestStats || {}) {
-  const lcd = s.lcd || {};
-  if (id === 'overview') {
-    const bad = /WARN|ALERT|CRIT/i.test(String(s.status || '')) || lcd.held === 'warning';
-    return {
-      label: `${s.name || 'Kiboto'} · ${bad ? String(s.status || '') : t('fscr.all_good', 'All good')}`,
-      value: String(s.hostname || s.ip || s.name || ''),
-      tone: bad ? 'warn' : 'ok',
-    };
-  }
-  if (id === 'drives') {
-    const temps = (Array.isArray(s.disks) ? s.disks : []).map((d) => Number(d?.temp)).filter((n) => n > 0);
-    const avg = temps.length ? Math.round(temps.reduce((a, b) => a + b, 0) / temps.length) : null;
-    return { label: `${t('dh.drives', 'Drives')} · ${s.status || ''}`, value: avg ? `${avg} °C` : '—', tone: 'ok' };
-  }
-  if (id === 'network')
-    return { label: t('mgmt.network_sec_title', 'Network'), value: String(s.net?.rx || '—'), tone: '' };
-  if (id === 'copy') {
-    const c = s.copy_state || {};
-    const pct = Number(c.progress?.percent ?? c.progress?.pct);
-    return {
-      label: t('fscr.p_copy', 'Storage and card copies'),
-      value:
-        c.active && pct >= 0
-          ? `${Math.round(pct)} %`
-          : String(s.storage?.pct != null ? `${Math.round(s.storage.pct)} %` : '—'),
-      tone: c.active ? 'warn' : '',
-    };
-  }
-  const now = new Date();
-  return {
-    label: dayWords(now),
-    value: document.getElementById('clock')?.textContent || '',
-    tone: '',
-  };
 }
 
 /** Every page in the order chosen; pages a saved order leaves out follow in their own order
@@ -312,9 +292,11 @@ export function realFrame() {
   return _renderer === 'pil';
 }
 
-/** The address of the device's frame for a page (`stamp` makes each new one its own address). */
-export function previewUrl(/** @type {number} */ page, /** @type {string | number} */ stamp) {
-  return signedUrl(`/api/lcd/preview.png?page=${Number(page) || 0}&v=${stamp}`);
+/** The address of the device's frame for a page (`stamp` makes each new one its own address), in a look
+ *  when one is named (the gallery), else as the screen draws it now. */
+export function previewUrl(/** @type {number} */ page, /** @type {string | number} */ stamp, look = '') {
+  const as = LOOKS.includes(look) ? `&look=${look}` : '';
+  return signedUrl(`/api/lcd/preview.png?page=${Number(page) || 0}${as}&v=${stamp}`);
 }
 
 function frameImg(/** @type {string} */ cls) {
@@ -327,17 +309,81 @@ function frameImg(/** @type {string} */ cls) {
   return img;
 }
 
-/** A page's picture in the list: the device's frame, kept and asked for again every THUMB_MS. */
-export function thumbOf(/** @type {number} */ page, now = Date.now()) {
+/** A look's picture in the gallery: the drawer's overview in that look, kept and asked for again every
+ *  THUMB_MS (and after a change of colours or cards). */
+export function lookPic(/** @type {string} */ look, now = Date.now()) {
   const v = `${Math.floor(now / THUMB_MS)}.${_thumbBump}`;
-  let kept = _thumbs.get(page);
+  let kept = _pics.get(look);
   if (!kept || kept.v !== v) {
-    const img = kept?.img || frameImg('fsapp-thumb');
-    img.src = previewUrl(page, v);
+    const img = kept?.img || frameImg('fsapp-look-img');
+    img.src = previewUrl(0, v, look);
     kept = { img, v };
-    _thumbs.set(page, kept);
+    _pics.set(look, kept);
   }
   return kept.img;
+}
+
+/** The look the screen draws: a whole-screen look the household chose, else Cards or Big and clear as
+ *  the layout's style says (lcd_pil.look_of). */
+export function lookChoice(s = state.latestStats || {}, prefs = _prefs) {
+  const chosen = prefs?.[LOOK_PREF] ?? s.client_preferences?.[LOOK_PREF];
+  if (LOOKS.includes(chosen) && chosen !== 'cards' && chosen !== 'big') return chosen;
+  return state.screenLayoutStyle === 'streamline' ? 'big' : 'cards';
+}
+
+/** The gallery: a tile per look with its picture, the chosen one pressed; off for those who may not change
+ *  the screen; where a browser draws the screen, a line that the other looks show as Cards there. */
+export function drawLooks(win = _win, now = Date.now()) {
+  const box = /** @type {HTMLElement | null} */ (win?.querySelector('[data-fsapp-looks]') || null);
+  if (!box || !win) return;
+  if (!box.childElementCount)
+    box.innerHTML = html`${LOOKS.map(
+      (id) =>
+        html`<button type="button" class="fsapp-look" data-fsapp-look="${id}" aria-pressed="false"><span class="fsapp-look-pic"></span><span class="fsapp-look-name">${LOOK_NAME[id]()}</span></button>`
+    )}`;
+  const may = mayChange();
+  const cur = lookChoice();
+  box.querySelectorAll('[data-fsapp-look]').forEach((b) => {
+    const btn = /** @type {HTMLButtonElement} */ (b);
+    const id = btn.dataset.fsappLook || '';
+    btn.setAttribute('aria-pressed', String(id === cur));
+    btn.disabled = !may;
+    btn.title = may
+      ? LOOK_NAME[id]()
+      : t(
+          'fscr.who',
+          'Only administrators change the front screen. This app is listed only on machines with a front screen Kiboto can drive.'
+        );
+    const pic = lookPic(id, now);
+    if (pic.parentElement !== btn.firstElementChild) btn.firstElementChild?.append(pic);
+  });
+  const note = /** @type {HTMLElement | null} */ (win.querySelector('[data-fsapp-looks-browser]'));
+  if (note) note.hidden = _renderer !== 'chromium';
+}
+
+/** Saves the chosen look; Big and clear is the layout's style too (the browser renderer draws it), and
+ *  every other look puts the style back to Cards. Goes back when the server refuses. */
+export async function saveLook(/** @type {string} */ id) {
+  if (!LOOKS.includes(id) || !mayChange()) return;
+  const before = _prefs[LOOK_PREF];
+  _prefs = { ..._prefs, [LOOK_PREF]: id };
+  drawLooks();
+  try {
+    const got = await api.post('/api/system/client-preferences', { [LOOK_PREF]: id });
+    if (got?.preferences) _prefs = got.preferences;
+    const style = id === 'big' ? 'streamline' : 'classic';
+    if ((state.screenLayoutStyle === 'streamline' ? 'streamline' : 'classic') !== style)
+      (await import('./dashboard.js')).setScreenLayoutStyle(style);
+    freshThumbs();
+  } catch (e) {
+    _prefs = { ..._prefs, [LOOK_PREF]: before };
+    showToast(
+      t('front.failed', "That wasn't changed: {error}", { error: /** @type {any} */ (e)?.message || '' }),
+      'error'
+    );
+  } finally {
+    drawLooks();
+  }
 }
 
 /** "Showing now" as the device's frame: the page on the screen, at most once a second, at once when
@@ -367,7 +413,7 @@ export function drawFrame(win = _win, now = Date.now()) {
   return true;
 }
 
-/** After a change of the screen's look the page list's pictures are asked for again. */
+/** After a change of the screen's colours or cards the gallery's pictures are asked for again. */
 function freshThumbs() {
   _thumbBump += 1;
   _frameAt = 0;
@@ -379,27 +425,15 @@ function drawPages(win = _win) {
   const may = mayChange();
   const cur = PAGES[Number(state.latestStats?.lcd?.page) || 0];
   const drag = t('ui.drag_to_reorder', 'Drag to reorder'); // the list is drawn again with each update
-  const real = realFrame();
+  // a chip per page (fpstyle-a): a handle to drag, its name (a button that shows that page now, only a page
+  // that is on, for those who may) and its Show switch; what the page holds is the chip's tip
   list.innerHTML = html`${pageRows().map(({ id, on }) => {
-    let mini = html`<div class="fsapp-mini is-real" aria-hidden="true" data-fsapp-thumb="${PAGES.indexOf(id)}"></div>`;
-    if (!real) {
-      const m = miniOf(id);
-      mini = html`<div class="fsapp-mini" aria-hidden="true"><span class="fsapp-mini-label">${m.label}</span><span class="fsapp-mini-value ${m.tone ? `is-${m.tone}` : ''}">${m.value}</span><span class="fsapp-mini-bars"><i></i><i></i><i></i></span></div>`;
-    }
-    // the picture shows that page on the screen now (owner 15 Dec): only a page that is on, for those who may
     const show = t('fscr.show_page', 'Show {page} on the screen now', { page: PAGE_NAME[id]() });
-    return html`<li class="fsapp-pg ${on ? '' : 'is-off'} ${id === cur ? 'is-now' : ''}" data-page="${id}" draggable="${may ? 'true' : 'false'}">
-      <button type="button" class="fsapp-pg-show" data-fsapp="show" data-page-n="${PAGES.indexOf(id)}" aria-label="${show}" title="${show}" ${may && on ? '' : 'disabled'}>${mini}</button>
-      <div class="fsapp-pg-row">
-        <button type="button" class="fsapp-grip" data-fsapp="move" aria-label="${drag}: ${PAGE_NAME[id]()}" title="${drag}" ${may ? '' : 'disabled'}>${svg(PATHS.grip)}</button>
-        <div class="fsapp-pg-text"><span class="fsapp-pg-name" id="fsapp-pg-${id}">${PAGE_NAME[id]()}</span><span class="fsapp-small">${PAGE_WHAT[id]()}</span></div>
-        <label class="switch fsapp-switch"><input type="checkbox" role="switch" data-fsapp-show="${id}" aria-labelledby="fsapp-pg-${id}" ${on ? 'checked' : ''} ${may ? '' : 'disabled'}><span class="toggle-slider"></span></label>
-      </div></li>`;
+    return html`<li class="fsapp-pg ${on ? '' : 'is-off'} ${id === cur ? 'is-now' : ''}" data-page="${id}" draggable="${may ? 'true' : 'false'}" title="${PAGE_WHAT[id]()}">
+      <button type="button" class="fsapp-grip" data-fsapp="move" aria-label="${drag}: ${PAGE_NAME[id]()}" title="${drag}" ${may ? '' : 'disabled'}>${svg(PATHS.grip)}</button>
+      <button type="button" class="fsapp-pg-show" data-fsapp="show" data-page-n="${PAGES.indexOf(id)}" aria-label="${show}" title="${show}" ${may && on ? '' : 'disabled'}><span class="fsapp-pg-name" id="fsapp-pg-${id}">${PAGE_NAME[id]()}</span></button>
+      <label class="switch fsapp-switch"><input type="checkbox" role="switch" data-fsapp-show="${id}" aria-labelledby="fsapp-pg-${id}" ${on ? 'checked' : ''} ${may ? '' : 'disabled'}><span class="toggle-slider"></span></label></li>`;
   })}`;
-  // the device's own pictures, kept between drawings (the list is drawn again with each update)
-  list.querySelectorAll('[data-fsapp-thumb]').forEach((el) => {
-    el.append(thumbOf(Number(/** @type {HTMLElement} */ (el).dataset.fsappThumb)));
-  });
 }
 
 /** "Overview · page 1 of 4 · next page in 6 s", or what holds the screen. */
@@ -489,12 +523,6 @@ function drawSettings(win = _win) {
     });
   const speed = /** @type {HTMLSelectElement | null} */ (win.querySelector('#fsapp-speed'));
   if (speed) speed.value = String(Number(c.cycle_seconds) || 0);
-  const style = state.screenLayoutStyle === 'streamline' ? 'streamline' : 'classic';
-  win.querySelectorAll('[data-fsapp-style]').forEach((b) => {
-    const el = /** @type {HTMLButtonElement} */ (b);
-    el.setAttribute('aria-checked', String(el.dataset.fsappStyle === style));
-    el.disabled = !may;
-  });
   const colours = /** @type {HTMLSelectElement | null} */ (win.querySelector('#fsapp-colours'));
   if (colours) colours.value = colourChoice();
   const idle = /** @type {HTMLSelectElement | null} */ (win.querySelector('#fsapp-idle'));
@@ -575,11 +603,13 @@ async function load() {
   }
   if (!realFrame()) fitScreen();
   drawSettings();
+  drawLooks();
   drawPages();
   drawNow();
   try {
     _prefs = (await api.get('/api/system/client-preferences'))?.preferences || {};
     drawSettings(); // Colours: the household's saved choice ("Same as Appearance" included)
+    drawLooks(); // and the look
   } catch {
     /* the screen's theme on this device stands in */
   }
@@ -842,13 +872,9 @@ function ensureWindow() {
     const target = /** @type {HTMLElement} */ (e.target);
     const tab = /** @type {HTMLElement | null} */ (target.closest('[data-fsapp-tab]'));
     if (tab) return showTab(tab.dataset.fsappTab || 'screen', win);
-    const style = /** @type {HTMLElement | null} */ (target.closest('[data-fsapp-style]'));
-    if (style && mayChange()) {
-      import('./dashboard.js').then((m) => {
-        m.setScreenLayoutStyle(style.dataset.fsappStyle);
-        freshThumbs();
-        drawSettings();
-      });
+    const look = /** @type {HTMLButtonElement | null} */ (target.closest('[data-fsapp-look]'));
+    if (look) {
+      if (!look.disabled) saveLook(look.dataset.fsappLook || '');
       return;
     }
     act(target);
@@ -880,6 +906,7 @@ function ensureWindow() {
     if (!_win || _win.classList.contains('window-minimized')) return;
     followLook();
     drawNow();
+    drawLooks();
     if (!_win.querySelector('.fsapp-pg.is-dragging')) {
       const focusIn = _win.querySelector('[data-fsapp-pages]')?.contains(document.activeElement);
       if (!focusIn) drawPages();
@@ -889,12 +916,19 @@ function ensureWindow() {
   const offTheme = KibotoEventBus.on('lcd_theme:changed', () => {
     freshThumbs();
     drawSettings();
+    drawLooks();
+  });
+  // Big and clear set elsewhere (Settings' style): the gallery's pictures and mark follow
+  const offCards = KibotoEventBus.on('screen:layout_style_changed', () => {
+    freshThumbs();
+    drawLooks();
   });
   const onResize = () => fitScreen();
   window.addEventListener('resize', onResize);
   _off = () => {
     offStats?.();
     offTheme?.();
+    offCards?.();
     window.removeEventListener('resize', onResize);
   };
   return win;
@@ -942,5 +976,5 @@ export function _resetFrontScreenAppForTesting() {
   _frameAt = 0;
   _framePage = -1;
   _thumbBump = 0;
-  _thumbs.clear();
+  _pics.clear();
 }

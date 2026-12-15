@@ -165,7 +165,7 @@ describe('A11-UX-9: a selected tab or segment has an edge and an accent underlin
       'calendar-app-lazy.css': ['.calx-seg-b.is-on', '.calx-mini-d.is-on'],
       'notif-lazy.css': ['.ncx-seg-btn[aria-selected="true"]'],
       'jobs-app-lazy.css': ['.jobsapp-tab[aria-selected="true"]', '.jobsapp-seg[aria-checked="true"]'],
-      'front-screen-lazy.css': ['.fsapp-tab[aria-selected="true"]', '.fsapp-seg-btn[aria-checked="true"]'],
+      'front-screen-lazy.css': ['.fsapp-tab[aria-selected="true"]', '.fsapp-look[aria-pressed="true"]'],
       'drive-health-lazy.css': [".dh-seg-b[aria-pressed='true']"],
       'activity-lazy.css': ['.actset-seg-b[aria-pressed="true"]', '.actapp-tabs:not(.is-single) .actapp-tab.active'],
       'videos-lazy.css': ['.vset-part-b[aria-pressed="true"]', '.vset-seg-o input:checked + span'],

@@ -407,6 +407,7 @@
   "frontend/src/__tests__/fmname_cols.test.js": 0.03,
   "frontend/src/__tests__/format.test.js": 0.06,
   "frontend/src/__tests__/fpfix_front_panel.test.js": 0.12,
+  "frontend/src/__tests__/fpstyle_looks.test.js": 1.2,
   "frontend/src/__tests__/frontcv_copy_button_cards.test.js": 0.08,
   "frontend/src/__tests__/frontcv_dock_restore.test.js": 0.11,
   "frontend/src/__tests__/frontcv_front_screen_app.test.js": 1.14,

@@ -106,6 +106,8 @@ class LcdState:
     current_page: int = 0
     cycle_seconds: int = 0
     last_cycle_time: float = field(default_factory=time.time)
+    part: int = 0  # the part of the page on the screen, where the look shows a page in parts (fpstyle-a)
+    parts: int = 1  # how many parts the page on the screen has (the built-in renderer says)
 
 
 @dataclass
@@ -265,6 +267,7 @@ class KibotoState:
     def cycle_lcd_page(self, count: int = 4) -> int:
         with self.lcd.lock:
             self.lcd.current_page = (self.lcd.current_page + 1) % count
+            self.lcd.part = 0
             self.lcd.last_cycle_time = time.time()
         self.ui_wake.set()
         return self.lcd.current_page
@@ -272,9 +275,20 @@ class KibotoState:
     def set_lcd_page(self, page: int, count: int = 4) -> int:
         with self.lcd.lock:
             self.lcd.current_page = max(0, min(count - 1, int(page)))
+            self.lcd.part = 0
             self.lcd.last_cycle_time = time.time()
         self.ui_wake.set()
         return self.lcd.current_page
+
+    def next_lcd_part(self) -> bool:
+        """The page's next part, when the look shows it in parts and one is left (fpstyle-a)."""
+        with self.lcd.lock:
+            if self.lcd.part + 1 >= self.lcd.parts:
+                return False
+            self.lcd.part += 1
+            self.lcd.last_cycle_time = time.time()
+        self.ui_wake.set()
+        return True
 
 
 Z_STATE = KibotoState()

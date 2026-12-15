@@ -657,19 +657,30 @@ def get_lcd_page():
 
 
 @router.get("/lcd/preview.png", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
-def get_lcd_preview(page: int | None = Query(None, ge=0, le=4), theme: str | None = Query(None, max_length=20)):
+def get_lcd_preview(
+    page: int | None = Query(None, ge=0, le=4),
+    theme: str | None = Query(None, max_length=20),
+    look: str | None = Query(None, pattern="^[a-z]{2,12}$"),
+):
     """The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG: the page now on the
-    screen, or the one asked for. The Front panel app's "Showing now" and page list show it where the
-    screen is drawn this way (fpfix-a). Drawn from the last live readings only (no drive is asked, so
-    none wakes), at most once a second for the same page and choices."""
+    screen, or the one asked for. The Front panel app's "Showing now" shows it where the screen is
+    drawn this way (fpfix-a), and its gallery shows each look (``look``: cards, big, splitflap, retro,
+    paper, pet, scope, horizon or swiss, fpstyle-a) on the overview's first part. Drawn from the last
+    live readings only (no drive is asked, so none wakes), at most once a second for the same page and
+    choices."""
     from backend.services import front_screen, lcd_pil
 
     with Z_STATE.lock:
         stats = dict(Z_STATE.cached_stats or {})
+    with Z_STATE.lcd.lock:
+        here, part = Z_STATE.lcd.current_page, Z_STATE.lcd.part
     prefs = dict(stats.get("client_preferences") or {})
     if theme:
         prefs["lcd_theme"] = theme
-    png = lcd_pil.cached_preview(stats, page, front_screen.screen_prefs(prefs))
+    if look not in lcd_pil.LOOK_IDS:
+        look = None
+    shown = look is None and (page is None or page == here)  # the screen's own page: its part now
+    png = lcd_pil.cached_preview(stats, page, front_screen.screen_prefs(prefs), part=part if shown else 0, look=look)
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 

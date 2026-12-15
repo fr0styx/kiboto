@@ -201,6 +201,11 @@
    "linux": "check",
    "os": "check"
   },
+  "front_screen_looks": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "hardware_inventory": {
    "beside": "yes",
    "linux": "yes",

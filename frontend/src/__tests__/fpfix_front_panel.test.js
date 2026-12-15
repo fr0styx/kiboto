@@ -77,7 +77,8 @@ const until = async (ok) => {
 const update = () => KibotoEventBus.dispatchEvent(new CustomEvent('stats:updated', { detail: state.latestStats }));
 const win = () => /** @type {HTMLElement} */ (document.getElementById(app.WIN_ID));
 const real = () => /** @type {HTMLImageElement | null} */ (win()?.querySelector('.fsapp-real') || null);
-const thumbs = () => /** @type {HTMLImageElement[]} */ ([...win().querySelectorAll('.fsapp-thumb')]);
+// the Look gallery's pictures (fpstyle-a: they took the place of the page list's)
+const thumbs = () => /** @type {HTMLImageElement[]} */ ([...win().querySelectorAll('.fsapp-look-img')]);
 
 describe('one page order for the device, the app and its preview', () => {
   it('orders and switches pages as the server does, for any saved order', () => {
@@ -109,7 +110,7 @@ describe('one page order for the device, the app and its preview', () => {
 });
 
 describe('Showing now is the device’s frame where the device draws it itself', () => {
-  it('shows the frame of the page on the screen, at the screen’s size, and each page’s picture', async () => {
+  it('shows the frame of the page on the screen, at the screen’s size, and each look’s picture', async () => {
     app.openFrontScreenApp();
     await until(() => !!real());
     const img = /** @type {HTMLImageElement} */ (real());
@@ -119,11 +120,11 @@ describe('Showing now is the device’s frame where the device draws it itself',
     expect(img.alt).toBe('Overview · page 2 of 4 · next page in 6 s');
     expect(document.getElementById('screen')?.closest('.fsapp')).toBeNull(); // the web copy stays home
     expect(win().querySelector('[data-fsapp-frame]')?.classList.contains('is-real')).toBe(true);
-    // the list in the server's order, each with its own picture of the device's page
+    // the page chips in the server's order; the gallery: each look's own picture of the overview
     const rows = [...win().querySelectorAll('.fsapp-pg')].map((li) => /** @type {HTMLElement} */ (li).dataset.page);
     expect(rows).toEqual(['network', 'overview', 'drives', 'copy', 'clock']);
     expect(thumbs().map((t) => t.getAttribute('src'))).toEqual(
-      [2, 0, 1, 3, 4].map((p) => `/api/lcd/preview.png?page=${p}&v=${Math.floor(AT / 10000)}.0`)
+      app.LOOKS.map((look) => `/api/lcd/preview.png?page=0&look=${look}&v=${Math.floor(AT / 10000)}.0`)
     );
     expect(thumbs().every((t) => t.width === 640 && t.height === 172)).toBe(true);
   });
@@ -160,7 +161,9 @@ describe('Showing now is the device’s frame where the device draws it itself',
     await new Promise((r) => setTimeout(r, 10));
     expect(app.realFrame()).toBe(false);
     expect(real()).toBeNull();
-    expect(thumbs()).toHaveLength(0);
+    // the gallery still shows each look as Kiboto draws it, and says this screen shows Cards for the others
+    expect(thumbs()).toHaveLength(app.LOOKS.length);
+    expect(/** @type {HTMLElement} */ (win().querySelector('[data-fsapp-looks-browser]')).hidden).toBe(false);
     expect(document.getElementById('screen')?.closest('.fsapp-fit')).not.toBeNull();
     expect(app.drawFrame(win())).toBe(false);
   });

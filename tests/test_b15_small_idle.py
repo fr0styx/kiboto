@@ -185,7 +185,7 @@ def test_the_pil_lcd_skips_unchanged_samples_and_sleeps_while_blanked(monkeypatc
         cached_stats={"cpu": 10}, current_lcd_page=0,
     )  # fmt: skip
     st.lcd_wake.st = st
-    monkeypatch.setattr(lcd_pil, "render_frame", lambda stats, page: renders.append(1) or object())
+    monkeypatch.setattr(lcd_pil, "render_frame", lambda stats, page, part=0: renders.append(1) or object())
     monkeypatch.setattr(lcd_pil, "to_framebuffer", lambda img: types.SimpleNamespace(tobytes=lambda: b"same"))
     fb = types.SimpleNamespace(write_image=lambda f: None)
     monkeypatch.setattr(lcd_pil, "seconds_to_next_minute", lambda: 40.0)

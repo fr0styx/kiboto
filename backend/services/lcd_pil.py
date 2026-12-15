@@ -11,6 +11,13 @@ large type; the overview shows only the cards ticked under More (layout.vis); th
 are the theme, "Your own colour" (lcd_custom_accent) and "Crisp white text"
 (lcd_text_clarity). The app's "Showing now" is this very frame (preview_png).
 
+The screen's look (fpstyle-a, ``lcd_screen_look`` in the household's preferences): Cards (today's pages,
+the default) and Big and clear (layout.style "streamline") are drawn here; the seven whole-screen looks
+(split-flap board, retro display, morning paper, pixel pet, oscilloscope, horizon, Swiss poster) are
+drawn by lcd_looks from the rows built here (``page_items``): the overview's ticked cards in their order,
+the drives, the network, the array and copy, or the time. A look that cannot hold every row shows them a
+part at a time; the part turns with the page speed (front_screen.tick, ``parts_for``).
+
 The screen is 640×172 landscape; the framebuffer is mounted portrait, so frames are
 rotated a quarter turn clockwise before they are written (the web page does the
 same with a CSS rotate).
@@ -20,17 +27,19 @@ from __future__ import annotations
 
 import io
 import math
-import os
 import re
 import threading
 import time
 from datetime import datetime
-from functools import lru_cache
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
+from backend.services import lcd_looks
 from backend.services.front_screen import PAGES as PAGE_IDS
+from backend.services.lcd_looks import Item, Scene, font
+from backend.services.lcd_looks import ink as _ink
+from backend.services.lcd_looks import mix as _mix
 
 WIDTH, HEIGHT = 640, 172
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -132,40 +141,10 @@ THEMES: dict[str, dict[str, str]] = {
     },
 }
 
-_FONT_DIRS = (
-    "/usr/share/fonts/truetype/liberation",
-    "/usr/share/fonts/truetype/liberation2",
-    "/usr/share/fonts/liberation",
-)
-_FONT_FILES = {
-    "regular": "LiberationSans-Regular.ttf",
-    "bold": "LiberationSans-Bold.ttf",
-    "mono": "LiberationMono-Regular.ttf",
-    "mono_bold": "LiberationMono-Bold.ttf",
-}
-
-
-@lru_cache(maxsize=64)
-def font(kind: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    """A Liberation font, or Pillow's built-in font when Liberation is not installed."""
-    name = _FONT_FILES.get(kind, _FONT_FILES["regular"])
-    for d in _FONT_DIRS:
-        path = os.path.join(d, name)
-        if os.path.exists(path):
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default(size=size)
-
 
 def clear_text(prefs: dict | None) -> bool:
     """ "Crisp white text": on unless it was turned off, as on the web screen (lcd_text_clarity)."""
     return str((prefs or {}).get("lcd_text_clarity", "true")).strip().lower() not in ("false", "0", "off")
-
-
-def _mix(a: str, b: str, share: float) -> str:
-    """`share` of colour a, the rest of colour b (both #rrggbb)."""
-    pa = [int(a[i : i + 2], 16) for i in (1, 3, 5)]
-    pb = [int(b[i : i + 2], 16) for i in (1, 3, 5)]
-    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(pa, pb, strict=True))
 
 
 def own_accent(colors: dict[str, str], accent: str) -> dict[str, str]:
@@ -198,14 +177,6 @@ def palette(prefs: dict | None) -> dict[str, str]:
         colors["fg"] = CLEAR_FG
     colors["clear"] = "1" if clear else ""
     return colors
-
-
-def _ink(color: str, c: dict) -> str:
-    """The colour for text drawn in `color`: with "Crisp white text" the theme's own colours become the
-    text colour; warning and alert colours keep their meaning."""
-    if c.get("clear") and color in (c["ok"], c["ok2"], c["brand"]):
-        return c["fg"]
-    return color
 
 
 # ---------------------------------------------------------------------------
@@ -290,28 +261,36 @@ def _rate(bytes_per_s: float) -> str:
     return f"{b:.0f} B/s"
 
 
-def _status_color(status: str, c: dict) -> str:
+def _status_tone(status: str) -> str:
+    """crit, warn or ok for the stats' status ("2 ALERT", "1 WARN", "5 OK")."""
     s = (status or "").upper()
     if "ALERT" in s or "CRIT" in s or "FAIL" in s:
-        return c["crit"]
-    if "WARN" in s:
-        return c["warn"]
-    return c["ok2"]
+        return "crit"
+    return "warn" if "WARN" in s else "ok"
+
+
+def _status_color(status: str, c: dict) -> str:
+    return {"crit": c["crit"], "warn": c["warn"]}.get(_status_tone(status), c["ok2"])
+
+
+def _local_now(layout: dict | None) -> datetime:
+    """Now in the screen's time zone (layout.timezone), else the NAS's."""
+    tz = None
+    tz_name = (layout or {}).get("timezone")
+    if tz_name:
+        try:
+            from zoneinfo import ZoneInfo
+
+            tz = ZoneInfo(str(tz_name))
+        except Exception:
+            tz = None
+    return datetime.now(tz)
 
 
 def _clock(layout: dict | None, now: datetime | None) -> str:
     layout = layout or {}
     if now is None:
-        tz = None
-        tz_name = layout.get("timezone")
-        if tz_name:
-            try:
-                from zoneinfo import ZoneInfo
-
-                tz = ZoneInfo(str(tz_name))
-            except Exception:
-                tz = None
-        now = datetime.now(tz)
+        now = _local_now(layout)
     if str(layout.get("clock_format", "24")) == "12":
         return now.strftime("%I:%M %p").lstrip("0")
     return now.strftime("%H:%M")
@@ -466,18 +445,23 @@ _MODULES = {
 _DEFAULT_ORDER = ("metric-storage", "metric-cpu", "metric-mem", "metric-fans", "metric-net", "metric-disks")
 
 
+def shown_cards(layout: dict | None) -> list[tuple[str, float]]:
+    """Every card ticked under More (the drives too), in the layout's order, a compact one narrower."""
+    layout = layout or {}
+    raw_vis, raw_sizes, raw_order = layout.get("vis"), layout.get("sizes"), layout.get("order")
+    vis = raw_vis if isinstance(raw_vis, dict) else {}
+    sizes = raw_sizes if isinstance(raw_sizes, dict) else {}
+    order = [m for m in (raw_order if isinstance(raw_order, list) else []) if m in _DEFAULT_ORDER]
+    order = list(dict.fromkeys(order)) + [m for m in _DEFAULT_ORDER if m not in order]
+    return [(m, 0.6 if sizes.get(m) == "compact" else 1.0) for m in order if vis.get(m) is not False]
+
+
 def overview_plan(layout: dict | None) -> tuple[list[tuple[str, float]], bool]:
     """The overview's cards as the layout chosen in Settings says: shown ones only, in its order,
     a compact one narrower; and whether the drive strip is shown. The built-in renderer drew its
     five cards and the strip whatever was chosen (#71)."""
-    layout = layout or {}
-    raw_vis, raw_sizes = layout.get("vis"), layout.get("sizes")
-    vis = raw_vis if isinstance(raw_vis, dict) else {}
-    sizes = raw_sizes if isinstance(raw_sizes, dict) else {}
-    order = [m for m in layout.get("order") or [] if m in _DEFAULT_ORDER]
-    order += [m for m in _DEFAULT_ORDER if m not in order]
-    cards = [(m, 0.6 if sizes.get(m) == "compact" else 1.0) for m in order if m in _MODULES and vis.get(m) is not False]
-    return cards, vis.get("metric-disks") is not False
+    every = shown_cards(layout)
+    return [(m, u) for m, u in every if m in _MODULES], any(m == "metric-disks" for m, _u in every)
 
 
 def _page_overview(draw, stats, c):
@@ -617,20 +601,29 @@ _LABEL_TONE = {
 NEEDS_ATTENTION = ("now_replace", "now_other", "soon_replace", "soon_other")
 
 
-def _disk_state(disk: dict, c: dict) -> tuple[str, str]:
-    """(words, colour) for a drive: its Drive Health label and score ("Replace soon 45"); a sleeping
-    drive that is not in trouble says Asleep, one not judged yet says so."""
+def _disk_words(disk: dict) -> tuple[str, str]:
+    """(words, tone: crit, warn, ok2 or muted) for a drive: its Drive Health label and score ("Replace
+    soon 45"); a sleeping drive that is not in trouble says Asleep, one not judged yet says so."""
     from backend.drive_health import LABELS
 
     key = str(disk.get("health_label") or "unknown")
     if key not in LABELS:
         key = "unknown"
-    asleep = bool(disk.get("standby")) or str(disk.get("health") or "").lower() == "standby"
-    if asleep and key not in NEEDS_ATTENTION:
-        return "Asleep", c["muted"]
+    if _asleep(disk) and key not in NEEDS_ATTENTION:
+        return "Asleep", "muted"
     score = disk.get("health_score")
     words = LABELS[key] + (f" {int(score)}" if isinstance(score, (int, float)) and key != "unknown" else "")
-    return words, c[_LABEL_TONE.get(key, "muted")]
+    return words, _LABEL_TONE.get(key, "muted")
+
+
+def _asleep(disk: dict) -> bool:
+    return bool(disk.get("standby")) or str(disk.get("health") or "").lower() == "standby"
+
+
+def _disk_state(disk: dict, c: dict) -> tuple[str, str]:
+    """(words, colour) for a drive (_disk_words)."""
+    words, tone = _disk_words(disk)
+    return words, c[tone]
 
 
 def _disk_temp(disk: dict) -> str:
@@ -948,20 +941,263 @@ def page_drawer(page: int, big: bool = False):
     return (_BIG_DRAW if big else _PAGE_DRAW)[PAGE_IDS[page % len(PAGE_IDS)]]
 
 
+# ---------------------------------------------------------------------------
+# Looks (fpstyle-a): Cards and Big and clear here, the others in lcd_looks
+# ---------------------------------------------------------------------------
+
+LOOK_PREF = "lcd_screen_look"  # the household's choice (client preferences); none = Cards or Big and clear
+LOOK_IDS = ("cards", "big", *lcd_looks.LOOKS)  # the gallery's order
+
+
+def look_of(stats: dict | None, prefs: dict | None) -> str:
+    """The look the screen draws: a whole-screen look the household chose, else Cards or Big and clear
+    as the layout's style says (so nothing changed for anyone until they chose)."""
+    chosen = str((prefs or {}).get(LOOK_PREF) or "")
+    if chosen in lcd_looks.LOOKS:
+        return chosen
+    return "big" if big_and_clear(stats) else "cards"
+
+
+def _tone(pct: float, warn: float = 80, crit: float = 92) -> str:
+    return "crit" if pct >= crit else "warn" if pct >= warn else "ok"
+
+
+def _worse(*tones: str) -> str:
+    return next((t for t in ("crit", "warn") if t in tones), "ok")
+
+
+_SIZE = re.compile(r"\s*([0-9.]+)\s*([KMGTP]?)B?\s*$", re.I)
+
+
+def _gb(text: Any) -> float | None:
+    """ "15TB" -> 15000.0 (GB), as read_storage writes sizes; None when it is not a size."""
+    m = _SIZE.match(str(text or ""))
+    if not m:
+        return None
+    return _num(m.group(1)) * {"": 1e-9, "K": 1e-6, "M": 1e-3, "G": 1.0, "T": 1e3, "P": 1e6}[m.group(2).upper()]
+
+
+def _free(storage: dict) -> str:
+    """What is left of the storage ("8TB"), from the used and total sizes; "" when they are unknown."""
+    used, total = _gb(storage.get("used")), _gb(storage.get("total"))
+    if used is None or total is None or total <= 0:
+        return ""
+    left = max(0.0, total - used)
+    return f"{left / 1000:.0f}TB" if left >= 1000 else f"{left:.0f}GB"
+
+
+def _item_storage(stats: dict, unit: float) -> Item:
+    storage = stats.get("storage") or {}
+    pct = _num(storage.get("pct"))
+    free = _free(storage)
+    detail = f"{free} FREE" if free else f"OF {storage.get('total', '')}".strip()
+    return Item("storage", "STORAGE", f"{pct:.0f}%", detail, pct, _tone(pct), unit, "storage", free=free)
+
+
+def _item_cpu(stats: dict, unit: float) -> Item:
+    cpu = stats.get("cpu") or {}
+    util, temp = _num(cpu.get("util")), cpu.get("temp")
+    hot = _tone(_num(temp), 75, 90) if temp is not None else "ok"
+    detail = f"{_num(temp):.0f}°C" if temp is not None else "--°C"
+    return Item("cpu", "CPU", f"{util:.0f}%", detail, util, _worse(_tone(util), hot), unit, "cpu")
+
+
+def _item_mem(stats: dict, unit: float) -> Item:
+    mem = stats.get("mem") or {}
+    pct = _num(mem.get("pct"))
+    detail = f"{_num(mem.get('used_gb')):.1f}G OF {_num(mem.get('total_gb')):.0f}G"
+    return Item("mem", "MEMORY", f"{pct:.0f}%", detail, pct, _tone(pct), unit, "mem")
+
+
+def _item_fans(stats: dict, unit: float) -> Item:
+    rpms = []
+    for fan in stats.get("fans") or []:
+        rpm = fan.get("rpm") if isinstance(fan, dict) else fan
+        if rpm is not None:
+            rpms.append(_num(rpm))
+    n = len(stats.get("fans") or [])
+    uptime = stats.get("uptime")
+    detail = f"UP {uptime}".upper() if uptime and uptime != "?" else f"{n} FAN{'S' if n != 1 else ''}"
+    value = f"{max(rpms):.0f} RPM" if rpms else "N/A"
+    return Item("fans", "FANS", value, detail, None, "ok" if rpms else "muted", unit)
+
+
+def _item_net(stats: dict, unit: float) -> Item:
+    net = stats.get("net") or {}
+    rx, tx = _num(net.get("rx_bytes_sec")), _num(net.get("tx_bytes_sec"))
+    return Item("net", "NETWORK", _rate(rx), f"OUT {_rate(tx)}", _link_pct(max(rx, tx)), "ok", unit, "tx")
+
+
+def _drive_list(stats: dict) -> list[dict]:
+    return [d for d in (stats.get("disks") or []) if isinstance(d, dict)]
+
+
+def _star(disk: dict) -> tuple[str, str, bool]:
+    _words, tone = _disk_words(disk)
+    return (str(disk.get("name") or disk.get("dev") or "?"), "ok" if tone == "ok2" else tone, _asleep(disk))
+
+
+def _item_disks(stats: dict, unit: float) -> Item:
+    drives = _drive_list(stats)
+    if not drives:
+        return Item("disks", "DRIVES", "0", "NO DRIVES", None, "muted", unit)
+    bad = [d for d in drives if d.get("health_label") in NEEDS_ATTENTION]
+    asleep = sum(1 for d in drives if _asleep(d))
+    stars = tuple(_star(d) for d in drives)
+    tone = _worse(*(t for _n, t, _a in stars))
+    if bad:
+        detail = f"{len(bad)} NEED{'S' if len(bad) == 1 else ''} A LOOK"
+    else:
+        detail = f"OK, {asleep} ASLEEP" if asleep else "ALL HEALTHY"
+    return Item("disks", "DRIVES", str(len(drives)), detail, None, tone if bad else "ok", unit, stars=stars)
+
+
+_ITEMS = {
+    "metric-storage": _item_storage,
+    "metric-cpu": _item_cpu,
+    "metric-mem": _item_mem,
+    "metric-fans": _item_fans,
+    "metric-net": _item_net,
+    "metric-disks": _item_disks,
+}
+
+
+def page_items(stats: dict, page: str, now: datetime) -> list[Item]:
+    """The rows a whole-screen look draws for a page: the overview's ticked cards in their order (a
+    warning held on the screen first), each drive, the network, the array and card copy, or the time."""
+    if page == "overview":
+        rows = [_ITEMS[m](stats, u) for m, u in shown_cards(stats.get("layout"))]
+        lcd = stats.get("lcd") or {}
+        if lcd.get("held") == "warning" and lcd.get("warning"):
+            rows.insert(0, Item("alert", "WARNING", "!", str(lcd["warning"]).upper(), None, "crit"))
+        return rows
+    if page == "drives":
+        drives = [d for _label, d in _bay_slots(stats, _drive_list(stats)) if d]
+        rows = []
+        for d in drives:
+            words, _tone_key = _disk_words(d)
+            name, tone, asleep = _star(d)
+            rows.append(
+                Item("drive", name.upper(), _disk_temp(d), words.upper(), None, tone, stars=((name, tone, asleep),))
+            )
+        return rows
+    if page == "network":
+        net = stats.get("net") or {}
+        rx, tx = _num(net.get("rx_bytes_sec")), _num(net.get("tx_bytes_sec"))
+        peak_rx, peak_tx = PEAKS.update(rx, tx)
+        return [
+            Item("rx", "IN", _rate(rx), f"PEAK {_rate(peak_rx)}", _link_pct(rx), "ok", series="rx"),
+            Item("tx", "OUT", _rate(tx), f"PEAK {_rate(peak_tx)}", _link_pct(tx), "ok", series="tx"),
+        ]
+    if page == "copy":
+        unraid = stats.get("unraid") or {}
+        pc = unraid.get("parity_check") or {}
+        copy = stats.get("copy_state") or {}
+        active = bool(copy.get("active"))
+        progress = _num(copy.get("progress"))
+        if unraid.get("available"):
+            disks = (unraid.get("disks") or {}).get("total", 0)
+            state, detail = str(unraid.get("state") or "UNKNOWN").upper(), f"{disks} DISKS"
+        else:
+            state, detail = "N/A", "STANDALONE"
+        parity = _num(pc.get("progress_pct")) if pc.get("active") else None
+        tone = "ok" if unraid.get("is_healthy", True) else "crit"
+        doing = str(copy.get("status") or "").upper() if active else "NOTHING TO COPY"
+        return [
+            Item("array", "ARRAY", state, detail, parity, tone),
+            Item("copy", "COPY", f"{progress:.0f}%" if active else "IDLE", doing, progress if active else None),
+        ]
+    return [Item("time", "TIME", _clock(stats.get("layout"), now), now.strftime("%a %d %b").upper())]
+
+
+def _scope_values(stats: dict) -> dict[str, float]:
+    """The readings the oscilloscope keeps, as percents (network on the link's square-root scale)."""
+    net = stats.get("net") or {}
+    return {
+        "cpu": _num((stats.get("cpu") or {}).get("util")),
+        "mem": _num((stats.get("mem") or {}).get("pct")),
+        "storage": _num((stats.get("storage") or {}).get("pct")),
+        "rx": _link_pct(_num(net.get("rx_bytes_sec"))),
+        "tx": _link_pct(_num(net.get("tx_bytes_sec"))),
+    }
+
+
+def _held_warning(stats: dict) -> bool:
+    lcd = stats.get("lcd") or {}
+    return lcd.get("held") == "warning" and bool(lcd.get("warning"))
+
+
+def parts_for(stats: dict | None, page: int, prefs: dict | None = None, now: datetime | None = None) -> int:
+    """How many parts the page has in the chosen look (1 for Cards, Big and clear and a held warning)."""
+    stats = stats or {}
+    prefs = prefs if prefs is not None else stats.get("client_preferences")
+    look = look_of(stats, prefs)
+    if look not in lcd_looks.LOOKS or _held_warning(stats):
+        return 1
+    name = PAGE_IDS[int(_num(page)) % len(PAGE_IDS)]
+    rows = page_items(stats, name, now or _local_now(stats.get("layout")))
+    return len(lcd_looks.split(rows, lcd_looks.LOOKS[look]))
+
+
+def scene_for(stats: dict, page: int, c: dict, now: datetime | None, part: int, look: str) -> Scene:
+    """What a whole-screen look draws for this page and part."""
+    layout = stats.get("layout") or {}
+    now = now or _local_now(layout)
+    name = PAGE_IDS[page % len(PAGE_IDS)]
+    rows = page_items(stats, name, now)
+    parts = lcd_looks.split(rows, lcd_looks.LOOKS[look])
+    k = 0 if _held_warning(stats) else int(_num(part)) % len(parts)  # a held warning is on the first part
+    status = str(stats.get("status") or "OK")
+    tone = _status_tone(status)
+    drives = _drive_list(stats)
+    lcd = stats.get("lcd") or {}
+    return Scene(
+        c=c,
+        items=parts[k],
+        name=str(stats.get("name") or "Kiboto"),
+        status=status,
+        status_tone=tone,
+        warning=str(lcd.get("warning") or "") if _held_warning(stats) else "",
+        time=_clock(layout, now),
+        date=now.strftime("%a %d %b").upper(),
+        long_date=now.strftime("%A %d %B").replace(" 0", " "),
+        hour=now.hour,
+        page=name,
+        part=k,
+        parts=len(parts),
+        hero=name == "clock",
+        night=lcd.get("held") == "night" or now.hour >= 22 or now.hour < 7,
+        idle=bool(drives) and all(_asleep(d) for d in drives),
+        all_items=rows,
+    )
+
+
 def render_frame(
-    stats: dict | None, page: int | None = None, now: datetime | None = None, prefs: dict | None = None
+    stats: dict | None,
+    page: int | None = None,
+    now: datetime | None = None,
+    prefs: dict | None = None,
+    part: int = 0,
+    look: str | None = None,
 ) -> Image.Image:
-    """One 640×172 landscape LCD frame (RGB) for the given stats and page."""
+    """One 640×172 landscape LCD frame (RGB) for the given stats and page, in the chosen look (or `look`),
+    part `part` of the page where the look shows it in parts."""
     stats = stats or {}
     if page is None:
         page = (stats.get("lcd") or {}).get("page", 0)
     page = int(_num(page)) % len(_PAGES)
-    c = palette(prefs if prefs is not None else stats.get("client_preferences"))
+    prefs = prefs if prefs is not None else stats.get("client_preferences")
+    c = palette(prefs)
+    look = look if look in LOOK_IDS else look_of(stats, prefs)
     img = Image.new("RGB", (WIDTH, HEIGHT), c["bg"])
     draw = ImageDraw.Draw(img)
-    _header(draw, stats, page, c, now)
-    draw_page = page_drawer(page, big_and_clear(stats))
     try:
+        lcd_looks.SCOPE.note(_scope_values(stats))  # the oscilloscope's ten minutes, whatever look is on
+        if look in lcd_looks.LOOKS:
+            lcd_looks.LOOKS[look].draw(draw, scene_for(stats, page, c, now, part, look))
+            return img
+        _header(draw, stats, page, c, now)
+        draw_page = page_drawer(page, look == "big")
         if draw_page is _page_clock:
             _page_clock(draw, stats, c, now)
         else:
@@ -976,9 +1212,11 @@ def to_framebuffer(img: Image.Image) -> Image.Image:
     return img.transpose(Image.Transpose.ROTATE_270)
 
 
-def preview_png(stats: dict | None, page: int | None = None, prefs: dict | None = None) -> bytes:
+def preview_png(
+    stats: dict | None, page: int | None = None, prefs: dict | None = None, part: int = 0, look: str | None = None
+) -> bytes:
     buf = io.BytesIO()
-    render_frame(stats, page, prefs=prefs).save(buf, "PNG", optimize=True)
+    render_frame(stats, page, prefs=prefs, part=part, look=look).save(buf, "PNG", optimize=True)
     return buf.getvalue()
 
 
@@ -987,16 +1225,24 @@ _PREVIEWS: dict[str, tuple[float, bytes]] = {}
 _PREVIEWS_LOCK = threading.Lock()
 
 
-def cached_preview(stats: dict | None, page: int | None, prefs: dict | None, now: float | None = None) -> bytes:
-    """preview_png for the Front panel app, kept PREVIEW_SECS for the same page, readings and choices
-    (several open windows and the page list's pictures share one drawing)."""
+def cached_preview(
+    stats: dict | None,
+    page: int | None,
+    prefs: dict | None,
+    now: float | None = None,
+    part: int = 0,
+    look: str | None = None,
+) -> bytes:
+    """preview_png for the Front panel app, kept PREVIEW_SECS for the same page, part, look, readings and
+    choices (several open windows and the gallery's pictures share one drawing)."""
     now = time.monotonic() if now is None else now
-    key = repr((page, sorted((stats or {}).items(), key=lambda kv: str(kv[0])), sorted((prefs or {}).items())))
+    stats_key = sorted((stats or {}).items(), key=lambda kv: str(kv[0]))
+    key = repr((page, part, look, stats_key, sorted((prefs or {}).items(), key=lambda kv: str(kv[0]))))
     with _PREVIEWS_LOCK:
         hit = _PREVIEWS.get(key)
         if hit is not None and now - hit[0] < PREVIEW_SECS:
             return hit[1]
-    png = preview_png(stats, page, prefs=prefs)
+    png = preview_png(stats, page, prefs=prefs, part=part, look=look)
     with _PREVIEWS_LOCK:
         for k in [k for k, (at, _png) in _PREVIEWS.items() if now - at >= PREVIEW_SECS]:
             del _PREVIEWS[k]
@@ -1008,6 +1254,18 @@ def seconds_to_next_minute(now: float | None = None) -> float:
     """Time until the clock on the LCD changes (a little after the minute turns)."""
     now = time.time() if now is None else now
     return 60.0 - (now % 60.0) + 0.05
+
+
+def _note_parts(state: Any, stats: dict, page: int) -> int:
+    """Tells the page turner how many parts the page has in the chosen look (front_screen.tick turns
+    them before the page); returns the part to draw."""
+    lcd = getattr(state, "lcd", None)
+    if lcd is None or not hasattr(lcd, "part"):
+        return 0
+    n = parts_for(stats, page)
+    with lcd.lock:
+        lcd.parts = n
+        return int(lcd.part) % n
 
 
 def run_loop(fb: Any, max_wait_s: float, screen_off, state) -> None:
@@ -1035,11 +1293,12 @@ def run_loop(fb: Any, max_wait_s: float, screen_off, state) -> None:
         with state.lock:
             stats = dict(state.cached_stats or {})
             page = state.current_lcd_page
+        part = _note_parts(state, stats, page)
         # the same values on the same page in the same minute draw the same frame: skip the render
         # (PERF-16); the minute is part of it for the clock
-        key = (page, time.strftime("%Y%m%d%H%M"), repr(sorted(stats.items(), key=lambda kv: str(kv[0]))))
+        key = (page, part, time.strftime("%Y%m%d%H%M"), repr(sorted(stats.items(), key=lambda kv: str(kv[0]))))
         if key != prev_key:
-            frame = to_framebuffer(render_frame(stats, page))
+            frame = to_framebuffer(render_frame(stats, page, part=part))
             raw = frame.tobytes()
             if raw != prev:
                 fb.write_image(frame)
