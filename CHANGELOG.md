@@ -26,6 +26,8 @@ Settings: after a refresh, a page that still loads shows in its own place instea
 
 Photos viewer: the pressed JPEG/RAW and Favourite buttons are readable in the light look too.
 
+Photos: in the light look, Adjust keeps the photo on the dark viewer; only the tools panel is light.
+
 #### Changed
 
 App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.

@@ -18,3 +18,16 @@ describe('photo viewer pressed buttons', () => {
     });
   }
 });
+
+describe('photo Adjust screen', () => {
+  const rule = (sel) => css.split('\n').find((l) => l.startsWith(sel + ' {')) || '';
+  it('keeps the photo area on the dark viewer colour in every look', () => {
+    expect(rule('.pa-ra')).toContain('background: rgb(var(--kb-scrim-rgb));');
+    expect(rule('.pa-ra')).toContain('color: rgb(var(--kb-on-scrim-rgb));');
+    expect(rule('.pa-ra-crop')).toContain('rgba(var(--kb-scrim-rgb), 0.6)');
+  });
+  it('puts only the tools panel on the panel colour', () => {
+    expect(rule('.pa-rawask, .pa-ra-tools')).toContain('background: var(--lt-b-132023e0, var(--kb-menu-surface));');
+    expect(rule('.pa-ra-tools')).toContain('color: var(--kb-text-strong);');
+  });
+});

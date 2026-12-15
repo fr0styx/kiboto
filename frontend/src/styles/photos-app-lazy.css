@@ -648,7 +648,9 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-vw-side:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pa-vi-line { display: block; }
 .pa-rawask-back { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--kb-shade-40); }
-.pa-rawask { width: min(420px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius); background: var(--lt-b-132023e0, var(--kb-menu-surface)); color: var(--kb-text-strong); box-shadow: 0 12px 36px var(--kb-shade-40); }
+.pa-rawask { width: min(420px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius); color: var(--kb-text-strong); box-shadow: 0 12px 36px var(--kb-shade-40); }
+/* the RAW question and the Adjust tools: the panel colour (light: the light surface) */
+.pa-rawask, .pa-ra-tools { background: var(--lt-b-132023e0, var(--kb-menu-surface)); }
 .pa-rawask-title { margin: 0; font-size: var(--kb-fs); font-weight: 700; }
 .pa-rawask-text { margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); line-height: 1.45; overflow-wrap: anywhere; }
 .pa-rawask-opts { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -727,12 +729,12 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-is-tabs .pa-vw-icon { width: 44px; height: 44px; }
 /* RAW adjustments (raw-adjust.js): the developed photo with the crop over it, the tools beside it */
 .pa-ra-back { position: absolute; inset: 0; z-index: 40; display: flex; background: var(--kb-shade-40); }
-.pa-ra { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; background: var(--lt-b-132023e0, var(--kb-menu-surface)); color: var(--kb-text-strong); }
+.pa-ra { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; background: rgb(var(--kb-scrim-rgb)); color: rgb(var(--kb-on-scrim-rgb)); }
 .pa-ra-stage { position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: hidden; touch-action: none; }
 .pa-ra-img { max-width: 100%; max-height: 100%; user-select: none; }
-.pa-ra-wait { position: absolute; left: 50%; bottom: 16px; margin: 0; padding: 6px 12px; transform: translateX(-50%); border-radius: 16px; background: var(--kb-shade-40); font-size: var(--kb-fs-sm); }
+.pa-ra-wait { position: absolute; left: 50%; bottom: 16px; margin: 0; padding: 6px 12px; transform: translateX(-50%); border-radius: 16px; background: rgba(var(--kb-scrim-rgb), 0.7); font-size: var(--kb-fs-sm); }
 .pa-ra-wait[hidden] { display: none; }
-.pa-ra-crop { position: absolute; border: 2px solid var(--focus-ring); box-shadow: 0 0 0 9999px var(--kb-shade-40); cursor: move; touch-action: none; }
+.pa-ra-crop { position: absolute; border: 2px solid var(--focus-ring); box-shadow: 0 0 0 9999px rgba(var(--kb-scrim-rgb), 0.6); cursor: move; touch-action: none; }
 .pa-ra-crop[hidden] { display: none; }
 .pa-ra-h { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--focus-ring); }
 .pa-ra-h[data-h='n'] { left: 50%; top: 0; cursor: ns-resize; }
@@ -743,7 +745,7 @@ body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }
 .pa-ra-h[data-h='se'] { left: 100%; top: 100%; cursor: nwse-resize; }
 .pa-ra-h[data-h='ne'] { left: 100%; top: 0; cursor: nesw-resize; }
 .pa-ra-h[data-h='sw'] { left: 0; top: 100%; cursor: nesw-resize; }
-.pa-ra-tools { min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; overflow-y: auto; border-left: 1px solid var(--kb-line-14); }
+.pa-ra-tools { min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; overflow-y: auto; border-left: 1px solid var(--kb-line-14); color: var(--kb-text-strong); }
 .pa-ra-title { margin: 0; font-size: var(--kb-fs); font-weight: 700; overflow-wrap: anywhere; }
 .pa-ra-field { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: var(--kb-fs-sm); }
 .pa-ra-field[hidden] { display: none; }
