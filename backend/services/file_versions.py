@@ -126,6 +126,13 @@ def _candidates(real: str, folder: bool = False) -> list[dict[str, Any]]:
     return found
 
 
+def copies(path: str) -> list[dict[str, Any]]:
+    """Every kept copy of the file, newest first, whatever it holds (a damaged file's own blocks
+    included): id, label, created, size, mtime, rel and path. A file put back after damage
+    (damaged_files) tries them one by one, so a copy that reads back whole is found."""
+    return [dict(c) for c in _candidates(os.path.realpath(path))]
+
+
 def is_folder(path: str) -> bool:
     """Whether the item asked about is a folder today (a link is never one)."""
     return os.path.isdir(path) and not os.path.islink(path)
@@ -214,8 +221,11 @@ def version_size(src: str) -> int:
     return total
 
 
-def restore_version(path: str, version_id: str, overwrite: bool = False, binned: list[str] | None = None) -> str:
-    """Copies a version back: beside the file as "<name> (version YYYY-MM-DD HHMM)", or over it.
+def restore_version(
+    path: str, version_id: str, overwrite: bool = False, binned: list[str] | None = None, beside: str = ""
+) -> str:
+    """Copies a version back: beside the file as "<name> (version YYYY-MM-DD HHMM)" (or as
+    `beside`, the name a caller chose), or over it.
     Over it, the file as it is now goes to the Recycle Bin first, where its disk has one, and its
     name there is added to `binned` (SET-05: "Replace current" overwrote it with no copy). A folder
     comes back the same way, as it was in the snapshot (D6). A copy never lands on anything: its
@@ -241,19 +251,34 @@ def restore_version(path: str, version_id: str, overwrite: bool = False, binned:
             _copy_file(src, tmp)
         except PermissionError:  # only its owner may read it: said without the snapshot's path (T37)
             raise PermissionError(f"{os.path.basename(real)} can't be read by Kiboto in that version.") from None
-        owned.like_before(tmp, before)
-        if overwrite:
-            _bin_current(real, binned)
-            os.replace(tmp, real)  # one step: the file is never half-written
-            return real
         stem, ext = os.path.splitext(os.path.basename(real))
-        dest = move_to_free_name(tmp, folder, f"{stem} (version {_stamp(os.stat(src).st_mtime)}){ext}")
-        if dest is None:
-            raise FileExistsError("Too many copies of that version are here already.")
-        return dest
+        name = beside or f"{stem} (version {_stamp(os.stat(src).st_mtime)}){ext}"
+        return put_in_place(tmp, real, overwrite, binned, name, before)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
+
+
+def put_in_place(
+    tmp: str,
+    real: str,
+    overwrite: bool,
+    binned: list[str] | None,
+    name: str,
+    before: os.stat_result | None = None,
+) -> str:
+    """A finished copy `tmp` (in the item's folder) becomes the item: over it, the item as it is
+    now going to the Recycle Bin first (nothing is replaced where no bin takes it), or beside it
+    as `name` under a free name. `before`: whose the item was, which the copy is given."""
+    owned.like_before(tmp, before)
+    if overwrite:
+        _bin_current(real, binned)
+        os.replace(tmp, real)  # one step: the file is never half-written
+        return real
+    dest = move_to_free_name(tmp, os.path.dirname(real), name)
+    if dest is None:
+        raise FileExistsError("Too many copies of that version are here already.")
+    return dest
 
 
 def _stamp(when: float) -> str:

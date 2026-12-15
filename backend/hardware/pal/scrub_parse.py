@@ -68,8 +68,9 @@ MAX_DAMAGED_LISTED = 100
 def parse_zpool_damaged(text: str) -> dict[str, Any]:
     """The files `zpool status -v` names after "Permanent errors have been detected": up to
     MAX_DAMAGED_LISTED of them, how many in all, and how many damaged things have no file name
-    (metadata, objects ZFS can only give a number for)."""
+    (metadata, objects ZFS can only give a number for), the first of those as ZFS says them."""
     files: list[str] = []
+    unnamed: list[str] = []
     count = other = 0
     listing = False
     for raw in (text or "").splitlines():
@@ -81,11 +82,13 @@ def parse_zpool_damaged(text: str) -> dict[str, Any]:
             continue
         if "<" in line and ">" in line:  # <metadata>:<0x1a>, tank/vm:<0x8>
             other += 1
+            if len(unnamed) < MAX_DAMAGED_LISTED:
+                unnamed.append(line)
             continue
         count += 1
         if len(files) < MAX_DAMAGED_LISTED:
             files.append(line)
-    return {"files": files, "count": count, "other": other}
+    return {"files": files, "count": count, "other": other, "unnamed": unnamed}
 
 
 _BTRFS_COUNTS = ("read_errors", "csum_errors", "verify_errors", "super_errors", "uncorrectable_errors")

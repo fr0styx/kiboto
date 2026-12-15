@@ -316,6 +316,8 @@ Settings › Hardware & power › Hardware no longer shows the UPS, fans and tem
 
 Backup: Restore beside an app backup opens the same choice, that backup picked; each off-site version has Apps in it, with Restore this app… for each app it holds.
 
+The damaged-files and scrub-error pool alerts, their notification and the Overview's entry open the list of damaged files instead of Storage.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -535,6 +537,8 @@ Photos: Delete on a pair asks Both files, Only the JPEG or Only the RAW (Both fi
 Turn on a RAW file now works. The turn is saved in the file's XMP sidecar (tiff:Orientation, which Lightroom, darktable and digiKam read). Every other field of the sidecar stays as it was, and the RAW file itself is never written. Thumbnails and the viewer follow the turn. A RAW + JPEG pair turns both files. Undo within 10 minutes puts the sidecar back.
 
 App Center: Restore this app… on an app's page lists every backup that holds the app, newest first, with its date, where it is and its size: the app's own archives and the off-site versions that keep apps and their data. Restore as a copy (the default) makes a new stopped app with its own folder and ports and touches nothing of the running app; Replace this app keeps today's data beside it and asks once, naming the app and the backup's date. It runs as a job with progress and Cancel, is refused with the numbers when there is not room, and wakes a sleeping backup drive only after Wake and restore. For administrators and app managers; each restore is in the Activity log.
+
+Drive Health: when a pool check (a ZFS scrub, or a btrfs scrub's lines in the kernel log) finds files it could not repair, the Automatic checks card says how many and See the files opens a list: each file with its shared folder or private folder, its size and when the check found it, with Put back an earlier version, Open folder and Mark as handled. Put back tries the newest snapshot first, then Kiboto's backups, and takes the first copy that reads back whole, never one that is damaged too; it lands beside the file as "<name> (restored)", or replaces the damaged file after one confirmation, which then goes to the Recycle Bin. It runs as a job and is in the Activity log. Administrators see every file, adults the files they may open, kids and guests none; a sleeping drive is not woken to list it. Pool metadata and files ZFS names only by a number are listed with no file to put back.
 
 #### Security
 

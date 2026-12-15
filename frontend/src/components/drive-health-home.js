@@ -779,11 +779,34 @@ export function nextRun(when, now = Date.now() / 1000) {
 
 const dayTime = (ts) => `${formatDate(ts, { day: 'numeric', month: 'short' })}, ${formatTime(ts)}`;
 
+/** What the pools' last checks (scrubs) found damaged (mkt-b, GET /api/storage/damaged-files/list):
+ *  none, or how many, with the button that opens the list; null when no pool keeps checks. */
+export function damagedLine(damaged) {
+  if (!damaged || !(damaged.checks || []).some((c) => c.state)) return null;
+  const at = Number(damaged.checked_at) || 0;
+  const date = at ? formatDate(at, { day: 'numeric', month: 'short' }) : '';
+  const n = (damaged.items || []).filter((i) => !i.handled).length;
+  if (!n)
+    return [
+      'ok',
+      at
+        ? t('dmf.none_on', 'No damaged files found in the last check, {date}.', { date })
+        : t('dmf.none_yet', 'No check of the pools has run yet.'),
+    ];
+  const said = at
+    ? t('dmf.some_on', 'Damaged files found in the last check, {date}: {n}', { date, n })
+    : t('dmf.some', 'Damaged files found: {n}', { n });
+  return ['warn', said, t('dmf.see', 'See the files')];
+}
+
 /** The automatic checks: the last quick one, a full check owed by a drive that slept through it,
- *  and the next one, with the promise that a sleeping drive is skipped. */
-export function checksHtml(sched, drives = [], bays = new Map(), now = Date.now() / 1000) {
-  if (!sched) return '';
+ *  and the next one, with the promise that a sleeping drive is skipped; then what the pools' last
+ *  checks found damaged (`damaged`). */
+export function checksHtml(sched, drives = [], bays = new Map(), now = Date.now() / 1000, damaged = null) {
+  const harm = damagedLine(damaged);
+  if (!sched && !harm) return '';
   const lines = [];
+  if (!sched) return checksCard(lines, harm);
   const last = Number(sched.last_short_run) || 0;
   if (last)
     lines.push([
@@ -817,9 +840,19 @@ export function checksHtml(sched, drives = [], bays = new Map(), now = Date.now(
       }),
     ]);
   else lines.push(['clock', t('dhh.auto_skip', 'A drive that is asleep then is skipped, never woken.')]);
+  return checksCard(lines, harm);
+}
+
+function checksCard(lines, harm) {
   return html`<section class="dh-box dh-auto-card" aria-labelledby="dh-auto-h">
     <h4 id="dh-auto-h">${t('dhh.auto', 'Automatic checks')}</h4>
-    <ul class="dh-auto">${lines.map(([icon, text]) => html`<li class="is-${icon}">${ICONS[icon]}<span>${text}</span></li>`)}</ul>
+    <ul class="dh-auto">${lines.map(([icon, text]) => html`<li class="is-${icon}">${ICONS[icon]}<span>${text}</span></li>`)}${
+      harm
+        ? html`<li class="is-${harm[0]} dh-auto-damaged">${ICONS[harm[0]]}<span>${harm[1]}${
+            harm[2] ? html` <button type="button" class="dh-link" data-dh-damaged>${harm[2]}</button>` : ''
+          }</span></li>`
+        : ''
+    }</ul>
   </section>`;
 }
 
@@ -838,7 +871,7 @@ export function homeHtml(ctx) {
       </div>
       <aside class="dh-home-side">
         ${tempsHtml(drives, ctx.bays, ctx.limits, ctx.notes)}
-        ${checksHtml(ctx.schedule, drives, ctx.bays)}
+        ${checksHtml(ctx.schedule, drives, ctx.bays, Date.now() / 1000, ctx.damaged)}
         <p class="dh-home-more"><button type="button" class="dh-link" data-dh-nav="compare" data-dh-compare>${t('dh.compare_open', 'Compare all drives')}</button></p>
         <div id="dh-home-retired"></div>
       </aside>

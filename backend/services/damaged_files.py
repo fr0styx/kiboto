@@ -1,0 +1,625 @@
+"""The files a pool error damaged, one by one, each with "Put back an earlier version" (mkt-b).
+
+What is read: each pool's last check as pool_alerts keeps it (`zpool status -v` names ZFS's damaged
+files; nothing more is asked of ZFS), and for btrfs, whose scrub status gives counts only, the
+kernel's own log, where a scrub writes the path of every block it found damaged and whether it
+could repair it (kernel_telemetry, through the host door on Kiboto OS). ext4 and xfs on mdadm name
+no file, and a read the kernel only gives an inode number for would need the disk read to name it:
+those stay the pool alert they are. A file's size, and whether it is still there, are looked at
+only on a pool whose drives are awake: listing never wakes a drive.
+
+Put back: the newest kept copy that reads back whole. The snapshots (file_versions.copies: ZFS's
+own and Kiboto's btrfs ones) and Kiboto's backups (restic, offsite_backup) are tried newest first.
+ZFS and btrfs check every block's checksum as it is read and restic every piece's hash, so a copy
+that is damaged too fails its read, nothing of it stays, and the next one is tried. A snapshot copy
+ZFS itself lists as damaged is never tried. The copy lands beside the file as "<name>
+(restored)<ext>" by default, or over it when asked, the damaged file going to the Recycle Bin.
+"""
+
+from __future__ import annotations
+
+import calendar
+import errno
+import hashlib
+import os
+import re
+import shutil
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+from backend import config
+from backend.config import logger
+from backend.fsutil import atomic_write_json, locked_json, read_json
+
+KINDS_NO_FILE = ("metadata", "object")  # nothing to put back: pool metadata, a file ZFS names by number only
+BACKUP_VERSIONS = 5  # the newest versions of each backup that are looked in
+KEPT_MARKS = 2000
+# a copy whose read failed its checksum: ZFS and btrfs answer EIO (ZFS's own ECKSUM is EBADE inside)
+DAMAGED_READ = {errno.EIO, getattr(errno, "EBADE", 52), getattr(errno, "EILSEQ", 84)}
+NO_ROOM = {errno.ENOSPC, getattr(errno, "EDQUOT", 122), errno.EROFS}
+
+Rights = Callable[[str], tuple[bool, bool]]
+
+
+def _state_file() -> str:
+    return os.path.join(config.DATA_DIR, "damaged_files.json")
+
+
+def _id(pool: str, raw: str) -> str:
+    return hashlib.sha256(f"{pool}\0{raw}".encode("utf-8", "replace")).hexdigest()[:16]
+
+
+# --- what the checks found ---------------------------------------------------------------------
+def zfs_entries(check: dict[str, Any]) -> list[dict[str, Any]]:
+    """The damaged things `zpool status -v` names for one pool: a file by its path, a file only
+    the copy in a snapshot of which is damaged, a file of a dataset that is not mounted, and what
+    has no name (pool metadata; a file deleted since, or one ZFS names by number only)."""
+    damaged = check.get("damaged") or {}
+    pool, found = str(check.get("name") or check.get("id") or ""), check.get("finished_at")
+    out = []
+    for raw in damaged.get("files") or []:
+        raw = str(raw)
+        entry: dict[str, Any] = {"pool": pool, "raw": raw, "found_at": found, "path": ""}
+        head, sep, rest = raw.partition(":")
+        if raw.startswith("/"):
+            entry.update(kind="file", path=os.path.normpath(raw))
+        elif sep and "@" in head:  # tank/data@auto-20261212:/photos/a.jpg
+            entry.update(kind="snapshot_copy", snapshot=head.split("@", 1)[1], rel=rest.lstrip("/"))
+        else:  # tank/data:/photos/a.jpg: a dataset that is not mounted here
+            entry.update(kind="unreachable")
+        out.append(entry)
+    for raw in damaged.get("unnamed") or []:
+        raw = str(raw)
+        kind = "metadata" if raw.startswith("<metadata>") else "object"
+        out.append({"pool": pool, "raw": raw, "found_at": found, "path": "", "kind": kind})
+    for e in out:
+        e["id"] = _id(pool, e["raw"])
+    return out
+
+
+_WHEN = re.compile(r"^\[(\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \d{4})\]")
+_DEVICE = re.compile(r"BTRFS \w+ \(device ([^)]+)\)")
+_SCRUB_PATH = re.compile(
+    r"error at logical (\d+) on dev (\S+?),? physical \d+,? root (\d+),? inode (\d+),? offset \d+,? "
+    r"length \d+,? links \d+ \(path: (.*)\)\s*$"
+)
+_FIXED = re.compile(r"fixed up error at logical (\d+)")
+_UNFIXED = re.compile(r"unable to fixup \(regular\) error at logical (\d+)")
+
+
+def _line_time(line: str) -> float | None:
+    m = _WHEN.match(line.strip())
+    if not m:
+        return None
+    try:
+        return time.mktime(time.strptime(" ".join(m.group(1).split()), "%a %b %d %H:%M:%S %Y"))
+    except ValueError:
+        return None
+
+
+def parse_btrfs_kernel(lines: list[str]) -> list[dict[str, Any]]:
+    """The files a btrfs scrub wrote to the kernel's log as damaged and did not repair: device,
+    root (subvolume id), inode, path within that subvolume, when. A block it fixed from the other
+    copy ("fixed up error at logical …") is not damage that stays."""
+    fixed, unfixed = set(), set()
+    found: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for line in lines or []:
+        if m := _FIXED.search(line):
+            fixed.add(m.group(1))
+        elif m := _UNFIXED.search(line):
+            unfixed.add(m.group(1))
+        elif m := _SCRUB_PATH.search(line):
+            dev = _DEVICE.search(line)
+            logical, on_dev, root, inode, path = m.groups()
+            key = (dev.group(1) if dev else os.path.basename(on_dev), root, path)
+            seen = found.setdefault(
+                key,
+                {
+                    "device": key[0],
+                    "member": os.path.basename(on_dev),
+                    "root": int(root),
+                    "inode": int(inode),
+                    "path": path,
+                    "found_at": _line_time(line),
+                    "logical": set(),
+                },
+            )
+            seen["logical"].add(logical)
+    out = []
+    for e in found.values():
+        logical = e.pop("logical")
+        if logical & unfixed or not logical <= fixed:
+            out.append(e)
+    return out
+
+
+def _disk_of(dev: str) -> str:
+    """sdb1 → sdb, nvme0n1p2 → nvme0n1."""
+    m = re.match(r"^(nvme\d+n\d+|mmcblk\d+)p\d+$", dev) or re.match(r"^([a-z]+?)\d+$", dev)
+    return m.group(1) if m else dev
+
+
+def _of_pool(e: dict[str, Any], check: dict[str, Any], only: bool) -> bool:
+    devices = {d for d in check.get("devices") or [] if d}
+    mine = devices | {_disk_of(d) for d in devices}
+    said = {e.get("device") or "", e.get("member") or ""}
+    return bool(said & mine or {_disk_of(d) for d in said if d} & mine) or (only and not devices)
+
+
+def _subvolume_paths(pool_id: str) -> dict[int, str]:
+    """{subvolume id: its path below the pool's top}, through the host door on Kiboto OS."""
+    from backend.hardware.pal import btrfs_subvolumes
+
+    try:
+        listed = btrfs_subvolumes.list_subvolumes(pool_id)
+    except (OSError, RuntimeError, ValueError, LookupError):
+        logger.debug("[Damaged] the subvolumes of %s could not be read", pool_id, exc_info=True)
+        return {}
+    rows = listed.get("items") if isinstance(listed, dict) else None
+    return {int(r["id"]): str(r.get("path") or "") for r in rows or [] if isinstance(r, dict) and "id" in r}
+
+
+def btrfs_entries(check: dict[str, Any], found: list[dict[str, Any]], only: bool) -> list[dict[str, Any]]:
+    """One btrfs pool's damaged files from the scrub's log lines (parse_btrfs_kernel); `only`: this
+    is the one btrfs pool whose check found errors, so a line naming no drive of it is its."""
+    pool, top = str(check.get("name") or check.get("id") or ""), str(check.get("mountpoint") or "")
+    mine = [e for e in found if _of_pool(e, check, only)]
+    subvols = _subvolume_paths(str(check.get("id") or "")) if any(e["root"] != 5 for e in mine) else {}
+    out = []
+    for e in mine:
+        raw = f"root {e['root']}:{e['path']}"
+        entry: dict[str, Any] = {"pool": pool, "raw": raw, "found_at": e["found_at"] or check.get("finished_at")}
+        below = "" if e["root"] == 5 else subvols.get(e["root"])
+        if top.startswith("/") and below is not None:
+            entry.update(kind="file", path=os.path.normpath(os.path.join(top, below, e["path"].lstrip("/"))))
+        else:
+            entry.update(kind="unreachable", path="")
+        entry["id"] = _id(pool, raw)
+        out.append(entry)
+    return out
+
+
+def _kernel_lines() -> list[str]:
+    from backend.hardware import kernel_telemetry
+
+    got = kernel_telemetry.get_categorized_dmesg(max_lines=1000)
+    return [str(x) for x in (got.get("recent_lines") or [])] if isinstance(got, dict) else []
+
+
+def entries() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(every damaged thing the pools' last checks name, each pool's last check). Nothing is read
+    when no check found anything: the checks are the ones pool_alerts read anyway."""
+    from backend.services import pool_alerts
+
+    checked = pool_alerts.checks()
+    out: list[dict[str, Any]] = []
+    btrfs = [c for c in checked if c.get("fs_type") == "btrfs" and int(c.get("errors") or 0) > 0]
+    for c in checked:
+        if (c.get("damaged") or {}).get("count") or (c.get("damaged") or {}).get("unnamed"):
+            out.extend(zfs_entries(c))
+    if btrfs:
+        found = parse_btrfs_kernel(_kernel_lines())
+        for c in btrfs:
+            out.extend(btrfs_entries(c, found, len(btrfs) == 1))
+    return out, checked
+
+
+# --- marks: handled, put back ------------------------------------------------------------------
+def _state() -> dict[str, Any]:
+    data = read_json(_state_file(), {}) or {}
+    return data if isinstance(data, dict) else {}
+
+
+def _hidden_for(entry: dict[str, Any], marks: dict[str, Any], username: str) -> bool:
+    """Handled for this person: marked by them, or by an administrator for everyone, since the
+    check that found it (a later check that finds it again shows it again)."""
+    found = float(entry.get("found_at") or 0)
+    for m in (marks.get(entry["id"]) or {}).values():
+        if not isinstance(m, dict) or float(m.get("found") or 0) < found:
+            continue
+        if m.get("everyone") or m.get("by") == username:
+            return True
+    return False
+
+
+def mark_handled(entry: dict[str, Any], username: str, everyone: bool, on: bool = True) -> None:
+    """Marks a damaged file as handled, or not any more. An administrator's mark is for everyone;
+    anyone else's only hides it from them (an administrator still sees it)."""
+    with locked_json(_state_file()):
+        data = _state()
+        marks = data.setdefault("handled", {})
+        mine = marks.setdefault(entry["id"], {})
+        if on:
+            mine[username] = {"by": username, "everyone": everyone, "at": time.time(), "found": entry.get("found_at")}
+        else:
+            mine.pop(username, None)
+            if everyone:  # an administrator takes back every mark for everyone
+                for who in [w for w, m in mine.items() if isinstance(m, dict) and m.get("everyone")]:
+                    mine.pop(who, None)
+            if not mine:
+                marks.pop(entry["id"], None)
+        _trim(marks)
+        atomic_write_json(_state_file(), data)
+
+
+def _trim(table: dict[str, Any]) -> None:
+    while len(table) > KEPT_MARKS:
+        table.pop(next(iter(table)), None)
+
+
+def _note_put_back(entry_id: str, record: dict[str, Any]) -> None:
+    with locked_json(_state_file()):
+        data = _state()
+        table = data.setdefault("put_back", {})
+        table.pop(entry_id, None)
+        table[entry_id] = record
+        _trim(table)
+        atomic_write_json(_state_file(), data)
+
+
+# --- the list as a person sees it --------------------------------------------------------------
+def _pool_asleep(mountpoint: str) -> bool:
+    """Whether a pool's drives are known to be asleep (asked without waking them)."""
+    if not mountpoint:
+        return False
+    try:
+        from backend.hardware import power_state
+        from backend.services.rag_standby import is_backing_disk_in_standby
+
+        return bool(is_backing_disk_in_standby(mountpoint, unknown=power_state.CHECK))
+    except (ImportError, OSError, ValueError, RuntimeError):
+        logger.debug("[Damaged] standby check for %s failed", mountpoint, exc_info=True)
+        return False
+
+
+def _shares() -> dict[str, str]:
+    from backend.hardware.pal_storage import get_storage_platform
+
+    try:
+        listed = get_storage_platform().list_shares()
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("[Damaged] the shared folders could not be read", exc_info=True)
+        return {}
+    return {str(s.name): os.path.normpath(str(s.mountpoint)) for s in listed if getattr(s, "mountpoint", "")}
+
+
+def where(path: str, shares: dict[str, str]) -> dict[str, Any]:
+    """Where a file is, in the household's words: a shared folder's name, or whose private folder,
+    and the folders below it ("Photos", ["2024"]). Read from the path's words: no disk is looked at."""
+    from backend import places
+
+    norm = os.path.normpath(path)
+    for root in places.homes_roots():
+        if norm.startswith(root.rstrip("/") + "/"):
+            parts = norm[len(root.rstrip("/")) + 1 :].split("/")
+            if len(parts) > 1:
+                return {"kind": "home", "name": parts[0].lower(), "folders": parts[1:-1]}
+    best = max(
+        (n for n, mp in shares.items() if norm.startswith(mp.rstrip("/") + "/")),
+        key=lambda n: len(shares[n]),
+        default="",
+    )
+    if best:
+        return {"kind": "share", "name": best, "folders": norm[len(shares[best].rstrip("/")) + 1 :].split("/")[:-1]}
+    return {"kind": "other", "name": "", "folders": []}
+
+
+def _looked_at(path: str) -> tuple[int | None, bool | None]:
+    """(size, gone) of a file on an awake pool."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return None, True
+    except OSError:
+        return None, None
+    return int(st.st_size), False
+
+
+def _sees(principal: Any, entry: dict[str, Any], awake: bool, admin: bool) -> bool:
+    """Admins see every damaged thing; anyone else the files they may open today (homes stay
+    private), and what has no file only with storage rights. A file on a sleeping pool is not
+    looked up for them: that would wake it."""
+    if admin:
+        return True
+    if not entry["path"]:
+        return entry["kind"] in KINDS_NO_FILE and principal.has_any_scope(
+            "storage:read", "storage:write", "storage:admin"
+        )
+    if not awake:
+        return False
+    from backend.services.path_access import user_can_access_path
+
+    return user_can_access_path(entry["path"], principal)
+
+
+def listing(principal: Any, rights: Rights, include_handled: bool = False) -> dict[str, Any]:
+    """The damaged files this person may see, each with what they may do (`rights(path)`: may
+    put back a copy, may replace), and each pool's last check for the empty state."""
+    from backend.services.path_access import files_admin
+
+    found, checked = entries()
+    admin = files_admin(principal)
+    username = str(getattr(principal, "username", "") or "")
+    state = _state()
+    marks, put = state.get("handled") or {}, state.get("put_back") or {}
+    awake = {c["name"]: not _pool_asleep(c.get("mountpoint") or "") for c in checked}
+    shares = _shares() if any(e["path"] for e in found) else {}
+    items, handled, asleep = [], 0, False
+    for e in found:
+        pool_awake = awake.get(e["pool"], True)
+        if not _sees(principal, e, pool_awake, admin):
+            asleep = asleep or (not pool_awake and bool(e["path"]))
+            continue
+        hidden = _hidden_for(e, marks, username)
+        handled += int(hidden)
+        if hidden and not include_handled:
+            continue
+        items.append(_item(e, shares, pool_awake, admin, rights, hidden, put.get(e["id"])))
+    return {
+        "checks": [
+            {"pool": c["name"], "state": c.get("state") or "", "finished_at": c.get("finished_at")} for c in checked
+        ],
+        "checked_at": max((float(c["finished_at"]) for c in checked if c.get("finished_at")), default=None),
+        "items": items,
+        "handled": handled,
+        "more": _more(checked, admin),
+        "asleep": asleep,
+    }
+
+
+def _more(checked: list[dict[str, Any]], admin: bool) -> int:
+    """Damaged files ZFS counted beyond the ones it lists (zpool status -v lists the first 100 here)."""
+    if not admin:
+        return 0
+    return sum(
+        max(0, int((c.get("damaged") or {}).get("count") or 0) - len((c.get("damaged") or {}).get("files") or []))
+        for c in checked
+    )
+
+
+def _item(
+    e: dict[str, Any],
+    shares: dict[str, str],
+    awake: bool,
+    admin: bool,
+    rights: Rights,
+    handled: bool,
+    put: Any,
+) -> dict[str, Any]:
+    path = e["path"]
+    size, gone = _looked_at(path) if path and awake else (None, None)
+    place = where(path, shares) if path else {"kind": "other", "name": "", "folders": []}
+    can_copy = can_replace = False
+    if e["kind"] == "file" and place["kind"] in ("share", "home"):
+        # an admin's rights on a sleeping pool are its role's: asking the folders would wake the drives
+        can_copy, can_replace = rights(path) if awake else (admin, admin)
+        can_replace = can_replace and gone is not True  # nothing to replace: it comes back in its place
+    return {
+        "id": e["id"],
+        "pool": e["pool"],
+        "kind": e["kind"],
+        "name": os.path.basename(path) if path else (os.path.basename(str(e.get("rel") or "")) or ""),
+        "path": path,
+        "where": place,
+        "size": size,
+        "gone": gone,
+        "found_at": e.get("found_at"),
+        "handled": handled,
+        "can_copy": bool(can_copy),
+        "can_replace": bool(can_replace),
+        "raw": e["raw"] if admin else "",
+        "snapshot": str(e.get("snapshot") or "") if admin else "",
+        "put_back": put if isinstance(put, dict) else None,
+    }
+
+
+def find(entry_id: str) -> dict[str, Any] | None:
+    found, _checked = entries()
+    return next((e for e in found if e["id"] == entry_id), None)
+
+
+def sees(principal: Any, entry: dict[str, Any]) -> bool:
+    """Whether this person sees this damaged thing (the list's own rule), for an action on it."""
+    from backend.services.path_access import files_admin
+
+    admin = files_admin(principal)
+    return _sees(principal, entry, True, admin)  # asked for: the drive may be woken
+
+
+# --- put back -------------------------------------------------------------------------------------
+def _known_bad(found: list[dict[str, Any]], pool: str) -> set[tuple[str, str]]:
+    """The snapshot copies ZFS lists as damaged in this pool: (snapshot, path in its dataset)."""
+    return {
+        (str(e.get("snapshot")), str(e.get("rel"))) for e in found if e["pool"] == pool and e["kind"] == "snapshot_copy"
+    }
+
+
+def _snapshot_sources(path: str, bad: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    from backend.services import file_versions
+
+    out = []
+    for c in file_versions.copies(path):
+        zfs = str(c.get("id") or "").startswith("zfs:")
+        if zfs and (str(c.get("label")), str(c.get("rel") or "").lstrip("/")) in bad:
+            continue  # ZFS says this copy is damaged too
+        out.append({"kind": "snapshot", "id": c["id"], "when": float(c.get("created") or 0), "label": c.get("label")})
+    return out
+
+
+def _iso_time(text: Any) -> float:
+    """A backup version's time as restic gives it ("2026-12-10T02:00:00.123+01:00"), to the second
+    and taken as UTC: the order of the copies is what it decides."""
+    try:
+        return float(calendar.timegm(time.strptime(str(text or "")[:19], "%Y-%m-%dT%H:%M:%S")))
+    except ValueError:
+        return 0.0
+
+
+def _covers(paths: list[Any], path: str) -> bool:
+    return any(path == str(p) or path.startswith(str(p).rstrip("/") + "/") for p in paths or [])
+
+
+def _backup_sources(path: str) -> list[dict[str, Any]]:
+    """The newest versions of each Kiboto backup (restic) that backs up the file's folder; a backup
+    whose disk is not connected is left out."""
+    from backend.services import offsite_backup
+
+    out = []
+    for repo in offsite_backup.list_repos():
+        location = str(repo.get("location") or "")
+        if not repo.get("initialized") or not _covers(repo.get("paths") or [], path):
+            continue
+        if location.startswith("/") and offsite_backup.disk_missing(location):
+            continue
+        try:
+            versions = offsite_backup.snapshots(str(repo["id"]))
+        except (OSError, RuntimeError, ValueError, LookupError):
+            logger.info("[Damaged] the versions of backup %s could not be read", repo.get("id"), exc_info=True)
+            continue
+        for v in [v for v in versions if _covers(v.get("paths") or [], path)][:BACKUP_VERSIONS]:
+            out.append(
+                {
+                    "kind": "backup",
+                    "repo": str(repo["id"]),
+                    "name": str(repo.get("name") or ""),
+                    "id": str(v["id"]),
+                    "when": _iso_time(v.get("time")),
+                }
+            )
+    return out
+
+
+def _from_backup(src: dict[str, Any], path: str, overwrite: bool, binned: list[str], beside: str) -> str:
+    """One file out of a backup version (restic checks each piece's hash as it restores), made
+    whole in a hidden folder beside the file, then put in place."""
+    from backend.services import file_versions, offsite_backup
+
+    folder, name = os.path.dirname(path), os.path.basename(path)
+    listed = offsite_backup.browse(src["repo"], src["id"], folder)
+    if not any(e.get("name") == name and not e.get("is_dir") for e in listed):
+        raise FileNotFoundError("Not in this backup version.")
+    stage = tempfile.mkdtemp(prefix=".kiboto-restore-", dir=folder)
+    try:
+        offsite_backup.restore(src["repo"], src["id"], path, stage)
+        got = os.path.join(stage, path.lstrip("/"))
+        if os.path.islink(got) or not os.path.isfile(got):
+            raise FileNotFoundError("The backup gave back no file.")
+        try:
+            before: os.stat_result | None = os.lstat(path)
+        except OSError:
+            before = None
+        return file_versions.put_in_place(got, path, overwrite, binned, beside, before)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def put_back(
+    path: str,
+    overwrite: bool,
+    bad: set[tuple[str, str]] | None = None,
+    on_try: Callable[[dict[str, Any], int, int], Any] | None = None,
+) -> dict[str, Any]:
+    """Puts back the newest copy that reads back whole: {state: "done", to, source, in_bin} or
+    {state: "failed", error, tried}. error: no_copy (nothing keeps a copy), no_good_copy (every
+    copy is damaged too or can't be read), no_room, no_bin (Replace found no Recycle Bin to take
+    the damaged file, so nothing was replaced), too_many (no free name beside it)."""
+    from backend.services import file_versions
+
+    gone = not os.path.lexists(path)
+    stem, ext = os.path.splitext(os.path.basename(path))
+    beside = os.path.basename(path) if gone else f"{stem} (restored){ext}"
+    overwrite = overwrite and not gone
+    sources = _snapshot_sources(path, bad or set()) + _backup_sources(path)
+    sources.sort(key=lambda s: s["when"], reverse=True)
+    binned: list[str] = []
+    tried = 0
+    for n, src in enumerate(sources):
+        if on_try:
+            on_try(src, n, len(sources))
+        tried += 1
+        try:
+            if src["kind"] == "snapshot":
+                dest = file_versions.restore_version(path, src["id"], overwrite=overwrite, binned=binned, beside=beside)
+            else:
+                dest = _from_backup(src, path, overwrite, binned, beside)
+        except FileExistsError as e:
+            return {
+                "state": "failed",
+                "error": "no_bin" if str(e) == file_versions.NO_BIN else "too_many",
+                "tried": tried,
+            }
+        except OSError as e:
+            if e.errno in NO_ROOM:
+                return {"state": "failed", "error": "no_room", "tried": tried}
+            why = "damaged" if e.errno in DAMAGED_READ else "unreadable"
+            logger.info("[Damaged] the copy of %s from %s is %s: %s", path, src.get("label") or src["id"], why, e)
+            continue
+        except (RuntimeError, ValueError, LookupError) as e:  # a backup that could not be read now
+            logger.info("[Damaged] backup %s could not give %s back: %s", src.get("name"), path, e)
+            continue
+        source = {"kind": src["kind"], "when": src["when"], "name": src.get("name") or ""}
+        return {"state": "done", "to": dest, "source": source, "in_bin": bool(binned), "replaced": overwrite}
+    return {"state": "failed", "error": "no_good_copy" if tried else "no_copy", "tried": tried}
+
+
+def _spawn(work: Callable[[], Any]) -> None:
+    threading.Thread(target=work, name="damaged-put-back", daemon=True).start()
+
+
+def start_put_back(
+    entry: dict[str, Any],
+    overwrite: bool,
+    username: str,
+    done: Callable[[dict[str, Any]], Any] | None = None,
+) -> str:
+    """Puts a damaged file back as a job with progress (Jobs); the list shows how it went. Returns
+    the job's id."""
+    from backend.services.jobs import job_manager
+
+    path = entry["path"]
+    name = os.path.basename(path)
+    found, _checked = entries()
+    bad = _known_bad(found, entry["pool"])
+    job = job_manager.register(
+        "restore", f"Put back {name}", owner=username or None, title_id="jobs.t.put_back", title_params={"name": name}
+    )
+    record = {
+        "state": "running",
+        "at": time.time(),
+        "by": username,
+        "how": "replace" if overwrite else "beside",
+        "job": job.id,
+    }
+    _note_put_back(entry["id"], record)
+
+    def on_try(src: dict[str, Any], n: int, total: int) -> None:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(src["when"])) if src["when"] else ""
+        job_manager.update(
+            job.id,
+            percent=round(100.0 * n / max(1, total), 1),
+            detail=f"Trying the copy from {when}",
+            detail_id="dmf.job_trying",
+            detail_params={"when": when},
+        )
+
+    def work() -> None:
+        result: dict[str, Any] = {"state": "failed", "error": "broken", "tried": 0}
+        try:
+            result = put_back(path, overwrite, bad, on_try)
+        except (OSError, RuntimeError, ValueError, LookupError, TypeError) as e:
+            logger.warning("[Damaged] putting back %s failed: %s", path, e)
+        finally:  # the job and the list say it ended, whatever broke
+            _note_put_back(entry["id"], {**record, **result, "at": time.time()})
+            if result["state"] == "done":
+                job_manager.finish(job.id, "done")
+            else:
+                why = result["error"]
+                job_manager.finish(job.id, "error", error=f"Nothing was put back ({why})", error_id=f"dmf.e_{why}")
+        if done:
+            done(result)
+
+    _spawn(work)
+    return job.id

@@ -8921,6 +8921,63 @@
     "title": "CreateVmSnapshotResponse",
     "type": "object"
    },
+   "DamagedList": {
+    "properties": {
+     "asleep": {
+      "default": false,
+      "title": "Asleep",
+      "type": "boolean"
+     },
+     "can_mark": {
+      "default": false,
+      "title": "Can Mark",
+      "type": "boolean"
+     },
+     "checked_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked At"
+     },
+     "checks": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Checks",
+      "type": "array"
+     },
+     "handled": {
+      "default": 0,
+      "title": "Handled",
+      "type": "integer"
+     },
+     "items": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "more": {
+      "default": 0,
+      "title": "More",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "checks",
+     "items"
+    ],
+    "title": "DamagedList",
+    "type": "object"
+   },
    "DataPlaceOut": {
     "properties": {
      "folder": {
@@ -39489,6 +39546,44 @@
     "title": "GuardSettings",
     "type": "object"
    },
+   "HandledIn": {
+    "properties": {
+     "handled": {
+      "default": true,
+      "title": "Handled",
+      "type": "boolean"
+     },
+     "id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "HandledIn",
+    "type": "object"
+   },
+   "HandledOut": {
+    "properties": {
+     "handled": {
+      "title": "Handled",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "handled"
+    ],
+    "title": "HandledOut",
+    "type": "object"
+   },
    "HealthResponse": {
     "additionalProperties": true,
     "description": "GET /health",
@@ -64624,6 +64719,43 @@
      }
     },
     "title": "PutAppStopResponse",
+    "type": "object"
+   },
+   "PutBackIn": {
+    "properties": {
+     "how": {
+      "default": "beside",
+      "enum": [
+       "beside",
+       "replace"
+      ],
+      "title": "How",
+      "type": "string"
+     },
+     "id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "PutBackIn",
+    "type": "object"
+   },
+   "PutBackOut": {
+    "properties": {
+     "job": {
+      "title": "Job",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job"
+    ],
+    "title": "PutBackOut",
     "type": "object"
    },
    "PutFolderKindResponse": {
@@ -125559,6 +125691,150 @@
     "x-required-scopes": [
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/storage/damaged-files/handled": {
+   "post": {
+    "description": "Marks a damaged file as handled (or not). An administrator's mark hides it for everyone,\nanyone else's for them alone; a later check that finds it again shows it again.",
+    "operationId": "mark_handled_api_v1_storage_damaged_files_handled_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HandledIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HandledOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Mark Handled",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/damaged-files/list": {
+   "get": {
+    "description": "The damaged files the last checks found that this person may see, each with what they may\ndo; `handled` also lists those marked as handled. No drive is woken.",
+    "operationId": "damaged_list_api_v1_storage_damaged_files_list_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "handled",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Handled",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DamagedList"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Damaged List",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "shares:user_write",
+     "storage:read",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/damaged-files/put-back": {
+   "post": {
+    "description": "Puts the newest good copy back, as a job: beside the file as \"<name> (restored)\", or over\nit (`how` \"replace\"; the damaged file goes to the Recycle Bin). Refused like an earlier\nversion's restore (403) for someone who may not write there or replace it.",
+    "operationId": "put_back_api_v1_storage_damaged_files_put_back_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PutBackIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PutBackOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Back",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },

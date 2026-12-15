@@ -44,8 +44,9 @@ def test_the_files_zfs_names_are_read_and_the_rest_is_counted():
         "tank/data@snap1:/old/report.pdf",
     ]
     assert out["count"] == 3 and out["other"] == 2  # metadata and an object without a name
-    assert parse_zpool_damaged(CLEAN) == {"files": [], "count": 0, "other": 0}
-    assert parse_zpool_damaged("") == {"files": [], "count": 0, "other": 0}
+    assert out["unnamed"] == ["<metadata>:<0x1a>", "tank/vm:<0x8>"]
+    assert parse_zpool_damaged(CLEAN) == {"files": [], "count": 0, "other": 0, "unnamed": []}
+    assert parse_zpool_damaged("") == {"files": [], "count": 0, "other": 0, "unnamed": []}
     assert parse_zpool_scan(DAMAGED)["errors"] == 3  # the scan line is read as before
 
 

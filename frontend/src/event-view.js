@@ -27,6 +27,7 @@ const PLACE_NAMES = {
   calendar: ['mgmt.sidebar_calendar', 'Calendar'], // an invitation in the person's own news
   cards: ['mgmt.sidebar_copy', 'Card copies'],
   drives: ['dh.title', 'Drive Health'],
+  'drives/damaged': ['dmf.place', 'Damaged files'],
   events: ['mgmt.sidebar_events', 'Event Log'],
   files: ['mgmt.sidebar_files', 'Files'],
   hardware: ['mgmt.sidebar_hardware', 'Hardware'],

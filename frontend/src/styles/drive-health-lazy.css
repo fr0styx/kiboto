@@ -351,6 +351,8 @@ button.dhf-sled:hover .dhf-open, button.dhf-sled:focus-visible .dhf-open { displ
 .dh-auto li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--kb-space-2); align-items: start; }
 .dh-auto .dh-hbtn-icon { width: 16px; height: 16px; color: var(--muted); }
 .dh-auto .is-ok .dh-hbtn-icon { color: var(--ok); }
+.dh-auto .is-warn .dh-hbtn-icon { color: var(--warn); }
+.dh-auto-damaged .dh-link { min-height: 24px; font-size: var(--kb-fs-xs); }
 /* what changed lately */
 .dh-changes-card .dh-changes { gap: 0; }
 .dh-changes-card .dh-change {

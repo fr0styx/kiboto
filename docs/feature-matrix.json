@@ -249,6 +249,13 @@
           "note": "From a week of stored readings: an error count that keeps rising, a drive that runs warmer, an SSD that wears fast, each in one plain line that lowers the score; a failure count that keeps rising raises the risk too. No failure date is predicted. One setting for the machine: Home (the usual thresholds) or Careful (earlier warnings and alerts). SAS drives: grown defects, errors they could not correct (at Home only new read and verify ones since Kiboto first saw the drive; Careful counts all) and start-stop cycles. NVMe drives: their own error log on the drive's page, harmless entries marked, new real errors a finding. Nothing wakes a drive."
         },
         {
+          "name": "Files a pool check found damaged, with an earlier version put back",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "When a check of a ZFS pool (zpool status -v) or a btrfs pool (the scrub's lines in the kernel log) finds files it could not repair, Drive Health's Automatic checks card says how many and opens the list; the pool alert, its notification and the Overview open it too. Each file shows its shared folder or private folder, its size and when the check found it, with Put back an earlier version, Open folder and Mark as handled. Put back tries the newest snapshot first, then Kiboto's backups, and uses the first copy that reads back whole (a copy ZFS also lists as damaged is never read); it lands beside the file as \"<name> (restored)\", or replaces it after one confirmation with the damaged file in the Recycle Bin. It runs as a job and is recorded in Activity. Administrators see every file; adults only files they may open; kids and guests never. A sleeping drive is not woken to list it. Pool metadata and files ZFS names only by number are listed with no file to put back. ext4, XFS and mdadm name no files, and btrfs read errors outside a scrub name only an inode number, so those are not listed. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "block_topology",
           "name": "Disk partition table & block filesystem map (lsblk)",
           "beside": "view",

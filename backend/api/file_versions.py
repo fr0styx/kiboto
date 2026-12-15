@@ -75,7 +75,9 @@ def _lands_well(target: str) -> bool:
     return in_a_shared_folder(parent) or bool(places.home_owner(parent))
 
 
-def _refusal(target: str, folder: bool, principal: AuthenticatedPrincipal, overwrite: bool) -> HTTPException | None:
+def restore_refusal(
+    target: str, folder: bool, principal: AuthenticatedPrincipal, overwrite: bool
+) -> HTTPException | None:
     """Why this person may not restore this version here (copy, or replace with `overwrite`), or None."""
     if not principal.has_any_scope(*WRITE_SCOPES):
         return HTTPException(status_code=403, detail="Your account can't restore files.")
@@ -109,8 +111,8 @@ def get_versions(path: str, principal: AuthenticatedPrincipal = Depends(get_curr
         "path": target,
         "folder": folder,
         "versions": versions,
-        "can_copy": _refusal(target, folder, principal, overwrite=False) is None,
-        "can_replace": _refusal(target, folder, principal, overwrite=True) is None,
+        "can_copy": restore_refusal(target, folder, principal, overwrite=False) is None,
+        "can_replace": restore_refusal(target, folder, principal, overwrite=True) is None,
     }
 
 
@@ -126,7 +128,11 @@ def versions_available(path: str, principal: AuthenticatedPrincipal = Depends(ge
     if folder_asleep(os.path.dirname(target)):
         return {"available": False, "count": 0, "state": "asleep"}
     count = file_versions.count_versions(target)
-    if count and file_versions.is_folder(target) and _refusal(target, True, principal, overwrite=False) is not None:
+    if (
+        count
+        and file_versions.is_folder(target)
+        and restore_refusal(target, True, principal, overwrite=False) is not None
+    ):
         return {"available": False, "count": 0, "state": "ok"}  # a folder's versions are only restored
     return {"available": count > 0, "count": count, "state": "ok"}
 
@@ -157,13 +163,13 @@ def restore_version(req: RestoreVersionIn, principal: AuthenticatedPrincipal = D
     target = _inside(req.path)
     check_user_path_access(target, principal, write=True)
     folder = file_versions.is_folder(target)
-    refused = _refusal(target, folder, principal, overwrite=req.overwrite)
+    refused = restore_refusal(target, folder, principal, overwrite=req.overwrite)
     if refused is not None:
         raise refused
     binned: list[str] = []
     try:
         src = file_versions.version_path(target, req.version, folder=folder)
-        with _room(principal, os.path.dirname(target), file_versions.version_size(src)):
+        with restore_room(principal, os.path.dirname(target), file_versions.version_size(src)):
             dest = file_versions.restore_version(target, req.version, overwrite=req.overwrite, binned=binned)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None
@@ -177,7 +183,7 @@ def restore_version(req: RestoreVersionIn, principal: AuthenticatedPrincipal = D
 
 
 @contextlib.contextmanager
-def _room(principal: AuthenticatedPrincipal, folder: str, need: int) -> Iterator[None]:
+def restore_room(principal: AuthenticatedPrincipal, folder: str, need: int) -> Iterator[None]:
     """Holds `need` bytes against the person's space while the restore writes (507 when it would go
     over it), and refuses one that would leave less than the pool's last free gigabyte."""
     from backend.api.files.uploads import room_for
