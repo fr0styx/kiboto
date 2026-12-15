@@ -34,6 +34,7 @@ from backend.services import (
     photo_tiles,
     photo_timeline,
     photo_xmp,
+    raw_develop,
     sleep_wait,
 )
 from backend.services.path_access import check_user_path_access
@@ -132,21 +133,44 @@ def fs_formats() -> dict[str, Any]:
     return photo_formats.table()
 
 
-def _copy_response(target: str, limit: int, edit: dict[str, Any] | None, download: bool, v: str | None) -> Response:
+_NOT_DEVELOPED = {  # raw_develop.NotDeveloped's codes a person is told about (others: the preview)
+    "busy": (503, "raw_busy"),
+    "too_large": (413, "raw_too_large"),
+    "failed": (422, "raw_failed"),
+}
+
+
+def _develop_here(target: str, asked: bool) -> bool:
+    """Whether a RAW file's picture is its development on this NAS (asked, the household's switch
+    on, LibRaw here, not in an encrypted or cloud folder); else its preview, as before."""
+    return asked and photo_formats.is_raw(target) and raw_develop.enabled() and not raw_develop.left_alone(target)
+
+
+def _copy_response(
+    target: str, limit: int, edit: dict[str, Any] | None, download: bool, v: str | None, develop: bool = False
+) -> Response:
     try:
-        found = photo_screen.copy(target, limit, edit)
+        found = photo_screen.copy(target, limit, edit, develop)
     except photo_screen.TooLarge as e:
         raise ApiError(413, str(e), "picture_too_large", text=said("photo_too_large")) from e
+    except raw_develop.NotDeveloped as e:
+        status, key = _NOT_DEVELOPED.get(e.code, (422, "raw_failed"))
+        err = ApiError(status, e.detail, key)  # Photos says it in the reader's language (rawd.err_*)
+        if e.code == "busy":
+            err.headers = {"Retry-After": "5"}
+        raise err from e
     if found is None:
         raise ApiError(415, "This picture can't be shown", "no_preview", text=said("photo_no_preview"))
     data, mime = found
-    headers = {"ETag": photo_screen.etag(target, limit, edit), "Cache-Control": _cache_control(v, target)}
+    headers = {"ETag": photo_screen.etag(target, limit, edit, develop), "Cache-Control": _cache_control(v, target)}
     headers["X-Content-Type-Options"] = "nosniff"
+    headers["X-Kiboto-Developed"] = "1" if develop else "0"
     if limit == 0 and photo_screen.capped(target):
         headers["X-Kiboto-Capped"] = str(photo_screen.FULL_CAP)
     if download:
         stem = os.path.splitext(os.path.basename(target))[0]
-        headers["Content-Disposition"] = _attachment(f"{stem} (edited){'.jpg' if mime == 'image/jpeg' else '.webp'}")
+        words = "" if photo_formats.is_raw(target) and not edit else " (edited)"
+        headers["Content-Disposition"] = _attachment(f"{stem}{words}{'.jpg' if mime == 'image/jpeg' else '.webp'}")
     return Response(content=data, media_type=mime, headers=headers)
 
 
@@ -157,6 +181,7 @@ async def fs_image(
     size: str = "screen",
     edited: bool = False,
     download: bool = False,
+    developed: bool = False,
     v: str | None = None,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
@@ -164,7 +189,11 @@ async def fs_image(
     HDR stay); HEIC, TIFF, JPEG XL and RAW get a copy turned upright: size=screen (2048 px),
     full (the picture's own size, at most 12000 px; X-Kiboto-Capped says when it was scaled) or
     a pixel count rounded up to 1024/2048/3072. edited=1 applies the photo's saved edit;
-    download=1 sends it as a file."""
+    download=1 sends it as a file ("Download as JPEG" for a RAW file: download=1&size=full).
+    developed=1 (a RAW file): developed on this NAS with LibRaw where the household turned it on
+    (X-Kiboto-Developed: 1), else its preview as before (0). Only one RAW file is developed at a
+    time: 503 raw_busy (Retry-After) while another is, 413 raw_too_large past the memory cap,
+    422 raw_failed for a file LibRaw can't read."""
     target = await _file(path, principal)
     edit = (await asyncio.to_thread(photo_xmp.read, target)).get("edit") if edited else None
     if not edit and not photo_formats.server_copy(target):
@@ -177,10 +206,11 @@ async def fs_image(
         limit = photo_screen.bucket(size)
     except ValueError:
         raise HTTPException(status_code=400, detail="size is screen, full or a number of pixels") from None
-    tag = await asyncio.to_thread(photo_screen.etag, target, limit, edit)
+    develop = await asyncio.to_thread(_develop_here, target, developed)
+    tag = await asyncio.to_thread(photo_screen.etag, target, limit, edit, develop)
     if tag in (request.headers.get("if-none-match") or ""):
         return Response(status_code=304, headers={"ETag": tag, "Cache-Control": _cache_control(v, target)})
-    return await asyncio.to_thread(_copy_response, target, limit, edit, download, v)
+    return await asyncio.to_thread(_copy_response, target, limit, edit, download, v, develop)
 
 
 @router.get("/fs/image/tiles", dependencies=[READ])

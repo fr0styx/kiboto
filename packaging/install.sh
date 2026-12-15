@@ -34,13 +34,14 @@ FOLLOWS="docker.io"
 KERNEL="linux-image-amd64 linux-headers-amd64"
 # what Kiboto drives: disks and SMART, the three kinds of pool, sharing, apps, virtual machines, and
 # videos on the GPU (the image's VA-API drivers with vainfo: Intel's, with Quick Sync's runtime, and
-# Mesa's for AMD and others; Debian's own Intel driver, from main, where the image has the non-free one).
+# Mesa's for AMD and others; Debian's own Intel driver, from main, where the image has the non-free one),
+# and RAW photos developed with LibRaw's dcraw_emu (libraw-bin).
 # rclone is not Debian's: Kiboto brings its own, checked, in packaging/bin of its version (SFTP-1)
 TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
-vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers"
+vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Kiboto was not installed: %s\n' "$*" >&2; exit 1; }

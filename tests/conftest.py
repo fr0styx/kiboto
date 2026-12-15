@@ -542,6 +542,15 @@ def _fresh_intro_pass(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_libraw(monkeypatch):
+    """No test starts LibRaw's dcraw_emu, even where the test image has it: developing fails as if
+    LibRaw could not read the file. A test of developing puts its own fake runner there."""
+    from backend.services import raw_develop
+
+    monkeypatch.setattr(raw_develop, "RUNNER", lambda cmd, work: 2)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_offline_copies(monkeypatch):
     """No copy-to-watch-offline job of one test waits in the next (video_offline), nor in the Jobs
     centre, and no test starts its real worker: tests run the queue with run_next()."""

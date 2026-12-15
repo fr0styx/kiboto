@@ -10,7 +10,9 @@ instead of each photo in its own shape (no by default), and whether the Library 
 Memories (yes by default: they come from the person's own photos in the index, nothing else).
 
 Household: which extra kinds of photo Kib reads (RAW beyond DNG and JPEG XL, both off; HEIF and
-AVIF are always read), whether Photos shows each person's Immich library (off), and whether the
+AVIF are always read), whether RAW photos are developed on this NAS with LibRaw (raw_develop: off on
+a new install, on where RAW files were read before; install_defaults writes that down once) and how
+much its developed pictures may keep (2 GB), whether Photos shows each person's Immich library (off), and whether the
 folders photos arrive in (Phone uploads, an import's destination) are added to the folders Photos
 reads by themselves: on for a new install, off for an install that was set up before this
 existed (install_defaults writes that down once).
@@ -64,7 +66,9 @@ DEFAULTS: dict[str, Any] = {
     "folder": "",  # the folder Folders showed last ("" for the top); Photos checks it again on open
     "album_sort": "added",
 }
-HOUSE_SWITCHES = ("raw", "jxl", "immich", "auto_add")
+HOUSE_SWITCHES = ("raw", "jxl", "immich", "auto_add", "develop")
+DEVELOP_CACHE_MB = 2048  # the developed RAW pictures kept (raw_develop), oldest dropped first
+DEVELOP_CACHE_CHOICES_MB = (512, 1024, 2048, 4096, 8192)
 RAW_EXTRA = frozenset(RAW_EXTS - {".dng"})  # DNG is read anyway
 
 
@@ -203,7 +207,14 @@ def household(data: dict[str, Any] | None = None) -> dict[str, Any]:
         "immich": data.get("immich") is True,
         # a missing value is a new install's: on (an earlier install had it written down as off)
         "auto_add": data.get("auto_add", True) is not False,
+        "develop": data.get("develop") is True,  # off unless turned on (or written down by install_defaults)
+        "develop_cache_mb": _cache_mb(data.get("develop_cache_mb")),
     }
+
+
+def _cache_mb(value: Any) -> int:
+    ok = isinstance(value, int) and not isinstance(value, bool) and value in DEVELOP_CACHE_CHOICES_MB
+    return int(value) if ok else DEVELOP_CACHE_MB
 
 
 def save_household(changes: dict[str, Any]) -> dict[str, Any]:
@@ -212,8 +223,20 @@ def save_household(changes: dict[str, Any]) -> dict[str, Any]:
         for key in HOUSE_SWITCHES:
             if isinstance(changes.get(key), bool):
                 data[key] = changes[key]
+        if "develop_cache_mb" in changes and _cache_mb(changes["develop_cache_mb"]) == changes["develop_cache_mb"]:
+            data["develop_cache_mb"] = int(changes["develop_cache_mb"])
         atomic_write_json(_house_file(), data)
     return household(data)
+
+
+def develop_follows_raw() -> None:
+    """An install set up before RAW photos could be developed: developing starts on where the
+    household already reads RAW files from other cameras, off elsewhere (install_defaults)."""
+    with locked_json(_house_file()):
+        data = _house_raw()
+        if "develop" not in data:
+            data["develop"] = data.get("raw") is True
+            atomic_write_json(_house_file(), data)
 
 
 def keep_auto_add_off() -> None:

@@ -19,23 +19,13 @@ import secrets
 from typing import Any
 
 from backend.config import logger
-from backend.services import photo_rotate, photo_xmp
+from backend.services import photo_rotate, photo_xmp, raw_look
 
 KIND = "sidecar"
 
 
-def camera_orientation(path: str) -> int:
-    """The turn the camera stored in the RAW file (1 when it says none)."""
-    from backend.services import raw_preview
-
-    found = raw_preview.dimensions(path)
-    value = int(found[2]) if found else 1
-    return value if 1 <= value <= 8 else 1
-
-
-def shown(path: str) -> int:
-    """The turn the photo is shown with now: its sidecar's, else the camera's."""
-    return photo_xmp.raw_orientation(path) or camera_orientation(path)
+camera_orientation = raw_look.camera_orientation  # the turn the camera stored (1 when it says none)
+shown = raw_look.shown  # the turn the photo is shown with now: its sidecar's, else the camera's
 
 
 def _digest(data: bytes) -> str:

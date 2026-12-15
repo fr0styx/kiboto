@@ -10,6 +10,7 @@ import { showToast } from '../../toast.js';
 import { worldMapSvg } from '../image-viewer/world-map.js';
 import { coverUrl, errorText, photosApi } from './api.js';
 import { faceFit } from './people.js';
+import { isRaw } from '../image-viewer/formats.js';
 
 /**
  * What the panel shows of one photo, as each answer arrives.
@@ -124,13 +125,19 @@ export function pairLines(/** @type {any} */ item, /** @type {any} */ meta) {
   return html`${line(item.name, Number(meta?.size || item.size) || 0)}${line(rawFile.name, Number(rawFile.size) || 0)}`;
 }
 
+/** The RAW file of the photo (its own, or its pair's), for "Download as JPEG"; null for others. */
+export const rawFileOf = (/** @type {any} */ item) => item?.raw || (item && isRaw(item.name) ? item : null);
+
 function factsHtml(/** @type {InfoData} */ d) {
   const path = String(d.item?.path || '');
   const file = d.item?.raw
     ? fact(t('rawp.files', 'Files'), pairLines(d.item, d.meta), ' is-mono')
     : fact(t('vdet.file', 'File'), fileLine(d.item || {}, d.meta), ' is-mono');
+  const jpeg = rawFileOf(d.item)
+    ? html`<div class="pa-vi-fact"><button type="button" class="btn-pill-toggle is-small pa-vi-files" data-vi-jpeg>${t('rawd.download', 'Download as JPEG')}</button></div>`
+    : '';
   return html`${fact(t('pv.camera', 'Camera'), cameraLine(d.meta?.exif))}
-    ${file}
+    ${file}${jpeg}
     <div class="pa-vi-fact"><span class="pa-vi-k">${t('vdet.folder', 'Folder')}</span>
       <span class="pa-vi-v is-mono" title="${path}">${shortFolder(path)}</span>
       <button type="button" class="btn-pill-toggle is-small pa-vi-files" data-vi-files>${t('vapp.show_in_files', 'Show in Files')}</button>
@@ -155,7 +162,8 @@ function paintFaces(/** @type {HTMLElement} */ box) {
 /**
  * Draws the parts of the panel `box` (made by infoHtml) from `d`; `parts` says which.
  * @param {HTMLElement} box @param {InfoData} d
- * @param {{onCaption: (text: string) => void, onNamed: () => void, onFiles: (folder: string) => void}} on
+ * @param {{onCaption: (text: string) => void, onNamed: () => void, onFiles: (folder: string) => void,
+ *   onJpeg?: (file: any) => void}} on
  * @param {string[]} [parts]
  */
 export function drawInfo(box, d, on, parts = ['caption', 'people', 'place', 'facts']) {
@@ -188,6 +196,7 @@ export function drawInfo(box, d, on, parts = ['caption', 'people', 'place', 'fac
     facts
       .querySelector('[data-vi-files]')
       ?.addEventListener('click', () => on.onFiles(path.slice(0, path.lastIndexOf('/')) || '/'));
+    facts.querySelector('[data-vi-jpeg]')?.addEventListener('click', () => on.onJpeg?.(rawFileOf(d.item)));
   }
 }
 

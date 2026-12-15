@@ -47,6 +47,7 @@
  "backend/services/offsite_backup.py": 1,
  "backend/services/offsite_reader.py": 1,
  "backend/services/pools_at_boot.py": 1,
+ "backend/services/raw_develop.py": 1,
  "backend/services/rclone_engine.py": 14,
  "backend/services/replication_engine.py": 4,
  "backend/services/samba_engine.py": 5,

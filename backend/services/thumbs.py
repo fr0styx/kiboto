@@ -231,7 +231,7 @@ def _open_raw(path: str, limit: int):
     gives it (photo_sidecar_turn), else the camera's."""
     from PIL import Image, ImageOps
 
-    from backend.services import photo_xmp, raw_preview
+    from backend.services import photo_xmp, raw_look, raw_preview
 
     found = raw_preview.preview_file(path, limit)
     if found is None:
@@ -243,16 +243,7 @@ def _open_raw(path: str, limit: int):
     orientation = photo_xmp.raw_orientation(path) or orientation  # the preview is stored as the sensor is
     if orientation == raw_preview.UNKNOWN_ORIENTATION:
         return ImageOps.exif_transpose(img)  # the JPEG's own EXIF says how it stands
-    turn = {
-        2: Image.Transpose.FLIP_LEFT_RIGHT,
-        3: Image.Transpose.ROTATE_180,
-        4: Image.Transpose.FLIP_TOP_BOTTOM,
-        5: Image.Transpose.TRANSPOSE,
-        6: Image.Transpose.ROTATE_270,
-        7: Image.Transpose.TRANSVERSE,
-        8: Image.Transpose.ROTATE_90,
-    }.get(orientation)
-    return img.transpose(turn) if turn is not None else img
+    return raw_look.turned(img, orientation)
 
 
 def open_upright(path: str, limit: int):

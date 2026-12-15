@@ -330,6 +330,10 @@ Light mode is rebuilt from colour roles: white content on soft grey-green window
 
 Light mode, part two: switches, segmented buttons, tabs, chips, text fields, menus, sliders and check boxes now follow the light colour roles in every app and all five themes: an off switch reads clearly as off, the chosen segment or tab is tinted in the theme's colour, fields have a visible edge, and the App Center network map, fan curve, desktop menu hints and the front screen pictures read well on light. The installer, the family portal and the offline page use the new light colours. Dark mode looks exactly as before.
 
+Developing a RAW photo runs as a separate program (LibRaw's dcraw_emu), never as root, at idle priority, one photo at a time, for at most 60 seconds and within a memory limit. A file that fails keeps its preview and is not tried again until it changes. Developed photos are kept as JPEG pictures in Kiboto's own data folder, never beside the photo: up to 2 GB by default (512 MB to 8 GB in Photo settings), the oldest dropped first. Photos in encrypted or cloud folders are never developed.
+
+Images and Kiboto OS: LibRaw's dcraw_emu (Debian's libraw-bin) is included, with its licence and source offer in the third-party notices.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -561,6 +565,12 @@ Photos › Albums: smart albums. New smart album makes an album from rules (a pe
 Photos › Albums: a smart album shows among the albums people made with a Smart mark and its rules in words; its maker changes its rules, name and people or deletes it from the ⋯ menu or its page (deleting it never touches a photo). Kids can make their own; guests can't.
 
 Front panel › Screen: a Look gallery with nine looks for the front screen, each tile the screen's own picture of that look with today's readings: Cards, Big and clear, and seven new whole-screen looks — Split-flap board, Retro display, Morning paper, Pixel pet, Oscilloscope, Horizon and Swiss poster. Each shows only the overview cards ticked, in their order, in turns when they don't all fit, follows the screen's theme and own colour and keeps warnings first and in their colours.
+
+Photos: RAW photos can be developed on the NAS with LibRaw. An administrator turns on Develop RAW photos on this NAS in Photo settings, Household. It is off on a new install, and on where reading RAW files from other cameras was already on. The RAW of a pair, a RAW photo zoomed past its preview and Download as JPEG then show the photo developed with the camera's white balance and colours, instead of the small preview the camera stored.
+
+Photos viewer: Download as JPEG in Info for a RAW photo or the RAW of a pair. Where the NAS does not develop RAW photos, it saves the preview the camera stored.
+
+Kib: a RAW photo whose camera stored only a tiny preview gets its small picture from the developed photo, where developing is on.
 
 #### Security
 

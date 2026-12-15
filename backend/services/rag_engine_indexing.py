@@ -123,9 +123,10 @@ def image_extensions() -> set[str]:
 def photo_source(path: str) -> str | bytes:
     """What the photo analyser opens: the file, or for a RAW file other than DNG the JPEG preview
     the camera stored in it (Pillow can't read the sensor data). A RAW file turned in its XMP
-    sidecar (photo_sidecar_turn) gives its preview with that turn, a DNG too. Read only on a drive
-    that's awake."""
-    from backend.services import photo_formats, photo_rotate, photo_xmp, raw_preview
+    sidecar (photo_sidecar_turn) gives its preview with that turn, a DNG too. A camera whose preview
+    is smaller than the small picture needs gives its developed picture instead, where the household
+    develops RAW photos (raw_look.for_index). Read only on a drive that's awake."""
+    from backend.services import photo_formats, photo_rotate, photo_xmp, raw_look, raw_preview
 
     if not photo_formats.is_raw(path):
         return path
@@ -133,6 +134,9 @@ def photo_source(path: str) -> str | bytes:
     if path.lower().endswith(".dng") and not turn:
         return path
     found = raw_preview.preview_file(path, 1024)
+    developed = raw_look.for_index(path, found[0] if found else None)
+    if developed is not None:
+        return developed
     if found is None:
         raise ValueError("this RAW file holds no preview")
     return photo_rotate.with_orientation(found[0], turn) if turn else found[0]

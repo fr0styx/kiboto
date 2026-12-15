@@ -667,6 +667,7 @@
   "frontend/src/__tests__/photos_face_model.test.js": 0.05,
   "frontend/src/__tests__/photos_folders.test.js": 0.68,
   "frontend/src/__tests__/photos_library_collections.test.js": 0.86,
+  "frontend/src/__tests__/photos_raw_develop.test.js": 1.55,
   "frontend/src/__tests__/photos_raw_pairs.test.js": 0.24,
   "frontend/src/__tests__/photos_settings.test.js": 1.13,
   "frontend/src/__tests__/photos_settings_panel_place.test.js": 0.04,

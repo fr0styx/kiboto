@@ -912,7 +912,7 @@ request and response schemas.
 | `GET` | `/api/v1/photos/photo-people` | any of `shares:read`, `storage:read`, `system:view` | The people found in one photo this person may open, for the viewer's details: none while people grouping is off, and none of those this p… |
 | `GET` | `/api/v1/photos/search` | any of `shares:read`, `storage:read`, `system:view` | Photos whose caption, tags, place, file name or text read in them hold every word; with the household's Immich switch on, also the person… |
 | `GET` | `/api/v1/photos/settings` | any of `shares:read`, `storage:read`, `system:view` | Photo settings: the person's own ("For me"), and for an administrator the household's |
-| `PUT` | `/api/v1/photos/settings/household` | `system:config` | An administrator changes the household's photo settings: RAW and JPEG XL photos read, Immich's library in Photos, folders photos arrive i… |
+| `PUT` | `/api/v1/photos/settings/household` | `system:config` | An administrator changes the household's photo settings: RAW and JPEG XL photos read, RAW photos developed on this NAS and how much of th… |
 | `PUT` | `/api/v1/photos/settings/me` | any of `shares:read`, `storage:read`, `system:view` | Changes the person's own photo settings (values Photos doesn't know are left as they were) |
 | `POST` | `/api/v1/photos/settings/scan` | `system:config` | Scan now: Kib reads Photos' folders on drives that are awake; the others wait for their drive to wake (no drive is woken for it) |
 | `GET` | `/api/v1/photos/shared-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums this person made or is invited to, each with its live link for outsiders (makers) |

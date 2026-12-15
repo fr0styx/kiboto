@@ -76,7 +76,14 @@ def test_a_persons_settings_start_from_the_defaults_and_keep_only_known_values()
 
 
 def test_folders_are_added_by_themselves_on_a_new_install_only(files, monkeypatch):
-    assert photo_settings.household() == {"raw": False, "jxl": False, "immich": False, "auto_add": True}
+    assert photo_settings.household() == {
+        "raw": False,
+        "jxl": False,
+        "immich": False,
+        "auto_add": True,
+        "develop": False,
+        "develop_cache_mb": 2048,
+    }
     assert photo_settings.mark_added("/mnt/user/Photos/") is True
     assert photo_settings.mark_added("/mnt/user/Photos") is False  # once only
     assert photo_settings.mark_added("") is False

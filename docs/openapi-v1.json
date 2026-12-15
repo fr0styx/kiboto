@@ -56243,6 +56243,37 @@
       ],
       "title": "Auto Add"
      },
+     "develop": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Develop RAW photos on this NAS (LibRaw)",
+      "title": "Develop"
+     },
+     "develop_cache_mb": {
+      "anyOf": [
+       {
+        "enum": [
+         512,
+         1024,
+         2048,
+         4096,
+         8192
+        ],
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How much the developed RAW pictures may keep, in MB (oldest dropped first)",
+      "title": "Develop Cache Mb"
+     },
      "immich": {
       "anyOf": [
        {
@@ -103613,7 +103644,7 @@
   },
   "/api/v1/fs/image": {
    "get": {
-    "description": "The picture for the viewer. A file every browser shows is sent as it is (animations and\nHDR stay); HEIC, TIFF, JPEG XL and RAW get a copy turned upright: size=screen (2048 px),\nfull (the picture's own size, at most 12000 px; X-Kiboto-Capped says when it was scaled) or\na pixel count rounded up to 1024/2048/3072. edited=1 applies the photo's saved edit;\ndownload=1 sends it as a file.",
+    "description": "The picture for the viewer. A file every browser shows is sent as it is (animations and\nHDR stay); HEIC, TIFF, JPEG XL and RAW get a copy turned upright: size=screen (2048 px),\nfull (the picture's own size, at most 12000 px; X-Kiboto-Capped says when it was scaled) or\na pixel count rounded up to 1024/2048/3072. edited=1 applies the photo's saved edit;\ndownload=1 sends it as a file (\"Download as JPEG\" for a RAW file: download=1&size=full).\ndeveloped=1 (a RAW file): developed on this NAS with LibRaw where the household turned it on\n(X-Kiboto-Developed: 1), else its preview as before (0). Only one RAW file is developed at a\ntime: 503 raw_busy (Retry-After) while another is, 413 raw_too_large past the memory cap,\n422 raw_failed for a file LibRaw can't read.",
     "operationId": "fs_image_api_v1_fs_image_get",
     "parameters": [
      {
@@ -103652,6 +103683,16 @@
       "schema": {
        "default": false,
        "title": "Download",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "developed",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Developed",
        "type": "boolean"
       }
      },
@@ -120474,7 +120515,7 @@
   },
   "/api/v1/photos/settings/household": {
    "put": {
-    "description": "An administrator changes the household's photo settings: RAW and JPEG XL photos read,\nImmich's library in Photos, folders photos arrive in added by themselves.",
+    "description": "An administrator changes the household's photo settings: RAW and JPEG XL photos read, RAW\nphotos developed on this NAS and how much of them is kept, Immich's library in Photos, folders\nphotos arrive in added by themselves.",
     "operationId": "photos_settings_household_api_v1_photos_settings_household_put",
     "requestBody": {
      "content": {

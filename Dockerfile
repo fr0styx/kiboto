@@ -125,6 +125,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends libaio1t64 libi
     && rm -f /tmp/tgt_*.deb && rm -rf /var/lib/apt/lists/* \
     && tgtd --version && tgtadm --version
 
+# LibRaw's dcraw_emu (Debian's libraw-bin; LGPL 2.1 or CDDL 1.0): develops RAW photos on demand when
+# the household turns it on (backend/services/raw_develop.py), as its own process, never as root.
+# About 4 MB with the libraries it loads (libraw23t64, libgomp1, liblcms2-2, libjpeg62-turbo). Its
+# licence text goes beside Kiboto's other media programs' (packaging/bin/licences, below).
+RUN apt-get update && apt-get install -y --no-install-recommends libraw-bin \
+    && rm -rf /var/lib/apt/lists/* \
+    && test -x /usr/bin/dcraw_emu && test -f /usr/share/doc/libraw-bin/copyright
+
 # Multi-arch Playwright support (linux/amd64 and linux/arm64)
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 # The LCD needs only headless rendering: Chromium's headless shell, not the full browser (PERF-2)
@@ -242,7 +250,9 @@ COPY --from=rclone-fetch /out/rclone ./packaging/bin/rclone
 # and its media programs the same way (packaging/media): fpcalc, ultrahdr_app and their licences
 # (licences/ beside them). The VA-API packages above must be the upstream versions pin.env names.
 COPY --from=media-tools /out/ ./packaging/bin/
-RUN sh packaging/media/check-debian.sh "$TARGETARCH" "$VARIANT"
+RUN sh packaging/media/check-debian.sh "$TARGETARCH" "$VARIANT" \
+    && mkdir -p packaging/bin/licences/libraw \
+    && cp /usr/share/doc/libraw-bin/copyright packaging/bin/licences/libraw/copyright
 COPY static/ ./static/
 
 # Persist build commit into filesystem for non-Docker-socket runtime inspection

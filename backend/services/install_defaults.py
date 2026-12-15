@@ -74,11 +74,22 @@ def _photos_add_no_folders() -> None:
     photo_settings.keep_auto_add_off()
 
 
+def _photos_develop_raw() -> None:
+    """RAW photos are developed on this NAS where RAW files were read already, off elsewhere."""
+    from backend.services import photo_settings
+
+    photo_settings.develop_follows_raw()
+
+
 # Steps added after the first B11 release, run once each: on an upgraded install they keep
 # what it had; on a new install they only get recorded as done. "New" is the start that made
 # users.db: every step is recorded then, so a step still missing on a later start means an install
 # set up before the step existed, after B11 too (FM-4).
-STEPS = {"ai_search": _keep_ai_search, "photos_auto_add": _photos_add_no_folders}
+STEPS = {
+    "ai_search": _keep_ai_search,
+    "photos_auto_add": _photos_add_no_folders,
+    "photos_develop_raw": _photos_develop_raw,
+}
 
 
 def apply_steps(existing_install: bool = False) -> list[str]:

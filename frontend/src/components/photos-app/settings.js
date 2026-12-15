@@ -254,6 +254,21 @@ function faceModelHtml(/** @type {any} */ faces) {
   </div>`;
 }
 
+const DEVELOP_MB = [512, 1024, 2048, 4096, 8192];
+
+/** Developing RAW photos on this NAS (LibRaw): the switch, and how much of them is kept. */
+export function developHtml(/** @type {any} */ h) {
+  const none = h.develop_ready ? '' : t('rawd.none', 'LibRaw is not on this NAS, so RAW photos show their preview.');
+  const used = formatBytes(Number(h.develop_used) || 0);
+  const sizes = DEVELOP_MB.map(
+    (mb) => html`<option value="${mb}"${picked(h.develop_cache_mb, mb)}>${formatBytes(mb * 1048576)}</option>`
+  );
+  return html`${toggle('house', 'develop', t('rawd.switch', 'Develop RAW photos on this NAS'), Boolean(h.develop), none, none || t('rawd.note', 'Opening a RAW photo at full size, zooming in or downloading it as JPEG develops it here, one at a time. Off: the preview the camera stored is shown.'))}
+    <label class="pa-set-row is-pick"><span class="pa-set-what"><span class="pa-set-label">${t('rawd.keep', 'Keep developed photos up to')}</span><span class="pa-set-note">${t('rawd.used', 'In use: {size}. The oldest go first.', { size: used })}</span></span>
+      <span class="pa-set-pick"><select class="pa-set-select" data-develop-mb>${sizes}</select>${chevron}</span>
+    </label>`;
+}
+
 /** "Household": the administrators' settings. `faces` is face recognition's state (null: unknown). */
 export function householdHtml(/** @type {any} */ h, /** @type {any} */ faces = null) {
   const folders = h.folders || [];
@@ -289,6 +304,7 @@ export function householdHtml(/** @type {any} */ h, /** @type {any} */ faces = n
       ${toggle('house', 'jxl', t('phs.jxl', 'Also read JPEG XL photos'), h.jxl, noJxl, noJxl)}
       ${toggle('house', 'auto_add', t('phs.auto_add', 'Add Phone uploads folders and import destinations to Photos by themselves'), h.auto_add)}`
   );
+  const developCard = card('develop', t('rawd.h', 'RAW photos'), developHtml(h));
   const faceCard = card(
     'faces',
     t('phs.h_faces', 'Face recognition'),
@@ -297,7 +313,7 @@ export function householdHtml(/** @type {any} */ h, /** @type {any} */ faces = n
       ${faces?.fetch?.state === 'ready' ? '' : html`<div class="pa-set-line"><button type="button" class="pa-set-link is-go" data-open-people>${t('phs.open_people', 'People settings')}</button></div>`}
       <div data-sec="immich">${toggle('house', 'immich', t('phs.immich', 'Show each person’s own Immich photos in Photos’ search'), h.immich, '', t('phs.immich_note', 'Only for people who connected their Immich account. Off until you turn it on.'))}</div>`
   );
-  return html`${folderCard}${types}${faceCard}`;
+  return html`${folderCard}${types}${developCard}${faceCard}`;
 }
 
 /** The pill in the header while Kib reads (or folders wait for their drive); nothing otherwise. */
@@ -535,6 +551,10 @@ function bindHousehold(
       run(() => photosApi.setHousehold({ [input.dataset.house || '']: input.checked }), '');
     })
   );
+  panel.querySelector('[data-develop-mb]')?.addEventListener('change', (e) => {
+    const mb = Number(/** @type {HTMLSelectElement} */ (e.target).value);
+    run(() => photosApi.setHousehold({ develop_cache_mb: mb }), 'develop');
+  });
   panel.querySelector('[data-faces="on"]')?.addEventListener('change', (e) =>
     switchFaces(
       /** @type {HTMLInputElement} */ (e.target),

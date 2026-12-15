@@ -5,8 +5,10 @@
 // on a phone, where the buttons sit in a bar at the bottom. Delete moves the photo to the Recycle
 // Bin with Undo; Share is File Explorer's share sheet; Turn turns the file itself, with Undo.
 // A video in the list shows its picture and plays in the video player. A RAW + JPEG pair is one
-// photo: "JPEG / RAW" on top shows either file (the RAW as the preview its camera stored), Turn
-// turns both (the RAW in its XMP sidecar) and Delete asks which files go.
+// photo: "JPEG / RAW" on top shows either file (the RAW as the preview its camera stored, or developed
+// on this NAS where the household develops RAW photos: raw-develop.js), Turn turns both (the RAW in its
+// XMP sidecar) and Delete asks which files go. A RAW photo zoomed past its preview's pixels is shown
+// developed at its full size; Details offers "Download as JPEG".
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
@@ -25,10 +27,11 @@ import {
 import { moveToBin, offerBinUndo, sharePhoto } from '../image-viewer/actions.js';
 import { zoomAt, wheelFactor, clampPan, turnFit } from '../image-viewer/pan-zoom.js';
 import { attachPictureGestures } from '../image-viewer/gestures.js';
-import { isPicture } from '../image-viewer/formats.js';
+import { isPicture, isRaw } from '../image-viewer/formats.js';
 import { appHooks } from './select.js';
 import { drawInfo, infoHtml } from './viewer-info.js';
 import { askPairDelete, kindOf, pathsFor } from './raw-pair.js';
+import { developedUrl, downloadJpeg, loadPicture, pastThePreview } from './raw-develop.js';
 
 /** @typedef {import('./grid.js').Photo & {width?: number, height?: number}} Photo */
 
@@ -115,6 +118,8 @@ function createViewer(host, list, start) {
     /** @type {any} */ data: null,
     seq: 0,
     side: /** @type {'lead'|'raw'} */ ('lead'), // which file of a RAW + JPEG pair is shown
+    developed: '', // the developed picture shown ("path|size"), '' for the preview
+    developing: '', // the developed picture being loaded
     /** @type {HTMLImageElement[]} the photos either side, loading ahead */ ahead: [],
   };
   const root = document.createElement('div');
@@ -165,7 +170,11 @@ function createViewer(host, list, start) {
   const setView = (v) => {
     S.view = clampPan(v, box());
     paint();
+    if (develops() && isRaw(shownFile().name) && pastThePreview(S.view, box(), current()))
+      swapDeveloped(shownFile(), 'full');
   };
+  /** The household develops RAW photos on this NAS (and LibRaw is there). */
+  const develops = () => Boolean(appHooks().overview()?.raw_develop);
   const zoomToggle = (/** @type {number} */ cx, /** @type {number} */ cy) =>
     setView(S.view.zoom > 1.01 ? { zoom: 1, panX: 0, panY: 0 } : zoomAt(S.view, 2.5, cx, cy, box()));
 
@@ -177,6 +186,7 @@ function createViewer(host, list, start) {
     S.view = { zoom: 1, panX: 0, panY: 0 };
     S.rotation = 0;
     S.side = 'lead';
+    S.developed = S.developing = '';
     const p = current();
     const my = ++S.seq;
     const picture = isPicture(p.name);
@@ -205,7 +215,27 @@ function createViewer(host, list, start) {
     const lead = $('[data-vw-side="lead"]');
     lead.textContent = kindOf(p.name);
     lead.setAttribute('aria-pressed', String(S.side === 'lead'));
-    $('[data-vw-side="raw"]').setAttribute('aria-pressed', String(S.side === 'raw'));
+    const rawBtn = $('[data-vw-side="raw"]');
+    rawBtn.setAttribute('aria-pressed', String(S.side === 'raw'));
+    const title = develops()
+      ? t('rawd.developed_title', 'The RAW file, developed on this NAS')
+      : t('rawp.raw_preview', 'The preview the camera stored in the RAW file');
+    rawBtn.setAttribute('title', title);
+  }
+
+  /** Shows the developed picture of a RAW file in place of its preview once it has loaded (the zoom
+   *  stays); the preview stays when it can't be made. */
+  async function swapDeveloped(/** @type {{path: string, name: string}} */ file, /** @type {string|number} */ size) {
+    const key = `${file.path}|${size}`;
+    if (S.developing === key || S.developed === key || S.developed.endsWith('|full')) return;
+    S.developing = key;
+    const my = S.seq;
+    const url = developedUrl(file, size);
+    const ok = await loadPicture(url);
+    if (S.developing === key) S.developing = '';
+    if (!ok || my !== S.seq || shownFile().path !== file.path) return;
+    S.developed = key;
+    img.src = url;
   }
 
   /** Shows the other file of a pair (the same photo: the zoom and the marks stay). */
@@ -215,9 +245,11 @@ function createViewer(host, list, start) {
     flushTurn();
     S.side = side;
     S.rotation = 0;
+    S.developed = S.developing = '';
     drawSides();
     img.src = screenUrl(shownFile(), screenMax(), side === 'lead' && hdrScreen());
     paint();
+    if (side === 'raw' && develops()) swapDeveloped(shownFile(), screenMax());
   }
 
   const asked = new Set();
@@ -292,6 +324,7 @@ function createViewer(host, list, start) {
         onCaption: (text) => saveMarks({ caption: text }),
         onNamed: () => S.info && loadInfo(S.seq),
         onFiles: (folder) => showInFiles(folder),
+        onJpeg: (file) => saveJpeg(file),
       },
       parts
     );
@@ -419,8 +452,24 @@ function createViewer(host, list, start) {
     S.changed.add('turn');
     if (p !== current()) return;
     S.rotation = 0;
+    S.developed = S.developing = '';
     img.src = screenUrl(shownFile(), screenMax(), S.side === 'lead' && hdrScreen());
     paint();
+    if (S.side === 'raw' && develops()) swapDeveloped(shownFile(), screenMax());
+  }
+
+  /** "Download as JPEG": the RAW file developed (or its preview), saved as name.jpg. */
+  async function saveJpeg(/** @type {{path: string, name: string}} */ file) {
+    showToast(t('rawd.downloading', 'Making a JPEG of the RAW file…'), 'info');
+    const err = await downloadJpeg(file);
+    if (!err) return;
+    const words =
+      err === 'raw_busy'
+        ? t('rawd.err_busy', 'Another RAW photo is being developed. Try again in a moment.')
+        : err === 'raw_too_large'
+          ? t('rawd.err_too_large', 'This RAW photo needs more memory than developing may use on this NAS.')
+          : t('rawd.err_failed', 'This RAW file could not be developed.');
+    showToast(words, 'error');
   }
 
   function showInFiles(/** @type {string} */ folder) {

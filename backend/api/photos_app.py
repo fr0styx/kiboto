@@ -9,7 +9,7 @@ import asyncio
 import datetime
 import secrets
 import time
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -31,6 +31,7 @@ from backend.services import (
     photo_settings,
     photo_smart_albums,
     public_links,
+    raw_develop,
 )
 
 router = APIRouter(tags=["Photos"])
@@ -100,6 +101,7 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
         "link_rules": await asyncio.to_thread(_link_rules),
         "can_name": principal.role_id not in NO_NAMING_ROLES,
         "can_album": principal.role_id != "guest",
+        "raw_develop": await asyncio.to_thread(raw_develop.enabled),  # the viewer asks for developed RAW photos
         "me": _user(principal),
         "prefs": await asyncio.to_thread(photo_settings.prefs, _user(principal)),
     }
@@ -294,6 +296,10 @@ class PhotosHouseholdIn(BaseModel):
     jxl: bool | None = None
     immich: bool | None = None
     auto_add: bool | None = None
+    develop: bool | None = Field(default=None, description="Develop RAW photos on this NAS (LibRaw)")
+    develop_cache_mb: Literal[512, 1024, 2048, 4096, 8192] | None = Field(
+        default=None, description="How much the developed RAW pictures may keep, in MB (oldest dropped first)"
+    )
 
 
 def _household_view(principal: AuthenticatedPrincipal) -> dict[str, Any]:
@@ -313,6 +319,8 @@ def _household_view(principal: AuthenticatedPrincipal) -> dict[str, Any]:
     return {
         **photo_settings.household(),
         "jxl_decoder": jxl_decoder(),
+        "develop_ready": bool(raw_develop.program()),  # LibRaw is in this image (or Kiboto OS)
+        "develop_used": raw_develop.used_bytes(),
         "folders": folders,
         "indexing": photo_folders.indexing(principal),
     }
@@ -370,8 +378,9 @@ async def photos_look_alike_hide(
 async def photos_settings_household(
     req: PhotosHouseholdIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
-    """An administrator changes the household's photo settings: RAW and JPEG XL photos read,
-    Immich's library in Photos, folders photos arrive in added by themselves."""
+    """An administrator changes the household's photo settings: RAW and JPEG XL photos read, RAW
+    photos developed on this NAS and how much of them is kept, Immich's library in Photos, folders
+    photos arrive in added by themselves."""
     await asyncio.to_thread(photo_settings.save_household, req.model_dump(exclude_none=True))
     return await asyncio.to_thread(_household_view, principal)
 

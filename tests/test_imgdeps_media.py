@@ -47,7 +47,7 @@ def test_every_download_is_pinned_by_version_and_sha256():
     for key in ("FPCALC_SHA256_AMD64", "FPCALC_SHA256_ARM64", "ULTRAHDR_SHA256"):
         assert re.fullmatch(r"[0-9a-f]{64}", pin[key]), key
     assert pin["FPCALC_SHA256_AMD64"] != pin["FPCALC_SHA256_ARM64"]
-    for key in ("VAINFO_UPSTREAM", "INTEL_MEDIA_UPSTREAM", "MESA_VA_UPSTREAM"):
+    for key in ("VAINFO_UPSTREAM", "INTEL_MEDIA_UPSTREAM", "MESA_VA_UPSTREAM", "LIBRAW_UPSTREAM"):
         assert re.fullmatch(r"\d+\.\d+\.\d+", pin[key]), key
 
 
@@ -87,6 +87,19 @@ def test_the_image_installs_the_vaapi_drivers_and_vainfo_for_each_processor():
     packages = re.findall(r"^\s+([a-z0-9][a-z0-9.+-]+) \\$", full.group(1), re.M)
     assert "mesa-va-drivers" in packages and "vainfo" in packages
     assert "intel-media-va-driver-non-free" not in docker[full.start() :]  # never asked of arm64
+
+
+def test_the_image_installs_libraw_and_keeps_its_licence_beside_the_other_programs():
+    docker = _dockerfile()
+    install = re.search(
+        r"^RUN apt-get update && apt-get install -y --no-install-recommends libraw-bin \\\n", docker, re.M
+    )
+    assert install and install.start() < docker.index("ARG VARIANT=full")  # every image, core too
+    assert "test -x /usr/bin/dcraw_emu" in docker
+    copy = docker.index("COPY --from=media-tools /out/ ./packaging/bin/")
+    assert "cp /usr/share/doc/libraw-bin/copyright packaging/bin/licences/libraw/copyright" in docker[copy:]
+    tools = re.search(r'^TOOLS="(.*?)"$', (ROOT / "packaging" / "install.sh").read_text(encoding="utf-8"), re.M | re.S)
+    assert tools and "libraw-bin" in tools.group(1).split()  # Kiboto OS: installs and updates add it
 
 
 def test_the_licence_list_is_made_with_the_pinned_programs():
@@ -200,6 +213,7 @@ def test_debian_fixes_of_a_pinned_version_pass_and_another_version_stops_the_bui
         "vainfo": f"{pin['VAINFO_UPSTREAM']}+ds1-2",
         "intel-media-va-driver-non-free": f"{pin['INTEL_MEDIA_UPSTREAM']}+ds1-1",
         "mesa-va-drivers": f"1:{pin['MESA_VA_UPSTREAM']}-2+deb13u3",
+        "libraw-bin": f"{pin['LIBRAW_UPSTREAM']}-2+deb13u1",
     }
     _dpkg(bin_dir, good)
     for arch in ("amd64", "arm64"):
@@ -212,10 +226,14 @@ def test_debian_fixes_of_a_pinned_version_pass_and_another_version_stops_the_bui
     assert moved.returncode == 1 and "mesa-va-drivers is 26.0.1-1" in moved.stderr
     assert _run(MEDIA / "check-debian.sh", bin_dir, "amd64", "core").returncode == 0  # core has no Mesa
 
-    _dpkg(bin_dir, {"mesa-va-drivers": good["mesa-va-drivers"]})
+    _dpkg(bin_dir, {**good, "libraw-bin": "0.22.0-1"})
+    moved = _run(MEDIA / "check-debian.sh", bin_dir, "arm64", "core")
+    assert moved.returncode == 1 and "libraw-bin is 0.22.0-1" in moved.stderr  # LibRaw in every image
+
+    _dpkg(bin_dir, {"mesa-va-drivers": good["mesa-va-drivers"], "libraw-bin": good["libraw-bin"]})
     missing = _run(MEDIA / "check-debian.sh", bin_dir, "amd64", "core")
     assert missing.returncode == 1 and "vainfo is not installed" in missing.stderr
-    assert _run(MEDIA / "check-debian.sh", bin_dir, "arm64", "core").returncode == 0  # nothing to check
+    assert _run(MEDIA / "check-debian.sh", bin_dir, "arm64", "core").returncode == 0  # LibRaw alone
 
 
 # --- backend.media_tools: presence from the files alone, no program started -------------------
@@ -259,7 +277,8 @@ def test_nothing_is_available_without_the_programs(no_programs, nothing_starts):
     assert media_tools.fpcalc_version() == ""
     assert media_tools.ultrahdr_version() == ""
     assert media_tools.vaapi_drivers() == [] and not media_tools.vaapi_ready()
-    assert media_tools.available() == {"fpcalc": False, "vaapi": False, "ultrahdr": False}
+    assert media_tools.libraw_version() == ""
+    assert media_tools.available() == {"fpcalc": False, "vaapi": False, "ultrahdr": False, "libraw": False}
 
 
 def test_the_versions_are_the_pinned_ones_and_no_program_is_run(no_programs, nothing_starts):
@@ -270,6 +289,9 @@ def test_the_versions_are_the_pinned_ones_and_no_program_is_run(no_programs, not
     assert media_tools.fpcalc_version() == pin["FPCALC_VERSION"].removeprefix("v")
     assert media_tools.ultrahdr_version() == pin["ULTRAHDR_VERSION"].removeprefix("v")
     assert media_tools.available()["fpcalc"] and media_tools.available()["ultrahdr"]
+    assert not media_tools.available()["libraw"]
+    _exe(no_programs / "dcraw_emu", "exit 1\n")
+    assert media_tools.libraw_version() == pin["LIBRAW_UPSTREAM"] and media_tools.available()["libraw"]
 
 
 def test_without_the_pin_file_no_version_is_claimed(no_programs, nothing_starts, tmp_path, monkeypatch):
@@ -295,7 +317,7 @@ def test_vaapi_needs_a_gpu_passed_in_a_driver_and_vainfo(tmp_path, no_programs, 
     assert not media_tools.vaapi_ready()  # vainfo missing
     _exe(no_programs / "vainfo", "exit 1\n")
     assert media_tools.vaapi_ready()
-    assert media_tools.available() == {"fpcalc": False, "vaapi": True, "ultrahdr": False}
+    assert media_tools.available() == {"fpcalc": False, "vaapi": True, "ultrahdr": False, "libraw": False}
     for node in dri.glob("renderD*"):
         node.unlink()
     assert not media_tools.vaapi_ready()  # the GPU is not passed in

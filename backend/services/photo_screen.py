@@ -89,13 +89,18 @@ def open_large(path: str) -> Iterator[Any]:
         yield img
 
 
-def decode(path: str, limit: int) -> Any:
+def decode(path: str, limit: int, develop: bool = False) -> Any:
     """The picture upright, decoded at a reduced scale where the format allows it (JPEG); a RAW
-    file's embedded preview. None when a RAW file has none."""
+    file's embedded preview, or with `develop` the RAW developed on this NAS (raw_look; raises
+    raw_develop.NotDeveloped). None when a RAW file has no preview."""
     from PIL import ImageOps
 
     from backend.services import thumbs
 
+    if develop and photo_formats.is_raw(path):
+        from backend.services import raw_look
+
+        return raw_look.picture(path, limit or FULL_CAP)
     if photo_formats.is_raw(path):
         return thumbs.open_upright(path, limit or FULL_CAP)
     with open_large(path) as img:
@@ -137,17 +142,18 @@ def _encode(img: Any, limit: int) -> tuple[bytes, str]:
     return buf.getvalue(), "image/jpeg"
 
 
-def _key(path: str, st: os.stat_result, limit: int, edit: dict[str, Any] | None) -> str:
+def _key(path: str, st: os.stat_result, limit: int, edit: dict[str, Any] | None, develop: bool = False) -> str:
     from backend.services import thumbs
 
     edit_part = json.dumps(edit, sort_keys=True) if edit else ""
     turn = thumbs.turn_of(path)  # a RAW file turned in its sidecar: its file is not changed
+    turn += "|dev" if develop else ""  # the RAW developed on this NAS, not its preview
     raw = f"{_VERSION}|{path}|{st.st_size}|{st.st_mtime_ns}|{limit}|{edit_part}" + (f"|{turn}" if turn else "")
     return hashlib.sha256(raw.encode("utf-8", "surrogateescape")).hexdigest()
 
 
-def etag(path: str, limit: int, edit: dict[str, Any] | None = None) -> str:
-    return '"' + _key(path, os.stat(path), limit, edit)[:32] + '"'
+def etag(path: str, limit: int, edit: dict[str, Any] | None = None, develop: bool = False) -> str:
+    return '"' + _key(path, os.stat(path), limit, edit, develop)[:32] + '"'
 
 
 def _cached_path(key: str, mime: str) -> str:
@@ -172,17 +178,22 @@ def encrypted(path: str) -> bool:
     return os.path.realpath(path).startswith(ENCRYPTED_ROOT + os.sep)
 
 
-def copy(path: str, limit: int, edit: dict[str, Any] | None = None) -> tuple[bytes, str] | None:
+def copy(path: str, limit: int, edit: dict[str, Any] | None = None, develop: bool = False) -> tuple[bytes, str] | None:
     """(bytes, media type) of the picture at a size step (0 = full), with `edit` applied; None when
-    it can't be decoded. Raises TooLarge past LARGE_PIXELS."""
+    it can't be decoded. `develop`: a RAW file developed on this NAS (raw_develop.NotDeveloped when it
+    can't be now). Raises TooLarge past LARGE_PIXELS."""
     st = os.stat(path)
-    key = _key(path, st, limit, edit)
+    key = _key(path, st, limit, edit, develop)
     keep = not encrypted(path)
     found = _from_cache(key) if keep else None
     if found:
         return found
+    if develop and photo_formats.is_raw(path):
+        from backend.services import raw_develop
+
+        raw_develop.develop(path)  # made (or found) before a slot is taken: developing is slow
     with _SLOTS:
-        img = decode(path, limit)
+        img = decode(path, limit, develop)
         if img is None:
             return None
         if edit:
