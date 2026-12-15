@@ -36,7 +36,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
     document.body.innerHTML = `
       <div id="screen" class="layout-classic">
         <header id="screen-header">
-          <div class="h-left"><span id="nasName" class="nas-name">ZETTNEXT</span></div>
+          <div class="h-left"><span id="nasName" class="nas-name">DEN-NAS</span></div>
           <div id="clock" class="clock">12:00</div>
           <div class="h-right"><span id="ip">192.168.1.50</span></div>
         </header>
@@ -55,7 +55,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
           <div class="sl-header">
             <div class="sl-header-left">
               <span class="sl-status-ring ok" id="sl-status-ring"></span>
-              <span class="sl-nas-name" id="sl-nas-name">ZETTNEXT</span>
+              <span class="sl-nas-name" id="sl-nas-name">DEN-NAS</span>
             </div>
             <div class="sl-clock" id="sl-clock">--:--</div>
           </div>
@@ -180,7 +180,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
 
   it('updates streamline telemetry deck including donut offset, sliders, and hero IP', () => {
     const stats = {
-      name: 'ZETTNEXT-D8U',
+      name: 'DEN-NAS-D8U',
       ip: '192.168.1.50',
       status: 'SYSTEM OK',
       storage: { pct: 24, used: '1.4TB', total: '5.8TB' },
@@ -194,7 +194,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
 
     updateStreamlineLayout(stats, false);
 
-    expect(document.getElementById('sl-nas-name').textContent).toBe('ZETTNEXT-D8U');
+    expect(document.getElementById('sl-nas-name').textContent).toBe('DEN-NAS-D8U');
     expect(document.getElementById('sl-status-ring').className).toContain('sl-status-ring ok');
     expect(document.getElementById('sl-hero-ip').textContent).toBe('192.168.1.50');
 
@@ -218,9 +218,14 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
     expect(document.getElementById('sl-mem-bar').style.width).toBe('18%');
   });
 
+  it('names the box Kiboto while the server has not said its name', () => {
+    updateStreamlineLayout({ ip: '192.0.2.10', storage: {}, cpu: {}, mem: {}, disks: [] }, false);
+    expect(document.getElementById('sl-nas-name').textContent).toBe('KIBOTO');
+  });
+
   it('updates status ring to warn or crit on high temperatures or disk failures', () => {
     const warnStats = {
-      name: 'ZETTNEXT',
+      name: 'DEN-NAS',
       ip: '10.0.0.1',
       storage: { pct: 82, used: '8TB', total: '10TB' },
       cpu: { util: 78, temp: 72 },
@@ -231,7 +236,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
     expect(document.getElementById('sl-status-ring').className).toContain('sl-status-ring warn');
 
     const critStats = {
-      name: 'ZETTNEXT',
+      name: 'DEN-NAS',
       ip: '10.0.0.1',
       storage: { pct: 95, used: '9.5TB', total: '10TB' },
       cpu: { util: 92, temp: 88 },

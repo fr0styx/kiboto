@@ -130,7 +130,7 @@ describe('Compact Disks Display & Standby Safety Suite', () => {
         { name: 'nvme0n1', role: 'cache', temp: 38, health: 'ok' },
       ];
       applyStats({
-        name: 'ZETTNEXT',
+        name: 'DEN-NAS',
         status: '3 OK',
         ip: '192.168.1.50',
         storage: { pct: 40, used: '4TB', total: '10TB' },
@@ -153,7 +153,7 @@ describe('Compact Disks Display & Standby Safety Suite', () => {
         { name: 'nvme0n1', role: 'cache', temp: 38, health: 'ok' },
       ];
       applyStats({
-        name: 'ZETTNEXT',
+        name: 'DEN-NAS',
         status: '1 ALERT',
         ip: '192.168.1.50',
         storage: { pct: 40, used: '4TB', total: '10TB' },

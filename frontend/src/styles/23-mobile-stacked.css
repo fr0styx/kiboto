@@ -1228,8 +1228,10 @@
     border-bottom: none !important;
     border-top: 1px solid var(--kb-line-12) !important;
     background: var(--lt-b-0b1719f0, rgba(11, 23, 25, 0.94)) !important;
-    -webkit-backdrop-filter: blur(24px) !important;
-    backdrop-filter: blur(24px) !important;
+    /* no blur behind a fill at least 94% solid (A11-PERF-21): nothing of it shows, and a phone drew it
+       on every frame of every scroll */
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     padding: 0 4px calc(env(safe-area-inset-bottom, 0px)) 4px !important;
     margin: 0 !important;
     display: flex !important;

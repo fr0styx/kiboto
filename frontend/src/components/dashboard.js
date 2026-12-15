@@ -492,7 +492,7 @@ export function updateStreamlineLayout(s, anyWarn) {
 
   const nameEl = $('sl-nas-name');
   if (nameEl) {
-    setText(nameEl, (s.name || 'ZETTNEXT').toUpperCase());
+    setText(nameEl, (s.name || 'Kiboto').toUpperCase());
   }
 
   const clockEl = $('sl-clock');

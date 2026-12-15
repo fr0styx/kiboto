@@ -37,6 +37,8 @@ export const ZOOMS = /** @type {const} */ (['years', 'months', 'days']);
  *   choose: (list: Photo[], i: number, e: {shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean}, start?: boolean) => boolean,
  *   chooseDay: (items: Photo[]) => void, head: () => any, bindHead: (box: HTMLElement, months: Month[]) => void,
  *   onTools?: (tools: HTMLElement) => void, savePrefs: (changes: any) => any}} TimelineCtx
+ * @typedef {{list: Photo[], offs: number[], pos: {get: (o: number) => number|undefined}, sorted: boolean,
+ *   asleep: number}} Loaded
  */
 
 /** What stays while Photos is open: the zoom picked (the first time, from "Group photos by"). */
@@ -91,6 +93,41 @@ export function jtileHtml(
   }${mark && p.asleep ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-moon" /></svg></span>` : ''}${rawBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span></button>`;
 }
 
+/** The first place in the rising list `offs` holding o or more. */
+export function firstAtLeast(/** @type {number[]} */ offs, /** @type {number} */ o) {
+  let lo = 0;
+  let hi = offs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (offs[mid] < o) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * The loaded photos with a look-up from offset to place. The offsets rise through the months, so the
+ * look-up halves the list instead of keeping a map of every photo, which was made again for each page
+ * (A11-PERF-18); if they ever did not rise, a map as before.
+ * @param {Photo[]} list @param {number[]} offs @param {number} asleep
+ * @param {boolean} [known] the offsets are known to rise (a list that rose, grown by a page that fits)
+ * @returns {Loaded}
+ */
+export function cacheOf(list, offs, asleep, known = false) {
+  let sorted = true;
+  for (let k = 1; k < offs.length && sorted && !known; k++) sorted = offs[k - 1] < offs[k];
+  if (sorted) {
+    const get = (/** @type {number} */ o) => {
+      const i = firstAtLeast(offs, o);
+      return offs[i] === o ? i : undefined;
+    };
+    return { list, offs, pos: { get }, sorted, asleep };
+  }
+  const pos = new Map();
+  offs.forEach((o, i) => pos.set(o, i));
+  return { list, offs, pos, sorted, asleep };
+}
+
 const toEl = (/** @type {any} */ markup) => {
   const tpl = document.createElement('template');
   tpl.innerHTML = String(markup);
@@ -138,7 +175,7 @@ export class Timeline {
     this.inflight = 0;
     /** @type {Map<string, HTMLElement>} */ this.rendered = new Map();
     /** @type {HTMLElement|null} */ this.vt = null;
-    /** @type {{list: Photo[], offs: number[], pos: Map<number, number>}|null} */ this.cache = null;
+    /** @type {Loaded|null} */ this.cache = null;
     this.height = 0;
     /** @type {ReturnType<typeof setTimeout>|undefined} */ this.calm = undefined;
     /** @type {ReturnType<typeof mountScrubber>|null} */ this.rail = null;
@@ -447,23 +484,48 @@ export class Timeline {
     return this.months[lo];
   }
 
-  /** The photos loaded so far in the timeline's order, their offsets, and where each offset sits in that list. */
+  /** The photos loaded so far in the timeline's order, their offsets, where each offset sits in that list,
+   *  and how many are on a sleeping drive. */
   loaded() {
     if (!this.cache) {
       /** @type {Photo[]} */ const list = [];
       /** @type {number[]} */ const offs = [];
-      const pos = new Map();
       for (const m of this.months)
         m.days.forEach((d) =>
           d.items.forEach((p, k) => {
-            pos.set(d.offsets[k], list.length);
             offs.push(d.offsets[k]);
             list.push(p);
           })
         );
-      this.cache = { list, offs, pos };
+      this.cache = cacheOf(list, offs, asleepState(list).n);
     }
     return this.cache;
+  }
+
+  /**
+   * A page just added to a month: the loaded list grows by it in place of being built again from every
+   * month (A11-PERF-18). A new list each time, as before, since a viewer or a choice may hold the old one.
+   * @param {Photo[]} items @param {number[]} offs the page's photos and their offsets, in order
+   */
+  extendCache(items, offs) {
+    const c = this.cache;
+    if (!c || !items.length) return;
+    const at = firstAtLeast(c.offs, offs[0]);
+    // the page sits between its neighbours (always, unless the library changed under the timeline):
+    // otherwise the list is built again from the months, in their order
+    if (
+      !c.sorted ||
+      (at < c.offs.length && c.offs[at] <= offs[offs.length - 1]) ||
+      (at > 0 && c.offs[at - 1] >= offs[0])
+    ) {
+      this.cache = null;
+      return;
+    }
+    const list = c.list.slice(0, at).concat(items, c.list.slice(at));
+    const all = c.offs.slice(0, at).concat(offs, c.offs.slice(at));
+    let rising = true;
+    for (let k = 1; k < offs.length && rising; k++) rising = offs[k - 1] < offs[k];
+    this.cache = cacheOf(list, all, c.asleep + asleepState(items).n, rising);
   }
 
   /** The photo at this offset, when its month has loaded it. */
@@ -856,6 +918,8 @@ export class Timeline {
   ingest(/** @type {Month} */ m, /** @type {any} */ res, /** @type {number} */ ask) {
     m.next += ask;
     if (res?.next_offset === null || res?.next_offset === undefined || m.next >= m.count) m.done = true;
+    /** @type {Photo[]} */ const added = [];
+    /** @type {number[]} */ const addedOffs = [];
     for (const d of res?.days || []) {
       const date = String(d.date ?? '');
       if (date.slice(0, 7) !== m.key) continue;
@@ -865,14 +929,18 @@ export class Timeline {
         m.days.push(day);
       }
       for (const p of d.items || []) {
-        day.offsets.push(m.offset + m.items.length);
+        const o = m.offset + m.items.length;
+        day.offsets.push(o);
         day.items.push(p);
         m.items.push(p);
+        added.push(p);
+        addedOffs.push(o);
       }
       day.count = Math.max(day.count, day.items.length);
     }
-    this.cache = null;
-    const state = asleepState(this.loaded().list).state;
+    this.extendCache(added, addedOffs);
+    const { list, asleep } = this.loaded();
+    const state = asleep === 0 ? 'none' : asleep === list.length ? 'all' : 'some';
     if (state !== this.asleep) {
       this.asleep = state;
       this.asleepNote();

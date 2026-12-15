@@ -245,6 +245,36 @@ describe('the Apps window', () => {
     expect(said.textContent).toBe(before);
   });
 
+  it('sorted by processor use, a tick patches the rows where they are and moves them only when the order changes (A11-PERF-20)', () => {
+    _setLayoutForTesting({ folders: [], pinned: [], order: [] }, true);
+    try {
+      renderContainersWindowTable([box('a', 'running', { cpu_pct: 1 }), box('b', 'running', { cpu_pct: 5 })]);
+      const th = /** @type {HTMLElement} */ (document.querySelector('th[data-sort-col="cpu"]'));
+      const press = () => th.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const order = () =>
+        [...document.querySelectorAll('#cw-docker-containers-tbody tr[data-id] .btn-docker-name-link')].map(
+          (b) => b.textContent
+        );
+      press();
+      expect(th.getAttribute('aria-sort')).toBe('ascending');
+      expect(order()).toEqual(['a', 'b']);
+      const chip = document.querySelector('#cw-folder-bar .cw-folder-new');
+      expect(chip).not.toBeNull();
+      // new numbers, same order: patched in place (the folder bar and the rows are not drawn again)
+      onCwStatsTick([box('a', 'running', { cpu_pct: 2 }), box('b', 'running', { cpu_pct: 4 })]);
+      expect(document.querySelector('#cw-folder-bar .cw-folder-new')).toBe(chip);
+      expect(document.querySelector('#cw-docker-containers-tbody tr[data-id] .telem-cpu')?.textContent).toBe('2.0%');
+      // a now works harder than b: the rows change places
+      onCwStatsTick([box('a', 'running', { cpu_pct: 9 }), box('b', 'running', { cpu_pct: 4 })]);
+      expect(order()).toEqual(['b', 'a']);
+      press();
+      press();
+      expect(th.getAttribute('aria-sort')).toBe('none');
+    } finally {
+      _setLayoutForTesting({ folders: [], pinned: [], order: [] }, false);
+    }
+  });
+
   it('the menu acts itself and offers the new things only where the server has them', () => {
     _setCwUpdatesCacheForTesting({ containers: { dead: { has_update: false, update_policy: 'auto' } } });
     renderContainersWindowTable([box('dead', 'crashed', { condition: cond('crashed', { exit_code: 1 }) })]);

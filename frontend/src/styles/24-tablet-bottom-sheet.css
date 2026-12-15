@@ -1310,8 +1310,9 @@ body.mobile-mode .os-dock {
   border-bottom: none !important;
   border-top: 1px solid var(--kb-line-12) !important;
   background: var(--lt-b-0b1719f0, rgba(11, 23, 25, 0.94)) !important;
-  -webkit-backdrop-filter: blur(24px) !important;
-  backdrop-filter: blur(24px) !important;
+  /* no blur behind a fill at least 94% solid: nothing of it shows (A11-PERF-21) */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   padding: 0 4px calc(env(safe-area-inset-bottom, 0px)) 4px !important;
   margin: 0 !important;
   display: flex !important;
@@ -1656,8 +1657,9 @@ body.mobile-mode .btn-webui-badge:not([style*="display: none"], [style*="display
   max-width: 100vw;
   max-height: 82dvh;
   background: var(--lt-b-0e1c1ef5, rgba(14, 28, 30, 0.96));
-  -webkit-backdrop-filter: blur(28px);
-  backdrop-filter: blur(28px);
+  /* no blur behind a fill at least 96% solid: nothing of it shows (A11-PERF-21) */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   border-top: 1px solid var(--kb-line-12);
   border-radius: 20px 20px 0 0;
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.65);

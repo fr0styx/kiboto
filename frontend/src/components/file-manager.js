@@ -2572,16 +2572,22 @@ export class FileManagerWindow {
   /**
    * Reads the rest of a large folder page by page after the first one is on screen. The list is
    * sorted and drawn again at most every half second, not after every page; a search running here
-   * finds the new items too.
+   * finds the new items too. The pages are added to one list of this window's own (A11-PERF-19): a
+   * copy of the whole list for each page made a 50-page folder copy it 50 times. While the tab is
+   * hidden it waits, and goes on when the tab is shown (nobody looks at it meanwhile).
    */
   streamRest(res, sig, retain) {
     if (!(typeof res.total === 'number' && res.total > this.allEntries.length)) return;
     const expectedPath = this.currentPath;
     const order = listingQuery(this); // the same view as the first page, or the offsets don't match
+    /** @type {any[] | null} */
+    let own = null; // the list the pages go into; the first page's array may be shared with the answer
     (async () => {
       let nextOffset = this.allEntries.length;
       let shownAt = Date.now();
       while (nextOffset < res.total && !sig.aborted && this.currentPath === expectedPath) {
+        await tabShown(sig);
+        if (sig.aborted || this.currentPath !== expectedPath) break;
         let page;
         try {
           page = await api.get(
@@ -2593,7 +2599,8 @@ export class FileManagerWindow {
         }
         const more = Array.isArray(page?.dirs) ? page.dirs : [];
         if (!more.length || sig.aborted || this.currentPath !== expectedPath) break;
-        this.allEntries = this.allEntries.concat(more);
+        if (this.allEntries !== own) own = this.allEntries = this.allEntries.slice();
+        for (const entry of more) own.push(entry);
         nextOffset += more.length;
         const last = nextOffset >= res.total;
         if (last || Date.now() - shownAt > 500) {
@@ -4412,6 +4419,21 @@ function isPhoneCards(windowEl) {
 }
 
 /** The sort and the hidden-items switch for /api/browse: the server sorts and leaves dot items out. */
+/** Resolves at once in a tab that shows, else when the tab is shown again or `sig` stops the reading. */
+export function tabShown(/** @type {AbortSignal} */ sig) {
+  if (!document.hidden || sig.aborted) return Promise.resolve();
+  return new Promise((done) => {
+    const end = () => {
+      if (document.hidden && !sig.aborted) return;
+      document.removeEventListener('visibilitychange', end);
+      sig.removeEventListener('abort', end);
+      done(undefined);
+    };
+    document.addEventListener('visibilitychange', end);
+    sig.addEventListener('abort', end);
+  });
+}
+
 function listingQuery(fm) {
   const hidden = fm.showHidden ? 1 : 0;
   return `&sort=${fm.currentSortBy || 'name'}&order=${fm.currentSortDir || 'asc'}&hidden=${hidden}`;

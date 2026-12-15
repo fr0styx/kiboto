@@ -18,6 +18,7 @@ import {
   bindTimeline,
   overviewBoardHtml,
   overviewExtra,
+  previewRunning,
   startPreview,
   stopPreview,
   usageHtml,
@@ -375,6 +376,12 @@ export async function openMachinePage(vmId, section = 'overview') {
   }
   await drawn;
   /** @type {HTMLElement | null} */ (root.querySelector('[data-page-back]'))?.focus();
+}
+
+/** The window is shown again: the open machine's Overview picks up its live screen where it left off. */
+export function resumePreview() {
+  const body = /** @type {HTMLElement | null} */ (pageRoot()?.querySelector('#vmpg-body') || null);
+  if (pageState.id && pageState.section === 'overview' && body && !previewRunning()) startPreview(body);
 }
 
 /** Back to the library. */

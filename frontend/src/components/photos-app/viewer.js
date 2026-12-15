@@ -65,6 +65,18 @@ export function stripRange(/** @type {number} */ count, /** @type {number} */ i)
 export const stripWidth = (/** @type {Photo} */ p) =>
   p.width && p.height ? Math.round(Math.min(96, Math.max(32, (48 * p.width) / p.height))) : 64;
 
+/**
+ * The photos to load ahead once the one at i is shown (A11-PERF-22): the next, then the one before;
+ * pictures only (a video shows its small picture). None on a connection that saves data, costs money
+ * or is slow (as the image viewer judges it): the bytes would be spent on photos maybe never seen.
+ * @param {Photo[]} list @param {number} i
+ */
+export function aheadOf(list, i, nav = /** @type {any} */ (navigator)) {
+  const c = nav?.connection;
+  if (c && (c.saveData || c.type === 'cellular' || /(^|-)(2g|3g)$/.test(String(c.effectiveType || '')))) return [];
+  return [list[i + 1], list[i - 1]].filter((p) => p && isPicture(p.name));
+}
+
 /** The viewer open now (one at a time). */
 let open = /** @type {ReturnType<typeof createViewer>|null} */ (null);
 
@@ -103,6 +115,7 @@ function createViewer(host, list, start) {
     /** @type {any} */ data: null,
     seq: 0,
     side: /** @type {'lead'|'raw'} */ ('lead'), // which file of a RAW + JPEG pair is shown
+    /** @type {HTMLImageElement[]} the photos either side, loading ahead */ ahead: [],
   };
   const root = document.createElement('div');
   root.className = 'pa-vw';
@@ -205,6 +218,23 @@ function createViewer(host, list, start) {
     drawSides();
     img.src = screenUrl(shownFile(), screenMax(), side === 'lead' && hdrScreen());
     paint();
+  }
+
+  const asked = new Set();
+  /** The photos either side start loading once the one shown is in: a swipe then shows the next at once,
+   *  from the browser's cache (the same address), not after an empty frame. */
+  function loadAhead() {
+    if (S.side !== 'lead') return;
+    for (const p of aheadOf(list, S.i)) {
+      const url = screenUrl(p, screenMax(), hdrScreen());
+      if (asked.has(url)) continue;
+      if (asked.size > 64) asked.clear();
+      asked.add(url);
+      const pic = new Image();
+      pic.decoding = 'async';
+      pic.src = url;
+      S.ahead = [pic, ...S.ahead].slice(0, 4); // held until loaded, the last few only
+    }
   }
 
   const screenMax = () =>
@@ -497,7 +527,10 @@ function createViewer(host, list, start) {
     onDoubleTap: (cx, cy) => zoomToggle(cx, cy),
     ignore: (target) => Boolean(target.closest('button')),
   });
-  img.addEventListener('load', () => paint());
+  img.addEventListener('load', () => {
+    paint();
+    loadAhead();
+  });
   const resize = new ResizeObserver(() => setView(S.view));
   resize.observe(stage);
 

@@ -1,5 +1,7 @@
 {
   "frontend/src/__tests__/a10_debian_updates.test.js": 0.05,
+  "frontend/src/__tests__/a11perf_frontend.test.js": 0.05,
+  "frontend/src/__tests__/a11perf_kib_stream.test.js": 0.07,
   "frontend/src/__tests__/a11y_focus_trap.test.js": 0.07,
   "frontend/src/__tests__/a11y_names.test.js": 0.45,
   "frontend/src/__tests__/a11y_state.test.js": 0.2,
@@ -429,6 +431,7 @@
   "frontend/src/__tests__/i18n_en_boot_sync.test.js": 0.19,
   "frontend/src/__tests__/i18n_en_late.test.js": 0.27,
   "frontend/src/__tests__/i18n_english_on_miss.test.js": 0.18,
+  "frontend/src/__tests__/i18n_language_budget.test.js": 4.39,
   "frontend/src/__tests__/i18n_lazy_locales.test.js": 0.06,
   "frontend/src/__tests__/i18n_signin_part.test.js": 0.28,
   "frontend/src/__tests__/i18n_text.test.js": 0.08,

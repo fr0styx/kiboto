@@ -264,6 +264,8 @@ Calendar: the sidebar's foot says "On 2 phones · Add a phone", or "Set up your 
 
 Photos: a pair's stars, tags, caption and favourite are one set, kept in the pair's shared .xmp file. Neither photo is written.
 
+Phones: the dock and the bottom sheet no longer draw a blur nobody could see through their nearly solid fill, so scrolling is smoother.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -563,6 +565,14 @@ Phones: after opening a Settings page by its address (Settings › Hardware, for
 Screen readers: the Memories cards in Photos and the Videos library button on phones are named by words that include what they show.
 
 App Center's Find a setting now finds a setting written with a space or hyphen, so "backup" finds "Back up its data first".
+
+Virtual Machines: a machine's live screen stops when the window is closed or minimised, and while the tab is hidden. It kept asking the NAS for a new picture every 5 seconds.
+
+Kib: a long streamed answer no longer slows the page. The answer is drawn ten times a second at most, and the thinking text is added to as it comes.
+
+Photos: People loads each face picture when it comes near the screen, not all of them at once. The viewer loads the next and the previous photo ahead (not on a metered or data-saving connection), so a swipe shows the photo at once. Scrolling a big library no longer slows down as more photos load.
+
+Files: reading a very big folder uses less memory and waits while the tab is hidden. App Center sorted by processor use no longer redraws the whole list every 2 seconds.
 
 #### Removed
 

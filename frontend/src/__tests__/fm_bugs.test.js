@@ -407,6 +407,57 @@ describe('refresh', () => {
     expect(fm.fileList.every((f) => f.name.startsWith('f2'))).toBe(true);
   });
 
+  it("adds a big folder's pages to one list of its own, and waits while the tab is hidden (A11-PERF-19)", async () => {
+    window._fmInitialized = false;
+    initFileManager();
+    const fm = openNewFileManagerWindow('/mnt/user/cam');
+    await flush();
+    const names = Array.from({ length: 2300 }, (_, i) => `IMG_${String(i).padStart(4, '0')}.jpg`);
+    const all = listing('/mnt/user/cam', names).dirs;
+    const first = { current: '/mnt/user/cam', roots: [], dirs: all.slice(0, 200), total: 2300 };
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    api.get.mockImplementation((url) => {
+      const offset = Number(String(url).match(/offset=(\d+)/)?.[1] || 0);
+      const limit = Number(String(url).match(/limit=(\d+)/)?.[1] || 200);
+      if (!offset) return Promise.resolve(first); // one answer object, as merged requests share it
+      return Promise.resolve({ ...first, dirs: all.slice(offset, offset + limit) });
+    });
+    try {
+      await fm.loadPath('/mnt/user/cam');
+      await flush();
+      // the tab is hidden: only the first page so far
+      expect(api.get.mock.calls.filter((c) => /offset=[1-9]/.test(String(c[0])))).toHaveLength(0);
+      expect(fm.allEntries).toHaveLength(200);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(() => expect(fm.allEntries).toHaveLength(2300));
+      expect(fm.allEntries.map((f) => f.name)).toEqual(names);
+      expect(first.dirs).toHaveLength(200); // the answer the first page came in is left as it was
+      expect(api.get.mock.calls.filter((c) => /offset=[1-9]/.test(String(c[0])))).toHaveLength(3);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('stops waiting for a hidden tab when the folder is left', async () => {
+    const { tabShown } = await import('../components/file-manager.js');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      const ac = new AbortController();
+      let done = false;
+      tabShown(ac.signal).then(() => (done = true));
+      document.dispatchEvent(new Event('visibilitychange')); // still hidden
+      await flush();
+      expect(done).toBe(false);
+      ac.abort();
+      await flush();
+      expect(done).toBe(true);
+      await tabShown(ac.signal); // already stopped: at once
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it('a change elsewhere reloads only the windows showing that folder, once, without asking to wake a disk', async () => {
     window._fmInitialized = false;
     initFileManager();

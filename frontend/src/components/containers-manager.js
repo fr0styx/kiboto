@@ -1394,7 +1394,7 @@ export function onCwStatsTick(list) {
   _cwContainersList = list;
   recordLoad(list);
   renderAppsSummary(); // the sentence above the list follows the same live data (it stayed as it was)
-  if (cwShapeSig(list) !== _cwShapeSig || _cwSortCol === 'cpu' || !_cwFilteredList.length) {
+  if (cwShapeSig(list) !== _cwShapeSig || !_cwFilteredList.length || (_cwSortCol === 'cpu' && cpuOrderMoved(list))) {
     renderContainersWindowTable(list);
     return;
   }
@@ -1412,6 +1412,15 @@ export function onCwStatsTick(list) {
     }
   }
   if (appsView() === 'cards') patchCards(document.getElementById('cw-cards-grid'), byId);
+}
+
+/** Sorted by processor use: whether the new numbers put the rows in another order. Only then is the
+ *  list drawn again (rows moved); otherwise the rows are patched where they are, as for the other
+ *  sorts (A11-PERF-20: the whole list was redrawn every 2 s, losing focus, hover and open menus). */
+function cpuOrderMoved(list) {
+  const fresh = cwShownRows(appsDetailsOn() ? list : list.filter((c) => !c.kiboto_own));
+  const key = (c) => c.id || c.name;
+  return fresh.length !== _cwFilteredList.length || fresh.some((c, i) => key(c) !== key(_cwFilteredList[i]));
 }
 
 const sumOf = (parts, field) => parts.reduce((sum, p) => sum + (p.state === 'running' ? Number(p[field]) || 0 : 0), 0);

@@ -85,20 +85,46 @@ async function unhide(/** @type {any} */ ctx, /** @type {number} */ pid, /** @ty
   }
 }
 
-/** Puts each face's small picture in its circle, zoomed to the face. */
+/** @type {IntersectionObserver | null} */
+let _faceWatch = null;
+
+/**
+ * Puts each face's small picture in its circle, zoomed to the face. A circle gets its picture when it
+ * comes near the screen (A11-PERF-10): a background picture is never loaded lazily by the browser, and
+ * People at its 500-people cap fetched every face at once.
+ */
 export function paintFaces(/** @type {HTMLElement} */ root, /** @type {any[]} */ people) {
   const byId = new Map(people.map((p) => [String(p.cover?.file_id || ''), p]));
-  root.querySelectorAll('.pa-face[data-face]').forEach((el) => {
-    const id = /** @type {HTMLElement} */ (el).dataset.face || '';
+  const paint = (/** @type {HTMLElement} */ el) => {
+    const id = el.dataset.face || '';
     const p = byId.get(id);
     if (!id || !p) return;
     const fit = faceFit(p.cover?.box);
-    const s = /** @type {HTMLElement} */ (el).style;
+    const s = el.style;
     // the box in the address: a face box turned with its photo brings the upright picture, not a cached one
     s.setProperty('background-image', `url("${coverUrl(id, (p.cover?.box || []).join(','))}")`);
     s.setProperty('background-size', fit.size);
     s.setProperty('background-position', fit.pos);
-  });
+  };
+  _faceWatch?.disconnect();
+  _faceWatch = null;
+  const faces = /** @type {HTMLElement[]} */ ([...root.querySelectorAll('.pa-face[data-face]')]);
+  if (typeof IntersectionObserver === 'undefined') {
+    faces.forEach(paint);
+    return;
+  }
+  const watch = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        watch.unobserve(e.target);
+        paint(/** @type {HTMLElement} */ (e.target));
+      }
+    },
+    { rootMargin: '600px 0px' } // a screen or so ahead, so a face is there by the time it scrolls in
+  );
+  _faceWatch = watch;
+  faces.forEach((el) => watch.observe(el));
 }
 
 /** The administrators' part: the switch, the face model, the kids allowed, what was found, Forget. */

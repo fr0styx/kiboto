@@ -136,6 +136,53 @@ describe('the question', () => {
 });
 
 describe('the viewer', () => {
+  it('loads the photos either side once the one shown is in, each once, never a RAW (A11-PERF-22)', () => {
+    /** @type {string[]} */ const started = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        set src(/** @type {string} */ v) {
+          started.push(v);
+        }
+      }
+    );
+    try {
+      host();
+      const video = { ...photo(4), name: 'CLIP.MP4', path: `${DIR}/CLIP.MP4` };
+      pv.openViewer([photo(2), paired(), photo(3), video], 1);
+      expect(started).toEqual([]); // nothing ahead before the photo shown has loaded
+      const img = /** @type {HTMLImageElement} */ (vw().querySelector('[data-vw-img]'));
+      img.dispatchEvent(new Event('load'));
+      expect(started).toHaveLength(2);
+      expect(started[0]).toContain(encodeURIComponent('IMG_3.JPG'));
+      expect(started[0]).toContain('/api/fs/preview/image');
+      expect(started[1]).toContain(encodeURIComponent('IMG_2.JPG'));
+      img.dispatchEvent(new Event('load')); // loaded again (a turn): no second request
+      expect(started).toHaveLength(2);
+      side('raw').click();
+      img.dispatchEvent(new Event('load'));
+      expect(started).toHaveLength(2);
+      // next: IMG_3 shown; the video after it is not a picture, IMG_1's JPEG before it is new
+      vw()
+        .querySelector('[data-vw-go="2"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      img.dispatchEvent(new Event('load'));
+      expect(started).toHaveLength(3);
+      expect(started[2]).toContain(encodeURIComponent('IMG_1.JPG'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('loads nothing ahead on a connection that saves data, costs money or is slow', () => {
+    const list = [photo(1), photo(2), photo(3)];
+    expect(pv.aheadOf(list, 1, {}).map((p) => p.name)).toEqual(['IMG_3.JPG', 'IMG_1.JPG']);
+    expect(pv.aheadOf(list, 2, { connection: { type: 'wifi' } }).map((p) => p.name)).toEqual(['IMG_2.JPG']);
+    expect(pv.aheadOf(list, 1, { connection: { saveData: true } })).toEqual([]);
+    expect(pv.aheadOf(list, 1, { connection: { type: 'cellular' } })).toEqual([]);
+    expect(pv.aheadOf(list, 1, { connection: { effectiveType: 'slow-2g' } })).toEqual([]);
+  });
+
   it('switches between the JPEG and the RAW of a pair, and lists both files', async () => {
     host();
     pv.openViewer([paired(), photo(2)], 0);

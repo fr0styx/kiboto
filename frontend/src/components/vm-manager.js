@@ -23,7 +23,8 @@ import { openVmCreateWizard } from './vm/create-wizard.js';
 import { openQemuErrorModal, openVmEditModal } from './vm/edit-modal.js';
 import { openDiscsPage } from './vm/iso-manager.js';
 import { askPower, needsWatching, powerToast } from './vm/power.js';
-import { closeMachinePage, openMachinePage, refreshPage } from './vm/page.js';
+import { closeMachinePage, openMachinePage, refreshPage, resumePreview } from './vm/page.js';
+import { stopPreview } from './vm/page-overview.js';
 import { mayManageVms } from './vm/rights.js';
 import { backupFacts, cpuNote, loadStateHtml, noBackupWords, roomWords, whenShort } from './vm/library.js';
 import { slowStartText } from './vm/slow-mode.js';
@@ -91,6 +92,7 @@ export function initVmManager() {
     }
     KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
     loadVmDashboard();
+    resumePreview();
   };
 
   if (vmIcon) {
@@ -123,6 +125,7 @@ export function initVmManager() {
       e.stopPropagation();
     }
     stopLive();
+    stopPreview(); // a closed window's machine page stops asking for its screen (A11-PERF-3)
     if (vmState.window) {
       vmState.window.classList.add('window-minimized');
       vmState.window.classList.remove('open');

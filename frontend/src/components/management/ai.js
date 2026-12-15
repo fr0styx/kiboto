@@ -25,6 +25,7 @@ import { renderModelChoice } from './kib-model-choice.js';
 import { ki } from '../kib-icons.js';
 import { renderExperts } from './kib-experts.js';
 import { answerHtml, streamShellHtml, userBubble, showMarks, toolPill } from './kib-answer.js';
+import { appendLines, framePainter } from './stream-paint.js';
 import {
   said,
   unsupportedHtml,
@@ -3132,6 +3133,14 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
         /** @type {HTMLElement | null} */
         let toolsTraceEl = null;
 
+        let thoughtShown = 0; // how much of the thinking text is on the page
+        let replyDirty = false; // tokens arrived since the reply was last drawn
+        const painter = framePainter(() => {
+          if (replyDirty && replyBodyEl) replyBodyEl.innerHTML = _formatChatMarkdown(streamedTokens);
+          replyDirty = false;
+          if (listEl) listEl.scrollTop = listEl.scrollHeight;
+        });
+
         const setupStreamBotEl = () => {
           if (streamBotMsgEl || !listEl) return;
           const pending = listEl.querySelector('.ai-chat-msg-pending');
@@ -3233,9 +3242,11 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
                   thoughtBodyEl = thoughtDetailsEl.querySelector('.ai-thought-content');
                 }
                 if (thoughtBodyEl) {
-                  thoughtBodyEl.innerHTML = escapeHtml(streamedThinking).replace(/\n/g, '<br/>');
+                  // only what is new is added (A11-PERF-9): the whole text was escaped and replaced each time
+                  appendLines(thoughtBodyEl, streamedThinking.slice(thoughtShown));
+                  thoughtShown = streamedThinking.length;
                 }
-                listEl.scrollTop = listEl.scrollHeight;
+                painter.queue();
               } else if (currentEvent === 'reset') {
                 // The model chose to use tools: what it streamed so far wasn't the answer.
                 streamedTokens = '';
@@ -3246,10 +3257,8 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
                 const tok = parsed?.token || '';
                 streamedTokens += tok;
                 partialReply = streamedTokens;
-                if (replyBodyEl) {
-                  replyBodyEl.innerHTML = _formatChatMarkdown(streamedTokens);
-                }
-                listEl.scrollTop = listEl.scrollHeight;
+                replyDirty = true;
+                painter.queue(); // drawn once a frame, not once a token (A11-PERF-9)
               } else if (currentEvent === 'done') {
                 donePayload = parsed;
               } else if (currentEvent === 'error') {
@@ -3259,6 +3268,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
           }
         }
 
+        painter.flush(); // the last tokens are on the page before the answer is drawn whole
         if (donePayload) {
           res = donePayload;
           if (streamBotMsgEl) {

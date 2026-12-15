@@ -257,16 +257,25 @@ export function stopPreview() {
   _preview = 0;
 }
 
-/** A fresh picture of the machine's screen now and every five seconds while the page shows it. */
+/** Whether nobody can see the picture now: a hidden tab, or the VM window closed or minimised (A11-PERF-3). */
+export const previewUnseen = (/** @type {HTMLElement} */ img) =>
+  Boolean(document.hidden || img.closest('.window-minimized'));
+
+/** A fresh picture of the machine's screen now and every five seconds while the page shows it; none
+ *  is asked for while nobody can see it, so the machine is not made to take one for nothing. */
 export function startPreview(root) {
   stopPreview();
   const img = /** @type {HTMLImageElement | null} */ (root.querySelector('img[data-vm-preview]'));
   if (!img) return;
   const id = img.dataset.vmPreview || '';
-  img.addEventListener('load', () => (img.hidden = false));
-  img.addEventListener('error', () => (img.hidden = true));
+  if (!img.dataset.wired) {
+    img.dataset.wired = '1'; // a page shown again starts the picture again, without a second pair of listeners
+    img.addEventListener('load', () => (img.hidden = false));
+    img.addEventListener('error', () => (img.hidden = true));
+  }
   const shoot = () => {
     if (!img.isConnected) return stopPreview();
+    if (previewUnseen(img)) return;
     img.src = signedUrl(`/api/vms/${encodeURIComponent(id)}/screenshot?t=${Date.now()}`);
   };
   shoot();

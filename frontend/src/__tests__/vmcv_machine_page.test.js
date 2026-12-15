@@ -150,6 +150,45 @@ describe('the Overview (VMDetail)', () => {
     expect(previewRunning()).toBe(false);
   });
 
+  it('stops the live screen when the window closes and starts it again when the window opens (A11-PERF-3)', async () => {
+    await open('vm-win');
+    expect(previewRunning()).toBe(true);
+    $('#vm-close').click();
+    expect(previewRunning()).toBe(false);
+    window.openVmManager();
+    await flush();
+    expect(previewRunning()).toBe(true);
+    // opened again while it runs: no second start (and no extra picture)
+    const img = /** @type {HTMLImageElement} */ ($('#vmpg-body img[data-vm-preview="vm-win"]'));
+    const before = img.getAttribute('src');
+    window.openVmManager();
+    expect(img.getAttribute('src')).toBe(before);
+  });
+
+  it('asks for no picture while nobody can see it: a hidden tab or a minimised window (A11-PERF-3)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      vi.setSystemTime(1765000000000);
+      await open('vm-win');
+      const img = /** @type {HTMLImageElement} */ ($('#vmpg-body img[data-vm-preview="vm-win"]'));
+      const first = img.getAttribute('src');
+      vi.setSystemTime(1765000005000);
+      vmState.window.classList.add('window-minimized');
+      vi.advanceTimersByTime(5000);
+      expect(img.getAttribute('src')).toBe(first);
+      vmState.window.classList.remove('window-minimized');
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      vi.advanceTimersByTime(5000);
+      expect(img.getAttribute('src')).toBe(first);
+      hidden.mockRestore();
+      vi.advanceTimersByTime(5000);
+      expect(img.getAttribute('src')).not.toBe(first);
+      expect(previewRunning()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the screen between two reads of the list and draws only the usage again', async () => {
     await open('vm-win');
     const screen = $('#vmpg-body .vmov-screen');
