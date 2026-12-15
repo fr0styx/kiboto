@@ -361,7 +361,13 @@ function hardwarePanelOpen() {
 
 function followBackEntry(page) {
   if (page && !backEntry) {
-    history.pushState({ zettPhonePage: true }, '');
+    // The entry under ours is where Back (or closing the page) lands. A page opened by its address
+    // (Settings writes #/settings/<group>/<page>) left that address on it, so landing there changed
+    // the address and the router opened the page again: the tabs and Back could not leave it. The
+    // address moves up onto our entry; the one under it keeps none.
+    const { pathname, search, hash } = window.location;
+    if (hash.startsWith('#/')) history.replaceState(history.state, '', pathname + search);
+    history.pushState({ zettPhonePage: true }, '', pathname + search + hash);
     backEntry = true;
   } else if (!page && backEntry) {
     backEntry = false;

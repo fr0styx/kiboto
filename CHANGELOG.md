@@ -496,6 +496,8 @@ Calendar: subscribed links (Google, iCal) are now read again every 6 hours, as C
 
 Virtual Machines on phones: a machine's or disc image's sheet rises from the bottom over the dimmed list, with a grabber, instead of filling the screen.
 
+Phones: after opening a Settings page by its address (Settings › Hardware, for example), the tabs at the bottom and the phone's own Back opened the same page again instead of leaving it. Leaving a page now goes where you tapped, and Back closes it.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.
