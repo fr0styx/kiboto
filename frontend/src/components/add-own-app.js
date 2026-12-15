@@ -14,27 +14,20 @@ import { api } from '../api.js';
 import { serverSaid } from '../server-text.js';
 
 /**
- * E7: an app from a link (a Compose file, an Unraid template, a CasaOS or Umbrel app, or a GitHub
- * folder of their app stores) goes into the catalog marked as not reviewed by Kiboto, and its install
- * dialog opens, with the same checks as any catalog app. Resolves the new app's id, or '' with why.
+ * From a link (appcv-f): the server fetches the link's Compose file (an Unraid template or a CasaOS or
+ * Umbrel app comes back as one) with the catalog's host checks, and it goes into the Compose tab to be
+ * read and checked like a pasted file; nothing is saved or started. {compose, name, why}.
  */
-export async function addFromLink(url, open = null) {
+export async function fetchLink(url) {
   const link = String(url || '').trim();
   if (!/^https?:\/\//i.test(link))
-    return { id: '', why: t('own.link_bad', 'Paste an address that starts with https://.') };
+    return { compose: '', name: '', why: t('own.link_bad', 'Paste an address that starts with https://.') };
   try {
-    const res = await api.post('/api/docker/catalog/sideload', { url: link });
-    const id = res?.app?.id || '';
-    if (id && open) await open(id);
-    return { id, why: '' };
+    const res = await api.post('/api/docker/convert/link', { url: link });
+    return composeGot(res, NAME_RE.test(String(res?.name || '')) ? String(res.name) : '');
   } catch (err) {
-    return { id: '', why: serverSaid(err?.body, err instanceof Error ? err.message : String(err)) };
+    return { compose: '', name: '', why: serverSaid(err?.body, err instanceof Error ? err.message : String(err)) };
   }
-}
-
-async function openDeploy(id) {
-  const m = await import('./management.js');
-  if (typeof m.openAppDeployModal === 'function') m.openAppDeployModal(id);
 }
 
 /** A name for the app from a docker run command: its --name, else its image's name ('' when neither fits). */
@@ -77,6 +70,24 @@ export function runWarningText(w) {
 }
 
 /**
+ * A Compose file the server made or fetched, for review: {compose, name, why}; `why` lists what it
+ * could not carry over. Each warning of a docker run comes as {key, text_key, params: {option}}, said
+ * in the reader's language here; a template's are the server's words.
+ */
+function composeGot(res, name) {
+  const warnings = (Array.isArray(res?.warnings) ? res.warnings : []).map((w) =>
+    typeof w === 'string' ? w : runWarningText(w)
+  );
+  return {
+    compose: String(res?.compose || ''),
+    name,
+    why: warnings.length
+      ? t('apv.run_warnings', 'Check these before adding it: {list}', { list: warnings.join('; ') })
+      : t('apv.run_done', 'Done. Check the Compose file, then add the app.'),
+  };
+}
+
+/**
  * A docker run command as a Compose file, from the server (POST /api/docker/convert/run): {compose,
  * name, why}; `why` lists what it could not carry over, or says why nothing came back.
  */
@@ -85,18 +96,7 @@ export async function convertRun(command) {
   if (!/^(sudo\s+)?docker\s+(container\s+)?run\b/.test(cmd))
     return { compose: '', name: '', why: t('apv.run_bad', 'Paste a command that starts with "docker run".') };
   try {
-    const res = await api.post('/api/docker/convert/run', { command: cmd });
-    // each warning comes as {key, text_key, params: {option}}: said in the reader's language here
-    const warnings = (Array.isArray(res?.warnings) ? res.warnings : []).map((w) =>
-      typeof w === 'string' ? w : runWarningText(w)
-    );
-    return {
-      compose: String(res?.compose || ''),
-      name: nameFromRun(cmd),
-      why: warnings.length
-        ? t('apv.run_warnings', 'Check these before adding it: {list}', { list: warnings.join('; ') })
-        : t('apv.run_done', 'Done. Check the Compose file, then add the app.'),
-    };
+    return composeGot(await api.post('/api/docker/convert/run', { command: cmd }), nameFromRun(cmd));
   } catch (err) {
     return { compose: '', name: '', why: serverSaid(err?.body, err instanceof Error ? err.message : String(err)) };
   }
@@ -160,9 +160,9 @@ function sheetHtml() {
     ${sheetHeadHtml({ icon: 'add', id: 'own-app-title', title: t('own.title', 'Add your own app'), sub: t('apcv.own_sub', 'Kiboto shows what it will start and asks first') })}
     <div class="oa-ways" role="tablist" aria-labelledby="own-app-title">${WAYS.map(way)}</div>
     <div class="oa-pane" id="oa-pane-link" role="tabpanel" aria-labelledby="oa-way-link" hidden>
-      <p class="own-app-help">${t('own.link_help', 'A Compose file, an Unraid template, or a CasaOS or Umbrel app. It joins the catalog marked as not reviewed by Kiboto, and its install dialog opens.')}</p>
+      <p class="own-app-help">${t('own.link_help', 'A Compose file, an Unraid template, or a CasaOS or Umbrel app. Kiboto fetches its Compose file, which you can check and change before adding the app.')}</p>
       <div class="oa-row"><input id="own-app-url" class="oa-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" aria-label="${t('own.link_label', 'Link to the app')}" data-i18n-aria-label="own.link_label">
-        <button type="button" class="btn-pill-toggle" id="own-app-fetch">${t('own.link_go', 'Add from the link')}</button></div>
+        <button type="button" class="btn-pill-toggle" id="own-app-fetch">${t('own.link_go', 'Fetch the Compose file')}</button></div>
     </div>
     <div class="oa-pane" id="oa-pane-run" role="tabpanel" aria-labelledby="oa-way-run" hidden>
       <p class="own-app-help">${t('apv.run_help', 'Kiboto turns it into a Compose file below, which you can check and change before adding the app.')}</p>
@@ -223,7 +223,7 @@ function wireWays(dlg, $) {
  * Opens the sheet; `done` runs after the app was created. Check asks the server what the file
  * would start (nothing runs); "Add and start" then creates it through the same safe apply as the
  * Compose tab. Changing the file after the check asks for a new check.
- * @param {{ done?: () => unknown, wait?: (ms: number) => Promise<unknown>, openDeploy?: (id: string) => unknown }} [opts]
+ * @param {{ done?: () => unknown, wait?: (ms: number) => Promise<unknown> }} [opts]
  */
 export function openAddOwnApp(opts = {}) {
   document.getElementById('own-app-dialog')?.remove();
@@ -253,31 +253,28 @@ export function openAddOwnApp(opts = {}) {
   };
   for (const id of ['own-app-name', 'own-app-compose', 'own-app-envtext']) $(id).addEventListener('input', unCheck);
   $('own-app-cancel').addEventListener('click', shut);
-  $('own-app-fetch').addEventListener('click', async () => {
-    $('own-app-fetch').disabled = true;
-    msg.textContent = t('own.link_fetching', 'Fetching the app…');
-    const got = await addFromLink($('own-app-url').value, async (id) => {
-      shut();
-      await (opts.openDeploy || openDeploy)(id);
-    });
-    if (!got.id) {
-      msg.textContent = got.why;
-      $('own-app-fetch').disabled = false;
-    }
-  });
-  $('own-app-convert').addEventListener('click', async () => {
-    $('own-app-convert').disabled = true;
-    msg.textContent = t('apv.run_working', 'Turning the command into a Compose file…');
-    const got = await convertRun($('own-app-run').value);
-    $('own-app-convert').disabled = false;
+  /** A Compose file from the link or the command goes to the Compose tab, for review: nothing runs before Check and Add. */
+  const review = async (button, working, get) => {
+    $(button).disabled = true;
+    msg.textContent = working;
+    const got = await get();
+    $(button).disabled = false;
     msg.textContent = got.why;
     if (!got.compose) return;
-    $('own-app-compose').value = got.compose; // for review: nothing runs before Check and Add
+    $('own-app-compose').value = got.compose;
     if (!$('own-app-name').value.trim() && got.name) $('own-app-name').value = got.name;
     unCheck();
     pick('compose');
     $('own-app-compose').focus();
-  });
+  };
+  $('own-app-fetch').addEventListener('click', () =>
+    review('own-app-fetch', t('own.link_fetching', 'Fetching the app…'), () => fetchLink($('own-app-url').value))
+  );
+  $('own-app-convert').addEventListener('click', () =>
+    review('own-app-convert', t('apv.run_working', 'Turning the command into a Compose file…'), () =>
+      convertRun($('own-app-run').value)
+    )
+  );
   dlg.addEventListener('close', () => dlg.remove()); // Escape
   $('own-app-form').addEventListener('submit', async (e) => {
     e.preventDefault();

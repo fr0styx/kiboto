@@ -103,58 +103,44 @@ function resultsHtml(choices, picked, query) {
   </ul>`;
 }
 
-/** The legend and the line under it, by kind; `use`: the newer dialog, where the list also decides
- *  who sees the app in their own Apps. */
+/** The legend and the line under the choices, by kind; `use`: the newer dialog, where the list also
+ *  decides who sees the app in their own Apps. Looking after it is worded in the row above its list. */
 function headText(kind, use) {
-  if (kind === 'team')
-    return [
-      t('appaccess.team', 'Who can look after it'),
-      t(
-        'appaccess.team_d',
-        'They can also restart it, read its logs and update it. Never its settings, folders or ports.'
-      ),
-    ];
+  if (kind === 'team') return [t('appaccess.team', 'Who can look after it'), ''];
   if (use)
     return [
       t('appaccess.who_use', 'Who can open it'),
-      t('appaccess.who_use_d', "They see it in their own Apps, and get past Kiboto's sign-in when it has one."),
+      t('appaccess.who_note', 'They see it in their own Apps. Administrators always can.'),
     ];
   return [t('appaccess.who', 'Who can open it after signing in'), ''];
 }
 
 /**
  * The fieldset; `visible` false hides it. kind "who" (who can open it) or "team" (who can look
- * after it); `use`: the server knows who sees the app in their Apps (ADR 0010).
+ * after it); `use`: the server knows who sees the app in their Apps (ADR 0010). The picked ones
+ * show as chips; "+ Person or group" opens the search (board AppsAddOwn).
  */
 export function whoFieldHtml(view, visible, kind = 'who', use = false) {
   const who = kind === 'team' ? teamOf(view) : whoOf(view);
   const name = kind === 'team' ? 'aa-team' : 'aa-who';
-  const [legend, line] = headText(kind, use);
+  const [legend, note] = headText(kind, use);
   const opt = (value, text) =>
     html`<label class="aa-who-opt"
       ><input type="radio" name="${name}" value="${value}" ${who.mode === value ? 'checked' : ''} /> ${text}</label
     >`;
   return html`<fieldset class="aa-who" data-aa-kind="${kind}" ${visible ? '' : 'hidden'}>
-    <legend>${legend}</legend>
-    ${line ? html`<p class="aa-help aa-who-line">${line}</p>` : ''}
+    <legend class="${kind === 'team' ? 'aa-sr' : ''}">${legend}</legend>
     ${opt('admins', t('appaccess.who_admins', 'Only administrators'))}
-    ${
-      kind === 'team'
-        ? ''
-        : opt(
-            'everyone',
-            t('appaccess.who_everyone', 'Everyone with a Kiboto account (through a public link: adults only)')
-          )
-    }
-    ${opt('some', t('appaccess.who_some', 'Administrators and the people or groups I pick'))}
+    ${kind === 'team' ? '' : opt('everyone', t('appaccess.who_everyone', 'Everyone with a Kiboto account (through a public link: adults only)'))}
+    ${opt('some', t('appaccess.who_some', 'Administrators and people I pick'))}
     <div class="aa-pick" data-aa-pick ${who.mode === 'some' ? '' : 'hidden'}>
-      <p class="aa-help">
-        ${
-          kind === 'team'
-            ? t('appaccess.team_admins', 'Administrators can always look after it.')
-            : t('appaccess.admins_always', 'Administrators can always open it.')
-        }
-      </p>
+      ${
+        kind === 'team'
+          ? html`<p class="aa-help">${t('appaccess.team_admins', 'Administrators can always look after it.')}</p>`
+          : use
+            ? ''
+            : html`<p class="aa-help">${t('appaccess.admins_always', 'Administrators can always open it.')}</p>`
+      }
       ${
         kind === 'team'
           ? ''
@@ -168,21 +154,25 @@ export function whoFieldHtml(view, visible, kind = 'who', use = false) {
       <div data-aa-picked></div>
       ${
         view.people
-          ? html`<input
-              type="search"
-              class="aa-pick-search"
-              data-aa-search
-              autocomplete="off"
-              aria-label="${t('appaccess.pick_search', 'Find a person or group')}"
-              data-i18n-aria-label="appaccess.pick_search"
-              placeholder="${t('appaccess.pick_search', 'Find a person or group')}"
-            />
-            <div data-aa-results></div>`
+          ? html`<button type="button" class="aa-pick-add aa-pick-more" data-aa-more>${t('appaccess.pick_more', '+ Person or group')}</button>
+            <div class="aa-find" data-aa-find hidden>
+              <input
+                type="search"
+                class="aa-pick-search"
+                data-aa-search
+                autocomplete="off"
+                aria-label="${t('appaccess.pick_search', 'Find a person or group')}"
+                data-i18n-aria-label="appaccess.pick_search"
+                placeholder="${t('appaccess.pick_search', 'Find a person or group')}"
+              />
+              <div data-aa-results></div>
+            </div>`
           : html`<p class="aa-help">
             ${t('appaccess.no_list', "You can't see the list of people here. Ask someone who manages people.")}
           </p>`
       }
     </div>
+    ${note ? html`<p class="aa-help aa-who-line">${note}</p>` : ''}
   </fieldset>`;
 }
 
@@ -214,6 +204,11 @@ export function wireWho(root, view, kind = 'who') {
   search?.addEventListener('input', redraw);
   box?.addEventListener('click', (e) => {
     const target = /** @type {Element} */ (e.target);
+    if (target.closest('[data-aa-more]')) {
+      q('[data-aa-more]').hidden = true;
+      q('[data-aa-find]').hidden = false;
+      return search?.focus();
+    }
     const add = target.closest('[data-aa-add]');
     const drop = target.closest('[data-aa-drop]');
     if (add) picked.add(add.getAttribute('data-aa-add') || '');

@@ -6006,6 +6006,15 @@ class PostDockerCatalogComposeResponse(_Doc):
     service_name: str
 
 
+class PostDockerConvertLinkResponse(_Doc):
+    """POST /docker/convert/link"""
+
+    compose: str
+    name: str
+    kind: str
+    warnings: list[str]
+
+
 class PostDockerCatalogDeployResponse(_Doc):
     """POST /docker/catalog/{app_id}/deploy"""
 
@@ -9786,6 +9795,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /docker/containers/{container_id}/recreate": PostDockerContainerRecreateResponse,
     "POST /docker/containers/{container_id}/terminal/permit": PostDockerTerminalPermitResponse,
     "POST /docker/containers/{container_id}/update-image": PostDockerContainerUpdateImageResponse,
+    "POST /docker/convert/link": PostDockerConvertLinkResponse,
     "POST /docker/stacks/{stack_name}/action": PostDockerStackActionResponse,
     "POST /docker/stacks/{stack_name}/apply": PostDockerStackApplyResponse,
     "POST /docker/stacks/{stack_name}/backup": PostDockerAppBackupResponse,

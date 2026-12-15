@@ -13,9 +13,29 @@
 .ag-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .ag-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ag-row input, .ag-row select { flex: 1 1 200px; }
-.ag-choices { border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-xs); }
-.ag-choices legend { color: var(--muted); padding: 0 4px; }
-.ag-choices label, .ag-check { display: flex; gap: 8px; align-items: flex-start; min-height: 32px; cursor: pointer; font-size: var(--kb-fs-xs); }
+.ag-choices { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.ag-choices legend { padding: 0 0 6px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.ag-choices label { display: flex; gap: 10px; align-items: flex-start; min-height: 32px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
+.ag-choices label:has(input:checked) { background: color-mix(in srgb, var(--kb-text-accent) 8%, transparent); }
+.ag-opt { display: flex; flex-direction: column; gap: 1px; font-size: var(--kb-fs-sm); }
+/* the repository with Change, the commit card, how often to look (board AppsAddOwn, appcv-f) */
+.ag-repo { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-shade-25); }
+.ag-repo-ic { flex: none; color: var(--kb-text-soft); }
+.ag-repo-words { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.ag-repo-url { font-size: var(--kb-fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 12px; }
+.ag-card.is-new { border-color: color-mix(in srgb, var(--kb-text-warn) 35%, transparent); background: color-mix(in srgb, var(--kb-text-warn) 8%, transparent); }
+.ag-line { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--kb-fs-sm); overflow-wrap: anywhere; }
+.ag-new { font-weight: 700; color: var(--kb-text-strong); }
+.ag-dot { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--kb-text-ok); }
+.ag-dot.is-new { background: var(--kb-text-warn); }
+.ag-sha { font-family: var(--font-mono, monospace); }
+.ag-diff-new summary { color: var(--kb-text-accent); font-weight: 700; }
+.ag-card-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ag-poll { display: flex; align-items: center; gap: 10px; font-size: var(--kb-fs-sm); font-weight: 600; }
+.ag-poll > span { flex: 1 1 auto; }
+.ag-poll select { flex: none; width: auto; font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 6px 10px; min-height: 32px; }
+.ag-gap { flex: 1 1 auto; }
 .ag-steps { margin: 0; padding-inline-start: 18px; font-size: var(--kb-fs-xs); line-height: 1.45; }
 .ag-commit { margin: 0; font-size: var(--kb-fs-xs); overflow-wrap: anywhere; }
 .ag-diff summary { cursor: pointer; font-size: var(--kb-fs-xs); min-height: 32px; display: flex; align-items: center; }

@@ -147,6 +147,12 @@ describe('per-app access', () => {
     expect(dlg.textContent).toContain('Who can open it: administrators and 1 person or group you picked');
     const chips = () => [...dlg.querySelectorAll('.aa-chip span')].map((n) => n.textContent);
     expect(chips()).toEqual(['Ben']);
+    // the search opens from "+ Person or group" (board AppsAddOwn)
+    const find = /** @type {HTMLElement} */ (dlg.querySelector('[data-aa-find]'));
+    expect(find.hidden).toBe(true);
+    /** @type {HTMLElement} */ (dlg.querySelector('[data-aa-more]')).click();
+    expect(find.hidden).toBe(false);
+    expect(/** @type {HTMLElement} */ (dlg.querySelector('[data-aa-more]')).hidden).toBe(true);
     const offered = () => [...dlg.querySelectorAll('[data-aa-add]')].map((n) => n.textContent);
     expect(offered()).toEqual(['Cara', 'family (group, 3 people)']); // Anna is an administrator
     const search = /** @type {HTMLInputElement} */ (dlg.querySelector('[data-aa-search]'));
@@ -189,6 +195,14 @@ describe('per-app access', () => {
     });
     const dlg = await openAppAccess('jellyfin');
     const sets = [...dlg.querySelectorAll('.aa-who')];
+    // the board's order: who can open it, who can look after it (a row with Change), from where
+    expect(dlg.querySelector('.kb-sheet-title')?.textContent).toBe('Who can open jellyfin');
+    const order = [...dlg.querySelectorAll('.aa-who, .aa-team-row, .aa-where, .aa-only')].map((e) => e.className);
+    expect(order).toEqual(['aa-who', 'aa-team-row', 'aa-who', 'aa-where', 'aa-only']);
+    expect(dlg.querySelector('.aa-team-now')?.textContent).toBe('family (group, 3 people)');
+    expect(sets.map((f) => /** @type {HTMLElement} */ (f).hidden)).toEqual([false, true]);
+    /** @type {HTMLElement} */ (dlg.querySelector('[data-aa-team-open]')).click();
+    expect(/** @type {HTMLElement} */ (dlg.querySelector('.aa-team-row')).hidden).toBe(true);
     expect(sets.map((f) => /** @type {HTMLElement} */ (f).hidden)).toEqual([false, false]);
     expect(sets.map((f) => f.querySelector('legend')?.textContent)).toEqual([
       'Who can open it',
@@ -203,7 +217,18 @@ describe('per-app access', () => {
     pub.checked = true;
     pub.dispatchEvent(new Event('change'));
     expect(/** @type {HTMLElement} */ (sets[0]).hidden).toBe(false); // stays shown for every reach
-    expect(dlg.textContent).toContain('TV apps, phone apps or DLNA players');
+    expect(dlg.textContent).toContain('Safer. Its phone app can’t sign in this way.');
+    expect(dlg.querySelector('.aa-only-row')?.getAttribute('title')).toContain('its other ports close');
+    expect(dlg.querySelector('#aa-only')?.getAttribute('role')).toBe('switch');
+    // the line about kids and guests shows only for a public link
+    const outside = /** @type {HTMLElement} */ (dlg.querySelector('[data-aa-outside]'));
+    expect(outside.hidden).toBe(true);
+    const pub2 = /** @type {HTMLInputElement} */ (dlg.querySelector('input[value="public"]'));
+    pub2.checked = true;
+    pub2.dispatchEvent(new Event('change'));
+    expect(outside.hidden).toBe(false);
+    pub.checked = true;
+    pub.dispatchEvent(new Event('change'));
     /** @type {HTMLInputElement} */ (dlg.querySelector('#aa-only')).checked = true;
     dlg.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
     await flush();

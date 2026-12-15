@@ -140,6 +140,7 @@ describe('following a Git repository', () => {
     expect(dlg.querySelector('#ag-poll').value).toBe('60');
     expect(dlg.textContent).toContain('Runs commit abc1234.');
     expect(git.settingsBody(dlg.querySelector('form'))).toEqual({ poll: 60, policy: 'tell', webhook: false });
+    expect(git.settingsBody(dlg.querySelector('form'), { policy: 'tell' })).toEqual({ poll: 60 });
   });
 });
 

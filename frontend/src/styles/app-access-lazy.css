@@ -2,17 +2,18 @@
 .aa-dialog { max-width: 520px; width: calc(100% - 32px); border: 1px solid var(--kb-line-10); border-radius: 12px; padding: 20px 22px; background: var(--card); color: var(--kb-text-strong); box-sizing: border-box; }
 .aa-dialog::backdrop { background: var(--kb-shade-40); backdrop-filter: blur(4px); }
 .aa-form { display: flex; flex-direction: column; gap: 12px; }
-.aa-choices { display: flex; flex-direction: column; gap: 8px; }
-.aa-choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 10px; cursor: pointer; min-height: 44px; }
+.aa-where, .aa-who { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--kb-line-10); }
+.aa-who[data-aa-kind='who'] { padding-top: 0; border-top: 0; }
+.aa-h, .aa-who legend { margin: 0; padding: 0 0 4px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.aa-choice, .aa-who-opt { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; align-items: center; padding: 5px 8px; border-radius: 10px; cursor: pointer; min-height: 32px; }
+.aa-choice:has(input:checked), .aa-who-opt:has(input:checked) { background: color-mix(in srgb, var(--kb-text-accent) 8%, transparent); }
+.aa-who-opt { font-size: var(--kb-fs-sm); font-weight: 700; }
 .aa-choice > input { grid-row: span 2; }
-.aa-choice.is-off { cursor: default; border-style: dashed; }
+.aa-choice.is-off { cursor: default; opacity: 0.6; }
 .aa-choice-name { font-weight: 700; }
-.aa-choice-line, .aa-help, .aa-msg, .aa-url-label { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; margin: 0; }
+.aa-choice-line, .aa-help, .aa-msg { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; margin: 0; }
 .aa-why { color: var(--kb-text-strong); }
 .aa-choice-line a, .aa-problems a { margin-inline-start: 6px; }
-.aa-who { border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 8px 12px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.aa-who legend { font-size: var(--kb-fs-xs); color: var(--muted); padding: 0 4px; }
-.aa-who-opt { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
 .aa-url { display: flex; flex-direction: column; gap: 4px; }
 .aa-url-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .aa-url-row input { flex: 1 1 220px; min-width: 0; font-family: var(--font-mono, monospace); font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; min-height: 36px; box-sizing: border-box; }
@@ -20,9 +21,12 @@
 .aa-problems li + li { margin-top: 4px; }
 .aa-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 /* who can open a public link: picked people and groups */
-.aa-pick { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.aa-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0 0 28px; }
+.aa-pick > p, .aa-find { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.aa-find[hidden], .aa-pick > p[hidden] { display: none; }
 .aa-chips, .aa-pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.aa-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px solid var(--kb-line-10); border-radius: 999px; font-size: var(--kb-fs-xs); max-width: 100%; }
+.aa-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 4px 0 10px; border-radius: 999px; background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); font-weight: 700; max-width: 100%; box-sizing: border-box; }
+.aa-team-now .aa-chip { padding-right: 10px; }
 .aa-chip > span { overflow-wrap: anywhere; }
 .aa-chip-x { min-width: 32px; min-height: 32px; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; font-size: 16px; }
 .aa-chip-x:hover, .aa-chip-x:focus-visible { background: var(--kb-shade-25); }
@@ -30,8 +34,18 @@
 .aa-pick-add { min-height: 32px; padding: 4px 10px; border: 1px dashed var(--kb-line-10); border-radius: 999px; background: transparent; color: var(--kb-text-strong); cursor: pointer; font-size: var(--kb-fs-xs); }
 .aa-pick-add:hover, .aa-pick-add:focus-visible { background: var(--kb-shade-25); }
 /* who can open and look after an app, and "Only through Kiboto's sign-in" (ADR 0010) */
-.aa-who-line { flex-basis: 100%; }
-.aa-only { border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
-.aa-only-row { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.aa-who-line { padding: 4px 0 0 28px; }
+.aa-team-row { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--kb-line-10); }
+.aa-team-row[hidden] { display: none; }
+.aa-only-words { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.aa-team-now { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.aa-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.aa-only { display: flex; flex-direction: column; gap: 4px; }
+.aa-only-row { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
+/* the switch keeps its track on a touch screen too (the touch rule draws every checkbox 22px wide) */
+input.aa-switch[type='checkbox'] { appearance: none; flex: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; cursor: pointer; background: radial-gradient(circle at 12px 50%, var(--kb-text-strong) 0 8px, transparent 9px), var(--kb-glaze-15); }
+input.aa-switch[type='checkbox']:checked { background: radial-gradient(circle at 28px 50%, var(--card) 0 8px, transparent 9px), var(--kb-text-accent); }
+.aa-switch:disabled { cursor: default; opacity: 0.5; }
+.aa-switch:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 .aa-only-row.is-off { cursor: default; }
 .aa-warn { font-size: var(--kb-fs-xs); line-height: 1.45; margin: 0; color: var(--kb-text-strong); }

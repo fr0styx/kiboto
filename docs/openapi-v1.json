@@ -41441,6 +41441,21 @@
     "title": "LimitIn",
     "type": "object"
    },
+   "LinkIn": {
+    "properties": {
+     "url": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "LinkIn",
+    "type": "object"
+   },
    "LinkRules": {
     "properties": {
      "allow_no_end": {
@@ -92866,7 +92881,7 @@
     ]
    },
    "get": {
-    "description": "Whether the app follows a repository, and how ({git: null} when it does not).",
+    "description": "Whether the app follows a repository, and how ({git: null} when it does not); `diff`: what a\ncommit that waits changes in the file.",
     "operationId": "get_app_git_api_v1_docker_apps__app__git_get",
     "parameters": [
      {
@@ -95546,6 +95561,52 @@
      }
     },
     "summary": "Post Docker Container Update Image",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/convert/link": {
+   "post": {
+    "description": "A link's Compose file, for review before it is added: {compose, name, kind, warnings}. An\nUnraid template or a CasaOS or Umbrel app comes back as a Compose file of its main part. The\nlink is fetched with the catalog's host checks; nothing is saved or started.",
+    "operationId": "post_convert_link_api_v1_docker_convert_link_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LinkIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Convert Link Api V1 Docker Convert Link Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Convert Link",
     "tags": [
      "Docker Containers & Stacks"
     ],

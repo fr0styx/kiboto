@@ -108,6 +108,7 @@ INSTALL_PATHS = [
     ("/api/docker/catalog/jellyfin/deploy", {}),
     ("/api/docker/catalog/sideload", {"url": "https://example.org/template.xml"}),
     ("/api/docker/convert/run", {"command": "docker run -d nginx"}),
+    ("/api/docker/convert/link", {"url": "https://example.org/compose.yaml"}),
     ("/api/docker/stacks/mine/create", {"content": "services: {}"}),
     ("/api/docker/stacks/mine/apply", {"content": "services: {}"}),
     ("/api/docker/catalog/bundles/media/prepare", {}),

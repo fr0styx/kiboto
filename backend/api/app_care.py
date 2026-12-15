@@ -238,6 +238,23 @@ async def post_convert_run(req: ConvertIn) -> dict[str, Any]:
         raise ApiError(400, str(e), "convert_refused", text=said("convert_refused", reason=str(e))) from None
 
 
+class LinkIn(BaseModel):
+    url: str = Field(..., min_length=1, max_length=2048)
+
+
+@router.post("/docker/convert/link", dependencies=[MANAGE])
+async def post_convert_link(req: LinkIn) -> dict[str, Any]:
+    """A link's Compose file, for review before it is added: {compose, name, kind, warnings}. An
+    Unraid template or a CasaOS or Umbrel app comes back as a Compose file of its main part. The
+    link is fetched with the catalog's host checks; nothing is saved or started."""
+    from backend.services.link_compose import compose_from_link
+
+    try:
+        return await asyncio.to_thread(compose_from_link, req.url)
+    except (ValueError, OSError) as e:  # TemplateError, UnsafeURLError, a download that failed
+        raise ApiError(400, str(e), "convert_refused", text=said("convert_refused", reason=str(e))) from None
+
+
 # --- before an install -------------------------------------------------------------------------------
 
 

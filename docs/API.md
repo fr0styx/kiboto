@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1359 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1360 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -357,7 +357,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/apps/{app_name}/wire/plan` | `containers:manage` | What "Connect" would write into which app (P2-6), the API key masked; changes nothing |
 | `POST` | `/api/v1/docker/apps/{app_name}/wire/write` | `containers:manage` | Writes the confirmed plan into the receiving app through its own API; a failed write changes nothing and says why (409 when the plan chan… |
 | `DELETE` | `/api/v1/docker/apps/{app}/git` | `containers:manage` | Stops following: the app and its current file stay, and the editor works again |
-| `GET` | `/api/v1/docker/apps/{app}/git` | any of `containers:read`, `containers:manage` | Whether the app follows a repository, and how ({git: null} when it does not) |
+| `GET` | `/api/v1/docker/apps/{app}/git` | any of `containers:read`, `containers:manage` | Whether the app follows a repository, and how ({git: null} when it does not); `diff`: what a commit that waits changes in the file |
 | `POST` | `/api/v1/docker/apps/{app}/git` | `containers:manage` | Follows a repository: fetched once and shown with what applying it would do; nothing runs until Apply |
 | `PUT` | `/api/v1/docker/apps/{app}/git` | `containers:manage` | How the app follows: look on a timer (minutes, 0 = off), tell or apply by itself when healthy, another branch or tag, a new token, the we… |
 | `POST` | `/api/v1/docker/apps/{app}/git/apply` | `containers:manage` | Applies the commit the person saw, as a job (followed like other applies) |
@@ -387,6 +387,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/containers/{container_id}/resources` | `containers:manage` | Post Docker Container Resources |
 | `POST` | `/api/v1/docker/containers/{container_id}/terminal/permit` | any of `containers:exec`, `containers:manage` | A permit for one terminal into this container ({"permit"}, used within a minute by the WebSocket) |
 | `POST` | `/api/v1/docker/containers/{container_id}/update-image` | `containers:manage` | Updates one container to its newest image |
+| `POST` | `/api/v1/docker/convert/link` | `containers:manage` | A link's Compose file, for review before it is added: {compose, name, kind, warnings} |
 | `POST` | `/api/v1/docker/convert/run` | `containers:manage` | A `docker run ...` command as a Compose file: {compose, warnings, service} |
 | `POST` | `/api/v1/docker/git-hook/{token}` | public | A push says the repository changed: Kiboto looks (at most every 30 seconds) and does what the app's choice says |
 | `GET` | `/api/v1/docker/networks/topology` | any of `containers:read`, `containers:manage` | Docker networks with their attached containers and IPs, for the Network Map |

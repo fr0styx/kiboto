@@ -16,7 +16,7 @@ import { t } from '../i18n.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { showToast } from '../toast.js';
 import { serverSaid } from '../server-text.js';
-import { whoFieldHtml, whoLine, whoOf, wireWho } from './app-access-who.js';
+import { choicesOf, teamOf, whoFieldHtml, whoLine, whoOf, wireWho } from './app-access-who.js';
 import { sheetHeadHtml, wireSheetX } from './sheet-head.js';
 
 export const MODES = ['home', 'private', 'public'];
@@ -24,10 +24,10 @@ export const MODES = ['home', 'private', 'public'];
 /** The three choices in plain words: [label, one line]. */
 export function modeText(mode) {
   return {
-    home: [t('appaccess.home', 'Home only'), t('appaccess.home_d', 'Only devices on your home network can open it.')],
+    home: [t('appaccess.home', 'Home only'), t('appaccess.home_d', 'Devices on your home network')],
     private: [
       t('appaccess.private', 'Your private network'),
-      t('appaccess.private_d', 'Also your own devices in Tailscale or NetBird, from anywhere.'),
+      t('appaccess.private_d', 'Your own devices in Tailscale or NetBird, from anywhere'),
     ],
     public: [
       t('appaccess.public', 'Public link'),
@@ -126,11 +126,12 @@ function choiceHtml(mode, view, picked) {
       ? link(choice.dns_url, t('appaccess.step_https', 'Turn on HTTPS certificates')) +
         link(choice.approve_url, t('appaccess.step_funnel', 'Allow Funnel for this NAS'))
       : '';
+  // a choice that can't be made says why in place of its line (board AppsAddOwn)
   return `<label class="aa-choice${usable ? '' : ' is-off'}"><input type="radio" name="aa-mode" value="${mode}"${
     picked === mode ? ' checked' : ''
-  }${usable ? '' : ' disabled'}><span class="aa-choice-name">${escapeHtml(label)}</span><span class="aa-choice-line">${escapeHtml(
-    line
-  )}${why ? `<br><span class="aa-why">${escapeHtml(why)}</span>${steps}` : ''}</span></label>`;
+  }${usable ? '' : ' disabled'}><span class="aa-choice-name">${escapeHtml(label)}</span><span class="aa-choice-line">${
+    why ? `${escapeHtml(why)}${steps}` : escapeHtml(line)
+  }</span></label>`;
 }
 
 function urlHtml(view) {
@@ -142,7 +143,7 @@ function urlHtml(view) {
     public: t('appaccess.url_public', 'Public link'),
   }[view.mode];
   const who = view.mode === 'public' ? `<p class="aa-help">${escapeHtml(whoLine(whoOf(view)))}</p>` : '';
-  return `<div class="aa-url"><span class="aa-url-label">${escapeHtml(label)}</span><div class="aa-url-row"><input id="aa-url" readonly value="${escapeHtml(
+  return `<div class="aa-url"><div class="aa-url-row"><input id="aa-url" readonly value="${escapeHtml(
     url
   )}" aria-label="${escapeHtml(label)}"><button type="button" class="btn-pill-toggle" id="aa-copy">${escapeHtml(
     t('appaccess.copy', 'Copy')
@@ -160,41 +161,63 @@ function problemsHtml(view) {
 /** Whether the server keeps who uses the app (ADR 0010): then the lists show for every reach. */
 export const hasUse = (view) => Boolean(view && 'look_after' in view);
 
-/** "Only through Kiboto's sign-in": the switch, what it does, and its warning. */
+/** "Only through Kiboto's sign-in": the switch and what it costs; what it does is its title. */
 export function signInOnlyHtml(view) {
   const choice = view.choices?.sign_in_only || { ok: false, why: '' };
   const usable = choice.ok || view.sign_in_only;
   const why = usable ? '' : whyText(choice.why);
-  return `<div class="aa-only"><label class="aa-only-row${usable ? '' : ' is-off'}"><input type="checkbox" id="aa-only"${
-    view.sign_in_only ? ' checked' : ''
-  }${usable ? '' : ' disabled'}><span class="aa-choice-name">${escapeHtml(
-    t('appaccess.only', "Only through Kiboto's sign-in")
-  )}</span></label><p class="aa-help">${escapeHtml(
+  const name = t('appaccess.only', "Only through Kiboto's sign-in");
+  return `<div class="aa-only"><label class="aa-only-row${usable ? '' : ' is-off'}" title="${escapeHtml(
     t(
       'appaccess.only_d',
       'Its address asks for a Kiboto account first, at home too, and its other ports close. Only the people who can open it get in.'
     )
-  )}</p><p class="aa-warn">${escapeHtml(
-    t(
-      'appaccess.only_warn',
-      "Apps with their own clients, like TV apps, phone apps or DLNA players, can stop working: they can't sign in to Kiboto."
-    )
-  )}</p>${why ? `<p class="aa-help"><span class="aa-why">${escapeHtml(why)}</span></p>` : ''}</div>`;
+  )}"><span class="aa-only-words"><span class="aa-choice-name">${escapeHtml(name)}</span><span class="aa-help">${escapeHtml(
+    t('appaccess.only_warn', 'Safer. Its phone app can’t sign in this way.')
+  )}</span></span><input type="checkbox" role="switch" class="aa-switch" id="aa-only"${view.sign_in_only ? ' checked' : ''}${
+    usable ? '' : ' disabled'
+  }></label>${why ? `<p class="aa-help"><span class="aa-why">${escapeHtml(why)}</span></p>` : ''}</div>`;
+}
+
+/** "Who can look after it": who does now and Change, which opens its list (board AppsAddOwn). */
+export function teamRowHtml(view) {
+  const team = teamOf(view);
+  const label = (key) => choicesOf(view).find((c) => c.key === key)?.label || key.slice(2);
+  const keys = [...team.people.map((id) => `p:${id}`), ...team.groups.map((g) => `g:${g}`)];
+  const chips = keys.length ? keys.map(label) : [t('appaccess.who_admins', 'Only administrators')];
+  return `<div class="aa-team-row"><span class="aa-only-words"><span class="aa-choice-name">${escapeHtml(
+    t('appaccess.team', 'Who can look after it')
+  )}</span><span class="aa-help">${escapeHtml(
+    t('appaccess.team_d', 'Restart it, read its logs, update it')
+  )}</span></span><span class="aa-team-now">${chips
+    .map((c) => `<span class="aa-chip">${escapeHtml(c)}</span>`)
+    .join('')}</span><button type="button" class="kb-sheet-link" data-aa-team-open>${escapeHtml(
+    t('appgit.change', 'Change')
+  )}</button></div>`;
 }
 
 /** The dialog's inside for a view from the server. */
 export function bodyHtml(view, picked = view.mode) {
   const use = hasUse(view);
-  return `${sheetHeadHtml({ icon: 'who', id: 'aa-title', title: t('appaccess.title', 'Who can reach {app}', { app: view.name }) })}
-    <div class="aa-choices kb-sheet-cards" role="radiogroup" aria-labelledby="aa-title">${MODES.map((m) => choiceHtml(m, view, picked)).join('')}</div>
+  const head = sheetHeadHtml({
+    icon: 'who',
+    id: 'aa-title',
+    title: t('appaccess.title_open', 'Who can open {app}', { app: view.name }),
+    sub: t('appaccess.sub', 'And from where'),
+  });
+  // the board's order: who can open it, who can look after it, from where, the sign-in, the address
+  return `${head}
     ${whoFieldHtml(view, use || picked === 'public', 'who', use)}
-    ${use ? whoFieldHtml(view, true, 'team', true) : ''}
+    ${use ? `${teamRowHtml(view)}${whoFieldHtml(view, false, 'team', true)}` : ''}
+    <div class="aa-where" role="radiogroup" aria-labelledby="aa-where-h"><h3 class="aa-h" id="aa-where-h">${escapeHtml(
+      t('appaccess.where', 'From where')
+    )}</h3>${MODES.map((m) => choiceHtml(m, view, picked)).join('')}</div>
     ${use ? signInOnlyHtml(view) : ''}
     ${urlHtml(view)}
     ${problemsHtml(view)}
     <p class="aa-msg" id="aa-msg" role="status" aria-live="polite"></p>
     <div class="aa-actions kb-sheet-acts">
-      <button type="button" class="btn-pill-toggle" id="aa-close">${escapeHtml(t('common.close', 'Close'))}</button>
+      <button type="button" class="btn-pill-toggle" id="aa-close">${escapeHtml(t('common.cancel', 'Cancel'))}</button>
       <button type="submit" class="btn-pill-toggle is-primary" id="aa-save">${escapeHtml(t('appaccess.save', 'Save'))}</button>
     </div>`;
 }
@@ -232,11 +255,21 @@ export async function openAppAccess(appName) {
     q('#aa-close').addEventListener('click', shut);
     const readWho = wireWho(form, view);
     const readTeam = hasUse(view) ? wireWho(form, view, 'team') : null;
+    // the line about kids and guests matters only through a public link
+    const outside = (mode) => form.querySelector('[data-aa-outside]')?.toggleAttribute('hidden', mode !== 'public');
+    outside(view.mode);
     form.querySelectorAll('input[name="aa-mode"]').forEach((r) =>
       r.addEventListener('change', () => {
-        if (!hasUse(view)) q('.aa-who').hidden = /** @type {HTMLInputElement} */ (r).value !== 'public';
+        const mode = /** @type {HTMLInputElement} */ (r).value;
+        if (!hasUse(view)) q('.aa-who').hidden = mode !== 'public';
+        outside(mode);
       })
     );
+    q('[data-aa-team-open]')?.addEventListener('click', () => {
+      q('.aa-team-row').hidden = true;
+      q('.aa-who[data-aa-kind="team"]').hidden = false;
+      q('.aa-who[data-aa-kind="team"] input:checked')?.focus();
+    });
     q('#aa-copy')?.addEventListener('click', async () => {
       try {
         await copyText(q('#aa-url').value);
@@ -264,7 +297,7 @@ export async function openAppAccess(appName) {
           e2?.error === 'cancelled' ? '' : serverSaid(e2?.body, e2 instanceof Error ? e2.message : String(e2));
       }
     };
-    q(`input[name="aa-mode"][value="${view.mode}"]`)?.focus();
+    q(hasUse(view) ? 'input[name="aa-who"]:checked' : `input[name="aa-mode"][value="${view.mode}"]`)?.focus();
   };
 
   try {

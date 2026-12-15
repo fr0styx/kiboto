@@ -70,11 +70,14 @@ def _refused(e: SaidError, status: int = 400) -> ApiError:
 
 @router.get("/docker/apps/{app}/git", dependencies=[READ])
 async def get_app_git(app: str) -> dict[str, Any]:
-    """Whether the app follows a repository, and how ({git: null} when it does not)."""
+    """Whether the app follows a repository, and how ({git: null} when it does not); `diff`: what a
+    commit that waits changes in the file."""
     _name_ok(app)
     from backend.services import git_source, git_stacks
 
-    return {"git": git_stacks.view(app), "git_here": git_source.available()}
+    view = git_stacks.view(app)
+    diff = await asyncio.to_thread(git_stacks.pending_diff, app) if view and view.get("pending") else ""
+    return {"git": view, "git_here": git_source.available(), "diff": diff}
 
 
 @router.post("/docker/apps/{app}/git", dependencies=[MANAGE])

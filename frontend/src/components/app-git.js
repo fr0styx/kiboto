@@ -12,13 +12,20 @@ import { t } from '../i18n.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { serverSaid } from '../server-text.js';
 import { copyText } from '../utils.js';
+import { formatDate } from '../format.js';
 import { applyQuestion, followJob, stepLines } from './stack-apply.js';
 import { withElevationPassword } from './elevation-password.js';
-import { sheetHeadHtml, wireSheetX } from './sheet-head.js';
+import { sheetHeadHtml, wireSheetX, SHEET_ICONS } from './sheet-head.js';
+import { iconSvg } from './apps-icons.js';
 
 /** The sheet's head: Follow a Git repository, for this app. */
 const gitHead = (name) =>
-  sheetHeadHtml({ icon: 'git', id: 'ag-title', title: t('appgit.menu', 'Follow a Git repository'), sub: name });
+  sheetHeadHtml({
+    icon: 'git',
+    id: 'ag-title',
+    title: t('appgit.menu', 'Follow a Git repository'),
+    sub: t('appgit.sub', '{name} takes its Compose file from it', { name }),
+  });
 
 export const gitUrl = (name, tail = '') => `/api/docker/apps/${encodeURIComponent(name)}/git${tail}`;
 export const POLLS = [0, 15, 60, 360, 1440];
@@ -54,20 +61,21 @@ export function changeHtml(found) {
   </div>`;
 }
 
-/** The connect form. */
-export function connectHtml(name) {
+/** The connect form; `view` (Change, while it follows): its repository filled in, and Back. */
+export function connectHtml(name, view = null) {
+  const v = view || { url: '', ref: '', path: 'compose.yaml', also: [] };
   return html`${gitHead(name)}
     <p class="ag-help">${t('appgit.intro', 'Kiboto reads the Compose file from the repository, shows what would change, and applies it only when you press Apply. Your .env stays on the NAS.')}</p>
     <label class="ag-field"><span>${t('appgit.url', 'Repository address (https)')}</span>
-      <input id="ag-url" type="url" required placeholder="https://github.com/you/apps" autocomplete="off" /></label>
+      <input id="ag-url" type="url" required placeholder="https://github.com/you/apps" autocomplete="off" value="${v.url}" /></label>
     <div class="ag-two">
       <label class="ag-field"><span>${t('appgit.ref', 'Branch or tag (empty: the main branch)')}</span>
-        <input id="ag-ref" type="text" autocomplete="off" /></label>
+        <input id="ag-ref" type="text" autocomplete="off" value="${v.ref || ''}" /></label>
       <label class="ag-field"><span>${t('appgit.path', 'Compose file in the repository')}</span>
-        <input id="ag-path" type="text" value="compose.yaml" autocomplete="off" /></label>
+        <input id="ag-path" type="text" value="${v.path || 'compose.yaml'}" autocomplete="off" /></label>
     </div>
     <label class="ag-field"><span>${t('appgit.also', 'Files or folders next to it to copy too (optional, comma between)')}</span>
-      <input id="ag-also" type="text" placeholder="config/" autocomplete="off" /></label>
+      <input id="ag-also" type="text" placeholder="config/" autocomplete="off" value="${(v.also || []).join(', ')}" /></label>
     <details class="ag-diff"><summary>${t('appgit.private_repo', 'A private repository')}</summary>
       <p class="ag-help">${t('appgit.token_help', 'Make a token that can only read this repository. Kiboto keeps it sealed and never shows it again.')}</p>
       <div class="ag-two">
@@ -79,39 +87,108 @@ export function connectHtml(name) {
     </details>
     <p class="ag-msg" id="ag-msg" role="status"></p>
     <div class="ag-actions kb-sheet-acts">
-      <button type="button" class="btn-pill-toggle" id="ag-close">${t('common.close', 'Close')}</button>
+      ${
+        view
+          ? html`<button type="button" class="btn-pill-toggle" id="ag-back">${t('appgit.back', 'Back')}</button>`
+          : html`<button type="button" class="btn-pill-toggle" id="ag-close">${t('common.close', 'Close')}</button>`
+      }
       <button type="submit" class="btn-pill-toggle is-primary" id="ag-go">${t('appgit.connect', 'Read the file')}</button>
     </div>`;
 }
 
-/** The settings of an app that follows a repository. */
-export function followHtml(name, view) {
-  const pending = view.pending
-    ? html`<p class="ag-warn" role="note">${t('appgit.waiting', 'Commit {commit} waits to be applied: {message}', { commit: short(view.pending.commit), message: view.pending.message || '' })}</p>`
-    : '';
+/** A sentence with a commit in it, the commit in a code face. */
+const withCommit = (words, commit) => {
+  const [before, after = ''] = words.split('\u0000');
+  return html`${before}<code class="ag-sha">${short(commit)}</code>${after}`;
+};
+
+/** The day a commit was applied, short ("Wed 2 Dec"), in the app's language. */
+const day = (secs) => formatDate(secs, { weekday: 'short', day: 'numeric', month: 'short' });
+
+/** The lines a difference changes: a line changed in place counts once (taken away and added). */
+export function changedLines(diff) {
+  const lines = String(diff || '')
+    .split('\n')
+    .filter((l) => !/^(\+\+\+|---)( |$)/.test(l));
+  const added = lines.filter((l) => l.startsWith('+')).length;
+  return Math.max(added, lines.filter((l) => l.startsWith('-')).length);
+}
+
+/** The commit card: the one that runs, a new one that waits with what it changes, Apply it and Look. */
+function commitCardHtml(view, diff) {
+  const at = String.fromCharCode(0);
+  const runs = !view.last_commit
+    ? t('appgit.not_yet', 'Not applied yet.')
+    : view.applied_at
+      ? withCommit(
+          t('appgit.runs_at', 'Runs {commit}, applied {date}', { commit: at, date: day(view.applied_at) }),
+          view.last_commit
+        )
+      : withCommit(t('appgit.runs', 'Runs commit {commit}.', { commit: at }), view.last_commit);
+  const p = view.pending;
+  return html`<div class="ag-card${p ? ' is-new' : ''}">
+    <p class="ag-line"><span class="ag-dot is-ok" aria-hidden="true"></span><span>${runs}</span></p>
+    ${view.last_error ? html`<p class="ag-help ag-why">${t('appgit.last_error', 'Last problem: {error}', { error: view.last_error })}</p>` : ''}
+    ${
+      p
+        ? html`<p class="ag-line ag-new"><span class="ag-dot is-new" aria-hidden="true"></span><span>${withCommit(t('appgit.new', 'New: {commit} “{message}”', { commit: at, message: p.message || '' }), p.commit)}</span></p>
+          ${diff ? html`<details class="ag-diff ag-diff-new"><summary>${t('appgit.diff_n', 'What changed in the file · Lines: {count}', { count: changedLines(diff) })}</summary><pre>${diff}</pre></details>` : ''}`
+        : ''
+    }
+    <div class="ag-card-acts">
+      ${p ? html`<button type="button" class="btn-pill-toggle is-primary" id="ag-apply">${t('appgit.apply_it', 'Apply it')}</button>` : ''}
+      <button type="submit" class="btn-pill-toggle" id="ag-go">${t('appgit.look', 'Look for changes')}</button>
+    </div>
+  </div>`;
+}
+
+/** Which of the three is chosen: a push (the webhook), apply by itself, or tell. */
+export const policyPick = (view) => (view?.webhook ? 'push' : view?.policy === 'apply_safe' ? 'apply_safe' : 'tell');
+
+const POLICY_ROWS = () => [
+  ['tell', t('appgit.tell', 'Tell me; I apply it'), t('appgit.tell_d', 'A notification, then you press Apply')],
+  [
+    'apply_safe',
+    t('appgit.apply_safe', 'Apply it by itself when safe'),
+    t('appgit.apply_safe_d', 'Kept only if the app stays healthy'),
+    t(
+      'appgit.safe_help',
+      'Safe means: no access to the machine itself, no part or volume removed, no folder changed. The app’s folders are kept first; when it does not stay healthy, the version before comes back. Anything else waits for you.'
+    ),
+  ],
+  ['push', t('appgit.push', 'Let a push tell Kiboto'), t('appgit.push_d', 'A webhook, from your home network only')],
+];
+
+/** The settings of an app that follows a repository (board AppsAddOwn): the repository with
+ *  Change, the commit card, what happens on a change, how often to look. */
+export function followHtml(name, view, diff = '') {
+  const picked = policyPick(view);
   const polls = POLLS.map(
     (m) => html`<option value="${m}" ${m === view.poll ? 'selected' : ''}>${pollWord(m)}</option>`
   );
   return html`${gitHead(name)}
-    <p class="ag-help ag-mono">${view.url} · ${view.ref || t('appgit.main', 'main branch')} · ${view.path}</p>
-    <p class="ag-help">${view.last_commit ? t('appgit.runs', 'Runs commit {commit}.', { commit: short(view.last_commit) }) : t('appgit.not_yet', 'Not applied yet.')}
-      ${view.last_error ? html`<span class="ag-why">${t('appgit.last_error', 'Last problem: {error}', { error: view.last_error })}</span>` : ''}</p>
-    ${pending}
-    <label class="ag-field"><span>${t('appgit.poll', 'Look for changes')}</span><select id="ag-poll">${polls}</select></label>
-    <fieldset class="ag-choices kb-sheet-cards"><legend>${t('appgit.policy', 'When there is a change')}</legend>
-      <label><input type="radio" name="ag-policy" value="tell" ${view.policy !== 'apply_safe' ? 'checked' : ''} /> ${t('appgit.tell', 'Tell me; I apply it')}</label>
-      <label><input type="radio" name="ag-policy" value="apply_safe" ${view.policy === 'apply_safe' ? 'checked' : ''} /> ${t('appgit.apply_safe', 'Apply it by itself when it is safe, and keep it only if the app stays healthy')}</label>
-      <p class="ag-help">${t('appgit.safe_help', 'Safe means: no access to the machine itself, no part or volume removed, no folder changed. The app’s folders are kept first; when it does not stay healthy, the version before comes back. Anything else waits for you.')}</p>
+    <div class="ag-repo">
+      ${iconSvg(SHEET_ICONS.git, 'kb-sheet-ic ag-repo-ic')}
+      <span class="ag-repo-words"><span class="ag-mono ag-repo-url">${String(view.url || '').replace(/^https?:\/\//, '')}</span>
+        <span class="ag-help">${view.ref || t('appgit.main', 'main branch')} · ${view.path}</span></span>
+      <button type="button" class="kb-sheet-link" id="ag-change">${t('appgit.change', 'Change')}</button>
+    </div>
+    ${commitCardHtml(view, diff)}
+    <fieldset class="ag-choices"><legend>${t('appgit.policy', 'When there is a change')}</legend>
+      ${POLICY_ROWS().map(
+        ([value, label, line, title]) =>
+          html`<label title="${title || ''}"><input type="radio" name="ag-policy" value="${value}" ${picked === value ? 'checked' : ''} />
+            <span class="ag-opt"><strong>${label}</strong><span class="ag-help">${line}</span></span></label>`
+      )}
     </fieldset>
-    <label class="ag-check"><input type="checkbox" id="ag-hook" ${view.webhook ? 'checked' : ''} />
-      <span>${t('appgit.hook', 'Let a push tell Kiboto (webhook; your home network only)')}</span></label>
+    <label class="ag-poll"><span>${t('appgit.poll', 'Look for changes')}</span><select id="ag-poll">${polls}</select></label>
+    <p class="ag-help">${t('appgit.env_stays', 'Your .env stays on the NAS and is never taken from the repository.')}</p>
     <div class="ag-hook-url" id="ag-hook-url" hidden></div>
     <p class="ag-msg" id="ag-msg" role="status"></p>
     <div class="ag-actions kb-sheet-acts">
       <button type="button" class="btn-pill-toggle is-danger" id="ag-stop">${t('appgit.stop', 'Stop following')}</button>
-      <button type="button" class="btn-pill-toggle" id="ag-close">${t('common.close', 'Close')}</button>
-      <button type="button" class="btn-pill-toggle" id="ag-save">${t('appgit.save', 'Save')}</button>
-      <button type="submit" class="btn-pill-toggle is-primary" id="ag-go">${t('appgit.look', 'Look for changes')}</button>
+      <span class="ag-gap"></span>
+      <button type="button" class="btn-pill-toggle is-primary" id="ag-save">${t('appgit.save', 'Save')}</button>
     </div>`;
 }
 
@@ -192,14 +269,17 @@ export async function applyFound(name, found, say, wait) {
   return false;
 }
 
-/** The settings form's values, for the server. */
-export function settingsBody(form) {
+/**
+ * The settings form's values, for the server. A push is the webhook with "tell" (nothing applies by
+ * itself); the choice as it was (`view`) is left as it is, so a webhook kept beside "apply by
+ * itself" stays.
+ */
+export function settingsBody(form, view = null) {
   const q = (sel) => /** @type {any} */ (form.querySelector(sel));
-  return {
-    poll: Number(q('#ag-poll')?.value || 0),
-    policy: q('input[name="ag-policy"]:checked')?.value || 'tell',
-    webhook: Boolean(q('#ag-hook')?.checked),
-  };
+  const pick = q('input[name="ag-policy"]:checked')?.value || 'tell';
+  const body = { poll: Number(q('#ag-poll')?.value || 0) };
+  if (view && pick === policyPick(view)) return body;
+  return { ...body, policy: pick === 'push' ? 'tell' : pick, webhook: pick === 'push' };
 }
 
 function showHook(form, path) {
@@ -260,15 +340,18 @@ export async function openAppGit(name) {
     };
   };
 
-  const drawConnect = () => {
-    form.innerHTML = connectHtml(name);
-    q('#ag-close').addEventListener('click', shut);
+  const drawConnect = (view = null) => {
+    form.innerHTML = connectHtml(name, view);
+    q('#ag-close')?.addEventListener('click', shut);
+    q('#ag-back')?.addEventListener('click', () => load());
     form.onsubmit = async (e) => {
       e.preventDefault();
       q('#ag-go').disabled = true;
       say(t('appgit.reading', 'Reading the repository…'));
       try {
-        const found = await connect(name, connectBody(form));
+        // another repository keeps how often Kiboto looks and what a change does; its webhook starts off
+        const keep = view ? { poll: view.poll, policy: view.policy } : {};
+        const found = await connect(name, { ...connectBody(form), ...keep });
         if (found) return drawFound(found);
         say('');
       } catch (err) {
@@ -279,13 +362,30 @@ export async function openAppGit(name) {
     q('#ag-url').focus();
   };
 
-  const drawFollow = (view) => {
-    form.innerHTML = followHtml(name, view);
-    q('#ag-close').addEventListener('click', shut);
+  /** Looks; a new commit shows in the card. `apply`: then applies it after the question. */
+  const look = async (button, apply) => {
+    button.disabled = true;
+    say(t('appgit.looking', 'Looking…'));
+    try {
+      const found = await api.post(gitUrl(name, '/check'), {});
+      if (!found.changed) {
+        say(t('appgit.same', 'Nothing new: the app runs commit {commit}.', { commit: short(found.commit) }));
+      } else if (!apply || (await applyFound(name, found, say))) return load();
+    } catch (err) {
+      say(errText(err));
+    }
+    button.disabled = false;
+  };
+
+  const drawFollow = (view, diff) => {
+    form.innerHTML = followHtml(name, view, diff);
+    q('#ag-change').addEventListener('click', () => drawConnect(view));
+    q('#ag-apply')?.addEventListener('click', () => look(q('#ag-apply'), true));
     q('#ag-save').addEventListener('click', async () => {
       try {
-        const out = await api.put(gitUrl(name), settingsBody(form));
+        const out = await api.put(gitUrl(name), settingsBody(form, view));
         say(t('appaccess.saved', 'Saved'));
+        if (out.git) view = out.git;
         if (out.hook_path) showHook(form, out.hook_path);
       } catch (err) {
         say(errText(err));
@@ -306,23 +406,16 @@ export async function openAppGit(name) {
         say(errText(err));
       }
     });
-    form.onsubmit = async (e) => {
+    form.onsubmit = (e) => {
       e.preventDefault();
-      q('#ag-go').disabled = true;
-      say(t('appgit.looking', 'Looking…'));
-      try {
-        drawFound(await api.post(gitUrl(name, '/check'), {}));
-      } catch (err) {
-        say(errText(err));
-        q('#ag-go').disabled = false;
-      }
+      return look(q('#ag-go'), false);
     };
   };
 
   async function load() {
     try {
       const got = await api.get(gitUrl(name));
-      if (got.git) drawFollow(got.git);
+      if (got.git) drawFollow(got.git, got.diff || '');
       else drawConnect();
     } catch (err) {
       form.innerHTML = html`<p class="ag-msg" role="alert">${errText(err)}</p>

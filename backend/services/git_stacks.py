@@ -132,11 +132,23 @@ def view(app: str) -> dict[str, Any] | None:
         "webhook": bool((rec.get("webhook") or {}).get("on")),
         "has_token": bool(rec.get("auth")),
         "last_commit": rec.get("last_commit", ""),
+        "applied_at": float(rec.get("applied_at") or 0),
         "last_check": float(rec.get("last_check") or 0),
         "last_error": rec.get("last_error", ""),
         "pending": {k: pending.get(k) for k in ("commit", "message", "when")} if pending else None,
         "git_here": git_source.available(),
     }
+
+
+def pending_diff(app: str) -> str:
+    """What the waiting commit changes in the file, against the file applied last (read from the
+    copies kept here; nothing is fetched). '' when nothing waits."""
+    pending = (record(app) or {}).get("pending") or {}
+    got = _blob(app, "pending") if pending else None
+    if not got or got.get("commit") != pending.get("commit"):
+        return ""
+    applied = _blob(app, "applied") or {}
+    return _diff(str(applied.get("compose") or ""), str(got.get("compose") or ""))
 
 
 def _auth(rec: dict[str, Any]) -> dict[str, str] | None:
@@ -424,7 +436,7 @@ def _applied(app: str, commit: str, res: dict[str, Any], base: str, before: dict
     got = _blob(app, "pending")
     if got and got.get("commit") == commit:
         _save_blob(app, "applied", got)
-    _patch(app, last_commit=commit, pending=None, last_error="")
+    _patch(app, last_commit=commit, applied_at=time.time(), pending=None, last_error="")
     short = commit[:7]
     add_event(
         "success",

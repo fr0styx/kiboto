@@ -208,6 +208,12 @@ Kib settings › Household › For experts is its own page in plain sections: Ki
 
 On a phone Find puts the search on its own row, the chips wrap, and a chosen file opens as a page over the results; For experts is one column.
 
+App Center: Add your own app › From a link fetches the link's Compose file (an Unraid template or a CasaOS or Umbrel app comes back as one) into the sheet for review, then Check and Add and start as for a pasted file; the app no longer joins the catalog.
+
+App Center: Follow a Git repository shows the repository with Change, the commit that runs and when it was applied, a waiting commit with what it changes in the file and Apply it, and the webhook as a third choice beside telling you and applying by itself.
+
+App Center: Who can open an app lists who can open it, who can look after it and from where, in that order, with Only through Kiboto's sign-in as a switch.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

@@ -1,5 +1,5 @@
 /* App Center's sheets (appcv-e; board AppsAddOwn): Add your own app, Follow a Git repository and Who
-   can reach an app share a head (tile, title, line, X), cards for their choices and a button row */
+   can open an app share a head (tile, title, line, X), a link-like button and a button row */
 dialog.kb-sheet { max-width: 620px; border-radius: 18px; padding: 22px 24px; }
 .kb-sheet-head { display: flex; align-items: flex-start; gap: 14px; }
 .kb-sheet-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--kb-text-accent) 16%, transparent); color: var(--kb-text-accent); }
@@ -10,11 +10,10 @@ dialog.kb-sheet { max-width: 620px; border-radius: 18px; padding: 22px 24px; }
 .kb-sheet-x { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: var(--kb-glaze-8); color: var(--kb-text-soft); cursor: pointer; }
 .kb-sheet-x:hover { background: var(--kb-glaze-15); color: var(--kb-text-strong); }
 .kb-sheet-x:focus-visible, .oa-way:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
-.kb-sheet .kb-sheet-cards { border: 0; padding: 0; gap: 8px; }
-.kb-sheet .kb-sheet-cards > label, .kb-sheet .kb-sheet-cards > .aa-choice { min-height: 44px; padding: 12px 14px; border: 1px solid var(--kb-line-10); border-radius: 12px; }
-.kb-sheet .kb-sheet-cards > label:has(input:checked), .kb-sheet .kb-sheet-cards > .aa-choice:has(input:checked) { border-color: var(--kb-text-accent); background: color-mix(in srgb, var(--kb-text-accent) 8%, transparent); }
 .kb-sheet .kb-sheet-acts { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
 .kb-sheet .kb-sheet-acts .btn-pill-toggle { min-height: 40px; padding: 0 18px; }
+.kb-sheet-link { flex: none; min-width: 24px; min-height: 32px; padding: 0 6px; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.kb-sheet-link:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 
 /* Add your own app: three ways in, the fields, and "Checked. It will:" */
 .oa-ways { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--kb-glaze-5); }
