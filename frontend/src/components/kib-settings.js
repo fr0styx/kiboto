@@ -10,6 +10,7 @@ import { showToast } from '../toast.js';
 import { formatNumber, formatDate } from '../format.js';
 import { formatRole } from './role-names.js';
 import { ki } from './kib-icons.js';
+import { wireTablists } from './tab-a11y.js';
 import { kibState } from './management/kib-status-line.js';
 import { folderRows, folderState, folderName } from './management/kib-folders.js';
 import { modelOf } from './management/kib-model-choice.js';
@@ -383,6 +384,7 @@ export async function drawKibSettings(box, { may, view = 'me' }) {
   box.querySelectorAll('#mgmt-pane-ai-index, #kib-more-mount').forEach((n) => hold.appendChild(n));
   box.innerHTML = pageHtml({ may, status, me, p, sees, chats, cfg, bench, access });
   bindPage(box, { may });
+  wireTablists(box); // For me and Household by the arrow keys too (A11-UX-24)
   if (may) await adoptExperts(/** @type {HTMLElement} */ (box.querySelector('.kibs-experts-body'))).catch(() => {});
   if (view === 'house' && may) scrollToPart(box, 'house');
 }
@@ -411,16 +413,20 @@ function scrollToPart(box, part) {
   box.querySelector(part === 'house' ? '#kib-set-house' : '#kib-set-me')?.scrollIntoView({ block: 'start' });
 }
 
-/** Find a setting: cards and rows whose words do not match step back; the first match is shown. */
+/**
+ * Find a setting: cards and rows whose words do not match are left out (A11-UX-19: dimmed ones stayed
+ * focusable but could not be read); the first match is shown. Words nothing matches leave all shown.
+ */
 export function findSetting(box, words) {
   const q = String(words || '')
     .trim()
     .toLowerCase();
   let first = null;
-  box.querySelectorAll('.kibs-card, .kibs-experts').forEach((el) => {
-    const hit = !q || (el.textContent || '').toLowerCase().includes(q);
-    el.classList.toggle('is-dim', !hit);
-    if (hit && q && !first) first = el;
+  const all = [...box.querySelectorAll('.kibs-card, .kibs-experts')];
+  const hits = all.filter((el) => !q || (el.textContent || '').toLowerCase().includes(q));
+  all.forEach((el) => {
+    el.classList.toggle('is-dim', hits.length > 0 && !hits.includes(el));
+    if (q && !first && hits.includes(el)) first = el;
   });
   const hit = /** @type {HTMLElement | null} */ (first);
   // a setting under For experts opens that view, and its folded card

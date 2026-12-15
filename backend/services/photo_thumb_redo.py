@@ -26,6 +26,7 @@ from typing import Any
 
 from backend.config import logger
 from backend.services import photo_thumb
+from backend.services.job_words import Words
 
 BATCH = 8  # photos a step
 STEP_PAUSE_S = 2.0
@@ -180,7 +181,8 @@ class Redo:
             conn.close()
 
     def _progress(self) -> tuple[str, float | None]:
-        return f"{self.left():,} photos still to make sharper", None
+        left = self.left()
+        return Words(f"{left:,} photos still to make sharper", "jobs.d.photos_sharper", left=left), None
 
     def step(self) -> str:
         """One batch: 'done' (some remade), 'more' (none could be read now, more to look at),

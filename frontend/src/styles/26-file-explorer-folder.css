@@ -225,7 +225,7 @@ body.mobile-mode .fm-cfg-switch, body.phone-shell .fm-cfg-switch { width: 24px; 
 body.mobile-mode .fm-home-pinned .fm-home-row, body.phone-shell .fm-home-pinned .fm-home-row {
   grid-column: 1 / -1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
 }
-body.mobile-mode .fm-home-pinned .fm-home-tile, body.phone-shell .fm-home-pinned .fm-home-tile {
+body.mobile-mode .fm-home-pinned :is(.fm-home-tile, .fm-pin-item), body.phone-shell .fm-home-pinned :is(.fm-home-tile, .fm-pin-item) {
   flex: 0 0 auto; width: 150px; min-height: 56px;
 }
 body.mobile-mode .fm-home-recent .fm-home-tile, body.phone-shell .fm-home-recent .fm-home-tile {

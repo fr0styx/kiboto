@@ -57,7 +57,12 @@ const result = (extra = {}) => ({
     ...extra,
   },
 });
-const confirmed = () => toast.showConfirmToast.mock.calls.at(-1)[2]();
+// the question waits for the Bin's own rule (how many days it keeps things, A11-UX-7)
+const asked = () => vi.waitFor(() => expect(toast.showConfirmToast).toHaveBeenCalled());
+const confirmed = async () => {
+  await asked();
+  return toast.showConfirmToast.mock.calls.at(-1)[2]();
+};
 
 describe('Free up space in File Explorer', () => {
   beforeEach(() => {
@@ -117,9 +122,10 @@ describe('Free up space in File Explorer', () => {
     expect(pick.getAttribute('aria-pressed')).toBe('true');
     expect(host.querySelectorAll('[data-dup-pick="f1"][aria-pressed="true"]').length).toBe(1);
     /** @type {HTMLElement} */ (host.querySelector('[data-dup-move="f1"]')).click();
+    await asked();
     expect(toast.showConfirmToast.mock.calls.at(-1)[0]).toBe('Move to the Bin?');
     expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('Copies to move to the Bin: 2 (7.5 GB)');
-    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('30 days');
+    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('30 days, or less if it gets full');
     api.post.mockResolvedValue({
       status: 'partial',
       moved: 1,

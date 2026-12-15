@@ -15,6 +15,7 @@ import { html } from '../html.js';
 import { formatDate, formatDateTime, formatTime } from '../format.js';
 import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { announceA11y } from '../a11y.js';
 import { wireTablist } from './tab-a11y.js';
 import { bringToFront, makeDraggable } from './dock.js';
 import {
@@ -569,6 +570,82 @@ function nextHtml() {
   return html`<span>${t('jobsapp.next', 'Next: {title} · {day} {time}', { title, day: dayWord(next), time: timeWord(next) })}</span> <button type="button" class="jobsapp-link" data-jobsapp-view="coming">${t('jobsapp.coming_go', 'Coming up ›')}</button>`;
 }
 
+const _drawn = new WeakMap(); // each part's last markup
+
+/** The data-* words that name a control (data-act="cancel" data-id="…"), its key across redraws. */
+function keyOf(/** @type {Element} */ el) {
+  return Array.from(el.attributes)
+    .filter((a) => a.name.startsWith('data-') && !a.name.startsWith('data-i18n'))
+    .map((a) => `${a.name}=${a.value}`)
+    .join(' ');
+}
+
+/** Makes `cur`'s children like `next`'s, keeping every element whose tag stays the same; an element's
+ *  style is the page's own (the bars' widths). */
+function patchChildren(/** @type {Element} */ cur, /** @type {Element} */ next) {
+  const was = Array.from(cur.childNodes);
+  const now = Array.from(next.childNodes);
+  const same =
+    was.length === now.length &&
+    was.every((n, i) => n.nodeType === now[i].nodeType && (n.nodeType !== 1 || n.nodeName === now[i].nodeName));
+  if (!same) {
+    cur.replaceChildren(...now);
+    return;
+  }
+  was.forEach((n, i) => {
+    if (n.nodeType === 1) {
+      const [a, b] = [/** @type {Element} */ (n), /** @type {Element} */ (now[i])];
+      for (const x of Array.from(a.attributes))
+        if (x.name !== 'style' && !b.hasAttribute(x.name)) a.removeAttribute(x.name);
+      for (const x of Array.from(b.attributes)) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+      patchChildren(a, b);
+    } else if (n.nodeValue !== now[i].nodeValue) n.nodeValue = now[i].nodeValue;
+  });
+}
+
+/**
+ * Puts a part's markup in place without throwing away what stayed (A11-UX-3): the same markup
+ * changes nothing; otherwise the rows are patched where they are, so a focused Pause or Cancel and
+ * a screen reader's place survive the 2 s refresh. A control drawn anew gets the focus back by its
+ * data-* key.
+ */
+export function drawPart(/** @type {HTMLElement} */ box, /** @type {string} */ markup) {
+  if (_drawn.get(box) === markup) return;
+  _drawn.set(box, markup);
+  const focused = document.activeElement;
+  const key = focused && focused !== box && box.contains(focused) ? keyOf(focused) : '';
+  const next = document.createElement(box.tagName);
+  next.innerHTML = markup;
+  patchChildren(box, next);
+  if (!key || box.contains(document.activeElement)) return;
+  const again = Array.from(box.querySelectorAll('button, a[href], [tabindex]')).find((el) => keyOf(el) === key);
+  /** @type {HTMLElement | undefined} */ (again)?.focus();
+}
+
+let _going = /** @type {Map<string, string> | null} */ (null); // the jobs at work at the last draw, by id
+
+/** Says once, in the page's polite live region, each job that finished or failed since the last draw. */
+export function sayEnded(/** @type {any} */ sorted) {
+  const going = new Map([...sorted.running, ...sorted.waiting].map((j) => [String(j.id), jobTitle(j)]));
+  const before = _going;
+  _going = going;
+  if (!before) return ''; // the first draw: nothing has ended while the window watched
+  const said = new Set();
+  const words = [];
+  for (const j of [...sorted.needs, ...sorted.finished]) {
+    const id = String(j.id);
+    if (!before.has(id) || going.has(id) || said.has(id)) continue;
+    said.add(id);
+    // a job someone cancelled is not news; one that stopped short is said as failed
+    if (j.status === 'done') words.push(t('aiq.done', 'Done: {v}', { v: jobTitle(j) }));
+    else if (['error', 'partial', 'interrupted'].includes(j.status))
+      words.push(t('toast.failed', 'Failed: {error}', { error: jobTitle(j) }));
+  }
+  const line = words.join('. ');
+  if (line) announceA11y(line);
+  return line;
+}
+
 /** Draws the window from the last answers. */
 export function renderJobsApp(win = _win) {
   if (!win) return;
@@ -584,14 +661,16 @@ export function renderJobsApp(win = _win) {
   const pill = /** @type {HTMLElement} */ (win.querySelector('[data-jobsapp-pill]'));
   pill.textContent = busy ? t('jobsapp.n_running', '{n} running', { n: busy }) : '';
   pill.hidden = !busy;
-  /** @type {HTMLElement} */ (win.querySelector('[data-pane="now"]')).innerHTML = nowHtml(sorted);
+  const part = (/** @type {string} */ sel) => /** @type {HTMLElement} */ (win.querySelector(sel));
+  drawPart(part('[data-pane="now"]'), nowHtml(sorted));
   // the bars' widths, set here rather than in the markup (no inline styles, css-budget)
   win.querySelectorAll('.jobsapp-fill[data-pct]').forEach((el) => {
     /** @type {HTMLElement} */ (el).style.width = `${/** @type {HTMLElement} */ (el).dataset.pct}%`;
   });
-  /** @type {HTMLElement} */ (win.querySelector('[data-pane="finished"]')).innerHTML = finishedHtml(sorted);
-  /** @type {HTMLElement} */ (win.querySelector('[data-pane="coming"]')).innerHTML = comingHtml();
-  /** @type {HTMLElement} */ (win.querySelector('.jobsapp-foot')).innerHTML = nextHtml();
+  drawPart(part('[data-pane="finished"]'), finishedHtml(sorted));
+  drawPart(part('[data-pane="coming"]'), comingHtml());
+  drawPart(part('.jobsapp-foot'), nextHtml());
+  sayEnded(sorted);
 }
 
 /** Shows Now, Coming up (a phone's tab) or Finished. */
@@ -846,4 +925,5 @@ export function _resetJobsAppForTesting() {
   _comingAt = 0;
   _scope = 'everyone';
   _asking = '';
+  _going = null;
 }

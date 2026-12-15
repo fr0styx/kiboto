@@ -6,10 +6,11 @@
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
-import { currentLocale } from '../../format.js';
+import { clockTime, currentLocale, hourLabel } from '../../format.js';
 import { icon } from './cal-icons.js';
 import {
   HOUR_PX,
+  andList,
   calName,
   colourClass,
   dateOf,
@@ -20,6 +21,7 @@ import {
   monthKeys,
   monthName,
   weekKeys,
+  weekdayNarrow,
   weekdayShort,
 } from './cal-model.js';
 
@@ -83,7 +85,8 @@ export function onDay(entries, key) {
   return entries.filter((e) => e.date <= key && (e.end_date || e.date) >= key);
 }
 
-const timeRange = (e) => (e.time ? `${e.time}${e.end_time ? ` – ${e.end_time}` : ''}` : t('calx.all_day', 'All day'));
+const timeRange = (e) =>
+  e.time ? `${clockTime(e.time)}${e.end_time ? ` – ${clockTime(e.end_time)}` : ''}` : t('calx.all_day', 'All day');
 
 /* ---------- the hour grid: a week or one day ---------- */
 
@@ -100,15 +103,21 @@ const invitedMark = (e) => (asked(e) ? `${t('calx.invited_mark', 'Invited')} · 
 
 function allDayChip(e) {
   const tag = e.kind === 'event' ? 'button' : 'span';
-  const attrs = e.kind === 'event' ? html` type="button" data-calx-ev="${e.id}" data-occ="${e.occ || ''}"` : '';
   const words = `${invitedMark(e)}${e.title}`;
-  return html`<${tag}${attrs} class="calx-chip ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" title="${words}">${words}</${tag}>`;
+  // the calendar's name in words too: its colour alone can match another's (A11-UX-24)
+  const named = [words, e.calLabel].filter(Boolean).join(', ');
+  const attrs =
+    e.kind === 'event'
+      ? html` type="button" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" aria-label="${named}"`
+      : '';
+  return html`<${tag}${attrs} class="calx-chip ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" title="${named}">${words}</${tag}>`;
 }
 
 function block(p) {
   const e = p.ev;
   // a short one says when it starts; the place only when there is room
-  const sub = invitedMark(e) + (p.height < 45 ? e.time : [timeRange(e), e.location].filter(Boolean).join(' · '));
+  const sub =
+    invitedMark(e) + (p.height < 45 ? clockTime(e.time) : [timeRange(e), e.location].filter(Boolean).join(' · '));
   const label = [asked(e) ? t('calx.invited_mark', 'Invited') : '', e.title, timeRange(e), e.location, e.calLabel]
     .filter(Boolean)
     .join(', ');
@@ -116,7 +125,7 @@ function block(p) {
   const pos = html`data-top="${p.top}" data-h="${p.height}" data-col="${p.col}" data-cols="${p.cols}"`;
   if (e.kind !== 'event')
     return html`<div class="calx-ev is-ro ${colourClass(e.colour)}" ${pos} title="${label}">${body}</div>`;
-  return html`<button type="button" class="calx-ev ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" ${pos} aria-label="${label}">${body}</button>`;
+  return html`<button type="button" class="calx-ev ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" ${pos} aria-label="${label}" title="${label}">${body}</button>`;
 }
 
 /**
@@ -145,7 +154,7 @@ export function gridHtml(state, keys, today, nowMin) {
     <div class="calx-heads"><span class="calx-corner"></span>${keys.map((k) => dayHead(k, today))}</div>
     <div class="calx-allday"><span class="calx-alllabel">${t('calx.all_day', 'All day')}</span>${allDay.map((list) => html`<div class="calx-allcell">${list.map(allDayChip)}</div>`)}</div>
     <div class="calx-scroll" data-calx-scroll tabindex="0" role="region" aria-label="${t('calx.day_hours', 'Hours of the day')}" data-i18n-aria-label="calx.day_hours">
-      <div class="calx-hours" aria-hidden="true">${hours.map((h) => html`<span class="calx-hour">${String(h).padStart(2, '0')}:00</span>`)}</div>
+      <div class="calx-hours" aria-hidden="true">${hours.map((h) => html`<span class="calx-hour">${hourLabel(h)}</span>`)}</div>
       ${cols}
     </div>
   </div>`;
@@ -167,7 +176,7 @@ export function monthHtml(state, today) {
         : '';
     return html`<div class="calx-mcell${k.slice(0, 7) !== month ? ' is-other' : ''}${k === today ? ' is-today' : ''}">
       <button type="button" class="calx-mday" data-calx-day="${k}" aria-label="${dayLong(k)}">${dateOf(k).getDate()}</button>
-      ${list.slice(0, 3).map((e) => allDayChip({ ...e, title: e.time ? `${e.time} ${e.title}` : e.title }))}${more}
+      ${list.slice(0, 3).map((e) => allDayChip({ ...e, title: e.time ? `${clockTime(e.time)} ${e.title}` : e.title }))}${more}
     </div>`;
   });
   return html`<div class="calx-month"><div class="calx-mheads">${heads}</div><div class="calx-mgrid">${cells}</div></div>`;
@@ -178,7 +187,7 @@ export function monthHtml(state, today) {
 function agendaRow(e) {
   const sub = invitedMark(e) + [e.calLabel, e.location].filter(Boolean).join(' · ');
   const time = e.time
-    ? html`<span class="calx-at"><span>${e.time}</span><span>${e.end_time || ''}</span></span>`
+    ? html`<span class="calx-at"><span>${clockTime(e.time)}</span><span>${clockTime(e.end_time)}</span></span>`
     : html`<span class="calx-at"><span>${t('calx.all_day', 'All day')}</span></span>`;
   const inner = html`${time}<span class="calx-cbar ${colourClass(e.colour)}" aria-hidden="true"></span><span class="calx-what"><span class="calx-what-t">${e.title}</span><span class="calx-what-s">${sub}</span></span>`;
   if (e.kind !== 'event') return html`<li class="calx-row is-ro">${inner}</li>`;
@@ -243,7 +252,7 @@ export function miniHtml(state, today) {
       )}</div>`
     );
   }
-  const heads = keys.slice(0, 7).map((k) => html`<span>${weekdayShort(k).slice(0, 1)}</span>`);
+  const heads = keys.slice(0, 7).map((k) => html`<span>${weekdayNarrow(k)}</span>`);
   return html`<div class="calx-mini">
     <div class="calx-mini-top"><span class="calx-mini-t">${monthName(state.mini)}</span>
       <button type="button" class="calx-ib is-small" data-calx="mini-prev" aria-label="${t('cal.prev_month', 'Previous month')}" data-i18n-aria-label="cal.prev_month">${icon('left')}</button>
@@ -264,11 +273,7 @@ export function calSub(cal, state) {
       : t('calx.everyone', 'Everyone at home');
   const names = (cal.members || []).map((m) => (m.id === me.id ? t('calx.you', 'You') : m.name));
   if (!names.length) return '';
-  if (names.length === 1) return names[0];
-  return t('calx.and_list', '{list} and {last}', {
-    list: names.slice(0, -1).join(', '),
-    last: names[names.length - 1],
-  });
+  return andList(names);
 }
 
 function calRow(cal, state) {

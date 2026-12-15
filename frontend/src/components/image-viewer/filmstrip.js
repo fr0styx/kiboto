@@ -3,7 +3,7 @@
  * in view are in the page (a folder of 5,000 photos keeps about 30 buttons). Each thumbnail is a
  * real button; arrow keys move along the strip, Home/End jump to the ends.
  */
-import { escapeHtml } from '../../utils.js';
+import { escapeHtml, scrollMotion } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { thumbAddress } from './photo-api.js';
 
@@ -72,7 +72,8 @@ export function createFilmstrip(el, opts) {
     if (!w) return;
     const target = Math.max(0, i * ITEM_W - (w / 2 - ITEM_W / 2));
     const far = Math.abs(target - el.scrollLeft) > w * 3;
-    if (typeof el.scrollTo === 'function') el.scrollTo({ left: target, behavior: smooth && !far ? 'smooth' : 'auto' });
+    if (typeof el.scrollTo === 'function')
+      el.scrollTo({ left: target, behavior: smooth && !far ? scrollMotion() : 'auto' });
     else el.scrollLeft = target;
   };
 

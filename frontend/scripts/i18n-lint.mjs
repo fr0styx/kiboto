@@ -146,6 +146,30 @@ for (const [key, value] of Object.entries(ALL_TRANSLATIONS.de || {})) {
   if (DU_IMPERATIVE.test(String(value)))
     errors.push(`locales/de.js: "${key}": German speaks to people as "Sie": ${String(value).slice(0, 80)}`);
 }
+// Spanish "usted" imperatives the pronoun check can't see ("Actualice la página", "Inténtelo"),
+// most of them on every error toast through err.next_* (A11-UX-11). ES_USTED flags one that starts a
+// sentence; nouns that look the same ("Ajuste", "Active-Backup") are left out. ES_USTED_ANY lists
+// usted forms with a pronoun attached that can't be anything else, wherever they stand.
+const ES_USTED =
+  'Actualice|Introduzca|Ingrese|Elija|Escriba|Pulse|Presione|Compruebe|Verifique|Consulte|Inspeccione|' +
+  'Seleccione|Vuelva|Reinicie|Abra|Pida|Espere|Use|Utilice|Haga|Revise|Desactive|Elimine|Añada|Agregue|' +
+  'Cree|Configure|Guarde|Copie|Pegue|Mueva|Arrastre|Marque|Desmarque|Anote|Repita|Confirme|Supervise|' +
+  'Audite|Detecte|Compare|Permita|Proteja|Reciba|Obtenga|Implemente|Administre|Exporte|Monte|Suba|' +
+  'Descargue|Instale|Cierre|Apague|Encienda|Conecte|Desconecte|Recupere|Restaure|Cambie|Pruebe|Intente|' +
+  'Establezca|Asigne|Ejecute|Indique|Defina|Busque|Mantenga|Tenga|Dé|Diga|Vea|Lea|Mire';
+const ES_USTED_ANY =
+  'Inténtelo|Hágalo|Asegúrese|Póngase|Cámbiela|Cámbielo|Iníciela|Inícielo|Actualícela|Actualícelo|' +
+  'Ábralo|Ábrala|Ábralos|Guárdelo|Guárdela|Péguelo|Revíselo|Revísela|Despliéguelo|Complétela|' +
+  'Desbloquéelo|Reemplácela|Reemplácelo|Sustitúyalo|Sustitúyala|Retírela|Retírelo|Apáguela|Apáguelo|' +
+  'Actívelo|Actívela|Desactívelo|Desactívela|Vincúlelo|Instálelas|Instálelos|Arrástrelos|Déjelo|Déjela|' +
+  'Elíjalo|Elíjala|Escríbalo|Escríbala|Pídalo|Pídala|Súbalo|Súbala|Añádalo|Añádala';
+const lower = (alts) => alts.replace(/(^|\|)(\p{Lu})/gu, (m, sep, c) => sep + c.toLowerCase());
+const ES_USTED_START = new RegExp(`(?:^|[.!?:;]\\s+|\\(|«|¿|¡)(?:${ES_USTED})(?!\\p{L})`, 'u');
+const ES_USTED_FORM = words(`${ES_USTED_ANY}|${lower(ES_USTED_ANY)}`);
+for (const [key, value] of Object.entries(ALL_TRANSLATIONS.es || {})) {
+  if (ES_USTED_START.test(String(value)) || ES_USTED_FORM.test(String(value)))
+    errors.push(`locales/es.js: "${key}": Spanish speaks to people as "tú": ${String(value).slice(0, 80)}`);
+}
 // A count English says in the plural form must be a plural in the languages that have one too
 for (const key of Object.keys(en)) {
   if (!String(en[key]).includes(', plural,')) continue;
@@ -157,7 +181,8 @@ for (const key of Object.keys(en)) {
 }
 // "{count} files" reads wrong for one file in English and wrong in most languages: use
 // "{count, plural, one {# file} other {# files}}"
-const COUNTED = /\{(?:count|n|num|total|\w+_count|\w+Count)\}\s+[A-Za-z-]+(?:s|\(s\))(?![A-Za-z])/;
+// A11-UX-23: a count of photos, faces or people is a count too ("1 photos read, 1 faces")
+const COUNTED = /\{(?:count|n|num|total|photos|faces|people|\w+_count|\w+Count)\}\s+[A-Za-z-]+(?:s|\(s\))(?![A-Za-z])/;
 const missingPlurals = Object.values(en).filter(
   (v) => !String(v).includes(', plural,') && COUNTED.test(String(v))
 ).length;

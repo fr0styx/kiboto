@@ -88,7 +88,12 @@ async function openSame(overview = { index: true, photos: 2, is_admin: false }, 
   await vi.waitFor(() => expect(win.querySelector('.pa-la-view')).not.toBeNull());
   return win;
 }
-const confirmed = () => toast.showConfirmToast.mock.calls.at(-1)[2]();
+// the question waits for the Bin's own rule (how many days it keeps things, A11-UX-7)
+const asked = () => vi.waitFor(() => expect(toast.showConfirmToast).toHaveBeenCalled());
+const confirmed = async () => {
+  await asked();
+  return toast.showConfirmToast.mock.calls.at(-1)[2]();
+};
 
 beforeEach(() => {
   answers = {};
@@ -149,10 +154,11 @@ describe('Look-alikes', () => {
       results: [{ path: '/mnt/user/photos/Holidays/beach.jpg', ok: true, size: 3_000_000, trash_id: 't9' }],
     };
     /** @type {HTMLElement} */ (win.querySelector('[data-dup-move]')).click();
+    await asked();
     const [title, msg] = toast.showConfirmToast.mock.calls.at(-1);
     expect(title).toBe('Move to the Bin?');
     expect(msg).toBe(
-      'Pictures to move to the Bin: 1 (2.9 MB). The Bin keeps them for 30 days, so you can put them back. The picture you keep in each set stays.'
+      'Pictures to move to the Bin: 1 (2.9 MB). The Bin keeps them for 30 days, or less if it gets full, so you can put them back. The picture you keep in each set stays.'
     );
     await confirmed();
     await vi.waitFor(() => expect(win.querySelector('.dup-card')).toBeNull());

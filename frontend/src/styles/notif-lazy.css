@@ -41,6 +41,7 @@
 .ncx-sw[aria-checked="true"] > span { background: var(--bg); transform: translateX(16px); }
 .ncx-link { flex-shrink: 0; min-width: 24px; min-height: 28px; padding: 0 4px; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .ncx-link[aria-pressed="true"] { color: var(--ss-aurora-3); }
+body.theme-light .ncx-link[aria-pressed="true"] { color: var(--kb-text-accent); } /* words, not a tint (A11-UX-14) */
 
 /* the list: Needs you as cards, Earlier by app as rows that fold open */
 .ncx-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 12px; }
@@ -146,7 +147,7 @@
 
 /* notifcv-b: Find a setting, Files' kinds and Backup's Change, the summary's hour, each device with the
    app (what it gets, a switch), and the kids' phones an adult adds */
-.ncs-find { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 220px; min-width: 140px; min-height: 32px; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: 8px; background: var(--kb-glaze-3); color: var(--kb-text-muted); }
+.ncs-find { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 220px; min-width: 140px; min-height: 32px; padding: 0 10px; border: 1px solid var(--c-border); border-radius: 8px; background: var(--kb-glaze-3); color: var(--kb-text-muted); }
 .ncs-find input { flex: 1; min-width: 0; min-height: 30px; padding: 0; border: 0; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); outline: none; }
 .ncs-find:focus-within { border-color: var(--brand); }
 .ncs-miss { display: none; }
@@ -167,6 +168,7 @@
 .ncs #push-device-card .push-device .btn-pill-toggle { grid-column: 3; grid-row: 1 / span 3; align-self: center; margin-inline-start: 0; }
 .ncs #push-device-card .push-device-state { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .ncs #push-device-card .push-device-state.is-on { font-weight: 700; color: var(--ss-aurora-4); }
+body.theme-light .ncs #push-device-card .push-device-state.is-on { color: var(--kb-text-ok); }
 .ncs-kids { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--kb-line-8); }
 .ncs-kids[hidden] { display: none; }
 .ncs-kids-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }

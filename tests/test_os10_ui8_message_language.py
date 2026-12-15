@@ -244,3 +244,25 @@ def test_new_device_and_full_space_pushes_use_the_persons_language(monkeypatch):
     monkeypatch.setattr(notifications, "send_notification", lambda **_kw: {})
     user_spaces._tell_near_full("kid", 95, 100, "user")
     assert pushed[-1] == (i18n.t("alert.quota_mine.title", "", {"pct": 95}, "de"), ["kid"])
+
+
+def test_every_notice_to_one_person_has_its_words_in_every_language():
+    """A11-UX-15: each notify_person() call passes text= (its alert.* keys), so a person reads it in
+    their own language. Calendar reminders are written in the person's language before the call."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parent.parent / "backend"
+    missing = []
+    for path in root.rglob("*.py"):
+        if path.name in ("notifications.py", "calendar_reminders.py"):
+            continue
+        src = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"(?<!def )\bnotify_person\(", src):
+            depth, i = 1, m.end()
+            while depth and i < len(src):
+                depth += {"(": 1, ")": -1}.get(src[i], 0)
+                i += 1
+            if "text=" not in src[m.end() : i]:
+                missing.append(f"{path.relative_to(root)}:{src.count(chr(10), 0, m.start()) + 1}")
+    assert missing == []

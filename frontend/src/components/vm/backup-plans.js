@@ -9,7 +9,7 @@ import { postWithOwnPassword } from '../admin-password.js';
 import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
-import { formatDateTime } from '../../format.js';
+import { formatDateTime, hourLabel } from '../../format.js';
 import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
 import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
@@ -315,7 +315,7 @@ function poolOptions(pools, current) {
 function hours(current) {
   return Array.from(
     { length: 24 },
-    (_, h) => html`<option value="${h}" ${h === current ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`
+    (_, h) => html`<option value="${h}" ${h === current ? 'selected' : ''}>${hourLabel(h)}</option>`
   );
 }
 

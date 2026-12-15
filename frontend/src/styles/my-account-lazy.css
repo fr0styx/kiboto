@@ -33,7 +33,7 @@
 .myac-swatch input:checked + .myac-swatch-dot { outline: 3px solid var(--brand); outline-offset: 2px; }
 .myac-swatch input:focus-visible + .myac-swatch-dot { box-shadow: var(--focus-shadow); }
 .myac-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); }
-.myac-input { min-height: 40px; padding: 8px 10px; font: inherit; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); background: var(--kb-glaze-3); border: 1px solid var(--kb-line-12); border-radius: 8px; }
+.myac-input { min-height: 40px; padding: 8px 10px; font: inherit; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); background: var(--kb-glaze-3); border: 1px solid var(--c-border); border-radius: 8px; }
 .myac-input:focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--focus-shadow); }
 .myac-error { margin: 0; color: var(--kb-text-crit); font-size: var(--kb-fs-sm); }
 .myac-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

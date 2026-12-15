@@ -104,12 +104,14 @@ export const addressOf = (page) => `#/settings/${page || 'overview'}`;
 
 /** Writes the open page's address. Moving between Settings pages goes on the history, so Back comes
  *  back; the first page after opening replaces the address that opened it (an older link such as
- *  #/storage). On a phone the phone's own Back handles the steps (phone-shell.js), so it is replaced. */
+ *  #/storage). On a phone the phone's own Back handles the steps (phone-shell.js), so it is replaced;
+ *  so it is at 601-768 px, where the phone's Back is on without the phone shell and the page sits on
+ *  its Back entry (A11-UX-22: entries pushed there reopened Settings after it closed). */
 export function writeAddress(page, win = window) {
   const hash = addressOf(page);
   const loc = win.location;
   if (!loc || loc.hash === hash) return false;
-  const phone = win.document?.body?.classList.contains('phone-shell');
+  const phone = win.document?.body?.classList.contains('phone-shell') || Boolean(win.history.state?.zettPhonePage);
   if (!phone && loc.hash.startsWith('#/settings')) win.history.pushState(null, '', hash);
   else win.history.replaceState(win.history.state, '', hash);
   return true;

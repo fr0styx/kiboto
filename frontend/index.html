@@ -327,7 +327,7 @@
       </div>
 
       <!-- Selected Account Card (When clicked from chooser) -->
-      <div id="login-user-selected-card" role="button" tabindex="0" title="Click to change account" data-i18n-title="ui.click_to_change_account" class="lgn-user-selected-card" style="display: none;">
+      <div id="login-user-selected-card" title="Click to change account" data-i18n-title="ui.click_to_change_account" class="lgn-user-selected-card" style="display: none;">
         <div id="login-selected-initial" class="lgn-selected-initial" style="display: flex;">A</div>
         <div class="lgn-grow">
           <div class="lgn-fs13-bold-strong" id="login-selected-name" data-sample>—</div>
@@ -772,11 +772,11 @@
       </div>
 
       <!-- 3. Calendar Widget -->
-      <div class="desktop-widget dsk-x" id="widget-calendar" role="button" tabindex="0" title="Click to view notes, reminders & calendar sync" data-i18n-title="ui.click_to_view_notes_reminders" style="display: none;">
+      <div class="desktop-widget dsk-x" id="widget-calendar" title="Click to view notes, reminders & calendar sync" data-i18n-title="ui.click_to_view_notes_reminders" style="display: none;">
         <div class="widget-header">
           <span class="widget-title">
             <svg class="ic dsk-size"><use href="#i-calendar"/></svg>
-            <span data-i18n="widget.calendar">Calendar</span>
+            <button type="button" id="w-cal-open" class="w-cal-open" data-i18n="widget.calendar">Calendar</button>
             <span class="widget-badge dsk-xs" id="w-cal-country-badge" title="Official Holidays Country" data-i18n-title="ui.official_holidays_country">US</span>
           </span>
           <div class="dsk-row-6">
@@ -1823,7 +1823,7 @@
           <div class="lcd-page" id="lcd-page-1" data-page-index="1">
             <div class="lcd-page-header-banner">
               <span class="lph-title"><svg class="ic ic-sm"><use href="#i-storage"/></svg> DRIVE BAY & S.M.A.R.T. MATRIX</span>
-              <span class="lph-stat" id="lcd-matrix-summary">ALL DRIVES HEALTHY</span>
+              <span class="lph-stat" id="lcd-matrix-summary" data-i18n="dash.lcd_healthy">ALL DRIVES HEALTHY</span>
             </div>
             <div class="bay-matrix-grid" id="lcd-bay-matrix-grid">
               <!-- Rendered via renderBayMatrix(disks) -->
@@ -1850,7 +1850,7 @@
               <div class="net-io-panel">
                 <div class="nio-head"><span class="nio-dir io">STORAGE I/O</span><span class="nio-rate" id="lcd-nio-disk-total">0.0 MB/s</span></div>
                 <div class="nio-bar-bg"><div class="nio-bar-fill io csl-size" id="lcd-nio-io-bar"></div></div>
-                <div class="nio-sub"><span id="lcd-nio-uptime">up --</span><span id="lcd-nio-disks-active" data-sample>Active</span></div>
+                <div class="nio-sub"><span id="lcd-nio-uptime">up --</span><span id="lcd-nio-disks-active" data-sample data-i18n="dash.lcd_active">Active</span></div>
               </div>
             </div>
           </div>
@@ -1870,7 +1870,7 @@
                 <div class="uc-stat-line" id="lcd-uc-disks-stat" data-sample>Disks: 2 Assigned • 0 Errors</div>
                 <div class="uc-parity-section" id="lcd-uc-parity-section">
                   <div class="uc-parity-label-row">
-                    <span id="lcd-uc-parity-action">Parity Check</span>
+                    <span id="lcd-uc-parity-action" data-i18n="dash.lcd_parity_check">Parity Check</span>
                     <strong id="lcd-uc-parity-pct">0.0%</strong>
                   </div>
                   <div class="uc-bar-bg"><div class="uc-bar-fill csl-size" id="lcd-uc-parity-bar"></div></div>

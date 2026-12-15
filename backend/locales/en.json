@@ -221,6 +221,8 @@
  "alert.security_updates_restart.title": "Restart to finish security updates",
  "alert.smart_failed.msg": "{model} ({serial}) failed its {test} self-test at block {lba}. Data on it is at risk: replace the drive soon.",
  "alert.smart_failed.title": "A drive failed its check: /dev/{dev}",
+ "alert.smb_seal.msg": "You sign in to Kiboto with a passkey, so your account password no longer opens the shared folders over the network. Make a shared folders password in Settings, Security, Two-step sign-in; mapped drives ask for it.",
+ "alert.smb_seal.title": "Your shared folders need their own password",
  "alert.spare_done.msg": "The data of the failing drive {dev} is on the spare {spare}. Take the old drive out of bay {bay}.",
  "alert.spare_done.msg_hot": "The hot spare {spare} now holds the data of the failing drive {dev}. Replace {dev} in Storage with a new drive; the hot spare then waits again.",
  "alert.spare_done.msg_nobay": "The data of the failing drive {dev} ({serial}) is on the spare {spare}. Take the old drive out.",

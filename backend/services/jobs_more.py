@@ -62,6 +62,7 @@ def _model_downloads() -> list[Job]:
         status = _MODEL.get(str(j.get("state")), "running")
         total, done = int(j.get("total_bytes") or 0), int(j.get("completed_bytes") or 0)
         size = f" · {done / 1e9:.1f} of {total / 1e9:.1f} GB" if total else ""
+        said = j.get("status") or ""  # the model server's own words for its step
         out.append(
             Job(
                 id=f"model:{j['id']}",
@@ -72,7 +73,10 @@ def _model_downloads() -> list[Job]:
                 status=status,
                 owner=j.get("requested_by") or None,
                 percent=j.get("percent"),
-                detail=f"{j.get('status') or ''}{size}",
+                detail=f"{said}{size}",
+                # the sizes in the reader's number format (A11-UX-5)
+                detail_id="jobs.d.model_size" if total else "",
+                detail_params={"step": said, "done_bytes": done, "all_bytes": total} if total else {},
                 started_at=j.get("started_at"),
                 finished_at=j.get("finished_at"),
                 error=j.get("error") or None,
@@ -105,6 +109,8 @@ def _iso_downloads() -> list[Job]:
                 status=status,
                 percent=t.get("progress_pct"),
                 detail=f"{speed} MB/s" if status == "running" and speed else "",
+                detail_id="jobs.d.speed" if status == "running" and speed else "",
+                detail_params={"speed": round(float(speed), 1)} if status == "running" and speed else {},
                 started_at=t.get("started_at"),
                 finished_at=None if status == "running" else time.time(),  # kept as first seen
                 error=t.get("error") or None,
@@ -123,6 +129,9 @@ def _cancel_iso(task_id: str) -> bool:
     return True
 
 
+SMART_TITLE = {"short": "jobs.t.smart_short", "long": "jobs.t.smart_long"}
+
+
 def _smart_tests() -> list[Job]:
     """Drive self-tests while the drive runs them; the SMART poller updates how far they are."""
     from backend.state import Z_STATE
@@ -137,10 +146,13 @@ def _smart_tests() -> list[Job]:
                 id=f"smart:{dev}",
                 kind="smart_test",
                 title=f"SMART {test} test on {disk}",
-                title_id="jobs.t.smart_test",
+                # "short" and "long" are words of the title, not values put into it (A11-UX-5)
+                title_id=SMART_TITLE.get(test, "jobs.t.smart_test"),
                 title_params={"test": test, "disk": disk},
                 percent=t.get("last_pct"),
                 detail=f"About {mins} minutes in all" if mins else "",
+                detail_id="jobs.d.smart_minutes" if mins else "",
+                detail_params={"mins": mins} if mins else {},
                 started_at=t.get("start_time"),
             )
         )
@@ -179,6 +191,8 @@ def _unraid_checks() -> list[Job]:
                 title_id="jobs.t.mover",
                 percent=100.0 * max(0, total - left) / total if total else None,
                 detail=f"{left:,} files left" if total else "",
+                detail_id="jobs.d.files_left" if total else "",
+                detail_params={"left": left} if total else {},
             )
         )
     return out

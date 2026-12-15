@@ -11,6 +11,7 @@
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
+import { formatDate } from '../../format.js';
 import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { makeDraggable, bringToFront } from '../dock.js';
@@ -290,7 +291,7 @@ function deletedHtml() {
   const items = state.deleted || [];
   const kind = (k) =>
     k === 'task' ? t('calx.task', 'Task') : k === 'note' ? t('calx.note', 'Note') : t('calx.event', 'Event');
-  const gone = (s) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(new Date(s * 1000));
+  const gone = (s) => formatDate(new Date(s * 1000), { day: 'numeric', month: 'short' }, '');
   return html`<div class="calx-scrim" data-calx="close-layer"></div><aside class="calx-drawer is-narrow" role="dialog" aria-modal="true" aria-labelledby="calx-del-h">
     <div class="calx-dhd"><h3 id="calx-del-h" class="calx-dtitle">${t('calx.recently_deleted', 'Recently deleted')}</h3><button type="button" class="calx-ib calx-dclose" data-calx="close-layer" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn">${icon('x')}</button></div>
     <div class="calx-dbody">${

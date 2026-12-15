@@ -416,16 +416,20 @@ export function jumpToSection(body, id) {
   return true;
 }
 
-/** Find a setting: cards whose words do not match step back; the first that does is shown. */
+/**
+ * Find a setting: cards whose words do not match are left out (A11-UX-19: dimmed ones stayed focusable
+ * but could not be read); the first that does is shown. Words nothing matches leave all shown.
+ */
 export function findSetting(body, words) {
   const q = String(words || '')
     .trim()
     .toLowerCase();
   let first = /** @type {HTMLElement | null} */ (null);
-  body.querySelectorAll('.vset-card').forEach((el) => {
-    const hit = !q || (el.textContent || '').toLowerCase().includes(q);
-    el.classList.toggle('is-dim', !hit);
-    if (hit && q && !first) first = /** @type {HTMLElement} */ (el);
+  const all = [...body.querySelectorAll('.vset-card')];
+  const hits = all.filter((el) => !q || (el.textContent || '').toLowerCase().includes(q));
+  all.forEach((el) => {
+    el.classList.toggle('is-dim', hits.length > 0 && !hits.includes(el));
+    if (q && !first && hits.includes(el)) first = /** @type {HTMLElement} */ (el);
   });
   /** @type {HTMLElement | null} */ (first)?.scrollIntoView?.({ block: 'nearest' });
   return first;
@@ -452,6 +456,9 @@ function toggle(body, btn) {
 export function bindSettings(host) {
   let lib = /** @type {any} */ (null);
   let alive = true;
+  // a focused control scrolls into view below the sticky head, not under it (A11-UX-20)
+  const head = /** @type {HTMLElement | null} */ (host.body.querySelector('.vset-head'));
+  if (head?.offsetHeight) host.body.style.scrollPaddingTop = `${head.offsetHeight}px`;
 
   async function reloadFolders() {
     let fresh;

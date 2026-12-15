@@ -229,9 +229,10 @@ def raw_path(scope: Any) -> str:
     return urllib.parse.quote(scope.get("path") or "/")
 
 
-def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
+def _page(title: str, body: str, status: int = 200, lang: str = "en") -> HTMLResponse:
+    """A gate page in `lang` (its <html lang>, so a screen reader reads it in that language, A11-UX-23)."""
     doc = (
-        "<!doctype html><html><head><meta charset='utf-8'>"
+        f"<!doctype html><html lang='{html.escape(lang if lang in LANGS else 'en')}'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
         f"<meta name='robots' content='noindex'><title>{html.escape(title)}</title><style>"
         "body{font-family:system-ui,sans-serif;background:#0f1a24;color:#e8eef3;margin:0;display:flex;"
@@ -303,7 +304,7 @@ class GateApp:
             f"{err}<form method='post' action='{SIGN_IN}'><input type='hidden' name='next' value='{e(nxt)}'>"
             f"{fields}<button type='submit'>{e(self.t(lang, 'sign_in', 'Sign in'))}</button></form>"
         )
-        return _page(title, body, status)
+        return _page(title, body, status, lang)
 
     def refusal(self, lang: str, reason: str) -> str:
         texts = {
@@ -391,7 +392,7 @@ class GateApp:
             f"<h1>{html.escape(title)}</h1><form method='post' action='{SIGN_OUT}'>"
             f"<button type='submit'>{html.escape(title)}</button></form>"
         )
-        return _page(title, body)
+        return _page(title, body, lang=lang)
 
     async def gate_page(self, request: Request) -> Response:
         if request.url.path == SIGN_OUT:
@@ -419,7 +420,7 @@ class GateApp:
         if target is None:
             lang = language(request.headers)
             msg = self.t(lang, "not_running", "{app} is not running right now.")
-            return _page(msg, f"<h1>{html.escape(msg)}</h1>", status=502)
+            return _page(msg, f"<h1>{html.escape(msg)}</h1>", status=502, lang=lang)
         return await self.forward(request, target)
 
     def upstream_headers(self, headers: Any, peer: str, scheme: str = "https") -> list[tuple[str, str]]:
@@ -479,7 +480,7 @@ class GateApp:
         except httpx.HTTPError:
             lang = language(request.headers)
             msg = self.t(lang, "not_running", "{app} is not running right now.")
-            return _page(msg, f"<h1>{html.escape(msg)}</h1>", status=502)
+            return _page(msg, f"<h1>{html.escape(msg)}</h1>", status=502, lang=lang)
 
         async def body():
             try:

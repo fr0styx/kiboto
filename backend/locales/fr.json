@@ -221,6 +221,8 @@
  "alert.security_updates_restart.title": "Redémarrez pour terminer les mises à jour de sécurité",
  "alert.smart_failed.msg": "{model} ({serial}) a échoué à son autotest ({test}) au bloc {lba}. Ses données sont en danger : remplacez le disque bientôt.",
  "alert.smart_failed.title": "Un disque a échoué à sa vérification : /dev/{dev}",
+ "alert.smb_seal.msg": "Vous vous connectez à Kiboto avec une clé d’accès, donc le mot de passe de votre compte n’ouvre plus les dossiers partagés sur le réseau. Créez un mot de passe pour les dossiers partagés dans Paramètres, Sécurité, Connexion en deux étapes ; les lecteurs connectés le demandent.",
+ "alert.smb_seal.title": "Vos dossiers partagés ont besoin de leur propre mot de passe",
  "alert.spare_done.msg": "Les données du disque défaillant {dev} sont sur le disque de rechange {spare}. Retirez l'ancien disque de la baie {bay}.",
  "alert.spare_done.msg_hot": "Le disque de secours {spare} contient maintenant les données du disque défaillant {dev}. Remplacez {dev} dans Stockage par un disque neuf ; le disque de secours attend alors à nouveau.",
  "alert.spare_done.msg_nobay": "Les données du disque défaillant {dev} ({serial}) sont sur le disque de rechange {spare}. Retirez l'ancien disque.",

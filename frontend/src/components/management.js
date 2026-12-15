@@ -121,19 +121,38 @@ let _unbindMgmtTrap = null;
 // The deploy button: a soft tint of the accent with a thin border, like the dialog's other controls.
 
 /**
+ * A pane scrolls a focused control into view below its sticky strips (the page's tabs, My account's
+ * index), not under them (A11-UX-20, WCAG 2.4.11).
+ * @param {HTMLElement} pane the scrolling content pane
+ */
+export function stripPadding(pane) {
+  let h = 0;
+  for (const sel of ['.mgmt-sticky-subnav', '.acc-index']) {
+    const strip = [...pane.querySelectorAll(sel)].find((el) => /** @type {HTMLElement} */ (el).offsetHeight > 0);
+    h += strip ? /** @type {HTMLElement} */ (strip).offsetHeight : 0;
+  }
+  pane.style.scrollPaddingTop = h ? `${h + 8}px` : '';
+}
+
+/**
  * The tab strip at the top of a page is clear, so the window's glass shows through it; while the pane is
  * scrolled it takes the window's tint (CSS .subnav-over) so text passing under the tabs does not show.
  * @param {HTMLElement} pane the scrolling content pane
  */
 export function watchSubnavScroll(pane) {
   const update = () => pane.classList.toggle('subnav-over', pane.scrollTop > 2);
+  const sized = () => {
+    update();
+    stripPadding(pane);
+  };
   if (!pane.dataset.subnavWatch) {
     pane.dataset.subnavWatch = '1';
     pane.addEventListener('scroll', update, { passive: true });
     // shown again already scrolled (the window reopened, or a widget opened the same section), the
     // pane sends no scroll event: the strip stayed clear over the text under it
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(update).observe(pane);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sized).observe(pane);
   }
+  stripPadding(pane);
   update();
   requestAnimationFrame(update); // after a jump to a section in the same turn
 }

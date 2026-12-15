@@ -31,6 +31,8 @@ import { KNOWN_APPS } from '../components/dock/apps.js';
 import * as C from '../components/calendar-app/calendar-app.js';
 import * as E from '../components/calendar-app/cal-editor.js';
 import * as S from '../components/calendar-app/cal-settings.js';
+import { phones as PHONES } from '../components/calendar-app/cal-phones.js';
+import { formatDateTime } from '../format.js';
 
 Object.defineProperty(navigator, 'language', { value: 'en-GB', configurable: true });
 
@@ -209,6 +211,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   document.body.innerHTML = '';
   document.body.className = '';
+  PHONES.protocol = () => 'https:'; // phones sync over HTTPS only (A11-UX-4): Kiboto at its https:// address
   ov = overview();
   full = {
     'e-train': {
@@ -1387,7 +1390,8 @@ describe('calendar links and phones (calfix-a)', () => {
     expect(text('[data-calx-card~="calendars"]')).toContain(
       `Subscribed link · could not be read · last worked ${S.linkTime(last)}`
     );
-    const hhmm = (d) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(d);
+    // in the app's language and clock, not the browser's (A11-UX-17)
+    const hhmm = (d) => formatDateTime(d, { hour: '2-digit', minute: '2-digit' }, '');
     expect(S.linkTime(last)).not.toBe(hhmm(new Date(last * 1000))); // another day: its date too
     expect(S.linkTime(last)).toContain(hhmm(new Date(last * 1000)));
     const now = new Date(2026, 11, 10, 14, 20);

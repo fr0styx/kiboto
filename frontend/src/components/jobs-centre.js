@@ -113,12 +113,15 @@ export function needsYou(merged, now = Date.now()) {
 
 /**
  * A detail's values as the reader reads them: each `x_bytes` becomes `x` in their number format
- * ("1,2 GB"), and the storage note (a parity check is running) is kept apart, to follow the line.
+ * ("1,2 GB"), every other number too ("12.345", A11-UX-5) but `n`, which a plural counts, and the
+ * storage note (a parity check is running) is kept apart, to follow the line.
  */
-function detailValues(params) {
+export function detailValues(params) {
   const out = { ...(params || {}) };
   for (const [k, v] of Object.entries(params || {})) {
-    if (k.endsWith('_bytes') && typeof v === 'number') out[k.slice(0, -6)] = formatBytes(v);
+    if (typeof v !== 'number') continue;
+    if (k.endsWith('_bytes')) out[k.slice(0, -6)] = formatBytes(v);
+    else if (k !== 'n') out[k] = formatNumber(v);
   }
   return out;
 }

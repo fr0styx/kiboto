@@ -83,6 +83,7 @@ import {
   notesRows,
   notesForm,
   underWarranty,
+  warrantyDate,
 } from './drive-health-report.js';
 import { leadFinding, summaryCardHtml } from './drive-health-summary.js';
 import { mountTimeline, timelineSectionHtml } from './drive-health-timeline.js';
@@ -418,7 +419,7 @@ function verdictHtml(drive, health, asleep) {
 
 function claimHtml(health, notes) {
   if (!['soon', 'now'].includes(health.verdict) || !underWarranty(notes)) return '';
-  return `<div class="dh-note">${escapeHtml(t('dh.claim', 'It is still under warranty until {date}: the maker may replace it. Save a full report for the claim.', { date: notes.warranty_until }))} <button type="button" class="btn-pill-toggle is-small" data-dh-report="drive">${escapeHtml(t('dh.export', 'Save a report'))}</button> <button type="button" class="btn-pill-toggle is-small" data-dh-print>${escapeHtml(t('dhp.print', 'Print or save as PDF'))}</button></div>`;
+  return `<div class="dh-note">${escapeHtml(t('dh.claim', 'It is still under warranty until {date}: the maker may replace it. Save a full report for the claim.', { date: warrantyDate(notes.warranty_until) }))} <button type="button" class="btn-pill-toggle is-small" data-dh-report="drive">${escapeHtml(t('dh.export', 'Save a report'))}</button> <button type="button" class="btn-pill-toggle is-small" data-dh-print>${escapeHtml(t('dhp.print', 'Print or save as PDF'))}</button></div>`;
 }
 
 /** "What we found": shown only when something was found (the summary says the rest). */

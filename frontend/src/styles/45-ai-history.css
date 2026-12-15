@@ -20,8 +20,8 @@
 .ai-thread-item { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 5px 10px; border-radius: 8px; cursor: pointer; color: var(--kb-text-strong); }
 .ai-thread-item:hover { background: var(--kb-glaze-5); }
 .ai-thread-item.active { background: rgba(var(--c-primary-rgb), 0.12); }
-.ai-thread-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .kibc-row-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.kibc-row-open { align-self: stretch; justify-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ai-thread-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--kb-fs); font-weight: 600; }
 .kibc-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .ai-thread-actions { display: none; align-items: center; gap: 2px; flex-shrink: 0; }

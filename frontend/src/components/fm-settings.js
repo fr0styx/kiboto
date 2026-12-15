@@ -13,6 +13,7 @@ import { api } from '../api.js';
 import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
+import { scrollMotion } from '../utils.js';
 import { filesChoices, saveFilesView, startingView, noteLinkRule, THUMB_MAX_MB } from './fm-view-prefs.js';
 import { formatBytes, openShareLinksSettings } from './fm-helpers.js';
 import { relativeDate, shortDate } from './fm-kinds.js';
@@ -684,7 +685,7 @@ function showTab(modal, which) {
   const part = /** @type {HTMLElement | null} */ (
     modal.querySelector(which === 'household' ? '#fm-cfg-household' : '#fm-cfg-mine')
   );
-  part?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  part?.scrollIntoView?.({ block: 'start', behavior: scrollMotion() });
 }
 
 /** "Find a setting": only the settings whose words match stay in sight. */

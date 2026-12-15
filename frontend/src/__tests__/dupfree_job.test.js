@@ -21,7 +21,7 @@ describe('the duplicate search in Jobs', () => {
     expect(html).toContain('Duplicate files');
     expect(html).not.toContain('>dup_files<');
     expect(html).toContain('Looking for duplicate files');
-    expect(jobDetail(job)).toMatch(/^1200 files, 3(\.0)? MB read$/);
+    expect(jobDetail(job)).toMatch(/^1,200 files, 3(\.0)? MB read$/); // the reader's number format (A11-UX-5)
   });
 
   it('has its words in all five languages', () => {

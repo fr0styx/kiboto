@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.services import gpu_queue, rag_schema
+from backend.services.job_words import Words
 
 logger = logging.getLogger("Kiboto")
 
@@ -170,7 +171,7 @@ def encode_image(path: str) -> str:
     from PIL import Image, ImageOps
 
     with Image.open(path) as im:
-        im = ImageOps.exif_transpose(im).convert("RGB")
+        im = (ImageOps.exif_transpose(im) or im).convert("RGB")  # newer Pillow types it Image | None
         im.thumbnail((MAX_SIDE, MAX_SIDE))
         buf = io.BytesIO()
         im.save(buf, format="JPEG", quality=85)
@@ -442,7 +443,8 @@ class VisionQueue:
     def _progress(self) -> tuple[str, float | None]:
         st = self.status()
         photos, done = int(st["photos"]), int(st["captioned"])
-        return f"{done:,} of {photos:,} photos described", (100.0 * done / photos if photos else None)
+        words = Words(f"{done:,} of {photos:,} photos described", "jobs.d.photos_described", done=done, photos=photos)
+        return words, (100.0 * done / photos if photos else None)
 
     def _host(self) -> str:
         if self.host:

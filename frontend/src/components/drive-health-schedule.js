@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { hourLabel } from '../format.js';
 import { showToast } from '../toast.js';
 import { weekdayName } from './drive-health-tests.js';
 
@@ -29,7 +30,7 @@ function select(name, options, value, label, extra = '') {
     .join('')}</select>`;
 }
 
-const hours = () => Array.from({ length: 24 }, (_, h) => ({ value: h, label: `${String(h).padStart(2, '0')}:00` }));
+const hours = () => Array.from({ length: 24 }, (_, h) => ({ value: h, label: hourLabel(h) }));
 const days = () => Array.from({ length: 28 }, (_, d) => ({ value: d + 1, label: String(d + 1) }));
 const weekdays = () => Array.from({ length: 7 }, (_, d) => ({ value: d, label: weekdayName(d) }));
 

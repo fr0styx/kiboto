@@ -162,7 +162,7 @@ export function historyBody(h, opts = {}) {
       t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
         min: Math.round(h.temp.min),
         max: Math.round(h.temp.max),
-        avg: h.temp.avg,
+        avg: formatNumber(h.temp.avg, { maximumFractionDigits: 1 }), // "38,4" in German (A11-UX-23)
       })
     );
     // in the person's unit (°C or °F): the readings and the limit lines alike

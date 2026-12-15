@@ -646,6 +646,46 @@ Calendar: a second copy of the office suite's family calendar no longer brings b
 
 Settings backup: a backup that its own restore would refuse (over 256 MB or 1,000 files) is never made quietly. The caches that come back by themselves are left out first; if it is still too large, the backup fails and says why.
 
+Jobs: the window no longer redraws itself every 2 seconds. Rows change in place, so a focused Pause or Cancel keeps the focus and a screen reader keeps its place. A job that finishes or fails is announced once.
+
+Jobs: progress lines for photo reading, captions, sharper thumbnails, the AI index, model and disc image downloads, SMART tests and the mover are now in the reader's language, with their number format.
+
+Phones: Back steps back inside Photos, Videos, Virtual machines and Kib (from an inner page or Kib's settings) instead of closing the app. On a phone, Back closes the Diagnostics sheet first.
+
+Settings at 601 to 768 pixels wide (an iPad mini in portrait): moving between pages no longer leaves entries that reopened Settings after it closed.
+
+Calendar: on a plain http:// address, Your phones and computers no longer shows an address that cannot work. It says phones need the https:// address and links to setting that up. Phone passwords are made only over HTTPS.
+
+Free up space and Photos' look-alikes say how many days the Bin keeps things, as the household set it, and that it may empty sooner when it is full. The Overview's protection line says the same.
+
+Windows high contrast: switches show whether they are on, the chosen tab, filter or page is outlined, and colour swatches keep their colour.
+
+Calendar: the small month shows one character per weekday in Chinese. Dates follow Kiboto's language, not the browser's. Times and hour labels follow the 12-hour clock when someone chooses it, and lists of names are joined the way the language joins them.
+
+Spanish: the whole interface speaks to people as tú; the check now finds usted.
+
+Kib: an answer is read out once by screen readers when it arrives. Each chat in the list is a plain button beside its Rename and Delete buttons. Renaming a new chat starts from the name it shows.
+
+Notifications: on a phone, Snooze is also a button on each card, not only under a swipe. Choosing a filter or tab keeps the focus where it was.
+
+Light mode: tinted words in Jobs, Notifications, Calendar and Activity use the readable text colour. Placeholders, date pickers and scrollbars follow the light look, and search boxes and fields have a visible edge.
+
+The passkey notice about shared folders is now sent in the person's own language.
+
+The front screen's status words (drives healthy, warnings, parity, peaks, empty slots) are translated.
+
+Kib and Videos settings: a search hides the cards that do not match instead of dimming them. They were hard to read but could still be focused. On the Front panel page, only the picture of a page that is off fades.
+
+A focused control no longer scrolls under a page's sticky tab strip, My account's index or Videos' settings head.
+
+Files Home: Edit's remove mark on a pin is its own button, reachable by keyboard, and also removes a pin whose folder is gone. The sign-in card and the desktop Calendar widget are no longer buttons with buttons inside.
+
+Drive Health shows warranty dates in the reader's date format and the average temperature with their decimal mark. Photos counts faces and people without a wrong plural. App sign-in pages name their language. The German name of send-me-files links is corrected.
+
+Tabs in Kib, Kib's settings, Notification settings, Shared by me, Compose files and Disc images move with the arrow keys, as in the other apps. Closing the Files share sheet returns the focus to Share. Scrolls in App Center, Files settings, VM settings and the photo strip follow Reduce motion.
+
+Calendar: an event's calendar name is in its tooltip, so it is not shown by colour alone. Appearance's Easy to read badge measures the accent against the real card and button colours, light mode included.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

@@ -99,6 +99,11 @@ export function weekdayShort(key) {
   return fmt({ weekday: 'short' }).format(dateOf(key)).replace('.', '');
 }
 
+/** "M", "T": the weekday's narrowest name (一 二 in Chinese, where the short one is 周一, A11-UX-10). */
+export function weekdayNarrow(key) {
+  return fmt({ weekday: 'narrow' }).format(dateOf(key));
+}
+
 /** "Thursday 10 Dec" */
 export function dayLong(key) {
   return fmt({ weekday: 'long', day: 'numeric', month: 'short' }).format(dateOf(key));
@@ -186,11 +191,13 @@ function dayNames(days) {
   const names = days.map((d) =>
     long.format(new Date(base.getFullYear(), base.getMonth(), base.getDate() + WEEKDAYS.indexOf(d), 12))
   );
+  return andList(names);
+}
+
+/** "Mon, Wed and Fri" in the reader's language: 周一、周三和周五 in Chinese (A11-UX-23). */
+export function andList(names) {
   if (names.length < 2) return names.join('');
-  return t('calx.and_list', '{list} and {last}', {
-    list: names.slice(0, -1).join(', '),
-    last: names[names.length - 1],
-  });
+  return new Intl.ListFormat(currentLocale(), { style: 'long', type: 'conjunction' }).format(names);
 }
 
 /** A repeat in words: "Every week on Monday and Wednesday, until 31 Mar 2027". */

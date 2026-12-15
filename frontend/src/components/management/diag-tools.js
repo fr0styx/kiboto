@@ -212,6 +212,9 @@ export async function openDiagTool(id, { from = null, share = '', root = '' } = 
   el.dataset.diagSheet = id;
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-labelledby', 'dgs-title');
+  // a phone (and up to 768 px) draws the sheet over the whole page: it is modal there, so the
+  // phone's own Back closes it before it leaves the page (A11-UX-6)
+  if (window.matchMedia?.('(max-width: 768px)').matches) el.setAttribute('aria-modal', 'true');
   el.innerHTML = html`<header class="dgs-head">
       <div class="dgs-words">
         <h2 class="dgs-title" id="dgs-title" tabindex="-1">${name()}</h2>

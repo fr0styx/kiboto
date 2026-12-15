@@ -5,7 +5,7 @@
  */
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
-import { currentLocale, formatDate, formatDateTime, formatNumber } from '../format.js';
+import { currentLocale, formatDate, formatDateTime, formatNumber, hourLabel } from '../format.js';
 import { unitText } from './drive-health-prefs.js';
 
 const SHOWN = 6;
@@ -171,7 +171,7 @@ export function dayOfMonth(day) {
 /** Monday..Sunday for the scheduler's 0..6 (0 = Monday). */
 export const weekdayName = (wd) => formatDate(new Date(2024, 0, 1 + (Number(wd) % 7)), { weekday: 'long' }, '');
 
-const hourText = (h) => `${String(h ?? 2).padStart(2, '0')}:00`;
+const hourText = (h) => hourLabel(h ?? 2);
 
 function partText(cfg, kind) {
   const field = kind === 'long' ? 'extended' : 'short';

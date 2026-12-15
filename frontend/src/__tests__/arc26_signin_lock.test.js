@@ -111,7 +111,9 @@ describe('sign-in and lock screen (auth.js)', () => {
     const sel = byId('login-user-selected-card');
     sel.dispatchEvent(new Event('mouseenter'));
     sel.dispatchEvent(new Event('mouseleave'));
-    sel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    // a plain box a mouse may click (A11-UX-21: Switch inside it is the one control)
+    expect(sel.hasAttribute('role')).toBe(false);
+    sel.click();
     expect(shown('login-users-chooser')).toBe('flex');
     byId('login-users-chooser').querySelector('.login-user-card').click();
     byId('login-change-user-btn').click();

@@ -19,6 +19,7 @@ import { copyText } from '../utils.js';
 import { iconSvg } from './apps-icons.js';
 import { stepLines } from './stack-apply.js';
 import { composeProblem } from './stack-modal.js';
+import { wireTablists } from './tab-a11y.js';
 
 const MASK = '••••••••';
 
@@ -165,6 +166,7 @@ function stackEditor(panel, name, data, opts) {
     </div>
     ${sideHtml(ro, opts.phone)}
   </div>`;
+  wireTablists(panel); // the files by the arrow keys too (A11-UX-24)
   const $ = (sel) => /** @type {any} */ (panel.querySelector(sel));
   const text = /** @type {HTMLTextAreaElement} */ ($('[data-apc-text]'));
   const dirty = () => view.texts.compose !== base.compose || view.texts.env !== base.env;

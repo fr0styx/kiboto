@@ -290,8 +290,10 @@ export function applyWidgetConfig() {
       wCalendar.style.cursor = 'pointer';
       wCalendar.title = t('ui.click_to_view_notes_reminders', 'Click to view notes, reminders & calendar sync');
       wCalendar.setAttribute('data-i18n-title', 'ui.click_to_view_notes_reminders');
-      wCalendar.setAttribute('role', 'button');
-      wCalendar.setAttribute('tabindex', '0');
+      // a plain box a mouse may click anywhere; its title (#w-cal-open) is the one button that opens the
+      // calendar, beside the month's arrows, never a button around buttons (A11-UX-21)
+      wCalendar.removeAttribute('role');
+      wCalendar.removeAttribute('tabindex');
       wCalendar.addEventListener('click', (e) => {
         if (
           /** @type {HTMLElement} */ (e.target).closest('.widget-handle') ||
@@ -325,14 +327,6 @@ export function applyWidgetConfig() {
           }
         }
         openCalendarModal(selectedDateKey);
-      });
-      wCalendar.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          if (e.target === wCalendar) {
-            e.preventDefault();
-            openCalendarModal();
-          }
-        }
       });
     }
   }

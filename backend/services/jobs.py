@@ -17,6 +17,7 @@ from typing import Any
 
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
+from backend.services.job_words import detail_fields
 
 ACTIVE = ("queued", "running", "paused")
 FINAL = ("done", "error", "cancelled", "partial")  # partial: done, but some files or apps were skipped (jobscv-b)
@@ -447,6 +448,8 @@ def _reindex() -> list[Job]:
             status=status,
             percent=REINDEX_STATUS.get("percentage"),
             detail=f"{REINDEX_STATUS.get('completed', 0)} of {REINDEX_STATUS.get('total', 0)} chunks",
+            detail_id="jobs.d.chunks",
+            detail_params={"done": REINDEX_STATUS.get("completed", 0), "all": REINDEX_STATUS.get("total", 0)},
         )
     ]
 
@@ -558,6 +561,12 @@ def _ai_index() -> list[Job]:
             title_id="jobs.t.ai_index",
             status=status,
             detail=detail,
+            detail_id="jobs.d.ai_index",
+            detail_params={
+                "indexed": prog.get("indexed_files", 0),
+                "unchanged": prog.get("skipped_unchanged", 0),
+                "waiting": prog.get("deferred_standby", 0),
+            },
             started_at=prog.get("started_at"),
             can_cancel=state in ("running", "paused"),
         )
@@ -641,15 +650,19 @@ class PassReport:
                 self._progress, self._progress_at = progress(), now
             detail, percent = self._progress
             status = "paused" if self.held.is_set() else "running"
-            job_manager.update(self.job_id, status=status, detail=detail, percent=percent, wait="")
+            job_manager.update(
+                self.job_id, status=status, detail=str(detail), **detail_fields(detail), percent=percent, wait=""
+            )
         elif state in PAUSED_WHY:
-            if self.job_id is not None:
-                job_manager.update(self.job_id, status="paused", detail=PAUSED_WHY[state], wait=state)
+            if self.job_id is not None:  # the Jobs app words the wait from its key
+                job_manager.update(
+                    self.job_id, status="paused", detail=PAUSED_WHY[state], **detail_fields(""), wait=state
+                )
         elif self.job_id is not None:
             detail = progress()[0]
             if state in STOPPED_WHY:
                 detail = f"{STOPPED_WHY[state]}: {detail}" if detail else STOPPED_WHY[state]
-            job_manager.update(self.job_id, detail=detail)
+            job_manager.update(self.job_id, detail=str(detail), **detail_fields(detail))
             job_manager.finish(self.job_id, status="cancelled" if state in STOPPED_WHY else "done")
             self.job_id = None
 

@@ -19,6 +19,7 @@ import { t, getLanguage } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { formatTime } from '../../format.js';
 import { backupAdvice } from '../backup-advice.js';
+import { wireTablists } from '../tab-a11y.js';
 import '../../styles/notif-lazy.css';
 
 /** Line icons of the board (24-px paths, drawn with the stroke). */
@@ -240,13 +241,15 @@ export function earlierGroups(events, ctx, choices = myChoices(), now = Date.now
 }
 
 function cardHtml(c, phone) {
+  // a phone's Snooze is also a button on the card, not only under a swipe (A11-UX-13: 2.5.1)
+  const acts = phone ? [...c.acts, { act: 'snooze', label: t('notifc.snooze', 'Snooze') }] : c.acts;
   const btn = (a) =>
     html`<button type="button" class="ncx-btn${a.primary ? ' is-primary' : ''}${a.danger ? ' is-danger' : ''}" data-ncx-act="${a.act}" data-key="${c.key}"${a.job ? html` data-job="${a.job}"` : ''}>${phone ? a.short || a.label : a.label}</button>`;
   const body = html`<span class="ncx-ic is-${c.look}">${icon(c.icon)}</span>
     <span class="ncx-card-main">
       <span class="ncx-card-title">${c.title}</span>
       <span class="ncx-card-sub"><b>${c.app}</b>${c.time ? html` · <span class="ncx-mono">${c.time}</span>` : ''}${c.sub ? html` · ${c.sub}` : ''}</span>
-      <span class="ncx-acts">${c.acts.map(btn)}</span>
+      <span class="ncx-acts">${acts.map(btn)}</span>
     </span>`;
   if (!phone) return html`<li class="ncx-card${c.strong ? ' is-strong' : ''}" data-key="${c.key}">${body}</li>`;
   // a phone: the card slides left over Snooze and Done
@@ -370,10 +373,30 @@ export function renderCenter(panel, ctx, opts = {}) {
   wire(panel, ctx);
   if (!opts.force && sig === view.sig && mount.childElementCount) return;
   view.sig = sig;
+  const focused = document.activeElement;
+  const had = focused && mount.contains(focused) ? dataKey(focused) : null;
   mount.innerHTML = centerHtml({ cards, groups, choices, phone, part: view.part, open: view.open });
+  wireTablists(mount); // a phone's Needs you and By app by the arrow keys too
+  if (had !== null) refocus(mount, had);
   /** @type {any} */ (mount)._cards = cards;
   /** @type {any} */ (mount)._groups = groups;
   loadSignins(() => renderCenter(panel, ctx));
+}
+
+/** A control's data-* words: the same control after a redraw has the same ones. */
+const dataKey = (/** @type {Element} */ el) =>
+  Array.from(el.attributes)
+    .filter((a) => a.name.startsWith('data-') && !a.name.startsWith('data-i18n') && a.name !== 'data-tab-a11y')
+    .map((a) => `${a.name}=${a.value}`)
+    .join(' ');
+
+/** A redraw under a pressed button gives the focus back to it, or to the panel's first control when
+ *  it went (a card marked read): before, focus fell to the page (A11-UX-13). */
+function refocus(/** @type {HTMLElement} */ mount, /** @type {string} */ key) {
+  const all = /** @type {HTMLElement[]} */ (
+    Array.from(mount.querySelectorAll('button:not([tabindex="-1"]), a[href], [tabindex="0"]'))
+  );
+  (all.find((el) => dataKey(el) === key) || all[0])?.focus();
 }
 
 function findCard(panel, key) {

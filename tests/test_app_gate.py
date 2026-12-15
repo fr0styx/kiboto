@@ -356,3 +356,12 @@ def test_taking_someone_out_of_the_group_closes_the_app_at_the_next_recheck(kibo
     assert client.get("/").status_code == 401
     assert kiboto.revoked == ["tok-cara"]
     assert client.get("/").status_code == 401  # and the session is gone, not just refused once
+
+
+def test_the_gate_pages_say_their_language(kiboto, upstream):
+    """A11-UX-23: <html lang> names the visitor's language, so a screen reader reads the page in it."""
+    client, _ = _client(kiboto, upstream.server_port)
+    page = client.get(g.SIGN_IN, headers={"accept-language": "de-DE,de;q=0.9"})
+    assert page.text.startswith("<!doctype html><html lang='de'>")
+    assert client.get(g.SIGN_IN).text.startswith("<!doctype html><html lang='en'>")
+    assert g._page("x", "", lang="xx' onload='y").body.startswith(b"<!doctype html><html lang='en'>")

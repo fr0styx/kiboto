@@ -964,12 +964,10 @@ export function syncDesktopThemeUI() {
     hexVal.textContent = currentAccentOrBrand.toUpperCase();
   }
 
-  // Live WCAG 2.2 AA Contrast Badge calculation against active dark card surface
+  // Live WCAG 2.2 AA Contrast Badge: the accent against the colours it is really drawn with
   const contrastBadge = $('desktop-contrast-badge');
   if (contrastBadge) {
-    const rgb = hexToRgb(currentAccentOrBrand);
-    const bg = look.trueBlack ? [0, 0, 0] : [15, 23, 42];
-    const ratio = rgb ? getContrastRatio(rgb, bg) : 4.5;
+    const ratio = accentContrast(currentAccentOrBrand, look);
     const level = ratio >= 7.0 ? 'aaa' : ratio >= 4.5 ? 'aa' : 'low';
     contrastBadge.textContent =
       level === 'aaa'
@@ -987,6 +985,30 @@ export function syncDesktopThemeUI() {
   const own = $('desktop-theme-reset-accent-btn');
   own?.classList.toggle('active', !curAccent);
   own?.setAttribute('aria-pressed', curAccent ? 'false' : 'true');
+}
+
+/** A colour token as the page has it now (hex), or null when it is not a plain hex colour. */
+function tokenRgb(/** @type {string} */ name) {
+  const body = typeof document !== 'undefined' ? document.body : null;
+  return body ? hexToRgb(getComputedStyle(body).getPropertyValue(name).trim()) : null;
+}
+
+/**
+ * How readable the accent is where it is used (A11-UX-1, the badge): as words on this mode's cards
+ * (--card: light or dark mode, true black) and as the fill behind its button words
+ * (--accent-contrast-fg); the worse of the two. Before, it was measured against a fixed dark blue
+ * that is no Kiboto surface, in light mode too, and said "Easy to read" for white on amber (2.1:1).
+ * @param {string} accent #hex
+ * @param {{trueBlack?: boolean}} look
+ */
+export function accentContrast(accent, look = {}) {
+  const rgb = hexToRgb(accent);
+  if (!rgb) return 4.5;
+  const light = typeof document !== 'undefined' && document.body?.classList.contains('theme-light');
+  const card = look.trueBlack && !light ? [0, 0, 0] : tokenRgb('--card') || (light ? [255, 255, 255] : [18, 27, 30]);
+  const words = tokenRgb('--accent-contrast-fg');
+  const onCard = getContrastRatio(rgb, card);
+  return words ? Math.min(onCard, getContrastRatio(rgb, words)) : onCard;
 }
 
 export function renderExtractedChips(colors) {

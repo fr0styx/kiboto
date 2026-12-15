@@ -11,6 +11,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { ki } from './kib-icons.js';
+import { wireTablist } from './tab-a11y.js';
 import '../styles/kib-window.css';
 import '../styles/ai-workspace-lazy.css'; // the window's own sheet loads with this code
 
@@ -113,6 +114,12 @@ export function ensureKibWindow() {
   bindWindow(win);
   makeDraggable(win, win.querySelector('.os-window-header'));
   win.addEventListener('mousedown', () => bringToFront(win));
+  // the phone's own Back: Kib's settings go back to the chat first, as their Back button does
+  /** @type {any} */ (win).pageBack = () => {
+    if (!win?.classList.contains('is-settings')) return false;
+    closeKibSettings();
+    return true;
+  };
   return win;
 }
 
@@ -135,6 +142,8 @@ function bindWindow(win) {
     const link = /** @type {HTMLElement} */ (e.target).closest('[data-kib-tab-link]');
     if (link) showKibPane(/** @type {HTMLElement} */ (link).dataset.kibTabLink || '');
   });
+  // arrow keys, Home and End between Ask and Find photos and files (A11-UX-24)
+  wireTablist(/** @type {HTMLElement | null} */ (win.querySelector('.kibw-tabs')));
   import('./kib-chat-look.js').then((m) => m.bindChatRow(win)).catch(() => {});
 }
 

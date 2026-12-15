@@ -23,6 +23,7 @@ from typing import Any
 
 from backend.config import logger
 from backend.services import rag_schema
+from backend.services.job_words import Words
 
 SCHEMA = rag_schema.PHOTO_SEMANTIC
 BATCH = 16
@@ -94,7 +95,8 @@ class PhotoVectorQueue:
     def _progress(self) -> tuple[str, float | None]:
         st = self.status()
         photos, done = int(st["photos"]), int(st["done"])
-        return f"{done:,} of {photos:,} photos ready", (100.0 * done / photos if photos else None)
+        words = Words(f"{done:,} of {photos:,} photos ready", "jobs.d.photos_ready", done=done, photos=photos)
+        return words, (100.0 * done / photos if photos else None)
 
     def process_batch(self) -> str:
         host, model = settings(self.engine.get_config())

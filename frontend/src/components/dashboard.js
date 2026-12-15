@@ -1291,13 +1291,13 @@ export function updateLcdPages(s) {
       const critCount = disks.filter((d) => d.health === 'crit').length;
       const warnCount = disks.filter((d) => d.health === 'warn').length;
       if (critCount > 0) {
-        summaryEl.textContent = `${critCount} CRITICAL ALERT`;
+        summaryEl.textContent = t('dash.lcd_crit', '{n} CRITICAL ALERT', { n: critCount }); // A11-UX-18: the front screen's words
         summaryEl.style.color = 'var(--crit)';
       } else if (warnCount > 0) {
-        summaryEl.textContent = `${warnCount} WARNING`;
+        summaryEl.textContent = t('dash.lcd_warn', '{n} WARNING', { n: warnCount });
         summaryEl.style.color = 'var(--warn)';
       } else {
-        summaryEl.textContent = 'ALL DRIVES HEALTHY';
+        summaryEl.textContent = t('dash.lcd_healthy', 'ALL DRIVES HEALTHY');
         summaryEl.style.color = 'var(--ok2)';
       }
     }
@@ -1324,10 +1324,12 @@ export function updateLcdPages(s) {
     if (rxMB > _netPeakRx) _netPeakRx = rxMB;
     if (txMB > _netPeakTx) _netPeakTx = txMB;
 
-    if ($('lcd-nio-rx-peak')) $('lcd-nio-rx-peak').textContent = `Peak: ${_netPeakRx.toFixed(1)} MB/s`;
-    if ($('lcd-nio-tx-peak')) $('lcd-nio-tx-peak').textContent = `Peak: ${_netPeakTx.toFixed(1)} MB/s`;
+    if ($('lcd-nio-rx-peak'))
+      $('lcd-nio-rx-peak').textContent = t('dash.lcd_peak', 'Peak: {v} MB/s', { v: formatFixed(_netPeakRx, 1) });
+    if ($('lcd-nio-tx-peak'))
+      $('lcd-nio-tx-peak').textContent = t('dash.lcd_peak', 'Peak: {v} MB/s', { v: formatFixed(_netPeakTx, 1) });
     if ($('lcd-nio-ip')) $('lcd-nio-ip').textContent = `IP: ${s.ip || '0.0.0.0'}`;
-    if ($('lcd-nio-uptime')) $('lcd-nio-uptime').textContent = `up ${s.uptime || '--'}`;
+    if ($('lcd-nio-uptime')) $('lcd-nio-uptime').textContent = t('dash.lcd_up', 'up {t}', { t: s.uptime || '--' });
 
     const rxPct = Math.min(100, Math.round((rxMB / 125.0) * 100));
     const txPct = Math.min(100, Math.round((txMB / 125.0) * 100));
@@ -1341,7 +1343,7 @@ export function updateLcdPages(s) {
         if (d.io_rate) totalDiskRate += parseRateVal(d.io_rate);
       });
     }
-    if ($('lcd-nio-disk-total')) $('lcd-nio-disk-total').textContent = `${totalDiskRate.toFixed(1)} MB/s`;
+    if ($('lcd-nio-disk-total')) $('lcd-nio-disk-total').textContent = `${formatFixed(totalDiskRate, 1)} MB/s`;
     const ioPct = Math.min(100, Math.round((totalDiskRate / 200.0) * 100));
     if ($('lcd-nio-io-bar')) $('lcd-nio-io-bar').style.width = `${ioPct}%`;
   }
@@ -1349,23 +1351,37 @@ export function updateLcdPages(s) {
   // Page 3: Unraid Array & Copy Hub
   const unraid = s.unraid || {};
   if ($('lcd-uc-array-badge')) {
-    $('lcd-uc-array-badge').textContent = unraid.available ? unraid.state || 'STARTED' : 'STANDALONE';
+    $('lcd-uc-array-badge').textContent = unraid.available
+      ? unraid.state || 'STARTED'
+      : t('dash.lcd_standalone', 'STANDALONE');
     $('lcd-uc-array-badge').style.background = unraid.is_healthy ? 'rgba(37,194,160,0.15)' : 'rgba(240,85,59,0.15)';
     $('lcd-uc-array-badge').style.color = unraid.is_healthy ? 'var(--ok2)' : 'var(--crit)';
   }
   if ($('lcd-unraid-headline')) {
-    $('lcd-unraid-headline').textContent = unraid.available ? `UNRAID ${unraid.version || ''}` : 'STANDALONE OS';
+    $('lcd-unraid-headline').textContent = unraid.available
+      ? `UNRAID ${unraid.version || ''}`
+      : t('dash.lcd_standalone_os', 'STANDALONE OS');
   }
   if ($('lcd-uc-disks-stat') && unraid.disks) {
     const d = unraid.disks;
-    $('lcd-uc-disks-stat').textContent =
-      `Disks: ${d.total || 0} Assigned • ${d.disabled || 0} Disabled • ${d.missing || 0} Missing`;
+    $('lcd-uc-disks-stat').textContent = t(
+      'dash.lcd_disks',
+      'Disks: {total} Assigned • {disabled} Disabled • {missing} Missing',
+      {
+        total: d.total || 0,
+        disabled: d.disabled || 0,
+        missing: d.missing || 0,
+      }
+    );
   }
   if (unraid.parity_check) {
     const p = unraid.parity_check;
     if ($('lcd-uc-parity-action'))
-      $('lcd-uc-parity-action').textContent = p.active ? p.action || 'Parity Sync' : 'Parity Check';
-    if ($('lcd-uc-parity-pct')) $('lcd-uc-parity-pct').textContent = p.active ? `${p.progress_pct}%` : 'Idle';
+      $('lcd-uc-parity-action').textContent = p.active
+        ? p.action || t('dash.lcd_parity_sync', 'Parity Sync')
+        : t('dash.lcd_parity_check', 'Parity Check');
+    if ($('lcd-uc-parity-pct'))
+      $('lcd-uc-parity-pct').textContent = p.active ? `${p.progress_pct}%` : t('dash.lcd_idle', 'Idle');
     if ($('lcd-uc-parity-bar')) $('lcd-uc-parity-bar').style.width = p.active ? `${p.progress_pct}%` : '0%';
   }
 
@@ -1373,13 +1389,15 @@ export function updateLcdPages(s) {
   if ($('lcd-uc-media-slots') && s.media_slots) {
     const sd = s.media_slots.sd || {};
     const tf = s.media_slots.tf || {};
-    const sdStr = sd.size ? `${(sd.size / 1e9).toFixed(0)} GB` : 'Empty';
-    const tfStr = tf.size ? `${(tf.size / 1e9).toFixed(0)} GB` : 'Empty';
+    const sdStr = sd.size ? `${formatFixed(sd.size / 1e9, 0)} GB` : t('dash.lcd_empty', 'Empty');
+    const tfStr = tf.size ? `${formatFixed(tf.size / 1e9, 0)} GB` : t('dash.lcd_empty', 'Empty');
     $('lcd-uc-media-slots').textContent = `SD: ${sdStr} • TF: ${tfStr}`;
   }
   const copyState = s.copy_state || {};
   if ($('lcd-uc-copy-badge')) {
-    $('lcd-uc-copy-badge').textContent = (copyState.status || 'IDLE').toUpperCase();
+    $('lcd-uc-copy-badge').textContent = copyState.status
+      ? String(copyState.status).toUpperCase()
+      : t('dash.lcd_copy_idle', 'IDLE');
   }
   if (copyState.progress) {
     const prog = copyState.progress;
@@ -1834,19 +1852,12 @@ export function updateMediaSlots(mediaSlots) {
   _prevClientMediaSlots.sd = sdSize;
   _prevClientMediaSlots.tf = tfSize;
 
-  let sdText = 'SD 4.0 Slot';
-  if (sdSize > 0) {
-    sdText += ` [${(sdSize / 1e9).toFixed(1)} GB${sdEjected ? ' - Ejected' : ''}]`;
-  } else {
-    sdText += ' [Empty]';
-  }
-
-  let tfText = 'TF 4.0 Slot (MicroSD)';
-  if (tfSize > 0) {
-    tfText += ` [${(tfSize / 1e9).toFixed(1)} GB${tfEjected ? ' - Ejected' : ''}]`;
-  } else {
-    tfText += ' [Empty]';
-  }
+  const slotState = (size, ejected) =>
+    size > 0
+      ? `[${formatFixed(size / 1e9, 1)} GB${ejected ? ` - ${t('dash.lcd_ejected', 'Ejected')}` : ''}]`
+      : `[${t('dash.lcd_empty', 'Empty')}]`;
+  const sdText = `${t('dash.lcd_sd_slot', 'SD 4.0 Slot')} ${slotState(sdSize, sdEjected)}`;
+  const tfText = `${t('dash.lcd_tf_slot', 'TF 4.0 Slot (MicroSD)')} ${slotState(tfSize, tfEjected)}`;
 
   if (srcSelect) {
     for (let i = 0; i < srcSelect.options.length; i++) {

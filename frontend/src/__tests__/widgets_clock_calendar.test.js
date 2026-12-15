@@ -38,9 +38,9 @@ describe('Desktop Widgets - Time Clock & Calendar Interactivity', () => {
         </div>
 
         <!-- 2. Calendar Widget -->
-        <div class="desktop-widget" id="widget-calendar" role="button" tabindex="0" title="Click to view notes, reminders & calendar sync" style="display: block; cursor: pointer;">
+        <div class="desktop-widget" id="widget-calendar" title="Click to view notes, reminders & calendar sync" style="display: block; cursor: pointer;">
           <div class="widget-header">
-            <span class="widget-title">Calendar <span class="widget-badge" id="w-cal-country-badge">US</span></span>
+            <span class="widget-title"><button type="button" id="w-cal-open">Calendar</button> <span class="widget-badge" id="w-cal-country-badge">US</span></span>
             <div>
               <button id="w-cal-prev">◀</button>
               <span class="widget-badge" id="w-cal-month">OCT 2026</span>
@@ -233,16 +233,17 @@ describe('Desktop Widgets - Time Clock & Calendar Interactivity', () => {
       expect(opened()[0].day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
 
-    it('the holiday line and the rest of the widget open it too, and Enter does', async () => {
+    it('the holiday line and the rest of the widget open it too, and its title button does', async () => {
       const glance = document.getElementById('w-cal-glance-bar');
       glance.dataset.dateKey = '2026-10-12';
       glance.click();
       await vi.waitFor(() => expect(opened().at(-1)).toEqual({ day: '2026-10-12' }));
       document.getElementById('widget-calendar').click();
       await vi.waitFor(() => expect(opened().length).toBe(2));
-      document
-        .getElementById('widget-calendar')
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      // the widget is no button around buttons (A11-UX-21): its title is the one that opens it (Enter clicks it)
+      expect(document.getElementById('widget-calendar').hasAttribute('role')).toBe(false);
+      expect(document.getElementById('widget-calendar').hasAttribute('tabindex')).toBe(false);
+      document.getElementById('w-cal-open').click();
       await vi.waitFor(() => expect(opened().length).toBe(3));
     });
 

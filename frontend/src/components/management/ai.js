@@ -4,6 +4,7 @@
  */
 import '../../styles/ai-workspace-lazy.css';
 import { KibotoEventBus } from '../../event-bus.js';
+import { announceA11y } from '../../a11y.js';
 import { api, auth, pageHeaders } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
@@ -1931,7 +1932,7 @@ export async function fetchAndRenderAiStatus() {
       const totalVideos = stats.total_videos || 0;
       const videoDetail = totalVideos > 0 ? t('ait.videos', ', {videos} videos', { videos: totalVideos }) : '';
       dbSummary.innerHTML = `
-        <div>• <strong>${t('ait.indexed_files', 'Indexed Files:')}</strong> ${totalFiles} (${t('ait.indexed_detail', '{docs} documents/recipes, {photos} photos', { docs: totalDocs, photos: totalPhotos })}${videoDetail})</div>
+        <div>• <strong>${t('ait.indexed_files', 'Indexed Files:')}</strong> ${totalFiles} (${t('ait.indexed_detail', 'Documents and recipes: {docs}, photos: {photos}', { docs: totalDocs, photos: totalPhotos })}${videoDetail})</div>
         <div>• <strong>${escapeHtml(t('ait.chunks', 'Semantic Chunks & Vectors:'))}</strong> ${totalChunks} (${dimLabel}-d ${escapeHtml(modelDisplayName)} + FTS5 BM25)</div>
         <div>• <strong>${t('ait.deferred', 'Deferred Standby Queue:')}</strong> ${t('ait.deferred_detail', '{count, plural, one {# path} other {# paths}} waiting for drive wake', { count: defCount })}${defDetail}</div>
         <div class="aik-row-5">
@@ -2254,8 +2255,10 @@ function _chatRowHtml(c) {
   const sub = [chatWhen(c.updated_at || c.created_at), chatDrew(c.meta?.drew)].filter(Boolean).join(' · ');
   const act = (cls, key, words, icon) =>
     `<button type="button" class="kibc-row-act ${cls}" data-conv-id="${escapeHtml(c.id)}" title="${escapeHtml(t(key, words))}" aria-label="${escapeHtml(t(key, words))}">${icon}</button>`;
-  return `<div class="ai-thread-item ${isActive ? 'active' : ''}" data-conv-id="${escapeHtml(c.id)}" role="button" tabindex="0" aria-current="${isActive ? 'true' : 'false'}">
-      <span class="kibc-row-words"><span class="ai-thread-title-text">${escapeHtml(title)}</span><span class="kibc-row-sub">${escapeHtml(sub)}</span></span>
+  // the row opens the chat by its own button; Rename and Delete sit beside it, not inside it, so a
+  // screen reader names each and reaches them (A11-UX-12: a role=button row hid its buttons)
+  return `<div class="ai-thread-item ${isActive ? 'active' : ''}" data-conv-id="${escapeHtml(c.id)}">
+      <button type="button" class="kibc-row-words kibc-row-open"${isActive ? ' aria-current="true"' : ''}><span class="ai-thread-title-text">${escapeHtml(title)}</span><span class="kibc-row-sub">${escapeHtml(sub)}</span></button>
       <span class="ai-thread-actions">
         ${act('btn-ai-thread-rename', 'mgmt.wallpaper_rename', 'Rename', _rowIco.rename)}
         ${act('btn-ai-thread-del', 'vm.delete', 'Delete', _rowIco.del)}
@@ -2312,14 +2315,9 @@ export async function fetchAndRenderAiConversations(searchQuery = '') {
         if (document.body.classList.contains('phone-shell') && sidebar && !sidebar.classList.contains('collapsed'))
           toggleAiSidebar();
       };
+      // a tap anywhere on the row but its two actions opens it (Enter and Space: its button)
       item.addEventListener('click', (e) => {
         if (/** @type {HTMLElement} */ (e.target).closest('.ai-thread-actions')) return;
-        open();
-      });
-      item.addEventListener('keydown', (e) => {
-        const ev = /** @type {KeyboardEvent} */ (e);
-        if (ev.target !== item || (ev.key !== 'Enter' && ev.key !== ' ')) return;
-        ev.preventDefault();
         open();
       });
     });
@@ -2356,7 +2354,11 @@ export async function selectAiConversation(convId) {
   _activeConversationId = convId;
 
   document.querySelectorAll('.ai-thread-item').forEach((el) => {
-    el.classList.toggle('active', el.dataset.convId === convId);
+    const on = el.dataset.convId === convId;
+    el.classList.toggle('active', on);
+    const open = el.querySelector('.kibc-row-open'); // the open chat is the current one (A11-UX-12)
+    if (on) open?.setAttribute('aria-current', 'true');
+    else open?.removeAttribute('aria-current');
   });
 
   const listEl = document.getElementById('ai-chat-messages-list');
@@ -2468,7 +2470,7 @@ export async function renameAiConversation(convId, customTitle = null) {
   showPromptToast(
     t('ai.rename_chat', 'Rename chat'),
     t('ai.rename_chat_prompt', 'Enter a new title for this conversation:'),
-    currentTitle,
+    shownTitle(currentTitle), // a new chat's box says its name in the person's language (A11-UX-23)
     async (val) => {
       await performRename(val);
     },
@@ -2987,6 +2989,16 @@ export function webQueryCard(query, { onSend, onCancel }) {
  * @param {{ webQuery?: string, again?: boolean }} [opts] webQuery: the search text the person
  *   approved after Kib asked; again: the question is on the screen already
  */
+/** An answer as a screen reader says it: its words without the Markdown marks. */
+export function spokenAnswer(md) {
+  return String(md || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_#>`|]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export async function sendAiChatMessage(rawMessage = null, opts = {}) {
   const inputEl = /** @type {HTMLInputElement} */ (document.getElementById('ai-chat-input'));
   const sendBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-ai-chat-send'));
@@ -3001,6 +3013,8 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
   }
 
   if (inputEl) inputEl.value = '';
+  // the chat is busy while Kib writes; the finished answer is said once (A11-UX-12), not each word
+  listEl?.setAttribute('aria-busy', 'true');
   if (sendBtn) {
     sendBtn.disabled = true;
     sendBtn.classList.add('is-busy');
@@ -3373,6 +3387,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
       }
       listEl.scrollTop = listEl.scrollHeight;
     }
+    announceA11y(spokenAnswer(replyMd));
 
     return res;
   } catch (err) {
@@ -3388,6 +3403,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
     }
     return null;
   } finally {
+    listEl?.removeAttribute('aria-busy');
     if (sendBtn) {
       sendBtn.disabled = false;
       sendBtn.classList.remove('is-busy');

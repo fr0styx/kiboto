@@ -330,7 +330,7 @@ body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: cal
 .pa-set-label { font-weight: 600; color: var(--kb-text-strong); }
 .pa-set-note { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); line-height: 1.4; }
 .pa-set-pick { position: relative; flex: 0 1 auto; max-width: 60%; display: inline-flex; align-items: center; }
-.pa-set-select { appearance: none; min-height: 34px; min-width: 24px; max-width: 100%; padding: 0 30px 0 12px; border: 1px solid var(--kb-line-14); border-radius: var(--kb-radius-sm); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.pa-set-select { appearance: none; min-height: 34px; min-width: 24px; max-width: 100%; padding: 0 30px 0 12px; border: 1px solid var(--c-border); border-radius: var(--kb-radius-sm); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
 .pa-set-chev { position: absolute; right: 10px; pointer-events: none; color: var(--kb-text-soft); }
 .pa-settings input.pa-onoff { position: relative; flex: 0 0 auto; width: 40px; min-width: 24px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 11px; background: var(--kb-line-20); cursor: pointer; appearance: none; transition: background 0.15s; }
 .pa-settings input.pa-onoff::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 8px; background: var(--kb-text-strong); transition: transform 0.15s; }

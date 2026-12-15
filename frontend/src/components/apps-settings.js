@@ -23,7 +23,8 @@ import { html, raw } from '../html.js';
 import { iconSvg } from './apps-icons.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
-import { formatDateTime } from '../format.js';
+import { formatDateTime, hourLabel } from '../format.js';
+import { scrollMotion } from '../utils.js';
 import { appsDockerNetsHtml, installAppsDockerNets } from './apps-docker-nets.js';
 import {
   bindMore,
@@ -51,8 +52,8 @@ export function policyWords(p) {
   return [t('apset.pol_notify', 'Tell me only'), t('apset.pol_notify_note', 'You choose when an app is updated.')];
 }
 
-/** "04:00" for an hour of the day. */
-export const hourText = (h) => `${String(h).padStart(2, '0')}:00`;
+/** "04:00" for an hour of the day ("4 AM" on the 12-hour clock). */
+export const hourText = (h) => hourLabel(h);
 
 /** A select styled as the board's dropdown: the native control inside, a chevron drawn beside it. */
 const selectWrap = (select) => html`<span class="aps-select">${select}${iconSvg('chevron', 'aps-select-ic')}</span>`;
@@ -477,7 +478,7 @@ function showPart(win, part) {
   for (const b of win.querySelectorAll('[data-aps-part]'))
     b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.apsPart === part));
   const target = win.querySelector(part === 'home' ? '#aps-settings .aps-set-home' : '#aps-settings .aps-set-me');
-  target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  target?.scrollIntoView?.({ block: 'start', behavior: scrollMotion() });
 }
 
 /** "Tell me about my apps": the person's "Apps" row in the Notification Center, all off or on as

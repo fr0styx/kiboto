@@ -376,6 +376,8 @@ def folder_jobs() -> list[Any]:
             title="Making thumbnails for an opened folder",
             title_id="jobs.t.thumbs_folder",
             detail=f"{left} waiting",
+            detail_id="jobs.d.thumbs_waiting",
+            detail_params={"left": left},
         )
     ]
 

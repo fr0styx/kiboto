@@ -58,7 +58,7 @@
 .fsapp-pages { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .fsapp-pg { display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
 .fsapp-pg.is-now { border-color: color-mix(in srgb, var(--brand) 60%, transparent); }
-.fsapp-pg.is-off .fsapp-mini, .fsapp-pg.is-off .fsapp-pg-text { opacity: 0.6; }
+.fsapp-pg.is-off .fsapp-mini { opacity: 0.6; } /* only the picture fades: the label stays readable (A11-UX-19) */
 .fsapp-pg.is-dragging { opacity: 0.5; }
 .fsapp-mini { display: grid; grid-template-columns: 1fr 84px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--kb-shade-40); min-height: 56px; box-sizing: border-box; }
 .fsapp-mini-label { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--kb-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

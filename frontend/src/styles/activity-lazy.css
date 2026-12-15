@@ -36,7 +36,7 @@
 .actapp-gear, .actapp-back { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--kb-line-18); border-radius: var(--kb-radius, 10px); background: none; color: var(--kb-text); cursor: pointer; }
 .actapp-gear .actlog-svg { width: 18px; height: 18px; }
 .actapp-tabs[hidden], .actapp-bar [hidden], .actapp-view[hidden] { display: none; }
-.actlog-search { display: flex; align-items: center; gap: 8px; width: 220px; min-height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: var(--kb-radius, 10px); color: var(--kb-text-muted); }
+.actlog-search { display: flex; align-items: center; gap: 8px; width: 220px; min-height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--kb-radius, 10px); color: var(--kb-text-muted); }
 .actlog-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs); outline: none; }
 .actlog-search:focus-within { border-color: var(--brand); }
 .actlog-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
@@ -74,6 +74,7 @@
 
 /* faces: a person's initial in their colour, with the kind's badge in the household's list */
 .actlog-face, .actlog-av { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; color: var(--bg); background: var(--face, var(--brand)); }
+body.theme-light :is(.actlog-face, .actlog-av) { color: var(--kb-text-bright); } /* dark initials on the face colours (A11-UX-14) */
 .actlog-face { width: 20px; height: 20px; font-size: var(--kb-fs-xs); box-shadow: 0 0 0 2px var(--kb-surface); }
 .actlog-av { position: relative; flex: none; width: 32px; height: 32px; font-size: var(--kb-fs); }
 .is-teal { --face: var(--brand); }

@@ -45,6 +45,31 @@ function _withClock(options) {
   return o;
 }
 
+/**
+ * A wall-clock time "14:30" as the person's clock shows it: "2:30 PM" when they chose the 12-hour
+ * clock, else as it is (A11-UX-17). Not a moment, so no time zone moves it.
+ */
+export function clockTime(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ''));
+  if (!m || _clock.hour12 !== true) return String(hhmm || '');
+  const at = Date.UTC(2000, 0, 1, Number(m[1]), Number(m[2]));
+  return new Intl.DateTimeFormat(currentLocale(), {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'UTC',
+  }).format(at);
+}
+
+/** An hour of the day, 0–23: "08:00", or "8 AM" on the 12-hour clock (A11-UX-17). */
+export function hourLabel(h) {
+  const n = Number(h) || 0;
+  if (_clock.hour12 !== true) return `${String(n).padStart(2, '0')}:00`;
+  return new Intl.DateTimeFormat(currentLocale(), { hour: 'numeric', hour12: true, timeZone: 'UTC' }).format(
+    Date.UTC(2000, 0, 1, n)
+  );
+}
+
 /** BCP 47 locale for the current app language (English keeps the browser's region). */
 export function currentLocale() {
   const lang = getLanguage();

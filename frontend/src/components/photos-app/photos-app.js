@@ -11,6 +11,7 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { pageBackByButton } from '../page-back.js';
 import { coverUrl, photosApi, errorText } from './api.js';
 import {
   asleepNoteHtml,
@@ -192,6 +193,8 @@ function ensureWindow() {
   });
   makeDraggable(w, w.querySelector('.os-window-header'));
   w.addEventListener('mousedown', () => bringToFront(w));
+  // the phone's own Back: an album's, a person's or a shared album's page goes back as its Back does
+  pageBackByButton(w, '[data-pa-back], [data-sa-back]');
   return w;
 }
 

@@ -132,13 +132,8 @@ export function initAuth() {
   };
 
   if (userSelectedCard) {
+    // the card is a plain box a mouse may click; Switch inside it is the one control (A11-UX-21)
     userSelectedCard.addEventListener('click', triggerChangeUser);
-    userSelectedCard.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        triggerChangeUser(e);
-      }
-    });
     userSelectedCard.addEventListener('mouseenter', () => {
       userSelectedCard.style.background = 'rgba(51,205,184,0.18)';
       userSelectedCard.style.borderColor = 'rgba(79,216,196,0.5)';

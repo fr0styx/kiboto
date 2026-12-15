@@ -156,7 +156,7 @@ export function settingsHtml(/** @type {any} */ st) {
           : ''
       }
       <p class="pa-note">
-        ${t('photos.faces_found', '{photos} photos read, {faces} faces, {people} people.', {
+        ${t('photos.faces_found', 'Photos read: {photos}, faces: {faces}, people: {people}.', {
           photos: st.scanned || 0,
           faces: st.faces || 0,
           people: st.people || 0,

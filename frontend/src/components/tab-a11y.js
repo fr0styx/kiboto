@@ -15,6 +15,26 @@ function syncTabStops(list) {
   tabs.forEach((t) => t.setAttribute('tabindex', t === selected ? '0' : '-1'));
 }
 
+/** A tab's data-* words, which name it again once its row is drawn anew. */
+const dataKey = (/** @type {Element} */ el) =>
+  Array.from(el.attributes)
+    .filter((a) => a.name.startsWith('data-') && !a.name.startsWith('data-i18n') && a.name !== 'data-tab-a11y')
+    .map((a) => `${a.name}=${a.value}`)
+    .join(' ');
+
+/** A row its own click draws again (Shared by me) loses the focused tab: the new one gets it (A11-UX-24). */
+function refocus(/** @type {HTMLElement} */ tab, tries = 10) {
+  if (tab.isConnected) return;
+  const key = dataKey(tab);
+  const again = /** @type {HTMLElement | undefined} */ (
+    Array.from(document.querySelectorAll('[role="tab"]')).find((el) => dataKey(el) === key)
+  );
+  if (again) {
+    wireTablist(again.closest('[role="tablist"]'));
+    again.focus();
+  } else if (tries > 0) setTimeout(() => refocus(tab, tries - 1), 30);
+}
+
 export function wireTablist(list) {
   if (!list || list.dataset.tabA11y === '1') return;
   list.dataset.tabA11y = '1';
@@ -45,6 +65,7 @@ export function wireTablist(list) {
     e.preventDefault();
     next.focus();
     next.click();
+    setTimeout(() => refocus(next), 0);
   });
 }
 

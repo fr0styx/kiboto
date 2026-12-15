@@ -4,6 +4,11 @@
    scripts/light_theme.py. This file holds what the generator can't express.
    ========================================================================= */
 
+/* A11-UX-16: native pickers, scrollbars and placeholders follow the light look (index.html says dark
+   for the first paint), and a placeholder reads at 4.5:1 in both looks */
+:root:has(> body.theme-light), body.theme-light { color-scheme: light; }
+::placeholder { color: var(--kb-text-muted); opacity: 1; }
+
 /* Panels that used inline styles (moved here so themes can restyle them) */
 .containers-telemetry-header {
   padding: 14px 16px; background: var(--kb-shade-25); border-bottom: 1px solid var(--kb-line-6);

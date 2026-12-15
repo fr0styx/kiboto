@@ -221,6 +221,8 @@
  "alert.security_updates_restart.title": "Neu starten, um die Sicherheitsupdates abzuschließen",
  "alert.smart_failed.msg": "{model} ({serial}) hat den Selbsttest ({test}) bei Block {lba} nicht bestanden. Die Daten darauf sind gefährdet: Ersetzen Sie das Laufwerk bald.",
  "alert.smart_failed.title": "Ein Laufwerk hat seine Prüfung nicht bestanden: /dev/{dev}",
+ "alert.smb_seal.msg": "Sie melden sich mit einem Passkey bei Kiboto an, daher öffnet Ihr Kontopasswort die freigegebenen Ordner im Netzwerk nicht mehr. Legen Sie unter Einstellungen, Sicherheit, Anmeldung in zwei Schritten ein Passwort für freigegebene Ordner an; verbundene Laufwerke fragen danach.",
+ "alert.smb_seal.title": "Ihre freigegebenen Ordner brauchen ein eigenes Passwort",
  "alert.spare_done.msg": "Die Daten des ausfallenden Laufwerks {dev} sind auf dem Ersatzlaufwerk {spare}. Nehmen Sie das alte Laufwerk aus Einschub {bay}.",
  "alert.spare_done.msg_hot": "Das Hot-Spare-Laufwerk {spare} enthält jetzt die Daten des ausfallenden Laufwerks {dev}. Ersetzen Sie {dev} unter Speicher durch ein neues Laufwerk; das Hot-Spare wartet dann wieder.",
  "alert.spare_done.msg_nobay": "Die Daten des ausfallenden Laufwerks {dev} ({serial}) sind auf dem Ersatzlaufwerk {spare}. Nehmen Sie das alte Laufwerk heraus.",

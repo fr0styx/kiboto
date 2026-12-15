@@ -9,4 +9,52 @@
   .top-toast-item, .smart-modal-window, .os-window { border: 1px solid CanvasText; }
   .fm-tree-item.active, .phone-tab.is-current { outline: 2px solid Highlight; }
   #desktop-wallpaper, #desktop-wallpaper-dimmer { display: none; }
+  /* A11-UX-8: switches drew their knob and their On only with backgrounds, which the system takes
+     away: the track gets an edge, the knob is drawn, On fills with Highlight. "html body" wins over the
+     apps' own sheets, which load later. */
+  html body .toggle-slider,
+  html body .aps-switch,
+  html body .vset-sw,
+  html body .pa-settings input.pa-onoff,
+  html body .sth-switch,
+  html body .fm-switch,
+  html body .fm-switch-input,
+  html body .actset-switch input[type="checkbox"],
+  html body .calx-switch,
+  html body .ncx-sw { forced-color-adjust: none; border: 1px solid ButtonText; background: Canvas; }
+  html body .toggle-slider::before,
+  html body .aps-switch::before,
+  html body .vset-sw::after,
+  html body .pa-settings input.pa-onoff::after,
+  html body .sth-switch::after,
+  html body .fm-switch-knob,
+  html body .fm-switch-input::after,
+  html body .actset-switch input[type="checkbox"]::after,
+  html body .calx-switch > span,
+  html body .ncx-sw > span { background: ButtonText; }
+  html body input:checked + .toggle-slider,
+  html body .aps-switch:checked,
+  html body .vset-sw:checked,
+  html body .pa-settings input.pa-onoff:checked,
+  html body .sth-switch:checked,
+  html body .fm-switch.is-on,
+  html body .fm-switch-input:checked,
+  html body .actset-switch input[type="checkbox"]:checked,
+  html body .calx-switch.is-on,
+  html body .ncx-sw[aria-checked="true"] { border-color: Highlight; background: Highlight; }
+  html body input:checked + .toggle-slider::before,
+  html body .aps-switch:checked::before,
+  html body .vset-sw:checked::after,
+  html body .pa-settings input.pa-onoff:checked::after,
+  html body .sth-switch:checked::after,
+  html body .fm-switch.is-on .fm-switch-knob,
+  html body .fm-switch-input:checked::after,
+  html body .actset-switch input[type="checkbox"]:checked::after,
+  html body .calx-switch.is-on > span,
+  html body .ncx-sw[aria-checked="true"] > span { background: HighlightText; }
+  /* the chosen tab, segment or chip shows by an outline, not by a shade or an underline shadow */
+  [role="tab"][aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]):not(html, body), .actapp-tab.active, .actlog-chip.active { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* colour swatches keep their colour and get an edge; the chosen one a ring */
+  .desktop-color-chip, .calx-cpick span, .myac-swatch-dot { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .calx-cpick input:checked + span, .myac-swatch input:checked + .myac-swatch-dot, .desktop-color-chip.active { outline: 2px solid Highlight; outline-offset: 2px; }
 }

@@ -11,7 +11,7 @@
  */
 import { api, ApiError } from '../api.js';
 import { t } from '../i18n.js';
-import { formatBytes, formatDateTime } from '../format.js';
+import { formatBytes, formatDate, formatDateTime } from '../format.js';
 import { showToast } from '../toast.js';
 import { degrees, unitText } from './drive-health-prefs.js';
 
@@ -44,15 +44,22 @@ const endOf = (until) => {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59) : null;
 };
 
+/** A warranty's last day as the reader writes a date ("30 May 2027", "30.05.2027"), not ISO (A11-UX-23). */
+export function warrantyDate(until) {
+  const end = endOf(until);
+  return end ? formatDate(end, { dateStyle: 'medium' }, String(until)) : String(until || '');
+}
+
 /** "Until 2027-05-01 (7 months left)", "Until 2026-11-15 (less than a month left)" or "Ended 2024-01-01". */
 export function warrantyText(until, from = new Date()) {
   const end = endOf(until);
   if (!end) return '';
-  if (end < from) return t('dh.warranty_ended', 'Ended {date}', { date: until });
+  if (end < from) return t('dh.warranty_ended', 'Ended {date}', { date: warrantyDate(until) });
   const left = monthsLeft(until, from);
-  if (!left || left < 1) return t('dh.warranty_days', 'Until {date} (less than a month left)', { date: until });
+  if (!left || left < 1)
+    return t('dh.warranty_days', 'Until {date} (less than a month left)', { date: warrantyDate(until) });
   return t('dh.warranty_left', 'Until {date} ({n, plural, one {# month} other {# months}} left)', {
-    date: until,
+    date: warrantyDate(until),
     n: left,
   });
 }

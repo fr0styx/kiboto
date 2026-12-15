@@ -10,6 +10,7 @@
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
+import { formatDateTime } from '../../format.js';
 import { api, auth, pageHeaders } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { icon } from './cal-icons.js';
@@ -60,7 +61,7 @@ export function linkTime(secs, now = new Date()) {
       ? { hour: '2-digit', minute: '2-digit' }
       : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
   );
-  return new Intl.DateTimeFormat(undefined, opts).format(at);
+  return formatDateTime(at, opts, '');
 }
 
 function myCalendarsCard(state) {

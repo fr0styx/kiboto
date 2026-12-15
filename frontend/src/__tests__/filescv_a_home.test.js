@@ -87,7 +87,9 @@ describe('Home as the board FilesHome', () => {
     const tile = /** @type {HTMLElement} */ (pinned.querySelector('.fm-pin-tile'));
     expect(tile.querySelector('.fm-home-name')?.textContent).toBe('Holidays');
     expect(tile.querySelector('.fm-home-sub')?.textContent).toBe('My files');
-    expect(tile.querySelector('[data-pin-remove]')?.getAttribute('data-pin-remove')).toBe(
+    // the ✕ is its own button beside the tile, never inside it (A11-UX-21)
+    expect(tile.querySelector('[data-pin-remove]')).toBeNull();
+    expect(tile.parentElement?.querySelector(':scope > button[data-pin-remove]')?.getAttribute('data-pin-remove')).toBe(
       '/mnt/user/homes/sam/Holidays'
     );
     expect(BOARD).toContain('.fm-pins-editing .fm-pin-remove { display: grid; }');

@@ -57,7 +57,7 @@
 .apl-live { display: inline-flex; flex: none; align-items: center; gap: 10px; margin-left: auto; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
 /* a switch keeps its shape on a touch screen (61-touch.css draws every checkbox 22 px) */
 .apl-live input.aps-switch[type='checkbox'] { width: 44px; height: 26px; border-radius: 13px; }
-.apl-find { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px; border-radius: 10px; background: var(--kb-glaze-5); color: var(--muted); }
+.apl-find { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px; border: 1px solid var(--c-border); border-radius: 10px; background: var(--kb-glaze-5); color: var(--muted); }
 .apl-find .aps-ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
 .apl-find input { flex: 1 1 auto; min-width: 0; min-height: 36px; border: 0; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); outline: none; }
 .apl-list { flex: 1 1 auto; min-height: 220px; margin: 0; padding: 4px 14px; overflow-y: auto; list-style: none; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-shade-25); font-family: var(--font-mono); font-size: var(--kb-fs-xs); }

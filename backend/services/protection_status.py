@@ -102,6 +102,8 @@ def status(now: float | None = None) -> dict[str, Any]:
         "where": sorted({c["kind"] for c in fresh}),
         "items": found,
         "recycle_bytes": _recycle_bytes(),
+        # how long the bins keep an item: the household's rule in Files' Settings (A11-UX-7)
+        "recycle_keep_days": _recycle_keep_days(),
     }
 
 
@@ -113,6 +115,12 @@ def _recycle_bytes() -> int:
     except Exception:
         logger.debug("protection_status: recycle bin index unreadable", exc_info=True)
         return 0
+
+
+def _recycle_keep_days() -> int:
+    from backend.services.recycle_bin import keep_secs
+
+    return keep_secs() // 86400
 
 
 def _mounted(root: str) -> list[str]:

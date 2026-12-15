@@ -7,6 +7,7 @@
  */
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { scrollMotion } from '../../utils.js';
 
 /** Each section and the fields whose blocks belong in it (first match wins, in this order). */
 export const EDIT_SECTIONS = [
@@ -133,7 +134,7 @@ export function sectionize(modal) {
     nav.querySelectorAll('[aria-current]').forEach((b) => b.removeAttribute('aria-current'));
     btn.setAttribute('aria-current', 'true');
     const sec = /** @type {HTMLElement | null} */ (holder.querySelector(`#vme-sec-${btn.dataset.sec}`));
-    sec?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    sec?.scrollIntoView?.({ block: 'start', behavior: scrollMotion() });
     /** @type {HTMLElement | null} */ (sec?.querySelector('.vme-sec-title'))?.focus({ preventScroll: true });
   });
   import('../../side-scroll.js').then((m) => m.watchSideScroll(nav)).catch(() => {});

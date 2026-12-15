@@ -50,7 +50,7 @@
 .aps-ph-title { display: none; }
 .aps-search-wrap { position: relative; display: flex; align-items: center; flex: 0 1 440px; min-width: 220px; }
 .aps-search-ic { position: absolute; left: 12px; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
-.aps-search { width: 100%; min-height: 38px; box-sizing: border-box; padding: 0 12px 0 36px; border-radius: 10px; border: 1px solid var(--kb-line-20); background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); }
+.aps-search { width: 100%; min-height: 38px; box-sizing: border-box; padding: 0 12px 0 36px; border-radius: 10px; border: 1px solid var(--c-border); background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); }
 .aps-search:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 1px; }
 .aps-checked { display: flex; align-items: center; gap: 6px; margin: 0 0 0 auto; font-size: var(--kb-fs-xs); color: var(--muted); }
 .aps-checked-ic { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--kb-text-accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

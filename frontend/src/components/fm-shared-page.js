@@ -28,6 +28,7 @@ import { endWords, openShareLinkModal, readLinkRules } from './fm-share-dialog.j
 import { openShareLinksSettings } from './fm-helpers.js';
 import { FM_SHARED } from './fm-places.js';
 import { watchSideScroll } from '../side-scroll.js';
+import { wireTablists } from './tab-a11y.js';
 
 const ICON = {
   copy: 'M8 8h12v12H8z M16 8V4H4v12h4',
@@ -416,6 +417,7 @@ export function drawShared(fm) {
   box.classList.toggle('has-side', Boolean(chosen));
   box.innerHTML = html`<div class="fmsb-main">${topHtml(s, everyone)}<div class="fmsb-body" aria-live="polite">${listHtml(s)}</div></div>${chosen ? sideHtml(chosen, s) : ''}`;
   watchSideScroll(/** @type {HTMLElement | null} */ (box.querySelector('.fmsb-chips')));
+  wireTablists(box); // Mine and Everyone's by the arrow keys too (A11-UX-24)
   return box;
 }
 

@@ -221,6 +221,8 @@
  "alert.security_updates_restart.title": "重新启动以完成安全更新",
  "alert.smart_failed.msg": "{model}（{serial}）在第 {lba} 块未通过 {test} 自检。其中的数据有风险：请尽快更换硬盘。",
  "alert.smart_failed.title": "一块硬盘未通过检查：/dev/{dev}",
+ "alert.smb_seal.msg": "你使用通行密钥登录 Kiboto，因此你的账户密码不再能通过网络打开共享文件夹。请在“设置”›“安全”›“两步登录”中创建共享文件夹密码；映射的驱动器会要求输入它。",
+ "alert.smb_seal.title": "你的共享文件夹需要单独的密码",
  "alert.spare_done.msg": "故障硬盘 {dev} 的数据已在备用硬盘 {spare} 上。请把旧硬盘从盘位 {bay} 取出。",
  "alert.spare_done.msg_hot": "热备盘 {spare} 现在保存着故障硬盘 {dev} 的数据。请在“存储”中用新硬盘更换 {dev}；之后热备盘会重新待命。",
  "alert.spare_done.msg_nobay": "故障硬盘 {dev}（{serial}）的数据已在备用硬盘 {spare} 上。请取出旧硬盘。",

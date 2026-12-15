@@ -49,17 +49,20 @@ function section(cls, title, note, body, action = '') {
     </section>`;
 }
 
-/** A pinned folder: its picture, its name, where it is and who can open it (the board's tile). */
+/**
+ * A pinned folder: its picture, its name, where it is and who can open it (the board's tile). Edit's ✕
+ * is its own button beside the tile, over its corner (A11-UX-21): reached by Tab, and it removes a pin
+ * whose folder is gone, whose tile is disabled.
+ */
 function pinTile(f, i) {
   const who = whoShort(f.path);
   const lock = who && onlyYou(f.path);
-  return html`<button type="button" class="fm-home-tile fm-pin-tile" data-home-path="${f.path}" data-tint="${i % 5}"${raw(f.available === false ? ' disabled' : '')}>
+  return html`<div class="fm-pin-item"><button type="button" class="fm-home-tile fm-pin-tile" data-home-path="${f.path}" data-tint="${i % 5}"${raw(f.available === false ? ' disabled' : '')}>
       <span class="fm-pin-icon">${homeIcon('folder', 20)}</span>
       <span class="fm-home-text"><span class="fm-home-name">${f.name}</span>
         <span class="fm-home-sub">${wherePath(parentOf(f.path))}</span>
         ${who ? html`<span class="fm-home-sub fm-pin-who">${homeIcon(lock ? 'lock' : 'people', 12)}${who}</span>` : ''}${raw(asleepMark(f))}</span>
-      <span class="fm-pin-remove" data-pin-remove="${f.path}" role="button" tabindex="-1" aria-label="${t('fm.fav_remove', 'Remove from favorites')}: ${f.name}">✕</span>
-    </button>`;
+    </button><button type="button" class="fm-pin-remove" data-pin-remove="${f.path}" aria-label="${t('fm.fav_remove', 'Remove from favorites')}: ${f.name}">✕</button></div>`;
 }
 
 /** "0:48", "12:34", "1:02:05": a video's length as a player shows it ('' when it is not known). */

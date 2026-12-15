@@ -257,12 +257,13 @@ def run_passkey_smb_once() -> list[str]:
     """OS10-SEC-5: people who already had a passkey as their second step stop reaching SMB with
     their account password, as a code's owners did in 1.12; each is told (their own alert route or
     mail) and makes a shared folders password in Security. Returns their names."""
-    from backend.services.notifications import notify_person
+    from backend.services.notifications import alert_text, notify_person
     from backend.users_db import seal_smb_for_existing_passkeys
 
     people = seal_smb_for_existing_passkeys(os.path.join(config.DATA_DIR, MARKER_SMB_SECOND_STEP))
     for name in people:
-        notify_person(name, SMB_SEAL_TITLE, SMB_SEAL_TEXT)
+        # in the person's own language (A11-UX-15: the last notice that went out in English only)
+        notify_person(name, SMB_SEAL_TITLE, SMB_SEAL_TEXT, text=alert_text("smb_seal"))
     if people:
         logger.warning("[SecurityUpgrade] %s passkey account(s) need a shared folders password", len(people))
     return people

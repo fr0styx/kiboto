@@ -250,29 +250,40 @@ async function send(source, steps) {
   return { results, freed };
 }
 
+/** How many days the bins keep an item: the household's rule in Files' Settings (30 unless read). */
+export async function binDays() {
+  try {
+    const s = await api.get('/api/fs/settings');
+    return Number(s?.bin?.keep_days) || 30;
+  } catch {
+    return 30; // the rule could not be read: the server's own default
+  }
+}
+
 /**
- * Asks once (how many copies, their size, and that the Bin keeps them 30 days), then moves the
- * other copies of `sets` to the Recycle Bin. `done(results)` gets the server's answer per copy; a
+ * Asks once (how many copies, their size, and how long the Bin keeps them: the household's rule,
+ * or less when it gets full, A11-UX-7), then moves the other copies of `sets` to the Recycle Bin. `done(results)` gets the server's answer per copy; a
  * toast says how much was freed, with Undo (`restored()` after it put them back), and why any
  * copy stayed. `photos` words the question for pictures.
  */
-export function confirmMove(source, sets, kept, done, { photos = false, restored = () => {} } = {}) {
+export async function confirmMove(source, sets, kept, done, { photos = false, restored = () => {} } = {}) {
   const steps = plan(sets, kept).filter((p) => p.move.length);
   const moving = new Set(steps.flatMap((p) => p.move));
   const n = moving.size;
   if (!n) return;
+  const days = await binDays();
   const sizes = new Map(sets.flatMap((s) => s.files.map((f) => [f.path, f.size ?? s.size ?? 0])));
   const size = formatBytes([...moving].reduce((sum, p) => sum + (sizes.get(p) || 0), 0));
   const msg = photos
     ? t(
         'phsame.ask',
-        'Pictures to move to the Bin: {n} ({size}). The Bin keeps them for 30 days, so you can put them back. The picture you keep in each set stays.',
-        { n, size }
+        'Pictures to move to the Bin: {n} ({size}). The Bin keeps them for {days} days, or less if it gets full, so you can put them back. The picture you keep in each set stays.',
+        { n, size, days }
       )
     : t(
         'fsp.confirm_msg',
-        'Copies to move to the Bin: {n} ({size}). The Bin keeps them for 30 days, so you can put them back. The copy you keep in each set stays.',
-        { n, size }
+        'Copies to move to the Bin: {n} ({size}). The Bin keeps them for {days} days, or less if it gets full, so you can put them back. The copy you keep in each set stays.',
+        { n, size, days }
       );
   showConfirmToast(
     t('dup.confirm_title', 'Move to the Bin?'),

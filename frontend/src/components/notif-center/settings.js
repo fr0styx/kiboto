@@ -17,12 +17,14 @@
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
+import { hourLabel } from '../../format.js';
 import { t, applyTranslations, SUPPORTED_LANGUAGES } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { makeDraggable, bringToFront } from '../dock.js';
 import { ensureManagementDom } from '../../management-dom.js';
 import { APPS, icon, myChoices, saveChoices } from './center.js';
 import { deviceName } from '../push-card.js';
+import { wireTablists } from '../tab-a11y.js';
 
 export const WIN_ID = 'notif-settings-window';
 const DOCK_ID = 'notif-settings';
@@ -155,8 +157,8 @@ function quietHtml(choices) {
   </section>`;
 }
 
-/** "08:00" for 8. */
-const hourText = (h) => `${String(h).padStart(2, '0')}:00`;
+/** "08:00" for 8 ("8 AM" on the 12-hour clock). */
+const hourText = (h) => hourLabel(h);
 
 function oftenHtml(choices) {
   const radio = (v, words) =>
@@ -459,6 +461,7 @@ function ensureWindow() {
   document.body.insertAdjacentHTML('beforeend', String(windowHtml()));
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const w = win;
+  wireTablists(win); // For me and Household by the arrow keys too (A11-UX-24)
   win.addEventListener('click', (ev) => {
     const el = /** @type {HTMLElement} */ (ev.target);
     const act = /** @type {HTMLElement | null} */ (el.closest('[data-ncs]'))?.dataset.ncs;

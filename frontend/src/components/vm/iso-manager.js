@@ -15,6 +15,7 @@ import { mayManageVms } from './rights.js';
 import { openVmCreateWizard } from './create-wizard.js';
 import { closeMachinePage, hideOtherPages, setLibraryHidden } from './page.js';
 import { bindMenu } from './menu.js';
+import { wireTablists } from '../tab-a11y.js';
 import { openVmDialog } from './dialog.js';
 import {
   catalogRowHtml,
@@ -95,6 +96,7 @@ function draw() {
   if (!el || el.hidden) return;
   const typing = document.activeElement?.matches?.('[data-di="search"]');
   el.innerHTML = String(pageHtml({ ...st, where: where(), manage: mayManageVms() }));
+  wireTablists(el); // On this NAS and Get one by the arrow keys too (A11-UX-24)
   el.querySelectorAll('.vmdi-more .vmx-menu-wrap').forEach((w) => {
     const path = /** @type {HTMLElement | null} */ (w.closest('[data-disc]'))?.dataset.disc || '';
     bindMenu(/** @type {HTMLElement} */ (w), (cmd) => act(cmd, find(path)));

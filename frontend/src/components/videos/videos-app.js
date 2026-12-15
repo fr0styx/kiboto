@@ -14,6 +14,7 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatBytes } from '../../format.js';
 import { makeDraggable, bringToFront } from '../dock.js';
+import { pageBackByButton } from '../page-back.js';
 import { createHome } from './videos-home.js';
 import '../../styles/viewer-lazy.css'; // the player's look (shared with the file viewer)
 import '../../styles/videos-lazy.css';
@@ -126,6 +127,8 @@ function ensureHome() {
   win = /** @type {HTMLElement} */ (document.getElementById(HOME_ID));
   bindWindow(win, 'vappw', DOCK_ID, closeHome);
   makeDraggable(win, win.querySelector('.os-window-header'));
+  // the phone's own Back: a show's page or the settings go back one step, as the window's Back does
+  pageBackByButton(win, '[data-vapp-back], [data-vset-back]');
   _home = createHome({
     body: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-body]')),
     heading: /** @type {HTMLElement} */ (win.querySelector('.vapp-heading')),

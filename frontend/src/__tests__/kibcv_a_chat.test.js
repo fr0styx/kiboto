@@ -185,10 +185,19 @@ describe('My chats', () => {
     expect(list.querySelector('[data-conv-id="c1"] .kibc-row-sub')?.textContent).toBe('Today · from Recipes');
     expect(list.querySelector('[data-conv-id="c2"] .kibc-row-sub')?.textContent).toBe('Yesterday · 6 photos');
     await vi.waitFor(() => expect(ai.activeChat()).toEqual({ id: 'c1', title: 'Lasagne for 8 people', pinned: true }));
+    // A11-UX-12: the row is no role=button holding buttons: its own button opens it, Rename and
+    // Delete are its siblings, and the open chat is the current one
     const row = /** @type {HTMLElement} */ (list.querySelector('.ai-thread-item[data-conv-id="c2"]'));
-    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(list.querySelectorAll('[role="button"]').length).toBe(0);
+    const open = /** @type {HTMLButtonElement} */ (row.querySelector('button.kibc-row-open'));
+    expect(open.querySelector('button')).toBeNull();
+    expect(row.querySelectorAll('.ai-thread-actions button').length).toBe(2);
+    expect(list.querySelector('[data-conv-id="c1"] .kibc-row-open')?.getAttribute('aria-current')).toBe('true');
+    open.click();
     await vi.waitFor(() => expect(ai.activeChat()?.id).toBe('c2'));
-    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(open.getAttribute('aria-current')).toBe('true');
+    expect(list.querySelector('[data-conv-id="c1"] .kibc-row-open')?.hasAttribute('aria-current')).toBe(false);
+    row.querySelector('.ai-thread-actions')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(ai.activeChat()?.id).toBe('c2');
   });
 

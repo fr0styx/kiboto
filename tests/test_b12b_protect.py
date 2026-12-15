@@ -28,6 +28,7 @@ def test_where_a_copy_is():
 def test_no_copy_outside_the_box(monkeypatch):
     _sources(monkeypatch, repos=[{"id": "same", "location": "/mnt/user/backups", "last_backup": NOW}])
     monkeypatch.setattr("backend.services.recycle_bin.total_bytes", lambda: 0)
+    monkeypatch.setattr("backend.services.recycle_bin.keep_secs", lambda: 7 * 86400)
     assert ps.status(NOW) == {
         "level": "none",
         "copies": 0,
@@ -36,6 +37,7 @@ def test_no_copy_outside_the_box(monkeypatch):
         "where": [],
         "items": [],
         "recycle_bytes": 0,
+        "recycle_keep_days": 7,  # the household's bin rule, for the Overview's line (A11-UX-7)
     }
 
 

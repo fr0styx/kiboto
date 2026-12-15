@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { prettyName, valueRows, valuesTable, takenOutBox } from '../components/drive-health-values.js';
-import { notesRows } from '../components/drive-health-report.js';
+import { notesRows, warrantyDate } from '../components/drive-health-report.js';
 import { forgetRetired, _test } from '../components/drive-health.js';
 
 afterEach(() => {
@@ -86,7 +86,7 @@ describe('Drive Health: drives taken out', () => {
     );
     expect(box.querySelector('summary').textContent).toBe('Taken out (1)');
     expect(box.textContent).toContain('Old Red');
-    expect(box.textContent).toContain('Ended 2020-01-01');
+    expect(box.textContent).toContain(`Ended ${warrantyDate('2020-01-01')}`); // the reader's date (A11-UX-23)
     box.querySelector('button').click();
     expect(forget).toHaveBeenCalledWith('S1');
     expect(takenOutBox([], {}, forget).hidden).toBe(true);

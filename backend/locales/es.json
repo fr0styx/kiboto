@@ -221,6 +221,8 @@
  "alert.security_updates_restart.title": "Reinicia para terminar las actualizaciones de seguridad",
  "alert.smart_failed.msg": "{model} ({serial}) no ha superado su autoprueba ({test}) en el bloque {lba}. Sus datos están en riesgo: cambia el disco pronto.",
  "alert.smart_failed.title": "Un disco no ha superado su comprobación: /dev/{dev}",
+ "alert.smb_seal.msg": "Inicias sesión en Kiboto con una llave de acceso, así que la contraseña de tu cuenta ya no abre las carpetas compartidas por la red. Crea una contraseña de carpetas compartidas en Ajustes, Seguridad, Inicio de sesión en dos pasos; las unidades conectadas te la pedirán.",
+ "alert.smb_seal.title": "Tus carpetas compartidas necesitan su propia contraseña",
  "alert.spare_done.msg": "Los datos del disco que falla {dev} están en el disco de repuesto {spare}. Saca el disco viejo de la bahía {bay}.",
  "alert.spare_done.msg_hot": "El disco de reserva {spare} guarda ahora los datos del disco que falla {dev}. Reemplaza {dev} en Almacenamiento por un disco nuevo; el de reserva vuelve a esperar.",
  "alert.spare_done.msg_nobay": "Los datos del disco que falla {dev} ({serial}) están en el disco de repuesto {spare}. Saca el disco viejo.",

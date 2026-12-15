@@ -225,8 +225,12 @@ describe('the panel on a phone', () => {
     const at = (type, x, y = 10) =>
       card.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { clientX: x, clientY: y }));
     const wrap = /** @type {HTMLElement} */ (card.parentElement);
-    // short words on a phone's buttons
-    expect([...card.querySelectorAll('[data-ncx-act]')].map((b) => b.textContent)).toEqual(['Open', 'Next week']);
+    // short words on a phone's buttons, and Snooze a button too, not only under a swipe (A11-UX-13)
+    expect([...card.querySelectorAll('[data-ncx-act]')].map((b) => b.textContent)).toEqual([
+      'Open',
+      'Next week',
+      'Snooze',
+    ]);
     at('pointerdown', 300);
     at('pointermove', 200);
     expect(wrap.classList.contains('is-dragging')).toBe(true); // Snooze and Done show underneath while it moves

@@ -10,6 +10,7 @@
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
+import { currentLocale } from '../../format.js';
 import { api } from '../../api.js';
 import { showToast } from '../../toast.js';
 import { icon } from './cal-icons.js';
@@ -200,13 +201,13 @@ function repeatHtml(f, ro) {
   if (!rep.freq)
     return html`<div class="calx-erow"><span class="calx-eic">${icon('repeat')}</span><div class="calx-efill calx-line"><span class="calx-rs">${t('calx.rep_none', 'Does not repeat')}</span>${select}</div></div>`;
   const base = dateOf('2026-12-07');
-  const letter = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
+  const letter = new Intl.DateTimeFormat(currentLocale(), { weekday: 'narrow' });
   const days =
     rep.freq === 'weekly'
       ? html`<div class="calx-line"><span class="calx-lab">${t('calx.on', 'On')}</span><div class="calx-wdays" role="group" aria-label="${t('calx.on_days', 'On these days')}" data-i18n-aria-label="calx.on_days">${WEEKDAYS.map(
           (d, i) => {
             const on = rep.days.includes(d);
-            const long = new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(
+            const long = new Intl.DateTimeFormat(currentLocale(), { weekday: 'long' }).format(
               new Date(base.getFullYear(), base.getMonth(), base.getDate() + i, 12)
             );
             return html`<button type="button" class="calx-wd${on ? ' is-on' : ''}" data-calx-wd="${d}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${long}"${ro ? ' disabled' : ''}>${letter.format(new Date(base.getFullYear(), base.getMonth(), base.getDate() + i, 12))}</button>`;

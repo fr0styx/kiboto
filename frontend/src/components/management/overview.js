@@ -141,7 +141,9 @@ export function statusHtml(summary, protection = null, user = currentUser()) {
  *  NAS are part of the status box now: they were a second box that could contradict the first. */
 export function protectionHtml(p) {
   if (!p || !p.recycle_bytes) return '';
-  return html`<p class="offsite-meta">${t('protect.recycle', 'The Recycle Bins hold {size}; each item goes after 30 days.', { size: formatBytes(p.recycle_bytes) })}</p>`;
+  // the household's rule (A11-UX-7), and a full bin lets its oldest items go sooner
+  const days = Number(p.recycle_keep_days) || 30;
+  return html`<p class="offsite-meta">${t('protect.recycle', 'The Recycle Bins hold {size}; each item goes after {days} days, or sooner if its bin gets full.', { size: formatBytes(p.recycle_bytes), days })}</p>`;
 }
 
 /** The status in one sentence, for screen readers (UX-28). */

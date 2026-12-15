@@ -17,6 +17,7 @@ import '../styles/app-page-lazy.css';
 import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
 import { showConfirmToast } from '../toast.js';
+import { scrollMotion } from '../utils.js';
 import { iconSvg } from './apps-icons.js';
 import { closeAppSettings } from './apps-app-settings.js';
 
@@ -261,7 +262,7 @@ function onPageClick(e) {
   if (el.closest('[data-apg-clear]')) return _page.view?.clear?.();
   if (el.closest('[data-apg-scroll]')) {
     const strip = _page.box.querySelector('#apg-tabs');
-    strip?.scrollBy?.({ left: 160, behavior: 'smooth' });
+    strip?.scrollBy?.({ left: 160, behavior: scrollMotion() });
   }
 }
 

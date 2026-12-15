@@ -498,7 +498,7 @@ button.dh-set-link:hover .dh-hint, button.dh-set-link:focus-visible .dh-hint { c
 .dh-seg-o { position: relative; display: inline-flex; }
 .dh-seg-o input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .dh-seg-o input:focus-visible + span, .dh-seg-b:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
-.dh-set-find { display: flex; align-items: center; gap: 8px; width: 240px; max-width: 100%; min-height: 36px; margin-left: auto; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--kb-line-18); border-radius: var(--kb-radius-sm); color: var(--muted); }
+.dh-set-find { display: flex; align-items: center; gap: 8px; width: 240px; max-width: 100%; min-height: 36px; margin-left: auto; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--kb-radius-sm); color: var(--muted); }
 .dh-set-find:focus-within { border-color: var(--kb-text-accent); }
 .dh-set-find input { flex: 1; min-width: 0; min-height: 30px; border: 0; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); outline: none; }
 .dh-set-find-ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }

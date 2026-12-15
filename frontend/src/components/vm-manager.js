@@ -16,6 +16,7 @@ import { showToast, showConfirmToast } from '../toast.js';
 import { t } from '../i18n.js';
 import { kvmWords, cpuShareWords } from './vm/host-words.js';
 import { makeDraggable, bringToFront } from './dock.js';
+import { pageBackByButton } from './page-back.js';
 import { keepFull, mergeLight, vmState } from './vm/state.js';
 import { openKvmDiagnosticsModal, openVmConnectModal } from './vm/connect-modal.js';
 import { copyToClipboard, openVmConsole, openVmConsoleSeparateWindow } from './vm/console.js';
@@ -172,6 +173,8 @@ export function initVmManager() {
     makeDraggable(vmState.window, vmState.window.querySelector('.os-window-header'));
     vmState.window.addEventListener('mousedown', () => bringToFront(vmState.window));
     bindGrid(document.getElementById('vm-grid'));
+    // the phone's own Back: a machine's page, Settings, Disc images and Backups go back to Machines
+    pageBackByButton(vmState.window, '[data-page-back], [data-set-back], [data-di="back"], [data-ba="back"]');
   }
 }
 

@@ -180,7 +180,8 @@
 .fm-pin-tile[data-tint="4"] .fm-pin-icon { background: var(--kb-glaze-8); color: var(--kb-text-soft); }
 .fm-pin-tile .fm-home-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .fm-pin-who { display: flex; align-items: center; gap: 4px; }
-.fm-pin-remove { display: none; position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; place-items: center; border-radius: 12px; background: var(--kb-glaze-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
+.fm-pin-item { position: relative; display: grid; min-width: 0; }
+.fm-pin-remove { display: none; position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; place-items: center; border: 0; border-radius: 12px; background: var(--kb-glaze-10); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); cursor: pointer; }
 .fm-pins-editing .fm-pin-remove { display: grid; }
 .fm-home-pinned.fm-pin-over { outline: 2px dashed rgba(var(--c-primary-rgb), 0.6); outline-offset: 6px; border-radius: 12px; }
 

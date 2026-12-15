@@ -220,7 +220,15 @@ def test_the_upgrade_step_tells_each_person(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     seen, told = [], []
     monkeypatch.setattr(users_db, "seal_smb_for_existing_passkeys", lambda marker: seen.append(marker) or ["den"])
-    monkeypatch.setattr(notifications, "notify_person", lambda name, title, text, **_kw: told.append((name, title)))
+    monkeypatch.setattr(
+        notifications, "notify_person", lambda name, title, msg, **kw: told.append((name, title, kw.get("text")))
+    )
     assert security_upgrade.run_passkey_smb_once() == ["den"]
     assert seen == [str(tmp_path / security_upgrade.MARKER_SMB_SECOND_STEP)]
-    assert told == [("den", security_upgrade.SMB_SEAL_TITLE)]
+    # A11-UX-15: in the person's language, from alert.smb_seal.*
+    assert told == [("den", security_upgrade.SMB_SEAL_TITLE, notifications.alert_text("smb_seal"))]
+    from backend import i18n
+
+    assert i18n.t("alert.smb_seal.title", "", {}, "en") == security_upgrade.SMB_SEAL_TITLE
+    assert i18n.t("alert.smb_seal.msg", "", {}, "en") == security_upgrade.SMB_SEAL_TEXT
+    assert i18n.t("alert.smb_seal.title", "", {}, "de") not in ("", security_upgrade.SMB_SEAL_TITLE)

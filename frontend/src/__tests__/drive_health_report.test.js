@@ -3,6 +3,7 @@ import { api, ApiError } from '../api.js';
 import {
   monthsLeft,
   warrantyText,
+  warrantyDate,
   underWarranty,
   notesRows,
   notesForm,
@@ -24,10 +25,14 @@ describe('Drive Health warranty', () => {
     expect(monthsLeft('2027-05-30', at)).toBe(7);
     expect(monthsLeft('2027-05-29', at)).toBe(6);
     expect(monthsLeft('nope', at)).toBe(null);
-    expect(warrantyText('2027-05-30', at)).toBe('Until 2027-05-30 (7 months left)');
-    expect(warrantyText('2026-11-10', at)).toBe('Until 2026-11-10 (less than a month left)');
+    // A11-UX-23: the date as the reader writes one, not ISO
+    expect(warrantyText('2027-05-30', at)).toBe(`Until ${warrantyDate('2027-05-30')} (7 months left)`);
+    expect(warrantyDate('2027-05-30')).not.toContain('2027-05');
+    expect(warrantyDate('2027-05-30')).toContain('2027');
+    expect(warrantyText('2026-11-10', at)).toBe(`Until ${warrantyDate('2026-11-10')} (less than a month left)`);
     expect(warrantyText('2026-10-30', at)).toContain('less than a month');
-    expect(warrantyText('2024-01-01', at)).toBe('Ended 2024-01-01');
+    expect(warrantyText('2024-01-01', at)).toBe(`Ended ${warrantyDate('2024-01-01')}`);
+    expect(warrantyDate('soon')).toBe('soon');
     expect(warrantyText('', at)).toBe('');
     expect(underWarranty({ warranty_until: '2026-10-30' }, at)).toBe(true);
     expect(underWarranty({ warranty_until: '2026-10-29' }, at)).toBe(false);
@@ -122,7 +127,7 @@ describe('Drive Health reports', () => {
       'read failure',
       'Waiting sectors: 2 → 8',
       'SMART overall-health: PASSED',
-      'Until 2028-01-01',
+      `Until ${warrantyDate('2028-01-01')}`,
     ]) {
       expect(text).toContain(want);
     }

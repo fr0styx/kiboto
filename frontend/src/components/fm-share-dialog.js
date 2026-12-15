@@ -630,9 +630,13 @@ export function openShareLinkModal(path, fileName, anchorEl = null, opts = {}) {
     if (out && modal.style.display !== 'none') out.textContent = itemLine(items, fmInst);
   };
   modal.innerHTML = sheetHtml(asking ? items[0].name : title, itemLine(items, fmInst, sized), icon, asking, links);
+  // focus goes back to what opened the sheet (Share), as Calendar's and Photos' sheets do (A11-UX-24)
+  const opener = /** @type {HTMLElement | null} */ (document.activeElement);
   const close = () => {
+    const wasIn = modal.contains(document.activeElement);
     modal.style.display = 'none';
     modal.classList.remove('open');
+    if (wasIn && opener?.isConnected && opener !== document.body) opener.focus();
   };
   const pop = /** @type {HTMLElement} */ (modal.querySelector('.fm-share-popover'));
   const place = () => placeSheet(pop, fmInst?.windowEl);
