@@ -16,8 +16,6 @@ import time
 
 import pytest
 
-from tests.door_helper import door_fake  # noqa: F401  (a fixture: door.call faked within the door's contract, A11-QA-15)
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Every test runs in UTC, whatever the machine's time zone (the test machine is UTC-4; days and
@@ -27,6 +25,9 @@ if hasattr(time, "tzset"):
     time.tzset()
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+
+# after ROOT is on sys.path: CI runs a bare `pytest`, which does not put the checkout there
+from tests.door_helper import door_fake  # noqa: E402, F401  (a fixture: door.call faked within the door's contract, A11-QA-15)
 
 worker_id = os.environ.get("PYTEST_XDIST_WORKER", "")
 # one length whether the tests run alone or on a parallel worker (gw0_ … gw99), so a recording
