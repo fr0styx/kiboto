@@ -7,7 +7,7 @@ vi.mock('../api.js', () => ({
   pageHeaders: () => ({}),
   ApiError: class ApiError extends Error {},
 }));
-vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn() }));
+vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn(), showActionToast: vi.fn() }));
 const { api } = await import('../api.js');
 const toast = await import('../toast.js');
 const fsp = await import('../components/fm-free-space.js');
@@ -90,33 +90,42 @@ describe('Free up space in File Explorer', () => {
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/jobs/job%3A7/cancel', {}));
   });
 
-  it('lists every kind of file, each set with its places, dates and the oldest kept', async () => {
+  it('lists every kind of file as cards, each copy with its folder, date and mark, the oldest kept', async () => {
     api.get.mockResolvedValue(result());
     const host = await fsp.openFreeSpace();
     expect(host.textContent).toContain('2 sets of copies');
     expect(host.textContent).toContain('Videos');
     expect(host.textContent).toContain('Music and audio');
-    expect(host.textContent).toContain('/mnt/user/backup');
+    const folder = /** @type {HTMLElement} */ (host.querySelector('.dup-folder[title="/mnt/user/backup"]'));
+    expect(folder.textContent).toBe('user/backup'); // the last two parts, the whole path as its title
     expect(host.textContent).toContain('Newest');
     expect(host.textContent).toContain('Oldest');
-    const kept = /** @type {HTMLInputElement} */ (host.querySelector('input[data-dup-keep="f1"]:checked'));
-    expect(kept.value).toBe('/mnt/user/backup/film.mkv');
+    expect(host.querySelectorAll('.dup-card .dup-pic.is-icon').length).toBe(5); // no picture of a film or song
+    const kept = /** @type {HTMLElement} */ (host.querySelector('[data-dup-pick="f1"][aria-pressed="true"]'));
+    expect(kept.dataset.path).toBe('/mnt/user/backup/film.mkv');
+    expect(kept.closest('.dup-item').classList.contains('is-keep')).toBe(true);
+    expect(host.querySelector('[data-dup-notalike]')).toBeNull(); // Photos' own buttons stay in Photos
   });
 
   it('moves the other copies of a set to the recycle bin, keeping the one chosen', async () => {
     api.get.mockResolvedValue(result());
     const host = await fsp.openFreeSpace();
-    /** @type {HTMLInputElement} */ (
-      host.querySelector('input[data-dup-keep="f1"][value="/mnt/user/films/film.mkv"]')
-    ).checked = true;
+    const pick = /** @type {HTMLElement} */ (
+      host.querySelector('[data-dup-pick="f1"][data-path="/mnt/user/films/film.mkv"]')
+    );
+    pick.click();
+    expect(pick.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelectorAll('[data-dup-pick="f1"][aria-pressed="true"]').length).toBe(1);
     /** @type {HTMLElement} */ (host.querySelector('[data-dup-move="f1"]')).click();
-    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('Copies to move: 2.');
+    expect(toast.showConfirmToast.mock.calls.at(-1)[0]).toBe('Move to the Bin?');
+    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('Copies to move to the Bin: 2 (7.5 GB)');
+    expect(toast.showConfirmToast.mock.calls.at(-1)[1]).toContain('30 days');
     api.post.mockResolvedValue({
       status: 'partial',
       moved: 1,
       freed_bytes: 4_000_000_000,
       results: [
-        { path: '/mnt/user/backup/film.mkv', ok: true },
+        { path: '/mnt/user/backup/film.mkv', ok: true, trash_id: 'bin:1' },
         { path: '/mnt/user/old/film.mkv', ok: false, error: 'changed', detail: 'x' },
       ],
     });
@@ -125,11 +134,19 @@ describe('Free up space in File Explorer', () => {
       source: 'files',
       sets: [{ keep: '/mnt/user/films/film.mkv', move: ['/mnt/user/backup/film.mkv', '/mnt/user/old/film.mkv'] }],
     });
+    const [said, undo] = toast.showActionToast.mock.calls.at(-1);
+    expect(said).toContain('freed');
+    expect(undo).toBe('Undo');
     const words = toast.showToast.mock.calls.map((c) => c[0]).join(' | ');
-    expect(words).toContain('freed');
     expect(words).toContain('This changed since the search');
-    expect(host.textContent).not.toContain('/mnt/user/backup/film.mkv'.split('/').slice(0, -1).join('/'));
-    expect(host.textContent).toContain('/mnt/user/old'); // the copy that stayed is still listed
+    expect(host.querySelector('.dup-folder[title="/mnt/user/backup"]')).toBeNull();
+    expect(host.querySelector('.dup-folder[title="/mnt/user/old"]')).not.toBeNull(); // the copy that stayed is still listed
+    // Undo puts the moved copy back and reads the result again
+    api.post.mockResolvedValue({ ok: true });
+    api.get.mockClear();
+    await toast.showActionToast.mock.calls.at(-1)[2]();
+    expect(api.post).toHaveBeenLastCalledWith('/api/fs/trash/restore', { item_id: 'bin:1' });
+    expect(api.get).toHaveBeenCalledWith('/api/fs/duplicates?offset=0&limit=50');
   });
 
   it('can do every set shown at once, and pages through more', async () => {

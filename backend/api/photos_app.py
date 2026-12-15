@@ -324,6 +324,26 @@ async def photos_settings_me(req: PhotosPrefsIn, principal: AuthenticatedPrincip
     return {"me": await asyncio.to_thread(photo_settings.save_prefs, _user(principal), changes)}
 
 
+class LookAlikeHideIn(BaseModel):
+    id: str = Field(..., pattern=r"^[0-9a-f]{16}$")  # a set's id from GET /media/duplicates?kind=photo
+    hidden: bool = True  # false: shows the set again (the toast's Undo)
+
+
+class LookAlikeHideOut(BaseModel):
+    status: str
+    hidden: int  # sets this person hides now
+
+
+@router.post("/photos/look-alikes/hide", dependencies=[READ], response_model=LookAlikeHideOut)
+async def photos_look_alike_hide(
+    req: LookAlikeHideIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Not look-alikes: hides one set from this person's Look-alikes for good, or shows it again.
+    Their own list only; no photo is touched."""
+    n = await asyncio.to_thread(photo_settings.mark_not_alike, _user(principal), req.id, req.hidden)
+    return {"status": "ok", "hidden": n}
+
+
 @router.put("/photos/settings/household", dependencies=[ADMIN])
 async def photos_settings_household(
     req: PhotosHouseholdIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)

@@ -9,6 +9,7 @@ import os
 import re
 import struct
 import time
+from collections.abc import Collection
 from typing import (  # noqa: F401
     Any,
 )
@@ -1724,12 +1725,21 @@ class RagSearchMixin:
             "standby_guard": search_res["standby_guard"],
         }
 
-    def duplicates(self, principal: Any = None, limit: int = 200, kind: str | None = None) -> dict[str, Any]:
+    def duplicates(
+        self,
+        principal: Any = None,
+        limit: int = 200,
+        kind: str | None = None,
+        offset: int = 0,
+        skip: Collection[str] = (),
+    ) -> dict[str, Any]:
         """Files kept more than once, for the duplicate view (AI-35): photos that look the same
         (the same perceptual hash, so a re-saved copy counts) and other files with the same
-        content. Only what this person may open; largest waste first. `kind` ("photo" or "file")
-        keeps one of the two (Photos' Photos that look the same); each file says the size and
-        time the index saw, which moving a copy to the Recycle Bin checks first."""
+        content. Only what this person may open; largest waste first, `limit` sets from `offset`.
+        `kind` ("photo" or "file") keeps one of the two (Photos' Look-alikes); the sets whose ids
+        are in `skip` (those a person said are not look-alikes) are left out, totals included, and
+        counted as `hidden`. Each file says the size and time the index saw, which moving a copy
+        to the Recycle Bin checks first."""
         self._ensure_schema()
         rbac_sql, rbac_params = self._build_rbac_clause(principal, "f")
         readable = self._post_rbac_checker(principal)
@@ -1776,8 +1786,14 @@ class RagSearchMixin:
             for (group_kind, k), files in groups.items()
             if len(files) > 1
         ]
-        out.sort(key=lambda g: g["wasted_bytes"], reverse=True)
-        return {"groups": out[:limit], "total_groups": len(out), "wasted_bytes": sum(g["wasted_bytes"] for g in out)}
+        shown = [g for g in out if g["id"] not in skip]
+        shown.sort(key=lambda g: g["wasted_bytes"], reverse=True)
+        return {
+            "groups": shown[offset : offset + limit],
+            "total_groups": len(shown),
+            "wasted_bytes": sum(g["wasted_bytes"] for g in shown),
+            "hidden": len(out) - len(shown),
+        }
 
     def get_thumbnail(self, file_id: int, principal: Any = None) -> tuple[bytes, str]:
         """

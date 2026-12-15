@@ -1,11 +1,42 @@
+/* Sets of copies (dup-sets.js): File Explorer's Free up space and Photos' Look-alikes. A set is a card;
+   its copies sit side by side (they wrap), each a large picture with its facts and a Keep pick; the one
+   kept is outlined in the brand colour. On a phone the copies are one strip that scrolls sideways (with
+   side-scroll.js's arrow) and the card's buttons sit at its bottom, 44 px high. */
 .dup-window { width: min(760px, calc(100vw - 32px)); }
-.dup-body { max-height: 70vh; overflow: auto; display: grid; align-content: start; gap: var(--kb-space-3); }
-.dup-group { padding: var(--kb-space-3); border-radius: var(--kb-radius); background: var(--card); }
-.dup-files { list-style: none; margin: var(--kb-space-2) 0 0; padding: 0; display: grid; gap: var(--kb-space-2); }
-.dup-file { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: var(--kb-space-3); }
-.dup-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--card-hi); }
-.dup-where { display: grid; min-width: 0; overflow-wrap: anywhere; }
-@media (max-width: 600px) {
-  .dup-file { grid-template-columns: auto 1fr; }
-  .dup-file > :nth-child(n + 3) { grid-column: 2; }
+.dup-body { max-height: 70vh; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--kb-space-3); }
+.dup-card { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-3); }
+.dup-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.dup-card-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.dup-card-free { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--ok2); }
+.dup-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.dup-item { flex: 0 0 176px; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 8px; border: 2px solid transparent; border-radius: 10px; }
+.dup-item.is-keep { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, transparent); }
+.dup-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--kb-shade-25); }
+.dup-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dup-pic.is-open { cursor: zoom-in; }
+.dup-pic.is-icon { display: flex; align-items: center; justify-content: center; color: var(--kb-text-muted); }
+.dup-kind { width: 40px; height: 40px; }
+.dup-marks { display: flex; flex-wrap: wrap; gap: 4px; min-height: 22px; margin: 3px 0 1px; } /* kept when empty: the names line up */
+.dup-mark { padding: 1px 8px; border-radius: 999px; background: var(--kb-glaze-6); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
+.dup-name { font-weight: 600; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.dup-fact { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.dup-ro { color: var(--kb-text-soft); font-style: italic; }
+.dup-pick { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-width: 24px; min-height: 32px; margin-top: auto; padding: 0 14px; border: 1px solid var(--kb-line-14); border-radius: 999px; background: transparent; color: var(--kb-text-strong); font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.dup-item > :nth-last-child(2) { margin-bottom: 6px; }
+.dup-pick:hover { background: var(--kb-glaze-6); }
+.dup-pick[aria-pressed='true'] { border-color: var(--brand); background: var(--brand); color: var(--accent-contrast-fg); }
+.dup-pick[aria-pressed='false'] .dup-ic { display: none; }
+.dup-ic { width: 14px; height: 14px; }
+.dup-pick:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.dup-card-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.dup-card-acts .btn-pill-toggle { flex-shrink: 0; min-width: 24px; min-height: 32px; }
+/* Photos' header: the title and the button for every set on one line, the totals under them */
+.pa-la-head .pa-la-line { flex: 1 1 100%; margin: 0; }
+.pa-la { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pa-la-view > .pa-more { margin-top: 14px; }
+@media (max-width: 768px) {
+  .dup-strip { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding-bottom: 4px; }
+  .dup-item { flex-basis: 168px; scroll-snap-align: start; }
+  .dup-pick, .dup-card-acts .btn-pill-toggle, .pa-la-head .btn-pill-toggle { min-height: 44px; }
+  .dup-card-acts .btn-pill-toggle { flex: 1 1 auto; }
 }

@@ -744,10 +744,17 @@ def update_watched_folders(
 async def get_duplicates(
     limit: int = Query(default=200, ge=1, le=1000),
     kind: Literal["photo", "file"] | None = None,
+    offset: int = Query(default=0, ge=0),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Files kept more than once, photos that look the same included, that this person may open (AI-35).
-    `kind=photo`: only photos that look the same (Photos' view of them, D3)."""
+    `kind=photo`: only photos that look the same (Photos' Look-alikes, D3), a page from `offset`,
+    without the sets the person said are not look-alikes; each photo also says its pixel size,
+    camera date, small picture and whether the person may move it, and each set the one to keep."""
+    if kind == "photo":
+        from backend.services import photo_alike
+
+        return await asyncio.to_thread(photo_alike.page, get_rag_engine(), principal, offset, limit)
     return await asyncio.to_thread(get_rag_engine().duplicates, principal, limit, kind)
 
 

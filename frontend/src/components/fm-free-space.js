@@ -8,7 +8,8 @@ import { t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { showToast } from '../toast.js';
-import { setHtml, keptIn, confirmMove, withoutMoved } from './dup-sets.js';
+import { watchSideScroll } from '../side-scroll.js';
+import { setHtml, keptIn, confirmMove, withoutMoved, pick } from './dup-sets.js';
 
 const WIN_ID = 'fm-free-space';
 const PAGE = 50;
@@ -70,7 +71,9 @@ const host = () => document.getElementById(WIN_ID);
 
 function render() {
   const h = host();
-  if (h) h.querySelector('.dup-body').innerHTML = bodyHtml(S.data, S.sets);
+  if (!h) return;
+  h.querySelector('.dup-body').innerHTML = bodyHtml(S.data, S.sets);
+  for (const row of h.querySelectorAll('.dup-strip')) watchSideScroll(/** @type {HTMLElement} */ (row)); // phones: a strip
 }
 
 async function load(offset = 0) {
@@ -123,6 +126,8 @@ function onClick(h, e) {
   if (el.closest('[data-fsp-find]')) return find();
   if (el.closest('[data-fsp-stop]')) return stop();
   if (el.closest('[data-fsp-more]')) return load(S.sets.length);
+  const picked = /** @type {HTMLElement|null} */ (el.closest('[data-dup-pick]'));
+  if (picked) return pick(picked, S.sets);
   const one = el.closest('[data-dup-move]');
   const chosen = one
     ? S.sets.filter((s) => s.id === one.getAttribute('data-dup-move'))
@@ -130,13 +135,19 @@ function onClick(h, e) {
       ? S.sets
       : null;
   if (!chosen) return;
-  confirmMove('files', chosen, keptIn(h, chosen), (results) => {
-    const before = S.sets.length;
-    S.sets = withoutMoved(S.sets, results);
-    if (S.data?.result)
-      S.data.result.shown_sets = Math.max(0, (S.data.result.shown_sets || 0) - (before - S.sets.length));
-    render();
-  });
+  confirmMove(
+    'files',
+    chosen,
+    keptIn(h, chosen),
+    (results) => {
+      const before = S.sets.length;
+      S.sets = withoutMoved(S.sets, results);
+      if (S.data?.result)
+        S.data.result.shown_sets = Math.max(0, (S.data.result.shown_sets || 0) - (before - S.sets.length));
+      render();
+    },
+    { restored: () => load(0) }
+  );
 }
 
 function windowEl() {

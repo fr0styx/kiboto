@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1353 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1354 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -878,6 +878,7 @@ request and response schemas.
 | `GET` | `/api/v1/photos/folders` | any of `shares:read`, `storage:read`, `system:view` | The Folders view: the folders Photos reads (no path), or one of them with the folders below it and its own photos, from Kib's index alone… |
 | `GET` | `/api/v1/photos/in-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums that hold one photo (the viewer's Details), of those this person sees in Albums: the ones they made or are invited to |
 | `GET` | `/api/v1/photos/invitees` | any of `shares:user_write`, `files:write`, `storage:admin` | The people and groups an album can be shared with (names only), for those who make and change albums: guests and read-only tokens don't g… |
+| `POST` | `/api/v1/photos/look-alikes/hide` | any of `shares:read`, `storage:read`, `system:view` | Not look-alikes: hides one set from this person's Look-alikes for good, or shows it again |
 | `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees (the person's level of detail unless given), for the app's offline map |
 | `GET` | `/api/v1/photos/memories` | any of `shares:read`, `storage:read`, `system:view` | Memories beside On this day and trips: a month with many photos at one place, a named person's birthday (only when the household set it i… |
 | `GET` | `/api/v1/photos/memories/photos` | any of `shares:read`, `storage:read`, `system:view` | A memory's photos by day (its key from GET /photos/memories), read again as the person |

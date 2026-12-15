@@ -176,6 +176,10 @@ Drive Health on a phone: under the drawn front, each drive that needs a look has
 
 Drive Health: the sentence at the top now names the drives that need a look, then "Nothing else shows a warning sign." A USB disk whose case hides its readings no longer counts as a warning.
 
+Photos: Look-alikes shows each set as a card of large pictures with their size, pixel size, date and folder, marks what differs (Larger, Older) and suggests the one to keep (the most pixels, then the oldest). Keep this one, or Keep the suggested ones in all sets, moves the others to the Bin after one question naming how many and their size, with Undo; a picture in a folder you may not change stays and says why. Not look-alikes hides a set for you for good, and Open shows the set in the viewer. Sets load 30 at a time; on a phone each set's pictures scroll sideways.
+
+Files: Free up space shows its sets as the same cards, asks once naming how many copies and their size, and offers Undo after moving them to the Bin.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

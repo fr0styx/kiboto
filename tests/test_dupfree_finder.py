@@ -273,8 +273,8 @@ def test_the_window_lays_out_short_content_from_the_top_on_phones():
     css = (Path(__file__).parent.parent / "frontend/src/styles/63-duplicates.css").read_text()
     body = css.split(".dup-body {", 1)[1].split("}", 1)[0]
     assert "align-content: start" in body
-    phone = css.split("@media (max-width: 600px)", 1)[1]
-    assert ".dup-file > :nth-child(n + 3) { grid-column: 2; }" in phone
+    phone = css.split("@media (max-width: 768px)", 1)[1]
+    assert "flex-wrap: nowrap; overflow-x: auto" in phone.split(".dup-strip {", 1)[1].split("}", 1)[0]  # one strip
 
 
 def test_the_moved_words_do_not_promise_space_before_the_bin_is_emptied():

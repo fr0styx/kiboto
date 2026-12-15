@@ -14,6 +14,9 @@ folders photos arrive in (Phone uploads, an import's destination) are added to t
 reads by themselves: on for a new install, off for an install that was set up before this
 existed (install_defaults writes that down once).
 
+Look-alikes a person said are not look-alikes ("Not look-alikes" in Photos) stay hidden from them
+alone, by the set's id: data/photo_not_alike.json ({username: [set ids, oldest first]}).
+
 Files: data/photo_prefs.json ({username: prefs}) and data/photo_household.json.
 """
 
@@ -39,6 +42,7 @@ CELLS = {"coarse": 5.0, "normal": 2.0, "fine": 0.5}
 MAX_HIDDEN = 500
 MAX_SKIPS = 366
 MAX_FOLDER = 4096
+MAX_NOT_ALIKE = 5000  # sets a person hid from Look-alikes; past this the oldest shows again
 DEFAULTS: dict[str, Any] = {
     "start": "timeline",
     "order": "newest",
@@ -132,12 +136,47 @@ def save_prefs(username: str, changes: dict[str, Any]) -> dict[str, Any]:
 
 
 def forget_person(username: str) -> None:
-    """A deleted person's settings go: a new account with the name starts from the defaults."""
+    """A deleted person's settings go, the look-alikes they hid too: a new account with the name
+    starts from the defaults."""
     who = str(username or "").lower()
-    with locked_json(_prefs_file()):
-        data = _all_prefs()
-        if data.pop(who, None) is not None:
-            atomic_write_json(_prefs_file(), data)
+    for path, read in ((_prefs_file(), _all_prefs), (_not_alike_file(), _all_not_alike)):
+        with locked_json(path):
+            data = read()
+            if data.pop(who, None) is not None:
+                atomic_write_json(path, data)
+
+
+def _not_alike_file() -> str:
+    return os.path.join(config.DATA_DIR, "photo_not_alike.json")
+
+
+def _all_not_alike() -> dict[str, Any]:
+    data = read_json(_not_alike_file(), {}) or {}
+    return data if isinstance(data, dict) else {}
+
+
+def not_alike(username: str) -> set[str]:
+    """The ids of the look-alike sets this person said are not look-alikes."""
+    mine = _all_not_alike().get(str(username or "").lower())
+    return {i for i in mine if isinstance(i, str)} if isinstance(mine, list) else set()
+
+
+def mark_not_alike(username: str, set_id: str, hidden: bool = True) -> int:
+    """Hides a look-alike set from this person for good (or shows it again, the toast's Undo);
+    answers how many they hide now."""
+    who = str(username or "").lower()
+    with locked_json(_not_alike_file()):
+        data = _all_not_alike()
+        old = data.get(who)
+        mine = [i for i in old if isinstance(i, str) and i != set_id] if isinstance(old, list) else []
+        if hidden:
+            mine = (mine + [set_id])[-MAX_NOT_ALIKE:]
+        if mine:
+            data[who] = mine
+        else:
+            data.pop(who, None)
+        atomic_write_json(_not_alike_file(), data)
+    return len(mine)
 
 
 def cell(p: dict[str, Any]) -> float:

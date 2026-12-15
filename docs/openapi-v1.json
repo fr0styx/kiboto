@@ -45690,6 +45690,43 @@
     "title": "LogoutResponse",
     "type": "object"
    },
+   "LookAlikeHideIn": {
+    "properties": {
+     "hidden": {
+      "default": true,
+      "title": "Hidden",
+      "type": "boolean"
+     },
+     "id": {
+      "pattern": "^[0-9a-f]{16}$",
+      "title": "Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "title": "LookAlikeHideIn",
+    "type": "object"
+   },
+   "LookAlikeHideOut": {
+    "properties": {
+     "hidden": {
+      "title": "Hidden",
+      "type": "integer"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "hidden"
+    ],
+    "title": "LookAlikeHideOut",
+    "type": "object"
+   },
    "LookPreference": {
     "description": "The person's look (APP-B): it follows their account to every device.",
     "properties": {
@@ -109347,7 +109384,7 @@
   },
   "/api/v1/media/duplicates": {
    "get": {
-    "description": "Files kept more than once, photos that look the same included, that this person may open (AI-35).\n`kind=photo`: only photos that look the same (Photos' view of them, D3).",
+    "description": "Files kept more than once, photos that look the same included, that this person may open (AI-35).\n`kind=photo`: only photos that look the same (Photos' Look-alikes, D3), a page from `offset`,\nwithout the sets the person said are not look-alikes; each photo also says its pixel size,\ncamera date, small picture and whether the person may move it, and each set the one to keep.",
     "operationId": "get_duplicates_api_v1_media_duplicates_get",
     "parameters": [
      {
@@ -109380,6 +109417,17 @@
         }
        ],
        "title": "Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
       }
      }
     ],
@@ -117010,6 +117058,52 @@
      "shares:user_write",
      "files:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/look-alikes/hide": {
+   "post": {
+    "description": "Not look-alikes: hides one set from this person's Look-alikes for good, or shows it again.\nTheir own list only; no photo is touched.",
+    "operationId": "photos_look_alike_hide_api_v1_photos_look_alikes_hide_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LookAlikeHideIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LookAlikeHideOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Look Alike Hide",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },
