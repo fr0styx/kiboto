@@ -710,6 +710,8 @@ Apps: an app update cut off by a restart or power cut is settled once Docker ans
 
 Appearance: an accent colour of your own now reads in both modes. It keeps its colour but is drawn a little lighter in dark mode or darker in light mode where needed, so button words on it and the accent as text reach 4.5:1 in every theme. Amber in light mode, for example, was 2.2:1. The Easy to read badge and the preview show the colour as drawn.
 
+Drive Health: pointing at an NVMe drive inside the case no longer draws its highlight across the pool's name above it.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

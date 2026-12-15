@@ -159,3 +159,17 @@ describe('a drive’s page and the phone', () => {
     expect(document.querySelector('#drive-health-window .close-btn')).not.toBeNull();
   });
 });
+
+describe('inside the case', () => {
+  it('the hover ring of an NVMe card stays below the pool\u2019s bracket and name', async () => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const css = readFileSync(path.resolve(__dirname, '../styles/drive-health-lazy.css'), 'utf8');
+    const hover = css.match(/\.dhf-stick:hover[^{]*\{([^}]*)\}/)[1];
+    const ring = Number(hover.match(/outline: (\d+)px/)[1]);
+    const gap = Number(hover.match(/outline-offset: (\d+)px/)[1]);
+    const lift = Number(hover.match(/translateY\(-(\d+)px\)/)[1]);
+    const room = Number(css.match(/\.dhf-sticks \{[^}]*padding: (\d+)px/)[1]);
+    expect(room).toBeGreaterThanOrEqual(ring + gap + lift);
+  });
+});
