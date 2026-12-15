@@ -80,18 +80,19 @@ describe('VM states and KVM checks in words (NUX-20)', () => {
 
   it('passes every check on a working host', () => {
     const checks = kvmChecks({ hardware_virt: true, module_loaded: true, device_present: true, device_writable: true });
-    expect(checks.map((c) => c.text)).toEqual(['Supported', 'Loaded', 'Present', 'Allowed']);
+    expect(checks.map((c) => c.text)).toEqual(['Supported', 'Loaded', 'There', 'Allowed']);
+    expect(checks.map((c) => c.tech)).toEqual(['VT-x / AMD-V', 'kvm_intel / kvm_amd', '/dev/kvm', '/dev/kvm']);
     expect(checks.every((c) => c.tone === 'ok')).toBe(true);
   });
 
   it('says what is missing on a host without KVM', () => {
     const checks = kvmChecks({});
-    expect(checks.map((c) => c.text)).toEqual(['Turned off in the BIOS', 'Module missing', 'Missing', 'Denied']);
+    expect(checks.map((c) => c.text)).toEqual(['Turned off in the BIOS', 'Module missing', 'Missing', 'Not allowed']);
     expect(checks.map((c) => c.tone)).toEqual(['crit', 'warn', 'crit', 'crit']);
-    expect(kvmChecks({ amd_v: true, substate: 'container_restricted' })[3]).toMatchObject({
-      tone: 'warn',
-      text: 'Blocked by the container (EPERM)',
-    });
+    // the board's words, with the technical name small under them (VMConnect)
+    const boxed = kvmChecks({ amd_v: true, substate: 'container_restricted' });
+    expect(boxed[3]).toMatchObject({ tone: 'crit', text: 'Not allowed', tech: 'The container blocks it' });
+    expect(boxed[1].tech).toBe('kvm_amd');
     expect(kvmChecks({ intel_vtx: true, cgroup_restricted: true })[0].text).toBe('Supported');
   });
 });
@@ -122,7 +123,7 @@ describe('VM manager window (NUX-20)', () => {
     expect(document.getElementById('vm-cpu-note').textContent).toBe(
       'Each processor given to a machine has a thread of the NAS to itself.'
     );
-    expect(win).toContain('Disc images'); // the ISO library, in the head's "⋯" (vmui-a)
+    expect(win).toContain('Disc images'); // its own button in the head, beside Backups (VMDiscs)
     // the counts as the board: each with its dot (vmui-a)
     expect([...document.querySelectorAll('#vm-summary .vmx-count')].map((e) => e.textContent)).toEqual([
       '2 running',
@@ -262,43 +263,55 @@ describe('connect dialog and KVM checks (NUX-20)', () => {
     document.body.innerHTML = '';
   });
 
-  it('lists the ways to connect to a VM with an address', () => {
+  it('lists the ways into a VM with an address, each with Copy (VMConnect)', () => {
     openVmConnectModal('c1', {
       id: 'c1',
       name: 'files',
       state: 'running',
-      ip_address: '10.0.0.9',
+      ip_address: '192.0.2.9',
       vnc_port: 5903,
-      host_shares: [{ host_path: '/mnt/user/data', mount_tag: 'data' }],
+      host_shares: [{ host_path: '/mnt/user/data', mount_tag: 'data', name: 'Media' }],
     });
-    const text = document.getElementById('modal-vm-connect').textContent;
-    expect(text).toContain('Connect to files');
-    expect(text).toContain('Running');
-    expect(text).toContain('IP: 10.0.0.9');
-    expect(text).toContain('Console in the browser');
-    expect(text).toContain('Open the desktop');
-    expect(text).toContain('Serial terminal');
-    expect(text).not.toContain('Copy VNC address');
-    expect(text).toContain('Port 3389');
-    expect(text).toContain('ssh 10.0.0.9');
-    expect(text).not.toContain('root@');
-    expect(text).toContain('10.0.0.9:3389');
-    expect(text).toContain('Mount the shared folders (virtio 9p)');
-    expect(document.querySelector('.btn-copy-mount-cmd').textContent).toBe('Copy');
-    expect(document.getElementById('vm-connect-close').textContent.trim()).toBe('Close');
+    const modal = document.getElementById('modal-vm-connect');
+    const text = modal.textContent;
+    expect(modal.querySelector('.vmwi-title').textContent).toBe('Other ways into files');
+    expect(modal.querySelector('.vmwi-line').textContent).toBe('Running · 192.0.2.9 on your home network');
+    expect([...modal.querySelectorAll('.vmwi-body > strong')].map((e) => e.textContent)).toEqual([
+      'Its screen, here in the browser',
+      'SSH from a terminal',
+      'Remote desktop',
+      'Folders you shared with it',
+    ]);
+    expect([...modal.querySelectorAll('.vmwi-code')].map((e) => e.textContent)).toEqual([
+      'ssh 192.0.2.9',
+      '192.0.2.9:3389',
+      'sudo mkdir -p /mnt/data && sudo mount -t 9p -o trans=virtio,version=9p2000.L data /mnt/data',
+    ]);
+    expect(text).not.toContain('root@'); // no assumed user
+    expect(text).toContain('Media. Run this once inside the machine to reach them.');
+    expect(modal.querySelector('[data-wi="tty"]').textContent).toBe('Text console');
+    expect(modal.querySelector('[data-wi="rdp"]').disabled).toBe(false);
+    expect(modal.querySelector('.vmwi-foot').textContent).toBe(
+      'These work from your home network. From away, turn on Away from home first.'
+    );
+    expect(modal.querySelector('[style]')).toBeNull();
   });
 
-  it('says when the VM has no address or name yet', () => {
-    openVmConnectModal('c2', { id: 'c2' });
-    const text = document.getElementById('modal-vm-connect').textContent;
-    expect(text).toContain('Connect to Virtual machine');
-    expect(text).toContain('Unknown');
-    expect(text).toContain('No network address yet (waiting for DHCP)');
-    expect(text).toContain('Waiting for the VM to get a network address');
-    expect(text).not.toContain('Port 5900');
+  it('greys SSH and RDP while the VM has no address, and gives Windows no text console', () => {
+    openVmConnectModal('c2', { id: 'c2', os_family: 'windows' });
+    const modal = document.getElementById('modal-vm-connect');
+    expect(modal.querySelector('.vmwi-title').textContent).toBe('Other ways into Virtual machine');
+    expect(modal.querySelector('.vmwi-line').textContent).toContain('No network address yet (waiting for DHCP)');
+    const copies = [...modal.querySelectorAll('[data-wi="copy"]')];
+    expect(copies).toHaveLength(2);
+    expect(copies.every((b) => b.disabled && b.title === 'Waiting for the VM to get a network address')).toBe(true);
+    expect(modal.querySelector('[data-wi="rdp"]').disabled).toBe(true);
+    expect(modal.querySelector('[data-wi="tty"]')).toBeNull();
+    expect(modal.textContent).not.toContain('Folders you shared with it');
   });
 
-  it('shows the KVM checks on a working host', () => {
+  it('says machines run at full speed on a working host, with no fix', () => {
+    api.get.mockResolvedValue(null);
     openKvmDiagnosticsModal({
       state: 'active',
       hardware_virt: true,
@@ -307,16 +320,18 @@ describe('connect dialog and KVM checks (NUX-20)', () => {
       device_writable: true,
     });
     const modal = document.getElementById('modal-kvm-diagnose');
-    expect(modal.textContent).toContain('Virtualization checks (KVM)');
-    expect(modal.textContent).toContain('Fast: hardware virtualization is on');
-    expect(modal.textContent).toContain('Hardware acceleration (KVM) is fully on.');
-    expect(modal.textContent).toContain('4. Kiboto may use /dev/kvm');
+    expect(modal.querySelector('.smart-modal-title .vmwi-title').textContent).toBe('Can machines run at full speed?');
+    expect(modal.querySelector('.vmsp-verdict').textContent).toBe(
+      'Yes. Machines run at full speed: the processor helps them.'
+    );
+    expect(modal.textContent).toContain('4. Kiboto may use the device');
     expect(modal.textContent).not.toContain('How to fix it');
-    expect(modal.querySelector('#kvm-diag-close').getAttribute('aria-label')).toBe('Close');
-    expect(modal.innerHTML).toContain('var(--kb-text-ok)');
+    expect(modal.querySelector('.vmx-close').getAttribute('aria-label')).toBe('Close');
+    expect([...modal.querySelectorAll('.vmsp-checks > li')].every((li) => li.dataset.tone === 'ok')).toBe(true);
   });
 
-  it('on Kiboto OS says a restart lets Kiboto use /dev/kvm, with no container advice (D7)', () => {
+  it('on Kiboto OS says a restart lets Kiboto use the device, with no container advice (D7)', () => {
+    api.get.mockResolvedValue(null);
     openKvmDiagnosticsModal({
       state: 'restricted',
       substate: 'native_restricted',
@@ -325,19 +340,42 @@ describe('connect dialog and KVM checks (NUX-20)', () => {
     });
     const modal = document.getElementById('modal-kvm-diagnose');
     expect(modal.textContent).toContain('Not yet: restart the machine');
-    expect(modal.textContent).not.toContain('How to fix it (Docker or Unraid container settings)');
+    expect(modal.querySelector('.vmsp-fix').textContent).toContain(
+      'Restart the NAS: Kiboto may use the device from its next start.'
+    );
+    expect(modal.textContent).not.toContain('Extra Parameters');
   });
 
-  it('explains how to fix a container without /dev/kvm', () => {
-    openKvmDiagnosticsModal({ state: 'restricted', badge: 'KVM blocked', cgroup_restricted: true });
+  it('gives a container without /dev/kvm its one line to add, with Copy, and checks again', async () => {
+    const fresh = {
+      state: 'active',
+      hardware_virt: true,
+      module_loaded: true,
+      device_present: true,
+      device_writable: true,
+    };
+    api.get.mockResolvedValue(fresh);
+    openKvmDiagnosticsModal({
+      state: 'restricted',
+      cgroup_restricted: true,
+      hardware_virt: true,
+      module_loaded: true,
+      device_present: true,
+    });
     const modal = document.getElementById('modal-kvm-diagnose');
-    expect(modal.textContent).toContain('KVM blocked');
-    expect(modal.textContent).toContain('Virtualization is partly restricted.');
-    expect(modal.textContent).toContain('Blocked by the container (EPERM)');
-    expect(modal.textContent).toContain('How to fix it (Docker or Unraid container settings)');
-    expect(modal.textContent).toContain('add the flag above under Extra Parameters');
-    expect(modal.querySelector('#btn-copy-kvm-param').textContent).toBe('Copy');
-    expect(modal.innerHTML).toContain('var(--kb-text-crit)');
+    expect(modal.querySelector('.vmsp-verdict').textContent).toBe(
+      'Not yet. Machines start, but run several times slower: Kiboto may not use the processor’s help.'
+    );
+    expect(modal.querySelector('.vmsp-fix .vmwi-code').textContent).toBe('--device /dev/kvm');
+    expect(modal.querySelector('.vmsp-fix [data-wi="copy"]').textContent).toBe('Copy');
+    expect(modal.textContent).toContain('paste the line under Extra Parameters and press Apply');
+    expect(modal.querySelector('.vmsp-checks > li:last-child').dataset.tone).toBe('crit');
+    expect(modal.querySelector('.vmsp-bios summary').textContent).toBe('Turned off in the BIOS? What to look for');
+    await new Promise((r) => setTimeout(r, 0)); // the check again that runs as it opens
+    expect(api.get).toHaveBeenCalledWith('/api/vms/kvm/diagnose');
+    expect(modal.querySelector('.vmsp-verdict').dataset.tone).toBe('ok');
+    expect(modal.querySelector('.vmsp-when').hidden).toBe(false);
+    api.get.mockResolvedValue(null);
     openKvmDiagnosticsModal({ state: 'restricted', remediation: 'Load the kvm module.' });
     expect(document.getElementById('modal-kvm-diagnose').textContent).toContain('Load the kvm module.');
   });

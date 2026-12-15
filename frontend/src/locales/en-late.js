@@ -1521,6 +1521,8 @@ export default {
   "toast.container_successfully_ed": "Container \"{cname}\" successfully {act}ed.",
   "toast.container_updates_available": "Update check complete: {count} container update(s) available!",
   "toast.copied": "Copied '{cmd}'",
+  "toast.copied_mount_command_to_clipboard": "Copied mount command to clipboard",
+  "toast.copied_share_link_for_to_clipboard": "Copied share link for {fName} to clipboard!",
   "toast.copied_vnc_uri": "Copied VNC URI '{uri}'",
   "toast.copied_vnc_uri_2": "Copied VNC URI '{vncUri}'",
   "toast.copied_vnc_uri_for_native_client": "Copied VNC URI '{uri}' for native client",

@@ -13,8 +13,9 @@ import { asDialog } from './dialog-a11y.js';
  * Close buttons still close it), e.g. while it shows something that is shown only once.
  * host: a window to fill instead of a dialog over the page (the new machine inside the VM window).
  * sheet: raised from the bottom, as on a phone (a machine's sheet).
+ * head: markup in place of the plain title (a badge and a line under it); title still names the dialog.
  * @param {{ id: string, title: string, body: any, footer?: any, wide?: boolean, onClose?: () => void,
- *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean }} o
+ *   keepOpen?: () => boolean, host?: HTMLElement | null, sheet?: boolean, head?: any }} o
  * @returns {{ modal: HTMLElement, close: () => void }}
  */
 export function openVmDialog(o) {
@@ -25,7 +26,7 @@ export function openVmDialog(o) {
   modal.className = `smart-modal-backdrop vmx-backdrop${o.host ? ' is-page' : ''}${o.sheet ? ' is-sheet' : ''}`;
   modal.innerHTML = html`<div class="smart-modal-window vm-modal-window vmx-dlg${o.wide ? ' is-wide' : ''}">
     <div class="smart-modal-header">
-      <div class="smart-modal-title"><span>${o.title}</span></div>
+      <div class="smart-modal-title">${o.head || html`<span>${o.title}</span>`}</div>
       <button type="button" class="btn-pill-toggle is-ghost is-small vmx-close" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn"><span aria-hidden="true">×</span></button>
     </div>
     <div class="smart-modal-body vmx-dlg-body">${o.body}</div>

@@ -71,7 +71,7 @@ describe('known apps', () => {
       'Virtual Machines',
       'Console',
       'Remote desktop (RDP)',
-      'ISO library',
+      'Disc images',
       'App Deployment',
       'Notification Center',
       'Cloud Remotes',

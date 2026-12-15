@@ -1,0 +1,194 @@
+/* Virtual Machines' Disc images and Backups of all machines pages, Other ways in and the speed check
+   (VMDiscs, VMDiscsPhone, VMBackupsAll and VMConnect boards). Tokens only. */
+.vmdi, .vmba { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.vmdi[hidden], .vmba[hidden] { display: none; }
+.vmdi-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.vmdi-top .vmset-back { flex: none; }
+.vmdi-back-word, .vmdi-tabs, .vmdi-used-phone, .vmdi-more-phone, .vmdi-keep { display: none; }
+.vmdi-title { flex: 1; min-width: 0; }
+.vmdi-title h3, .vmba-title strong { margin: 0; color: var(--kb-text-strong); }
+.vmdi-title h3 { font-size: var(--kb-fs-heading); font-weight: 800; }
+.vmdi-sub { margin: 2px 0 0; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.vmdi-search { width: 220px; }
+.vmdi-upload { gap: 6px; }
+.vmdi-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.vmdi-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.vmdi-h { margin: 0; color: var(--kb-text-strong); font-size: var(--kb-fs-title); font-weight: 800; }
+.vmdi-h > span { margin-left: 8px; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); font-weight: 400; }
+.vmdi-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.is-local > .vmdi-list { border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-3); }
+.is-local > .vmdi-list:empty { display: none; }
+.is-catalog > .vmdi-list { gap: 8px; }
+.vmdi-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 190px) 116px 36px; align-items: center; gap: 12px; padding: 10px 12px; }
+.vmdi-row + .vmdi-row { border-top: 1px solid var(--kb-line-8); }
+.vmdi-row.is-upload { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 230px) auto; }
+.vmdi-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.vmdi-ico[data-kind="disk"] { color: var(--kb-text-soft); }
+.vmdi-ico[data-hue="1"] { color: var(--kb-text-warn); }
+.vmdi-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vmdi-name { overflow: hidden; color: var(--kb-text-strong); font-size: var(--kb-fs); text-overflow: ellipsis; white-space: nowrap; }
+.vmdi-meta { overflow: hidden; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.vmdi-meta.is-crit { color: var(--kb-text-crit); }
+.vmdi-used { display: flex; flex-direction: column; min-width: 0; font-size: var(--kb-fs-sm); }
+.vmdi-used > span { color: var(--kb-text-muted); }
+.vmdi-used > strong { overflow: hidden; color: var(--kb-text-strong); text-overflow: ellipsis; white-space: nowrap; }
+.vmdi-new { justify-self: end; flex-shrink: 0; min-width: 24px; }
+.vmdi-more .vmx-menu-btn.is-icon { width: 32px; min-width: 32px; min-height: 32px; border: 0; background: none; }
+.vmdi-up { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.vmdi-bar, .vmba-bar { width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--kb-glaze-10); accent-color: var(--brand); }
+.vmdi-bar::-webkit-progress-bar, .vmba-bar::-webkit-progress-bar { border-radius: 3px; background: var(--kb-glaze-10); }
+.vmdi-bar::-webkit-progress-value, .vmba-bar::-webkit-progress-value { border-radius: 3px; background: var(--brand); }
+.vmdi-up-words { color: var(--kb-text-soft); font-size: var(--kb-fs-sm); }
+.vmdi-drop { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1.5px dashed var(--kb-line-15); border-radius: 12px; }
+.vmdi-drop.is-over { border-color: var(--brand); background: var(--kb-glaze-6); }
+.vmdi-drop > .vmdi-main { flex: 1; }
+.vmdi-drop > .vmdi-main > strong { color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.vmdi-drop .btn-pill-toggle { flex-shrink: 0; }
+.vmdi-rule, .vmba-note, .vmba-need { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-glaze-3); color: var(--kb-text-soft); font-size: var(--kb-fs-sm); line-height: 1.4; }
+.vmdi-rule > svg, .vmba-note > svg, .vmba-need > svg { flex: none; margin-top: 1px; color: var(--kb-text-muted); }
+.vmdi-get { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 104px; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-3); }
+.vmdi-get.is-failed { border-color: var(--kb-text-crit); }
+#vm-manager-window .vmx-os.vmdi-letter, .vmx-os.vmdi-letter { width: 36px; height: 36px; border-radius: 9px; font-size: var(--kb-fs-title); font-weight: 800; }
+.vmdi-size { color: var(--kb-text-soft); font-family: var(--font-mono); font-size: var(--kb-fs-sm); white-space: nowrap; }
+.vmdi-dl { justify-content: center; min-width: 96px; text-decoration: none; }
+.vmdi-dl.is-get { border-color: transparent; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.vmdi-dl.is-going { border-color: var(--brand); background: linear-gradient(90deg, var(--kb-glaze-15) var(--pct, 0%), transparent var(--pct, 0%)); color: var(--kb-text-strong); }
+.vmdi-here { justify-self: center; color: var(--kb-text-ok); font-size: var(--kb-fs-sm); font-weight: 700; }
+.vmdi-sheet { display: flex; flex-direction: column; gap: 12px; }
+.vmdi-sheet-head { display: flex; align-items: center; gap: 12px; }
+.vmdi-sheet-head > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.vmdi-sheet-head strong { color: var(--kb-text-strong); font-size: var(--kb-fs-lg); }
+.vmdi-sheet-main { gap: 8px; min-height: 48px; justify-content: center; font-size: var(--kb-fs); }
+.vmdi-sheet .vmsh-row[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+.vmdi-tab .vmdi-n { margin-left: 4px; color: var(--kb-text-muted); }
+@media (max-width: 1024px) {
+  .vmdi-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .vmx-discs-btn { display: none; } /* in the library's "⋯" on a phone */
+  .vmdi-top { flex-wrap: wrap; }
+  .vmdi-top .vmset-back { width: auto; height: 44px; padding: 0 6px; border: 0; background: none; color: var(--kb-text-accent); gap: 4px; }
+  .vmdi-back-word { display: inline; font-weight: 700; }
+  .vmdi .vmdi-title { order: 2; flex-basis: 100%; }
+  .vmdi .vmdi-title h3 { font-size: var(--kb-fs-display); }
+  .vmdi-sub-more, .vmdi-search, .vmdi-drop, .vmdi-row > .vmdi-used, .vmdi-row > .vmdi-new, .vmdi-row > .vmdi-more { display: none; }
+  .vmdi-upload { order: 1; width: 44px; min-width: 44px; height: 44px; margin-left: auto; padding: 0; justify-content: center; border-radius: 22px; }
+  .vmdi-upload > span { display: none; }
+  .vmdi-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--kb-glaze-4); }
+  .vmdi-tab { min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-soft); font: inherit; font-weight: 700; cursor: pointer; }
+  .vmdi-tab[aria-selected="true"] { background: var(--kb-glaze-10); color: var(--kb-text-strong); }
+  .vmdi-cols[data-tab="local"] > .is-catalog, .vmdi-cols[data-tab="catalog"] > .is-local { display: none; }
+  .vmdi-h { display: none; }
+  .is-local > .vmdi-list { gap: 10px; border: 0; background: none; }
+  .vmdi-row, .vmdi-row.is-upload { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-glaze-3); }
+  .vmdi-row + .vmdi-row { border-top: 1px solid var(--kb-line-8); }
+  .vmdi-used-phone { display: block; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); }
+  .vmdi-more-phone { display: inline-flex; width: 44px; min-width: 44px; height: 44px; padding: 0; justify-content: center; border: 0; background: none; }
+  .vmdi-up { grid-column: 1 / -1; order: 3; }
+  .vmdi-keep { display: block; grid-column: 1 / -1; order: 4; margin: 0; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+  .vmdi-cancel { min-height: 44px; }
+  .vmdi-get { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .vmdi-get > .vmdi-size { display: none; }
+}
+
+/* Backups of all machines */
+.vmba-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
+.vmba-page.has-panel { grid-template-columns: minmax(0, 1fr) 360px; }
+.vmba-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.vmba-page.has-panel > .vmba-main { padding-right: 20px; }
+.vmba-note > span { flex: 1; }
+.vmba-note > .vmx-link { flex-shrink: 0; min-height: 24px; }
+.vmba-card { display: flex; flex-direction: column; padding: 0; border-radius: 12px; overflow: hidden; }
+.vmba-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+#vm-manager-window .vmx-os.vmba-os, .vmx-os.vmba-os { width: 32px; height: 32px; border-radius: 8px; font-size: var(--kb-fs-title); font-weight: 800; }
+.vmba-card.is-gone .vmba-os { background: var(--kb-glaze-10); color: var(--kb-text-muted); }
+.vmba-title { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.vmba-title strong { font-size: var(--kb-fs-title); }
+.vmba-line { display: flex; align-items: center; gap: 6px; color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.vmba-test { color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.vmba-going { display: flex; flex-direction: column; gap: 4px; width: 190px; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); }
+.vmba-head > .btn-pill-toggle { flex-shrink: 0; min-width: 24px; }
+.vmba-rows { margin: 0; padding: 0; list-style: none; }
+.vmba-row { display: grid; grid-template-columns: 20px minmax(0, 170px) 64px minmax(0, 1fr) auto 32px; align-items: center; gap: 10px; min-height: 46px; padding: 4px 14px; border-top: 1px solid var(--kb-line-8); }
+.vmba-row.is-picked { box-shadow: inset 0 0 0 1px var(--brand); background: var(--kb-glaze-4); }
+.vmba-box { display: grid; place-items: center; color: var(--kb-text-muted); }
+.vmba-when { color: var(--kb-text-strong); font-size: var(--kb-fs); white-space: nowrap; }
+.vmba-size { color: var(--kb-text-soft); font-family: var(--font-mono); font-size: var(--kb-fs-sm); text-align: right; }
+.vmba-made { display: flex; align-items: center; gap: 6px; overflow: hidden; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.vmba-made[data-tone="plain"] { color: var(--kb-text-muted); }
+.vmba-restore { flex-shrink: 0; min-width: 24px; }
+.vmba-row .vmx-menu-btn.is-icon { width: 32px; min-width: 32px; min-height: 32px; border: 0; background: none; }
+.vmba-older { align-self: flex-start; min-height: 32px; padding: 6px 14px 10px; border-top: 1px solid var(--kb-line-8); width: 100%; text-align: left; }
+.vmba-panel { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 14px; padding: 0 0 0 20px; border-left: 1px solid var(--kb-line-8); min-width: 0; }
+.vmba-panel-head { display: flex; align-items: flex-start; gap: 12px; }
+.vmba-panel-head > div { flex: 1; min-width: 0; }
+.vmba-panel-head h4 { margin: 0; color: var(--kb-text-strong); font-size: var(--kb-fs-lg); font-weight: 800; }
+.vmba-panel-head .vmx-muted { font-size: var(--kb-fs-sm); }
+#vm-manager-window .vmba-panel-head .vmx-os.vmba-os { width: 44px; height: 44px; border-radius: 11px; font-size: var(--kb-fs-heading); }
+.vmba-x { flex-shrink: 0; width: 32px; min-width: 32px; min-height: 32px; justify-content: center; font-size: var(--kb-fs-lg); }
+.vmba-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vmba-tile { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-glaze-3); }
+.vmba-tile > span { color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.vmba-tile > strong { color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.vmba-how { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }
+.vmba-how > legend { margin-bottom: 8px; padding: 0; color: var(--kb-text-strong); font-weight: 700; }
+.vmba-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--kb-line-10); border-radius: 12px; cursor: pointer; }
+.vmba-choice:has(input:checked) { border-color: var(--brand); background: var(--kb-glaze-4); }
+.vmba-choice.is-off { cursor: not-allowed; opacity: 0.75; }
+.vmba-choice > input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--brand); }
+.vmba-choice > span { display: flex; flex-direction: column; gap: 2px; }
+.vmba-choice strong { color: var(--kb-text-strong); }
+.vmba-choice .vmx-muted { font-size: var(--kb-fs-sm); }
+.vmba-name { display: flex; flex-direction: column; gap: 4px; margin: -4px 0 0 40px; }
+.vmba-name[hidden] { display: none; }
+.vmba-name .vmx-label { color: var(--kb-text-strong); font-size: var(--kb-fs-sm); font-weight: 700; }
+.vmba-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
+@media (max-width: 768px) {
+  .vmba-page.has-panel { grid-template-columns: minmax(0, 1fr); }
+  .vmba-page.has-panel > .vmba-main { display: none; }
+  .vmba-panel { padding: 0; border: 0; }
+  .vmba-row { grid-template-columns: 20px minmax(0, 1fr) auto 32px; }
+  .vmba-size, .vmba-made { display: none; }
+  .vmba-going { width: 120px; }
+}
+
+/* Other ways in, and Can machines run at full speed? */
+.vmwi .vmx-dlg { max-width: 600px; }
+.vmwi-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.vmwi-head > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#vm-manager-window .vmx-os.vmwi-os, .vmx-os.vmwi-os, .vmwi-os { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border-radius: 10px; font-size: var(--kb-fs-lg); font-weight: 800; }
+.vmsp-bolt { background: color-mix(in srgb, var(--kb-text-warn) 22%, transparent); color: var(--kb-text-warn); }
+.vmwi-title { color: var(--kb-text-strong); font-size: var(--kb-fs-lg); font-weight: 800; }
+.vmwi-line { display: flex; align-items: center; gap: 6px; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); font-weight: 400; }
+.vmwi-part { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--kb-line-8); }
+.vmwi-ico { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--kb-glaze-6); color: var(--kb-text-accent); }
+.vmwi-body { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.vmwi-body > strong { color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.vmwi-body > .vmx-muted { font-size: var(--kb-fs-sm); }
+.vmwi-acts, .vmwi-copy, .vmwi-copy-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.vmwi-copy { flex: 1; min-width: 0; }
+.vmwi-copy-row > .vmwi-copy { margin-top: 0; }
+.vmwi-copy-row > .btn-pill-toggle, .vmwi-copy > .btn-pill-toggle { flex-shrink: 0; min-width: 24px; }
+.vmwi-code { flex: 1; min-width: 0; overflow: hidden; padding: 8px 12px; border: 1px solid var(--kb-line-8); border-radius: 8px; background: var(--kb-shade-25); color: var(--kb-text-strong); font-family: var(--font-mono); font-size: var(--kb-fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.vmwi-foot { margin: 0; padding-top: 12px; border-top: 1px solid var(--kb-line-8); color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.vmsp-body { display: flex; flex-direction: column; gap: 12px; }
+.vmsp-verdict { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--kb-line-10); border-radius: 10px; color: var(--kb-text-strong); line-height: 1.4; }
+.vmsp-verdict[data-tone="warn"] { border-color: color-mix(in srgb, var(--kb-text-warn) 45%, transparent); background: color-mix(in srgb, var(--kb-text-warn) 10%, transparent); }
+.vmsp-verdict[data-tone="warn"] > svg { flex: none; color: var(--kb-text-warn); }
+.vmsp-verdict[data-tone="ok"] > svg { flex: none; color: var(--kb-text-ok); }
+.vmsp-checks { margin: 0; padding: 0; list-style: none; }
+.vmsp-checks > li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--kb-line-8); }
+.vmsp-mark { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 12px; background: var(--kb-glaze-6); }
+.vmsp-what { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.vmsp-what > strong { color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.vmsp-what > span { color: var(--kb-text-muted); font-size: var(--kb-fs-sm); }
+.vmsp-state { flex-shrink: 0; font-size: var(--kb-fs-sm); font-weight: 700; }
+.vmsp-checks > li[data-tone="ok"] :is(.vmsp-mark, .vmsp-state) { color: var(--kb-text-ok); }
+.vmsp-checks > li[data-tone="warn"] :is(.vmsp-mark, .vmsp-state) { color: var(--kb-text-warn); }
+.vmsp-checks > li[data-tone="crit"] :is(.vmsp-mark, .vmsp-state) { color: var(--kb-text-crit); }
+.vmsp-fix { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-20); color: var(--kb-text-soft); font-size: var(--kb-fs-sm); line-height: 1.4; }
+.vmsp-fix > strong { color: var(--kb-text-strong); font-size: var(--kb-fs); }
+.vmsp-bios > summary { min-height: 24px; color: var(--kb-text-accent); font-weight: 700; cursor: pointer; }
+.vmsp-bios > p { margin: 6px 0 0; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); }
+
+.vmwi-line[hidden] { display: none; }

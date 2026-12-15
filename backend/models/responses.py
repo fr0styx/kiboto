@@ -1023,6 +1023,22 @@ class GetChassisConfigResponse(_Doc):
     total_bays: float | None = None
 
 
+class GetDiscoveredIsosResponseItemUsedByItem(_Doc):
+    how: str
+    id: str
+    name: str
+
+
+class GetDiscoveredIsosResponseItem(_Doc):
+    disk_image: bool | None = None
+    mtime: float | None = None
+    name: str
+    path: str
+    size_bytes: int | None = None
+    size_formatted: str | None = None
+    used_by: list[GetDiscoveredIsosResponseItemUsedByItem] | None = None
+
+
 class GetDiskSmartTestsResponseActiveTest(_Doc):
     percent: float | None = None
     type: str | None = None
@@ -9721,6 +9737,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /vms/catalog": list[GetOfficialCatalogResponseItem],
     "GET /vms/catalog/tasks": list[GetCatalogDownloadTasksResponseItem],
     "GET /vms/iommu-groups": GetHostIommuGroupsResponse,
+    "GET /vms/isos": list[GetDiscoveredIsosResponseItem],
     "GET /vms/jobs/{job_id}": VmJobResponse,
     "GET /vms/kvm/diagnose": GetKvmDiagnoseResponse,
     "GET /vms/networks": list[ListVmNetworksResponseItem],

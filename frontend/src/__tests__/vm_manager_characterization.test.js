@@ -63,6 +63,14 @@ const FIXTURES = vi.hoisted(() => ({
 
 vi.mock('../api.js', () => {
   const route = (url) => {
+    if (url.startsWith('/api/vms/isos?with_disks'))
+      // Disc images (VMDiscs): each with who uses it
+      return FIXTURES.isos.map((i, n) => ({
+        ...i,
+        path: `/srv/isos/${i.name}`,
+        mtime: 1792000000,
+        used_by: n ? [] : [{ id: 'vm-1', name: 'Ubuntu Server', how: 'cd' }],
+      }));
     if (url.includes('snapshot')) return { snapshots: FIXTURES.snapshots };
     if (url.includes('iso')) return { isos: FIXTURES.isos, files: FIXTURES.isos };
     if (url.includes('bridge') || url.includes('network')) return { bridges: FIXTURES.bridges };
@@ -163,7 +171,7 @@ describe('VM manager characterization (ARC-5)', () => {
       { key: 'F1' },
       { key: 'Delete' },
     ].map((e) => vm.serialKeyToData({ preventDefault() {}, ...e }) ?? null);
-    const out = { ansi, stream, keys, catalog: vm.OFFICIAL_ISO_CATALOG };
+    const out = { ansi, stream, keys };
     await expect(JSON.stringify(out, null, 1) + '\n').toMatchFileSnapshot(`${SNAP}/console-helpers.json`);
   });
 
@@ -173,7 +181,13 @@ describe('VM manager characterization (ARC-5)', () => {
     ['connect', () => vm.openVmConnectModal('vm-1', FIXTURES.vms[0])],
     ['kvm-diagnostics', () => vm.openKvmDiagnosticsModal(FIXTURES.kvm)],
     ['create', () => vm.openVmCreateWizard()], // the one create flow (VM redesign: the full form merged in)
-    ['iso-manager', () => vm.openIsoManagerModal('catalog')],
+    [
+      'discs-page', // Disc images: a page of the VM window now (VMDiscs), opened by the old name too
+      () => {
+        document.body.innerHTML = '<div class="vmdi" id="vm-discs" hidden></div>';
+        return vm.openIsoManagerModal('catalog');
+      },
+    ],
     ['snapshots', () => vm.openVmSnapshotsModal('vm-2', FIXTURES.vms[1])],
   ])('the %s dialog renders the same', async (name, open) => {
     try {

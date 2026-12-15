@@ -25,6 +25,7 @@ vi.mock('../components/vm/backup-plans.js', () => ({ openPlanEditor: plansOpened
 vi.mock('../components/start-order.js', () => ({ openStartOrder: orderOpened }));
 vi.mock('../components/vm/page.js', () => ({
   closeMachinePage: vi.fn(),
+  hideOtherPages: vi.fn(),
   setLibraryHidden: (hidden) => {
     /** @type {HTMLElement} */ (document.getElementById('vm-lib')).hidden = hidden;
   },

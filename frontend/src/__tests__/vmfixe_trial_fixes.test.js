@@ -6,7 +6,8 @@ import { initVmManager, loadVmDashboard } from '../components/vm-manager.js';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
 import { vmState } from '../components/vm/state.js';
-import { backupsHtml, openAllBackups } from '../components/vm/backups.js';
+import { backupsHtml } from '../components/vm/backups.js';
+import { openAllBackups } from '../components/vm/backups-all.js';
 import { openIsoManagerModal } from '../components/vm/iso-manager.js';
 import { pageHtml } from '../components/vm/devices-page.js';
 import { bootFrom, bootWords } from '../components/vm/words.js';
@@ -58,38 +59,39 @@ beforeEach(() => {
       return { iso_dir: '/isos', memory_budget: { safe_headroom_gb: 0 }, cpu_capacity: { host_threads: 4 } };
     return [];
   });
-  document.body.innerHTML = '<div id="vm-desktop-icon"></div>';
-  vmState.libraryImages = null;
+  document.body.innerHTML =
+    '<div id="vm-desktop-icon"></div><div class="vmdi" id="vm-discs" hidden></div><div class="vmba" id="vm-backups" hidden></div>';
   vmState.isos = [];
   vmState.diskImages = [];
   as(ADMIN);
 });
 afterEach(() => {
   as(undefined);
-  document.getElementById('modal-iso-manager')?.remove();
 });
 
 describe('header panels for an account that may only look (3)', () => {
-  it('Backups of all machines lists them without Restore or Delete', async () => {
+  it('Backups of all machines lists them without Restore, Back up now or Delete', async () => {
     as(LOOKER);
-    const modal = await openAllBackups();
-    expect(modal.textContent).toContain('Office PC 2');
-    expect(modal.querySelector('[data-bk-act]')).toBeNull();
+    vmState.list = [{ id: 'vm-a', name: 'Office PC 2', state: 'stopped' }];
+    const page = await openAllBackups();
+    expect(page.textContent).toContain('Office PC 2');
+    expect(page.querySelector('[data-ba="restore"], [data-ba="now"], [data-ba="times"], .vmx-menu-wrap')).toBeNull();
     as(KEEPER);
     const again = await openAllBackups();
-    expect(again.querySelectorAll('[data-bk-act]').length).toBe(3);
+    expect(again.querySelectorAll('[data-ba="restore"]').length).toBe(1);
+    expect(again.querySelector('[data-ba="now"]')).not.toBeNull();
     expect(String(backupsHtml(BACKUPS, true, false))).not.toContain('data-bk-act');
+    vmState.list = [];
   });
 
-  it('the ISO library offers no upload, download, Create or Delete', async () => {
+  it('Disc images offers no upload, download, New machine or Delete', async () => {
     as(LOOKER);
     await openIsoManagerModal('local');
     await flush();
-    const lib = $('#modal-iso-manager');
-    expect($('#iso-dropzone').hidden).toBe(true);
-    const shown = (sel) => [...lib.querySelectorAll(sel)].filter((b) => !(/** @type {HTMLElement} */ (b).hidden));
-    expect(shown('.btn-boot-iso, .btn-delete-iso, .btn-boot-catalog-iso')).toHaveLength(0);
-    expect(shown('.btn-dl-catalog:not(:disabled)')).toHaveLength(0);
+    const lib = $('#vm-discs');
+    expect(lib.querySelector('[data-di="upload"], [data-di="drop"], [data-di="new"], [data-di="get"]')).toBeNull();
+    expect(lib.querySelector('.vmdi-more')).toBeNull();
+    expect(lib.textContent).toContain('debian.iso');
   });
 
   it('the IOMMU switch and the kept cards need the right to change the host', () => {
@@ -123,16 +125,17 @@ describe('header panels for an account that may only look (3)', () => {
   });
 });
 
-describe('ISO library: disk images too (5)', () => {
-  it('lists exports and other disk images, marked, with Delete but no Create', async () => {
+describe('Disc images: disk images too (5)', () => {
+  it('lists exports and other disk images, marked, each with a way to start a machine', async () => {
     await openIsoManagerModal('local');
     await flush();
     expect(api.get).toHaveBeenCalledWith('/api/vms/isos?with_disks=true');
-    const rows = [...$('#local-iso-list').querySelectorAll('.btn-delete-iso')].map((b) => b.getAttribute('data-name'));
+    const rows = [...$('#vm-discs').querySelectorAll('.is-local [data-disc]')].map(
+      (r) => r.querySelector('.vmdi-name').textContent
+    );
     expect(rows).toEqual(['debian.iso', 'Office PC 2-disk0.qcow2', 'Office PC 2.ova']);
-    expect($('#local-iso-list').textContent).toContain('Disk image');
-    const creates = [...$('#local-iso-list').querySelectorAll('.btn-boot-iso')].filter((b) => !b.hidden);
-    expect(creates.map((b) => b.getAttribute('data-path'))).toEqual(['/isos/debian.iso']);
+    expect($('#vm-discs').textContent).toContain('Machine copy');
+    expect($('#vm-discs').querySelectorAll('.is-local [data-di="new"]')).toHaveLength(3);
     // the installer lists elsewhere keep only the discs; the ready-made disks leave out the OVA
     expect(vmState.isos.map((i) => i.name)).toEqual(['debian.iso']);
     expect(vmState.diskImages.map((i) => i.name)).toEqual(['Office PC 2-disk0.qcow2']);
@@ -146,8 +149,7 @@ describe('ISO library: disk images too (5)', () => {
     });
     await openIsoManagerModal('local');
     await flush();
-    expect(vmState.libraryImages).toBeNull();
-    expect($('#local-iso-list').textContent).toContain('debian.iso');
+    expect($('#vm-discs .is-local').textContent).toContain('debian.iso');
   });
 });
 

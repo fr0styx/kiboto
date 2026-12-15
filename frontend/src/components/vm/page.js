@@ -307,6 +307,19 @@ export function setLibraryHidden(hidden) {
   }
 }
 
+/** The window's own full pages (Settings, Disc images, Backups of all machines): one at a time. */
+export const WINDOW_PAGES = ['vm-settings', 'vm-discs', 'vm-backups'];
+
+/** Hides and empties every window page but `keep` (the library stays as it is). */
+export function hideOtherPages(keep = '') {
+  for (const id of WINDOW_PAGES) {
+    const el = document.getElementById(id);
+    if (id === keep || !el || el.hidden) continue;
+    el.hidden = true;
+    el.innerHTML = '';
+  }
+}
+
 /**
  * Opens a machine's page in the window, on one section. Its full record is read at once (the list may
  * hold only the light refresh's fields) with the server's last readings for the graphs.
@@ -322,11 +335,7 @@ export async function openMachinePage(vmId, section = 'overview') {
   pageState.key = shapeKey(vm);
   pageState.counts = {};
   pageState.extra = null;
-  const settings = document.getElementById('vm-settings'); // one page at a time
-  if (settings && !settings.hidden) {
-    settings.hidden = true;
-    settings.innerHTML = '';
-  }
+  hideOtherPages(); // one page at a time
   root.dataset.vmPage = vmId;
   root.innerHTML = html`<div data-page-head></div>${tabsHtml(pageState.section)}
     <div data-page-pending></div>

@@ -85,15 +85,18 @@ describe('one create flow (VM redesign)', () => {
     });
   });
 
-  it("the ISO library's Boot opens the same flow on that disc, and names the real folder", async () => {
+  it("Disc images' New machine opens the same flow on that disc, and names the real folder", async () => {
     serve();
     vmState.isos = ISOS;
+    vmState.telemetry = null;
+    document.body.innerHTML = '<div class="vmdi" id="vm-discs" hidden></div>';
     await openIsoManagerModal('local');
     await flush();
-    const lib = /** @type {HTMLElement} */ (document.getElementById('modal-iso-manager'));
-    expect(lib.textContent).toContain('/mnt/tank/vms/isos');
+    const lib = /** @type {HTMLElement} */ (document.getElementById('vm-discs'));
+    expect(lib.textContent).toContain('kept in /mnt/tank/vms/isos');
     expect(lib.textContent).not.toContain('/mnt/user/isos');
-    /** @type {HTMLElement} */ (lib.querySelector('.btn-boot-iso')).click();
+    expect(lib.querySelector('[data-disc$="virtio-win.iso"] [data-di="new"]')).toBeNull(); // drivers start nothing
+    /** @type {HTMLElement} */ (lib.querySelector('[data-disc$="My Distro 1.0.iso"] [data-di="new"]')).click();
     await flush();
     expect(document.getElementById('modal-vm-create')).toBeNull(); // the old full form is gone
     expect(wiz()).not.toBeNull();

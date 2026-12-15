@@ -19,10 +19,10 @@ import { kvmFix, kvmWords } from './host-words.js';
 import { userMay } from './rdp-offer.js';
 import { mayChangeHost, mayManageVms, mayOpenConsole } from './rights.js';
 import { isoDir } from './words.js';
-import { closeMachinePage, openMachinePage, setLibraryHidden } from './page.js';
+import { closeMachinePage, hideOtherPages, openMachinePage, setLibraryHidden } from './page.js';
 import { backupFacts, noBackupWords } from './library.js';
 import { openPlanEditor } from './backup-plans.js';
-import { openAllBackups } from './backups.js';
+import { openAllBackups } from './backups-all.js';
 import { LAYOUTS } from './layouts.js';
 import { oldCopiesHtml, openPlaceDialog, removeOldCopies } from './move-place.js';
 
@@ -772,6 +772,7 @@ export async function openVmSettings() {
   const el = root();
   if (!el) return;
   closeMachinePage();
+  hideOtherPages('vm-settings');
   el.hidden = false;
   setLibraryHidden(true);
   bind(el);

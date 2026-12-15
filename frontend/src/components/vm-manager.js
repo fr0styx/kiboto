@@ -21,7 +21,7 @@ import { openKvmDiagnosticsModal, openVmConnectModal } from './vm/connect-modal.
 import { copyToClipboard, openVmConsole, openVmConsoleSeparateWindow } from './vm/console.js';
 import { openVmCreateWizard } from './vm/create-wizard.js';
 import { openQemuErrorModal, openVmEditModal } from './vm/edit-modal.js';
-import { openIsoManagerModal } from './vm/iso-manager.js';
+import { openDiscsPage } from './vm/iso-manager.js';
 import { askPower, needsWatching, powerToast } from './vm/power.js';
 import { closeMachinePage, openMachinePage, refreshPage } from './vm/page.js';
 import { mayManageVms } from './vm/rights.js';
@@ -32,7 +32,7 @@ import { cardHtml, cardStructKey, patchLive, roomProblem, sizeBars, sshCommand }
 import { isPhone, openPhoneSheet } from './vm/phone-sheet.js';
 import { recordHistory, refreshShots, startLive, stopLive, watchThumbs } from './vm/live.js';
 import { openWhyStopped } from './vm/why-stopped.js';
-import { openAllBackups } from './vm/backups.js';
+import { openAllBackups } from './vm/backups-all.js';
 import { openVmDevicesPage } from './vm/devices-page.js';
 import { openVmSettings } from './vm/settings-page.js';
 import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
@@ -66,7 +66,7 @@ export {
 } from './vm/console.js';
 export { openVmCreateWizard } from './vm/create-wizard.js';
 export { openQemuErrorModal, openVmEditModal } from './vm/edit-modal.js';
-export { OFFICIAL_ISO_CATALOG, openIsoManagerModal } from './vm/iso-manager.js';
+export { openDiscsPage, openIsoManagerModal } from './vm/iso-manager.js';
 export { openVmSnapshotsModal } from './vm/snapshots.js';
 
 const TELEMETRY_EVERY = 3; // the host's numbers are read again every third list refresh (30 s)
@@ -159,6 +159,7 @@ export function initVmManager() {
   on('btn-vm-empty-create', () => openVmCreateWizard());
   on('vm-new-tile', () => openVmCreateWizard());
   on('btn-vm-backups', () => openAllBackups());
+  on('btn-vm-discs', () => openDiscsPage());
   on('btn-vm-settings', () => openVmSettings());
   bindLoadState(document.getElementById('vm-load-state'));
   bindLibraryHead();
@@ -203,6 +204,7 @@ function windowHtml() {
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
                 <input type="search" id="vm-search" placeholder="${t('vmcv.search', 'Search machines')}" data-i18n-placeholder="vmcv.search" aria-label="${t('vmcv.search', 'Search machines')}" data-i18n-aria-label="vmcv.search" />
               </label>
+              <span class="vmx-discs-btn"><button id="btn-vm-discs" class="btn-pill-toggle is-small">${t('vmcv.discs', 'Disc images')}</button></span>
               <button id="btn-vm-backups" class="btn-pill-toggle is-small">${t('vmx.m_backups', 'Backups')}</button>
               <span id="vm-tools-menu"></span>
               <button id="btn-vm-settings" class="btn-pill-toggle is-small vmset-gear" title="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-title="vmset.title" aria-label="${t('vmset.title', 'Virtual Machines settings')}" data-i18n-aria-label="vmset.title"><svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -268,6 +270,8 @@ function windowHtml() {
           </div>
           <div class="vmpg" id="vm-page" hidden></div>
           <div class="vmset" id="vm-settings" role="region" aria-labelledby="vmset-title" hidden></div>
+          <div class="vmdi" id="vm-discs" role="region" aria-labelledby="vmdi-title" hidden></div>
+          <div class="vmba" id="vm-backups" role="region" aria-labelledby="vmba-title" hidden></div>
         </div>
       </div>
     `;
@@ -280,7 +284,12 @@ function showLoadState(state, error = '') {
   box.innerHTML = loadStateHtml(state, error);
   const grid = document.getElementById('vm-lib');
   if (grid && state !== 'ready') grid.hidden = true;
-  else if (grid && !document.getElementById('vm-page')?.dataset.vmPage) grid.hidden = false;
+  // a page in front (a machine's, Settings, Disc images, Backups) keeps the library hidden
+  else if (
+    grid &&
+    !document.querySelector('#vm-page[data-vm-page], .vmset:not([hidden]), .vmdi:not([hidden]), .vmba:not([hidden])')
+  )
+    grid.hidden = false;
 }
 
 function bindLoadState(box) {
@@ -347,18 +356,18 @@ const TOOLS_ICON = raw(
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
 );
 
-/** The library's "⋯": the disc images, the PCI devices and a fresh read (the board keeps only
- *  Backups, the gear and New machine in sight). */
-export function toolItems(manage = mayManageVms()) {
+/** The library's "⋯": the PCI devices and a fresh read (Disc images and Backups have buttons of
+ *  their own beside it, VMDiscs board; a phone has no room for Disc images' and finds it here). */
+export function toolItems(manage = mayManageVms(), phone = isPhone()) {
   return [
-    { cmd: 'isos', label: t('vmcv.discs', 'Disc images') },
+    ...(phone ? [{ cmd: 'isos', label: t('vmcv.discs', 'Disc images') }] : []),
     ...(manage ? [{ cmd: 'devices', label: t('vmpci.devices_btn', 'Devices') }] : []),
     { cmd: 'refresh', label: t('vm.refresh', 'Refresh') },
   ];
 }
 
 function runTool(cmd) {
-  if (cmd === 'isos') openIsoManagerModal('catalog');
+  if (cmd === 'isos') openDiscsPage();
   else if (cmd === 'devices') openVmDevicesPage();
   else if (cmd === 'refresh') loadVmDashboard();
 }

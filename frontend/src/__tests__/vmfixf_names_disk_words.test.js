@@ -46,9 +46,8 @@ beforeEach(() => {
     return [];
   });
   api.delete.mockResolvedValue({ status: 'ok' });
-  document.body.innerHTML = '<div id="vm-desktop-icon"></div>';
+  document.body.innerHTML = '<div id="vm-desktop-icon"></div><div class="vmdi" id="vm-discs" hidden></div>';
   vmState.list = [{ id: 'vm-a', name: 'Office PC' }];
-  vmState.libraryImages = null;
   /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
 });
 afterEach(() => {
@@ -107,18 +106,19 @@ describe('a disk image is deleted as a disk image (3)', () => {
     expect(disk.done).toBe('Disk image “Office PC 2-disk0.qcow2” was deleted.');
     expect(disk.failed('busy')).toBe('The disk image was not deleted: busy');
     expect(`${disk.title} ${disk.done}`).not.toContain('ISO');
-    expect(deleteWords('debian.iso', false).title).toBe('Delete ISO image');
+    expect(deleteWords('debian.iso', false).title).toBe('Delete disc image'); // plain words: no 'ISO' (VMDiscs)
   });
 
-  it('the library asks and answers in disk-image words for an export', async () => {
+  it('Disc images asks and answers in disk-image words for an export', async () => {
     await openIsoManagerModal('local');
     await flush();
-    const btns = [...$('#local-iso-list').querySelectorAll('.btn-delete-iso')];
-    expect(btns.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Delete ISO from storage',
-      'Delete the disk image from storage',
+    const more = [...$('#vm-discs').querySelectorAll('.vmdi-more .vmx-menu-btn')];
+    expect(more.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'More for debian.iso',
+      'More for Office PC 2-disk0.qcow2',
     ]);
-    /** @type {HTMLElement} */ (btns[1]).click();
+    /** @type {HTMLElement} */ (more[1]).click();
+    /** @type {HTMLElement} */ (more[1].closest('.vmx-menu-wrap').querySelector('[data-cmd="delete"]')).click();
     expect(showConfirmToast.mock.calls[0][0]).toBe('Delete disk image');
     await showConfirmToast.mock.calls[0][2]();
     expect(api.delete).toHaveBeenCalledWith(

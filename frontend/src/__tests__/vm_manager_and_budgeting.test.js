@@ -8,7 +8,6 @@ import {
   openVmConsole,
   setConsoleFocus,
   openIsoManagerModal,
-  OFFICIAL_ISO_CATALOG,
   focusActiveConsole,
   getActiveConsoleTarget,
   _handleRfbKeyFallback,
@@ -388,39 +387,16 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(titleTxt.textContent).toContain('KVM GUI');
     });
 
-    it('mounts ISO Manager Modal as an os-window with Official OS Catalog and Local Storage upload', async () => {
-      await openIsoManagerModal('catalog'); // it reads the real installer folder first
+    it('opens Disc images as a page of the VM window, with the downloads beside the discs', async () => {
+      initVmManager();
+      await openIsoManagerModal('catalog'); // the old name still opens it (a window list saved before)
 
-      const modal = document.getElementById('modal-iso-manager');
-      expect(modal).not.toBeNull();
-      expect(modal.classList.contains('os-window')).toBe(true);
-      expect(modal.classList.contains('vm-iso-window')).toBe(true);
-
-      // Verify window controls
-      expect(modal.querySelector('#iso-win-min')).not.toBeNull();
-      expect(modal.querySelector('#iso-win-max')).not.toBeNull();
-      expect(modal.querySelector('#iso-modal-close')).not.toBeNull();
-
-      // Verify official catalog items
-      expect(OFFICIAL_ISO_CATALOG.length).toBeGreaterThanOrEqual(5);
-      expect(OFFICIAL_ISO_CATALOG.some((c) => c.name.includes('Ubuntu'))).toBe(true);
-      expect(OFFICIAL_ISO_CATALOG.some((c) => c.name.includes('VirtIO Windows'))).toBe(true);
-
-      // Verify 1-click download button exists
-      const dlBtn = modal.querySelector('.btn-dl-catalog');
-      expect(dlBtn).not.toBeNull();
-
-      // Switch to Local Storage Upload Tab
-      const tabLocalBtn = modal.querySelector('#tab-btn-local');
-      expect(tabLocalBtn).not.toBeNull();
-      tabLocalBtn.click();
-
-      expect(modal.querySelector('#tab-content-local').style.display).toBe('block');
-      expect(modal.querySelector('#tab-content-catalog').style.display).toBe('none');
-
-      const dropzone = modal.querySelector('#iso-dropzone');
-      expect(dropzone).not.toBeNull();
-      expect(dropzone.innerHTML).toContain('the installer folder'); // the server named no folder here
+      const page = document.getElementById('vm-discs');
+      expect(page.hidden).toBe(false);
+      expect(page.querySelector('#vmdi-title').textContent).toBe('Disc images');
+      expect(page.querySelector('.vmdi-cols').dataset.tab).toBe('catalog');
+      expect(document.getElementById('modal-iso-manager')).toBeNull(); // no window of its own
+      expect(page.querySelector('[data-di="drop"]').textContent).toContain('Drop disc images here to upload them');
     });
 
     it('captures keyboard events exclusively in VM console and manages focus state', () => {
@@ -844,7 +820,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       const modal = document.getElementById('modal-vm-connect');
       expect(modal).not.toBeNull();
       expect(modal.classList.contains('open')).toBe(true);
-      expect(modal.textContent).toContain('Connect to enterprise-server');
+      expect(modal.textContent).toContain('Other ways into enterprise-server');
       expect(modal.textContent).toContain('192.168.1.150');
       expect(modal.textContent).not.toContain('vnc://');
       expect(modal.textContent).toContain('ssh 192.168.1.150');
@@ -857,10 +833,10 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(modal.querySelector('.btn-connect-copy-vnc')).toBeNull();
 
       // Test close button
-      const closeBtn = modal.querySelector('#vm-connect-close');
+      const closeBtn = modal.querySelector('.vmx-close');
       expect(closeBtn).not.toBeNull();
       closeBtn.click();
-      expect(modal.classList.contains('open')).toBe(false);
+      expect(modal.isConnected).toBe(false);
     });
 
     it('supports host folder shares and secondary disks in VM Edit Modal', async () => {

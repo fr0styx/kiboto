@@ -4,7 +4,7 @@
  * Medium, Large, or the sliders), network and shared folder, with "More options" for the rest
  * (firmware, security chip, screen, disk type, driver disc, more memory than the safe limit), then a
  * review. Create downloads what is missing (the installer, Home Assistant's disk, the Windows driver
- * disc), makes the machine and, when asked, starts it. The ISO library's Boot opens it on its disc.
+ * disc), makes the machine and, when asked, starts it. New machine in Disc images opens it on its file.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -39,7 +39,7 @@ import {
   sshKeysFrom,
   suggestName,
 } from './create-choices.js';
-import { expressHtml, expressOk, gridHtml, pickerHtml } from './create-picker.js';
+import { choiceForEntry, expressHtml, expressOk, gridHtml, pickerHtml } from './create-picker.js';
 
 const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
 export const STEP_COUNT = 4;
@@ -107,7 +107,7 @@ function entryRadios(list, s, emptyText) {
     )}</fieldset>`;
 }
 
-/** The list with the disc the flow was opened on (the ISO library's Boot), even before it is listed. */
+/** The list with the disc the flow was opened on (Disc images' New machine), even before it is listed. */
 function withPicked(list, path) {
   if (!path || list.some((i) => i.path === path)) return list;
   return [...list, { path, name: String(path).split('/').pop(), size_formatted: '' }];
@@ -127,7 +127,7 @@ function detailsWindows(s) {
   return html`<ol class="vmx-guide">
       <li><span class="vmx-guide-text">${t('vmx.win_step_dl', 'Download Windows 11 from Microsoft: choose “Windows 11 disk image (ISO)” and your language.')}</span>
         <a class="btn-pill-toggle is-small" href="${entry?.guided_url || WINDOWS_PAGE}" target="_blank" rel="noopener noreferrer">${t('vmx.win_open', 'Open Microsoft’s download page')}</a></li>
-      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in the ISO library. Kiboto finds it there by itself.')}
+      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in Disc images. Kiboto finds it there by itself.')}
         <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></span>
         <button type="button" class="btn-pill-toggle is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button></li>
       <li><label class="vmx-label" for="vmx-wiz-iso">${t('vmx.win_step_pick', 'Choose the Windows installer:')}</label>
@@ -210,7 +210,7 @@ function detailsOwn(s) {
 
 function detailsImport(s) {
   const files = [...s.data.disks, ...s.data.isos].filter((f) => IMPORT_RE.test(f.name));
-  return html`<p class="vmx-hint">${t('vmx.imp_hint', 'Put the file in the installer folder first (or upload it in the ISO library). Its disks are converted and copied; the file stays as it is.')}
+  return html`<p class="vmx-hint">${t('vmx.imp_hint', 'Put the file in the installer folder first (or upload it in Disc images). Its disks are converted and copied; the file stays as it is.')}
     <code class="vmx-path" translate="no">${isoDir(vmState.telemetry)}</code></p>
     <label class="vmx-label" for="vmx-wiz-import">${t('vmx.imp_pick', 'The file to import')}</label>
     <select id="vmx-wiz-import" class="tz-select vmx-select">${isoOptions(files, s.importPath, files.length ? t('vmx.own_none', 'Choose…') : t('vmx.imp_none', 'No OVA, vmdk, vdi, vhdx or qcow2 file found'))}</select>
@@ -218,6 +218,31 @@ function detailsImport(s) {
     <input id="vmx-wiz-import-path" class="vmx-input" type="text" value="${files.some((f) => f.path === s.importPath) ? '' : s.importPath}" placeholder="/mnt/pool/isos/machine.ova" data-sample />
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button>
     ${nameField(s)}`;
+}
+
+/**
+ * The flow opened on a file (Disc images' New machine): an installer, a ready-made disk to copy, or a
+ * machine copy to import, on the details step with a name from the file.
+ * @param {any} s
+ * @param {{ isoPath?: string, diskImagePath?: string, importPath?: string }} opts
+ */
+export function startOn(s, opts) {
+  const path = opts.isoPath || opts.diskImagePath || opts.importPath;
+  if (!path) return;
+  if (opts.importPath) {
+    s.choice = 'import';
+    s.importPath = opts.importPath;
+  } else {
+    s.choice = 'own';
+    s.ownKind = opts.isoPath ? 'iso' : 'disk';
+    s.isoPath = opts.isoPath || '';
+    s.diskImagePath = opts.diskImagePath || '';
+  }
+  s.step = 2;
+  s.name = suggestName(
+    String(path).split('/').pop(),
+    vmState.list.map((v) => v.name)
+  );
 }
 
 /** The entry a list starts with: one already on the NAS, else the first. */
@@ -725,21 +750,12 @@ async function loadData(s) {
 }
 
 /**
- * Opens the wizard. `isoPath` (the ISO library's Boot) starts it on "your own ISO" with that disc.
- * @param {{ isoPath?: string }} [opts]
+ * Opens the wizard. `isoPath` (Disc images' New machine) starts it on "your own ISO" with that disc.
+ * @param {{ isoPath?: string, diskImagePath?: string, importPath?: string, pick?: string }} [opts]
  */
 export function openVmCreateWizard(opts = {}) {
   const s = newWizardState();
-  if (opts.isoPath) {
-    s.choice = 'own';
-    s.ownKind = 'iso';
-    s.isoPath = opts.isoPath;
-    s.step = 2;
-    s.name = suggestName(
-      String(opts.isoPath).split('/').pop(),
-      vmState.list.map((v) => v.name)
-    );
-  }
+  startOn(s, opts);
   const names = stepNames();
   // inside the open VM window the flow fills it, as its board; from elsewhere (Settings) a dialog
   const win = document.getElementById('vm-manager-window');
@@ -974,6 +990,8 @@ export function openVmCreateWizard(opts = {}) {
   render();
   loadData(s).then(() => {
     if (!modal.isConnected) return;
+    const picked = opts.pick ? s.data.catalog.find((x) => String(x.id) === String(opts.pick)) : null;
+    if (s.step === 1 && picked) return choose(choiceForEntry(picked), String(picked.id)); // Disc images' New machine
     if (s.step === 1) return render(); // the catalog's systems are in
     // what was typed on this step while the lists loaded is kept, and so is the field being typed in
     const typing = /** @type {HTMLElement | null} */ (stepBox.querySelector(':focus'))?.id || '';

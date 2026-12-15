@@ -25420,6 +25420,107 @@
     "title": "GetDiagnosticsSummaryResponseVmsMemoryBudget",
     "type": "object"
    },
+   "GetDiscoveredIsosResponseItem": {
+    "additionalProperties": true,
+    "properties": {
+     "disk_image": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disk Image"
+     },
+     "mtime": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mtime"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "size_bytes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size Bytes"
+     },
+     "size_formatted": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size Formatted"
+     },
+     "used_by": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/GetDiscoveredIsosResponseItemUsedByItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Used By"
+     }
+    },
+    "required": [
+     "name",
+     "path"
+    ],
+    "title": "GetDiscoveredIsosResponseItem",
+    "type": "object"
+   },
+   "GetDiscoveredIsosResponseItemUsedByItem": {
+    "additionalProperties": true,
+    "properties": {
+     "how": {
+      "title": "How",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "how",
+     "id",
+     "name"
+    ],
+    "title": "GetDiscoveredIsosResponseItemUsedByItem",
+    "type": "object"
+   },
    "GetDiskSmartTestsResponse": {
     "additionalProperties": true,
     "description": "GET /disk/smart_tests",
@@ -137364,7 +137465,7 @@
     ]
    },
    "get": {
-    "description": "Lists available ISO and OS installation images. with_disks (the ISO library): also the disk\nimages in the same folders, marked disk_image: exports (exports/*.qcow2, *.ova), downloaded\ncloud images and ready-made disks, so they can be seen and deleted there too.",
+    "description": "Lists available ISO and OS installation images. with_disks (the Disc images page): also the\ndisk images in the same folders, marked disk_image: exports (exports/*.qcow2, *.ova), downloaded\ncloud images and ready-made disks, so they can be seen and deleted there too; and with each,\nused_by: the machines that have it in a CD drive or were made from it.",
     "operationId": "get_discovered_isos_api_v1_vms_isos_get",
     "parameters": [
      {
@@ -137382,7 +137483,13 @@
      "200": {
       "content": {
        "application/json": {
-        "schema": {}
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/GetDiscoveredIsosResponseItem"
+         },
+         "title": "Response 200 Get Discovered Isos Api V1 Vms Isos Get",
+         "type": "array"
+        }
        }
       },
       "description": "Successful Response"

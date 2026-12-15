@@ -1,16 +1,18 @@
-// How to connect to a VM (VNC, SPICE, SSH) and the KVM diagnostics dialog.
-// Part of vm-manager.js, split out by ARC-5.
-
+/**
+ * Two dialogs as their board (VMConnect): a machine's "Other ways in" (its screen in the browser, SSH,
+ * Remote desktop and the folders shared with it, each with Copy) and "Can machines run at full speed?"
+ * (the four KVM checks in words with their technical names small, and only the fix that applies).
+ */
 import { api } from '../../api.js';
-import { escapeHtml } from '../../utils.js';
+import { html, raw } from '../../html.js';
 import { showToast } from '../../toast.js';
 import { t } from '../../i18n.js';
-import { kvmWords, kvmFix } from './host-words.js';
-import { makeDraggable } from '../dock.js';
 import { vmState } from './state.js';
 import { copyToClipboard, openVmConsole } from './console.js';
-import { asDialog } from './dialog-a11y.js';
-import { mountCommand, shareTag, shownIp } from './words.js';
+import { openVmDialog } from './dialog.js';
+import { osHue, osLetter } from './card.js';
+import { kvmFix } from './host-words.js';
+import { mountCommand, shareTag, shownIp, stateBadge } from './words.js';
 
 const STATE_KEYS = {
   running: 'vmm.st_running',
@@ -34,404 +36,265 @@ export function vmStateLabel(state) {
   return STATE_KEYS[s] ? t(STATE_KEYS[s], STATE_WORDS[s]) : s;
 }
 
-/** The four KVM checks: label, result in words, icon and colour (ok, warn or crit). */
+/** The module's own name for the processor ("kvm_intel", "kvm_amd", or both when unknown). */
+const moduleName = (k) => (k.intel_vtx ? 'kvm_intel' : k.amd_v ? 'kvm_amd' : 'kvm_intel / kvm_amd');
+
+/** The four KVM checks: plain words, the technical name under them, the result and its tone. */
 export function kvmChecks(k) {
   const restricted = !!(k.cgroup_restricted || k.substate === 'container_restricted');
   const virt = !!(k.hardware_virt || k.intel_vtx || k.amd_v);
-  const mod = !!k.module_loaded;
-  const node = !!k.device_present;
-  let access = { tone: 'crit', icon: '✕', text: t('vmc.denied', 'Denied') };
-  if (k.device_writable) access = { tone: 'ok', icon: '✓', text: t('vmc.allowed', 'Allowed') };
+  let access = { tone: 'crit', text: t('vmsp.not_allowed', 'Not allowed') };
+  if (k.device_writable) access = { tone: 'ok', text: t('vmc.allowed', 'Allowed') };
   else if (k.substate === 'native_restricted')
-    access = { tone: 'warn', icon: '⚠️', text: t('vmc.os_restart', 'Not yet: restart the machine') };
-  else if (restricted) access = { tone: 'warn', icon: '⚠️', text: t('vmc.cgroup', 'Blocked by the container (EPERM)') };
-  const pass = (text) => ({ tone: 'ok', icon: '✓', text });
+    access = { tone: 'warn', text: t('vmc.os_restart', 'Not yet: restart the machine') };
+  const pass = (text) => ({ tone: 'ok', text });
   return [
     {
-      label: t('vmc.t1', '1. The processor supports virtualization (VT-x / AMD-V)'),
+      label: t('vmsp.c1', '1. The processor can run machines quickly'),
+      tech: 'VT-x / AMD-V',
       ...(virt
         ? pass(t('vmc.supported', 'Supported'))
-        : { tone: 'crit', icon: '✕', text: t('vmc.bios_off', 'Turned off in the BIOS') }),
+        : { tone: 'crit', text: t('vmc.bios_off', 'Turned off in the BIOS') }),
     },
     {
-      label: t('vmc.t2', '2. The kernel module is loaded (kvm_intel / kvm_amd)'),
-      ...(mod
+      label: t('vmsp.c2', '2. Its helper in the system is loaded'),
+      tech: moduleName(k),
+      ...(k.module_loaded
         ? pass(t('vmc.loaded', 'Loaded'))
-        : { tone: 'warn', icon: '⚠️', text: t('vmc.mod_missing', 'Module missing') }),
+        : { tone: 'warn', text: t('vmc.mod_missing', 'Module missing') }),
     },
     {
-      label: t('vmc.t3', '3. The device /dev/kvm exists'),
-      ...(node
-        ? pass(t('vmc.present', 'Present'))
-        : { tone: 'crit', icon: '✕', text: t('vmc.node_missing', 'Missing') }),
+      label: t('vmsp.c3', '3. The device for it exists'),
+      tech: '/dev/kvm',
+      ...(k.device_present ? pass(t('vmsp.there', 'There')) : { tone: 'crit', text: t('vmc.node_missing', 'Missing') }),
     },
-    { label: t('vmc.t4', '4. Kiboto may use /dev/kvm'), ...access },
+    {
+      label: t('vmsp.c4', '4. Kiboto may use the device'),
+      tech: restricted && !k.device_writable ? t('vmsp.c4_why', 'The container blocks it') : '/dev/kvm',
+      ...access,
+    },
   ];
 }
 
-// An icon next to translated words: screen readers skip it (UX-35)
-const ico = (e) => `<span aria-hidden="true">${e}</span>`;
+const svg = (d, size = 18) =>
+  raw(
+    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`
+  );
+const ICON = {
+  screen: 'M3 4h18v12H3z M8 20h8 M12 16v4',
+  ssh: 'M4 5h16v14H4z M7 10l3 2-3 2 M12 15h5',
+  rdp: 'M3 4h18v12H3z M8 20h8 M12 16v4 M9 9l3 3 3-3',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  warn: 'M12 3l10 18H2z M12 10v4 M12 17h0',
+  ok: 'M5 12l5 5 9-10',
+  no: 'M6 6l12 12 M18 6L6 18',
+};
 
-/**
- * Opens Multi-Protocol VM Connection Modal (#modal-vm-connect)
- * Displays interactive quick-connect details for Web GUI, Serial TTY, Native VNC, SSH, RDP, and 9p
- */
+/** A command or address with its Copy button (disabled, saying why, while there is none yet). */
+function copyRow(text, why = '') {
+  return html`<div class="vmwi-copy">
+    <code class="vmwi-code" translate="no">${text || why}</code>
+    <button type="button" class="btn-pill-toggle is-small" data-wi="copy" data-copy="${text}" ${text ? '' : html`disabled title="${why}"`}>${t('catalog.copy', 'Copy')}</button>
+  </div>`;
+}
+
+function part(icon, title, note, body) {
+  return html`<section class="vmwi-part">
+    <span class="vmwi-ico">${svg(ICON[icon])}</span>
+    <div class="vmwi-body"><strong>${title}</strong><span class="vmx-muted">${note}</span>${body}</div>
+  </section>`;
+}
+
+/** Where the machine's address is, in words: "192.0.2.61 on your home network". */
+function addressWords(vm, ip) {
+  if (!ip) return t('vmc.no_ip', 'No network address yet (waiting for DHCP)');
+  const nat = (vm?.network?.mode || '') === 'nat' || vm?.bridge === 'nat';
+  return nat
+    ? t('vmwi.ip_private', '{ip} on its private network', { ip })
+    : t('vmwi.ip_home', '{ip} on your home network', { ip });
+}
+
+/** The "Other ways in" dialog's parts. */
+export function waysHtml(vm) {
+  const ip = shownIp(vm);
+  const wait = t('vm.why_no_ip', 'Waiting for the VM to get a network address');
+  const shares = Array.isArray(vm.host_shares) ? vm.host_shares : [];
+  const names = shares.map((s) => s.name || s.mount_tag).join(', ');
+  return html`${part(
+    'screen',
+    t('vmwi.screen', 'Its screen, here in the browser'),
+    t('vmwi.screen_d', 'Its desktop, or a text console for a machine without one'),
+    html`<div class="vmwi-acts"><button type="button" class="btn-pill-toggle is-small is-primary" data-wi="gui">${t('vmwi.open_screen', 'Open the screen')}</button>
+      ${vm.os_family === 'windows' ? '' : html`<button type="button" class="btn-pill-toggle is-small" data-wi="tty">${t('vmwi.text', 'Text console')}</button>`}</div>`
+  )}
+  ${part('ssh', t('vmwi.ssh', 'SSH from a terminal'), t('vmwi.ssh_d', 'Paste into a terminal, OpenSSH or PuTTY'), copyRow(ip ? `ssh ${ip}` : '', wait))}
+  ${part(
+    'rdp',
+    t('vmwi.rdp', 'Remote desktop'),
+    t('vmwi.rdp_d', 'From the Windows Remote Desktop app, or any RDP app'),
+    html`<div class="vmwi-copy-row">${copyRow(ip ? `${ip}:3389` : '', wait)}<button type="button" class="btn-pill-toggle is-small" data-wi="rdp" ${ip ? '' : html`disabled title="${wait}"`}>${t('vmwi.rdp_file', 'Download .rdp file')}</button></div>`
+  )}
+  ${
+    shares.length
+      ? part(
+          'folder',
+          t('vmwi.folders', 'Folders you shared with it'),
+          t('vmwi.folders_d', '{names}. Run this once inside the machine to reach them.', { names }),
+          shares.map((s) => copyRow(`sudo mkdir -p /mnt/${shareTag(s.mount_tag)} && ${mountCommand(s.mount_tag)}`))
+        )
+      : ''
+  }
+  <p class="vmwi-foot">${t('vmwi.home', 'These work from your home network. From away, turn on Away from home first.')}</p>`;
+}
+
+function headHtml(vm) {
+  const badge = stateBadge(vm);
+  const ip = shownIp(vm);
+  return html`<span class="vmwi-head"><span class="vmx-os vmwi-os" data-hue="${osHue(vm)}" aria-hidden="true">${osLetter(vm)}</span>
+    <span><span class="vmwi-title">${t('vmwi.title', 'Other ways into {name}', { name: vm.name || t('vmm.appliance', 'Virtual machine') })}</span>
+    <span class="vmwi-line" data-tone="${badge.tone}"><i class="vmx-dot" aria-hidden="true"></i>${badge.text} · <span translate="no">${addressWords(vm, ip)}</span></span></span></span>`;
+}
+
+function rdpFile(vm) {
+  const ip = shownIp(vm);
+  if (!ip) return;
+  const content = `full address:s:${ip}:3389\nprompt for credentials:i:1\nadministrative session:i:1\n`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: 'application/x-rdp' }));
+  a.download = `${String(vm.name || 'machine').replace(/\s+/g, '_')}.rdp`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(a.href);
+}
+
+async function copyOut(text) {
+  if (!text) return;
+  const ok = await copyToClipboard(text);
+  showToast(
+    ok ? t('vmwi.copied', 'Copied.') : t('vmwi.not_copied', 'Not copied: select it and copy it yourself.'),
+    ok ? 'info' : 'error'
+  );
+}
+
+function showWays(vm) {
+  const { modal, close } = openVmDialog({
+    id: 'modal-vm-connect',
+    title: t('vmwi.title', 'Other ways into {name}', { name: vm.name || t('vmm.appliance', 'Virtual machine') }),
+    head: headHtml(vm),
+    body: waysHtml(vm),
+  });
+  modal.classList.add('vmwi');
+  modal.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-wi]'));
+    const what = btn?.dataset.wi;
+    if (what === 'copy') return void copyOut(btn?.dataset.copy || '');
+    if (what === 'rdp') return rdpFile(vm);
+    if (what === 'gui' || what === 'tty') {
+      close();
+      openVmConsole(vm.id, vm.name, what === 'gui' ? 'gui' : 'cli');
+    }
+  });
+  return modal;
+}
+
+/** Opens a machine's "Other ways in" (from its page). */
 export function openVmConnectModal(vmId, vmObj = null) {
-  let modal = document.getElementById('modal-vm-connect');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'modal-vm-connect';
-    modal.className = 'smart-modal-backdrop';
-    document.body.appendChild(modal);
-  } else {
-    modal.className = 'smart-modal-backdrop';
-  }
-
-  let targetVm = vmObj || vmState.list.find((v) => v.id === vmId);
-
-  const renderConnectModal = (targetVm) => {
-    const name = targetVm.name || t('vmm.appliance', 'Virtual machine');
-    const ip = shownIp(targetVm); // only while it runs (VM rebuild)
-    const sshCmd = ip ? `ssh ${ip}` : ''; // no assumed user (VMs report 20)
-    const rdpUri = ip ? `${ip}:3389` : '';
-    const hostShares = targetVm.host_shares || [];
-
-    modal.innerHTML = `
-    <div class="smart-modal-window vm-modal-window vmk-col">
-      <div class="smart-modal-header vmk-x">
-        <div class="smart-modal-title vmk-row">
-          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>${escapeHtml(t('vmm.connect_to', 'Connect to {name}', { name }))}</span>
-        </div>
-        <button id="vm-connect-modal-close" class="modal-close-btn kb-muted" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" style="cursor: pointer; font-size: 16px; padding: 4px 8px;">✕</button>
-      </div>
-
-      <div class="smart-modal-body vmk-col-2">
-        <!-- Status summary banner -->
-        <div class="vmk-row-box">
-          <div class="vmk-row-2">
-            <span class="qemu-process-badge ${targetVm.state === 'running' ? 'active' : targetVm.state === 'paused' ? 'paused' : 'stopped'}">
-              ${ico('●')} ${escapeHtml(vmStateLabel(targetVm.state))}
-            </span>
-            <span class="vmk-xs-bold-strong">${escapeHtml(name)}</span>
-          </div>
-          <span style="font-size: var(--kb-fs-xs); font-family: monospace; color: ${ip ? 'var(--kb-text-accent)' : 'var(--muted)'};">
-            ${ip ? `IP: ${escapeHtml(ip)}` : t('vmc.no_ip', 'No network address yet (waiting for DHCP)')}
-          </span>
-        </div>
-
-        <!-- Option 1: In-Browser Web Console (KVM GUI & Serial TTY) -->
-        <div class="vmk-box">
-          <div class="vmk-row-3">
-            <div class="vmk-row">
-              <span class="vmk-fs14">🖥️</span>
-              <div>
-                <div class="vmk-xs-bold-strong">${t('vmc.web_title', 'Console in the browser')}</div>
-                <div class="vmk-xs-muted">${t('vmc.web_desc', 'The VM’s desktop (VirtIO-GPU) or its serial text terminal')}</div>
-              </div>
-            </div>
-            <div class="vmk-row-4">
-              <button class="btn-console-act btn-connect-gui vmcon-go" style="padding: 4px 10px; font-size: var(--kb-fs-xs);">
-                ${t('vmc.launch_gui', 'Open the desktop')}
-              </button>
-              ${
-                targetVm.os_family === 'windows'
-                  ? '' // Windows has no serial console (VM rebuild)
-                  : `<button class="btn-console-act btn-connect-tty" style="padding: 4px 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-ok);">
-                ${t('vmc.tty', 'Serial terminal')}
-              </button>`
-              }
-            </div>
-          </div>
-        </div>
-
-        <!-- Option 3: Secure Shell (SSH) -->
-        <div class="vmk-box">
-          <div class="vmk-row-5">
-            <div class="vmk-row">
-              <span class="vmk-fs14">🔒</span>
-              <div>
-                <div class="vmk-xs-bold-strong" translate="no">Secure Shell (SSH)</div>
-                <div class="vmk-xs-muted">${t('vmc.ssh_desc', 'A terminal command for OpenSSH or PuTTY')}</div>
-              </div>
-            </div>
-            <button class="btn-console-act btn-connect-copy-ssh" ${ip ? '' : `disabled title="${escapeHtml(t('vm.why_no_ip', 'Waiting for the VM to get a network address'))}" data-i18n-title="vm.why_no_ip"`} style="padding: 4px 10px; font-size: var(--kb-fs-xs); ${ip ? '' : 'opacity: 0.5; cursor: not-allowed;'}">
-              ${ico('📋')} ${t('vm.copy_ssh', 'Copy SSH command')}
-            </button>
-          </div>
-          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--kb-shade-35); padding: 6px 10px; border-radius: 4px; font-family: monospace; font-size: var(--kb-fs-xs); color: ${ip ? 'var(--kb-text-ok)' : 'var(--muted)'};">
-            <span>${ip ? escapeHtml(sshCmd) : t('vm.why_no_ip', 'Waiting for the VM to get a network address')}</span>
-          </div>
-        </div>
-
-        <!-- Option 4: Remote Desktop Protocol (RDP) -->
-        <div class="vmk-box">
-          <div class="vmk-row-5">
-            <div class="vmk-row">
-              <span class="vmk-fs14">🪟</span>
-              <div>
-                <div class="vmk-xs-bold-strong">${t('vm.rdp', 'Remote desktop (RDP)')}</div>
-                <div class="vmk-xs-muted" translate="no">Microsoft Remote Desktop, Remmina, FreeRDP</div>
-              </div>
-            </div>
-            <div class="vmk-row-4">
-              <button class="btn-console-act btn-connect-copy-rdp" ${ip ? '' : `disabled title="${escapeHtml(t('vm.why_no_ip', 'Waiting for the VM to get a network address'))}" data-i18n-title="vm.why_no_ip"`} style="padding: 4px 10px; font-size: var(--kb-fs-xs); ${ip ? '' : 'opacity: 0.5; cursor: not-allowed;'}">
-                ${ico('📋')} ${t('vmc.copy_rdp', 'Copy RDP address')}
-              </button>
-              <button class="btn-console-act btn-connect-dl-rdp" ${ip ? '' : `disabled title="${escapeHtml(t('vm.why_no_ip', 'Waiting for the VM to get a network address'))}" data-i18n-title="vm.why_no_ip"`} style="padding: 4px 10px; font-size: var(--kb-fs-xs); ${ip ? '' : 'opacity: 0.5; cursor: not-allowed;'}">
-                ${ico('⬇')} ${t('vmc.dl_rdp', '.rdp file')}
-              </button>
-            </div>
-          </div>
-          <div style="display: flex; align-items: center; justify-content: space-between; background: var(--kb-shade-35); padding: 6px 10px; border-radius: 4px; font-family: monospace; font-size: var(--kb-fs-xs); color: ${ip ? 'var(--kb-text-warn)' : 'var(--muted)'};">
-            <span>${ip ? escapeHtml(rdpUri) : t('vm.why_no_ip', 'Waiting for the VM to get a network address')}</span>
-            <span class="vmk-xs-muted-2">${t('vmm.port', 'Port {port}', { port: 3389 })}</span>
-          </div>
-        </div>
-
-        <!-- Option 5: Host Storage Shares (virtio 9p) -->
-        ${
-          hostShares.length > 0
-            ? `
-          <div class="vmk-box">
-            <div class="vmk-row-6">
-              <span class="vmk-fs14">📂</span>
-              <div>
-                <div class="vmk-xs-bold-strong">${t('vmc.mount_title', 'Mount the shared folders (virtio 9p)')}</div>
-                <div class="vmk-xs-muted">${t('vmc.mount_desc', 'Run this inside the VM to reach the folders shared with it')}</div>
-              </div>
-            </div>
-            <div class="vmk-col-3">
-              ${hostShares
-                .map(
-                  (s) => `
-                <div class="vmk-row-xs-mono-box">
-                  <span class="vmk-soft" translate="no">${escapeHtml(mountCommand(s.mount_tag))}</span>
-                  <button class="btn-console-act btn-copy-mount-cmd vmk-xs-2" data-cmd="${escapeHtml(`sudo mkdir -p /mnt/${shareTag(s.mount_tag)} && ${mountCommand(s.mount_tag)}`)}">${t('catalog.copy', 'Copy')}</button>
-                </div>
-              `
-                )
-                .join('')}
-            </div>
-          </div>
-        `
-            : ''
-        }
-      </div>
-
-      <div class="smart-modal-footer vmk-row-box-2">
-        <button id="vm-connect-close" class="btn-console-act vmk-soft-box">
-          ${t('diagnostics.close_btn', 'Close')}
-        </button>
-      </div>
-    </div>
-  `;
-
-    modal.classList.add('open');
-    modal.style.display = 'flex';
-    asDialog(modal); // VMs report 35
-
-    const close = () => {
-      modal.classList.remove('open');
-      modal.style.display = 'none';
-    };
-
-    const closeBtn = modal.querySelector('#vm-connect-modal-close');
-    const footerCloseBtn = modal.querySelector('#vm-connect-close');
-    if (closeBtn) closeBtn.onclick = close;
-    if (footerCloseBtn) footerCloseBtn.onclick = close;
-    modal.onclick = (e) => {
-      if (e.target === modal) close();
-    };
-
-    // Launch buttons
-    modal.querySelector('.btn-connect-gui')?.addEventListener('click', () => {
-      close();
-      openVmConsole(vmId, name, 'gui');
-    });
-    modal.querySelector('.btn-connect-tty')?.addEventListener('click', () => {
-      close();
-      openVmConsole(vmId, name, 'cli');
-    });
-
-    // Copy buttons
-    modal.querySelector('.btn-connect-copy-ssh')?.addEventListener('click', async () => {
-      if (!sshCmd) return;
-      const ok = await copyToClipboard(sshCmd);
-      if (ok) showToast(t('toast.copied_2', "Copied '{sshCmd}'", { sshCmd: sshCmd }), 'info');
-      else showToast(t('toast.failed_to_copy_ssh_command', 'Failed to copy SSH command'), 'error');
-    });
-
-    modal.querySelector('.btn-connect-copy-rdp')?.addEventListener('click', async () => {
-      if (!rdpUri) return;
-      const ok = await copyToClipboard(rdpUri);
-      if (ok) showToast(t('toast.copied_rdp_address', "Copied RDP Address '{rdpUri}'", { rdpUri: rdpUri }), 'info');
-      else showToast(t('toast.failed_to_copy_rdp_address', 'Failed to copy RDP Address'), 'error');
-    });
-
-    modal.querySelector('.btn-connect-dl-rdp')?.addEventListener('click', () => {
-      if (!ip) return;
-      const content = `full address:s:${ip}:3389\nprompt for credentials:i:1\nadministrative session:i:1\n`;
-      const blob = new Blob([content], { type: 'application/x-rdp' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${name.replace(/\s+/g, '_')}.rdp`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(a.href);
-      showToast(t('toast.downloaded_rdp_file_for', 'Downloaded RDP file for {name}', { name: name }), 'success');
-    });
-
-    modal.querySelectorAll('.btn-copy-mount-cmd').forEach((btn) => {
-      btn.onclick = async () => {
-        const cmd = btn.dataset.cmd;
-        const ok = await copyToClipboard(cmd);
-        if (ok) showToast(t('toast.copied_mount_command_to_clipboard', 'Copied mount command to clipboard'), 'info');
-      };
-    });
-  };
-
-  if (targetVm) {
-    if (!vmState.list.some((v) => v.id === targetVm.id)) vmState.list.push(targetVm);
-    renderConnectModal(targetVm);
-    return;
-  }
-
+  const known = vmObj || vmState.list.find((v) => v.id === vmId);
+  if (known) return showWays(known);
   api
-    .get(`/api/vms/${vmId}`)
+    .get(`/api/vms/${encodeURIComponent(vmId)}`)
     .then((direct) => {
-      if (direct && direct.id) {
-        if (!vmState.list.some((v) => v.id === direct.id)) vmState.list.push(direct);
-        renderConnectModal(direct);
-      } else {
-        showToast(t('toast.virtual_machine_not_found', "Virtual machine '{vmId}' not found", { vmId: vmId }), 'error');
-      }
+      if (direct?.id) showWays(direct);
+      else showToast(t('toast.virtual_machine_not_found', "Virtual machine '{vmId}' not found", { vmId }), 'error');
     })
-    .catch((err) => {
+    .catch((err) =>
       showToast(
         t('toast.virtual_machine_not_found_2', "Virtual machine '{vmId}' not found: {error}", {
-          vmId: vmId,
+          vmId,
           error: err.message || 'Error',
         }),
         'error'
-      );
-    });
+      )
+    );
+  return null;
 }
 
-/**
- * Opens KVM Diagnostics & Container Remediation Modal (#modal-kvm-diagnose)
- */
+/** The verdict at the top: yes, or why machines run slowly. */
+function verdictHtml(k) {
+  if (k.state === 'active')
+    return html`<p class="vmsp-verdict" data-tone="ok">${svg(ICON.ok)}<span><strong>${t('vmsp.yes', 'Yes.')}</strong> ${t('vmsp.yes_d', 'Machines run at full speed: the processor helps them.')}</span></p>`;
+  const why =
+    {
+      bios_disabled: t('vmsp.why_bios', 'the processor’s help is turned off in the BIOS.'),
+      module_missing: t('vmsp.why_module', 'its helper in the system is not loaded.'),
+    }[k.substate] || t('vmsp.why_access', 'Kiboto may not use the processor’s help.');
+  return html`<p class="vmsp-verdict" data-tone="warn">${svg(ICON.warn)}<span><strong>${t('vmsp.not_yet', 'Not yet.')}</strong> ${t('vmsp.slow', 'Machines start, but run several times slower:')} ${why}${
+    k.substate === 'container_restricted' ? ` ${t('vmsp.one_fix', 'One setting fixes it.')}` : ''
+  }</span></p>`;
+}
+
+/** "How to fix it": only the fix for this NAS's problem. */
+export function fixHtml(k) {
+  if (k.state === 'active') return '';
+  const boxed = k.substate === 'container_restricted' || (!!k.cgroup_restricted && !k.device_writable);
+  if (boxed)
+    return html`<div class="vmsp-fix"><strong>${t('vmsp.fix', 'How to fix it')}</strong>
+      <span>${t('vmsp.fix_box', 'Kiboto runs in a container. Give the container the device, then restart Kiboto:')}</span>
+      ${copyRow('--device /dev/kvm')}
+      <span class="vmx-muted">${t('vmsp.fix_unraid', 'On Unraid: edit Kiboto’s container, turn on Advanced View, paste the line under Extra Parameters and press Apply.')}</span></div>`;
+  const text =
+    k.substate === 'native_restricted'
+      ? t('vmsp.fix_native', 'Restart the NAS: Kiboto may use the device from its next start.')
+      : kvmFix(k);
+  return text
+    ? html`<div class="vmsp-fix"><strong>${t('vmsp.fix', 'How to fix it')}</strong><span>${text}</span></div>`
+    : '';
+}
+
+/** The speed check's parts. */
+export function speedHtml(k) {
+  return html`${verdictHtml(k)}
+    <ul class="vmsp-checks">${kvmChecks(k).map(
+      (
+        c
+      ) => html`<li data-tone="${c.tone}"><span class="vmsp-mark">${svg(c.tone === 'ok' ? ICON.ok : c.tone === 'crit' ? ICON.no : ICON.warn, 14)}</span>
+        <span class="vmsp-what"><strong>${c.label}</strong><span translate="no">${c.tech}</span></span><span class="vmsp-state">${c.text}</span></li>`
+    )}</ul>
+    ${fixHtml(k)}
+    <details class="vmsp-bios"><summary>${t('vmsp.bios', 'Turned off in the BIOS? What to look for')}</summary>
+      <p>${t('vmh.fix_bios', 'Restart the NAS and switch on Intel VT-x or AMD SVM in its BIOS or UEFI settings.')}</p></details>`;
+}
+
+/** Opens "Can machines run at full speed?" with what is known, then checks again at once. */
 export function openKvmDiagnosticsModal(kvm = null) {
-  let modal = document.getElementById('modal-kvm-diagnose');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'modal-kvm-diagnose';
-    modal.className = 'smart-modal-backdrop';
-    document.body.appendChild(modal);
-  }
-
-  const k = kvm || vmState.telemetry?.kvm || {};
-  const isCgroupRestricted = k.cgroup_restricted || k.substate === 'container_restricted';
-
-  modal.innerHTML = `
-    <div class="smart-modal-window kvm-diag-window vmk-col-4">
-      <div class="smart-modal-header vmk-x">
-        <div class="smart-modal-title vmk-row">
-          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          <span>${t('vmc.kvm_title', 'Virtualization checks (KVM)')}</span>
-        </div>
-        <button id="kvm-diag-close" class="modal-close-btn kb-muted" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" style="cursor: pointer; font-size: 16px; padding: 4px 8px;">✕</button>
-      </div>
-
-      <div class="smart-modal-body vmk-col-5">
-        <!-- Status Banner -->
-        <div style="padding: 12px 14px; border-radius: 8px; background: ${k.state === 'active' ? 'color-mix(in srgb, var(--kb-text-ok) 15%, transparent)' : 'color-mix(in srgb, var(--kb-text-warn) 15%, transparent)'}; border: 1px solid ${k.state === 'active' ? 'color-mix(in srgb, var(--kb-text-ok) 30%, transparent)' : 'color-mix(in srgb, var(--kb-text-warn) 30%, transparent)'};">
-          <div style="font-weight: 700; color: ${k.state === 'active' ? 'var(--kb-text-ok)' : 'var(--kb-text-warn)'}; font-size: 13px; display: flex; align-items: center; gap: 6px;">
-            <span aria-hidden="true">${k.state === 'active' ? '✓' : '⚠️'}</span>
-            <span>${escapeHtml(kvmWords(k))}</span>
-          </div>
-          <div class="vmk-xs-soft">
-            ${escapeHtml(kvmFix(k) || (k.state === 'active' ? t('vmc.kvm_ok', 'Hardware acceleration (KVM) is fully on.') : t('vmc.kvm_partial', 'Virtualization is partly restricted.')))}
-          </div>
-        </div>
-
-        <!-- 4-Tier Diagnostics Grid -->
-        <div class="vmk-col-6">
-          <div class="vmk-xs-bold-muted">${t('vmc.checks', 'Checks')}</div>
-          ${kvmChecks(k)
-            .map(
-              (c) => `
-          <div class="vmk-row-xs-box">
-            <span>${c.label}</span>
-            <span style="font-weight: 700; color: var(--kb-text-${c.tone});">${ico(c.icon)} ${c.text}</span>
-          </div>`
-            )
-            .join('')}
-        </div>
-
-        ${
-          isCgroupRestricted
-            ? `
-          <!-- Container Remediation Fix Snippet -->
-          <div class="vmk-box-2">
-            <div class="vmk-xs-bold-strong-2">${t('vmc.fix_title', 'How to fix it (Docker or Unraid container settings)')}</div>
-            <div class="vmk-xs-muted-3">
-              ${t('vmc.fix_desc', 'Pass the device through so the kernel lets the container use it:')}
-            </div>
-            
-            <div class="vmk-x-2">
-              <pre style="margin: 0; padding: 8px 12px; font-size: var(--kb-fs-xs); color: var(--kb-text-accent);">--device /dev/kvm</pre>
-              <button id="btn-copy-kvm-param" class="btn-pill-toggle vmk-xs-3">${t('catalog.copy', 'Copy')}</button>
-            </div>
-
-            <div class="vmk-xs-muted">
-              <strong>Unraid:</strong> ${t('vmc.fix_unraid', 'Edit the container template, turn on Advanced View, and add the flag above under Extra Parameters.')}
-            </div>
-          </div>
-        `
-            : ''
-        }
-      </div>
-
-      <div class="smart-modal-footer vmk-row-box-3">
-        <button id="kvm-diag-ok" class="btn-pill-toggle">${t('diagnostics.close_btn', 'Close')}</button>
-      </div>
-    </div>
-  `;
-
-  const modalWin = modal.querySelector('.smart-modal-window');
-  const modalHdr = modal.querySelector('.smart-modal-header');
-  if (modalWin && modalHdr) {
-    makeDraggable(modalWin, modalHdr, 'modal-kvm-diagnose');
-  }
-
-  const close = () => {
-    modal.classList.remove('open');
-    modal.style.display = 'none';
+  let k = kvm || vmState.telemetry?.kvm || {};
+  const { modal } = openVmDialog({
+    id: 'modal-kvm-diagnose',
+    title: t('vmsp.title', 'Can machines run at full speed?'),
+    head: html`<span class="vmwi-head"><span class="vmwi-os vmsp-bolt">${svg(ICON.bolt)}</span><span><span class="vmwi-title">${t('vmsp.title', 'Can machines run at full speed?')}</span><span class="vmwi-line vmsp-when" hidden>${t('vmsp.checked', 'Checked just now')}</span></span></span>`,
+    body: html`<div class="vmsp-body">${speedHtml(k)}</div>`,
+    footer: html`<button type="button" class="btn-pill-toggle is-small is-primary" data-sp="again">${t('vmsp.again', 'Check again')}</button>`,
+  });
+  modal.classList.add('vmwi');
+  const body = /** @type {HTMLElement} */ (modal.querySelector('.vmsp-body'));
+  const again = /** @type {HTMLButtonElement} */ (modal.querySelector('[data-sp="again"]'));
+  const check = async () => {
+    again.disabled = true;
+    const fresh = await api.get('/api/vms/kvm/diagnose').catch(() => null);
+    again.disabled = false;
+    if (!fresh || !modal.isConnected) return;
+    k = fresh;
+    if (vmState.telemetry) vmState.telemetry.kvm = fresh;
+    body.innerHTML = String(speedHtml(k));
+    /** @type {HTMLElement} */ (modal.querySelector('.vmsp-when')).hidden = false;
   };
-
-  modal.querySelector('#kvm-diag-close').onclick = close;
-  modal.querySelector('#kvm-diag-ok').onclick = close;
-  modal.onclick = (e) => {
-    if (e.target === modal) close();
-  };
-
-  const copyParam = modal.querySelector('#btn-copy-kvm-param');
-  if (copyParam) {
-    copyParam.onclick = async () => {
-      const ok = await copyToClipboard('--device /dev/kvm');
-      if (ok) {
-        copyParam.textContent = t('ui.copied_2', '✓ Copied');
-        showToast(t('toast.copied_device_dev_kvm_to_clipboard', "Copied '--device /dev/kvm' to clipboard"), 'success');
-        setTimeout(() => {
-          copyParam.textContent = t('catalog.copy', 'Copy');
-        }, 2000);
-      }
-    };
-  }
-
-  modal.style.display = 'flex';
-  modal.classList.add('open');
-  asDialog(modal);
+  again.addEventListener('click', check);
+  modal.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-wi="copy"]'));
+    if (btn) void copyOut(btn.dataset.copy || '');
+  });
+  check();
+  return modal;
 }

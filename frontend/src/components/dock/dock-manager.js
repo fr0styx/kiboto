@@ -166,13 +166,6 @@ export const DockManager = {
         cw.classList.remove('open');
         cw.style.setProperty('display', 'none', 'important');
       }
-    } else if (id === 'vm-iso-manager') {
-      const isoWin = document.getElementById('vm-iso-manager-window') || document.getElementById('modal-iso-manager');
-      if (isoWin) {
-        isoWin.classList.add('window-minimized');
-        isoWin.classList.remove('open');
-        isoWin.style.setProperty('display', 'none', 'important');
-      }
     } else if (id === 'containers' || id === 'containers-manager') {
       const cWin = document.getElementById('containers-manager-window');
       if (cWin) {

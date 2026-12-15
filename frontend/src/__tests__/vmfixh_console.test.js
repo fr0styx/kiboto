@@ -118,20 +118,13 @@ describe('styles (trial H 2 and 3)', () => {
     expect(rule('.btn-console-act')).toContain('color: var(--kb-text-strong)');
     expect(rule('.btn-console-act.vmcon-go')).toContain('color: var(--kb-confirm-on)');
     expect(rule('.btn-console-act.vmcon-go')).toContain('background: var(--kb-confirm-ok)');
-    expect(rule('.qemu-process-badge.active')).toContain('color: var(--kb-text-ok)');
-    for (const sel of [
-      '.btn-console-act',
-      '.vnc-key-item',
-      '.boot-order-label',
-      '.firmware-label',
-      '.qemu-process-badge.active',
-    ])
+    for (const sel of ['.btn-console-act', '.vnc-key-item', '.boot-order-label', '.firmware-label'])
       expect(rule(sel)).not.toMatch(/#cbd5e1|#34d399/);
   });
 
   it('the console primary buttons use their own class, not the shared .is-primary (lazy sheet order)', () => {
     expect(css).not.toContain('.btn-console-act.is-primary');
-    for (const file of ['edit-modal.js', 'connect-modal.js']) {
+    for (const file of ['edit-modal.js']) {
       const src = readFileSync(resolve(__dirname, '../components/vm', file), 'utf8');
       expect(src).toMatch(/class="btn-console-act[^"]*vmcon-go"/);
       expect(src).not.toMatch(/class="btn-console-act[^"]*is-primary"/);

@@ -431,12 +431,6 @@
   "styles": 1,
   "templates": 0
  },
- "frontend/src/components/vm/connect-modal.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 14,
-  "templates": 2
- },
  "frontend/src/components/vm/console-ansi.js": {
   "buttons": 0,
   "globals": 0,
@@ -454,12 +448,6 @@
   "globals": 0,
   "styles": 23,
   "templates": 5
- },
- "frontend/src/components/vm/iso-manager.js": {
-  "buttons": 0,
-  "globals": 0,
-  "styles": 17,
-  "templates": 2
  },
  "frontend/src/components/vm/shared.js": {
   "buttons": 0,

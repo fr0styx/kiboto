@@ -144,11 +144,12 @@ export const KNOWN_APPS = {
         .catch((err) => console.error('Could not open the remote desktop:', err));
     },
   },
-  // the ISO library of Virtual Machines, a window of its own
+  // Disc images of Virtual Machines: once a window of its own, now a page of the VM window (a window
+  // list saved before still brings it back there)
   'vm-iso-manager': {
     id: 'vm-iso-manager',
     icon: '#i-vm',
-    getTitle: () => t('vmm.iso_library', 'ISO library'),
+    getTitle: () => t('vmcv.discs', 'Disc images'),
     fromClosed: false, // it opens from Virtual Machines, which is the pin
     launch: () =>
       import('../vm-manager.js')
@@ -156,7 +157,7 @@ export const KNOWN_APPS = {
           m.initVmManager();
           return m.openIsoManagerModal('catalog');
         })
-        .catch((err) => console.error('Could not open the ISO library:', err)),
+        .catch((err) => console.error('Could not open Disc images:', err)),
   },
   'app-deploy': {
     id: 'app-deploy',

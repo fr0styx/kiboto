@@ -214,6 +214,12 @@ App Center: Follow a Git repository shows the repository with Change, the commit
 
 App Center: Who can open an app lists who can open it, who can look after it and from where, in that order, with Only through Kiboto's sign-in as a switch.
 
+Virtual Machines: Disc images is a page of its own with a button beside Backups (in the "⋯" menu on a phone). Each disc says which machines use it, a disc still in a machine's CD drive cannot be deleted, a ready-made disk or installer starts a new machine, and Get one lists the systems to download.
+
+Virtual Machines: Backups of all machines is one page, grouped by machine, with Back up now on each. Restoring opens beside the list and starts with As a new machine, so the machine as it is now stays as it is.
+
+Virtual Machines: Other ways in shows the machine's screen, SSH, Remote desktop and shared folders as cards with Copy. The speed check lists its four steps in order and shows only the fix that applies, and it checks again each time it opens.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

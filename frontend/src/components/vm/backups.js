@@ -14,7 +14,6 @@ import { followVmJob, progressHtml, showProgress } from './jobs.js';
 import { nameFieldOk, nameRuleHtml } from './words.js';
 import { isOff } from './power.js';
 import { mountPlanCard } from './backup-plans.js';
-import { mayManageVms } from './rights.js';
 
 /** The backups list from either answer shape. */
 export const backupList = (data) => (Array.isArray(data) ? data : data?.backups || []);
@@ -218,7 +217,9 @@ export async function mountVmBackups(root, vm) {
       });
     }
   };
-  root.querySelector('[data-bk-all]')?.addEventListener('click', () => openAllBackups());
+  root
+    .querySelector('[data-bk-all]')
+    ?.addEventListener('click', () => void import('./backups-all.js').then((m) => m.openAllBackups()));
   const now = /** @type {HTMLButtonElement} */ (root.querySelector('[data-bk-now]'));
   now?.addEventListener('click', async () => {
     now.disabled = true;
@@ -244,33 +245,4 @@ export async function mountVmBackups(root, vm) {
   const plansBox = /** @type {HTMLElement | null} */ (root.querySelector('[data-vm-plans]'));
   if (plansBox) mountPlanCard(plansBox, vm); // scheduled backups (ADR 0015)
   await listed;
-}
-
-/** One list with the backups of every machine, deleted machines included. */
-export async function openAllBackups() {
-  const { modal } = openVmDialog({
-    id: 'modal-vm-all-backups',
-    title: t('vmx.bk_all_title', 'Backups of all machines'),
-    body: html`<p class="vmx-hint">${t('vmx.bk_all_hint', 'Backups stay when a machine is deleted. Restore one as a new machine to bring it back.')}</p>
-      <div class="vmx-bk-body"><p class="vmx-muted">${t('vsn.bk_loading', 'Loading backups…')}</p></div>`,
-    wide: true,
-  });
-  const body = /** @type {HTMLElement & {_backups?: any[]}} */ (modal.querySelector('.vmx-bk-body'));
-  const reload = async () => {
-    try {
-      const list = backupList(await api.get('/api/vms/backups'));
-      body._backups = list;
-      body.innerHTML = String(backupsHtml(list, true, mayManageVms())); // an account that may only look reads the list
-      bindRows(body, () => {
-        reload();
-        vmState.reload?.();
-      });
-    } catch (err) {
-      body.textContent = t('vsn.bk_failed', 'Could not load the backups: {error}', {
-        error: err.message || err.detail,
-      });
-    }
-  };
-  await reload();
-  return modal;
 }

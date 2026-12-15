@@ -29,6 +29,7 @@ vi.mock('../toast.js', () => ({
 }));
 vi.mock('../components/vm/page.js', () => ({
   closeMachinePage: vi.fn(),
+  hideOtherPages: vi.fn(),
   setLibraryHidden: vi.fn(),
   openMachinePage: vi.fn(),
 }));

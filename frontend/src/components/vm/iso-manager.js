@@ -1,146 +1,53 @@
-// Installer images: the official catalog, downloads and uploads.
-// Part of vm-manager.js, split out by ARC-5.
-
+/**
+ * Disc images (VMDiscs and VMDiscsPhone boards): a page of the Virtual Machines window, opened from
+ * the Machines header. The files on this NAS (newest first) with the machines that use them, New
+ * machine from each, Show in Files and Delete (held while a machine has the disc in a CD drive: the
+ * server refuses it too); an upload with its speed and time left, and Cancel; the official downloads
+ * beside them, checked after they arrive. On a phone the two lists are tabs and a file's "…" raises a
+ * sheet. The markup is in discs-view.js.
+ */
 import { api, pageHeaders } from '../../api.js';
-import { escapeHtml, trapFocus } from '../../utils.js';
-import { showToast, showConfirmToast } from '../../toast.js';
 import { t } from '../../i18n.js';
-import { makeDraggable, bringToFront } from '../dock.js';
+import { showToast, showConfirmToast } from '../../toast.js';
 import { vmState } from './state.js';
-import { isoDir } from './words.js';
+import { isoDir, uptimeWords } from './words.js';
 import { mayManageVms } from './rights.js';
-import { loadIsos } from './isos.js';
 import { openVmCreateWizard } from './create-wizard.js';
-import { loadVmDashboard } from '../vm-manager.js';
-import { formatFixed } from '../../format.js';
-import { setIconLabel } from '../../ui/primitives.js';
+import { closeMachinePage, hideOtherPages, setLibraryHidden } from './page.js';
+import { bindMenu } from './menu.js';
+import { openVmDialog } from './dialog.js';
+import {
+  catalogRowHtml,
+  discKind,
+  entryOf,
+  holders,
+  pageHtml,
+  sheetHtml,
+  shownName,
+  uploadHtml,
+} from './discs-view.js';
 
-// An icon next to translated words: screen readers skip it (UX-35)
-const ico = (e) => `<span aria-hidden="true">${e}</span>`;
+/** What the page shows; the lists stay between visits until read again. */
+const st = {
+  list: /** @type {any[]} */ ([]),
+  catalog: /** @type {any[]} */ ([]),
+  tasks: /** @type {any[]} */ ([]),
+  query: '',
+  tab: 'local',
+  upload: /** @type {any} */ (null),
+  loaded: false,
+};
+/** @type {XMLHttpRequest | null} */
+let xhr = null;
+/** @type {ReturnType<typeof setInterval> | null} */
+let poll = null;
 
-/**
- * Official OS Catalog Data Definition
- */
-export const OFFICIAL_ISO_CATALOG = [
-  {
-    id: 'ubuntu-2404',
-    name: 'Ubuntu Server 24.04.1 LTS',
-    family: 'linux',
-    badge: 'Official Canonical',
-    edition: 'Noble Numbat',
-    size_formatted: '2.6 GB',
-    arch: 'x86_64',
-    kernel: 'Linux 6.8',
-    url: 'https://old-releases.ubuntu.com/releases/24.04.1/ubuntu-24.04.1-live-server-amd64.iso',
-    filename: 'ubuntu-24.04.1-live-server-amd64.iso',
-    desc: 'Enterprise grade cloud & container host. Pre-configured with cloud-init and OpenSSH.',
-  },
-  {
-    id: 'debian-12',
-    name: 'Debian 12.7.0 (Bookworm) Netinst',
-    family: 'linux',
-    badge: 'Stable Minimal',
-    edition: 'Netinst Minimal',
-    size_formatted: '630 MB',
-    arch: 'x86_64',
-    kernel: 'Linux 6.1 LTS',
-    url: 'https://cdimage.debian.org/cdimage/archive/12.7.0/amd64/iso-cd/debian-12.7.0-amd64-netinst.iso',
-    filename: 'debian-12.7.0-amd64-netinst.iso',
-    desc: 'The universal operating system. Ultra-light memory footprint, rock solid package ecosystem.',
-  },
-  {
-    id: 'alpine-320',
-    name: 'Alpine Linux 3.20.3',
-    family: 'linux',
-    badge: 'Micro Hypervisor',
-    edition: 'Standard Edition',
-    size_formatted: '209 MB',
-    arch: 'x86_64',
-    kernel: 'Linux 6.6 LTS',
-    url: 'https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/x86_64/alpine-standard-3.20.3-x86_64.iso',
-    filename: 'alpine-standard-3.20.3-x86_64.iso',
-    desc: 'Musl libc and BusyBox based ultra-lean OS. Boots in 400ms, uses under 32MB host RAM.',
-  },
-  {
-    id: 'fedora-40',
-    name: 'Fedora Server 40',
-    family: 'linux',
-    badge: 'Modern Enterprise',
-    edition: 'Server Netinstall',
-    size_formatted: '2.5 GB',
-    arch: 'x86_64',
-    kernel: 'Linux 6.8',
-    url: 'https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/40/Server/x86_64/iso/Fedora-Server-dvd-x86_64-40-1.14.iso',
-    filename: 'Fedora-Server-dvd-x86_64-40-1.14.iso',
-    desc: 'Leading-edge Linux platform with native systemd-nspawn, Podman, and Cockpit integration.',
-  },
-  {
-    id: 'truenas-scale',
-    name: 'TrueNAS SCALE 24.04.2',
-    family: 'storage',
-    badge: 'Scale-Out NAS',
-    edition: 'Dragonfish',
-    size_formatted: '1.7 GB',
-    arch: 'x86_64',
-    kernel: 'Linux 6.6 LTS',
-    url: 'https://download.sys.truenas.net/TrueNAS-SCALE-Dragonfish/24.04.2/TrueNAS-SCALE-24.04.2.iso',
-    filename: 'TrueNAS-SCALE-24.04.2.iso',
-    desc: 'Debian-based open hyper-converged scale-out storage, ZFS pools, and containerized apps.',
-  },
-  {
-    id: 'virtio-win',
-    name: 'VirtIO Windows Guest Tools',
-    family: 'windows',
-    badge: 'KVM Drivers',
-    edition: 'Stable 0.1.262',
-    size_formatted: '650 MB',
-    arch: 'x86_64 / x86',
-    kernel: 'WHQL Signed',
-    url: 'https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.262-2/virtio-win-0.1.262.iso',
-    filename: 'virtio-win-0.1.262.iso',
-    desc: 'Essential Red Hat signed VirtIO storage (viostor), network (NetKVM), and memory balloon drivers.',
-  },
-  {
-    id: 'haos',
-    name: 'Home Assistant OS 18.4',
-    family: 'linux',
-    badge: 'Ready-made disk',
-    edition: '18.4',
-    size_formatted: '485 MB',
-    arch: 'x86_64',
-    kernel: 'UEFI',
-    url: 'https://github.com/home-assistant/operating-system/releases/download/18.4/haos_ova-18.4.qcow2.xz',
-    filename: 'haos_ova-18.4.qcow2',
-    disk: true, // a ready-made disk, chosen under "Ready-made disk", never booted as an ISO
-    desc: "Home Assistant's own system as a ready-made disk: no installer, it starts straight away (VMs decision 5).",
-  },
-];
-
-let _isoPollTimers = {};
+const root = () => /** @type {HTMLElement | null} */ (document.getElementById('vm-discs'));
+const where = () => isoDir(vmState.telemetry);
+const find = (path) => st.list.find((i) => i.path === path) || null;
 
 /**
- * The library's own list: the installer images and, marked disk_image, the disk images in the same
- * folders (exports, downloaded cloud images, ready-made disks), so they can be deleted here too (VM
- * trial). The installer lists elsewhere keep only the discs (vmState.isos).
- */
-async function loadLibrary() {
-  const all = await api.get('/api/vms/isos?with_disks=true').catch(() => null);
-  if (!Array.isArray(all)) {
-    await loadIsos();
-    vmState.libraryImages = null;
-    return;
-  }
-  vmState.libraryImages = all;
-  vmState.isos = all.filter((i) => !i.disk_image);
-  vmState.diskImages = all.filter((i) => i.disk_image && !/\.ova$/i.test(String(i.name || '')));
-}
-
-/** What the library lists: its own list once read, else the discs. */
-const libraryList = () => (Array.isArray(vmState.libraryImages) ? vmState.libraryImages : vmState.isos || []);
-
-/**
- * What the delete prompt and its toasts say: an export or a cloud image is a disk image, not an ISO
- * (VM trial, 9 Dec).
+ * What the delete question and its toasts say: a disk image or a disc image (VM trial, 9 Dec).
  * @param {string} name
  * @param {boolean} disk
  */
@@ -153,630 +60,364 @@ export function deleteWords(name, disk) {
     };
   }
   return {
-    title: t('vms.delete_iso_title', 'Delete ISO image'),
-    done: t('toast.iso_deleted_successfully', "ISO '{name}' deleted successfully.", { name }),
-    failed: (error) => t('toast.failed_to_delete_iso', 'Failed to delete ISO: {error}', { error }),
+    title: t('vmdi.del_title', 'Delete disc image'),
+    done: t('vmdi.del_done', 'Disc image “{name}” was deleted.', { name }),
+    failed: (error) => t('vmdi.del_failed', 'The disc image was not deleted: {error}', { error }),
   };
 }
 
-/** A row's delete button, named for what it deletes; hidden from an account that may only look. */
-function deleteButton(iso, manage) {
-  const tip = iso.disk_image
-    ? t('viso.del_disk_tip', 'Delete the disk image from storage')
-    : t('ui.delete_iso_from_storage', 'Delete ISO from storage');
-  return `<button class="btn-pill-toggle btn-delete-iso is-danger"${manage ? '' : ' hidden'} data-path="${escapeHtml(iso.path)}" data-name="${escapeHtml(iso.name)}"${iso.disk_image ? ' data-disk="1"' : ''} title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">🗑</button>`;
+/** Reads the files (with who uses them), the catalog and the downloads under way. */
+async function load() {
+  const [listed, catalog, tasks, tel] = await Promise.all([
+    api.get('/api/vms/isos?with_disks=true').catch(() => null),
+    api.get('/api/vms/catalog').catch(() => null),
+    api.get('/api/vms/catalog/tasks').catch(() => null),
+    // the real installer folder, when the window has not read it yet
+    vmState.telemetry?.iso_dir ? null : api.get('/api/vms/telemetry').catch(() => null),
+  ]);
+  if (tel?.iso_dir) vmState.telemetry = { ...(vmState.telemetry || {}), ...tel };
+  // a server that does not know the longer list still gives the discs
+  const all = Array.isArray(listed) ? listed : await api.get('/api/vms/isos').catch(() => null);
+  if (Array.isArray(all)) {
+    st.list = all;
+    // the installer lists elsewhere (the new machine's choices) keep only the discs and the disks
+    vmState.isos = all.filter((i) => !i.disk_image);
+    vmState.diskImages = all.filter((i) => i.disk_image && !/\.ova$/i.test(String(i.name || '')));
+  }
+  if (Array.isArray(catalog)) st.catalog = catalog;
+  if (Array.isArray(tasks)) st.tasks = tasks;
+  st.loaded = true;
 }
 
-/** The NAS's real installer folder (from the server), or words for it (audit problem 6). */
-const dirOf = () => isoDir(vmState.telemetry);
+/** Draws the page, keeping the search field's focus while it is typed in. */
+function draw() {
+  const el = root();
+  if (!el || el.hidden) return;
+  const typing = document.activeElement?.matches?.('[data-di="search"]');
+  el.innerHTML = String(pageHtml({ ...st, where: where(), manage: mayManageVms() }));
+  el.querySelectorAll('.vmdi-more .vmx-menu-wrap').forEach((w) => {
+    const path = /** @type {HTMLElement | null} */ (w.closest('[data-disc]'))?.dataset.disc || '';
+    bindMenu(/** @type {HTMLElement} */ (w), (cmd) => act(cmd, find(path)));
+  });
+  fillBars(el);
+  if (typing) {
+    const box = /** @type {HTMLInputElement | null} */ (el.querySelector('[data-di="search"]'));
+    box?.focus();
+    box?.setSelectionRange(box.value.length, box.value.length);
+  }
+}
+
+/** A download's button fills to its percent (a custom property: no inline style in the markup). */
+function fillBars(el) {
+  el.querySelectorAll('[data-pct]').forEach((b) =>
+    /** @type {HTMLElement} */ (b).style.setProperty('--pct', `${/** @type {HTMLElement} */ (b).dataset.pct}%`)
+  );
+}
+
+function drawCatalog() {
+  const box = root()?.querySelector('.is-catalog .vmdi-list');
+  if (!box) return;
+  const task = (e) => st.tasks.filter((x) => x.catalog_id === e.id).at(-1) || null;
+  const q = st.query.toLowerCase();
+  box.innerHTML = st.catalog
+    .filter((e) => !q || `${e.name} ${e.description || ''}`.toLowerCase().includes(q))
+    .map((e) => String(catalogRowHtml(e, task(e), mayManageVms())))
+    .join('');
+  fillBars(/** @type {HTMLElement} */ (box));
+}
+
+function drawUpload() {
+  const row = root()?.querySelector('[data-upload]');
+  if (row && st.upload) row.outerHTML = String(uploadHtml(st.upload));
+  else draw();
+}
+
+/** A new machine from a file: an installer boots it, a ready-made disk is copied, a machine copy is
+ *  imported, a file from the catalog takes the catalog's own way (Home Assistant, a cloud image). */
+export function startFrom(img, catalog = st.catalog) {
+  if (!img) return;
+  const kind = discKind(img, catalog);
+  const entry = entryOf(img, catalog);
+  if (kind === 'copy') return openVmCreateWizard({ importPath: img.path });
+  if (entry && (kind === 'cloud' || kind === 'disk')) return openVmCreateWizard({ pick: entry.id });
+  if (kind === 'disk') return openVmCreateWizard({ diskImagePath: img.path });
+  return openVmCreateWizard({ isoPath: img.path });
+}
+
+function showInFiles(img) {
+  const folder = String(img.path).slice(0, String(img.path).lastIndexOf('/')) || '/';
+  const w = /** @type {any} */ (window);
+  if (typeof w.openFileManager === 'function') w.openFileManager(folder);
+}
+
+function deleteImg(img) {
+  const held = holders(img);
+  if (held.length) {
+    showToast(
+      t(
+        'vmdi.rule',
+        'A disc a machine still uses can’t be deleted. Take it out of the machine’s CD drive first: Devices on the machine’s page.'
+      ),
+      'warning'
+    );
+    return;
+  }
+  const name = shownName(img, st.catalog);
+  const said = deleteWords(name, !!img.disk_image);
+  showConfirmToast(
+    said.title,
+    t('viso.delete_q', 'Delete “{name}” from storage? This can’t be undone.', { name }),
+    async () => {
+      try {
+        await api.delete(`/api/vms/isos?path=${encodeURIComponent(img.path)}`);
+        showToast(said.done, 'info');
+        await load();
+        draw();
+        document.getElementById('fm-refresh-btn')?.click();
+      } catch (err) {
+        showToast(said.failed(err.message || err.detail), 'error');
+      }
+    }
+  );
+}
+
+function act(cmd, img) {
+  if (!img) return;
+  if (cmd === 'new') return startFrom(img);
+  if (cmd === 'files') return showInFiles(img);
+  if (cmd === 'delete') return deleteImg(img);
+}
+
+/** A file's sheet on a phone: New machine from it, Show in Files, Delete. */
+function openSheet(img) {
+  if (!img) return;
+  const { modal, close } = openVmDialog({
+    id: 'modal-vm-disc',
+    title: shownName(img, st.catalog),
+    body: sheetHtml(img, st.catalog, where()),
+    sheet: true,
+  });
+  modal.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (
+      /** @type {HTMLElement} */ (e.target).closest('.vmdi-sheet [data-di]')
+    );
+    if (!btn || btn.getAttribute('aria-disabled') === 'true') return;
+    close();
+    act(btn.dataset.di || '', img);
+  });
+}
+
+/** "9 s", "3 min", "1 h 5 min". */
+export function leftWords(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  return s < 60 ? t('vmdi.secs', '{n} s', { n: s }) : uptimeWords(s);
+}
+
+/** Uploads one file into the installer folder, with its percent, speed and time left. */
+export function upload(file) {
+  if (!file) return;
+  if (xhr) {
+    showToast(t('vmdi.one_upload', 'One upload at a time: wait for this one, or cancel it.'), 'info');
+    return;
+  }
+  st.upload = { name: file.name, size: file.size, pct: 0, speed: '', left: '' };
+  st.tab = 'local';
+  draw();
+  const req = new XMLHttpRequest();
+  xhr = req;
+  let last = { at: Date.now(), loaded: 0 };
+  req.upload.onprogress = (e) => {
+    if (!e.lengthComputable || !st.upload) return;
+    st.upload.pct = (e.loaded / e.total) * 100;
+    const now = Date.now();
+    const dt = (now - last.at) / 1000;
+    if (dt >= 0.5) {
+      const rate = (e.loaded - last.loaded) / dt;
+      st.upload.speed = String(Math.round(rate / (1024 * 1024)));
+      st.upload.left = rate > 0 ? leftWords((e.total - e.loaded) / rate) : '';
+      last = { at: now, loaded: e.loaded };
+    }
+    drawUpload();
+  };
+  const end = async (ok, error = '') => {
+    xhr = null;
+    st.upload = null;
+    if (ok) showToast(t('vmdi.up_done', '“{name}” was uploaded.', { name: file.name }), 'success');
+    else if (error) showToast(t('toast.upload_failed', 'Upload failed: {errDetail}', { errDetail: error }), 'error');
+    await load();
+    draw();
+    document.getElementById('fm-refresh-btn')?.click();
+  };
+  req.onload = () => {
+    if (req.status >= 200 && req.status < 300) return void end(true);
+    let detail;
+    try {
+      detail = JSON.parse(req.responseText)?.detail || '';
+    } catch (_) {
+      detail = '';
+    }
+    end(false, detail || String(req.status));
+  };
+  req.onerror = () => end(false, t('ui.network_error', 'Network error'));
+  req.onabort = () => end(false);
+  req.open('POST', '/api/vms/isos/upload');
+  req.setRequestHeader('x-filename', file.name);
+  for (const [name, value] of Object.entries(pageHeaders())) req.setRequestHeader(name, value);
+  req.withCredentials = true;
+  req.send(file);
+}
+
+/** Starts a catalog download, then follows it. */
+async function download(id) {
+  try {
+    const res = await api.post(`/api/vms/catalog/${encodeURIComponent(id)}/download`);
+    if (res?.status === 'already_present') await load();
+    else st.tasks = [...st.tasks, { task_id: res?.task_id, catalog_id: id, status: 'downloading', progress_pct: 0 }];
+  } catch (err) {
+    showToast(
+      t('toast.failed_to_initiate_download', 'Failed to initiate download: {error}', {
+        error: err.message || err.detail,
+      }),
+      'error'
+    );
+  }
+  drawCatalog();
+  follow();
+}
+
+async function cancelDownload(taskId) {
+  if (!taskId) return;
+  await api.delete(`/api/vms/catalog/tasks/${encodeURIComponent(taskId)}`).catch(() => null);
+  await tick();
+}
+
+/** One look at the downloads: a finished one reads the files again. */
+async function tick() {
+  const el = root();
+  if (!el || el.hidden) return stopFollowing();
+  const before = new Set(st.tasks.filter((x) => x.status === 'downloading').map((x) => x.task_id));
+  const tasks = await api.get('/api/vms/catalog/tasks').catch(() => null);
+  if (!Array.isArray(tasks)) return;
+  st.tasks = tasks;
+  const done = tasks.filter((x) => before.has(x.task_id) && x.status === 'completed');
+  for (const x of done)
+    showToast(t('vmdi.dl_done', '{name} is on this NAS.', { name: x.name || x.catalog_id }), 'success');
+  if (done.length) {
+    await load();
+    draw();
+  } else drawCatalog();
+  if (!tasks.some((x) => x.status === 'downloading' || x.status === 'cancelling')) stopFollowing();
+}
+
+function follow() {
+  if (!poll) poll = setInterval(tick, 1000);
+}
+
+function stopFollowing() {
+  if (poll) clearInterval(poll);
+  poll = null;
+}
+
+function onClick(e) {
+  const target = /** @type {HTMLElement} */ (e.target);
+  const tab = /** @type {HTMLElement | null} */ (target.closest('[data-di-tab]'));
+  if (tab) {
+    st.tab = tab.dataset.diTab || 'local';
+    root()?.querySelector('.vmdi-cols')?.setAttribute('data-tab', st.tab);
+    root()
+      ?.querySelectorAll('[data-di-tab]')
+      .forEach((b) => b.setAttribute('aria-selected', String(b === tab)));
+    return;
+  }
+  const btn = /** @type {HTMLElement | null} */ (target.closest('[data-di]'));
+  const what = btn?.dataset.di || '';
+  const path = /** @type {HTMLElement | null} */ (btn?.closest('[data-disc]'))?.dataset.disc || '';
+  const entry = /** @type {HTMLElement | null} */ (btn?.closest('[data-entry]'))?.dataset.entry || '';
+  if (what === 'back') return closeDiscsPage();
+  if (what === 'upload' || what === 'choose')
+    return /** @type {HTMLElement | null} */ (root()?.querySelector('[data-di="file"]'))?.click();
+  if (what === 'cancel-up') return xhr?.abort();
+  if (what === 'download') return void download(entry);
+  if (what === 'cancel-dl') return void cancelDownload(btn?.dataset.task || '');
+  if (what === 'sheet') return openSheet(find(path));
+  if (what === 'new') return act('new', find(path));
+}
+
+function bind(el) {
+  if (el.dataset.bound) return;
+  el.dataset.bound = '1';
+  el.addEventListener('click', onClick);
+  el.addEventListener('input', (e) => {
+    const box = /** @type {HTMLInputElement} */ (e.target);
+    if (box.dataset.di !== 'search') return;
+    st.query = box.value;
+    draw();
+  });
+  el.addEventListener('change', (e) => {
+    const input = /** @type {HTMLInputElement} */ (e.target);
+    if (input.dataset.di === 'file' && input.files?.[0]) upload(input.files[0]);
+  });
+  el.addEventListener('dragover', (e) => {
+    const zone = /** @type {HTMLElement} */ (e.target).closest?.('[data-di="drop"]');
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.add('is-over');
+  });
+  el.addEventListener('dragleave', (e) =>
+    /** @type {HTMLElement} */ (e.target).closest?.('[data-di="drop"]')?.classList.remove('is-over')
+  );
+  el.addEventListener('drop', (e) => {
+    const zone = /** @type {HTMLElement} */ (e.target).closest?.('[data-di="drop"]');
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.remove('is-over');
+    upload(e.dataTransfer?.files?.[0]);
+  });
+}
 
 /**
- * Opens ISO Management Modal (#modal-iso-manager) as an independent Desktop OS Window
+ * Opens Disc images in the VM window. `tab` is the list a phone shows first ("local" or "catalog").
+ * @param {string} [tab]
  */
-export async function openIsoManagerModal(initialTab = 'catalog') {
-  if (!vmState.telemetry?.iso_dir) {
-    // the real folder comes from the server (opened before the VM window read the host's numbers)
-    const tel = await api.get('/api/vms/telemetry').catch(() => null);
-    if (tel && typeof tel === 'object' && !Array.isArray(tel))
-      vmState.telemetry = { ...(vmState.telemetry || {}), ...tel };
+export async function openDiscsPage(tab = 'local') {
+  const win = document.getElementById('vm-manager-window');
+  if (win && win.style.display === 'none') /** @type {any} */ (window).openVmManager?.();
+  const el = root();
+  if (!el) return null;
+  closeMachinePage();
+  hideOtherPages('vm-discs');
+  st.tab = tab === 'catalog' ? 'catalog' : 'local';
+  st.query = '';
+  el.hidden = false;
+  setLibraryHidden(true);
+  bind(el);
+  draw();
+  /** @type {HTMLElement | null} */ (el.querySelector('[data-di="back"]'))?.focus();
+  await load();
+  draw();
+  /** @type {HTMLElement | null} */ (el.querySelector('[data-di="back"]'))?.focus();
+  if (st.tasks.some((x) => x.status === 'downloading')) follow();
+  return el;
+}
+
+/** The older name the Dock and Start use. */
+export const openIsoManagerModal = openDiscsPage;
+
+/** Back to the machines. */
+export function closeDiscsPage() {
+  stopFollowing();
+  const el = root();
+  if (el) {
+    el.hidden = true;
+    el.innerHTML = '';
   }
-  let modal = document.getElementById('modal-iso-manager');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'modal-iso-manager';
-    modal.className = 'os-window vm-iso-window';
-    modal.style.cssText = 'display: none; width: 860px; height: 620px; min-width: 600px; min-height: 440px;';
+  setLibraryHidden(false);
+  /** @type {HTMLElement | null} */ (document.getElementById('btn-vm-discs'))?.focus();
+}
 
-    const left = Math.max(30, Math.floor((window.innerWidth - 860) / 2) + 20);
-    const top = Math.max(40, Math.floor((window.innerHeight - 620) / 2) + 25);
-    modal.style.left = `${left}px`;
-    modal.style.top = `${top}px`;
-
-    modal.innerHTML = `
-      <div class="os-window-header vmi-x" id="iso-win-header">
-        <div class="os-window-title vmi-row">
-          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/></svg>
-          <span>${t('vmm.iso_library', 'ISO library')}</span>
-        </div>
-        <div class="os-window-controls">
-          <button class="win-btn min-btn" id="iso-win-min" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
-          <button class="win-btn max-btn" id="iso-win-max" title="${t('ui.maximize', 'Maximize')}" data-i18n-title="ui.maximize" aria-label="${t('ui.maximize', 'Maximize')}" data-i18n-aria-label="ui.maximize"></button>
-          <button class="win-btn close-btn" id="iso-modal-close" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
-        </div>
-      </div>
-
-      <!-- Navigation Tabs -->
-      <div class="iso-modal-tabs vmi-row-box">
-        <button id="tab-btn-catalog" class="btn-pill-toggle active vmi-grow">
-          <span>${ico('🌐')} ${t('viso.tab_catalog', 'Download catalog')}</span>
-        </button>
-        <button id="tab-btn-local" class="btn-pill-toggle vmi-grow">
-          <span>${ico('📁')} ${escapeHtml(t('viso.tab_local', 'On this NAS ({path})', { path: dirOf() }))}</span>
-        </button>
-      </div>
-
-      <div class="os-window-body vmi-grow-2">
-        <!-- Tab 1: Official Catalog -->
-        <div id="tab-content-catalog">
-          <div class="vmi-xs-muted">
-            ${t('viso.catalog_desc', 'Checked operating system images you can download to your storage pool in one click')} (<code class="vmi-accent" translate="no">${escapeHtml(dirOf())}</code>).
-          </div>
-          <div class="catalog-grid vmi-x-2" id="catalog-grid-container" style="display: grid;">
-            <!-- Rendered by renderCatalogCards() -->
-          </div>
-        </div>
-
-        <!-- Tab 2: Local Storage ISOs & Drag-and-Drop Upload -->
-        <div id="tab-content-local" style="display: none;">
-          <!-- Dropzone -->
-          <div id="iso-dropzone" class="iso-dropzone kb-box"${mayManageVms() ? '' : ' hidden'} style="padding: 24px; text-align: center; cursor: pointer; transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
-            <div class="vmi-fs28">💿</div>
-            <div class="vmi-fs13-bold-strong">${t('viso.drop', 'Drag ISO files here to upload them')}</div>
-            <div class="vmi-xs-muted-2">${t('viso.dest', 'Saved to:')} <code class="vmi-accent" translate="no">${escapeHtml(dirOf())}</code> • ${t('viso.types', '.iso and .img files up to 50 GB')}</div>
-            <input type="file" id="iso-file-input" accept=".iso,.img"  style="display: none;"/>
-            <button id="btn-browse-iso" class="btn-pill-toggle vmi-x-3">${t('viso.browse', 'Choose an ISO file…')}</button>
-          </div>
-
-          <!-- Upload Progress Card -->
-          <div class="vmi-box" id="iso-upload-progress-card" style="display: none;">
-            <div class="vmi-row-xs">
-              <span class="vmi-semi-strong" id="upload-filename">uploading.iso</span>
-              <span class="vmi-accent" id="upload-rate">0 MB/s</span>
-            </div>
-            <div class="vmi-box-2">
-              <div id="upload-progress-bar" style="width: 0%; height: 100%; background: var(--kb-text-ok); transition: width 0.15s;"></div>
-            </div>
-          </div>
-
-          <!-- Existing Local Files Table -->
-          <div class="vmi-x-4">
-            <div class="vmi-row-2">
-              <div class="vmi-xs-bold-strong">${escapeHtml(t('viso.found', 'Images in {path}', { path: dirOf() }))}</div>
-              <button id="btn-refresh-local-isos" class="btn-pill-toggle is-small">${ico('↺')} ${t('vm.refresh', 'Refresh')}</button>
-            </div>
-            <div class="vmi-x-5" id="local-iso-list" style="display: flex;"></div>
-          </div>
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(modal);
-
-    // Register with DockManager
-    if (window.DockManager) {
-      window.DockManager.register('vm-iso-manager', modal, '#i-vm', t('vmm.iso_library', 'ISO library'));
-    }
-
-    makeDraggable(modal, modal.querySelector('#iso-win-header'));
-    modal.addEventListener('mousedown', () => bringToFront(modal));
-
-    // Minimize, Maximize, Close Bindings
-    const minBtn = modal.querySelector('#iso-win-min');
-    const maxBtn = modal.querySelector('#iso-win-max');
-    const closeBtn = modal.querySelector('#iso-modal-close');
-
-    if (minBtn) {
-      minBtn.onclick = (e) => {
-        if (e) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-        if (modal._unbindTrap) {
-          try {
-            modal._unbindTrap();
-          } catch (_) {}
-          modal._unbindTrap = null;
-        }
-        modal.classList.add('window-minimized');
-        modal.classList.remove('open');
-        modal.style.setProperty('display', 'none', 'important');
-        if (window.DockManager) window.DockManager.minimize('vm-iso-manager');
-      };
-    }
-
-    let isMax = false;
-    let preBounds = null;
-    if (maxBtn) {
-      maxBtn.onclick = () => {
-        if (!isMax) {
-          preBounds = {
-            left: modal.style.left,
-            top: modal.style.top,
-            width: modal.style.width,
-            height: modal.style.height,
-          };
-          modal.style.left = '0px';
-          modal.style.top = '36px';
-          modal.style.width = '100vw';
-          modal.style.height = 'calc(100vh - 36px - 72px)';
-          isMax = true;
-        } else {
-          if (preBounds) {
-            modal.style.left = preBounds.left;
-            modal.style.top = preBounds.top;
-            modal.style.width = preBounds.width;
-            modal.style.height = preBounds.height;
-          }
-          isMax = false;
-        }
-      };
-    }
-
-    if (closeBtn) {
-      closeBtn.onclick = (e) => {
-        if (e) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-        if (modal._unbindTrap) {
-          try {
-            modal._unbindTrap();
-          } catch (_) {}
-          modal._unbindTrap = null;
-        }
-        modal.classList.add('window-minimized');
-        modal.classList.remove('open');
-        modal.style.setProperty('display', 'none', 'important');
-        if (window.DockManager) window.DockManager.closeWindow('vm-iso-manager');
-      };
-    }
-
-    // Drag and Drop Upload Event Listeners
-    const dropzone = modal.querySelector('#iso-dropzone');
-    const fileInput = modal.querySelector('#iso-file-input');
-    const btnBrowse = modal.querySelector('#btn-browse-iso');
-
-    if (btnBrowse && fileInput) {
-      btnBrowse.onclick = () => fileInput.click();
-      fileInput.onchange = (e) => {
-        const file = /** @type {HTMLInputElement} */ (e.target).files[0];
-        if (file) handleUpload(file);
-      };
-    }
-
-    if (dropzone) {
-      dropzone.ondragover = (e) => {
-        e.preventDefault();
-        dropzone.dataset.tone = 'ok';
-      };
-      dropzone.ondragleave = () => {
-        dropzone.dataset.tone = 'plain';
-      };
-      dropzone.ondrop = (e) => {
-        e.preventDefault();
-        dropzone.dataset.tone = 'plain';
-        const file = e.dataTransfer.files[0];
-        if (file) handleUpload(file);
-      };
-    }
-
-    modal.querySelector('#btn-refresh-local-isos')?.addEventListener('click', async () => {
-      await Promise.all([loadVmDashboard(), loadLibrary()]);
-      renderLocalIsoList();
-      renderCatalogCards();
-      showToast(t('toast.iso_list_refreshed', 'ISO list refreshed.'), 'info');
-    });
-  }
-
-  // Real Streaming Upload Implementation
-  function handleUpload(file) {
-    if (!file) return;
-    const progCard = modal.querySelector('#iso-upload-progress-card');
-    const progBar = modal.querySelector('#upload-progress-bar');
-    const progFilename = modal.querySelector('#upload-filename');
-    const progRate = modal.querySelector('#upload-rate');
-
-    if (progCard) progCard.style.display = 'block';
-    if (progFilename) progFilename.textContent = file.name;
-    if (progBar) progBar.style.width = '0%';
-    if (progRate) progRate.textContent = t('ui.starting_upload', 'Starting upload…');
-
-    const xhr = new XMLHttpRequest();
-    let lastTime = Date.now();
-    let lastLoaded = 0;
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        const pct = Math.round((e.loaded / e.total) * 100);
-        const now = Date.now();
-        const dt = (now - lastTime) / 1000;
-        if (dt >= 0.25) {
-          const speed = (e.loaded - lastLoaded) / (1024 * 1024) / dt;
-          lastTime = now;
-          lastLoaded = e.loaded;
-          if (progRate) progRate.textContent = `${formatFixed(speed, 1)} MB/s (${pct}%)`;
-        }
-        if (progBar) progBar.style.width = `${pct}%`;
-      }
-    };
-
-    xhr.onload = async () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        if (progBar) progBar.style.width = '100%';
-        if (progRate) progRate.textContent = t('ui.upload_complete', 'Upload complete');
-        showToast(
-          t('viso.up_named', "ISO '{name}' was uploaded to {path}", { name: file.name, path: dirOf() }),
-          'success'
-        );
-        await Promise.all([loadVmDashboard(), loadLibrary()]);
-        renderLocalIsoList();
-        renderCatalogCards();
-        document.getElementById('fm-refresh-btn')?.click();
-      } else {
-        let errDetail = 'Upload failed';
-        try {
-          const errObj = JSON.parse(xhr.responseText);
-          if (errObj && errObj.detail) errDetail = errObj.detail;
-        } catch (_) {}
-        showToast(t('toast.upload_failed', 'Upload failed: {errDetail}', { errDetail: errDetail }), 'error');
-        if (progRate) progRate.textContent = t('viso.upload_error', 'Error: {error}', { error: errDetail });
-      }
-    };
-
-    xhr.onerror = () => {
-      showToast(t('toast.network_error_while_uploading_iso', 'Network error while uploading ISO'), 'error');
-      if (progRate) progRate.textContent = t('ui.network_error', 'Network error');
-    };
-
-    xhr.open('POST', '/api/vms/isos/upload');
-    xhr.setRequestHeader('x-filename', file.name);
-    for (const [name, value] of Object.entries(pageHeaders())) xhr.setRequestHeader(name, value);
-    xhr.withCredentials = true;
-    xhr.send(file);
-  }
-
-  // Populate or refresh local ISOs
-  function renderLocalIsoList() {
-    const localList = modal.querySelector('#local-iso-list');
-    if (!localList) return;
-    const manage = mayManageVms(); // an account that may only look sees no Create, Delete or upload
-
-    const images = libraryList();
-    if (!images.length) {
-      localList.innerHTML = `<div class="vmi-xs-muted-3">${escapeHtml(t('viso.none', 'No ISO images in {path} yet.', { path: dirOf() }))}</div>`;
-    } else {
-      localList.innerHTML = images
-        .map(
-          (iso) => `
-        <div class="vmi-row-box-2">
-          <div class="vmi-row-3">
-            <span class="vmi-fs18">💿</span>
-            <div class="vmi-grow-3">
-              <div class="vmi-xs-bold-strong-2">${escapeHtml(iso.name)}${iso.disk_image ? ` <span class="kb-tag kb-tag--plain">${escapeHtml(t('viso.disk_image', 'Disk image'))}</span>` : ''}</div>
-              <div class="vmi-xs-muted-mono">${escapeHtml(iso.path)}</div>
-            </div>
-          </div>
-          <div class="vmi-row-4">
-            <span class="vmi-xs-semi-muted">${iso.size_formatted}</span>
-            <button class="btn-pill-toggle btn-boot-iso" data-path="${escapeHtml(iso.path)}"${manage && !iso.disk_image ? '' : ' hidden'} style="color: var(--kb-text-accent);">${ico('▶')} ${t('viso.boot', 'Create VM')}</button>
-            ${deleteButton(iso, manage)}
-          </div>
-        </div>
-      `
-        )
-        .join('');
-
-      localList.querySelectorAll('.btn-boot-iso').forEach((btn) => {
-        btn.onclick = () => {
-          const path = btn.dataset.path;
-          if (window.DockManager) window.DockManager.minimize('vm-iso-manager');
-          else modal.style.display = 'none';
-          openVmCreateWizard({ isoPath: path }); // the one way to make a machine, on this disc
-        };
-      });
-
-      localList.querySelectorAll('.btn-delete-iso').forEach((btn) => {
-        btn.onclick = () => {
-          const path = btn.dataset.path;
-          const name = btn.dataset.name;
-          const said = deleteWords(name, btn.dataset.disk === '1');
-          showConfirmToast(
-            said.title,
-            t('viso.delete_q', 'Delete “{name}” from storage? This can’t be undone.', { name }),
-            async () => {
-              try {
-                await api.delete(`/api/vms/isos?path=${encodeURIComponent(path)}`);
-                showToast(said.done, 'info');
-                await Promise.all([loadVmDashboard(), loadLibrary()]);
-                renderLocalIsoList();
-                renderCatalogCards();
-                document.getElementById('fm-refresh-btn')?.click();
-              } catch (err) {
-                showToast(said.failed(err.message), 'error');
-              }
-            }
-          );
-        };
-      });
-    }
-  }
-
-  // Live Catalog Downloader & Task Poller
-  function trackDownload(catalogId, taskId) {
-    if (_isoPollTimers[catalogId]) clearInterval(_isoPollTimers[catalogId]);
-    _isoPollTimers[catalogId] = setInterval(async () => {
-      try {
-        const tasks = await api.get('/api/vms/catalog/tasks');
-        const task = (tasks || []).find((t) => t.catalog_id === catalogId || t.task_id === taskId);
-        if (!task) return;
-
-        const targetProg = modal.querySelector(`#prog-wrap-${catalogId}`);
-        const targetBar = modal.querySelector(`#prog-bar-${catalogId}`);
-        const targetPct = modal.querySelector(`#prog-pct-${catalogId}`);
-        const targetStat = modal.querySelector(`#prog-stat-${catalogId}`);
-        const btn = modal.querySelector(`.btn-dl-catalog[data-id="${catalogId}"]`);
-
-        if (targetProg) targetProg.style.display = 'block';
-        if (targetBar) targetBar.style.width = `${task.progress_pct || 0}%`;
-        if (targetPct) targetPct.textContent = `${task.progress_pct || 0}%`;
-
-        if (task.status === 'downloading') {
-          if (targetStat) {
-            targetStat.textContent = t('viso.downloading', 'Downloading… {speed} MB/s ({pct}%)', {
-              speed: task.speed_mb_s || 0,
-              pct: task.progress_pct || 0,
-            });
-            targetStat.dataset.tone = 'ok';
-          }
-          if (btn) {
-            btn.disabled = true;
-            setIconLabel(btn, '⏳', t('ui.downloading', 'Downloading…'));
-          }
-        } else if (task.status === 'completed') {
-          clearInterval(_isoPollTimers[catalogId]);
-          delete _isoPollTimers[catalogId];
-          if (targetBar) targetBar.style.width = '100%';
-          if (targetPct) targetPct.textContent = t('preview.actual_size', '100%');
-          if (targetStat) {
-            targetStat.textContent = t('viso.dl_to', 'Downloaded to {path}', { path: dirOf() });
-            targetStat.dataset.tone = 'ok';
-          }
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = t('ui.ready', '✓ Ready');
-            btn.dataset.tone = 'ok';
-          }
-          showToast(
-            t('viso.dl_named', "Downloaded '{name}' to {path}", {
-              path: dirOf(),
-              name: task.name || catalogId,
-            }),
-            'success'
-          );
-          await Promise.all([loadVmDashboard(), loadLibrary()]);
-          renderCatalogCards();
-          renderLocalIsoList();
-          document.getElementById('fm-refresh-btn')?.click();
-        } else if (task.status === 'failed' || task.status === 'checksum_mismatch') {
-          clearInterval(_isoPollTimers[catalogId]);
-          delete _isoPollTimers[catalogId];
-          if (targetStat) {
-            targetStat.textContent = t('viso.failed', 'Failed: {error}', {
-              error: task.error || t('viso.checksum', 'the checksum did not match'),
-            });
-            targetStat.dataset.tone = 'crit';
-          }
-          if (btn) {
-            btn.disabled = false;
-            setIconLabel(btn, '⬇', t('ui.retry', 'Retry'));
-            btn.style.opacity = '1';
-          }
-          showToast(t('toast.download_failed', 'Download failed: {error}', { error: task.error || 'Error' }), 'error');
-        }
-      } catch (_) {}
-    }, 800);
-  }
-
-  // Render Official Catalog Cards with Real Live In-Storage Detection
-  function renderCatalogCards(catalogList) {
-    const manage = mayManageVms(); // no Download or Create for an account that may only look
-    const container = modal.querySelector('#catalog-grid-container');
-    if (!container) return;
-
-    const list = catalogList || OFFICIAL_ISO_CATALOG;
-    container.innerHTML = list
-      .map((item) => {
-        const inStorage = [...(vmState.isos || []), ...(vmState.diskImages || [])].some(
-          (iso) =>
-            iso.name.toLowerCase() === item.filename.toLowerCase() ||
-            (iso.path && iso.path.toLowerCase().endsWith(item.filename.toLowerCase()))
-        );
-
-        return `
-        <div class="catalog-card glassmorphic-card kb-box" style="padding: 14px;">
-          <div class="vmi-row-5">
-            <div>
-              <span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 6px; color: var(--kb-text-accent);">${item.badge}</span>
-              ${inStorage ? `<span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 6px; margin-left: 6px; color: var(--kb-text-ok);">${ico('✓')} ${t('viso.in_storage', 'On this NAS')}</span>` : ''}
-              <div class="vmi-fs13-bold-strong-2">${escapeHtml(item.name)}</div>
-            </div>
-            <span class="vmi-xs-bold-muted">${item.size_formatted}</span>
-          </div>
-          <div class="vmi-xs-muted-4">${escapeHtml(item.desc || item.description || '')}</div>
-          
-          <!-- Download Progress Bar (Hidden by default or shown if in-flight) -->
-          <div id="prog-wrap-${item.id}" style="${inStorage ? 'display: block;' : 'display: none;'} margin-bottom: 10px;">
-            <div class="vmi-row-xs-2">
-              <span id="prog-stat-${item.id}" style="color: ${inStorage ? 'var(--kb-text-ok)' : 'var(--kb-text-accent)'};">${inStorage ? escapeHtml(t('viso.dl_to', 'Downloaded to {path}', { path: dirOf() })) : t('viso.ready', 'Ready')}</span>
-              <span class="vmi-bold-strong" id="prog-pct-${item.id}">${inStorage ? '100%' : '0%'}</span>
-            </div>
-            <div class="vmi-box-3">
-              <div id="prog-bar-${item.id}" style="width: ${inStorage ? '100%' : '0%'}; height: 100%; background: ${inStorage ? 'var(--kb-text-ok)' : 'var(--kb-text-accent)'}; transition: width 0.2s;"></div>
-            </div>
-          </div>
-
-          <div class="vmi-row-6">
-            <span class="vmi-xs-muted-mono">${item.arch || item.architecture || 'x86_64'} • ${item.kernel || 'Linux'}</span>
-            <div class="vmi-row-7">
-              ${
-                inStorage
-                  ? `
-                <button class="btn-pill-toggle btn-boot-catalog-iso" data-filename="${escapeHtml(item.filename)}"${item.disk || !manage ? ' hidden' : ''} style="color: var(--kb-text-accent);">
-                  ${ico('▶')} ${t('viso.boot', 'Create VM')}
-                </button>
-                <button class="btn-save-preset btn-dl-catalog" data-id="${item.id}" disabled style="padding: 5px 10px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-ok);">
-                  ${ico('✓')} ${t('viso.ready', 'Ready')}
-                </button>
-              `
-                  : `
-                <button class="btn-save-preset btn-dl-catalog" data-id="${item.id}"${manage ? '' : ' hidden'} style="padding: 5px 12px; font-size: var(--kb-fs-xs); font-weight: 700; background: var(--brand); color: var(--accent-contrast-fg);">
-                  <span>${ico('⬇')} ${t('viso.download', 'Download')}</span>
-                </button>
-              `
-              }
-            </div>
-          </div>
-        </div>
-      `;
-      })
-      .join('');
-
-    // Bind 1-click Download buttons
-    container.querySelectorAll('.btn-dl-catalog:not(:disabled)').forEach((btn) => {
-      btn.onclick = async () => {
-        const id = btn.dataset.id;
-        btn.disabled = true;
-        setIconLabel(btn, '⏳', t('ui.connecting_2', 'Connecting…'));
-
-        const targetProg = modal.querySelector(`#prog-wrap-${id}`);
-        const targetStat = modal.querySelector(`#prog-stat-${id}`);
-        if (targetProg) targetProg.style.display = 'block';
-        if (targetStat) {
-          targetStat.textContent = t('ui.contacting_download_mirror', 'Contacting download mirror…');
-          targetStat.dataset.tone = 'ok';
-        }
-
-        try {
-          const res = await api.post(`/api/vms/catalog/${id}/download`);
-          if (res && res.status === 'already_present') {
-            showToast(t('viso.exists_in', 'That ISO is already in {path}', { path: dirOf() }), 'info');
-            await Promise.all([loadVmDashboard(), loadLibrary()]);
-            renderCatalogCards();
-            renderLocalIsoList();
-            return;
-          }
-          trackDownload(id, res.task_id);
-        } catch (err) {
-          showToast(
-            t('toast.failed_to_initiate_download', 'Failed to initiate download: {error}', { error: err.message }),
-            'error'
-          );
-          if (targetStat) {
-            targetStat.textContent = t('viso.error', 'Error: {error}', { error: err.message });
-            targetStat.dataset.tone = 'crit';
-          }
-          btn.disabled = false;
-          setIconLabel(btn, '⬇', t('ui.retry', 'Retry'));
-        }
-      };
-    });
-
-    // Bind Boot buttons
-    container.querySelectorAll('.btn-boot-catalog-iso').forEach((btn) => {
-      btn.onclick = () => {
-        const fn = btn.dataset.filename;
-        const isoObj = (vmState.isos || []).find((i) => i.name.toLowerCase() === fn.toLowerCase());
-        const dir = vmState.telemetry?.iso_dir;
-        const isoPath = isoObj ? isoObj.path : dir ? `${String(dir).replace(/\/+$/, '')}/${fn}` : '';
-        if (window.DockManager) window.DockManager.minimize('vm-iso-manager');
-        else modal.style.display = 'none';
-        openVmCreateWizard({ isoPath });
-      };
-    });
-  }
-
-  // Tab switching logic
-  const tabBtnCatalog = modal.querySelector('#tab-btn-catalog');
-  const tabBtnLocal = modal.querySelector('#tab-btn-local');
-  const tabContentCatalog = modal.querySelector('#tab-content-catalog');
-  const tabContentLocal = modal.querySelector('#tab-content-local');
-
-  function switchTab(tab) {
-    if (tab === 'local') {
-      tabBtnLocal?.classList.add('active');
-      tabBtnCatalog?.classList.remove('active');
-      if (tabContentLocal) tabContentLocal.style.display = 'block';
-      if (tabContentCatalog) tabContentCatalog.style.display = 'none';
-    } else {
-      tabBtnCatalog?.classList.add('active');
-      tabBtnLocal?.classList.remove('active');
-      if (tabContentCatalog) tabContentCatalog.style.display = 'block';
-      if (tabContentLocal) tabContentLocal.style.display = 'none';
-    }
-  }
-
-  if (tabBtnCatalog) tabBtnCatalog.onclick = () => switchTab('catalog');
-  if (tabBtnLocal) tabBtnLocal.onclick = () => switchTab('local');
-  switchTab(initialTab);
-
-  if (window.DockManager) {
-    window.DockManager.restore('vm-iso-manager');
-  } else {
-    modal.style.display = 'flex';
-  }
-  bringToFront(modal);
-
-  if (modal._unbindTrap) {
-    try {
-      modal._unbindTrap();
-    } catch (_) {}
-    modal._unbindTrap = null;
-  }
-  modal._unbindTrap = trapFocus(modal, () => {
-    const closeBtn = modal.querySelector('#iso-modal-close');
-    if (closeBtn) closeBtn.click();
-    else {
-      modal.classList.add('window-minimized');
-      modal.classList.remove('open');
-      modal.style.setProperty('display', 'none', 'important');
-    }
-  });
-
-  // Load and render both tabs: what is known now, then the installer folders read once
-  renderLocalIsoList();
-  renderCatalogCards();
-  loadLibrary().then(() => {
-    renderLocalIsoList();
-    renderCatalogCards();
-  });
-
-  // Fetch live catalog and active tasks from backend
-  try {
-    const [remoteCatalog, tasks] = await Promise.all([
-      api.get('/api/vms/catalog').catch(() => null),
-      api.get('/api/vms/catalog/tasks').catch(() => null),
-    ]);
-
-    if (remoteCatalog && remoteCatalog.length > 0) {
-      renderCatalogCards(remoteCatalog);
-    }
-
-    if (tasks && tasks.length > 0) {
-      tasks.forEach((t) => {
-        if (t.status === 'downloading') {
-          trackDownload(t.catalog_id, t.task_id);
-        }
-      });
-    }
-  } catch (_) {}
+/** For tests: the page's state back to empty. */
+export function resetDiscs() {
+  Object.assign(st, { list: [], catalog: [], tasks: [], query: '', tab: 'local', upload: null, loaded: false });
+  xhr = null;
+  stopFollowing();
 }

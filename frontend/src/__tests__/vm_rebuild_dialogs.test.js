@@ -2,7 +2,7 @@
  *  and the live refresh, driven as a person would. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
-import { showToast } from '../toast.js';
+import { showDangerConfirm, showToast } from '../toast.js';
 import { vmState } from '../components/vm/state.js';
 import { openVmCreateWizard, plannedSteps, stepProblem, newWizardState } from '../components/vm/create-wizard.js';
 import {
@@ -15,7 +15,8 @@ import {
   fitToHost,
 } from '../components/vm/create-choices.js';
 import { openWhyStopped } from '../components/vm/why-stopped.js';
-import { openAllBackups, mountVmBackups } from '../components/vm/backups.js';
+import { mountVmBackups } from '../components/vm/backups.js';
+import { openAllBackups } from '../components/vm/backups-all.js';
 import { openCloneDialog, openExportDialog } from '../components/vm/clone-export.js';
 import { extraItems, mountConsoleExtras, openTypeDialog, suggestedLayout } from '../components/vm/console-extras.js';
 import { startLive, stopLive, liveRunning, LIST_EVERY_MS } from '../components/vm/live.js';
@@ -472,22 +473,53 @@ describe('why it stopped, backups, copies and exports (VM rebuild)', () => {
     expect(modal.querySelector('.vmx-log').textContent).toBe('qemu said no');
   });
 
-  it('lists backups of deleted machines and restores one as a new machine', async () => {
-    const modal = await openAllBackups();
-    const rows = [...modal.querySelectorAll('.vmx-bk')];
-    expect(rows[0].textContent).toContain('Machine deleted');
-    expect(rows[0].querySelector('[data-bk-act="replace"]')).toBeNull();
-    expect(rows[1].querySelector('[data-bk-act="replace"]')).not.toBeNull();
-    rows[0].querySelector('[data-bk-act="new"]').click();
-    const ask = document.getElementById('modal-vm-restore-new');
-    expect(ask.querySelector('#vmx-restore-name').value).toBe('old-pihole-restored');
-    ask.querySelector('[data-x="go"]').click();
+  it('lists backups of deleted machines and restores one as a new machine (VMBackupsAll)', async () => {
+    document.body.innerHTML = '<div class="vmba" id="vm-backups" hidden></div>';
+    const page = await openAllBackups();
+    const cards = [...page.querySelectorAll('.vmba-card')];
+    expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual(['web', 'old-pihole']); // machines first
+    expect(cards[1].textContent).toContain('Machine deleted');
+    expect(cards[1].querySelector('[data-ba="now"]')).toBeNull();
+    expect(cards[1].querySelector('[data-ba="restore"]').textContent).toBe('Restore as new…');
+    cards[1].querySelector('[data-ba="restore"]').click();
+    const panel = page.querySelector('.vmba-panel');
+    expect(panel.querySelector('input[value="back"]')).toBeNull(); // nothing to put back
+    expect(panel.querySelector('input[value="new"]').checked).toBe(true);
+    expect(panel.querySelector('#vmba-new-name').value).toBe('old-pihole');
+    panel.querySelector('[data-ba="go"]').click();
     await flush(10);
     expect(api.post).toHaveBeenCalledWith(
       '/api/vms/backups/b1/restore',
-      { as_new: true, name: 'old-pihole-restored' },
+      { as_new: true, name: 'old-pihole' },
       { confirmed: true }
     );
+  });
+
+  it('starts a restore on "As a new machine", and puts a running machine back only once it is off', async () => {
+    document.body.innerHTML = '<div class="vmba" id="vm-backups" hidden></div>';
+    const page = await openAllBackups();
+    page.querySelector('[data-group="v1"] [data-ba="restore"]').click();
+    let panel = page.querySelector('.vmba-panel');
+    expect(page.querySelector('[data-bk="b2"]').classList.contains('is-picked')).toBe(true);
+    expect(panel.querySelector('input[value="new"]').checked).toBe(true);
+    expect(panel.querySelector('input[value="back"]').disabled).toBe(true); // web runs
+    expect(panel.textContent).toContain('Shut web down first, or restore the backup as a new machine.');
+    expect(panel.querySelector('#vmba-new-name').value).toBe('web 2'); // its name is taken
+    vmState.list[0].state = 'stopped';
+    page.querySelector('[data-ba="close"]').click();
+    expect(page.querySelector('.vmba-panel')).toBeNull();
+    page.querySelector('[data-group="v1"] [data-ba="restore"]').click();
+    panel = page.querySelector('.vmba-panel');
+    const back = panel.querySelector('input[value="back"]');
+    back.checked = true;
+    back.dispatchEvent(new Event('change', { bubbles: true }));
+    panel = page.querySelector('.vmba-panel');
+    expect(panel.querySelector('.vmba-name').hidden).toBe(true);
+    expect(panel.querySelector('[data-ba="go"]').textContent).toBe('Put it back');
+    panel.querySelector('[data-ba="go"]').click();
+    expect(showDangerConfirm).toHaveBeenCalled();
+    await showDangerConfirm.mock.calls.at(-1)[1]();
+    expect(api.post).toHaveBeenCalledWith('/api/vms/backups/b2/restore', {}, { confirmed: true });
   });
 
   it('backs up a running machine as a job with progress, and says it keeps running', async () => {

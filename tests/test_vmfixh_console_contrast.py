@@ -69,7 +69,7 @@ def test_the_vm_dialog_colours_reach_4_5_to_1(theme, mode):
     card = colour(toks, "--card") if "--card" in toks else surface
     for bg in (surface, card):
         assert contrast(colour(toks, "--kb-text-strong"), bg) >= 4.5  # .btn-console-act, the labels
-        ok = colour(toks, "--kb-text-ok")  # .qemu-process-badge.active on its 10 % tint
+        ok = colour(toks, "--kb-text-ok")  # a running badge on its 10 % tint
         assert contrast(ok, mix(ok, bg, 0.10)) >= 4.5, (theme, mode, "running badge")
         warn = colour(toks, "--kb-text-warn")
         assert contrast(warn, mix(warn, bg, 0.10)) >= 4.5, (theme, mode, "paused badge")
@@ -85,7 +85,6 @@ def test_the_rules_use_those_tokens():
 
     assert "color: var(--kb-text-strong)" in rule(".btn-console-act")
     assert "var(--kb-confirm-ok)" in rule(".btn-console-act.vmcon-go")
-    assert "color: var(--kb-text-ok)" in rule(".qemu-process-badge.active")
-    assert "var(--kb-text-ok) 10%" in rule(".qemu-process-badge.active")
+    assert "\n.qemu-process-badge" not in css  # the old running badge left with the speed check's rebuild
     for sel in (".btn-console-act", ".vnc-key-item", ".boot-order-label", ".firmware-label"):
         assert "#cbd5e1" not in rule(sel)

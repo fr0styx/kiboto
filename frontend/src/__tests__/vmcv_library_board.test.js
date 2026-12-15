@@ -130,11 +130,25 @@ describe('the library head and the Memory card (VMLibrary)', () => {
     expect($('#btn-vm-create').textContent).toContain('New machine');
     expect($('#vm-tools-menu [aria-controls="vm-tools"]')).not.toBeNull();
     expect([...document.querySelectorAll('#vm-tools [data-cmd]')].map((b) => b.dataset.cmd)).toEqual([
-      'isos',
       'devices',
       'refresh',
     ]);
-    expect(toolItems(false).map((i) => i.cmd)).toEqual(['isos', 'refresh']); // Devices changes the host
+    expect(toolItems(false).map((i) => i.cmd)).toEqual(['refresh']); // Devices changes the host
+    // Disc images has its own button beside Backups (VMDiscs), and opens as a page of the window
+    expect($('#btn-vm-discs').textContent).toBe('Disc images');
+    expect($('#btn-vm-discs').parentElement.nextElementSibling.id).toBe('btn-vm-backups');
+    expect(toolItems(true, true).map((i) => i.cmd)).toEqual(['isos', 'devices', 'refresh']); // a phone: in "⋯"
+    $('#btn-vm-discs').click();
+    await flush();
+    expect($('#vm-discs').hidden).toBe(false);
+    expect($('#vm-lib').hidden).toBe(true);
+    $('#btn-vm-backups').click(); // one page at a time
+    await flush();
+    expect($('#vm-discs').hidden).toBe(true);
+    expect($('#vm-backups').hidden).toBe(false);
+    $('#vm-backups [data-ba="back"]').click();
+    expect($('#vm-backups').hidden).toBe(true);
+    expect($('#vm-lib').hidden).toBe(false);
   });
 
   it('shows memory as a bar with the GB of each part, and the virtualization and backup lines', async () => {

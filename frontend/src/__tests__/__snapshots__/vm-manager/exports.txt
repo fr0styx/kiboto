@@ -1,4 +1,3 @@
-OFFICIAL_ISO_CATALOG: object
 _activeRfb: object
 _activeSerialWs: object
 _consoleReconnectAttempts: number
@@ -21,6 +20,7 @@ hideConsoleBanner: function(0)
 initVmManager: function(0)
 kvmChecks: function(1)
 loadVmDashboard: function(0)
+openDiscsPage: function(0)
 openIsoManagerModal: function(0)
 openKvmDiagnosticsModal: function(0)
 openQemuErrorModal: function(2)

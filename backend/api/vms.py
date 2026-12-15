@@ -548,14 +548,22 @@ def list_vms(
 
 @router.get("/isos", dependencies=[Depends(require_scope("vms:read", "system:config"))])
 def get_discovered_isos(with_disks: bool = False):
-    """Lists available ISO and OS installation images. with_disks (the ISO library): also the disk
-    images in the same folders, marked disk_image: exports (exports/*.qcow2, *.ova), downloaded
-    cloud images and ready-made disks, so they can be seen and deleted there too."""
+    """Lists available ISO and OS installation images. with_disks (the Disc images page): also the
+    disk images in the same folders, marked disk_image: exports (exports/*.qcow2, *.ova), downloaded
+    cloud images and ready-made disks, so they can be seen and deleted there too; and with each,
+    used_by: the machines that have it in a CD drive or were made from it."""
     isos = vm_host.scan_isos()
     if not with_disks:
         return isos
+    from backend.services import vm_disc_use
+
     disks = vm_host.scan_isos(exts=(*vm_host.DISK_IMAGE_EXTS, ".ova"))
-    return isos + [{**d, "disk_image": True} for d in disks]
+    # used_by (the Disc images page): the machines naming each file, from their saved settings only
+    table = vm_disc_use.uses()
+    return [
+        {**i, "used_by": vm_disc_use.used_by(i["path"], table)}
+        for i in isos + [{**d, "disk_image": True} for d in disks]
+    ]
 
 
 @router.get("/disk-images", dependencies=[Depends(require_scope("vms:read", "system:config"))])
@@ -697,6 +705,15 @@ def delete_iso_image(
 
     if not os.path.exists(real_path):
         raise HTTPException(status_code=404, detail="ISO file not found.")
+    from backend.services import vm_disc_use
+
+    holders = vm_disc_use.in_a_drive(real_path)
+    if holders:  # the machine would lose its disc at its next start, or while it runs
+        raise HTTPException(
+            status_code=409,
+            detail=f"{', '.join(holders)} still has this disc in its CD drive. "
+            "Take it out first: Devices on the machine's page.",
+        )
 
     try:
         os.remove(real_path)
