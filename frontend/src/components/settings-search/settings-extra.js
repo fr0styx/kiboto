@@ -135,6 +135,13 @@ export const DRAWN = [
   ['offsite-backup-mount', 'offsite.title', 'Copies outside this Kiboto', '', ''],
   ['snapshot-schedules-mount', 'snap.schedules_title', 'Folders that keep earlier versions', '', ''],
   ['phone-backup-mount', 'phone.title', 'Back up my phone', '', ''],
+  [
+    'pc-backup-mount',
+    'pcb.title',
+    'Computers',
+    'pcb.search_desc',
+    'Whole Windows, Mac and Linux computers backed up to this NAS by the UrBackup app.',
+  ],
   ['two-way-sync-mount', 'sync2.title', 'Two-way sync with the cloud', '', ''],
   ['protection-jobs-mount', 'prot.title', 'What protects your data', '', ''],
   ['kib-folders-mount', 'ai.index_folder_title', 'Kib can read these folders', '', ''],

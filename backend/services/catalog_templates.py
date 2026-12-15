@@ -625,6 +625,7 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "webui_path": "/",
         "env": {**PUID},
         "volumes": {"database": "/var/urbackup", "backups": "/backups"},
+        "share_folders": {"backups": "PC backups"},  # mkt-f: on a shared folder the administrator picks
         "credentials": {
             "note": (
                 "First open Settings -> Users and create the admin account: until then anyone on your network "

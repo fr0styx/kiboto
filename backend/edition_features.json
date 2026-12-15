@@ -441,6 +441,11 @@
    "linux": "check",
    "os": "check"
   },
+  "pc_backup": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "photo_viewer": {
    "beside": "yes",
    "linux": "yes",

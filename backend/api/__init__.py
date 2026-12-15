@@ -68,6 +68,7 @@ from backend.api.offsite import router as offsite_router  # noqa: E402
 from backend.api.oidc import ldap_router
 from backend.api.oidc import router as oidc_router
 from backend.api.passkeys import router as passkeys_router  # noqa: E402
+from backend.api.pc_backup import router as pc_backup_router
 from backend.api.photo_import import router as photo_import_router
 from backend.api.photos_app import router as photos_app_router
 from backend.api.portal_admin import router as portal_admin_router
@@ -153,6 +154,7 @@ api_router.include_router(diagnostics_router)
 api_router.include_router(notifications_router)
 api_router.include_router(metrics_router)
 api_router.include_router(backup_router)
+api_router.include_router(pc_backup_router)  # Backup › Computers on the catalog's UrBackup (mkt-f)
 api_router.include_router(chassis_router)
 api_router.include_router(storage_router)
 api_router.include_router(webdav_router)

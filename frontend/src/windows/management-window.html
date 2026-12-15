@@ -93,7 +93,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/encrypted" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-enc" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="ef.title">Encrypted folders</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/links" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-links" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="setcv.page_links">Links from this NAS</span></button>
           </div>
-          <!-- setcv-e/f: a group of pages, each a part of the one pane (SettingsMap) -->
+          <!-- setcv-e/f: pages, parts of one pane -->
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="backup" aria-expanded="false" aria-controls="mgmt-pages-backup" title="Backup" data-i18n-title="mgmt.sidebar_backup">
             <svg class="mgmt-sidebar-svg"><use href="#i-save"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_backup">Backup</span>
@@ -104,6 +104,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/copies" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-copies" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_copies">Copies elsewhere</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/versions" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-versions" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="fmdet.versions">Earlier versions</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/devices" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-devices" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="bk.devices_title">Phones and computers</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/computers" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-computers" data-route="backup/computers"><span class="mgmt-sidebar-text" data-i18n="pcb.title">Computers</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="backup/settings" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="bkp-settings" data-route="backup"><span class="mgmt-sidebar-text" data-i18n="setcv.page_own">Kiboto’s own settings</span></button>
           </div>
           <button class="mgmt-sidebar-item" data-settings-group="apps" data-settings-page="apps/apps" data-own-head data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-apps" data-route="app-list" title="Apps" data-i18n-title="setx.apps">
@@ -2716,7 +2717,7 @@
               </section>
             </div>
             <div id="mgmt-pane-backups" class="mgmt-tab-pane" style="display: none;">
-              <!-- six pages, a part each (setcv-e, SettingsMap): settings-nav.js shows the open one -->
+              <!-- seven pages, parts (setcv-e) -->
               <div class="set-part" id="bkp-safe">
               <section id="backup-verdict" class="bk-verdict" aria-labelledby="bk-verdict-title" hidden>
                 <h2 id="bk-verdict-title" class="account-h" data-i18n="bk.v_title">Are your files safe?</h2>
@@ -2833,6 +2834,7 @@
               <p class="bk-desc"><span data-i18n="bk.devices_pc">A Mac backs up with Time Machine and a PC with File History to a shared folder here.</span> <a class="net-link" href="#/shares" data-i18n="bk.devices_pc_link">Shared folders</a></p>
             </section>
               </div>
+              <div class="set-part" id="bkp-computers"><section id="pc-backup-mount"></section></div>
               <div class="set-part" id="bkp-settings">
               <section id="pool-copy-card" class="bk-verdict" aria-labelledby="pcopy-title" data-admin-only hidden></section>
             <div class="drawer-card bk-section">

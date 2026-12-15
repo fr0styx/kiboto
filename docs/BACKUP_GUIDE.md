@@ -46,11 +46,14 @@ computer. With several PCs, **UrBackup** keeps them all in one place: you see on
 which PC was last backed up, and the schedule, the retention and the restores are managed
 there too.
 
-1. In Kiboto, open **Apps → Get apps**, find **UrBackup (PC backups)** and install it.
-   Its backups go to `appdata/urbackup/backups`; move that folder to a share with room if
-   your appdata disk is small.
-2. Open its web page (port 55414). **First** go to UrBackup's **Settings → Users** and create the
-   admin account: until you do, anyone on your network can open the page.
+1. In Kiboto, open **Settings → Backup → Computers** and press **Set it up** (or find
+   **UrBackup (PC backups)** under **Apps → Get apps**). Under **Keep on a share** pick the
+   shared folder the backups go to; left in the app's own folder they go to
+   `appdata/urbackup/backups`.
+2. Back on **Computers**, press **Connect** and choose the name and password of UrBackup's
+   administrator: until it has one, anyone on your network can open its page. Kiboto also
+   makes an account of its own there that can only read which PCs are backed up, so the
+   page lists each PC with its last backups and Kiboto tells you when one falls behind.
 3. Choose **Add new client → Internet client**, give the PC a name and note the server
    address and key it shows. (Inside Docker the server can't find PCs by itself, so each
    PC is added once by hand.)

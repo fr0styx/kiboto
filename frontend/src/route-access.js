@@ -27,6 +27,7 @@ export const ROUTE_SCOPES = {
   'drives/damaged': ['shares:read', 'shares:user_write', 'storage:read', 'storage:write', 'storage:admin'],
   shares: ['shares:manage', 'storage:admin'],
   backup: ['backup:read', 'backup:manage'],
+  'backup/computers': ['system:config'], // Backup › Computers, administrators only (mkt-f)
   users: ['users:read'],
   network: ['system:config'],
   power: ['hardware:read', 'system:power'],

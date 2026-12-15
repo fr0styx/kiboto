@@ -3,8 +3,10 @@
 
 A backup that silently stopped is the worst kind: everything looks fine until the
 day it's needed. Once an hour this looks at every scheduled backup (Hyper-Backup
-jobs, offsite restic repositories, snapshot schedules that failed, replication) and sends one alert a day for each that has
-no successful run within twice its interval, or whose last run failed.
+jobs, offsite restic repositories, snapshot schedules that failed, replication, the
+computers the UrBackup app backs up) and sends one alert a day for each that has no
+successful run within twice its interval (a computer: its late days), or whose last
+run failed.
 """
 
 import logging
@@ -85,6 +87,9 @@ def overdue_backups(now: float | None = None) -> list[dict[str, Any]]:
         out.extend(vm_backup_plans.overdue(now))  # ADR 0015
     except (OSError, ValueError, TypeError):
         logger.debug("backup_watch: machine backup plans unreadable", exc_info=True)
+    from backend.services import pc_backup
+
+    out.extend(pc_backup.overdue(now))  # computers UrBackup backs up (mkt-f); never raises
     return out
 
 

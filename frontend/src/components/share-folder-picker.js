@@ -31,6 +31,7 @@ function folderLabel(label) {
     Files: t('catalog.sf_files', 'Files'),
     'Synced folders': t('catalog.sf_synced', 'Synced folders'),
     'Files to browse': t('catalog.sf_browse', 'Files to browse'),
+    'PC backups': t('catalog.sf_pc_backups', 'PC backups'),
   };
   return names[label] || label;
 }

@@ -364,6 +364,8 @@ export function loadBackupPane(doc = document) {
   whenOpen(sync2, () => import('../two-way-sync.js').then((m) => m.renderTwoWaySync(sync2)).catch(() => {})); // FEAT-06
   const prot = doc.getElementById('protection-jobs-mount');
   whenOpen(prot, () => import('./protection.js').then((p) => p.installProtectionJobs(prot)).catch(() => {}));
+  const pcs = doc.getElementById('pc-backup-mount'); // Backup › Computers, on UrBackup (mkt-f)
+  whenOpen(pcs, () => import('../pc-backup.js').then((m) => m.renderPcBackup(pcs)).catch(() => {}));
   fetchAndRenderSystemSnapshots(null, { lazy: true });
 }
 

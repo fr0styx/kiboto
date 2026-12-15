@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1396 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1399 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -184,6 +184,9 @@ request and response schemas.
 | `DELETE` | `/api/v1/backup/apps/{backup_id}` | any of `containers:manage`, `backup:write`, `backup:manage` | Deletes an application backup archive from disk and registry |
 | `GET` | `/api/v1/backup/apps/{backup_id}/download` | any of `backup:read`, `backup:manage` | Downloads an application backup archive (.tar.gz) |
 | `POST` | `/api/v1/backup/apps/{backup_id}/restore` | any of `containers:manage`, `backup:write`, `backup:manage` | Restores application configuration and appdata from a backup archive |
+| `GET` | `/api/v1/backup/computers` | `system:config` | Lists the computers the UrBackup app backs up, with their last backups and state |
+| `POST` | `/api/v1/backup/computers/connect` | `system:config` | Makes Kiboto's own read-only account in UrBackup (and UrBackup's first administrator while it has none) |
+| `PUT` | `/api/v1/backup/computers/settings` | `system:config` | Sets the days without a backup after which a computer is late |
 | `GET` | `/api/v1/backup/history` | any of `backup:read`, `backup:manage`, `system:config` | Retrieves recent execution history for backup pipelines |
 | `GET` | `/api/v1/backup/schedule` | any of `backup:read`, `backup:manage`, `system:config` | Lists all scheduled backup jobs |
 | `POST` | `/api/v1/backup/schedule` | any of `backup:write`, `backup:manage`, `system:config` | Creates or updates a scheduled backup job |

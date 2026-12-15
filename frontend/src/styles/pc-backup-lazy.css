@@ -1,0 +1,42 @@
+/* Backup › Computers (pc-backup.js, mkt-f): the computers UrBackup backs up. Loads with that code.
+   Tokens only, nothing forced: every theme, light included, and the window glass come from them. */
+.pcb-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.pcb-bar .btn-pill-toggle { flex-shrink: 0; min-width: 24px; text-decoration: none; }
+/* one grid for the list, each row a subgrid of it: the columns line up from row to row */
+.pcb-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto auto; gap: 6px 0; }
+.pcb-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-glaze-5); }
+.pcb-name, .pcb-when { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pcb-pc { font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.pcb-soft, .pcb-when { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.pcb-row .pcb-tag { justify-self: start; white-space: nowrap; text-transform: none; }
+.pcb-restore { flex-shrink: 0; min-width: 24px; min-height: 28px; }
+.pcb-steps-box { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 10px; }
+.pcb-steps-box[hidden] { display: none; }
+.pcb-steps { margin: 0; padding-left: 22px; list-style: decimal; display: flex; flex-direction: column; gap: 10px; color: var(--kb-text-strong); }
+.pcb-steps > li { display: list-item; line-height: 1.45; }
+.pcb-steps code { overflow-wrap: anywhere; }
+.pcb-link { display: block; margin-top: 4px; }
+.pcb-codes { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
+.pcb-codes code { white-space: nowrap; }
+.pcb-qr { display: block; width: 112px; margin-top: 6px; }
+.pcb-qr svg { display: block; width: 100%; height: auto; }
+.pcb-setup { display: flex; flex-direction: column; gap: 8px; }
+.pcb-setup > p { margin: 0; }
+.pcb-connect { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+.pcb-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.pcb-late { max-width: 420px; margin-top: 10px; }
+.pcb-late select { max-width: 120px; }
+.pcb-warn { margin: 0 0 10px; color: var(--kb-text-warn); }
+.pcb-said { margin: 0; color: var(--kb-text-crit); }
+.pcb-said[hidden] { display: none; }
+.pcb-connect .btn-pill-toggle, .pcb-setup .btn-pill-toggle { align-self: flex-start; flex-shrink: 0; min-width: 24px; }
+
+/* phones: each computer a small card, the restore button on its own line */
+@media (max-width: 600px) {
+  .pcb-list { display: flex; flex-direction: column; }
+  .pcb-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pcb-when { grid-column: 1 / -1; grid-row: 2; }
+  .pcb-tag { grid-column: 2; grid-row: 1; justify-self: end; }
+  .pcb-restore { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
+  .pcb-bar .btn-pill-toggle { min-height: 44px; }
+}

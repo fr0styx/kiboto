@@ -20,7 +20,15 @@ describe("Backup in the report's order (SET-21 stage 4, six pages since setcv-e)
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(pane.querySelector('details.bk-more')).toBeNull(); // nothing folded under "More" now
     const parts = [...pane.querySelectorAll(':scope > .set-part')].map((p) => p.id);
-    expect(parts).toEqual(['bkp-safe', 'bkp-restore', 'bkp-copies', 'bkp-versions', 'bkp-devices', 'bkp-settings']);
+    expect(parts).toEqual([
+      'bkp-safe',
+      'bkp-restore',
+      'bkp-copies',
+      'bkp-versions',
+      'bkp-devices',
+      'bkp-computers',
+      'bkp-settings',
+    ]);
     const own = /** @type {HTMLElement} */ (doc.getElementById('bkp-settings'));
     for (const id of [
       'backup-jobs-mount',

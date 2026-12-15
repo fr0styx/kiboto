@@ -51,11 +51,22 @@ describe('Backup as six pages (SettingsMap)', () => {
       ['backup/copies', 'Copies elsewhere'],
       ['backup/versions', 'Earlier versions'],
       ['backup/devices', 'Phones and computers'],
+      ['backup/computers', 'Computers'], // PC backup on UrBackup (mkt-f)
       ['backup/settings', 'Kiboto’s own settings'],
     ]);
     const parts = nav.pagesOf(group).map((p) => nav.showPart(p)?.id);
-    expect(parts).toEqual(['bkp-safe', 'bkp-restore', 'bkp-copies', 'bkp-versions', 'bkp-devices', 'bkp-settings']);
-    for (const p of nav.pagesOf(group)) expect(p.dataset.route).toBe('backup'); // the same rights as before
+    expect(parts).toEqual([
+      'bkp-safe',
+      'bkp-restore',
+      'bkp-copies',
+      'bkp-versions',
+      'bkp-devices',
+      'bkp-computers',
+      'bkp-settings',
+    ]);
+    // the same rights as before; Computers is for administrators (its route needs system:config)
+    for (const p of nav.pagesOf(group))
+      expect(p.dataset.route).toBe(p.dataset.settingsPage === 'backup/computers' ? 'backup/computers' : 'backup');
   });
 
   it('the merged pages hold what the map merges, and every control is still there', () => {
@@ -71,6 +82,7 @@ describe('Backup as six pages (SettingsMap)', () => {
     ]);
     inside('bkp-versions', ['snapshot-schedules-mount', 'kept-copies-mount', 'system-snapshots-mount']);
     inside('bkp-devices', ['phone-backup-mount']);
+    inside('bkp-computers', ['pc-backup-mount']);
     inside('bkp-settings', [
       'pool-copy-card',
       'btn-open-create-backup-job',

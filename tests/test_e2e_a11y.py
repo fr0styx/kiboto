@@ -83,11 +83,12 @@ PANES = [
     "mgmt-pane-apps",  # Apps: the way into each app's settings (setui-b)
     "mgmt-pane-security",
     "mgmt-pane-users",
-    "mgmt-pane-backups",  # Backup's first page; its other five are parts of it, Sign-in rules one of Security (setcv-e)
+    "mgmt-pane-backups",  # Backup's first page; its other six are parts of it, Sign-in rules one of Security (setcv-e)
     "settings/backup/restore",
     "settings/backup/copies",
     "settings/backup/versions",
     "settings/backup/devices",
+    "settings/backup/computers",  # PC backup on UrBackup (mkt-f)
     "settings/backup/settings",
     "settings/security/signin",
     # People, Shared folders and Network as pages, parts of their panes (setcv-f)
@@ -130,6 +131,7 @@ PART_OF = {
     "settings/backup/copies": "bkp-copies",
     "settings/backup/versions": "bkp-versions",
     "settings/backup/devices": "bkp-devices",
+    "settings/backup/computers": "bkp-computers",
     "settings/backup/settings": "bkp-settings",
     "settings/security/signin": "sec-signin",
     "settings/people/invites": "ppl-invites",

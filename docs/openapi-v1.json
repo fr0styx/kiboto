@@ -5564,6 +5564,144 @@
     "title": "ComingUp",
     "type": "object"
    },
+   "ComputerOut": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "issues": {
+      "default": 0,
+      "title": "Issues",
+      "type": "integer"
+     },
+     "last_file": {
+      "description": "Last file backup, seconds since 1970; 0 = never",
+      "title": "Last File",
+      "type": "integer"
+     },
+     "last_image": {
+      "description": "Last disk image backup, seconds since 1970; 0 = never",
+      "title": "Last Image",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "online": {
+      "title": "Online",
+      "type": "boolean"
+     },
+     "os": {
+      "description": "windows, mac, linux or empty when UrBackup does not say",
+      "title": "Os",
+      "type": "string"
+     },
+     "os_version": {
+      "default": "",
+      "title": "Os Version",
+      "type": "string"
+     },
+     "status": {
+      "description": "ok, late, failed or never",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "os",
+     "last_file",
+     "last_image",
+     "online",
+     "status"
+    ],
+    "title": "ComputerOut",
+    "type": "object"
+   },
+   "ComputersOut": {
+    "additionalProperties": true,
+    "properties": {
+     "address": {
+      "default": "",
+      "title": "Address",
+      "type": "string"
+     },
+     "client_port": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Port"
+     },
+     "computers": {
+      "items": {
+       "$ref": "#/components/schemas/ComputerOut"
+      },
+      "title": "Computers",
+      "type": "array"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "late_days": {
+      "title": "Late Days",
+      "type": "integer"
+     },
+     "open": {
+      "description": "UrBackup has no account yet: its page is open to anyone at home",
+      "title": "Open",
+      "type": "boolean"
+     },
+     "problem": {
+      "default": "",
+      "title": "Problem",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "suggested_share": {
+      "default": "",
+      "title": "Suggested Share",
+      "type": "string"
+     },
+     "web_port": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Web Port"
+     }
+    },
+    "required": [
+     "installed",
+     "running",
+     "connected",
+     "open",
+     "late_days",
+     "computers"
+    ],
+    "title": "ComputersOut",
+    "type": "object"
+   },
    "ConfigBackupRequest": {
     "properties": {
      "passphrase": {
@@ -5628,6 +5766,28 @@
      "action"
     ],
     "title": "ConfirmationTokenRequest",
+    "type": "object"
+   },
+   "ConnectIn": {
+    "properties": {
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "password"
+    ],
+    "title": "ConnectIn",
     "type": "object"
    },
    "ConnectMeResponse": {
@@ -41776,6 +41936,21 @@
      "colour"
     ],
     "title": "LabelNameIn",
+    "type": "object"
+   },
+   "LateIn": {
+    "properties": {
+     "late_days": {
+      "maximum": 30.0,
+      "minimum": 1.0,
+      "title": "Late Days",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "late_days"
+    ],
+    "title": "LateIn",
     "type": "object"
    },
    "LayoutFolder": {
@@ -89394,6 +89569,125 @@
      "containers:manage",
      "backup:write",
      "backup:manage"
+    ]
+   }
+  },
+  "/api/v1/backup/computers": {
+   "get": {
+    "description": "Lists the computers the UrBackup app backs up, with their last backups and state",
+    "operationId": "list_computers_api_v1_backup_computers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ComputersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Computers",
+    "tags": [
+     "Backup"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/backup/computers/connect": {
+   "post": {
+    "description": "Makes Kiboto's own read-only account in UrBackup (and UrBackup's first administrator while it has none)",
+    "operationId": "connect_api_v1_backup_computers_connect_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConnectIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ComputersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Connect",
+    "tags": [
+     "Backup"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/backup/computers/settings": {
+   "put": {
+    "description": "Sets the days without a backup after which a computer is late",
+    "operationId": "settings_api_v1_backup_computers_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ComputersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Settings",
+    "tags": [
+     "Backup"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
