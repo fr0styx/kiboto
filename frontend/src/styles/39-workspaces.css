@@ -101,15 +101,17 @@
   flex-direction: column;
   align-items: center;
   flex: 1;
+  min-width: 0; /* both halves keep their width whatever the words */
   gap: 4px;
 }
 
+/* the state always sits under the chip name, each on one line: the label is as tall with the
+   placeholders as with any reading or language ("Bereitschaft"), so the widgets below never move */
 .ai-gauge-label {
   display: flex;
-  flex-wrap: wrap; /* a long state word ("Bereitschaft") drops under the chip name instead of past the card */
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px 4px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   width: 100%;
   min-width: 0;
   padding: 0 4px;
@@ -121,6 +123,10 @@
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--kb-text);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ai-metric-pill {

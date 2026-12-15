@@ -848,6 +848,8 @@ Wallpapers: a person's own wallpaper is shown from the first moment of a refresh
 
 The reading windows (processor, memory, storage, fans, network) show their numbers as they open instead of a moment later.
 
+Desktop refresh: on a NAS with an NPU and a GPU, the AI chips widget grew by a line when its first readings came in and moved the widgets below it; the chip state now always sits under the chip name. The top bar's UPS pill keeps the room of its charge from the first frame, so the pills beside it no longer move.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.
