@@ -9,7 +9,9 @@ Erase, each part on its own:
 - chats: every conversation and message;
 - ai_log: their rows in Kib's request log;
 - index: what search learned from their own folder, which is then not learned again
-  (rag forget_folder). Their files themselves are not touched.
+  (rag forget_folder). Their files themselves are not touched;
+- contacts: their own address book (My contacts, synced with phones); what they added to the
+  shared Household address book stays the household's.
 
 Deleting an account erases all three. The security log, the file activity log and the event
 log keep their entries, as the server's record of what happened, but under a pseudonym and
@@ -27,7 +29,7 @@ from typing import Any
 from backend.config import logger
 
 FORMAT = 1
-PARTS = ("chats", "ai_log", "index", "security_log", "file_activity", "event_log")
+PARTS = ("chats", "ai_log", "index", "security_log", "file_activity", "event_log", "contacts")
 MAX_INDEX_FILES = 20000
 MAX_EVENTS = 5000
 
@@ -161,6 +163,13 @@ def _calendar(user: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _contacts(user: dict[str, Any]) -> dict[str, Any]:
+    """Their own contacts and the Household contacts they added, as the vCards phones sent."""
+    from backend.services import contacts_store
+
+    return contacts_store.export_of(str(user.get("id") or ""))
+
+
 def _share_links(user: dict[str, Any]) -> list[dict[str, Any]]:
     from backend import config
     from backend.fsutil import read_json
@@ -233,6 +242,7 @@ STORES = (
     "search_index",
     "security_events",
     "calendar",
+    "contacts",
     "share_links",
     "favorites",
     "phone_devices",
@@ -261,6 +271,7 @@ def export_user(user: dict[str, Any]) -> dict[str, Any]:
         },
         "security_events": _part("security_events", _security_events, user),
         "calendar": _part("calendar", _calendar, user),
+        "contacts": _part("contacts", _contacts, user),
         "share_links": _part("share_links", _share_links, user),
         "favorites": _part("favorites", _favorites, user),
         "phone_devices": _part("phone_devices", _devices, user),
@@ -342,4 +353,14 @@ def erase_user_data(user: dict[str, Any], parts: tuple[str, ...] = PARTS) -> dic
         except (sqlite3.Error, OSError, ValueError):
             logger.warning("[UserData] Could not erase the event log of %s", user.get("username"), exc_info=True)
             done["event_log"] = {"error": "Could not remove their name from the event log."}
+    if "contacts" in parts:
+        try:
+            import sqlite3
+
+            from backend.services import contacts_store
+
+            done["contacts"] = contacts_store.forget(str(user.get("id") or ""))
+        except (sqlite3.Error, OSError) as e:
+            logger.warning("[UserData] Could not erase the contacts of %s: %s", user.get("username"), e)
+            done["contacts"] = {"error": "Could not erase their contacts."}
     return done

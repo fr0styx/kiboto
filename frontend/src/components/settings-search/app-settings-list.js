@@ -446,6 +446,16 @@ export const APP_SETS = [
     'b0',
     'caldav, iphone, android',
   ],
+  [
+    'calendar',
+    'house',
+    'calx.let_contacts',
+    'Let phones sync contacts',
+    'button[data-calx-phone="contacts"]',
+    'g1:contacts',
+    'b0',
+    'carddav, iphone, android, thunderbird',
+  ],
   // App Center (apps-settings.js)
   ['containers', 'me', 'apps.show_details', 'Show Docker details', '#aps-set-details', 'p:apps_details', 'b0'],
   [

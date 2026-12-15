@@ -1309,11 +1309,14 @@ def _fresh_calendar_reminders(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _own_calendar_file(monkeypatch, tmp_path_factory):
-    """Each test has its own calendar file and change count (calendar_store.DATA_FILE, CHANGES)."""
-    from backend.services import calendar_store
+    """Each test has its own calendar file and change count (calendar_store.DATA_FILE, CHANGES), and
+    its own contacts file beside it (contacts_store.DB_PATH)."""
+    from backend.services import calendar_store, contacts_store
 
-    monkeypatch.setattr(calendar_store, "DATA_FILE", str(tmp_path_factory.mktemp("cal") / "calendar_data.json"))
+    folder = tmp_path_factory.mktemp("cal")
+    monkeypatch.setattr(calendar_store, "DATA_FILE", str(folder / "calendar_data.json"))
     monkeypatch.setattr(calendar_store, "CHANGES", {"gen": 0})
+    monkeypatch.setattr(contacts_store, "DB_PATH", str(folder / "contacts.db"))
 
 
 @pytest.fixture(autouse=True)
