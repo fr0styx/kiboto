@@ -318,6 +318,8 @@ Backup: Restore beside an app backup opens the same choice, that backup picked; 
 
 The damaged-files and scrub-error pool alerts, their notification and the Overview's entry open the list of damaged files instead of Storage.
 
+Front panel: the window no longer repeats its name as a big heading.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -542,6 +544,8 @@ Drive Health: when a pool check (a ZFS scrub, or a btrfs scrub's lines in the ke
 
 Contacts on phones and computers (CardDAV): beside its calendars, Kiboto now keeps contacts that the iPhone's and Mac's Contacts, DAVx⁵ on Android and Thunderbird sync with. Each person has My contacts, which only they read, and everyone at home shares a Household address book that adults change and kids only look at. It is off until an administrator turns on "Let phones sync contacts" in Calendar's Household settings; the same phone passwords open it, over HTTPS at home or through Tailscale. The iPhone set-up file adds the contacts too, and the phones card says how to add them in DAVx⁵ or on a computer. Contacts are kept exactly as each device sent them (vCard 3.0 and 4.0), photos up to 512 KB, at most 20,000 contacts per person.
 
+Front panel › Pages: click a page's picture to show that page on the screen right away.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -765,6 +769,10 @@ The Kiboto image builds again: its frontend step now has the server code the tra
 Front panel: where Kiboto draws the front screen itself, Showing now and the page list show the screen's own pictures at its real 640 x 172, in the order the pages turn, instead of a web copy that differed from page 2 on.
 
 Front screen: the overview cards you untick, a preset, crisp white text and Big and clear now change what the screen itself shows; Big and clear makes every page large and plain.
+
+Front panel › Overview cards: switching a card off or making it Compact now changes the front screen; before, those controls did nothing.
+
+Front panel: "Your own colour" now colours everything on the screen (rings, bars, labels, page numbers), not just the outlines.
 
 #### Removed
 

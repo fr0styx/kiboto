@@ -45,6 +45,35 @@ describe('front-screen presets', () => {
     expect(post.mock.calls[0][1].my_preset).toBeUndefined(); // an ordinary save keeps it as it is
   });
 
+  it('a card switch shows or hides that card, saves it, and the preset chip follows (15 Dec)', async () => {
+    await mp.applyScreenPreset('default');
+    post.mockClear();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<div class="dash-module-item" data-metric-target="metric-fans">
+        <button class="seg-size-btn" data-metric-id="metric-fans" data-size="compact">Compact</button>
+        <button class="seg-size-btn active" data-metric-id="metric-fans" data-size="full">Full</button>
+        <input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-fans" checked></div>`
+    );
+    const box = /** @type {HTMLInputElement} */ (document.querySelector('.metric-vis-toggle'));
+    box.click(); // unticks it and fires "change"
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1].vis['metric-fans']).toBe(false);
+    expect(state.dashVis['metric-fans']).toBe(false);
+    expect(document.querySelector('[data-preset="default"]')?.classList.contains('active')).toBe(false);
+    post.mockClear();
+    /** @type {HTMLElement} */ (document.querySelector('.seg-size-btn[data-size="compact"]')).click();
+    await vi.waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1].sizes['metric-fans']).toBe('compact');
+    expect(state.dashSizes['metric-fans']).toBe('compact');
+  });
+
+  it('a size other than Compact or Full changes nothing', async () => {
+    await mp.setScreenCardSize('metric-cpu', 'huge');
+    await mp.setScreenCard('', true);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('an unknown preset changes nothing', async () => {
     await mp.applyScreenPreset('nonsense');
     expect(post).not.toHaveBeenCalled();

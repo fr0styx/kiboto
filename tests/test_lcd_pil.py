@@ -238,3 +238,21 @@ def test_the_streamline_layout_is_drawn_when_chosen():
     assert lcd_pil.render_frame({**stats, "layout": {"style": "streamline"}}, page=4, now=at).tobytes() == (
         lcd_pil.render_frame({**stats, "layout": {"style": "classic"}}, page=4, now=at).tobytes()
     )
+
+
+def test_own_colour_takes_every_accent_the_screen_draws():
+    """Owner photo, 15 Dec: with a yellow own colour the outlines turned yellow but the storage ring, the CPU and
+    memory bars and labels, TX/RX and the page numbers stayed the theme's blue."""
+    from backend.services import lcd_pil
+
+    c = lcd_pil.palette({"lcd_theme": "cyber", "lcd_custom_accent": "#FFD000", "lcd_text_clarity": "false"})
+    assert c["brand"] == c["ok"] == c["ok2"] == "#ffd000"
+    assert lcd_pil._level_color(40, c) == "#ffd000"  # rings and bars
+    assert lcd_pil._status_color("OK", c) == "#ffd000"
+    assert c["muted"] == lcd_pil._mix("#ffd000", lcd_pil.THEMES["cyber"]["muted"], 0.5)  # leans towards it
+    assert c["track"] == lcd_pil._mix("#ffd000", lcd_pil.THEMES["cyber"]["bg"], 0.22)
+    # warnings and alerts keep their meaning
+    assert (c["warn"], c["crit"]) == (lcd_pil.THEMES["cyber"]["warn"], lcd_pil.THEMES["cyber"]["crit"])
+    # without an own colour the theme is as it was
+    assert lcd_pil.palette({"lcd_theme": "amber"})["ok"] == lcd_pil.THEMES["amber"]["ok"]
+    assert lcd_pil.palette({"lcd_theme": "cyber", "lcd_custom_accent": "yellow"})["ok"] == lcd_pil.THEMES["cyber"]["ok"]

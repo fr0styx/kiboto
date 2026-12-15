@@ -95,16 +95,51 @@ function showMyPresetCard() {
   grid.appendChild(card);
 }
 
+/**
+ * Shows or hides one overview card and saves it: the card switches only moved on the page and were never saved,
+ * so the screen and the presets never heard of them (15 Dec).
+ * @param {string} id a card's module id (metric-storage, ...)
+ * @param {boolean} on
+ */
+export function setScreenCard(id, on) {
+  if (!id) return Promise.resolve();
+  state.dashVis = { ...state.dashVis, [id]: !!on };
+  applyDashboardLayout();
+  evaluateActivePreset(); // the chip and badge follow even where the web copy of the screen isn't drawn
+  return persistDashboardLayout();
+}
+
+/**
+ * Makes one overview card compact or full and saves it (the Compact/Full buttons did nothing either).
+ * @param {string} id
+ * @param {string} size "compact" or "full"
+ */
+export function setScreenCardSize(id, size) {
+  if (!id || (size !== 'compact' && size !== 'full')) return Promise.resolve();
+  state.dashSizes = { ...state.dashSizes, [id]: size };
+  applyDashboardLayout();
+  evaluateActivePreset(); // the chip and badge follow even where the web copy of the screen isn't drawn
+  return persistDashboardLayout();
+}
+
 let presetClicks = false;
-/** The preset cards and the save button, heard at the page: the drawer is loaded later. */
+/** The preset cards, the save button, the card switches and their Compact/Full buttons, heard at the page: the
+ *  drawer is loaded later. */
 export function setupScreenPresets() {
   if (presetClicks) return;
   presetClicks = true;
   document.addEventListener('click', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
     const card = /** @type {HTMLElement | null} */ (target?.closest?.('.preset-btn-card'));
+    const size = /** @type {HTMLElement | null} */ (target?.closest?.('.seg-size-btn'));
     if (card?.dataset.preset) applyScreenPreset(card.dataset.preset);
+    else if (size?.dataset.metricId) setScreenCardSize(size.dataset.metricId, size.dataset.size || '');
     else if (target?.closest?.('#btn-save-custom-preset')) saveMyPreset();
+  });
+  document.addEventListener('change', (e) => {
+    const box = /** @type {HTMLInputElement | null} */ (e.target);
+    if (box?.classList?.contains('metric-vis-toggle') && box.dataset.metricId)
+      setScreenCard(box.dataset.metricId, box.checked);
   });
 }
 

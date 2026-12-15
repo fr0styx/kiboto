@@ -16609,6 +16609,7 @@ export default {
   "fscr.all_good": "Tout va bien",
   "fscr.asleep": "éteint tant que rien ne se passe",
   "fscr.at_once": "Les changements s’affichent tout de suite à l’écran",
+  "fscr.show_page": "Afficher {page} maintenant sur l’écran",
   "fscr.big": "Grand et lisible",
   "fscr.big_note": "Grand et lisible : une valeur à la fois, fort contraste.",
   "fscr.colours": "Couleurs",
