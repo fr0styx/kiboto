@@ -1325,6 +1325,9 @@ class KibPrefs(BaseModel):
     start_search: bool = Field(default=True, description="A question typed in Start's search goes to Kib.")
     own_files: bool = Field(default=True, description="Kib reads the person's own files for their answers.")
     skip: list[str] = Field(default_factory=list, max_length=40, description="Own folders Kib leaves out.")
+    immich_search: bool = Field(
+        default=True, description="Photo searches in Kib also show the person's own Immich photos when connected."
+    )
 
     @field_validator("skip")
     @classmethod

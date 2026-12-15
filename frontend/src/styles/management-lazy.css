@@ -627,36 +627,9 @@
 .kibf-empty { font-size: var(--kb-fs-xs); color: var(--muted); padding: 6px 2px; }
 @media (max-width: 600px) { .kibf-row { flex-wrap: wrap; } .kibf-menu { order: 2; margin-left: auto; } .kibf-state { order: 3; flex-basis: 100%; margin-left: 28px; } }
 /* Kib settings in sections (AI 4): folders, who, privacy, then Advanced folded */
-.kib-section { margin: 0 0 18px; display: flex; flex-direction: column; gap: 8px; }
-.kib-h { margin: 0; font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); }
 .kib-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
 .kib-privacy-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text); }
-.kib-advanced { border-top: 1px solid var(--kb-line-7); padding-top: 12px; }
-.kib-advanced > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; list-style: none; }
-.kib-advanced > summary::before { content: "›"; display: inline-block; width: 1em; margin-right: 6px; color: var(--muted); transition: transform 0.15s ease; }
-.kib-advanced[open] > summary::before { transform: rotate(90deg); }
-.kib-advanced > summary::-webkit-details-marker { display: none; }
-.kib-advanced[open] > *:not(summary) { margin-top: 12px; }
-/* "Kib answers with" (AI 6): four choices, the model's name small below */
-.kibm-list { display: flex; flex-direction: column; gap: 4px; }
-.kibm-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border: 1px solid var(--kb-line-7); border-radius: 8px; cursor: pointer; min-height: 44px; box-sizing: border-box; }
-.kibm-row input { margin-top: 3px; width: 16px; height: 16px; flex: 0 0 auto; }
-.kibm-row.is-off { opacity: 0.6; cursor: default; }
-.kibm-text { display: flex; flex-direction: column; gap: 1px; }
-.kibm-text > span { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
-.kibm-text > small { font-size: var(--kb-fs-xs); color: var(--muted); }
-#kib-model-choice > [data-kibm-test] { align-self: flex-start; }
-.kib-hero { display: flex; align-items: center; gap: var(--kb-space-3); margin: 0 0 var(--kb-space-3); padding: var(--kb-space-3); border: 1px solid var(--kb-line); border-radius: var(--kb-radius); background: var(--card); }
-.kib-hero-face { flex: 0 0 auto; width: 48px; height: 48px; }
 .kib-hero-art { display: block; width: 100%; height: 100%; }
-.kib-hero-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.kib-hero-text > strong { font-size: var(--kb-fs); color: var(--fg); }
-.kib-hero-text > span { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); line-height: 1.4; }
-.kib-hero > [data-kib-open] { flex: 0 0 auto; }
-/* AI 4: the status line does Pause / Continue / Cancel and "See why"; "Start over" lives in Advanced.
-   The old row's other buttons, the IDLE banner and the counters stay in the markup for the page code. */
-#mgmt-pane-ai-index :is(#btn-ai-index-pause, #btn-ai-index-resume, #btn-ai-index-stop, #btn-ai-learning-results, #btn-ai-in-place-reindex, #btn-ai-flush-index, #ai-sync-progress-banner, #ai-index-db-summary) { display: none !important; }
-#mgmt-pane-ai-index [data-kib-flush] { align-self: flex-start; }
 /* Shares R1: the folder field and its picker on one line */
 .share-path-row { display: flex; gap: 8px; align-items: stretch; }
 .share-path-row > input { flex: 1 1 auto; min-width: 0; }
@@ -1431,15 +1404,6 @@ dialog.drive-guide::backdrop {
 .kib-pill[data-state="paused"] { color: var(--kb-text-warn); }
 .kib-pill[data-state="stopped"] { color: var(--kb-text-crit); }
 .kib-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-#mgmt-pane-ai-index .aix-fs13-bold-strong { color: var(--kb-text-soft); }
-#mgmt-pane-ai-index .aix-fs13-bold-strong.is-active { color: var(--kb-text-ok); }
-#mgmt-pane-ai-index :is(.gpu-name, .gpu-node-badge, .gpu-driver-badge) { font-family: inherit; }
-#mgmt-pane-ai-index .aix-row-xs-bold-accent { font-weight: 600; color: var(--kb-text-strong); }
-#mgmt-pane-ai-index .ai-llm-rec-card[data-active="1"] { border-color: var(--kb-text-ok); }
-#mgmt-pane-ai-index .ai-llm-rec-card.ai-llm-hw-warning:not([data-active="1"]) { border-color: var(--kb-line-18); }
-#mgmt-pane-ai-index .ai-model-hw-warning-banner { color: var(--kb-text-warn); }
-#mgmt-pane-ai-index .aik-row-xs > span { background: var(--kb-glaze-6); border-radius: 4px; color: var(--kb-text-soft); }
-#mgmt-pane-ai-index .ai-llm-rec-card[data-active="1"] .aik-row-2 > span { color: var(--kb-text-ok); }
 /* A box that warns or reports a failure keeps the shared surface, with a coloured edge and text */
 #management-window .kb-note--crit { border-color: var(--kb-text-crit); color: var(--kb-text-crit); }
 #management-window .kb-note--warn { border-color: var(--kb-text-warn); color: var(--kb-text-warn); }

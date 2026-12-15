@@ -13,7 +13,6 @@ import {
   updateAiReindexProgress,
   renderAiPreviewInspector,
   runAiVisualSearch,
-  runAiRagAsk,
 } from '../components/management/ai.js';
 import { api } from '../api.js';
 import { showConfirmToast } from '../toast.js';
@@ -54,9 +53,9 @@ describe('AI settings words (NUX-20)', () => {
       },
       'm1'
     );
-    expect(byId('ai-active-llm-pill').title).toBe('Model in use: m1. It answers in Ask Kib and AI search.');
-    expect(document.querySelector('[data-hf-filter="all"]').textContent).toBe('Released in 2026 or later (2)');
-    expect(document.querySelector('[data-hf-filter="compatible"]').textContent).toBe('Fits this NAS (2)');
+    expect(byId('ai-active-llm-label').textContent).toBe('m1');
+    expect(document.querySelector('[data-hf-filter="all"]').textContent).toBe('2026 on · 2');
+    expect(document.querySelector('[data-hf-filter="compatible"]').textContent).toBe('Fits here · 2');
     const grid = byId('ai-llm-recommendations-grid').textContent;
     expect(grid).toContain('About 4 GB, needs 8 GB of memory');
     expect(grid).toContain('About 1 GB');
@@ -157,96 +156,71 @@ describe('AI settings words (NUX-20)', () => {
     expect(byId('topbar-ai-accel-text').textContent).toBe('Re-indexing 40% • ETA: 30s');
   });
 
-  it('labels the file inspector', () => {
+  it('says in words how a result in Find matched and what can be done with it (kibcv-d)', () => {
     document.body.innerHTML = '<div id="ai-preview-inspector-pane"></div>';
     renderAiPreviewInspector({
       file_id: 1,
-      file_path: '/mnt/user/a.pdf',
+      file_path: '/mnt/user/Papers/a.pdf',
       file_category: 'documents',
-      match_reason: 'Keyword',
+      score: 0.7,
       is_favorite: true,
     });
     let pane = byId('ai-preview-inspector-pane').textContent;
     for (const w of [
-      'Location:',
-      'Match Mode:',
-      'Keyword',
-      'Open file',
-      'Open location',
+      'Papers',
+      'Strong match',
+      'Found by the words in it.',
+      'Open',
+      'Show in folder',
       'Download',
-      '⭐ Favorited',
-      'Share file path / link',
+      'Share…',
+      'Favorited',
+      'Ask about it',
     ])
       expect(pane).toContain(w);
-    renderAiPreviewInspector({ file_id: 2, file_path: '/mnt/user/b.jpg' });
+    renderAiPreviewInspector({
+      file_id: 2,
+      file_path: '/mnt/user/b.jpg',
+      file_category: 'photos',
+      score: 0.4,
+      meaning_match: true,
+    });
     pane = byId('ai-preview-inspector-pane').textContent;
-    expect(pane).toContain('Semantic vector');
-    expect(pane).toContain('☆ Favorite');
+    expect(pane).toContain('Good match');
+    expect(pane).toContain('Found by what is in the picture, not by its name.');
+    expect(pane).toContain('Favorite');
+    renderAiPreviewInspector({ file_id: 3, file_path: '/mnt/user/c.mp3', file_category: 'audio', score: 0.1 });
+    pane = byId('ai-preview-inspector-pane').textContent;
+    expect(pane).toContain('Loose match');
+    expect(pane).toContain('Found by the words spoken in it.');
   });
 
-  it('explains a visual search, or why it found nothing', async () => {
+  it('says what Find looked for, or why it found nothing', async () => {
     document.body.innerHTML =
       '<div id="ai-visual-intent-banner"></div><div><div id="ai-visual-results-grid"></div></div>';
     const post = vi
       .spyOn(api, 'post')
       .mockResolvedValueOnce({ results: [], parsed_intent: { auto_colors: ['red'], auto_scenes: ['beach'] } });
     const run = runAiVisualSearch('red beach');
-    expect(byId('ai-visual-results-grid').textContent).toBe('🔍 Searching visual & multi-modal index…');
+    expect(byId('ai-visual-results-grid').textContent).toBe('Searching…');
     await run;
-    const banner = byId('ai-visual-intent-banner').textContent;
-    for (const w of ['Parsed Visual Intent:', 'Color:', 'red', 'Scene:', 'beach', 'Mode:']) expect(banner).toContain(w);
-    expect(banner).not.toContain('Wakeups'); // a fixed promise nothing measured (SET-15, AI 2)
+    const banner = byId('ai-visual-intent-banner');
+    expect([...banner.querySelectorAll('.kibf-word')].map((w) => w.textContent)).toEqual(['beach', 'red']);
+    expect(banner.textContent).toContain('Looked for');
+    expect(/** @type {HTMLElement} */ (banner.querySelector('.kibf-dot')).style.background).toBe('red');
     expect(byId('ai-visual-results-grid').textContent.trim()).toBe(
-      'No matching files found for red beach. Click Sync shares above or configure folders in the ⚙️ AI configuration tab.'
+      'Nothing Kib has read matches “red beach”. Try other words, or By words.'
     );
-    post.mockResolvedValueOnce({ results: [], parsed_intent: {} });
+    post.mockResolvedValueOnce({ results: [], parsed_intent: { tokens: ['cat'], auto_colors: ['url(x)'] } });
     await runAiVisualSearch('cat');
-    expect(byId('ai-visual-intent-banner').textContent).not.toContain('Color:');
+    expect(
+      /** @type {HTMLElement} */ (byId('ai-visual-intent-banner').querySelector('.kibf-dot')).style.background
+    ).toBe('');
     post.mockRejectedValueOnce(new Error('no index'));
     await runAiVisualSearch('cat');
-    expect(byId('ai-visual-results-grid').textContent).toBe('Visual search failed: no index');
+    expect(byId('ai-visual-results-grid').textContent).toBe('The search did not work: no index');
     post.mockRejectedValueOnce('down');
     await runAiVisualSearch('cat');
-    expect(byId('ai-visual-results-grid').textContent).toBe('Visual search failed: down');
-  });
-
-  it('shows a recipe answer with or without its details, and a failed question', async () => {
-    document.body.innerHTML = '<div id="ai-rag-answer-container"></div><button id="btn-ai-rag-ask"></button>';
-    const post = vi.spyOn(api, 'post').mockResolvedValueOnce({
-      answer: 'Boil pasta.',
-      citations: [{ file_path: '/mnt/user/r.md', file_name: 'r.md', excerpt: 'pasta' }],
-      structured_cards: [
-        {
-          type: 'recipe',
-          title: 'Pasta',
-          prep_time: '5 min',
-          cook_time: '10 min',
-          servings: '2',
-          ingredients: ['pasta'],
-          steps: ['boil'],
-        },
-        { type: 'recipe', title: 'Plain' },
-      ],
-    });
-    const run = runAiRagAsk('pasta');
-    expect(byId('btn-ai-rag-ask').textContent.trim()).toBe('⏳ Thinking…');
-    await run;
-    const out = byId('ai-rag-answer-container').textContent;
-    for (const w of [
-      'Prep: 5 min',
-      'Cook: 10 min',
-      'Serves: 2',
-      'Ingredients',
-      'Instructions',
-      'Grounded Document Citations (1)',
-      'Cached',
-    ])
-      expect(out).toContain(w);
-    post.mockRejectedValueOnce(new Error('model asleep'));
-    await runAiRagAsk('pasta');
-    expect(byId('ai-rag-answer-container').textContent).toBe('RAG Query Error: model asleep');
-    post.mockRejectedValueOnce('offline');
-    await runAiRagAsk('pasta');
-    expect(byId('ai-rag-answer-container').textContent).toBe('RAG Query Error: offline');
+    expect(byId('ai-visual-results-grid').textContent).toBe('The search did not work: down');
   });
 });

@@ -38,6 +38,14 @@ describe('diagnostics and AI category words (NUX-20)', () => {
     });
     await runAiVisualSearch('beach');
     const bar = document.getElementById('ai-search-filetype-bar').textContent;
-    for (const w of ['Images (2)', 'Videos (0)', 'Audio (0)', 'Documents (1)', 'Folders (0)']) expect(bar).toContain(w);
+    // the kinds in words with their counts (kibcv-d): a kind with none is greyed out
+    const chips = [...document.querySelectorAll('#ai-search-filetype-bar [data-filetype]')];
+    expect(chips.map((c) => c.textContent)).toEqual(['Photos2', 'Videos0', 'Audio0', 'Documents1', 'Folders0']);
+    expect(chips.filter((c) => c.classList.contains('is-none')).map((c) => c.dataset.filetype)).toEqual([
+      'videos',
+      'audio',
+      'folders',
+    ]);
+    expect(bar).not.toContain('(');
   });
 });

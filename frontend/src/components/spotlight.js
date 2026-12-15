@@ -359,23 +359,14 @@ function askKibItem(query) {
     keywords: ['ai', 'rag', cleanPrompt],
     run: () => {
       if (typeof window.openManagementWindow === 'function') {
-        window.openManagementWindow('mgmt-sec-ai', isPhoto ? 'mgmt-pane-ai-visual' : 'mgmt-pane-ai-rag');
+        // photos: Find photos and files; a question: Ask, which answers (Find shows results only, kibcv-d)
+        window.openManagementWindow('mgmt-sec-ai', isPhoto ? 'mgmt-pane-ai-visual' : 'mgmt-pane-ai-chat');
         setTimeout(() => {
-          if (isPhoto) {
-            const visIn =
-              /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-search-input')) ||
-              /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-query-input'));
-            const ragIn = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-rag-query-input'));
-            const visBtn = document.getElementById('btn-ai-visual-search');
-            if (visIn) visIn.value = cleanPrompt;
-            if (ragIn) ragIn.value = cleanPrompt;
-            if (visBtn) visBtn.click();
-          } else {
-            const askIn = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-            const askBtn = document.getElementById('btn-ai-rag-ask');
-            if (askIn) askIn.value = cleanPrompt;
-            if (askBtn) askBtn.click();
-          }
+          const input = /** @type {HTMLInputElement | null} */ (
+            document.getElementById(isPhoto ? 'ai-rag-query-input' : 'ai-chat-input')
+          );
+          if (input) input.value = cleanPrompt;
+          document.getElementById(isPhoto ? 'btn-ai-rag-ask' : 'btn-ai-chat-send')?.click();
         }, 80);
       }
     },

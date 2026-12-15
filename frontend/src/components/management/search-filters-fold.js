@@ -23,13 +23,16 @@ function label() {
   return n ? t('ai.filters_n', 'Filters · {n}', { n }) : t('ai.filters', 'Filters');
 }
 
-/** The fold's body to put a filter row in, made under the search row the first time; null where the
- * page has no search row (the filter then sits where it always did). */
+/** The fold's body to put a filter row in, made the first time: in Kib Find's "Looked for" row before
+ * the match mode (kibcv-d), else under the search row; null where the page has neither (the filter
+ * then sits where it always did). */
 export function filtersFold(root = document) {
   const existing = root.getElementById(FOLD_ID);
   if (existing) return existing.querySelector('.ai-more-body');
+  const modes = root.getElementById('ai-search-match-tabs');
+  const looked = modes?.parentElement?.classList.contains('kibf-looked') ? modes : null;
   const row = root.getElementById('ai-search-sort-select')?.closest('.rag-row-2');
-  if (!row) return null;
+  if (!looked && !row) return null;
   const fold = document.createElement('details');
   fold.id = FOLD_ID;
   fold.className = 'ai-more-filters';
@@ -47,7 +50,8 @@ export function filtersFold(root = document) {
       /* private window: it opens closed next time */
     }
   });
-  row.insertAdjacentElement('afterend', fold);
+  if (looked) looked.insertAdjacentElement('beforebegin', fold);
+  else row?.insertAdjacentElement('afterend', fold);
   return body;
 }
 

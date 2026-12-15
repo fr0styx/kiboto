@@ -200,6 +200,14 @@ App Center: Add your own app is one sheet: a Compose file, a link or a docker ru
 
 App Center: Follow a Git repository and Who can reach an app use the same sheet look as Add your own app.
 
+Kib › Find photos and files shows results only, grouped as Photos, Documents, and Videos and audio (and Folders), with the kinds as chips that show their counts, sorting by Best match, Newest first or Oldest first, and a preview on the side with how the file matched, where else it is, and Open, Show in folder, Download, Share, Favorite and Ask about it. Words that read as a question offer to go to Ask with the text filled in, and "Ask Kib about these" asks about the folder the results share.
+
+Find keeps recent searches in a column on the left, for the person who made them only, and has a small Immich card there: who it is connected as, a switch to leave your Immich photos out of searches, and the connect or disconnect forms behind one link.
+
+Kib settings › Household › For experts is its own page in plain sections: Kib answers with Automatic, Fast, Balanced or Best (picked by speed; model names appear only in the Hugging Face list), Where it runs as three numbered rows, Reading your files with counts, Read now, Pause or Resume and the reading hours, How Kib finds things, and the Hugging Face list with filters that show their counts. Re-index and "read all again" are one button, Read everything again; reading has no separate Stop.
+
+On a phone Find puts the search on its own row, the chips wrap, and a chosen file opens as a page over the results; For experts is one column.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -433,6 +441,10 @@ App Center: Updates refreshes by itself while and after apps are updated, withou
 Jobs: updating one app from its Update button shows in Jobs with its steps, and Update all says how many apps it updates.
 
 App Center: the container settings form no longer needs the real passwords; hidden values are put back by name when it is saved.
+
+#### Removed
+
+The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

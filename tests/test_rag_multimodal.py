@@ -1005,12 +1005,10 @@ def test_huggingface_selected_model_telemetry_and_fast_speed():
         content = read_index_html()
         assert 'id="ai-chat-starter-bar"' not in content
         assert "⚡ Try:" not in content
-        assert "How Your Selected LLM Is Leveraged" in content
-        # Ensure it appears inside mgmt-pane-ai-index
+        # Kib answers with a speed picked in For experts (kibcv-d): Automatic, Fast, Balanced or Best
         pane_index = content.find('id="mgmt-pane-ai-index"')
-        welcome_index = content.find("How Your Selected LLM Is Leveraged")
-        assert pane_index != -1 and welcome_index != -1
-        assert welcome_index > pane_index
+        choice_index = content.find('id="kib-model-choice"')
+        assert pane_index != -1 and choice_index > pane_index
 
 
 def test_ai_chat_background_defaults_and_toggles_removed():

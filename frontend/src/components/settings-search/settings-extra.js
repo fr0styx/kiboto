@@ -131,7 +131,6 @@ export const DRAWN = [
   ['protection-jobs-mount', 'prot.title', 'What protects your data', '', ''],
   ['kib-folders-mount', 'ai.index_folder_title', 'Kib can read these folders', '', ''],
   ['kib-who-mount', 'ai.access_title', 'Who can use Kib', '', ''],
-  ['ai-model-bench-card', 'bench.title', 'Benchmark installed models', '', ''],
   ['ai-pack-mount', 'aipack.title', 'Private AI pack', '', ''],
   ['ai-apps-mount', 'setx.m_kib_apps', 'Apps that use Kib', '', ''],
 ];
@@ -140,9 +139,6 @@ export const DRAWN = [
 export const AROUND = [
   'backup-verdict-mount',
   'restore-staged-card',
-  'ai-rag-answer-card',
-  'ai-rag-structured-card',
-  'kib-status-mount',
   'machine-diag-mount', // read-only inspectors (System › Diagnostics)
 ];
 

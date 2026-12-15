@@ -14,18 +14,7 @@ describe('AI sync progress', () => {
         'ai-sync-state-text',
         'ai-index-sync-state-pill',
         'ai-index-current-path',
-      ]) +
-      ids(
-        [
-          'btn-ai-sync-pause',
-          'btn-ai-sync-resume',
-          'btn-ai-sync-stop',
-          'btn-ai-index-pause',
-          'btn-ai-index-resume',
-          'btn-ai-index-stop',
-        ],
-        'button'
-      );
+      ]) + ids(['btn-ai-index-pause', 'btn-ai-index-resume'], 'button');
   });
 
   it.each([
@@ -34,10 +23,10 @@ describe('AI sync progress', () => {
       '',
       'Reading files',
       'Reading',
-      { 'btn-ai-sync-pause': 'inline-flex', 'btn-ai-sync-stop': 'inline-flex', 'btn-ai-sync-resume': 'none' },
+      { 'btn-ai-index-pause': false, 'btn-ai-index-resume': true },
     ],
-    [{ state: 'paused' }, '', 'Paused', 'Paused', { 'btn-ai-sync-resume': 'inline-flex', 'btn-ai-sync-pause': 'none' }],
-    [{ state: 'stopped' }, '', 'Stopped', 'Stopped', { 'btn-ai-sync-stop': 'none' }],
+    [{ state: 'paused' }, '', 'Paused', 'Paused', { 'btn-ai-index-resume': false, 'btn-ai-index-pause': true }],
+    [{ state: 'stopped' }, '', 'Stopped', 'Stopped', { 'btn-ai-index-pause': false, 'btn-ai-index-resume': true }],
     [{ state: 'completed' }, '', 'Up to date', 'Up to date', {}],
     [{ indexed_files: 4 }, '', 'Up to date', 'Up to date', {}],
     [{ last_message: 'All synced' }, '', 'Up to date', 'Up to date', {}],
@@ -49,7 +38,8 @@ describe('AI sync progress', () => {
     updateAiSyncProgressUi(prog, {}, status);
     expect(byId('ai-sync-state-text').textContent).toBe(text);
     expect(byId('ai-index-sync-state-pill').textContent).toBe(pill);
-    for (const [id, display] of Object.entries(buttons)) expect(byId(id).style.display).toBe(display);
+    // Pause and Resume take one place: one shows at a time (kibcv-d, no separate Stop)
+    for (const [id, hidden] of Object.entries(buttons)) expect(byId(id).hidden).toBe(hidden);
     expect(byId('ai-index-current-path').textContent.length).toBeGreaterThan(0);
   });
 
@@ -59,9 +49,9 @@ describe('AI sync progress', () => {
     expect(byId('btn-ai-index-resume').disabled).toBe(true);
     updateAiSyncProgressUi({ is_paused: true });
     expect(byId('btn-ai-index-resume').disabled).toBe(false);
-    expect(byId('btn-ai-index-stop').disabled).toBe(false);
     updateAiSyncProgressUi({});
-    expect(byId('btn-ai-index-stop').disabled).toBe(true);
+    expect(byId('btn-ai-index-pause').disabled).toBe(true);
+    expect(byId('btn-ai-index-pause').title).toBe('Nothing is being read now');
   });
 
   it('copes without its elements', () => {

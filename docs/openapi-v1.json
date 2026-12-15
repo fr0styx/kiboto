@@ -40586,6 +40586,12 @@
       "title": "Buddy",
       "type": "boolean"
      },
+     "immich_search": {
+      "default": true,
+      "description": "Photo searches in Kib also show the person's own Immich photos when connected.",
+      "title": "Immich Search",
+      "type": "boolean"
+     },
      "keep_days": {
       "default": 90,
       "description": "Delete chats not used for this many days (never past the household's limit).",

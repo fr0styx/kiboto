@@ -59,7 +59,7 @@ names the test or the page that holds it, so you can check it yourself.
 
 - **Stop reading and forget this folder** deletes everything Kib learned from it and takes it off the list Kib
   reads; Kib's regular passes skip it until you tick it again.
-- **Delete chats not used for** removes old conversations after 7, 30, 90 or 365 days (pinned
+- **Delete chats not used for** removes old conversations after 7, 30, 90, 180 or 365 days (pinned
   chats are kept), and **Forget everything and start over** deletes the whole index.
 
 Found something that doesn't hold? Please report it as described in [SECURITY.md](../SECURITY.md).

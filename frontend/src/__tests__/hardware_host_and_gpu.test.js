@@ -168,7 +168,7 @@ describe('Hardware 3: facts on their own pages', () => {
     ]) {
       expect(storage).toContain(`id="${id}"`);
     }
-    expect(pane('kib-advanced', '</details>')).toContain('id="mgmt-npu-container"');
+    expect(pane('kexp-where-h', '</details>')).toContain('id="mgmt-npu-container"'); // Where it runs › Chip details (kibcv-d)
     const ids = [...HTML.matchAll(/\sid="(mgmt-(?:unraid|generic|board|bios|cpu|gpu|npu)-[a-z-]+)"/g)].map((m) => m[1]);
     expect(ids.length).toBeGreaterThan(15);
     expect(new Set(ids).size).toBe(ids.length);

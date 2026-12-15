@@ -74,8 +74,9 @@ def forget_person(username: str) -> bool:
     with _lock:
         c = _cfg()
         found = c["keys"].pop(username, None) is not None
+        named = (c.get("names") or {}).pop(username, None) is not None
         done = [u for u in (c.get("phone_done") or []) if u != username]
-        if found or done != (c.get("phone_done") or []):
+        if found or named or done != (c.get("phone_done") or []):
             c["phone_done"] = done
             _save(c)
             return True
@@ -87,6 +88,7 @@ def status(username: str) -> dict[str, Any]:
     return {
         "url": c.get("url") or "",
         "connected": bool(c.get("url") and _key_of(c, username)),
+        "user": (c.get("names") or {}).get(username, "") if c.get("url") and username in c["keys"] else "",
         "detected": detect(),
         "sso": bool(c.get("sso")),  # Immich signs in with Kiboto's provider (set by apps/immich)
         "phone_done": username in (c.get("phone_done") or []),
@@ -151,17 +153,20 @@ def connect(username: str, api_key: str) -> dict[str, Any]:
     if len(key) < 20 or len(key) > 200:
         raise ValueError("That doesn't look like an Immich API key.")
     me = _get(c["url"], key, "/api/users/me")
+    name = str(me.get("name") or me.get("email") or "")[:120]
     with _lock:
         c = _cfg()
         c["keys"][username] = secret_box.seal(key)
+        c.setdefault("names", {})[username] = name  # "Connected as …" in Kib's Find (kibcv-d)
         _save(c)
-    return {"connected": True, "immich_user": me.get("name") or me.get("email") or ""}
+    return {"connected": True, "immich_user": name}
 
 
 def disconnect(username: str) -> bool:
     with _lock:
         c = _cfg()
         found = c["keys"].pop(username, None) is not None
+        (c.get("names") or {}).pop(username, None)
         if found:
             _save(c)
     return found

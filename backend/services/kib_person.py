@@ -32,6 +32,14 @@ def prefs_of(user: dict[str, Any] | None) -> dict[str, Any]:
     return raw if isinstance(raw, dict) else {}
 
 
+def searches_immich(username: str) -> bool:
+    """Whether the person's photo searches also ask their own Immich: on unless they turned it off
+    in Kib's Find (kibcv-d). Nobody signed in: no."""
+    if not username:
+        return False
+    return prefs_of(_person(username)).get("immich_search", True) is not False
+
+
 def household_cap(cfg: dict[str, Any]) -> int:
     """The longest any chat is kept: the household's choice, never more than a year ("keep
     forever" from before the cap counts as a year)."""

@@ -33,7 +33,7 @@
 .kibw-menu > button { min-height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
 .kibw-menu > button:hover, .kibw-menu > button:focus-visible { background: var(--kb-glaze-8); outline: none; }
 .kibw-menu > button.is-danger { color: var(--kb-danger-text); }
-.kib-window.is-find [data-chat-only], .kib-window.is-find .kibw-side { display: none; }
+.kib-window.is-find [data-chat-only] { display: none; }
 
 /* what Kib can see */
 .kibw-sees { flex: 0 0 auto; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--kb-line-10); border-radius: 10px; background: var(--kb-glaze-3); font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-strong); }
@@ -111,19 +111,13 @@
 .kibs-person { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
 .kibs-person > .kibs-row-words { flex: 1 1 auto; }
 .kibs-face { width: 30px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(var(--c-primary-rgb), 0.2); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); font-weight: 800; }
-.kibs-experts { border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); }
-.kibs-experts > summary { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 16px; cursor: pointer; list-style: none; }
-.kibs-experts > summary::-webkit-details-marker { display: none; }
-.kibs-experts > summary::before { content: "›"; font-size: var(--kb-fs-lg); color: var(--kb-text-soft); transition: transform 0.15s ease; }
-.kibs-experts[open] > summary::before { transform: rotate(90deg); }
-.kibs-experts > summary > .kibs-row-words { flex: 1 1 auto; flex-direction: row; align-items: baseline; gap: 12px; }
-.kibs-experts > summary .kibs-val { border: 0; padding: 0; font-weight: 500; color: var(--kb-text-soft); }
-.kibs-experts-body { padding: 0 16px 16px; }
-/* the cards say these already; the rest of the old page stays under For experts */
-.kibs-experts .kib-hero, .kibs-experts #kib-status-mount, .kibs-experts #kib-model-choice, .kibs-experts .kib-section:has(#kib-start-over-h), .kibs-experts label:has(#ai-conversation-retention-select) { display: none; }
+.kibs-experts { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 16px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kibs-experts:hover { background: var(--kb-glaze-8); }
+.kibs-experts > .kibs-row-words { flex: 1 1 auto; flex-direction: row; align-items: baseline; gap: 12px; }
+.kibs-experts > .kibs-val { border: 0; padding: 0; font-size: var(--kb-fs-lg); color: var(--kb-text-soft); }
 .kibw-set-can { margin: 0; padding-left: 18px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
 .kibw-set-state { margin: 4px 0; font-weight: 600; color: var(--kb-text-strong); }
-@media (prefers-reduced-motion: reduce) { .kibs-card, .kibs-experts > summary::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .kibs-card { transition: none; } }
 
 /* a mid-width window (its own width, not the screen's): the tabs and buttons keep their room */
 .kibw-app { container: kibapp / inline-size; }

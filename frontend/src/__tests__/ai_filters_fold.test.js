@@ -58,6 +58,15 @@ describe('the AI search filters fold away (one line under the search row)', () =
     expect(document.getElementById('ai-more-filters').open).toBe(true);
   });
 
+  it("sits in Kib Find's Looked for row, before the match mode (kibcv-d)", () => {
+    document.body.innerHTML =
+      '<div class="kibf-looked"><div id="ai-visual-intent-banner"></div><div id="ai-search-match-tabs"></div></div>';
+    const body = fold.filtersFold(document);
+    const box = document.getElementById('ai-more-filters');
+    expect(box.nextElementSibling.id).toBe('ai-search-match-tabs');
+    expect(box.contains(body)).toBe(true);
+  });
+
   it('keeps the old place where the page has no search row', () => {
     document.body.innerHTML = '<div id="anchor"></div>';
     const el = document.createElement('span');

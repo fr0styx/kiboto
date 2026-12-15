@@ -5,15 +5,14 @@
 import '../../styles/ai-workspace-lazy.css';
 import { KibotoEventBus } from '../../event-bus.js';
 import { api, auth, pageHeaders } from '../../api.js';
-import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
 import { immichResultsHtml } from '../immich-settings.js';
-import { installDocFilters, selectedTags } from './doc-filters.js';
-import { installPhotoFilters, selectedPhotoFilters, hasPhotoFilters } from './photo-filters.js';
+import { installDocFilters } from './doc-filters.js';
+import { installPhotoFilters } from './photo-filters.js';
 import { installFreeSpaceButton } from './search-filters-fold.js';
 import { installAiAccess } from './ai-access.js';
 import { bindCheckersForm } from './ai-checkers.js';
@@ -23,6 +22,8 @@ import { renderKibStatusLine } from './kib-status-line.js';
 import { renderKibFolders } from './kib-folders.js';
 import { renderKibPrivacy, showCaptionsNote } from './kib-privacy.js';
 import { renderModelChoice } from './kib-model-choice.js';
+import { ki } from '../kib-icons.js';
+import { renderExperts } from './kib-experts.js';
 import { answerHtml, streamShellHtml, userBubble, showMarks, toolPill } from './kib-answer.js';
 import {
   said,
@@ -34,8 +35,18 @@ import {
   learnReason,
   renderScheduleZone,
   citationPage,
-  extractCategoryCount,
 } from './ai-formatters.js';
+import { bindFind, renderFindHistory, runFind } from './kib-find.js';
+
+// Find photos and files lives in kib-find.js (kibcv-d); its old names stay for the pages that call them
+export {
+  runFind as runAiVisualSearch,
+  findQuery as _getActiveAiSearchQuery,
+  renderFindEmpty as renderAiRagInitialEmptyState,
+  renderFindEmpty as _renderAiRagInitialEmptyState,
+  renderFindPreview as renderAiPreviewInspector,
+  renderFindHistory as renderAiSearchHistory,
+} from './kib-find.js';
 
 export {
   unsupportedHtml,
@@ -55,81 +66,9 @@ const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 // Kib — Multi-Modal Local RAG & Visual Search Engine Controller
 // ============================================================================
 
-export let _aiSelectedColor = '';
-export let _aiSelectedScene = '';
-let _aiSelectedFileType = 'all';
-let _aiSelectedMatchTab = 'semantic';
-let _aiSelectedSortBy = 'relevance';
 let _aiWatchedPaths = []; // none until the server says which; never the whole pool (SET-04)
 let _aiAvailableFolders = [];
 let _aiSyncPollTimer = null;
-let _aiLastResultsList = [];
-let _aiSearchHistory = [];
-let _aiHistoryOwner = null;
-
-function _loadAiSearchHistory() {
-  const key = aiHistoryKey();
-  if (key === _aiHistoryOwner) return;
-  _aiHistoryOwner = key;
-  _aiSearchHistory = [];
-  try {
-    localStorage.removeItem('kiboto_ai_search_history'); // the old shared list: whose it was is unknown
-    const saved = key ? JSON.parse(localStorage.getItem(key) || '[]') : [];
-    if (Array.isArray(saved)) _aiSearchHistory = saved.slice(0, 8);
-  } catch (_) {
-    /* storage off: no history */
-  }
-}
-
-function _recordAiSearchHistory(query) {
-  const clean = String(query || '').trim();
-  if (!clean) return;
-  _loadAiSearchHistory();
-  _aiSearchHistory = [clean, ..._aiSearchHistory.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
-  const key = aiHistoryKey();
-  try {
-    if (key) localStorage.setItem(key, JSON.stringify(_aiSearchHistory));
-  } catch (_) {
-    /* storage off: kept for this page only */
-  }
-  renderAiSearchHistory();
-}
-
-export function renderAiSearchHistory() {
-  _loadAiSearchHistory();
-  const bar = document.getElementById('ai-history-bar');
-  const chipsContainer = document.getElementById('ai-history-chips');
-  if (!bar || !chipsContainer) return;
-  if (!_aiSearchHistory.length) {
-    bar.style.display = 'none';
-    chipsContainer.innerHTML = '';
-    return;
-  }
-  bar.style.display = 'flex';
-  // the newest five: older ones are still offered as the search box fills in
-  chipsContainer.innerHTML = _aiSearchHistory
-    .slice(0, 5)
-    .map(
-      (q) => `
-    <button type="button" class="btn-pill-toggle ai-history-chip is-small aik-soft-box" data-query="${escapeHtml(q)}">
-      ${escapeHtml(q)}
-    </button>
-  `
-    )
-    .join('');
-  chipsContainer.querySelectorAll('.ai-history-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const q = chip.dataset.query || '';
-      const askInput = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-      if (askInput) askInput.value = q;
-      const visInput =
-        document.getElementById('ai-visual-search-input') || document.getElementById('ai-visual-query-input');
-      if (visInput) visInput.value = q;
-      runAiRagAsk(q, { unifiedMode: true });
-      runAiVisualSearch(q);
-    });
-  });
-}
 
 /** False once Settings is closed or shows another section: nobody is looking at Kib's page. */
 function _kibOnScreen() {
@@ -157,44 +96,60 @@ function _ensureAiSyncPoll(shouldPoll) {
   }
 }
 
-export function setAiVisualFiltersDrawerOpen(forceOpen = null) {
-  const drawer = document.getElementById('ai-visual-filters-drawer');
-  const toggleBtn = document.getElementById('btn-ai-toggle-visual-filters');
-  const caret = document.getElementById('ai-visual-filters-caret');
-  if (!drawer) return false;
-  const isCurrentlyOpen = drawer.style.display !== 'none';
-  const nextOpen = forceOpen !== null ? Boolean(forceOpen) : !isCurrentlyOpen;
-  drawer.style.display = nextOpen ? 'flex' : 'none';
-  if (toggleBtn) {
-    toggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
-    toggleBtn.style.borderColor =
-      nextOpen || _aiSelectedColor || _aiSelectedScene ? 'rgba(79,216,196,0.55)' : 'rgba(79,216,196,0.3)';
-  }
-  if (caret) {
-    caret.textContent = nextOpen ? '▴' : '▾';
-  }
-  return nextOpen;
-}
-
-function _updateAiVisualFilterBadge() {
-  const badge = document.getElementById('ai-visual-filters-active-badge');
-  if (!badge) return;
-  const activeCount = (_aiSelectedColor ? 1 : 0) + (_aiSelectedScene ? 1 : 0);
-  if (activeCount > 0) {
-    const parts = [_aiSelectedColor, _aiSelectedScene].filter(Boolean);
-    badge.style.display = 'inline-block';
-    badge.textContent = parts.join(' + ');
-  } else {
-    badge.style.display = 'none';
-    badge.textContent = '';
-  }
-}
-
 let _aiLastLlmRecommendations = null;
 let _aiLastActiveModel = ''; // the model the server reported; never a made-up default (FE-15)
 let _aiModelsSortBy = 'date';
+let _aiModelsFilter = 'all'; // the Hugging Face pills: all, compatible (fits here) or warning (too big)
 
 /** A text the server sent: in the reader's language when it said how it was made, else its own words. */
+
+/** Sorts the model list in place by the chosen order (newest, best fit, downloads, smallest). */
+function sortModels(list) {
+  const ts = (m) => Number(m.release_timestamp || 0);
+  const size = (m) => Number(m.vram_or_ram_gb ?? m.est_ram_gb ?? 0);
+  const by = {
+    date: (a, b) => ts(b) - ts(a) || Number(b.downloads || 0) - Number(a.downloads || 0),
+    recommended: (a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0) || ts(b) - ts(a),
+    downloads: (a, b) => Number(b.downloads || 0) - Number(a.downloads || 0),
+    size_asc: (a, b) => size(a) - size(b),
+    size_desc: (a, b) => size(b) - size(a),
+  }[_aiModelsSortBy];
+  if (by) list.sort(by);
+}
+
+/** One model in the Hugging Face list: its name, what it needs, whether it fits, and what to do. */
+function modelRowHtml(m, isAct, big) {
+  const gb = m.vram_or_ram_gb ?? m.est_ram_gb ?? 2.0;
+  const date = m.release_date_str || m.release_date || '';
+  const facts = [
+    m.installed !== false && !(m.source === 'huggingface_hub' && !m.pulled_from_hf)
+      ? t('catalog.installed', 'Installed')
+      : '',
+    t('ait.model_gb', 'About {gb} GB', { gb }) +
+      (m.min_ram_gb ? t('ait.host_gb', ', needs {gb} GB of memory', { gb: m.min_ram_gb }) : ''),
+    m.license || '',
+    m.license_note ? t('ai.licence_non_commercial', 'Not for commercial use') : '',
+    date ? t('kexp.released', 'released {date}', { date }) : '',
+  ].filter(Boolean);
+  const hfRepo = m.hf_repo || m.id || '';
+  const live = m.source === 'huggingface_hub' && !m.pulled_from_hf;
+  const fit = `<span class="kexp-fit ${big ? 'is-big' : 'is-ok'}">${escapeHtml(big ? t('kexp.f_big', 'Too big') : t('kexp.fits', 'Fits'))}</span>`;
+  const act = isAct
+    ? `<span class="kexp-inuse">${escapeHtml(t('tz.active', 'In use'))}</span>`
+    : m.installed === false && m.ollama_tag
+      ? `<button type="button" class="kexp-btn is-strong btn-ai-install-model" data-model-id="${escapeHtml(m.id)}" data-model-tag="${escapeHtml(m.ollama_tag)}">${escapeHtml(big ? t('ait.pull_anyway', 'Download anyway') : t('preview.download', 'Download'))}</button>`
+      : live
+        ? `<button type="button" class="kexp-btn${big ? '' : ' is-strong'} btn-ai-pull-hf-card" data-hf-repo="${escapeHtml(hfRepo)}">${escapeHtml(big ? t('ait.pull_anyway', 'Download anyway') : t('preview.download', 'Download'))}</button>`
+        : `<button type="button" class="kexp-btn btn-ai-activate-model" data-model-id="${escapeHtml(m.id)}">${escapeHtml(big ? t('ait.use_anyway', 'Use anyway') : t('ai.activate', 'Use this model'))}</button>`;
+  const remove =
+    isAct || live || m.installed === false
+      ? ''
+      : `<button type="button" class="kexp-x btn-ai-remove-model" data-model-id="${escapeHtml(m.id)}" data-model-name="${escapeHtml(m.name)}" title="${escapeHtml(t('ui.remove_model_from_catalog_and', 'Remove model from catalog and disk'))}" data-i18n-title="ui.remove_model_from_catalog_and" aria-label="${escapeHtml(t('aic.remove_model', 'Remove model {name}', { name: m.name }))}">${ki('close', 14)}</button>`;
+  return `<li class="kexp-model ai-llm-rec-card" data-model-id="${escapeHtml(m.id)}" data-active="${isAct ? '1' : '0'}" data-fits-hardware="${big ? '0' : '1'}">
+      <span class="kexp-model-words"><b translate="no">${escapeHtml(m.name)}</b><span>${escapeHtml(facts.join(' · '))}</span></span>
+      ${fit}${act}${remove}
+    </li>`;
+}
 
 export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
   if (recData && Array.isArray(recData.models)) {
@@ -203,7 +158,6 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
   const headlineEl = document.getElementById('ai-llm-advisor-headline');
   const summaryEl = document.getElementById('ai-llm-advisor-summary');
   const gridEl = document.getElementById('ai-llm-recommendations-grid');
-  const topSelect = /** @type {HTMLSelectElement} */ (document.getElementById('ai-top-model-select'));
   const sortSelect = /** @type {HTMLSelectElement} */ (document.getElementById('ai-models-sort-select'));
 
   if (sortSelect) {
@@ -230,65 +184,22 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
   const currentActive = activeModel || recData.active_model || _aiLastActiveModel || '';
   _aiLastActiveModel = currentActive;
 
-  // Filter out any models that do not fit the user's hardware from the catalog,
-  // AND strictly filter out older models released before 2026 (2024, 2025, etc.)
+  // The models released in 2026 or later; the pills show all of them, those that fit here, or
+  // those too big for this NAS (kibcv-d: real filters; named models only in this list)
+  const tooBig = (m) =>
+    m.fits_hardware === false ||
+    Boolean(m.hardware_warning) ||
+    m.fit_status === 'insufficient_ram' ||
+    m.fit_status === 'insufficient_vram';
   const allModels = allModelsRaw.filter((m) => {
-    // Release year filter: strictly 2026 or newer
     const relStr = String(m.release_date_str || m.release_date || m.created_at || '').trim();
     const ts = Number(m.release_timestamp || 0);
-    if (ts > 0 && ts < 1767225600.0) return false;
-    if (/\b(20[0-2][0-5])\b/.test(relStr)) return false;
-
-    const isAct = m.id === currentActive || Boolean(m.active);
-    const isHfSearch = m.source === 'huggingface_hub' && !m.pulled_from_hf;
-    const hasWarn =
-      m.fits_hardware === false ||
-      Boolean(m.hardware_warning) ||
-      m.fit_status === 'insufficient_ram' ||
-      m.fit_status === 'insufficient_vram';
-    return !hasWarn || isAct || isHfSearch;
+    return !(ts > 0 && ts < 1767225600.0) && !/\b(20[0-2][0-5])\b/.test(relStr);
   });
-
-  // Sort models by chosen sort option (Release Date, Recommended, Downloads, Size)
-  allModels.sort((a, b) => {
-    if (_aiModelsSortBy === 'date') {
-      const tsA = Number(a.release_timestamp || 0);
-      const tsB = Number(b.release_timestamp || 0);
-      if (tsB !== tsA) return tsB - tsA;
-      return Number(b.downloads || 0) - Number(a.downloads || 0);
-    }
-    if (_aiModelsSortBy === 'recommended') {
-      const recA = a.recommended ? 1 : 0;
-      const recB = b.recommended ? 1 : 0;
-      if (recB !== recA) return recB - recA;
-      return Number(b.release_timestamp || 0) - Number(a.release_timestamp || 0);
-    }
-    if (_aiModelsSortBy === 'downloads') {
-      return Number(b.downloads || 0) - Number(a.downloads || 0);
-    }
-    if (_aiModelsSortBy === 'size_asc') {
-      const szA = Number(a.vram_or_ram_gb ?? a.est_ram_gb ?? 0);
-      const szB = Number(b.vram_or_ram_gb ?? b.est_ram_gb ?? 0);
-      return szA - szB;
-    }
-    if (_aiModelsSortBy === 'size_desc') {
-      const szA = Number(a.vram_or_ram_gb ?? a.est_ram_gb ?? 0);
-      const szB = Number(b.vram_or_ram_gb ?? b.est_ram_gb ?? 0);
-      return szB - szA;
-    }
-    return 0;
-  });
+  sortModels(allModels);
 
   const activeLlmLabel = document.getElementById('ai-active-llm-label');
-  const activeLlmPill = document.getElementById('ai-active-llm-pill');
-  if (activeLlmLabel) {
-    activeLlmLabel.textContent = currentActive;
-  }
-  if (activeLlmPill) {
-    activeLlmPill.title = t('ait.model_in_use', 'Model in use: {model}. It answers in Ask Kib and AI search.', {
-      model: currentActive,
-    });
-  }
+  if (activeLlmLabel) activeLlmLabel.textContent = currentActive;
   const chatModelBadge = document.getElementById('ai-chat-active-model-badge');
   if (chatModelBadge) {
     const activeObj = allModels.find((m) => m.id === currentActive || m.active);
@@ -300,114 +211,28 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
     chatModelBadge.textContent = devLabel ? `🤖 ${currentActive} (${devLabel})` : `🤖 ${currentActive}`;
   }
 
-  // Update filter pill counts if present - hide the warning pill since all shown models fit
-  const filterBtns = document.querySelectorAll('.ai-hf-filter-btn');
-  const warnBtn = document.querySelector('.ai-hf-filter-btn[data-hf-filter="warning"]');
-  if (warnBtn) {
-    warnBtn.style.display = 'none';
-  }
-  if (filterBtns.length > 0 && allModels.length > 0) {
-    filterBtns.forEach((btn) => {
-      const fType = btn.dataset.hfFilter || 'all';
-      btn.classList.toggle('active', fType === 'all' || fType === 'compatible');
-      if (fType === 'all') {
-        btn.textContent = t('ait.releases', 'Released in 2026 or later ({count})', { count: allModels.length });
-      } else if (fType === 'compatible') {
-        btn.textContent = t('ait.fits', 'Fits this NAS ({count})', { count: allModels.length });
-      }
-    });
-  }
+  const counts = { all: allModels.length, compatible: 0, warning: 0 };
+  allModels.forEach((m) => (counts[tooBig(m) ? 'warning' : 'compatible'] += 1));
+  const pills = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.ai-hf-filter-btn'));
+  const words = {
+    all: t('kexp.f_all', '2026 on'),
+    compatible: t('kexp.f_fits', 'Fits here'),
+    warning: t('kexp.f_big', 'Too big'),
+  };
+  pills.forEach((btn) => {
+    const f = btn.dataset.hfFilter || 'all';
+    btn.textContent = `${words[f] || f} · ${counts[f] ?? 0}`;
+    btn.classList.toggle('active', f === _aiModelsFilter);
+    btn.setAttribute('aria-pressed', f === _aiModelsFilter ? 'true' : 'false');
+  });
 
-  if (topSelect && allModels.length > 0) {
-    topSelect.innerHTML = allModels
-      .map((m) => {
-        const isAct = m.id === currentActive || Boolean(m.active);
-        const prefix = m.recommended ? '★ ' : '✓ ';
-        return `<option value="${escapeHtml(m.id)}" ${isAct ? 'selected' : ''}>${prefix}${escapeHtml(m.name)} (${escapeHtml(m.quantization || 'INT4')})</option>`;
-      })
-      .join('');
-    topSelect.value = currentActive;
-  }
-
-  if (!gridEl || allModels.length === 0) return;
-
-  const filteredModels = allModels;
-
-  if (filteredModels.length === 0) {
-    gridEl.innerHTML = `<div class="kb-muted kb-box" style="grid-column: 1 / -1; padding: 14px; text-align: center; font-size: var(--kb-fs-xs);">${t('ait.no_models', 'No models match this filter.')}</div>`;
-    return;
-  }
-
-  gridEl.innerHTML = filteredModels
-    .map((m) => {
-      const isAct = m.id === currentActive || Boolean(m.active);
-      const isRec = Boolean(m.recommended);
-      const hasWarn =
-        m.fits_hardware === false ||
-        Boolean(m.hardware_warning) ||
-        m.fit_status === 'insufficient_ram' ||
-        m.fit_status === 'insufficient_vram';
-      const hfRepo = m.hf_repo || m.id || '';
-      const hfUrl =
-        m.hf_url || (hfRepo.includes('/') ? `https://huggingface.co/${hfRepo}` : 'https://huggingface.co/models');
-      const isLiveHfResult = m.source === 'huggingface_hub' && !m.pulled_from_hf;
-      const releaseDateText = m.release_date_str || m.release_date || 'Recent';
-
-      const words = modelWords(m);
-
-      return `
-      <div class="ai-llm-rec-card ${hasWarn ? 'ai-llm-hw-warning' : 'ai-llm-hw-ok'} kb-box" data-model-id="${escapeHtml(m.id)}" data-hf-repo="${escapeHtml(hfRepo)}" data-recommended="${isRec ? '1' : '0'}" data-active="${isAct ? '1' : '0'}" data-fits-hardware="${hasWarn ? '0' : '1'}" data-hardware-warning="${hasWarn ? '1' : '0'}" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;">
-        <div class="aik-col">
-          <div class="aik-xs-bold-strong" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
-          <div class="aik-row">
-            <div class="kb-muted" style="font-size: var(--kb-fs-xs); display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
-              <span>${escapeHtml(m.family || m.category || 'Hugging Face')} • ${escapeHtml(m.params || '')} • ${escapeHtml(m.quantization || '')}</span>
-              ${hfRepo ? `<a href="${escapeHtml(hfUrl)}" target="_blank" rel="noopener noreferrer" title="View on https://huggingface.co" style="text-decoration: none; font-size: var(--kb-fs-xs);">🤗 ${escapeHtml(hfRepo)} ↗</a>` : ''}
-            </div>
-            <span class="ai-model-fit-badge kib-pill" style="white-space: nowrap;">
-              ${escapeHtml(fitBadge(m, hasWarn, isRec))}
-            </span>
-          </div>
-        </div>
-        <div class="aik-row-xs">
-          ${m.target_device ? `<span style="padding: 1px 6px;">⚡ ${escapeHtml(words.device)}</span>` : ''}
-          <span style="padding: 1px 6px;">${ico('💾')} ${t('ait.model_gb', 'About {gb} GB', { gb: m.vram_or_ram_gb ?? m.est_ram_gb ?? 2.0 })}${m.min_ram_gb ? t('ait.host_gb', ', needs {gb} GB of memory', { gb: m.min_ram_gb }) : ''}</span>
-          <span title="${escapeHtml(t('ait.release_date', 'Released on Hugging Face: {date}', { date: releaseDateText }))}" style="padding: 1px 6px;">📅 ${escapeHtml(releaseDateText)}</span>
-          ${m.estimated_speed ? `<span style="padding: 1px 6px;">🚀 ${escapeHtml(m.estimated_speed)}</span>` : ''}
-        </div>
-        ${
-          hasWarn
-            ? `
-          <div class="ai-model-hw-warning-banner kb-box" style="padding: 6px 8px; font-size: var(--kb-fs-xs); line-height: 1.35; display: flex; align-items: flex-start; gap: 6px;">
-            <span class="aik-xs">⚠️</span>
-            <span>${escapeHtml(words.warning)}</span>
-          </div>
-        `
-            : `
-          <div class="aik-xs-soft" title="${escapeHtml(words.why || words.useCase)}">
-            ${escapeHtml(words.useCase)}${words.why ? ` — ${escapeHtml(words.why)}` : ''}
-          </div>
-        `
-        }
-        <div class="aik-row-box">
-          <span class="ai-model-licence kb-muted" title="${escapeHtml(m.license_note || m.license || '')}" style="font-size: var(--kb-fs-xs);">📜 ${escapeHtml(m.license || t('ai.licence_unknown', 'Licence not listed'))}${m.license_note ? ` • ${escapeHtml(t('ai.licence_non_commercial', 'Not for commercial use'))}` : ''}</span>
-          <div class="aik-row-2">
-            ${
-              isAct
-                ? `<span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 8px;">${activeWord(hasWarn)}</span>`
-                : m.installed === false && m.ollama_tag
-                  ? `<button type="button" class="btn-pill-toggle btn-ai-install-model is-small" data-model-id="${escapeHtml(m.id)}" data-model-tag="${escapeHtml(m.ollama_tag)}" title="${escapeHtml(t('ai.install_model_title', 'Download this model into Ollama'))}" data-i18n-title="ai.install_model_title">⬇️ ${escapeHtml(t('ai.install_model', 'Install'))}</button>`
-                  : isLiveHfResult
-                    ? `<button type="button" class="btn-pill-toggle btn-ai-pull-hf-card" data-hf-repo="${escapeHtml(hfRepo)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 9px; cursor: pointer;">${hasWarn ? `${ico('⚠️')} ${t('ait.pull_anyway', 'Download anyway')}` : `${ico('⬇️')} ${t('ait.pull', 'Download')}`}</button>`
-                    : `<button type="button" class="btn-pill-toggle btn-ai-activate-model" data-model-id="${escapeHtml(m.id)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 9px; cursor: pointer;">${hasWarn ? t('ait.use_anyway', 'Use anyway') : t('ai.activate', 'Use this model')}</button>`
-            }
-            <button type="button" class="btn-pill-toggle btn-ai-remove-model is-danger is-small" data-model-id="${escapeHtml(m.id)}" data-model-name="${escapeHtml(m.name)}" title="${t('ui.remove_model_from_catalog_and', 'Remove model from catalog and disk')}" data-i18n-title="ui.remove_model_from_catalog_and" aria-label="${escapeHtml(t('aic.remove_model', 'Remove model {name}', { name: m.name }))}">🗑️</button>
-          </div>
-        </div>
-      </div>
-    `;
-    })
-    .join('');
+  if (!gridEl) return;
+  const shown = allModels.filter((m) =>
+    _aiModelsFilter === 'compatible' ? !tooBig(m) : _aiModelsFilter === 'warning' ? tooBig(m) : true
+  );
+  gridEl.innerHTML = shown.length
+    ? shown.map((m) => modelRowHtml(m, m.id === currentActive || Boolean(m.active), tooBig(m))).join('')
+    : `<li class="kexp-soft">${escapeHtml(t('ait.no_models', 'No models match this filter.'))}</li>`;
 
   gridEl.querySelectorAll('.btn-ai-activate-model').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -686,9 +511,9 @@ export function renderAiLearningResultsData(data = {}) {
   const defEl = document.getElementById('ai-learn-deferred-count');
   const listEl = document.getElementById('ai-learn-failed-list');
 
-  if (succEl) succEl.textContent = String(data.succeeded_count ?? 0);
-  if (failEl) failEl.textContent = String(data.failed_count ?? 0);
-  if (defEl) defEl.textContent = String(data.deferred_count ?? data.deferred_standby_count ?? 0);
+  if (succEl) succEl.textContent = formatNumber(Number(data.succeeded_count ?? 0));
+  if (failEl) failEl.textContent = formatNumber(Number(data.failed_count ?? 0));
+  if (defEl) defEl.textContent = formatNumber(Number(data.deferred_count ?? data.deferred_standby_count ?? 0));
 
   if (listEl) {
     const failedFiles = Array.isArray(data.failed_files) ? data.failed_files : [];
@@ -778,29 +603,18 @@ export function updateAiSyncProgressUi(syncProg = {}, standbyGuard = {}, kibStat
     }[syncState];
   }
 
-  // Ribbon transport buttons
-  const ribPause = document.getElementById('btn-ai-sync-pause');
-  const ribResume = document.getElementById('btn-ai-sync-resume');
-  const ribStop = document.getElementById('btn-ai-sync-stop');
-  if (ribPause) ribPause.style.display = isRunning && !isPaused ? 'inline-flex' : 'none';
-  if (ribResume) ribResume.style.display = isPaused ? 'inline-flex' : 'none';
-  if (ribStop) ribStop.style.display = isRunning || isPaused ? 'inline-flex' : 'none';
-
   // Indexer pane transport buttons
   const idxPause = /** @type {HTMLButtonElement} */ (document.getElementById('btn-ai-index-pause'));
   const idxResume = /** @type {HTMLButtonElement} */ (document.getElementById('btn-ai-index-resume'));
-  const idxStop = /** @type {HTMLButtonElement} */ (document.getElementById('btn-ai-index-stop'));
+  // Pause while reading, Resume once paused: one button's place (kibcv-d, no separate Stop)
   if (idxPause) {
+    idxPause.hidden = isPaused;
     idxPause.disabled = !(isRunning && !isPaused);
-    idxPause.style.opacity = isRunning && !isPaused ? '1' : '0.45';
+    idxPause.title = idxPause.disabled ? t('kexp.pause_why', 'Nothing is being read now') : '';
   }
   if (idxResume) {
+    idxResume.hidden = !isPaused;
     idxResume.disabled = !isPaused;
-    idxResume.style.opacity = isPaused ? '1' : '0.45';
-  }
-  if (idxStop) {
-    idxStop.disabled = !(isRunning || isPaused);
-    idxStop.style.opacity = isRunning || isPaused ? '1' : '0.45';
   }
 
   // Progress banner
@@ -1242,15 +1056,6 @@ export async function syncAiWatchedFolders(respectStandby = true, background = t
   }
 }
 
-export function _getActiveAiSearchQuery() {
-  const visInput =
-    document.getElementById('ai-visual-search-input') || document.getElementById('ai-visual-query-input');
-  if (visInput && visInput.value.trim()) return visInput.value.trim();
-  const askInput = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-  return askInput ? askInput.value.trim() : '';
-}
-
-/** "Open Kib" in Settings → Kib opens the Kib window on Ask (AI decision 1). */
 export function bindStartOver(root = document) {
   root.querySelectorAll('[data-kib-flush]').forEach((b) => {
     const btn = /** @type {HTMLElement} */ (b);
@@ -1272,8 +1077,8 @@ export function bindOpenKib(root = document) {
 export function initAiKnowledgeEngine() {
   bindOpenKib();
   bindStartOver();
-  import('../model-bench.js').then((m) => m.renderModelBench()).catch(() => {}); // D2
-  renderAiSearchHistory();
+  bindFind(document); // Find photos and files (kibcv-d)
+  renderFindHistory();
 
   const topbarPill = document.getElementById('topbar-ai-accel-pill');
   if (topbarPill && !topbarPill.dataset.bound) {
@@ -1282,15 +1087,6 @@ export function initAiKnowledgeEngine() {
       if (typeof window.openManagementWindow === 'function') {
         window.openManagementWindow('mgmt-sec-ai', 'mgmt-pane-ai-index');
       }
-    });
-  }
-
-  // Collapsible Color & Scene Visual Filters Drawer toggle (#btn-ai-toggle-visual-filters)
-  const toggleFiltersBtn = document.getElementById('btn-ai-toggle-visual-filters');
-  if (toggleFiltersBtn && !toggleFiltersBtn.dataset.bound) {
-    toggleFiltersBtn.dataset.bound = '1';
-    toggleFiltersBtn.addEventListener('click', () => {
-      setAiVisualFiltersDrawerOpen();
     });
   }
 
@@ -1310,17 +1106,6 @@ export function initAiKnowledgeEngine() {
             ),
         enabled ? 'success' : 'warn'
       );
-    });
-  }
-
-  // Model Selector (#ai-top-model-select)
-  const topModelSelect = /** @type {HTMLSelectElement} */ (document.getElementById('ai-top-model-select'));
-  if (topModelSelect && !topModelSelect.dataset.bound) {
-    topModelSelect.dataset.bound = '1';
-    topModelSelect.addEventListener('change', () => {
-      if (topModelSelect.value) {
-        selectAiRecommendedModel(topModelSelect.value);
-      }
     });
   }
 
@@ -1365,6 +1150,7 @@ export function initAiKnowledgeEngine() {
     if (btn.dataset.bound) return;
     btn.dataset.bound = '1';
     btn.addEventListener('click', () => {
+      _aiModelsFilter = btn.dataset.hfFilter || 'all';
       if (_aiLastLlmRecommendations) {
         renderAiLlmRecommendations(_aiLastLlmRecommendations, _aiLastActiveModel);
       }
@@ -1437,22 +1223,6 @@ export function initAiKnowledgeEngine() {
     schedToggle.addEventListener('change', saveScheduleHandler);
   }
 
-  // Clear Search History (#btn-ai-clear-history)
-  const clearHistBtn = document.getElementById('btn-ai-clear-history');
-  if (clearHistBtn && !clearHistBtn.dataset.bound) {
-    clearHistBtn.dataset.bound = '1';
-    clearHistBtn.addEventListener('click', () => {
-      _aiSearchHistory = [];
-      try {
-        const key = aiHistoryKey();
-        if (key) localStorage.removeItem(key);
-      } catch (_) {
-        /* storage off */
-      }
-      renderAiSearchHistory();
-    });
-  }
-
   const refreshBtn = document.getElementById('btn-ai-refresh-status');
   if (refreshBtn && !refreshBtn.dataset.bound) {
     refreshBtn.dataset.bound = '1';
@@ -1493,21 +1263,16 @@ export function initAiKnowledgeEngine() {
     });
   });
 
-  // Pause / Resume / Stop Sync buttons (both ribbon and Indexer pane)
-  document.querySelectorAll('#btn-ai-sync-pause, #btn-ai-index-pause').forEach((btn) => {
+  // Pause and Resume share one place (kibcv-d: no separate Stop for reading)
+  document.querySelectorAll('#btn-ai-index-pause').forEach((btn) => {
     if (btn.dataset.bound) return;
     btn.dataset.bound = '1';
     btn.addEventListener('click', () => controlAiSync('pause'));
   });
-  document.querySelectorAll('#btn-ai-sync-resume, #btn-ai-index-resume').forEach((btn) => {
+  document.querySelectorAll('#btn-ai-index-resume').forEach((btn) => {
     if (btn.dataset.bound) return;
     btn.dataset.bound = '1';
     btn.addEventListener('click', () => controlAiSync('resume'));
-  });
-  document.querySelectorAll('#btn-ai-sync-stop, #btn-ai-index-stop').forEach((btn) => {
-    if (btn.dataset.bound) return;
-    btn.dataset.bound = '1';
-    btn.addEventListener('click', () => controlAiSync('stop'));
   });
   document.querySelectorAll('#btn-ai-flush-index, #btn-ai-flush-index-link').forEach((btn) => {
     if (btn.dataset.bound) return;
@@ -1564,216 +1329,10 @@ export function initAiKnowledgeEngine() {
     });
   }
 
-  // Unified Omni-Search & RAG Ask handlers
-  const askInput = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-  const askBtn = document.getElementById('btn-ai-rag-ask');
-  const executeUnifiedOmniSearch = (rawQuery) => {
-    const q = String(rawQuery || '').trim();
-    const visInputEl =
-      document.getElementById('ai-visual-search-input') || document.getElementById('ai-visual-query-input');
-    if (visInputEl) visInputEl.value = q;
-    runAiRagAsk(q, { unifiedMode: true });
-    if (document.getElementById('ai-visual-results-grid')) {
-      runAiVisualSearch(q);
-    }
-  };
-  if (askBtn && !askBtn.dataset.bound) {
-    askBtn.dataset.bound = '1';
-    askBtn.addEventListener('click', () => {
-      if (askInput) executeUnifiedOmniSearch(askInput.value);
-    });
-  }
-  if (askInput && !askInput.dataset.bound) {
-    askInput.dataset.bound = '1';
-    askInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        executeUnifiedOmniSearch(askInput.value);
-      }
-    });
-  }
-
-  // Starter / Quick Prompt Chips (.ai-starter-chip and .ai-quick-prompt-chip)
-  document.querySelectorAll('.ai-starter-chip, .ai-quick-prompt-chip').forEach((chip) => {
-    if (chip.dataset.bound) return;
-    chip.dataset.bound = '1';
-    chip.addEventListener('click', () => {
-      const q = (chip.dataset.query || '').trim();
-      const isVisual = chip.dataset.switchVisual === '1' || chip.dataset.mode === 'visual';
-      const currentAskIn = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-      if (currentAskIn) currentAskIn.value = q;
-      const visIn =
-        document.getElementById('ai-visual-search-input') || document.getElementById('ai-visual-query-input');
-      if (visIn) visIn.value = q;
-      if (isVisual) {
-        const visualTab = document.querySelector('.mgmt-inner-tab[data-tab-target="mgmt-pane-ai-visual"]');
-        if (visualTab) visualTab.click();
-        const answerCard = document.getElementById('ai-rag-answer-card');
-        if (answerCard) answerCard.style.display = 'none';
-        runAiVisualSearch(q);
-      } else {
-        executeUnifiedOmniSearch(q);
-      }
-    });
-  });
-
-  // Visual Search Input, Search Button & Clear Button
-  const visInput =
-    document.getElementById('ai-visual-search-input') || document.getElementById('ai-visual-query-input');
-  const visBtn = document.getElementById('btn-ai-visual-search');
-  if (visBtn && !visBtn.dataset.bound) {
-    visBtn.dataset.bound = '1';
-    visBtn.addEventListener('click', () => {
-      runAiVisualSearch(_getActiveAiSearchQuery());
-    });
-  }
-  if (visInput && !visInput.dataset.bound) {
-    visInput.dataset.bound = '1';
-    visInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        runAiVisualSearch(visInput.value);
-      }
-    });
-  }
-
-  // File Type Filter Chips (#ai-search-filetype-bar .ai-filetype-chip)
-  document.querySelectorAll('#ai-search-filetype-bar .ai-filetype-chip').forEach((chip) => {
-    if (chip.dataset.bound) return;
-    chip.dataset.bound = '1';
-    chip.addEventListener('click', () => {
-      _aiSelectedFileType = chip.dataset.filetype || 'all';
-      document.querySelectorAll('#ai-search-filetype-bar .ai-filetype-chip').forEach((c) => {
-        const isAct = c === chip;
-        c.classList.toggle('active', isAct);
-        c.style.borderColor = isAct ? '#4fd8c4' : '';
-      });
-      runAiVisualSearch(_getActiveAiSearchQuery());
-    });
-  });
-
-  // Result Matching Mode Tabs (Semantic / Keyword / Audio)
-  document.querySelectorAll('#ai-search-match-tabs .ai-match-tab').forEach((tabBtn) => {
-    if (tabBtn.dataset.bound) return;
-    tabBtn.dataset.bound = '1';
-    tabBtn.addEventListener('click', () => {
-      _aiSelectedMatchTab = tabBtn.dataset.matchTab || 'semantic';
-      document.querySelectorAll('#ai-search-match-tabs .ai-match-tab').forEach((b) => {
-        const isAct = b === tabBtn;
-        b.classList.toggle('active', isAct);
-        b.style.background = isAct ? 'rgba(51,205,184,0.28)' : 'transparent';
-        b.style.color = isAct ? '#fff' : '#95a8ab';
-      });
-      runAiVisualSearch(_getActiveAiSearchQuery());
-    });
-  });
-
-  installDocFilters(document, () => runAiVisualSearch()); // document filters (B8)
-  installPhotoFilters(document, () => runAiVisualSearch()); // photos by year and place (AI-24)
+  installDocFilters(document, () => runFind()); // document filters (B8)
+  installPhotoFilters(document, () => runFind()); // photos by year and place (AI-24)
   // copies kept more than once: File Explorer's Free up space (D3)
   installFreeSpaceButton(document, () => KibotoEventBus.emit('app:open', { id: 'duplicates' }));
-
-  // Sort Selector (#ai-search-sort-select)
-  const sortSelect = /** @type {HTMLSelectElement} */ (document.getElementById('ai-search-sort-select'));
-  if (sortSelect && !sortSelect.dataset.bound) {
-    sortSelect.dataset.bound = '1';
-    sortSelect.addEventListener('change', () => {
-      _aiSelectedSortBy = sortSelect.value || 'relevance';
-      runAiVisualSearch(_getActiveAiSearchQuery());
-    });
-  }
-
-  const visClearBtn = document.getElementById('btn-ai-visual-clear');
-  if (visClearBtn && !visClearBtn.dataset.bound) {
-    visClearBtn.dataset.bound = '1';
-    visClearBtn.addEventListener('click', () => {
-      _aiSelectedColor = '';
-      _aiSelectedScene = '';
-      _aiSelectedFileType = 'all';
-      _aiSelectedMatchTab = 'semantic';
-      _aiSelectedSortBy = 'relevance';
-      const activeVisInput =
-        document.getElementById('ai-visual-search-input') || document.getElementById('ai-visual-query-input');
-      if (activeVisInput) activeVisInput.value = '';
-      const activeAskInput = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-      if (activeAskInput) activeAskInput.value = '';
-      const answerCard = document.getElementById('ai-rag-answer-card');
-      if (answerCard) answerCard.style.display = 'none';
-      document
-        .querySelectorAll('#ai-color-filter-bar .ai-color-chip, #ai-color-swatch-bar .ai-color-swatch')
-        .forEach((s) => {
-          s.classList.remove('active');
-          s.style.border = '';
-          s.style.boxShadow = '';
-        });
-      document
-        .querySelectorAll('#ai-scene-filter-bar .ai-scene-chip, #ai-scene-pill-bar .ai-scene-pill')
-        .forEach((p) => {
-          p.classList.remove('active');
-          p.style.background = '';
-          p.style.borderColor = '';
-          p.style.color = '';
-        });
-      document.querySelectorAll('#ai-search-filetype-bar .ai-filetype-chip').forEach((c) => {
-        const isAll = c.dataset.filetype === 'all';
-        c.classList.toggle('active', isAll);
-        c.style.borderColor = isAll ? '#4fd8c4' : '';
-      });
-      _updateAiVisualFilterBadge();
-      const banner = document.getElementById('ai-visual-intent-banner');
-      if (banner) banner.style.display = 'none';
-      const inspector = document.getElementById('ai-preview-inspector-pane');
-      const splitLayout = document.getElementById('ai-search-split-layout');
-      if (inspector) inspector.style.display = 'none';
-      if (splitLayout) splitLayout.style.gridTemplateColumns = 'minmax(0, 1fr)';
-      runAiVisualSearch('');
-    });
-  }
-
-  // 12-Color Swatch Chips (#ai-color-filter-bar .ai-color-chip and #ai-color-swatch-bar .ai-color-swatch)
-  document
-    .querySelectorAll('#ai-color-filter-bar .ai-color-chip, #ai-color-swatch-bar .ai-color-swatch')
-    .forEach((swatch) => {
-      if (swatch.dataset.bound) return;
-      swatch.dataset.bound = '1';
-      swatch.addEventListener('click', () => {
-        const clickedColor = swatch.dataset.color || '';
-        _aiSelectedColor = _aiSelectedColor === clickedColor && clickedColor !== '' ? '' : clickedColor;
-        document
-          .querySelectorAll('#ai-color-filter-bar .ai-color-chip, #ai-color-swatch-bar .ai-color-swatch')
-          .forEach((s) => {
-            const active = (s.dataset.color || '') === _aiSelectedColor && (_aiSelectedColor !== '' || s === swatch);
-            s.classList.toggle('active', active);
-            s.style.border = active ? '2px solid #33cdb8' : '';
-            s.style.boxShadow = active ? '0 0 8px rgba(51,205,184,0.35)' : '';
-          });
-        _updateAiVisualFilterBadge();
-        runAiVisualSearch(_getActiveAiSearchQuery());
-      });
-    });
-
-  // Scene & Object Filter Pills (#ai-scene-filter-bar .ai-scene-chip and #ai-scene-pill-bar .ai-scene-pill)
-  document
-    .querySelectorAll('#ai-scene-filter-bar .ai-scene-chip, #ai-scene-pill-bar .ai-scene-pill')
-    .forEach((pill) => {
-      if (pill.dataset.bound) return;
-      pill.dataset.bound = '1';
-      pill.addEventListener('click', () => {
-        const clickedScene = pill.dataset.scene || '';
-        _aiSelectedScene = _aiSelectedScene === clickedScene && clickedScene !== '' ? '' : clickedScene;
-        document
-          .querySelectorAll('#ai-scene-filter-bar .ai-scene-chip, #ai-scene-pill-bar .ai-scene-pill')
-          .forEach((p) => {
-            const active = (p.dataset.scene || '') === _aiSelectedScene && (_aiSelectedScene !== '' || p === pill);
-            p.classList.toggle('active', active);
-            p.style.background = active ? 'rgba(79,216,196,0.22)' : '';
-            p.style.borderColor = active ? 'rgba(79,216,196,0.55)' : '';
-            p.style.color = active ? '#4fd8c4' : '';
-          });
-        _updateAiVisualFilterBadge();
-        runAiVisualSearch(_getActiveAiSearchQuery());
-      });
-    });
 
   // Index Path Execution (#btn-ai-run-index and #btn-ai-run-index-path)
   document.querySelectorAll('#btn-ai-run-index, #btn-ai-run-index-path').forEach((runIdxBtn) => {
@@ -1825,17 +1384,6 @@ export function initAiKnowledgeEngine() {
         auto_learn_on_spinup,
       });
       if (!saved) _setTick(autoLearnSpinupCb, !auto_learn_on_spinup);
-    });
-  }
-
-  // Active LLM Pill click -> jumps to AI Chatbot & NAS Copilot tab
-  const activeLlmPill = document.getElementById('ai-active-llm-pill');
-  if (activeLlmPill && !activeLlmPill.dataset.bound) {
-    activeLlmPill.dataset.bound = '1';
-    activeLlmPill.style.cursor = 'pointer';
-    activeLlmPill.addEventListener('click', () => {
-      const chatTab = document.querySelector('.mgmt-inner-tab[data-tab-target="mgmt-pane-ai-chat"]');
-      if (chatTab) chatTab.click();
     });
   }
 
@@ -2227,16 +1775,8 @@ export async function fetchAndRenderAiStatus() {
     const activeModelId = res.active_model || cfg.llm_model || _aiLastActiveModel || '';
     _aiLastActiveModel = activeModelId;
     const activeLlmLabel = document.getElementById('ai-active-llm-label');
-    const activeLlmPill = document.getElementById('ai-active-llm-pill');
     if (activeLlmLabel) {
       activeLlmLabel.textContent = activeModelId || '—';
-    }
-    if (activeLlmPill) {
-      activeLlmPill.title = t(
-        'ait.model_in_use_on',
-        'Model in use: {model} on {hw}. It answers in Ask Kib and AI search.',
-        { model: activeModelId, hw: hwName }
-      );
     }
     const chatModelBadge = document.getElementById('ai-chat-active-model-badge');
     if (chatModelBadge) {
@@ -2418,6 +1958,7 @@ export async function fetchAndRenderAiStatus() {
     const watchedList = res.watched_paths || res.config?.watched_paths || stats.watched_paths || [];
     const availFolders = res.available_folders || [];
     renderAiWatchedFoldersAndShares(watchedList, availFolders);
+    renderExperts(res); // For experts: where Kib runs, what it read, the helpers (kibcv-d)
 
     _aiStatusLoaded = true;
     const errorBox = document.getElementById('ai-status-error');
@@ -2463,673 +2004,6 @@ function _showAiStatusError(err) {
     el.removeAttribute('data-i18n'); // a later language pass must not write the stand-in back
     el.textContent = '—';
   });
-}
-
-function renderStructuredCardHtml(card) {
-  if (!card) return '';
-  const cType = card.type || card.card_type || '';
-  if (cType === 'recipe') {
-    const ings = (card.ingredients || [])
-      .slice(0, 12)
-      .map((i) => `<li>${escapeHtml(i)}</li>`)
-      .join('');
-    const steps = (card.steps || card.steps_summary || [])
-      .slice(0, 6)
-      .map((s) => `<li>${escapeHtml(s)}</li>`)
-      .join('');
-    return `
-      <div class="ai-structured-recipe-card" style="background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.28); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px;">
-        <div class="airg-row">
-          <div class="airg-row-2">
-            <span class="airg-fs18">🍳</span>
-            <span class="airg-fs135-bold-strong">${escapeHtml(card.title || 'Structured Recipe Card')}</span>
-          </div>
-          <div class="airg-row-xs">
-            ${card.prep_time ? `<span style="padding: 2px 8px; border-radius: 999px; background: var(--kb-shade-30); color: var(--lt-t-6ee7b7ff, #6ee7b7);">${ico('⏱')} ${escapeHtml(t('ait.prep', 'Prep: {v}', { v: card.prep_time }))}</span>` : ''}
-            ${card.cook_time ? `<span style="padding: 2px 8px; border-radius: 999px; background: var(--kb-shade-30); color: var(--lt-t-fde68aff, #fde68a);">${ico('🔥')} ${escapeHtml(t('ait.cook', 'Cook: {v}', { v: card.cook_time }))}</span>` : ''}
-            ${card.servings ? `<span style="padding: 2px 8px; border-radius: 999px; background: var(--kb-shade-30); color: var(--lt-t-c8f3ecff, #c8f3ec);">${ico('🍽')} ${escapeHtml(t('ait.serves', 'Serves: {v}', { v: card.servings }))}</span>` : ''}
-          </div>
-        </div>
-        <div class="airg-grid-xs">
-          ${ings ? `<div><div style="font-weight: 700; color: var(--lt-t-6ee7b7ff, #6ee7b7); margin-bottom: 4px; text-transform: uppercase; font-size: var(--kb-fs-xs);">${t('ait.ingredients', 'Ingredients')}</div><ul class="airg-x">${ings}</ul></div>` : ''}
-          ${steps ? `<div><div style="font-weight: 700; color: var(--lt-t-93c5fdff, #93c5fd); margin-bottom: 4px; text-transform: uppercase; font-size: var(--kb-fs-xs);">${t('ait.instructions', 'Instructions')}</div><ol class="airg-x">${steps}</ol></div>` : ''}
-        </div>
-      </div>
-    `;
-  }
-  return '';
-}
-
-export async function runAiRagAsk(rawQuestion, options = {}) {
-  const askInput = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));
-  const q = (
-    rawQuestion !== undefined && rawQuestion !== null ? String(rawQuestion) : askInput ? askInput.value : ''
-  ).trim();
-  if (!q) {
-    showToast(t('ai.enter_question', 'Please enter a question or search query.'), 'warn');
-    return null;
-  }
-
-  _recordAiSearchHistory(q);
-
-  const scopeSelect = /** @type {HTMLSelectElement} */ (document.getElementById('ai-rag-scope-select'));
-  const scope = scopeSelect ? scopeSelect.value : 'all';
-
-  const outTest = document.getElementById('ai-rag-answer-container');
-  const emptyState = document.getElementById('ai-rag-empty-state');
-  const answerCard = document.getElementById('ai-rag-answer-card');
-  const structuredCardEl = document.getElementById('ai-rag-structured-card');
-  const citationsGrid = document.getElementById('ai-rag-citations-grid');
-  const askBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-ai-rag-ask'));
-  const hasUnifiedVisualGrid = Boolean(document.getElementById('ai-visual-results-grid'));
-
-  if (askBtn) {
-    askBtn.disabled = true;
-    askBtn.innerHTML =
-      '<span aria-hidden="true">⏳</span> <span>' + escapeHtml(t('ait.thinking', 'Thinking…')) + '</span>';
-  }
-  const loadingHtml = `
-    <div class="airg-xs-muted-center">
-      ✨ ${escapeHtml(t('aiq.searching', 'Searching local vector & FTS5 index (Zero Disk Spindown Wake)…'))}
-    </div>
-  `;
-  if (outTest) outTest.innerHTML = loadingHtml;
-  if (emptyState) emptyState.style.display = 'none';
-  if (answerCard && !options.unifiedMode) {
-    answerCard.style.display = 'block';
-    answerCard.innerHTML = loadingHtml;
-  }
-  if (structuredCardEl) structuredCardEl.style.display = 'none';
-  if (citationsGrid) citationsGrid.innerHTML = '';
-
-  try {
-    const res = await api.post('/api/media/ask', { query: q, scope, limit: 8 });
-    if (!res) return null;
-
-    const citations = res.citations || [];
-    const photos = res.photos || res.visual_matches || [];
-    const cards = res.structured_cards || (res.structured_card ? [res.structured_card] : []);
-
-    const cardsHtml = cards.map((c) => renderStructuredCardHtml(c)).join('');
-
-    const citationCardsListHtml = citations
-      .map((c, idx) => {
-        const cIdx = c.index || c.citation_index || idx + 1;
-        const fPath = c.file_path || c.path || '';
-        const fName = c.file_name || c.name || 'Document';
-        const secTitle = c.section_title || c.breadcrumb || fPath;
-        const cleanExcerpt = String(c.excerpt || '')
-          .replace(/\s+/g, ' ')
-          .trim();
-        return `
-        <div class="ai-citation-card" data-path="${escapeHtml(fPath)}" data-name="${escapeHtml(fName)}" data-file-id="${c.file_id}" data-excerpt="${escapeHtml(cleanExcerpt)}" style="background: var(--kb-glaze-3); border: 1px solid var(--lt-r-ffffff17, rgba(255,255,255,0.09)); border-radius: 8px; padding: 10px 12px; cursor: pointer; transition: border-color 0.2s;">
-          <div class="airg-row-3">
-            <span class="airg-xs-bold-accent">[${cIdx}] 📄 ${escapeHtml(fName)}</span>
-            <span style="font-size: var(--kb-fs-xs); padding: 1px 6px; border-radius: 4px; background: rgba(16,185,129,0.12); color: var(--lt-t-6ee7b7ff, #6ee7b7);">💤 ${t('aiq.cached', 'Cached')}</span>
-          </div>
-          <div class="airg-xs-muted-mono">${escapeHtml(secTitle)}${citationPage(c) ? ` · ${escapeHtml(citationPage(c))}` : ''}</div>
-          <div class="airg-xs-soft">
-            ${escapeHtml(cleanExcerpt)}
-          </div>
-        </div>
-      `;
-      })
-      .join('');
-
-    const citationsHtml =
-      citations.length > 0
-        ? `
-        <div class="airg-col">
-          <div class="airg-xs-bold-muted">
-            ${t('aiq.citations', 'Grounded Document Citations ({count})', { count: citations.length })}
-          </div>
-          <div class="airg-grid">
-            ${citationCardsListHtml}
-          </div>
-        </div>
-      `
-        : '';
-
-    const photosHtml =
-      photos.length > 0 && !(options.unifiedMode && hasUnifiedVisualGrid)
-        ? `
-        <div class="airg-col">
-          <div class="airg-xs-bold-muted">
-            ${t('aiq.visuals', 'Matching Visual Assets ({count})', { count: photos.length })}
-          </div>
-          <div class="airg-grid-2">
-            ${photos.map((p) => buildVisualPhotoCardHtml(p)).join('')}
-          </div>
-        </div>
-      `
-        : '';
-
-    const rawAnswerLines = String(res.answer || res.answer_markdown || 'No matching grounded context found.')
-      .split('\n')
-      .map((line) => line.replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    const answerFormatted = escapeHtml(rawAnswerLines.join('\n'))
-      .replace(/\[\^(\d+):\s*([^\]]+)\]/g, '<span class="airg-bold-accent">[$1]</span> <strong>$2</strong> —')
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\[(\d+)\]/g, '<span class="airg-bold-accent">[$1]</span>')
-      .replace(/\n/g, '<br/>');
-
-    const hwTierLabel = res.hardware?.tier_code || res.hardware?.tier || res.hardware?.active_tier_name || '—';
-    const llmTel = res.llm_telemetry || {};
-    const activeLlmId = llmTel.active_model || _aiLastActiveModel || '—';
-    const tokPerSec = llmTel.tokens_per_sec || null;
-    const combinedHtml = `
-      <div class="ai-rag-synthesis-box" style="background: var(--lt-b-0e1c1ea6, rgba(14,28,30,0.65)); border: 1px solid rgba(79,216,196,0.28); border-radius: 10px; padding: 12px 15px; display: flex; flex-direction: column; gap: 10px;">
-        <div class="airg-row">
-          <div class="airg-row-2">
-            <span class="airg-fs15">🧠</span>
-            <span class="airg-xs-bold-strong">${t('aiq.synthesis', 'Kib grounded synthesis')}</span>
-            <span class="ai-llm-proof-badge" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(var(--c-primary-rgb), 0.16); border: 1px solid rgba(var(--c-primary-rgb), 0.45); color: var(--kb-text-accent);" title="${escapeHtml(llmTel.runtime_mode || 'No AI model (built-in tools only)')}">🤖 ${escapeHtml(activeLlmId)}</span>
-          </div>
-          <div class="airg-row-xs-muted">
-            <span style="color: var(--lt-t-3bf58bff, #3bf58b); font-weight: 700;">⚡ ${escapeHtml(hwTierLabel)}</span>
-            <span>•</span>
-            ${tokPerSec ? `<span style="color: var(--lt-t-fde68aff, #fde68a);">🚀 ${tokPerSec} tok/s</span>` : ''}
-            <span>•</span>
-            <span>${res.elapsed_ms || llmTel.elapsed_ms || 0} ms</span>
-            <span>•</span>
-            <span style="color: var(--lt-t-6ee7b7ff, #6ee7b7);">💤 ${t('aiq.standby_safe', 'Standby safe')}</span>
-            <button type="button" class="btn-ai-dismiss-synthesis btn-pill-toggle is-small airg-x-2" title="${t('ui.hide_synthesis_card', 'Hide synthesis card')}" data-i18n-title="ui.hide_synthesis_card">✕</button>
-          </div>
-        </div>
-        <div class="airg-xs">
-          ${answerFormatted}
-        </div>
-        ${cardsHtml}
-        ${citationsHtml}
-        ${photosHtml}
-      </div>
-    `;
-
-    if (outTest) {
-      outTest.innerHTML = combinedHtml;
-      bindAiResultCardClicks(outTest);
-    }
-    if (answerCard) {
-      const hasRecipeCard = cards.some((c) => (c.type || c.card_type) === 'recipe');
-      const hasGroundedDocs = citations.length > 0 || hasRecipeCard;
-      const isPhotoModality =
-        res.parsed_intent?.modality_hint === 'photos' ||
-        _aiSelectedFileType === 'photos' ||
-        _aiSelectedFileType === 'videos' ||
-        _aiSelectedFileType === 'folders' ||
-        Boolean(_aiSelectedColor) ||
-        Boolean(_aiSelectedScene);
-      if (options.unifiedMode && hasUnifiedVisualGrid && (!hasGroundedDocs || (isPhotoModality && !hasRecipeCard))) {
-        answerCard.style.display = 'none';
-        answerCard.innerHTML = '';
-      } else {
-        answerCard.style.display = 'block';
-        answerCard.innerHTML = combinedHtml;
-        bindAiResultCardClicks(answerCard);
-        const dismissBtn = answerCard.querySelector('.btn-ai-dismiss-synthesis');
-        if (dismissBtn) {
-          dismissBtn.addEventListener('click', () => {
-            answerCard.style.display = 'none';
-          });
-        }
-      }
-    }
-
-    return res;
-  } catch (err) {
-    const errHtml = `<div style="padding: 16px; color: var(--crit, #ff5c5c); font-size: var(--kb-fs-xs);">${escapeHtml(t('aiq.rag_error', 'RAG Query Error: {error}', { error: err.message || String(err) }))}</div>`;
-    if (outTest) outTest.innerHTML = errHtml;
-    // the Search pane has no separate answer area: there the answer card says it, or a failed search
-    // showed nothing at all (found moving the tests to the real markup, SET-26)
-    if (answerCard && (!options.unifiedMode || !outTest)) {
-      answerCard.style.display = 'block';
-      answerCard.innerHTML = errHtml;
-    }
-    return null;
-  } finally {
-    if (askBtn) {
-      askBtn.disabled = false;
-      askBtn.innerHTML = `<span aria-hidden="true">✨</span> <span data-i18n="ai.ask_btn">Search &amp; ask</span>`;
-    }
-  }
-}
-
-function buildVisualPhotoCardHtml(item) {
-  const fId = item.file_id || item.id;
-  const fPath = item.file_path || item.path || '';
-  const fName = item.file_name || item.name || 'File';
-  const fCat = item.file_category || 'photos';
-  const isPhoto = fCat === 'photos' || (item.mime_type && String(item.mime_type).startsWith('image/'));
-  const thumbUrl = signedUrl(item.thumbnail_url || `/api/media/thumbnail/${fId}`);
-  const scenes = (item.scene_tags || []).slice(0, 4);
-  const colors = (
-    item.object_colors && item.object_colors.length ? item.object_colors : item.dominant_colors || []
-  ).slice(0, 3);
-  const matchReason = item.match_reason || (isPhoto ? 'Visual + Semantic Match' : 'Semantic Match');
-  const catIcon =
-    fCat === 'videos'
-      ? '🎬'
-      : fCat === 'audio'
-        ? '🎵'
-        : fCat === 'documents' || fCat === 'recipes'
-          ? '📄'
-          : fCat === 'folders'
-            ? '📁'
-            : '📷';
-  const isFav = Boolean(item.is_favorite);
-
-  return `
-    <div class="ai-visual-photo-card" data-path="${escapeHtml(fPath)}" data-name="${escapeHtml(fName)}" data-file-id="${fId}" data-category="${escapeHtml(fCat)}" data-favorite="${isFav ? '1' : '0'}" data-excerpt="${escapeHtml(item.excerpt || '')}" style="background: var(--kb-glaze-3); border: 1px solid var(--lt-r-ffffff17, rgba(255,255,255,0.09)); border-radius: 9px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: transform 0.15s, border-color 0.15s;">
-      <div class="aik-row-box-3">
-        ${
-          isPhoto
-            ? `<img class="aik-size" src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(fName)}" loading="lazy" data-img-fallback="hide" />`
-            : `<div class="aik-col-center">
-               <span class="aik-fs30">${catIcon}</span>
-               <span class="aik-xs-muted-3">${escapeHtml((item.excerpt || fPath).slice(0, 75))}</span>
-             </div>`
-        }
-        <span title="${escapeHtml(matchReason)}" style="position: absolute; top: 6px; left: 6px; max-width: calc(100% - 82px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; border-radius: 4px; background: var(--lt-b-0e1c1ed9, rgba(14,28,30,0.85)); color: var(--kb-text-accent);">${catIcon} ${escapeHtml(matchReason)}</span>
-        <span style="position: absolute; top: 6px; right: 6px; font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; border-radius: 4px; background: var(--lt-b-000000b8, rgba(0,0,0,0.72)); color: var(--lt-t-6ee7b7ff, #6ee7b7); white-space: nowrap;">${isFav ? '⭐ ' : ''}💤 ${t('aiq.cached', 'Cached')}</span>
-      </div>
-      <div class="aik-col-2">
-        <div class="aik-xs-bold-strong-2" title="${escapeHtml(fName)}">${escapeHtml(fName)}</div>
-        <div style="font-size: var(--kb-fs-xs); color: var(--muted,#95a8ab); font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(fPath)}</div>
-        <div class="aik-row-6">
-          ${colors.map((c) => `<span style="font-size: var(--kb-fs-xs); padding: 1px 5px; border-radius: 4px; background: rgba(79,216,196,0.14); color: var(--kb-text-accent); font-weight: 700; text-transform: capitalize;">🎨 ${escapeHtml(c)}</span>`).join('')}
-          ${scenes.map((s) => `<span style="font-size: var(--kb-fs-xs); padding: 1px 5px; border-radius: 4px; background: var(--lt-b-ffffff12, rgba(255,255,255,0.07)); color: var(--kb-text-soft);">#${escapeHtml(s)}</span>`).join('')}
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-export function renderAiPreviewInspector(item) {
-  const pane = document.getElementById('ai-preview-inspector-pane');
-  const splitLayout = document.getElementById('ai-search-split-layout');
-  if (!pane || !item) return;
-
-  const fId = item.file_id || item.id;
-  const fPath = item.file_path || item.path || '';
-  const fName = item.file_name || item.name || 'File';
-  const fCat = item.file_category || 'photos';
-  const isPhoto = fCat === 'photos';
-  const thumbUrl = signedUrl(item.thumbnail_url || `/api/media/thumbnail/${fId}`);
-  const parentDir = fPath.includes('/') ? fPath.substring(0, fPath.lastIndexOf('/')) || '/' : '/mnt/user';
-  const isFav = Boolean(item.is_favorite);
-
-  pane.style.display = 'block';
-  if (splitLayout) {
-    splitLayout.style.gridTemplateColumns = 'minmax(0, 1fr) 320px';
-  }
-
-  pane.innerHTML = `
-    <div class="aik-row-7">
-      <div class="aik-xs-bold-strong-3" title="${escapeHtml(fName)}">
-        ${escapeHtml(fName)}
-      </div>
-      <button type="button" id="btn-ai-inspector-close" class="btn-pill-toggle is-small" aria-label="${t('diagnostics.close_btn', 'Close')}" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" data-i18n-title="diagnostics.close_btn">✕</button>
-    </div>
-    ${
-      isPhoto
-        ? `<div style="height:170px; border-radius:8px; background:var(--lt-b-00000073, rgba(0,0,0,0.45)); overflow:hidden; margin-bottom:10px; display:flex; align-items:center; justify-content:center;">
-           <img class="aik-size" src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(fName)}" data-img-fallback="hide" />
-         </div>`
-        : ''
-    }
-    <div class="aik-col-xs-soft">
-      <div><strong class="aik-muted">${t('aiq.location', 'Location:')}</strong> <code class="aik-xs-accent">${escapeHtml(fPath)}</code></div>
-      ${(item.also_at || []).length ? `<div class="ai-also-at"><strong>${escapeHtml(t('ai.also_at', 'The same file is also at:'))}</strong> ${item.also_at.map((p) => `<code>${escapeHtml(p)}</code>`).join(', ')}</div>` : ''}
-      <div><strong class="aik-muted">${t('aiq.match_mode', 'Match Mode:')}</strong> <span style="color:var(--lt-t-6ee7b7ff, #6ee7b7);">${escapeHtml(item.match_reason || t('aiq.semantic', 'Semantic vector'))}</span></div>
-      ${item.excerpt ? `<div class="aik-xs-box">${escapeHtml(item.excerpt)}</div>` : ''}
-    </div>
-    <!-- 5 Official Kib File Actions (#apps/kib/search) -->
-    <div class="aik-grid">
-      <button type="button" id="btn-ai-inspector-open" class="btn-pill-toggle" style="background: rgba(51,205,184,0.22); border: 1px solid rgba(51,205,184,0.5); color: var(--kb-text-strong);">
-        👁️ ${t('aiq.open_file', 'Open file')}
-      </button>
-      <button type="button" id="btn-ai-inspector-location" class="btn-pill-toggle" style="background: rgba(51,205,184,0.18); border: 1px solid rgba(51,205,184,0.45); color: var(--lt-t-6ee7b7ff, #6ee7b7);" title="${t('ui.open_parent_folder_in_file', 'Open parent folder in Files')}" data-i18n-title="ui.open_parent_folder_in_file">
-        📂 ${t('aiq.open_location', 'Open location')}
-      </button>
-      <button type="button" id="btn-ai-inspector-download" class="btn-pill-toggle">
-        ⬇️ ${t('aiq.download', 'Download')}
-      </button>
-      <button type="button" id="btn-ai-inspector-favorite" class="btn-pill-toggle" style="font-size:var(--kb-fs-xs); padding:6px 8px; cursor:pointer; color:${isFav ? '#fbbf24' : '#c9d6d7'};">
-        ${isFav ? `⭐ ${t('aiq.favorited', 'Favorited')}` : `☆ ${t('aiq.favorite', 'Favorite')}`}
-      </button>
-      <button type="button" id="btn-ai-inspector-share" class="btn-pill-toggle aik-x">
-        🔗 ${t('aiq.share', 'Share file path / link')}
-      </button>
-    </div>
-  `;
-
-  const closeBtn = document.getElementById('btn-ai-inspector-close');
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => {
-      pane.style.display = 'none';
-      if (splitLayout) splitLayout.style.gridTemplateColumns = 'minmax(0, 1fr)';
-    });
-  }
-
-  const openBtn = document.getElementById('btn-ai-inspector-open');
-  if (openBtn) {
-    openBtn.addEventListener('click', () => {
-      if (typeof window.openFilePreviewModal === 'function') {
-        window.openFilePreviewModal(fPath, fName, {
-          standbySafe: true,
-          fileId: fId,
-          excerpt: item.excerpt || '',
-          thumbnailUrl: fId ? `/api/media/thumbnail/${fId}` : null,
-        });
-      }
-    });
-  }
-
-  const locBtn = document.getElementById('btn-ai-inspector-location');
-  if (locBtn) {
-    locBtn.addEventListener('click', () => {
-      if (typeof window.openFileManager === 'function') {
-        window.openFileManager(parentDir);
-      } else {
-        KibotoEventBus.emit('window:open', { id: 'files', path: parentDir });
-      }
-      showToast(
-        t('toast.opened_folder_location', 'Opened folder location: {parentDir}', { parentDir: parentDir }),
-        'info'
-      );
-    });
-  }
-
-  const dlBtn = document.getElementById('btn-ai-inspector-download');
-  if (dlBtn) {
-    dlBtn.addEventListener('click', () => {
-      const a = document.createElement('a');
-      a.href = signedUrl(`/api/fs/download?path=${encodeURIComponent(fPath)}`, SHORT_URL_SECS);
-      a.download = fName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    });
-  }
-
-  const favBtn = document.getElementById('btn-ai-inspector-favorite');
-  if (favBtn) {
-    favBtn.addEventListener('click', async () => {
-      try {
-        const favRes = await api.post('/api/media/favorites', { file_path: fPath });
-        if (favRes) {
-          item.is_favorite = Boolean(favRes.is_favorite);
-          renderAiPreviewInspector(item);
-          showToast(
-            item.is_favorite
-              ? t('aiq.fav_added', 'Added "{name}" to favorites', { name: fName })
-              : t('aiq.fav_removed', 'Removed "{name}" from favorites', { name: fName }),
-            'success'
-          );
-        }
-      } catch (err) {
-        showToast(
-          t('toast.failed_to_toggle_favorite', 'Failed to toggle favorite: {error}', { error: err.message }),
-          'error'
-        );
-      }
-    });
-  }
-
-  const shareBtn = document.getElementById('btn-ai-inspector-share');
-  if (shareBtn) {
-    shareBtn.addEventListener('click', async () => {
-      // opens only in this browser while signed in, for half a day at most (ADR 0025)
-      const shareUrl = signedUrl(`${window.location.origin}/api/fs/download?path=${encodeURIComponent(fPath)}`);
-      try {
-        await copyText(shareUrl);
-        showToast(
-          t('toast.copied_share_link_for_to_clipboard', 'Copied share link for {fName} to clipboard!', {
-            fName: fName,
-          }),
-          'success'
-        );
-      } catch (_) {
-        showToast(t('toast.share_path', 'Share path: {fPath}', { fPath: fPath }), 'info');
-      }
-    });
-  }
-}
-
-function bindAiResultCardClicks(container) {
-  if (!container) return;
-  container.querySelectorAll('.ai-citation-card, .ai-visual-photo-card').forEach((card) => {
-    if (card.dataset.boundClick) return;
-    card.dataset.boundClick = '1';
-    card.addEventListener('click', () => {
-      const filePath = card.dataset.path;
-      const fileName = card.dataset.name;
-      const fileId = card.dataset.fileId;
-      const excerpt = card.dataset.excerpt;
-      const matchedItem = _aiLastResultsList.find((r) => String(r.file_path || r.path) === String(filePath)) || {
-        file_id: fileId,
-        file_path: filePath,
-        file_name: fileName,
-        file_category: card.dataset.category || 'photos',
-        excerpt,
-        is_favorite: card.dataset.favorite === '1',
-      };
-      // Update split-pane preview inspector if inside the AI Visual/File Search tab
-      if (card.closest('#ai-visual-results-grid')) {
-        renderAiPreviewInspector(matchedItem);
-      }
-      if (typeof window.openFilePreviewModal === 'function') {
-        window.openFilePreviewModal(filePath, fileName, {
-          standbySafe: true,
-          fileId,
-          excerpt,
-          thumbnailUrl: fileId ? `/api/media/thumbnail/${fileId}` : null,
-        });
-      }
-    });
-  });
-}
-
-function renderAiCategorySummaryCards(groups = {}) {
-  const entries = [
-    {
-      key: 'photos',
-      mapGroup: 'images',
-      icon: '📷',
-      label: t('aic.images', 'Images'),
-      count: extractCategoryCount(groups.images ?? groups.photos),
-    },
-    {
-      key: 'videos',
-      mapGroup: 'videos',
-      icon: '🎬',
-      label: t('aic.videos', 'Videos'),
-      count: extractCategoryCount(groups.videos),
-    },
-    {
-      key: 'audio',
-      mapGroup: 'audio',
-      icon: '🎵',
-      label: t('aic.audio', 'Audio'),
-      count: extractCategoryCount(groups.audio),
-    },
-    {
-      key: 'documents',
-      mapGroup: 'documents',
-      icon: '📄',
-      label: t('aic.documents', 'Documents'),
-      count: extractCategoryCount(groups.documents),
-    },
-    {
-      key: 'folders',
-      mapGroup: 'folders',
-      icon: '📁',
-      label: t('aic.folders', 'Folders'),
-      count: extractCategoryCount(groups.folders),
-    },
-  ];
-
-  // Update live category counts directly inside the unified #ai-search-filetype-bar chips
-  const countByType = new Map(entries.map((e) => [e.key, e]));
-  document.querySelectorAll('#ai-search-filetype-bar .ai-filetype-chip').forEach((chip) => {
-    const ft = chip.dataset.filetype;
-    const entry = countByType.get(ft);
-    if (entry) {
-      chip.innerHTML = `${entry.icon} ${entry.label} <span class="aik-xs-2">(${entry.count})</span>`;
-    }
-  });
-
-  const container = document.getElementById('ai-category-summary-cards');
-  if (!container) return;
-  // Keep #ai-category-summary-cards hidden in the unified omni-search layout since counts live in the Type pills
-  container.style.display = 'none';
-  container.innerHTML = '';
-}
-
-export function renderAiRagInitialEmptyState() {
-  _aiSelectedColor = '';
-  _aiSelectedScene = '';
-  const grid = document.getElementById('ai-visual-results-grid');
-  if (grid) {
-    grid.innerHTML = `
-      <div class="ai-rag-initial-placeholder" style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--muted, #95a8ab);">
-        <div class="aik-fs32">🔍</div>
-        <div class="aik-fs14-semi" data-i18n="ai.search_placeholder_prompt">Search your NAS knowledge &amp; media</div>
-        <div style="font-size: var(--kb-fs-xs); color: var(--muted, #95a8ab); max-width: 480px; margin: 0 auto; line-height: 1.5;" data-i18n="ai.search_placeholder_sub">${escapeHtml(t('ai.search_placeholder_sub', 'Type a query above to search documents, recipes, photos, or audio, or ask Kib a question. Results will appear here once you search.'))}</div>
-      </div>
-    `;
-  }
-  const banner = document.getElementById('ai-visual-intent-banner');
-  if (banner) banner.style.display = 'none';
-  const inspector = document.getElementById('ai-preview-inspector-pane');
-  if (inspector) inspector.style.display = 'none';
-  const splitLayout = document.getElementById('ai-search-split-layout');
-  if (splitLayout) splitLayout.style.gridTemplateColumns = 'minmax(0, 1fr)';
-  const answerCard = document.getElementById('ai-rag-answer-card');
-  if (answerCard) answerCard.style.display = 'none';
-  const structuredCard = document.getElementById('ai-rag-structured-card');
-  if (structuredCard) structuredCard.style.display = 'none';
-  const citationsGrid = document.getElementById('ai-rag-citations-grid');
-  if (citationsGrid) citationsGrid.style.display = 'none';
-  _aiLastResultsList = [];
-}
-export const _renderAiRagInitialEmptyState = renderAiRagInitialEmptyState;
-
-export async function runAiVisualSearch(rawQuery = null) {
-  const visInput =
-    document.getElementById('ai-visual-search-input') ||
-    document.getElementById('ai-visual-query-input') ||
-    document.getElementById('ai-rag-query-input');
-  const q = (rawQuery !== null ? rawQuery : visInput ? visInput.value : '').trim();
-  const grid = document.getElementById('ai-visual-results-grid');
-  if (!grid) return null;
-
-  if (!q && !_aiSelectedColor && !_aiSelectedScene && !selectedTags().length && !hasPhotoFilters()) {
-    renderAiRagInitialEmptyState();
-    return { status: 'ok', results: [] };
-  }
-
-  if (q) _recordAiSearchHistory(q);
-
-  grid.innerHTML = `<div class="aik-xs-muted-center">🔍 ${escapeHtml(t('aiq.visual_searching', 'Searching visual & multi-modal index…'))}</div>`;
-
-  const modalityParam = _aiSelectedFileType === 'all' ? 'photo' : _aiSelectedFileType;
-
-  try {
-    const res = await api.post('/api/media/search', {
-      query: q,
-      modality: modalityParam,
-      file_type: _aiSelectedFileType || 'all',
-      match_tab: _aiSelectedMatchTab || 'semantic',
-      sort_by: _aiSelectedSortBy || 'relevance',
-      color: _aiSelectedColor || null,
-      scene: _aiSelectedScene || null,
-      tags: selectedTags().length ? selectedTags() : undefined, // document filters (B8)
-      ...Object.fromEntries(Object.entries(selectedPhotoFilters()).filter(([, v]) => v)), // AI-24
-      limit: 24,
-    });
-
-    if (res?.category_groups) {
-      renderAiCategorySummaryCards(res.category_groups);
-    }
-
-    const intentBanner = document.getElementById('ai-visual-intent-banner');
-    if (intentBanner) {
-      const autoColors = res?.parsed_intent?.auto_colors || (_aiSelectedColor ? [_aiSelectedColor] : []);
-      const autoScenes = res?.parsed_intent?.auto_scenes || (_aiSelectedScene ? [_aiSelectedScene] : []);
-      if (autoColors.length || autoScenes.length || q) {
-        intentBanner.style.display = 'block';
-        intentBanner.innerHTML = `
-          <strong>🧠 ${t('aiq.intent', 'Parsed Visual Intent:')}</strong>
-          ${autoColors.length ? `<span class="aik-accent">🎨 ${t('aiq.color', 'Color:')} <b>${escapeHtml(autoColors.join(', '))}</b></span>` : ''}
-          ${autoScenes.length ? `<span style="margin-left:8px; color:var(--lt-t-6ee7b7ff, #6ee7b7);">🏷️ ${t('aiq.scene', 'Scene:')} <b>${escapeHtml(autoScenes.join(', '))}</b></span>` : ''}
-          <span style="margin-left:8px; color:var(--lt-t-c7d2feff, #c7d2fe);">⚡ ${t('aiq.mode', 'Mode:')} <b>${escapeHtml((_aiSelectedMatchTab || 'semantic').toUpperCase())}</b></span>
-        `;
-      } else {
-        intentBanner.style.display = 'none';
-      }
-    }
-
-    // The AI search model didn't answer: say these results match words only (AI-4)
-    let degradedNote = document.getElementById('ai-search-degraded');
-    if (res?.degraded) {
-      if (!degradedNote) {
-        degradedNote = document.createElement('div');
-        degradedNote.id = 'ai-search-degraded';
-        degradedNote.className = 'ai-search-degraded';
-        degradedNote.setAttribute('role', 'status');
-        grid.parentNode?.insertBefore(degradedNote, grid);
-      }
-      degradedNote.textContent = t(
-        'ai.search_degraded',
-        "The AI search model didn't answer, so these results match words only. Try again in a moment."
-      );
-      degradedNote.hidden = false;
-    } else if (degradedNote) {
-      degradedNote.hidden = true;
-    }
-
-    const results = res?.results || res?.photo_results || res?.items || [];
-    _aiLastResultsList = results;
-    const immichStrip =
-      document.getElementById('ai-immich-strip') ||
-      (() => {
-        const el = document.createElement('div');
-        el.id = 'ai-immich-strip';
-        grid.parentNode?.insertBefore(el, grid);
-        return el;
-      })();
-    immichStrip.innerHTML = immichResultsHtml(res?.immich_results);
-    if (results.length === 0) {
-      grid.innerHTML = `
-        <div class="aik-xs-muted-center-2">
-          ${escapeHtml(
-            t(
-              'aiq.no_match',
-              'No matching files found for {q}. Click {sync} above or configure folders in the {config} tab.',
-              { q: '\u0001', sync: '\u0002', config: '\u0003' }
-            )
-          )
-            .replace(
-              '\u0001',
-              () =>
-                `<strong>${escapeHtml(q || _aiSelectedColor || _aiSelectedScene || t('aiq.current_filter', 'current filter'))}</strong>`
-            )
-            .replace('\u0002', () => `<strong>${escapeHtml(t('aiq.sync_shares', 'Sync shares'))}</strong>`)
-            .replace('\u0003', () => `<em>⚙️ ${escapeHtml(t('aiq.ai_config', 'AI configuration'))}</em>`)}
-        </div>
-      `;
-      return res;
-    }
-
-    grid.innerHTML = results.map((item) => buildVisualPhotoCardHtml(item)).join('');
-    bindAiResultCardClicks(grid);
-    return res;
-  } catch (err) {
-    grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 20px; color: var(--crit, #ff5c5c); font-size: var(--kb-fs-xs);">${escapeHtml(t('aiq.visual_failed', 'Visual search failed: {error}', { error: err.message || String(err) }))}</div>`;
-    return null;
-  }
 }
 
 export async function runAiPathIndex(targetPath = null, respectStandby = true) {

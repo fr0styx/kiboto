@@ -60,11 +60,17 @@ describe('Kib answers with (AI 6)', () => {
     expect(document.querySelector('[data-kibm-test]').textContent).toBe('Test speed');
   });
 
-  it('after a test each choice shows its model small, and a named pick says so', () => {
+  it('after a test each level says how it runs here, the model in use and its speed below (kibcv-d)', () => {
     document.body.innerHTML = modelChoiceHtml(BENCH, { model_choice: 'best', active_model: 'gemma3:12b' });
     expect(radios().find((r) => r.checked).value).toBe('best');
-    expect(document.body.textContent).toContain('qwen3:1.7b · runs well here');
-    expect(document.body.textContent).toContain('gemma3:12b · slower here');
+    const fits = [...document.querySelectorAll('.kibm-fit')].map((e) => [e.textContent, e.className]);
+    expect(fits).toEqual([
+      ['runs well here', 'kibm-fit is-well'],
+      ['runs well here', 'kibm-fit is-well'],
+      ['slower here', 'kibm-fit is-slow'],
+    ]);
+    expect(document.querySelector('.kibm-now-words').textContent).toBe('Now: gemma3:12babout 5 words a second');
+    expect(document.body.textContent).not.toContain('qwen3:1.7b'); // names only in the Hugging Face list
     expect(document.querySelector('[data-kibm-test]').textContent).toBe('Test speed again');
     document.body.innerHTML = modelChoiceHtml(BENCH, { model_choice: 'manual', active_model: 'llama3' });
     expect(document.body.textContent).toContain('You picked llama3 by name.');

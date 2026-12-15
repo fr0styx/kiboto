@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   SUBPANE_MAP,
   fetchAndRenderAiStatus,
-  runAiRagAsk,
   runAiVisualSearch,
   runAiPathIndex,
   initAiKnowledgeEngine,
@@ -127,47 +126,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     expect(document.getElementById('ai-tier2-status').textContent).toContain('Ready if needed');
   });
 
-  it('synthesizes grounded RAG answers with structured Recipe Cards and citations', async () => {
-    vi.spyOn(api, 'post').mockResolvedValueOnce({
-      status: 'ok',
-      query: 'garlic pasta recipe',
-      answer: 'Found **1** relevant document for **"garlic pasta recipe"** [1].',
-      elapsed_ms: 4.2,
-      hardware: { tier: 'NPU_TIER_1' },
-      structured_cards: [
-        {
-          type: 'recipe',
-          title: 'Nonnas Crispy Garlic Olive Oil Pasta',
-          prep_time: '10 mins',
-          cook_time: '15 mins',
-          servings: '4',
-          ingredients: ['400g spaghetti', '8 cloves garlic', '1/2 cup extra virgin olive oil'],
-          steps: ['Boil salted pasta water.', 'Toast sliced garlic gently in olive oil.'],
-        },
-      ],
-      citations: [
-        {
-          index: 1,
-          file_id: 7,
-          file_path: '/mnt/user/recipes/garlic_pasta.md',
-          file_name: 'garlic_pasta.md',
-          section_title: 'Ingredients',
-          excerpt: '400g spaghetti, 8 cloves garlic, olive oil, red pepper flakes',
-        },
-      ],
-      photos: [],
-    });
-
-    await runAiRagAsk('garlic pasta recipe');
-
-    const container = document.getElementById('ai-rag-answer-container');
-    expect(container.innerHTML).toContain('Nonnas Crispy Garlic Olive Oil Pasta');
-    expect(container.innerHTML).toContain('400g spaghetti');
-    expect(container.innerHTML).toContain('garlic_pasta.md');
-    expect(container.innerHTML).toContain('Standby safe');
-  });
-
-  it('executes visual & color photo search and binds swatch/scene filters', async () => {
+  it('searches photos in Find and groups what it found, with no answer above them (kibcv-d)', async () => {
     const postSpy = vi.spyOn(api, 'post').mockResolvedValue({
       status: 'ok',
       results: [
@@ -175,32 +134,22 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
           file_id: 19,
           file_path: '/mnt/user/photos/red_ferrari_beach.jpg',
           file_name: 'red_ferrari_beach.jpg',
+          file_category: 'photos',
           thumbnail_url: '/api/media/thumbnail/19',
-          scene_tags: ['car', 'beach', 'outdoor'],
-          object_colors: ['red'],
-          dominant_colors: ['red', 'blue'],
         },
       ],
+      category_groups: { images: 1 },
     });
 
-    initAiKnowledgeEngine();
-    const redSwatch = document.querySelector('.ai-color-swatch[data-color="red"]');
-    redSwatch.click();
-
-    await vi.waitFor(() => {
-      expect(postSpy).toHaveBeenCalledWith(
-        '/api/media/search',
-        expect.objectContaining({
-          modality: 'photo',
-          color: 'red',
-        })
-      );
-    });
-
+    await runAiVisualSearch('red car at the beach');
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/media/search',
+      expect.objectContaining({ query: 'red car at the beach', modality: 'photo', sort_by: 'relevance' })
+    );
     const grid = document.getElementById('ai-visual-results-grid');
-    expect(grid.innerHTML).toContain('red_ferrari_beach.jpg');
-    expect(grid.innerHTML).toContain('#car');
-    expect(grid.innerHTML).toContain('#beach');
+    expect(grid.querySelector('.kibf-group.is-photos h3')?.textContent).toBe('Photos');
+    expect(grid.querySelector('.kibf-ph')?.getAttribute('aria-label')).toBe('red_ferrari_beach.jpg');
+    expect(document.getElementById('ai-rag-answer-container').innerHTML).toBe('');
   });
 
   it('opens Standby-Safe QuickLook preview from NVMe RAG cache without calling /api/fs/preview', async () => {
@@ -351,17 +300,14 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
       expect(TRANSLATIONS[lang]['ai.title']).toBeTruthy();
       expect(TRANSLATIONS[lang]['ai.pause_sync']).toBeTruthy();
       expect(TRANSLATIONS[lang]['ai.resume_sync']).toBeTruthy();
-      expect(TRANSLATIONS[lang]['ai.stop_sync']).toBeTruthy();
-      expect(TRANSLATIONS[lang]['ai.llm_advisor_title']).toBeTruthy();
       expect(TRANSLATIONS[lang]['ai.learning_results_btn']).toBeTruthy();
     }
   });
 
-  it('renders NPU & GPU LLM recommendations, activates models, and opens Split-Pane Preview Inspector', async () => {
+  it('renders the Hugging Face model list, activates models, and opens Find’s side preview', async () => {
     document.body.insertAdjacentHTML(
       'beforeend',
       `
-      <select id="ai-top-model-select"></select>
       <span id="ai-llm-advisor-headline"></span>
       <div id="ai-llm-advisor-summary"></div>
       <div id="ai-llm-recommendations-grid"></div>
@@ -449,9 +395,10 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     expect(document.getElementById('ai-llm-advisor-headline').textContent).toContain('NPU + GPU Hybrid');
     const gridHtml = document.getElementById('ai-llm-recommendations-grid').innerHTML;
     expect(gridHtml).toContain('Qwen2.5 3B Instruct');
-    expect(gridHtml).toContain('★ Best for Onboard NPU');
-    expect(gridHtml).not.toContain('Meta Llama 3.3 70B Instruct');
-    expect(document.getElementById('ai-top-model-select').innerHTML).not.toContain("[Doesn't Fit Hardware]");
+    expect(gridHtml).toContain('In use');
+    // a model too big for this NAS is listed as Too big, under its own pill (kibcv-d)
+    const big = document.querySelector('li[data-model-id="llama3.3:70b"]');
+    expect(big?.querySelector('.kexp-fit')?.textContent).toBe('Too big');
 
     // Test model activation
     vi.spyOn(api, 'post').mockResolvedValueOnce({
@@ -550,10 +497,10 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     });
 
     const inspector = document.getElementById('ai-preview-inspector-pane');
-    expect(inspector.style.display).toBe('block');
+    expect(inspector.hidden).toBe(false);
     expect(inspector.innerHTML).toContain('red_ferrari_beach.jpg');
-    expect(inspector.innerHTML).toContain('Open location');
-    expect(inspector.innerHTML).toContain('⭐ Favorited');
+    expect(inspector.textContent).toContain('Show in folder');
+    expect(inspector.textContent).toContain('Favorited');
   });
 
   it('merges Standby-Safe Auto-Learn toggle and updates live category counts in Type pills without undefined', async () => {
@@ -612,13 +559,13 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     await runAiVisualSearch('pool');
     const photosChip = document.querySelector('#ai-search-filetype-bar .ai-filetype-chip[data-filetype="photos"]');
     const docsChip = document.querySelector('#ai-search-filetype-bar .ai-filetype-chip[data-filetype="documents"]');
-    expect(photosChip.textContent).toContain('(4872)');
+    expect(photosChip.querySelector('.kibf-n')?.textContent).toBe('4872');
     expect(photosChip.textContent).not.toContain('undefined');
-    expect(docsChip.textContent).toContain('(132)');
-    expect(document.getElementById('ai-visual-results-grid').innerHTML).toContain('max-width: calc(100% - 82px)');
+    expect(docsChip.querySelector('.kibf-n')?.textContent).toBe('132');
+    expect(document.getElementById('ai-visual-results-grid').innerHTML).toContain('aria-label="pool_party.jpg"');
   });
 
-  it('displays LLM execution telemetry proof on RAG answers and runs the AI Chatbot & NAS Copilot with hardware tools and live web browsing', async () => {
+  it('runs the AI Chatbot & NAS Copilot with hardware tools and live web browsing, showing the model', async () => {
     document.body.insertAdjacentHTML(
       'beforeend',
       `
@@ -637,36 +584,6 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
       section: 'mgmt-sec-ai',
       pane: 'mgmt-pane-ai-chat',
     });
-
-    // 1. Verify RAG Ask renders the LLM execution proof badge
-    vi.spyOn(api, 'post').mockResolvedValueOnce({
-      status: 'ok',
-      query: 'garlic pasta',
-      answer: 'Use 6 cloves of garlic and olive oil [1].',
-      elapsed_ms: 19.4,
-      hardware: { tier: 'NPU_TIER_1', active_tier: 1 },
-      llm_telemetry: {
-        active_model: 'Qwen/Qwen2.5-7B-Instruct-GGUF',
-        accelerator_label: 'NPU_TIER_1 (Intel AI Boost NPU)',
-        runtime_mode: 'Built-in ReAct + NPU/GPU Grounded Synthesis',
-        tokens_per_sec: 32,
-        elapsed_ms: 19.4,
-      },
-      citations: [
-        {
-          index: 1,
-          file_id: 1,
-          file_name: 'garlic_pasta.md',
-          file_path: '/mnt/user/recipes/garlic_pasta.md',
-          excerpt: '6 cloves garlic',
-        },
-      ],
-    });
-
-    await runAiRagAsk('garlic pasta');
-    const answerContainer = document.getElementById('ai-rag-answer-container');
-    expect(answerContainer.innerHTML).toContain('Qwen/Qwen2.5-7B-Instruct-GGUF');
-    expect(answerContainer.innerHTML).toContain('32 tok/s');
 
     // 2. Verify AI Chatbot & NAS Copilot sends message, renders tool-call trace pills & verified web sources
     const chatPostSpy = vi.spyOn(api, 'post').mockResolvedValueOnce({
@@ -781,7 +698,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     expect(chatList.innerHTML).toContain('Rust Docs');
   });
 
-  it('suppresses initial RAG image/document previews until user performs a search, and labels button Ask Kib', async () => {
+  it('shows what Find does until someone searches, and labels the chat button Ask Kib', async () => {
     // 1. Verify i18n label is Ask Kib across all 5 languages
     expect(TRANSLATIONS.en['ai.chat_send_btn']).toBe('Ask Kib');
     expect(TRANSLATIONS.de['ai.chat_send_btn']).toBe('Kib fragen');
@@ -794,9 +711,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
       <input id="ai-rag-query-input" value="" />
       <input id="ai-visual-search-input" value="" />
       <div id="ai-visual-results-grid"></div>
-      <div id="ai-rag-answer-card" style="display:block;">Previous Answer</div>
-      <div id="ai-preview-inspector-pane" style="display:block;">Inspector</div>
-      <div id="ai-search-split-layout" style="display:grid; grid-template-columns: minmax(0, 1fr) 360px;"></div>
+      <div id="ai-preview-inspector-pane">Inspector</div>
       <button id="btn-ai-chat-send">Ask Kib</button>
       <div id="ai-chat-messages-list"></div>
     `;
@@ -805,9 +720,8 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     renderAiRagInitialEmptyState();
     const grid = document.getElementById('ai-visual-results-grid');
     expect(grid.innerHTML).toContain('ai-rag-initial-placeholder');
-    expect(grid.innerHTML).toContain('Search your NAS knowledge');
-    expect(document.getElementById('ai-rag-answer-card').style.display).toBe('none');
-    expect(document.getElementById('ai-preview-inspector-pane').style.display).toBe('none');
+    expect(grid.textContent).toContain('Search your files and photos');
+    expect(document.getElementById('ai-preview-inspector-pane').hidden).toBe(true);
 
     // 4. Verify runAiVisualSearch('') does NOT call API when query and filters are empty
     const postSpy = vi.spyOn(api, 'post');
@@ -825,7 +739,6 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
   it('flushAiIndex requests confirmation and flushes RAG database via /api/ai/index/flush with 5-language localization', async () => {
     // 1. Verify 5-language translations exist
     for (const lang of ['en', 'de', 'zh', 'fr', 'es']) {
-      expect(TRANSLATIONS[lang]['ai.flush_index_btn']).toBeTruthy();
       expect(TRANSLATIONS[lang]['ai.flush_index_confirm_title']).toBeTruthy();
       expect(TRANSLATIONS[lang]['ai.flush_index_confirm_desc']).toBeTruthy();
       expect(TRANSLATIONS[lang]['ai.flush_index_success_toast']).toBeTruthy();
@@ -834,7 +747,6 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     // 2. Set up DOM
     document.body.innerHTML = `
       <div id="ai-index-run-feedback"></div>
-      <button id="btn-ai-flush-index">Flush Index</button>
       <div id="ai-index-db-summary"></div>
       <div id="topbar-ai-accel-pill"><span id="topbar-ai-accel-label">AI: NPU</span></div>
       <span id="mgmt-sidebar-ai-badge">NPU</span>

@@ -769,12 +769,6 @@
 .ai-search-degraded { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; font-size: var(--kb-fs-sm); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
 
 /* AI Configuration tab: two groups, Chatbot and Search & knowledge */
-.ai-config-group { margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--kb-line-8); }
-.ai-config-group:first-of-type { border-top: 0; }
-.ai-config-group-title { margin: 0 0 4px; font-size: var(--kb-fs-lg, 15px); font-weight: 700; color: var(--text, #e6efef); }
-.ai-config-group-desc { margin: 0; font-size: var(--kb-fs-sm); color: var(--muted); }
-.ai-config-card { margin-bottom: 12px; }
-.ai-config-card-title { font-weight: 700; font-size: var(--kb-fs-sm); margin-bottom: 8px; color: var(--text, #e6efef); }
 
 /* SET-14: an app's condition in a word with an icon, and the sentence above the list */
 .docker-condition { display: flex; align-items: center; gap: 6px; }

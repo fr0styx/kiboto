@@ -18,12 +18,10 @@ describe('Kib shown as itself in Settings', () => {
     expect(use.getAttribute('href')).toBe('#i-management');
   });
 
-  it('the Kib page starts with Kib: its face, its name, what it does and Open Kib', () => {
+  it('Settings → Kib opens Kib’s own settings, so its old page has no face of its own (kibcv-d)', () => {
     const html = readFileSync(resolve(__dirname, '..', 'windows/management-window.html'), 'utf8');
-    const pane = html.slice(html.indexOf('id="mgmt-pane-ai-index"'), html.indexOf('id="kib-status-mount"'));
-    expect(pane).toContain('class="kib-hero"');
-    expect(pane).toContain('kib-buddy-eye');
-    expect(pane).toContain('data-i18n="kibw.hero_line"');
-    expect(pane).toContain('data-kib-open');
+    const mgmt = readFileSync(resolve(__dirname, '..', 'components/management.js'), 'utf8');
+    expect(html).not.toContain('class="kib-hero"');
+    expect(mgmt).toContain('openKibWindow?.(ask)');
   });
 });

@@ -89,25 +89,15 @@ describe('Mission Control Fixated Sticky Sub-Navigation Bar', () => {
     expect(contentPane.scrollTop).toBe(0);
   });
 
-  it('verifies #ai-telemetry-ribbon is positioned inside the Configuration tab (mgmt-pane-ai-index) as informational', () => {
-    const htmlPath = path.resolve(__dirname, '../../index.html');
+  it('keeps Kib’s reading state inside For experts (mgmt-pane-ai-index), not above the tabs (kibcv-d: the ribbon is gone)', () => {
     const htmlContent = readIndexHtml();
-
     const configPaneIdx = htmlContent.indexOf('id="mgmt-pane-ai-index"');
     expect(configPaneIdx).toBeGreaterThan(-1);
-
-    const ribbonIdx = htmlContent.indexOf('id="ai-telemetry-ribbon"');
-    expect(ribbonIdx).toBeGreaterThan(-1);
-
-    // Verify ribbon is declared after mgmt-pane-ai-index, NOT before mgmt-inner-tabs
-    expect(ribbonIdx).toBeGreaterThan(configPaneIdx);
-
+    expect(htmlContent).not.toContain('id="ai-telemetry-ribbon"');
+    expect(htmlContent.indexOf('id="ai-sync-state-badge"')).toBeGreaterThan(configPaneIdx);
     const aiSecIdx = htmlContent.indexOf('id="mgmt-sec-ai"');
     const tabsIdx = htmlContent.indexOf('data-tab-target="mgmt-pane-ai-chat"');
-
-    // Between mgmt-sec-ai and tabs, there should NOT be ai-telemetry-ribbon
-    const headerSlice = htmlContent.slice(aiSecIdx, tabsIdx);
-    expect(headerSlice).not.toContain('ai-telemetry-ribbon');
+    expect(htmlContent.slice(aiSecIdx, tabsIdx)).not.toContain('ai-sync-state-badge');
   });
 
   it('verifies #mgmt-sec-ai .mgmt-sticky-subnav preserves flex layout integrity and uses consistent SVG icons', () => {

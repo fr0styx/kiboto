@@ -129,8 +129,8 @@ describe('Kib’s Settings page', () => {
     expect(/** @type {HTMLInputElement} */ (box.querySelector('[data-kibs-person="u1"]')).disabled).toBe(true);
     expect(box.querySelector('[data-kibs-person="u2"]')?.closest('label')?.textContent).toContain('no web');
     expect(/** @type {HTMLSelectElement} */ (box.querySelector('#kibs-cap')).value).toBe('365');
-    expect(box.querySelector('#kib-experts .kibs-experts-body #mgmt-pane-ai-index')).not.toBeNull();
-    expect(box.querySelector('[data-kibset="house"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(box.querySelector('#kib-set-experts .kibs-experts-body #mgmt-pane-ai-index')).not.toBeNull();
+    expect(box.querySelector('.kibs-seg-btn[data-kibset="house"]')?.getAttribute('aria-selected')).toBe('true');
   });
 
   it('saves the person’s own settings in their account, whole', async () => {
@@ -217,12 +217,21 @@ describe('Kib’s Settings page', () => {
     find.dispatchEvent(new Event('input'));
     const dim = [...box.querySelectorAll('.kibs-card')].filter((c) => !c.classList.contains('is-dim'));
     expect(dim.map((c) => c.querySelector('h3')?.textContent)).toEqual(['What Kib may read']);
+    // For experts is its own view (kibcv-d): its words open it, and Household or the crumb go back
     expect(s.findSetting(box, 'hugging face')?.id).toBe('kib-experts');
-    expect(/** @type {HTMLDetailsElement} */ (box.querySelector('#kib-experts')).open).toBe(true);
+    expect(box.classList.contains('is-experts')).toBe(true);
+    expect(/** @type {HTMLElement} */ (box.querySelector('#kib-set-experts')).hidden).toBe(false);
+    expect(/** @type {HTMLElement} */ (box.querySelector('#kib-set-me')).hidden).toBe(true);
+    expect(s.findSetting(box, 'voice memos')).not.toBeNull();
+    expect(box.classList.contains('is-experts')).toBe(false);
+    /** @type {HTMLElement} */ (box.querySelector('#kib-experts')).click();
+    expect(box.classList.contains('is-experts')).toBe(true);
+    /** @type {HTMLElement} */ (box.querySelector('.kexp-crumb [data-kibset="house"]')).click();
+    expect(box.classList.contains('is-experts')).toBe(false);
     expect(s.findSetting(box, '')).toBeNull();
     expect(box.querySelectorAll('.is-dim')).toHaveLength(0);
-    /** @type {HTMLElement} */ (box.querySelector('[data-kibset="house"]')).click();
-    expect(box.querySelector('[data-kibset="house"]')?.getAttribute('aria-selected')).toBe('true');
+    /** @type {HTMLElement} */ (box.querySelector('.kibs-seg-btn[data-kibset="house"]')).click();
+    expect(box.querySelector('.kibs-seg-btn[data-kibset="house"]')?.getAttribute('aria-selected')).toBe('true');
   });
 
   it('downloads every chat as one file', async () => {

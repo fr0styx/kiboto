@@ -29,6 +29,7 @@ export const KIB_DEFAULTS = {
   start_search: true,
   own_files: true,
   skip: [],
+  immich_search: true,
 };
 
 /** "90 days", "1 year". */
@@ -345,11 +346,15 @@ function houseHtml(cfg, bench, status, access) {
         <h2 id="kibs-house-h">${esc(t('setb.household', 'Household'))}</h2>
         <p class="kibs-lead">${esc(t('kibs2.house_lead', 'Applies to everyone. Only administrators can change these; others don’t see this part.'))}</p>
         <div class="kibs-grid">${thinksCard(cfg, bench, status)}${readsCard(cfg, status)}${whoCard(access)}${keptCard(cfg)}</div>
-        <details class="kibs-experts" id="kib-experts">
-          <summary><span class="kibs-row-words"><b>${esc(t('kibs2.experts', 'For experts'))}</b><span>${esc(t('kibs2.experts_2', 'The answering model and more from Hugging Face, the reading model and index size, sorting helper, photo search by meaning, speech to text server'))}</span></span>
-            <span class="kibs-val">${esc(t('kibs2.now', 'Now: {model}', { model: cfg?.active_model || '—' }))}</span></summary>
-          <div class="kibs-experts-body"></div>
-        </details>
+        <button type="button" class="kibs-experts" id="kib-experts" data-kibs="experts" aria-controls="kib-set-experts">
+          <span class="kibs-row-words"><b>${esc(t('kibs2.experts', 'For experts'))}</b><span>${esc(t('kibs2.experts_2', 'The answering model and more from Hugging Face, the reading model and index size, sorting helper, photo search by meaning, speech to text server'))}</span></span>
+          <span class="kibs-val" aria-hidden="true">›</span></button>
+      </section>
+      <section id="kib-set-experts" class="kibs-part kexp-part" aria-labelledby="kibs-exp-h" hidden>
+        <div class="kexp-crumb"><button type="button" class="kibw-link" data-kibset="house">${esc(t('setb.household', 'Household'))} ›</button>
+          <h2 id="kibs-exp-h">${esc(t('kibs2.experts', 'For experts'))}</h2>
+          <p class="kibs-lead">${esc(t('kexp.lead', 'Administrators only. Bigger choices here can make Kib slower or use more memory; Kiboto warns first.'))}</p></div>
+        <div class="kibs-experts-body"></div>
       </section>`;
 }
 
@@ -382,9 +387,25 @@ export async function drawKibSettings(box, { may, view = 'me' }) {
   if (view === 'house' && may) scrollToPart(box, 'house');
 }
 
+/** For experts as its own view, under Household (the KibExperts board); For me and Household step aside. */
+export function showExperts(box, on = true) {
+  box.classList.toggle('is-experts', on);
+  const part = box.querySelector('#kib-set-experts');
+  if (part) /** @type {HTMLElement} */ (part).hidden = !on;
+  box.querySelectorAll('#kib-set-me, #kib-set-house').forEach((el) => {
+    /** @type {HTMLElement} */ (el).hidden = on;
+  });
+  box.querySelectorAll('.kibs-seg-btn[data-kibset]').forEach((b) => {
+    const house = /** @type {HTMLElement} */ (b).dataset.kibset === 'house';
+    if (on) b.setAttribute('aria-selected', house ? 'true' : 'false');
+  });
+  if (on) box.querySelector('#kib-set-experts')?.scrollIntoView?.({ block: 'start' });
+}
+
 /** Scrolls to For me or Household and marks its part of the switch. */
 function scrollToPart(box, part) {
-  box.querySelectorAll('[data-kibset]').forEach((b) => {
+  if (box.classList.contains('is-experts')) showExperts(box, false);
+  box.querySelectorAll('.kibs-seg-btn[data-kibset]').forEach((b) => {
     b.setAttribute('aria-selected', /** @type {HTMLElement} */ (b).dataset.kibset === part ? 'true' : 'false');
   });
   box.querySelector(part === 'house' ? '#kib-set-house' : '#kib-set-me')?.scrollIntoView({ block: 'start' });
@@ -401,9 +422,12 @@ export function findSetting(box, words) {
     el.classList.toggle('is-dim', !hit);
     if (hit && q && !first) first = el;
   });
-  if (first && /** @type {HTMLElement} */ (first).classList.contains('kibs-experts'))
-    /** @type {HTMLDetailsElement} */ (first).open = true;
-  /** @type {HTMLElement | null} */ (first)?.scrollIntoView?.({ block: 'nearest' });
+  const hit = /** @type {HTMLElement | null} */ (first);
+  // a setting under For experts opens that view, and its folded card
+  const experts = Boolean(hit && (hit.classList.contains('kibs-experts') || hit.closest('#kib-set-experts')));
+  if (q && experts !== box.classList.contains('is-experts')) showExperts(box, experts);
+  if (hit instanceof HTMLDetailsElement) hit.open = true;
+  hit?.scrollIntoView?.({ block: 'nearest' });
   return first;
 }
 
@@ -463,6 +487,7 @@ function bindPage(box, { may }) {
   on('[data-kibs="download"]', 'click', () => saved(downloadChats));
   on('[data-kibs="delete-all"]', 'click', () => import('./management/ai.js').then((m) => m.clearAllAiConversations()));
   on('#kibs-find', 'input', (e) => findSetting(box, /** @type {HTMLInputElement} */ (e.target).value));
+  on('[data-kibs="experts"]', 'click', () => showExperts(box));
   box
     .querySelectorAll('[data-kibset]')
     .forEach((b) =>

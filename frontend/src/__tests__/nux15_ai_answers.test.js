@@ -2,7 +2,7 @@
 // Mission Control's sheet instead of inline styles; each part still renders with them.
 import { windowPane } from './helpers/window-pane.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { runAiRagAsk, selectAiConversation, _formatChatMarkdown } from '../components/management/ai.js';
+import { runAiVisualSearch, selectAiConversation, _formatChatMarkdown } from '../components/management/ai.js';
 import { api } from '../api.js';
 
 beforeEach(() => {
@@ -13,35 +13,15 @@ afterEach(() => {
 });
 
 describe('AI answers on classes (NUX-15)', () => {
-  it('shows a recipe card in a knowledge answer', async () => {
-    document.body.innerHTML = windowPane('mgmt-pane-ai-rag'); // the real Search pane (SET-26)
-    vi.spyOn(api, 'post').mockResolvedValue({
-      answer_markdown: 'Mix it.',
-      citations: [],
-      structured_cards: [
-        { type: 'recipe', title: 'Pancakes', ingredients: ['flour'], steps: ['Fry'], prep_time: '5 min' },
-        { type: 'recipe' },
-      ],
-    });
-    await runAiRagAsk('pancakes');
-    const html = document.body.innerHTML;
-    expect(html).toContain('ai-structured-recipe-card');
-    const titles = new Set([...document.querySelectorAll('.airg-fs135-bold-strong')].map((n) => n.textContent));
-    expect([...titles].sort()).toEqual(['Pancakes', 'Structured Recipe Card']);
-  });
-
-  it('a failed search says so in the real Search pane, which has no separate answer area', async () => {
+  it('a failed search says so in the real Find pane, which shows results only (kibcv-d)', async () => {
     document.body.innerHTML = windowPane('mgmt-pane-ai-rag');
     vi.spyOn(api, 'post').mockRejectedValue(new Error('index busy'));
-    await runAiRagAsk('pancakes', { unifiedMode: true });
-    const card = document.getElementById('ai-rag-answer-card');
-    expect(card.style.display).toBe('block');
-    expect(card.textContent).toContain('index busy');
-    card.style.display = 'none';
-    await runAiRagAsk('pancakes'); // the older Ask page: the same card
-    expect(card.style.display).toBe('block');
+    await runAiVisualSearch('pancakes');
+    const grid = document.getElementById('ai-visual-results-grid');
+    expect(grid.querySelector('.kibf-none.is-error')?.textContent).toContain('The search did not work: index busy');
+    expect(document.getElementById('ai-rag-answer-card')).toBeNull(); // no answer above the results
     document.body.innerHTML = '';
-    await expect(runAiRagAsk('pancakes', { unifiedMode: true })).resolves.toBeNull(); // no pane: nothing to write, no error
+    await expect(runAiVisualSearch('pancakes')).resolves.toBeNull(); // no pane: nothing to write, no error
   });
 
   it('shows photo cards in a saved chat, with and without a thumbnail', async () => {

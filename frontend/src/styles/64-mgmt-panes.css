@@ -251,7 +251,6 @@
 #mgmt-pane-unraid .unr-row-2 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 #mgmt-pane-unraid .unr-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.5px; }
 #mgmt-pane-unraid .unr-x { margin-top: 14px; }
-#mgmt-pane-unraid .unr-size { width: 20px; height: 20px; color: var(--kb-text-ai); }
 #mgmt-pane-unraid .unr-x-2 { color: var(--kb-text-ai); }
 
 /* The mgmt-pane-wallpaper pane: classes instead of inline styles (NUX-15), same look */

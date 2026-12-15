@@ -62,14 +62,10 @@ def test_safe_ai_claims_match_the_code():
     registry = _read("backend/services/chat_tool_registry.py")
     assert '"ai.tool." + ("confirmed" if confirmed else "call")' in registry
     assert "`ai.tool.call`, `ai.tool.confirmed`" in page
-    options = re.findall(
-        r'<option value="(\d+)"',
-        _read("frontend/src/windows/management-window.html")
-        .split('id="ai-conversation-retention-select"')[1]
-        .split("</select>")[0],
-    )
-    assert options == ["0", "7", "30", "90", "365"]
-    assert "7, 30, 90 or 365 days" in page
+    # Kib settings › For me › "Delete chats not used for" (kibcv-d: no second copy in For experts)
+    choices = re.search(r"KEEP_CHOICES = \[([\d, ]+)\]", _read("frontend/src/components/kib-settings.js"))
+    assert choices and choices.group(1) == "7, 30, 90, 180, 365"
+    assert "7, 30, 90, 180 or 365 days" in page
 
 
 def test_readme_leads_with_private_search():

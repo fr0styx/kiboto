@@ -43,35 +43,36 @@ export function modelOf(choice, bench, active) {
   return { name: name || '', result };
 }
 
-/** The radio group as markup. */
+/** The radio group as markup: each level with how it runs here, then the model in use and its speed. */
 export function modelChoiceHtml(bench, cfg) {
   const current = String(cfg?.model_choice || 'auto');
   const tested = Boolean(bench?.finished_at);
   const running = bench?.job?.state === 'running';
+  const active = String(cfg?.active_model || '');
   const rows = CHOICES.map((c) => {
     const [title, note] = choiceWords(c);
-    const { name, result } = modelOf(c, bench, cfg?.active_model || '');
+    const { name, result } = modelOf(c, bench, active);
     const off = c !== 'auto' && !name;
-    const fit = fitWords(result);
-    const small = name
-      ? `${name}${fit ? ` · ${fit}` : ''}`
-      : c === 'auto'
-        ? ''
-        : t('kibm.untested', 'Test the speed first');
-    return `<label class="kibm-row${off ? ' is-off' : ''}">
+    const fit = c === 'auto' ? '' : off ? t('kibm.untested', 'Test the speed first') : fitWords(result);
+    const level = Number(result?.tokens_per_s || 0) >= 12 ? 'is-well' : 'is-slow';
+    return `<label class="kibm-row${off ? ' is-off' : ''}"${off ? ` title="${escapeHtml(t('kibm.untested', 'Test the speed first'))}" data-i18n-title="kibm.untested"` : ''}>
         <input type="radio" name="kib-model-choice" value="${c}"${current === c ? ' checked' : ''}${off ? ' disabled' : ''}>
-        <span class="kibm-text"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(note)}</span>${small ? `<small>${escapeHtml(small)}</small>` : ''}</span>
+        <span class="kibm-text"><span class="kibm-title"><strong>${escapeHtml(title)}</strong>${fit ? `<em class="kibm-fit ${off ? 'is-none' : level}">${escapeHtml(fit)}</em>` : ''}</span><span>${escapeHtml(note)}</span></span>
       </label>`;
   }).join('');
   const manual =
     current === 'manual'
-      ? `<p class="kib-note">${escapeHtml(t('kibm.manual', 'You picked {model} by name. Choose one above to let Kiboto pick again.', { model: cfg?.active_model || '' }))}</p>`
+      ? `<p class="kib-note">${escapeHtml(t('kibm.manual', 'You picked {model} by name. Choose one above to let Kiboto pick again.', { model: active }))}</p>`
       : '';
+  const rate = Math.round(Number((bench?.results || []).find((r) => r.name === active)?.tokens_per_s || 0));
+  const now = active
+    ? `<span class="kibm-now-words">${escapeHtml(t('kibs2.now', 'Now: {model}', { model: '' }))}<b>${escapeHtml(active)}</b>${rate ? `<span>${escapeHtml(t('kibm.rate', 'about {rate} words a second', { rate }))}</span>` : ''}</span>`
+    : '<span></span>';
   const test = running
     ? `<p class="kib-note" role="status">${escapeHtml(t('kibm.testing', 'Testing the speed: {done} of {total, plural, one {# model} other {# models}}…', { done: bench.job.done || 0, total: bench.job.total || 0 }))}</p>`
-    : `<button type="button" class="btn-pill-toggle is-small" data-kibm-test>${escapeHtml(tested ? t('kibm.retest', 'Test speed again') : t('kibm.test', 'Test speed'))}</button>`;
-  return `<h4 class="kib-h">${escapeHtml(t('kibm.title', 'Kib answers with'))}</h4>
-    <div class="kibm-list" role="radiogroup" aria-label="${escapeHtml(t('kibm.title', 'Kib answers with'))}" data-i18n-aria-label="kibm.title">${rows}</div>${manual}${test}`;
+    : `<button type="button" class="kexp-btn" data-kibm-test>${escapeHtml(tested ? t('kibm.retest', 'Test speed again') : t('kibm.test', 'Test speed'))}</button>`;
+  return `<h3 class="kexp-h">${escapeHtml(t('kibm.title', 'Kib answers with'))}</h3>
+    <div class="kibm-list" role="radiogroup" aria-label="${escapeHtml(t('kibm.title', 'Kib answers with'))}" data-i18n-aria-label="kibm.title">${rows}</div>${manual}<div class="kibm-now">${now}${test}</div>`;
 }
 
 /**

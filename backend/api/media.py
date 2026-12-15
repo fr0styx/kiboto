@@ -1102,7 +1102,11 @@ async def _with_immich(res: Any, q: str | None, mode: str | None, principal: Any
         or (mode or "all") not in ("all", "photos", "photo", "images")
     ):
         return res
+    from backend.services import kib_person
     from backend.services.immich_photos import smart_search
+
+    if not kib_person.searches_immich(principal.username if principal else ""):
+        return res  # the person turned it off in Find (kibcv-d)
 
     try:
         res["immich_results"] = await asyncio.to_thread(

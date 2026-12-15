@@ -88,14 +88,11 @@ import {
 import { renderStatusSummary } from './management/overview.js';
 import { installHealthSignal } from './management/health-signal.js';
 import {
-  _aiSelectedColor,
-  _aiSelectedScene,
   _getActiveAiSearchQuery,
   _renderAiRagInitialEmptyState,
   fetchAndRenderAiStatus,
   initAiKnowledgeEngine,
   runAiVisualSearch,
-  setAiVisualFiltersDrawerOpen,
 } from './management/ai.js';
 import { watchSideScrollIn, watchTableCardsIn } from '../side-scroll.js';
 import { FIXED_PCT, askFixedSpeed, modeName } from './fan-modes.js';
@@ -727,7 +724,11 @@ export function tabForPane(card, paneId) {
 export function showPanes(card, panes) {
   card.querySelectorAll('.mgmt-tab-pane').forEach((p) => {
     const isMatch = panes.includes(p.id) || (p.id === 'mgmt-pane-docker' && panes.includes('mgmt-pane-docker-catalog'));
-    p.style.display = isMatch ? (p.id === 'mgmt-pane-ai-chat' ? 'flex' : 'block') : 'none';
+    p.style.display = isMatch
+      ? p.id === 'mgmt-pane-ai-chat' || p.id === 'mgmt-pane-ai-rag'
+        ? 'flex'
+        : 'block'
+      : 'none';
   });
 }
 
@@ -1077,7 +1078,7 @@ export function initManagement() {
       loadKibExtras(paneId);
       if (paneId === 'mgmt-pane-ai-rag' || paneId === 'mgmt-pane-ai-visual') {
         const q = _getActiveAiSearchQuery();
-        if (q || _aiSelectedColor || _aiSelectedScene) {
+        if (q) {
           runAiVisualSearch(q);
         } else {
           _renderAiRagInitialEmptyState();
@@ -1178,7 +1179,6 @@ export function initManagement() {
     if (targetId === 'mgmt-sec-ai' && (KIB_WINDOW_PANES.has(desiredSubPane || '') || !mayManageKib())) {
       // Ask and Search live in the Kib window (AI decision 1); someone who may not change Kib's
       // settings gets the window too, instead of a page that is not theirs
-      if (desiredSubPane === 'mgmt-pane-ai-visual') setAiVisualFiltersDrawerOpen(true);
       /** @type {any} */ (window).openKibWindow(
         KIB_WINDOW_PANES.has(desiredSubPane || '') ? desiredSubPane : 'mgmt-pane-ai-chat'
       );
@@ -1190,10 +1190,7 @@ export function initManagement() {
       showHub();
       return true;
     }
-    if (desiredSubPane === 'mgmt-pane-ai-visual') {
-      desiredSubPane = 'mgmt-pane-ai-rag';
-      setAiVisualFiltersDrawerOpen(true);
-    }
+    if (desiredSubPane === 'mgmt-pane-ai-visual') desiredSubPane = 'mgmt-pane-ai-rag';
 
     if (hubView) hubView.style.display = 'none';
     const isAi = targetId === 'mgmt-sec-ai';

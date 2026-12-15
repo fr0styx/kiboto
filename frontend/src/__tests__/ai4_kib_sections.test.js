@@ -22,23 +22,29 @@ describe('Kib settings sections (AI 4)', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('puts status, folders, who and privacy first, and folds the rest under Advanced', () => {
+  it('For experts: three cards, then two, then the folded cards with folders, who and privacy (kibcv-d)', () => {
     const pane = HTML.slice(HTML.indexOf('id="mgmt-pane-ai-index"'));
     const at = (s) => pane.indexOf(s);
-    expect(at('id="kib-status-mount"')).toBeLessThan(at('id="kib-folders-h"'));
-    expect(at('id="kib-folders-h"')).toBeLessThan(at('id="kib-who-h"'));
-    expect(at('id="kib-who-h"')).toBeLessThan(at('id="kib-privacy-h"'));
-    expect(at('id="kib-privacy-h"')).toBeLessThan(at('id="kib-advanced"'));
-    for (const inside of [
+    const order = [
+      'id="kib-model-choice"',
+      'id="kexp-where-h"',
+      'id="kexp-read-h"',
+      'id="kexp-finds-h"',
       'id="ai-llm-recommendations-section"',
-      'mw.search_index_model_and_size',
-      'ai.config_policy_title',
-      'aria-labelledby="ai-pack-title"',
-    ]) {
-      expect(at(inside)).toBeGreaterThan(at('id="kib-advanced"'));
-    }
-    expect(at('ai.config_history_title')).toBeGreaterThan(at('id="kib-privacy-h"'));
-    expect(at('ai.config_history_title')).toBeLessThan(at('id="kib-advanced"'));
+      'data-i18n="kexp.helpers"',
+      'id="ai-pack-mount"',
+      'id="ai-apps-mount"',
+      'id="kib-folders-mount"',
+      'id="kib-who-mount"',
+      'id="kib-privacy-list"',
+    ];
+    order.forEach((s, i) => {
+      expect(at(s)).toBeGreaterThan(-1);
+      if (i) expect(at(order[i - 1])).toBeLessThan(at(s));
+    });
+    // what Household's cards say already is not repeated, and there is no separate Stop
+    for (const gone of ['kib-hero', 'ai-conversation-retention-select', 'btn-ai-index-stop', 'ai-top-model-select'])
+      expect(at(gone)).toBe(-1);
   });
 
   it('knows which addresses are on this NAS', () => {

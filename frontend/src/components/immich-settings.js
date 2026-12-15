@@ -46,6 +46,30 @@ export function settingsHtml(s, isAdmin) {
     }`;
 }
 
+/** Whether the person's photo searches also ask their Immich (Kib's For me settings; on unless turned off). */
+export function searchesImmich() {
+  return /** @type {any} */ (globalThis).kibotoUser?.preferences?.kib?.immich_search !== false;
+}
+
+/**
+ * Find's own small card (kibcv-d, the KibFind board): who it is connected as, the switch for photo
+ * searches, and the forms behind "Change or disconnect".
+ */
+export function immichCardHtml(s, isAdmin) {
+  const who = s.connected
+    ? s.user
+      ? t('immich.as', 'Connected as {name}', { name: s.user })
+      : t('immich.connected', 'Your Immich is connected.')
+    : t('chassis.not_connected', 'Not connected');
+  const sw = s.connected
+    ? `<label class="kibf-im-row" for="kibf-im-search"><span>${escapeHtml(t('immich.search_too', 'Search my Immich photos too'))}</span>
+        <input class="kibc-switch" type="checkbox" role="switch" id="kibf-im-search"${searchesImmich() ? ' checked' : ''}></label>`
+    : '';
+  const more = s.connected ? t('immich.change', 'Change or disconnect') : t('immich.connect', 'Connect my Immich');
+  return `<p class="kibf-im-who">${escapeHtml(who)}</p>${sw}
+    <details class="kibf-im-more"><summary class="kibw-link">${escapeHtml(more)}</summary>${settingsHtml(s, isAdmin)}</details>`;
+}
+
 export async function renderImmichSettings(mount, isAdmin = false) {
   if (!mount) return;
   let s;
@@ -55,7 +79,14 @@ export async function renderImmichSettings(mount, isAdmin = false) {
     mount.hidden = true;
     return;
   }
-  mount.innerHTML = settingsHtml(s, isAdmin);
+  const small = Boolean(mount.closest('.kibf-immich'));
+  mount.innerHTML = small ? immichCardHtml(s, isAdmin) : settingsHtml(s, isAdmin);
+  mount.querySelector('#kibf-im-search')?.addEventListener('change', (e) => {
+    const on = /** @type {HTMLInputElement} */ (e.target).checked;
+    import('./kib-settings.js')
+      .then((m) => m.saveMyKib({ immich_search: on }))
+      .catch((err) => showToast(err.message || String(err), 'error'));
+  });
   // one place to back up a phone, under Backups (UX-25)
   mount.querySelector('[data-immich-phone-backup]')?.addEventListener('click', () => openPhoneBackup());
   mount.querySelector('[data-immich-url]')?.addEventListener('submit', async (e) => {

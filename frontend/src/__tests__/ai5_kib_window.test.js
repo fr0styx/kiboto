@@ -74,7 +74,7 @@ describe('Kib window (AI 5)', () => {
     await openKibWindow('mgmt-pane-ai-visual'); // a second open reuses the window
     expect(document.querySelectorAll('#kib-window')).toHaveLength(1);
     expect(window.DockManager.register).toHaveBeenCalledTimes(1);
-    expect(document.getElementById('mgmt-pane-ai-rag').style.display).toBe('block');
+    expect(document.getElementById('mgmt-pane-ai-rag').style.display).toBe('flex');
     await flush();
     await flush();
     expect(ai.runAiVisualSearch).toHaveBeenCalled();
@@ -118,7 +118,6 @@ describe('Kib window (AI 5)', () => {
     expect(html).toMatch(/id="mgmt-tab-ai-chat" hidden/);
     expect(html).toMatch(/id="mgmt-tab-ai-rag" hidden/);
     expect(html).toMatch(/class="mgmt-inner-tab active"[^>]*id="mgmt-tab-ai-index"/);
-    expect(html).toContain('data-kib-open');
     const mgmt = fs.readFileSync(path.resolve(__dirname, '../components/management.js'), 'utf8');
     expect(mgmt).toContain("'ai': { section: 'mgmt-sec-ai', pane: 'mgmt-pane-ai-index' }");
     expect(fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8')).toContain("'openKibWindow'");

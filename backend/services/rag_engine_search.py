@@ -276,6 +276,21 @@ def keyword_coverage(tokens: list[str], text: str) -> float:
     return sum(1 for t in tokens if _token_matches_word(t, text)) / len(tokens)
 
 
+def sort_results(
+    items: list[dict[str, Any]], sort: str, tab: str, query: str, limit: int, model: str
+) -> list[dict[str, Any]]:
+    """The results in the order asked for: newest or oldest first (a file with no date goes last),
+    by the words they share with the query, or the best match first."""
+    score = lambda x: float(x.get("score") or 0.0)  # noqa: E731
+    if sort == "mtime":
+        return sorted(items, key=lambda x: (int(x.get("mtime") or 0), score(x)), reverse=True)
+    if sort == "oldest":  # Find's "Oldest first" (kibcv-d)
+        return sorted(items, key=lambda x: (int(x.get("mtime") or 0) or 2**62, -score(x)))
+    if sort == "keyword" or tab == "keyword":
+        return sorted(items, key=lambda x: (float(x.get("keyword_score") or 0.0), score(x)), reverse=True)
+    return order_by_relevance(query, items, limit, model)
+
+
 def order_by_relevance(query: str, items: list[dict[str, Any]], limit: int, model: str) -> list[dict[str, Any]]:
     """Best first. The late-interaction pass adds flat bonuses (+0.05, +0.06 for query word
     fragments near each other or in a heading) that suit the keyword vectors' wide score range; a
@@ -700,7 +715,7 @@ class RagSearchMixin:
             eff_tab = "semantic"
 
         eff_sort = (sort_by or "relevance").lower().strip()
-        if eff_sort not in ("relevance", "keyword", "mtime"):
+        if eff_sort not in ("relevance", "keyword", "mtime", "oldest"):
             eff_sort = "relevance"
 
         chosen_emb_model = embedding_model or cfg.get("embedding_model") or "embeddinggemma"
@@ -890,18 +905,7 @@ class RagSearchMixin:
             else:
                 combined = list(all_candidates)
 
-            # Apply requested sort order
-            if eff_sort == "mtime":
-                combined.sort(key=lambda x: (int(x.get("mtime") or 0), float(x.get("score") or 0.0)), reverse=True)
-            elif eff_sort == "keyword" or eff_tab == "keyword":
-                combined.sort(
-                    key=lambda x: (float(x.get("keyword_score") or 0.0), float(x.get("score") or 0.0)),
-                    reverse=True,
-                )
-            else:
-                combined = order_by_relevance(query, combined, limit, effective_emb_model)
-
-            combined = combined[:limit]
+            combined = sort_results(combined, eff_sort, eff_tab, query, limit, effective_emb_model)[:limit]
 
             # Build top structured_card if top hit is a recipe or invoice (or recipe intent requested)
             structured_card = None
@@ -946,7 +950,13 @@ class RagSearchMixin:
                     "deferred_queue_count": deferred_cnt,
                 },
                 "items": combined,
-                "results": photo_items[:limit] if effective_mode in ("photos", "visual") else combined,
+                "results": (
+                    photo_items
+                    if eff_sort == "relevance"
+                    else sort_results(photo_items, eff_sort, eff_tab, query, limit, effective_emb_model)
+                )[:limit]
+                if effective_mode in ("photos", "visual")
+                else combined,
                 "photo_results": photo_items[:limit],
                 "document_results": doc_items[:limit],
             }

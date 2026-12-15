@@ -1,6 +1,6 @@
 // AI-21: a citation from a PDF says which page it is on.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { citationPage, runAiRagAsk, selectAiConversation } from '../components/management/ai.js';
+import { citationPage, selectAiConversation } from '../components/management/ai.js';
 import { api } from '../api.js';
 
 afterEach(() => {
@@ -15,7 +15,7 @@ describe('citation pages (AI-21)', () => {
     expect(citationPage({})).toBe('');
   });
 
-  it('shows the page on search and chat sources', async () => {
+  it('shows the page on chat sources (Find shows results only, kibcv-d)', async () => {
     const cite = {
       path: '/srv/lease.pdf',
       name: 'lease.pdf',
@@ -24,13 +24,7 @@ describe('citation pages (AI-21)', () => {
       score: 0.9,
       page: 3,
     };
-    document.body.innerHTML = `<input id="ai-rag-query-input"><select id="ai-rag-scope-select"><option value="all" selected>all</option></select>
-      <button id="btn-ai-rag-ask"></button><div id="ai-rag-empty-state"></div><div id="ai-rag-answer-container"></div>
-      <div id="ai-rag-answer-card"></div><div id="ai-rag-structured-card"></div><div id="ai-rag-citations-grid"></div>
-      <div id="ai-chat-active-title"></div><div id="ai-chat-messages-list"></div>`;
-    vi.spyOn(api, 'post').mockResolvedValue({ answer_markdown: 'Monthly [1].', citations: [cite] });
-    await runAiRagAsk('when is rent due?');
-    expect(document.querySelector('.ai-citation-card').textContent).toContain('Rent · p. 3');
+    document.body.innerHTML = '<div id="ai-chat-active-title"></div><div id="ai-chat-messages-list"></div>';
     vi.spyOn(api, 'get').mockResolvedValue({
       conversation: {
         id: 'r1',

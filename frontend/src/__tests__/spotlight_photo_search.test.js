@@ -16,19 +16,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('spotlight photo & ask routing (r546)', () => {
-  it('populates #ai-visual-search-input and #ai-rag-query-input on photo: queries', () => {
+describe('spotlight photo & ask routing (r546, kibcv-d)', () => {
+  it('photo: words search in Find photos and files', () => {
     vi.useFakeTimers();
     document.body.innerHTML = `
-      <input type="text" id="ai-rag-query-input" value="" />
-      <input type="hidden" id="ai-visual-search-input" value="" />
-      <button type="button" id="btn-ai-visual-search"></button>
+      <input type="search" id="ai-rag-query-input" value="" />
       <button type="button" id="btn-ai-rag-ask"></button>
     `;
     const openMgmt = vi.fn();
     window.openManagementWindow = openMgmt;
-    const visClicked = vi.fn();
-    document.getElementById('btn-ai-visual-search').addEventListener('click', visClicked);
+    const searched = vi.fn();
+    document.getElementById('btn-ai-rag-ask').addEventListener('click', searched);
 
     initSpotlight();
     const [first] = spotlightMatches('photo: sunset over beach');
@@ -37,30 +35,31 @@ describe('spotlight photo & ask routing (r546)', () => {
     vi.advanceTimersByTime(100);
 
     expect(openMgmt).toHaveBeenCalledWith('mgmt-sec-ai', 'mgmt-pane-ai-visual');
-    expect(/** @type {HTMLInputElement} */ (document.getElementById('ai-visual-search-input')).value).toBe(
-      'sunset over beach'
-    );
     expect(/** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input')).value).toBe(
       'sunset over beach'
     );
-    expect(visClicked).toHaveBeenCalledTimes(1);
+    expect(searched).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to legacy #ai-visual-query-input when #ai-visual-search-input is absent', () => {
+  it('a question goes to Ask, which answers (Find shows results only)', () => {
     vi.useFakeTimers();
     document.body.innerHTML = `
-      <input type="text" id="ai-visual-query-input" value="" />
-      <button type="button" id="btn-ai-visual-search"></button>
+      <textarea id="ai-chat-input"></textarea>
+      <button type="button" id="btn-ai-chat-send"></button>
     `;
-    window.openManagementWindow = vi.fn();
-    const visClicked = vi.fn();
-    document.getElementById('btn-ai-visual-search').addEventListener('click', visClicked);
+    const openMgmt = vi.fn();
+    window.openManagementWindow = openMgmt;
+    const sent = vi.fn();
+    document.getElementById('btn-ai-chat-send').addEventListener('click', sent);
 
     initSpotlight();
-    spotlightMatches('img: red car')[0].run();
+    spotlightMatches('? when is the boiler serviced')[0].run();
     vi.advanceTimersByTime(100);
 
-    expect(/** @type {HTMLInputElement} */ (document.getElementById('ai-visual-query-input')).value).toBe('red car');
-    expect(visClicked).toHaveBeenCalledTimes(1);
+    expect(openMgmt).toHaveBeenCalledWith('mgmt-sec-ai', 'mgmt-pane-ai-chat');
+    expect(/** @type {HTMLTextAreaElement} */ (document.getElementById('ai-chat-input')).value).toBe(
+      'when is the boiler serviced'
+    );
+    expect(sent).toHaveBeenCalledTimes(1);
   });
 });

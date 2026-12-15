@@ -40,10 +40,7 @@ afterEach(() => {
 describe('what code draws is found, with the way to it', () => {
   it('only reports, notices and answers stay out of the index; every other mount names what it holds', () => {
     expect(AROUND.sort()).toEqual([
-      'ai-rag-answer-card',
-      'ai-rag-structured-card',
       'backup-verdict-mount',
-      'kib-status-mount',
       'machine-diag-mount', // read-only inspectors, System › Diagnostics (setui-b)
       'restore-staged-card',
     ]);

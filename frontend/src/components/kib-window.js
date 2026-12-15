@@ -220,6 +220,16 @@ export function adoptPanes(win) {
   const side = win.querySelector('.kibw-side');
   const chats = document.getElementById('ai-chat-sidebar');
   if (side && chats && chats.parentElement !== side) side.appendChild(chats);
+  // Find's recent searches and Immich go down the left, its chosen file to the right (KibFind
+  // board); a phone keeps both in the tab, the side under the results and the file as a page over them
+  const phone = document.body.classList.contains('phone-shell');
+  const find = document.getElementById('mgmt-pane-ai-rag');
+  const recent = document.getElementById('kibf-side');
+  const preview = document.getElementById('ai-preview-inspector-pane');
+  if (recent && side && !phone && recent.parentElement !== side) side.appendChild(recent);
+  const app = win.querySelector('.kibw-app');
+  if (preview && app && !phone && preview.parentElement !== app) app.appendChild(preview);
+  if (phone && find && recent && recent.parentElement !== find) find.appendChild(recent);
 }
 
 /**
@@ -230,7 +240,7 @@ export function adoptPanes(win) {
 export function markKibAccess(me) {
   const parts = [
     ['mgmt-pane-ai-chat', me?.allowed !== false, ['ai-chat-input', 'btn-ai-chat-send']],
-    ['mgmt-pane-ai-rag', me?.search !== false, ['ai-visual-search-input', 'btn-ai-rag-ask']],
+    ['mgmt-pane-ai-rag', me?.search !== false, ['ai-rag-query-input', 'btn-ai-rag-ask']],
   ];
   for (const [paneId, on, controls] of parts) {
     const pane = document.getElementById(/** @type {string} */ (paneId));
@@ -258,7 +268,7 @@ export function markKibAccess(me) {
 export function showKibPane(pane) {
   for (const id of KIB_PANES) {
     const el = document.getElementById(id);
-    if (el) el.style.display = id === pane ? (id === 'mgmt-pane-ai-chat' ? 'flex' : 'block') : 'none';
+    if (el) el.style.display = id === pane ? 'flex' : 'none';
   }
   const win = document.getElementById(WIN_ID);
   win?.classList.toggle('is-find', pane === 'mgmt-pane-ai-rag');
@@ -273,7 +283,7 @@ export function showKibPane(pane) {
       ai.fetchAndRenderAiStatus();
       import('./management/kib-access.js').then((m) => m.loadKibExtras(pane)).catch(() => {}); // each person's Immich with Search
       if (pane === 'mgmt-pane-ai-chat') document.getElementById('ai-chat-input')?.focus();
-      else ai.runAiVisualSearch(ai._getActiveAiSearchQuery() || null);
+      else ai.runAiVisualSearch(); // the words in the field, or what Find does before a search
     })
     .catch(() => {});
 }
