@@ -17,6 +17,9 @@ import { APP_ICONS } from './settings-extra.js';
 import { loadSetValues, setValue } from './app-settings-list.js';
 import { currentUser } from '../../route-access.js';
 import '../../styles/settings-search-lazy.css';
+import { addLateIcons } from '../../icons/late-icons.js';
+
+addLateIcons(); // App Center's icon beside its results is not in the first load (budgetmv)
 
 const MAX = 40;
 

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import indexHtml from '../../index.html?raw';
 
 const lazyCss = readFileSync(resolve(__dirname, '..', 'styles/management-lazy.css'), 'utf8');
 import { KibotoEventBus } from '../event-bus.js';
@@ -326,20 +325,5 @@ describe('Right now reads top to bottom', () => {
     expect(panels[1].classList.contains('right-now-apps')).toBe(true);
     // one column at every width: side by side, the apps read before the jobs below them
     expect(lazyCss).toMatch(/\.right-now-cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
-  });
-
-  it('a reload on History brings the page back on Performance, not on System', () => {
-    // the early script up to the style it adds, its open blocks closed: the CSS it builds is asserted
-    let src = indexHtml.slice(indexHtml.indexOf('var owRaw'), indexHtml.indexOf('if (subCss) {'));
-    src += '}'.repeat(src.split('{').length - src.split('}').length);
-    const store = {
-      kiboto_open_windows_v1: JSON.stringify({
-        windows: { management: { open: true, activePane: 'mgmt-pane-events' } },
-      }),
-    };
-    const css = new Function('localStorage', `${src}\nreturn subCss;`)({ getItem: (k) => store[k] ?? null });
-    expect(css).toContain('#mgmt-sec-activity { display: block !important; }');
-    expect(css).toContain('#mgmt-pane-events { display: block !important; }');
-    expect(css).not.toContain('#mgmt-sec-system-group {');
   });
 });

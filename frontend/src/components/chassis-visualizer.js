@@ -15,6 +15,9 @@ import { formatBytes as formatSize, formatDate, formatFixed } from '../format.js
 import { emptyStateHtml } from './empty-state.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
+import { addLateIcons } from '../icons/late-icons.js';
+
+addLateIcons(); // the NVMe icon is not in the first load (budgetmv)
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;

@@ -13,6 +13,9 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { canOpen, currentUser } from '../../route-access.js';
 import { hideAdminOnly } from '../../admin-only.js';
 import { driveCounts } from './status-box.js';
+import { addLateIcons } from '../../icons/late-icons.js';
+
+addLateIcons(); // its App Center icon is not in the first load (budgetmv)
 
 const MOUNT = 'apps-list-mount';
 const w = () => /** @type {any} */ (window);

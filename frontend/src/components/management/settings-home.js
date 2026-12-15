@@ -15,6 +15,9 @@ import { canOpen, currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { formatRole, paintAvatar } from '../session.js';
 import { driveCounts, drivesLook, drivesUnread } from './status-box.js';
+import { addLateIcons } from '../../icons/late-icons.js';
+
+addLateIcons(); // the Updates tile's icon is not in the first load (budgetmv)
 
 const WEEK_S = 7 * 24 * 3600;
 

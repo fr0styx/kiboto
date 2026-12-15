@@ -1,12 +1,12 @@
 {
-  "important": 3176,
+  "important": 3143,
   "buttonClasses": 60,
   "inlineStyles": 648,
   "emojiIcons": 2,
-  "colours": 2070,
+  "colours": 2060,
   "primitiveUses": 4,
   "importantPerFile": {
-    "frontend/index.html": 64,
+    "frontend/index.html": 31,
     "frontend/src/lcd-direct.css": 299,
     "frontend/src/styles/00-tokens.css": 1,
     "frontend/src/styles/01-themes.css": 5,
@@ -56,7 +56,7 @@
     "frontend/src/vm-console-direct.css": 47
   },
   "coloursPerFile": {
-    "frontend/index.html": 25,
+    "frontend/index.html": 15,
     "frontend/src/components/account-security.js": 4,
     "frontend/src/components/auth.js": 7,
     "frontend/src/components/chassis-visualizer.js": 98,

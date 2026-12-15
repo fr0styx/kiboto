@@ -98,6 +98,10 @@ import {
 import { watchSideScrollIn, watchTableCardsIn } from '../side-scroll.js';
 import { FIXED_PCT, askFixedSpeed, modeName } from './fan-modes.js';
 import { renderCoolingStatus } from './hw-status.js';
+import { addLateIcons } from '../icons/late-icons.js';
+
+addLateIcons(); // Settings' refresh, key and plus icons are not in the first load (budgetmv)
+
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('settings');
 
@@ -972,8 +976,6 @@ export function initManagement() {
       return;
     }
     KibotoEventBus.emit('mgmt:page-shown'); // a search typed before gives way to the page (OS10-UI-13)
-    const earlyStyle = document.getElementById('kiboto-mgmt-early-style');
-    if (earlyStyle) earlyStyle.remove();
     renderStatusSummary(); // UX-1: what needs attention comes first
     if (hubView) hubView.style.display = 'grid';
     if (detailContainer) detailContainer.style.display = 'none';
@@ -998,6 +1000,20 @@ export function initManagement() {
       contentPane.classList.remove('has-subnav');
     }
     saveOpenWindowsState();
+  }
+
+  /** A page whose part still loads: its place and its sidebar entry show, not the Overview, so a
+   *  reload that had it open does not jump to the Overview and back (budgetmv: this did an early
+   *  style in index.html before). showSection draws the page once its part is in. */
+  function showPagePlace(targetId, paneId) {
+    if (hubView) hubView.style.display = 'none';
+    if (detailContainer) detailContainer.style.display = 'block';
+    if (headerNav) headerNav.style.display = 'flex';
+    if (backBtn) backBtn.style.display = 'inline-flex';
+    document.querySelectorAll('.mgmt-detail-card').forEach((c) => {
+      if (c.id !== targetId) c.style.display = 'none';
+    });
+    highlightEntry(targetId, paneId);
   }
 
   function triggerSubTabLoad(paneId, subTabId = null) {
@@ -1164,7 +1180,6 @@ export function initManagement() {
   function showSection(targetId, specificPane = null, subTabId = null) {
     if (CALENDAR_IDS.has(targetId) || CALENDAR_IDS.has(specificPane || '')) {
       // Calendar is an app of its own (D2): an old link to its Settings page opens the app
-      document.getElementById('kiboto-mgmt-early-style')?.remove(); // a reload that had it open
       KibotoEventBus.emit('app:open', { id: 'calendar' });
       return false;
     }
@@ -1175,8 +1190,6 @@ export function initManagement() {
     }
     if (asked) [targetId, specificPane] = [asked.section, asked.pane];
     KibotoEventBus.emit('mgmt:page-shown');
-    const earlyStyle = document.getElementById('kiboto-mgmt-early-style');
-    if (earlyStyle) earlyStyle.remove();
     let desiredSubPane = specificPane;
     if (desiredSubPane === 'mgmt-pane-system') desiredSubPane = 'mgmt-pane-backups';
     if (!desiredSubPane && SUBPANE_MAP[targetId]) {
@@ -1185,11 +1198,9 @@ export function initManagement() {
     } else if (SUBPANE_MAP[targetId] && SUBPANE_MAP[desiredSubPane || '']?.section !== targetId) {
       targetId = SUBPANE_MAP[targetId].section; // an old name, unless the page asked lives in it (System's own pages)
     }
-    if (openInApp(targetId, desiredSubPane)) {
-      document.getElementById('kiboto-mgmt-early-style')?.remove();
-      return false;
-    }
+    if (openInApp(targetId, desiredSubPane)) return false;
     if (isLazyManagementSection(targetId) && !isManagementSectionReady(targetId)) {
+      if (!mayNotOpen(targetId, desiredSubPane)) showPagePlace(targetId, desiredSubPane);
       const placeholder = document.getElementById(targetId);
       if (placeholder) {
         placeholder.style.display = 'block';

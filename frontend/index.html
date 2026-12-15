@@ -158,102 +158,6 @@
       // Solid (Eco): on <html> until <body> exists; the first-load script moves it to <body>
       if (localStorage.getItem('kiboto_eco_mode') === 'true') document.documentElement.setAttribute('data-performance-mode', 'eco');
     } catch (e) {}
-
-    // Pre-initialize Mission Control active section and subpanes from localStorage to eliminate any jump/flicker to HUB on refresh
-    try {
-      var owRaw = localStorage.getItem('kiboto_open_windows_v1');
-      if (owRaw) {
-        var ow = JSON.parse(owRaw);
-        var mgmt = ow && ow.windows && ow.windows.management;
-        if (mgmt && mgmt.open && !mgmt.minimized) {
-          var ap = mgmt.activePane;
-          if (ap && ap !== 'hub') {
-            var subToSec = {
-              'mgmt-sec-wallpaper': 'mgmt-sec-wallpaper',
-              'mgmt-pane-wallpaper': 'mgmt-sec-wallpaper',
-              'mgmt-pane-theme': 'mgmt-sec-wallpaper',
-              'mgmt-sec-theme': 'mgmt-sec-wallpaper',
-              'mgmt-pane-glass': 'mgmt-sec-wallpaper',
-              'mgmt-sec-glass': 'mgmt-sec-wallpaper',
-              'mgmt-pane-dock': 'mgmt-sec-wallpaper',
-              'mgmt-sec-dock': 'mgmt-sec-wallpaper',
-              'mgmt-pane-screensaver': 'mgmt-sec-wallpaper',
-              'mgmt-sec-screensaver': 'mgmt-sec-wallpaper',
-              'mgmt-pane-widgets': 'mgmt-sec-wallpaper',
-              'mgmt-pane-language': 'mgmt-sec-wallpaper',
-              'mgmt-sec-language': 'mgmt-sec-wallpaper',
-              'mgmt-sec-activity': 'mgmt-sec-activity',
-              'mgmt-pane-metrics': 'mgmt-sec-activity',
-              'mgmt-sec-copy': 'mgmt-sec-storage',
-              'mgmt-pane-copy': 'mgmt-sec-storage',
-              'mgmt-sec-network': 'mgmt-sec-network',
-              'mgmt-pane-network': 'mgmt-sec-network',
-              'mgmt-sec-hardware': 'mgmt-sec-hardware',
-              'mgmt-sec-services': 'mgmt-sec-hardware',
-              'mgmt-pane-unraid': 'mgmt-sec-hardware',
-              'mgmt-sec-unraid': 'mgmt-sec-hardware',
-              'mgmt-sec-docker': 'mgmt-sec-docker',
-              'mgmt-pane-docker': 'mgmt-sec-docker',
-              'mgmt-sec-ups': 'mgmt-sec-ups',
-              'mgmt-pane-ups': 'mgmt-sec-ups',
-              'mgmt-pane-hardware-ups': 'mgmt-sec-ups',
-              'ups': 'mgmt-sec-ups',
-              'power': 'mgmt-sec-ups',
-              'mgmt-sec-system-group': 'mgmt-sec-system-group',
-              'mgmt-sec-security': 'mgmt-sec-system-group',
-              'mgmt-pane-security': 'mgmt-sec-system-group',
-              'mgmt-sec-users': 'mgmt-sec-system-group',
-              'mgmt-pane-users': 'mgmt-sec-system-group',
-              'mgmt-sec-notifications': 'mgmt-sec-system-group',
-              'mgmt-pane-notifications': 'mgmt-sec-system-group',
-              'mgmt-sec-events': 'mgmt-sec-activity',
-              'mgmt-pane-events': 'mgmt-sec-activity',
-              'mgmt-sec-backups': 'mgmt-sec-system-group',
-              'mgmt-pane-backups': 'mgmt-sec-system-group',
-              'mgmt-sec-system': 'mgmt-sec-system-group',
-              'mgmt-pane-system': 'mgmt-sec-system-group',
-              'mgmt-sec-about': 'mgmt-sec-system-group',
-              'mgmt-pane-about': 'mgmt-sec-system-group',
-              'mgmt-sec-ai': 'mgmt-sec-ai',
-              'mgmt-pane-ai-rag': 'mgmt-sec-ai',
-              'mgmt-pane-ai-visual': 'mgmt-sec-ai',
-              'mgmt-pane-ai-index': 'mgmt-sec-ai',
-              'ai': 'mgmt-sec-ai',
-              'rag': 'mgmt-sec-ai'
-            };
-            var sec = subToSec[ap] || ap;
-            var subCss = '';
-            // Reset active styles from HUB sidebar button
-            subCss += '.mgmt-sidebar-item[data-mgmt-target="management-hub-view"] { background: transparent !important; border-color: transparent !important; color: #95a8ab !important; font-weight: 600 !important; }\n';
-            subCss += '.mgmt-sidebar-item[data-mgmt-target="management-hub-view"]::before { display: none !important; }\n';
-            // Apply active styles to the target section sidebar button
-            subCss += '.mgmt-sidebar-item[data-mgmt-target="' + sec + '"] { background: rgba(51, 205, 184, 0.14) !important; border-color: rgba(51, 205, 184, 0.35) !important; color: #fff !important; font-weight: 700 !important; }\n';
-            subCss += '.mgmt-sidebar-item[data-mgmt-target="' + sec + '"]::before { content: "" !important; position: absolute !important; left: 0 !important; top: 6px !important; bottom: 6px !important; width: 3px !important; border-radius: 0 3px 3px 0 !important; background: var(--ok2, #33cdb8) !important; box-shadow: 0 0 8px var(--ok2, #33cdb8) !important; display: block !important; }\n';
-            // Hide hub grid and show detail container and matching section card
-            subCss += '#management-hub-view { display: none !important; }\n';
-            subCss += '#management-detail-container { display: block !important; }\n';
-            subCss += '#' + sec + ' { display: block !important; }\n';
-            if (sec === 'mgmt-sec-activity' || sec === 'mgmt-sec-ups') {
-              subCss += '.mgmt-content-pane { padding-top: 20px !important; }\n';
-            } else {
-              subCss += '.mgmt-content-pane { padding-top: 0 !important; }\n';
-            }
-            if (ap !== sec) {
-              subCss += '#' + sec + ' .mgmt-inner-tab { background: transparent !important; color: #95a8ab !important; border-color: transparent !important; }\n';
-              subCss += '#' + sec + ' .mgmt-inner-tab[data-tab-target="' + ap + '"] { background: rgba(51, 205, 184, 0.16) !important; color: #fff !important; border-color: rgba(51, 205, 184, 0.4) !important; font-weight: 700 !important; }\n';
-              subCss += '#' + sec + ' .mgmt-tab-pane { display: none !important; }\n';
-              subCss += '#' + ap + ' { display: block !important; }\n';
-            }
-            if (subCss) {
-              var sMgmt = document.createElement('style');
-              sMgmt.id = 'kiboto-mgmt-early-style';
-              sMgmt.textContent = subCss;
-              document.head.appendChild(sMgmt);
-            }
-          }
-        }
-      }
-    } catch (e) {}
   })();
 </script>
 <style>
@@ -542,11 +446,6 @@
       <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/>
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
     </symbol>
-    <symbol id="i-nvme" viewBox="0 0 24 24">
-      <rect x="4" y="8" width="16" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>
-      <path d="M11 9.5l-2 3h3l-2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M17 10.5v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-    </symbol>
     <symbol id="i-net" viewBox="0 0 24 24">
       <path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.94 0M12 20h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
@@ -586,19 +485,6 @@
     <symbol id="i-shield" viewBox="0 0 24 24">
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
-    <symbol id="i-docker" viewBox="0 0 24 24">
-      <rect x="3" y="7" width="4" height="4" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-      <rect x="8.5" y="7" width="4" height="4" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-      <rect x="14" y="7" width="4" height="4" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-      <rect x="8.5" y="2" width="4" height="4" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-      <rect x="14" y="2" width="4" height="4" rx="0.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
-      <path d="M2 13v1c0 4.4 3.6 8 8 8h4.5c4.7 0 7.5-3.8 7.5-7.5 0-.5-.1-1-.2-1.5H2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </symbol>
-    <symbol id="i-refresh" viewBox="0 0 24 24">
-      <path d="M23 4v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M1 20v-6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    </symbol>
     <symbol id="i-video" viewBox="0 0 24 24">
       <rect x="2" y="4" width="20" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>
       <path d="M10 8.5v7l6-3.5z" fill="currentColor"/>
@@ -606,14 +492,6 @@
     <symbol id="i-camera" viewBox="0 0 24 24">
       <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
-    </symbol>
-    <symbol id="i-key" viewBox="0 0 24 24">
-      <path d="M21 2l-2 2m-1.5 1.5L14 9l-1.5-1.5-2 2 1.5 1.5-4 4A6 6 0 1 1 5 13l4-4 1.5 1.5 2-2L11 7l1.5-1.5L16 2h5v5l-2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="7.5" cy="16.5" r="1.5" fill="currentColor"/>
-    </symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24">
-      <line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
     <symbol id="i-upload" viewBox="0 0 24 24">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>

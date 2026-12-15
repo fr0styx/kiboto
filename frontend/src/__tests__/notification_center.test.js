@@ -642,10 +642,9 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     });
   });
 
-  it('openManagementWindow applies desired section and cleans up kiboto-mgmt-early-style without flashing HUB', () => {
+  it('openManagementWindow applies desired section without flashing HUB', () => {
     // Set up minimal DOM for Management window
     document.body.innerHTML = `
-      <style id="kiboto-mgmt-early-style">.test { color: red; }</style>
       <div id="management-modal-overlay" class="smart-modal-backdrop" style="display: none;">
         <div id="management-window" class="smart-modal-window">
           <div id="management-window-header"></div>
@@ -670,13 +669,8 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     // Re-initialize management component with new DOM
     initManagement();
 
-    expect(document.getElementById('kiboto-mgmt-early-style')).not.toBeNull();
-
     // Call openManagementWindow with 'mgmt-pane-widgets'
     window.openManagementWindow('mgmt-pane-widgets');
-
-    // Early style should have been removed
-    expect(document.getElementById('kiboto-mgmt-early-style')).toBeNull();
 
     // HUB button must NOT be active; Appearance button must be active
     const hubBtn = document.querySelector('.mgmt-sidebar-item[data-mgmt-target="management-hub-view"]');

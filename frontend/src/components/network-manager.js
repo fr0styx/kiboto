@@ -5,6 +5,9 @@
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { addLateIcons } from '../icons/late-icons.js';
+
+addLateIcons(); // an app's port line has an icon not in the first load (budgetmv)
 
 let _cachedPorts = [];
 let _portsBound = false;

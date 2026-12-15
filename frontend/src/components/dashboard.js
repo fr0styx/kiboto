@@ -24,6 +24,9 @@ import {
   hexToRgb,
 } from './desktop-theme.js';
 import { formatFixed } from '../format.js';
+import { addLateIcons } from '../icons/late-icons.js';
+
+addLateIcons(); // the cache and system drives' icon is not in the first load (budgetmv)
 
 const $ = (id) => document.getElementById(id);
 const FAN_LABELS = ['D1', 'D2', 'CPU', 'SYS'];
