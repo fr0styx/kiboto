@@ -13,11 +13,13 @@ const ITEM = '.mgmt-sidebar-item';
 const PATH = /^[a-z]+(?:\/[a-z]+)?$/;
 const HUB = 'management-hub-view';
 // pages that were renamed or split (setui-b): an old address lands on the page that holds it now
-// (setcv-e) Backup became six pages: its one page's address opens the first, "Are your files safe?"
+// (setcv-e) Backup became six pages: its one page's address opens the first, "Are your files safe?";
+// (setcv-f) Network five, its one page's address opening the first, Home network
 const RENAMED = {
   'security/connections': 'security/keys',
   'system/machine': 'system/about',
   'backup/backup': 'backup/safe',
+  'network/network': 'network/home',
 };
 // pages that left the sidebar for their apps (setui-b): the old address opens the app's settings
 // (management.js openInApp), or Performance's page, which has no sidebar entry
@@ -181,7 +183,8 @@ export function phoneBar(head, entry, root = document) {
 }
 
 /**
- * Pages that are parts of one pane (setcv-e: Backup's six pages, Security's check and Sign-in rules):
+ * Pages that are parts of one pane (setcv-e: Backup's six pages, Security's check and Sign-in rules;
+ * setcv-f: People's, Shared folders' and Network's five each):
  * only the open page's part shows. The part is the one the page's entry names, or holds what it names;
  * an entry that names the whole pane opens its first part. Nothing changes for any other page.
  * @param {Element | null} entry the open page's sidebar entry

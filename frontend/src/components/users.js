@@ -18,6 +18,7 @@ import {
 import { escapeHtml, trapFocus, copyText } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
+import { html } from '../html.js';
 import '../styles/users-lazy.css'; // the people dialogs' own sheet loads with this code (NUX-15)
 import { showToast, showConfirmToast, showDangerConfirm, showPromptToast } from '../toast.js';
 import { initTopbarUserPill } from './dock.js';
@@ -202,6 +203,24 @@ export async function waitingInvites() {
   }
 }
 
+/**
+ * People › Invites (setcv-f): beside "Send an invite link", the other way in, "Add a person yourself":
+ * the same three steps as "Add a person" on the list, so who may do it stays as it was. Drawn for
+ * someone the list of people loaded for.
+ */
+export function renderAddPersonCard(doc = document) {
+  const card = doc.getElementById('add-person-card');
+  if (!card || card.dataset.drawn) return;
+  card.dataset.drawn = '1';
+  card.setAttribute('aria-labelledby', 'ppl-add-title');
+  card.innerHTML = html`<h3 id="ppl-add-title" class="invite-title">${t('setcv.add_yourself', 'Add a person yourself')}</h3>
+    <p class="invite-meta">${t('ap.create_d', 'You choose a sign-in name and a first password.')}</p>
+    <button type="button" class="btn-pill-toggle is-primary" data-add-person>${t('users.add', 'Add a person')}</button>`;
+  /** @type {HTMLElement} */ (card.querySelector('[data-add-person]')).onclick = () =>
+    import('./add-person.js').then((m) => m.openAddPerson({ onDone: loadUsersList }));
+  card.hidden = false;
+}
+
 export async function loadUsersList() {
   const container = document.getElementById('users-table-body');
   if (!container) return;
@@ -238,6 +257,7 @@ export async function loadUsersList() {
       .catch(() => {});
 
     renderInvites(document.getElementById('invites-mount'));
+    renderAddPersonCard();
     const invites = await waitingInvites(); // invited people are rows too (SET-19)
     if (users.length === 0 && !invites.some((i) => i.active)) {
       container.innerHTML = `<li class="people-msg">${emptyStateHtml(

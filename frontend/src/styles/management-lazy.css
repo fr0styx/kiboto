@@ -380,8 +380,9 @@
 #mgmt-sec-shares .invite-card > .btn-pill-toggle,
 #mgmt-sec-shares .tm-section > .btn-pill-toggle { align-self: flex-start; margin-top: auto; }
 #mgmt-sec-shares a.btn-pill-toggle { text-decoration: none; display: inline-flex; align-items: center; }
-.shares-more-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
-.shares-more-grid > .invite-card { margin: 0; }
+.shares-more-grid, .ppl-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.shares-more-grid > .invite-card, .ppl-ways > .invite-card { margin: 0; }
+.ppl-ways { align-items: start; margin-top: 0; } /* People › Invites: both ways in, side by side (setcv-f) */
 .shares-advanced { display: block; margin: 12px 0 0; padding: 16px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-8); border-radius: 10px; }
 .shares-advanced[open] > summary { margin-bottom: 12px; }
 .shares-advanced > summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--kb-text-strong); }

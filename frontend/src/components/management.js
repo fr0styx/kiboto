@@ -218,12 +218,12 @@ export const SUBPANE_MAP = {
   'network': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' },
   'mgmt-sec-network': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' },
   'mgmt-pane-network': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' },
-  'mgmt-pane-network-physical': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' },
+  'mgmt-pane-network-physical': { section: 'mgmt-sec-network', pane: 'net-p-wiring' }, // Network's pages (setcv-f)
   'mgmt-pane-network-wireguard': { section: 'mgmt-sec-away', pane: 'mgmt-pane-network-wireguard' },
   'mgmt-sec-away': { section: 'mgmt-sec-away', pane: 'mgmt-pane-network-wireguard' }, // Away from home, its own page (SET-24)
   'mgmt-pane-network-services': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' }, // sections of one page now (SET-24)
-  'mgmt-pane-network-ports': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' },
-  'ports': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' },
+  'mgmt-pane-network-ports': { section: 'mgmt-sec-network', pane: 'net-p-services' },
+  'ports': { section: 'mgmt-sec-network', pane: 'net-p-services' },
 
   // --- Pillar 6: Hardware & Profiles ---
   'hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
@@ -763,6 +763,25 @@ export function wireSettingsSearch(win) {
     input.focus();
     input.select();
   });
+}
+
+/** Shared folders' two buttons that open a tool over the window: Bring your files over and every
+ *  link shared from this NAS (SET-01). Their pages hydrate on first open (setcv-f). */
+export function wireSharesButtons(doc = document) {
+  const moveInBtn = doc.getElementById('btn-move-in');
+  if (moveInBtn && !moveInBtn.dataset.wired) {
+    moveInBtn.dataset.wired = '1';
+    moveInBtn.addEventListener('click', () => {
+      import('./move-in.js').then((m) => m.openMoveIn()).catch(() => {});
+    });
+  }
+  const sharedLinksBtn = doc.getElementById('btn-show-shared-links');
+  if (sharedLinksBtn && !sharedLinksBtn.dataset.wired) {
+    sharedLinksBtn.dataset.wired = '1';
+    sharedLinksBtn.addEventListener('click', () =>
+      import('./shared-links.js').then((m) => m.openSharedLinks({ everyone: true }))
+    );
+  }
 }
 
 export function initManagement() {
@@ -1696,19 +1715,9 @@ export function initManagement() {
   // "Create Share" is wired by the share list (chassis-visualizer.js), which also hides it where
   // shares cannot be made; a second listener here opened the dialog twice per click (SET-14)
 
-  // every link shared from this NAS, with "Stop sharing" (SET-01)
-  const moveInBtn = document.getElementById('btn-move-in');
-  if (moveInBtn) {
-    moveInBtn.addEventListener('click', () => {
-      import('./move-in.js').then((m) => m.openMoveIn()).catch(() => {});
-    });
-  }
-  const sharedLinksBtn = document.getElementById('btn-show-shared-links');
-  if (sharedLinksBtn) {
-    sharedLinksBtn.addEventListener('click', () =>
-      import('./shared-links.js').then((m) => m.openSharedLinks({ everyone: true }))
-    );
-  }
+  // every link shared from this NAS, with "Stop sharing" (SET-01); Shared folders' pages load when
+  // first opened (setcv-f), and their buttons are wired then
+  onManagementDom(wireSharesButtons, 'mgmt-sec-shares');
 
   // Remote & Cloud Storage refresh button
   const refreshRemotesBtn = document.getElementById('btn-refresh-remotes');

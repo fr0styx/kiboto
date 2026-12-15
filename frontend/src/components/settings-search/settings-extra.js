@@ -122,6 +122,14 @@ export const DRAWN = [
   ['household-mount', 'hh.title', 'Household rules', '', ''],
   ['kids-rules-mount', 'kids.title', "Kids' rules", '', ''],
   ['invites-mount', 'invite.title', 'Invite someone', '', ''],
+  // People › Invites (setcv-f): the other way in, beside the invite link
+  [
+    'add-person-card',
+    'setcv.add_yourself',
+    'Add a person yourself',
+    'ap.create_d',
+    'You choose a sign-in name and a first password.',
+  ],
   ['frigate-events-mount', 'frigate.title', 'Camera alerts (Frigate)', '', ''],
   ['backup-restore-mount', 'setx.m_restore', 'Get files back from a backup', '', ''],
   ['offsite-backup-mount', 'offsite.title', 'Copies outside this Kiboto', '', ''],
@@ -254,6 +262,7 @@ export const APP_ICONS = {
   activity: '#i-activity',
   notif: '#i-bell',
   kib: '#i-kib',
+  calendar: '#i-calendar', // its own settings, one by one (setcv-f)
 };
 
 // more words that find an entry, by its name key: technical names and the words people type

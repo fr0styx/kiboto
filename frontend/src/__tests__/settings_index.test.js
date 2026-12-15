@@ -43,7 +43,10 @@ describe('the index (built from the markup)', () => {
 
   it('has every sidebar page and every tab', () => {
     const nav = html.slice(html.indexOf('<nav class="mgmt-sidebar-nav"'), html.indexOf('</nav>'));
-    const pageKeys = [...nav.matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)].map((m) => m[1]);
+    // a group whose first page has its name (People, setcv-f) is found once
+    const pageKeys = [...nav.matchAll(/class="mgmt-sidebar-text" data-i18n="([a-z_.]+)"/g)]
+      .map((m) => m[1])
+      .filter((k, i, all) => k !== all[i - 1]);
     const pages = entries.filter((e) => e[0] === 'p').map((e) => e[1]);
     // and the pages that left the sidebar for an app, still found under Apps (setui-b)
     expect(pages).toEqual([

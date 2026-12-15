@@ -158,7 +158,7 @@ describe('Security Advisor Hardening Checklist - Interactive Configuration Routi
 
     handleSecurityAdvisorClick('smb_guest_access');
 
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-storage', 'mgmt-pane-storage-shares');
+    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-shares', 'mgmt-pane-storage-shares'); // its own section, loaded when opened (setcv-f)
 
     vi.advanceTimersByTime(160);
     expect(scrollSpy).toHaveBeenCalled();

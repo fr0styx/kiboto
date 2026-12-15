@@ -14,6 +14,8 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { openStart } from '../start/start-button.js';
 import { anchorOf, isDrawn, mayFind, openSettingsResult, searchSettings, settingsEntries } from './settings-index.js';
 import { APP_ICONS } from './settings-extra.js';
+import { loadSetValues, setValue } from './app-settings-list.js';
+import { currentUser } from '../../route-access.js';
 import '../../styles/settings-search-lazy.css';
 
 const MAX = 40;
@@ -35,12 +37,14 @@ export function groupIcon(item, doc = document) {
 
 /** The icon of a result: its app's, else its group's, else the Settings window's. */
 export function iconOf(item, doc = document) {
-  return (item.open?.app && APP_ICONS[item.open.app]) || groupIcon(item, doc) || '#i-management';
+  const app = item.open?.app || item.set?.app;
+  return (app && APP_ICONS[app]) || groupIcon(item, doc) || '#i-management';
 }
 
 /** What a setting is set to, when its one control is drawn already (no request for it): On or Off, the
  *  option chosen, the words in a field. '' for a page, an app's settings, or a part not drawn yet. */
 export function valueOf(item, doc = document) {
+  if (item.set) return setValue(item); // an app's own setting (setcv-f): what its app reads
   if (item.kind !== 's' || !item.anchor) return '';
   const el = anchorOf(item, doc);
   if (!el || !isDrawn(el)) return '';
@@ -134,6 +138,15 @@ export function attachSettingsSearch(input, host, hooks = {}) {
       );
     status.textContent = results.length ? t('sset.count', 'Results: {n}', { n: results.length }) : '';
     mark(results.length ? 0 : -1);
+    // the apps' own settings say their values once their apps' answers are here (setcv-f)
+    loadSetValues(results, currentUser())
+      .then((more) => {
+        if (!more || input.value.trim() !== q) return;
+        const keep = active;
+        draw(q);
+        mark(keep); // the result the arrow keys were on stays chosen
+      })
+      .catch(() => {});
   };
 
   const update = (text) => {

@@ -12,6 +12,7 @@ import { fold, tier } from '../search-match.js';
 import { PAGES, TABS, words } from '../spotlight-pages.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { APP_SETTINGS, DRAWN, SYNONYMS } from './settings-extra.js';
+import { appSetEntries, mayFindSet, openAppSet } from './app-settings-list.js';
 
 const ADMIN = 1;
 const HIDDEN_TAB = 4; // a tab shown only where the machine has the part (fans, a light bar, a front screen)
@@ -34,6 +35,9 @@ const RANK = { p: 0, a: 0, t: 1, g: 2, s: 3 };
  * @property {number} flags
  * @property {{app?: string, view?: string, page?: string}} [open] how an app's settings open (kind 'a')
  * @property {string} [app] the name of the app whose own settings it opens (kind 'a', setcv-b)
+ * @property {{app: string, part: string, sel: string, src: string, show: any}} [set] one setting of an
+ *   app's own (setcv-f, app-settings-list.js): found by who may open that part of the app's Settings
+ * @property {string[][]} [need] the rights it needs, each list one of whose rights is enough
  */
 
 const sameName = (a, b) => Boolean(b) && fold(a).trim() === fold(b).trim();
@@ -73,7 +77,7 @@ export function settingsEntries() {
     seen.add(`${name}|${path}`);
     // a tab or heading named like its page, or a heading named like its tab, is that place again:
     // the page's or the tab's own entry stands for it ("Network" once, not as page and heading)
-    if ((kind === 't' || kind === 'g') && sameName(name, page)) continue;
+    if ((kind === 't' || kind === 'g') && (sameName(name, page) || sameName(name, group))) continue; // or its group (setcv-f)
     if (kind === 'g' && sameName(name, tab)) continue;
     const more =
       kind === 'p' && pageWords[String(key)] ? pageWords[String(key)] : kind === 't' && tabWords[String(pane)];
@@ -93,7 +97,7 @@ export function settingsEntries() {
       flags: Number(flags) | Number(tabFlags),
     });
   }
-  return [...out, ...appEntries(english)];
+  return [...out, ...appEntries(english), ...appSetEntries(english)];
 }
 
 /** The apps' own settings (settings-extra.js APP_SETTINGS): found by the app's name too, with the
@@ -146,6 +150,7 @@ function liveTab(pane, doc) {
  * @param {SettingsEntry} item
  */
 export function mayFind(item, user = currentUser(), doc = document) {
+  if (item.set) return mayFindSet(item, user);
   if (item.route && !canOpen(item.route, user)) return false;
   if (item.flags & ADMIN && !isAdministrator(user)) return false;
   if (item.flags & HIDDEN_TAB) {
@@ -154,6 +159,9 @@ export function mayFind(item, user = currentUser(), doc = document) {
   }
   return true;
 }
+
+/** Pages before tabs, headings and single settings; an app's own setting ranks as a single setting. */
+const rank = (item) => (item.set ? RANK.s : RANK[item.kind]);
 
 /** Whether the words are one of the entry's synonyms as a whole ("ip" is the Network page): such a
  *  match ranks with the name itself, before a setting that only has the word in its name. */
@@ -175,7 +183,7 @@ export function searchSettings(query, items) {
   return items
     .map((item) => ({ item, at: synonymFor(q, item) ? 1 : tier(q, item) }))
     .filter((r) => r.at > 0)
-    .sort((a, b) => a.at - b.at || RANK[a.item.kind] - RANK[b.item.kind] || collator.compare(a.item.name, b.item.name))
+    .sort((a, b) => a.at - b.at || rank(a.item) - rank(b.item) || collator.compare(a.item.name, b.item.name))
     .map((r) => r.item);
 }
 
@@ -268,6 +276,7 @@ export function highlight(el, ms = 2600) {
  */
 export async function openSettingsResult(item, doc = document) {
   const w = /** @type {any} */ (window);
+  if (item.set) return openAppSet(item, highlight, doc);
   if (item.open) return openAppSettings(item.open);
   // a pane of several pages (Backup, Security, setcv-e): the page whose part holds the result
   const partOf = (/** @type {Element | null} */ el) =>

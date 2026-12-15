@@ -243,10 +243,13 @@ export function extractSettingsIndex(html) {
     placeIdx.set(id, out.places.length - 1);
     return out.places.length - 1;
   };
+  // a page that is a part of its pane (setcv-e, setcv-f): what it holds is found on that page
+  const partPanes = new Set(pages.map((p) => p.pane).filter(Boolean));
   const where = (el) => {
     const card = up(el, (p) => hasClass(p, 'mgmt-detail-card'));
     if (!card) return -1;
-    const pane = up(el, (p) => hasClass(p, 'mgmt-tab-pane'));
+    const part = up(el, (p) => hasClass(p, 'set-part') && partPanes.has(attr(p, 'id')));
+    const pane = part || up(el, (p) => hasClass(p, 'mgmt-tab-pane'));
     return place(attr(card, 'id'), pane ? attr(pane, 'id') : attr(card, 'id'));
   };
   const seen = new Set();

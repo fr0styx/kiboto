@@ -12,6 +12,7 @@ const SECTION_LOADERS = new Map([
   ['mgmt-sec-away', () => import('virtual:mgmt-section/mgmt-sec-away')],
   ['mgmt-sec-activity', () => import('virtual:mgmt-section/mgmt-sec-activity')],
   ['mgmt-sec-system', () => import('virtual:mgmt-section/mgmt-sec-system')],
+  ['mgmt-sec-shares', () => import('virtual:mgmt-section/mgmt-sec-shares')],
 ]);
 
 const waiters = [];

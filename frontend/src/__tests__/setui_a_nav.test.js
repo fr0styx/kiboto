@@ -93,7 +93,7 @@ describe('the page addresses', () => {
       'mgmt-pane-storage-shares': 'folders/folders',
       'mgmt-pane-backups': 'backup/safe', // Backup's first page (setcv-e)
       'mgmt-pane-apps': 'apps/apps',
-      'mgmt-pane-network-ports': 'network/network',
+      'mgmt-pane-network-ports': 'network/services', // Network's pages (setcv-f)
       'mgmt-pane-network-wireguard': 'away/away',
       'mgmt-sec-system-group': 'security/security',
       'mgmt-pane-connections': 'security/keys',

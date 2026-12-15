@@ -112,7 +112,7 @@ export function handleSecurityAdvisorClick(checkId) {
 
     case 'smb_guest_access': {
       if (typeof window.openManagementWindow === 'function') {
-        window.openManagementWindow('mgmt-sec-storage', 'mgmt-pane-storage-shares');
+        window.openManagementWindow('mgmt-sec-shares', 'mgmt-pane-storage-shares');
       }
       setTimeout(() => {
         const sharesMount =

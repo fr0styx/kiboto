@@ -34,7 +34,7 @@ describe('Groups on People (E6)', () => {
     const section = /** @type {HTMLElement} */ (mount?.closest('section'));
     expect(section.previousElementSibling?.id).toBe('hh');
     expect(section.hidden).toBe(true);
-    expect(section.querySelector('h4')?.textContent).toBe('Groups');
+    expect(section.querySelector('h3')?.textContent).toBe('Groups'); // a page of its own (setcv-f)
     expect(pg.groupsMount()).toBe(mount);
     document.body.innerHTML = '';
     expect(pg.groupsMount()).toBeNull();

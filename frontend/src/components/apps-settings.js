@@ -295,16 +295,32 @@ export function settingsHtml() {
   </div>`;
 }
 
+/** Words without their spaces and hyphens, so "backup" finds "Back up" and "sign in" finds "sign-in". */
+const squash = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[\s\u2010-\u2014-]+/g, '');
+
+/** Everything a card says: its text, and the names and values of its controls that are not text
+ *  (a switch's label for screen readers, a field's value), setcv-f. */
+export function cardWords(card) {
+  const more = [...card.querySelectorAll('[aria-label], [title], input:not([type="password"])')].map(
+    (el) =>
+      `${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${
+        el instanceof HTMLInputElement && el.type !== 'checkbox' && el.type !== 'radio' ? el.value : ''
+      }`
+  );
+  return squash(`${card.textContent || ''} ${more.join(' ')}`);
+}
+
 /** Find a setting: the cards whose words hold the search stay, the rest step aside. */
 export function findSetting(win, query) {
-  const q = String(query || '')
-    .trim()
-    .toLowerCase();
+  const q = squash(query);
   let shown = 0;
   for (const card of win.querySelectorAll(
     '#aps-settings .aps-set-grid .aps-set-card:not([id="aps-set-regs-card"]):not([id="aps-set-access-card"]):not([data-aps-sub])'
   )) {
-    const hit = !q || (card.textContent || '').toLowerCase().includes(q);
+    const hit = !q || cardWords(card).includes(q);
     card.classList.toggle('aps-set-miss', !hit);
     if (hit) shown += 1;
   }

@@ -43,7 +43,7 @@ describe('the line under a page name', () => {
   });
 
   it('says nothing about saving on a page with forms, and goes on the Overview', () => {
-    syncSettingsNav(entry('network/network'));
+    syncSettingsNav(entry('network/home'));
     expect(head().querySelector('.mgmt-page-line').textContent).toBe('Wired');
     expect(/** @type {HTMLElement} */ (head().querySelector('.mgmt-page-saves')).hidden).toBe(true);
     syncSettingsNav(hub());
@@ -53,7 +53,7 @@ describe('the line under a page name', () => {
 
   it('marks the pages whose every switch saves as it changes, and Notifications drops its own line', () => {
     for (const p of ['you/look', 'storage/care']) expect(entry(p).hasAttribute('data-saves-now'), p).toBe(true);
-    expect(entry('network/network').hasAttribute('data-saves-now')).toBe(false);
+    expect(entry('network/home').hasAttribute('data-saves-now')).toBe(false);
     expect(MW).not.toContain('class="nt-saved-note"'); // its own copy of the line is gone
     // the alerts' settings say it in the Notification Center's own bar (notifcv-a)
     expect(readFileSync(resolve(__dirname, '../components/notif-center/settings.js'), 'utf8')).toContain(
@@ -83,7 +83,7 @@ describe('Back on a phone', () => {
     syncSettingsNav(hub());
     syncSettingsNav(entry('storage/care'));
     clearAddress(); // Settings closed
-    syncSettingsNav(entry('network/network'));
+    syncSettingsNav(entry('network/home'));
     expect(settingsBack()).toBe(false);
   });
 

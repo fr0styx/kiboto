@@ -61,20 +61,23 @@ export function groupsHtml(groups, people, editing = '') {
 export function groupsMount(doc = document) {
   const there = doc.getElementById('groups-mount');
   if (there) return there;
-  const after = doc.getElementById('household-mount')?.closest('section');
-  if (!after) return null;
+  // People's Groups page (setcv-f), else after the household's rules
+  const page = doc.getElementById('ppl-groups');
+  const after = page ? null : doc.getElementById('household-mount')?.closest('section');
+  if (!page && !after) return null;
   const section = doc.createElement('section');
   section.className = 'invite-card';
   section.hidden = true;
   section.setAttribute('aria-labelledby', 'pgrp-title');
-  section.innerHTML = `<h4 id="pgrp-title" class="invite-title" data-i18n="pgrp.title">${escapeHtml(t('pgrp.title', 'Groups'))}</h4>
+  section.innerHTML = `<h3 id="pgrp-title" class="invite-title" data-i18n="pgrp.title">${escapeHtml(t('pgrp.title', 'Groups'))}</h3>
     <p class="invite-meta" data-i18n="pgrp.desc">${escapeHtml(
       t(
         'pgrp.desc',
         'Put people in groups such as family or office, then give a whole group a level on a shared folder at once.'
       )
     )}</p><div id="groups-mount"></div>`;
-  after.after(section);
+  if (page) page.append(section);
+  else after?.after(section);
   return doc.getElementById('groups-mount');
 }
 

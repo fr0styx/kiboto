@@ -25,10 +25,11 @@ describe('SET-24 l: Network is one page, Away from home its own', () => {
     expect(sec.querySelectorAll('.mgmt-tab-pane').length).toBe(1);
     const titles = [...sec.querySelectorAll('.net-page-section h3')].map((h) => h.getAttribute('data-i18n'));
     expect(titles).toEqual([
+      // the SettingsMap board's pages, each a part of the one pane (setcv-f)
       'net.home_title',
-      'net.speed_title', // re-audit R2: the speed to this device, right under the address
       'net.ports_hw_title',
       'net.wiring_title',
+      'net.speed_title',
       'net.answers_title',
       'conn.monitoring', // Redfish and SNMP, from Connections (setui-b)
     ]);
@@ -94,8 +95,9 @@ describe('SET-24 l: Network is one page, Away from home its own', () => {
       pane: 'mgmt-pane-network-wireguard',
     });
     expect(SUBPANE_MAP['mgmt-sec-away']).toEqual({ section: 'mgmt-sec-away', pane: 'mgmt-pane-network-wireguard' });
-    expect(SUBPANE_MAP['mgmt-pane-network-ports']).toEqual({ section: 'mgmt-sec-network', pane: 'mgmt-pane-network' });
-    expect(SUBPANE_MAP.ports).toEqual({ section: 'mgmt-sec-network', pane: 'mgmt-pane-network' });
+    // the listening ports are their own page, Services at home (setcv-f)
+    expect(SUBPANE_MAP['mgmt-pane-network-ports']).toEqual({ section: 'mgmt-sec-network', pane: 'net-p-services' });
+    expect(SUBPANE_MAP.ports).toEqual({ section: 'mgmt-sec-network', pane: 'net-p-services' });
     expect(SUBPANE_MAP['mgmt-pane-network-services']).toEqual({
       section: 'mgmt-sec-network',
       pane: 'mgmt-pane-network',

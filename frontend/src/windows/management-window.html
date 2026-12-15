@@ -54,10 +54,17 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="you/data" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="account-data-mount" data-route="account"><span class="mgmt-sidebar-text" data-i18n="account.data">My data</span></button>
           </div>
           <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
-          <button class="mgmt-sidebar-item" data-settings-group="people" data-settings-page="people/people" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-users" data-route="people" title="People" data-i18n-title="mgmt.sidebar_people">
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="people" aria-expanded="false" aria-controls="mgmt-pages-people" title="People" data-i18n-title="mgmt.sidebar_people">
             <svg class="mgmt-sidebar-svg"><use href="#i-users"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_people">People</span>
           </button>
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-people" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/people" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-users" data-route="people"><span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_people">People</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/invites" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-invites" data-route="people"><span class="mgmt-sidebar-text" data-i18n="setcv.page_invites">Invites</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/groups" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-groups" data-route="people"><span class="mgmt-sidebar-text" data-i18n="pgrp.title">Groups</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/kids" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-kids" data-route="people"><span class="mgmt-sidebar-text" data-i18n="kids.title">Kids' rules</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="people/rules" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="ppl-rules" data-route="people"><span class="mgmt-sidebar-text" data-i18n="hh.title">Household rules</span></button>
+          </div>
           <!-- setcv-a: older Storage pages, out of sight: by address and the page's links -->
           <button class="mgmt-sidebar-item" data-settings-group="storage" data-settings-page="storage/storage" data-own-head data-more-pages="mgmt-pages-storage" data-mgmt-target="mgmt-sec-storage" data-mgmt-pane="mgmt-pane-storage-home" data-route="storage" title="Storage" data-i18n-title="mgmt.sidebar_storage">
             <svg class="mgmt-sidebar-svg"><use href="#i-disk"/></svg>
@@ -75,11 +82,18 @@
               <span class="mgmt-sidebar-text" data-i18n="mgmt.subtab_remotes">Cloud drives</span>
             </button>
           </div>
-          <button class="mgmt-sidebar-item" data-settings-group="folders" data-settings-page="folders/folders" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="mgmt-pane-storage-shares" data-route="shares" title="Shared folders" data-i18n-title="mgmt.sidebar_shared_folders">
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="folders" aria-expanded="false" aria-controls="mgmt-pages-folders" title="Shared folders" data-i18n-title="mgmt.sidebar_shared_folders">
             <svg class="mgmt-sidebar-svg"><use href="#i-storage"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_shared_folders">Shared folders</span>
           </button>
-          <!-- setcv-e: six pages, each a part of the one Backup pane (SettingsMap) -->
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-folders" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/folders" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="mgmt-pane-storage-shares" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="setcv.page_folders">Folders and access</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/connect" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-connect" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="setcv.page_connect">Ways to connect</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/mac" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-mac" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="tm.title">Backups from a Mac</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/encrypted" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-enc" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="ef.title">Encrypted folders</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="folders/links" data-mgmt-target="mgmt-sec-shares" data-mgmt-pane="shr-links" data-route="shares"><span class="mgmt-sidebar-text" data-i18n="setcv.page_links">Links from this NAS</span></button>
+          </div>
+          <!-- setcv-e/f: a group of pages, each a part of the one pane (SettingsMap) -->
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="backup" aria-expanded="false" aria-controls="mgmt-pages-backup" title="Backup" data-i18n-title="mgmt.sidebar_backup">
             <svg class="mgmt-sidebar-svg"><use href="#i-save"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_backup">Backup</span>
@@ -97,10 +111,17 @@
             <span class="mgmt-sidebar-text" data-i18n="setx.apps">Apps</span>
           </button>
           <div class="mgmt-sidebar-category mgmt-sidebar-cluster" role="separator"></div>
-          <button class="mgmt-sidebar-item" data-settings-group="network" data-settings-page="network/network" data-mgmt-target="mgmt-sec-network" data-route="network" title="Network" data-i18n-title="mgmt.sidebar_network">
+          <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="network" aria-expanded="false" aria-controls="mgmt-pages-network" title="Network" data-i18n-title="mgmt.sidebar_network">
             <svg class="mgmt-sidebar-svg"><use href="#i-net"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_network">Network</span>
           </button>
+          <div class="mgmt-sidebar-pages" id="mgmt-pages-network" role="group" hidden>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="network/home" data-mgmt-target="mgmt-sec-network" data-mgmt-pane="mgmt-pane-network" data-route="network"><span class="mgmt-sidebar-text" data-i18n="setcv.page_home_net">Home network</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="network/wiring" data-mgmt-target="mgmt-sec-network" data-mgmt-pane="net-p-wiring" data-route="network"><span class="mgmt-sidebar-text" data-i18n="setcv.page_wiring">Ports and wiring</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="network/speed" data-mgmt-target="mgmt-sec-network" data-mgmt-pane="net-p-speed" data-route="network"><span class="mgmt-sidebar-text" data-i18n="ss.speed">Speed</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="network/services" data-mgmt-target="mgmt-sec-network" data-mgmt-pane="net-p-services" data-route="network"><span class="mgmt-sidebar-text" data-i18n="setcv.page_services">Services at home</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="network/watched" data-mgmt-target="mgmt-sec-network" data-mgmt-pane="net-p-watch" data-route="network"><span class="mgmt-sidebar-text" data-i18n="setcv.page_watched">Watched by other tools</span></button>
+          </div>
           <button class="mgmt-sidebar-item" data-settings-group="away" data-settings-page="away/away" data-own-head data-mgmt-target="mgmt-sec-away" data-mgmt-pane="mgmt-pane-network-wireguard" data-route="away" title="Away from home" data-i18n-title="mgmt.sidebar_away">
             <svg class="mgmt-sidebar-svg"><use href="#i-globe"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_away">Away from home</span>
@@ -1176,6 +1197,7 @@
           <!-- 3. Network: one page of titled sections, no tabs (SET-24) -->
           <div id="mgmt-sec-network" class="mgmt-detail-card" style="display: none;">
             <div id="mgmt-pane-network" class="mgmt-tab-pane" style="display: block;">
+                  <div class="set-part" id="net-p-home">
               <div class="mgmt-card-intro net-row">
                 <div>
                   <div class="mgmt-card-intro-title">
@@ -1224,27 +1246,10 @@
 
                 </div>
                 </section>
-
-                <section id="net-sec-speed" class="net-page-section" aria-labelledby="net-speed-title">
-                  <h3 class="account-h" id="net-speed-title" data-i18n="net.speed_title">Speed between this device and the NAS</h3>
-                  <p class="mgmt-card-intro-desc" data-i18n="net.speed_intro">Measures the link from the device you are using to this NAS, at home or away. It takes about ten seconds and nothing is sent anywhere else.</p>
-                  <button type="button" class="btn-pill-toggle is-primary net-speed-btn" id="btn-speed-test" data-i18n="net.speed_start">Test the speed</button>
-                  <div class="net-tools" role="group" aria-labelledby="net-tools-title">
-                    <h4 class="net-tools-h" id="net-tools-title" data-i18n="net.tools_title">Tools for a closer look</h4>
-                    <div class="net-tools-row">
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-diagnostics" data-i18n="dgt.t_net" aria-haspopup="dialog">Network check</button>
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-listening-ports" data-admin-only data-i18n="lp.btn_label">Listening ports</button>
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-neighbors" data-i18n="nnb.btn_label">Routes and neighbours</button>
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-sockets" data-i18n="nsock.btn_label">Connections</button>
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-ethtool" data-i18n="neth.btn_label">Network card settings</button>
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-softnet" data-i18n="nsfn.btn_label">Connection tracking</button>
-                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-bonds" data-i18n="nbnd.btn_label">Bonds and VLANs</button>
-                    </div>
-                  </div>
-                  <div id="net-speed-result" class="net-home" role="status"></div>
-                  <div id="net-internet-speed" hidden></div>
-                </section>
-
+                <p class="mgmt-card-intro-desc" id="net-ts-moved"><span data-i18n="setb.ts_moved">Tailscale’s options (subnet router, exit node) are in Away from home.</span> <a class="net-link" href="#/away" data-i18n="setb.ts_open">Open Away from home</a></p>
+              </div>
+              </div>
+              <div class="set-part" id="net-p-wiring"><div class="mgmt-detail-body">
                 <section id="net-sec-ports" class="net-page-section" aria-labelledby="net-ports-hw-title">
                   <h3 class="account-h" id="net-ports-hw-title" data-i18n="net.ports_hw_title">Network ports</h3>
                 <ul id="net-port-rows" class="net-port-rows" aria-labelledby="net-ports-hw-title"></ul>
@@ -1253,8 +1258,6 @@
                 <!-- Virtual machines on the home network, Kiboto OS (from This machine): drawn by management/machine-card.js -->
                 <div class="nsv-col-box" id="machine-bridge-mount" data-admin-only hidden></div>
                 </section>
-
-                <p class="mgmt-card-intro-desc" id="net-ts-moved"><span data-i18n="setb.ts_moved">Tailscale’s options (subnet router, exit node) are in Away from home.</span> <a class="net-link" href="#/away" data-i18n="setb.ts_open">Open Away from home</a></p>
 
                 <section id="net-sec-wiring" class="net-page-section" aria-labelledby="net-wiring-title">
                   <h3 class="account-h" id="net-wiring-title" data-i18n="net.wiring_title">Wiring</h3>
@@ -1292,9 +1295,30 @@
                   </table>
                 </div>
                 </section>
-              </div>
-
-                        <section id="mgmt-pane-network-ports" class="net-page-section" aria-labelledby="net-answers-title">
+              </div></div>
+              <div class="set-part" id="net-p-speed"><div class="mgmt-detail-body">
+                <section id="net-sec-speed" class="net-page-section" aria-labelledby="net-speed-title">
+                  <h3 class="account-h" id="net-speed-title" data-i18n="net.speed_title">Speed between this device and the NAS</h3>
+                  <p class="mgmt-card-intro-desc" data-i18n="net.speed_intro">Measures the link from the device you are using to this NAS, at home or away. It takes about ten seconds and nothing is sent anywhere else.</p>
+                  <button type="button" class="btn-pill-toggle is-primary net-speed-btn" id="btn-speed-test" data-i18n="net.speed_start">Test the speed</button>
+                  <div class="net-tools" role="group" aria-labelledby="net-tools-title">
+                    <h4 class="net-tools-h" id="net-tools-title" data-i18n="net.tools_title">Tools for a closer look</h4>
+                    <div class="net-tools-row">
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-diagnostics" data-i18n="dgt.t_net" aria-haspopup="dialog">Network check</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-listening-ports" data-admin-only data-i18n="lp.btn_label">Listening ports</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-neighbors" data-i18n="nnb.btn_label">Routes and neighbours</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-sockets" data-i18n="nsock.btn_label">Connections</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-ethtool" data-i18n="neth.btn_label">Network card settings</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-softnet" data-i18n="nsfn.btn_label">Connection tracking</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-bonds" data-i18n="nbnd.btn_label">Bonds and VLANs</button>
+                    </div>
+                  </div>
+                  <div id="net-speed-result" class="net-home" role="status"></div>
+                  <div id="net-internet-speed" hidden></div>
+                </section>
+              </div></div>
+              <div class="set-part" id="net-p-services">
+            <section id="mgmt-pane-network-ports" class="net-page-section" aria-labelledby="net-answers-title">
               <div class="mgmt-card-intro nport-row">
                 <div>
                   <h3 class="account-h" id="net-answers-title" data-i18n="net.answers_title">What answers on this NAS</h3>
@@ -1325,12 +1349,15 @@
                 </div>
               </div>
             </section>
+              </div>
+              <div class="set-part" id="net-p-watch">
             <section id="net-sec-watch" class="net-page-section" aria-labelledby="net-watch-title" data-admin-only>
               <h3 class="account-h" id="net-watch-title" data-i18n="conn.monitoring">Monitoring tools</h3>
               <div id="conn-redfish-card" class="kb-card kb-card--divided"></div>
               <!-- SNMP v3, off by default (owner decision 16 Nov 2026): drawn by management/snmp-card.js -->
               <div id="conn-snmp-card" class="kb-card kb-card--divided"></div>
             </section>
+              </div>
             </div>
           </div>
 
@@ -2100,6 +2127,8 @@
           <!-- Shared folders: a section of its own (SET-22 Storage 2) -->
           <div id="mgmt-sec-shares" class="mgmt-detail-card" style="display: none;">
             <div id="mgmt-pane-storage-shares" class="mgmt-tab-pane" style="display: block;">
+              <!-- five pages, a part each (setcv-f, SettingsMap): settings-nav.js shows the open one -->
+              <div class="set-part" id="shr-folders">
               <div class="mgmt-card-intro sshr-row">
                 <div>
                   <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-storage"/></svg> <span data-i18n="shares.page_title">Shared folders</span></div>
@@ -2114,32 +2143,21 @@
               </div>
               <div class="mgmt-detail-body" id="mgmt-storage-shares-mount">
               </div>
-              <section class="invite-card" aria-labelledby="ef-title">
-                <h4 id="ef-title" class="invite-title" data-i18n="ef.title">Encrypted folders</h4>
-                <p class="invite-meta" data-i18n="ef.desc">A folder inside a share whose files are stored encrypted. Open it with its password to use it in Files, WebDAV and SFTP; SMB, snapshots and backups only ever see the encrypted files.</p>
-                <div id="encrypted-folders-mount"></div>
-              </section>
               <div class="shares-more-grid">
                 <section class="invite-card" aria-labelledby="movein-title" data-admin-only>
-                  <h4 id="movein-title" class="invite-title" data-i18n="movein.title">Bring your files over</h4>
+                  <h3 id="movein-title" class="invite-title" data-i18n="movein.title">Bring your files over</h3>
                   <p class="invite-meta" data-i18n="movein.card_desc">Copy folders from another NAS or a PC on your network into a shared folder here. Kiboto checks afterwards that every file arrived.</p>
                   <button type="button" class="btn-pill-toggle" id="btn-move-in" data-i18n="movein.open">Copy from another NAS or PC</button>
                 </section>
-                <section class="invite-card" aria-labelledby="links-card-title">
-                  <h4 id="links-card-title" class="invite-title" data-i18n="links.title_all">Links shared from this NAS</h4>
-                  <p class="invite-meta" data-i18n="links.card_desc">Links that let people outside your home open a file or folder. Stop the ones that are no longer needed.</p>
-                  <button type="button" class="btn-pill-toggle" id="btn-show-shared-links" data-i18n="links.show">Show links</button>
-                </section>
                 <section class="invite-card" aria-labelledby="shares-away-title">
-                  <h4 id="shares-away-title" class="invite-title" data-i18n="shares.away_title">Away from home</h4>
+                  <h3 id="shares-away-title" class="invite-title" data-i18n="shares.away_title">Away from home</h3>
                   <p class="invite-meta" data-i18n="shares.away_desc">Open these folders from your phone or laptop anywhere, without opening your router.</p>
                   <a class="btn-pill-toggle" id="btn-shares-away" href="#/away" data-i18n="shares.away_open">Set up Away from home</a>
                 </section>
               </div>
-              <!-- other ways to connect (SET-22) -->
-              <details class="shares-advanced" id="shares-advanced">
-                <summary data-i18n="shares.advanced">Other ways to connect: SFTP, and each service's state</summary>
-                <!-- Sharing Protocols Quickbar -->
+              </div>
+              <!-- other ways to connect (SET-22), iSCSI among them: a page of its own, no longer folded -->
+              <div class="set-part" id="shr-connect">
                 <div class="mgmt-protocol-quickbar sshr-row-box">
                   <div class="sshr-row-3">
                     <span class="kb-muted" data-i18n="mgmt.protocols_status_title" style="font-size: var(--kb-fs-sm); font-weight: 600;">File Sharing Protocols:</span>
@@ -2151,7 +2169,23 @@
                 <div id="shares-sftp-mount"></div>
                 <div id="shares-webdav-mount"></div>
                 <div id="iscsi-card" class="nsv-col-box" hidden></div>
-              </details>
+              </div>
+              <!-- Time Machine's folders (share-time-machine.js draws them here) -->
+              <div class="set-part" id="shr-mac"></div>
+              <div class="set-part" id="shr-enc">
+              <section class="invite-card" aria-labelledby="ef-title">
+                <h3 id="ef-title" class="invite-title" data-i18n="ef.title">Encrypted folders</h3>
+                <p class="invite-meta" data-i18n="ef.desc">A folder inside a share whose files are stored encrypted. Open it with its password to use it in Files, WebDAV and SFTP; SMB, snapshots and backups only ever see the encrypted files.</p>
+                <div id="encrypted-folders-mount"></div>
+              </section>
+              </div>
+              <div class="set-part" id="shr-links">
+                <section class="invite-card" aria-labelledby="links-card-title">
+                  <h3 id="links-card-title" class="invite-title" data-i18n="links.title_all">Links shared from this NAS</h3>
+                  <p class="invite-meta" data-i18n="links.card_desc">Links that let people outside your home open a file or folder. Stop the ones that are no longer needed.</p>
+                  <button type="button" class="btn-pill-toggle" id="btn-show-shared-links" data-i18n="links.show">Show links</button>
+                </section>
+              </div>
             </div>
           </div>
 
@@ -2359,6 +2393,8 @@
 
         <!-- Users & Roles Pane -->
         <div id="mgmt-pane-users" class="mgmt-tab-pane" style="display: none;">
+          <!-- five pages, a part each (setcv-f, SettingsMap): settings-nav.js shows the open one -->
+          <div class="set-part" id="ppl-people">
           <div class="mgmt-card-intro usr-row">
             <div>
               <div class="mgmt-card-intro-title">
@@ -2372,9 +2408,6 @@
           </div>
 
           <div class="mgmt-detail-body">
-            <!-- Sub-navigation Pills -->
-            <!-- People on one page (UX-25) -->
-
             <div id="users-pane-list" class="users-subpane">
               <!-- a row opens #person-page (SET-19) -->
               <div class="users-bar">
@@ -2386,20 +2419,6 @@
                 </div>
               </div>
               <ul id="users-table-body" class="people-rows" aria-labelledby="users-list-title"></ul>
-              <section class="invite-card" aria-labelledby="hh-title">
-                <h4 id="hh-title" class="invite-title" data-i18n="hh.title">Household rules</h4>
-                <div id="household-mount"></div>
-              </section>
-              <section class="invite-card" aria-labelledby="kids-title">
-                <h4 id="kids-title" class="invite-title" data-i18n="kids.title">Kids' rules</h4>
-                <p class="invite-meta" data-i18n="kids.desc">When each kid or guest may sign in, whether their devices are filtered, and whether they may use Kib. Each rule can also be changed where it lives.</p>
-                <div id="kids-rules-mount"></div>
-              </section>
-              <section class="invite-card" aria-labelledby="invite-title">
-                <h4 id="invite-title" class="invite-title" data-i18n="invite.title">Invite someone</h4>
-                <p class="invite-meta" data-i18n="invite.desc">A one-time link: they choose their own username and password, and get their own private folder.</p>
-                <div id="invites-mount"></div>
-              </section>
               <h3 class="account-h people-group-h" data-i18n="people.for_family">For the family</h3>
               <!-- family set-ups (SET-19) -->
               <div id="people-family-links" class="invite-card" aria-live="polite"></div>
@@ -2418,6 +2437,29 @@
               </details>
             </div>
 
+          </div>
+          </div>
+          <div class="set-part" id="ppl-invites"><div class="ppl-ways">
+          <section class="invite-card" aria-labelledby="invite-title">
+            <h3 id="invite-title" class="invite-title" data-i18n="ap.invite">Send an invite link</h3>
+            <p class="invite-meta" data-i18n="invite.desc">A one-time link: they choose their own username and password, and get their own private folder.</p>
+            <div id="invites-mount"></div>
+          </section>
+          <section class="invite-card" id="add-person-card" hidden></section>
+          </div></div>
+          <div class="set-part" id="ppl-groups"></div>
+          <div class="set-part" id="ppl-kids">
+          <section class="invite-card" aria-labelledby="kids-title">
+            <h3 id="kids-title" class="invite-title" data-i18n="kids.title">Kids' rules</h3>
+            <p class="invite-meta" data-i18n="kids.desc">When each kid or guest may sign in, whether their devices are filtered, and whether they may use Kib. Each rule can also be changed where it lives.</p>
+            <div id="kids-rules-mount"></div>
+          </section>
+          </div>
+          <div class="set-part" id="ppl-rules">
+          <section class="invite-card" aria-labelledby="hh-title">
+            <h3 id="hh-title" class="invite-title" data-i18n="hh.title">Household rules</h3>
+            <div id="household-mount"></div>
+          </section>
           </div>
         </div>
 

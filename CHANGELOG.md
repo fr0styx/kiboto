@@ -252,6 +252,12 @@ Videos Home: Up next and New episodes say how they are built (one card per show,
 
 Photos: the years stay down the date scrubber at rest, the one shown in accent; the sidebar search field has its search icon; and on a phone the month floats at the top while scrolling.
 
+Settings › People is five pages: People, Invites, Groups, Kids' rules and Household rules. Invites shows "Send an invite link" and "Add a person yourself" side by side; who may invite or add someone stays as it was.
+
+Settings › Shared folders is five pages: Folders and access, Ways to connect (SFTP, WebDAV and iSCSI, no longer folded), Backups from a Mac, Encrypted folders, and Links from this NAS.
+
+Settings › Network is five pages: Home network, Ports and wiring (with Wake-on-LAN), Speed, Services at home, and Watched by other tools (Redfish and SNMP). Old Network links open the page that holds what they pointed to.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -434,6 +440,8 @@ Settings › Hardware & power › Front panel, shown only on a machine with a fr
 
 Videos: a show's page has Mark season as watched beside Resume (which now says the minutes left), the picture size such as 1080p, and episode rows with each episode's air date and summary (from TMDb, when online details are on), its length, and a coloured word on the right: Watched, minutes left, or New for the show's newest episodes of the last two weeks. With Hide spoilers on, an episode not watched yet says "Summary hidden until you watch it." The picture size and length are read only while Kib's index reads a video anyway, so files read before show them after Kib reads them again.
 
+Find a setting finds each app's own settings one by one (Videos, Photos, Calendar, App Center, Drive Health, Activity, Files, Notifications, Kib and Virtual machines), with where it lives and what it is set to now; it opens the app with the setting lit up. Each person finds only the settings they may open.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -513,6 +521,8 @@ Virtual Machines on phones: a machine's or disc image's sheet rises from the bot
 Phones: after opening a Settings page by its address (Settings › Hardware, for example), the tabs at the bottom and the phone's own Back opened the same page again instead of leaving it. Leaving a page now goes where you tapped, and Back closes it.
 
 Screen readers: the Memories cards in Photos and the Videos library button on phones are named by words that include what they show.
+
+App Center's Find a setting now finds a setting written with a space or hyphen, so "backup" finds "Back up its data first".
 
 #### Removed
 

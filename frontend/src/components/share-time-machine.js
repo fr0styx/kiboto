@@ -57,19 +57,26 @@ async function save(name, sizeGb, redraw) {
  */
 export async function renderTimeMachine(container, host = '', makeFolder = () => {}) {
   if (!container) return;
-  let box = /** @type {HTMLElement | null} */ (container.querySelector('#tm-section'));
+  // its own page of Shared folders where there is one (setcv-f), else the end of the shares page
+  const home = document.getElementById('shr-mac') || container;
+  let box = /** @type {HTMLElement | null} */ (home.querySelector('#tm-section'));
   if (!box) {
     box = document.createElement('section');
     box.id = 'tm-section';
     box.className = 'tm-section';
-    container.appendChild(box);
+    home.appendChild(box);
   }
   let data = { managed: false, folders: [] };
   if (!host) {
     try {
       data = await api.get('/api/storage/time-machine');
     } catch {
-      box.remove(); // not someone who manages shares
+      // not someone who manages shares: the page says there is nothing for them here
+      const none = document.createElement('p');
+      none.className = 'kb-muted';
+      none.textContent = t('setcv.nothing_set', 'Nothing to set here');
+      box.replaceChildren(none);
+      if (home === container) box.remove();
       return;
     }
   }
