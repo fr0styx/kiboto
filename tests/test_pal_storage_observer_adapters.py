@@ -21,6 +21,19 @@ from backend.hardware.pal_storage import (
     get_storage_platform,
 )
 
+
+@pytest.fixture(autouse=True)
+def _keep_the_platform_adapter():
+    """get_storage_platform(force_refresh=True) below replaces the process-wide adapter; put the one the
+    other tests use back, so a later test in this process doesn't see a NAS make's observer adapter (which
+    lists every top-level folder as shared: the file-API recording failed after this file, run 266)."""
+    from backend.hardware import pal_storage
+
+    kept = pal_storage._CACHED_ADAPTER
+    yield
+    pal_storage._CACHED_ADAPTER = kept
+
+
 # ============================================================================
 # 1. Capability & Instantiation Verification
 # ============================================================================
