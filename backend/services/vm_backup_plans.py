@@ -709,11 +709,18 @@ def overdue(now: float | None = None) -> list[dict[str, Any]]:
 # ---- test starts ----
 
 
+# skipped test starts in a row (memory short each night) before the household is told (A11-QA-16)
+SKIPS_TOLD = 3
+
+
+def _tested_at(last: dict[str, Any]) -> float:
+    """When a copy was last really tested: a skipped start keeps the time of the test before it."""
+    return float((last.get("tested_at") if last.get("result") == "skipped" else last.get("at")) or 0)
+
+
 def test_due(plan: dict[str, Any], now: float) -> bool:
-    return (
-        plan.get("test", "monthly") == "monthly"
-        and now - float((plan.get("last_test") or {}).get("at") or 0) >= TEST_EVERY
-    )
+    """A month since the last real test; a skipped start is tried again the next night."""
+    return plan.get("test", "monthly") == "monthly" and now - _tested_at(plan.get("last_test") or {}) >= TEST_EVERY
 
 
 def _next_to_test(plan: dict[str, Any]) -> str:
@@ -751,6 +758,14 @@ def test_plan(plan_id: str) -> dict[str, Any]:
     now = time.time()
     record = {"at": now, "vm_id": vm_id, "vm_name": vm.get("name") or vm_id, "how": how, **res}
     record["shot"] = how == "start" and os.path.exists(shot_path(plan_id)) and res.get("result") == "passed"
+    if res.get("result") == "skipped":  # nothing was tested: due again the next night, told on the third
+        last = plan.get("last_test") or {}
+        record["tested_at"] = _tested_at(last)
+        record["skips"] = int(last.get("skips") or 0) + 1 if last.get("result") == "skipped" else 1
+        _set(plan_id, last_test=record)
+        if record["skips"] == SKIPS_TOLD:
+            _tell_test(plan, record)
+        return record
     _set(plan_id, last_test=record)
     _set_machine(plan_id, vm_id, last_test_at=now)
     if res.get("result") == "failed":

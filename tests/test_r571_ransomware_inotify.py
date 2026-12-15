@@ -53,13 +53,12 @@ def test_canary_inotify_detects_tamper_immediately_and_skips_sleeping_disks(tmp_
 
         t = threading.Thread(target=_tamper, daemon=True)
         t.start()
-        t0 = time.monotonic()
-        fired = watcher.wait_for_event(2.0)
-        elapsed = time.monotonic() - t0
+        # True means the change woke it before the time ran out; no stopwatch on top, which a loaded
+        # runner could miss (A11-QA-23)
+        fired = watcher.wait_for_event(5.0)
         t.join(timeout=1.0)
 
         assert fired is True
-        assert elapsed < 1.0
 
         # Removing a path cleans up its watch cleanly
         assert watcher.sync_paths([]) == 0

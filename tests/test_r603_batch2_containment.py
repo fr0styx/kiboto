@@ -369,10 +369,13 @@ def test_vm_unit_socket_dir_and_user_selection_and_door_ops(tmp_path, monkeypatc
     monkeypatch.setattr(
         app_folders_root,
         "chown_app_dir_here",
-        lambda path, uid, gid: called.update(path=path, uid=uid, gid=gid) or {"ok": True},
+        lambda target, uid, gid, **_kw: called.update(target=target, uid=uid, gid=gid) or {"ok": True},
     )
-    assert host_door._app_folders("chown_app_dir_here")(path="/data/app", uid=1000, gid=1000) == {"ok": True}
-    assert called == {"path": "/data/app", "uid": 1000, "gid": 1000}
+    # the op's own contract (A11-QA-14): the door's arguments, checked as a call would be
+    args = {"target": "/data/app", "uid": 1000, "gid": 1000}
+    assert set(host_door.OPERATIONS["apps.chown_app_dir"].args) == set(args)
+    assert host_door._app_folders("chown_app_dir_here")(**args) == {"ok": True}
+    assert called == {"target": "/data/app", "uid": 1000, "gid": 1000}
 
 
 def test_pool_encryption_mount_datasets_handles_errors():

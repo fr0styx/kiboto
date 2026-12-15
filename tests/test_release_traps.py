@@ -154,7 +154,7 @@ def test_the_update_route_there_neither_skips_the_check_nor_suggests_warn(client
 
     digest = "sha256:" + "d" * 64
 
-    async def _registry(tag):
+    async def _registry(tag, image_repo=None, **_kw):  # the real signature (A11-QA-6)
         return digest
 
     monkeypatch.setattr(system, "_registry_digest", _registry)

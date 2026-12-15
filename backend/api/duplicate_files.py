@@ -161,12 +161,42 @@ async def _move_one(path: str, principal: AuthenticatedPrincipal) -> dict[str, A
     return {"path": path, "ok": True, "trash_id": res.get("trash_id")}
 
 
+def _pair_raws(path: str, principal: AuthenticatedPrincipal) -> list[tuple[str, int]]:
+    """The RAW files (and their sizes) of the RAW + JPEG pair whose JPEG or HEIC `path` is, from
+    the index's names (photo_library.pair_of): a pair is one photo, so they go to the Recycle Bin
+    with it, never half of it (A11-QA-12). [] for a photo on its own."""
+    from backend.services import photo_library
+
+    pair = photo_library.pair_of(principal, path)
+    if not pair or pair.get("lead") != path:
+        return []
+    out = []
+    for raw in pair.get("raws") or []:
+        try:
+            out.append((raw, os.lstat(raw).st_size))  # the lead's folder, read for the move anyway
+        except OSError:
+            continue
+    return out
+
+
+async def _move_pair(path: str, principal: AuthenticatedPrincipal, raws: list[tuple[str, int]]) -> list[dict]:
+    """The pair's RAW files, after its JPEG went to the Recycle Bin."""
+    out = []
+    for raw, size in raws:
+        item = await _move_one(raw, principal)
+        if item["ok"]:
+            item["size"] = size
+        out.append(item)
+    return out
+
+
 @router.post("/fs/duplicates/bin", dependencies=[Depends(require_scope(*WRITE))])
 async def bin_copies(req: BinRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Moves the chosen extra copies to the Recycle Bin, never the copy kept, so a set always keeps
     one. Each copy must be one the person was shown, unchanged since (size and time), and the copy
     kept must be there as it was; anything else stays, with the reason, as does a copy where the
-    person may not write. Never deleted for good."""
+    person may not write. A pair's JPEG takes its RAW file with it (Photos' look-alikes). Never
+    deleted for good."""
     from backend.api.files.common import changed, parent_of
 
     if sum(len(s.move) for s in req.sets) > MAX_MOVES:
@@ -179,11 +209,17 @@ async def bin_copies(req: BinRequest, principal: AuthenticatedPrincipal = Depend
         for s in req.sets:
             for path in dict.fromkeys(s.move):
                 why = await asyncio.to_thread(_check, path, s, seen, keeps, moved)
+                photos = req.source == "photos" and not why
+                raws = await asyncio.to_thread(_pair_raws, path, principal) if photos else []
                 item = _refusal(path, why) if why else await _move_one(path, principal)
                 if item["ok"]:
                     moved.add(path)
                     item["size"] = int(seen[path][1].get("size") or 0)
                 results.append(item)
+                if item["ok"] and raws:
+                    pair = await _move_pair(path, principal, raws)
+                    moved.update(r["path"] for r in pair if r["ok"])
+                    results.extend(pair)
     if moved and req.source == "files":
         await asyncio.to_thread(dup_finder.forget, principal.username or "", moved)
     dirs = await asyncio.to_thread(changed, [parent_of(p) for p in moved], principal) if moved else []

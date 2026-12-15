@@ -299,9 +299,13 @@ def test_the_helper_refuses_odd_requests_and_says_nothing_on_errors(monkeypatch,
     monkeypatch.setattr("sys.stdin", io.StringIO("[1, 2]"))
     assert ssh_reauth.main() == 2
 
-    def broken(u, p, c):
+    seen = []
+
+    def broken(user_id, code="", **_kw):  # check's own signature (A11-QA-14): the error is the database's
+        seen.append(user_id)
         raise OSError("database is locked")
 
     monkeypatch.setattr(ssh_reauth, "check", broken)
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"user_id": "u", "password": "pw"})))
     assert ssh_reauth.main() == 3 and capsys.readouterr().out == ""
+    assert seen == ["u"]  # the database error was reached, not a TypeError from the stand-in

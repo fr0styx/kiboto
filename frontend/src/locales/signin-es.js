@@ -86,6 +86,7 @@ export default {
   "err.last_second_step": "Tu rol exige el inicio de sesión en dos pasos: activa primero el código o añade otra llave de acceso.",
   "err.link_no_end_off": "Los enlaces de tu hogar siempre terminan. Elige cuándo deja de funcionar este.",
   "err.link_password_needed": "En tu hogar, cada enlace nuevo necesita una contraseña.",
+  "err.link_upload_over": "Aquí un enlace de subida acepta como mucho el límite del hogar. Elige un tamaño menor.",
   "err.list_bad_name": "Una lista necesita un nombre, no demasiado largo.",
   "err.list_full": "Esa lista está llena.",
   "err.list_no_list": "Esa lista ya no existe.",

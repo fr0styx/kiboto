@@ -21,11 +21,9 @@ def test_as_root_smartctl_runs_here(monkeypatch):
     assert r.stdout == "ok" and seen == [(["smartctl", "-j", "-H", "-A", "-d", "sat", "/dev/sda"], 8)]
 
 
-def test_as_the_web_user_the_door_reads_it(monkeypatch):
-    calls = []
+def test_as_the_web_user_the_door_reads_it(monkeypatch, door_fake):
     monkeypatch.setattr(smart_read.os, "geteuid", lambda: 999)
-    monkeypatch.setattr(door, "available", lambda sock=door.SOCK: True)
-    monkeypatch.setattr(door, "call", lambda op, **a: calls.append((op, a)) or {"code": 4, "out": "{}", "err": "x"})
+    calls = door_fake({"code": 4, "out": "{}", "err": "x"}).calls  # within the door's contract (A11-QA-15)
     r = smart_read.run(["-n", "standby", "-i", "/dev/sdb"], timeout=6)
     assert (r.returncode, r.stdout, r.stderr) == (4, "{}", "x")
     assert calls == [("disks.smartctl", {"args": ["-n", "standby", "-i", "/dev/sdb"], "limit": 6.0})]

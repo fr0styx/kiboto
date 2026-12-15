@@ -41,6 +41,8 @@
  "alert.app_updates_database.title": "Datenbank-Upgrade wartet",
  "alert.app_updates_password.msg": "Ein Update wartet für: {names}. Diese Apps haben volle Kontrolle über das Gerät und aktualisieren sich daher nie selbst: Aktualisieren Sie sie unter „Apps“ mit Ihrem Passwort.",
  "alert.app_updates_password.title": "App-Updates warten auf Ihr Passwort",
+ "alert.app_well.msg": "Die App {name} funktioniert wieder.",
+ "alert.app_well.title": "{name} funktioniert wieder",
  "alert.backup_failed.msg": "Die Sicherung „{name}“ ist fehlgeschlagen: {error}",
  "alert.backup_failed.title": "Sicherung fehlgeschlagen: {name}",
  "alert.backup_ok.msg": "Die Sicherung „{name}“ ist ohne Fehler durchgelaufen.",

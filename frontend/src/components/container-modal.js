@@ -20,7 +20,7 @@ import { createTerminalView } from './terminal-view.js';
 
 import { formatDateTime, formatFixed, formatTime } from '../format.js';
 import { setIconLabel } from '../ui/primitives.js';
-import { withElevationPassword } from './elevation-password.js';
+import { askElevationPassword, needsPassword, withElevationPassword } from './elevation-password.js'; // gitleaks:allow (function names, no secret)
 import { backupSaid } from './app-backup-said.js';
 import { detailsAsContainer, renderInspectorExtras, renderWhyStopped, restartWords } from './app-why-stopped.js';
 import { conditionView } from './app-condition.js';
@@ -503,11 +503,21 @@ export async function shownSecrets(url) {
  * @param {string} cid
  */
 export async function terminalPermit(cid) {
+  const send = (/** @type {any} */ extra) =>
+    api.post(`/api/docker/containers/${encodeURIComponent(cid)}/terminal/permit`, { ...extra });
   try {
-    const res = await withElevationPassword(
-      (extra) => api.post(`/api/docker/containers/${encodeURIComponent(cid)}/terminal/permit`, { ...extra }),
-      HOST_POWER_WORDS()
-    );
+    const res = await send({}).catch(async (/** @type {any} */ err) => {
+      if (!needsPassword(err)) throw err;
+      const info = err.body || {};
+      // no host powers: the shell is no root shell, but it shows the app's passwords to someone who is
+      // not an administrator (A11-QA-5); the server's own sentence says so
+      const words = info.reasons?.length
+        ? HOST_POWER_WORDS()
+        : { ...HOST_POWER_WORDS(), title: t('docker.terminal', 'Terminal') };
+      const got = await askElevationPassword(info, send, words);
+      if (got === null) throw Object.assign(new Error('cancelled'), { error: 'cancelled' });
+      return got;
+    });
     return String(res?.permit || '');
   } catch (err) {
     if (/** @type {any} */ (err)?.error !== 'cancelled') console.warn('[ContainerTerminal] No permit:', err);

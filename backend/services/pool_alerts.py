@@ -103,6 +103,50 @@ def _taken_out(pid: str, m: Any, records: dict[str, dict[str, Any]]) -> dict[str
     return None
 
 
+def _md_taken_out(pool: Any, pid: str, members: list[Any], records: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """The guide's records of drives taken out of this mdadm array that are no longer among its
+    members (mdadm --remove drops them from /proc/mdstat), each with its serial; [] for other pools."""
+    if not str(getattr(pool, "pool_type", "") or "").startswith("md_"):
+        return []
+    out = []
+    for serial, rec in records.items():
+        if not isinstance(rec, dict) or rec.get("pool") != pid or not serial:
+            continue
+        if not any(_taken_out(pid, m, {serial: rec}) for m in members):
+            out.append({**rec, "serial": serial})
+    return out
+
+
+def _bad_member(m: Any, md_out: bool) -> bool:
+    """A member in a bad state. On an mdadm array that is down a drive only because one was taken
+    out on purpose, "DEGRADED" is the array's state written on each drive left, not theirs."""
+    status = str(getattr(m, "status", "OK") or "OK").upper()
+    return status in BAD_MEMBER and not (md_out and status == "DEGRADED")
+
+
+def _out_item(
+    pid: str, name: str, rec: dict[str, Any], dev: str, device: str, where: Any, now: float
+) -> dict[str, Any]:
+    """The warning for a drive taken out of use on purpose: where it is and since when."""
+    place = (where(dev) if where and dev else None) or {}
+    since = float(rec.get("since") or 0)
+    return {
+        "id": f"pool:{pid}:out:{dev or rec['serial']}",
+        "level": "warning",
+        "kind": "drive_out_of_use",
+        "subject": _place_en(place, dev or rec["serial"]),
+        "detail": _clock(since, now) if since else "",
+        "pool": name,
+        "device": device,
+        "serial": rec["serial"],
+        "dev": dev,
+        "bay": place.get("bay"),
+        "m2": bool(place.get("m2")),
+        "model": str(place.get("model") or ""),
+        "since": since,
+    }
+
+
 def _clock(at: float, now: float) -> str:
     """When a drive went out of use: "14:05" today, else "2026-12-14 14:05" (the NAS's own clock)."""
     day = time.strftime("%Y-%m-%d", time.localtime(at))
@@ -145,8 +189,10 @@ def problems(
             for m in members
             if str(getattr(m, "status", "") or "").upper() == "OFFLINE" and (rec := _taken_out(pid, m, records))
         }
+        # mdadm takes a drive out with --fail then --remove: it leaves the array, never OFFLINE (A11-QA-8)
+        gone = _md_taken_out(p, pid, members, records) if status not in GOOD_POOL else []
         if status not in GOOD_POOL:
-            bad = [m for m in members if str(getattr(m, "status", "OK") or "OK").upper() in BAD_MEMBER]
+            bad = [m for m in members if _bad_member(m, bool(gone))]
             item = {
                 "id": f"pool:{pid}:degraded",
                 "level": "critical",  # it really runs without a copy: still critical
@@ -154,35 +200,18 @@ def problems(
                 "subject": name,
                 "detail": status,
             }
-            if bad and all(id(m) in taken for m in bad):
+            if (bad and all(id(m) in taken for m in bad)) or (gone and not bad):
                 item["because"] = "out_of_use"  # said in its words: no drive failed
             out.append(item)
+        out.extend(_out_item(pid, name, rec, str(rec.get("dev") or ""), "", where, now) for rec in gone)
         for m in members:
             mstatus = str(getattr(m, "status", "OK") or "OK").upper()
             disk = getattr(m, "name", "") or getattr(m, "device", "")
             if id(m) in taken:
                 rec = taken[id(m)]
                 dev = str(rec.get("dev") or os.path.basename(str(getattr(m, "device", "") or "")) or disk)
-                place = (where(dev) if where else None) or {}
-                since = float(rec.get("since") or 0)
-                out.append(
-                    {
-                        "id": f"pool:{pid}:out:{dev}",
-                        "level": "warning",
-                        "kind": "drive_out_of_use",
-                        "subject": _place_en(place, dev),
-                        "detail": _clock(since, now) if since else "",
-                        "pool": name,
-                        "device": str(getattr(m, "device", "") or ""),
-                        "serial": rec["serial"],
-                        "dev": dev,
-                        "bay": place.get("bay"),
-                        "m2": bool(place.get("m2")),
-                        "model": str(place.get("model") or ""),
-                        "since": since,
-                    }
-                )
-            elif mstatus in BAD_MEMBER:
+                out.append(_out_item(pid, name, rec, dev, str(getattr(m, "device", "") or ""), where, now))
+            elif _bad_member(m, bool(gone)):
                 out.append(
                     {
                         "id": f"pool:{pid}:disk:{disk}",

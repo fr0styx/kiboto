@@ -26,7 +26,7 @@ You can start with Companion and move later. Kiboto OS is in beta: read
 
 ## Move from Companion to Kiboto OS
 
-1. **In Companion, download a settings backup.** Settings → **Backups & recovery** → *Kiboto's settings file* →
+1. **In Companion, download a settings backup.** Settings → Backup → **Kiboto’s own settings** → *Kiboto's settings file* →
    **Download a settings backup**, with a passphrase of at least 8 characters. It holds the people and their passwords,
    the shares, the apps' settings, the cloud accounts and the off-site backups' keys. Keep the file
    and the passphrase somewhere other than this machine.
@@ -35,7 +35,7 @@ You can start with Companion and move later. Kiboto OS is in beta: read
 3. **Import each pool:** Storage → **Import pool**. Do this before the next step so shares can
    follow their pools right after the restore (any stale local share account holding a restored
    person's account number is cleared automatically).
-4. **Restore the settings backup:** Settings → **Backups & recovery** → *Kiboto's settings file* →
+4. **Restore the settings backup:** Settings → Backup → **Kiboto’s own settings** → *Kiboto's settings file* →
    **Restore from a settings backup**, the file
    and its passphrase, then **Restart now**. Kiboto restarts and asks you to sign in with the
    password from the backup.

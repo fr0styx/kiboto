@@ -12,6 +12,8 @@ from backend.services import drive_replace_guide as rg
 @pytest.fixture
 def box(tmp_path, monkeypatch):
     monkeypatch.setattr(drive_registry, "SEEN_FILE", str(tmp_path / "drive_seen.json"))
+    monkeypatch.setattr(rg, "_PROBE_FAILED", {})  # no failed probe of another test is remembered
+    monkeypatch.setattr(disks, "cached_smart_detail", lambda dev, max_age, **_kw: None)  # nothing read yet
     present = [{"dev": "sda", "serial": "OLD1", "model": "Old 8T"}]
     monkeypatch.setattr(disks, "_discover_disks", lambda: present)
     monkeypatch.setattr(drive_write_pass, "identities", lambda: {"sdf": {"serial": "NEW9", "model": "Fresh 8T"}})

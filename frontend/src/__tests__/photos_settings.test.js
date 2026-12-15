@@ -579,6 +579,46 @@ describe('what the settings change', () => {
     expect(calls.find((c) => c[1].endsWith('/link'))[2]).toMatchObject({ expires_hours: 0, password: 's3cret word' });
     expect(main.querySelector('.pa-link').textContent).toMatch(/and its password/);
   });
+
+  it('a link follows the household’s link rules too (A11-QA-1)', async () => {
+    // links always end there: "never" becomes the household's default end
+    expect(shared.linkDays({ link_days: 0 }, { allow_no_end: false, default_days: 1 })).toBe(1);
+    expect(shared.linkDays({ link_days: 0 }, { allow_no_end: false })).toBe(7);
+    expect(shared.linkDays({ link_days: 7 }, { allow_no_end: false, default_days: 1 })).toBe(7);
+    answers['/api/photos/shared-albums/a2'] = {
+      id: 'a2',
+      title: 'Autumn',
+      can_manage: true,
+      total: 0,
+      days: [],
+      hidden: 0,
+    };
+    answers['POST /api/photos/shared-albums/a2/link'] = { url: '/s/def', count: 0, album_count: 0 };
+    prompts.length = 0;
+    calls.length = 0;
+    const main = document.createElement('div');
+    document.body.append(main);
+    const ctx = {
+      main,
+      overview: {
+        can_link: true,
+        can_album: true,
+        me: 'ann',
+        prefs: { ...ME, link_days: 7, link_password: false },
+        link_rules: { always_password: true, allow_no_end: true, default_days: 7 },
+      },
+      showList: vi.fn(),
+      pick: vi.fn(),
+      pickFrom: vi.fn(),
+      setView: vi.fn((v, then) => then?.()),
+    };
+    await shared.renderAlbum(ctx, 'a2');
+    main.querySelector('[data-sa-act="link"]').click();
+    await flush();
+    // a password on every link: asked first, though the person's own choice was none
+    expect(prompts[0].inputType).toBe('password');
+    expect(calls.find((c) => c[1].endsWith('/link'))[2]).toMatchObject({ expires_hours: 168, password: 's3cret word' });
+  });
 });
 
 describe('the ways there', () => {

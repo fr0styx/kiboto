@@ -41,6 +41,8 @@
  "alert.app_updates_database.title": "数据库升级等待中",
  "alert.app_updates_password.msg": "以下应用有更新在等待：{names}。这些应用拥有对本机的完全控制权，因此从不自动更新：请在“应用”中用你的密码更新它们。",
  "alert.app_updates_password.title": "应用更新在等待你的密码",
+ "alert.app_well.msg": "应用 {name} 已恢复正常。",
+ "alert.app_well.title": "{name} 已恢复正常",
  "alert.backup_failed.msg": "备份“{name}”失败：{error}",
  "alert.backup_failed.title": "备份失败：{name}",
  "alert.backup_ok.msg": "备份“{name}”已完成，没有出错。",

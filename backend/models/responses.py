@@ -3202,6 +3202,12 @@ class PhotosOverviewResponsePrefs(_Doc):
     year_albums: bool | None = None
 
 
+class PhotosOverviewResponseLinkRules(_Doc):
+    always_password: bool | None = None  # gitleaks:allow (a field name and its type, not a secret)
+    allow_no_end: bool | None = None
+    default_days: float | None = None
+
+
 class PhotosOverviewResponse(_Doc):
     """GET /photos/overview"""
 
@@ -3211,6 +3217,7 @@ class PhotosOverviewResponse(_Doc):
     faces: PhotosOverviewResponseFaces
     index: bool
     is_admin: bool
+    link_rules: PhotosOverviewResponseLinkRules | None = None
     me: str
     photos: float
     prefs: PhotosOverviewResponsePrefs

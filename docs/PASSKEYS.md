@@ -6,7 +6,7 @@ Kiboto address it was made on.
 
 ## Add one
 
-Settings → Security → **My account** → *Two-step sign-in and passkeys* → **Add a passkey**, then
+Settings → You → **My account** → *Two-step sign-in and passkeys* → **Add a passkey**, then
 follow your browser. Adding or removing a passkey asks for your password first (and your code when
 two-step sign-in is on). Give it a name you will recognise ("Anna's phone"). Add a second one (another device or a security key) so losing
 one device doesn't lock you out.

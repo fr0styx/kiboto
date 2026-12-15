@@ -3,7 +3,8 @@
 The Apps page has shown an app that crashed, is caught restarting or whose health check fails
 (docker_condition.NEEDS_LOOK) since SET-14, but only to someone who opened it; the Apps switch in
 Notifications (notify_on_container) sent nothing. Here each app's condition is compared with the
-last one told: an alert when it starts needing a look, one when it is well again. Docker itself not
+last one told: an alert when it starts needing a look, an info when it works again (A11-QA-18).
+What was told is kept in memory: after a restart an app still down is told once more. Docker itself not
 answering twice in a row (about two minutes) is told once too, so an engine that did not come back
 after an update or a crash is not found days later. Nothing here wakes a disk: Docker's own list.
 """
@@ -96,6 +97,16 @@ def look(
                 event_type="container",
                 dedup_key=f"app_{name}_{condition}",
                 text=alert_text(f"app_{condition}", name=name),
+            )
+            told.append(name)
+        elif was and alert_on("crash"):  # told it needed a look: told it works again (A11-QA-18)
+            _send(send)(
+                f"{name} works again",
+                f"The app {name} works again.",
+                level="info",
+                event_type="container",
+                dedup_key=f"app_{name}_well",
+                text=alert_text("app_well", name=name),
             )
             told.append(name)
         elif was:

@@ -204,7 +204,11 @@ export function applyLinkRules(modal, rules) {
     pwOn.dispatchEvent(new Event('change'));
   }
   const size = /** @type {HTMLSelectElement | null} */ (modal.querySelector('#fm-share-upload-mb'));
-  if (size && !size.dataset.touched) size.value = String(rules.upload_mb);
+  if (size) {
+    // only sizes up to the household's "Upload links take up to": the server refuses more (A11-QA-2)
+    for (const opt of Array.from(size.options)) opt.hidden = opt.disabled = Number(opt.value) > rules.upload_mb;
+    if (!size.dataset.touched || Number(size.value) > rules.upload_mb) size.value = String(rules.upload_mb);
+  }
   const state = modal.querySelector('#fm-share-away-state');
   if (state && rules.away !== null) {
     state.textContent = rules.away
