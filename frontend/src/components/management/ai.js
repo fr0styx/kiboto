@@ -688,7 +688,9 @@ export function setAiWatchedFoldersDropdownOpen(forceOpen = null) {
   menu.style.display = nextOpen ? 'block' : 'none';
   if (btn) {
     btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
-    btn.style.borderColor = nextOpen ? 'rgba(79,216,196,0.75)' : 'rgba(79,216,196,0.4)';
+    btn.style.borderColor = nextOpen
+      ? 'var(--role-primary, rgba(79,216,196,0.75))'
+      : 'var(--kb-stroke-4, rgba(79,216,196,0.4))';
   }
   if (caret) {
     caret.textContent = nextOpen ? '▴' : '▾';
@@ -1804,9 +1806,18 @@ export async function fetchAndRenderAiStatus() {
         cfg.respect_standby === false ? tierShort : t('ait.standby_safe', '{tier} • Standby Safe', { tier: tierShort });
     if (topLabel) topLabel.textContent = `AI: ${tierShort}`;
     if (topDot && !isReindexing) {
-      topDot.style.background = tierNum === 1 ? '#3bf58b' : tierNum === 2 ? '#4fd8c4' : '#a78bfa';
+      topDot.style.background =
+        tierNum === 1
+          ? 'var(--role-success, #3bf58b)'
+          : tierNum === 2
+            ? 'var(--role-primary, #4fd8c4)'
+            : 'var(--kb-ai-ink, #a78bfa)';
       topDot.style.boxShadow =
-        tierNum === 1 ? '0 0 6px #3bf58b' : tierNum === 2 ? '0 0 6px #4fd8c4' : '0 0 6px #a78bfa';
+        tierNum === 1
+          ? 'var(--kb-ai-glow, 0 0 6px #3bf58b)'
+          : tierNum === 2
+            ? 'var(--kb-ai-glow, 0 0 6px #4fd8c4)'
+            : 'var(--kb-ai-glow, 0 0 6px #a78bfa)';
     }
     if (topPill) {
       topPill.title = t(

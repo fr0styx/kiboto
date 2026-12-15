@@ -20,10 +20,26 @@ import { installSftpSettings, portLine } from './sftp-settings.js';
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 
 const NOTE_TONES = {
-  info: ['rgba(111, 156, 245, 0.12)', 'rgba(111, 156, 245, 0.3)', '#8db1ff'],
-  busy: ['rgba(51, 205, 184, 0.15)', 'rgba(51, 205, 184, 0.3)', '#4fd8c4'],
-  ok: ['rgba(34, 197, 94, 0.18)', 'rgba(34, 197, 94, 0.4)', '#4ade80'],
-  error: ['rgba(239, 68, 68, 0.15)', 'rgba(239, 68, 68, 0.3)', '#f87171'],
+  info: [
+    'var(--role-info-soft, rgba(111, 156, 245, 0.12))',
+    'rgba(111, 156, 245, 0.3)',
+    'var(--role-info-text, #8db1ff)',
+  ],
+  busy: [
+    'var(--role-primary-soft, rgba(51, 205, 184, 0.15))',
+    'rgba(51, 205, 184, 0.3)',
+    'var(--role-primary-text, #4fd8c4)',
+  ],
+  ok: [
+    'var(--role-success-soft, rgba(34, 197, 94, 0.18))',
+    'rgba(34, 197, 94, 0.4)',
+    'var(--role-success-text, #4ade80)',
+  ],
+  error: [
+    'var(--role-danger-soft, rgba(239, 68, 68, 0.15))',
+    'rgba(239, 68, 68, 0.3)',
+    'var(--role-danger-text, #f87171)',
+  ],
 };
 
 function hiddenIcon(icon) {
@@ -2087,7 +2103,7 @@ export async function openSftpUsersModal(onSuccess) {
       if (toggleBtn) {
         toggleBtn.textContent = isRunning ? t('chassis.sftp_stop', 'Stop SFTP') : t('chassis.sftp_start', 'Start SFTP');
         toggleBtn.style.background = isRunning ? 'rgba(239,68,68,0.15)' : 'rgba(34,197,94,0.15)';
-        toggleBtn.style.color = isRunning ? '#f87171' : '#4ade80';
+        toggleBtn.style.color = isRunning ? 'var(--role-danger-text, #f87171)' : 'var(--role-success-text, #4ade80)';
         toggleBtn.style.borderColor = isRunning ? 'rgba(239,68,68,0.3)' : 'rgba(34,197,94,0.3)';
         toggleBtn.onclick = async () => {
           toggleBtn.disabled = true;
@@ -2888,7 +2904,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
 
               <!-- Auth Mode Switcher (Tabs) -->
               <div class="cv-row-box-3">
-                <button type="button" class="cv-oauth-tab" id="tab-oauth-desktop" style="flex: 1; padding: 6px 10px; font-size: var(--kb-fs-xs); font-weight: 700; border-radius: 4px; border: none; cursor: pointer; background: #0a7a70; color: #fff; display: flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
+                <button type="button" class="cv-oauth-tab" id="tab-oauth-desktop" style="flex: 1; padding: 6px 10px; font-size: var(--kb-fs-xs); font-weight: 700; border-radius: 4px; border: none; cursor: pointer; background: var(--role-primary, #0a7a70); color: var(--role-on-primary, #fff); display: flex; align-items: center; justify-content: center; gap: 6px; transition: 0.15s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
                   <span>${ico('💻')} ${t('chassis.oauth_tab_desktop', 'On this computer')}</span>
                 </button>
                 <button type="button" id="tab-oauth-qr" class="btn-pill-toggle is-ghost is-small cv-grow" style="display: flex;">
@@ -2898,7 +2914,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
 
               <!-- Step 1: Desktop Panel -->
               <div id="oauth-desktop-panel">
-                <button type="button" class="cv-oauth-btn" id="btn-oauth-browser" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 16px; background: linear-gradient(135deg, #0a7a70 0%, #08695f 100%); border: 1px solid var(--kb-line-20); color: #fff; border-radius: 7px; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(10, 122, 112, 0.35); transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
+                <button type="button" class="cv-oauth-btn" id="btn-oauth-browser" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 16px; background: linear-gradient(135deg, var(--role-primary, #0a7a70) 0%, var(--role-primary-pressed, #08695f) 100%); border: 1px solid var(--kb-line-20); color: var(--role-on-primary, #fff); border-radius: 7px; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; box-shadow: var(--kb-elev-1, 0 4px 14px rgba(10, 122, 112, 0.35)); transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
                   <span>🌐 ${escapeHtml(brandBtnLabel)}</span>
                 </button>
 
@@ -3028,18 +3044,18 @@ export async function openNewCloudRemoteModal(onSuccess) {
 
             if (tabDesktop && tabQr) {
               tabDesktop.onclick = () => {
-                tabDesktop.style.background = '#0a7a70';
-                tabDesktop.style.color = '#fff';
+                tabDesktop.style.background = 'var(--role-primary, #0a7a70)';
+                tabDesktop.style.color = 'var(--role-on-primary, #fff)';
                 tabQr.style.background = 'transparent';
-                tabQr.style.color = '#95a8ab';
+                tabQr.style.color = 'var(--role-n10, #95a8ab)';
                 if (desktopPanel) desktopPanel.style.display = 'block';
                 if (qrPanel) qrPanel.style.display = 'none';
               };
               tabQr.onclick = () => {
-                tabQr.style.background = '#0a7a70';
-                tabQr.style.color = '#fff';
+                tabQr.style.background = 'var(--role-primary, #0a7a70)';
+                tabQr.style.color = 'var(--role-on-primary, #fff)';
                 tabDesktop.style.background = 'transparent';
-                tabDesktop.style.color = '#95a8ab';
+                tabDesktop.style.color = 'var(--role-n10, #95a8ab)';
                 if (desktopPanel) desktopPanel.style.display = 'none';
                 if (qrPanel) qrPanel.style.display = 'block';
                 if (qrBox) qrBox.style.display = 'block';
@@ -3276,12 +3292,12 @@ export async function openNewCloudRemoteModal(onSuccess) {
                 if (qrPanel) qrPanel.style.display = 'block';
                 if (desktopPanel) desktopPanel.style.display = 'none';
                 if (tabQr) {
-                  tabQr.style.background = '#0a7a70';
-                  tabQr.style.color = '#fff';
+                  tabQr.style.background = 'var(--role-primary, #0a7a70)';
+                  tabQr.style.color = 'var(--role-on-primary, #fff)';
                 }
                 if (tabDesktop) {
                   tabDesktop.style.background = 'transparent';
-                  tabDesktop.style.color = '#95a8ab';
+                  tabDesktop.style.color = 'var(--role-n10, #95a8ab)';
                 }
                 startOAuth(true, true);
               };

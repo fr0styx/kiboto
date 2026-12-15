@@ -877,7 +877,7 @@ async function loadContainerDetails(cid) {
     const ov = details.overview || {};
     const res = details.resources || {};
     const stateColor = ov.running ? 'var(--ok2)' : 'var(--muted)';
-    const stateBg = ov.running ? 'rgba(51, 205, 184, 0.15)' : 'rgba(255, 255, 255, 0.08)';
+    const stateBg = ov.running ? 'rgba(51, 205, 184, 0.15)' : 'var(--kb-pressed, rgba(255, 255, 255, 0.08))';
 
     // the state in the person's language, as the list says it; Docker's own line in its tooltip
     const asContainer = detailsAsContainer(details, cid, _activeCname);
@@ -2113,7 +2113,7 @@ async function renderContainerEditTab(cid) {
     const row = document.createElement('div');
     row.className = 'cie-port-row';
     row.style.cssText =
-      'display:flex; align-items:center; gap:8px; background:rgba(255,255,255,0.03); padding:6px 10px; border-radius:6px;';
+      'display:flex; align-items:center; gap:8px; background:var(--kb-wash, rgba(255,255,255,0.03)); padding:6px 10px; border-radius:6px;';
     row.innerHTML = `
       <span class="ci-xs-muted-6">${t('ci.row_container', 'Container:')}</span>
       <input type="number" class="tz-text-input cie-cp-input ci-xs-12" placeholder="80" value="${p.container_port || ''}">
@@ -2137,7 +2137,7 @@ async function renderContainerEditTab(cid) {
     row.className = 'cie-mount-row';
     row.dataset.kind = m.kind || 'bind';
     row.style.cssText =
-      'display:flex; align-items:center; gap:8px; background:rgba(255,255,255,0.03); padding:6px 10px; border-radius:6px;';
+      'display:flex; align-items:center; gap:8px; background:var(--kb-wash, rgba(255,255,255,0.03)); padding:6px 10px; border-radius:6px;';
     const srcLabel = m.kind === 'volume' ? t('ci.row_volume', 'Volume:') : t('ci.row_host_path', 'Host path:');
     row.innerHTML = `
       <span class="ci-xs-muted-6">${escapeHtml(srcLabel)}</span>
@@ -2159,7 +2159,7 @@ async function renderContainerEditTab(cid) {
     const row = document.createElement('div');
     row.className = 'cie-env-row';
     row.style.cssText =
-      'display:flex; align-items:center; gap:8px; background:rgba(255,255,255,0.03); padding:4px 8px; border-radius:6px;';
+      'display:flex; align-items:center; gap:8px; background:var(--kb-wash, rgba(255,255,255,0.03)); padding:4px 8px; border-radius:6px;';
     row.innerHTML = `
       <input type="text" class="tz-text-input cie-key-input ci-xs-bold-mono" placeholder="KEY" value="${escapeHtml(e.key || '')}">
       <span class="ci-muted">=</span>

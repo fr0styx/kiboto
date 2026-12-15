@@ -20,14 +20,14 @@ export function openHttpsGuideModal() {
   if (statusBanner) {
     const isHttps = typeof window !== 'undefined' && window.location.protocol === 'https:';
     if (isHttps) {
-      statusBanner.style.background = 'rgba(34,197,94,0.15)';
-      statusBanner.style.border = '1px solid rgba(34,197,94,0.35)';
-      statusBanner.style.color = '#22c55e';
+      statusBanner.style.background = 'var(--role-success-soft, rgba(34,197,94,0.15))';
+      statusBanner.style.border = '1px solid var(--role-success, rgba(34,197,94,0.35))';
+      statusBanner.style.color = 'var(--role-success-text, #22c55e)';
       statusBanner.innerHTML = `<span aria-hidden="true">🔒</span> <span>${t('sec.https_status_secure', 'Active session is encrypted via HTTPS (TLS)')}</span>`;
     } else {
-      statusBanner.style.background = 'rgba(234,179,8,0.15)';
-      statusBanner.style.border = '1px solid rgba(234,179,8,0.35)';
-      statusBanner.style.color = '#eab308';
+      statusBanner.style.background = 'var(--role-warning-soft, rgba(234,179,8,0.15))';
+      statusBanner.style.border = '1px solid var(--role-warning, rgba(234,179,8,0.35))';
+      statusBanner.style.color = 'var(--role-warning-text, #eab308)';
       statusBanner.innerHTML = `<span aria-hidden="true">⚠️</span> <span>${t('sec.https_status_insecure', 'Active session is plaintext HTTP (unencrypted)')}</span>`;
     }
   }

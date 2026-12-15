@@ -80,7 +80,7 @@ describe('UX-27: humane toasts', () => {
     showActionToast('web could not be started', 'Make the folder', vi.fn(), undefined, 'error');
     const err = /** @type {HTMLElement} */ (document.querySelector('.top-toast-item:last-child'));
     expect(err.getAttribute('role')).toBe('alert');
-    expect(err.style.borderLeft).toContain('rgb(239, 68, 68)');
+    expect(err.style.borderLeft).toContain('var(--role-danger, #ef4444)'); // red: the danger role, dark's old red
     expect(err.querySelector('.tst-tag')?.textContent).toBe('Error');
     showActionToast('Moved', 'Undo', vi.fn());
     const plain = /** @type {HTMLElement} */ (document.querySelector('.top-toast-item:last-child'));

@@ -650,7 +650,7 @@ export function openDiagnosticsPreviewModal(data) {
 
     let borderColor = 'rgba(51, 205, 184, 0.3)';
     let bgColor = 'rgba(51, 205, 184, 0.08)';
-    let badgeColor = 'var(--accent, #33cdb8)';
+    let badgeColor = 'var(--role-primary-text, var(--accent, #33cdb8))';
     let icon = '🟢';
     let title = t('diagnostics.status_healthy', 'Everything is healthy');
     let desc = t(
@@ -661,7 +661,7 @@ export function openDiagnosticsPreviewModal(data) {
     if (status === 'CRITICAL') {
       borderColor = 'rgba(239, 68, 68, 0.5)';
       bgColor = 'rgba(239, 68, 68, 0.12)';
-      badgeColor = '#ef4444';
+      badgeColor = 'var(--role-danger-text, #ef4444)';
       icon = '🚨';
       title = t('diagnostics.status_critical', 'Problems need attention now');
       desc = t(
@@ -671,7 +671,7 @@ export function openDiagnosticsPreviewModal(data) {
     } else if (status === 'ATTENTION_REQUIRED') {
       borderColor = 'rgba(245, 158, 11, 0.4)';
       bgColor = 'rgba(245, 158, 11, 0.1)';
-      badgeColor = '#f59e0b';
+      badgeColor = 'var(--role-warning-text, #f59e0b)';
       icon = '⚠️';
       title = t('diagnostics.status_attention', 'Needs attention');
       desc = t(

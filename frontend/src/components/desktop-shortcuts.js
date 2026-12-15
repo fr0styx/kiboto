@@ -322,10 +322,12 @@ export function createShortcutElement(shortcut) {
   }
 
   const iconInner = shortcut.svg
-    ? `<svg class="console-hero-icon" style="${shortcut.color ? `color:${shortcut.color};` : ''}"><use href="${shortcut.icon}"/></svg>`
+    ? `<svg class="console-hero-icon" style="${shortcut.color ? `color:var(--role-primary-text, ${shortcut.color});` : ''}"><use href="${shortcut.icon}"/></svg>`
     : `<span class="dss-emoji">${escapeHtml(shortcut.icon || '🔗')}</span>`;
 
-  const dotStyle = shortcut.color ? `background:${shortcut.color}; box-shadow:0 0 6px ${shortcut.color};` : '';
+  const dotStyle = shortcut.color
+    ? `background:var(--role-primary, ${shortcut.color}); box-shadow:var(--kb-elev-0, 0 0 6px ${shortcut.color});`
+    : '';
 
   el.innerHTML = `
     <div class="console-hero-box">
@@ -567,7 +569,7 @@ export function openAddDesktopShortcutModal() {
               ${['🌐', '🏠', '🎬', '🛡️', '📦', '⚡', '🔌', '🚀', '🎮', '🎵', '💾', '📊', '📡', '🛠️']
                 .map(
                   (emoji, idx) => `
-                <button type="button" class="btn-emoji-chip ${idx === 0 ? 'active' : ''}" data-emoji="${emoji}" style="padding:6px 10px; font-size:16px; background:${idx === 0 ? 'rgba(51,205,184,0.2)' : 'rgba(255,255,255,0.05)'}; border:1px solid ${idx === 0 ? 'rgba(51,205,184,0.6)' : 'rgba(255,255,255,0.1)'}; border-radius:6px; cursor:pointer;">${emoji}</button>
+                <button type="button" class="btn-emoji-chip ${idx === 0 ? 'active' : ''}" data-emoji="${emoji}" style="padding:6px 10px; font-size:16px; background:${idx === 0 ? 'var(--role-primary-selected, rgba(51,205,184,0.2))' : 'var(--kb-hover, rgba(255,255,255,0.05))'}; border:1px solid ${idx === 0 ? 'var(--role-primary, rgba(51,205,184,0.6))' : 'var(--kb-stroke-4, rgba(255,255,255,0.1))'}; border-radius:6px; cursor:pointer;">${emoji}</button>
               `
                 )
                 .join('')}
@@ -612,11 +614,11 @@ export function openAddDesktopShortcutModal() {
     overlay.querySelectorAll('.btn-emoji-chip').forEach((btn) => {
       btn.addEventListener('click', () => {
         overlay.querySelectorAll('.btn-emoji-chip').forEach((b) => {
-          b.style.background = 'rgba(255,255,255,0.05)';
-          b.style.borderColor = 'rgba(255,255,255,0.1)';
+          b.style.background = 'var(--kb-hover, rgba(255,255,255,0.05))';
+          b.style.borderColor = 'var(--kb-stroke-4, rgba(255,255,255,0.1))';
         });
-        btn.style.background = 'rgba(51,205,184,0.2)';
-        btn.style.borderColor = 'rgba(51,205,184,0.6)';
+        btn.style.background = 'var(--role-primary-selected, rgba(51,205,184,0.2))';
+        btn.style.borderColor = 'var(--role-primary, rgba(51,205,184,0.6))';
         selectedEmoji = btn.dataset.emoji || '🌐';
       });
     });
@@ -682,7 +684,7 @@ function renderSystemShortcutsList(overlay) {
       return `
       <div class="shortcut-system-card asd-card">
         <div class="asd-card-main">
-          <div style="width:40px; height:40px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg, var(--lt-b-33cdb81f, rgba(51,205,184,0.12)) 0%, rgba(51,205,184,0.08) 100%); border:1px solid var(--lt-r-33cdb84c, rgba(51,205,184,0.3)); color:${s.color}; flex-shrink:0;">
+          <div style="width:40px; height:40px; border-radius:8px; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg, var(--lt-b-33cdb81f, rgba(51,205,184,0.12)) 0%, rgba(51,205,184,0.08) 100%); border:1px solid var(--lt-r-33cdb84c, rgba(51,205,184,0.3)); color:var(--role-primary-text, ${s.color}); flex-shrink:0;">
             <svg class="asd-card-svg"><use href="${s.icon}"/></svg>
           </div>
           <div class="asd-card-text">
@@ -713,7 +715,7 @@ function renderSystemShortcutsList(overlay) {
         removeDesktopShortcut(scId);
         btn.classList.remove('active');
         btn.textContent = t('ui.add_to_desktop', '+ Add to Desktop');
-        btn.style.color = '#4fd8c4';
+        btn.style.color = 'var(--role-primary-text, #4fd8c4)';
         btn.style.borderColor = 'rgba(79,216,196,0.4)';
         btn.style.background = 'rgba(51,205,184,0.12)';
       } else {
@@ -732,7 +734,7 @@ function renderSystemShortcutsList(overlay) {
         });
         btn.classList.add('active');
         btn.textContent = t('ui.on_desktop', '✓ On Desktop');
-        btn.style.color = '#22c55e';
+        btn.style.color = 'var(--role-success-text, #22c55e)';
         btn.style.borderColor = 'rgba(34,197,94,0.4)';
         btn.style.background = 'rgba(34,197,94,0.14)';
       }

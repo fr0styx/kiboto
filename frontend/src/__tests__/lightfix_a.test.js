@@ -74,7 +74,8 @@ describe('the first paint of a light look (lightfix-a)', () => {
 });
 
 describe('light surfaces by role (lightfix-a)', () => {
-  const light = read('styles/57-light-surfaces.css');
+  // the first page's light surfaces, and the window parts that come with the light look (lightfix-b)
+  const light = read('styles/57-light-surfaces.css') + read('styles/light-lazy.css');
 
   it('gives the top bar, sidebars, widgets, dock and windows their glass level', () => {
     expect(light).toContain('background: rgba(var(--role-n1-rgb), 0.8);');

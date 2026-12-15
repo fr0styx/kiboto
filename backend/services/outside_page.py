@@ -27,9 +27,9 @@ _STYLE = (
     "input,button{width:100%;box-sizing:border-box;padding:10px;margin-top:10px;border-radius:8px;font:inherit;"
     "border:1px solid #374151;background:#0b0f14;color:#fff}"
     "button{background:#0ea5e9;border:0;font-weight:700;color:#000;cursor:pointer}"
-    "@media (prefers-color-scheme: light){body{background:#f2f6fa;color:#13201f}main{background:#fff}"
-    "p{color:#33464a}.wrong{color:#b91c1c}input{background:#fff;color:#13201f;border-color:#94a3b8}"
-    "button{background:#0a7a70;color:#fff}}"
+    "@media (prefers-color-scheme: light){body{background:#f7fbfa;color:#152220}main{background:#fff}"
+    "p{color:#4b5956}.wrong{color:#b42318}input{background:#fff;color:#152220;border-color:#7f8b89}"
+    "button{background:#0e7f71;color:#fff}}"
 )
 
 # why a link can't be opened -> (title key, English title, text key, English text)

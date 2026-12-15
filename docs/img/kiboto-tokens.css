@@ -48,45 +48,51 @@
   --kb-brand-rgb: 51, 205, 184;
 }
 body.theme-light {
-  --kb-bg: #f3f6f6;
+  /* the light roles (scripts/theme_palettes.json lightRecipe): n0 content, n1 window, n2 frame,
+     n3 control, three text levels, the accent split into fill, words and tints */
+  --kb-bg: #f7fbfa;
   --kb-surface: #ffffff;
-  --kb-surface-raised: #e8eeee;
+  --kb-surface-raised: #e8f0ee;
   --kb-surface-overlay: #ffffff;
-  --kb-line: #d6dfe0;
-  --kb-border: #778b8e;
-  --kb-text: #0e1c1e;
-  --kb-text-muted: #4a5c60;
-  --kb-primary: #0a7a70;
-  --kb-primary-hover: #08695f;
-  --kb-primary-text: #08695f;
+  --kb-surface-frame: #eff6f5;
+  --kb-line: #d6e1df;
+  --kb-border: #7f8b89;
+  --kb-text: #152220;
+  --kb-text-muted: #4b5956;
+  --kb-text-subtle: #5f6c6a;
+  --kb-primary: #0e7f71;
+  --kb-primary-hover: #0b7366;
+  --kb-primary-text: #0c6d60;
+  --kb-primary-strong: #0b5e54;
   --kb-on-primary: #ffffff;
-  --kb-primary-soft: #e0f4f1;
+  --kb-primary-soft: #e7faf6;
+  --kb-primary-selected: #daf6ef;
   --kb-accent: #f2a93b;
   --kb-accent-text: #9a4d05;
   --kb-on-accent: #2a1a04;
-  --kb-focus: #0a7a70;
-  --kb-success: #1d7a3e;
-  --kb-success-text: #17663a;
-  --kb-success-soft: #e3f3e8;
+  --kb-focus: #0e7f71;
+  --kb-success: #16794a;
+  --kb-success-text: #0d7041;
+  --kb-success-soft: #e4f5ea;
   --kb-on-success: #ffffff;
-  --kb-warning: #e7a320;
-  --kb-warning-text: #8a4b06;
-  --kb-warning-soft: #fdf1d8;
+  --kb-warning: #d97706;
+  --kb-warning-text: #86580c;
+  --kb-warning-soft: #fff3d6;
   --kb-on-warning: #2a1a04;
-  --kb-danger: #c8322b;
-  --kb-danger-text: #a52521;
-  --kb-danger-soft: #fbe5e3;
+  --kb-danger: #b42318;
+  --kb-danger-text: #b42318;
+  --kb-danger-soft: #fdecea;
   --kb-on-danger: #ffffff;
-  --kb-info: #2b62c9;
-  --kb-info-text: #2152ad;
-  --kb-info-soft: #e3ebfa;
+  --kb-info: #0b6bcb;
+  --kb-info-text: #0c5fba;
+  --kb-info-soft: #e6f0fc;
   --kb-on-info: #ffffff;
-  --kb-display: #0e1c1e;
+  --kb-display: #152220;
   --kb-display-glow: #4fd8c4;
-  --kb-elevation-1: 0 1px 2px rgba(14,28,30,.08), 0 1px 1px rgba(14,28,30,.04);
-  --kb-elevation-2: 0 8px 24px rgba(14,28,30,.10), 0 0 0 1px rgba(14,28,30,.06);
-  --kb-elevation-3: 0 24px 64px rgba(14,28,30,.18), 0 0 0 1px rgba(14,28,30,.08);
-  --kb-brand-rgb: 10, 122, 112;
+  --kb-elevation-1: 0 1px 2px rgba(10,46,42,.06);
+  --kb-elevation-2: 0 0 0 1px rgba(10,46,42,.05), 0 1px 2px rgba(10,46,42,.06), 0 4px 12px rgba(10,46,42,.08);
+  --kb-elevation-3: 0 0 0 1px rgba(10,46,42,.08), 0 8px 24px rgba(10,46,42,.12), 0 24px 64px rgba(10,46,42,.14);
+  --kb-brand-rgb: 14, 127, 113;
 }
 
 /* Bridge: today's token names, pointed at the new ones. Lets 00-tokens.css, 01-themes.css and

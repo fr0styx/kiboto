@@ -26,13 +26,13 @@ text and control pair passes WCAG AA in both themes.
 
 | Role | Dark theme (the default) | Light theme |
 |---|---|---|
-| Primary | `#33cdb8` | `#0a7a70` |
+| Primary (fill; words `#0c6d60`) | `#33cdb8` | `#0e7f71` |
 | Accent (status light) | `#f6b44c` | `#f2a93b` |
-| Background | `#0a1113` | `#f3f6f6` |
+| Background (window; frames `#eff6f5`) | `#0a1113` | `#f7fbfa` |
 | Surface | `#121b1e` | `#ffffff` |
-| Text | `#e6efef` | `#0e1c1e` |
-| Muted text | `#95a8ab` | `#4a5c60` |
-| Success / warning / danger / info | `#46c776` / `#f2b237` / `#f26b5e` / `#6f9cf5` | `#1d7a3e` / text colours darker |
+| Text | `#e6efef` | `#152220` |
+| Muted text | `#95a8ab` | `#4b5956` |
+| Success / warning / danger / info | `#46c776` / `#f2b237` / `#f26b5e` / `#6f9cf5` | `#16794a` / `#d97706` / `#b42318` / `#0b6bcb` (words darker) |
 
 The full set of tokens (with hover, "on" and soft variants, radii, spacing, motion) is
 [`docs/img/kiboto-tokens.css`](img/kiboto-tokens.css).

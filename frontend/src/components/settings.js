@@ -663,7 +663,7 @@ export function initSettings() {
       const statusText = $('btn-copy-status-text');
       if (statusText) {
         statusText.textContent = data.enabled ? t('stg.copy_on', 'On') : t('stg.copy_off', 'Off');
-        statusText.style.color = data.enabled ? '#2ecc71' : 'inherit';
+        statusText.style.color = data.enabled ? 'var(--role-success-text, #2ecc71)' : 'inherit';
       }
     } catch (e) {
       console.warn('Failed to load button config', e);
@@ -696,7 +696,7 @@ export function initSettings() {
       const statusText = $('btn-copy-status-text');
       if (statusText) {
         statusText.textContent = isEnabled ? t('stg.copy_on', 'On') : t('stg.copy_off', 'Off');
-        statusText.style.color = isEnabled ? '#2ecc71' : 'inherit';
+        statusText.style.color = isEnabled ? 'var(--role-success-text, #2ecc71)' : 'inherit';
       }
       saveButtonConfig();
     });

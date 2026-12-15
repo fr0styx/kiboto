@@ -50,7 +50,7 @@ export function toggleUserProfileFlyout(anchorEl) {
     // Hover effect for buttons
     flyout.querySelectorAll('.user-flyout-btn').forEach((btn) => {
       btn.addEventListener('mouseenter', () => {
-        btn.style.background = 'rgba(255,255,255,0.08)';
+        btn.style.background = 'var(--kb-hover, rgba(255,255,255,0.08))';
       });
       btn.addEventListener('mouseleave', () => {
         btn.style.background = 'transparent';

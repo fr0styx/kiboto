@@ -121,8 +121,8 @@ window.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => {
           if (copyLabel) copyLabel.textContent = t('event_detail.copy', 'Copy details');
           if (copyIcon) copyIcon.textContent = '📋';
-          eventDetailCopyBtn.style.borderColor = 'rgba(255, 255, 255, 0.14)';
-          eventDetailCopyBtn.style.color = '#fff';
+          eventDetailCopyBtn.style.borderColor = 'var(--kb-stroke-4, rgba(255, 255, 255, 0.14))';
+          eventDetailCopyBtn.style.color = 'var(--role-n11, #fff)';
         }, 2000);
       } catch (err) {
         console.warn('Copy details failed:', err);
@@ -352,7 +352,7 @@ export function openEventDetailModal(ev) {
   const lvl = eventLook(ev.level);
   const view = eventView(ev); // the reader's language: the dialog showed the server's English
   let icon = 'ℹ️';
-  let badgeColor = '#4fd8c4';
+  let badgeColor = 'var(--role-primary-text, #4fd8c4)';
   let badgeBg = 'rgba(51, 205, 184, 0.2)';
   let badgeBorder = 'rgba(51, 205, 184, 0.4)';
 

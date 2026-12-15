@@ -326,6 +326,8 @@ Front panel › Screen: the Style switch is gone (Cards and Big and clear are lo
 
 Light mode is rebuilt from colour roles: white content on soft grey-green windows, calmer glass for the top bar, sidebars, widgets and dock, light layered shadows instead of dark ones, and words that read at 4.5:1 or more in all five themes at any tint. Dark mode looks exactly as before.
 
+Light mode, part two: switches, segmented buttons, tabs, chips, text fields, menus, sliders and check boxes now follow the light colour roles in every app and all five themes: an off switch reads clearly as off, the chosen segment or tab is tinted in the theme's colour, fields have a visible edge, and the App Center network map, fan curve, desktop menu hints and the front screen pictures read well on light. The installer, the family portal and the offline page use the new light colours. Dark mode looks exactly as before.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

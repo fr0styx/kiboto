@@ -72,7 +72,7 @@ window.addEventListener('DOMContentLoaded', () => {
       span.style.borderRadius = '4px';
       if (isWithinRoots(p)) {
         span.style.cursor = 'pointer';
-        span.onmouseover = () => (span.style.background = 'rgba(255,255,255,0.1)');
+        span.onmouseover = () => (span.style.background = 'var(--kb-hover, rgba(255,255,255,0.1))');
         span.onmouseout = () => (span.style.background = 'transparent');
         span.onclick = () => loadBrowsePath(p);
       } else {
@@ -119,12 +119,12 @@ window.addEventListener('DOMContentLoaded', () => {
     displayDirs.forEach((d) => {
       const div = document.createElement('div');
       div.style.padding = '10px 14px';
-      div.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
+      div.style.borderBottom = '1px solid var(--kb-stroke-1, rgba(255,255,255,0.05))';
       div.style.cursor = 'pointer';
       div.style.display = 'flex';
       div.style.alignItems = 'center';
       div.style.gap = '10px';
-      div.onmouseover = () => (div.style.background = 'rgba(255,255,255,0.03)');
+      div.onmouseover = () => (div.style.background = 'var(--kb-hover, rgba(255,255,255,0.03))');
       div.onmouseout = () => (div.style.background = 'transparent');
 
       const icon = document.createElement('span');
@@ -135,7 +135,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const text = document.createElement('span');
       text.textContent = d.name;
       text.style.fontSize = 'var(--kb-fs-xs)';
-      text.style.color = d.name === '..' ? 'var(--muted)' : '#fff';
+      text.style.color = d.name === '..' ? 'var(--muted)' : 'var(--role-n11, #fff)';
 
       div.appendChild(icon);
       div.appendChild(text);

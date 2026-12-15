@@ -24,29 +24,29 @@ style "kiboto-default"
 	xthickness = 1
 	ythickness = 1
 
-	fg[NORMAL]		= "#0e1c1e"
-	fg[PRELIGHT]		= "#0e1c1e"
+	fg[NORMAL]		= "#152220"
+	fg[PRELIGHT]		= "#152220"
 	fg[SELECTED]		= "#ffffff"
-	fg[ACTIVE]		= "#0e1c1e"
-	fg[INSENSITIVE]		= "#778b8e"
+	fg[ACTIVE]		= "#152220"
+	fg[INSENSITIVE]		= "#5f6c6a"
 
-	bg[NORMAL]		= "#f3f6f6"
-	bg[PRELIGHT]		= "#e8eeee"
-	bg[SELECTED]		= "#0a7a70"
-	bg[INSENSITIVE]		= "#f3f6f6"
-	bg[ACTIVE]		= "#d6dfe0"
+	bg[NORMAL]		= "#f7fbfa"
+	bg[PRELIGHT]		= "#e8f0ee"
+	bg[SELECTED]		= "#0e7f71"
+	bg[INSENSITIVE]		= "#f7fbfa"
+	bg[ACTIVE]		= "#dfe9e7"
 
 	base[NORMAL]		= "#ffffff"
-	base[PRELIGHT]		= "#e0f4f1"
-	base[ACTIVE]		= "#08695f"
-	base[SELECTED]		= "#0a7a70"
-	base[INSENSITIVE]	= "#e8eeee"
+	base[PRELIGHT]		= "#daf6ef"
+	base[ACTIVE]		= "#0a6b5f"
+	base[SELECTED]		= "#0e7f71"
+	base[INSENSITIVE]	= "#e8f0ee"
 
-	text[NORMAL]		= "#0e1c1e"
-	text[PRELIGHT]		= "#0e1c1e"
+	text[NORMAL]		= "#152220"
+	text[PRELIGHT]		= "#152220"
 	text[ACTIVE]		= "#ffffff"
 	text[SELECTED]		= "#ffffff"
-	text[INSENSITIVE]	= "#778b8e"
+	text[INSENSITIVE]	= "#5f6c6a"
 
 	engine "clearlooks"
 	{
@@ -55,7 +55,7 @@ style "kiboto-default"
 		contrast	= 1.2
 		reliefstyle	= 0
 		menubarstyle	= 0
-		focus_color	= "#0a7a70"
+		focus_color	= "#0e7f71"
 		animation	= FALSE
 	}
 }
@@ -75,9 +75,9 @@ style "kiboto-wider" = "kiboto-default"
 style "kiboto-button" = "kiboto-wider"
 {
 	bg[NORMAL]	= "#ffffff"
-	bg[PRELIGHT]	= "#e8eeee"
-	bg[ACTIVE]	= "#d6dfe0"
-	bg[INSENSITIVE]	= "#f3f6f6"
+	bg[PRELIGHT]	= "#e8f0ee"
+	bg[ACTIVE]	= "#dfe9e7"
+	bg[INSENSITIVE]	= "#f7fbfa"
 }
 
 style "kiboto-notebook" = "kiboto-wide"
@@ -109,7 +109,7 @@ style "kiboto-tree" = "kiboto-default"
 
 style "kiboto-frame-title" = "kiboto-default"
 {
-	fg[NORMAL] = "#4a5c60"
+	fg[NORMAL] = "#4b5956"
 }
 
 style "kiboto-progressbar" = "kiboto-wide"
@@ -117,7 +117,7 @@ style "kiboto-progressbar" = "kiboto-wide"
 	xthickness	= 1
 	ythickness	= 1
 	fg[PRELIGHT]	= "#ffffff"
-	bg[SELECTED]	= "#0a7a70"
+	bg[SELECTED]	= "#0e7f71"
 }
 
 class "GtkWidget"	style "kiboto-default"

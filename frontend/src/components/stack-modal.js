@@ -407,7 +407,7 @@ export async function openStackModal(stackName, initialYaml = null, force = fals
           })
         : t('stk.review', 'Loaded an AI-written Compose file. Press Apply to see what it will start, then start it.');
       msgEl.style.whiteSpace = 'pre-line';
-      msgEl.style.color = risks.some((r) => r.level === 'danger') ? '#fca5a5' : '';
+      msgEl.style.color = risks.some((r) => r.level === 'danger') ? 'var(--role-danger-text, #fca5a5)' : '';
     }
     setStackBaseline(); // only what you change in it counts as an unsaved change
     return;
@@ -481,7 +481,11 @@ function renderStackDetails(data) {
       : isPartial
         ? 'rgba(245,158,11,0.15)'
         : 'rgba(239,68,68,0.15)';
-    statusEl.style.color = isRunning ? '#10b981' : isPartial ? '#f59e0b' : '#ef4444';
+    statusEl.style.color = isRunning
+      ? 'var(--role-success-text, #10b981)'
+      : isPartial
+        ? 'var(--role-warning-text, #f59e0b)'
+        : 'var(--role-danger-text, #ef4444)';
     statusEl.style.border = `1px solid ${isRunning ? 'rgba(16,185,129,0.3)' : isPartial ? 'rgba(245,158,11,0.3)' : 'rgba(239,68,68,0.3)'}`;
     statusEl.textContent = `● ${t('stk.running', '{running}/{total} Running', { running: data.running_count, total: data.total_count })}`;
   }
@@ -915,13 +919,13 @@ export async function openStackPickerModal(stacksInput = null) {
     // Bind card clicks & hover effects
     listContainer.querySelectorAll('.stack-picker-card').forEach((card) => {
       card.addEventListener('mouseenter', () => {
-        card.style.background = 'rgba(255,255,255,0.07)';
+        card.style.background = 'var(--kb-hover, rgba(255,255,255,0.07))';
         card.dataset.tone = 'plain';
         card.style.transform = 'translateY(-1px)';
-        card.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+        card.style.boxShadow = 'var(--kb-elev-2, 0 4px 12px rgba(0,0,0,0.3))';
       });
       card.addEventListener('mouseleave', () => {
-        card.style.background = 'rgba(255,255,255,0.03)';
+        card.style.background = 'var(--role-n0, rgba(255,255,255,0.03))';
         card.dataset.tone = 'plain';
         card.style.transform = 'translateY(0)';
         card.style.boxShadow = 'none';

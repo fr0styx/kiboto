@@ -41,7 +41,7 @@ function offlinePage(languages) {
     '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light">' +
     `<title>${title}</title><style>` +
     ':root{--bg:#0a0a0a;--ink:#e8eef0;--muted:#9fb0b4;--brand:#2fbfae;--on-brand:#04201d}' +
-    '@media (prefers-color-scheme: light){:root{--bg:#f2f6fa;--ink:#13201f;--muted:#4b5d60;--brand:#0a7a70;--on-brand:#fff}}' +
+    '@media (prefers-color-scheme: light){:root{--bg:#f7fbfa;--ink:#152220;--muted:#4b5956;--brand:#0e7f71;--on-brand:#fff}}' +
     'body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);' +
     'font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}' +
     'main{max-width:30rem;padding:24px;text-align:center}svg{color:var(--brand)}' +

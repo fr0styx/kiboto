@@ -148,7 +148,7 @@ export function renderFans(fans) {
     if (dfRpm) {
       if (rpm === 0 && isPassive) {
         dfRpm.textContent = t('dash.rpm_passive', '0 (PASSIVE)');
-        dfRpm.style.color = '#4fd8c4';
+        dfRpm.style.color = 'var(--role-primary-text, #4fd8c4)';
       } else {
         dfRpm.textContent = rpm;
         dfRpm.style.color = '';
@@ -1491,7 +1491,8 @@ function initCopyToastControls() {
       if (!abortDiv) {
         abortDiv = document.createElement('div');
         abortDiv.id = 'copy-toast-abort-actions';
-        abortDiv.style.cssText = 'margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.05);';
+        abortDiv.style.cssText =
+          'margin-top:10px; padding-top:10px; border-top:1px solid var(--kb-stroke-1, rgba(255,255,255,0.05));';
         abortDiv.innerHTML = `
           <div style="font-size:11px; color:var(--kb-text-soft); margin-bottom:8px; font-weight:500;">${t('dash.abort_q', 'Stop the transfer completely? Files not finished are deleted.')}</div>
           <div style="display:flex; gap:8px;">
@@ -1872,9 +1873,9 @@ export function updateMediaSlots(mediaSlots) {
     if (sdSize > 0) {
       slotBadge.textContent = `SD: ${formatFixed(sdSize / 1e9, 1)} GB${sdEjected ? ` ${t('dash.ejected', '(EJECTED)')}` : ''}`;
       if (sdEjected) {
-        slotBadge.style.background = 'rgba(234, 179, 8, 0.15)';
-        slotBadge.style.color = '#eab308';
-        slotBadge.style.borderColor = 'rgba(234, 179, 8, 0.35)';
+        slotBadge.style.background = 'var(--role-warning-soft, rgba(234, 179, 8, 0.15))';
+        slotBadge.style.color = 'var(--role-warning-text, #eab308)';
+        slotBadge.style.borderColor = 'var(--role-warning, rgba(234, 179, 8, 0.35))';
       } else {
         slotBadge.style.background = 'rgba(51,205,184,0.15)';
         slotBadge.style.color = 'var(--ok2)';
@@ -1883,9 +1884,9 @@ export function updateMediaSlots(mediaSlots) {
     } else if (tfSize > 0) {
       slotBadge.textContent = `TF: ${formatFixed(tfSize / 1e9, 1)} GB${tfEjected ? ` ${t('dash.ejected', '(EJECTED)')}` : ''}`;
       if (tfEjected) {
-        slotBadge.style.background = 'rgba(234, 179, 8, 0.15)';
-        slotBadge.style.color = '#eab308';
-        slotBadge.style.borderColor = 'rgba(234, 179, 8, 0.35)';
+        slotBadge.style.background = 'var(--role-warning-soft, rgba(234, 179, 8, 0.15))';
+        slotBadge.style.color = 'var(--role-warning-text, #eab308)';
+        slotBadge.style.borderColor = 'var(--role-warning, rgba(234, 179, 8, 0.35))';
       } else {
         slotBadge.style.background = 'rgba(51,205,184,0.15)';
         slotBadge.style.color = 'var(--ok2)';
@@ -1893,9 +1894,9 @@ export function updateMediaSlots(mediaSlots) {
       }
     } else {
       slotBadge.textContent = t('dash.slots_empty', 'Slots empty');
-      slotBadge.style.background = 'rgba(255,255,255,0.05)';
+      slotBadge.style.background = 'var(--kb-hover, rgba(255,255,255,0.05))';
       slotBadge.style.color = 'var(--muted)';
-      slotBadge.style.borderColor = 'rgba(255,255,255,0.1)';
+      slotBadge.style.borderColor = 'var(--kb-stroke-4, rgba(255,255,255,0.1))';
     }
   }
 }

@@ -145,7 +145,7 @@ def test_the_install_image_carries_the_look_and_loads_it_after_debians_initrd():
     assert 'entry h "Install Kiboto with high contrast" "$args theme=dark"' in build
     assert "Debian's own installer entries" in build
     gtkrc = _read("packaging", "brand", "installer", "gtkrc")
-    assert 'font_name = "Atkinson Hyperlegible Next 10"' in gtkrc and 'focus_color\t= "#0a7a70"' in gtkrc
+    assert 'font_name = "Atkinson Hyperlegible Next 10"' in gtkrc and 'focus_color\t= "#0e7f71"' in gtkrc
     assert "expand-direction = right" in _read("packaging", "brand", "installer", "logo_debian.ini")
 
 

@@ -93,7 +93,7 @@ function bindDisableAdmin(doc) {
   });
 }
 
-const PLAIN_BORDER = 'rgba(255,255,255,0.12)';
+const PLAIN_BORDER = 'var(--role-border, rgba(255,255,255,0.12))';
 
 /** @param {Document} doc */
 function bindPasswordForm(doc) {

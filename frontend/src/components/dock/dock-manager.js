@@ -545,7 +545,8 @@ export const DockManager = {
         if (bgUrl && bgUrl !== 'none') {
           container.style.backgroundImage = bgUrl;
         } else {
-          container.style.background = 'radial-gradient(ellipse at 50% 40%, #1a2629 0%, #0b1416 100%)';
+          container.style.background =
+            'radial-gradient(ellipse at 50% 40%, var(--role-n1, #1a2629) 0%, var(--role-desktop, #0b1416) 100%)';
         }
         const winIds = Object.keys(DockManager.windows);
         const activeWins = winIds.filter((k) => !DockManager.windows[k].closed && !DockManager.windows[k].minimized);

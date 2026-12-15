@@ -169,19 +169,27 @@ def test_text_glows_are_off_in_the_light_theme():
 def test_palette_applies_to_the_light_theme_only():
     text = lt.palette_text()
     assert "body.theme-light:not(.lcd-direct) {" in text
-    assert text.count("{") == 2
+    assert text.count("{") == 1
 
 
-def test_the_front_screen_preview_keeps_its_dark_colours():
-    """The preview is a picture of a dark screen: inside it every --lt-* token is reset, so each
-    var(--lt-..., dark) falls back to its dark colour (axe found it grey on near-black in light mode)."""
-    text = lt.palette_text()
-    reset = text.split("body.theme-light:not(.lcd-direct) #mini-lcd-canvas {", 1)[1].split("}", 1)[0]
+def test_the_front_screen_pictures_keep_their_dark_colours():
+    """The Hardware drawer's preview and the Front panel's twin are pictures of a dark screen: inside
+    them every --lt-* token is reset, so each var(--lt-..., dark) falls back to its dark colour (axe
+    found it grey on near-black in light mode: the drawer's preview, then the Front panel's twin)."""
+    text = lt.reset_text()
+    head = "body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-direct) #screen {"
+    assert text.count("{") == 1 and head in text
+    reset = text.split(head, 1)[1].split("}", 1)[0]
     lines = [line.strip() for line in reset.strip().splitlines()]
     assert lines and all(line.startswith("--lt-") and line.endswith(": initial;") for line in lines)
-    page = text.split("body.theme-light:not(.lcd-direct) {", 1)[1].split("}", 1)[0]
+    page = lt.palette_text().split("body.theme-light:not(.lcd-direct) {", 1)[1].split("}", 1)[0]
     lt_names = {line.split(":")[0].strip() for line in page.splitlines() if line.strip().startswith("--lt-")}
     assert lt_names == {line.split(":")[0] for line in lines}
+    # a sheet the light look brings (the pictures only show in windows), not the first page's
+    with open(os.path.join(ROOT, "frontend", "src", "style.css"), encoding="utf-8") as f:
+        assert "58-light-lcd-reset.css" not in f.read()
+    with open(os.path.join(ROOT, "frontend", "src", "styles", "light-lazy.css"), encoding="utf-8") as f:
+        assert "@import './58-light-lcd-reset.css';" in f.read()
 
 
 # --- UX-10: semantic colour tokens --------------------------------------------------------

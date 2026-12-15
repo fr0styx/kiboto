@@ -38,7 +38,7 @@ describe('credentials card', () => {
 
   it('marks a confirmation that does not match while typing', () => {
     type('sec-new-pwd', 'correct horse');
-    expect(byId('sec-confirm-pwd').style.borderColor).toBe('rgba(255, 255, 255, 0.12)');
+    expect(byId('sec-confirm-pwd').style.borderColor).toBe('var(--role-border, rgba(255,255,255,0.12))'); // the plain edge: light's border role, dark's old colour;
     type('sec-confirm-pwd', 'correct');
     expect(byId('sec-pwd-mismatch-msg').style.display).toBe('flex');
     type('sec-confirm-pwd', 'correct horse');
@@ -46,7 +46,7 @@ describe('credentials card', () => {
     expect(byId('sec-confirm-pwd').style.borderColor).toContain('--ok2');
     type('sec-new-pwd', '');
     type('sec-confirm-pwd', '');
-    expect(byId('sec-new-pwd').style.borderColor).toBe('rgba(255, 255, 255, 0.12)');
+    expect(byId('sec-new-pwd').style.borderColor).toBe('var(--role-border, rgba(255,255,255,0.12))'); // the plain edge: light's border role, dark's old colour;
   });
 
   it('refuses to save without the current password, a confirmation, a match or a real password', () => {

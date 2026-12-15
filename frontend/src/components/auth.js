@@ -135,12 +135,12 @@ export function initAuth() {
     // the card is a plain box a mouse may click; Switch inside it is the one control (A11-UX-21)
     userSelectedCard.addEventListener('click', triggerChangeUser);
     userSelectedCard.addEventListener('mouseenter', () => {
-      userSelectedCard.style.background = 'rgba(51,205,184,0.18)';
-      userSelectedCard.style.borderColor = 'rgba(79,216,196,0.5)';
+      userSelectedCard.style.background = 'var(--role-primary-selected-hover, rgba(51,205,184,0.18))';
+      userSelectedCard.style.borderColor = 'var(--role-primary, rgba(79,216,196,0.5))';
     });
     userSelectedCard.addEventListener('mouseleave', () => {
-      userSelectedCard.style.background = 'rgba(51,205,184,0.1)';
-      userSelectedCard.style.borderColor = 'rgba(79,216,196,0.3)';
+      userSelectedCard.style.background = 'var(--role-primary-selected, rgba(51,205,184,0.1))';
+      userSelectedCard.style.borderColor = 'var(--kb-stroke-4, rgba(79,216,196,0.3))';
     });
   }
   if (changeUserBtn) {
@@ -353,7 +353,7 @@ export async function renderLoginChooser(options = {}) {
         const letter = (u.display_name?.[0] || u.username?.[0] || 'U').toUpperCase();
         return `
         <button type="button" class="login-user-card" data-username="${escapeHtml(u.username)}" data-display="${escapeHtml(u.display_name || u.username)}">
-          <div style="width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg, #0a7a70, #08695f); display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; font-size:14px; border:1px solid var(--kb-line-20);">
+          <div style="width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg, var(--role-primary, #0a7a70), var(--role-primary-pressed, #08695f)); display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--role-on-primary, #fff); font-size:14px; border:1px solid var(--kb-line-20);">
             ${escapeHtml(letter)}
           </div>
           <div style="text-align:left; flex:1; min-width:0;">

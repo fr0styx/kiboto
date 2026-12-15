@@ -493,6 +493,8 @@
   "frontend/src/__tests__/lcd_splash_card.test.js": 0.04,
   "frontend/src/__tests__/led_d4.test.js": 0.18,
   "frontend/src/__tests__/legacy_settings_backup.test.js": 0.16,
+  "frontend/src/__tests__/lightfix_a.test.js": 0.04,
+  "frontend/src/__tests__/lightfix_b.test.js": 0.11,
   "frontend/src/__tests__/listening_ports_dialog.test.js": 0.03,
   "frontend/src/__tests__/load_when_idle.test.js": 0.03,
   "frontend/src/__tests__/lock_server.test.js": 0.05,

@@ -11,7 +11,7 @@ import { triggerHaptic } from './haptics.js';
 
 let _toastContainer = null;
 // a toast's edge colour: information, and a failure (showToast and showActionToast alike)
-const EDGE = { info: '#4fd8c4', error: '#ef4444' };
+const EDGE = { info: 'var(--role-primary, #4fd8c4)', error: 'var(--role-danger, #ef4444)' };
 
 function _getOrCreateToastContainer() {
   if (_toastContainer && document.body.contains(_toastContainer)) {
@@ -214,12 +214,12 @@ function _showTopNotification(msg, type = 'error') {
     tagText = isSecurity ? t('toast.security_alert', 'Security alert') : t('toast.error_heading', 'Error');
     tagColor = 'var(--kb-toast-err)';
   } else if (isWarn) {
-    borderColor = '#f59e0b';
+    borderColor = 'var(--role-warning, #f59e0b)';
     icon = '⚠️';
     tagText = t('toast.warning', 'Warning');
     tagColor = 'var(--kb-toast-warn)';
   } else if (isSucc) {
-    borderColor = '#22c55e';
+    borderColor = 'var(--role-success, #22c55e)';
     icon = '✅';
     tagText = t('toast.success', 'Done');
     tagColor = 'var(--kb-toast-ok)';
@@ -409,28 +409,28 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
   if (isMedia) {
     titleEl.innerHTML = `<span aria-hidden="true">📷</span> ${safeTitle}`;
     okBtn.innerHTML = options.okText ? escapeHtml(options.okText) : '📥 Import Media';
-    okBtn.style.background = 'linear-gradient(135deg, #33cdb8, #33cdb8)';
-    okBtn.style.border = '1px solid #33cdb8';
+    okBtn.style.background = 'linear-gradient(135deg, var(--role-primary, #33cdb8), var(--role-primary, #33cdb8))';
+    okBtn.style.border = '1px solid var(--role-primary, #33cdb8)';
     okBtn.style.color = '#fff';
-    headerBg.style.background = 'rgba(51, 205, 184, 0.12)';
-    titleEl.style.color = '#4fd8c4';
+    headerBg.style.background = 'var(--role-primary-soft, rgba(51, 205, 184, 0.12))';
+    titleEl.style.color = 'var(--role-primary-text, #4fd8c4)';
   } else if (isStandby) {
     titleEl.innerHTML = `<span aria-hidden="true">⚡</span> ${safeTitle}`;
     okBtn.innerHTML = options.okText ? escapeHtml(options.okText) : '⚡ Wake & Inspect';
-    okBtn.style.background = '#fbbf24';
-    okBtn.style.border = '1px solid #f59e0b';
-    okBtn.style.color = '#0a1113';
-    headerBg.style.background = 'rgba(245, 158, 11, 0.08)';
-    titleEl.style.color = '#fbbf24';
+    okBtn.style.background = 'var(--role-warning, #fbbf24)';
+    okBtn.style.border = '1px solid var(--role-warning, #f59e0b)';
+    okBtn.style.color = 'var(--role-on-warning, #0a1113)';
+    headerBg.style.background = 'var(--role-warning-soft, rgba(245, 158, 11, 0.08))';
+    titleEl.style.color = 'var(--role-warning-text, #fbbf24)';
   } else if (isUpdate) {
     titleEl.innerHTML = `<span aria-hidden="true">⬆️</span> ${safeTitle}`;
     okBtn.innerHTML = options.okText ? escapeHtml(options.okText) : '⬆️ Update Now';
-    okBtn.style.background = 'linear-gradient(135deg, #f59e0b, #d97706)';
-    okBtn.style.border = '1px solid #f59e0b';
-    okBtn.style.color = '#0a1113';
+    okBtn.style.background = 'linear-gradient(135deg, var(--role-warning, #f59e0b), var(--role-warning, #d97706))';
+    okBtn.style.border = '1px solid var(--role-warning, #f59e0b)';
+    okBtn.style.color = 'var(--role-on-warning, #0a1113)';
     okBtn.style.fontWeight = '700';
-    headerBg.style.background = 'rgba(245, 158, 11, 0.14)';
-    titleEl.style.color = '#fbbf24';
+    headerBg.style.background = 'var(--role-warning-soft, rgba(245, 158, 11, 0.14))';
+    titleEl.style.color = 'var(--role-warning-text, #fbbf24)';
   } else {
     const { label, destructive } = confirmButtonFor(title, msg, options);
     card.dataset.destructive = destructive ? 'true' : 'false';
@@ -440,14 +440,14 @@ function _showTopConfirm(title, msg, onConfirm, onCancel, options = {}) {
     if (destructive) {
       okBtn.style.background = 'var(--kb-confirm-danger)';
       okBtn.style.border = '1px solid var(--kb-confirm-danger-line)';
-      headerBg.style.background = 'rgba(239, 68, 68, 0.1)';
+      headerBg.style.background = 'var(--role-danger-soft, rgba(239, 68, 68, 0.1))';
       titleEl.style.color = 'var(--kb-confirm-danger-title)';
       card.style.borderColor = 'rgba(239, 68, 68, 0.45)';
-      card.style.boxShadow = '0 24px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(239, 68, 68, 0.15)';
+      card.style.boxShadow = 'var(--kb-elev-4, 0 24px 60px rgba(0, 0, 0, 0.9), 0 0 30px rgba(239, 68, 68, 0.15))';
     } else {
       okBtn.style.background = 'var(--kb-confirm-ok)';
       okBtn.style.border = '1px solid var(--kb-confirm-ok-line)';
-      headerBg.style.background = 'rgba(51, 205, 184, 0.1)';
+      headerBg.style.background = 'var(--role-primary-soft, rgba(51, 205, 184, 0.1))';
       titleEl.style.color = 'var(--kb-confirm-title)';
       card.style.borderColor = '';
       card.style.boxShadow = '';

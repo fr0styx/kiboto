@@ -74,8 +74,8 @@ body.no-specular-glow .os-window.active-window {
 /* 3. Window Corner Radius Selector: chosen like every segment, an edge and an accent underline (A11-UX-9,
    SettingsLook board) */
 .window-radius-btn.active {
-  background: var(--kb-glaze-12) !important;
-  color: var(--kb-text-strong) !important;
+  background: var(--kb-seg-on, var(--kb-glaze-12)) !important;
+  color: var(--kb-seg-on-ink, var(--kb-text-strong)) !important;
   font-weight: 700 !important;
   border-color: transparent !important;
   box-shadow: var(--kb-sel-mark);

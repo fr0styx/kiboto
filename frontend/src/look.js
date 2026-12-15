@@ -68,6 +68,8 @@ const SHEETS = {
   heather: () => import('./styles/themes/heather.css'),
   canyon: () => import('./styles/themes/canyon.css'),
 };
+// the light look's controls and window parts (lightfix-b): loaded with the light look, not the first page
+const LIGHT_SHEET = () => import('./styles/light-lazy.css');
 
 /**
  * A look with every field present and valid; anything unknown falls back to the default.
@@ -237,6 +239,7 @@ export function applyLook(
     if (l.tint > 0) body.style.setProperty('--kb-tint', String(tintFactor(l)));
     else body.style.removeProperty('--kb-tint');
     if (l.theme !== 'lagoon' || l.tint > 0) SHEETS[l.theme]().catch(() => null);
+    if (!dark) LIGHT_SHEET().catch(() => null);
   }
   // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
   paintAccent(l.accent, dark, doc);
