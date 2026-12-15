@@ -546,6 +546,10 @@ Contacts on phones and computers (CardDAV): beside its calendars, Kiboto now kee
 
 Front panel › Pages: click a page's picture to show that page on the screen right away.
 
+Photos › Albums: smart albums. New smart album makes an album from rules (a person, a place, a thing in the photo, dates or a year, the camera, with or without RAW, favourites, words, a folder), matching every rule or any of them. It fills itself from Kib's index each time it opens, keeps no copy and no list, and each person sees only the photos they may open.
+
+Photos › Albums: a smart album shows among the albums people made with a Smart mark and its rules in words; its maker changes its rules, name and people or deletes it from the ⋯ menu or its page (deleting it never touches a photo). Kids can make their own; guests can't.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

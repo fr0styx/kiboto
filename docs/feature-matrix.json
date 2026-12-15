@@ -543,6 +543,14 @@
           "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account (it ends after 30 days unless the maker picks 7 days or never; a link that never ends needs a password): it shows the photos the maker added and may change, as screen-size copies without the photos' details, and is listed in Files under Shared by me. Making one says how many of the album's photos it shows, and a link that would show none is not made. Tried on a virtual machine running Kiboto OS, not yet on real hardware."
         },
         {
+          "id": "photos_smart_albums",
+          "name": "Smart albums: saved searches that fill themselves",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "In Photos' Albums, New smart album makes an album from rules instead of chosen photos: a person in the photo (when people in photos is on), a place, a thing Kib saw in it, dates or a year, the camera, with or without a RAW file, favourites, words as Photos' search finds them, and a folder; the photos must meet every rule or any of them. Nothing is copied and no list of photos is kept: each time it is opened the rules are read against Kib's index for the person looking, so new photos that match show by themselves, each person sees only photos they may open, and no drive wakes. It shows among the albums people made with a Smart mark and its rules in words, and its maker (or an administrator) changes its rules, name and people or deletes it; deleting it never touches a photo. It can be shared with people and groups like a shared album, but no link for outsiders is made from it and favourites are always the viewer's own. Kids make their own. Tried in tests, not yet on a real machine."
+        },
+        {
           "name": "Disc images (.iso) opened as read-only folders, and column view",
           "beside": "yes",
           "linux": "yes",

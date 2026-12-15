@@ -2223,14 +2223,15 @@ def _forget_name_grants(username: str) -> None:
     """What was given to the account by its name goes with it, so a new account with the same name
     gets none of it: share levels, encrypted folders' people lists, alert addresses, its own bell lines and the
     browsers that get its alerts, its places in videos, watched marks, My list and age limit, its
-    Photos albums (deleted with their links), album invitations and the names on photos it added, and
-    its Immich key and iCloud session. (Its share links stay, stopped: share_links knows their maker;
+    Photos albums (deleted with their links) and smart albums, album invitations and the names on photos
+    it added, and its Immich key and iCloud session. (Its share links stay, stopped: share_links knows their maker;
     family lists it made stay with the household.)"""
     from backend.services import (
         encrypted_folders,
         my_news,
         photo_albums,
         photo_settings,
+        photo_smart_albums,
         share_access,
         share_link_owners,
         video_lists,
@@ -2249,6 +2250,7 @@ def _forget_name_grants(username: str) -> None:
     video_lists.forget_user(username)
     video_ratings.forget_person(username)
     share_link_owners.delete_album_links(photo_albums.forget_person(username))
+    photo_smart_albums.forget_person(username)
     photo_settings.forget_person(username)
     _forget_photo_sign_ins(username)
 

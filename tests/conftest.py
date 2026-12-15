@@ -751,6 +751,7 @@ _PROCESS_STORES = (
     ("firewall", "_PEERS"),
     ("kind_counts", "_KEPT"),
     ("lcd_pil", "_PREVIEWS"),
+    ("photo_smart_albums", "_CARDS"),
     ("place_space", "_LAST"),
     ("share_activity", "_queue"),
     ("share_activity", "_seen"),

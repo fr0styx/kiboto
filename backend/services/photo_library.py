@@ -110,6 +110,12 @@ def mine(principal: Any, where: str = "1=1", params: Iterable[Any] = (), extra: 
     return _one_per_shot(principal, light(principal, where, params, extra, scope(principal)), where == "1=1")[0]
 
 
+def library_rows(principal: Any, extra: str = "") -> tuple[list[Any], dict[int, int]]:
+    """Every photo the person's library shows, as mine() (a RAW + JPEG pair once, its JPEG or HEIC)
+    with the `extra` columns, and {RAW file_id: the file_id of the photo that leads its shot}."""
+    return _one_per_shot(principal, light(principal, extra=extra, leave=scope(principal)), True)
+
+
 _FOLDER_SQL = """
 SELECT f.file_id, f.canonical_path, f.file_name, f.size_bytes, f.mtime_ns
 FROM indexed_files f JOIN photo_assets p ON p.file_id = f.file_id
@@ -635,15 +641,22 @@ def _like(word: str) -> str:
     return "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-def search(principal: Any, q: str, offset: int = 0, limit: int = 200) -> dict[str, Any]:
-    """Photos whose caption, tags, place, name or text read in them hold every word of `q`."""
+def search_rows(principal: Any, q: str) -> tuple[list[str], list[Any]]:
+    """The words of `q` (at most MAX_WORDS) and the person's photos whose caption, tags, place, name
+    or text read in them hold every one of them."""
     words = [w for w in (q or "").split() if w][:MAX_WORDS]
     if not words:
-        return {"q": "", **page([], principal, offset, limit)}
+        return [], []
     one = "(" + " OR ".join(f"{col} LIKE ? ESCAPE '\\'" for col in _SEARCHED) + ")"
     where = " AND ".join(one for _ in words)
     params = [_like(w) for w in words for _ in _SEARCHED]
-    return {"q": " ".join(words), **page(_lights(mine(principal, where, params)), principal, offset, limit)}
+    return words, mine(principal, where, params)
+
+
+def search(principal: Any, q: str, offset: int = 0, limit: int = 200) -> dict[str, Any]:
+    """Photos whose caption, tags, place, name or text read in them hold every word of `q`."""
+    words, rows = search_rows(principal, q)
+    return {"q": " ".join(words), **page(_lights(rows), principal, offset, limit)}
 
 
 def of_ids(principal: Any, ids: set[int], offset: int = 0, limit: int = 200) -> dict[str, Any]:
@@ -682,6 +695,11 @@ def _favourite_rows(principal: Any) -> list[Light]:
 def favourites(principal: Any, offset: int = 0, limit: int = 200) -> dict[str, Any]:
     """A page of the person's favourite photos by day, from the index alone (no drive wakes)."""
     return page(_favourite_rows(principal), principal, offset, limit)
+
+
+def favourite_ids(principal: Any) -> set[int]:
+    """The file ids of the person's favourite photos that their library shows (a pair as its lead)."""
+    return {r[0] for r in _favourite_rows(principal)}
 
 
 def favourite_count(principal: Any) -> int:

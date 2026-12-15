@@ -261,16 +261,17 @@ function albumsOnce() {
 export async function loadCounts(again = false) {
   const ov = S.overview;
   if (!ov) return S.counts;
-  const [albums, shared, fresh] = await Promise.all([
+  const [albums, shared, smart, fresh] = await Promise.all([
     albumsOnce().catch(() => null),
     photosApi.shared().catch(() => null),
+    photosApi.smart(true).catch(() => null), // their names and people only: nothing is read for a count
     again ? photosApi.overview().catch(() => null) : null,
   ]);
   if (fresh) ov.favourites = fresh.favourites;
   S.counts = {
     places: albums?.places?.length,
     things: albums?.things?.length,
-    ...albumCounts(shared?.albums),
+    ...albumCounts(shared?.albums && [...shared.albums, ...(smart?.albums || [])]),
     favourites: typeof ov.favourites === 'number' ? ov.favourites : undefined,
   };
   S.things = Array.isArray(albums?.things) ? albums.things.length : null;
@@ -312,8 +313,9 @@ export function emptyText(/** @type {any} */ ov) {
 /**
  * Shows a list of photos by day, a page at a time ("Show more"), with a Back button when `back`
  * names the view to go back to. Tiles open the photo, or tick it while photos are being chosen.
+ * `note` is a line under the title (a smart album's rules), `tool` a button beside it.
  * @param {string} title @param {(offset: number) => Promise<any>} load
- * @param {{back?: string, asleepAll?: boolean, empty?: string}} [opts]
+ * @param {{back?: string, asleepAll?: boolean, empty?: string, note?: string, tool?: {label: string, run: () => any}|null}} [opts]
  */
 export async function showList(title, load, opts = {}) {
   const my = turn();
@@ -346,12 +348,15 @@ export async function showList(title, load, opts = {}) {
         ${opts.back ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-pa-back>${t('photos.back', 'Back')}</button>` : ''}
         <h2 class="pa-title">${title}</h2>
         <span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: total })}</span>
+        ${opts.tool ? html`<button type="button" class="btn-pill-toggle is-small pa-head-tool" data-pa-tool>${opts.tool.label}</button>` : ''}
       </div>
+      ${opts.note ? html`<p class="pa-note pa-list-note">${opts.note}</p>` : ''}
       ${asleepNoteHtml(items)}
       ${items.length ? daysHtml(days, 0, chosenSet()) : emptyHtml(opts.empty || t('photos.list_empty', 'No photos here.'))}
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
     box.querySelector('[data-pa-back]')?.addEventListener('click', () => setView(/** @type {string} */ (opts.back)));
+    box.querySelector('[data-pa-tool]')?.addEventListener('click', () => opts.tool?.run());
     const moreBtn = /** @type {HTMLButtonElement|null} */ (box.querySelector('[data-pa-more]'));
     moreBtn?.addEventListener('click', async () => {
       if (moreBtn.disabled) return; // a second press would add the same page twice

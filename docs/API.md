@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1382 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1388 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -923,6 +923,12 @@ request and response schemas.
 | `POST` | `/api/v1/photos/shared-albums/{album_id}/link` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | A share link for outsiders (today's share links, listed and stopped with the others): it shows the album's photos its maker may open, as… |
 | `POST` | `/api/v1/photos/shared-albums/{album_id}/photos` | any of `shares:user_write`, `files:write`, `storage:admin` | Adds photos the person may open; `skipped` says why the others were not added |
 | `POST` | `/api/v1/photos/shared-albums/{album_id}/photos/remove` | any of `shares:user_write`, `files:write`, `storage:admin` | Takes photos out of the album (the files stay): your own, or any in an album you made |
+| `GET` | `/api/v1/photos/smart-albums` | any of `shares:read`, `storage:read`, `system:view` | The smart albums this person made or is invited to, each read as them (only photos they may open count); `bare`: their names and people o… |
+| `POST` | `/api/v1/photos/smart-albums` | any of `shares:user_write`, `files:write`, `storage:admin` | Makes a smart album: a name, rules (match all or any) and the people and groups invited |
+| `GET` | `/api/v1/photos/smart-albums/choices` | any of `shares:read`, `storage:read`, `system:view` | What a rule can name, from this person's own library: people (named, when people in photos is on), places, things, cameras and folders, m… |
+| `DELETE` | `/api/v1/photos/smart-albums/{album_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Deletes the smart album (its maker or an administrator): no photo is touched |
+| `GET` | `/api/v1/photos/smart-albums/{album_id}` | any of `shares:read`, `storage:read`, `system:view` | A page of the photos the album's rules take that this person may open, by day |
+| `PUT` | `/api/v1/photos/smart-albums/{album_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Renames the album, changes its rules or who is invited (its maker or an administrator) |
 | `GET` | `/api/v1/photos/timeline` | any of `shares:read`, `storage:read`, `system:view` | Every photo of the person's by the day (month or year, as they chose, or as `group` asks: the app's Days zoom asks for days) it was taken… |
 | `GET` | `/api/v1/photos/timeline/months` | any of `shares:read`, `storage:read`, `system:view` | The timeline's months in its order, each with its count, its places and up to five covers with a thumbnail Kib keeps: what the app's Year… |
 | `GET` | `/api/v1/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or the index's small one for the page's grid |

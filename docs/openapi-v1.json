@@ -70987,6 +70987,296 @@
     "title": "SharedPatch",
     "type": "object"
    },
+   "SmartAlbumChange": {
+    "properties": {
+     "groups": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 64,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Groups"
+     },
+     "match": {
+      "anyOf": [
+       {
+        "maxLength": 8,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match"
+     },
+     "rules": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SmartRuleIn"
+        },
+        "maxItems": 10,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rules"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "users": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Users"
+     }
+    },
+    "title": "SmartAlbumChange",
+    "type": "object"
+   },
+   "SmartAlbumIn": {
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Groups",
+      "type": "array"
+     },
+     "match": {
+      "default": "all",
+      "maxLength": 8,
+      "title": "Match",
+      "type": "string"
+     },
+     "rules": {
+      "items": {
+       "$ref": "#/components/schemas/SmartRuleIn"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Rules",
+      "type": "array"
+     },
+     "title": {
+      "maxLength": 200,
+      "title": "Title",
+      "type": "string"
+     },
+     "users": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Users",
+      "type": "array"
+     }
+    },
+    "required": [
+     "title",
+     "rules"
+    ],
+    "title": "SmartAlbumIn",
+    "type": "object"
+   },
+   "SmartAlbumsOut": {
+    "properties": {
+     "albums": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Albums",
+      "type": "array"
+     }
+    },
+    "required": [
+     "albums"
+    ],
+    "title": "SmartAlbumsOut",
+    "type": "object"
+   },
+   "SmartChoicesOut": {
+    "properties": {
+     "cameras": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Cameras",
+      "type": "array"
+     },
+     "folders": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "people": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "People",
+      "type": "array"
+     },
+     "places": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Places",
+      "type": "array"
+     },
+     "things": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Things",
+      "type": "array"
+     }
+    },
+    "required": [
+     "people",
+     "places",
+     "things",
+     "cameras",
+     "folders"
+    ],
+    "title": "SmartChoicesOut",
+    "type": "object"
+   },
+   "SmartDeletedOut": {
+    "properties": {
+     "deleted": {
+      "title": "Deleted",
+      "type": "string"
+     }
+    },
+    "required": [
+     "deleted"
+    ],
+    "title": "SmartDeletedOut",
+    "type": "object"
+   },
+   "SmartRuleIn": {
+    "properties": {
+     "from": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From"
+     },
+     "id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "kind": {
+      "maxLength": 16,
+      "title": "Kind",
+      "type": "string"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     },
+     "q": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Q"
+     },
+     "to": {
+      "anyOf": [
+       {
+        "maxLength": 10,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To"
+     }
+    },
+    "required": [
+     "kind"
+    ],
+    "title": "SmartRuleIn",
+    "type": "object"
+   },
    "SmartScheduleUpdateRequest": {
     "properties": {
      "enabled": {
@@ -120696,6 +120986,313 @@
      }
     },
     "summary": "Photos Shared Album Remove",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/smart-albums": {
+   "get": {
+    "description": "The smart albums this person made or is invited to, each read as them (only photos they may\nopen count); `bare`: their names and people only, nothing read (the sidebar's count).",
+    "operationId": "photos_smart_album_list_api_v1_photos_smart_albums_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "bare",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Bare",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SmartAlbumsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Smart Album List",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Makes a smart album: a name, rules (match all or any) and the people and groups invited.",
+    "operationId": "photos_smart_album_new_api_v1_photos_smart_albums_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SmartAlbumIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Photos Smart Album New Api V1 Photos Smart Albums Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Smart Album New",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/smart-albums/choices": {
+   "get": {
+    "description": "What a rule can name, from this person's own library: people (named, when people in photos is\non), places, things, cameras and folders, most photos first.",
+    "operationId": "photos_smart_album_choices_api_v1_photos_smart_albums_choices_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SmartChoicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Smart Album Choices",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/smart-albums/{album_id}": {
+   "delete": {
+    "description": "Deletes the smart album (its maker or an administrator): no photo is touched.",
+    "operationId": "photos_smart_album_delete_api_v1_photos_smart_albums__album_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SmartDeletedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Smart Album Delete",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   },
+   "get": {
+    "description": "A page of the photos the album's rules take that this person may open, by day.",
+    "operationId": "photos_smart_album_api_v1_photos_smart_albums__album_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Photos Smart Album Api V1 Photos Smart Albums  Album Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Smart Album",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Renames the album, changes its rules or who is invited (its maker or an administrator).",
+    "operationId": "photos_smart_album_put_api_v1_photos_smart_albums__album_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SmartAlbumChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Photos Smart Album Put Api V1 Photos Smart Albums  Album Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Smart Album Put",
     "tags": [
      "Photos"
     ],

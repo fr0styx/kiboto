@@ -639,6 +639,16 @@ def files_of(person_id: int, principal: Any) -> set[int]:
     return {int(r["file_id"]) for r in photo_index._query(sql, [int(person_id)], principal)}
 
 
+def files_and_name(person_id: int, principal: Any) -> tuple[set[int], str]:
+    """files_of() and the person's name ("" while nobody named them, or when they are in no photo
+    this person may open: a name is only told beside photos that show it)."""
+    if not _has_tables():
+        return set(), ""
+    sql = _SEEN_SQL.replace("WHERE f.parse_status", "WHERE pf.person_id = ? AND f.parse_status")
+    rows = photo_index._query(sql, [int(person_id)], principal)
+    return {int(r["file_id"]) for r in rows}, (rows[0]["name"] or "") if rows else ""
+
+
 def name_person(person_id: int, name: str, by: str, may_join: Callable[[int], bool] | None = None) -> dict[str, Any]:
     """Names a person for the household. A name another person has puts the two together, when
     may_join(that person) says the namer may see them; otherwise it is only a rename."""

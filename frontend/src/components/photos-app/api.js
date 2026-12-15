@@ -16,6 +16,7 @@ export function query(/** @type {Record<string, any>} */ params) {
 }
 
 const albumUrl = (/** @type {string} */ id, part = '') => `/api/photos/shared-albums/${enc(id)}${part}`;
+const smartUrl = (/** @type {string} */ id) => `/api/photos/smart-albums/${enc(id)}`;
 
 export const photosApi = {
   overview: () => api.get('/api/photos/overview'),
@@ -62,6 +63,14 @@ export const photosApi = {
   removeFromShared: (/** @type {string} */ id, /** @type {string[]} */ paths) =>
     api.post(albumUrl(id, '/photos/remove'), { paths }),
   linkShared: (/** @type {string} */ id, /** @type {any} */ body) => api.post(albumUrl(id, '/link'), body),
+  // smart albums (photo_smart_albums.py): rules read against the person's own library each time;
+  // `bare` lists them without reading any (the sidebar's count)
+  smart: (bare = false) => api.get(`/api/photos/smart-albums${bare ? '?bare=true' : ''}`),
+  smartChoices: () => api.get('/api/photos/smart-albums/choices'),
+  smartOne: (/** @type {string} */ id, offset = 0) => api.get(`${smartUrl(id)}?${query({ offset, limit: PAGE })}`),
+  newSmart: (/** @type {any} */ body) => api.post('/api/photos/smart-albums', body),
+  changeSmart: (/** @type {string} */ id, /** @type {any} */ body) => api.put(smartUrl(id), body),
+  deleteSmart: (/** @type {string} */ id) => api.delete(smartUrl(id)),
   settings: () => api.get('/api/photos/settings'),
   setMine: (/** @type {any} */ body) => api.put('/api/photos/settings/me', body),
   setHousehold: (/** @type {any} */ body) => api.put('/api/photos/settings/household', body),

@@ -126,6 +126,30 @@
 .pa-al-newcard .pa-al-name { margin-top: 4px; }
 .pa-al-plus { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--kb-glaze-8); color: var(--kb-text-accent); }
 .pa-al-plus .zi { width: 18px; height: 18px; }
+/* smart albums (smart-albums.js): a "Smart" mark over the card's pictures, the rules in words under its name */
+.pa-al-smart { position: absolute; top: 8px; left: 8px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: rgba(var(--kb-scrim-rgb), 0.6); color: var(--kb-text-strong); font-size: var(--kb-fs-sm); font-weight: 700; }
+.pa-al-rules { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.pa-al-rules .pa-al-chip-ic { margin-top: 2px; }
+.pa-list-note { margin: -4px 0 12px; }
+.pa-head-tool { margin-left: auto; flex-shrink: 0; min-width: 24px; }
+.pa-form.pa-sm-form { max-width: 640px; }
+.pa-sm-match .kb-toggle { display: inline-flex; margin-right: 16px; }
+.pa-sm-list { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pa-sm-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pa-sm-kind { width: auto; min-width: 150px; flex: 0 0 auto; }
+.pa-sm-value { flex: 1 1 220px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pa-sm-v { width: 100%; }
+.pa-sm-date { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.pa-sm-date .pa-input { width: auto; }
+.pa-sm-none { font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.pa-sm-x { width: 32px; height: 32px; min-width: 24px; flex-shrink: 0; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--kb-text-muted); cursor: pointer; }
+.pa-sm-x:hover { background: var(--kb-glaze-6); color: var(--kb-text-strong); }
+.pa-sm-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-sm-x .zi, .pa-sm-add .zi { width: 15px; height: 15px; }
+@media (max-width: 768px) {
+  .pa-sm-x { width: 44px; height: 44px; }
+  .pa-sm-kind, .pa-sm-value .pa-input { min-height: 44px; }
+}
 .pa-yr-grid { gap: 10px; }
 .pa-yr { position: relative; width: 100%; height: 124px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px; padding: 12px; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); overflow: hidden; background: var(--kb-shade-25); color: var(--kb-text-bright); text-align: left; cursor: pointer; font: inherit; }
 .pa-yr::after { content: ''; position: absolute; inset: 40% 0 0; z-index: 1; background: linear-gradient(transparent, rgba(var(--kb-scrim-rgb), 0.72)); pointer-events: none; }
@@ -538,6 +562,9 @@ body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: cal
 .pa-is-tabs .pa-tools { gap: 8px; padding: 12px 16px 8px; border-bottom: 0; }
 .pa-is-tabs .pa-tools-title { display: block; flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--kb-fs-display); font-weight: 800; color: var(--kb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-is-tabs .pa-tools-count { display: none; }
+/* phone: the order on a row of its own, the two New buttons side by side under it */
+.pa-is-tabs .pa-al-sortl { flex-basis: 100%; }
+.pa-is-tabs .pa-al-new { flex: 1 1 0; justify-content: center; min-height: 44px; }
 .pa-is-tabs .pa-vopts { order: 1; }
 .pa-is-tabs .pa-tools-gear { order: 2; }
 body.phone-shell .pa-is-tabs .pa-tools-gear { display: inline-flex; }

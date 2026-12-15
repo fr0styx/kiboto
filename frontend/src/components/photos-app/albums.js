@@ -5,7 +5,8 @@
 // oldest folded into "Earlier years". The order (last added to, A to Z, newest photo) is kept with
 // the person. "Shared albums" in the sidebar is the same list kept to albums shared with others.
 // Every picture is the index's own small one: a year whose newest photos have none and sleep shows
-// a plain tile with a moon, and no drive wakes for this page.
+// a plain tile with a moon, and no drive wakes for this page. Smart albums (smart-albums.js) sit among
+// the albums people made with a "Smart" mark and their rules in words; they fill themselves.
 import { formatDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
@@ -14,6 +15,7 @@ import { coverUrl, errorText, photosApi } from './api.js';
 import { emptyHtml } from './grid.js';
 import { label } from './nav.js';
 import { openForm, renderAlbum } from './shared-albums.js';
+import { askDeleteSmart, openSmart, openSmartForm, smartMenuItems, summaryText as rulesText } from './smart-albums.js';
 
 const SORTS = ['added', 'name', 'newest'];
 /** Year cards shown before the oldest fold into "Earlier years" (when there are more than one more). */
@@ -101,11 +103,13 @@ export function albumCardHtml(
       ? t('photos.made_by_you', 'Made by you')
       : t('photos.made_by', 'Made by {who}', { who: names[a.owner] || a.owner });
   const chip = linkText(a.link);
-  return html`<li class="pa-al-card">
+  return html`<li class="pa-al-card${a.smart ? ' is-smart' : ''}">
     <button type="button" class="pa-al-open" data-album="${a.id}">
       ${mosaicHtml(a.covers || (a.cover_id ? [{ file_id: a.cover_id, edge: a.cover_edge }] : []))}
+      ${a.smart ? html`<span class="pa-al-smart">${icon('sparkles', 'pa-al-chip-ic')}<span>${t('phsm.mark', 'Smart')}</span></span>` : ''}
       <span class="pa-al-name">${a.title}</span>
       <span class="pa-al-meta">${photos(a.count || 0)} · ${maker}</span>
+      ${a.smart ? html`<span class="pa-al-rules">${icon('sliders-horizontal', 'pa-al-chip-ic')}<span>${rulesText(a)}</span></span>` : ''}
       ${whoHtml(a, me, names)}
       ${chip ? html`<span class="pa-al-chip">${icon('link', 'pa-al-chip-ic')}<span>${chip}</span></span>` : ''}
       ${
@@ -128,6 +132,12 @@ export function menuHtml(/** @type {any} */ a, /** @type {any} */ ov) {
   const writes = ov?.can_album !== false;
   const item = (/** @type {string} */ act, /** @type {string} */ words, cls = '') =>
     html`<button type="button" role="menuitem" class="pa-al-mi ${cls}" data-al-act="${act}">${words}</button>`;
+  if (a.smart) {
+    const { items, del } = smartMenuItems(a, item);
+    return del
+      ? html`<div class="pa-al-menu" role="menu" data-al-for="${a.id}" aria-label="${a.title}">${items}<hr class="pa-al-sep" />${del}</div>`
+      : '';
+  }
   const items = [
     writes ? item('add', t('photos.album_add', 'Add photos')) : '',
     writes ? item('remove', t('photos.album_remove', 'Take photos out')) : '',
@@ -179,6 +189,7 @@ function headHtml(/** @type {string} */ title, /** @type {string} */ sum, /** @t
       <select class="pa-input pa-al-sort" data-al-sort>
         ${opt('added', t('phal.sort_added', 'Last added to'))}${opt('name', t('phal.sort_name', 'A to Z'))}${opt('newest', t('phal.sort_newest', 'Newest photo'))}
       </select></label>
+    ${writes ? html`<button type="button" class="btn-pill-toggle pa-al-new" data-sm-new>${icon('sparkles')}<span>${t('phsm.new', 'New smart album')}</span></button>` : ''}
     ${writes ? html`<button type="button" class="btn-pill-toggle is-primary pa-al-new" data-sa-new>${icon('plus')}<span>${t('photos.album_new', 'New album')}</span></button>` : ''}
   </div>`;
 }
@@ -203,8 +214,8 @@ function closeMenus(/** @type {HTMLElement} */ box, focus = false) {
 
 /**
  * Draws Albums (or, `only` "shared", Shared albums: the albums shared with other people) into
- * ctx.main. Resolves with the albums shown.
- * @param {any} ctx @param {{only?: string}} [opts]
+ * ctx.main; `edit` opens the form of that smart album over it. Resolves with the albums shown.
+ * @param {any} ctx @param {{only?: string, edit?: string}} [opts]
  */
 export async function renderAlbums(ctx, opts = {}) {
   const my = ctx.turn?.();
@@ -216,11 +227,17 @@ export async function renderAlbums(ctx, opts = {}) {
   const writes = ctx.overview?.can_album !== false;
   box.innerHTML = String(html`<p class="pa-note" role="status">${t('photos.loading', 'Reading…')}</p>`);
   /** @type {any[]} */ let albums;
+  /** @type {any[]} */ let smart;
   /** @type {any} */ let otd;
   /** @type {any} */ let who;
   try {
-    [albums, otd, who] = await Promise.all([
+    [albums, smart, otd, who] = await Promise.all([
       photosApi.shared().then((r) => r?.albums || []),
+      // smart albums that can't be read leave the others shown
+      photosApi
+        .smart()
+        .then((r) => r?.albums || [])
+        .catch(() => []),
       !shared && prefs.year_albums ? photosApi.onThisDay() : null,
       writes ? photosApi.invitees().catch(() => null) : null, // the names of the people invited
     ]);
@@ -233,7 +250,8 @@ export async function renderAlbums(ctx, opts = {}) {
   for (const u of who?.users || []) if (u?.username) names[u.username] = u.name || u.username;
   const me = ctx.overview?.me || '';
   const sort = SORTS.includes(prefs.album_sort) ? prefs.album_sort : 'added';
-  const list = sortAlbums(shared ? albums.filter(sharedWithOthers) : albums, sort);
+  const all = [...albums, ...smart];
+  const list = sortAlbums(shared ? all.filter(sharedWithOthers) : all, sort);
   const years = otd?.year_albums || [];
   const newCard = writes
     ? html`<li class="pa-al-card"><button type="button" class="pa-al-open pa-al-newcard" data-sa-new-card>
@@ -269,11 +287,15 @@ export async function renderAlbums(ctx, opts = {}) {
     String(html`<div class="pa-al-page" data-al-page>${headHtml(label(view), summaryText(list.length, years.length || null), sort, writes)}
     <div data-sa-slot></div>
     ${empty}${made}${yearPart}</div>`);
-  bindAlbums(ctx, /** @type {HTMLElement} */ (box.querySelector('[data-al-page]')), { list, years, view, names });
+  const page = /** @type {HTMLElement} */ (box.querySelector('[data-al-page]'));
+  const edit = bindAlbums(ctx, page, { list, years, view, names });
+  const asked = opts.edit ? list.find((a) => a.id === opts.edit && a.smart) : null;
+  if (asked) edit(asked);
   return list;
 }
 
-/** Wires the page: the order, New album, the cards and their menus, the years. */
+/** Wires the page: the order, New album, the cards and their menus, the years. Returns what opens a
+ *  smart album's form. */
 function bindAlbums(
   /** @type {any} */ ctx,
   /** @type {HTMLElement} */ box,
@@ -299,11 +321,20 @@ function bindAlbums(
     if (newCard) grid.appendChild(newCard);
   });
   const newAlbum = () => openForm(ctx, slot, null, (/** @type {any} */ made) => open(made.id));
+  /** the smart album's own view: Back comes here, its Change button opens the form here */
+  const openOne = (/** @type {any} */ a) =>
+    openSmart(ctx, a, view, () =>
+      ctx.setView(view, () => renderAlbums(ctx, { only: view === 'shared' ? 'shared' : '', edit: a.id }))
+    );
+  const smartForm = (/** @type {any} */ a) => openSmartForm(slot, a, (/** @type {any} */ made) => openOne(made));
   box.querySelector('[data-sa-new]')?.addEventListener('click', newAlbum);
+  box.querySelector('[data-sm-new]')?.addEventListener('click', () => smartForm(null));
   box.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement} */ (e.target);
     if (el.closest('[data-sa-new-card]')) return newAlbum();
     const card = /** @type {HTMLElement|null} */ (el.closest('[data-album]'));
+    const smart = card ? list.find((x) => x.id === card.dataset.album && x.smart) : null;
+    if (smart) return openOne(smart);
     if (card) return open(card.dataset.album || '');
     const more = /** @type {HTMLElement|null} */ (el.closest('[data-al-menu]'));
     if (more) return toggleMenu(ctx, box, more, list);
@@ -313,6 +344,8 @@ function bindAlbums(
       const a = list.find((x) => x.id === id);
       closeMenus(box);
       if (!a) return null;
+      if (act.dataset.alAct === 'smart-edit') return smartForm(a);
+      if (act.dataset.alAct === 'smart-delete') return askDeleteSmart(a, again);
       if (act.dataset.alAct === 'delete') return askDelete(a, again);
       return open(id, act.dataset.alAct || '');
     }
@@ -335,6 +368,7 @@ function bindAlbums(
       closeMenus(box, true);
     }
   });
+  return smartForm;
 }
 
 /** Opens (or closes) one album's ⋯ menu under its button; the first item takes the focus. */

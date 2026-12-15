@@ -667,6 +667,7 @@
   "frontend/src/__tests__/photos_settings.test.js": 1.13,
   "frontend/src/__tests__/photos_settings_panel_place.test.js": 0.04,
   "frontend/src/__tests__/photos_settings_sheet.test.js": 0.03,
+  "frontend/src/__tests__/photos_smart_albums.test.js": 0.75,
   "frontend/src/__tests__/photos_timeline.test.js": 2.28,
   "frontend/src/__tests__/photos_ui.test.js": 0.08,
   "frontend/src/__tests__/photos_view_race.test.js": 0.29,

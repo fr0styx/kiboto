@@ -15,30 +15,35 @@ export function membersText(/** @type {any} */ a, /** @type {string} */ me) {
   return others.length ? `${maker} · ${t('photos.shared_with', 'with {who}', { who: others.join(', ') })}` : maker;
 }
 
-/** The form for a new album, or for changing one: its name, the people and groups invited. */
-export function formHtml(/** @type {any} */ who, /** @type {any} */ album = null) {
+/** The people and groups an album can be shared with, ticked as the album has them (readForm reads them). */
+export function inviteHtml(/** @type {any} */ who, /** @type {any} */ album = null) {
   const users = new Set(album?.users || []);
   const groups = new Set(album?.groups || []);
   const box = (/** @type {string} */ kind, /** @type {string} */ value, /** @type {string} */ label, on = false) =>
     html`<label class="kb-toggle"><input type="checkbox" data-${raw(kind)}="${value}"${raw(on ? ' checked' : '')} /> ${label}</label>`;
-  return html`<form class="pa-form" data-sa-form>
-    <label class="pa-field">${t('photos.album_name', 'Album name')}
-      <input type="text" class="pa-input" name="title" maxlength="80" required value="${album?.title || ''}" />
-    </label>
-    ${
-      (who.users || []).length
-        ? html`<fieldset class="pa-who"><legend>${t('photos.invite_people', 'Invite people')}</legend>
+  return html`${
+    (who.users || []).length
+      ? html`<fieldset class="pa-who"><legend>${t('photos.invite_people', 'Invite people')}</legend>
           ${who.users.map((/** @type {any} */ u) => box('sa-user', u.username, u.name, users.has(u.username)))}
         </fieldset>`
-        : ''
-    }
+      : ''
+  }
     ${
       (who.groups || []).length
         ? html`<fieldset class="pa-who"><legend>${t('photos.invite_groups', 'Invite groups')}</legend>
           ${who.groups.map((/** @type {string} */ g) => box('sa-group', g, g, groups.has(g)))}
         </fieldset>`
         : ''
-    }
+    }`;
+}
+
+/** The form for a new album, or for changing one: its name, the people and groups invited. */
+export function formHtml(/** @type {any} */ who, /** @type {any} */ album = null) {
+  return html`<form class="pa-form" data-sa-form>
+    <label class="pa-field">${t('photos.album_name', 'Album name')}
+      <input type="text" class="pa-input" name="title" maxlength="80" required value="${album?.title || ''}" />
+    </label>
+    ${inviteHtml(who, album)}
     <div class="pa-actions">
       <button type="submit" class="btn-pill-toggle is-primary is-small">
         ${album ? t('photos.save', 'Save') : t('photos.album_make', 'Make the album')}

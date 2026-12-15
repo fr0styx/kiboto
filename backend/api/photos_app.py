@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.files import share_links
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -29,6 +29,7 @@ from backend.services import (
     photo_memories,
     photo_screen,
     photo_settings,
+    photo_smart_albums,
     public_links,
 )
 
@@ -677,6 +678,109 @@ async def photos_shared_album_remove(
 ):
     """Takes photos out of the album (the files stay): your own, or any in an album you made."""
     return await _albums(photo_albums.remove, album_id, principal, req.paths)
+
+
+# ---------- smart albums: saved searches that fill themselves ----------
+
+
+class SmartRuleIn(BaseModel):
+    kind: str = Field(max_length=16)
+    id: int | None = None
+    key: str | None = Field(default=None, max_length=200)
+    q: str | None = Field(default=None, max_length=200)
+    path: str | None = Field(default=None, max_length=4096)
+    # "from" is a Python word: the field is named from_ and read and written as "from"
+    from_: str | None = Field(default=None, max_length=10, alias="from")
+    to: str | None = Field(default=None, max_length=10)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    def kept(self) -> dict[str, Any]:
+        return self.model_dump(by_alias=True, exclude_none=True)
+
+
+class SmartAlbumIn(BaseModel):
+    title: str = Field(max_length=200)
+    match: str = Field(default="all", max_length=8)
+    rules: list[SmartRuleIn] = Field(min_length=1, max_length=photo_smart_albums.MAX_RULES)
+    users: list[str] = Field(default_factory=list, max_length=200)
+    groups: list[str] = Field(default_factory=list, max_length=64)
+
+
+class SmartAlbumChange(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    match: str | None = Field(default=None, max_length=8)
+    rules: list[SmartRuleIn] | None = Field(default=None, min_length=1, max_length=photo_smart_albums.MAX_RULES)
+    users: list[str] | None = Field(default=None, max_length=200)
+    groups: list[str] | None = Field(default=None, max_length=64)
+
+
+class SmartAlbumsOut(BaseModel):
+    albums: list[dict[str, Any]]
+
+
+class SmartChoicesOut(BaseModel):
+    people: list[dict[str, Any]]
+    places: list[dict[str, Any]]
+    things: list[dict[str, Any]]
+    cameras: list[dict[str, Any]]
+    folders: list[dict[str, Any]]
+
+
+class SmartDeletedOut(BaseModel):
+    deleted: str
+
+
+@router.get("/photos/smart-albums", dependencies=[READ], response_model=SmartAlbumsOut)
+async def photos_smart_album_list(
+    bare: bool = False, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """The smart albums this person made or is invited to, each read as them (only photos they may
+    open count); `bare`: their names and people only, nothing read (the sidebar's count)."""
+    return {"albums": await asyncio.to_thread(photo_smart_albums.mine, principal, bare)}
+
+
+@router.get("/photos/smart-albums/choices", dependencies=[READ], response_model=SmartChoicesOut)
+async def photos_smart_album_choices(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """What a rule can name, from this person's own library: people (named, when people in photos is
+    on), places, things, cameras and folders, most photos first."""
+    return await asyncio.to_thread(photo_smart_albums.choices, principal)
+
+
+@router.post("/photos/smart-albums", dependencies=[WRITE], response_model=dict[str, Any])
+async def photos_smart_album_new(req: SmartAlbumIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Makes a smart album: a name, rules (match all or any) and the people and groups invited."""
+    rules = [r.kept() for r in req.rules]
+    return await _albums(photo_smart_albums.create, principal, req.title, req.match, rules, req.users, req.groups)
+
+
+@router.get("/photos/smart-albums/{album_id}", dependencies=[READ], response_model=dict[str, Any])
+async def photos_smart_album(
+    album_id: str,
+    offset: int = 0,
+    limit: int = 200,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """A page of the photos the album's rules take that this person may open, by day."""
+    return await _albums(photo_smart_albums.view, album_id, principal, offset, limit)
+
+
+@router.put("/photos/smart-albums/{album_id}", dependencies=[WRITE], response_model=dict[str, Any])
+async def photos_smart_album_put(
+    album_id: str, req: SmartAlbumChange, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Renames the album, changes its rules or who is invited (its maker or an administrator)."""
+    changes = req.model_dump(exclude_none=True, exclude={"rules"})
+    if req.rules is not None:
+        changes["rules"] = [r.kept() for r in req.rules]
+    return await _albums(photo_smart_albums.update, album_id, principal, changes)
+
+
+@router.delete("/photos/smart-albums/{album_id}", dependencies=[WRITE], response_model=SmartDeletedOut)
+async def photos_smart_album_delete(album_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes the smart album (its maker or an administrator): no photo is touched."""
+    await _albums(photo_smart_albums.delete, album_id, principal)
+    return {"deleted": album_id}
 
 
 @router.post(
