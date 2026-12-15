@@ -24,6 +24,8 @@ Light mode: the dock's open app, its dots and the unread badge, colour chips, ga
 
 Settings: after a refresh, a page that still loads shows in its own place instead of the Overview for a moment.
 
+Photos viewer: the pressed JPEG/RAW and Favourite buttons are readable in the light look too.
+
 #### Changed
 
 App Center: Discover, Installed, Updates and Settings are now a sidebar, with the categories and their counts under Discover and "Add your own app" at its foot; on a phone App Center has its own bar at the bottom.

@@ -1129,5 +1129,6 @@
   "frontend/src/__tests__/window_focus.test.js": 0.75,
   "frontend/src/__tests__/window_restore_reload.test.js": 0.2,
   "frontend/src/__tests__/zero_rpm_fan_control.test.js": 0.04,
-  "frontend/src/__tests__/zero_vpn_step_keys.test.js": 0.04
+  "frontend/src/__tests__/zero_vpn_step_keys.test.js": 0.04,
+  "frontend/src/__tests__/photos_viewer_pressed.test.js": 0.05
 }
