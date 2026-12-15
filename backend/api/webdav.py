@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Stre
 from pydantic import BaseModel, Field
 
 import backend.config as config
-from backend import page_key
+from backend import helper_access, page_key
 from backend.auth import require_scope
 from backend.confirmations import require_confirmation
 from backend.fsutil import resolve_within
@@ -226,7 +226,8 @@ async def webdav_portal_login(request: Request):
     # Only real Kiboto accounts; no default, legacy or copied master password (SEC-02).
     authenticated = False
     is_admin = False
-    if user and user.get("status") == "active" and password:
+    # helpers never open files (mkt-g): refused as an unknown account is
+    if user and user.get("status") == "active" and password and not helper_access.is_helper(user):
         if await asyncio.to_thread(verify_password, password, user.get("password_hash", "")):
             if user.get("must_change_password"):
                 return _login_page(request, 403, "change_pw", "Change your Kiboto password before using WebDAV.")
@@ -347,6 +348,7 @@ def _get_webdav_portal_user(request: Request, cfg: dict[str, Any]) -> dict[str, 
             if (
                 user
                 and user.get("status") == "active"
+                and not helper_access.is_helper(user)  # helpers never open files (mkt-g)
                 and not smb_has_own_password(user)  # a second step since the cookie was made
                 and account_allowed(user)  # the cookie works only within the sign-in hours (COMP-13)
             ):
@@ -371,8 +373,10 @@ def _get_webdav_portal_user(request: Request, cfg: dict[str, Any]) -> dict[str, 
             if tok and not page_key.read_refused(request.method, request.url.path, "", tok, request.headers):
                 sess = get_current_session(tok)
         # Only a person's sign-in session; API tokens and tickets do not open the portal.
-        if sess and not any(
-            sess.get(f) for f in ("is_api_token", "is_stream_ticket", "is_console_ticket", "is_system")
+        if (
+            sess
+            and not helper_access.is_helper(sess)  # helpers never open files (mkt-g)
+            and not any(sess.get(f) for f in ("is_api_token", "is_stream_ticket", "is_console_ticket", "is_system"))
         ):
             from backend.auth import has_scope
 

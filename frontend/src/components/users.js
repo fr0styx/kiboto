@@ -285,6 +285,9 @@ export async function loadUsersList() {
       quotaText: (u) =>
         `${Math.round(u.storage_quota_bytes / (1024 * 1024 * 1024))} GB${quotaHow(u.quota_enforcement)}`,
     });
+    import('./people-helpers.js') // Add a helper, and a helper's More time / End now (mkt-g)
+      .then((m) => m.wireHelpers(container, _usersCache, loadUsersList))
+      .catch(() => {});
     container.querySelectorAll('[data-invite-cancel]').forEach((el) => {
       const btn = /** @type {HTMLElement} */ (el);
       btn.onclick = () =>

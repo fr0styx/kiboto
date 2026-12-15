@@ -19,7 +19,7 @@ import uuid
 from contextlib import contextmanager
 from typing import Any, Optional
 
-from backend import config, legacy_names, page_key
+from backend import config, helper_access, legacy_names, page_key
 from backend.config import DATA_DIR, logger
 from backend.ignored_errors import ignored
 from backend.logging_config import correlation_id_ctx
@@ -137,6 +137,7 @@ DEFAULT_ROLES = [
         "scopes": ["system:view", "hardware:read", "logs:read", "audit:read", "storage:read"],
         "is_system": 1,
     },
+    helper_access.ROLE_RECORD,  # a sign-in for a limited time (mkt-g)
 ]
 
 
@@ -335,6 +336,16 @@ def init_users_db(db_path: str | None = None) -> None:
             );
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id)")
+        # 8. helper accounts (mkt-g): when each ends, the administrator's note, who added it
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS helpers (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                ends_at REAL NOT NULL,
+                note TEXT DEFAULT '',
+                made_by TEXT DEFAULT '',
+                made_at REAL NOT NULL
+            )
+        """)
 
         # Columns added after the users table first shipped (MFA, IdP): see db_schema (ARC-8)
         from backend.db_schema import ensure_columns
@@ -681,9 +692,11 @@ def list_users(db_path: str | None = None) -> list[dict[str, Any]]:
                    u.signin_hours_json,
                    CASE WHEN json_valid(u.preferences_json)
                         THEN json_extract(u.preferences_json, '$.avatar_color') END AS avatar_color,
-                   (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS signed_in
+                   (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS signed_in,
+                   h.ends_at AS helper_ends, h.note AS helper_note
             FROM users u
             JOIN roles r ON u.role_id = r.id
+            LEFT JOIN helpers h ON h.user_id = u.id
             ORDER BY u.created_at ASC
         """,
             (time.time(),),
@@ -697,6 +710,9 @@ def list_users(db_path: str | None = None) -> list[dict[str, Any]]:
             d["avatar_color"] = d.get("avatar_color") if isinstance(d.get("avatar_color"), str) else ""
             # the edit dialog and the kids' rules show them (NUX-18)
             d["signin_hours"] = from_json(d.pop("signin_hours_json", None))
+            if d["role_id"] != helper_access.ROLE:  # a helper's row says when it ends (mkt-g)
+                d.pop("helper_ends", None)
+                d.pop("helper_note", None)
             res.append(d)
         return res
 
@@ -823,7 +839,7 @@ def create_user(
     if ret is None:  # the row was written a moment ago; nothing to sync or hand back
         raise LookupError(f"user {user_id} is missing right after it was created")
     try:
-        eng = _samba_engine()
+        eng = _samba_engine() if role_id != helper_access.ROLE else None  # helpers never reach the shares
         if eng is not None:
             # a temporary password the person must change never opens the shares: Samba gets the
             # real one at the change (update_user_password) (OS9-FILESMEDIA-7)
@@ -1334,9 +1350,10 @@ def create_user_session(
 
         u_row = conn.execute(
             """
-            SELECT u.role_id, u.must_change_password, u.signin_hours_json, r.scopes_json
+            SELECT u.role_id, u.must_change_password, u.signin_hours_json, r.scopes_json, h.ends_at AS helper_ends
             FROM users u
             JOIN roles r ON u.role_id = r.id
+            LEFT JOIN helpers h ON h.user_id = u.id
             WHERE u.id = ?
         """,
             (user_id,),
@@ -1364,6 +1381,7 @@ def create_user_session(
         # without them and never checked again: it worked past their end for up to 30 days (SET-10)
         "signin_hours": _signin_hours_of(u_row) if u_row else None,
         "locked": False,
+        "helper_ends": u_row["helper_ends"] if u_row else None,
     }
     with _SESSION_CACHE_LOCK:
         _SESSION_CACHE[token_hash] = session_data
@@ -1383,6 +1401,33 @@ def _idle_too_long(last_active: float, remembered: bool, now: float) -> bool:
     """A session nobody used for days ends, even before it expires (SEC-12)."""
     idle = config.REMEMBERED_SESSION_IDLE_SECS if remembered else config.SESSION_IDLE_SECS
     return bool(last_active) and now - float(last_active) > idle
+
+
+def _helper_over(sess: Any, now: float) -> bool:
+    """A helper's session whose end time has come: it ends on its next request (mkt-g)."""
+    data = dict(sess)
+    return data.get("role_id") == helper_access.ROLE and helper_access.time_over(data.get("helper_ends"), now)
+
+
+def helper_ends(user_id: str, db_path: str | None = None) -> float | None:
+    """When a helper account ends; None for anyone else (or a helper with no end, which never signs in)."""
+    with users_db_session(db_path, readonly=True) as conn:
+        row = conn.execute("SELECT ends_at FROM helpers WHERE user_id = ?", (user_id,)).fetchone()
+    return float(row["ends_at"]) if row else None
+
+
+def set_helper(
+    user_id: str, ends_at: float, note: str | None = None, made_by: str = "", db_path: str | None = None
+) -> None:
+    """Records (or moves) a helper account's end; its cached sessions read the new end at once."""
+    with users_db_session(db_path) as conn:
+        conn.execute(
+            "INSERT INTO helpers (user_id, ends_at, note, made_by, made_at) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET ends_at = excluded.ends_at, "
+            "note = CASE WHEN ? THEN excluded.note ELSE helpers.note END",
+            (user_id, float(ends_at), note or "", made_by, time.time(), note is not None),
+        )
+    forget_cached_sessions(user_id)
 
 
 def _signin_hours_of(row: Any) -> dict[str, Any] | None:
@@ -1459,8 +1504,10 @@ def validate_user_session(raw_token: str, db_path: str | None = None) -> dict[st
     with _SESSION_CACHE_LOCK:
         if token_hash in _SESSION_CACHE:
             s = _SESSION_CACHE[token_hash]
-            if s["expires_at"] > now and not _idle_too_long(
-                s.get("last_active_at", 0), s.get("is_remembered", False), now
+            if (
+                s["expires_at"] > now
+                and not _idle_too_long(s.get("last_active_at", 0), s.get("is_remembered", False), now)
+                and not _helper_over(s, now)
             ):
                 if now - s.get("last_active_at", 0) > 60:
                     s["last_active_at"] = now
@@ -1478,10 +1525,12 @@ def validate_user_session(raw_token: str, db_path: str | None = None) -> dict[st
     with users_db_session(db_path) as conn:
         row = conn.execute(
             """
-            SELECT s.*, u.status, u.role_id, u.must_change_password, u.signin_hours_json, r.scopes_json
+            SELECT s.*, u.status, u.role_id, u.must_change_password, u.signin_hours_json, r.scopes_json,
+                   h.ends_at AS helper_ends
             FROM sessions s
             JOIN users u ON s.user_id = u.id
             JOIN roles r ON u.role_id = r.id
+            LEFT JOIN helpers h ON h.user_id = u.id
             WHERE s.session_id_hash = ?
         """,
             (token_hash,),
@@ -1494,6 +1543,7 @@ def validate_user_session(raw_token: str, db_path: str | None = None) -> dict[st
             row["status"] != "active"
             or row["expires_at"] <= now
             or _idle_too_long(row["last_active_at"], bool(row["is_remembered"]), now)
+            or _helper_over(row, now)
         ):
             conn.execute("DELETE FROM sessions WHERE session_id_hash = ?", (token_hash,))
             return None
@@ -1516,6 +1566,7 @@ def validate_user_session(raw_token: str, db_path: str | None = None) -> dict[st
             "is_remembered": bool(row["is_remembered"]),
             "signin_hours": _signin_hours_of(row),
             "locked": _locked_of(row),
+            "helper_ends": row["helper_ends"],
         }
 
         with _SESSION_CACHE_LOCK:

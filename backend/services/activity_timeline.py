@@ -19,6 +19,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend import helper_access
 from backend.config import logger
 from backend.ignored_errors import ignored
 from backend.services import change_labels
@@ -324,6 +325,7 @@ def _change_row(r: sqlite3.Row | tuple, homes: str) -> dict[str, Any]:
         "trigger": origin,
         "via": via,
         "kind": kind,
+        "helper": role == helper_access.ROLE,  # marked in Activity (mkt-g)
         "label": label or change_labels.subject_of(route),
         "area": area,
         "result": result,
@@ -428,6 +430,7 @@ def _security_row(r: Any, homes: str) -> dict[str, Any]:
         "kind": d["event_type"],
         "result": "ok" if status == "success" else ("refused" if status in ("failure", "blocked") else "warning"),
         "text": f"{d['event_type']} ({user or 'Kiboto'})",
+        "helper": isinstance(details, dict) and details.get("helper") is True,  # mkt-g
         "details": _mask_value(details, homes),
         "fields": {"status": status, "correlation_id": d.get("correlation_id") or ""},
     }

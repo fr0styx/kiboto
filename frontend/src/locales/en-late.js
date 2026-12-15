@@ -118,6 +118,8 @@ export default {
   "alert.heat_warn_apps.title": "Too hot: the apps may be stopped",
   "alert.held.more": "And {n} more in the bell.",
   "alert.held.title": "Alerts that waited for you: {n}",
+  "alert.helper_signin.msg": "{name} signed in as a helper from {ip}. You can end their access early in Settings › People.",
+  "alert.helper_signin.title": "A helper signed in",
   "alert.kept_copies.msg": "Restores and rollbacks kept the folders as they were before. Check them and delete those you no longer need in Storage, Pools, Kept copies. Kiboto never deletes them by itself.",
   "alert.link_locked.msg": "Your share link for {label} got {n} wrong passwords within an hour, so it is locked for {minutes} minutes. If you did not expect this, delete the link or give it a longer password.",
   "alert.link_locked.title": "A share link was locked",

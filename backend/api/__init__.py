@@ -46,6 +46,7 @@ from backend.api.fleet import router as fleet_router
 from backend.api.fs import router as fs_router
 from backend.api.ha import router as ha_router
 from backend.api.heat_shutdown import router as heat_shutdown_router
+from backend.api.helpers import router as helpers_router  # noqa: E402
 from backend.api.home_assistant import router as home_assistant_router
 from backend.api.https import router as https_router
 from backend.api.hw_helper import router as hw_helper_router  # noqa: E402
@@ -122,6 +123,7 @@ api_router.include_router(damaged_files_router)
 api_router.include_router(offsite_router)
 api_router.include_router(passkeys_router)
 api_router.include_router(invites_router)
+api_router.include_router(helpers_router)  # helper accounts (mkt-g)
 api_router.include_router(immich_router)
 api_router.include_router(auth_router)
 api_router.include_router(avatars_router)

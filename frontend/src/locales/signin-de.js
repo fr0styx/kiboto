@@ -266,6 +266,7 @@ export default {
   "signin.use_passkey": "Einen Passkey verwenden",
   "signin.verify": "Bestätigen und anmelden",
   "signin.verifying": "Wird geprüft…",
+  "srv.helper_ended": "Die Zeit dieses Helfers ist abgelaufen. Ein Administrator kann mehr Zeit geben.",
   "srv.outside_hours_daily": "Sie können sich jeden Tag von {start} bis {end} anmelden (Zeit des Servers).",
   "srv.outside_hours_days": "Sie können sich an diesen Tagen von {start} bis {end} anmelden: {days} (Zeit des Servers).",
   "srv.place_not_a_folder": "{path} ist eine Verknüpfung, kein Ordner: Es wurde nichts geändert.",

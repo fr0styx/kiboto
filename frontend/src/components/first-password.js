@@ -39,12 +39,18 @@ export function ownPasswordOnKeptSession(me) {
 
 /** Runs the step after signing in; wizard and mfa are the callers' own dialogs. */
 export function afterSignIn(data, { wizard, mfa }) {
+  helperNote(data?.user);
   const step = signInStep(data);
   if (step === 'wizard') wizard();
   else if (step === 'own_password') chooseOwnPassword(data.user);
   else if (step === 'mfa') mfa(data);
   else if (canConfigure(data)) askWhichNetworkIsHome();
   return step;
+}
+
+/** A helper (mkt-g) sees until when their sign-in works: a note of its own, loaded only for them. */
+export function helperNote(me) {
+  if (me?.role_id === 'helper') import('./helper-note.js').then((m) => m.showHelperNote()).catch(() => null);
 }
 
 const ASKED = 'kiboto_home_asked';

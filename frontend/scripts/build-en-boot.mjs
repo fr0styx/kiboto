@@ -180,6 +180,7 @@ export const SIGNIN_SERVER_KEYS = [
   'srv.pw_common',
   'srv.pw_leaked',
   'srv.place_not_a_folder',
+  'srv.helper_ended', // a helper's sign-in after their time (mkt-g)
 ];
 const signinPath = (rootDir, lang) => path.join(rootDir, `frontend/src/locales/signin-${lang}.js`);
 

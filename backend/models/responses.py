@@ -659,6 +659,7 @@ class GetCurrentUserProfileResponse(_Doc):
     created_at: float | None = None
     display_name: str
     email: str
+    helper_ends: float | None = None
     home_directory: str | None = None
     id: str
     idp_type: str

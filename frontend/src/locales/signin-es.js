@@ -266,6 +266,7 @@ export default {
   "signin.use_passkey": "Usar una llave de acceso",
   "signin.verify": "Verificar e iniciar sesión",
   "signin.verifying": "Comprobando…",
+  "srv.helper_ended": "El tiempo de este ayudante ha terminado. Un administrador puede darle más tiempo.",
   "srv.outside_hours_daily": "Puedes iniciar sesión todos los días de {start} a {end} (hora del servidor).",
   "srv.outside_hours_days": "Puedes iniciar sesión estos días de {start} a {end}: {days} (hora del servidor).",
   "srv.place_not_a_folder": "{path} es un enlace, no una carpeta: no se ha cambiado nada.",

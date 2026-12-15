@@ -14,6 +14,7 @@ const ROLE_NAMES = {
   auditor: () => t('role.auditor', 'Viewer'),
   kid: () => t('role.kid', 'Kid'),
   guest: () => t('role.guest', 'Guest'),
+  helper: () => t('role.helper', 'Helper'), // a sign-in for a limited time (mkt-g)
 };
 
 export const ROLE_IDS = Object.keys(ROLE_NAMES);

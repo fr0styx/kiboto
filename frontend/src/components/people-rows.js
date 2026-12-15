@@ -6,6 +6,9 @@ import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { formatDateTime } from '../format.js';
 import { avatarHtml } from './session.js';
+import { helperMark } from './helper-time.js';
+
+const HELPER = 'helper'; // a helper account (mkt-g): a sign-in for a limited time
 
 /** One line on where the person stands. */
 export function personStatus(u) {
@@ -18,7 +21,7 @@ export function personStatus(u) {
 
 /** The marks after the name: two-step sign-in, a storage limit, a private folder not on a pool. */
 export function personMarks(u, quotaText) {
-  const marks = [];
+  const marks = u.role_id === HELPER ? [helperMark(u.helper_ends)] : [];
   if (u.mfa_enabled) marks.push(t('people.mark_two_step', 'Two-step'));
   if (u.storage_quota_bytes > 0) marks.push(t('people.mark_limit', 'Limit {size}', { size: quotaText }));
   if (u.home_place === 'waits') marks.push(t('people.mark_home_waits', 'Folder comes with the first pool'));
@@ -43,7 +46,18 @@ export function personRowHtml(u, { me, roleName, quotaText }) {
       </span>
       ${marks ? `<span class="person-marks">${marks}</span>` : ''}
     </button>
+    ${u.role_id === HELPER ? helperActionsHtml(u) : ''}
   </li>`;
+}
+
+/** A helper's two actions beside the row (never inside its button): more time, and end now. */
+function helperActionsHtml(u) {
+  const id = escapeHtml(u.id);
+  const over = Number(u.helper_ends || 0) <= Date.now() / 1000;
+  return `<span class="person-actions helper-actions">
+      <button type="button" class="btn-pill-toggle is-small" data-helper-more="${id}">${escapeHtml(t('hlp.more_time', 'More time'))}</button>
+      ${over ? '' : `<button type="button" class="btn-pill-toggle is-small is-danger" data-helper-end="${id}">${escapeHtml(t('hlp.end_now', 'End now'))}</button>`}
+    </span>`;
 }
 
 /** An invite still waiting: a row with Cancel invite. */

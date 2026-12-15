@@ -24,7 +24,14 @@
   .person-row { flex-wrap: wrap; }
   .person-open { flex-wrap: wrap; }
   .person-marks { margin-left: 0; }
+  .helper-actions { flex-basis: 100%; margin-left: 46px; }
+  .helper-actions > .btn-pill-toggle { min-height: 44px; }
 }
+/* A helper's sign-in, shown once (mkt-g) */
+.hlp-signin { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--kb-glaze-6); font-size: var(--kb-fs-sm); }
+.hlp-signin > dt { color: var(--kb-text-muted); }
+.hlp-signin > dd { margin: 0; overflow-wrap: anywhere; }
+.hlp-signin code { font-size: var(--kb-fs); font-weight: 700; color: var(--kb-text-strong); user-select: all; }
 
 /* A person's page (SET-19) */
 .person-page { display: flex; flex-direction: column; gap: 14px; }

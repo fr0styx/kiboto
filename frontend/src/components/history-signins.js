@@ -125,6 +125,12 @@ const WORDS = {
   'family_portal.invite': ['seclog.portal_invite', '{user} invited someone to the family portal'],
   'user.data_exported': ['seclog.data_exported', "{user} saved a person's data as a file"],
   'user.data_erased': ['seclog.data_erased', "{user} erased a person's data"],
+  // helper accounts (mkt-g)
+  'helper.added': ['seclog.helper_added', '{user} added a helper'],
+  'helper.extended': ['seclog.helper_more', '{user} gave a helper more time'],
+  'helper.ended': ['seclog.helper_ended', "{user} ended a helper's time early"],
+  'helper.refused': ['seclog.helper_refused', '{user} tried something a helper may not do and was stopped'],
+  'helper.signin_ended': ['seclog.helper_late', '{user} tried to sign in after their time as a helper was over'],
 };
 
 // kinds made from a name (storage.<what>, iscsi.<what>): one sentence for each family

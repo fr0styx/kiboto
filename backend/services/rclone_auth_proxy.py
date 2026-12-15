@@ -27,7 +27,7 @@ if REPO_ROOT not in sys.path:
 
 import logging
 
-from backend import config, legacy_names
+from backend import config, helper_access, legacy_names
 from backend.fsutil import safe_serve_root
 from backend.ignored_errors import ignored
 from backend.passwords import verify_password
@@ -350,6 +350,7 @@ def main():
             user
             and user.get("status") == "active"
             and not user.get("must_change_password")
+            and user.get("role_id") != helper_access.ROLE  # helpers never open files (mkt-g)
             and not smb_has_own_password(user, db_path=db_path)
         ):
             if password and verify_password(password, user.get("password_hash", "")):

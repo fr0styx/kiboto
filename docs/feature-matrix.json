@@ -906,6 +906,14 @@
           "note": "Groups such as family or office are made on People. A group gets a level on a shared folder, and a person's own level there wins. The network shares follow the same levels."
         },
         {
+          "id": "helper_accounts",
+          "name": "Helper accounts: a sign-in for someone helping you, for 1 hour to 7 days",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until an administrator adds one under People with Add a helper: a name, how long (1 hour, 24 hours, 3 days or 7 days) and a note. Kiboto makes the sign-in name and a password, shown once. A helper looks at status and logs and every settings page, changes a short list of settings (time, power profile, fans, front panel, UPS, the test notification) and starts and restarts apps; the server refuses everything else on every request, as it does anything with people, roles, passwords, sign-in rules, access keys or helpers, deleting, anyone's files, photos or private folders, terminals and screens, restoring settings and updates. A helper gets no file-sharing, SFTP or WebDAV account and no place in the family sign-in. At the end time sign-in stops and open sessions end; an administrator can end it early or give more time (at most 7 days from then). People shows Helper and the time left; Activity marks what a helper did, and the administrators get one notice at each helper sign-in. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "root_admin_passwords",
           "name": "Root work allowed only with an administrator's password the root service checks",
           "beside": "no",

@@ -1,0 +1,10 @@
+/* A helper's own note at the top of the desktop (mkt-g) */
+.helper-note { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 9000; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; max-width: min(640px, calc(100vw - 24px)); padding: 8px 8px 8px 14px; border-radius: 12px; border: 1px solid var(--kb-line-12); background: var(--kb-surface); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: var(--kb-elev-4); color: var(--kb-text); font-size: var(--kb-fs-sm); }
+.helper-note-text { font-weight: 600; color: var(--kb-text-strong); }
+.helper-note-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.helper-note-close { margin-left: auto; min-width: 32px; min-height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-muted); font-size: var(--kb-fs); cursor: pointer; }
+.helper-note-close:hover, .helper-note-close:focus-visible { background: var(--kb-glaze-8); color: var(--kb-text); }
+@media (max-width: 600px) {
+  .helper-note { top: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: calc(100vw - 24px); }
+  .helper-note-close { min-width: 44px; min-height: 44px; }
+}

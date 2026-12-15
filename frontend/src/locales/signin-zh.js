@@ -266,6 +266,7 @@ export default {
   "signin.use_passkey": "使用通行密钥",
   "signin.verify": "验证并登录",
   "signin.verifying": "正在验证…",
+  "srv.helper_ended": "这个协助者的时间已结束。管理员可以再给一些时间。",
   "srv.outside_hours_daily": "你可以在每天 {start} 至 {end} 登录（服务器时间）。",
   "srv.outside_hours_days": "你可以在这些日子的 {start} 至 {end} 登录：{days}（服务器时间）。",
   "srv.place_not_a_folder": "{path} 是链接，不是文件夹：没有做任何更改。",

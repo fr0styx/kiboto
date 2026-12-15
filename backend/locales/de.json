@@ -131,6 +131,8 @@
  "alert.heat_warn_apps.title": "Zu heiß: Die Apps werden womöglich beendet",
  "alert.held.more": "Und {n} weitere in der Glocke.",
  "alert.held.title": "Meldungen, die auf Sie gewartet haben: {n}",
+ "alert.helper_signin.msg": "{name} hat sich als Helfer von {ip} angemeldet. Sie können den Zugang in Einstellungen › Personen vorzeitig beenden.",
+ "alert.helper_signin.title": "Ein Helfer hat sich angemeldet",
  "alert.kept_copies.msg": "Wiederherstellungen und Zurücksetzungen haben die Ordner so aufbewahrt, wie sie vorher waren. Prüfen Sie sie und löschen Sie unter Speicher, Pools, Aufbewahrte Kopien die, die Sie nicht mehr brauchen. Kiboto löscht sie nie von selbst.",
  "alert.kept_copies.title": "{n, plural, one {# aufbewahrte Kopie belegt} other {# aufbewahrte Kopien belegen}} {size}",
  "alert.link_locked.msg": "Ihr Freigabelink für {label} hat innerhalb einer Stunde {n} falsche Passwörter erhalten und ist darum für {minutes} Minuten gesperrt. Wenn Sie damit nicht gerechnet haben, löschen Sie den Link oder geben Sie ihm ein längeres Passwort.",
