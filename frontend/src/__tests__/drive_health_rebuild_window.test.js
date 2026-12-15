@@ -129,7 +129,11 @@ describe('Drive Health window, rebuilt', () => {
     expect(hook('replace').hidden).toBe(false);
     hook('check').click();
     hook('replace').click();
-    expect(window.openDriveCheck).toHaveBeenCalledWith('sdb');
+    // with its name, kind, readings and the temperature limits, for the stepper in the window
+    expect(window.openDriveCheck).toHaveBeenCalledWith(
+      'sdb',
+      expect.objectContaining({ name: expect.any(String), limits: null })
+    );
     // with the front of the NAS for its bay step
     expect(window.openDriveReplace).toHaveBeenCalledWith('sdb', { bays: expect.any(String) });
   });

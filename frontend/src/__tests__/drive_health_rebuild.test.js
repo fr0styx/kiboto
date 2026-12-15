@@ -506,7 +506,7 @@ describe('compare and the bay map', () => {
     expect([...host.querySelectorAll('[data-label="Risk"]')].map((c) => c.textContent)).toContain('usual');
   });
 
-  it('draws the bays with the drive in each, and a bay opens its drive', () => {
+  it('names the bays and M.2 slots (the compare view draws the front of the NAS instead of a map)', () => {
     const config = {
       bays: [
         { slot_index: 1, is_populated: true, disk: { dev: 'sda' } },
@@ -516,14 +516,7 @@ describe('compare and the bay map', () => {
       nvme_slots: [{ slot_index: 1, disk: { dev: 'nvme0n1' } }],
     };
     expect(B.baySlots(config).map((s) => s.label)).toEqual(['Bay 1', 'Top', 'Bay 3', 'M.2 slot 1']);
-    const pick = vi.fn();
-    const map = B.bayMap(config, drives, pick);
-    expect(map.querySelectorAll('.dh-bay').length).toBe(4);
-    expect(map.querySelector('.dh-bay.is-empty').textContent).toContain('Empty');
-    map.querySelector('button.dh-bay.is-soon').click();
-    expect(pick).toHaveBeenCalledWith('sdb');
-    expect(B.bayMap({ bays: [] }, drives, pick)).toBeNull();
-    expect(B.bayMap(null, drives, pick)).toBeNull();
+    expect('bayMap' in B).toBe(false);
   });
 
   it('reads the bay layout, or none when it cannot be read', async () => {

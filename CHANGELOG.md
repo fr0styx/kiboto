@@ -184,6 +184,12 @@ The old Links I shared window is gone: Start, the share sheet's All my links and
 
 Files: Bring photos home is one guided dialog in three steps (where from, the check or the Apple sign-in, where to) that shows the space it needs and how the photos are filed, and it opens from Files › New and the empty Photos page too.
 
+Drive Health › Compare all drives is redrawn: the drawn front of the NAS on top, cards for the hottest drive, the one wearing fastest, the oldest and one whose warranty ended, then every drive in a table, worst score first, with bars against each drive's warning limit and what stands out tinted. Hard drives or SSDs alone with one tap. A sleeping drive shows its last reading and when it was taken, and nothing is woken.
+
+The full new-drive check now opens inside Drive Health as steps down the side: choosing with or without erasing is the first step (the serial number is typed in place), and the running step shows its percent, a grid of the drive's surface, the speed, the drive's temperature and where it pauses, the counters it watches and how it can end.
+
+On a phone the compare table is one card per drive and the new-drive check is one column.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

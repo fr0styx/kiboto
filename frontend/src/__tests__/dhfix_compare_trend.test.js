@@ -44,13 +44,13 @@ describe('the trend column', () => {
   it('shows words with an arrow screen readers skip, and sorts worse first', () => {
     const timelines = { A: [verdict(1, 'watch', 'ok')], B: [verdict(1, 'ok', 'soon_replace')], C: [] };
     const box = CMP.compareTable(DRIVES, {}, vi.fn(), 'trend', false, { timelines });
-    const heads = [...box.querySelectorAll('thead th')].map((th) => th.textContent);
+    const heads = [...box.querySelectorAll('thead th')].map((th) => th.textContent.replace(/ [↓↑]$/, ''));
     expect(heads).toContain('30-day trend');
     const col = heads.indexOf('30-day trend');
     const rows = [...box.querySelectorAll('tbody tr')];
-    expect(rows.map((r) => r.querySelector('th').textContent)).toEqual(['Beta (sdb)', 'Gamma (sdc)', 'Alpha (sda)']);
+    expect(rows.map((r) => r.querySelector('th strong').textContent)).toEqual(['Beta', 'Gamma', 'Alpha']);
     const cell = rows[0].children[col];
-    expect(cell.querySelector('[aria-hidden="true"]').textContent.trim()).toBe('↓');
+    expect(cell.querySelector('[aria-hidden="true"]').textContent.trim()).toBe('↘');
     expect(cell.querySelector('.sr-only').textContent).toBe('Compared with 30 days ago:');
     expect(cell.textContent).toContain('Worse');
     expect(cell.title).toBe('Compared with 30 days ago: Worse');

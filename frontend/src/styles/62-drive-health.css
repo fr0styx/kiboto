@@ -87,13 +87,6 @@
 .dh-notes-edit { margin-top: 8px; }
 .dh-ack { margin-top: 6px; font-size: var(--kb-fs-xs, 12px); color: var(--muted); }
 .dh-finding .btn-pill-toggle[data-dh-ack] { margin-left: 8px; }
-.dh-compare-open { margin-top: 8px; }
-.dh-compare-table th, .dh-compare-table td { padding: 6px 8px; border-bottom: 1px solid var(--track); vertical-align: middle; }
-.dh-compare-table thead th { white-space: nowrap; }
-.dh-sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.dh-sort:hover, .dh-sort:focus-visible { text-decoration: underline; }
-th[aria-sort] .dh-sort { color: var(--kb-text); font-weight: 700; }
-th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Every value of a drive, and the drives taken out (drive-health-values.js) */
 .dh-values-title { margin: 14px 0 4px; font-size: 13px; }
@@ -198,23 +191,6 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 .dh-raw-wrap > summary { cursor: pointer; color: var(--kb-text-accent); font-size: var(--kb-fs-sm, 13px); }
 
 /* Compare: a wide table scrolls on its own; the bay map */
-.dh-compare-scroll { overflow-x: auto; }
-:root body.phone-shell .dh-compare-table > tbody > tr { border-bottom: 1px solid var(--track); }
-:root body.phone-shell .dh-compare-table > tbody > tr > th { display: block; padding: 0 0 4px; border: 0; font-weight: 700; }
-:root body.phone-shell .dh-compare-table > tbody > tr > td { border: 0; }
-.dh-bays { margin: 10px 0; }
-.dh-bays h4 { margin: 0 0 6px; font-size: 14px; }
-.dh-bay-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.dh-bay { width: 100%; min-height: 72px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--track); border-left-width: 4px; background: var(--card); color: var(--kb-text); text-align: left; font: inherit; }
-button.dh-bay { cursor: pointer; }
-button.dh-bay:hover, button.dh-bay:focus-visible { background: var(--card-hi); }
-.dh-bay.is-ok { border-left-color: var(--ok2); }
-.dh-bay.is-watch { border-left-color: var(--warn); }
-.dh-bay.is-soon { border-left-color: var(--crit); }
-.dh-bay.is-now { border-left-color: var(--crit); }
-.dh-bay.is-empty { opacity: 0.6; border-style: dashed; }
-.dh-bay-label { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
-.dh-bay-drive { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 /* The report printed from a hidden frame */
 .dh-print-frame { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
@@ -235,6 +211,6 @@ button.dh-bay:hover, button.dh-bay:focus-visible { background: var(--card-hi); }
 :root body.phone-shell .drive-health-window .dh-tl-text { grid-column: 1 / -1; }
 :root body.phone-shell .drive-health-window .dhr-cards { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-test-buttons .btn-pill-toggle { min-height: 44px; }
-.dh-trend.is-worse { color: var(--crit); }
+.dh-trend.is-worse { color: var(--kb-text-warn, var(--warn)); }
 .dh-trend.is-better { color: var(--ok2); }
 .dh-trend.is-same { color: var(--muted); }

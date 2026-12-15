@@ -801,7 +801,7 @@ function onWindowClick(e) {
   if (target.closest('[data-dh-io]')) return void mountIo(_win?.querySelector('#dh-io'), _selected);
   const hook = /** @type {HTMLElement | null} */ (target.closest('[data-dh-hook]'));
   if (hook?.dataset.dhHook === 'replace') return void openGuide(_selected);
-  if (hook) return void win.openDriveCheck?.(_selected);
+  if (hook) return void openCheck(_selected);
   if (target.closest('[data-dh-back]')) return void (onPhone() ? showDetailView(false) : showHome());
   const act = /** @type {HTMLElement | null} */ (target.closest('[data-dh-act]'))?.dataset.dhAct;
   if (act === 'refresh') return void checkAwake();
@@ -831,6 +831,19 @@ function openGuide(dev) {
   for (const other of _pools.get(dev)?.others || []) marks.set(other, t('rg.mark_keep', 'Keep in'));
   return /** @type {any} */ (window).openDriveReplace?.(dev, {
     bays: String(miniBaysHtml(_drives, _bayConfig, _bays, marks)),
+  });
+}
+
+/** The full new-drive check in this window, with the drive's bay name, its kind and its readings. */
+function openCheck(dev) {
+  const byDevice = (x) => _drives.find((y) => y.dev === x);
+  const d = byDevice(dev);
+  return /** @type {any} */ (window).openDriveCheck?.(dev, {
+    name: d ? driveName(d, _bays) : '',
+    kind: d ? kindWord(d) : '',
+    reading: () => byDevice(dev),
+    limits: _limits,
+    degrees,
   });
 }
 
@@ -1150,7 +1163,8 @@ async function attrsBySerial(drives) {
   return out;
 }
 
-/** Every drive side by side in the right-hand pane, with a map of the bays; a row opens that drive. */
+/** Every drive side by side in the right-hand pane (board DrivesCompare): the drawn front of the NAS on top,
+ *  then the stand-outs and the table, from stored readings only; a row, a card or a sled opens that drive. */
 export async function showCompare() {
   const pane = _win?.querySelector('#dh-detail');
   if (!pane) return;
@@ -1160,20 +1174,19 @@ export async function showCompare() {
   renderList();
   const drives = _drives;
   const pick = (dev) => selectDrive(dev);
-  pane.replaceChildren(compareTable(drives, _notes, pick));
+  const ctx = () => ({
+    bays: _bays,
+    pools: _pools,
+    limits: _limits,
+    front: baysHtml(drives, _bayConfig, _bays, { phone: onPhone(), pools: _pools, limits: _limits, notes: _notes }),
+  });
+  pane.replaceChildren(compareTable(drives, _notes, pick, 'score', false, ctx()));
   showDetailView(true);
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'dh-back';
-  back.dataset.dhBack = '';
-  back.textContent = t('dhp.back', 'All drives');
-  const [attrs, timelines, bays] = await Promise.all([
-    attrsBySerial(drives),
-    timelinesBySerial(drives),
-    import('./drive-health-bays.js').then(async (m) => m.bayMap(await m.readBays(), drives, pick)),
-  ]);
+  const [attrs, timelines] = await Promise.all([attrsBySerial(drives), timelinesBySerial(drives)]);
   if (_view !== 'compare' || !pane.querySelector('.dh-compare')) return; // a drive was opened meanwhile
-  pane.replaceChildren(back, compareTable(drives, _notes, pick, 'health', false, { attrs, timelines, bays }));
+  const hadFocus = pane.contains(document.activeElement);
+  pane.replaceChildren(compareTable(drives, _notes, pick, 'score', false, { ...ctx(), attrs, timelines }));
+  if (hadFocus) /** @type {HTMLElement | null} */ (pane.querySelector('#dh-detail-title'))?.focus();
 }
 
 /** The purchase and warranty form in place of "About this drive". */
