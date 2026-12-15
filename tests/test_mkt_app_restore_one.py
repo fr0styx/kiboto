@@ -273,7 +273,9 @@ def test_no_room_is_refused_with_the_numbers_before_anything_is_written(home, ar
     with pytest.raises(aro.Refused) as e:
         aro.start(APP, f"archive:{archive['id']}", "copy")
     assert e.value.code == "no_room" and e.value.params == {"need": plan["need_bytes"], "free": 10}
-    assert home["jobs"].list(everyone=True)["active"] == [] and not (home["apps"] / "kuma-restored-15dec").exists()
+    # only this module's restore jobs: on a shared CI worker another test may leave its own job (a SMART test) running
+    restores = [j for j in home["jobs"].list(everyone=True)["active"] if j["kind"] == "restore"]
+    assert restores == [] and not (home["apps"] / "kuma-restored-15dec").exists()
 
 
 def test_another_apps_backup_is_refused(home, archive):
@@ -368,7 +370,7 @@ def test_cancel_during_an_off_site_copy_removes_it(home, offsite):
     holder = {}
 
     def cancel():
-        [job] = home["jobs"].list(everyone=True)["active"]
+        [job] = [j for j in home["jobs"].list(everyone=True)["active"] if j["kind"] == "restore"]
         holder["job"] = job["id"]
         assert home["jobs"].cancel(job["id"])
 
