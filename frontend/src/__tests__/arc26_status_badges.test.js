@@ -24,7 +24,7 @@ describe('status badges', () => {
     document.body.innerHTML = '<span id="preset-state-badge"></span>';
     state.dashVis = { ...defaultVis };
     evaluateActivePreset();
-    expect(document.getElementById('preset-state-badge').textContent).toBe('DEFAULT');
+    expect(document.getElementById('preset-state-badge').textContent).toBe('Default');
     state.dashVis = {
       'metric-storage': false,
       'metric-cpu': true,
@@ -34,11 +34,11 @@ describe('status badges', () => {
       'metric-disks': true,
     };
     evaluateActivePreset();
-    expect(document.getElementById('preset-state-badge').textContent).toBe('THERMAL');
+    expect(document.getElementById('preset-state-badge').textContent).toBe('Thermal');
     state.dashVis = { ...defaultVis, 'metric-cpu': !defaultVis['metric-cpu'], 'metric-net': !defaultVis['metric-net'] };
     await setLanguage('de');
     evaluateActivePreset();
-    expect(document.getElementById('preset-state-badge').textContent).toBe('EIGENE');
+    expect(document.getElementById('preset-state-badge').textContent).toBe('Eigene');
   });
 
   it('shows the manual fan speed', async () => {

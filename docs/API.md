@@ -1422,7 +1422,7 @@ request and response schemas.
 | `POST` | `/api/v1/lcd/cycle` | any of `system:config`, `hardware:fans` | Post Lcd Cycle |
 | `GET` | `/api/v1/lcd/page` | any of `hardware:read`, `system:view` | Get Lcd Page |
 | `POST` | `/api/v1/lcd/page` | any of `system:config`, `hardware:fans` | Post Lcd Page |
-| `GET` | `/api/v1/lcd/preview.png` | any of `hardware:read`, `system:view` | The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG |
+| `GET` | `/api/v1/lcd/preview.png` | any of `hardware:read`, `system:view` | The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG: the page now on the screen, or the one asked for |
 | `GET` | `/api/v1/lcd/splash` | any of `hardware:read`, `system:view` | The front screen's start-up and shutdown animation: each choice and any own animation |
 | `PUT` | `/api/v1/lcd/splash` | `system:config` | Put Lcd Splash |
 | `DELETE` | `/api/v1/lcd/splash/{which}/own` | `system:config` | Delete Lcd Splash Own |

@@ -205,6 +205,10 @@ export function showPart(entry, root = document) {
   return part;
 }
 
+// groups whose Overview line stays on the Overview: Hardware & power's ("UPS 100 % · Quiet · 34 °C")
+// says nothing on its pages, which show the UPS, the fans and the temperatures themselves (fpfix-a)
+export const NO_PAGE_LINE = new Set(['hardware']);
+
 /**
  * The line under a page's name (setui-c, SettingsPage): how its group stands, as the Overview's row
  * says it, and "Changes save at once" on a page where every switch saves as it is changed (marked
@@ -238,7 +242,10 @@ export function syncPageHead(entry, group, hub, root = document) {
   phoneBar(head, entry, root);
   if (own) return head;
   const name = /** @type {HTMLElement | null} */ (group)?.dataset.settingsGroup || '';
-  const row = name ? root.querySelector(`.mgmt-home-row[data-home-group="${name}"] .mgmt-home-row-line`) : null;
+  const row =
+    name && !NO_PAGE_LINE.has(name)
+      ? root.querySelector(`.mgmt-home-row[data-home-group="${name}"] .mgmt-home-row-line`)
+      : null;
   const line = /** @type {HTMLElement} */ (head.querySelector('.mgmt-page-line'));
   line.textContent = row?.textContent?.trim() || '';
   line.hidden = !line.textContent;

@@ -231,7 +231,10 @@ def test_the_streamline_layout_is_drawn_when_chosen():
     classic = lcd_pil.render_frame({**stats, "layout": {"style": "classic"}}, page=0, now=at).tobytes()
     streamline = lcd_pil.render_frame({**stats, "layout": {"style": "streamline"}}, page=0, now=at).tobytes()
     assert classic != streamline
-    # other pages are the same in both styles
-    assert lcd_pil.render_frame({**stats, "layout": {"style": "streamline"}}, page=1, now=at).tobytes() == (
+    # "Big and clear" is every page's style (fpfix-a); the clock page is large in both
+    assert lcd_pil.render_frame({**stats, "layout": {"style": "streamline"}}, page=1, now=at).tobytes() != (
         lcd_pil.render_frame({**stats, "layout": {"style": "classic"}}, page=1, now=at).tobytes()
+    )
+    assert lcd_pil.render_frame({**stats, "layout": {"style": "streamline"}}, page=4, now=at).tobytes() == (
+        lcd_pil.render_frame({**stats, "layout": {"style": "classic"}}, page=4, now=at).tobytes()
     )

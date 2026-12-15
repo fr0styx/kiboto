@@ -219,13 +219,11 @@ export function applyLcdTheme(themeName, customAccent = null, textClarity = null
     el.textContent = t('console.net', 'Network I/O');
   });
 
-  if ($('lbl-module-storage'))
-    $('lbl-module-storage').textContent = t('settings.mod_storage', 'Storage (donut & capacity)');
-  if ($('lbl-module-cpu')) $('lbl-module-cpu').textContent = t('settings.mod_cpu', 'CPU gauge');
-  if ($('lbl-module-fans')) $('lbl-module-fans').textContent = t('settings.mod_fans', 'Fans & uptime');
-  if ($('lbl-module-disks'))
-    $('lbl-module-disks').textContent = t('settings.mod_disks', 'Drives tray (system, data, cache)');
-  if ($('lbl-module-net')) $('lbl-module-net').textContent = t('settings.mod_net', 'Network throughput');
+  if ($('lbl-module-storage')) $('lbl-module-storage').textContent = t('settings.mod_storage', 'Storage');
+  if ($('lbl-module-cpu')) $('lbl-module-cpu').textContent = t('settings.mod_cpu', 'Processor');
+  if ($('lbl-module-fans')) $('lbl-module-fans').textContent = t('settings.mod_fans', 'Fans');
+  if ($('lbl-module-disks')) $('lbl-module-disks').textContent = t('settings.mod_disks', 'Drives');
+  if ($('lbl-module-net')) $('lbl-module-net').textContent = t('settings.mod_net', 'Network');
 
   const stageGlow = $('virtual-chassis-lightbar');
   if (stageGlow) {

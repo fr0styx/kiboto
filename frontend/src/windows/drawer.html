@@ -45,13 +45,15 @@
         </div>
       </div>
 
-      <div class="draggable-card drawer-card" data-layout-card-id="sec-lcd-theme" id="sec-lcd-theme">
-        <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-screen"/></svg><span data-i18n="settings.lcd_theme_title">Screen theme</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <span id="lcd-theme-active-badge" data-sample class="preset-state-badge">Cyber teal</span>
+      <!-- Screen theme and Clock (fpfix-a): the Front panel app's rows, a label left, its control right and one plain sub-line -->
+      <section class="draggable-card cpb-card scr-card" data-layout-card-id="sec-lcd-theme" id="sec-lcd-theme" aria-labelledby="lcd-theme-title">
+        <div class="cpb-head">
+          <span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder" aria-hidden="true">⋮⋮</span>
+          <h3 class="cpb-title" id="lcd-theme-title" data-i18n="settings.lcd_theme_title">Screen theme</h3>
+          <span id="lcd-theme-active-badge" data-sample class="cpb-badge">Cyber</span>
         </div>
-        <div class="card-instruction" data-i18n="settings.lcd_theme_desc">Select a color scheme specifically for the physical 640x172 LCD screen and console dashboard.</div>
-        <div class="lcd-theme-picker-row">
+        <p class="cpb-hint" data-i18n="settings.lcd_theme_desc">The colours of the small screen on the front.</p>
+        <div class="lcd-theme-picker-row" role="group" aria-labelledby="lcd-theme-title">
           <button class="lcd-theme-chip active" data-lcd-theme="cyber" title="Cyber Teal" data-i18n-title="settings.lcd_theme_cyber"><span class="lcd-chip-swatch" style="background:#00f0ff;"></span><span class="lcd-chip-label" data-i18n="settings.theme_chip_cyber">Cyber</span></button>
           <button class="lcd-theme-chip" data-lcd-theme="amber" title="Amber Gold" data-i18n-title="settings.theme_amber"><span class="lcd-chip-swatch" style="background:#ffbe40;"></span><span class="lcd-chip-label" data-i18n="settings.theme_chip_amber">Amber</span></button>
           <button class="lcd-theme-chip" data-lcd-theme="emerald" title="Emerald Matrix" data-i18n-title="settings.theme_emerald"><span class="lcd-chip-swatch" style="background:#3bf58b;"></span><span class="lcd-chip-label" data-i18n="settings.theme_chip_emerald">Emerald</span></button>
@@ -60,33 +62,33 @@
           <button class="lcd-theme-chip" data-lcd-theme="crimson" title="Crimson Ruby" data-i18n-title="settings.theme_crimson"><span class="lcd-chip-swatch" style="background:#f43f5e;"></span><span class="lcd-chip-label" data-i18n="settings.theme_chip_crimson">Crimson</span></button>
           <button class="lcd-theme-chip" data-lcd-theme="light" title="Daylight White" data-i18n-title="settings.theme_light"><span class="lcd-chip-swatch" style="background:#f8fafc; border:1px solid #64748b;"></span><span class="lcd-chip-label" data-i18n="settings.theme_chip_light">White</span></button>
         </div>
-        <div class="drw-row">
-          <div class="drw-row-2">
-            <span class="drw-xs-semi-muted" data-i18n="settings.lcd_custom_accent">Custom Accent:</span>
-            <input class="drw-box" type="color" id="lcd-custom-color-picker" aria-label="Custom LCD accent colour" data-i18n-aria-label="a11y.lcd_custom_color" value="#00f0ff">
-            <span class="drw-xs-muted-mono" id="lcd-custom-hex-val">#00F0FF</span>
+        <div class="cpb-row">
+          <span class="cpb-label" id="lcd-own-colour-label" data-i18n="settings.custom_accent_label">Your own colour</span>
+          <div class="scr-own">
+            <label class="scr-swatch" title="Your own colour" data-i18n-title="settings.custom_accent_label"><input type="color" id="lcd-custom-color-picker" aria-labelledby="lcd-own-colour-label" value="#00f0ff"></label>
+            <span class="scr-hex" id="lcd-custom-hex-val">#00F0FF</span>
+            <button id="lcd-reset-accent-btn" type="button" class="btn-pill-toggle cpb-btn" data-i18n="settings.reset_accent">Use the theme’s colour</button>
           </div>
-          <button id="lcd-reset-accent-btn" class="btn-pill-toggle is-small" data-i18n="settings.reset_accent">↺ Reset</button>
         </div>
-        <div class="drw-row-box">
+        <div class="cpb-tr">
           <div>
-            <div class="drw-xs-bold-strong" data-i18n="settings.text_clarity_title">High-contrast text on the screen</div>
-            <div class="drw-xs-muted" data-i18n="settings.text_clarity_desc">Keeps lettering crisp white to eliminate chromatic blur on 640x172 LCD while accenting gauges.</div>
+            <span class="cpb-label" id="lcd-clarity-label" data-i18n="settings.text_clarity_title">Crisp white text</span>
+            <span class="cpb-hint" id="lcd-clarity-desc" data-i18n="settings.text_clarity_desc">Letters in white; the colour stays on the rings and bars.</span>
           </div>
-          <label class="switch"><input type="checkbox" id="lcd-text-clarity-toggle" aria-label="Sharper LCD text" data-i18n-aria-label="a11y.lcd_text_clarity" checked><span class="toggle-slider"></span></label>
+          <label class="switch cpb-switch"><input type="checkbox" id="lcd-text-clarity-toggle" aria-labelledby="lcd-clarity-label" aria-describedby="lcd-clarity-desc" checked><span class="toggle-slider"></span></label>
         </div>
-      </div>
+      </section>
 
-      <div class="draggable-card drawer-card" data-layout-card-id="sec-clock">
-        <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-clock"/></svg><span data-i18n="settings.clock_tz_title">Clock & timezone</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+      <section class="draggable-card cpb-card scr-card" data-layout-card-id="sec-clock" aria-labelledby="clock-card-title">
+        <div class="cpb-head">
+          <span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder" aria-hidden="true">⋮⋮</span>
+          <h3 class="cpb-title" id="clock-card-title" data-i18n="settings.clock_tz_title">Clock and time zone</h3>
         </div>
-        <div class="card-instruction" data-i18n="settings.clock_one_place">The time zone and the 12- or 24-hour clock are set in one place, for the desktop, this screen and the server.</div>
-        <div class="clock-one-place">
-          <span id="clock-summary" class="clock-summary" data-sample>Local time · 24-hour</span>
-          <button type="button" id="btn-clock-open-settings" class="btn-pill-toggle is-small" data-i18n="settings.clock_change">Change in Settings</button>
+        <div class="cpb-row">
+          <span id="clock-summary" class="cpb-hint" data-sample>Local time · 24-hour</span>
+          <button type="button" id="btn-clock-open-settings" class="btn-pill-toggle cpb-btn" data-i18n="settings.clock_change">Change in Settings</button>
         </div>
-      </div>
+      </section>
 
 
 
@@ -130,141 +132,83 @@
         </div>
       </div>
 
-      <div class="draggable-card drawer-card" data-layout-card-id="sec-presets">
-        <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.presets_title">Preset layouts</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <span id="preset-state-badge" class="preset-state-badge" data-sample>DEFAULT ENGAGED</span>
+      <!-- The overview's cards (fpfix-a): presets tick them for you; lcd_pil draws only the ticked ones -->
+      <section class="draggable-card cpb-card scr-card" data-layout-card-id="sec-modules" id="sec-modules" aria-labelledby="lcd-modules-title">
+        <div class="cpb-head">
+          <span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder" aria-hidden="true">⋮⋮</span>
+          <h3 class="cpb-title" id="lcd-modules-title" data-i18n="settings.modules_title">Overview cards</h3>
+          <span id="preset-state-badge" class="cpb-badge" data-sample>Default</span>
         </div>
-        <div class="card-instruction" data-i18n="settings.presets_desc">1-click dashboard module arrangements.</div>
-        <div class="preset-grid-enhanced">
-          <button class="preset-btn-card active" data-preset="default">
-            <span class="preset-icon">🗂️</span>
-            <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_default">Default (all active)</span>
-              <span class="preset-desc" data-i18n="settings.preset_default_desc">Storage, CPU, RAM, fans, net, disks</span>
-            </div>
-          </button>
-          <button class="preset-btn-card" data-preset="thermal">
-            <span class="preset-icon">🌡️</span>
-            <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_thermal">Thermal focus</span>
-              <span class="preset-desc" data-i18n="settings.preset_thermal_desc">Processor, fans and drives only</span>
-            </div>
-          </button>
-          <button class="preset-btn-card" data-preset="storage">
-            <span class="preset-icon">💾</span>
-            <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_storage">Storage heavy</span>
-              <span class="preset-desc" data-i18n="settings.preset_storage_desc">Array capacity & Drives</span>
-            </div>
-          </button>
-          <button class="preset-btn-card" data-preset="disks-only">
-            <span class="preset-icon">💽</span>
-            <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_disks">Disks only</span>
-              <span class="preset-desc" data-i18n="settings.preset_disks_desc">Full screen storage expanse</span>
-            </div>
-          </button>
-        </div>
-        <div class="preset-footer-row">
-          <span class="drw-xs-bold-muted" data-i18n="settings.custom_preset_storage">Custom layout storage</span>
-          <button id="btn-save-custom-preset" class="btn-save-preset"><span aria-hidden="true">💾</span> <span data-i18n="settings.btn_save_my_preset">Save as my preset</span></button>
-        </div>
-      </div>
-
-      <div class="draggable-card drawer-card" data-layout-card-id="sec-modules">
-        <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.modules_title">Screen modules and size</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-        </div>
-        <div class="card-instruction" data-i18n="settings.modules_desc">Toggle visibility and select compact or full gauge scaling for each module. (Drag cards inside the Live Preview above to reorder).</div>
-
-        <div id="dash-reorder-container" class="dash-reorder-flow drw-x-4">
-          
-          <div class="dash-module-item" data-metric-target="metric-storage">
-            <div class="dash-item-info">
-              <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-storage" data-i18n="settings.mod_storage">Storage (donut & capacity)</span>
-                <span class="dash-live-badge" id="telemetry-badge-storage">--</span>
-              </div>
-            </div>
-            <div class="seg-size-selector">
-              <button class="seg-size-btn" data-metric-id="metric-storage" data-size="compact" data-i18n="dr.compact">Compact</button>
-              <button class="seg-size-btn active" data-metric-id="metric-storage" data-size="full" data-i18n="dr.full">Full</button>
-            </div>
-            <label class="switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-storage" aria-label="Show storage" data-i18n-aria-label="a11y.show_storage" checked><span class="toggle-slider"></span></label>
-          </div>
-
-          <div class="dash-module-item" data-metric-target="metric-cpu">
-            <div class="dash-item-info">
-              <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-cpu" data-i18n="settings.mod_cpu">CPU gauge</span>
-                <span class="dash-live-badge" id="telemetry-badge-cpu">--</span>
-              </div>
-            </div>
-            <div class="seg-size-selector">
-              <button class="seg-size-btn" data-metric-id="metric-cpu" data-size="compact" data-i18n="dr.compact">Compact</button>
-              <button class="seg-size-btn active" data-metric-id="metric-cpu" data-size="full" data-i18n="dr.full">Full</button>
-            </div>
-            <label class="switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-cpu" aria-label="Show CPU" data-i18n-aria-label="a11y.show_cpu" checked><span class="toggle-slider"></span></label>
-          </div>
-
-          <div class="dash-module-item" data-metric-target="metric-mem">
-            <div class="dash-item-info">
-              <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-mem" data-i18n="settings.mod_mem">Memory gauge</span>
-                <span class="dash-live-badge" id="telemetry-badge-mem">--</span>
-              </div>
-            </div>
-            <div class="seg-size-selector">
-              <button class="seg-size-btn" data-metric-id="metric-mem" data-size="compact" data-i18n="dr.compact">Compact</button>
-              <button class="seg-size-btn active" data-metric-id="metric-mem" data-size="full" data-i18n="dr.full">Full</button>
-            </div>
-            <label class="switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-mem" aria-label="Show memory" data-i18n-aria-label="a11y.show_memory" checked><span class="toggle-slider"></span></label>
-          </div>
-
-          <div class="dash-module-item" data-metric-target="metric-fans">
-            <div class="dash-item-info">
-              <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-fans" data-i18n="settings.mod_fans">Fans & uptime</span>
-                <span class="dash-live-badge" id="telemetry-badge-fans">--</span>
-              </div>
-            </div>
-            <div class="seg-size-selector">
-              <button class="seg-size-btn" data-metric-id="metric-fans" data-size="compact" data-i18n="dr.compact">Compact</button>
-              <button class="seg-size-btn active" data-metric-id="metric-fans" data-size="full" data-i18n="dr.full">Full</button>
-            </div>
-            <label class="switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-fans" aria-label="Show fans" data-i18n-aria-label="a11y.show_fans" checked><span class="toggle-slider"></span></label>
-          </div>
-
-          <div class="dash-module-item" data-metric-target="metric-net">
-            <div class="dash-item-info">
-              <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-net" data-i18n="settings.mod_net">Network throughput</span>
-                <span class="dash-live-badge" id="telemetry-badge-net">--</span>
-              </div>
-            </div>
-            <div class="seg-size-selector">
-              <button class="seg-size-btn" data-metric-id="metric-net" data-size="compact" data-i18n="dr.compact">Compact</button>
-              <button class="seg-size-btn active" data-metric-id="metric-net" data-size="full" data-i18n="dr.full">Full</button>
-            </div>
-            <label class="switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-net" aria-label="Show network" data-i18n-aria-label="a11y.show_network" checked><span class="toggle-slider"></span></label>
-          </div>
-
-          <div class="dash-module-item" data-metric-target="metric-disks">
-            <div class="dash-item-info">
-              <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-disks" data-i18n="settings.mod_disks">Drives tray (system, data, cache)</span>
-                <span class="dash-live-badge" id="telemetry-badge-disks">--</span>
-              </div>
-            </div>
-            <div class="seg-size-selector">
-              <button class="seg-size-btn" data-metric-id="metric-disks" data-size="compact" data-i18n="dr.compact">Compact</button>
-              <button class="seg-size-btn active" data-metric-id="metric-disks" data-size="full" data-i18n="dr.full">Full</button>
-            </div>
-            <label class="switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-disks" aria-label="Show disks" data-i18n-aria-label="a11y.show_disks" checked><span class="toggle-slider"></span></label>
+        <p class="cpb-hint" data-i18n="settings.modules_desc">What the overview page shows. A preset ticks the cards for you.</p>
+        <div class="cpb-row">
+          <span class="cpb-label" id="lcd-presets-label" data-i18n="settings.presets_title">Presets</span>
+          <div class="scr-presets" role="group" aria-labelledby="lcd-presets-label">
+            <button type="button" class="preset-btn-card scr-chip active" data-preset="default"><span class="preset-name" data-i18n="settings.preset_default">Default</span></button>
+            <button type="button" class="preset-btn-card scr-chip" data-preset="thermal"><span class="preset-name" data-i18n="settings.preset_thermal">Thermal</span></button>
+            <button type="button" class="preset-btn-card scr-chip" data-preset="storage"><span class="preset-name" data-i18n="settings.preset_storage">Storage</span></button>
+            <button type="button" class="preset-btn-card scr-chip" data-preset="disks-only"><span class="preset-name" data-i18n="settings.preset_disks">Disks</span></button>
           </div>
         </div>
-      </div>
+        <div id="dash-reorder-container" class="dash-reorder-flow scr-ticks">
+          <div class="dash-module-item scr-tick" data-metric-target="metric-storage">
+            <span class="cpb-label" id="lbl-module-storage" data-i18n="settings.mod_storage">Storage</span>
+            <span class="dash-live-badge" id="telemetry-badge-storage">--</span>
+            <div class="seg-size-selector" role="group" aria-labelledby="lbl-module-storage">
+              <button type="button" class="seg-size-btn" data-metric-id="metric-storage" data-size="compact" data-i18n="dr.compact">Compact</button>
+              <button type="button" class="seg-size-btn active" data-metric-id="metric-storage" data-size="full" data-i18n="dr.full">Full</button>
+            </div>
+            <label class="switch cpb-switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-storage" aria-labelledby="lbl-module-storage" checked><span class="toggle-slider"></span></label>
+          </div>
+          <div class="dash-module-item scr-tick" data-metric-target="metric-cpu">
+            <span class="cpb-label" id="lbl-module-cpu" data-i18n="settings.mod_cpu">Processor</span>
+            <span class="dash-live-badge" id="telemetry-badge-cpu">--</span>
+            <div class="seg-size-selector" role="group" aria-labelledby="lbl-module-cpu">
+              <button type="button" class="seg-size-btn" data-metric-id="metric-cpu" data-size="compact" data-i18n="dr.compact">Compact</button>
+              <button type="button" class="seg-size-btn active" data-metric-id="metric-cpu" data-size="full" data-i18n="dr.full">Full</button>
+            </div>
+            <label class="switch cpb-switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-cpu" aria-labelledby="lbl-module-cpu" checked><span class="toggle-slider"></span></label>
+          </div>
+          <div class="dash-module-item scr-tick" data-metric-target="metric-mem">
+            <span class="cpb-label" id="lbl-module-mem" data-i18n="settings.mod_mem">Memory</span>
+            <span class="dash-live-badge" id="telemetry-badge-mem">--</span>
+            <div class="seg-size-selector" role="group" aria-labelledby="lbl-module-mem">
+              <button type="button" class="seg-size-btn" data-metric-id="metric-mem" data-size="compact" data-i18n="dr.compact">Compact</button>
+              <button type="button" class="seg-size-btn active" data-metric-id="metric-mem" data-size="full" data-i18n="dr.full">Full</button>
+            </div>
+            <label class="switch cpb-switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-mem" aria-labelledby="lbl-module-mem" checked><span class="toggle-slider"></span></label>
+          </div>
+          <div class="dash-module-item scr-tick" data-metric-target="metric-fans">
+            <span class="cpb-label" id="lbl-module-fans" data-i18n="settings.mod_fans">Fans</span>
+            <span class="dash-live-badge" id="telemetry-badge-fans">--</span>
+            <div class="seg-size-selector" role="group" aria-labelledby="lbl-module-fans">
+              <button type="button" class="seg-size-btn" data-metric-id="metric-fans" data-size="compact" data-i18n="dr.compact">Compact</button>
+              <button type="button" class="seg-size-btn active" data-metric-id="metric-fans" data-size="full" data-i18n="dr.full">Full</button>
+            </div>
+            <label class="switch cpb-switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-fans" aria-labelledby="lbl-module-fans" checked><span class="toggle-slider"></span></label>
+          </div>
+          <div class="dash-module-item scr-tick" data-metric-target="metric-net">
+            <span class="cpb-label" id="lbl-module-net" data-i18n="settings.mod_net">Network</span>
+            <span class="dash-live-badge" id="telemetry-badge-net">--</span>
+            <div class="seg-size-selector" role="group" aria-labelledby="lbl-module-net">
+              <button type="button" class="seg-size-btn" data-metric-id="metric-net" data-size="compact" data-i18n="dr.compact">Compact</button>
+              <button type="button" class="seg-size-btn active" data-metric-id="metric-net" data-size="full" data-i18n="dr.full">Full</button>
+            </div>
+            <label class="switch cpb-switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-net" aria-labelledby="lbl-module-net" checked><span class="toggle-slider"></span></label>
+          </div>
+          <div class="dash-module-item scr-tick" data-metric-target="metric-disks">
+            <span class="cpb-label" id="lbl-module-disks" data-i18n="settings.mod_disks">Drives</span>
+            <span class="dash-live-badge" id="telemetry-badge-disks">--</span>
+            <div class="seg-size-selector" role="group" aria-labelledby="lbl-module-disks">
+              <button type="button" class="seg-size-btn" data-metric-id="metric-disks" data-size="compact" data-i18n="dr.compact">Compact</button>
+              <button type="button" class="seg-size-btn active" data-metric-id="metric-disks" data-size="full" data-i18n="dr.full">Full</button>
+            </div>
+            <label class="switch cpb-switch"><input type="checkbox" class="metric-vis-toggle" data-metric-id="metric-disks" aria-labelledby="lbl-module-disks" checked><span class="toggle-slider"></span></label>
+          </div>
+        </div>
+        <div class="cpb-actions">
+          <button id="btn-save-custom-preset" type="button" class="btn-pill-toggle cpb-btn"><span data-i18n="settings.btn_save_my_preset">Save as my preset</span></button>
+        </div>
+      </section>
     </div>
   </div>
 

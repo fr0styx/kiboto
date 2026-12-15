@@ -729,6 +729,7 @@ _PROCESS_STORES = (
     ("file_activity", "_other_homes"),
     ("firewall", "_PEERS"),
     ("kind_counts", "_KEPT"),
+    ("lcd_pil", "_PREVIEWS"),
     ("place_space", "_LAST"),
     ("share_activity", "_queue"),
     ("share_activity", "_seen"),

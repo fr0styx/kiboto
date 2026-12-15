@@ -341,7 +341,6 @@ export default {
   "settings.backlight_desc": "Control the physical front LCD display brightness and scheduled nighttime dimming.",
   "settings.cpu_hold_label": "Anti-flutter hold delay",
   "settings.language_desc": "Select your preferred language for the Web Studio desktop and hardware management controls.",
-  "settings.reset_accent": "↺ Back to the theme colour",
   "settings.sweep_running": "Sweep running…",
   "settings.tab_buttons": "Copy button",
   "settings.zero_rpm_stop_delay_label": "Wait before stopping",

@@ -56,3 +56,31 @@
   .cpb-select, .cpb-input, .cpb-btn { min-height: 44px; }
   .cpb-path { flex-wrap: wrap; }
 }
+
+/* Screen theme, Overview cards and Clock (fpfix-a): the copy button's rows (a label left, its control right,
+   one plain sub-line), in the Hardware panel, the Front panel app's More and Settings › Hardware & power */
+.scr-card { gap: 12px; }
+.scr-card .cpb-head .drag-handle { color: var(--kb-text-muted); cursor: grab; }
+.scr-card .lcd-theme-chip { min-height: 32px; font-size: var(--kb-fs-sm); }
+.scr-own { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.scr-swatch { position: relative; display: inline-flex; width: 28px; height: 28px; flex-shrink: 0; overflow: hidden; border: 1px solid var(--kb-line-18); border-radius: 50%; cursor: pointer; }
+.scr-swatch input[type="color"] { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); padding: 0; border: 0; cursor: pointer; }
+.scr-hex { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+.scr-presets { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.scr-chip.preset-btn-card { min-height: 32px; min-width: 24px; padding: 0 12px; border: 1px solid var(--kb-line-18); border-radius: 16px; background: none; box-shadow: none; }
+.scr-chip.preset-btn-card:hover { background: var(--kb-glaze-8); transform: none; }
+.scr-chip.preset-btn-card .preset-name { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text); }
+.scr-chip.preset-btn-card.active { background: var(--kb-glaze-12); border-color: var(--brand); box-shadow: var(--kb-sel-mark); }
+.scr-chip.preset-btn-card.active .preset-name { font-weight: 700; color: var(--kb-text-strong); }
+.scr-ticks.dash-reorder-flow { gap: 0; }
+.scr-tick.dash-module-item { gap: 10px; padding: 8px 0; border: 0; border-top: 1px solid var(--kb-line-8); border-radius: 0; background: none; }
+.scr-tick.dash-module-item.disabled { opacity: 1; border-color: var(--kb-line-8); background: none; }
+.scr-tick .cpb-label { flex: 1 1 auto; min-width: 0; }
+.scr-tick .dash-live-badge, .scr-tick .seg-size-selector { flex-shrink: 0; white-space: nowrap; }
+.scr-tick.disabled .cpb-label { color: var(--kb-text-muted); }
+.scr-tick .seg-size-btn { min-height: 28px; min-width: 24px; font-size: var(--kb-fs-sm); }
+
+@media (max-width: 768px) {
+  .scr-card .lcd-theme-chip, .scr-chip.preset-btn-card, .scr-tick .seg-size-btn { min-height: 44px; }
+  .scr-swatch { width: 44px; height: 44px; }
+}
