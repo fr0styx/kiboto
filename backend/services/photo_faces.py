@@ -529,6 +529,7 @@ def people(principal: Any, hidden: bool = False) -> list[dict[str, Any]]:
     if not _has_tables():
         return []
     by: dict[int, dict[str, Any]] = {}
+    paths: dict[str, int] = {}
     for r in photo_index._query(_SEEN_SQL, [], principal):
         if bool(r["hidden"]) != hidden:
             continue
@@ -536,10 +537,12 @@ def people(principal: Any, hidden: bool = False) -> list[dict[str, Any]]:
         entry = by.setdefault(pid, {"person_id": pid, "name": r["name"] or "", "files": set(), "faces": 0})
         entry["faces"] += 1
         entry["files"].add(int(r["file_id"]))
+        paths[r["canonical_path"]] = int(r["file_id"])
         if "cover" not in entry and r["has_thumb"]:
             box = json.loads(r["box_json"] or "[]")
             entry["cover"] = {"file_id": int(r["file_id"]), "box": box if len(box) == 4 else None}
     born = birthdays()
+    shots = _shots(principal, paths)
     out = []
     for e in by.values():
         if e["faces"] >= MIN_FACES or e["name"]:
@@ -547,13 +550,20 @@ def people(principal: Any, hidden: bool = False) -> list[dict[str, Any]]:
                 {
                     "person_id": e["person_id"],
                     "name": e["name"],
-                    "count": len(e["files"]),
+                    "count": len({shots.get(f, f) for f in e["files"]}),
                     "cover": e.get("cover"),
                     "birthday": born.get(e["person_id"], ""),
                 }
             )
     out.sort(key=lambda p: (not p["name"], -p["count"], p["name"].lower()))
     return out
+
+
+def _shots(principal: Any, paths: dict[str, int]) -> dict[int, int]:
+    """{RAW file_id: the file_id of the JPEG or HEIC of its shot}: a pair counts as one photo."""
+    from backend.services import photo_library
+
+    return {paths[raw]: lead[0] for raw, lead in photo_library.lead_of(principal, paths).items()}
 
 
 def in_photo(file_id: int, principal: Any) -> list[dict[str, Any]]:

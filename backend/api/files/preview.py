@@ -259,11 +259,13 @@ async def fs_preview_image(
 
     limit = thumbs.THUMB_SIZE if thumb else (min(max_dim, thumbs.MAX_SIZE) if max_dim else 2560)
     mtime = os.path.getmtime(target)
-    etag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}".encode()).hexdigest()}"'
+    turn = await asyncio.to_thread(thumbs.turn_of, target)  # a RAW file turned in its sidecar
+    etag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}{turn}".encode()).hexdigest()}"'
+    # a RAW file's picture follows its sidecar, not its time: the browser asks again each time
+    cache = SIDECAR_LOOK if photo_formats.is_raw(target) else _cache_control(v)
     if etag in (request.headers.get("if-none-match") or ""):
         # the browser already has this picture: no thumbnail read, no bytes sent (PERF-26)
-        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": _cache_control(v)})
-    cache = _cache_control(v)
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
     if hdr and max_dim and not thumb:
         hdr_tag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}:hdr".encode()).hexdigest()}"'
         if hdr_tag in (request.headers.get("if-none-match") or ""):
@@ -317,6 +319,7 @@ def _thumb(target: str, limit: int) -> bytes | None:
 
 
 LATER = "private, max-age=300"  # a picture that may be made better soon (an HDR one, photo_hdr)
+SIDECAR_LOOK = "private, no-cache"  # kept, but checked by its ETag each time (a RAW file's turn)
 
 
 def _cache_control(version: str | None) -> str:

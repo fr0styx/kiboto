@@ -45,11 +45,11 @@ def upright(img: Any) -> tuple[Any, int]:
         return img, 1
 
 
-def encode(rgb: Any) -> tuple[bytes, int]:
+def encode(rgb: Any, edge: int = EDGE) -> tuple[bytes, int]:
     """The index's small picture of an RGB image (already upright): WebP bytes (JPEG where this
-    Pillow has no WebP) and the long side in pixels."""
+    Pillow has no WebP) and the long side in pixels (at most `edge`)."""
     small = rgb.copy()
-    small.thumbnail((EDGE, EDGE), Image.Resampling.LANCZOS)
+    small.thumbnail((edge, edge), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     try:
         small.save(buf, format="WEBP", quality=QUALITY, method=4)

@@ -262,6 +262,8 @@ Virtual Machines: the new machine page has a close button beside its title and t
 
 Calendar: the sidebar's foot says "On 2 phones · Add a phone", or "Set up your phones" when none syncs yet.
 
+Photos: a pair's stars, tags, caption and favourite are one set, kept in the pair's shared .xmp file. Neither photo is written.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -471,6 +473,14 @@ Calendar: Attach a file in the event editor opens Kiboto's own file picker, with
 Calendar: people in the event's calendar who may open an attached file see its folders and open it in the file viewer (their rights are checked again when they open it); the others see its name only with "You can't open this file". A file moved or deleted says so, and a file on a sleeping drive is not looked at until it is opened, which asks first.
 
 Calendar on phones: an event's files come as links to Kiboto that ask you to sign in, for the files your account may open, and as names only for the others; the lines under the notes never come back as notes when the phone saves the event.
+
+Photos: a RAW file beside a JPEG or HEIC of the same name in the same folder is one photo with it in the Library, albums, search, Memories, People, Look-alikes and the counts. The JPEG or HEIC shows, with a small RAW mark. Kiboto pairs the files by the names Kib's index already has, so no drive wakes.
+
+Photos viewer: a JPEG / RAW switch for a pair. RAW shows the preview the camera stored in the RAW file. Details lists both files with their sizes.
+
+Photos: Delete on a pair asks Both files, Only the JPEG or Only the RAW (Both first). Every file goes to the Recycle Bin of its folder. Each file's permission is checked on its own, and a file you may not move says why.
+
+Turn on a RAW file now works. The turn is saved in the file's XMP sidecar (tiff:Orientation, which Lightroom, darktable and digiKam read). Every other field of the sidecar stays as it was, and the RAW file itself is never written. Thumbnails and the viewer follow the turn. A RAW + JPEG pair turns both files. Undo within 10 minutes puts the sidecar back.
 
 #### Security
 

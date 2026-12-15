@@ -8,17 +8,21 @@ photo says whether its drive sleeps right now (asked without waking it): the app
 
 Access: the index's own rules in SQL, then a check of each path without touching the disk
 (photo_index), so a person sees only photos in folders they may open.
+
+A RAW + JPEG (or HEIC) pair of one shot is one photo here (photo_raw_pairs): every view and count
+shows the JPEG or HEIC, and its item names the RAW file (`raw`), found among the index's names.
 """
 
 from __future__ import annotations
 
 import datetime
 import json
+import os
 from collections.abc import Callable, Iterable
 from typing import Any
 
 from backend.config import logger
-from backend.services import photo_index, photo_timeline
+from backend.services import photo_formats, photo_index, photo_raw_pairs, photo_timeline
 
 MAX_PAGE = 1000
 MAX_PLACES = 60
@@ -87,8 +91,85 @@ def scope(principal: Any) -> list[str]:
 
 
 def mine(principal: Any, where: str = "1=1", params: Iterable[Any] = (), extra: str = "") -> list[Any]:
-    """light() for the library's views: the person's photos in the folders Photos shows."""
-    return light(principal, where, params, extra, scope(principal))
+    """light() for the library's views: the person's photos in the folders Photos shows, a RAW +
+    JPEG pair once (its JPEG or HEIC)."""
+    return _one_per_shot(principal, light(principal, where, params, extra, scope(principal)), where == "1=1")[0]
+
+
+_FOLDER_SQL = """
+SELECT f.file_id, f.canonical_path, f.file_name, f.size_bytes, f.mtime_ns
+FROM indexed_files f JOIN photo_assets p ON p.file_id = f.file_id
+WHERE f.parse_status = 'ok' AND f.parent_dir IN ({marks}) AND lower(f.file_ext) IN ({exts}) AND {{rbac}}
+"""
+
+
+def _in_folders(principal: Any, folders: Iterable[str], exts: Iterable[str]) -> list[Any]:
+    """The index's photos with these extensions in these folders that the person may open."""
+    folders, exts = sorted(set(folders)), sorted(exts)
+    out: list[Any] = []
+    for i in range(0, len(folders), _CHUNK):
+        part = folders[i : i + _CHUNK]
+        sql = _FOLDER_SQL.format(marks=",".join("?" for _ in part), exts=",".join("?" for _ in exts))
+        out += photo_index._query(sql, [*part, *exts], principal)
+    return out
+
+
+def lead_of(principal: Any, paths: Iterable[str], known: list[Any] | None = None) -> dict[str, tuple[int, str]]:
+    """{RAW path: (file_id, path) of the JPEG or HEIC that leads its shot}, for the RAW files among
+    `paths` whose shot has one in the index that the person may open. `known`: index rows that
+    already hold every such JPEG or HEIC (no query then)."""
+    raws = [p for p in paths if photo_formats.is_raw(p)]
+    if not raws:
+        return {}
+    if known is None:
+        known = _in_folders(principal, {os.path.dirname(p) for p in raws}, photo_raw_pairs.LEAD_EXTS)
+    ids = {r["canonical_path"]: int(r["file_id"]) for r in known}
+    found = photo_raw_pairs.leads(ids)
+    return {p: (ids[found[k]], found[k]) for p in raws if (k := photo_raw_pairs.key(p)) in found}
+
+
+def _one_per_shot(principal: Any, rows: list[Any], whole: bool) -> tuple[list[Any], dict[int, int]]:
+    """The rows without the RAW files that a JPEG or HEIC leads, and {RAW file_id: its lead's}.
+    `whole`: the rows are all the person's photos, so they hold every lead already."""
+    leads = lead_of(principal, [r["canonical_path"] for r in rows], rows if whole else None)
+    if not leads:
+        return rows, {}
+    swaps = {int(r["file_id"]): leads[r["canonical_path"]][0] for r in rows if r["canonical_path"] in leads}
+    return [r for r in rows if int(r["file_id"]) not in swaps], swaps
+
+
+def pair_of(principal: Any, path: str) -> dict[str, Any] | None:
+    """{lead, raws} of the RAW + JPEG pair `path` is part of, from the index's names (no drive is
+    read); None when it is a photo on its own, or the index has not seen its partner."""
+    if not (photo_formats.is_raw(path) or photo_raw_pairs.is_lead(path)):
+        return None
+    rows = _in_folders(principal, [os.path.dirname(path)], photo_raw_pairs.LEAD_EXTS + tuple(photo_formats.RAW_EXTS))
+    names = [r["canonical_path"] for r in rows if photo_raw_pairs.key(r["canonical_path"]) == photo_raw_pairs.key(path)]
+    lead = photo_raw_pairs.leads(names).get(photo_raw_pairs.key(path))
+    raws = photo_raw_pairs.raws_of(names).get(lead or "", [])
+    if not lead or not raws or path not in (lead, *raws):
+        return None
+    return {"lead": lead, "raws": raws}
+
+
+def _with_raws(found: dict[int, dict[str, Any]], principal: Any) -> None:
+    """Each JPEG or HEIC that leads a RAW + JPEG pair names its RAW file (`raw`): the grid's badge,
+    the viewer's switch, both files in Details and Delete's question."""
+    leads = {it["path"]: it for it in found.values() if photo_raw_pairs.is_lead(it["path"])}
+    if not leads:
+        return
+    rows = _in_folders(principal, {os.path.dirname(p) for p in leads}, photo_formats.RAW_EXTS)
+    by_path = {r["canonical_path"]: r for r in rows}
+    for lead, raws in photo_raw_pairs.raws_of([*leads, *by_path]).items():
+        if lead in leads:
+            r = by_path[raws[0]]
+            leads[lead]["raw"] = {
+                "path": r["canonical_path"],
+                "name": r["file_name"],
+                "file_id": int(r["file_id"]),
+                "size": int(r["size_bytes"] or 0),
+                "mtime": (r["mtime_ns"] or 0) / 1e9,
+            }
 
 
 def _lights(rows: list[Any]) -> list[Light]:
@@ -176,6 +257,7 @@ def details(ids: list[int], principal: Any, sleep: Sleep | None = None) -> dict[
         sql = _DETAIL_SQL.format(marks=",".join("?" for _ in part))
         for r in photo_index._query(sql, part, principal):
             out[int(r["file_id"])] = item(r, sleep(r["backing_dev"] or "", r["parent_dir"] or ""))
+    _with_raws(out, principal)
     return out
 
 
@@ -451,19 +533,23 @@ def search(principal: Any, q: str, offset: int = 0, limit: int = 200) -> dict[st
 
 
 def of_ids(principal: Any, ids: set[int], offset: int = 0, limit: int = 200) -> dict[str, Any]:
-    """A page of the photos with these ids (e.g. one person's), by day."""
-    rows = [r for r in _lights(mine(principal)) if r[0] in ids]
-    return page(rows, principal, offset, limit)
+    """A page of the photos with these ids (e.g. one person's), by day; a RAW file of a pair
+    counts as its JPEG or HEIC."""
+    rows, swaps = _one_per_shot(principal, light(principal, leave=scope(principal)), True)
+    ids = set(ids) | {swaps[i] for i in ids if i in swaps}
+    return page([r for r in _lights(rows) if r[0] in ids], principal, offset, limit)
 
 
 def of_paths(principal: Any, paths: list[str]) -> dict[str, Light]:
-    """{path: light row} for the photos at these paths that the index knows and the person may open."""
+    """{path: light row} for the photos at these paths that the index knows and the person may open;
+    a RAW file whose JPEG or HEIC is among them too is left out (the pair is one photo)."""
     out: dict[str, Light] = {}
     for i in range(0, len(paths), _CHUNK):
         part = paths[i : i + _CHUNK]
         rows = light(principal, "f.canonical_path IN (" + ",".join("?" for _ in part) + ")", part)
         out.update({r[1]: r for r in _lights(rows)})
-    return out
+    kept = set(photo_raw_pairs.without_paired_raws(out))
+    return {p: r for p, r in out.items() if p in kept}
 
 
 def _favourite_rows(principal: Any) -> list[Light]:
@@ -474,6 +560,8 @@ def _favourite_rows(principal: Any) -> list[Light]:
     wanted = kib_favorites.load(principal)[: kib_favorites.MAX]
     if not wanted:
         return []
+    # a RAW file starred before it had a JPEG beside it: the pair shows (as its JPEG or HEIC)
+    wanted = list(dict.fromkeys([*wanted, *(lead for _id, lead in lead_of(principal, wanted).values())]))
     return _lights(mine(principal, "f.canonical_path IN (" + ",".join("?" for _ in wanted) + ")", wanted))
 
 
@@ -489,8 +577,6 @@ def favourite_count(principal: Any) -> int:
 
 def overview(principal: Any) -> dict[str, Any]:
     """How many photos the person has in the index, and whether there is an index at all."""
-    import os
-
     engine = photo_index._engine()
     indexed = os.path.exists(engine.db_path)
     rows = mine(principal) if indexed else []

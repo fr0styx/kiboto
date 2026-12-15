@@ -138,8 +138,11 @@ def _encode(img: Any, limit: int) -> tuple[bytes, str]:
 
 
 def _key(path: str, st: os.stat_result, limit: int, edit: dict[str, Any] | None) -> str:
+    from backend.services import thumbs
+
     edit_part = json.dumps(edit, sort_keys=True) if edit else ""
-    raw = f"{_VERSION}|{path}|{st.st_size}|{st.st_mtime_ns}|{limit}|{edit_part}"
+    turn = thumbs.turn_of(path)  # a RAW file turned in its sidecar: its file is not changed
+    raw = f"{_VERSION}|{path}|{st.st_size}|{st.st_mtime_ns}|{limit}|{edit_part}" + (f"|{turn}" if turn else "")
     return hashlib.sha256(raw.encode("utf-8", "surrogateescape")).hexdigest()
 
 

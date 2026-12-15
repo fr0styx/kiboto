@@ -13,7 +13,9 @@ import { isPicture } from '../image-viewer/formats.js';
 /**
  * @typedef {{path: string, name: string, file_id?: number|null, thumb?: boolean, asleep?: boolean,
  *   mtime?: number, size?: number, dominant?: string, taken_at?: string|null, place?: string,
- *   thumb_edge?: number}} Photo
+ *   thumb_edge?: number, raw?: RawFile|null}} Photo
+ * @typedef {{path: string, name: string, file_id?: number|null, size?: number, mtime?: number}} RawFile
+ *   the RAW file kept beside a JPEG or HEIC of the same shot (they are one photo)
  * @typedef {{date: string, count?: number, items: Photo[]}} Day
  */
 
@@ -66,6 +68,16 @@ export function asleepNoteHtml(/** @type {Photo[]} */ items) {
  * One photo's button; `chosen` (a set of paths) turns the grid into a picker, and `mark` puts a
  * small moon on a sleeping photo (only when the photos around it do not all sleep).
  */
+/** The small "RAW" on a photo kept as a RAW + JPEG (or HEIC) pair; "" for a photo of one file. */
+export const rawBadgeHtml = (/** @type {Photo} */ p) =>
+  p.raw ? html`<span class="pa-tile-raw" aria-hidden="true">RAW</span>` : '';
+
+/** A tile's words for a screen reader: its name, and whether a RAW file is kept beside it. */
+export function tileLabel(/** @type {Photo} */ p) {
+  const name = p.raw ? t('rawp.tile', '{name}, with a RAW file', { name: p.name }) : p.name;
+  return p.asleep ? t('photos.tile_asleep', '{name}, on a drive that is asleep', { name }) : name;
+}
+
 export function tileHtml(
   /** @type {Photo} */ p,
   /** @type {number} */ i,
@@ -73,7 +85,7 @@ export function tileHtml(
   mark = false
 ) {
   const src = thumbUrl(p);
-  const label = p.asleep ? t('photos.tile_asleep', '{name}, on a drive that is asleep', { name: p.name }) : p.name;
+  const label = tileLabel(p);
   const pressed = chosen ? raw(` aria-pressed="${chosen.has(p.path)}"`) : '';
   const cls = `pa-tile${p.asleep ? ' is-asleep' : ''}${src ? '' : ' is-plain'}${chosen?.has(p.path) ? ' is-chosen' : ''}`;
   const picture = src ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />` : '';
@@ -82,7 +94,7 @@ export function tileHtml(
       ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="${MOON}" /></svg></span>`
       : '';
   return html`<button type="button" class="${cls}" data-i="${i}" aria-label="${label}" title="${p.name}"${pressed}>
-    ${picture}<svg class="zi pa-tile-ph" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>${moon}<span class="pa-tcheck" aria-hidden="true"></span>
+    ${picture}<svg class="zi pa-tile-ph" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>${moon}${rawBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span>
   </button>`;
 }
 

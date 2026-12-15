@@ -18,16 +18,19 @@ from pydantic import BaseModel, Field, model_validator
 
 from backend.api.files import common
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.config import logger
 from backend.errors import ApiError, said
 from backend.services import (
     kib_favorites,
     photo_formats,
     photo_index,
+    photo_library,
     photo_lookalikes,
     photo_meta,
     photo_pairs,
     photo_rotate,
     photo_screen,
+    photo_sidecar_turn,
     photo_tiles,
     photo_timeline,
     photo_xmp,
@@ -68,7 +71,9 @@ def _q(path: str) -> str:
     return quote(path, safe="/")
 
 
-def _cache_control(version: str | None) -> str:
+def _cache_control(version: str | None, target: str = "") -> str:
+    if target and photo_formats.is_raw(target):
+        return "private, no-cache"  # its look follows its XMP sidecar's turn, not the file's time
     return "private, max-age=31536000, immutable" if version else "private, max-age=86400"
 
 
@@ -135,7 +140,7 @@ def _copy_response(target: str, limit: int, edit: dict[str, Any] | None, downloa
     if found is None:
         raise ApiError(415, "This picture can't be shown", "no_preview", text=said("photo_no_preview"))
     data, mime = found
-    headers = {"ETag": photo_screen.etag(target, limit, edit), "Cache-Control": _cache_control(v)}
+    headers = {"ETag": photo_screen.etag(target, limit, edit), "Cache-Control": _cache_control(v, target)}
     headers["X-Content-Type-Options"] = "nosniff"
     if limit == 0 and photo_screen.capped(target):
         headers["X-Kiboto-Capped"] = str(photo_screen.FULL_CAP)
@@ -174,7 +179,7 @@ async def fs_image(
         raise HTTPException(status_code=400, detail="size is screen, full or a number of pixels") from None
     tag = await asyncio.to_thread(photo_screen.etag, target, limit, edit)
     if tag in (request.headers.get("if-none-match") or ""):
-        return Response(status_code=304, headers={"ETag": tag, "Cache-Control": _cache_control(v)})
+        return Response(status_code=304, headers={"ETag": tag, "Cache-Control": _cache_control(v, target)})
     return await asyncio.to_thread(_copy_response, target, limit, edit, download, v)
 
 
@@ -239,16 +244,14 @@ def _refused(e: photo_rotate.Refused) -> ApiError:
     return ApiError(e.status, e.detail, slug, text=said(e.key))
 
 
-def _rotate(target: str, turns: int, flip: str | None, user: str) -> dict[str, Any]:
-    before = os.stat(target)
-    data, orientation, method = photo_rotate.new_bytes(target, turns, flip)
-    token = photo_rotate.stash(target, before)  # streamed; none inside an encrypted folder
-    try:
-        after = photo_rotate.replace_file(target, data, before)
-    except OSError:
-        photo_rotate.drop_stash(token)
-        raise
-    undo = photo_rotate.keep_undo(token, target, after, user) if token else None
+def _sidecar_refused(e: Exception) -> ApiError:
+    """A RAW file's sidecar that can't be read or written: nothing was turned."""
+    if isinstance(e, PermissionError):
+        return ApiError(403, "The folder can't be written", "folder_read_only", text=said("photo_folder_read_only"))
+    return ApiError(409, str(e), "sidecar_unreadable", text=said("photo_sidecar_unreadable"))
+
+
+def _facts(target: str, version: str, undo: Any, method: str, orientation: int | None) -> dict[str, Any]:
     meta = photo_meta.extract_image_metadata(target)
     return {
         "status": "ok",
@@ -257,34 +260,104 @@ def _rotate(target: str, turns: int, flip: str | None, user: str) -> dict[str, A
         "orientation": photo_meta.orientation_info(orientation) if orientation else None,
         "width": meta.get("width"),
         "height": meta.get("height"),
-        "version": str(after.st_mtime_ns),
+        "version": version,
         "undo": undo,
     }
 
 
+def _rotate_raw(target: str, turns: int, flip: str | None, user: str) -> dict[str, Any]:
+    """A RAW file turns in its XMP sidecar; the file itself is never written."""
+    try:
+        done = photo_sidecar_turn.turn(target, turns, flip, user)
+    except (ValueError, PermissionError) as e:
+        raise _sidecar_refused(e) from e
+    version = f"{os.stat(target).st_mtime_ns}.{done['orientation']}"
+    return _facts(target, version, done["undo"], "sidecar", done["orientation"])
+
+
+def _turn_raws(raws: list[str], turns: int, flip: str | None, user: str) -> list[str]:
+    """Turns the RAW files of a pair in their sidecars, all or none; returns the undo tokens."""
+    tokens: list[str] = []
+    try:
+        for raw in raws:
+            undo = photo_sidecar_turn.turn(raw, turns, flip, user)["undo"]
+            if undo:
+                tokens.append(undo["token"])
+    except (ValueError, PermissionError) as e:
+        _unturn(tokens, user)
+        raise _sidecar_refused(e) from e
+    return tokens
+
+
+def _unturn(tokens: list[str], user: str) -> None:
+    for token in tokens:
+        try:
+            photo_sidecar_turn.undo(None, token, user)
+        except photo_rotate.Refused:
+            logger.info("[Photos] a RAW file's turn could not be put back")
+
+
+def _rotate(target: str, turns: int, flip: str | None, user: str, principal: Any = None) -> dict[str, Any]:
+    pair = photo_library.pair_of(principal, target)
+    if photo_formats.is_raw(target) and not pair:
+        return _rotate_raw(target, turns, flip, user)
+    if pair and pair["lead"] != target:  # the RAW of a pair: the pair turns as one, from its JPEG
+        check_user_path_access(pair["lead"], principal, write=True)
+        target = pair["lead"]
+    data, orientation, method = photo_rotate.new_bytes(target, turns, flip)  # refused before anything changes
+    raws = pair["raws"] if pair else []
+    for raw in raws:  # the RAW of a pair turns with its JPEG (in its sidecar): the person must be allowed to write it
+        check_user_path_access(raw, principal, write=True)
+    linked = _turn_raws(raws, turns, flip, user)
+    before = os.stat(target)
+    token = photo_rotate.stash(target, before)  # streamed; none inside an encrypted folder
+    try:
+        after = photo_rotate.replace_file(target, data, before)
+    except OSError:
+        photo_rotate.drop_stash(token)
+        _unturn(linked, user)
+        raise
+    undo = photo_rotate.keep_undo(token, target, after, user, also=linked) if token else None
+    return {**_facts(target, str(after.st_mtime_ns), undo, method, orientation), "raws": raws}
+
+
 @router.post("/fs/image/rotate", dependencies=[WRITE])
 async def fs_image_rotate(req: PhotoRotateIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Turns or mirrors the photo in its file without losing quality: the EXIF orientation tag for
-    JPEG and TIFF, lossless re-writing for PNG, lossless WebP, BMP and single-frame GIF. Other
-    formats are refused (error photo_edit_instead: save it as an edit instead). The original is
-    kept for 10 minutes: POST /fs/image/rotate/undo with the token puts it back."""
+    """Turns or mirrors the photo without losing quality: the EXIF orientation tag for JPEG and
+    TIFF, lossless re-writing for PNG, lossless WebP, BMP and single-frame GIF. A RAW file is never
+    written: its turn goes in its XMP sidecar as tiff:Orientation (method "sidecar"). A RAW + JPEG
+    pair turns as one, whichever file is sent: its JPEG as a JPEG, its RAW in its sidecar (`path`
+    names the JPEG, `raws` the RAW files; undo with that path). Other formats are refused (error
+    photo_edit_instead: save it as an edit instead). The change is kept for 10 minutes: POST
+    /fs/image/rotate/undo with the token puts it back."""
     target = await _file(req.path, principal, write=True)
     common._observe("write", target, principal)
     try:
-        return await asyncio.to_thread(_rotate, target, req.turns, req.flip, _user(principal))
+        return await asyncio.to_thread(_rotate, target, req.turns, req.flip, _user(principal), principal)
     except photo_rotate.Refused as e:
         raise _refused(e) from e
+
+
+def _undo(target: str, token: str, user: str) -> str:
+    if photo_formats.is_raw(target):
+        value = photo_sidecar_turn.undo(target, token, user)
+        return f"{os.stat(target).st_mtime_ns}.{value}"
+    linked = photo_rotate.linked(token)
+    after = photo_rotate.undo(target, token, user)
+    _unturn(linked, user)
+    return str(after.st_mtime_ns)
 
 
 @router.post("/fs/image/rotate/undo", dependencies=[WRITE])
 async def fs_image_rotate_undo(req: PhotoUndoIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Puts back the photo as it was before a turn, within 10 minutes, if it hasn't changed since."""
+    """Puts back the photo as it was before a turn (a RAW file's sidecar, and a pair's RAW with
+    its JPEG), within 10 minutes, if it hasn't changed since."""
     target = await _file(req.path, principal, write=True)
     try:
-        after = await asyncio.to_thread(photo_rotate.undo, target, req.token, _user(principal))
+        version = await asyncio.to_thread(_undo, target, req.token, _user(principal))
     except photo_rotate.Refused as e:
         raise _refused(e) from e
-    return {"status": "ok", "path": target, "version": str(after.st_mtime_ns)}
+    return {"status": "ok", "path": target, "version": version}
 
 
 # ---------- favourite, stars, label, tags, caption (XMP sidecar) ----------
@@ -305,12 +378,43 @@ class PhotoMetaIn(BaseModel):
         return self
 
 
+def _pair(target: str, principal: Any, write: bool = False) -> dict[str, Any] | None:
+    """The RAW + JPEG pair the photo is part of (from the index's names), whose marks are one set in
+    the shared <stem>.xmp; for a change, only when the person may write every file of it."""
+    pair = photo_library.pair_of(principal, target)
+    if pair and write:
+        try:
+            for member in (pair["lead"], *pair["raws"]):
+                check_user_path_access(member, principal, write=True)
+        except HTTPException:
+            return None  # the photo's own sidecar then, as for a photo on its own
+    return pair
+
+
+def _with_pair(state: dict[str, Any], pair: dict[str, Any] | None) -> dict[str, Any]:
+    """The photo's fields with the pair's marks (its edit stays its own)."""
+    if not pair:
+        return state
+    shared = photo_xmp.read_pair(pair["lead"], pair["raws"])
+    found = {k for k in state["found"] if k not in photo_xmp.MARKS} | {
+        k for k in shared["found"] if k in photo_xmp.MARKS
+    }
+    out = {**state, **{k: shared[k] for k in photo_xmp.MARKS}, "found": sorted(found)}
+    out["sidecar"] = photo_xmp.stem_sidecar_path(pair["lead"])
+    out["pair"] = {"lead": pair["lead"], "raws": pair["raws"]}
+    return out
+
+
 def _meta_view(target: str, state: dict[str, Any], principal: Any, asked: str = "") -> dict[str, Any]:
     from_file = "favourite" in state.get("found", [])
     names = {target, os.path.normpath(asked)} if asked else {target}
+    if state.get("pair"):
+        names.add(state["pair"]["lead"])  # a pair's favourite is its JPEG's in Kib's list
     view = {k: state[k] for k in ("favourite", "rating", "label", "tags", "caption", "edit", "sources", "sidecar")}
     view["path"] = target
     view["favourite_from"] = "sidecar" if from_file else None
+    if state.get("pair"):
+        view["pair"] = state["pair"]
     if not from_file and names & set(kib_favorites.load(principal)):
         view["favourite"], view["favourite_from"] = True, "kib"  # until the photo's sidecar says
     return view
@@ -320,23 +424,29 @@ def _meta_view(target: str, state: dict[str, Any], principal: Any, asked: str = 
 async def fs_photo_meta(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """The photo's favourite, stars (0-5), colour label, tags, caption and saved edit, from its XMP
     sidecar (<file>.xmp, as darktable and digiKam write it), Lightroom's <stem>.xmp and the XMP
-    inside the photo."""
+    inside the photo. A RAW + JPEG pair's marks are one set (`pair`), kept in the shared <stem>.xmp."""
     target = await _file(path, principal)
     state = await asyncio.to_thread(photo_xmp.read, target)
-    return await asyncio.to_thread(_meta_view, target, state, principal, path)
+    pair = await asyncio.to_thread(_pair, target, principal)
+    return await asyncio.to_thread(_meta_view, target, _with_pair(state, pair), principal, path)
 
 
 def _write_meta(target: str, changes: dict[str, Any], principal: Any) -> dict[str, Any]:
+    pair = _pair(target, principal, write=True) if changes and set(changes) <= set(photo_xmp.MARKS) else None
     try:
-        state = photo_xmp.write(target, changes)
+        if pair:
+            photo_xmp.write_pair(pair["lead"], pair["raws"], changes)
+            state = _with_pair(photo_xmp.read(target), pair)
+        else:
+            state = photo_xmp.write(target, changes)
     except ValueError as e:
         raise ApiError(409, str(e), "sidecar_unreadable", text=said("photo_sidecar_unreadable")) from e
     except PermissionError as e:
         raise ApiError(
             403, "The folder can't be written", "folder_read_only", text=said("photo_folder_read_only")
         ) from e
-    if "favourite" in changes:
-        kib_favorites.set_to(principal, target, bool(changes["favourite"]))  # Kib's list follows the photo
+    if "favourite" in changes:  # Kib's list follows the photo (a pair's JPEG)
+        kib_favorites.set_to(principal, pair["lead"] if pair else target, bool(changes["favourite"]))
     return _meta_view(target, state, principal)
 
 
@@ -345,8 +455,9 @@ async def fs_photo_meta_put(
     path: str, req: PhotoMetaIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
     """Changes the fields sent (a null label, empty tags or caption remove them) in the photo's
-    sidecar <file>.xmp, made beside it when missing. The photo itself is not written. The person's
-    Kib favourites follow the favourite."""
+    sidecar <file>.xmp, made beside it when missing; a RAW + JPEG pair's in their shared <stem>.xmp
+    (when the person may write both). The photo itself is not written. The person's Kib favourites
+    follow the favourite."""
     target = await _file(path, principal, write=True)
     changes = {k: getattr(req, k) for k in req.model_fields_set}
     if not changes:

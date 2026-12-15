@@ -4,7 +4,9 @@
 // Esc goes back, Delete asks first. Info opens Details (viewer-info.js) beside the photo, or over it
 // on a phone, where the buttons sit in a bar at the bottom. Delete moves the photo to the Recycle
 // Bin with Undo; Share is File Explorer's share sheet; Turn turns the file itself, with Undo.
-// A video in the list shows its picture and plays in the video player.
+// A video in the list shows its picture and plays in the video player. A RAW + JPEG pair is one
+// photo: "JPEG / RAW" on top shows either file (the RAW as the preview its camera stored), Turn
+// turns both (the RAW in its XMP sidecar) and Delete asks which files go.
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
@@ -26,6 +28,7 @@ import { attachPictureGestures } from '../image-viewer/gestures.js';
 import { isPicture } from '../image-viewer/formats.js';
 import { appHooks } from './select.js';
 import { drawInfo, infoHtml } from './viewer-info.js';
+import { askPairDelete, kindOf, pathsFor } from './raw-pair.js';
 
 /** @typedef {import('./grid.js').Photo & {width?: number, height?: number}} Photo */
 
@@ -99,6 +102,7 @@ function createViewer(host, list, start) {
     /** @type {Map<string, any>} the marks (favourite, caption) of each photo seen */ marks: new Map(),
     /** @type {any} */ data: null,
     seq: 0,
+    side: /** @type {'lead'|'raw'} */ ('lead'), // which file of a RAW + JPEG pair is shown
   };
   const root = document.createElement('div');
   root.className = 'pa-vw';
@@ -115,6 +119,11 @@ function createViewer(host, list, start) {
   info.innerHTML = infoHtml();
 
   const current = () => list[S.i];
+  /** The file shown: the photo, or the RAW file of its pair when RAW is chosen. */
+  const shownFile = () => {
+    const p = current();
+    return S.side === 'raw' && p.raw ? p.raw : p;
+  };
   const box = () => {
     const r = stage.getBoundingClientRect();
     const p = current();
@@ -154,10 +163,12 @@ function createViewer(host, list, start) {
     S.i = Math.max(0, Math.min(list.length - 1, i));
     S.view = { zoom: 1, panX: 0, panY: 0 };
     S.rotation = 0;
+    S.side = 'lead';
     const p = current();
     const my = ++S.seq;
     const picture = isPicture(p.name);
     root.classList.toggle('is-video', !picture);
+    drawSides();
     img.removeAttribute('src');
     img.src = picture ? screenUrl(p, screenMax(), hdrScreen()) : thumbUrl(p) || '';
     img.alt = p.name;
@@ -171,6 +182,29 @@ function createViewer(host, list, start) {
     S.data = { item: p, canMark: may.mark, canName: may.name, people: null };
     loadMarks(p, my);
     if (S.info) loadInfo(my);
+  }
+
+  /** The "JPEG / RAW" switch: shown for a pair only, with the file shown pressed. */
+  function drawSides() {
+    const p = current();
+    const sides = $('[data-vw-sides]');
+    sides.hidden = !p.raw;
+    const lead = $('[data-vw-side="lead"]');
+    lead.textContent = kindOf(p.name);
+    lead.setAttribute('aria-pressed', String(S.side === 'lead'));
+    $('[data-vw-side="raw"]').setAttribute('aria-pressed', String(S.side === 'raw'));
+  }
+
+  /** Shows the other file of a pair (the same photo: the zoom and the marks stay). */
+  function pickSide(/** @type {'lead'|'raw'} */ side) {
+    const p = current();
+    if (!p.raw || side === S.side) return;
+    flushTurn();
+    S.side = side;
+    S.rotation = 0;
+    drawSides();
+    img.src = screenUrl(shownFile(), screenMax(), side === 'lead' && hdrScreen());
+    paint();
   }
 
   const screenMax = () =>
@@ -259,21 +293,34 @@ function createViewer(host, list, start) {
     }
   }
 
-  async function toBin() {
+  async function toBin(/** @type {'both'|'lead'|'raw'} */ choice = 'both') {
     flushTurn();
     const p = current();
-    const ids = await moveToBin([p.path]);
+    const ids = await moveToBin(pathsFor([p], choice));
     if (!ids.length) return;
     S.changed.add('bin');
-    const at = list.indexOf(p);
-    if (at >= 0) list.splice(at, 1);
     offerBinUndo(ids, () => appHooks().refresh('bin'));
+    const at = list.indexOf(p);
+    if (p.raw && choice !== 'both') {
+      // one file of the pair is left: it is the photo now, on its own
+      const left = choice === 'lead' ? { ...p, ...p.raw, raw: null, thumb: false } : { ...p, raw: null };
+      if (at >= 0) list[at] = left;
+      return show(Math.max(0, at));
+    }
+    if (at >= 0) list.splice(at, 1);
     if (!list.length) close();
     else show(Math.min(at, list.length - 1));
   }
 
+  /** A pair asks which of its files go; a photo of one file goes at once (Delete key: asked first). */
+  async function binPair() {
+    const choice = await askPairDelete([current()], root);
+    if (choice) await toBin(choice);
+  }
+
   function askBin() {
     if (!may.mark) return;
+    if (current().raw) return void binPair();
     showConfirmToast(
       t('phb.sel_bin_title', 'Move to the Recycle Bin?'),
       t('phb.sel_bin_text', 'Photos: {n}. They go to the Recycle Bin of their folder, where they can be restored.', {
@@ -301,21 +348,24 @@ function createViewer(host, list, start) {
     saveTurn();
   }
 
-  /** Turns the file itself, as shown, and offers Undo (as Quick Look does). */
+  /** Turns the file itself, as shown, and offers Undo (as Quick Look does). A pair's RAW turns in
+   *  its XMP sidecar (the RAW file is never written); turning a pair turns both files. */
   async function saveTurn() {
     S.saveTimer = 0;
     const p = current();
+    const file = shownFile();
     const turns = S.turns % 4;
     S.turns = 0;
     if (!turns) return;
     try {
-      const res = /** @type {any} */ (await rotateFile(p.path, turns));
+      const res = /** @type {any} */ (await rotateFile(file.path, turns));
       if (!res) return;
       changed(p);
       const token = res.undo?.token;
+      const turned = String(res.path || file.path); // a pair turns from its JPEG, whichever is shown
       if (token)
         showActionToast(t('iv.rotated', 'Turned and saved.'), t('fm.undo', 'Undo'), async () => {
-          await undoRotate(p.path, token).catch((err) => showToast(errorText(err), 'error'));
+          await undoRotate(turned, token).catch((err) => showToast(errorText(err), 'error'));
           changed(p);
           showToast(t('iv.rotate_undone', 'The turn is undone.'), 'success');
         });
@@ -335,10 +385,11 @@ function createViewer(host, list, start) {
   /** The file changed (turned): new addresses for its pictures, the one shown loaded again. */
   function changed(/** @type {Photo} */ p) {
     bumpVersion(p.path);
+    if (p.raw) bumpVersion(p.raw.path); // a pair turns as one
     S.changed.add('turn');
     if (p !== current()) return;
     S.rotation = 0;
-    img.src = screenUrl(p, screenMax(), hdrScreen());
+    img.src = screenUrl(shownFile(), screenMax(), S.side === 'lead' && hdrScreen());
     paint();
   }
 
@@ -361,7 +412,7 @@ function createViewer(host, list, start) {
     share: () => sharePhoto(current().path, root.querySelector('[data-vw-act="share"]')),
     turn: () => turn(),
     info: () => toggleInfo(),
-    bin: () => toBin(),
+    bin: () => (current().raw ? binPair() : toBin()),
     play: () => play(),
   });
 
@@ -391,9 +442,10 @@ function createViewer(host, list, start) {
 
   root.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement|null} */ (
-      /** @type {Element} */ (e.target).closest('[data-vw-act], [data-vw-go], [data-vi-close]')
+      /** @type {Element} */ (e.target).closest('[data-vw-act], [data-vw-go], [data-vi-close], [data-vw-side]')
     );
     if (!el) return;
+    if (el.dataset.vwSide) return pickSide(/** @type {any} */ (el.dataset.vwSide));
     if (el.dataset.viClose !== undefined) return toggleInfo(false);
     if (el.dataset.vwGo !== undefined) return show(Number(el.dataset.vwGo));
     acts[el.dataset.vwAct || '']?.();
@@ -476,6 +528,10 @@ function frameHtml(/** @type {{mark: boolean, share: boolean}} */ may) {
       <div class="pa-vw-top">
         <button type="button" class="pa-vw-round" data-vw-act="back" data-i18n-title="fm.back" data-i18n-aria-label="fm.back" title="${back}" aria-label="${back}">${SVG(LEFT, 18)}</button>
         <div class="pa-vw-title"><span class="pa-vw-when" data-vw-when></span><span class="pa-vw-where" data-vw-where></span></div>
+        <div class="pa-vw-pair" role="group" data-vw-sides hidden aria-label="${t('rawp.which', 'Which file')}" data-i18n-aria-label="rawp.which">
+          <button type="button" class="pa-vw-side" data-vw-side="lead" aria-pressed="true">JPEG</button>
+          <button type="button" class="pa-vw-side" data-vw-side="raw" aria-pressed="false" title="${t('rawp.raw_preview', 'The preview the camera stored in the RAW file')}" data-i18n-title="rawp.raw_preview">RAW</button>
+        </div>
       </div>
       <div class="pa-vw-acts" role="toolbar" aria-label="${t('photos.title', 'Photos')}" data-i18n-aria-label="photos.title">
         ${may.mark ? act('fav', 'star', t('phb.sel_fav', 'Favourite'), true) : ''}

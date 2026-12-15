@@ -9,6 +9,7 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showConfirmToast, showDangerConfirm, showToast } from '../../toast.js';
 import { downloadUrl, errorText, photosApi } from './api.js';
+import { askPairDelete, pathsFor } from './raw-pair.js';
 
 /**
  * @typedef {import('./grid.js').Photo} Photo
@@ -191,6 +192,7 @@ export async function runAction(/** @type {string} */ id, /** @type {HTMLElement
   }
   if (id === 'download') return awake(list, () => window.open(downloadUrl(paths), '_blank'));
   if (id === 'fav') return awake(list, () => favourite(paths));
+  if (id === 'bin' && list.some((p) => p.raw)) return binPairs(list, bar);
   if (id === 'bin')
     return showDangerConfirm(
       t('phb.sel_bin_title', 'Move to the Recycle Bin?'),
@@ -199,6 +201,14 @@ export async function runAction(/** @type {string} */ id, /** @type {HTMLElement
       }),
       () => awake(list, () => toBin(paths))
     );
+  return null;
+}
+
+/** Ticked photos kept as RAW + JPEG pairs: asks which of their files go (Both by default). */
+async function binPairs(/** @type {Photo[]} */ list, /** @type {HTMLElement} */ bar) {
+  const host = /** @type {HTMLElement} */ (bar.closest('#photos-window') || document.body);
+  const choice = await askPairDelete(list, host);
+  if (choice) await awake(list, () => toBin(pathsFor(list, choice)));
   return null;
 }
 
@@ -229,10 +239,20 @@ export async function toBin(/** @type {string[]} */ paths) {
     return;
   }
   const results = Array.isArray(res?.results) ? res.results : [];
-  const failed = results.filter((/** @type {any} */ r) => !r?.ok).length;
+  const refused = results.filter((/** @type {any} */ r) => !r?.ok);
+  const failed = refused.length;
   const done = results.length ? results.length - failed : paths.length;
   if (done) showToast(t('phb.sel_binned', 'Moved to the Recycle Bin: {n}', { n: done }), 'success');
-  if (failed) showToast(t('phb.sel_failed', 'Photos that could not be changed: {n}', { n: failed }), 'warn');
+  // each file's rights are checked on its own: the first refusal says why, in plain words
+  const first = refused[0] || null;
+  const own = typeof first?.detail === 'string' ? first.detail : '';
+  const why = first?.text?.msg_key ? t(first.text.msg_key, own, first.text.params || {}) : own;
+  if (failed && why)
+    showToast(
+      t('rawp.bin_refused', 'Photos that could not be changed: {n}. {reason}', { n: failed, reason: why }),
+      'warn'
+    );
+  else if (failed) showToast(t('phb.sel_failed', 'Photos that could not be changed: {n}', { n: failed }), 'warn');
   stopSelect();
   hooks.refresh('bin');
 }

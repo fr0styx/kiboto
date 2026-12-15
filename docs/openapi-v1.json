@@ -102869,7 +102869,7 @@
   },
   "/api/v1/fs/image/rotate": {
    "post": {
-    "description": "Turns or mirrors the photo in its file without losing quality: the EXIF orientation tag for\nJPEG and TIFF, lossless re-writing for PNG, lossless WebP, BMP and single-frame GIF. Other\nformats are refused (error photo_edit_instead: save it as an edit instead). The original is\nkept for 10 minutes: POST /fs/image/rotate/undo with the token puts it back.",
+    "description": "Turns or mirrors the photo without losing quality: the EXIF orientation tag for JPEG and\nTIFF, lossless re-writing for PNG, lossless WebP, BMP and single-frame GIF. A RAW file is never\nwritten: its turn goes in its XMP sidecar as tiff:Orientation (method \"sidecar\"). A RAW + JPEG\npair turns as one, whichever file is sent: its JPEG as a JPEG, its RAW in its sidecar (`path`\nnames the JPEG, `raws` the RAW files; undo with that path). Other formats are refused (error\nphoto_edit_instead: save it as an edit instead). The change is kept for 10 minutes: POST\n/fs/image/rotate/undo with the token puts it back.",
     "operationId": "fs_image_rotate_api_v1_fs_image_rotate_post",
     "requestBody": {
      "content": {
@@ -102916,7 +102916,7 @@
   },
   "/api/v1/fs/image/rotate/undo": {
    "post": {
-    "description": "Puts back the photo as it was before a turn, within 10 minutes, if it hasn't changed since.",
+    "description": "Puts back the photo as it was before a turn (a RAW file's sidecar, and a pair's RAW with\nits JPEG), within 10 minutes, if it hasn't changed since.",
     "operationId": "fs_image_rotate_undo_api_v1_fs_image_rotate_undo_post",
     "requestBody": {
      "content": {
@@ -103950,7 +103950,7 @@
   },
   "/api/v1/fs/photo/meta": {
    "get": {
-    "description": "The photo's favourite, stars (0-5), colour label, tags, caption and saved edit, from its XMP\nsidecar (<file>.xmp, as darktable and digiKam write it), Lightroom's <stem>.xmp and the XMP\ninside the photo.",
+    "description": "The photo's favourite, stars (0-5), colour label, tags, caption and saved edit, from its XMP\nsidecar (<file>.xmp, as darktable and digiKam write it), Lightroom's <stem>.xmp and the XMP\ninside the photo. A RAW + JPEG pair's marks are one set (`pair`), kept in the shared <stem>.xmp.",
     "operationId": "fs_photo_meta_api_v1_fs_photo_meta_get",
     "parameters": [
      {
@@ -103995,7 +103995,7 @@
     ]
    },
    "put": {
-    "description": "Changes the fields sent (a null label, empty tags or caption remove them) in the photo's\nsidecar <file>.xmp, made beside it when missing. The photo itself is not written. The person's\nKib favourites follow the favourite.",
+    "description": "Changes the fields sent (a null label, empty tags or caption remove them) in the photo's\nsidecar <file>.xmp, made beside it when missing; a RAW + JPEG pair's in their shared <stem>.xmp\n(when the person may write both). The photo itself is not written. The person's Kib favourites\nfollow the favourite.",
     "operationId": "fs_photo_meta_put_api_v1_fs_photo_meta_put",
     "parameters": [
      {

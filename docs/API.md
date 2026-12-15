@@ -500,8 +500,8 @@ request and response schemas.
 | `GET` | `/api/v1/fs/image/browse` | any of `shares:read`, `storage:read`, `system:view` | One folder inside the image |
 | `POST` | `/api/v1/fs/image/extract` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Copies entries out of the image into a folder the person may write to, as a transfer task |
 | `GET` | `/api/v1/fs/image/file` | any of `shares:read`, `storage:read`, `system:view` | A file inside the image, as bytes of the image itself; a Range asks for part of it (video seeking, previews) |
-| `POST` | `/api/v1/fs/image/rotate` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Turns or mirrors the photo in its file without losing quality: the EXIF orientation tag for JPEG and TIFF, lossless re-writing for PNG, l… |
-| `POST` | `/api/v1/fs/image/rotate/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Puts back the photo as it was before a turn, within 10 minutes, if it hasn't changed since |
+| `POST` | `/api/v1/fs/image/rotate` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Turns or mirrors the photo without losing quality: the EXIF orientation tag for JPEG and TIFF, lossless re-writing for PNG, lossless WebP… |
+| `POST` | `/api/v1/fs/image/rotate/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Puts back the photo as it was before a turn (a RAW file's sidecar, and a pair's RAW with its JPEG), within 10 minutes, if it hasn't chang… |
 | `GET` | `/api/v1/fs/image/tiles` | any of `shares:read`, `storage:read`, `system:view` | Deep zoom for a picture over 50 megapixels: the DZI descriptor (JSON) and where its tiles are (/fs/image/tiles/{level}/{col}_{row}.jpg?pa… |
 | `GET` | `/api/v1/fs/image/tiles/{level}/{name}` | any of `shares:read`, `storage:read`, `system:view` | One deep-zoom tile (JPEG) |
 | `GET` | `/api/v1/fs/inbox` | any of `shares:user_write`, `storage:write`, `storage:admin` | Fs Inbox |
@@ -524,7 +524,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/photo/insights` | any of `shares:read`, `storage:read`, `system:view` | What Kib's photo index knows about the photo (caption, tags, text in it, place, date, look-alikes, copies, colours), read without waking… |
 | `GET` | `/api/v1/fs/photo/lookalikes` | any of `shares:read`, `storage:read`, `system:view` | Photos in the folder that are the same picture (same file, or a look-alike by perceptual hash), each group with a suggested keeper: the l… |
 | `GET` | `/api/v1/fs/photo/meta` | any of `shares:read`, `storage:read`, `system:view` | The photo's favourite, stars (0-5), colour label, tags, caption and saved edit, from its XMP sidecar (<file>.xmp, as darktable and digiKa… |
-| `PUT` | `/api/v1/fs/photo/meta` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Changes the fields sent (a null label, empty tags or caption remove them) in the photo's sidecar <file>.xmp, made beside it when missing |
+| `PUT` | `/api/v1/fs/photo/meta` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Changes the fields sent (a null label, empty tags or caption remove them) in the photo's sidecar <file>.xmp, made beside it when missing;… |
 | `GET` | `/api/v1/fs/photo/motion` | any of `shares:read`, `storage:read`, `system:view` | The clip of a Live Photo (the MOV/MP4 beside it) or of a Motion Photo (inside it), with range requests |
 | `GET` | `/api/v1/fs/photo/pairs` | any of `shares:read`, `storage:read`, `system:view` | The folder's photos that go together: RAW+JPEG, Live Photos, Motion Photos and bursts, as [{primary, members, kind}] |
 | `GET` | `/api/v1/fs/photo/timeline` | any of `shares:read`, `storage:read`, `system:view` | The folder's photos by the day they were taken (EXIF date, else the file's date), newest first, a page at a time |

@@ -115,10 +115,22 @@ function placeHtml(/** @type {InfoData} */ d) {
   return html`<section class="pa-vi-sec"><h3 class="pa-vi-k">${t('iv.place', 'Place')}</h3>${map}${place.name ? html`<span class="pa-vi-v">${place.name}</span>` : ''}</section>`;
 }
 
+/** A RAW + JPEG pair's two files with their sizes ("IMG_4821.JPG · 3.2 MB"), one a line. */
+export function pairLines(/** @type {any} */ item, /** @type {any} */ meta) {
+  const rawFile = item?.raw;
+  if (!rawFile) return '';
+  const line = (/** @type {string} */ name, /** @type {number} */ size) =>
+    html`<span class="pa-vi-line">${[name, size ? formatBytes(size) : ''].filter(Boolean).join(' · ')}</span>`;
+  return html`${line(item.name, Number(meta?.size || item.size) || 0)}${line(rawFile.name, Number(rawFile.size) || 0)}`;
+}
+
 function factsHtml(/** @type {InfoData} */ d) {
   const path = String(d.item?.path || '');
+  const file = d.item?.raw
+    ? fact(t('rawp.files', 'Files'), pairLines(d.item, d.meta), ' is-mono')
+    : fact(t('vdet.file', 'File'), fileLine(d.item || {}, d.meta), ' is-mono');
   return html`${fact(t('pv.camera', 'Camera'), cameraLine(d.meta?.exif))}
-    ${fact(t('vdet.file', 'File'), fileLine(d.item || {}, d.meta), ' is-mono')}
+    ${file}
     <div class="pa-vi-fact"><span class="pa-vi-k">${t('vdet.folder', 'Folder')}</span>
       <span class="pa-vi-v is-mono" title="${path}">${shortFolder(path)}</span>
       <button type="button" class="btn-pill-toggle is-small pa-vi-files" data-vi-files>${t('vapp.show_in_files', 'Show in Files')}</button>

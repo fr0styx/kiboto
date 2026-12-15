@@ -85,6 +85,15 @@ def combine(orientation: int, turns: int, flip: str | None) -> int:
     return next(o for o, mat in _MATRICES.items() if mat == m)
 
 
+def between(before: int, after: int) -> int:
+    """The orientation that turns a picture shown upright by `before` into one shown by `after`
+    (what a thumbnail made upright by `before` needs, to show `after`)."""
+    a, b = _MATRICES.get(before, _MATRICES[1]), _MATRICES.get(after, _MATRICES[1])
+    inverse = tuple(tuple(a[j][i] for j in range(2)) for i in range(2))  # a turn's inverse is its transpose
+    m = _mul(b, inverse)
+    return next(o for o, mat in _MATRICES.items() if mat == m)
+
+
 # ---------- the orientation tag in a TIFF structure ----------
 
 
@@ -188,22 +197,30 @@ def rotate_jpeg(data: bytes, turns: int, flip: str | None) -> tuple[bytes, int]:
     if not buf.startswith(b"\xff\xd8"):
         raise ValueError("not a JPEG")
     seg = _exif_segment(buf)
+    value = combine(1 if seg is None else tiff_orientation(buf, seg[0] + 10)[0], turns, flip)
+    return with_orientation(data, value), value
+
+
+def with_orientation(data: bytes, value: int) -> bytes:
+    """The JPEG `data` with its EXIF orientation set to `value` (the picture data untouched)."""
+    buf = bytearray(data)
+    if not buf.startswith(b"\xff\xd8"):
+        raise ValueError("not a JPEG")
+    seg = _exif_segment(buf)
     if seg is None:
-        value = combine(1, turns, flip)
         at = 2
         first = next(iter(_segments(buf)), None)
         if first and first[0] == 0xE0:  # JFIF first, then EXIF
             at = first[1] + 2 + first[2]
-        return bytes(_xmp_orientation(buf[:at] + _new_exif(value) + buf[at:], value)), value
+        return bytes(_xmp_orientation(buf[:at] + _new_exif(value) + buf[at:], value))
     start, length = seg
-    value = combine(tiff_orientation(buf, start + 10)[0], turns, flip)
     out = set_tiff_orientation(buf, start + 10, start + 2 + length, value)
     grown = len(out) - len(buf)
     if grown:
         if length + grown > 0xFFFF:
             raise ValueError("the EXIF block is full")
         struct.pack_into(">H", out, start + 2, length + grown)
-    return bytes(_xmp_orientation(out, value)), value
+    return bytes(_xmp_orientation(out, value))
 
 
 def rotate_tiff(data: bytes, turns: int, flip: str | None) -> tuple[bytes, int]:
@@ -430,16 +447,59 @@ def drop_stash(token: str | None) -> None:
         os.remove(_blob(token))
 
 
-def keep_undo(token: str, path: str, after: os.stat_result, user: str) -> dict[str, Any]:
-    """Names the stashed copy in the index for UNDO_SECONDS; returns {token, expires}."""
+def keep_undo(token: str, path: str, after: os.stat_result, user: str, also: list[str] | None = None) -> dict[str, Any]:
+    """Names the stashed copy in the index for UNDO_SECONDS; returns {token, expires}. `also`: the
+    tokens of changes undone with it (the turn of a RAW + JPEG pair's RAW, in its sidecar)."""
+    entry: dict[str, Any] = {"path": path, "user": user, "size": after.st_size, "mtime_ns": after.st_mtime_ns}
+    if also:
+        entry["also"] = list(also)
+    return keep_entry(token, entry)
+
+
+def keep_entry(token: str, entry: dict[str, Any]) -> dict[str, Any]:
+    """Names a stashed copy (its kind, path and user in `entry`) for UNDO_SECONDS; {token, expires}."""
     now = time.time()
-    entry = {"path": path, "user": user, "expires": now + UNDO_SECONDS, "size": after.st_size}
-    entry["mtime_ns"] = after.st_mtime_ns
+    entry = {**entry, "expires": now + UNDO_SECONDS}
     with _LOCK:
         data = _expire(_load(), now)
         data[token] = entry
         _save(data)
     return {"token": token, "expires": int(entry["expires"])}
+
+
+def stash_bytes(data: bytes) -> str:
+    """Keeps small bytes (a sidecar as it was) in the undo folder; returns their token."""
+    token = secrets.token_urlsafe(12)
+    os.makedirs(_undo_dir(), mode=0o700, exist_ok=True)
+    with open(_blob(token), "wb") as f:
+        f.write(data)
+    return token
+
+
+def linked(token: str) -> list[str]:
+    """The tokens of the changes undone together with `token` (none when it is unknown)."""
+    with _LOCK:
+        entry = _load().get(token)
+    return [str(t) for t in entry.get("also", [])] if isinstance(entry, dict) else []
+
+
+def settle(token: str, path: str | None, user: str, kind: str, fn: Any) -> Any:
+    """Undoes a change of `kind` that is not the file's own (a sidecar's): runs fn(entry, copy) with
+    the stashed copy's path ("" when none was kept) under the undo lock; once it succeeds, the
+    change can't be undone again. `path` None: a change linked to another one (keep_undo's
+    `also`), whose own path the entry names. Raises Refused like undo()."""
+    with _LOCK:
+        data = _expire(_load(), time.time())
+        entry = data.get(token)
+        if not isinstance(entry, dict) or entry.get("user") != user or entry.get("kind") != kind:
+            raise Refused("photo_undo_gone", "This change can no longer be undone.", status=404)
+        if path is not None and entry.get("path") != path:
+            raise Refused("photo_undo_gone", "This change can no longer be undone.", status=404)
+        out = fn(entry, _blob(token) if os.path.exists(_blob(token)) else "")
+        data.pop(token, None)
+        drop_stash(token)
+        _save(data)
+    return out
 
 
 def undo(path: str, token: str, user: str) -> os.stat_result:
@@ -448,7 +508,8 @@ def undo(path: str, token: str, user: str) -> os.stat_result:
     with _LOCK:
         data = _expire(_load(), time.time())
         entry = data.get(token)
-        if not entry or entry.get("path") != path or entry.get("user") != user:
+        if not entry or entry.get("path") != path or entry.get("user") != user or entry.get("kind", "file") != "file":
+            # a sidecar's turn (kind "sidecar") is never put back over the photo itself
             raise Refused("photo_undo_gone", "This change can no longer be undone.", status=404)
         st = os.stat(path)
         if (st.st_size, st.st_mtime_ns) != (entry["size"], entry["mtime_ns"]):

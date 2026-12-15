@@ -19,7 +19,7 @@ import os
 from typing import Any
 
 from backend.config import logger
-from backend.services import generated_folders, photo_formats, photo_index
+from backend.services import generated_folders, photo_formats, photo_index, photo_raw_pairs
 
 NEAR_BITS = 5
 PAIRWISE_LIMIT = 1500  # above this many photos only exact hash matches are grouped
@@ -159,21 +159,10 @@ def group(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def without_pairs(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """A RAW file beside a JPEG or HEIC of the same name is a pair (photo_pairs), not a copy: it is
-    left out, so the keeper suggestion never offers one half of a pair for deletion."""
-    stems = {
-        os.path.join(os.path.dirname(r["path"]), os.path.splitext(r["name"])[0].lower())
-        for r in rows
-        if not photo_formats.is_raw(r["path"])
-    }
-    return [
-        r
-        for r in rows
-        if not (
-            photo_formats.is_raw(r["path"])
-            and os.path.join(os.path.dirname(r["path"]), os.path.splitext(r["name"])[0].lower()) in stems
-        )
-    ]
+    """A RAW file beside a JPEG or HEIC of the same name is a pair (photo_raw_pairs), not a copy: it
+    is left out, so the keeper suggestion never offers one half of a pair for deletion."""
+    kept = set(photo_raw_pairs.without_paired_raws(r["path"] for r in rows))
+    return [r for r in rows if r["path"] in kept]
 
 
 def lookalikes(folder: str, recursive: bool, principal: Any, awake: bool) -> dict[str, Any]:

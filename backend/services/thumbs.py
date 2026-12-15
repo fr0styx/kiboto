@@ -72,12 +72,23 @@ def cache_limit_bytes() -> int:
 
 
 def _key(path: str, st: os.stat_result, limit: int) -> str:
-    return _key_of(path, st.st_size, st.st_mtime_ns, limit)
+    return _key_of(path, st.st_size, st.st_mtime_ns, limit, turn_of(path))
 
 
-def _key_of(path: str, size: int, mtime_ns: int, limit: int) -> str:
+def turn_of(path: str) -> str:
+    """ "" for a picture shown as its file says; for a RAW file turned in its XMP sidecar (the RAW
+    is never written, photo_sidecar_turn), "o" and the sidecar's turn: its pictures change with it."""
+    if not photo_formats.is_raw(path):
+        return ""
+    from backend.services import photo_xmp
+
+    value = photo_xmp.raw_orientation(path)
+    return f"o{value}" if value else ""
+
+
+def _key_of(path: str, size: int, mtime_ns: int, limit: int, turn: str = "") -> str:
     version = _VIDEO_VERSION if os.path.splitext(path)[1].lower() in VIDEO_EXTS else _VERSION
-    raw = f"{version}|{path}|{size}|{mtime_ns}|{limit}"
+    raw = f"{version}|{path}|{size}|{mtime_ns}|{limit}" + (f"|{turn}" if turn else "")
     return hashlib.sha256(raw.encode("utf-8", "surrogateescape")).hexdigest()
 
 
@@ -187,10 +198,11 @@ def encode(img, limit: int) -> bytes:
 
 
 def _open_raw(path: str, limit: int):
-    """A RAW file's embedded JPEG preview, turned upright (NPERF-9)."""
+    """A RAW file's embedded JPEG preview, turned upright (NPERF-9): by the turn its XMP sidecar
+    gives it (photo_sidecar_turn), else the camera's."""
     from PIL import Image, ImageOps
 
-    from backend.services import raw_preview
+    from backend.services import photo_xmp, raw_preview
 
     found = raw_preview.preview_file(path, limit)
     if found is None:
@@ -199,6 +211,7 @@ def _open_raw(path: str, limit: int):
     img = Image.open(io.BytesIO(data))
     img.draft("RGB", (limit, limit))
     img.load()
+    orientation = photo_xmp.raw_orientation(path) or orientation  # the preview is stored as the sensor is
     if orientation == raw_preview.UNKNOWN_ORIENTATION:
         return ImageOps.exif_transpose(img)  # the JPEG's own EXIF says how it stands
     turn = {

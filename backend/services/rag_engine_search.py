@@ -21,6 +21,7 @@ from backend.db_crypto import (  # noqa: F401
     sqlite3,
 )
 from backend.services import (  # noqa: F401
+    photo_raw_pairs,
     rag_exact,
     rag_standby,
 )
@@ -1786,6 +1787,10 @@ class RagSearchMixin:
                     "mtime_ns": int(r["mtime_ns"]) if r["mtime_ns"] is not None else None,
                 }
             )
+        for (group_kind, _k), files in groups.items():
+            if group_kind == "photo":  # a RAW + JPEG pair of one shot looks alike but is one photo
+                kept = set(photo_raw_pairs.without_paired_raws(f["path"] for f in files))
+                files[:] = [f for f in files if f["path"] in kept]
         out = [
             {
                 "kind": group_kind,

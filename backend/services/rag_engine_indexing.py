@@ -123,15 +123,20 @@ def image_extensions() -> set[str]:
 
 def photo_source(path: str) -> str | bytes:
     """What the photo analyser opens: the file, or for a RAW file other than DNG the JPEG preview
-    the camera stored in it (Pillow can't read the sensor data). Read only on a drive that's awake."""
-    from backend.services import photo_formats, raw_preview
+    the camera stored in it (Pillow can't read the sensor data). A RAW file turned in its XMP
+    sidecar (photo_sidecar_turn) gives its preview with that turn, a DNG too. Read only on a drive
+    that's awake."""
+    from backend.services import photo_formats, photo_rotate, photo_xmp, raw_preview
 
-    if not photo_formats.is_raw(path) or path.lower().endswith(".dng"):
+    if not photo_formats.is_raw(path):
+        return path
+    turn = photo_xmp.raw_orientation(path)
+    if path.lower().endswith(".dng") and not turn:
         return path
     found = raw_preview.preview_file(path, 1024)
     if found is None:
         raise ValueError("this RAW file holds no preview")
-    return found[0]
+    return photo_rotate.with_orientation(found[0], turn) if turn else found[0]
 
 
 def kept_picture(photo_data: dict[str, Any], row: Any) -> dict[str, Any]:

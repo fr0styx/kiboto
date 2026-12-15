@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import threading
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -363,3 +364,186 @@ def write(path: str, changes: dict[str, Any]) -> dict[str, Any]:
         else:
             owned.like_before(target, before)
     return read(path)
+
+
+# ---------- a RAW + JPEG pair: one set of marks in the shared <stem>.xmp ----------
+
+MARKS = ("favourite", "rating", "label", "tags", "caption")  # the fields a pair shares (not its edit)
+
+
+def read_pair(lead: str, raws: list[str]) -> dict[str, Any]:
+    """The marks of a RAW + JPEG pair: the leading file's fields (its embedded XMP, the shared
+    `<stem>.xmp` and its own `<file>.xmp`), then what a RAW file's own sidecar says about a field
+    none of those name (darktable's stars, for one)."""
+    out = read(lead)
+    for raw in raws:
+        root = _read_file(sidecar_path(raw))
+        extra = {k: v for k, v in (fields(root) if root is not None else {}).items() if k in MARKS}
+        for k, v in extra.items():
+            if k not in out["found"]:
+                out[k] = v
+                out["found"] = sorted({*out["found"], k})
+    return out
+
+
+def write_pair(lead: str, raws: list[str], changes: dict[str, Any]) -> dict[str, Any]:
+    """Writes a pair's marks into the shared `<stem>.xmp` (Lightroom's name; made beside the photos
+    when missing), and into each file's own `<file>.xmp` that names a changed field itself, so none
+    of them says otherwise. Neither photo is touched. Returns the pair's marks afterwards."""
+    from backend import owned
+    from backend.fsutil import atomic_write_text
+
+    marks = {k: v for k, v in changes.items() if k in MARKS}
+    targets = [stem_sidecar_path(lead)]
+    for member in (lead, *raws):
+        own = sidecar_path(member)
+        root = _read_file(own) if os.path.exists(own) else None
+        if root is not None and set(fields(root)) & set(marks):
+            targets.append(own)
+    for target in targets:
+        with lock_for(target):
+            before = os.stat(target) if os.path.exists(target) else None
+            base = _read_file(target) if before else ET.fromstring(_SKELETON)
+            if base is None:
+                raise ValueError(f"{os.path.basename(target)} can't be read")
+            data = serialize(apply(base, marks)).decode("utf-8")
+            atomic_write_text(target, data, mode=(before.st_mode & 0o7777) if before else 0o664)
+            if before is None:
+                owned.like_folder(target)
+            else:
+                owned.like_before(target, before)
+    return read_pair(lead, raws)
+
+
+# ---------- a RAW file's turn (tiff:Orientation), changed in place ----------
+
+TIFF_URI = NS["tiff"]
+_DECL = re.compile(rb"""xmlns:([A-Za-z_][\w.-]*)\s*=\s*(["'])(.*?)\2""")
+
+
+def orientation_in(raw: bytes) -> int | None:
+    """The tiff:Orientation (1-8) an XMP packet states; None when it states none."""
+    root = parse(raw) if raw else None
+    value = _number(_value(root, "tiff", "Orientation")) if root is not None else None
+    return int(value) if value is not None and 1 <= int(value) <= 8 else None
+
+
+def turn_sidecar(path: str) -> str:
+    """The sidecar a RAW file's turn goes in: its own `<file>.xmp` when there is one (it is read
+    last, so it wins), else `<stem>.xmp`, the name Lightroom reads."""
+    own = sidecar_path(path)
+    return own if os.path.lexists(own) else stem_sidecar_path(path)
+
+
+def raw_orientation(path: str) -> int | None:
+    """The turn a RAW file's sidecars give it (`<file>.xmp` over `<stem>.xmp`); None when neither
+    states one (the camera's own turn holds). Only sidecars that exist are read."""
+    for candidate in (sidecar_path(path), stem_sidecar_path(path)):
+        if not os.path.isfile(candidate):
+            continue
+        try:
+            fd = os.open(candidate, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except OSError:
+            continue
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(MAX_BYTES + 1)
+        found = orientation_in(raw) if len(raw) <= MAX_BYTES else None
+        if found is not None:
+            return found
+    return None
+
+
+def _prefixes(raw: bytes, uri: str) -> set[bytes]:
+    return {m.group(1) for m in _DECL.finditer(raw) if m.group(3) == uri.encode()}
+
+
+def _set_found(raw: bytes, prefixes: set[bytes], value: int | None) -> tuple[bytes, int]:
+    """Changes (or, for None, takes out) every tiff:Orientation the packet states, as an attribute
+    or as an element; returns the packet and how many there were."""
+    count = 0
+    text = str(value).encode() if value is not None else b""
+    for p in prefixes:
+        name = re.escape(p) + rb":Orientation"
+        attr = re.compile(rb"(\s+" + name + rb"\s*=\s*)([\"'])[^\"']*\2")
+        elem = re.compile(rb"(<" + name + rb"(?:\s[^>]*)?>)[^<]*(</" + name + rb"\s*>)")
+        if value is None:
+            raw, n1 = attr.subn(b"", raw)
+            raw, n2 = re.subn(rb"\s*" + elem.pattern, b"", raw)
+        else:
+            raw, n1 = attr.subn(lambda m: m.group(1) + m.group(2) + text + m.group(2), raw)
+            raw, n2 = elem.subn(lambda m: m.group(1) + text + m.group(2), raw)
+        count += n1 + n2
+    return raw, count
+
+
+def set_orientation(raw: bytes | None, value: int | None) -> bytes:
+    """The sidecar `raw` (None: none yet) with its tiff:Orientation set to `value` (None: taken
+    out). Only that is changed: every other byte stays as it was (Lightroom's, darktable's and
+    any other program's fields, the layout, the packet wrapper). Raises ValueError for a sidecar
+    that can't be read, or that this can't change safely."""
+    if not raw:
+        if value is None:
+            raise ValueError("no sidecar to change")
+        raw = _SKELETON.encode()
+        prefixes: set[bytes] = set()
+    else:
+        if parse(raw) is None:
+            raise ValueError("the sidecar can't be read")
+        raw.decode("utf-8")  # UnicodeDecodeError is a ValueError: only UTF-8 sidecars are changed
+        prefixes = _prefixes(raw, TIFF_URI)
+    out, count = _set_found(raw, prefixes, value)
+    if not count and value is not None:
+        out = _insert(raw, value)
+    if orientation_in(out) != value:
+        raise ValueError("the sidecar's turn could not be changed safely")
+    return out
+
+
+def _insert(raw: bytes, value: int) -> bytes:
+    """tiff:Orientation added to the packet's first rdf:Description, with the tiff namespace
+    declared on it (under a prefix that means nothing else in the packet)."""
+    rdf = _prefixes(raw, NS["rdf"]) or {b"rdf"}
+    starts = [m for p in rdf for m in [re.search(rb"<" + re.escape(p) + rb":Description(?=[\s/>])", raw)] if m]
+    if not starts:
+        raise ValueError("the sidecar has no description to add the turn to")
+    at = min(starts, key=lambda m: m.start())
+    taken = {m.group(1) for m in _DECL.finditer(raw)}
+    prefix = b"tiff" if b"tiff" not in taken else b"kbtiff"
+    tag_end = raw.index(b">", at.end())
+    declared = re.search(rb"xmlns:" + prefix + rb"\s*=", raw[at.start() : tag_end])
+    words = b"" if declared else b" xmlns:" + prefix + b'="' + TIFF_URI.encode() + b'"'
+    words += b" " + prefix + b':Orientation="' + str(value).encode() + b'"'
+    return raw[: at.end()] + words + raw[at.end() :]
+
+
+def write_orientation(path: str, value: int | None) -> tuple[str, bytes | None, bytes]:
+    """Sets the RAW file `path`'s turn in its sidecar (turn_sidecar), made beside it when missing;
+    the RAW file is never written. Returns (sidecar, its bytes before or None, its bytes after)."""
+    from backend import owned
+
+    target = turn_sidecar(path)
+    with lock_for(target):
+        before_st = os.lstat(target) if os.path.lexists(target) else None
+        if before_st is not None and not stat.S_ISREG(before_st.st_mode):  # a link is never followed
+            raise ValueError(f"{os.path.basename(target)} is not a plain file")
+        before = None
+        if before_st is not None:
+            with open(target, "rb") as f:
+                before = f.read(MAX_BYTES + 1)
+            if len(before) > MAX_BYTES:
+                raise ValueError(f"{os.path.basename(target)} is larger than an XMP sidecar should be")
+        after = set_orientation(before, value)
+        put_bytes(target, after, before_st)
+        if before_st is None:
+            owned.like_folder(target)
+    return target, before, after
+
+
+def put_bytes(target: str, data: bytes, before: os.stat_result | None) -> None:
+    """Writes a sidecar in one step (a new file, then renamed over it), with its owner and mode."""
+    from backend import owned
+    from backend.fsutil import atomic_write_text
+
+    atomic_write_text(target, data.decode("utf-8"), mode=(before.st_mode & 0o7777) if before else 0o664)
+    if before is not None:
+        owned.like_before(target, before)
