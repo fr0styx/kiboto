@@ -54,7 +54,7 @@
 .calx-switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .calx-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--kb-radius, 10px); background: var(--kb-glaze-4); }
 .calx-seg-b { flex-shrink: 0; min-width: 24px; min-height: 30px; padding: 0 12px; border: 0; border-radius: var(--kb-radius-sm, 8px); background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; white-space: nowrap; }
-.calx-seg-b.is-on { background: var(--kb-glaze-10); color: var(--kb-text-strong); }
+.calx-seg-b.is-on { background: var(--kb-glaze-10); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .calx-seg-b:disabled { cursor: not-allowed; opacity: 0.6; }
 .calx-search { display: flex; align-items: center; gap: 8px; min-height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--c-border); border-radius: var(--kb-radius, 10px); color: var(--kb-text-muted); }
 .calx-search input { flex: 1; min-width: 0; min-height: 30px; border: 0; background: none; color: var(--kb-text); font: inherit; outline: none; }
@@ -85,7 +85,7 @@
 .calx-mrow.is-band { border-radius: 999px; background: color-mix(in srgb, var(--brand) 16%, transparent); }
 .calx-mini-d { min-width: 24px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); cursor: pointer; }
 .calx-mini-d.is-other { color: var(--kb-text-muted); }
-.calx-mini-d.is-on { background: var(--kb-glaze-8); }
+.calx-mini-d.is-on { background: var(--kb-glaze-8); box-shadow: var(--kb-sel-mark); }
 .calx-mini-d.is-today { background: var(--brand); color: var(--accent-contrast-fg); font-weight: 800; }
 
 /* the calendars to show */

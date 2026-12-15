@@ -29,7 +29,7 @@
   padding: 24px 22px 0;
   /* the windows' glass: their tint at the opacity and blur chosen in Appearance -> Effects (the light
      token had no dark value, so dark themes drew no panel at all) */
-  background: rgba(var(--win-tint, 14, 27, 29), var(--glass-opacity, 0.72));
+  background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88));
   -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   box-shadow: -10px 0 40px rgba(0, 0, 0, 0.88);

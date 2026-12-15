@@ -494,7 +494,7 @@ button.dh-set-link:hover .dh-hint, button.dh-set-link:focus-visible .dh-hint { c
 .dh-set-head .dh-ptitle:focus { outline: none; } /* a heading focused for screen readers, not a control */
 .dh-set-parts, .dh-seg { display: inline-flex; flex: none; padding: 3px; border-radius: var(--kb-radius-sm); background: var(--kb-glaze-6); }
 .dh-seg-b, .dh-seg-o span { display: inline-flex; align-items: center; min-height: 30px; min-width: 24px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
-.dh-seg-b[aria-pressed='true'], .dh-seg-o input:checked + span { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.dh-seg-b[aria-pressed='true'], .dh-seg-o input:checked + span { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .dh-seg-o { position: relative; display: inline-flex; }
 .dh-seg-o input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .dh-seg-o input:focus-visible + span, .dh-seg-b:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }

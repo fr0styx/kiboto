@@ -296,6 +296,10 @@ Calendar: Recently deleted keeps up to 5,000 items per person for 30 days; past 
 
 Files' Settings: choosing a shorter Bin keep time or a smaller share of the drive says first how many items, and how much, would leave the Bin for good at its next look, and asks before saving. Drives that sleep are not read for this.
 
+Windows with text never get more see-through than 88%, whatever the glass slider says, so words stay readable over a bright wallpaper. With More contrast turned on in the device's accessibility settings, windows are solid.
+
+A chosen tab, view or filter (Day/Week/Month, Photos' zoom, Notifications and Jobs tabs, Appearance's Mode and Corners and others) now has an edge and an accent underline, not only a faint background.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -703,6 +707,8 @@ Virtual Machines: the memory save a machine started from is removed at its next 
 Apps: the access defaults for new apps no longer treat the apps already installed as new when Docker did not answer the first look after an update, and an app installed before that look stays known when an update recreates its container.
 
 Apps: an app update cut off by a restart or power cut is settled once Docker answers again: the old container gets its name back and starts again, or is kept as the app's way back. Docker cleanup never deletes an update's kept old container.
+
+Appearance: an accent colour of your own now reads in both modes. It keeps its colour but is drawn a little lighter in dark mode or darker in light mode where needed, so button words on it and the accent as text reach 4.5:1 in every theme. Amber in light mode, for example, was 2.2:1. The Easy to read badge and the preview show the colour as drawn.
 
 #### Removed
 

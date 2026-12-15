@@ -174,13 +174,13 @@ describe('Batch 2: Glassmorphism, Wallpaper Readability, OLED Theme & Specular G
     applyDesktopTheme('oled');
     expect(document.body.classList.contains('theme-oled')).toBe(true);
 
-    // 2. Custom Accent Hex Color: #ff0055 -> RGB: 255, 0, 85
+    // 2. Custom Accent Hex Color: #ff0055, lightened for dark mode to #fd516d -> RGB: 253, 81, 109 (A11-UX-1)
     applyDesktopTheme('oled', '#ff0055');
-    expect(document.documentElement.style.getPropertyValue('--brand')).toBe('#ff0055');
-    expect(document.documentElement.style.getPropertyValue('--desktop-accent')).toBe('#ff0055');
-    expect(document.documentElement.style.getPropertyValue('--accent-rgb')).toBe('255, 0, 85');
-    expect(document.documentElement.style.getPropertyValue('--accent-glow')).toBe('rgba(255, 0, 85, 0.35)');
-    expect(document.documentElement.style.getPropertyValue('--accent-hover')).toBe('rgba(255, 0, 85, 0.15)');
+    expect(document.documentElement.style.getPropertyValue('--brand')).toBe('#fd516d');
+    expect(document.documentElement.style.getPropertyValue('--desktop-accent')).toBe('#fd516d');
+    expect(document.documentElement.style.getPropertyValue('--accent-rgb')).toBe('253, 81, 109');
+    expect(document.documentElement.style.getPropertyValue('--accent-glow')).toBe('rgba(var(--accent-rgb), 0.35)');
+    expect(document.documentElement.style.getPropertyValue('--accent-hover')).toBe('rgba(var(--accent-rgb), 0.15)');
 
     // 3. Reset accent removes variables cleanly
     applyDesktopTheme('oled', '');

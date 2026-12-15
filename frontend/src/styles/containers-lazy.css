@@ -251,10 +251,10 @@
 .cw-needs-look-btn:hover { background: var(--kb-glaze-8); }
 .cw-needs-look-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .cw-view-toggle { display: inline-flex; gap: 4px; margin-left: 8px; }
-.cw-view-btn[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); border-color: var(--kb-line-15); }
+.cw-view-btn[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); border-color: var(--kb-line-15); box-shadow: var(--kb-sel-mark); }
 #containers-manager-window .cwm-row-4 > .cw-docker-filter-pills { flex: 1 1 auto; min-width: 0; }
 .cw-folder-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-.cw-folder-chip.active { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.cw-folder-chip.active { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .cw-folder-new { border-style: dashed; }
 /* the simple view: search and "Needs a look" stay; the other filters are Docker words. Above the
    sheets' rules: the stacked and tablet sheets show every button without an inline display on touch

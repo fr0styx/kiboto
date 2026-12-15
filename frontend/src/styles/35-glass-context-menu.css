@@ -71,13 +71,14 @@ body.no-specular-glow .os-window.active-window {
   opacity: 0.78;
 }
 
-/* 3. Window Corner Radius Selector */
+/* 3. Window Corner Radius Selector: chosen like every segment, an edge and an accent underline (A11-UX-9,
+   SettingsLook board) */
 .window-radius-btn.active {
-  background: var(--brand) !important;
-  color: var(--accent-contrast-fg) !important;
+  background: var(--kb-glaze-12) !important;
+  color: var(--kb-text-strong) !important;
   font-weight: 700 !important;
-  border-color: var(--brand) !important;
-  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.35);
+  border-color: transparent !important;
+  box-shadow: var(--kb-sel-mark);
 }
 
 /* 4. Sleek Modern Range Sliders */

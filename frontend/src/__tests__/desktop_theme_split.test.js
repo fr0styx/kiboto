@@ -3,6 +3,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { applyDesktopTheme, hexToRgb } from '../components/desktop-theme.js';
 import * as dashboard from '../components/dashboard.js';
+import { fitAccent } from '../accent-fit.js';
 
 const wp = () => document.getElementById('desktop-wallpaper');
 
@@ -35,8 +36,11 @@ describe('desktop themes, split from the dashboard', () => {
 
   it('an own accent colours the desktop', () => {
     document.body.innerHTML = '<div id="desktop-wallpaper"></div>';
-    applyDesktopTheme('lagoon', '#336699');
+    applyDesktopTheme('lagoon', '#ffbe40'); // reads on dark panels as it is
     const styles = (document.documentElement.getAttribute('style') || '') + (document.body.getAttribute('style') || '');
-    expect(styles).toContain('51, 102, 153');
+    expect(styles).toContain('255, 190, 64');
+    applyDesktopTheme('lagoon', '#336699'); // too dark for dark mode: lightened, same hue (A11-UX-1)
+    expect(document.body.style.getPropertyValue('--brand')).toBe(fitAccent('#336699', true));
+    expect(fitAccent('#336699', true)).not.toBe('#336699');
   });
 });

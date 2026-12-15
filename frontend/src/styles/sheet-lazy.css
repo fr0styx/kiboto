@@ -18,7 +18,7 @@ dialog.kb-sheet { max-width: 620px; border-radius: 18px; padding: 22px 24px; }
 /* Add your own app: three ways in, the fields, and "Checked. It will:" */
 .oa-ways { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--kb-glaze-5); }
 .oa-way { flex: 1 1 0; min-height: 36px; min-width: 24px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
-.oa-way[aria-selected='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); }
+.oa-way[aria-selected='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .oa-pane { display: flex; flex-direction: column; gap: 10px; }
 .oa-pane[hidden] { display: none; }
 .oa-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }

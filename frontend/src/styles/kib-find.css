@@ -40,7 +40,7 @@
 .kibf-dot { display: inline-block; width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--kb-text-ok); }
 .kibf-modes { flex-shrink: 0; display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
 .kibf-mode { min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
-.kibf-mode.active { background: var(--kb-glaze-12); }
+.kibf-mode.active { background: var(--kb-glaze-12); box-shadow: var(--kb-sel-mark); }
 
 .kibf-results { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .kibf-groups { display: flex; flex-direction: column; gap: 16px; }

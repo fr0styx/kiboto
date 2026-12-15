@@ -415,7 +415,7 @@ body.mobile-mode .fm-share-three, body.phone-shell .fm-share-three { grid-templa
 .fm-seg { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-shade-25); }
 .fm-seg-btn { min-height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
 .fm-seg-btn[hidden] { display: none; }
-.fm-seg-btn[aria-checked="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.fm-seg-btn[aria-checked="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .fm-seg-btn:focus-visible, .fm-rcard:focus-visible, .fm-pick-btn:focus-visible, .fm-pick-opt:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
 /* radio cards */
 .fm-rcards { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }

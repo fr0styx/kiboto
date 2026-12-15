@@ -128,10 +128,20 @@ describe('Appearance Studio & Desktop Personalization Revamp Suite', () => {
     const badge = document.getElementById('desktop-contrast-badge');
     expect(badge.textContent).toMatch(/easy to read/i);
 
-    // 2. Very dark accent (#1a1a24) against dark background -> LOW contrast
+    // 2. Very dark accent (#1a1a24) against dark background: drawn lightened (A11-UX-1), so it reads,
+    // and the badge measures what is drawn
     state.desktopCustomAccent = '#1a1a24';
     syncDesktopThemeUI();
+    expect(badge.textContent).toMatch(/easy to read/i);
+    expect(document.getElementById('desktop-custom-hex-val').textContent).not.toBe('#1A1A24');
+
+    // 3. The badge still says so when the colour drawn is hard to read (a theme's own colour on a
+    // panel that is not the theme's)
+    state.desktopCustomAccent = '';
+    document.body.style.setProperty('--card', '#33cdb8');
+    syncDesktopThemeUI();
     expect(badge.textContent).toContain('Hard to read');
+    document.body.style.removeProperty('--card');
   });
 
   it('renderExtractedChips creates clickable color chips that apply custom accents', () => {

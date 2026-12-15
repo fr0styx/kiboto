@@ -143,6 +143,7 @@ button.quicklook-zoom-pill:focus-visible { outline: 2px solid var(--focus-ring, 
   border: 1px solid transparent; background: transparent; color: var(--kb-text-bright); cursor: pointer;
 }
 .iv-show-btn:hover, .iv-show-btn[aria-pressed='true'] { background: var(--kb-glaze-12); color: var(--kb-text-accent); }
+.iv-show-btn[aria-pressed='true'] { box-shadow: var(--kb-sel-mark); }
 .iv-show-btn:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 .iv-show-pace select { font: inherit; font-size: var(--kb-fs-xs); color: var(--kb-text-bright); background: var(--kb-shade-30); border: 1px solid var(--kb-line-14); border-radius: 6px; padding: 4px 6px; }
 

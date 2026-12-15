@@ -86,7 +86,7 @@
    used only in Mission Control's Appearance pane, so they load with it (first-load budget) */
 .look-mode { display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--c-raised); border: 1px solid var(--c-border); margin: 6px 0 10px; }
 .look-mode-btn { min-height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--c-text); font: inherit; cursor: pointer; }
-.look-mode-btn.active { background: var(--brand); color: var(--accent-contrast-fg); font-weight: 600; }
+.look-mode-btn.active { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .look-mode-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .look-true-black { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--c-text); font-size: 13px; }
 .look-true-black input:disabled + span { color: var(--c-muted); }
@@ -1361,7 +1361,7 @@ dialog.drive-guide::backdrop {
 #management-window .kb-note--warn { border-color: var(--kb-text-warn); color: var(--kb-text-warn); }
 /* Two- and three-way switches (update channel, 12/24 h): the chosen one is lifted, the rest stay quiet */
 #management-window :is(.btn-channel-toggle, .tz-fmt-btn) { background: transparent; color: var(--kb-text-muted); border: 0; border-radius: 6px; }
-#management-window :is(.btn-channel-toggle, .tz-fmt-btn).active { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+#management-window :is(.btn-channel-toggle, .tz-fmt-btn).active { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 /* Security check rows: a neutral surface; what needs a look gets a red edge and words, what passed a green mark */
 #mgmt-pane-security .sec-advisor-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #mgmt-pane-security .sec-advisor-item .sec-advisor-detail { color: var(--kb-text-muted); }
@@ -1500,7 +1500,7 @@ dialog.drive-guide::backdrop {
 .look-seg .window-radius-btn { min-height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
 .look-card .effects-styles { grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 0; }
 .look-card .effects-style { flex-direction: row; align-items: center; gap: 12px; min-height: 44px; padding: 8px 10px; border-color: transparent; }
-.look-card .effects-style.active { box-shadow: none; background: var(--kb-glaze-4); }
+.look-card .effects-style.active { box-shadow: var(--kb-sel-mark); background: var(--kb-glaze-4); }
 .look-card .effects-style-swatch { flex: none; width: 44px; height: 30px; }
 .look-fine > summary { color: var(--kb-text-accent); font-size: var(--kb-fs-xs); }
 .look-card .wallpaper-gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; min-height: 0; max-height: 260px; padding: 2px; }

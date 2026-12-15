@@ -206,7 +206,7 @@ body.theme-light :is(.actlog-face, .actlog-av) { color: var(--kb-text-bright); }
 .actset-seg-o { position: relative; display: inline-flex; }
 .actset-seg-o input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .actset-seg-o span, .actset-seg-b { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
-.actset-seg-o input:checked + span, .actset-seg-b[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.actset-seg-o input:checked + span, .actset-seg-b[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .actset-seg-o input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 1px; }
 .actset-seg--bar { margin-left: 0; }
 .actset-find { margin-left: auto; width: 240px; }
@@ -295,7 +295,7 @@ body.theme-light :is(.actlog-face, .actlog-av) { color: var(--kb-text-bright); }
      buttons; the search box opens from its button, Download mine stays on a computer */
   .actapp-tabs:not(.is-single) { order: 2; flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 3px; border-radius: 12px; background: var(--kb-glaze-6); }
   .actapp-tabs:not(.is-single) .actapp-tab { justify-content: center; border-radius: 9px; font-size: var(--kb-fs); font-weight: 700; }
-  .actapp-tabs:not(.is-single) .actapp-tab.active { background: var(--kb-glaze-12); box-shadow: none; }
+  .actapp-tabs:not(.is-single) .actapp-tab.active { background: var(--kb-glaze-12); box-shadow: var(--kb-sel-mark); }
   .actapp-tab { font-size: var(--kb-fs-heading); }
   .actapp-tools { order: 1; flex: 0 1 auto; margin-left: auto; flex-wrap: nowrap; }
   .actapp-ibtn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--kb-glaze-8); color: var(--kb-text); cursor: pointer; }

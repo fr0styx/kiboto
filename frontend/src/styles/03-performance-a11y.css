@@ -1,7 +1,8 @@
 /* =========================================================================
    PERFORMANCE, ACCESSIBILITY & LOW-POWER HARDWARE COMPOSITING
    ========================================================================= */
-@media (prefers-reduced-transparency: reduce) {
+/* "More contrast" on the device (prefers-contrast: more) makes them solid too (A11-UX-2) */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .os-window,
   .management-window,
   .smart-modal-window,
@@ -14,7 +15,7 @@
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .subnav-over .mgmt-sticky-subnav {
     background: rgb(var(--win-tint, 18, 31, 33)) !important;
   }

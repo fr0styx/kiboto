@@ -82,7 +82,7 @@
 .apc-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .apc-files { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
 .apc-file { min-height: 30px; min-width: 24px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
-.apc-file[aria-selected='true'], .apc-file[aria-current='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); }
+.apc-file[aria-selected='true'], .apc-file[aria-current='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .apc-file-x { font-weight: 400; color: var(--muted); }
 .apc-dirty { padding: 4px 12px; border-radius: 12px; background: color-mix(in srgb, var(--kb-text-warn) 16%, transparent); color: var(--kb-text-warn); font-size: var(--kb-fs-xs); font-weight: 700; }
 .apc-dirty[hidden] { display: none; }

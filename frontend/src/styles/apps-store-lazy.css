@@ -285,7 +285,7 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 .aps-set-stack .aps-select, .aps-set-stack .aps-set-select { max-width: 100%; }
 /* the page's head: back, title, For me / Household, Find a setting */
 .aps-set-parts { margin-left: 8px; }
-.aps-set-parts .aps-seg[aria-pressed='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); font-weight: 700; }
+.aps-set-parts .aps-seg[aria-pressed='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .aps-set-find { position: relative; flex: 0 1 240px; margin-left: auto; }
 .aps-set-find .aps-search-ic { position: absolute; left: 12px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .aps-set-find .aps-set-input { width: 100%; padding-left: 34px; }
@@ -318,7 +318,7 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 .aps-set-warn-ic, .aps-set-moon-ic { flex: none; width: 14px; height: 14px; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .aps-segs { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; background: var(--kb-glaze-8); }
 .aps-seg { min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
-.aps-seg[aria-checked='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); font-weight: 700; }
+.aps-seg[aria-checked='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .aps-set-choices { display: flex; flex-direction: column; gap: 2px; }
 .aps-set-choice { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 4px 0; cursor: pointer; }
 .aps-set-choice input { margin-top: 3px; accent-color: var(--brand); }
@@ -444,7 +444,7 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
   #containers-manager-window .aps-installed #cw-folder-bar { display: none; }
   #containers-manager-window .aps-installed .cw-docker-filter-pills { display: inline-flex; flex: 0 1 auto; width: auto; flex-wrap: wrap; gap: 0; padding: 3px; border-radius: 10px; background: var(--kb-glaze-8); }
   #containers-manager-window .aps-installed .cw-filter-btn { min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); font-weight: 600; }
-  #containers-manager-window .aps-installed .cw-filter-btn.active { background: var(--kb-glaze-15); color: var(--kb-text-strong); font-weight: 700; }
+  #containers-manager-window .aps-installed .cw-filter-btn.active { background: var(--kb-glaze-15); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
   #containers-manager-window.cw-simple .aps-installed .cw-filter-btn:is([data-filter='compose'], [data-filter='standalone']) { display: none; }
   #containers-manager-window.cw-simple .aps-installed .cw-view-toggle { display: none; }
   #containers-manager-window .aps-installed .cw-docker-search-wrap { position: relative; flex: 0 1 220px; margin-left: auto; }

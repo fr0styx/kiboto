@@ -3,7 +3,7 @@
   "buttonClasses": 60,
   "inlineStyles": 648,
   "emojiIcons": 2,
-  "colours": 2105,
+  "colours": 2101,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -65,7 +65,7 @@
     "frontend/src/components/containers-manager.js": 1,
     "frontend/src/components/dashboard.js": 26,
     "frontend/src/components/desktop-shortcuts.js": 32,
-    "frontend/src/components/desktop-theme.js": 6,
+    "frontend/src/components/desktop-theme.js": 2,
     "frontend/src/components/dock/dock-manager.js": 2,
     "frontend/src/components/dock/notifications.js": 5,
     "frontend/src/components/dock/user-flyout.js": 1,

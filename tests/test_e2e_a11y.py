@@ -370,9 +370,32 @@ def test_settings_in_the_dark_theme_have_no_serious_accessibility_issues():
         context, page = _desktop(browser)
         _login(page)  # the sign-in page is checked by the main views
         _panes(page, results, "")
+        floored, solid = _glass_alphas(page)
         context.close()
         browser.close()
     _check(results)
+    # A11-UX-2: the slider at its lowest still leaves Settings' glass at 0.88; More contrast makes it solid
+    assert abs(floored - 0.88) < 0.005, floored
+    assert solid == 1, solid
+
+
+_ALPHA = """() => { const c = getComputedStyle(document.getElementById('management-window')).backgroundColor;
+    const p = (c.match(/\\(([^)]*)\\)/) || [, ''])[1].split(/[\\s,\\/]+/).filter(Boolean);
+    return p.length > 3 ? Number(p[3]) : 1; }"""
+
+
+def _glass_alphas(page):
+    """Settings' window glass with the see-through slider at its lowest (30%), then with the device's
+    More contrast on (prefers-contrast: more)."""
+    page.evaluate("() => document.documentElement.style.setProperty('--glass-opacity', '0.30')")
+    page.wait_for_timeout(200)
+    floored = page.evaluate(_ALPHA)
+    page.emulate_media(contrast="more")
+    page.wait_for_timeout(200)
+    solid = page.evaluate(_ALPHA)
+    page.emulate_media(contrast="no-preference")
+    page.evaluate("() => document.documentElement.style.removeProperty('--glass-opacity')")
+    return floored, solid
 
 
 def test_settings_in_the_light_theme_have_no_serious_accessibility_issues():

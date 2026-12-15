@@ -54,6 +54,8 @@
   /* Glassmorphism & Visual Effects Tokens */
   --glass-blur: 24px;
   --glass-opacity: 0.72;
+  /* a window with words is never more see-through than this, whatever the slider says (A11-UX-2) */
+  --win-glass: max(var(--glass-opacity), 0.88);
   --window-radius: 12px;
   --window-glow-enabled: 0;
   --accent-rgb: 51, 205, 184;
@@ -131,6 +133,10 @@ body, body.studio-workbench:not(.lcd-direct) {
   overscroll-behavior: none;
   transition: background-color 0.35s ease, color 0.35s ease;
 }
+
+/* A selected tab, segment or filter (A11-UX-9): an inset edge and an accent underline, drawn as a
+   shadow so nothing moves. Declared on body, where the theme and the person's accent set --brand. */
+body { --kb-sel-mark: inset 0 0 0 1px var(--c-border), inset 0 -2px 0 var(--brand); }
 
 /* Allow natural text selection inside content panes, chat messages, tables, and logs */
 :is(

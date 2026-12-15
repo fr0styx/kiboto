@@ -11,7 +11,7 @@
   box-sizing: border-box;
   border-radius: 16px;
   border: 1px solid var(--kb-line-12);
-  background: rgba(var(--win-tint, 14, 27, 29), max(var(--glass-opacity, 0.72), 0.86));
+  background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88));
   -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   box-shadow: 0 18px 48px var(--kb-shade-40);

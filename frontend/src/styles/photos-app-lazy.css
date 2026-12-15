@@ -192,7 +192,7 @@
 .pa-map-list-h { flex: 1 1 auto; margin: 0; font-size: var(--kb-fs-lg); font-weight: 800; color: var(--kb-text-strong); }
 .pa-seg { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-shade-25); }
 .pa-seg-btn { min-height: 30px; min-width: 24px; flex-shrink: 0; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
-.pa-seg-btn:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.pa-seg-btn:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .pa-map-country { margin: 10px 6px 4px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-muted); }
 .pa-map-ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .pa-map-row { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text); font: inherit; text-align: left; cursor: pointer; }
@@ -443,7 +443,7 @@ body.phone-own-tabs .pa-window { --phone-page-bottom: 0px; --phone-page-max: cal
 .pa-zoom { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--kb-radius); background: var(--kb-shade-25); }
 .pa-zoom-btn { min-height: 30px; padding: 0 12px; border: 0; border-radius: var(--kb-radius-sm); background: transparent; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
 .pa-zoom-btn:hover { background: var(--kb-glaze-5); color: var(--kb-text-strong); }
-.pa-zoom-btn[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.pa-zoom-btn[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .pa-zoom-btn:focus-visible, .pa-icon-btn:focus-visible, .pa-vmenu-item:focus-visible, .pa-year:focus-visible, .pa-month:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .pa-tools-count { flex: 1 1 auto; }
 .pa-vopts { position: relative; }

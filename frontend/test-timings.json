@@ -494,6 +494,7 @@
   "frontend/src/__tests__/logins_dialog.test.js": 0.04,
   "frontend/src/__tests__/look.test.js": 0.03,
   "frontend/src/__tests__/look_blur_and_glass.test.js": 0.03,
+  "frontend/src/__tests__/lookfix_a.test.js": 0.06,
   "frontend/src/__tests__/machine_card.test.js": 0.09,
   "frontend/src/__tests__/malware_scan.test.js": 0.04,
   "frontend/src/__tests__/management_dom_translations.test.js": 0.12,

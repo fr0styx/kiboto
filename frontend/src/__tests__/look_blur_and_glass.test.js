@@ -47,7 +47,7 @@ describe('window glass and the wallpaper blur in the stylesheets', () => {
       const rule = mw.slice(mw.indexOf(`${sel} {`), mw.indexOf('}', mw.indexOf(`${sel} {`)));
       expect(rule).toContain('background: transparent');
     }
-    expect(mw).toContain('rgba(var(--win-tint, 14, 27, 29), var(--glass-opacity, 0.72))');
+    expect(mw).toContain('rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88))'); // the slider, floored at 0.88 (A11-UX-2)
     expect(css('57-light-surfaces.css')).toMatch(/body\.theme-light \{\s*--win-tint:/);
     // Solid (Eco) and "reduce transparency" are fully opaque now that the panels inside are clear
     expect(

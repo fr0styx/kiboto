@@ -6,6 +6,7 @@
  * translated, never overwritten, so an older cached page keeps working.
  */
 import { api } from './api.js';
+import { paintAccent } from './accent-fit.js';
 
 export const THEMES = ['lagoon', 'fjord', 'moss', 'heather', 'canyon'];
 // sun (APP-D): light from sunrise to sunset where the NAS is, dark after
@@ -204,8 +205,9 @@ function _prefersDark(win) {
 }
 
 /**
- * Puts the look on the page: the theme's class, light or dark, True black, the tint, the phone's
- * status-bar colour, and the theme's stylesheet when it is needed. Returns "dark" or "light".
+ * Puts the look on the page: the theme's class, light or dark, True black, the tint, the person's
+ * own accent (fitted to the mode), the phone's status-bar colour, and the theme's stylesheet when it
+ * is needed. Returns "dark" or "light".
  */
 export function applyLook(
   look,
@@ -235,6 +237,8 @@ export function applyLook(
     else body.style.removeProperty('--kb-tint');
     if (l.theme !== 'lagoon' || l.tint > 0) SHEETS[l.theme]().catch(() => null);
   }
+  // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
+  paintAccent(l.accent, dark, doc);
   const meta = doc?.querySelector?.('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', PAGE[l.theme][dark ? 0 : 1]);
   return dark ? 'dark' : 'light';
@@ -247,6 +251,7 @@ export function clearLook(doc = typeof document === 'undefined' ? null : documen
   for (const c of [...body.classList]) if (c.startsWith('kb-theme-')) body.classList.remove(c);
   body.classList.remove('kb-tinted', 'theme-light', 'theme-oled');
   body.style.removeProperty('--kb-tint');
+  paintAccent('', true, doc);
 }
 
 // The sign-in screen in the look of the person signing in (APP-D): each person's look is kept in

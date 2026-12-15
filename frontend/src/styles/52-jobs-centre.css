@@ -92,7 +92,7 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.jobs-seg-btn:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--kb-glaze-10); color: var(--fg); }
+.jobs-seg-btn:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--kb-glaze-10); color: var(--fg); box-shadow: var(--kb-sel-mark); }
 .jobs-seg-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .jobs-seg-n:empty { display: none; }
 /* the quick view's way into the Jobs app (jobs-app.js), with what waits and what comes up */

@@ -14,7 +14,7 @@ describe('settings tab strip and window glass', () => {
     const rest = s.slice(s.indexOf('.mgmt-sticky-subnav {'), s.indexOf('}', s.indexOf('.mgmt-sticky-subnav {')));
     expect(rest).toMatch(/background: transparent/);
     expect(s).toMatch(
-      /\.subnav-over \.mgmt-sticky-subnav \{\s*background: rgba\(var\(--win-tint[^)]*\), var\(--glass-opacity/
+      /\.subnav-over \.mgmt-sticky-subnav \{\s*background: rgba\(var\(--win-tint[^)]*\), var\(--win-glass/
     );
   });
 
@@ -32,7 +32,9 @@ describe('settings tab strip and window glass', () => {
     expect(s).toMatch(
       /\[data-performance-mode="eco"\] \.subnav-over \.mgmt-sticky-subnav \{\s*background: rgb\(var\(--win-tint/
     );
-    expect(s).toMatch(/prefers-reduced-transparency: reduce\) \{\s*\.subnav-over \.mgmt-sticky-subnav/);
+    expect(s).toMatch(
+      /prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{\s*\.subnav-over \.mgmt-sticky-subnav/
+    );
   });
 
   it('marks the pane while it is scrolled, with one listener however often the page opens', () => {
@@ -65,7 +67,7 @@ describe('the Hardware panel follows the window glass ("Show advanced tools" is 
   it('the Hardware panel has the windows’ glass, a dimming layer in dark themes, and is solid when asked', () => {
     const s = css('hardware-drawer.css');
     const panel = s.slice(s.indexOf('.hwd {'), s.indexOf('}', s.indexOf('.hwd {')));
-    expect(panel).toMatch(/background: rgba\(var\(--win-tint, 14, 27, 29\), var\(--glass-opacity, 0\.72\)\)/);
+    expect(panel).toMatch(/background: rgba\(var\(--win-tint, 14, 27, 29\), var\(--win-glass, 0\.88\)\)/);
     expect(panel).toMatch(/backdrop-filter: blur\(var\(--glass-blur, 24px\)\) saturate\(140%\)/);
     expect(s).toMatch(/\.hwd-backdrop \{[^}]*background: var\(--lt-b-000000b2, var\(--kb-shade-30\)\)/);
     const solid = css('03-performance-a11y.css');

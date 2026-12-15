@@ -17,6 +17,7 @@ import {
   normalizeLook,
   storeLook,
 } from '../look.js';
+import { fitAccent } from '../accent-fit.js';
 
 const $ = (id) => document.getElementById(id);
 // the drive trays are drawn by the dashboard: asked for when it is there, never loaded for this
@@ -40,87 +41,8 @@ export function applyDesktopTheme(themeName, customAccent = null) {
 
   state.setDesktopTheme(look.theme, customAccent);
 
+  // the theme's classes and the person's own accent, fitted to the mode (accent-fit.js, A11-UX-1)
   if (typeof document !== 'undefined' && document.body) applyLook(look, document);
-
-  // Helper to parse hex to RGB with strict sanitization
-  const hexToRgb = (hex) => {
-    if (!hex || typeof hex !== 'string') return null;
-    let clean = hex.replace('#', '').trim();
-    if (!/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(clean)) return null;
-    if (clean.length === 3)
-      clean = clean
-        .split('')
-        .map((c) => c + c)
-        .join('');
-    const num = parseInt(clean, 16);
-    if (isNaN(num)) return null;
-    return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
-  };
-
-  const srgbToLinear = (c) => {
-    const s = c / 255;
-    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  };
-
-  const getRelativeLuminance = (r, g, b) => {
-    return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
-  };
-
-  // Handle custom accent color override for desktop UI
-  if (customAccent) {
-    const rgb = hexToRgb(customAccent);
-    const rgbStr = rgb ? `${rgb.r}, ${rgb.g}, ${rgb.b}` : null;
-    const glowStr = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.35)` : '';
-    const hoverStr = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)` : '';
-    const lum = rgb ? getRelativeLuminance(rgb.r, rgb.g, rgb.b) : 0.5;
-    const contrastFg = lum > 0.45 ? '#0c1517' : '#ffffff';
-
-    if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.style.setProperty('--brand', customAccent);
-      document.documentElement.style.setProperty('--ok2', customAccent);
-      document.documentElement.style.setProperty('--desktop-accent', customAccent);
-      document.documentElement.style.setProperty('--accent-contrast-fg', contrastFg);
-      if (rgbStr) {
-        document.documentElement.style.setProperty('--brand-rgb', rgbStr);
-        document.documentElement.style.setProperty('--accent-rgb', rgbStr);
-        document.documentElement.style.setProperty('--accent-glow', glowStr);
-        document.documentElement.style.setProperty('--accent-hover', hoverStr);
-      }
-    }
-    if (typeof document !== 'undefined' && document.body) {
-      document.body.style.setProperty('--brand', customAccent);
-      document.body.style.setProperty('--ok2', customAccent);
-      document.body.style.setProperty('--desktop-accent', customAccent);
-      document.body.style.setProperty('--accent-contrast-fg', contrastFg);
-      if (rgbStr) {
-        document.body.style.setProperty('--brand-rgb', rgbStr);
-        document.body.style.setProperty('--accent-rgb', rgbStr);
-        document.body.style.setProperty('--accent-glow', glowStr);
-        document.body.style.setProperty('--accent-hover', hoverStr);
-      }
-    }
-  } else {
-    if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.style.removeProperty('--brand');
-      document.documentElement.style.removeProperty('--ok2');
-      document.documentElement.style.removeProperty('--desktop-accent');
-      document.documentElement.style.removeProperty('--accent-contrast-fg');
-      document.documentElement.style.removeProperty('--brand-rgb');
-      document.documentElement.style.removeProperty('--accent-rgb');
-      document.documentElement.style.removeProperty('--accent-glow');
-      document.documentElement.style.removeProperty('--accent-hover');
-    }
-    if (typeof document !== 'undefined' && document.body) {
-      document.body.style.removeProperty('--brand');
-      document.body.style.removeProperty('--ok2');
-      document.body.style.removeProperty('--desktop-accent');
-      document.body.style.removeProperty('--accent-contrast-fg');
-      document.body.style.removeProperty('--brand-rgb');
-      document.body.style.removeProperty('--accent-rgb');
-      document.body.style.removeProperty('--accent-glow');
-      document.body.style.removeProperty('--accent-hover');
-    }
-  }
 
   const title = $('suite-brand-title');
   const badge = $('suite-brand-badge');
@@ -143,7 +65,10 @@ export function syncDesktopTwinPreview(overrides = {}) {
 
   const curTheme = overrides.theme || state.desktopTheme || 'lagoon';
   const curAccent = overrides.accent !== undefined ? overrides.accent : state.desktopCustomAccent || '';
-  const activeColor = lookColour({ ...loadLook(), theme: curTheme, accent: curAccent });
+  // the colour as the page draws it in this mode (an own accent is fitted: accent-fit.js)
+  const dark = !document.body?.classList.contains('theme-light');
+  const own = normalizeLook({ accent: curAccent }).accent;
+  const activeColor = own ? fitAccent(own, dark) : lookColour({ ...loadLook(), theme: curTheme, accent: '' }, dark);
   const rgb = hexToRgb(activeColor);
 
   const badge = document.getElementById('dt-theme-badge');

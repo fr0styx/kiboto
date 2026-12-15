@@ -50,7 +50,7 @@
 /* the four groups, the index that stays in view, and the rows */
 .acc-index { position: sticky; top: var(--acc-index-top, 0); z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--kb-line-8); }
 /* like Settings' tab strip: the window's own tint only while the page is scrolled (window glass) */
-.subnav-over .acc-index, .subnav-over .acc-index-link { background: rgba(var(--win-tint, 14, 27, 29), var(--glass-opacity, 0.72)); }
+.subnav-over .acc-index, .subnav-over .acc-index-link { background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88)); }
 /* the text scrolling under it showed through the index's buttons (trial 41): blur what is behind it */
 .subnav-over .acc-index { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .acc-index-link { min-height: 36px; padding: 6px 12px; border: 1px solid var(--kb-line-10); border-radius: 999px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }

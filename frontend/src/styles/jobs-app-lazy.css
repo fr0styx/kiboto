@@ -25,7 +25,7 @@ body.theme-light .jobsapp-run.is-blue { --job-ink: var(--job-tint); }
 .jobsapp-tools { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .jobsapp-scope { display: flex; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
 .jobsapp-seg { min-height: 30px; min-width: 24px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
-.jobsapp-seg[aria-checked="true"] { background: var(--kb-glaze-12); font-weight: 700; color: var(--kb-text-strong); }
+.jobsapp-seg[aria-checked="true"] { background: var(--kb-glaze-12); font-weight: 700; color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
 .jobsapp-more, .jobsapp-tabs, .jobsapp-foot, .jobsapp-pill { display: none; }
 .jobsapp-top [hidden], .jobsapp-pane[hidden] { display: none; }
 
@@ -140,7 +140,7 @@ body.theme-light .jobsapp-run.is-blue { --job-ink: var(--job-tint); }
   .jobs-app-window.is-more .jobsapp-tools { display: flex; }
   .jobsapp-tabs { display: flex; flex-shrink: 0; margin: 0 16px 10px; padding: 3px; border-radius: 12px; background: var(--kb-glaze-5); }
   .jobsapp-tab { flex: 1 1 0; min-height: 38px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs); font-weight: 600; cursor: pointer; }
-  .jobsapp-tab[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; }
+  .jobsapp-tab[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
   .jobsapp-body { flex-direction: column; gap: 10px; padding: 0 16px 12px; }
   .jobsapp-side { display: none; width: auto; }
   .jobs-app-window[data-view="coming"] [data-pane="now"] { display: none; }

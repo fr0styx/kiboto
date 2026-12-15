@@ -14,7 +14,7 @@
 .fmsb-note { color: var(--muted); font-size: var(--kb-fs-xs); line-height: 1.35; }
 .fmsb-tabs { display: flex; flex-shrink: 0; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
 .fmsb-tab { min-width: 24px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
-.fmsb-tab[aria-selected="true"] { background: var(--kb-glaze-12); font-weight: 700; }
+.fmsb-tab[aria-selected="true"] { background: var(--kb-glaze-12); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .fmsb-chip, .fmsb-sort { flex-shrink: 0; }
 .fmsb-chip { gap: 6px; }
 .fmsb-n { color: var(--kb-text-soft); font-weight: 400; }

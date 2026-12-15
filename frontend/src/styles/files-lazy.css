@@ -124,7 +124,7 @@ body.mobile-mode .fm-split-side, body.phone-shell .fm-split-side { display: none
 .fm-chip-select { border: 0; background: transparent; color: inherit; font: inherit; padding: 2px 4px; cursor: pointer; }
 .fm-chip-group { display: inline-flex; border: 1px solid var(--kb-line-12); border-radius: 999px; overflow: hidden; }
 .fm-chip-scope { border: 0; background: none; color: var(--kb-text-soft); padding: 3px 10px; font-size: var(--kb-fs-xs); cursor: pointer; }
-.fm-chip-scope.is-on { background: var(--kb-glaze-10); color: var(--kb-text-strong); font-weight: 600; }
+.fm-chip-scope.is-on { background: var(--kb-glaze-10); color: var(--kb-text-strong); font-weight: 600; box-shadow: var(--kb-sel-mark); }
 .fm-chip-clear { border: 0; background: none; color: var(--kb-text-accent); font-size: var(--kb-fs-xs); text-decoration: underline; cursor: pointer; }
 .fm-place-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--kb-line-6); color: var(--kb-text-soft); font-size: var(--kb-fs-xs); flex-shrink: 0; }
 

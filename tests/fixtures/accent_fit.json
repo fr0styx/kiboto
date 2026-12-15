@@ -1,0 +1,65 @@
+{
+ "_about": "An accent and how scripts/themes.py fits it per mode (A11-UX-1); accent-fit.js must give the same (frontend/src/__tests__/lookfix_a.test.js).",
+ "fits": {
+  "#00f0ff": {
+   "dark": "#00f0ff",
+   "light": "#11767e"
+  },
+  "#38bdf8": {
+   "dark": "#38bdf8",
+   "light": "#01739d"
+  },
+  "#10b981": {
+   "dark": "#10b981",
+   "light": "#097a54"
+  },
+  "#a855f7": {
+   "dark": "#b46dfd",
+   "light": "#923bde"
+  },
+  "#f59e0b": {
+   "dark": "#f59e0b",
+   "light": "#965f01"
+  },
+  "#f43f5e": {
+   "dark": "#fb526a",
+   "light": "#d31244"
+  },
+  "#ec4899": {
+   "dark": "#f551a0",
+   "light": "#c81f7b"
+  },
+  "#33cdb8": {
+   "dark": "#33cdb8",
+   "light": "#11786b"
+  },
+  "#3bf58b": {
+   "dark": "#3bf58b",
+   "light": "#0a7b40"
+  },
+  "#ffbe40": {
+   "dark": "#ffbe40",
+   "light": "#8c6408"
+  },
+  "#c084fc": {
+   "dark": "#c084fc",
+   "light": "#8a4ec1"
+  },
+  "#4c1d95": {
+   "dark": "#9c7af6",
+   "light": "#4c1d95"
+  },
+  "#7f7f7f": {
+   "dark": "#909090",
+   "light": "#6b6b6b"
+  },
+  "#000000": {
+   "dark": "#909090",
+   "light": "#000000"
+  },
+  "#ffffff": {
+   "dark": "#ffffff",
+   "light": "#6b6b6b"
+  }
+ }
+}

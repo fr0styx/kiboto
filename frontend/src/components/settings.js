@@ -21,6 +21,7 @@ import { applyDockSettings } from './dock.js';
 import { initGlassTimePickers } from './time-picker.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { DESKTOP_KEYS } from '../account-desktop-prefs.js';
+import { fitAccent } from '../accent-fit.js';
 import {
   DEFAULT_LOOK,
   THEMES,
@@ -959,7 +960,9 @@ export function syncDesktopThemeUI() {
   if (picker && curAccent) {
     picker.value = curAccent;
   }
-  const currentAccentOrBrand = lookColour(look);
+  // the colour as it is drawn in this mode: an own accent fitted to it (accent-fit.js, A11-UX-1)
+  const dark = !document.body.classList.contains('theme-light');
+  const currentAccentOrBrand = curAccent ? fitAccent(curAccent, dark) : lookColour(look, dark);
   if (hexVal) {
     hexVal.textContent = currentAccentOrBrand.toUpperCase();
   }

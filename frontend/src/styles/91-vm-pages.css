@@ -76,7 +76,7 @@
   .vmdi-upload > span { display: none; }
   .vmdi-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--kb-glaze-4); }
   .vmdi-tab { min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-soft); font: inherit; font-weight: 700; cursor: pointer; }
-  .vmdi-tab[aria-selected="true"] { background: var(--kb-glaze-10); color: var(--kb-text-strong); }
+  .vmdi-tab[aria-selected="true"] { background: var(--kb-glaze-10); color: var(--kb-text-strong); box-shadow: var(--kb-sel-mark); }
   .vmdi-cols[data-tab="local"] > .is-catalog, .vmdi-cols[data-tab="catalog"] > .is-local { display: none; }
   .vmdi-h { display: none; }
   .is-local > .vmdi-list { gap: 10px; border: 0; background: none; }

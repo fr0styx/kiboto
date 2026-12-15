@@ -19,7 +19,7 @@
 /* Screen / Front light / Copy button */
 .fsapp-tabs { display: flex; gap: 4px; padding: 0 20px 10px; flex-shrink: 0; }
 .fsapp-tab { min-height: 32px; min-width: 24px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
-.fsapp-tab[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; }
+.fsapp-tab[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .fsapp-tab:focus-visible, .fsapp-icon-btn:focus-visible, .fsapp-grip:focus-visible, .fsapp-link:focus-visible, .fsapp-seg-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .fsapp-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 20px 18px; container: fsapp-body / inline-size; }
@@ -82,7 +82,7 @@
 /* Style: Cards / Big and clear */
 .fsapp-seg { display: flex; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
 .fsapp-seg-btn { min-height: 28px; min-width: 24px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
-.fsapp-seg-btn[aria-checked="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; }
+.fsapp-seg-btn[aria-checked="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .fsapp-link { align-self: flex-start; min-height: 28px; min-width: 24px; padding: 0; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; text-align: left; cursor: pointer; }
 
 /* More, and the Front light and Copy button tabs: the Hardware page's own sections, moved in */

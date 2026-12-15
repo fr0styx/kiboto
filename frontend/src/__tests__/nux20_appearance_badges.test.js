@@ -16,10 +16,16 @@ describe('appearance badges (NUX-20)', () => {
     state.desktopCustomAccent = '#ffffff';
     syncDesktopThemeUI();
     expect(byId('desktop-contrast-badge').textContent).toBe('Very easy to read (AAA)');
+    // a dark own accent is drawn lightened for dark mode (A11-UX-1), and graded as drawn
     state.desktopCustomAccent = '#1e293b';
     syncDesktopThemeUI();
-    expect(byId('desktop-contrast-badge').textContent).toMatch(/^Hard to read \(\d+\.\d:1\)$/);
+    expect(byId('desktop-contrast-badge').textContent).toMatch(/easy to read/i);
+    // a colour that does not read is still called so, with its ratio
     state.desktopCustomAccent = '';
+    document.body.style.setProperty('--card', '#33cdb8');
+    syncDesktopThemeUI();
+    expect(byId('desktop-contrast-badge').textContent).toMatch(/^Hard to read \(\d+\.\d:1\)$/);
+    document.body.style.removeProperty('--card');
   });
 
   it('names extracted colours and says when it samples the wallpaper', () => {
