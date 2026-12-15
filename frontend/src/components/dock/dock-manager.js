@@ -1187,7 +1187,7 @@ export const DockManager = {
     notifItem.className = 'dock-item dock-notif-btn';
     notifItem.setAttribute('aria-label', t('dock.notifications', 'Notification Center'));
     notifItem.setAttribute('data-i18n-aria-label', 'dock.notifications');
-    notifItem.innerHTML = `<svg><use href="#i-bell"/></svg><span class="dock-badge" id="dock-notif-badge" aria-hidden="true">0</span>`;
+    notifItem.innerHTML = `<svg><use href="#i-bell"/></svg><span class="dock-badge" id="dock-notif-badge" aria-hidden="true" data-live>0</span>`;
     notifItem.addEventListener('mouseenter', () =>
       showDockTooltip(notifItem, 'notif', t('dock.notifications', 'Notification Center'), '#i-bell', false)
     );

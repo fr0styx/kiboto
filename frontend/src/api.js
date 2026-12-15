@@ -94,6 +94,17 @@ _ls((ls) => {
   }
 });
 
+// The widgets' last numbers, kept in this tab for a refresh (widgets.js): gone at every sign-in, sign-out
+// and expired session, so no one sees another account's numbers, a child's included
+const NUMBERS_PREFIX = 'kiboto_last_numbers:'; // gitleaks:allow (a storage key name)
+export function forgetNumbers(store = globalThis.sessionStorage) {
+  try {
+    for (const k of Object.keys(store)) if (k.startsWith(NUMBERS_PREFIX)) store.removeItem(k);
+  } catch {
+    /* no session storage: nothing kept */
+  }
+}
+
 export const auth = {
   getToken: () => _memoryToken,
   setToken: (token, { memory = false, pageKey = '' } = {}) => {
@@ -105,6 +116,7 @@ export const auth = {
     }
     _ls((ls) => ls.setItem(SESSION_HINT_KEY, '1'));
     _bumpCacheEpoch(true);
+    forgetNumbers();
   },
   clearToken: () => {
     // Only the cache is dropped here, not the sign-in epoch: a change in flight when the session
@@ -117,6 +129,7 @@ export const auth = {
       ls.removeItem(PAGE_KEY_KEY);
     });
     keepPageKeyForWorker('');
+    forgetNumbers();
   },
   getPageKey: () => _ls((ls) => ls.getItem(PAGE_KEY_KEY)) || '',
   hasToken: () => !!_memoryToken || _ls((ls) => ls.getItem(SESSION_HINT_KEY) === '1') === true,

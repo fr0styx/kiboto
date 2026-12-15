@@ -96,6 +96,7 @@ import { installStaleBuildGuard, watchServerBuild } from './stale-build.js';
 import { installDialogChrome } from './dialog-chrome.js';
 import { initDesktopContextMenu } from './components/desktop-context-menu.js';
 import { initKibBuddy } from './components/kib-buddy.js';
+import { drawKept } from './boot-hints.js';
 import { initDesktopDragAndDrop } from './components/desktop-drag-drop.js';
 import { initI18n, loadRestOfLanguage, loadTexts, textsComplete } from './i18n.js';
 import { initA11y } from './a11y.js';
@@ -280,6 +281,7 @@ function desktopFlags() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  drawKept(); // the person's name and the desktop's words as last drawn, before the first paint
   if (window.location.search.includes('mode=lcd') || document.body.classList.contains('lcd-direct')) {
     state.isLcdDirect = true;
     document.body.classList.add('lcd-direct');

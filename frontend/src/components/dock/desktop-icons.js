@@ -19,7 +19,7 @@ import { DockManager } from './dock-manager.js';
 import { initDesktopLasso } from './lasso.js';
 import { restoreWindowsAfterWiden } from './window-state.js';
 import { isCompact } from '../../device.js';
-import { noteIcons, readHints } from '../../boot-hints.js';
+import { noteHidden, readHints } from '../../boot-hints.js';
 import {
   ICON_W,
   ICON_H,
@@ -74,7 +74,7 @@ export function initDraggableDesktopIcons() {
   // An icon the person can't open (their role) is hidden (hide-marks.js): it takes no
   // place, so the icons they can open close up instead of leaving gaps. includeHidden: every icon,
   // for what must also hold once a hidden one shows again (dragging).
-  // Until the account is known, the icons its rights hid at the last visit stay out (the head script
+  // Until the account is known, the icons its rights hid at the last visit stay out (boot-hints.js
   // hid them before the first paint), so the first layout is the one the person saw (instant refresh)
   const hiddenBefore = new Set(readHints().hide || []);
   const isShown = (el) =>
@@ -677,16 +677,15 @@ export function initDraggableDesktopIcons() {
       }
     }
     const shown = new Set(placedIcons.map((p) => p.id));
-    noteIcons(
-      Object.fromEntries(placedIcons.map((p) => [p.id, [p.left, p.top]])),
+    noteHidden(
       getAllIconElements(true)
         .map(({ id }) => id)
         .filter((id) => !shown.has(id))
     );
   };
   window.refreshDesktopIconPositions = refreshIconPositions;
-  // the account is known: its rights hide what they hide now (route-access.js), the head script's
-  // places and hidden icons give way to the layout drawn from here on
+  // the account is known: its rights hide what they hide now (route-access.js), the icons hidden
+  // at the last visit (boot-hints.js) give way to the layout drawn from here on
   KibotoEventBus.on('session:user', () => {
     if (!hiddenBefore.size && !document.getElementById('kiboto-icons-early-style')) return;
     hiddenBefore.clear();

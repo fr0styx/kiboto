@@ -89,7 +89,7 @@
 }
 
 
-/* While the desktop starts (html.kb-booting: set by the head script in index.html, taken off by
+/* While the desktop starts (html.kb-booting: set by boot-hints.js at start-up, taken off by
    widgets.js once the first numbers are drawn) nothing moves on its own: bars and dials take their
    first value at once, colours do not fade in, opening animations are at their end (instant refresh).
    The two ids inside :is() weigh as much as two ids, more than any element's own transition. */
