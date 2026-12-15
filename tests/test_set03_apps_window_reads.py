@@ -72,5 +72,6 @@ def test_the_terminal_route_asks_for_that_right_and_logs():
     import inspect
 
     src = inspect.getsource(docker_api.websocket_docker_terminal)
-    assert '("containers:exec",)' in src and "containers:manage" not in src
+    # the right to run commands, and (owner 14 Dec, appcv-e) only administrators and app managers
+    assert '("containers:exec",)' in src and 'has_scope("containers:manage")' in src
     assert '"container.terminal"' in src

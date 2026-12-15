@@ -17,6 +17,7 @@ import { escapeHtml, copyText } from '../utils.js';
 import { showToast } from '../toast.js';
 import { serverSaid } from '../server-text.js';
 import { whoFieldHtml, whoLine, whoOf, wireWho } from './app-access-who.js';
+import { sheetHeadHtml, wireSheetX } from './sheet-head.js';
 
 export const MODES = ['home', 'private', 'public'];
 
@@ -184,15 +185,15 @@ export function signInOnlyHtml(view) {
 /** The dialog's inside for a view from the server. */
 export function bodyHtml(view, picked = view.mode) {
   const use = hasUse(view);
-  return `<h2 id="aa-title" class="aa-title">${escapeHtml(t('appaccess.title', 'Who can reach {app}', { app: view.name }))}</h2>
-    <div class="aa-choices" role="radiogroup" aria-labelledby="aa-title">${MODES.map((m) => choiceHtml(m, view, picked)).join('')}</div>
+  return `${sheetHeadHtml({ icon: 'who', id: 'aa-title', title: t('appaccess.title', 'Who can reach {app}', { app: view.name }) })}
+    <div class="aa-choices kb-sheet-cards" role="radiogroup" aria-labelledby="aa-title">${MODES.map((m) => choiceHtml(m, view, picked)).join('')}</div>
     ${whoFieldHtml(view, use || picked === 'public', 'who', use)}
     ${use ? whoFieldHtml(view, true, 'team', true) : ''}
     ${use ? signInOnlyHtml(view) : ''}
     ${urlHtml(view)}
     ${problemsHtml(view)}
     <p class="aa-msg" id="aa-msg" role="status" aria-live="polite"></p>
-    <div class="aa-actions">
+    <div class="aa-actions kb-sheet-acts">
       <button type="button" class="btn-pill-toggle" id="aa-close">${escapeHtml(t('common.close', 'Close'))}</button>
       <button type="submit" class="btn-pill-toggle is-primary" id="aa-save">${escapeHtml(t('appaccess.save', 'Save'))}</button>
     </div>`;
@@ -209,7 +210,7 @@ export async function openAppAccess(appName) {
   document.getElementById('app-access-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'app-access-dialog';
-  dlg.className = 'aa-dialog';
+  dlg.className = 'aa-dialog kb-sheet';
   dlg.setAttribute('aria-labelledby', 'aa-title');
   dlg.innerHTML = html`<form method="dialog" class="aa-form">
     <p class="aa-help">${t('appaccess.loading', 'Reading…')}</p>
@@ -221,6 +222,7 @@ export async function openAppAccess(appName) {
     dlg.remove();
   };
   dlg.addEventListener('close', () => dlg.remove()); // Escape
+  wireSheetX(dlg, shut);
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
 
@@ -271,7 +273,7 @@ export async function openAppAccess(appName) {
     const e2 = /** @type {any} */ (err);
     const why = serverSaid(e2?.body, e2 instanceof Error ? e2.message : String(e2));
     form.innerHTML = html`<p class="aa-msg" role="alert">${why}</p>
-      <div class="aa-actions">
+      <div class="aa-actions kb-sheet-acts">
         <button type="button" class="btn-pill-toggle" id="aa-close">${t('common.close', 'Close')}</button>
       </div>`;
     form.querySelector('#aa-close')?.addEventListener('click', shut);

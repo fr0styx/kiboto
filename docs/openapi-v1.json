@@ -620,6 +620,31 @@
     "title": "AddOrUpdateCalendarFeedResponseFeed",
     "type": "object"
    },
+   "AdminPassword": {
+    "description": "An administrator's password (and code); someone who is not an administrator names the\nadministrator whose password it is. The same fields as a terminal's permit asks for.",
+    "properties": {
+     "admin_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Admin Name",
+      "type": "string"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "title": "AdminPassword",
+    "type": "object"
+   },
    "AdminRemovePasskeysResponse": {
     "additionalProperties": true,
     "description": "DELETE /users/{user_id}/passkeys",
@@ -27475,11 +27500,22 @@
     "additionalProperties": true,
     "description": "GET /docker/containers/{container_id}/logs",
     "properties": {
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
      "lines": {
       "anyOf": [
        {
         "items": {
-         "type": "string"
+         "$ref": "#/components/schemas/GetDockerContainerLogsResponseLinesItem"
         },
         "type": "array"
        },
@@ -27491,6 +27527,46 @@
      }
     },
     "title": "GetDockerContainerLogsResponse",
+    "type": "object"
+   },
+   "GetDockerContainerLogsResponseLinesItem": {
+    "additionalProperties": true,
+    "properties": {
+     "msg": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Msg"
+     },
+     "stream": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stream"
+     },
+     "ts": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ts"
+     }
+    },
+    "title": "GetDockerContainerLogsResponseLinesItem",
     "type": "object"
    },
    "GetDockerNetworkTopologyResponse": {
@@ -27529,9 +27605,27 @@
     "additionalProperties": true,
     "description": "GET /docker/stacks/{stack_name}",
     "properties": {
+     "compose_hidden": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compose Hidden"
+     },
      "compose_yaml": {
-      "title": "Compose Yaml",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compose Yaml"
      },
      "config_file": {
       "anyOf": [
@@ -27552,8 +27646,15 @@
       "type": "array"
      },
      "env_content": {
-      "title": "Env Content",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Env Content"
      },
      "git": {
       "anyOf": [
@@ -27651,9 +27752,7 @@
      }
     },
     "required": [
-     "compose_yaml",
      "containers",
-     "env_content",
      "has_real_file",
      "secrets_shown"
     ],
@@ -94644,6 +94743,7 @@
   },
   "/api/v1/docker/containers/{container_id}/compose": {
    "get": {
+    "description": "The container as a Compose file, its secrets hidden. Administrators and app managers only\n(owner 14 Dec: the Compose tab is theirs); the hidden values come from POST .../compose/shown,\nafter an administrator's password (backend/api/app_secrets.py).",
     "operationId": "get_docker_container_compose_api_v1_docker_containers__container_id__compose_get",
     "parameters": [
      {
@@ -94653,16 +94753,6 @@
       "schema": {
        "title": "Container Id",
        "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "unmask",
-      "required": false,
-      "schema": {
-       "default": false,
-       "title": "Unmask",
-       "type": "boolean"
       }
      }
     ],
@@ -94695,7 +94785,71 @@
      "Docker Containers & Stacks"
     ],
     "x-required-scopes": [
-     "containers:read",
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/containers/{container_id}/compose/shown": {
+   "post": {
+    "description": "The container's Compose file with its passwords (the file on disk when there is one), after an\nadministrator's password (409 asks for it). Never cached.",
+    "operationId": "post_container_compose_shown_api_v1_docker_containers__container_id__compose_shown_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "container_id",
+      "required": true,
+      "schema": {
+       "title": "Container Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/AdminPassword"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Container Compose Shown Api V1 Docker Containers  Container Id  Compose Shown Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Container Compose Shown",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
      "containers:manage"
     ]
    }
@@ -94801,6 +94955,7 @@
   },
   "/api/v1/docker/containers/{container_id}/details": {
    "get": {
+    "description": "What the app page shows of one container, its secrets hidden: the hidden values come from\nPOST .../details/shown, after an administrator's password (backend/api/app_secrets.py).",
     "operationId": "get_docker_container_details_api_v1_docker_containers__container_id__details_get",
     "parameters": [
      {
@@ -94810,16 +94965,6 @@
       "schema": {
        "title": "Container Id",
        "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "unmask",
-      "required": false,
-      "schema": {
-       "default": false,
-       "title": "Unmask",
-       "type": "boolean"
       }
      }
     ],
@@ -94853,6 +94998,71 @@
     ],
     "x-required-scopes": [
      "containers:read",
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/containers/{container_id}/details/shown": {
+   "post": {
+    "description": "The container's environment and command with their passwords ({env, command}), after an\nadministrator's password (409 asks for it). Never cached.",
+    "operationId": "post_container_env_shown_api_v1_docker_containers__container_id__details_shown_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "container_id",
+      "required": true,
+      "schema": {
+       "title": "Container Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/AdminPassword"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Container Env Shown Api V1 Docker Containers  Container Id  Details Shown Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Container Env Shown",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
      "containers:manage"
     ]
    }
@@ -94910,7 +95120,8 @@
      "Docker Containers & Stacks"
     ],
     "x-required-scopes": [
-     "containers:exec"
+     "containers:exec",
+     "containers:manage"
     ]
    }
   },
@@ -95267,7 +95478,8 @@
      "Docker Containers & Stacks"
     ],
     "x-required-scopes": [
-     "containers:exec"
+     "containers:exec",
+     "containers:manage"
     ]
    }
   },
@@ -95713,6 +95925,7 @@
     ]
    },
    "get": {
+    "description": "A stack, its containers and, for administrators and app managers, its Compose file and .env\nwith the secrets hidden (owner 14 Dec: the Compose tab is theirs). The hidden values come from\nPOST /docker/stacks/{name}/shown, after an administrator's password (backend/api/app_secrets.py).",
     "operationId": "get_docker_stack_details_api_v1_docker_stacks__stack_name__get",
     "parameters": [
      {
@@ -95722,16 +95935,6 @@
       "schema": {
        "title": "Stack Name",
        "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "unmask",
-      "required": false,
-      "schema": {
-       "default": false,
-       "title": "Unmask",
-       "type": "boolean"
       }
      }
     ],
@@ -96100,6 +96303,71 @@
      }
     },
     "summary": "Post Docker Stack Save",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/stacks/{stack_name}/shown": {
+   "post": {
+    "description": "The stack's Compose file and .env as they are on disk, passwords included ({compose_yaml,\nenv_content, secrets_shown}), after an administrator's password (409 asks for it). Never cached.",
+    "operationId": "post_stack_secrets_shown_api_v1_docker_stacks__stack_name__shown_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "stack_name",
+      "required": true,
+      "schema": {
+       "title": "Stack Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/AdminPassword"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post Stack Secrets Shown Api V1 Docker Stacks  Stack Name  Shown Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Stack Secrets Shown",
     "tags": [
      "Docker Containers & Stacks"
     ],

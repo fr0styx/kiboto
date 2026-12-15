@@ -88,7 +88,7 @@ import { appsView, saveAppsView, renderCards, patchCards } from './apps-cards.js
 import { fitAppsColumns } from './apps-columns-fit.js';
 import { appsDetailsOn, saveAppsDetails } from './apps-details-pref.js';
 import { bindAppsSettings, renderAppsSettings, settingsHtml, showMine } from './apps-settings.js';
-import { appSettingsOpen, closeAppSettings, openAppSettings } from './apps-app-settings.js';
+import { appSettingsBox, appSettingsOpen, closeAppSettings, openAppSettings } from './apps-app-settings.js';
 import { panelParts } from './apps-panel.js';
 import { onAskClick, readAsks, showAsks } from './apps-requests.js';
 import { bindRoving, rovingRows } from './apps-roving.js';
@@ -322,6 +322,7 @@ export function initContainersManager() {
           <div class="docker-table-sticky-scroll-inner" id="cw-docker-table-sticky-scroll-inner"></div>
         </div>
         <div id="aps-appset" class="aps-appset" hidden></div>
+        <div id="aps-inspect" class="aps-inspect" hidden></div>
         </div>
         <div id="aps-updates" class="aps-panel aps-updates" role="region" aria-label="${t('mgmt.docker_filter_updates', 'Updates')}" data-i18n-aria-label="mgmt.docker_filter_updates" hidden>${updatesHtml()}</div>
         <div id="aps-discover" class="aps-panel aps-discover" role="region" aria-label="${t('aps.tab_discover', 'Discover')}" data-i18n-aria-label="aps.tab_discover" hidden>${discoverHtml()}</div>
@@ -364,6 +365,8 @@ export function initContainersManager() {
         e.stopPropagation();
       }
       stopCwAutoRefresh();
+      // an app's page goes with the window: its log stream and terminal close (unsaved edits too)
+      if (containersWindow?.querySelector('#aps-inspect:not([hidden])')) pageModule().then((m) => m.closeAppPage(true));
       if (containersWindow) {
         containersWindow.classList.add('window-minimized');
         containersWindow.classList.remove('open');
@@ -423,7 +426,8 @@ export function initContainersManager() {
   setStoreHandlers(STORE_HANDLERS);
   bindAppsSettings(containersWindow, SETTINGS_HOOKS);
   // the phone's Back: an app's Settings page first, then the tabs' own steps
-  /** @type {any} */ (containersWindow).pageBack = () => closeAppSettings() || stepBack(containersWindow);
+  /** @type {any} */ (containersWindow).pageBack = () =>
+    closeAppSettings() || closeCwAppPage() || stepBack(containersWindow);
   KibotoEventBus.on('apps:install', onAppInstall);
   // Approve or Decline a request for an app, at the top of Installed or on the app's page
   containersWindow.addEventListener('click', (e) => {
@@ -823,9 +827,10 @@ function onTabShown(tab) {
   }
   if (tab === 'settings') renderCwSettings();
   if (tab === 'updates') renderCwUpdates();
-  if (tab !== 'installed')
+  if (tab !== 'installed') {
     document.getElementById('cw-docker-table-sticky-scroll')?.style.setProperty('display', 'none');
-  else containersWindow?.querySelector('.cw-docker-table-wrap')?._syncScrollbarsController?.update();
+    pauseCwAppPage(); // an app's page stops its live log and terminal while hidden
+  } else containersWindow?.querySelector('.cw-docker-table-wrap')?._syncScrollbarsController?.update();
 }
 
 /** The person's role on the window: read-only accounts lose the buttons the server would refuse. */
@@ -1002,6 +1007,7 @@ export async function loadContainersData(isBackground = false) {
     recordLoad(_cwContainersList);
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
+    refreshCwAppPage(); // an app's page says its state now
     if (currentTab() === 'discover' && _cwCatalogApps.length) storeSync(); // Install becomes Open
   } catch (err) {
     renderAppsSummary(err.message || String(err));
@@ -1213,7 +1219,7 @@ export function renderContainersWindowTable(containersList = null) {
 
   bindCwListEvents(tbody);
   // the banner of a stopped app and the side panel act as the rows do (appcv-a)
-  for (const id of ['aps-inst-banner', 'aps-appset']) {
+  for (const id of ['aps-inst-banner', 'aps-appset', 'aps-inspect']) {
     const el = document.getElementById(id);
     if (el) bindCwListEvents(el);
   }
@@ -1816,14 +1822,14 @@ export function cwAppItems(row) {
         parts.length > 1
           ? t('approw.part', 'Part: {name}', { name: p.service || p.name })
           : t('aps.details_log', 'Details and log'),
-      onClick: () => openContainerInspector(p.id, p.name, 'overview'),
+      onClick: () => openCwAppPage(row, 'ports', { part: p.id, sub: 'overview' }),
     });
   if (manage && appsDetailsOn())
     items.push({
       icon: '✏️',
       label: t('docker.edit', 'Edit configuration'),
       onClick: () =>
-        isAppRow(row) || row.stack ? openStackModal(row.stack) : openContainerInspector(row.id, row.name, 'edit'),
+        isAppRow(row) || row.stack ? openCwAppPage(row, 'compose') : openCwAppPage(row, 'ports', { sub: 'edit' }),
     });
   return items;
 }
@@ -1858,36 +1864,43 @@ function markChosenRow(tr, c) {
 }
 
 /** Opens an app's Settings in Installed (its name does, for every app): beside the list on a wide
- *  window, in its place on a narrow one. */
-function openCwAppSettings(row) {
+ *  window, in its place on a narrow one; or, with `box`, as the Overview tab of the app's page. */
+function openCwAppSettings(row, box = null) {
   if (!containersWindow || !row) return false;
   const view = conditionView(row);
-  _cwChosenKey = appKey(row);
-  for (const tr of containersWindow.querySelectorAll('#cw-docker-containers-tbody tr[data-drag-key]'))
-    tr.classList.toggle('is-chosen', /** @type {HTMLElement} */ (tr).dataset.dragKey === _cwChosenKey);
+  if (!box) {
+    _cwChosenKey = appKey(row);
+    for (const tr of containersWindow.querySelectorAll('#cw-docker-containers-tbody tr[data-drag-key]'))
+      tr.classList.toggle('is-chosen', /** @type {HTMLElement} */ (tr).dataset.dragKey === _cwChosenKey);
+  }
   const key = appKey(row);
   const access = accessItems(key)[0];
+  // Logs, Terminal and Compose are tabs of the app's page now (appcv-e), not floating windows
+  const toPage = (tab, part = '') =>
+    box ? pageModule().then((m) => m.showPageTab(tab, part ? { part } : {})) : openCwAppPage(row, tab, { part });
   const parts = panelParts(row, {
     key,
     isApp: isAppRow(row),
     canManage: canManageApps(),
-    experts: appsDetailsOn(),
+    experts: true,
     host: window.location.hostname,
     openAccess: access ? access.onClick : null,
     openFiles: (path) => /** @type {any} */ (window).openFileManager?.(path),
     openRestore: openAppRestore,
-    openInspector: openContainerInspector,
-    openStack: openStackModal,
+    openInspector: (id, _name, tab) => toPage(tab, id),
+    openStack: () => toPage('compose'),
     remove: () =>
       isAppRow(row) ? onAppRowAct(row, 'delete') : openContainerDeleteModal(row.id, row.name, row.image, reloadCw),
     refresh: () => loadContainersData().then(() => refreshAppSettings(cwRowByKey(key) || row)),
   });
   return openAppSettings(containersWindow, row, {
     ...parts,
+    box,
     state: view.word,
     why: view.why || statusLine(row),
     look: view.look,
     logo: appIconHtml(withCatalogLogo(row)),
+    // as the page's Overview its Open, Restart and Stop are the page's own (only an update waiting shows)
     top: appPanelTopHtml(row, {
       canManage: canManageApps(),
       host: window.location.hostname,
@@ -1902,10 +1915,82 @@ function openCwAppSettings(row) {
   });
 }
 
+const pageModule = () => import('./app-page.js');
+
+/** What an app's page needs from the list: its buttons, its state, its Overview and its menu. */
+function cwPageCtx(row) {
+  const view = conditionView(row);
+  const m = pageModule();
+  return {
+    canManage: canManageApps(),
+    logo: appIconHtml(withCatalogLogo(row)),
+    top: appPanelTopHtml(row, { canManage: canManageApps(), host: window.location.hostname, update: null }),
+    look: view.look,
+    word: view.word,
+    why: view.why || '',
+    needsPassword: appNeedsPassword(isAppRow(row) ? row : { parts: [row] }, _cwUpdatesCache),
+    overview: (box) => openCwAppSettings(row, box),
+    more: (anchor) => (isAppRow(row) ? onAppRowAct(row, 'more-sheet', anchor) : openCwRowMenu(row, anchor)),
+    onClose: () => renderContainersWindowTable(),
+    compose: {
+      openPart: (id) => m.then((p) => p.showPageTab('ports', { part: id, sub: 'overview' })),
+      openPorts: () => m.then((p) => p.showPageTab('ports', { sub: 'edit' })),
+      openGit: (name) => import('./app-git.js').then((g) => g.openAppGit(name)),
+      done: () => loadContainersData(),
+    },
+  };
+}
+
+/**
+ * Opens an app's own page in Installed (appcv-e): Overview, Logs, Terminal, Compose and Ports and
+ * folders as tabs. The side panel gives way to it.
+ * @param {any} row an app row or one container
+ * @param {string} [tab]
+ * @param {{ part?: string, sub?: string }} [opts]
+ */
+async function openCwAppPage(row, tab = 'overview', opts = {}) {
+  if (!containersWindow || !row) return false;
+  if (currentTab() !== 'installed') {
+    goTab(containersWindow, 'installed');
+    onTabShown('installed');
+  }
+  if (appSettingsOpen()) closeAppSettings();
+  const m = await pageModule();
+  return m.openAppPage(containersWindow, row, cwPageCtx(row), tab, opts);
+}
+
+/** Back from an app's page to Installed; false when no page is open. */
+function closeCwAppPage() {
+  const box = containersWindow?.querySelector('#aps-inspect');
+  if (!box || box.hidden) return false;
+  pageModule().then((m) => m.closeAppPage());
+  return true;
+}
+
+/** Another App Center tab: an open app's page goes back to its Overview (nothing live keeps running). */
+function pauseCwAppPage() {
+  if (!containersWindow?.querySelector('#aps-inspect:not([hidden])')) return;
+  pageModule().then((m) => {
+    if (['logs', 'terminal'].includes(m.appPageTab())) m.showPageTab('overview');
+  });
+}
+
+/** The open page's state and buttons, after the list was read again. */
+function refreshCwAppPage() {
+  const box = containersWindow?.querySelector('#aps-inspect');
+  if (!box || box.hidden) return;
+  pageModule().then((m) => {
+    const open = m.appPageRow();
+    const row = open && cwRowByKey(appKey(open));
+    if (row) m.refreshAppPage(row, cwPageCtx(row));
+  });
+}
+
 /** The page drawn again after a change on it (a pin, a folder). */
 function refreshAppSettings(row) {
   redrawCw();
   if (appSettingsOpen()) openCwAppSettings(row);
+  else if (appSettingsBox()) openCwAppSettings(row, appSettingsBox()); // the Overview tab of its page
 }
 
 /** The menu's subtitle: the state in words, and why. */
@@ -1921,7 +2006,7 @@ function onAppRowAct(app, act, anchor = null) {
   const hasUpdate = Boolean(cwUpdateInfo(app)?.has_update);
   const update = () =>
     askUpdate(app.name, updateFacts(app, _cwUpdatesCache), () => runAppAction(app, 'update', { reload }), true);
-  if (act === 'stack' || act === 'edit') return openStackModal(app.stack);
+  if (act === 'stack' || act === 'edit') return openCwAppPage(app, 'compose');
   if (act === 'update-single') return update();
   if (act === 'notes') return openNotes(app.stack, redrawCw);
   if (act === 'delete') return runAppAction(app, 'remove', { reload });
@@ -1933,7 +2018,7 @@ function onAppRowAct(app, act, anchor = null) {
     if (action === 'go-back' || action === 'go-back-data') return askGoBack(app, reload, action === 'go-back-data');
     return runAppAction(app, action, { reload, needsPassword });
   };
-  const openPart = (part) => openContainerInspector(part.id, part.name, 'overview');
+  const openPart = (part) => openCwAppPage(app, 'ports', { part: part.id, sub: 'overview' });
   // E3: whether the last update can be undone; E2: what the app does with new versions
   const extra = {
     wayBack: Boolean(_cwWayBack[app.stack]),
@@ -1972,12 +2057,12 @@ function openReadOnlyMenu(c, anchor) {
     {
       icon: '🔍',
       label: parts.length > 1 ? `${t('docker.inspect', 'Details')}: ${p.name}` : t('docker.inspect', 'Details'),
-      onClick: () => openContainerInspector(p.id, p.name, 'overview'),
+      onClick: () => openCwAppPage(c, 'ports', { part: p.id, sub: 'overview' }),
     },
     {
       icon: '📋',
       label: parts.length > 1 ? `${t('docker.logs', 'Show the log')}: ${p.name}` : t('docker.logs', 'Show the log'),
-      onClick: () => openContainerInspector(p.id, p.name, 'logs'),
+      onClick: () => openCwAppPage(c, 'logs'),
     },
   ]);
   items.push(...accessItems(appKey(c))); // who can open it: a Settings right (system:config), not an app one
@@ -2015,12 +2100,12 @@ function openCwRowMenu(c, actBtn) {
       {
         icon: '📋',
         label: t('docker.logs', 'Show the log'),
-        onClick: () => openContainerInspector(c.id, c.name, 'logs'),
+        onClick: () => openCwAppPage(c, 'logs'),
       },
       {
         icon: '📟',
         label: t('docker.terminal', 'Terminal'),
-        onClick: () => openContainerInspector(c.id, c.name, 'terminal'),
+        onClick: () => openCwAppPage(c, 'terminal'),
       },
     ]),
   ];
@@ -2115,8 +2200,9 @@ export async function cwContainerAct(act, cid, cname, actBtn) {
   const c = _cwContainersList.find((item) => item.id === cid || item.name === cname);
   if (act === 'more-sheet') return c && openCwRowMenu(c, actBtn);
   if (act === 'notes') return openNotes(c ? appKey(c) : cname, redrawCw);
-  if (act === 'inspect') return openContainerInspector(cid, cname);
-  if (act === 'edit') return openContainerInspector(cid, cname, 'edit');
+  if (act === 'inspect') return c ? openCwAppPage(c, 'ports', { sub: 'overview' }) : openContainerInspector(cid, cname);
+  if (act === 'edit')
+    return c ? openCwAppPage(c, 'ports', { sub: 'edit' }) : openContainerInspector(cid, cname, 'edit');
   if (act === 'update-single') return cwUpdateOne(cid, cname, actBtn);
   if (act === 'backup') return cwBackupOne(cid, cname, actBtn);
   if (act === 'delete') return openContainerDeleteModal(cid, cname, c?.image || '', reloadCw);
@@ -2461,7 +2547,7 @@ export function householdMenu(c, actBtn, hasUpdate, act = null) {
     icon: '📋',
     label: t('appmenu.log', 'Show the log'),
     group: 'more',
-    onClick: () => openContainerInspector(c.id, c.name, 'logs'),
+    onClick: () => openCwAppPage(c, 'logs'),
   });
   items.push({
     icon: '🗑️',

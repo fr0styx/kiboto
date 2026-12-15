@@ -31,13 +31,15 @@ def _token_for(client, username, role):
     return {"Authorization": "Bearer " + r.json()["token"]}
 
 
-def test_managers_can_unmask(client, auth_headers, seen):
+def test_a_get_never_unmasks_any_more(client, auth_headers, seen):
+    """Secrets come only from the POST .../shown routes, after an administrator's password (owner
+    14 Dec): ?unmask=true on a GET is ignored, for an administrator too."""
     r = client.get("/api/docker/containers/web/details?unmask=true", headers=auth_headers)
-    assert r.status_code == 200 and seen[-1] == ("details", "web", True)
+    assert r.status_code == 200 and seen[-1] == ("details", "web", False)
     client.get("/api/docker/containers/web/compose?unmask=true", headers=auth_headers)
-    assert seen[-1] == ("compose", "web", True)
+    assert seen[-1] == ("compose", "web", False)
     client.get("/api/docker/containers/web/details", headers=auth_headers)
-    assert seen[-1] == ("details", "web", False)  # masked unless asked
+    assert seen[-1] == ("details", "web", False)
 
 
 def test_a_read_only_account_never_gets_secrets(client, seen):

@@ -1,4 +1,5 @@
-/** SET-07: the app's Edit tab always starts from the real values. */
+/** SET-07: the app's Edit tab reads the details fresh; since appcv-e they come masked (secrets only
+ *  after an administrator's password) and the server puts the hidden values back by name on save. */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,8 +11,9 @@ const edit = src.slice(
 );
 
 describe('the Edit tab of an app (SET-07)', () => {
-  it('asks for the real values every time, and never reuses the Overview’s hidden ones', () => {
-    expect(edit).toContain('/details?unmask=true');
+  it('reads the details every time, masked, and never reuses the Overview’s', () => {
+    expect(edit).toContain('/details`');
+    expect(edit).not.toContain('unmask');
     expect(edit).not.toContain('_activeDetails');
     expect(edit).not.toMatch(/if \(!_activeDetails/);
   });

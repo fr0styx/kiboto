@@ -52,7 +52,7 @@ const itemHtml = (item, i) =>
  * The page's markup. Beside the list on a wide window it is the Installed board's side panel: the
  * app's logo, name and state with a close button, then `top` (its buttons and an update waiting),
  * its switches (`switches` before "Update automatically", `after` behind it), its rows and Advanced.
- * @param {{ name: string, state: string, why?: string, look?: string, logo?: string, top?: string, canManage: boolean, items: Array<any>, switches?: Array<any>, after?: Array<any>, rows?: Array<any>, advanced?: Array<any> }} view
+ * @param {{ name: string, state: string, why?: string, look?: string, logo?: string, top?: string, canManage: boolean, items: Array<any>, switches?: Array<any>, after?: Array<any>, rows?: Array<any>, advanced?: Array<any>, inPage?: boolean }} view
  */
 export function appSettingsHtml(view) {
   const before = view.switches || [];
@@ -74,8 +74,10 @@ export function appSettingsHtml(view) {
         <div class="aps-appset-adv-btns">${view.advanced.map(advHtml)}</div>
       </section>`
     : '';
-  return html`<div class="aps-appset-body" data-scrollable="true">
-    <button type="button" class="aps-back aps-appset-back" data-appset-back><span aria-hidden="true">‹</span> ${t('aps.tab_installed', 'Installed')}</button>
+  // as the Overview tab of the app's page (appcv-e) the page itself has the name and the buttons
+  const head = view.inPage
+    ? ''
+    : html`<button type="button" class="aps-back aps-appset-back" data-appset-back><span aria-hidden="true">‹</span> ${t('aps.tab_installed', 'Installed')}</button>
     <header class="aps-appset-head">
       ${view.logo ? raw(view.logo) : ''}
       <div class="aps-appset-words">
@@ -83,7 +85,9 @@ export function appSettingsHtml(view) {
         <p class="aps-set-note aps-appset-state" data-look="${view.look || ''}">${[view.state, view.why].filter(Boolean).join(' · ')}</p>
       </div>
       <button type="button" class="aps-appset-close" data-appset-back aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">${iconSvg('close', 'aps-ic')}</button>
-    </header>
+    </header>`;
+  return html`<div class="aps-appset-body${view.inPage ? ' is-in-page' : ''}" data-scrollable="true">
+    ${head}
     ${view.top ? raw(view.top) : ''}
     ${toggle}
     ${rows}
@@ -95,13 +99,22 @@ export function appSettingsHtml(view) {
   </div>`;
 }
 
-let _open = null; // {win, row, items, switches, rows, advanced, onBack}
+let _open = null; // {win, row, items, switches, rows, advanced, onBack, box?}
 
-export const appSettingsOpen = () => Boolean(_open);
+/** Whether the side panel is open (not the Overview tab of an app's page). */
+export const appSettingsOpen = () => Boolean(_open) && !_open.box;
 
-/** Closes the page; Installed's list shows again. */
+/** The Overview tab it fills, when it is one; null for the side panel or nothing. */
+export const appSettingsBox = () => (_open && _open.box) || null;
+
+/** Closes the page; Installed's list shows again. As an app page's Overview it only forgets it
+ *  (the page closes itself) and answers false. */
 export function closeAppSettings() {
   if (!_open) return false;
+  if (_open.box) {
+    _open = null;
+    return false;
+  }
   const { win, onBack } = _open;
   _open = null;
   const box = win.querySelector('#aps-appset');
@@ -163,10 +176,11 @@ async function fillToggle(win, parts) {
  * Switches are {name, note, checked, disabled?, why?, onChange(on, input)}; rows {label, value,
  * title?, act, onClick, fill?(): a promise of {value, title?} filled in when it answers}; Advanced
  * {label, danger?, onClick}.
- * @param {{ state: string, why?: string, look?: string, logo?: string, top?: string, canManage: boolean, items: Array<any>, switches?: Array<any>, after?: Array<any>, rows?: Array<any>, advanced?: Array<any>, onBack?: () => unknown }} opts
+ * `box`: the Overview tab of the app's page (appcv-e) to fill instead of the side panel.
+ * @param {{ state: string, why?: string, look?: string, logo?: string, top?: string, canManage: boolean, items: Array<any>, switches?: Array<any>, after?: Array<any>, rows?: Array<any>, advanced?: Array<any>, onBack?: () => unknown, box?: HTMLElement | null }} opts
  */
 export function openAppSettings(win, row, opts) {
-  const box = /** @type {HTMLElement | null} */ (win.querySelector('#aps-appset'));
+  const box = /** @type {HTMLElement | null} */ (opts.box || win.querySelector('#aps-appset'));
   if (!box) return false;
   const switches = [...(opts.switches || []), ...(opts.after || [])];
   _open = {
@@ -177,6 +191,7 @@ export function openAppSettings(win, row, opts) {
     rows: opts.rows || [],
     advanced: opts.advanced || [],
     onBack: opts.onBack,
+    box: opts.box || null,
   };
   box.innerHTML = String(
     appSettingsHtml({
@@ -192,10 +207,11 @@ export function openAppSettings(win, row, opts) {
       after: opts.after,
       rows: opts.rows,
       advanced: opts.advanced,
+      inPage: Boolean(opts.box),
     })
   );
   box.hidden = false;
-  win.querySelector('#aps-installed')?.classList.add('aps-appset-on');
+  if (!opts.box) win.querySelector('#aps-installed')?.classList.add('aps-appset-on');
   if (!box.dataset.bound) {
     box.dataset.bound = '1';
     box.addEventListener('click', (e) => {
@@ -224,6 +240,6 @@ export function openAppSettings(win, row, opts) {
   const parts = row.__app ? row.parts || [] : [row];
   if (opts.canManage) fillToggle(win, parts);
   /** @type {HTMLElement | null} */ (box.querySelector('#aps-appset-title'))?.setAttribute('tabindex', '-1');
-  /** @type {HTMLElement | null} */ (box.querySelector('#aps-appset-title'))?.focus();
+  if (!opts.box) /** @type {HTMLElement | null} */ (box.querySelector('#aps-appset-title'))?.focus();
   return true;
 }

@@ -1329,6 +1329,28 @@ class GetCheckPortResponse(_Doc):
     proto: Any | None = None
 
 
+class PostContainerComposeShownResponse(_Doc):
+    """POST /docker/containers/{container_id}/compose/shown"""
+
+    compose_yaml: str | None = None
+    masked_yaml: str | None = None
+
+
+class PostContainerEnvShownResponse(_Doc):
+    """POST /docker/containers/{container_id}/details/shown"""
+
+    command: str | None = None
+    env: list[Any]
+
+
+class PostStackSecretsShownResponse(_Doc):
+    """POST /docker/stacks/{stack_name}/shown"""
+
+    compose_yaml: str
+    env_content: str
+    secrets_shown: bool  # gitleaks:allow (a field name and its type, not a secret)
+
+
 class GetDockerContainerComposeResponse(_Doc):
     """GET /docker/containers/{container_id}/compose"""
 
@@ -1342,10 +1364,17 @@ class GetDockerContainerDetailsResponse(_Doc):
     id: str
 
 
+class GetDockerContainerLogsResponseLinesItem(_Doc):
+    msg: str | None = None
+    stream: str | None = None
+    ts: str | None = None
+
+
 class GetDockerContainerLogsResponse(_Doc):
     """GET /docker/containers/{container_id}/logs"""
 
-    lines: list[str] | None = None
+    error: str | None = None
+    lines: list[GetDockerContainerLogsResponseLinesItem] | None = None
 
 
 class GetDockerNetworkTopologyResponse(_Doc):
@@ -1413,10 +1442,11 @@ class GetDockerStackDetailsResponseContainersItem(_Doc):
 class GetDockerStackDetailsResponse(_Doc):
     """GET /docker/stacks/{stack_name}"""
 
-    compose_yaml: str
+    compose_hidden: bool | None = None
+    compose_yaml: str | None = None
     config_file: str | None = None
     containers: list[GetDockerStackDetailsResponseContainersItem]
-    env_content: str
+    env_content: str | None = None
     git: Any | None = None
     has_real_file: bool
     location_type: str | None = None
@@ -9750,6 +9780,8 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /docker/containers/bulk-action": PostDockerBulkActionResponse,
     "POST /docker/containers/{container_id}/action": PostDockerContainerActionResponse,
     "POST /docker/containers/{container_id}/backup": BackupContainerAppResponse,
+    "POST /docker/containers/{container_id}/compose/shown": PostContainerComposeShownResponse,
+    "POST /docker/containers/{container_id}/details/shown": PostContainerEnvShownResponse,
     "POST /docker/containers/{container_id}/exec": PostDockerContainerExecResponse,
     "POST /docker/containers/{container_id}/recreate": PostDockerContainerRecreateResponse,
     "POST /docker/containers/{container_id}/terminal/permit": PostDockerTerminalPermitResponse,
@@ -9760,6 +9792,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /docker/stacks/{stack_name}/create": PostDockerStackCreateResponse,
     "POST /docker/stacks/{stack_name}/preview": PostDockerStackPreviewResponse,
     "POST /docker/stacks/{stack_name}/save": PostDockerStackSaveResponse,
+    "POST /docker/stacks/{stack_name}/shown": PostStackSecretsShownResponse,
     "POST /docker/stacks/{stack_name}/update": PostDockerAppUpdateResponse,
     "POST /docker/system/prune": PostSystemPruneResponse,
     "POST /docker/system/prune/jobs": PostSystemPruneJobResponse,

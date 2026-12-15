@@ -469,6 +469,23 @@ def _why_replaced(current: dict[str, Any], body: dict[str, Any]) -> list[str]:
     return why or ["its definition changed"]
 
 
+def _reach(body: dict[str, Any]) -> dict[str, list[str]]:
+    """The host ports a part opens and the host folders it keeps its data in (named volumes are
+    Docker's own and not listed)."""
+    hc = body.get("HostConfig") or {}
+    ports = sorted(
+        {
+            str(b.get("HostPort"))
+            for bs in (hc.get("PortBindings") or {}).values()
+            for b in bs or []
+            if b.get("HostPort")
+        },
+        key=lambda p: (len(p), p),
+    )
+    folders = [str(b).split(":", 1)[0] for b in hc.get("Binds") or [] if str(b).startswith("/")]
+    return {"ports": ports, "folders": folders}
+
+
 def plan(
     built: dict[str, Any], current: list[dict[str, Any]], elevated_reasons: Callable[[dict[str, Any]], list[str]]
 ) -> dict[str, Any]:
@@ -486,21 +503,16 @@ def plan(
         if reasons:
             elevated.append({"service": s["name"], "reasons": reasons})
         old = by_service.get(s["name"])
+        # the ports it opens and the folders it keeps, for the "Checked. It will:" list (appcv-e)
+        step = {"service": s["name"], "image": s["body"]["Image"], **_reach(s["body"])}
         if not old:
-            steps.append({"service": s["name"], "action": "new", "image": s["body"]["Image"]})
+            steps.append({**step, "action": "new"})
             continue
         old_hash = ((old.get("Config") or {}).get("Labels") or {}).get(HASH_LABEL)
         if old_hash == s["body"]["Labels"][HASH_LABEL]:
-            steps.append({"service": s["name"], "action": "keep", "image": s["body"]["Image"]})
+            steps.append({**step, "action": "keep"})
         else:
-            steps.append(
-                {
-                    "service": s["name"],
-                    "action": "replace",
-                    "image": s["body"]["Image"],
-                    "why": _why_replaced(old, s["body"]),
-                }
-            )
+            steps.append({**step, "action": "replace", "why": _why_replaced(old, s["body"])})
     names = {s["name"] for s in built["services"]}
     for svc, c in by_service.items():
         if svc not in names:

@@ -190,6 +190,16 @@ The full new-drive check now opens inside Drive Health as steps down the side: c
 
 On a phone the compare table is one card per drive and the new-drive check is one column.
 
+App Center: Logs, Terminal and Compose open as tabs of an app's own page in Installed (Overview, Logs, Terminal, Compose, Ports and folders) with Open, Restart and Stop on top, in place of the floating Container details and Stack windows.
+
+App Center: Terminal and the Compose file are for administrators and app managers only; the server refuses everyone else.
+
+App Center: an app's passwords in its Compose file, .env and environment stay hidden until an administrator's password is given (an app manager types an administrator's name and password); they show on that page only, are never cached, and the security log notes who saw them without the values.
+
+App Center: Add your own app is one sheet: a Compose file, a link or a docker run command; Check lists the parts it starts, the ports it opens, the folders it keeps and any access to the machine before Add and start runs anything.
+
+App Center: Follow a Git repository and Who can reach an app use the same sheet look as Add your own app.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -352,6 +362,10 @@ Files › Shared by me is a page of Files: the shared folders opened to people a
 
 A chosen link opens in a side panel with its state, Copy, a QR code, how often it was opened and whether it works away from home; its maker changes when it stops and its password there, within the household's rules.
 
+App Center: the Logs tab shows every part's log at once or one part's, by time or number of lines, live, with a search, Copy and Download.
+
+App Center: the Compose tab shows the file, its .env and its parts with the changed lines marked, what Apply will do, Apply, Save the file only and Undo; it is read-only on a phone.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.
@@ -417,6 +431,8 @@ App Center: after an update, the copy kept to go back no longer shows in Updates
 App Center: Updates refreshes by itself while and after apps are updated, without Check now.
 
 Jobs: updating one app from its Update button shows in Jobs with its steps, and Update all says how many apps it updates.
+
+App Center: the container settings form no longer needs the real passwords; hidden values are put back by name when it is saved.
 
 ## v2.1.4 (2026-12-09)
 ### Files, Settings, Photos and Videos rebuilt, and private folders that stay private

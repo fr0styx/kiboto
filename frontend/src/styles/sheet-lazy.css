@@ -1,0 +1,43 @@
+/* App Center's sheets (appcv-e; board AppsAddOwn): Add your own app, Follow a Git repository and Who
+   can reach an app share a head (tile, title, line, X), cards for their choices and a button row */
+dialog.kb-sheet { max-width: 620px; border-radius: 18px; padding: 22px 24px; }
+.kb-sheet-head { display: flex; align-items: flex-start; gap: 14px; }
+.kb-sheet-tile { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; background: color-mix(in srgb, var(--kb-text-accent) 16%, transparent); color: var(--kb-text-accent); }
+.kb-sheet-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kb-sheet-words { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.kb-sheet-title { margin: 0; font-size: 20px; font-weight: 800; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.kb-sheet-sub { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.kb-sheet-x { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 18px; background: var(--kb-glaze-8); color: var(--kb-text-soft); cursor: pointer; }
+.kb-sheet-x:hover { background: var(--kb-glaze-15); color: var(--kb-text-strong); }
+.kb-sheet-x:focus-visible, .oa-way:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.kb-sheet .kb-sheet-cards { border: 0; padding: 0; gap: 8px; }
+.kb-sheet .kb-sheet-cards > label, .kb-sheet .kb-sheet-cards > .aa-choice { min-height: 44px; padding: 12px 14px; border: 1px solid var(--kb-line-10); border-radius: 12px; }
+.kb-sheet .kb-sheet-cards > label:has(input:checked), .kb-sheet .kb-sheet-cards > .aa-choice:has(input:checked) { border-color: var(--kb-text-accent); background: color-mix(in srgb, var(--kb-text-accent) 8%, transparent); }
+.kb-sheet .kb-sheet-acts { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+.kb-sheet .kb-sheet-acts .btn-pill-toggle { min-height: 40px; padding: 0 18px; }
+
+/* Add your own app: three ways in, the fields, and "Checked. It will:" */
+.oa-ways { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--kb-glaze-5); }
+.oa-way { flex: 1 1 0; min-height: 36px; min-width: 24px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+.oa-way[aria-selected='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); }
+.oa-pane { display: flex; flex-direction: column; gap: 10px; }
+.oa-pane[hidden] { display: none; }
+.oa-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-soft); }
+.oa-input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--kb-line-10); border-radius: 10px; background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); box-sizing: border-box; }
+.oa-code, textarea.oa-input { font-family: var(--font-mono); font-size: var(--kb-fs-xs); line-height: 1.55; resize: vertical; }
+.oa-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.oa-row .oa-input { flex: 1 1 220px; }
+.oa-env summary { display: flex; align-items: center; min-height: 32px; font-size: var(--kb-fs-xs); cursor: pointer; }
+.oa-checked { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--kb-text-ok) 12%, transparent); }
+.oa-checked[hidden] { display: none; }
+.oa-checked.is-host { background: color-mix(in srgb, var(--kb-text-warn) 14%, transparent); }
+.oa-checked-h { margin: 0; font-size: var(--kb-fs-sm); font-weight: 800; color: var(--kb-text-ok); }
+.oa-checked.is-host .oa-checked-h { color: var(--kb-text-warn); }
+.oa-checked-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-inline-start: 18px; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.oa-checked-list .is-crit { color: var(--kb-text-crit); }
+@media (max-width: 600px) {
+  dialog.kb-sheet { width: 100%; max-width: none; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 18px 18px 0 0; padding: 18px 16px; }
+  .kb-sheet-x { width: 44px; height: 44px; border-radius: 22px; }
+  .oa-way, .kb-sheet .kb-sheet-acts .btn-pill-toggle { min-height: 44px; }
+  .kb-sheet .kb-sheet-acts .btn-pill-toggle { flex: 1 1 0; }
+}

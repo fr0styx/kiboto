@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1356 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1359 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -373,17 +373,19 @@ request and response schemas.
 | `POST` | `/api/v1/docker/containers/bulk-action` | any of `containers:write`, `containers:manage` | Post Docker Bulk Action |
 | `DELETE` | `/api/v1/docker/containers/{container_id}` | `containers:manage` | Delete Docker Container |
 | `POST` | `/api/v1/docker/containers/{container_id}/action` | any of `containers:write`, `containers:manage` | Post Docker Container Action |
-| `GET` | `/api/v1/docker/containers/{container_id}/compose` | any of `containers:read`, `containers:manage` | Get Docker Container Compose |
+| `GET` | `/api/v1/docker/containers/{container_id}/compose` | `containers:manage` | The container as a Compose file, its secrets hidden |
+| `POST` | `/api/v1/docker/containers/{container_id}/compose/shown` | `containers:manage` | The container's Compose file with its passwords (the file on disk when there is one), after an administrator's password (409 asks for it) |
 | `POST` | `/api/v1/docker/containers/{container_id}/condition/dismiss` | `containers:manage` | This stop needs no warning any more (kept by name and image, so a recreate keeps it); the app warns again when it stops again later |
 | `POST` | `/api/v1/docker/containers/{container_id}/condition/undismiss` | `containers:manage` | Post Condition Undismiss |
-| `GET` | `/api/v1/docker/containers/{container_id}/details` | any of `containers:read`, `containers:manage` | Get Docker Container Details |
-| `POST` | `/api/v1/docker/containers/{container_id}/exec` | `containers:exec` | Post Docker Container Exec |
+| `GET` | `/api/v1/docker/containers/{container_id}/details` | any of `containers:read`, `containers:manage` | What the app page shows of one container, its secrets hidden: the hidden values come from POST .../details/shown, after an administrator'… |
+| `POST` | `/api/v1/docker/containers/{container_id}/details/shown` | `containers:manage` | The container's environment and command with their passwords ({env, command}), after an administrator's password (409 asks for it) |
+| `POST` | `/api/v1/docker/containers/{container_id}/exec` | any of `containers:exec`, `containers:manage` | Post Docker Container Exec |
 | `GET` | `/api/v1/docker/containers/{container_id}/logs` | any of `containers:read`, `containers:manage` | Get Docker Container Logs |
 | `GET` | `/api/v1/docker/containers/{container_id}/logs/stream` | any of `containers:read`, `containers:manage` | Streams multiplexed stdout/stderr container logs via Server-Sent Events (SSE) |
 | `POST` | `/api/v1/docker/containers/{container_id}/ports` | `containers:manage` | Post Docker Container Ports |
 | `POST` | `/api/v1/docker/containers/{container_id}/recreate` | `containers:manage` | Post Docker Container Recreate |
 | `POST` | `/api/v1/docker/containers/{container_id}/resources` | `containers:manage` | Post Docker Container Resources |
-| `POST` | `/api/v1/docker/containers/{container_id}/terminal/permit` | `containers:exec` | A permit for one terminal into this container ({"permit"}, used within a minute by the WebSocket) |
+| `POST` | `/api/v1/docker/containers/{container_id}/terminal/permit` | any of `containers:exec`, `containers:manage` | A permit for one terminal into this container ({"permit"}, used within a minute by the WebSocket) |
 | `POST` | `/api/v1/docker/containers/{container_id}/update-image` | `containers:manage` | Updates one container to its newest image |
 | `POST` | `/api/v1/docker/convert/run` | `containers:manage` | A `docker run ...` command as a Compose file: {compose, warnings, service} |
 | `POST` | `/api/v1/docker/git-hook/{token}` | public | A push says the repository changed: Kiboto looks (at most every 30 seconds) and does what the app's choice says |
@@ -394,13 +396,14 @@ request and response schemas.
 | `GET` | `/api/v1/docker/scan/{image_id}` | any of `containers:read`, `containers:manage` | One image's counts and its first 50 findings, the fixable serious ones first |
 | `GET` | `/api/v1/docker/stacks` | any of `containers:read`, `containers:manage` | Get Docker Stacks |
 | `DELETE` | `/api/v1/docker/stacks/{stack_name}` | `containers:manage` | Removes every part of an app; one archive of it is kept first unless asked not to |
-| `GET` | `/api/v1/docker/stacks/{stack_name}` | any of `containers:read`, `containers:manage` | Get Docker Stack Details |
+| `GET` | `/api/v1/docker/stacks/{stack_name}` | any of `containers:read`, `containers:manage` | A stack, its containers and, for administrators and app managers, its Compose file and .env with the secrets hidden (owner 14 Dec: the Co… |
 | `POST` | `/api/v1/docker/stacks/{stack_name}/action` | any of `containers:write`, `containers:manage` | Post Docker Stack Action |
 | `POST` | `/api/v1/docker/stacks/{stack_name}/apply` | `containers:manage` | Applies the file as a job; host-level access needs a confirmation (Apps decision 4b) |
 | `POST` | `/api/v1/docker/stacks/{stack_name}/backup` | any of `containers:manage`, `backup:write`, `backup:manage` | One archive of a whole app: its Compose file and the folders of all its parts (Apps decision 2) |
 | `POST` | `/api/v1/docker/stacks/{stack_name}/create` | `containers:manage` | Adds your own app from a Compose file: refused when the name is taken, then applied like a stack (Apps decision 3 with 4b) |
 | `POST` | `/api/v1/docker/stacks/{stack_name}/preview` | `containers:manage` | What applying the file would do (Apps decision 4b); nothing changes |
 | `POST` | `/api/v1/docker/stacks/{stack_name}/save` | `containers:manage` | Post Docker Stack Save |
+| `POST` | `/api/v1/docker/stacks/{stack_name}/shown` | `containers:manage` | The stack's Compose file and .env as they are on disk, passwords included ({compose_yaml, env_content, secrets_shown}), after an administ… |
 | `POST` | `/api/v1/docker/stacks/{stack_name}/update` | `containers:manage` | Updates every part of an app that has a newer image, as a job (Apps decision 2) |
 | `GET` | `/api/v1/docker/status` | any of `containers:read`, `containers:manage`, `system:view` | Whether the list of apps can be trusted: {available, answering, as_of, stale, error} |
 | `GET` | `/api/v1/docker/summary` | any of `containers:read`, `containers:manage`, `system:view` | How many apps there are and how many run, for widgets and for people who may not see the apps themselves: counts only, never a name, an i… |

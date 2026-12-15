@@ -8,7 +8,7 @@ import { api } from '../api.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { DockManager, bringToFront } from './dock.js';
-import { openContainerModal } from './container-modal.js';
+import { openContainerModal, shownSecrets } from './container-modal.js';
 import { lintCompose, composeRiskSummary } from '../compose-lint.js';
 
 import { t } from '../i18n.js';
@@ -632,13 +632,17 @@ export async function toggleStackSecrets() {
     return;
   }
   try {
-    const data = await api.get(
-      `/api/docker/stacks/${encodeURIComponent(_activeStackName)}${show ? '?unmask=true' : ''}`
-    );
+    const url = `/api/docker/stacks/${encodeURIComponent(_activeStackName)}`;
+    let data = await api.get(url);
+    if (show) {
+      // the values only after an administrator's password (owner 14 Dec); never cached (a copy,
+      // so nothing the GET answered is changed)
+      const shown = await shownSecrets(`${url}/shown`);
+      if (!shown) return;
+      data = { ...data, ...shown };
+    }
     _activeStackDetails = data;
     renderStackDetails(data);
-    if (show && !data.secrets_shown)
-      showToast(t('stk.secrets_not_allowed', 'Your account may not see this stack’s secrets.'), 'warn');
   } catch (err) {
     showToast(t('toast.failed_loading_stack', 'Failed loading stack: {error}', { error: err.message }), 'error');
   }

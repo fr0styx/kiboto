@@ -1,0 +1,148 @@
+/* An installed app's own page in App Center (appcv-e; boards AppsInspector and AppsInspectorPhone):
+   the header with Open, Restart and Stop, five page tabs, and the Logs and Compose tabs. Tokens only. */
+#containers-manager-window .aps-installed.aps-inspect-on > :not(.aps-inspect) { display: none; }
+.aps-inspect { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.aps-inspect[hidden] { display: none; }
+.apg-page { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 14px 24px 0; gap: 12px; }
+.apg-head { display: flex; flex-direction: column; gap: 10px; }
+.apg-back { align-self: flex-start; }
+.apg-id { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.apg-logo { flex: none; display: flex; }
+.apg-logo .cw-app-icon, .apg-logo .aps-tile { width: 56px; height: 56px; border-radius: 14px; font-size: 24px; }
+.apg-words { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-width: 0; }
+#containers-manager-window .apg-name:focus { outline: none; box-shadow: none; }
+.apg-name { margin: 0; font-size: 26px; font-weight: 800; line-height: 1.15; color: var(--kb-text-strong); outline: none; overflow-wrap: anywhere; }
+.apg-state { margin: 0; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
+.apg-dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 4px; background: var(--muted); vertical-align: 1px; }
+.apg-state[data-look='ok'] .apg-dot { background: var(--kb-text-ok); }
+.apg-state[data-look='warn'] .apg-dot { background: var(--kb-text-warn); }
+.apg-state[data-look='crit'] .apg-dot { background: var(--kb-text-crit); }
+.apg-acts { display: flex; align-items: center; gap: 10px; flex: none; }
+.apg-acts .aps-pill.is-big { min-height: 40px; padding: 0 20px; border-radius: 10px; font-size: var(--kb-fs-sm); background: none; box-shadow: inset 0 0 0 1px var(--kb-line-20); }
+.apg-acts .aps-act-install.is-big { background: var(--brand); box-shadow: none; color: var(--accent-contrast-fg, var(--bg)); }
+.apg-more { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 40px; height: 40px; min-width: 24px; padding: 0; border: 1px solid var(--kb-line-20); border-radius: 10px; background: none; color: var(--kb-text-strong); cursor: pointer; }
+.apg-more:hover, .apg-acts .aps-pill.is-big:hover { background: var(--kb-glaze-8); }
+.apg-more .aps-ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+
+.apg-tabbar { display: flex; align-items: flex-end; gap: 12px; border-bottom: 1px solid var(--kb-line-10); }
+.apg-tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.apg-tab { display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; min-height: 40px; min-width: 24px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.apg-tab:hover { color: var(--kb-text-strong); }
+.apg-tab[aria-selected='true'] { border-bottom-color: var(--kb-text-accent); color: var(--kb-text-accent); }
+.apg-tab:focus-visible, .apg-more:focus-visible, .apc-file:focus-visible, .apc-link:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: -2px; }
+.apg-tab-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.apg-tabs-more { display: none; }
+.apg-tabs-note { flex: none; margin: 0 0 11px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.apg-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 0 20px; gap: 12px; }
+.apg-panel > .aps-appset-body { max-width: none; padding: 0; overflow: visible; }
+.apg-panel > .aps-appset-body > .aps-panel-acts { display: none; }
+.apg-acts > .aps-panel-acts { flex-wrap: nowrap; }
+
+/* Terminal and "Ports and folders": a toolbar (part, Clear) over the inspector's own tabs */
+.apg-tool { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.apg-tool:empty { display: none; }
+.apg-tool-note { flex: 1 1 auto; margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
+.apg-clear { flex-shrink: 0; min-width: 24px; }
+.apg-select { min-height: 36px; padding: 0 30px 0 14px; border: 1px solid var(--kb-line-15); border-radius: 18px; background: var(--kb-glaze-5); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; }
+.apg-inspector { display: flex; flex-direction: column; min-height: 0; }
+.apg-inspector > .ci-embedded { position: static; display: flex; flex-direction: column; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; }
+.apg-inspector > .ci-embedded .ci-nav-tabs { padding-left: 0; padding-right: 0; border: 0; background: none; }
+.apg-inspector.is-terminal > .ci-embedded .ci-nav-tabs { display: none; }
+.apg-inspector.is-terminal #ci-term-output { border-radius: 10px; background: var(--kb-shade-40); }
+.apg-inspector.is-terminal .ci-pane > .ci-row-4:first-child { display: none; }
+
+/* Logs: the part, the range, Live; "Find in the log"; two-line entries; Copy and Download */
+.apl { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
+.apl-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.apl-live { display: inline-flex; flex: none; align-items: center; gap: 10px; margin-left: auto; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+/* a switch keeps its shape on a touch screen (61-touch.css draws every checkbox 22 px) */
+.apl-live input.aps-switch[type='checkbox'] { width: 44px; height: 26px; border-radius: 13px; }
+.apl-find { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px; border-radius: 10px; background: var(--kb-glaze-5); color: var(--muted); }
+.apl-find .aps-ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.apl-find input { flex: 1 1 auto; min-width: 0; min-height: 36px; border: 0; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); outline: none; }
+.apl-list { flex: 1 1 auto; min-height: 220px; margin: 0; padding: 4px 14px; overflow-y: auto; list-style: none; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-shade-25); font-family: var(--font-mono); font-size: var(--kb-fs-xs); }
+.apl-list:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.apl-entry { display: flex; flex-direction: column; gap: 4px; padding: 9px 0; border-bottom: 1px solid var(--kb-line-8); }
+.apl-entry:last-child { border-bottom: 0; }
+.apl-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.apl-time { color: var(--kb-text-soft); }
+.apl-part { padding: 1px 7px; border-radius: 6px; background: var(--kb-glaze-10); color: var(--kb-text-strong); font-family: inherit; font-weight: 700; }
+.apl-level { font-weight: 700; }
+.apl-entry[data-level='warn'] .apl-level { color: var(--kb-text-warn); }
+.apl-entry[data-level='error'] .apl-level, .apl-entry[data-level='error'] .apl-msg { color: var(--kb-text-crit); }
+.apl-msg { color: var(--kb-text-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.apl-foot { display: flex; align-items: center; gap: 10px; }
+.apl-count { flex: 1 1 auto; margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
+.apl-foot .aps-pill { flex-shrink: 0; min-width: 24px; min-height: 36px; border: 1px solid var(--kb-line-20); background: none; }
+.apl-dl .aps-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Compose: the file tabs, the editor with its line numbers, and the column of what Apply does */
+.apc { display: flex; gap: 16px; flex: 1 1 auto; min-height: 0; }
+.apc-main { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-width: 0; }
+.apc-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.apc-files { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--kb-glaze-5); }
+.apc-file { min-height: 30px; min-width: 24px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer; }
+.apc-file[aria-selected='true'], .apc-file[aria-current='true'] { background: var(--kb-glaze-15); color: var(--kb-text-strong); }
+.apc-file-x { font-weight: 400; color: var(--muted); }
+.apc-dirty { padding: 4px 12px; border-radius: 12px; background: color-mix(in srgb, var(--kb-text-warn) 16%, transparent); color: var(--kb-text-warn); font-size: var(--kb-fs-xs); font-weight: 700; }
+.apc-dirty[hidden] { display: none; }
+.apc-bar-acts { display: inline-flex; gap: 8px; margin-left: auto; }
+.apc-card > .aps-pill { align-self: flex-start; }
+.apc-bar-acts .aps-pill, .apc-two .aps-pill, .apc-card > .aps-pill { flex-shrink: 0; min-width: 24px; min-height: 34px; border: 1px solid var(--kb-line-20); background: none; }
+.apc-editor { display: flex; flex: 1 1 auto; min-height: 320px; overflow: hidden; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-shade-25); font-family: var(--font-mono); font-size: var(--kb-fs-xs); line-height: 1.6; }
+.apc-editor[hidden], .apc-parts-box[hidden] { display: none; }
+.apc-gutter { flex: none; margin: 0; padding: 10px 0; overflow: hidden; text-align: right; color: var(--muted); user-select: none; }
+.apc-ln { display: block; padding: 0 10px 0 14px; border-left: 3px solid transparent; }
+.apc-ln.is-changed { border-left-color: var(--kb-text-accent); color: var(--kb-text-accent); background: color-mix(in srgb, var(--kb-text-accent) 10%, transparent); }
+.apc-text { flex: 1 1 auto; min-width: 0; margin: 0; padding: 10px 12px; border: 0; background: none; color: var(--kb-text-strong); font: inherit; line-height: inherit; white-space: pre; overflow: auto; resize: none; outline: none; tab-size: 2; }
+.apc-text:focus-visible { box-shadow: inset 0 0 0 2px var(--focus-ring, currentColor); }
+.apc-check { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.apc-parts { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.apc-part { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--kb-line-8); border-radius: 12px; }
+.apc-part-w { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; color: var(--kb-text-strong); font-size: var(--kb-fs-sm); }
+.apc-part .aps-pill { flex-shrink: 0; min-width: 24px; }
+.apc-side { display: flex; flex-direction: column; gap: 12px; flex: 0 0 300px; min-width: 0; }
+.apc-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-3); }
+.apc-card[hidden] { display: none; }
+.apc-card-h { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--kb-fs); font-weight: 800; color: var(--kb-text-strong); }
+.apc-ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.apc-will { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0 0 0 18px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); }
+.apc-will .is-crit { color: var(--kb-text-crit); }
+.apc-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.apc-ro { color: var(--kb-text-warn); }
+.apc-apply.is-big { width: 100%; min-height: 40px; border-radius: 10px; background: var(--brand); color: var(--accent-contrast-fg, var(--bg)); font-size: var(--kb-fs-sm); }
+.apc-two { display: flex; gap: 8px; }
+.apc-two .aps-pill { flex: 1 1 0; }
+.apc-undo { border-color: transparent; }
+.apc-link { align-self: flex-start; min-height: 28px; min-width: 24px; padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; }
+
+/* a narrow window or a phone (AppsInspectorPhone): the header stacks, 44 px buttons, the tab strip
+   scrolls sideways with a "more" cue, the Compose column goes under the editor */
+@container aps-stage (max-width: 700px) {
+  .apg-page { padding: 8px 16px 0; }
+  .apg-id { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 14px; }
+  .apg-name { font-size: 22px; }
+  .apg-acts { grid-column: 1 / -1; }
+  .apg-acts > .aps-panel-acts { flex: 1 1 auto; }
+  .apl-tools { flex-wrap: nowrap; }
+  .apl-tools .apg-pick { flex: 1 1 0; min-width: 0; }
+  .apl-tools .apg-select { width: 100%; padding: 0 26px 0 12px; }
+  .apg-acts .aps-pill.is-big { flex: 1 1 0; min-height: 44px; border-radius: 22px; }
+  .apg-more { position: absolute; top: 8px; right: 16px; width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--kb-glaze-8); }
+  .apg-head { position: relative; }
+  .apg-tabs-note { display: none; }
+  .apg-tabs-more { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 32px; height: 32px; min-width: 24px; margin-bottom: 4px; padding: 0; border: 0; border-radius: 16px; background: var(--kb-glaze-10); color: var(--kb-text-strong); cursor: pointer; }
+  .apg-tabs-more .aps-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+  .apg-tab { min-height: 44px; padding: 0 10px; }
+  .apg-tab-ic { display: none; }
+  .apg-select { min-height: 44px; border-radius: 22px; }
+  .apl-find { min-height: 44px; }
+  .apl-foot .aps-pill { min-height: 44px; border-radius: 22px; }
+  .apl-dl-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .apc { flex-direction: column; }
+  .apc-side { flex: none; }
+}
+/* a phone forces Installed's header to show (containers-lazy.css): here it steps out of sight */
+@media (max-width: 768px) {
+  #containers-manager-window .aps-installed.aps-inspect-on > .containers-telemetry-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); visibility: hidden; }
+}

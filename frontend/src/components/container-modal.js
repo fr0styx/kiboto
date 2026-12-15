@@ -40,6 +40,7 @@ let _termHistoryIdx = -1;
 let _activeTermWs = null;
 let _termView = null;
 let _termViewCid = null;
+let _embedded = false; // the window sits inside an app's page in App Center (appcv-e)
 // the terminal's own lines, in the reader's language (SET-14)
 const termReady = () =>
   t('ci.term_ready', '# Container terminal ready. Type a command below (for example ls -la, uname -a, ps aux).');
@@ -466,6 +467,34 @@ const HOST_POWER_WORDS = () => ({
   serverBody: true,
 });
 
+/** The admin password dialog's words before an app's passwords are shown (owner 14 Dec). */
+export const SHOW_WORDS = () => ({
+  title: t('apcv.show_title', 'Show the passwords?'),
+  body: t(
+    'apcv.show_body',
+    'An administrator’s password is needed first. They are shown on this page only, until you leave it.'
+  ),
+  allow: t('icon.show', 'Show'),
+});
+
+/**
+ * An app's hidden values, after an administrator's password (POST …/shown): the answer, or null when
+ * the dialog was cancelled or the server refused (it says why in a toast).
+ * @param {string} url
+ */
+export async function shownSecrets(url) {
+  try {
+    return await withElevationPassword((extra) => api.post(url, { ...extra }), SHOW_WORDS());
+  } catch (err) {
+    const e = /** @type {any} */ (err);
+    if (e?.error === 'cancelled') return null;
+    if (e?.status === 403)
+      showToast(t('ci.secret_not_allowed', 'Only people who manage apps can see this value.'), 'warning');
+    else showToast(String(e?.message || e), 'error');
+    return null;
+  }
+}
+
 /**
  * A permit for one terminal into the container: an app with host powers asks for an
  * administrator's password first (SEC-3). '' when the dialog was cancelled or the server refused.
@@ -580,15 +609,16 @@ export async function connectContainerTerminalWs(cid) {
 export function reopenTerminalAfterUnlock() {
   const overlay = document.getElementById('container-inspector-overlay');
   const pane = document.getElementById('ci-pane-terminal');
-  if (!_activeCid || _activeTermWs || !overlay?.classList.contains('open') || !pane || pane.style.display === 'none')
-    return false;
+  const shown = _embedded || overlay?.classList.contains('open');
+  if (!_activeCid || _activeTermWs || !shown || !pane || pane.style.display === 'none') return false;
   connectContainerTerminalWs(_activeCid);
   return true;
 }
 KibotoEventBus.on('auth:unlocked', reopenTerminalAfterUnlock);
 
 export async function switchContainerTab(tabTarget) {
-  const overlay = document.getElementById('container-inspector-overlay');
+  // the window, not the overlay: inside an app's page the window is moved out of it
+  const overlay = document.getElementById('container-inspector-window');
   if (!overlay) return;
   overlay.querySelectorAll('.ci-tab-btn').forEach((b) => {
     const isActive = b.dataset.tab === tabTarget;
@@ -661,6 +691,92 @@ export function clearTerminal() {
   }
 }
 
+/**
+ * The window inside an app's page in App Center (appcv-e: "Ports and folders", the terminal): it
+ * loses its own title bar and keeps only the tabs the page leaves to it (`tabs`); the page's own
+ * tabs say the rest. Every tab works as in the floating window.
+ * @param {HTMLElement} host
+ * @param {string} cid
+ * @param {string} cname
+ * @param {string} tab
+ * @param {string[]} tabs
+ */
+export async function embedContainerInspector(host, cid, cname, tab, tabs) {
+  initContainerModal();
+  const win = document.getElementById('container-inspector-window');
+  if (!win || !host) return;
+  if (document.getElementById('container-inspector-overlay')?.classList.contains('open')) closeContainerInspector();
+  const same = _embedded && _activeCid === cid && win.parentElement === host;
+  if (!_embedded) {
+    win.dataset.floatStyle = win.getAttribute('style') || ''; // where it was dragged or sized to
+    win.setAttribute('style', 'display: flex;');
+    setInspectorChrome(win, false);
+  }
+  _embedded = true;
+  win.classList.add('ci-embedded');
+  if (win.parentElement !== host) host.append(win);
+  for (const b of win.querySelectorAll('.ci-tab-btn')) {
+    const on = tabs.includes(/** @type {HTMLElement} */ (b).dataset.tab || '');
+    if (on) b.removeAttribute('hidden');
+    else b.setAttribute('hidden', '');
+  }
+  if (!same) {
+    if (_activeCid !== cid) closeTerminalSocket();
+    _activeCid = cid;
+    _activeCname = cname || cid;
+  }
+  await switchContainerTab(tab);
+  if (!same) await loadContainerDetails(cid);
+  if (tab === 'edit' && !same) await renderContainerEditTab(cid);
+}
+
+/**
+ * The floating window's own parts: its title bar, the emoji-led "Overview" tab name and the
+ * terminal's fixed height. Inside an app's page the page has the title, its "Overview" is another
+ * tab (so the inspector's reads "Details") and the terminal fills the tab.
+ * @param {HTMLElement} win
+ * @param {boolean} floating
+ */
+function setInspectorChrome(win, floating) {
+  const head = /** @type {HTMLElement | null} */ (win.querySelector('#container-inspector-header'));
+  if (head) head.style.display = floating ? 'flex' : 'none';
+  const first = win.querySelector('.ci-tab-btn[data-tab="overview"]');
+  if (first)
+    first.innerHTML = floating
+      ? `${ico('📊')} ${t('ci.tab_overview', 'Overview')}`
+      : escapeHtml(t('docker.inspect', 'Details'));
+  const term = /** @type {HTMLElement | null} */ (win.querySelector('#ci-term-output'));
+  if (term) term.style.height = floating ? '310px' : 'min(58vh, 520px)';
+}
+
+/** Closes the terminal's connection, if one is open. */
+function closeTerminalSocket() {
+  if (!_activeTermWs) return;
+  try {
+    _activeTermWs.close();
+  } catch (_) {}
+  _activeTermWs = null;
+}
+
+/** The app's page closed or the floating window is wanted: the window goes back where it lives. */
+export function releaseContainerInspector() {
+  if (!_embedded) return;
+  _embedded = false;
+  const win = document.getElementById('container-inspector-window');
+  const overlay = document.getElementById('container-inspector-overlay');
+  closeTerminalSocket();
+  stopLogStream();
+  if (win) {
+    win.classList.remove('ci-embedded');
+    win.setAttribute('style', win.dataset.floatStyle || 'display: flex;');
+    setInspectorChrome(win, true);
+    if (overlay && win.parentElement !== overlay) overlay.append(win);
+  }
+  _activeCid = null;
+  _activeCname = null;
+  _activeComposeData = null;
+}
+
 /** The detail tabs for everyone; the others come with "Show Docker details" (SET-25, Apps 4). */
 export const EVERYDAY_TABS = ['overview', 'mounts', 'logs'];
 
@@ -682,6 +798,7 @@ export function markDetailTabs(root, details, asked = '') {
 
 export async function openContainerInspector(cid, cname, initialTab = 'overview') {
   initContainerModal();
+  if (_embedded) releaseContainerInspector(); // the floating window takes it back from the app's page
   const overlay = document.getElementById('container-inspector-overlay');
   const win = document.getElementById('container-inspector-window');
   if (!overlay || !win) return;
@@ -1345,18 +1462,17 @@ function renderEnvTab(details) {
     });
   });
   // The details come masked: "show" and "copy" put the mask on screen and on the clipboard
-  // (SET-14, Apps 26). The real values are asked for once, on the first show or copy; the server
-  // gives them only to people who manage apps.
+  // (SET-14, Apps 26). The real values are asked for once, on the first show or copy, after an
+  // administrator's password (owner 14 Dec); they live in this table only, never cached.
   const cid = details.cid || _activeCid;
   let unmasked = null;
   const realValue = async (entry) => {
     if (entry.raw !== entry.masked) return entry.raw;
     if (!unmasked) {
+      const full = await shownSecrets(`/api/docker/containers/${encodeURIComponent(cid)}/details/shown`);
+      if (!full) return null; // cancelled, or not theirs to see
       unmasked = new Map();
-      try {
-        const full = await api.get(`/api/docker/containers/${encodeURIComponent(cid)}/details?unmask=true`);
-        for (const e of full?.env || []) unmasked.set(e.key, e.value);
-      } catch (_) {}
+      for (const e of full.env || []) unmasked.set(e.key, e.value);
     }
     const value = unmasked.has(entry.key) ? unmasked.get(entry.key) : entry.raw;
     if (entry.isSecret && value === entry.masked) {
@@ -1465,12 +1581,9 @@ async function renderComposeCode() {
     !mask &&
     (!_activeComposeData.compose_yaml || _activeComposeData.compose_yaml === _activeComposeData.masked_yaml)
   ) {
-    try {
-      const data = await api.get(`/api/docker/containers/${encodeURIComponent(_activeCid)}/compose?unmask=true`);
-      _activeComposeData = data;
-    } catch (e) {
-      showToast(t('toast.cannot_unmask_insufficient_permissions', 'Cannot unmask: insufficient permissions.'), 'error');
-    }
+    const data = await shownSecrets(`/api/docker/containers/${encodeURIComponent(_activeCid)}/compose/shown`);
+    if (data) _activeComposeData = data;
+    else if (maskToggle) maskToggle.checked = true; // cancelled or refused: the dots stay
   }
   const shown = mask
     ? _activeComposeData.masked_yaml
@@ -1823,14 +1936,14 @@ async function renderContainerEditTab(cid) {
   const hostEl = document.getElementById('cie-form-host');
   if (!hostEl) return;
 
-  // The form always starts from the real values (SET-07). It was filled from the details the
-  // Overview had loaded, where secrets are dots: "Save and recreate" then wrote the dots of a
-  // password inside an address into the new container.
+  // The form shows secrets as dots, as everywhere else (owner 14 Dec): a value left as its dots
+  // gets its real one back on the server, by its name (secrets_shown.restore_env), so "Save and
+  // recreate" never writes the dots into the new container and the form never needs the values.
   hostEl.innerHTML =
     '<div class="ci-muted-center">' + t('ci.loading_config', 'Loading the container settings…') + '</div>';
   let details;
   try {
-    details = await api.get(`/api/docker/containers/${encodeURIComponent(cid)}/details?unmask=true`);
+    details = await api.get(`/api/docker/containers/${encodeURIComponent(cid)}/details`);
   } catch (e) {
     hostEl.innerHTML = `<div class="ci-crit-2">${escapeHtml(t('ci.load_failed', 'Could not load the container details: {error}', { error: e.message }))}</div>`;
     return;

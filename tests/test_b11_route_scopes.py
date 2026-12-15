@@ -75,7 +75,11 @@ def test_notify_person_uses_their_own_channel(monkeypatch):
 def test_container_logs_need_the_containers_right(client, monkeypatch):
     from backend.services import compose_synthesizer
 
-    monkeypatch.setattr(compose_synthesizer, "get_container_logs_chunk", lambda cid, tail: {"lines": ["ok"]})
+    monkeypatch.setattr(
+        compose_synthesizer,
+        "get_container_logs_chunk",
+        lambda cid, tail: {"lines": [{"stream": "stdout", "ts": "", "msg": "ok"}]},
+    )
     auditor = _login(client, "logs_auditor", "auditor")
     family = _login(client, "logs_family", "share_user")
     operator = _login(client, "logs_operator", "app_operator")

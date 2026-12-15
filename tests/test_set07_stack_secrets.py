@@ -146,5 +146,9 @@ def test_the_route_says_whether_secrets_are_shown(client, auth_headers, monkeypa
     hidden = client.get("/api/docker/stacks/authentik", headers=auth_headers).json()
     assert hidden["secrets_shown"] is False and "s3cret-one" not in hidden["compose_yaml"]
     assert "hunter2" not in hidden["env_content"]
-    shown = client.get("/api/docker/stacks/authentik?unmask=true", headers=auth_headers).json()
-    assert shown["secrets_shown"] is True and shown["compose_yaml"] == COMPOSE and shown["env_content"] == ENV
+    # a GET never shows them any more: only POST .../shown, after an administrator's password
+    still = client.get("/api/docker/stacks/authentik?unmask=true", headers=auth_headers).json()
+    assert still["secrets_shown"] is False and "hunter2" not in still["env_content"]
+    shown = client.post("/api/docker/stacks/authentik/shown", headers=auth_headers, json={"current_password": "admin"})
+    body = shown.json()
+    assert body["secrets_shown"] is True and body["compose_yaml"] == COMPOSE and body["env_content"] == ENV

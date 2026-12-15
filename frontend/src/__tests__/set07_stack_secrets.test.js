@@ -9,6 +9,9 @@ vi.mock('../toast.js', () => ({
 }));
 
 const { api } = await import('../api.js');
+// "Show secrets" posts an administrator's password (owner 14 Dec); the elevation dialog is the
+// password check's own and is tested with it: here the server answers as if it was given
+let post;
 const toast = await import('../toast.js');
 const { initStackModal, openStackModal, toggleStackSecrets, _resetStackModalForTesting } =
   await import('../components/stack-modal.js');
@@ -36,6 +39,7 @@ describe('secrets in the stack editor (SET-07)', () => {
     vi.clearAllMocks();
     document.body.innerHTML = '';
     get = vi.spyOn(api, 'get').mockResolvedValue(MASKED);
+    post = vi.spyOn(api, 'post').mockResolvedValue(SHOWN);
     _resetStackModalForTesting();
     initStackModal();
     await openStackModal('authentik');
@@ -50,18 +54,17 @@ describe('secrets in the stack editor (SET-07)', () => {
   });
 
   it('"Show secrets" loads the real values, and "Hide secrets" hides them again', async () => {
-    get.mockResolvedValueOnce(SHOWN);
     await toggleStackSecrets();
-    // the stack window also asks what new versions do (updates/status, way-back): the stack's own reads count
-    const stackReads = () => get.mock.calls.map((c) => c[0]).filter((u) => u.startsWith('/api/docker/stacks/'));
-    expect(stackReads().at(-1)).toBe('/api/docker/stacks/authentik?unmask=true');
+    expect(post).toHaveBeenCalledWith('/api/docker/stacks/authentik/shown', {});
+    // a GET never shows them any more
+    expect(get.mock.calls.map((c) => c[0]).some((u) => u.includes('unmask'))).toBe(false);
     expect(byId('stack-compose-editor').value).toContain('DB_PASSWORD=hunter2');
     expect(byId('stack-env-editor').value).toBe('TOKEN=abc');
     expect(byId('stack-secrets-btn').textContent).toBe('Hide secrets');
     expect(byId('stack-modal-msg').textContent).not.toContain('are hidden');
-    get.mockResolvedValueOnce(MASKED);
+    post.mockClear();
     await toggleStackSecrets();
-    expect(stackReads().at(-1)).toBe('/api/docker/stacks/authentik');
+    expect(post).not.toHaveBeenCalled();
     expect(byId('stack-compose-editor').value).toContain('••••••••');
   });
 
@@ -78,9 +81,10 @@ describe('secrets in the stack editor (SET-07)', () => {
   });
 
   it('says so when the account may not see them', async () => {
-    get.mockResolvedValueOnce(MASKED); // the server kept them hidden
+    post.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { status: 403 }));
     await toggleStackSecrets();
-    expect(toast.showToast).toHaveBeenCalledWith('Your account may not see this stack’s secrets.', 'warn');
+    expect(toast.showToast).toHaveBeenCalledWith('Only people who manage apps can see this value.', 'warning');
     expect(byId('stack-secrets-btn').textContent).toBe('Show secrets');
+    expect(byId('stack-compose-editor').value).toContain('••••••••');
   });
 });

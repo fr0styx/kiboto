@@ -14,6 +14,11 @@ import { serverSaid } from '../server-text.js';
 import { copyText } from '../utils.js';
 import { applyQuestion, followJob, stepLines } from './stack-apply.js';
 import { withElevationPassword } from './elevation-password.js';
+import { sheetHeadHtml, wireSheetX } from './sheet-head.js';
+
+/** The sheet's head: Follow a Git repository, for this app. */
+const gitHead = (name) =>
+  sheetHeadHtml({ icon: 'git', id: 'ag-title', title: t('appgit.menu', 'Follow a Git repository'), sub: name });
 
 export const gitUrl = (name, tail = '') => `/api/docker/apps/${encodeURIComponent(name)}/git${tail}`;
 export const POLLS = [0, 15, 60, 360, 1440];
@@ -51,7 +56,7 @@ export function changeHtml(found) {
 
 /** The connect form. */
 export function connectHtml(name) {
-  return html`<h2 class="ag-title" id="ag-title">${t('appgit.title', '{name}: follow a Git repository', { name })}</h2>
+  return html`${gitHead(name)}
     <p class="ag-help">${t('appgit.intro', 'Kiboto reads the Compose file from the repository, shows what would change, and applies it only when you press Apply. Your .env stays on the NAS.')}</p>
     <label class="ag-field"><span>${t('appgit.url', 'Repository address (https)')}</span>
       <input id="ag-url" type="url" required placeholder="https://github.com/you/apps" autocomplete="off" /></label>
@@ -73,7 +78,7 @@ export function connectHtml(name) {
       </div>
     </details>
     <p class="ag-msg" id="ag-msg" role="status"></p>
-    <div class="ag-actions">
+    <div class="ag-actions kb-sheet-acts">
       <button type="button" class="btn-pill-toggle" id="ag-close">${t('common.close', 'Close')}</button>
       <button type="submit" class="btn-pill-toggle is-primary" id="ag-go">${t('appgit.connect', 'Read the file')}</button>
     </div>`;
@@ -87,13 +92,13 @@ export function followHtml(name, view) {
   const polls = POLLS.map(
     (m) => html`<option value="${m}" ${m === view.poll ? 'selected' : ''}>${pollWord(m)}</option>`
   );
-  return html`<h2 class="ag-title" id="ag-title">${t('appgit.title', '{name}: follow a Git repository', { name })}</h2>
+  return html`${gitHead(name)}
     <p class="ag-help ag-mono">${view.url} · ${view.ref || t('appgit.main', 'main branch')} · ${view.path}</p>
     <p class="ag-help">${view.last_commit ? t('appgit.runs', 'Runs commit {commit}.', { commit: short(view.last_commit) }) : t('appgit.not_yet', 'Not applied yet.')}
       ${view.last_error ? html`<span class="ag-why">${t('appgit.last_error', 'Last problem: {error}', { error: view.last_error })}</span>` : ''}</p>
     ${pending}
     <label class="ag-field"><span>${t('appgit.poll', 'Look for changes')}</span><select id="ag-poll">${polls}</select></label>
-    <fieldset class="ag-choices"><legend>${t('appgit.policy', 'When there is a change')}</legend>
+    <fieldset class="ag-choices kb-sheet-cards"><legend>${t('appgit.policy', 'When there is a change')}</legend>
       <label><input type="radio" name="ag-policy" value="tell" ${view.policy !== 'apply_safe' ? 'checked' : ''} /> ${t('appgit.tell', 'Tell me; I apply it')}</label>
       <label><input type="radio" name="ag-policy" value="apply_safe" ${view.policy === 'apply_safe' ? 'checked' : ''} /> ${t('appgit.apply_safe', 'Apply it by itself when it is safe, and keep it only if the app stays healthy')}</label>
       <p class="ag-help">${t('appgit.safe_help', 'Safe means: no access to the machine itself, no part or volume removed, no folder changed. The app’s folders are kept first; when it does not stay healthy, the version before comes back. Anything else waits for you.')}</p>
@@ -102,7 +107,7 @@ export function followHtml(name, view) {
       <span>${t('appgit.hook', 'Let a push tell Kiboto (webhook; your home network only)')}</span></label>
     <div class="ag-hook-url" id="ag-hook-url" hidden></div>
     <p class="ag-msg" id="ag-msg" role="status"></p>
-    <div class="ag-actions">
+    <div class="ag-actions kb-sheet-acts">
       <button type="button" class="btn-pill-toggle is-danger" id="ag-stop">${t('appgit.stop', 'Stop following')}</button>
       <button type="button" class="btn-pill-toggle" id="ag-close">${t('common.close', 'Close')}</button>
       <button type="button" class="btn-pill-toggle" id="ag-save">${t('appgit.save', 'Save')}</button>
@@ -220,7 +225,7 @@ export async function openAppGit(name) {
   document.getElementById('app-git-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'app-git-dialog';
-  dlg.className = 'ag-dialog';
+  dlg.className = 'ag-dialog kb-sheet';
   dlg.setAttribute('aria-labelledby', 'ag-title');
   dlg.innerHTML = html`<form method="dialog" class="ag-form"><p class="ag-help">${t('appaccess.loading', 'Reading…')}</p></form>`;
   document.body.appendChild(dlg);
@@ -230,6 +235,7 @@ export async function openAppGit(name) {
     dlg.remove();
   };
   dlg.addEventListener('close', () => dlg.remove());
+  wireSheetX(dlg, shut);
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
   const q = (sel) => /** @type {any} */ (form.querySelector(sel));
@@ -238,10 +244,10 @@ export async function openAppGit(name) {
   };
 
   const drawFound = (found) => {
-    form.innerHTML = html`<h2 class="ag-title" id="ag-title">${t('appgit.title', '{name}: follow a Git repository', { name })}</h2>
+    form.innerHTML = html`${gitHead(name)}
       ${changeHtml(found)}
       <p class="ag-msg" id="ag-msg" role="status"></p>
-      <div class="ag-actions">
+      <div class="ag-actions kb-sheet-acts">
         <button type="button" class="btn-pill-toggle" id="ag-back">${t('appgit.back', 'Back')}</button>
         ${found.changed ? html`<button type="submit" class="btn-pill-toggle is-primary" id="ag-go">${t('stap.ok', 'Apply')}</button>` : ''}
       </div>`;
@@ -320,7 +326,7 @@ export async function openAppGit(name) {
       else drawConnect();
     } catch (err) {
       form.innerHTML = html`<p class="ag-msg" role="alert">${errText(err)}</p>
-        <div class="ag-actions"><button type="button" class="btn-pill-toggle" id="ag-close">${t('common.close', 'Close')}</button></div>`;
+        <div class="ag-actions kb-sheet-acts"><button type="button" class="btn-pill-toggle" id="ag-close">${t('common.close', 'Close')}</button></div>`;
       q('#ag-close')?.addEventListener('click', shut);
     }
   }

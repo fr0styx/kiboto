@@ -56,7 +56,7 @@ export async function followJob(id, wait = (ms) => new Promise((r) => setTimeout
  * @param {string} name
  * @param {string} compose
  * @param {string} env
- * @param {{ msg?: HTMLElement | null, done?: () => unknown, wait?: (ms: number) => Promise<unknown>, create?: boolean }} [opts]
+ * @param {{ msg?: HTMLElement | null, done?: () => unknown, wait?: (ms: number) => Promise<unknown>, create?: boolean, asked?: boolean }} [opts]
  */
 export async function applyStack(name, compose, env, opts = {}) {
   const say = (text) => {
@@ -77,18 +77,21 @@ export async function applyStack(name, compose, env, opts = {}) {
     showToast(t('stap.nothing', 'Nothing to change: the containers already match the file.'), 'info');
     return false;
   }
-  const ok = await new Promise((resolve) => {
-    showConfirmToast(
-      t('stap.title', 'Apply this file to {name}?', { name }),
-      applyQuestion(preview),
-      () => resolve(true),
-      () => resolve(false),
-      {
-        okText: t('stap.ok', 'Apply'),
-        isDanger: (preview.elevated || []).length > 0,
-      }
-    );
-  });
+  // `asked`: the sheet showed the same check as its question (Add your own app, appcv-e)
+  const ok =
+    opts.asked ||
+    (await new Promise((resolve) => {
+      showConfirmToast(
+        t('stap.title', 'Apply this file to {name}?', { name }),
+        applyQuestion(preview),
+        () => resolve(true),
+        () => resolve(false),
+        {
+          okText: t('stap.ok', 'Apply'),
+          isDanger: (preview.elevated || []).length > 0,
+        }
+      );
+    }));
   if (!ok) return false;
   let started;
   try {

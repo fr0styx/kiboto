@@ -298,3 +298,25 @@ def test_a_part_that_keeps_restarting_is_not_running():
     assert "keeps restarting" in ca._wait_running(ca.Docker(req, None), "c", False, lambda s: None, 5)
     req2 = _states({"State": {"Running": False, "Restarting": True, "ExitCode": 2}})
     assert ca._wait_running(ca.Docker(req2, None), "c", False, lambda s: None, 5) == "keeps restarting (exit code 2)"
+
+
+def test_plan_lists_the_ports_and_folders_of_each_part():
+    """The "Checked. It will:" list of Add your own app (appcv-e) names the ports and folders."""
+    body = {
+        "Image": "nginx:1.27",
+        "Labels": {ca.HASH_LABEL: "h"},
+        "HostConfig": {
+            "PortBindings": {"80/tcp": [{"HostPort": "8090"}], "443/tcp": [{"HostPort": "10443"}, {}]},
+            "Binds": ["/mnt/apps/recipes:/data:rw", "recipes_cache:/cache"],
+        },
+    }
+    p = ca.plan({"project": "recipes", "services": [{"name": "web", "body": body}]}, [], lambda b: [])
+    assert p["steps"] == [
+        {
+            "service": "web",
+            "image": "nginx:1.27",
+            "ports": ["8090", "10443"],
+            "folders": ["/mnt/apps/recipes"],
+            "action": "new",
+        }
+    ]

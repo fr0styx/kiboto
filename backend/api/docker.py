@@ -151,27 +151,17 @@ async def post_docker_bulk_action(req: DockerBulkActionRequest):
 
 @router.get(
     "/docker/containers/{container_id}/compose",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
+    dependencies=[Depends(require_scope("containers:manage"))],
 )
-async def get_docker_container_compose(container_id: str, request: Request, unmask: bool = False):
+async def get_docker_container_compose(container_id: str):
+    """The container as a Compose file, its secrets hidden. Administrators and app managers only
+    (owner 14 Dec: the Compose tab is theirs); the hidden values come from POST .../compose/shown,
+    after an administrator's password (backend/api/app_secrets.py)."""
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
     from backend.services.compose_synthesizer import get_container_compose_data
 
-    # Only unmask if explicitly requested AND caller has containers:manage or superadmin
-    allow_unmasked = False
-    if unmask:
-        sess = getattr(request.state, "session", None)
-        if not sess:
-            from backend.auth import extract_token, get_current_session
-
-            tok = extract_token(request)
-            sess = get_current_session(tok) if tok else None
-        if sess:
-            principal = AuthenticatedPrincipal(sess)
-            allow_unmasked = principal.has_scope("containers:manage")
-
-    data = await asyncio.to_thread(get_container_compose_data, container_id, allow_unmasked=allow_unmasked)
+    data = await asyncio.to_thread(get_container_compose_data, container_id, allow_unmasked=False)
     if "error" in data:
         raise HTTPException(status_code=404, detail=data["error"])
     return data
@@ -181,25 +171,14 @@ async def get_docker_container_compose(container_id: str, request: Request, unma
     "/docker/containers/{container_id}/details",
     dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
 )
-async def get_docker_container_details(container_id: str, request: Request, unmask: bool = False):
+async def get_docker_container_details(container_id: str):
+    """What the app page shows of one container, its secrets hidden: the hidden values come from
+    POST .../details/shown, after an administrator's password (backend/api/app_secrets.py)."""
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
     from backend.services.compose_synthesizer import get_container_full_details
 
-    # Only unmask if explicitly requested AND caller has containers:manage or superadmin
-    allow_unmasked = False
-    if unmask:
-        sess = getattr(request.state, "session", None)
-        if not sess:
-            from backend.auth import extract_token, get_current_session
-
-            tok = extract_token(request)
-            sess = get_current_session(tok) if tok else None
-        if sess:
-            principal = AuthenticatedPrincipal(sess)
-            allow_unmasked = principal.has_scope("containers:manage")
-
-    data = await asyncio.to_thread(get_container_full_details, container_id, allow_unmasked=allow_unmasked)
+    data = await asyncio.to_thread(get_container_full_details, container_id, allow_unmasked=False)
     if "error" in data:
         raise HTTPException(status_code=404, detail=data["error"])
     return data
@@ -445,6 +424,19 @@ class DockerContainerRecreateRequest(BaseModel):
     admin_name: str = Field(default="", max_length=128)
 
 
+def _env_with_secrets(container_id: str, env: list[str] | None) -> list[str] | None:
+    """The form's environment with the hidden values put back from the container (secrets_shown)."""
+    from backend.services import secrets_shown
+    from backend.services.docker_stacks import MASK
+
+    if not env or not any(MASK in str(item) for item in env):
+        return env
+    from backend.services.compose_synthesizer import fetch_container_raw_inspect
+
+    info = fetch_container_raw_inspect(container_id) or {}
+    return secrets_shown.restore_env(env, (info.get("Config") or {}).get("Env") or [])
+
+
 @router.post(
     "/docker/containers/{container_id}/recreate",
     dependencies=[Depends(require_scope("containers:manage"))],
@@ -475,6 +467,8 @@ async def post_docker_container_recreate(
         and confirmations.consume(confirm_token, principal, action, container_id)
     )
     try:
+        # the Edit form shows secrets as dots: each one left as it was shown gets its value back
+        req.env = await asyncio.to_thread(_env_with_secrets, container_id, req.env)
         ports_dicts = [p.model_dump() for p in req.port_bindings] if req.port_bindings is not None else None
         res = await asyncio.to_thread(
             recreate_container,
@@ -743,9 +737,11 @@ async def get_docker_stacks():
 )
 async def get_docker_stack_details(
     stack_name: str,
-    unmask: bool = False,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
+    """A stack, its containers and, for administrators and app managers, its Compose file and .env
+    with the secrets hidden (owner 14 Dec: the Compose tab is theirs). The hidden values come from
+    POST /docker/stacks/{name}/shown, after an administrator's password (backend/api/app_secrets.py)."""
     if not stack_name or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", stack_name):
         raise HTTPException(status_code=400, detail="Invalid stack name")
     from backend.services.docker_stacks import get_stack_details
@@ -754,16 +750,9 @@ async def get_docker_stack_details(
     if not details.get("containers") and not details.get("has_real_file"):
         raise HTTPException(status_code=404, detail=f"Stack '{stack_name}' not found")
 
-    from backend.services.docker_stacks import mask_compose_secrets, mask_env_secrets
+    from backend.services import secrets_shown
 
-    can_unmask = principal and principal.has_scope("containers:manage")
-    shown = bool(unmask and can_unmask)
-    if not shown:
-        if details.get("env_content"):
-            details["env_content"] = mask_env_secrets(details["env_content"])
-        if details.get("compose_yaml"):
-            details["compose_yaml"] = mask_compose_secrets(details["compose_yaml"])
-    details["secrets_shown"] = shown  # the editor says which it is, and offers the other
+    secrets_shown.hide(details, compose=bool(principal and principal.has_scope("containers:manage")))
     from backend.services import git_stacks
 
     details["git"] = git_stacks.view(stack_name)  # following a repository: the file is read-only (ADR 0011)
@@ -1075,9 +1064,12 @@ async def _host_powers_refusal(container_id: str, req: HostPowersPassword, princ
     return terminal_gate.answer(container_id, reasons, principal)
 
 
-@router.post(
-    "/docker/containers/{container_id}/terminal/permit", dependencies=[Depends(require_scope("containers:exec"))]
-)
+# a terminal or a command: administrators and app managers only (owner 14 Dec), so a role given only
+# "containers:exec" opens none
+_TERMINAL = [Depends(require_scope("containers:exec")), Depends(require_scope("containers:manage"))]
+
+
+@router.post("/docker/containers/{container_id}/terminal/permit", dependencies=_TERMINAL)
 async def post_docker_terminal_permit(
     container_id: str,
     req: HostPowersPassword | None = None,
@@ -1095,7 +1087,7 @@ async def post_docker_terminal_permit(
     return {"permit": terminal_gate.issue(principal.user_id, container_id)}
 
 
-@router.post("/docker/containers/{container_id}/exec", dependencies=[Depends(require_scope("containers:exec"))])
+@router.post("/docker/containers/{container_id}/exec", dependencies=_TERMINAL)
 async def post_docker_container_exec(
     container_id: str,
     req: ContainerExecRequest,
@@ -1190,7 +1182,7 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
     if isinstance(principal, tuple):  # what the session must do first, as over HTTP
         await websocket.close(code=principal[0], reason=principal[1])
         return
-    if not principal:
+    if not principal or not principal.has_scope("containers:manage"):  # administrators and app managers
         await websocket.close(code=1008, reason="Unauthorized")
         return
     from backend.services import terminal_gate

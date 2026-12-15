@@ -48,6 +48,8 @@ def test_preview_says_what_changes(stack):
             "action": "replace",
             "image": "nginx:1.27",
             "why": ["image nginx:1.26 → nginx:1.27", "ports"],
+            "ports": ["8080"],  # what it opens and keeps, for "Checked. It will:" (appcv-e)
+            "folders": [],
         }
     ]
     assert p["elevated"] == []

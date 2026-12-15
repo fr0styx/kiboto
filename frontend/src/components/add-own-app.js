@@ -1,11 +1,14 @@
 /**
- * "Add your own app" (Apps decision 3, designed with the Compose apply of decision 4b): a name and a
- * Compose file, checked by the server (what would be created, any access to the host), confirmed,
- * then created through the same safe apply as the stack editor, which removes what it started if
- * a part does not come up. Replaces the old Sources and Sideload, which nobody could reach.
+ * "Add your own app" (Apps decision 3, designed with the Compose apply of decision 4b; one sheet
+ * since appcv-e, board AppsAddOwn): a Compose file, a link or a docker run command (turned into a
+ * Compose file to review). Check asks the server what it would start (the parts, ports, folders and
+ * any access to the machine); Add and start then creates it through the same safe apply as the
+ * Compose tab, which removes what it started if a part does not come up. A part with full control of
+ * the machine still needs an administrator's password.
  */
 import { t } from '../i18n.js';
-import { escapeHtml } from '../utils.js';
+import { html } from '../html.js';
+import { sheetHeadHtml, wireSheetX } from './sheet-head.js';
 import { applyStack } from './stack-apply.js';
 import { api } from '../api.js';
 import { serverSaid } from '../server-text.js';
@@ -117,43 +120,118 @@ const EXAMPLE =
   'services:\n  web:\n    image: nginx:1.27\n    ports:\n      - "8088:80"\n    restart: unless-stopped\n';
 
 /**
- * Opens the dialog; `done` runs after the app was created.
+ * "Checked. It will:": the server's check of the file in a few lines: the parts it starts, the
+ * ports it opens, the folders it keeps its data in, and any access to the machine itself.
+ * @param {{ steps?: Array<any>, elevated?: Array<any> }} preview
+ * @returns {{ lines: Array<{ text: string, crit?: boolean }>, host: boolean }}
+ */
+export function checkedLines(preview) {
+  const steps = (preview?.steps || []).filter((s) => s.action !== 'remove');
+  const lines = [
+    { text: t('apcv.will_start', 'Start parts: {names}', { names: steps.map((s) => s.service).join(', ') }) },
+  ];
+  const ports = [...new Set(steps.flatMap((s) => s.ports || []))];
+  if (ports.length) lines.push({ text: t('apcv.will_ports', 'Open ports: {ports}', { ports: ports.join(', ') }) });
+  for (const f of new Set(steps.flatMap((s) => s.folders || [])))
+    lines.push({ text: t('apcv.will_data', 'Keep its data in {folder}', { folder: f }) });
+  const elevated = preview?.elevated || [];
+  for (const e of elevated)
+    lines.push({
+      text: t('stap.access', '{service} gets access to the host: {reasons}', {
+        service: e.service,
+        reasons: (e.reasons || []).join(', '),
+      }),
+      crit: true,
+    });
+  if (!elevated.length) lines.push({ text: t('apcv.will_no_host', 'Ask for nothing on the machine itself') });
+  return { lines, host: elevated.length > 0 };
+}
+
+const WAYS = [
+  ['compose', 'own.compose', 'Compose file'],
+  ['link', 'apcv.from_link', 'From a link'],
+  ['run', '', 'docker run'],
+];
+
+function sheetHtml() {
+  const way = ([id, key, words], i) =>
+    html`<button type="button" role="tab" class="oa-way" id="oa-way-${id}" data-oa-way="${id}" aria-controls="oa-pane-${id}" aria-selected="${i ? 'false' : 'true'}" tabindex="${i ? '-1' : '0'}">${key ? t(key, words) : words}</button>`;
+  return html`<form method="dialog" class="own-app-form kb-sheet-form" id="own-app-form">
+    ${sheetHeadHtml({ icon: 'add', id: 'own-app-title', title: t('own.title', 'Add your own app'), sub: t('apcv.own_sub', 'Kiboto shows what it will start and asks first') })}
+    <div class="oa-ways" role="tablist" aria-labelledby="own-app-title">${WAYS.map(way)}</div>
+    <div class="oa-pane" id="oa-pane-link" role="tabpanel" aria-labelledby="oa-way-link" hidden>
+      <p class="own-app-help">${t('own.link_help', 'A Compose file, an Unraid template, or a CasaOS or Umbrel app. It joins the catalog marked as not reviewed by Kiboto, and its install dialog opens.')}</p>
+      <div class="oa-row"><input id="own-app-url" class="oa-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" aria-label="${t('own.link_label', 'Link to the app')}" data-i18n-aria-label="own.link_label">
+        <button type="button" class="btn-pill-toggle" id="own-app-fetch">${t('own.link_go', 'Add from the link')}</button></div>
+    </div>
+    <div class="oa-pane" id="oa-pane-run" role="tabpanel" aria-labelledby="oa-way-run" hidden>
+      <p class="own-app-help">${t('apv.run_help', 'Kiboto turns it into a Compose file below, which you can check and change before adding the app.')}</p>
+      <textarea id="own-app-run" class="oa-input" rows="4" spellcheck="false" placeholder="${RUN_EXAMPLE}" aria-label="${t('apv.run_label', 'docker run command')}" data-i18n-aria-label="apv.run_label"></textarea>
+      <div class="oa-row"><button type="button" class="btn-pill-toggle" id="own-app-convert">${t('apv.run_go', 'Turn it into a Compose file')}</button></div>
+    </div>
+    <div class="oa-pane" id="oa-pane-compose" role="tabpanel" aria-labelledby="oa-way-compose">
+      <label class="oa-field"><span>${t('own.name', 'Name')}</span>
+        <input id="own-app-name" class="oa-input" type="text" autocomplete="off" spellcheck="false" maxlength="63" placeholder="${NAME_EXAMPLE}" required></label>
+      <label class="oa-field"><span>${t('own.compose', 'Compose file')}</span>
+        <textarea id="own-app-compose" class="oa-input oa-code" rows="10" spellcheck="false" placeholder="${EXAMPLE}" required></textarea></label>
+      <details class="oa-env"><summary>${t('own.env', 'Settings file (.env, optional)')}</summary>
+        <textarea id="own-app-envtext" class="oa-input oa-code" rows="4" spellcheck="false" placeholder="${ENV_EXAMPLE}" aria-label=".env"></textarea></details>
+      <section class="oa-checked" id="own-app-checked" hidden aria-labelledby="oa-checked-h">
+        <h3 class="oa-checked-h" id="oa-checked-h">${t('apcv.checked', 'Checked. It will:')}</h3>
+        <ul class="oa-checked-list" id="own-app-will"></ul>
+      </section>
+      <p class="own-app-help">${t('apcv.own_note', 'Apps you add yourself are not checked by Kiboto. If a part does not come up, everything it started is removed again.')}</p>
+    </div>
+    <p class="own-app-msg" id="own-app-msg" role="status" aria-live="polite"></p>
+    <div class="kb-sheet-acts">
+      <button type="button" class="btn-pill-toggle" id="own-app-cancel">${t('common.cancel', 'Cancel')}</button>
+      <button type="submit" class="btn-pill-toggle is-primary" id="own-app-go">${t('vmpci.t_check', 'Check')}</button>
+    </div>
+  </form>`;
+}
+
+/** The three ways in: one shown, the arrows move between them. */
+function wireWays(dlg, $) {
+  const pick = (id, focus = false) => {
+    for (const b of dlg.querySelectorAll('[data-oa-way]')) {
+      const on = /** @type {HTMLElement} */ (b).dataset.oaWay === id;
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('tabindex', on ? '0' : '-1');
+      if (on && focus) /** @type {HTMLElement} */ (b).focus();
+      $(`oa-pane-${/** @type {HTMLElement} */ (b).dataset.oaWay}`).hidden = !on;
+    }
+    $('own-app-go').hidden = id !== 'compose';
+  };
+  dlg.addEventListener('click', (e) => {
+    const b = e.target instanceof Element ? e.target.closest('[data-oa-way]') : null;
+    if (b) pick(/** @type {HTMLElement} */ (b).dataset.oaWay || 'compose');
+  });
+  $('own-app-form')
+    .querySelector('.oa-ways')
+    .addEventListener('keydown', (e) => {
+      const ids = WAYS.map((w) => w[0]);
+      const at = ids.indexOf(/** @type {HTMLElement} */ (e.target).dataset.oaWay || '');
+      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: ids.length - 1 }[e.key];
+      if (to === undefined || at < 0) return;
+      e.preventDefault();
+      pick(ids[(to + ids.length) % ids.length], true);
+    });
+  return pick;
+}
+
+/**
+ * Opens the sheet; `done` runs after the app was created. Check asks the server what the file
+ * would start (nothing runs); "Add and start" then creates it through the same safe apply as the
+ * Compose tab. Changing the file after the check asks for a new check.
  * @param {{ done?: () => unknown, wait?: (ms: number) => Promise<unknown>, openDeploy?: (id: string) => unknown }} [opts]
  */
 export function openAddOwnApp(opts = {}) {
   document.getElementById('own-app-dialog')?.remove();
   const dlg = document.createElement('dialog');
   dlg.id = 'own-app-dialog';
-  dlg.className = 'own-app-dialog';
+  dlg.className = 'own-app-dialog kb-sheet';
   dlg.setAttribute('aria-labelledby', 'own-app-title');
-  dlg.innerHTML = `
-    <form method="dialog" class="own-app-form" id="own-app-form">
-      <h2 id="own-app-title" class="own-app-title">${escapeHtml(t('own.title', 'Add your own app'))}</h2>
-      <p class="own-app-help">${escapeHtml(t('own.help', 'Paste a Docker Compose file. Kiboto shows what it will create and asks before it starts anything; if a part does not come up, everything it started is removed again.'))}</p>
-      <details class="own-app-link"><summary>${escapeHtml(t('own.link_title', 'Or add it from a link'))}</summary>
-        <p class="own-app-help">${escapeHtml(t('own.link_help', 'A Compose file, an Unraid template, or a CasaOS or Umbrel app. It joins the catalog marked as not reviewed by Kiboto, and its install dialog opens.'))}</p>
-        <div class="own-app-link-row">
-          <input id="own-app-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://" aria-label="${escapeHtml(t('own.link_label', 'Link to the app'))}" data-i18n-aria-label="own.link_label">
-          <button type="button" class="btn-pill-toggle" id="own-app-fetch">${escapeHtml(t('own.link_go', 'Add from the link'))}</button>
-        </div>
-      </details>
-      <details class="own-app-link own-app-run"><summary>${escapeHtml(t('apv.run_title', 'Or paste a docker run command'))}</summary>
-        <p class="own-app-help">${escapeHtml(t('apv.run_help', 'Kiboto turns it into a Compose file below, which you can check and change before adding the app.'))}</p>
-        <textarea id="own-app-run" rows="3" spellcheck="false" placeholder="${escapeHtml(RUN_EXAMPLE)}" aria-label="${escapeHtml(t('apv.run_label', 'docker run command'))}" data-i18n-aria-label="apv.run_label"></textarea>
-        <div class="own-app-link-row"><button type="button" class="btn-pill-toggle" id="own-app-convert">${escapeHtml(t('apv.run_go', 'Turn it into a Compose file'))}</button></div>
-      </details>
-      <label class="own-app-field"><span>${escapeHtml(t('own.name', 'Name'))}</span>
-        <input id="own-app-name" type="text" autocomplete="off" spellcheck="false" maxlength="63" placeholder="${escapeHtml(NAME_EXAMPLE)}" required></label>
-      <label class="own-app-field"><span>${escapeHtml(t('own.compose', 'Compose file'))}</span>
-        <textarea id="own-app-compose" rows="12" spellcheck="false" placeholder="${escapeHtml(EXAMPLE)}" required></textarea></label>
-      <details class="own-app-env"><summary>${escapeHtml(t('own.env', 'Settings file (.env, optional)'))}</summary>
-        <textarea id="own-app-envtext" rows="4" spellcheck="false" placeholder="${escapeHtml(ENV_EXAMPLE)}"></textarea></details>
-      <p class="own-app-msg" id="own-app-msg" role="status" aria-live="polite"></p>
-      <div class="own-app-actions">
-        <button type="button" class="btn-pill-toggle" id="own-app-cancel">${escapeHtml(t('common.cancel', 'Cancel'))}</button>
-        <button type="submit" class="btn-pill-toggle is-primary" id="own-app-go">${escapeHtml(t('own.go', 'Check and add'))}</button>
-      </div>
-    </form>`;
+  dlg.innerHTML = sheetHtml();
   document.body.appendChild(dlg);
   const $ = (id) => /** @type {any} */ (dlg.querySelector(`#${id}`));
   const msg = $('own-app-msg');
@@ -161,6 +239,19 @@ export function openAddOwnApp(opts = {}) {
     if (typeof dlg.close === 'function' && dlg.open) dlg.close();
     dlg.remove();
   };
+  const pick = wireWays(dlg, $);
+  wireSheetX(dlg, shut);
+  let checked = ''; // the name, file and .env that were checked; "Add and start" only for those
+  const fields = () =>
+    `${$('own-app-name').value.trim()}\n${$('own-app-compose').value}\n${$('own-app-envtext').value}`;
+  const unCheck = () => {
+    if (!checked) return;
+    checked = '';
+    $('own-app-checked').hidden = true;
+    $('own-app-go').textContent = t('vmpci.t_check', 'Check');
+    $('own-app-go').classList.remove('is-danger');
+  };
+  for (const id of ['own-app-name', 'own-app-compose', 'own-app-envtext']) $(id).addEventListener('input', unCheck);
   $('own-app-cancel').addEventListener('click', shut);
   $('own-app-fetch').addEventListener('click', async () => {
     $('own-app-fetch').disabled = true;
@@ -181,8 +272,10 @@ export function openAddOwnApp(opts = {}) {
     $('own-app-convert').disabled = false;
     msg.textContent = got.why;
     if (!got.compose) return;
-    $('own-app-compose').value = got.compose;
+    $('own-app-compose').value = got.compose; // for review: nothing runs before Check and Add
     if (!$('own-app-name').value.trim() && got.name) $('own-app-name').value = got.name;
+    unCheck();
+    pick('compose');
     $('own-app-compose').focus();
   });
   dlg.addEventListener('close', () => dlg.remove()); // Escape
@@ -194,9 +287,16 @@ export function openAddOwnApp(opts = {}) {
     msg.textContent = problem;
     if (problem) return;
     $('own-app-go').disabled = true;
+    if (checked !== fields()) {
+      await check(name, compose, $('own-app-envtext').value, { $, msg });
+      if (!$('own-app-checked').hidden) checked = fields();
+      $('own-app-go').disabled = false;
+      return;
+    }
     const ok = await applyStack(name, compose, $('own-app-envtext').value, {
       msg,
       create: true,
+      asked: true, // the list above was the question
       wait: opts.wait,
       done: opts.done,
     });
@@ -207,4 +307,27 @@ export function openAddOwnApp(opts = {}) {
   else dlg.setAttribute('open', '');
   $('own-app-name').focus();
   return dlg;
+}
+
+/** Check: the server reads the file and says what it would start; nothing runs. */
+async function check(name, compose, env, { $, msg }) {
+  msg.textContent = t('ui.checking', 'Checking…');
+  try {
+    const preview = await api.post(`/api/docker/stacks/${encodeURIComponent(name)}/preview`, {
+      compose_yaml: compose,
+      env_content: env,
+    });
+    const { lines, host } = checkedLines(preview);
+    $('own-app-will').innerHTML = String(
+      html`${lines.map((l) => html`<li class="${l.crit ? 'is-crit' : ''}">${l.text}</li>`)}`
+    );
+    $('own-app-checked').hidden = false;
+    $('own-app-checked').classList.toggle('is-host', host);
+    $('own-app-go').textContent = t('apcv.add_start', 'Add and start');
+    $('own-app-go').classList.toggle('is-danger', host);
+    msg.textContent = '';
+  } catch (err) {
+    $('own-app-checked').hidden = true;
+    msg.textContent = serverSaid(/** @type {any} */ (err)?.body, err instanceof Error ? err.message : String(err));
+  }
 }

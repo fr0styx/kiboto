@@ -420,6 +420,15 @@ SKIP: dict[tuple[str, str], str] = {
     ("POST", "/api/fs/recent"): "the person's own Recent list",
     ("POST", "/api/confirmations"): "asks for a confirmation: the change itself is recorded",
     ("POST", "/api/activity/unlock"): "a password to see the household's activity: the security log has it",
+    ("POST", "/api/docker/stacks/{stack_name}/shown"): "an app's hidden passwords shown: the security log has it",
+    (
+        "POST",
+        "/api/docker/containers/{container_id}/compose/shown",
+    ): "an app's hidden passwords shown: the security log has it",
+    (
+        "POST",
+        "/api/docker/containers/{container_id}/details/shown",
+    ): "an app's hidden passwords shown: the security log has it",
     ("POST", "/api/docker/updates/check"): "a look for new app versions",
     ("POST", "/api/fs/duplicates/scan"): "a look for identical files",
     ("POST", "/api/screen/seen"): "someone looked at a warning the front screen held",
