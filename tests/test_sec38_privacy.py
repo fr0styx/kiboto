@@ -128,6 +128,7 @@ NOT_CONTACTED = {
     "www.vmware.com",
     "www.microsoft.com",  # the Windows 11 page a person opens; Kiboto downloads nothing from it
     "www.urbackup.org",  # the UrBackup client page Backup › Computers names as text and a QR code (mkt-f)
+    "syncthing.net",  # the Syncthing download page Sync with your computer names as text (mkt-k)
     "example.com",
     "nas.example.com",
     "auth.example.com",

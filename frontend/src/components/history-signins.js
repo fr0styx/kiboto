@@ -131,6 +131,11 @@ const WORDS = {
   'helper.ended': ['seclog.helper_ended', "{user} ended a helper's time early"],
   'helper.refused': ['seclog.helper_refused', '{user} tried something a helper may not do and was stopped'],
   'helper.signin_ended': ['seclog.helper_late', '{user} tried to sign in after their time as a helper was over'],
+  // Sync with your computer on Syncthing (mkt-k)
+  'desktop_sync.connect': ['seclog.dsync_connect', '{user} connected Kiboto to Syncthing'],
+  'desktop_sync.disconnect': ['seclog.dsync_disconnect', '{user} disconnected Kiboto from Syncthing'],
+  'desktop_sync.computer_added': ['seclog.dsync_added', '{user} added a computer to sync folders with'],
+  'desktop_sync.computer_removed': ['seclog.dsync_removed', '{user} stopped syncing with a computer'],
 };
 
 // kinds made from a name (storage.<what>, iscsi.<what>): one sentence for each family

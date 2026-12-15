@@ -526,6 +526,7 @@
   "frontend/src/__tests__/mkt_e_offsite_presets.test.js": 0.6,
   "frontend/src/__tests__/mktc_phone_contacts.test.js": 0.07,
   "frontend/src/__tests__/mktf_pc_backup.test.js": 0.5,
+  "frontend/src/__tests__/mktk_desktop_sync.test.js": 0.5,
   "frontend/src/__tests__/mkti_jellyfin_tv.test.js": 0.8,
   "frontend/src/__tests__/modules_dialog.test.js": 0.04,
   "frontend/src/__tests__/mounts_dialog.test.js": 0.04,

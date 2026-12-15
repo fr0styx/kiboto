@@ -111,6 +111,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "desktop_sync": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "disk_io_live": {
    "beside": "yes",
    "linux": "yes",

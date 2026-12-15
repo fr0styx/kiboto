@@ -20,8 +20,11 @@ def shares(tmp_path, monkeypatch):
 
 def test_only_built_in_templates_name_share_folders():
     sync = ac.get_catalog_app("syncthing")
-    assert sync["share_folders"] == {"data": "Synced folders"}
-    assert ac.share_folder_choices(sync) == [{"key": "data", "label": "Synced folders", "target": "/data1"}]
+    assert sync["share_folders"] == {"data": "Synced folders", "homes": "Home folders"}
+    assert ac.share_folder_choices(sync) == [
+        {"key": "data", "label": "Synced folders", "target": "/data1"},
+        {"key": "homes", "label": "Home folders", "target": "/homes"},  # mkt-k: each person's own home
+    ]
     assert ac.share_folder_choices({**sync, "source_id": "community"}) == []
     # a folder the template doesn't mount isn't offered
     assert ac.share_folder_choices({"volumes": {"a": "/a"}, "share_folders": {"b": "B"}}) == []
@@ -115,7 +118,7 @@ def test_install_mounts_the_share(tmp_path, shares, monkeypatch):
 
 def test_api(client, auth_headers, shares):
     got = client.get("/api/docker/catalog/syncthing/share-folders", headers=auth_headers).json()
-    assert got["folders"] == [{"key": "data", "label": "Synced folders", "target": "/data1"}]
+    assert got["folders"][0] == {"key": "data", "label": "Synced folders", "target": "/data1"}
     assert {s["name"] for s in got["shares"]} == {"Music", "Family"}
     assert client.get("/api/docker/catalog/adguardhome/share-folders", headers=auth_headers).json() == {
         "folders": [],

@@ -1088,6 +1088,8 @@ export function initManagement() {
       const ef = document.getElementById('encrypted-folders-mount');
       if (ef) import('./encrypted-folders.js').then((m) => m.renderEncryptedFolders(ef)); // FEAT-13
       import('./management/iscsi-card.js').then((m) => m.renderIscsiCard()).catch(() => {}); // a way to connect (setui-b)
+      const ds = document.getElementById('desktop-sync-mount'); // Syncthing (mkt-k)
+      if (ds) import('./desktop-sync.js').then((m) => m.renderDesktopSync(ds)).catch(() => {});
     } else if (paneId === 'mgmt-pane-storage-remotes') {
       const mount = document.getElementById('mgmt-storage-remotes-mount');
       if (mount) fetchAndRenderRemoteStorage(mount);

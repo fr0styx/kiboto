@@ -834,6 +834,14 @@
           "note": "For the catalog's Jellyfin app, so TVs use Jellyfin's own apps on the same videos. Its install offers the shared folders of Videos (and Music when there is one), read only and ticked. Video settings › TV: an administrator connects Jellyfin with a Jellyfin administrator's one-time sign-in; Kiboto keeps an API key of its own, sealed and never shown, and not the password. An adult turns Use on the TV on in My account (off by default); a kid's is turned on by an adult. Kiboto links the Jellyfin account of the same name or makes one, with the libraries the person may open in Kiboto and their Videos age limit as Jellyfin's rating limit, never changing a Jellyfin administrator's account; turned off, an account Kiboto made is turned off, not deleted. Each person sets their own TV password, which Kiboto passes on and does not keep. Watched and where each person stopped stay the same both ways every five minutes and a minute after a video stops, matched by path, the newest change winning, only while the drives are awake. When Jellyfin's SSO plugin is already installed, Kiboto's family sign-in can be set up in it; Kiboto installs no plugin. Get Jellyfin on your TV names each TV's official app and the address. Tried in tests against a stand-in Jellyfin, not yet with a real one."
         },
         {
+          "id": "desktop_sync",
+          "name": "Sync with your computer (Syncthing)",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Settings › Shared folders › Ways to connect (the people who manage shared folders open it; the server keeps each person to their own computers and folders). Folders on this NAS are kept the same on Windows, Mac and Linux computers by the Syncthing app from the catalog (Kiboto writes no sync program of its own); its install lets the administrator put Home folders on the homes folder and Synced folders on a shared folder, and offers the usual shared folders. An administrator's Connect reads Syncthing's own API key from its settings inside the container, kept sealed and never shown. Each person sees their own computers with up to date, syncing, needs a look or not connected, and the folders they may sync: their own home (never another person's) and shared folders Syncthing can write that they may change in Kiboto. Add a computer shows this NAS's Syncthing ID as text and a QR code; the person pastes the computer's ID and ticks folders, and Kiboto adds the computer and shares those folders with it. Stop syncing takes a computer out; the files on both sides stay. Off until Syncthing is installed and connected. Tried in tests against a stand-in Syncthing, not yet with a real one."
+        },
+        {
           "id": "offsite_presets",
           "name": "Off-site backup: ready-made places with a monthly cost estimate",
           "beside": "check",

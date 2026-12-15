@@ -513,8 +513,9 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "ports": ["8384:8384", "22000:22000/tcp", "22000:22000/udp", "21027:21027/udp"],
         "webui_path": "/",
         "env": PUID,
-        "volumes": {"config": "/config", "data": "/data1"},
-        "share_folders": {"data": "Synced folders"},  # FEAT-06: may live on a share
+        "volumes": {"config": "/config", "data": "/data1", "homes": "/homes"},
+        # FEAT-06: may live on a share; mkt-k: the homes folder, so each person syncs their own home
+        "share_folders": {"data": "Synced folders", "homes": "Home folders"},
         "logo": "syncthing",
     },
     {

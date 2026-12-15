@@ -492,6 +492,37 @@
     "title": "ActivityPrefs",
     "type": "object"
    },
+   "AddComputerIn": {
+    "properties": {
+     "device_id": {
+      "maxLength": 80,
+      "minLength": 52,
+      "title": "Device Id",
+      "type": "string"
+     },
+     "folders": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Folders",
+      "type": "array"
+     },
+     "name": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "folders"
+    ],
+    "title": "AddComputerIn",
+    "type": "object"
+   },
    "AddOrUpdateCalendarFeedResponse": {
     "additionalProperties": true,
     "description": "POST /calendar/feeds",
@@ -10436,6 +10467,75 @@
      "items"
     ],
     "title": "DeletedOut",
+    "type": "object"
+   },
+   "DesktopSyncOut": {
+    "additionalProperties": true,
+    "properties": {
+     "admin": {
+      "description": "The reader may connect Kiboto and sees everyone's computers",
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "computers": {
+      "items": {
+       "$ref": "#/components/schemas/SyncComputerOut"
+      },
+      "title": "Computers",
+      "type": "array"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "device_id": {
+      "default": "",
+      "description": "This NAS's Syncthing ID, for the computer's Add Remote Device",
+      "title": "Device Id",
+      "type": "string"
+     },
+     "folders": {
+      "description": "The folders the reader may sync",
+      "items": {
+       "$ref": "#/components/schemas/SyncFolderOut"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "problem": {
+      "default": "",
+      "title": "Problem",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "web_port": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Web Port"
+     }
+    },
+    "required": [
+     "installed",
+     "running",
+     "connected",
+     "admin",
+     "folders",
+     "computers"
+    ],
+    "title": "DesktopSyncOut",
     "type": "object"
    },
    "DestinationsResponse": {
@@ -74124,6 +74224,71 @@
     "title": "SyncAllCalendarFeedsResponseFeedsItem",
     "type": "object"
    },
+   "SyncComputerOut": {
+    "properties": {
+     "folders": {
+      "description": "The names of the person's folders it syncs",
+      "items": {
+       "type": "string"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "id": {
+      "description": "The computer's Syncthing ID",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner": {
+      "default": "",
+      "description": "Who added it (empty for one added in Syncthing's own page)",
+      "title": "Owner",
+      "type": "string"
+     },
+     "state": {
+      "description": "up_to_date, syncing, error or offline",
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "state",
+     "folders"
+    ],
+    "title": "SyncComputerOut",
+    "type": "object"
+   },
+   "SyncFolderOut": {
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "path": {
+      "description": "The folder on this NAS",
+      "title": "Path",
+      "type": "string"
+     },
+     "state": {
+      "description": "up_to_date, syncing, error or not_shared (no computer has it yet)",
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "label",
+     "state"
+    ],
+    "title": "SyncFolderOut",
+    "type": "object"
+   },
    "SyncPairIn": {
     "properties": {
      "every_hours": {
@@ -94609,6 +94774,199 @@
      "storage:write",
      "shares:user_write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/desktop-sync": {
+   "get": {
+    "description": "Syncthing on this NAS: whether it is installed and connected, the reader's folders and computers",
+    "operationId": "sync_state_api_v1_desktop_sync_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DesktopSyncOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Sync State",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/desktop-sync/computers": {
+   "post": {
+    "description": "Adds the reader's computer and shares the folders they picked (only folders they may change)",
+    "operationId": "sync_add_api_v1_desktop_sync_computers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AddComputerIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DesktopSyncOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sync Add",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/desktop-sync/computers/{device_id}": {
+   "delete": {
+    "description": "Takes the reader's computer out of Syncthing; the files on both sides stay",
+    "operationId": "sync_remove_api_v1_desktop_sync_computers__device_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "device_id",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 52,
+       "title": "Device Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DesktopSyncOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Sync Remove",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/desktop-sync/connect": {
+   "post": {
+    "description": "Reads Syncthing's API key from its own settings and keeps it sealed",
+    "operationId": "sync_connect_api_v1_desktop_sync_connect_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DesktopSyncOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Sync Connect",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/desktop-sync/disconnect": {
+   "post": {
+    "description": "Forgets Syncthing's key; its computers and folders stay",
+    "operationId": "sync_disconnect_api_v1_desktop_sync_disconnect_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DesktopSyncOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Sync Disconnect",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
