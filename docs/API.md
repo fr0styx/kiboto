@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1393 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1396 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -867,6 +867,9 @@ request and response schemas.
 | `POST` | `/api/v1/offsite/connect-kit` | `*` | Adds the backup a recovery kit describes, without a schedule, and lists its versions and settings copies (RES-7) |
 | `GET` | `/api/v1/offsite/destinations` | any of `backup:manage`, `system:config` | Where a new backup could go: USB disks, other NASes mounted here, cloud remotes (FEAT-01) |
 | `GET` | `/api/v1/offsite/lock-presets` | any of `backup:read`, `backup:manage`, `system:config` | Cloud services that can lock a copy, with the steps to set a bucket up (FEAT-03) |
+| `GET` | `/api/v1/offsite/presets` | `storage:admin` | Ready-made places for a new off-site backup (mkt-e): what each asks for, its regions and a dated price table, with what each shared folde… |
+| `POST` | `/api/v1/offsite/presets/{preset_id}/connect` | `storage:admin` | Tries the place again, then makes it (a new cloud remote, saved as Remote storage saves one) and says where the backup goes |
+| `POST` | `/api/v1/offsite/presets/{preset_id}/test` | `storage:admin` | Tries the place with the account fields before anything is saved |
 | `PUT` | `/api/v1/offsite/repos` | any of `backup:manage`, `system:config` | Put Repo |
 | `DELETE` | `/api/v1/offsite/repos/{repo_id}` | any of `backup:manage`, `system:config` | Delete Repo |
 | `POST` | `/api/v1/offsite/repos/{repo_id}/apps` | any of `backup:manage`, `system:config` | Adds "Apps and their data" to a backup, or answers the offer with no (ADR 0008) |

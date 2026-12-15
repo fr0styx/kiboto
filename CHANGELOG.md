@@ -580,6 +580,8 @@ Kib: a RAW photo whose camera stored only a tiny preview gets its small picture 
 
 Photos viewer: Adjust for a RAW photo, where the NAS develops RAW photos: exposure, white balance (As shot, Auto, Daylight, Cloudy, Shade, Tungsten light, Fluorescent light, Flash or your own temperature and tint) and crop, with the photo developed as you change them. Save keeps them with Undo; Reset takes them out.
 
+Off-site backup: a new copy in Settings › Backup › Copies elsewhere can go to a ready-made place: Backblaze B2, Wasabi, Cloudflare R2, Amazon S3, another S3 service, a Hetzner Storage Box or a friend's Kiboto. Kiboto fills in the technical settings, asks only for the provider's own account fields and says where to find them, tries the connection before anything is saved, and estimates what the ticked folders would cost a month from a dated price table (prices change). Other / by hand works as before.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

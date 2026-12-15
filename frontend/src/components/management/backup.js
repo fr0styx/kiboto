@@ -371,7 +371,7 @@ export async function fetchAndRenderSystemSnapshots(mountEl, { lazy = false } = 
   const mount = mountEl || document.getElementById('system-snapshots-mount');
   if (!mount) return;
   renderSnapshotSchedules(document.getElementById('snapshot-schedules-mount'));
-  renderOffsite(document.getElementById('offsite-backup-mount'));
+  renderOffsite(document.getElementById('offsite-backup-mount'), () => import('../offsite-presets.js')); // mkt-e
   const sync2 = document.getElementById('two-way-sync-mount');
   if (sync2 && !lazy) import('../two-way-sync.js').then((m) => m.renderTwoWaySync(sync2)); // FEAT-06
   // the list of every earlier version reads the pool's folders: only once its fold is opened (B13)

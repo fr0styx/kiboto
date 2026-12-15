@@ -278,8 +278,18 @@ function downloadText(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function renderOffsite(mount) {
+/** Settings' "Where to" picker (mkt-e) for each mount it was given to, kept for the redraws below. */
+const pickers = new WeakMap();
+
+/**
+ * @param {HTMLElement | null} mount
+ * @param {(() => Promise<any>) | null} [where] loads the "Where to" picker (offsite-presets.js); only
+ *   Settings gives it, so its words stay that window's
+ */
+export async function renderOffsite(mount, where = null) {
   if (!mount) return;
+  if (where) pickers.set(mount, where);
+  where = pickers.get(mount) || null;
   let data;
   let shares;
   let usb;
@@ -337,31 +347,39 @@ export async function renderOffsite(mount) {
       lockBox.hidden = !isLockable(location.value);
     });
   }
+  let picker = null; // set below, once its module and the places are in
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = new FormData(/** @type {HTMLFormElement} */ (e.target));
-    const body = {
-      id: slug(f.get('name')),
-      name: f.get('name'),
-      location: f.get('location'),
-      paths: f.getAll('paths'),
-      keep: { daily: Number(f.get('daily')), weekly: Number(f.get('weekly')), monthly: Number(f.get('monthly')) },
-      hour: Number(f.get('hour')),
-      ...restSignIn(f),
-      lock_days: isLockable(f.get('location')) ? Number(f.get('lock_days') || 0) : 0,
-      apps: f.get('apps') === 'on',
-    };
+    const el = /** @type {HTMLFormElement} */ (e.target);
+    const f = new FormData(el);
+    const send = /** @type {HTMLButtonElement | null} */ (el.querySelector('button[type="submit"]'));
     try {
+      if (send) send.disabled = true;
+      // a ready-made place is tried and made on the server first; null keeps the form's own fields
+      const placed = picker ? await picker.placeOf(el) : null;
+      const dest = placed ? placed.location : f.get('location');
+      const body = {
+        id: slug(f.get('name')),
+        name: f.get('name'),
+        location: dest,
+        paths: f.getAll('paths'),
+        keep: { daily: Number(f.get('daily')), weekly: Number(f.get('weekly')), monthly: Number(f.get('monthly')) },
+        hour: Number(f.get('hour')),
+        ...(placed ? placed.signIn : restSignIn(f)),
+        lock_days: (placed ? placed.lockable : isLockable(dest)) ? Number(f.get('lock_days') || 0) : 0,
+        apps: f.get('apps') === 'on',
+      };
       await api.put('/api/offsite/repos', body);
       await api.post(`/api/offsite/repos/${encodeURIComponent(body.id)}/init`, {});
       renderOffsite(mount);
       await offerRecoveryKit(body);
     } catch (err) {
+      if (send) send.disabled = false;
       showToast(err.message || String(err), 'error');
     }
   });
   mount.onclick = async (e) => {
-    const b = e.target.closest('[data-off]');
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-off]'));
     if (!b) return;
     const id = encodeURIComponent(b.dataset.id);
     const act = b.dataset.off;
@@ -415,6 +433,10 @@ export async function renderOffsite(mount) {
       showToast(err.message || String(err), 'error');
     }
   };
+  if (form && where) {
+    picker = await where().catch(() => null);
+    await picker?.mountWhereTo(form, { shares, restBox, lockBox });
+  }
 }
 
 /** RES-7: a backup made by another (or a lost) Kiboto, added from its recovery kit. */

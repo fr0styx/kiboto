@@ -436,6 +436,11 @@
    "linux": "no",
    "os": "partly"
   },
+  "offsite_presets": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "photo_viewer": {
    "beside": "yes",
    "linux": "yes",

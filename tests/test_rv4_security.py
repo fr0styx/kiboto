@@ -445,7 +445,7 @@ def test_a_persons_own_account_is_checked_and_an_admins_is_not(lookups, monkeypa
     monkeypatch.setattr(config, "RCLONE_CONFIG_FILE", str(tmp_path / "rclone.conf"))
     made = []
     monkeypatch.setattr(
-        rclone_engine.RcloneEngine, "create_remote", lambda self, n, t, p: made.append((self.owner, n)) or {}
+        rclone_engine.RcloneEngine, "create_remote", lambda self, n, t, p, **_kw: made.append((self.owner, n)) or {}
     )
     req = api.CloudMineRequest(name="dav", type="webdav", parameters={"url": "http://127.0.0.1:5005/"})
     kid = AuthenticatedPrincipal(username="sam", role_id="kid", scopes=["shares:user_write"])

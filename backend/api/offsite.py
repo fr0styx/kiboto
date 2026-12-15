@@ -15,6 +15,7 @@ router = APIRouter(tags=["Offsite backup"])
 READ = Depends(require_scope("backup:read", "backup:manage", "system:config"))
 MANAGE = Depends(require_scope("backup:manage", "system:config"))
 ADMIN = Depends(require_scope("*"))  # a whole-box restore replaces people and settings
+STORAGE_ADMIN = Depends(require_scope("storage:admin"))  # a preset makes a cloud remote, as Remote storage does
 
 
 class RepoIn(BaseModel):
@@ -136,6 +137,64 @@ def put_repo_apps(repo_id: str, req: AppsIn):
 def put_app_stop(name: str, req: StopIn):
     """Whether an app is stopped while it is backed up (off for every app until set; ADR 0008)."""
     return {"stop": _errors(backup_apps.set_stop, name, req.stop)}
+
+
+class PresetIn(BaseModel):
+    fields: dict[str, str] = Field(
+        default_factory=dict, max_length=10, description="The provider's own account fields (never sent back)"
+    )
+
+
+class PresetTried(BaseModel):
+    ok: bool
+    error: str = ""
+
+
+class PresetPlace(BaseModel):
+    location: str = Field(description="Where the backup goes: rclone:<remote>:<bucket>/kiboto-backup or rest:...")
+    remote: str = Field(default="", description="The cloud remote made for it (empty for a backup server)")
+    lockable: bool = False
+
+
+class PresetsOut(BaseModel):
+    checked: str = Field(description="The day the prices were read on the providers' pages (they change)")
+    presets: list[dict[str, Any]]
+    sizes: dict[str, int | None] = Field(description="What each shared folder would send, by its path (None: unknown)")
+
+
+def _preset_errors(fn, *args):
+    try:
+        return fn(*args)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e).strip("'")) from None
+    except ValueError as e:  # PresetError and the remote's own checks
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@router.get("/offsite/presets", dependencies=[STORAGE_ADMIN], response_model=PresetsOut)
+def offsite_presets():
+    """Ready-made places for a new off-site backup (mkt-e): what each asks for, its regions and a dated
+    price table, with what each shared folder would send for the monthly estimate."""
+    from backend.services import offsite_presets as op
+
+    return {"checked": op.PRICES_CHECKED, "presets": op.presets(), "sizes": op.sizes()}
+
+
+@router.post("/offsite/presets/{preset_id}/test", dependencies=[STORAGE_ADMIN], response_model=PresetTried)
+def offsite_preset_test(preset_id: str, req: PresetIn):
+    """Tries the place with the account fields before anything is saved."""
+    from backend.services import offsite_presets as op
+
+    return _preset_errors(op.try_place, preset_id, req.fields)
+
+
+@router.post("/offsite/presets/{preset_id}/connect", dependencies=[STORAGE_ADMIN], response_model=PresetPlace)
+def offsite_preset_connect(preset_id: str, req: PresetIn):
+    """Tries the place again, then makes it (a new cloud remote, saved as Remote storage saves one) and
+    says where the backup goes. Nothing is saved when the try fails."""
+    from backend.services import offsite_presets as op
+
+    return _preset_errors(op.connect, preset_id, req.fields)
 
 
 @router.get("/offsite/lock-presets", dependencies=[READ])

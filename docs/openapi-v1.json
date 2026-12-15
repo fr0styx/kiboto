@@ -64576,6 +64576,103 @@
     "title": "PrefsOut",
     "type": "object"
    },
+   "PresetIn": {
+    "properties": {
+     "fields": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "The provider's own account fields (never sent back)",
+      "maxProperties": 10,
+      "title": "Fields",
+      "type": "object"
+     }
+    },
+    "title": "PresetIn",
+    "type": "object"
+   },
+   "PresetPlace": {
+    "properties": {
+     "location": {
+      "description": "Where the backup goes: rclone:<remote>:<bucket>/kiboto-backup or rest:...",
+      "title": "Location",
+      "type": "string"
+     },
+     "lockable": {
+      "default": false,
+      "title": "Lockable",
+      "type": "boolean"
+     },
+     "remote": {
+      "default": "",
+      "description": "The cloud remote made for it (empty for a backup server)",
+      "title": "Remote",
+      "type": "string"
+     }
+    },
+    "required": [
+     "location"
+    ],
+    "title": "PresetPlace",
+    "type": "object"
+   },
+   "PresetTried": {
+    "properties": {
+     "error": {
+      "default": "",
+      "title": "Error",
+      "type": "string"
+     },
+     "ok": {
+      "title": "Ok",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "title": "PresetTried",
+    "type": "object"
+   },
+   "PresetsOut": {
+    "properties": {
+     "checked": {
+      "description": "The day the prices were read on the providers' pages (they change)",
+      "title": "Checked",
+      "type": "string"
+     },
+     "presets": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Presets",
+      "type": "array"
+     },
+     "sizes": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "description": "What each shared folder would send, by its path (None: unknown)",
+      "title": "Sizes",
+      "type": "object"
+     }
+    },
+    "required": [
+     "checked",
+     "presets",
+     "sizes"
+    ],
+    "title": "PresetsOut",
+    "type": "object"
+   },
    "PreviewPromoteBootEnvironmentResponse": {
     "additionalProperties": true,
     "description": "GET /system/machine/boot-environments/promote-preview",
@@ -118782,6 +118879,153 @@
      "backup:read",
      "backup:manage",
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/offsite/presets": {
+   "get": {
+    "description": "Ready-made places for a new off-site backup (mkt-e): what each asks for, its regions and a dated\nprice table, with what each shared folder would send for the monthly estimate.",
+    "operationId": "offsite_presets_api_v1_offsite_presets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PresetsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Offsite Presets",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/offsite/presets/{preset_id}/connect": {
+   "post": {
+    "description": "Tries the place again, then makes it (a new cloud remote, saved as Remote storage saves one) and\nsays where the backup goes. Nothing is saved when the try fails.",
+    "operationId": "offsite_preset_connect_api_v1_offsite_presets__preset_id__connect_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preset_id",
+      "required": true,
+      "schema": {
+       "title": "Preset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PresetIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PresetPlace"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Offsite Preset Connect",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/offsite/presets/{preset_id}/test": {
+   "post": {
+    "description": "Tries the place with the account fields before anything is saved.",
+    "operationId": "offsite_preset_test_api_v1_offsite_presets__preset_id__test_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "preset_id",
+      "required": true,
+      "schema": {
+       "title": "Preset Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PresetIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PresetTried"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Offsite Preset Test",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
     ]
    }
   },

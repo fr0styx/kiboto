@@ -807,8 +807,11 @@ class RcloneEngine:
 
         return parameters
 
-    def create_remote(self, name: str, remote_type: str, parameters: dict[str, Any]) -> dict[str, Any]:
-        """Creates or updates a remote in rclone.conf via RawConfigParser."""
+    def create_remote(
+        self, name: str, remote_type: str, parameters: dict[str, Any], new_only: bool = False
+    ) -> dict[str, Any]:
+        """Creates or updates a remote in rclone.conf via RawConfigParser. new_only: a remote of that
+        name is left as it is (FileExistsError), checked under the lock the write takes."""
         check_remote(remote_type, parameters)
         if not self.owner and name.lower() == "people":
             raise ValueError("The name 'people' is kept for the people's own cloud accounts. Choose another name.")
@@ -826,6 +829,8 @@ class RcloneEngine:
         with self._lock, rclone_conf.locked(self.config_file):
             self._ensure_directories()
             cfg = rclone_conf.read(self.config_file)  # unreadable: refused, never written back emptied
+            if new_only and cfg.has_section(name):
+                raise FileExistsError(name)
 
             if not cfg.has_section(name):
                 cfg.add_section(name)
@@ -955,8 +960,9 @@ class RcloneEngine:
                     "error": str(e),
                 }
 
-    def test_remote_config(self, remote_type: str, parameters: dict[str, Any]) -> dict[str, Any]:
-        """Tests connectivity and credentials of candidate remote configuration before saving."""
+    def test_remote_config(self, remote_type: str, parameters: dict[str, Any], path: str = "") -> dict[str, Any]:
+        """Tests connectivity and credentials of candidate remote configuration before saving. path:
+        a folder to list instead of the top (a bucket, for a key that may reach only that one)."""
         check_remote(remote_type, parameters)
         parameters = dict(parameters)
         if remote_type == "onedrive" and not parameters.get("drive_id") and parameters.get("token"):
@@ -991,7 +997,7 @@ class RcloneEngine:
             cmd = [
                 rclone_bin,
                 "lsf",
-                f"{test_sec}:",
+                f"{test_sec}:{path}",
                 "--config",
                 tmp_conf,
                 "--max-depth",

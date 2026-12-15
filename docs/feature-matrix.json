@@ -802,6 +802,14 @@
           "note": "Restore this app… on an app's page in App Center (and Restore beside each app backup, and Apps in it beside each off-site version in Backup) lists every backup that holds the app, newest first, with its date, where it is (this pool, another pool, a USB disk, a network share, a backup server or a cloud) and its size: the app's own archives and the versions of the off-site backups that keep apps and their data, read with the household's key, nothing new asked. Restore as a copy is the default: a new app, stopped, named after the app and the day, in a folder of its own beside the others, its published ports moved to free ones, nothing of the running app touched (a folder of the app's own that the backup does not hold is a new empty folder in the copy). Replace this app stops it, keeps its data as it is today beside it (listed in Kept copies) and puts the backup in its place, after one confirm naming the app and the backup's date; on Kiboto OS an off-site version comes back only as a copy. For administrators and app managers only; each restore is in the Activity log and runs as a job with progress; Pause while an archive is read, and Cancel leaves the running app as it was. A restore that does not fit (its size and a tenth more) is refused with the numbers before anything is written, and a backup on a sleeping drive is read only after Wake and restore. Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "offsite_presets",
+          "name": "Off-site backup: ready-made places with a monthly cost estimate",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "A new off-site backup in Settings › Backup picks Where to: Backblaze B2, Wasabi, Cloudflare R2, Amazon S3, a Hetzner Storage Box, another S3 service or a friend's Kiboto (its Backup target app), or Other / by hand, the destination field as before. A place fills in the technical settings (the kind of connection, the endpoint, the port, the region list) and asks only for the provider's own account fields, with plain words on where to find them on the provider's site. Test connection tries it before anything is saved, and saving tries it again first: a cloud place becomes a new cloud remote saved the way Remote storage saves one (an existing remote is never changed), and its keys are never sent back or written to the log; a friend's Kiboto keeps its sign-in sealed with the backup, and plain http to an address outside the home network is refused. Under the fields: about how much a month the ticked folders would cost there, from a small dated price table in Kiboto (the date is shown, and that prices change), with the folders whose size is not known yet named. Only people who may set up remote storage see the places. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "sftp",
           "name": "SFTP",
           "beside": "yes",

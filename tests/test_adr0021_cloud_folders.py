@@ -792,7 +792,7 @@ def test_routes_kids_and_own_accounts(place, monkeypatch):
     monkeypatch.setattr(
         rclone_engine.RcloneEngine,
         "create_remote",
-        lambda self, n, t, p: made.append((self.owner, n, p)) or {"status": "ok"},
+        lambda self, n, t, p, **_kw: made.append((self.owner, n, p)) or {"status": "ok"},
     )
     monkeypatch.setitem(remotes_api._ACTIVE_OAUTH_SESSIONS, "s1", {"owner": "sam", "token": "T-sam"})
     monkeypatch.setitem(remotes_api._ACTIVE_OAUTH_SESSIONS, "s2", {"owner": "bea", "token": "T-bea"})
