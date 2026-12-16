@@ -86,6 +86,11 @@
    "linux": "check",
    "os": "check"
   },
+  "cameras_frigate": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "cloud_folders": {
    "beside": "partly",
    "linux": "partly",

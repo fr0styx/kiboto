@@ -138,6 +138,7 @@ export function mayList(entry, ctx) {
   if (entry.scopes && !entry.scopes.some((/** @type {string} */ s) => ctx.hasScope(user.scopes || [], s))) return false;
   if (entry.needs === 'lcd' && !ctx.hasLcd()) return false;
   if (entry.id === 'kib' && !user.ai?.chat) return false; // Kib only when the household's AI switch lets this role ask
+  if (entry.id === 'cameras' && !user.cameras) return false; // Frigate installed and this person may see them (mkt-n)
   return true;
 }
 

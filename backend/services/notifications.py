@@ -500,6 +500,9 @@ def send_notification(
         text = d.get("text") if isinstance(d.get("text"), dict) else None
         record = bool(d.get("record", True))
         deliver = bool(d.get("deliver", True))
+        camera = str(d.get("camera") or "")
+    else:
+        camera = ""
     cfg = load_notification_config()
     if record:
         _record_in_log(str(title), str(message), level, event_type, dedup_key, text, cfg)
@@ -555,6 +558,14 @@ def send_notification(
                 return {"dispatched": False, "reason": "cooldown"}
         if _queued(dedup_key):
             return {"dispatched": False, "reason": "queued"}  # already waiting for a retry
+
+    if event_type == "camera":  # only to people who may see that camera (mkt-n): never the shared channels
+        sent = _route_to_people(cfg, *english, level, event_type, text=text, camera=camera)
+        if push_on:
+            sent = sent + _push_camera(str(title), str(message), level, camera)
+        if dedup_key and sent:
+            _alert_history[dedup_key] = {"last_sent": now, "last_level": level}
+        return {"dispatched": bool(sent), "reason": "" if sent else "nobody", "channels": []}
 
     # Each person's own alerts (Batch 6), whether or not the shared channels are on (REL-6)
     _route_to_people(cfg, *english, level, event_type, text=text)
@@ -1107,7 +1118,13 @@ def notify_person(
 
 
 def _route_to_people(
-    cfg: dict[str, Any], title: str, message: str, level: str, event_type: str, text: dict[str, Any] | None = None
+    cfg: dict[str, Any],
+    title: str,
+    message: str,
+    level: str,
+    event_type: str,
+    text: dict[str, Any] | None = None,
+    camera: str | None = None,
 ) -> list[str]:
     """Sends an alert to everyone who asked for this kind, at this level or above, each in their own
     language when the alert has its text keys (OS10-UI-8); title and message are the English. Who
@@ -1132,6 +1149,8 @@ def _route_to_people(
             continue
         if not may_receive(username, event_type):
             continue
+        if camera is not None and not _may_see_camera(username, camera):
+            continue
         title, message = in_language(*english, text, person_language(username)) if text else english
         try:
             _send_ways(cfg, username, ways, title, message, level)
@@ -1139,6 +1158,41 @@ def _route_to_people(
         except Exception:
             logger.warning(f"[Notify] personal alert for {username} failed", exc_info=True)
     return sent
+
+
+def _may_see_camera(username: str, camera: str) -> bool:
+    """A camera's alert reaches only people who may see that camera (mkt-n, backend/services/camera_access.py)."""
+    try:
+        from backend.services import camera_access
+
+        return camera_access.may_get_alert(username, camera)
+    except (sqlite3.Error, OSError, ValueError):
+        logger.debug("notifications: could not check who may see the camera", exc_info=True)
+        return False
+
+
+def _push_camera(title: str, message: str, level: str, camera: str) -> list[str]:
+    """A camera's alert on the phones of people who may see that camera: administrators unless they
+    chose otherwise, and the others who ticked Cameras in their Notification Center (their choices,
+    quiet time and summary as for every push)."""
+    from backend.services import notif_prefs, web_push
+
+    names = sorted({str(s.get("user") or "") for s in web_push.subscriptions()} - {""})
+    who = []
+    for name in names:
+        if not _may_see_camera(name, camera):
+            continue
+        user = notif_prefs.user_of(name)
+        if notif_prefs.saved(user) is not None or (user or {}).get("role_id") in notif_prefs.ADMIN_ROLES:
+            who.append(name)
+    if not who:
+        return []
+    try:
+        got = web_push.notify(title, message, level=level, users=who, kind="camera")
+    except (OSError, ValueError, RuntimeError, sqlite3.Error):
+        logger.warning("[Notify] camera push failed", exc_info=True)
+        return []
+    return who if any(200 <= s < 300 for s in got.values()) else []
 
 
 def test_person(username: str) -> dict[str, bool]:

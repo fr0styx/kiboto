@@ -202,6 +202,7 @@
   "frontend/src/__tests__/calcv_c_files.test.js": 1.46,
   "frontend/src/__tests__/calendar_app.test.js": 6.97,
   "frontend/src/__tests__/calendar_event_range.test.js": 0.12,
+  "frontend/src/__tests__/cameras_app.test.js": 0.12,
   "frontend/src/__tests__/cast_panel_redraw.test.js": 0.42,
   "frontend/src/__tests__/cast_player.test.js": 1.62,
   "frontend/src/__tests__/catalog_view.test.js": 0.04,

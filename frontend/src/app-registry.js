@@ -122,6 +122,16 @@ export const APPS = [
     desktopIconId: 'containers-desktop-icon',
   },
   {
+    id: 'cameras',
+    kind: 'app',
+    title: () => t('cams.title', 'Cameras'),
+    icon: '#i-shield',
+    group: 'installed',
+    // listed only for those who may see them, once Frigate is installed (start-model.js mayList)
+    keywords: ['frigate', 'cctv', 'doorbell'],
+    windowId: 'cameras',
+  },
+  {
     id: 'myapps',
     kind: 'app',
     title: () => t('myapps.title', 'My apps'),

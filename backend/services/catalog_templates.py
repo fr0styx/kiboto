@@ -863,6 +863,7 @@ CURATED_APP_CATALOG: list[dict[str, Any]] = [
         "devices": ["/dev/dri"],
         "shm_size": 268435456,
         "volumes": {"config": "/config", "media": "/media/frigate"},
+        "share_folders": {"media": "Recordings"},  # mkt-n: the recordings may live on a shared folder
         "seed_files": {"config": {"config.yml": FRIGATE_YML}},
         # on Kiboto's own network, so Kiboto reads http://frigate:5000 and that port stays unpublished
         "join_kiboto_network": True,

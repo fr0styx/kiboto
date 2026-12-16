@@ -850,6 +850,14 @@
           "note": "For the catalog's Navidrome app, so phone players that speak Subsonic or OpenSubsonic play the household's music. Its install gives it the Music shared folder, read only. Video settings › Music on your phone: an administrator connects Navidrome with a Navidrome administrator's one-time sign-in (while Navidrome has no account yet, that administrator is made first); Kiboto makes an account of its own there whose password it makes, keeps sealed and never shows, and the administrator's password is not kept. Each adult turns it on in My account › Music (off by default): Kiboto links the Navidrome account of the same name or makes one, and the person sets the password they type into the player (passed to Navidrome, not kept). The address to type in and known players for Android, iPhone and iPad and computers are listed there. Turning it off, or a person who is no longer an active adult, gives an account Kiboto made a password nobody knows within the hour; it is never deleted. Kids and guests don't get it. Tried in tests against a stand-in Navidrome, not yet with a real one."
         },
         {
+          "id": "cameras_frigate",
+          "name": "Cameras on Frigate",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "For the catalog's Frigate app, whose install may now put the recordings on a shared folder. A Cameras app (in Start once Frigate is installed, only for people who may see a camera) shows each camera's newest picture, asked again every few seconds while the window is in view, and Seen lately: the people and cars Frigate found, with their pictures, filtered to people or cars. Kiboto finds Frigate's container and reads its API on the network the two share; that API is never published and the page never reaches Frigate: every picture and list goes through Kiboto, which checks who asks, camera by camera. Administrators see every camera; anyone else only the cameras an administrator picks for them in the app's Settings (nobody by default; kids and guests only when picked); helpers never. Kiboto keeps only those picks, no password and no picture. Alerts of what Frigate sees stay off until turned on, and go only to people who may see that camera (their own Notification Center choices and phones), never to the household's shared channels; where they were on before this version, the upgrade turns on the Cameras row of each active administrator's own Notification Center once and says so in Activity. Frigate's own settings decide what it records and looks for (the AI chip included). Tried in tests against a stand-in Frigate, not yet with a real one."
+        },
+        {
           "id": "offsite_presets",
           "name": "Off-site backup: ready-made places with a monthly cost estimate",
           "beside": "check",

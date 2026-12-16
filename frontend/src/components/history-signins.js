@@ -114,6 +114,8 @@ const WORDS = {
   'music.phone.connect': ['seclog.music_connect', '{user} connected Navidrome for music on phones'],
   'music.phone.disconnect': ['seclog.music_disconnect', '{user} disconnected Navidrome from Kiboto'],
   'music.phone.password': ['seclog.music_password', '{user} set their Navidrome player password'],
+  'cameras.picks': ['seclog.cameras_picks', '{user} changed who sees each camera'],
+  'cameras.alerts_moved': ['seclog.cameras_moved', 'Camera alerts moved to each administrator’s own notifications'],
   'app_access.change': ['seclog.app_access', '{user} changed who can open an app'],
   'app_access.forgotten': ['seclog.app_forgotten', "{user} removed an app's access rules"],
   'app_access.share': ['seclog.app_share', '{user} shared an app'],

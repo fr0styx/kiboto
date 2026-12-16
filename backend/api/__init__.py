@@ -20,6 +20,7 @@ from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
 from backend.api.calendar_app import router as calendar_app_router
 from backend.api.calendar_phones import router as calendar_phones_router
+from backend.api.cameras import router as cameras_router
 from backend.api.cast import router as cast_router
 from backend.api.catalog import router as catalog_router
 from backend.api.chassis import router as chassis_router
@@ -178,6 +179,7 @@ api_router.include_router(media_progress_router)  # the video player's progress,
 api_router.include_router(jellyfin_tv_router)  # Videos › TV and My account › TV on Jellyfin (mkt-i)
 api_router.include_router(desktop_sync_router)  # Sync with your computer on Syncthing (mkt-k)
 api_router.include_router(navidrome_phone_router)  # Music on your phone on Navidrome (mkt-l)
+api_router.include_router(cameras_router)  # the Cameras window on Frigate (mkt-n)
 api_router.include_router(videos_router)  # the Videos app's home, posters and captions by Kib
 api_router.include_router(videos_lists_router)  # the Videos app's marks and lists
 api_router.include_router(videos_online_router)  # Videos online details, age limits, subtitles

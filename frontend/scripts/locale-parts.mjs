@@ -24,6 +24,7 @@ export const PARTS = {
   activity: ['src/components/activity-app.js'],
   apps: ['src/components/containers-manager.js', 'src/components/container-modal.js'],
   calendar: ['src/components/calendar-app/calendar-app.js'],
+  cams: ['src/components/cameras-app.js'],
   drives: [
     'src/components/drive-health.js',
     'src/components/drive-burn-in.js',

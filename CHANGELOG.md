@@ -356,6 +356,8 @@ Wallpapers: a household wallpaper keeps one address that the browser keeps for g
 
 Wallpapers: after a hard refresh the screen shows the wallpaper's own colour until the picture is in, instead of a dark background.
 
+Camera alerts from Frigate (still off until turned on) now go only to people who may see that camera and asked for camera alerts in Notification Center, no longer to the household's shared channels. Where they were on, the upgrade turns on Cameras in each administrator's own Notification Center once and says so in Activity.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -615,6 +617,8 @@ Sync with your computer (Settings › Shared folders › Ways to connect): folde
 Music on your phone: the catalog's Navidrome now gets your Music folder read only at install, and Video settings › Music on your phone connects it to Kiboto with a Navidrome administrator's one-time sign-in (Kiboto keeps its own sealed account there, not the password). Each adult turns it on in My account › Music (off by default), gets their own Navidrome account and sets a player password Kiboto doesn't keep; the address to type in and known Subsonic players for Android, iPhone and iPad and computers are listed there. Turning it off closes an account Kiboto made without deleting it.
 
 Kiboto OS: Settings › Hardware & power › Graphics has "Use NVIDIA's own driver (closed-source)" for an NVIDIA card, off by default. Turning it on (asked first) installs Debian's NVIDIA driver packages in the background through Kiboto's root service, and turning it off removes them; both are in the security log. The page says when a restart is needed (Kiboto never restarts the NAS by itself), what Secure Boot means for the driver and what uses it, and gives the commands to do it by hand. On Kiboto Companion it says the host installs drivers.
+
+Cameras: once the catalog's Frigate is installed, a Cameras app shows each camera's newest picture, refreshed every few seconds while the window is in view, and Seen lately: the people and cars Frigate found, with their pictures, filtered to people or cars. Administrators see every camera; anyone else only the cameras an administrator picks for them in the app's Settings (nobody by default; kids and guests only when picked; helpers never), and Kiboto checks that on every picture and list. Frigate's install may now keep its recordings on a shared folder.
 
 #### Security
 

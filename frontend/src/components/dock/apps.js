@@ -236,6 +236,13 @@ export const KNOWN_APPS = {
         .then((m) => m.openCalendarApp(opts || {}))
         .catch((err) => console.error('Could not open Calendar:', err)),
   }),
+  // Cameras on Frigate (mkt-n); its module loads on first use
+  cameras: registered('cameras', {
+    launch: () =>
+      import('../cameras-app.js')
+        .then((m) => m.openCamerasApp())
+        .catch((err) => console.error('Could not open Cameras:', err)),
+  }),
   // the Jobs app (jobs-app.js, loaded on first use) through the ⇅ panel's first-load global
   jobs: registered('jobs', {
     launch: () => /** @type {any} */ (window).openJobsCentre?.({ app: true }),

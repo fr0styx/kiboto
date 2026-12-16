@@ -1,0 +1,260 @@
+"""Cameras on Frigate (mkt-n): the catalog's Frigate app in a Cameras window of Kiboto's own, with each
+camera's live picture and what Frigate saw lately (people, cars), for the people an administrator chose.
+
+How Kiboto reaches Frigate: the container made from Frigate's image is found through Docker, and its
+API (port 5000 inside the container, which the catalog never publishes) is dialled where Kiboto can
+reach it: on the network of its own the install gives Frigate and Kiboto (app_networks), on its own
+address when Kiboto runs on the machine, else through a port it publishes (app_wiring_write.api_base,
+as for Jellyfin and Navidrome). That port answers without a sign-in, so it never leaves the machine:
+the page never talks to Frigate, only to Kiboto, which checks who asks on every picture and list.
+Kiboto only reads (the config's camera names, the events list, the latest picture of a camera and
+an event's thumbnail); it changes nothing in Frigate. Frigate's own settings decide what it records,
+where (the recordings folder chosen at install) and what it looks for (the AI chip included).
+
+What Kiboto keeps (data/cameras.json): for each camera, the people an administrator picked to see it.
+No password or key: there is none to keep, and no picture is stored, only passed through.
+
+Who sees them (owner, 15 Dec 2026): administrators (system:config) every camera; anyone else only
+the cameras an administrator picked them for, one by one (nobody by default; a kid or a guest only
+when picked); helpers never. Every picture, list and event is checked on the server, per camera.
+Alerts of what Frigate sees (frigate_events.py, off by default) go only to people who may see that
+camera, never to the household's shared channels.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from typing import Any
+
+import httpx
+
+from backend.config import logger
+from backend.services.camera_access import (  # noqa: F401 - the API reads them here
+    CAMERA_NAME,
+    allowed,
+    is_admin,
+    may_get_alert,
+    may_see,
+    may_see_camera,
+    people_rows,
+    picks,
+    set_picks,
+)
+
+IMAGES = ("blakeblackshear/frigate",)  # the catalog's image (ghcr.io/blakeblackshear/frigate)
+API_PORT = 5000  # Frigate's API inside its container, without a sign-in: never published
+LABELS = ("person", "car")  # the window's filter
+EVENTS_MAX = 40
+TIMEOUT_S = 8.0
+MAX_PICTURE = 6_000_000
+MAX_ANSWER = 8_000_000
+FOUND_FOR_S = 60.0  # how long "Frigate is installed" is kept for Start's list (/api/auth/me)
+_EVENT = re.compile(r"^[A-Za-z0-9._\-]{1,96}$")
+_FOUND: dict[str, float] = {"at": -1e9, "yes": 0.0}
+# tests put an httpx.MockTransport here: Frigate is never reached for real in tests
+TRANSPORT: httpx.BaseTransport | None = None
+
+
+class CamerasError(RuntimeError):
+    """Frigate could not be read; the text says why, for the person."""
+
+
+class NotFound(CamerasError):
+    """Frigate has no such camera or event."""
+
+
+# --- finding Frigate --------------------------------------------------------------------------------
+
+
+def _is_frigate(c: dict[str, Any]) -> bool:
+    from backend.services.image_ref import split_ref
+
+    image = str(c.get("Image") or "")
+    repo = split_ref(image)[1] if image else ""
+    return any(repo == name or repo.endswith("/" + name) for name in IMAGES)
+
+
+def find_frigate() -> dict[str, Any] | None:
+    """Frigate's container (the first made from its image), or None when it isn't installed."""
+    from backend.docker_client import docker_request
+
+    try:
+        status, listed = docker_request("GET", "/containers/json?all=1")
+    except RuntimeError as e:
+        raise CamerasError("Docker does not answer, so Frigate can't be found.") from e
+    if status != 200 or not isinstance(listed, list):
+        raise CamerasError("Docker does not answer, so Frigate can't be found.")
+    return next((c for c in listed if isinstance(c, dict) and _is_frigate(c)), None)
+
+
+def installed_now(now: float | None = None) -> bool:
+    """Frigate is installed, as Docker said within the last minute (for Start's list: cheap to ask)."""
+    now = time.monotonic() if now is None else now
+    if now - _FOUND["at"] >= FOUND_FOR_S:
+        try:
+            yes = find_frigate() is not None
+        except CamerasError:
+            yes = False
+        _FOUND.update(at=now, yes=1.0 if yes else 0.0)
+    return bool(_FOUND["yes"])
+
+
+def listed_for(user: dict[str, Any]) -> bool:
+    """Start lists Cameras for this person (/api/auth/me): they may see them and Frigate is installed."""
+    ok = may_see(
+        str(user.get("username") or ""),
+        str(user.get("role_id") or ""),
+        user.get("scopes"),
+        str(user.get("status") or "active"),
+    )
+    return ok and installed_now()
+
+
+def _base() -> str:
+    from backend.services import app_networks
+    from backend.services.app_wiring_write import api_base
+
+    c = find_frigate()
+    if c is None:
+        raise CamerasError("Frigate is not installed. Install it from App Center first.")
+    if str(c.get("State") or "") != "running":
+        raise CamerasError("Frigate is not running. Start it in App Center first.")
+    base = api_base(c, API_PORT, app_networks._me())
+    if not base:
+        raise CamerasError("Kiboto can't reach Frigate: it shares no network with Kiboto.")
+    return base
+
+
+def _get(path: str, params: dict[str, Any] | None = None, limit: int = MAX_ANSWER) -> httpx.Response:
+    try:
+        with httpx.Client(timeout=TIMEOUT_S, transport=TRANSPORT, follow_redirects=False) as client:
+            r = client.get(_base() + path, params=params)
+    except httpx.HTTPError as e:
+        raise CamerasError("Frigate does not answer. Is it running?") from e
+    if r.status_code == 404:
+        raise NotFound("Frigate has no such camera or event.")
+    if r.status_code != 200 or len(r.content) > limit:
+        raise CamerasError(f"Frigate answered {r.status_code}.")
+    return r
+
+
+def _json(path: str, params: dict[str, Any] | None = None) -> Any:
+    try:
+        return _get(path, params).json()
+    except ValueError as e:
+        raise CamerasError("Frigate's answer could not be read.") from e
+
+
+# --- what the window shows --------------------------------------------------------------------------
+
+
+def camera_names() -> list[str]:
+    """The cameras in Frigate's config that are switched on."""
+    cfg = _json("/api/config")
+    cams = cfg.get("cameras") if isinstance(cfg, dict) else None
+    if not isinstance(cams, dict):
+        return []
+    return sorted(
+        str(n)
+        for n, c in cams.items()
+        if CAMERA_NAME.match(str(n)) and not (isinstance(c, dict) and c.get("enabled") is False)
+    )
+
+
+def status() -> dict[str, Any]:
+    """The window's state. Never raises for Frigate's sake: `problem` says why."""
+    out: dict[str, Any] = {"installed": False, "running": False, "cameras": [], "problem": ""}
+    try:
+        c = find_frigate()
+    except CamerasError as e:
+        out["problem"] = str(e)
+        return out
+    if c is None:
+        return out
+    out.update(installed=True, running=str(c.get("State") or "") == "running")
+    if not out["running"]:
+        return out
+    try:
+        out["cameras"] = camera_names()
+    except CamerasError as e:
+        out["problem"] = str(e)
+    return out
+
+
+def _score(ev: dict[str, Any]) -> float:
+    raw = ev.get("data")
+    data: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    for v in (data.get("top_score"), ev.get("top_score"), data.get("score"), ev.get("score")):
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return round(float(v), 3)
+    return 0.0
+
+
+def _num(v: Any) -> float | None:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def event_row(ev: dict[str, Any]) -> dict[str, Any] | None:
+    eid, camera = str(ev.get("id") or ""), str(ev.get("camera") or "")
+    if not _EVENT.match(eid) or not CAMERA_NAME.match(camera):
+        return None
+    return {
+        "id": eid,
+        "camera": camera,
+        "label": str(ev.get("label") or "")[:32],
+        "start": _num(ev.get("start_time")) or 0.0,
+        "end": _num(ev.get("end_time")),
+        "score": _score(ev),
+        "zones": [str(z)[:64] for z in (ev.get("zones") or []) if z][:8],
+    }
+
+
+def events(label: str = "", camera: str = "", cams: set[str] | None = None) -> list[dict[str, Any]]:
+    """What Frigate saw lately on the cameras `cams` (None: every camera), newest first: people and
+    cars, or one of them, without false alarms."""
+    if label and label not in LABELS:
+        raise ValueError(f"Pick one of: {', '.join(LABELS)}.")
+    if camera and not CAMERA_NAME.match(camera):
+        raise ValueError("That is not a camera's name.")
+    if camera and cams is not None and camera not in cams:
+        raise NotFound("Frigate has no such camera or event.")
+    if cams is not None and not cams:
+        return []
+    params = {"limit": str(EVENTS_MAX), "labels": label or ",".join(LABELS), "include_thumbnails": "0"}
+    if camera or cams is not None:
+        params["cameras"] = camera or ",".join(sorted(cams or ()))
+    listed = _json("/api/events", params)
+    rows = [
+        event_row(ev)
+        for ev in (listed if isinstance(listed, list) else [])
+        if isinstance(ev, dict) and not ev.get("false_positive")
+    ]
+    out = [r for r in rows if r and (cams is None or r["camera"] in cams)]
+    return sorted(out, key=lambda r: r["start"], reverse=True)[:EVENTS_MAX]
+
+
+def _picture(path: str, params: dict[str, Any] | None = None) -> tuple[bytes, str]:
+    r = _get(path, params, MAX_PICTURE)
+    kind = str(r.headers.get("content-type") or "").split(";")[0].strip().lower()
+    if kind not in ("image/jpeg", "image/webp", "image/png"):
+        raise CamerasError("Frigate's answer was not a picture.")
+    return r.content, kind
+
+
+def latest(camera: str, height: int = 360) -> tuple[bytes, str]:
+    """The camera's newest picture (Frigate's latest.jpg), at most `height` pixels high."""
+    if not CAMERA_NAME.match(camera or ""):
+        raise NotFound("That is not a camera's name.")
+    return _picture(f"/api/{camera}/latest.jpg", {"h": str(max(120, min(int(height), 1080)))})
+
+
+def thumbnail(event_id: str, cams: set[str] | None = None) -> tuple[bytes, str]:
+    """An event's small picture, when its camera is one of `cams` (None: every camera)."""
+    if not _EVENT.match(event_id or ""):
+        raise NotFound("That is not an event.")
+    if cams is not None:
+        ev = _json(f"/api/events/{event_id}")
+        if not isinstance(ev, dict) or str(ev.get("camera") or "") not in cams:
+            raise NotFound("Frigate has no such camera or event.")
+    return _picture(f"/api/events/{event_id}/thumbnail.jpg")

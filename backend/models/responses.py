@@ -655,6 +655,7 @@ class GetCurrentUserProfileResponse(_Doc):
     ai: GetCurrentUserProfileResponseAi
     avatar_color: str | None = None
     avatar_url: str | None = None
+    cameras: bool | None = None
     choose_own_password: bool | None = None
     created_at: float | None = None
     display_name: str

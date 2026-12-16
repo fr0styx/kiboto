@@ -1,0 +1,166 @@
+"""The Cameras window (mkt-n): the catalog's Frigate app's cameras, live, and what it saw lately.
+Administrators see every camera; anyone else only the cameras an administrator picked them for.
+Every picture, list and event checks who asks, camera by camera; Frigate itself is never reached
+from the page. See backend/services/cameras.py."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, Field
+
+from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
+from backend.services import cameras as cams
+
+router = APIRouter(prefix="/cameras", tags=["Cameras"])
+READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
+ADMIN = [Depends(require_scope("system:config"))]
+NO_KEEP = {"Cache-Control": "private, no-store"}  # a camera's picture is never kept by a browser or proxy
+
+
+class CamerasOut(BaseModel):
+    installed: bool
+    running: bool
+    cameras: list[str] = Field([], description="Frigate's cameras that are switched on")
+    problem: str = ""
+    admin: bool = False
+
+
+class CameraEventOut(BaseModel):
+    id: str
+    camera: str
+    label: str
+    start: float
+    end: float | None = None
+    score: float = Field(description="How sure Frigate was, 0 to 1")
+    zones: list[str] = []
+
+
+class CameraEventsOut(BaseModel):
+    events: list[CameraEventOut]
+
+
+class CameraViewerOut(BaseModel):
+    username: str
+    display_name: str = ""
+    admin: bool = Field(description="An administrator, who always sees every camera")
+    kid_or_guest: bool = False
+    cameras: list[str] = Field(description="The cameras an administrator picked this person for")
+
+
+class CameraViewersOut(BaseModel):
+    cameras: list[str] = Field(description="Frigate's cameras, and any camera someone was picked for")
+    people: list[CameraViewerOut]
+
+
+class CameraViewersIn(BaseModel):
+    picks: dict[str, list[str]] = Field(
+        max_length=200, description="Per camera, the people who see it besides the administrators"
+    )
+
+
+def _seer(principal: AuthenticatedPrincipal) -> set[str] | None:
+    """403 unless this person sees a camera; the cameras they see (None: every one, administrators)."""
+    refuse_unless_person(principal)
+    seen = cams.allowed(principal.username or "", principal.role_id or "", principal.scopes)
+    if seen is not None and not seen:
+        raise HTTPException(403, "An administrator chooses who sees each camera.")
+    return seen
+
+
+def _refused(e: Exception) -> HTTPException:
+    if isinstance(e, ValueError):
+        return HTTPException(400, str(e))
+    if isinstance(e, cams.NotFound):
+        return HTTPException(404, str(e))
+    return HTTPException(502, str(e))
+
+
+@router.get("", response_model=CamerasOut, dependencies=[READ])
+async def cameras_state(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """Whether Frigate is installed and running, and its cameras"""
+    seen = _seer(principal)
+    out = await asyncio.to_thread(cams.status)
+    if seen is not None:
+        out["cameras"] = [c for c in out["cameras"] if c in seen]
+        out["problem"] = ""  # Docker's or Frigate's words are for administrators
+    return {**out, "admin": seen is None}
+
+
+@router.get("/events", response_model=CameraEventsOut, dependencies=[READ])
+async def cameras_events(
+    label: Literal["", "person", "car"] = "",
+    camera: str = Query("", max_length=64),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """What Frigate saw lately, newest first: people and cars, or one of them, on every camera or one"""
+    seen = _seer(principal)
+    try:
+        return {"events": await asyncio.to_thread(cams.events, label, camera, seen)}
+    except (ValueError, cams.CamerasError) as e:
+        raise _refused(e) from e
+
+
+def _picture(got: tuple[bytes, str]) -> Response:
+    body, kind = got
+    return Response(content=body, media_type=kind, headers=NO_KEEP)
+
+
+@router.get(
+    "/live/{camera}", dependencies=[READ], response_class=Response, responses={200: {"content": {"image/jpeg": {}}}}
+)
+async def camera_live(
+    camera: str,
+    h: int = Query(360, ge=120, le=1080),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """The camera's newest picture, for the live view (the window asks again every few seconds)"""
+    seen = _seer(principal)
+    if seen is not None and camera not in seen:
+        raise HTTPException(403, "An administrator chooses who sees each camera.")
+    try:
+        return _picture(await asyncio.to_thread(cams.latest, camera, h))
+    except cams.CamerasError as e:
+        raise _refused(e) from e
+
+
+@router.get(
+    "/events/{event_id}/thumbnail",
+    dependencies=[READ],
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+async def camera_event_thumbnail(
+    event_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Response:
+    """An event's small picture"""
+    seen = _seer(principal)
+    try:
+        return _picture(await asyncio.to_thread(cams.thumbnail, event_id, seen))
+    except cams.CamerasError as e:
+        raise _refused(e) from e
+
+
+def _viewers() -> dict[str, Any]:
+    names = set(cams.status()["cameras"]) | set(cams.picks())
+    return {"cameras": sorted(names), "people": cams.people_rows()}
+
+
+@router.get("/viewers", response_model=CameraViewersOut, dependencies=ADMIN)
+async def cameras_viewers() -> dict[str, Any]:
+    """Who sees each camera: the household's accounts and the cameras each was picked for (administrators see all)"""
+    return await asyncio.to_thread(_viewers)
+
+
+@router.put("/viewers", response_model=CameraViewersOut, dependencies=ADMIN)
+async def cameras_set_viewers(
+    body: CameraViewersIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Picks, camera by camera, who sees it besides the administrators (nobody by default)"""
+    try:
+        await asyncio.to_thread(cams.set_picks, body.picks, (principal.username or "").lower())
+    except ValueError as e:
+        raise _refused(e) from e
+    return await asyncio.to_thread(_viewers)

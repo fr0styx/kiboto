@@ -1634,7 +1634,16 @@ def get_current_user_profile(request: Request):
         "session_locked": False,
         "ai": _ai_for(user),
         "helper_ends": _helper_ends(user),
+        "cameras": _cameras_for(user),
     }
+
+
+def _cameras_for(user: dict[str, Any]) -> bool:
+    """Start lists Cameras (mkt-n): Frigate is installed and the person may see it. The camera routes
+    check it themselves."""
+    from backend.services import cameras
+
+    return cameras.listed_for(user)
 
 
 def _helper_ends(user: dict[str, Any]) -> float | None:
@@ -1707,6 +1716,7 @@ def _locked_profile(user: dict[str, Any], is_def_pwd: bool) -> dict[str, Any]:
         "mfa_setup_required": False,
         "session_locked": True,
         "ai": {"chat": False, "search": False},
+        "cameras": False,
     }
 
 

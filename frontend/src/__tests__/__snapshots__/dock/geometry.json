@@ -159,6 +159,10 @@
    "id": "calendar",
    "icon": "#i-calendar"
   },
+  "cameras": {
+   "id": "cameras",
+   "icon": "#i-shield"
+  },
   "jobs": {
    "id": "jobs",
    "icon": "#i-chip"

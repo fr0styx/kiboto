@@ -2,8 +2,8 @@
 
 Frigate (App Catalog) records the cameras and finds people, cars and pets with the Intel iGPU
 (OpenVINO). Once a minute Kiboto asks its events API what it found since the last look and
-sends the chosen ones as "camera" alerts, so they reach the same phone, e-mail and push
-channels as every other alert, and people can route them to themselves under My alerts.
+sends the chosen ones as "camera" alerts to the people who may see that camera and route camera
+alerts to themselves (Notification Center); never to the household's shared channels (mkt-n).
 
 The catalog puts Frigate on Kiboto's own Docker network, so the API is reached by name
 (http://frigate:5000) and its unauthenticated port is never published. A camera and object
@@ -149,6 +149,7 @@ def alert_for(ev: dict[str, Any]) -> dict[str, Any]:
         "message": f"Frigate saw a {label} on {camera}{where} at {when} ({round(_score(ev) * 100)}% sure).",
         "level": "info",
         "dedup_key": f"frigate:{camera}:{label}",
+        "camera": camera,  # only people who may see this camera get it (mkt-n)
     }
 
 

@@ -4483,6 +4483,196 @@
     "title": "CalendarPatch",
     "type": "object"
    },
+   "CameraEventOut": {
+    "properties": {
+     "camera": {
+      "title": "Camera",
+      "type": "string"
+     },
+     "end": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "score": {
+      "description": "How sure Frigate was, 0 to 1",
+      "title": "Score",
+      "type": "number"
+     },
+     "start": {
+      "title": "Start",
+      "type": "number"
+     },
+     "zones": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Zones",
+      "type": "array"
+     }
+    },
+    "required": [
+     "id",
+     "camera",
+     "label",
+     "start",
+     "score"
+    ],
+    "title": "CameraEventOut",
+    "type": "object"
+   },
+   "CameraEventsOut": {
+    "properties": {
+     "events": {
+      "items": {
+       "$ref": "#/components/schemas/CameraEventOut"
+      },
+      "title": "Events",
+      "type": "array"
+     }
+    },
+    "required": [
+     "events"
+    ],
+    "title": "CameraEventsOut",
+    "type": "object"
+   },
+   "CameraViewerOut": {
+    "properties": {
+     "admin": {
+      "description": "An administrator, who always sees every camera",
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "cameras": {
+      "description": "The cameras an administrator picked this person for",
+      "items": {
+       "type": "string"
+      },
+      "title": "Cameras",
+      "type": "array"
+     },
+     "display_name": {
+      "default": "",
+      "title": "Display Name",
+      "type": "string"
+     },
+     "kid_or_guest": {
+      "default": false,
+      "title": "Kid Or Guest",
+      "type": "boolean"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "admin",
+     "cameras"
+    ],
+    "title": "CameraViewerOut",
+    "type": "object"
+   },
+   "CameraViewersIn": {
+    "properties": {
+     "picks": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "description": "Per camera, the people who see it besides the administrators",
+      "maxProperties": 200,
+      "title": "Picks",
+      "type": "object"
+     }
+    },
+    "required": [
+     "picks"
+    ],
+    "title": "CameraViewersIn",
+    "type": "object"
+   },
+   "CameraViewersOut": {
+    "properties": {
+     "cameras": {
+      "description": "Frigate's cameras, and any camera someone was picked for",
+      "items": {
+       "type": "string"
+      },
+      "title": "Cameras",
+      "type": "array"
+     },
+     "people": {
+      "items": {
+       "$ref": "#/components/schemas/CameraViewerOut"
+      },
+      "title": "People",
+      "type": "array"
+     }
+    },
+    "required": [
+     "cameras",
+     "people"
+    ],
+    "title": "CameraViewersOut",
+    "type": "object"
+   },
+   "CamerasOut": {
+    "properties": {
+     "admin": {
+      "default": false,
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "cameras": {
+      "default": [],
+      "description": "Frigate's cameras that are switched on",
+      "items": {
+       "type": "string"
+      },
+      "title": "Cameras",
+      "type": "array"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "problem": {
+      "default": "",
+      "title": "Problem",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "installed",
+     "running"
+    ],
+    "title": "CamerasOut",
+    "type": "object"
+   },
    "CancelOauthSessionResponse": {
     "additionalProperties": true,
     "description": "DELETE /remotes/oauth/{session_id}",
@@ -24976,6 +25166,17 @@
        }
       ],
       "title": "Avatar Url"
+     },
+     "cameras": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cameras"
      },
      "choose_own_password": {
       "anyOf": [
@@ -93165,6 +93366,280 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/cameras": {
+   "get": {
+    "description": "Whether Frigate is installed and running, and its cameras",
+    "operationId": "cameras_state_api_v1_cameras_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CamerasOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Cameras State",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/events": {
+   "get": {
+    "description": "What Frigate saw lately, newest first: people and cars, or one of them, on every camera or one",
+    "operationId": "cameras_events_api_v1_cameras_events_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "label",
+      "required": false,
+      "schema": {
+       "default": "",
+       "enum": [
+        "",
+        "person",
+        "car"
+       ],
+       "title": "Label",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "camera",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Camera",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraEventsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Cameras Events",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/events/{event_id}/thumbnail": {
+   "get": {
+    "description": "An event's small picture",
+    "operationId": "camera_event_thumbnail_api_v1_cameras_events__event_id__thumbnail_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "event_id",
+      "required": true,
+      "schema": {
+       "title": "Event Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/jpeg": {}
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Camera Event Thumbnail",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/live/{camera}": {
+   "get": {
+    "description": "The camera's newest picture, for the live view (the window asks again every few seconds)",
+    "operationId": "camera_live_api_v1_cameras_live__camera__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "camera",
+      "required": true,
+      "schema": {
+       "title": "Camera",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "h",
+      "required": false,
+      "schema": {
+       "default": 360,
+       "maximum": 1080,
+       "minimum": 120,
+       "title": "H",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/jpeg": {}
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Camera Live",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cameras/viewers": {
+   "get": {
+    "description": "Who sees each camera: the household's accounts and the cameras each was picked for (administrators see all)",
+    "operationId": "cameras_viewers_api_v1_cameras_viewers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraViewersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Cameras Viewers",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Picks, camera by camera, who sees it besides the administrators (nobody by default)",
+    "operationId": "cameras_set_viewers_api_v1_cameras_viewers_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CameraViewersIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CameraViewersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Cameras Set Viewers",
+    "tags": [
+     "Cameras"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
