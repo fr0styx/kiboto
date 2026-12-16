@@ -290,11 +290,21 @@ _OWN_CACHE = "private, max-age=604800"
 _YEAR = "max-age=31536000, immutable"
 
 
+def _within_wallpapers(path: str) -> str:
+    """The path, normalised, when it lies inside the wallpapers folder (shared pictures, each person's
+    own folder and the cached copies are all below it); anything else is refused with ValueError."""
+    root = os.path.normpath(WALLPAPERS_DIR)
+    normal = os.path.normpath(path)
+    if not normal.startswith(root + os.sep):
+        raise ValueError("not a wallpaper path")
+    return normal
+
+
 def _cache_for(request: Request, wp_path: str, cache: str) -> str:
     v = request.query_params.get("v")
     try:
-        fixed = v is not None and v == str(int(os.path.getmtime(wp_path)))
-    except OSError:
+        fixed = v is not None and v == str(int(os.path.getmtime(_within_wallpapers(wp_path))))
+    except (OSError, ValueError):
         fixed = False
     return f"{cache.split(',')[0]}, {_YEAR}" if fixed else cache
 
@@ -302,6 +312,10 @@ def _cache_for(request: Request, wp_path: str, cache: str) -> str:
 def _answer(request: Request, serve_path: str, media_type: str, cache: str, vary: bool = False) -> Response:
     """The file, or 304 when the browser already holds these bytes (its If-None-Match is their ETag):
     Starlette's FileResponse sends the ETag but always sends the whole file."""
+    try:
+        serve_path = _within_wallpapers(serve_path)
+    except ValueError:
+        return error_response(404, "Wallpaper not found.")
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": cache}
     if vary:
         headers["Vary"] = "Accept"  # WebP or the original, by what the browser takes

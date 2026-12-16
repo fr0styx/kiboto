@@ -856,6 +856,8 @@ Desktop refresh: on a NAS with an NPU and a GPU, the AI chips widget grew by a l
 
 Desktop: the Network IO widget's Upload column no longer moves when the rates change; both rates keep the width of the longest one.
 
+Security hardening from code review.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.
