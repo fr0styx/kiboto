@@ -146,7 +146,7 @@ def test_both_installs_hold_the_jobs_from_the_packages_to_the_end():
     for branch in ("--from)", '--image | "")'):
         part = TEXT[TEXT.index("\n  " + branch) :]
         part = part[: part.index(";;")]
-        assert part.index("stay_on_debian13") < part.index("hold_debian_jobs; packages")
+        assert part.index("stay_on_debian13") < part.index("hold_debian_jobs;") < part.index(" packages;")
         assert part.index("say_where") < part.index("release_debian_jobs") < part.index('rm -f "$ETC/install-started"')
     # the hand-off to Kiboto's own updater comes first and holds nothing
     assert "hold_debian_jobs" not in TEXT[TEXT.index("hand_off_if_managed() {") : TEXT.index("must_be_fresh() {")]

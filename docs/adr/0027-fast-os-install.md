@@ -1,0 +1,508 @@
+# ADR 0027: A faster Kiboto OS install
+
+- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1 and 2 built)
+- **Date:** 2026-12-15
+- **Decides:** where the install time of Kiboto OS goes, what to change first, and which choices
+  (ZFS packaging, an image-based install) the owner has to make
+
+## Question
+
+Omarchy, an Arch Linux setup, installs from its USB stick in seconds to a few minutes. Kiboto OS,
+on Debian 13, takes about ten minutes after the person has answered the installer's questions.
+Why is the gap so large, and what would make Kiboto OS install fast?
+
+## How Kiboto OS installs today
+
+The install image is Debian's official netinst image with Kiboto's files added
+(`packaging/image/build-image.sh`, built for a release by `scripts/build_release_image.sh`). It
+runs in two parts.
+
+**Part 1: Debian's installer (d-i)**, answered by `packaging/image/preseed.cfg` (or
+`preseed-mirror-luks.cfg` for the encrypted entry, which builds no mirror):
+
+1. Hardware detection, network, preseed, then partitioning: btrfs with the system in `@rootfs`
+   (or LUKS under LVM with btrfs on top, and a separate `/boot`).
+2. The base system, unpacked from the netinst image (debootstrap), with the kernel that is on the
+   image.
+3. `apt-setup` against `deb.debian.org` and the security archive.
+4. `pkgsel`: `pkgsel/upgrade full-upgrade`, tasksel `standard, ssh-server`, and Plymouth for the
+   splash.
+5. GRUB, then `preseed/late_command` runs `packaging/image/late.sh`. It makes the `@docker`
+   subvolume, writes SSH and firewall settings, puts the branding in place, and adds
+   `kiboto-firstboot.service`.
+
+**Part 2: the first start** runs `packaging/install.sh` through `kiboto-firstboot`:
+
+1. Waits for the network, then `apt-get update`.
+2. Installs `linux-headers-$(uname -r)`, `linux-headers-amd64` and the `TOOLS` list: about 160
+   packages with their dependencies (Samba, NFS, Docker, QEMU, OVMF, VA-API drivers and others).
+   The kernel headers also pull in a compiler, for the ZFS build.
+3. Installs `zfs-dkms`. DKMS compiles ZFS from source for each kernel whose headers are installed.
+   With Secure Boot on, it signs the module with a key made on this machine, and `mokutil` queues
+   that key for the firmware.
+4. Installs `zfsutils-linux` and `zfs-zed`, and holds them.
+5. Configures Docker, then pulls the Kiboto container image (`docker pull`, or `docker load` from
+   an offline folder if one is on the stick).
+6. Copies Kiboto's own files and its Python packages out of that image into `/opt/kiboto`, checks
+   the signature, and starts `kiboto-door` and `kiboto`. The image itself is then deleted.
+7. Moves the network from ifupdown to systemd-networkd, with a timed way back.
+
+The release ISO carries no packages beyond the netinst image and no Kiboto image.
+`build-image.sh` and `install.sh` already support an offline folder (`KIBOTO_OFFLINE_DIR`,
+`/var/cache/kiboto/offline`), but the release build does not fill it.
+
+### Where the time goes
+
+Two complete installs were timed from their logs. One was a test virtual machine, read from
+`/var/log/installer/syslog`, apt's history, `dpkg.log` and the journal. The other was the public
+CI log of `promote.yml` run 48425534421 on a GitHub-hosted runner.
+
+On the runner, d-i took 284 s and the first start took 332 s to a healthy Kiboto: about ten
+minutes. On the test machine the split was the same, 45% and 55%.
+
+Time the installer spent waiting for a person (keyboard, disk, root password, "Write the changes
+to disks?") is left out of the shares below. The shares are from the test machine.
+
+| # | Phase | Share |
+|---|---|---|
+| 1 | d-i: detection, network, preseed, partitioning | 7.5% |
+| 2 | d-i: base system from the image, first kernel | 12% |
+| 3 | d-i: mirror set-up | 1% |
+| 4 | d-i: full-upgrade (brings a second, newer kernel), standard task, SSH, Plymouth | 14% |
+| 5 | d-i: GRUB | 3% |
+| 6 | d-i: finish (late.sh, branding) | 5% |
+| 7 | Restart | 2% |
+| 8 | First start: package lists, kernel headers, compiler, `TOOLS` (download and dpkg) | 15% |
+| 9 | First start: `zfs-dkms` (the DKMS build is almost all of it) | 28.5% |
+| 10 | First start: ZFS tools, event daemon, Docker restart | 2% |
+| 11 | First start: Kiboto image download and copy-out | 6.5% |
+| 12 | First start: Kiboto files, signature, services, health | 1.5% |
+| 13 | First start: network move to systemd-networkd | 2% |
+
+The same time, grouped by cause (the causes cut across phases):
+
+| Cause | Share | Why |
+|---|---|---|
+| **ZFS compiled on the machine** | about 28%, about 32% with the compiler and headers | Debian ships ZFS only as DKMS source, so every machine compiles it. When the running kernel is not the newest one installed, it is built twice: an `install.sh` run on a cloud image built it for two kernels, one after the other. |
+| **Package-by-package install with maintainer scripts** | about 28% | debootstrap, pkgsel and the first start's `TOOLS` together unpack and configure about 540 packages one by one. Each `apt-get` run processes its own triggers. |
+| **initramfs rebuilt again and again** | about 14% | 11 initramfs builds in d-i and 3 at the first start. The full-upgrade adds a second kernel, so most triggers build two initramfs images. pkgsel makes separate `apt-get` calls (upgrade, standard, ssh-server, Plymouth), and each call ends with its own trigger run. Plymouth's theme and `late.sh` add more. |
+| **Downloads** | about 8% on the measured fast line; estimated 20–35% on a 20–50 Mbit/s home line | About 160 MB in d-i, about 230 MB of `.deb` files at the first start, and 667 MB (gzip) for the Kiboto image. About 1.06 GB in all. |
+| **The Kiboto container image used only to carry files** | 6.5% (more on slow lines) | 667 MB is downloaded and about 1.9 GB unpacked. That is done to copy out about 155 MB (zstd) of code and Python packages, and then the image is deleted. |
+
+Everything else (restart, network move, GRUB) is small and mostly needed.
+
+Some causes were checked and are not large. dpkg's per-file `fsync` already costs little in d-i,
+because `base-installer` writes a `force-unsafe-io` setting for the duration of the install. At
+the first start it would apply to about 7% of the install time (the dpkg part of phase 8), so it
+can save only a fraction of that. The standard task is about 4%.
+
+## Why Arch and Omarchy install fast
+
+- **Omarchy does not install packages at install time; it writes an image.** The current Omarchy
+  ISO writes a pre-built btrfs root image (`omarchy-root.sfs`) to disk with its own multi-threaded
+  writer (`omarchy-image-write`). The writer decodes zstd blocks in parallel and writes them with
+  `O_DIRECT`. Only per-machine packages are then installed, from an offline mirror on the stick.
+  Medium checks, LUKS key calibration and boot set-up run in the background or in parallel. Its
+  README says the install "takes seconds on fast modern hardware and up to 5 minutes on an older
+  computer".
+- **The earlier Omarchy ISO (2025) also never downloaded anything.** It ran `archinstall` from a
+  JSON config, against an offline package repository built into the ISO with `pacman -Syw` and
+  `repo-add`, with `ParallelDownloads`.
+- **Omarchy builds no kernel module at install, and asks for Secure Boot to be off.** It has no
+  ZFS. Its README tells people to turn Secure Boot off. Kiboto supports Secure Boot and ZFS, and
+  both cost time.
+- **pacman's design keeps package installs cheap:**
+  - Arch packages have been zstd since 2019–2020. Arch reported decompression about 13 times
+    faster than xz, for about 0.8% larger packages.
+  - Install scripts (`install=` in a PKGBUILD) are optional per package.
+  - ALPM hooks run once per transaction for all matching packages. mkinitcpio's hook builds each
+    kernel's initramfs once per transaction, however many kernel, firmware or systemd packages
+    triggered it.
+  - pacman does not `fsync` each file. Arch rejected that as too slow, and left it to a hook.
+  - `ParallelDownloads` opens several download streams. APT uses one connection per host, with
+    pipelining.
+- **Debian's equivalents exist but are not on by default in d-i.** `eatmydata-udeb` can wrap dpkg
+  during pkgsel, but it is opt-in. pkgsel once ran `update-initramfs` only once at the end (0.46,
+  2017), then went back to normal triggers (0.61, 2018). On debian-boot in 2021, a proposal to turn
+  eatmydata on by default reported large gains on VMs without a write cache. It was not adopted.
+
+The main lesson is about where the work happens, not about Arch against Debian. Omarchy builds the
+system once, in CI, and copies it. Kiboto builds it on every machine: from packages in d-i, then
+from packages again at the first start, and from source for ZFS.
+
+## Options, ranked by gain against effort and risk
+
+Gains are shares of today's install time, estimated from the table above. Each option can ship on
+its own. Options 1, 2 and 6 need no decision. Options 3 and 4 need a yes (decisions 4 and 3).
+Options 5, 7 and 8 need a real choice (decisions 1 and 2).
+
+### 1. One initramfs build at the end (small effort, low risk) — gain about 10%
+
+- **What changes:**
+  - `preseed.cfg` and `preseed-mirror-luks.cfg`: `preseed/early_command` runs
+    `packaging/image/boot-files.sh hooks`, which puts two steps into the installer's own hook folders.
+  - Once the base system is unpacked and before its kernel is installed (`base-installer.d`),
+    `boot-files.sh later` moves Debian's `update-initramfs` aside with `dpkg-divert` and puts a
+    stand-in in its place. While the installer runs, the stand-in lets a build (`-c`) or an update
+    (`-u`) wait; anything else (`-d`, `--version`) runs as asked.
+    `update-initramfs.conf` cannot do this in the installer: it belongs to `initramfs-tools`, which is
+    installed only with the kernel, after the base system. pkgsel uses the same `dpkg-divert` pattern
+    for `fc-cache`. The stand-in looks for a mark in the installer's own memory (`/run`, seen from the
+    new system through `/proc/1/root`), so a stand-in left behind on an installed machine does what it
+    is asked.
+  - `late.sh` ends with `boot-files.sh now`: option 2's kernel removal, then one build for the kernel
+    that stays, checked (the file exists and is not empty), then `update-grub`, checked (the boot menu
+    loads that file). A failure stops the installer with an error. It also adds the drivers that
+    finish-install's own last build (`10update-initramfs`) would add (`bochs`, `cirrus`), because
+    that build waits too.
+  - After the installer's own last steps, `boot-files.sh after` gives Debian its `update-initramfs`
+    back. If `late.sh` did not run, it builds what is missing then.
+  - `install.sh`, on a machine it installs (never on an update, which goes to Kiboto's own updater
+    first): `update_initramfs=no` from before `packages()` until after the network move, then `yes`
+    and one `update-initramfs -u`. A mark in `/etc/kiboto` makes a run stopped by a power cut give the
+    setting back at its next try, and a stop with an error gives it back and builds on the way out.
+    A setting of the person's own (`no`, `all`) is left alone. It also puts back a stand-in an
+    installer left behind.
+  - Also in the same hooks: preseed `man-db/auto-update false` during the install, then one
+    `mandb` run in `late.sh`, with `auto-update` turned back on.
+- **Stays the same:** the packages, the layout, the boot menu.
+- **Impacts:**
+  - Secure Boot, LUKS, boot environments, update and revert: none.
+  - The LUKS entry needs its `cryptsetup` hooks in the final initramfs. The final build comes after
+    every package and setting, so it has them.
+- **Risk:** if the final run is skipped, the machine boots with an initramfs that lacks the
+  Plymouth theme, the `.link` file or the `cryptsetup` hooks. `late.sh` fails loudly, not silently.
+- **Proof:** `scripts/iso_install_check.sh` (boots, restarts, everything healthy) now also checks one
+  kernel, exactly one `update-initramfs: Generating` line in the installer's log, the splash and the
+  network port's `.link` file in the initramfs, and Debian's `update-initramfs` back with
+  `update_initramfs=yes`. The encrypted entry in a VM, and `scripts/os_install_check.sh` with and
+  without `KB_OS_SECURE_BOOT`.
+
+### 2. One kernel (small effort, low risk) — gain about 3–6%
+
+- **What changes:**
+  - `late.sh` (`boot-files.sh now`): after the full-upgrade, purge the image's older `linux-image-*`
+    when a newer one is installed, before GRUB's last update. This leaves one kernel to build
+    initramfs and ZFS for. Debian's `linux-image-amd64` stays, and the purge happens only when it
+    names the newest kernel. It runs only inside Debian's installer (`in-target`), so the running
+    kernel of an installed machine is never removed.
+  - `install.sh` keeps building ZFS for two kernels when a machine runs an older kernel than the
+    newest one installed. ZFS must load now and also after the next restart. On a Debian set up by
+    hand, the guide can suggest `apt full-upgrade` and a restart before `install.sh`, which saves
+    that second build.
+- **Stays the same:** `pkgsel/upgrade full-upgrade`, so the machine still starts with Debian's
+  security fixes.
+- **Impacts:** the GRUB menu lists one kernel fewer. Boot environments and revert are not affected,
+  because they work on btrfs copies and not on old kernels.
+- **Proof:** the same checks, plus a look at the installed machine: one `vmlinuz-*` in `/boot`
+  and one kernel folder under `/var/lib/dkms/zfs/*/`.
+
+### 3. Kiboto as a signed native bundle, not a container image (medium effort, low risk) — gain about 5% on a fast line, more on slow lines
+
+- **What changes:**
+  - CI makes a second release asset, `kiboto-<version>-native-amd64.tar.zst`. It holds `backend`,
+    `static`, `app.py`, `requirements.lock`, `packaging` and the Python 3.13 site-packages. That is
+    about 155 MB, against 667 MB to download and 1.9 GB to unpack for the image.
+  - The asset is listed in `SHA256SUMS` and signed with cosign like the ISO.
+  - `install.sh` (`code_from_image`) and `backend/services/native_update.py` (`extract`) take the
+    bundle when one is published. Otherwise they fall back to the image.
+- **Stays the same:** the container image stays the product for Kiboto Companion. The update,
+  revert and copy-before-update steps are unchanged.
+- **Impacts:**
+  - The signature check moves from "image digest signed by CI" to "bundle checksum signed by CI".
+    It must stay as strict: the same identity regexp, and tags only.
+  - Docker is still installed for apps.
+- **Proof:** `os_install_check.sh` and `os-upgrade` (`KB_OS_FROM`) with the bundle. The ISO
+  check. A test that a tampered bundle is refused before anything is unpacked.
+
+### 4. Everything on the stick: an offline package pool and the bundle (medium effort, low risk) — gain about 8% on a fast line, estimated 20–35% on a slow one
+
+- **What changes:**
+  - `scripts/build_release_image.sh` fills `KIBOTO_OFFLINE_DIR`. It holds the `.deb` files the
+    first start needs (headers, compiler, `TOOLS`, ZFS) and the d-i upgrade, with Debian's own
+    signed `InRelease` and `Packages` files from the same day, plus the native bundle and cosign.
+  - `install.sh` then uses that source without `[trusted=yes]`, checked against
+    `debian-archive-keyring`. Whether the security suite's `Valid-Until` needs
+    `check-valid-until=no` for this one source must be tried.
+- **Stays the same:** online installs still work. Debian's daily security fixes still arrive after
+  the install.
+- **Impacts:**
+  - The ISO grows by roughly 0.4–0.6 GB (estimate).
+  - It also delivers the "installer that works without internet" that `docs/KIBOTO_OS.md` lists as
+    planned.
+  - Packages on the stick are as old as the release. The machine catches up through
+    `unattended-upgrades`.
+- **Proof:** the ISO check run with QEMU's network cut after d-i. The normal ISO check.
+
+### 5. Lazy ZFS: build it when the first ZFS pool is made (medium effort, medium risk; owner decision 1) — gain about 30% for machines without ZFS
+
+- **What changes:**
+  - `install.sh` stops installing `zfs-dkms`, the headers and the compiler at install time.
+    `HELD` stays as it is for machines that have ZFS.
+  - Storage set-up offers ZFS with a note that it takes a few minutes. The door gets an operation
+    that installs ZFS and shows progress.
+  - `pool_probe`/"Look on this machine's drives" sees ZFS members by their `blkid` type without
+    the module, and offers to install ZFS before importing.
+  - `pools_at_boot.py`, `secure_boot.py`, `host_set.py` and `kiboto-kernel-zfs.sh` already handle
+    a machine without `zfs-dkms`.
+- **Stays the same:** btrfs remains the default. ZFS pools work exactly as today once ZFS is
+  there.
+- **Impacts:**
+  - **Secure Boot:** the key enrolment at the firmware moves to the moment of the first ZFS pool,
+    with a restart then. A machine that never uses ZFS never sees the blue MOK screen.
+  - Later kernel updates also skip the DKMS build on machines without ZFS.
+  - LUKS, boot environments, update and revert: none.
+- **Proof:** `os_install_check.sh` (ZFS absent after install, present after the first ZFS pool).
+  `os-upgrade` already makes a ZFS mirror through the API, so it covers the install-on-demand path.
+  `os-secure-boot` must queue the key when the pool is made, not at the install.
+
+### 6. Smaller trims (small effort, low risk) — gain about 2–6%
+
+- Unsafe dpkg I/O during the first start only: `force-unsafe-io` in `/etc/dpkg/dpkg.cfg.d/`,
+  removed again with a `sync` at the end. A power cut in that window already leads to a retry
+  (`dpkg --configure -a`).
+- Drop or trim the standard task (about 4%). This changes which console tools people find, so it
+  is a small owner choice. The recommendation is to keep it.
+
+### 7. Image-based install with Debian's own installer (large effort, medium risk; owner decision 2) — estimated total 2–4 minutes plus ZFS as decided
+
+- **What changes:**
+  - CI builds the Kiboto OS root filesystem once per release. It uses mmdebstrap or live-build from
+    a pinned `snapshot.debian.org` date, and adds the `TOOLS`, Docker, Plymouth, the branding and
+    Kiboto's files and venv. It is packed as `live/filesystem.squashfs` (zstd).
+  - d-i's own `live-installer` udeb (in trixie, version 58) copies that file to the target in
+    place of debootstrap and pkgsel. It is made for live media: it looks for
+    `/cdrom/live/filesystem.*`, the layout live-build produces.
+  - The preseed keeps the same three questions and the same partman recipes. `late.sh` keeps its
+    per-machine work: SSH keys, machine id, `@docker`, the firstboot unit, and one initramfs build.
+  - The first start then only starts Kiboto and moves the network.
+- **Stays the same:**
+  - It is still Debian's installer, so this is not an "own installer".
+  - The dpkg database is complete, so `apt` works as on any Debian.
+  - `install.sh` stays the path for a Debian set up by hand, and its CI check stays.
+- **Impacts:**
+  - **btrfs and boot environments:** the copy goes into `@rootfs`, which partman creates, so
+    copies before updates and the GRUB rollback entry work as today.
+  - **LUKS:** partman's guided crypto is unchanged, because the copy happens after it.
+  - **Secure Boot:** Debian's signed shim, GRUB and kernel come in the image unchanged. ZFS follows
+    decision 1.
+  - **Update and revert:** unchanged, because they work on the installed machine.
+  - **Freshness:** the image is as old as the release. Rebuilding it on each release, and nightly
+    for `main`, keeps the gap small.
+- **Effort:**
+  - A reproducible root build in CI.
+  - Roughly 1 GB more on the ISO (estimate).
+  - Getting the udeb into the installer. Either d-i loads it from the stick, which must be done
+    without breaking the checks on Debian's signed indexes, or the whole ISO is built with
+    live-build. This is the first question for the prototype.
+  - If ZFS is built into the image, that is a binary module, and option 8's licence question
+    applies.
+- **Proof:** `iso_install_check.sh` unchanged, which is the point: the same 15 checks.
+  `os_install_check.sh` unchanged for the `install.sh` path. Add a check that `dpkg --audit` and
+  `apt-get check` are clean on the installed machine.
+
+### 8. ZFS built in CI and shipped as a binary module (large effort, licence question; owner decision 1) — gain about 28% for everyone, ZFS users included
+
+- **What changes:**
+  - CI builds `zfs-modules-<kernel ABI>` for each Debian 13 kernel ABI. Debian's `zfs-linux` source
+    has a binary-modules target, and OpenZFS documents `native-deb-kmod`.
+  - The modules are published in a Kiboto apt repository signed by a Kiboto key. With option 7,
+    they are already inside the image.
+  - DKMS stays as a fallback for a kernel CI has not built yet. `kiboto-kernel-zfs.sh` already
+    keeps GRUB on a kernel that has ZFS until the new one has it.
+- **Impacts:**
+  - **Secure Boot:** modules are signed by a Kiboto key kept in CI. Each machine enrols that
+    public key once, the same blue screen as today. After that, new kernels need no new step.
+  - The key becomes a project-wide secret. A leak affects every machine.
+  - Debian ships ZFS only as source in `contrib`.
+- **Licence:** this is a binary distribution of a CDDL module for a GPL kernel. Canonical (Ubuntu),
+  Proxmox and TrueNAS ship such binaries. Debian does not. Software Freedom Conservancy calls it a
+  GPL violation. SFLC calls it defensible in practice. This ADR records the positions only. It is
+  not legal advice.
+
+### Ranking
+
+| Rank | Option | Gain (est.) | Effort | Risk |
+|---|---|---|---|---|
+| 1 | One initramfs build | ~10% | small | low |
+| 2 | One kernel | ~3–6% | small | low |
+| 3 | Native bundle | ~5% (fast line), more on slow | medium | low |
+| 4 | Offline pool on the stick | ~8% (fast), 20–35% (slow) | medium | low |
+| 5 | Lazy ZFS | ~30% without ZFS | medium | medium |
+| 6 | Smaller trims | ~2–6% | small | low |
+| 7 | Image-based install | to an estimated 2–4 min | large | medium |
+| 8 | Prebuilt ZFS | ~28% for all | large | licence, key custody |
+
+Options 1 to 4 and 6 together save an estimated quarter to a third of today's time on a fast line,
+and more on a slow one. Adding option 5 brings a machine without ZFS to well under half of today's
+time. Option 7 comes closest to Omarchy's way of installing. Options 5 and 7 do not depend on each
+other.
+
+## Decisions for the owner
+
+1. **How ZFS reaches the machine.**
+   - (a) As today: DKMS at the install.
+   - (b) Lazy: DKMS when the first ZFS pool is made or a ZFS pool is found.
+   - (c) Prebuilt in CI and shipped as a binary.
+
+   (a) is the slowest. (b) keeps Debian's source-only route and moves the wait, and the Secure Boot
+   step, to the people who choose ZFS. (c) is fastest for everyone. It needs the owner's own view of
+   the licence question and a CI signing key.
+   **Recommendation: (b) now; (c) only after the owner has settled the licence question with their
+   own advice.**
+2. **Image-based install.**
+   - (a) Keep installing from packages, with options 1–6.
+   - (b) Build the root filesystem in CI and copy it with d-i's `live-installer`.
+
+   (b) changes how releases are built, but keeps Debian's installer and its questions.
+   **Recommendation: (b), after a prototype has passed `iso_install_check.sh`.** It is not a new
+   installer of Kiboto's own: Debian's installer stays.
+3. **Offline stick.** A larger download (roughly 1.2–1.4 GB instead of about 800 MB) in exchange
+   for an install that needs no network.
+   **Recommendation: yes.**
+4. **Native bundle as a release asset.** A second signed file per release.
+   **Recommendation: yes.**
+5. **Standard task.** Keep it or trim it.
+   **Recommendation: keep it.** The gain is small and people use those tools at the console.
+
+## Decisions (16 Dec 2026)
+
+1. **ZFS:** built only when needed (lazy, option 5): at the first ZFS pool, or when a ZFS pool is
+   found. The Secure Boot key step moves there. ZFS prebuilt in CI (option 8) was not chosen.
+2. **Quick wins:** all four are built now: one initramfs build (option 1), one kernel (option 2),
+   the signed native bundle (option 3) and the offline package pool on the stick (option 4).
+3. **Image-based install (option 7):** prototyped after the quick wins. It replaces the package
+   install only if `iso_install_check.sh` passes with LUKS, the mirror and the boot snapshots.
+4. **Standard task:** kept.
+
+### Built: options 1 and 2
+
+Counted from the logs of earlier installs (see "Where the time goes") and of check runs of this
+batch: the install image check (`iso-check.yml`, run 49716537026 on a GitHub-hosted runner) and
+`os_install_check.sh` on a test machine for `install.sh` on plain Debian.
+
+| | Before | After |
+|---|---|---|
+| initramfs builds in Debian's installer | 11 (two kernels) | 1 (checked by the install image check) |
+| kernels installed by the install image | 2 | 1 (checked by the install image check) |
+| initramfs builds when `install.sh` installs Kiboto on plain Debian | 3 | 2 (measured) |
+| ZFS DKMS builds on the install image's machine | 2 when the second kernel's headers come too | 1 |
+
+On plain Debian one build is still extra: a newly installed kernel makes its own first build
+(`update-initramfs -c`), which `update_initramfs=no` does not hold back. Holding it too would touch
+the path installed machines use for updates, so it is left as it is.
+
+Time on the GitHub-hosted runner, public runs: Debian's installer 284 s before (promote run
+48425534421), 288 s after; the first start 332 s before, about 304 s after. That runner has fast
+disks and CPUs, so each initramfs build costs it little and the difference is within the runner's
+spread. The gain shows on slower machines, where one build takes several seconds; the share in
+"Where the time goes" (about 14%) comes from such a machine.
+
+## Delivery plan (small batches, each shippable alone)
+
+1. **Measure in CI.**
+   - `install.sh` prints the elapsed seconds with each step it already names.
+   - `iso_install_check.sh` writes a per-phase table to the step summary, from the installed
+     machine's `/var/log/installer/syslog`, the journal and `dpkg.log`.
+   - The ISO check also runs in `ci.yml` when `packaging/image/**` or `packaging/install.sh`
+     change. Today it runs only in `promote.yml`.
+   - No behaviour changes. This is the baseline every later batch is compared with.
+2. **One initramfs build and one kernel** (options 1 and 2). Preseed, `late.sh`, `install.sh`.
+   Proven by the ISO check, the encrypted entry in a VM, and `os-secure-boot`. Built (fi-1).
+3. **Smaller trims** (option 6, without the standard task).
+4. **Native bundle** (option 3): CI asset and signature first, then `install.sh`, then
+   `native_update.extract`.
+5. **Offline stick** (option 4), after decision 3.
+6. **Lazy ZFS** (option 5), after decision 1. Storage set-up flow, door operation, restore path,
+   tests, and the Secure Boot step moved to pool creation.
+7. **Image-based install prototype** (option 7), after decision 2. First a CI job that builds the
+   root filesystem and an ISO with `live-installer`, checked by `iso_install_check.sh`. It then
+   becomes the release ISO once it has passed on a few releases next to the current one.
+8. **Prebuilt ZFS** (option 8), only if decision 1 is (c).
+
+Every batch keeps these checks green:
+
+- `os_install_check.sh` (CI `os-install`), the `install.sh` path on plain Debian.
+- `os-upgrade`, the update from the last release that keeps a ZFS mirror, a share and a file.
+- `os-secure-boot`.
+- `iso_install_check.sh`.
+
+## What stays the same in every option
+
+- Debian 13 underneath, `apt` usable for the person's own packages, and the Debian 13 pin.
+- The three questions asked at install: keyboard, system disk, root password.
+- The system disk is never storage, and no other disk is touched.
+- The btrfs system disk with copies before updates and the GRUB entry to start from one.
+- Kiboto's update with its copy first, its health check and its way back.
+- The signature check before anything of a release is unpacked.
+
+## Sources
+
+Omarchy and Arch:
+
+- Omarchy ISO README (root image, offline mirror, install time, Secure Boot off): https://github.com/omacom-io/omarchy-iso
+- Omarchy image writer: https://github.com/omacom-io/omarchy-iso/blob/quattro/builder/omarchy-image-write.c
+- Omarchy ISO of 2025 (archinstall, configurator, offline repository): https://github.com/omacom-io/omarchy-iso/tree/7598e58d0bcf15989e333f720dc28a984bfa7ab3
+- Omarchy manual, getting started: https://github.com/basecamp/omarchy/blob/quattro/manual/02-getting-started.md
+- Arch news, zstd packages: https://archlinux.org/news/now-using-zstandard-instead-of-xz-for-package-compression/
+- PKGBUILD(5): https://man.archlinux.org/man/PKGBUILD.5
+- alpm-hooks(5): https://man.archlinux.org/man/alpm-hooks.5
+- mkinitcpio ALPM hook: https://github.com/archlinux/mkinitcpio/blob/master/libalpm/hooks/90-mkinitcpio-install.hook
+- pacman.conf(5), ParallelDownloads: https://man.archlinux.org/man/pacman.conf.5
+- Arch FS#38044, sync left to a hook: https://bugs.archlinux.org/task/38044
+- archinstall(1): https://man.archlinux.org/man/archinstall.1.en
+
+Debian installer, dpkg and APT:
+
+- netinst: https://www.debian.org/CD/netinst/
+- Trixie example preseed: https://www.debian.org/releases/trixie/example-preseed.txt
+- pkgsel source and changelog: https://sources.debian.org/src/pkgsel/0.85/debian/
+- tasksel standard task: https://sources.debian.org/src/tasksel/3.81/tasks/standard/
+- base-installer, unsafe-io during the install: https://sources.debian.org/src/base-installer/1.226/library.sh/
+- dpkg(1), `--force-unsafe-io`: https://manpages.debian.org/trixie/dpkg/dpkg.1.en.html
+- dpkg fsync code: https://salsa.debian.org/dpkg-team/dpkg/-/blob/main/src/main/archives.c
+- Debian bug 613428 (eatmydata timing): https://bugs.debian.org/613428
+- libeatmydata, including eatmydata-udeb: https://sources.debian.org/src/libeatmydata/131-2/debian/
+- debian-boot, eatmydata by default (2021): https://lists.debian.org/debian-boot/2021/03/msg00121.html
+- deb-triggers(5): https://manpages.debian.org/trixie/dpkg-dev/deb-triggers.5.en.html
+- initramfs-tools, `update_initramfs=no`: https://sources.debian.org/src/initramfs-tools/0.148.4/conf/update-initramfs.conf
+- man-db triggers and auto-update: https://sources.debian.org/src/man-db/2.13.1-1/debian/
+- apt.conf(5), Queue-Mode: https://manpages.debian.org/trixie/apt/apt.conf.5.en.html
+- live-installer udeb: https://sources.debian.org/src/live-installer/58/
+- Debian live images: https://www.debian.org/CD/live/
+- mmdebstrap: https://manpages.debian.org/trixie/mmdebstrap/mmdebstrap.1.en.html
+
+ZFS, licence and Secure Boot:
+
+- zfs-dkms in trixie contrib: https://packages.debian.org/trixie/zfs-dkms
+- Debian on ZFS in contrib (2016): https://publicity-team.pages.debian.net/bits/2016/05/what-does-it-mean-that-zfs-is-in-debian.html
+- Debian zfs packaging, binary-modules target: https://salsa.debian.org/zfsonlinux-team/zfs/-/raw/master/debian/rules
+- Canonical, ZFS in Ubuntu 16.04: https://ubuntu.com/blog/zfs-is-the-fs-for-containers-in-ubuntu-16-04
+- Canonical, ZFS licensing and Linux: https://ubuntu.com/blog/zfs-licensing-and-linux
+- SFLC, The Linux Kernel, CDDL and Related Issues: https://softwarefreedom.org/resources/2016/linux-kernel-cddl.html
+- Software Freedom Conservancy, GPL violations related to combining ZFS and Linux: https://sfconservancy.org/blog/2016/feb/25/zfs-and-linux/
+- Proxmox VE, ZFS on Linux: https://pve.proxmox.com/wiki/ZFS_on_Linux
+- TrueNAS SCALE build manifest: https://raw.githubusercontent.com/truenas/scale-build/master/conf/build.manifest
+- OpenZFS custom packages (kmod and DKMS): https://openzfs.github.io/openzfs-docs/Developer%20Resources/Custom%20Packages.html
+- OpenZFS issue 9446, build time: https://github.com/openzfs/zfs/issues/9446
+- Debian wiki, Secure Boot and DKMS keys: https://wiki.debian.org/SecureBoot
+
+Image-based installs elsewhere:
+
+- curtin sources (`squashfs://`, `fsimage-layered://`): https://curtin.readthedocs.io/en/latest/topics/config.html
+- subiquity autoinstall: https://canonical-subiquity.readthedocs-hosted.com/en/latest/reference/autoinstall-reference.html
+- Fedora kickstart `liveimg`: https://pykickstart.readthedocs.io/en/latest/kickstart-docs.html
+- Calamares unpackfs: https://raw.githubusercontent.com/calamares/calamares/calamares/src/modules/unpackfs/unpackfs.conf
+- systemd-repart (`CopyFiles=`, `Encrypt=`, `Subvolumes=`): https://www.freedesktop.org/software/systemd/man/latest/repart.d.html
+- mkosi: https://raw.githubusercontent.com/systemd/mkosi/main/mkosi/resources/man/mkosi.1.md
+
+Docker:
+
+- containerd image store: https://docs.docker.com/engine/storage/containerd/
+- Storage drivers: https://docs.docker.com/engine/storage/drivers/select-storage-driver/
+- skopeo copy: https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md
+
+This project:
+
+- `promote.yml` run 48425534421, ISO install timing on a GitHub-hosted runner: https://github.com/fr0styx/kiboto/actions/runs/48425534421
+- [ADR 0001](0001-native-os.md), the earlier image plan with mkosi and A/B slots, still Proposed.

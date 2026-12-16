@@ -112,10 +112,61 @@ release_debian_jobs() {
   JOBS_SINCE=""
 }
 
-# however the install ends: the unsigned offline package source goes, Debian's timers come back
+# The start-up files (initramfs) are built once, at the end of the install, and not again after each
+# step that adds to them (Debian's packages, the network move's .link file): update_initramfs=no in
+# update-initramfs.conf while the install runs, then yes and one update-initramfs -u (ADR 0027). A
+# mark in Kiboto's settings folder says the setting is Kiboto's for now, so a run stopped by a power
+# cut gives it back at its next try (the first start tries again by itself). A setting of the
+# person's own (no, all) is left as it is, and so are Debian's builds then.
+INITRAMFS_CONF=${KIBOTO_INITRAMFS_CONF:-/etc/initramfs-tools/update-initramfs.conf}
+BOOT_TOOL=${KIBOTO_BOOT_TOOL:-/usr/sbin/update-initramfs}
+INITRAMFS_LATER=""
+# update_initramfs=<$1> in place of =<$2>, in the same file (dpkg's own, with its owner and mode)
+initramfs_setting() {
+  sed "s/^update_initramfs=$2\$/update_initramfs=$1/" "$INITRAMFS_CONF" > "$INITRAMFS_CONF.kiboto" \
+    && cat "$INITRAMFS_CONF.kiboto" > "$INITRAMFS_CONF" && rm -f "$INITRAMFS_CONF.kiboto"
+}
+initramfs_later() {
+  image_boot_files_back
+  if [ -e "$ETC/initramfs-later" ]; then
+    :  # a run before this one stopped part way: the setting is still Kiboto's
+  elif grep -qx 'update_initramfs=yes' "$INITRAMFS_CONF" 2>/dev/null; then
+    mkdir -p "$ETC"
+    : > "$ETC/initramfs-later"
+  else
+    return 0
+  fi
+  initramfs_setting no yes
+  INITRAMFS_LATER=1
+  trap at_exit EXIT
+}
+# yes again; succeeds when the setting was Kiboto's to give back
+initramfs_back() {
+  [ -n "$INITRAMFS_LATER" ] || return 1
+  initramfs_setting yes no
+  rm -f "$ETC/initramfs-later"
+  INITRAMFS_LATER=""
+}
+initramfs_now() {
+  initramfs_back || return 0
+  say "Building the start-up files (initramfs) once, with everything the install added..."
+  update-initramfs -u || die "the start-up files could not be built (update-initramfs -u); run it by hand to see why."
+}
+# A machine from the install image whose installer stopped between its last two steps: Debian's
+# update-initramfs is still moved aside for the install's stand-in (packaging/image/boot-files.sh),
+# which does what it is asked outside the installer. Put back as Debian ships it.
+image_boot_files_back() {
+  [ -e "$BOOT_TOOL.kiboto-real" ] || return 0
+  if grep -qs "^# Written by Kiboto's install image (boot-files.sh)" "$BOOT_TOOL"; then rm -f "$BOOT_TOOL"; fi
+  dpkg-divert --quiet --local --rename --remove "$BOOT_TOOL" || say "update-initramfs is still moved aside: $BOOT_TOOL.kiboto-real"
+}
+
+# however the install ends: the unsigned offline package source goes, the start-up files are built
+# with what was installed, Debian's timers come back
 OFFLINE_APT_LIST=""
 at_exit() {
   [ -z "$OFFLINE_APT_LIST" ] || rm -f "$OFFLINE_APT_LIST"
+  if initramfs_back; then update-initramfs -u >/dev/null 2>&1 || true; fi
   release_debian_jobs
 }
 
@@ -814,7 +865,8 @@ network_to_networkd() {
     fi
   } > "$file"
   # the port keeps its name in any slot (the same file Kiboto writes, managed.pin_text); Debian's
-  # start-up image names the ports first, from its own copy of the .link files
+  # start-up image names the ports first, from its own copy of the .link files (while the install
+  # holds the start-up files, this waits for its one build at the end: initramfs_now)
   mac=$(cat "/sys/class/net/$iface/address" 2>/dev/null)
   if [ -e "/sys/class/net/$iface/device" ] && [ -n "$mac" ]; then
     printf '# Written by Kiboto: the network card %s keeps the name %s in any slot, so the\n# settings Kiboto keeps for that port still find it after the card moved.\n[Match]\nPermanentMACAddress=%s\n\n[Link]\nName=%s\n' \
@@ -944,17 +996,17 @@ case "${1:-}" in
   --from)
     [ -n "${2:-}" ] || die "say where Kiboto's code is: --from <folder>"
     must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_started_if_new; stay_on_debian13
-    hold_debian_jobs; packages; docker_setup; mark_started; code "$2"
-    service "$PREFIX/current"; wait_up; network_to_networkd; say_where; release_debian_jobs
+    hold_debian_jobs; initramfs_later; packages; docker_setup; mark_started; code "$2"
+    service "$PREFIX/current"; wait_up; network_to_networkd; say_where; initramfs_now; release_debian_jobs
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
     [ -n "$image" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
     must_be_a_digest "$image"; must_be_this_machine; hand_off_if_managed --image "$image" "${3:-}"
     must_be_fresh; mark_started_if_new; stay_on_debian13
-    hold_debian_jobs; packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
+    hold_debian_jobs; initramfs_later; packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
     mark_started; code_from_image "$image"; must_be_signed "$image" "${3:-}"
-    service "$PREFIX/current"; wait_up; network_to_networkd; say_where
+    service "$PREFIX/current"; wait_up; network_to_networkd; say_where; initramfs_now
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true
     release_debian_jobs

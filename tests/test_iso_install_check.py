@@ -105,7 +105,7 @@ def test_a_releases_tree_gets_everything_the_image_build_reads(tmp_path):
         (base / "packaging" / "image").mkdir(parents=True)
     (here / "scripts").mkdir()
     (here / "packaging" / "image" / "build-image.sh").write_text("tools")
-    for f in ("preseed.cfg", "preseed-mirror-luks.cfg", "late.sh", "NOTICE.txt"):
+    for f in ("preseed.cfg", "preseed-mirror-luks.cfg", "late.sh", "boot-files.sh", "NOTICE.txt"):
         (here / "packaging" / "image" / f).write_text("main")
     (here / "packaging" / "brand").mkdir()
     (here / "packaging" / "brand" / "banner.png").write_text("main")
@@ -117,6 +117,7 @@ def test_a_releases_tree_gets_everything_the_image_build_reads(tmp_path):
     src = work / "src" / "packaging"
     assert (src / "image" / "preseed.cfg").read_text() == "release"
     assert (src / "image" / "preseed-mirror-luks.cfg").read_text() == "main"
+    assert (src / "image" / "boot-files.sh").read_text() == "main"  # build-image.sh puts it on every image
     assert (src / "brand" / "banner.png").read_text() == "main"
     (rel / "packaging" / "brand").mkdir()
     (rel / "packaging" / "brand" / "banner.png").write_text("release")

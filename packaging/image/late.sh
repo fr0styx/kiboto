@@ -255,3 +255,9 @@ OnUnitActiveSec=5min
 WantedBy=timers.target
 UNIT
 in-target systemctl enable kiboto-ssh-lan.timer
+
+# Last: the start-up files (initramfs). They waited during the install (boot-files.sh, from the
+# installer's answers): the image's older kernel goes when the full-upgrade brought a newer one, then
+# one build with everything above in it (the splash, the console font, the encrypted disk's unlock),
+# checked, and the boot menu written again. A failure stops the installer with an error here.
+sh /cdrom/kiboto/boot-files.sh now

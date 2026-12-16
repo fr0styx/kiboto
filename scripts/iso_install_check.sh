@@ -82,7 +82,7 @@ if [ -n "${KB_ISO_FROM:-}" ]; then
   cp "$KB_ISO_FROM/packaging/install.sh" "$SRC/packaging/"
   # everything build-image.sh reads: the release's own where it has it, else this checkout's (the
   # branding and the encrypted entry came later; v2.1.1's promotion stopped on the missing branding)
-  for f in preseed.cfg preseed-mirror-luks.cfg late.sh NOTICE.txt; do
+  for f in preseed.cfg preseed-mirror-luks.cfg late.sh boot-files.sh NOTICE.txt; do
     if [ -f "$KB_ISO_FROM/packaging/image/$f" ]; then from=$KB_ISO_FROM; else from=$HERE; fi
     cp "$from/packaging/image/$f" "$SRC/packaging/image/"
   done
@@ -173,6 +173,11 @@ check "no service of the machine has failed" "test -z \"\$(systemctl --failed --
 check "Kiboto waits for its first sign-in" "curl -fs -m 10 http://127.0.0.1:8082/api/auth/first-run | grep -q '\"waiting\": *true'"
 check "the first start's setup finished and was turned off" "test \"\$(systemctl show -p Result --value kiboto-firstboot)\" = success && test ! -e /etc/kiboto/install-started"
 check "systemd-networkd manages the network port" "iface=\$(ip -4 route show default | sed -n \"s/.* dev \\([^ ]*\\).*/\\1/p\" | head -1); networkctl list --no-legend \"\$iface\" | grep -q configured"
+# The start-up files (initramfs): built once by the installer, for its one kernel (packaging/image/
+# boot-files.sh), and once more at the end of the first start, after the network move (install.sh)
+check "one kernel, its start-up file built once in the installer" "test \$(ls /boot/vmlinuz-* | wc -l) = 1 && test \$(grep -c 'update-initramfs: Generating' /var/log/installer/syslog) = 1"
+check "the start-up file has the splash and the network port's name" "f=/boot/initrd.img-\$(uname -r); lsinitramfs \$f | grep -q plymouth/themes/kiboto/kiboto.plymouth && lsinitramfs \$f | grep -q 'systemd/network/10-kiboto-.*\\.link'"
+check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
 
 # The network moved from ifupdown to networkd at the first start; the next start is the first one
 # on networkd alone. A broken .network or .link file cut every install-image machine off there.

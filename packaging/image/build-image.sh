@@ -24,6 +24,7 @@ cp "$here/preseed.cfg" "$work/preseed.cfg"
 [ -n "$extra" ] && cat "$extra" >> "$work/preseed.cfg"
 cp "$here/preseed-mirror-luks.cfg" "$work/preseed-mirror-luks.cfg"
 cp "$here/late.sh" "$work/late.sh"
+cp "$here/boot-files.sh" "$work/boot-files.sh"
 debian=$(basename "$iso")
 version=$(echo "$debian" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 sed -e "s|@DEBIAN_IMAGE@|$debian|g" -e "s|@DEBIAN_VERSION@|${version:-13}|g" "$here/NOTICE.txt" > "$work/NOTICE.txt"
@@ -108,6 +109,7 @@ xorriso -indev "$iso" -outdev "$out" $keys $offline \
   -map "$work/preseed.cfg" /kiboto/preseed.cfg \
   -map "$work/preseed-mirror-luks.cfg" /kiboto/preseed-mirror-luks.cfg \
   -map "$work/late.sh" /kiboto/late.sh \
+  -map "$work/boot-files.sh" /kiboto/boot-files.sh \
   -map "$work/install.sh" /kiboto/install.sh \
   -map "$work/NOTICE.txt" /kiboto/NOTICE.txt \
   -map "$work/brand.cpio.gz" /kiboto/brand.cpio.gz \

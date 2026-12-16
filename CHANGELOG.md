@@ -362,6 +362,8 @@ Drive Health › a drive › What changed: the same event repeated on one day sh
 
 Sync with your computer: when a person may no longer change a folder (its access list, a group, their role or their account changed), their computers stop syncing that folder within seconds, and an hourly check catches the rest. The computer keeps its files and its other folders; each change is written in the security log. Computers added in Syncthing's own page are left as they are.
 
+Kiboto OS installs faster: the install image builds the machine's start-up files (initramfs) once, at the end, for one kernel, instead of about eleven times for two kernels while packages install, and the install that follows at the first start builds them once instead of about three times. The installer's last step checks that the file was built and that the boot menu starts it, and stops with an error if not. The manual pages' index is built once too. Updates of an installed machine are unchanged.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
