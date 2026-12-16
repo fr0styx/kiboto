@@ -72,5 +72,10 @@
   "zh-photos": 5600,
   "zh-settings": 36400,
   "zh-videos": 6600,
-  "zh-vms": 23200
+  "zh-vms": 23200,
+  "en-editor": 3500,
+  "de-editor": 3500,
+  "zh-editor": 3500,
+  "fr-editor": 3500,
+  "es-editor": 3500
 }

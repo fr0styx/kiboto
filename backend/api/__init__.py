@@ -37,6 +37,7 @@ from backend.api.docker import router as docker_router
 from backend.api.drive_check import router as drive_check_router
 from backend.api.drives import router as drives_router
 from backend.api.duplicate_files import router as duplicate_files_router
+from backend.api.editor import router as editor_router  # noqa: E402
 from backend.api.encrypted_folders import router as encrypted_folders_router
 from backend.api.family_access import router as family_access_router
 from backend.api.family_filter import router as family_filter_router
@@ -126,6 +127,7 @@ api_router.include_router(jobs_router)
 api_router.include_router(setup_router)
 api_router.include_router(snapshots_router)
 api_router.include_router(file_versions_router)
+api_router.include_router(editor_router)
 api_router.include_router(damaged_files_router)
 api_router.include_router(offsite_router)
 api_router.include_router(passkeys_router)

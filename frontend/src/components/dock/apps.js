@@ -221,6 +221,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openVideosApp())
         .catch((err) => console.error('Could not open Videos:', err)),
   }),
+  editor: registered('editor', {
+    launch: (opts = null) =>
+      import('../editor-app/editor-app.js')
+        .then((m) => m.openEditorApp(opts))
+        .catch((err) => console.error('Could not open Editor:', err)),
+  }),
   activity: registered('activity', {
     // sign-ins and changes: everyone's own, the household's for administrators and Auditors. In
     // Spotlight and Settings → Security; on nobody's desktop or dock until they put it there
@@ -340,13 +346,13 @@ export const APP_VIEW_OPENERS = {
 // the dock does; a tool or Settings place of the registry without a dock launcher opens by its route
 // (`view`: one of the app's views, a search result of its own: app-registry.js APP_VIEWS; an old id that
 // is now a view inside another app opens that app there: VIEW_ALIASES)
-KibotoEventBus.on?.('app:open', (/** @type {{id?: string, view?: string}} */ d) => {
+KibotoEventBus.on?.('app:open', (/** @type {{id?: string, view?: string, arg?: any}} */ d) => {
   const moved = movedTo(d?.id || '');
   if (moved) return openAt(moved.app, moved.view, d?.id);
   const id = canonicalAppId(d?.id || ''); // a desktop shortcut saved with an older id
   if (d?.view) return openAt(id, d.view);
-  const app = /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id];
-  if (app?.launch) return app.launch();
+  const app = /** @type {Record<string, {launch?: (arg?: any) => any}>} */ (KNOWN_APPS)[id];
+  if (app?.launch) return app.launch(d?.arg);
   const route = appById(id)?.route;
   if (route && ROUTES[route]) ROUTES[route]();
 });

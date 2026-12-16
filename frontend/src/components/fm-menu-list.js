@@ -21,6 +21,8 @@ import { html, raw } from '../html.js';
  */
 
 const ZIP_RE = /\.(zip|tar|tar\.gz|tgz)$/i;
+const EDITABLE_RE =
+  /(\.(md|markdown|mdx|txt|text|log|json|jsonc|yaml|yml|toml|ini|cfg|conf|env|properties|sh|bash|zsh|fish|py|js|mjs|cjs|jsx|ts|mts|tsx|css|scss|html|htm|xml|svg|sql|csv|tsv|dockerfile|service|timer|socket|mount|caddyfile)|^(dockerfile|makefile|caddyfile|\.env(\..*)?|\.gitignore|\.dockerignore|\.editorconfig))$/i;
 
 /** @param {string} act @param {string} icon @param {string} label @param {Partial<MenuEntry>} [more] */
 function entry(act, icon, label, more = {}) {
@@ -126,6 +128,7 @@ export function actionList(c) {
     icons: iconRow(c, one, item),
     main: keep([
       [
+        one && !dir && EDITABLE_RE.test(name) && entry('open-editor', '📝', t('fmmenu.open_editor', 'Open in Editor')),
         one && !dir && c.disc && entry('open-image', '💿', t('fmiso.open_folder', 'Open as folder')),
         dir && entry('new-window', '🪟', t('fm.ctx_new_window', 'Open in a new window')),
         dir && c.canTab && entry('new-tab', '🗂', t('fmtab.ctx_new_tab', 'Open in a new tab')),

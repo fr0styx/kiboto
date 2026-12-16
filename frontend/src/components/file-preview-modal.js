@@ -4,6 +4,7 @@ import { escapeHtml, copyText, scrollMotion } from '../utils.js';
 import { t } from '../i18n.js';
 import { serverSaid } from '../server-text.js';
 import { showToast } from '../toast.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 import { formatBytes } from '../format.js';
 import { ICONS, isImageName, isPreviewableName, loadFolderGallery, renderMarkdown } from './viewer-kit.js';
@@ -207,6 +208,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
           <div class="quicklook-btn-group">
             <button type="button" class="quicklook-btn" id="ql-info-toggle" style="display:none;" title="${t('preview.info', 'Photo details & EXIF')}" data-i18n-title="preview.info" aria-label="${t('preview.info', 'Photo details & EXIF')}" data-i18n-aria-label="preview.info" aria-pressed="false">${ICONS.info}</button>
             <button type="button" class="quicklook-btn" id="ql-filmstrip-toggle" style="display:none;" title="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-title="preview.filmstrip" aria-label="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-aria-label="preview.filmstrip" aria-pressed="true">${ICONS.filmstrip}</button>
+            <button type="button" class="quicklook-btn" id="ql-edit-btn" hidden title="${t('preview.edit', 'Open in Editor')}" data-i18n-title="preview.edit" aria-label="${t('preview.edit', 'Open in Editor')}" data-i18n-aria-label="preview.edit">${ICONS.edit}</button>
             <button type="button" class="quicklook-btn" id="quicklook-copy-btn" title="${t('preview.copy', 'Copy image')}" aria-label="${t('preview.copy', 'Copy image')}">${ICONS.copy}</button>
             <button type="button" class="quicklook-btn" id="ql-download-btn" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download" aria-label="${t('preview.download', 'Download')}" data-i18n-aria-label="preview.download">${ICONS.download}</button>
             <button type="button" class="quicklook-btn" id="ql-maximize-btn" title="${t('preview.maximize', 'Fullscreen (F)')}" aria-label="${t('preview.maximize', 'Fullscreen (F)')}">${ICONS.maximize}</button>
@@ -298,6 +300,12 @@ function bindModalGlobalEvents(overlay) {
 
   const copyBtn = overlay.querySelector('#quicklook-copy-btn');
   copyBtn?.addEventListener('click', () => triggerCopy());
+  const editBtn = overlay.querySelector('#ql-edit-btn');
+  editBtn?.addEventListener('click', () => {
+    const targetPath = _currentPath;
+    closeFilePreviewModal();
+    if (targetPath) KibotoEventBus.emit('app:open', { id: 'editor', arg: { path: targetPath } });
+  });
 
   _previewKeydownListener = (e) => {
     // a dialog over the viewer (rename, confirm, share) has the keys
@@ -387,6 +395,8 @@ async function loadCurrentItem() {
   const imgTools = _activePreviewModal.querySelector('#quicklook-image-tools');
   const infoBtn = _activePreviewModal.querySelector('#ql-info-toggle');
   const filmstripBtn = _activePreviewModal.querySelector('#ql-filmstrip-toggle');
+  const editBtnTop = _activePreviewModal.querySelector('#ql-edit-btn');
+  if (editBtnTop) editBtnTop.hidden = true;
 
   if (titleEl) {
     titleEl.textContent = _currentName;
@@ -488,6 +498,8 @@ async function loadCurrentItem() {
       if (imgTools) imgTools.style.display = 'none';
       if (infoBtn) infoBtn.style.display = 'none';
       if (filmstripBtn) filmstripBtn.style.display = 'none';
+      const editBtnEl = document.getElementById('ql-edit-btn');
+      if (editBtnEl) editBtnEl.hidden = res.type !== 'text';
 
       if (res.type === 'media') {
         await renderMedia(bodyEl, metaEl, res);

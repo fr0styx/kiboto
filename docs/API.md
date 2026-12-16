@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1457 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1459 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -486,6 +486,13 @@ request and response schemas.
 | `POST` | `/api/v1/drives/{dev}/out-of-use` | `*` | Takes a pool's drive out of use before it is pulled; the pool keeps working from its other drives |
 | `GET` | `/api/v1/drives/{dev}/replace-guide` | any of `storage:read`, `system:view` | What "Replace this drive" shows: its bay, its pool and what the pool's copies mean now, an empty drive to take its place, and a replaceme… |
 | `GET` | `/api/v1/drives/{key}/timeline` | any of `storage:read`, `system:view` | A drive's story, newest first: verdict changes, first errors, self-tests, firmware and device-name changes, hot days and the owner's dates |
+
+### Editor
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/fs/editor/read` | any of `shares:read`, `storage:read`, `system:view` | Reads a bounded UTF-8 text file for the built-in Editor app |
+| `PUT` | `/api/v1/fs/editor/save` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Atomically saves a UTF-8 text file with ETag conflict detection |
 
 ### File System & Shares
 

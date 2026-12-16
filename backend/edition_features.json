@@ -626,6 +626,11 @@
    "linux": "host",
    "os": "yes"
   },
+  "text_editor": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "time_locked_snapshots": {
    "beside": "no",
    "linux": "check",

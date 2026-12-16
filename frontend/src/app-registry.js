@@ -93,6 +93,17 @@ export const APPS = [
     windowId: 'videos',
     desktopIconId: 'videos-desktop-icon',
   },
+  {
+    id: 'editor',
+    kind: 'app',
+    title: () => t('ed.title', 'Editor'),
+    subtitle: () => t('ed.sub', 'Edit text, Markdown and config files'),
+    icon: '#i-editor',
+    group: 'files',
+    keywords: ['editor', 'text editor', 'code', 'markdown', 'yaml', 'json', 'config', 'edit', 'notepad'],
+    route: 'editor',
+    windowId: 'editor',
+  },
   // Installed apps
   {
     id: 'containers',

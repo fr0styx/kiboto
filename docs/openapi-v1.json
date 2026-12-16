@@ -12116,6 +12116,183 @@
     "title": "DriveUseAnswer",
     "type": "object"
    },
+   "EditorReadResponse": {
+    "properties": {
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "encoding": {
+      "default": "utf-8",
+      "title": "Encoding",
+      "type": "string"
+     },
+     "eol": {
+      "enum": [
+       "lf",
+       "crlf"
+      ],
+      "title": "Eol",
+      "type": "string"
+     },
+     "etag": {
+      "title": "Etag",
+      "type": "string"
+     },
+     "language": {
+      "title": "Language",
+      "type": "string"
+     },
+     "mtime_ns": {
+      "title": "Mtime Ns",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "writable": {
+      "title": "Writable",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "content",
+     "size",
+     "mtime_ns",
+     "etag",
+     "eol",
+     "writable",
+     "language"
+    ],
+    "title": "EditorReadResponse",
+    "type": "object"
+   },
+   "EditorSaveRequest": {
+    "properties": {
+     "content": {
+      "default": "",
+      "title": "Content",
+      "type": "string"
+     },
+     "create_only": {
+      "default": false,
+      "title": "Create Only",
+      "type": "boolean"
+     },
+     "eol": {
+      "anyOf": [
+       {
+        "enum": [
+         "lf",
+         "crlf"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Eol"
+     },
+     "expected_etag": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Etag"
+     },
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "EditorSaveRequest",
+    "type": "object"
+   },
+   "EditorSaveResponse": {
+    "properties": {
+     "dirs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dirs",
+      "type": "array"
+     },
+     "eol": {
+      "enum": [
+       "lf",
+       "crlf"
+      ],
+      "title": "Eol",
+      "type": "string"
+     },
+     "etag": {
+      "title": "Etag",
+      "type": "string"
+     },
+     "language": {
+      "title": "Language",
+      "type": "string"
+     },
+     "mtime_ns": {
+      "title": "Mtime Ns",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "size",
+     "mtime_ns",
+     "etag",
+     "eol",
+     "language"
+    ],
+    "title": "EditorSaveResponse",
+    "type": "object"
+   },
    "EjectIsoResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/eject",
@@ -106270,6 +106447,100 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/editor/read": {
+   "get": {
+    "description": "Reads a bounded UTF-8 text file for the built-in Editor app.",
+    "operationId": "fs_editor_read_api_v1_fs_editor_read_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EditorReadResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Editor Read",
+    "tags": [
+     "Editor"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/editor/save": {
+   "put": {
+    "description": "Atomically saves a UTF-8 text file with ETag conflict detection.",
+    "operationId": "fs_editor_save_api_v1_fs_editor_save_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EditorSaveRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EditorSaveResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Editor Save",
+    "tags": [
+     "Editor"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
     ]
    }
   },

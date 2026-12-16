@@ -18,6 +18,7 @@ export const ROUTE_SCOPES = {
   'apps/map': ['containers:read', 'containers:manage'],
   // Free up space (File Explorer's view since D3): the duplicate search's rule (backend/api/duplicate_files.py)
   duplicates: ['shares:read', 'storage:read', 'system:view'],
+  editor: ['shares:read', 'storage:read', 'system:view'],
   // listing one's links (backend/api/files/share_links.py _OWN_LINKS); making one: ROUTE_ALSO
   links: ['files:read', 'shares:user_write', 'storage:read', 'storage:admin'],
   storage: ['storage:read'],

@@ -3095,6 +3095,8 @@ export class FileManagerWindow {
       openImageFile(this.fileList.find((f) => f.path === path) || { path }, true);
     } else if (act === 'preview') {
       openFilePreviewModal(path, oldName);
+    } else if (act === 'open-editor') {
+      KibotoEventBus.emit('app:open', { id: 'editor', arg: { path } });
     } else if (act === 'share') {
       openShareLinkModal(path, oldName);
     } else if (act === 'ask-files') {
