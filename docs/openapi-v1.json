@@ -41157,6 +41157,40 @@
     "title": "HostKeepRequest",
     "type": "object"
    },
+   "HostPermitRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "title": "HostPermitRequest",
+    "type": "object"
+   },
+   "HostPermitResponse": {
+    "properties": {
+     "expires_in": {
+      "default": 60,
+      "title": "Expires In",
+      "type": "integer"
+     },
+     "permit": {
+      "title": "Permit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "permit"
+    ],
+    "title": "HostPermitResponse",
+    "type": "object"
+   },
    "HostPowersPassword": {
     "description": "An administrator's password (and code), for a terminal or a command into an app with host powers.",
     "properties": {
@@ -68595,6 +68629,34 @@
     "title": "PutVmSnapshotScheduleResponse",
     "type": "object"
    },
+   "QuickCheckItem": {
+    "properties": {
+     "cmd": {
+      "title": "Cmd",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "scope": {
+      "default": "both",
+      "title": "Scope",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "cmd"
+    ],
+    "title": "QuickCheckItem",
+    "type": "object"
+   },
    "QuietNightIn": {
     "properties": {
      "enabled": {
@@ -76758,6 +76820,144 @@
      "hot_max"
     ],
     "title": "TempLimitsView",
+    "type": "object"
+   },
+   "TerminalContainerTarget": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "image": {
+      "default": "",
+      "title": "Image",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "state": {
+      "default": "",
+      "title": "State",
+      "type": "string"
+     },
+     "status": {
+      "default": "",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "TerminalContainerTarget",
+    "type": "object"
+   },
+   "TerminalSettingsRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "title": "Current Password",
+      "type": "string"
+     },
+     "host_shell_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host Shell Enabled"
+     },
+     "idle_timeout_seconds": {
+      "anyOf": [
+       {
+        "maximum": 3600.0,
+        "minimum": 60.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Idle Timeout Seconds"
+     },
+     "mfa_code": {
+      "default": "",
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "title": "TerminalSettingsRequest",
+    "type": "object"
+   },
+   "TerminalSettingsResponse": {
+    "properties": {
+     "host_shell_enabled": {
+      "title": "Host Shell Enabled",
+      "type": "boolean"
+     },
+     "idle_timeout_seconds": {
+      "title": "Idle Timeout Seconds",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "host_shell_enabled",
+     "idle_timeout_seconds"
+    ],
+    "title": "TerminalSettingsResponse",
+    "type": "object"
+   },
+   "TerminalTargetsResponse": {
+    "properties": {
+     "containers": {
+      "items": {
+       "$ref": "#/components/schemas/TerminalContainerTarget"
+      },
+      "title": "Containers",
+      "type": "array"
+     },
+     "edition": {
+      "title": "Edition",
+      "type": "string"
+     },
+     "host_shell_available": {
+      "title": "Host Shell Available",
+      "type": "boolean"
+     },
+     "host_shell_enabled": {
+      "title": "Host Shell Enabled",
+      "type": "boolean"
+     },
+     "idle_timeout_seconds": {
+      "title": "Idle Timeout Seconds",
+      "type": "integer"
+     },
+     "max_tabs": {
+      "title": "Max Tabs",
+      "type": "integer"
+     },
+     "quick_checks": {
+      "items": {
+       "$ref": "#/components/schemas/QuickCheckItem"
+      },
+      "title": "Quick Checks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "edition",
+     "host_shell_available",
+     "host_shell_enabled",
+     "idle_timeout_seconds",
+     "max_tabs"
+    ],
+    "title": "TerminalTargetsResponse",
     "type": "object"
    },
    "TestBackupPlanResponse": {
@@ -140215,6 +140415,125 @@
     "x-required-scopes": [
      "system:power",
      "system:manage"
+    ]
+   }
+  },
+  "/api/v1/terminal/host/permit": {
+   "post": {
+    "description": "Verifies an administrator's password (+ MFA) and issues a 60-second host shell permit.",
+    "operationId": "post_host_terminal_permit_api_v1_terminal_host_permit_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HostPermitRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HostPermitResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Host Terminal Permit",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/terminal/settings": {
+   "put": {
+    "description": "Updates opt-in host shell availability and idle timeout (enabling requires admin re-auth).",
+    "operationId": "put_terminal_settings_api_v1_terminal_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TerminalSettingsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalSettingsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Terminal Settings",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/terminal/targets": {
+   "get": {
+    "description": "Lists available shell targets (host shell + running containers) for the Terminal app.",
+    "operationId": "get_terminal_targets_api_v1_terminal_targets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TerminalTargetsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Terminal Targets",
+    "tags": [
+     "Terminal"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

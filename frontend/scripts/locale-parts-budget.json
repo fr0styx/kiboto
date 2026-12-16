@@ -77,5 +77,10 @@
   "de-editor": 3500,
   "zh-editor": 3500,
   "fr-editor": 3500,
-  "es-editor": 3500
+  "es-editor": 3500,
+  "en-terminal": 3500,
+  "de-terminal": 3500,
+  "zh-terminal": 3500,
+  "fr-terminal": 3500,
+  "es-terminal": 3500
 }

@@ -221,6 +221,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openVideosApp())
         .catch((err) => console.error('Could not open Videos:', err)),
   }),
+  terminal: registered('terminal', {
+    launch: (opts = null) =>
+      import('../terminal-app/terminal-app.js')
+        .then((m) => m.openTerminalApp(opts))
+        .catch((err) => console.error('Could not open Terminal:', err)),
+  }),
   editor: registered('editor', {
     launch: (opts = null) =>
       import('../editor-app/editor-app.js')

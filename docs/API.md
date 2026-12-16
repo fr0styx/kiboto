@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1459 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1462 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1583,6 +1583,14 @@ request and response schemas.
 | `GET` | `/api/v1/lcd_status` | any of `hardware:read`, `system:view` | Get Lcd Status |
 | `GET` | `/api/v1/stats` | signed in | Get Stats |
 | `GET` | `/api/v1/stats/stream` | signed in ⏱ | Stats Stream |
+
+### Terminal
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/terminal/host/permit` | `system:config` | Verifies an administrator's password (+ MFA) and issues a 60-second host shell permit |
+| `PUT` | `/api/v1/terminal/settings` | `system:config` | Updates opt-in host shell availability and idle timeout (enabling requires admin re-auth) |
+| `GET` | `/api/v1/terminal/targets` | `system:config` | Lists available shell targets (host shell + running containers) for the Terminal app |
 
 ### Thermal & Fan Control
 

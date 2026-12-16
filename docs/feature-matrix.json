@@ -394,6 +394,14 @@
           "note": "Multi-tab browser editor in Start and Spotlight (also opened from Files via Open in Editor or Quick Look’s Edit button) for UTF-8 text, Markdown, YAML, JSON, configs, and scripts up to 2 MB, with syntax highlighting, Markdown split preview, Find & Replace, earlier-version diff, ETag conflict protection, and atomic saves that respect folder permissions."
         },
         {
+          "id": "web_terminal",
+          "name": "Built-in multi-tab Terminal (host & containers)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Admin-only multi-tab browser terminal in Start and Spotlight using bundled xterm.js: opens running Docker container shells on every edition and an interactive host PTY shell (default-on on Kiboto OS, opt-in on Companion), gated by fresh administrator password/MFA elevation, idle timeout, read-only quick diagnostic checks, and History session audit logging."
+        },
+        {
           "id": "fm_big_folders",
           "name": "Files: big folders, a choice per clash, and batch rename and recent files on the server",
           "beside": "check",

@@ -751,6 +751,11 @@
    "linux": "check",
    "os": "check"
   },
+  "web_terminal": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "zero_vpn_remote": {
    "beside": "yes",
    "linux": "yes",

@@ -40,6 +40,7 @@ export const PARTS = {
   photos: ['src/components/photos-app/photos-app.js'],
   // the Settings window's markup is put in the page by management-dom.js, which waits for these words first
   settings: ['src/components/management.js', 'src/windows/management-window.html'],
+  terminal: ['src/components/terminal-app/terminal-app.js'],
   videos: ['src/components/videos/videos-app.js'],
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
 };

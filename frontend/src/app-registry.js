@@ -104,6 +104,17 @@ export const APPS = [
     route: 'editor',
     windowId: 'editor',
   },
+  {
+    id: 'terminal',
+    kind: 'app',
+    title: () => t('term.title', 'Terminal'),
+    subtitle: () => t('term.sub', 'Admin host and container shell'),
+    icon: '#i-terminal',
+    group: 'tools',
+    keywords: ['terminal', 'shell', 'bash', 'ssh', 'console', 'cli', 'command line', 'container shell'],
+    route: 'terminal',
+    windowId: 'terminal',
+  },
   // Installed apps
   {
     id: 'containers',

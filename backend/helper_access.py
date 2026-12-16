@@ -127,6 +127,7 @@ NEVER = (
     # terminals and screens
     "/api/docker/containers/{x}/exec",
     "/api/docker/containers/{x}/terminal",
+    "/api/terminal",
     "/api/vms/{x}/console",
     "/api/vms/{x}/serial",
     "/api/vms/{x}/desktop",
