@@ -55,13 +55,16 @@ def test_stable_waits_for_an_install_from_the_releases_image():
     import yaml
 
     wf = yaml.safe_load(_read(".github", "workflows", "promote.yml"))
-    names = [s.get("name", "") for s in wf["jobs"]["promote"]["steps"]]
-    iso = names.index("Install Kiboto OS from the release's install image")
-    assert iso < names.index("Verify and retag the soaked images") < names.index("Mark the release as the latest")
-    step = wf["jobs"]["promote"]["steps"][iso]
+    jobs = wf["jobs"]
+    assert "verify-iso" in jobs["promote"]["needs"]
+    assert "needs.verify-iso.result == 'success'" in jobs["promote"]["if"]
+    names = [s.get("name", "") for s in jobs["promote"]["steps"]]
+    assert names.index("Verify and retag the soaked images") < names.index("Mark the release as the latest")
+    iso_steps = jobs["verify-iso"]["steps"]
+    step = next(s for s in iso_steps if s.get("name") == "Install Kiboto OS from the release's install image")
     assert 'KB_ISO_FROM="$GITHUB_WORKSPACE/release"' in step["run"] and "iso_install_check.sh" in step["run"]
-    release = next(s for s in wf["jobs"]["promote"]["steps"] if s.get("name") == "Checkout the release")
-    assert release["with"]["ref"] == "${{ steps.pick.outputs.tag }}" and release["with"]["path"] == "release"
+    release = next(s for s in iso_steps if s.get("name") == "Checkout the release")
+    assert release["with"]["ref"] == "${{ needs.pick.outputs.tag }}" and release["with"]["path"] == "release"
 
 
 def test_stable_waits_for_the_update_from_the_previous_release_with_default_settings():
@@ -71,14 +74,20 @@ def test_stable_waits_for_the_update_from_the_previous_release_with_default_sett
     import yaml
 
     wf = yaml.safe_load(_read(".github", "workflows", "promote.yml"))
-    steps = wf["jobs"]["promote"]["steps"]
-    names = [s.get("name", "") for s in steps]
-    upd = names.index("Update from the previous release with default settings")
-    assert names.index("Install Kiboto OS from the release's install image") < upd
-    assert upd < names.index("Verify and retag the soaked images")
-    run = steps[upd]["run"]
-    assert 'KB_OS_FROM="$IMAGE@$from" KB_OS_SIGNED=1 sh scripts/os_install_check.sh "$IMAGE@$digest"' in run
-    assert "$0 == v {exit}" in run  # only a release before this one
+    jobs = wf["jobs"]
+    assert "verify-upgrade" in jobs["promote"]["needs"]
+    assert "needs.verify-upgrade.result == 'success'" in jobs["promote"]["if"]
+    upd_step = next(
+        s
+        for s in jobs["verify-upgrade"]["steps"]
+        if s.get("name") == "Update from the previous release with default settings"
+    )
+    assert (
+        'KB_OS_FROM="$IMAGE@$FROM_DIGEST" KB_OS_SIGNED=1 sh scripts/os_install_check.sh "$IMAGE@$DIGEST"'
+        in upd_step["run"]
+    )
+    pick_run = "\n".join(str(s.get("run", "")) for s in jobs["pick"]["steps"])
+    assert "$0 == v {exit}" in pick_run  # only a release before this one
 
 
 def test_a_signed_update_keeps_the_machines_own_settings():

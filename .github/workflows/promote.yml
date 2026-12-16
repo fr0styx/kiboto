@@ -1,11 +1,10 @@
 name: Promote release
 
 # OPS-07: a version tag publishes :beta (ci.yml), and the release job then starts this workflow
-# for that version at once: it installs the release's install image for real, moves :latest,
-# :stable and MAJOR.MINOR (and the -core variants) to that same signed image and marks the GitHub
-# release as the latest. Nothing is rebuilt. Since 1 Dec 2026 every release is the latest as soon
-# as these checks pass (the owner's choice): there is no soak and no weekly train any more. The
-# daily schedule promotes a release whose own run did not finish.
+# for that version at once: it installs the release's install image for real and updates from the
+# previous release with default settings (in parallel jobs), moves :latest, :stable and MAJOR.MINOR
+# (and the -core variants) to that same signed image and marks the GitHub release as the latest.
+# Nothing is rebuilt.
 #
 # Stop a promotion: set the repository variable HOLD_RELEASES (Settings > Secrets and
 #   variables > Actions > Variables) to the version, e.g. v1.9.3, or to "all".
@@ -27,9 +26,7 @@ on:
         default: false
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: promote-release
@@ -41,8 +38,23 @@ env:
   OLD_IMAGE: ghcr.io/fr0styx/zettnas-toolkit  # until 2.2: installs made before the rebrand pull this name
 
 jobs:
-  promote:
+  pick:
+    name: Select release to promote
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      go: ${{ steps.pick.outputs.go }}
+      tag: ${{ steps.pick.outputs.tag }}
+      version: ${{ steps.pick.outputs.version }}
+      minor: ${{ steps.pick.outputs.minor }}
+      id: ${{ steps.pick.outputs.id }}
+      name: ${{ steps.pick.outputs.name }}
+      digest: ${{ steps.resolve.outputs.digest }}
+      prev: ${{ steps.resolve.outputs.prev }}
+      from_digest: ${{ steps.resolve.outputs.from_digest }}
     steps:
       - name: Pick the release
         id: pick
@@ -110,96 +122,202 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
+      - name: Resolve release and previous digests
         if: steps.pick.outputs.go == 'true'
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-
-      - name: Checkout the tools
-        if: steps.pick.outputs.go == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Checkout the release
-        if: steps.pick.outputs.go == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ steps.pick.outputs.tag }}
-          path: release
-          persist-credentials: false
-
-      # Stable gets only a release whose install image was installed for real: the release's own
-      # install script and installer files, built with these tools, in a fresh virtual machine
-      # (scripts/iso_install_check.sh). Nothing is retagged when it fails.
-      - name: Install Kiboto OS from the release's install image
-        if: steps.pick.outputs.go == 'true'
+        id: resolve
         env:
           VERSION: ${{ steps.pick.outputs.version }}
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
           digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-          KB_ISO_FROM="$GITHUB_WORKSPACE/release" sh scripts/iso_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
-      # The update every machine on the previous release takes, with that machine's own settings:
-      # the earlier release must accept this one's tag signature and switch to it through the root
-      # service, keeping a pool, a shared folder and a file (scripts/os_install_check.sh with
-      # KB_OS_FROM and KB_OS_SIGNED). CI's own update trial runs before signing, so it lets the
-      # machine take unsigned images; this one does not. Nothing is retagged when it fails.
-      - name: Update from the previous release with default settings
-        if: steps.pick.outputs.go == 'true'
-        env:
-          VERSION: ${{ steps.pick.outputs.version }}
-        run: |
-          set -euo pipefail
+          case "$digest" in sha256:*) ;; *) echo "::error::no digest for $VERSION"; exit 1 ;; esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
           prev=$(git ls-remote --tags --refs "https://github.com/${{ github.repository }}" 'v*' \
             | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
             | sort -t. -k1,1n -k2,2n -k3,3n | awk -v v="$VERSION" '$0 == v {exit} {print}' \
-            | while read -r t; do
-                docker buildx imagetools inspect "$IMAGE:$t" >/dev/null 2>&1 && echo "$t"
-              done | tail -1)
-          if [ -z "$prev" ]; then
-            echo "- no published release before $VERSION: the update from it was not tried" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            | sort -r -t. -k1,1n -k2,2n -k3,3n | while read -r t; do
+                if docker buildx imagetools inspect "$IMAGE:$t" >/dev/null 2>&1; then
+                  echo "$t"
+                  break
+                fi
+              done)
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          if [ -n "$prev" ]; then
+            from=$(docker buildx imagetools inspect "$IMAGE:$prev" --format '{{json .Manifest}}' | jq -r .digest)
+            case "$from" in sha256:*) ;; *) echo "::error::no digest for $prev"; exit 1 ;; esac
+            echo "from_digest=$from" >> "$GITHUB_OUTPUT"
+          else
+            echo "from_digest=" >> "$GITHUB_OUTPUT"
           fi
-          from=$(docker buildx imagetools inspect "$IMAGE:$prev" --format '{{json .Manifest}}' | jq -r .digest)
-          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-          echo "- the update from $prev ($from) with default settings:" >> "$GITHUB_STEP_SUMMARY"
-          KB_OS_FROM="$IMAGE@$from" KB_OS_SIGNED=1 sh scripts/os_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Stable gets only a release whose install image was installed for real: the release's own
+  # install script and installer files, built with these tools, in a fresh virtual machine
+  # (scripts/iso_install_check.sh). Runs in parallel with verify-upgrade.
+  verify-iso:
+    name: Install Kiboto OS from release ISO
+    needs: [pick]
+    if: needs.pick.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout the tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.pick.outputs.tag }}
+          path: release
+          persist-credentials: false
+
+      - name: Install Kiboto OS from the release's install image
+        env:
+          DIGEST: ${{ needs.pick.outputs.digest }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
+          KB_ISO_FROM="$GITHUB_WORKSPACE/release" sh scripts/iso_install_check.sh "$IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The update every machine on the previous release takes, with that machine's own settings:
+  # the earlier release must accept this one's tag signature and switch to it through the root
+  # service, keeping a pool, a shared folder and a file (KB_OS_FROM + KB_OS_SIGNED=1).
+  # Runs in parallel with verify-iso and reuses the prepared Debian 13 disk cache when available.
+  verify-upgrade:
+    name: Update from previous release (signed)
+    needs: [pick]
+    if: needs.pick.outputs.go == 'true' && needs.pick.outputs.prev != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout the tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Which prepared disk fits
+        id: key
+        run: |
+          set -euo pipefail
+          debian=$(curl -fsSL --retry 5 --retry-delay 10 https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS \
+            | grep ' debian-13-generic-amd64.qcow2$' | cut -c1-16)
+          [ -n "$debian" ]
+          ours=$(cat packaging/install.sh scripts/os_install_check.sh scripts/update_start.py | sha256sum | cut -c1-16)
+          echo "key=kb-os-prepared-v1-$ours-$debian" >> "$GITHUB_OUTPUT"
+
+      - name: A prepared disk from an earlier run
+        id: prepared
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: prepared.qcow2
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Update from the previous release with default settings
+        env:
+          PREV: ${{ needs.pick.outputs.prev }}
+          FROM_DIGEST: ${{ needs.pick.outputs.from_digest }}
+          DIGEST: ${{ needs.pick.outputs.digest }}
+          KB_OS_PREPARED: ${{ steps.prepared.outputs.cache-hit == 'true' && format('{0}/prepared.qcow2', github.workspace) || '' }}
+        run: |
+          set -euo pipefail
+          echo "- the update from $PREV ($FROM_DIGEST) with default settings:" >> "$GITHUB_STEP_SUMMARY"
+          KB_OS_FROM="$IMAGE@$FROM_DIGEST" KB_OS_SIGNED=1 sh scripts/os_install_check.sh "$IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: Verify signatures, retag & mark latest
+    needs: [pick, verify-iso, verify-upgrade]
+    if: always() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && (needs.verify-upgrade.result == 'success' || needs.verify-upgrade.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Install cosign
-        if: steps.pick.outputs.go == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Verify and retag the soaked images
-        if: steps.pick.outputs.go == 'true'
         env:
-          VERSION: ${{ steps.pick.outputs.version }}
-          MINOR: ${{ steps.pick.outputs.minor }}
+          VERSION: ${{ needs.pick.outputs.version }}
+          MINOR: ${{ needs.pick.outputs.minor }}
         run: |
           set -euo pipefail
+          # Phase 1: inspect and verify every cosign signature in parallel before moving any tag
+          pids=""
+          i=0
           for image in "$IMAGE" "$OLD_IMAGE"; do
             for suffix in "" "-core"; do
-              src="$image:${VERSION}${suffix}"
-              # a release from before the rebrand exists under the old name only
-              if ! digest=$(docker buildx imagetools inspect "$src" --format '{{json .Manifest}}' | jq -r .digest); then
-                echo "- $src: not published under this name, skipped" >> "$GITHUB_STEP_SUMMARY"; continue
-              fi
-              # Stable takes only the signature made for this very version tag: one made for the
-              # main branch, or for another version, does not make an image a release
-              cosign verify "$image@$digest" \
-                --certificate-identity-regexp "^https://github\\.com/fr0styx/kiboto/\\.github/workflows/ci\\.yml@refs/tags/v${VERSION//./\\.}\$" \
-                --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+              i=$((i + 1))
+              (
+                src="$image:${VERSION}${suffix}"
+                # a release from before the rebrand exists under the old name only
+                if ! digest=$(docker buildx imagetools inspect "$src" --format '{{json .Manifest}}' | jq -r .digest); then
+                  echo "- $src: not published under this name, skipped" > "/tmp/promote-$i.md"
+                  : > "/tmp/promote-$i.target"
+                  exit 0
+                fi
+                # Stable takes only the signature made for this very version tag: one made for the
+                # default branch, or for another version, does not make an image a release
+                cosign verify "$image@$digest" \
+                  --certificate-identity-regexp "^https://github\\.com/fr0styx/kiboto/\\.github/workflows/ci\\.yml@refs/tags/v${VERSION//./\\.}\$" \
+                  --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+                printf '%s\t%s\t%s\n' "$image" "$suffix" "$digest" > "/tmp/promote-$i.target"
+              ) &
+              pids="$pids $!"
+            done
+          done
+          for pid in $pids; do wait "$pid"; done
+          # Phase 2: all signatures verified; retag every variant in parallel
+          pids=""
+          for f in /tmp/promote-*.target; do
+            [ -s "$f" ] || continue
+            idx=${f#/tmp/promote-}; idx=${idx%.target}
+            IFS="$(printf '\t')" read -r image suffix digest < "$f"
+            (
               docker buildx imagetools create \
                 -t "$image:latest${suffix}" -t "$image:stable${suffix}" -t "$image:${MINOR}${suffix}" \
                 "$image@$digest"
-              echo "- $image:latest${suffix}, :stable${suffix}, :${MINOR}${suffix} -> $digest (signature verified)" >> "$GITHUB_STEP_SUMMARY"
-            done
+              echo "- $image:latest${suffix}, :stable${suffix}, :${MINOR}${suffix} -> $digest (signature verified)" > "/tmp/promote-$idx.md"
+            ) &
+            pids="$pids $!"
           done
+          for pid in $pids; do wait "$pid"; done
+          cat /tmp/promote-*.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Mark the release as the latest
-        if: steps.pick.outputs.go == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RID: ${{ steps.pick.outputs.id }}
-          NAME: ${{ steps.pick.outputs.name }}
+          RID: ${{ needs.pick.outputs.id }}
+          NAME: ${{ needs.pick.outputs.name }}
         run: |
           gh api -X PATCH "repos/${{ github.repository }}/releases/$RID" \
             -F prerelease=false -f make_latest=true -f name="${NAME% (beta)}" > /dev/null

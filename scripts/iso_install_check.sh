@@ -43,7 +43,9 @@ NAME=kb-iso-check-$PORT
 made=""
 if [ -n "${KB_ISO_DIR:-}" ]; then WORK=$KB_ISO_DIR; mkdir -p "$WORK"; else WORK=$(mktemp -d); made=1; fi
 KEY=$WORK/id_ed25519
-SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 -o ServerAliveInterval=15 root@127.0.0.1"
+SSH_CTL=/tmp/kb-iso-ssh-$PORT.sock
+SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ControlMaster=auto -o ControlPath=$SSH_CTL -o ControlPersist=120 root@127.0.0.1"
+ssh_close() { ssh -O exit -o ControlPath="$SSH_CTL" root@127.0.0.1 >/dev/null 2>&1 || true; }
 # Without the network, SSH reaches QEMU's port inside the machine's container, through this relay
 # (the container has no network this machine could reach it by)
 cat > "$WORK/relay.py" <<'RELAY'
@@ -80,6 +82,7 @@ stage() { printf '\n== %s (%s s)\n' "$*" "$(( $(date +%s) - T0 ))"; }
 hide() { sed 's/[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}/(code not shown)/g'; }
 end() {
   rc=$?
+  ssh_close
   if [ "${KB_ISO_KEEP:-0}" = 1 ] && [ "$rc" = 0 ]; then
     say "left running: $SSH"
   else
@@ -199,7 +202,7 @@ vm() {  # vm <qemu args...>: the machine, with the QEMU of the Kiboto image (in 
   # shellcheck disable=SC2086
   docker run -d --name "$NAME" --no-healthcheck $VM_NET --device /dev/kvm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "
     exec qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 4096 -display none \
-      -drive file=/vm/disk.qcow2,if=virtio,format=qcow2 $*" >/dev/null
+      -drive file=/vm/disk.qcow2,if=virtio,format=qcow2,cache=unsafe $*" >/dev/null
 }
 
 stage "Debian's installer, with no questions"
@@ -208,12 +211,12 @@ vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /
 i=0
 while docker inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null | grep -q true; do
   i=$((i + 1))
-  if [ "$i" -gt 720 ]; then  # an hour
+  if [ "$i" -gt 1800 ]; then  # an hour
     say "FAILED: the installer did not finish in an hour. Its screen said last:"
     installer_log
     exit 1
   fi
-  sleep 5
+  sleep 2
 done
 grep -q "Installation complete\|Requesting system reboot\|reboot: Restarting system" "$WORK/install.log" \
   || { say "FAILED: the installer stopped before it finished. Its screen said last:"; installer_log; exit 1; }
@@ -227,8 +230,8 @@ vm "-serial file:/vm/console.log -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-
 i=0
 until $SSH true 2>/dev/null; do
   i=$((i + 1))
-  [ "$i" -gt 72 ] && { say "FAILED: no SSH after 6 minutes. The screen said last:"; tail -c 2000 "$WORK/console.log" | tr -d '\033' | tail -15; exit 1; }
-  sleep 5
+  [ "$i" -gt 180 ] && { say "FAILED: no SSH after 6 minutes. The screen said last:"; tail -c 2000 "$WORK/console.log" | tr -d '\033' | tail -15; exit 1; }
+  sleep 2
 done
 # Kiboto installs itself at the first start (late.sh's kiboto-firstboot), which takes a few minutes
 i=0
@@ -311,17 +314,27 @@ check "update-initramfs is Debian's again and builds on its own" "grep -qx updat
 # The network moved from ifupdown to networkd at the first start; the next start is the first one
 # on networkd alone. A broken .network or .link file cut every install-image machine off there.
 stage "The same after a restart"
+boot_before=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true)
 $SSH "systemctl reboot" >/dev/null 2>&1 || true
-sleep 20
+ssh_close
+if [ -n "$boot_before" ]; then
+  _w=0
+  until boot_now=$($SSH "cat /proc/sys/kernel/random/boot_id" 2>/dev/null) && [ -n "$boot_now" ] && [ "$boot_now" != "$boot_before" ]; do
+    ssh_close
+    _w=$((_w + 1))
+    [ "$_w" -gt 180 ] && break
+    sleep 2
+  done
+fi
 i=0
 until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -q '"status": *"ok"'; do
   i=$((i + 1))
-  if [ "$i" -gt 72 ]; then  # six minutes
+  if [ "$i" -gt 180 ]; then  # six minutes
     say "FAILED: after a restart the machine did not answer over SSH with Kiboto healthy. The screen said last:"
     tail -c 2000 "$WORK/console.log" | tr -d '\033' | tail -15
     exit 1
   fi
-  sleep 5
+  sleep 2
 done
 check "after a restart: Kiboto and its root service are running" "systemctl is-active -q kiboto kiboto-door"
 check "after a restart: systemd-networkd manages the network port" "iface=\$(ip -4 route show default | sed -n \"s/.* dev \\([^ ]*\\).*/\\1/p\" | head -1); networkctl list --no-legend \"\$iface\" | grep -q configured"
