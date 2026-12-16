@@ -273,7 +273,7 @@ describe('Kib’s Settings page', () => {
 
 describe('the person’s Kib choices elsewhere', () => {
   it('puts the helper away when the person turned it off', async () => {
-    document.body.innerHTML = '';
+    document.body.innerHTML = '<button id="kib-buddy"><span class="kib-buddy-label"></span></button>';
     const { initKibBuddy } = await import('../components/kib-buddy.js');
     const btn = initKibBuddy();
     expect(btn.hidden).toBe(false);

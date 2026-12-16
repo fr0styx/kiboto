@@ -342,6 +342,10 @@ RAW adjustments are saved only in the photo's XMP file, as the Camera Raw fields
 
 Snapshots: a shared folder's "Lock for days" is now Lock new snapshots for (Off, 7, 30 or 90 days), which locks against everyone, administrators included. A lock of days set before keeps its meaning (an administrator can still delete such a snapshot with a reason) and shows as "Older lock: N days" until an administrator picks one of the choices for that folder.
 
+Desktop: a refresh shows the desktop as it was left from the first frame: the icons in their places (and the ones the person cannot open left out), the Hardware button, the UPS pill, the Jobs button, Kib's face and the Kiboto mark already there, and the widgets at their size. Only the numbers fill in afterwards.
+
+Desktop widgets: readings show a dash until the first numbers arrive, instead of sample values such as a full UPS battery, ONLINE or NPU + GPU, and a new value no longer moves the cards. The bars and dials take their first value at once instead of growing from zero.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -825,6 +829,10 @@ Front panel › Overview cards: switching a card off or making it Compact now ch
 Front panel: "Your own colour" now colours everything on the screen (rings, bars, labels, page numbers), not just the outlines.
 
 Snapshots: removing the lock file beside a locked snapshot (through Files on Companion) no longer unlocks it; Kiboto keeps its own record of each lock's end date.
+
+Desktop widgets: the first numbers after a page load were drawn only when they next changed, because the widgets started listening after they had arrived.
+
+Weather widget: without a chosen place it asks for one from the first frame, instead of showing an empty forecast first.
 
 #### Removed
 

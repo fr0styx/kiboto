@@ -172,7 +172,8 @@ export function openStart(opts = {}) {
  * @param {typeof _dock} [dock] what the dock lets Start do (pin an app to it)
  */
 export function startDockButton(dock) {
-  if (!currentUser()) return null;
+  // a signed-in page has it from its first dock, before the account is read (instant refresh)
+  if (!currentUser() && !document.documentElement.classList.contains('has-auth-session')) return null;
   if (dock) _dock = dock;
   if (!_btn) {
     const btn = document.createElement('button');

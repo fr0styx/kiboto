@@ -85,6 +85,37 @@ describe('Which tabs and who sees the button', () => {
     showHardwareButton(ZETTLAB);
     expect(btn.hidden).toBe(true);
   });
+
+  it('stays as the last visit left it until the account is known, then says how it is (instant refresh)', async () => {
+    page();
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const said = vi.fn();
+    const off = KibotoEventBus.on('boot:shown', said);
+    const btn = document.getElementById('hw-drawer-btn');
+    btn.hidden = false; // the head script showed it
+    showHardwareButton(ZETTLAB);
+    expect(btn.hidden).toBe(false);
+    expect(said).not.toHaveBeenCalled();
+    globalThis.kibotoUser = { scopes: ['hardware:read'] };
+    showHardwareButton(ZETTLAB);
+    expect(btn.hidden).toBe(true);
+    expect(said.mock.lastCall[0]).toEqual({ name: 'hw', shown: false });
+    off();
+  });
+
+  it('is decided when the account arrives after the first numbers', async () => {
+    page();
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const btn = document.getElementById('hw-drawer-btn');
+    state.latestStats = ZETTLAB;
+    globalThis.kibotoUser = OWNER;
+    KibotoEventBus.emit('session:user', OWNER);
+    expect(btn.hidden).toBe(false);
+    state.latestStats = null;
+    btn.hidden = true;
+    KibotoEventBus.emit('session:user', OWNER); // no numbers yet: nothing to decide from
+    expect(btn.hidden).toBe(true);
+  });
 });
 
 describe('The panel', () => {

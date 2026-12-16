@@ -160,6 +160,17 @@ body.drawer-is-open .chassis-workbench-stage {
   cursor: grab;
 }
 
+/* Each icon's first slot (slot() in components/dock/desktop-icons.js, on the grid of icon-grid.js), so
+   a browser with nothing saved draws the grid before any script has run (instant refresh); the head
+   script in index.html puts saved places over these, and the icon code sets each place itself */
+#containers-desktop-icon { top: 189px; }
+#vm-desktop-icon { top: 301px; }
+#fm-desktop-icon { top: 413px; }
+#rb-desktop-icon { top: 525px; }
+#dh-desktop-icon { top: 637px; }
+#photos-desktop-icon { left: 180px; }
+#videos-desktop-icon { left: 180px; top: 189px; }
+
 .desktop-icons-container .chassis-desktop-icon.dragging,
 .desktop-icons-container .management-desktop-icon.dragging {
   cursor: grabbing !important;
