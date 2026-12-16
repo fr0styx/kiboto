@@ -3,7 +3,7 @@
   "buttonClasses": 58,
   "inlineStyles": 634,
   "emojiIcons": 2,
-  "colours": 1960,
+  "colours": 1940,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 31,
@@ -94,7 +94,6 @@
     "frontend/src/components/vm/edit-modal.js": 2,
     "frontend/src/components/widgets.js": 14,
     "frontend/src/folder-browser.js": 4,
-    "frontend/src/look.js": 20,
     "frontend/src/modals.js": 16,
     "frontend/src/styles/03-performance-a11y.css": 83,
     "frontend/src/styles/05-studio-stage.css": 72,

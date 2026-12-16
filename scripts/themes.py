@@ -38,11 +38,21 @@ OUT_DIR = os.path.join(STYLES, "themes")
 PALETTES = os.path.join(ROOT, "scripts", "theme_palettes.json")
 LIGHT_PALETTE = os.path.join(STYLES, "58-light-palette.css")
 COMPONENTS = os.path.join(STYLES, "50-components.css")
-THEMES = ("lagoon", "fjord", "moss", "heather", "canyon")
+THEMES = ("lagoon", "fjord", "moss", "heather", "canyon", "coral", "dune", "indigo", "slate")
 STATUS = ("success", "warning", "danger", "info")
 # How far the slider can raise a theme's neutral chroma. Canyon stops at Medium: at Strong its sand
 # panels read as warning amber (prototype gate, 10 Nov 2026).
-TINT_MAX = {"lagoon": 3.0, "fjord": 3.0, "moss": 3.0, "heather": 3.0, "canyon": 2.0}
+TINT_MAX = {
+    "lagoon": 3.0,
+    "fjord": 3.0,
+    "moss": 3.0,
+    "heather": 3.0,
+    "canyon": 2.0,
+    "coral": 2.5,
+    "dune": 2.0,
+    "indigo": 3.0,
+    "slate": 1.5,
+}
 # Lagoon's hues (OKLCH degrees): the family a literal colour belongs to is judged against these
 LAGOON_HP, LAGOON_HN = 181.5, 217.0
 

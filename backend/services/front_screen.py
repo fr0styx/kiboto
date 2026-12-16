@@ -48,7 +48,17 @@ HOLD_SECS = 600  # the app's pause: the page stays for ten minutes, then turns a
 
 APPEARANCE = "appearance"  # the screen's colours follow the first administrator's look
 # an Appearance theme -> the screen's palette nearest to it (the reverse of look.js LEGACY)
-LOOK_SCREEN = {"lagoon": "cyber", "fjord": "sapphire", "moss": "emerald", "heather": "amethyst", "canyon": "amber"}
+LOOK_SCREEN = {
+    "lagoon": "cyber",
+    "fjord": "sapphire",
+    "moss": "emerald",
+    "heather": "amethyst",
+    "canyon": "amber",
+    "coral": "crimson",
+    "dune": "amber",
+    "indigo": "sapphire",
+    "slate": "cyber",
+}
 # each theme's main colour, dark and light (scripts/theme_palettes.json: primary; look.js PRIMARY)
 LOOK_PRIMARY = {
     "lagoon": ("#33cdb8", "#0e7f71"),
@@ -56,6 +66,10 @@ LOOK_PRIMARY = {
     "moss": ("#98c275", "#557b30"),
     "heather": ("#c69ef4", "#7f58a8"),
     "canyon": ("#f39a66", "#a4552d"),
+    "coral": ("#f69393", "#a35156"),
+    "dune": ("#d6ac54", "#90640d"),
+    "indigo": ("#99aefc", "#5268b4"),
+    "slate": ("#94b9cc", "#517384"),
 }
 LOOK_RECHECK_SECS = 30.0
 _HEX = re.compile(r"#[0-9a-f]{6}")

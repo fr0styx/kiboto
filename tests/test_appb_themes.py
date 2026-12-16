@@ -6,6 +6,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
@@ -15,9 +17,11 @@ PAL = json.loads(Path(themes.PALETTES).read_text(encoding="utf-8"))
 LOOK_JS = Path(ROOT, "frontend", "src", "look.js").read_text(encoding="utf-8")
 
 
+THEME_META = json.loads(Path(ROOT, "frontend", "src", "theme-meta.json").read_text(encoding="utf-8"))
+
+
 def _table(name):
-    body = re.search(r"const " + name + r" = \{(.*?)\n\};", LOOK_JS, flags=re.S).group(1)
-    return {k: re.findall(r"'(#[0-9a-f]{6})'", v) for k, v in re.findall(r"(\w+): (\[[^\]]*\])", body)}
+    return THEME_META[name.lower()]
 
 
 def test_the_stylesheets_match_the_generator():
@@ -161,3 +165,15 @@ def test_accent_fit_js_has_the_generated_limits(tmp_path, monkeypatch):
     assert themes.main(["themes.py", "check"]) == 0
     monkeypatch.setattr(themes, "ACCENT_JS", str(tmp_path / "missing.js"))
     assert themes.accent_js_wants(PAL) == (None, None)
+
+
+def test_look_preference_accepts_all_nine_themes():
+    from pydantic import ValidationError
+
+    from backend.api.auth import LookPreference
+
+    for theme_id in themes.THEMES:
+        pref = LookPreference(theme=theme_id)
+        assert pref.theme == theme_id
+    with pytest.raises(ValidationError):
+        LookPreference(theme="not-a-theme")

@@ -8,6 +8,7 @@ everyone starts on the household default and nobody's look changes on update.
 The setting holds one of:
 - absent: the household default;
 - "none": the theme gradient (no picture);
+- "preset:ID": one of the built-in wallpapers bundled under static/wallpapers/;
 - "shared:NAME": a picture of the shared set everyone sees (WALLPAPERS_DIR);
 - "mine:NAME": one of the person's own pictures.
 
@@ -31,7 +32,36 @@ PEOPLE_FOLDER = ".people"
 MAX_OWN = 50  # pictures one person may keep: the data folder is on the system disk
 MAX_OWN_BYTES = 50 * 1024 * 1024  # and their size together: they go into settings backups
 _ID_OK = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
-KINDS = ("default", "none", "shared", "mine")
+KINDS = ("default", "none", "preset", "shared", "mine")
+
+# Built-in vector wallpapers bundled in frontend/public/wallpapers/ (served at /wallpapers/<id>.svg)
+BUILTIN_PRESET_IDS = frozenset(
+    {
+        "gradient-lagoon-silk",
+        "gradient-nordic-mist",
+        "gradient-sunset-amber",
+        "gradient-aurora-bloom",
+        "scenic-alpine-lake",
+        "scenic-northern-aurora",
+        "scenic-desert-dunes",
+        "scenic-pine-fjord",
+        "neon-cyber-grid",
+        "neon-prism-wave",
+        "neon-tokyo-dusk",
+        "neon-synth-rings",
+        "black-starfield",
+        "black-obsidian-wave",
+        "black-eclipse",
+        "black-pure-oled",
+    }
+)
+
+
+def preset_url(preset_id: str | None) -> str | None:
+    """Public static URL for a built-in wallpaper preset id, or None if unknown."""
+    if isinstance(preset_id, str) and preset_id in BUILTIN_PRESET_IDS:
+        return f"/wallpapers/{preset_id}.svg"
+    return None
 
 
 def parse(choice: object) -> tuple[str, str | None]:
@@ -41,6 +71,8 @@ def parse(choice: object) -> tuple[str, str | None]:
     if choice == "none":
         return ("none", None)
     kind, _, name = choice.partition(":")
+    if kind == "preset" and name in BUILTIN_PRESET_IDS:
+        return ("preset", name)
     if kind in ("shared", "mine") and name:
         return (kind, name)
     return ("default", None)

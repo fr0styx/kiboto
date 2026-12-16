@@ -64,6 +64,10 @@ body.theme-oled {
 .theme-mini[data-theme-id="moss"] { --m-dark: #1d2620; --m-light: #ecefe9; --m-p: #98c275; --m-pl: #557b30; }
 .theme-mini[data-theme-id="heather"] { --m-dark: #25222c; --m-light: #efedf3; --m-p: #c69ef4; --m-pl: #7f58a8; }
 .theme-mini[data-theme-id="canyon"] { --m-dark: #292318; --m-light: #f4ece9; --m-p: #f39a66; --m-pl: #a4552d; }
+.theme-mini[data-theme-id="coral"] { --m-dark: #2c2020; --m-light: #f4ecec; --m-p: #f69393; --m-pl: #a35156; }
+.theme-mini[data-theme-id="dune"] { --m-dark: #27241a; --m-light: #f1ede8; --m-p: #d6ac54; --m-pl: #90640d; }
+.theme-mini[data-theme-id="indigo"] { --m-dark: #20232e; --m-light: #ebeef4; --m-p: #99aefc; --m-pl: #5268b4; }
+.theme-mini[data-theme-id="slate"] { --m-dark: #212426; --m-light: #e8eff3; --m-p: #94b9cc; --m-pl: #517384; }
 
 /* True black: windows, bars, the dock and widgets solid black with no glass, so an OLED screen
    switches those pixels off; cards inside sit just off black. It only changed the tab strip before. */

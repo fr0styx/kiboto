@@ -47615,7 +47615,11 @@
        "fjord",
        "moss",
        "heather",
-       "canyon"
+       "canyon",
+       "coral",
+       "dune",
+       "indigo",
+       "slate"
       ],
       "title": "Theme",
       "type": "string"

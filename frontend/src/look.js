@@ -7,8 +7,9 @@
  */
 import { api } from './api.js';
 import { paintAccent } from './accent-fit.js';
+import themeMeta from './theme-meta.json';
 
-export const THEMES = ['lagoon', 'fjord', 'moss', 'heather', 'canyon'];
+export const THEMES = ['lagoon', 'fjord', 'moss', 'heather', 'canyon', 'coral', 'dune', 'indigo', 'slate'];
 // sun (APP-D): light from sunrise to sunset where the NAS is, dark after
 export const MODES = ['dark', 'light', 'auto', 'sun'];
 /** @typedef {{ mode: string, theme: string, tint: number, trueBlack: boolean, accent: string, wallpaperAccent: boolean }} Look */
@@ -23,23 +24,11 @@ export const DEFAULT_LOOK = Object.freeze({
   wallpaperAccent: false, // APP-D: the accent follows the wallpaper
 });
 /** How far the slider raises each theme's neutral colour (scripts/themes.py: TINT_MAX). */
-const TINT_MAX = { lagoon: 3, fjord: 3, moss: 3, heather: 3, canyon: 2 };
+const TINT_MAX = { lagoon: 3, fjord: 3, moss: 3, heather: 3, canyon: 2, coral: 2.5, dune: 2, indigo: 3, slate: 1.5 };
 /** The page colour per theme, for the phone's status bar (theme-color). */
-const PAGE = {
-  lagoon: ['#0a1113', '#f7fbfa'],
-  fjord: ['#0b1016', '#f7fafd'],
-  moss: ['#0c110d', '#f9fbf8'],
-  heather: ['#100e15', '#faf9fd'],
-  canyon: ['#130f09', '#fdf9f8'],
-};
+const PAGE = themeMeta.page;
 /** Each theme's main colour, dark and light (scripts/theme_palettes.json: primary). */
-const PRIMARY = {
-  lagoon: ['#33cdb8', '#0e7f71'],
-  fjord: ['#64bdf8', '#0375ac'],
-  moss: ['#98c275', '#557b30'],
-  heather: ['#c69ef4', '#7f58a8'],
-  canyon: ['#f39a66', '#a4552d'],
-};
+const PRIMARY = themeMeta.primary;
 /** The colour a look's controls are drawn in: the person's own accent, else the theme's main colour. */
 export function lookColour(look, dark = true) {
   const l = normalizeLook(look);
@@ -67,6 +56,10 @@ const SHEETS = {
   moss: () => import('./styles/themes/moss.css'),
   heather: () => import('./styles/themes/heather.css'),
   canyon: () => import('./styles/themes/canyon.css'),
+  coral: () => import('./styles/themes/coral.css'),
+  dune: () => import('./styles/themes/dune.css'),
+  indigo: () => import('./styles/themes/indigo.css'),
+  slate: () => import('./styles/themes/slate.css'),
 };
 // the light look's controls and window parts (lightfix-b): loaded with the light look, not the first page
 const LIGHT_SHEET = () => import('./styles/light-lazy.css');

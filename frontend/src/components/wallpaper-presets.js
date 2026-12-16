@@ -1,0 +1,150 @@
+/**
+ * Built-in default wallpapers bundled as lightweight vector artwork in /wallpapers/.
+ * Kept out of the JS bundle as static SVGs (0 B added to first-load budget) and categorised
+ * to match the Look gallery filter pills (gradient, scenic, cyber, oled).
+ */
+
+/**
+ * @typedef {{ id: string, category: 'gradient' | 'scenic' | 'cyber' | 'oled', file: string, nameKey: string, fallbackName: string }} BuiltinWallpaper
+ */
+
+/** @type {readonly BuiltinWallpaper[]} */
+export const BUILTIN_WALLPAPERS = Object.freeze([
+  // Gradients
+  {
+    id: 'gradient-lagoon-silk',
+    category: 'gradient',
+    file: 'gradient-lagoon-silk.svg',
+    nameKey: 'wp.preset_gradient_lagoon_silk',
+    fallbackName: 'Lagoon silk',
+  },
+  {
+    id: 'gradient-nordic-mist',
+    category: 'gradient',
+    file: 'gradient-nordic-mist.svg',
+    nameKey: 'wp.preset_gradient_nordic_mist',
+    fallbackName: 'Nordic mist',
+  },
+  {
+    id: 'gradient-sunset-amber',
+    category: 'gradient',
+    file: 'gradient-sunset-amber.svg',
+    nameKey: 'wp.preset_gradient_sunset_amber',
+    fallbackName: 'Sunset amber',
+  },
+  {
+    id: 'gradient-aurora-bloom',
+    category: 'gradient',
+    file: 'gradient-aurora-bloom.svg',
+    nameKey: 'wp.preset_gradient_aurora_bloom',
+    fallbackName: 'Aurora bloom',
+  },
+  // Scenic
+  {
+    id: 'scenic-alpine-lake',
+    category: 'scenic',
+    file: 'scenic-alpine-lake.svg',
+    nameKey: 'wp.preset_scenic_alpine_lake',
+    fallbackName: 'Alpine lake',
+  },
+  {
+    id: 'scenic-northern-aurora',
+    category: 'scenic',
+    file: 'scenic-northern-aurora.svg',
+    nameKey: 'wp.preset_scenic_northern_aurora',
+    fallbackName: 'Northern aurora',
+  },
+  {
+    id: 'scenic-desert-dunes',
+    category: 'scenic',
+    file: 'scenic-desert-dunes.svg',
+    nameKey: 'wp.preset_scenic_desert_dunes',
+    fallbackName: 'Desert dunes',
+  },
+  {
+    id: 'scenic-pine-fjord',
+    category: 'scenic',
+    file: 'scenic-pine-fjord.svg',
+    nameKey: 'wp.preset_scenic_pine_fjord',
+    fallbackName: 'Pine fjord',
+  },
+  // Neon
+  {
+    id: 'neon-cyber-grid',
+    category: 'cyber',
+    file: 'neon-cyber-grid.svg',
+    nameKey: 'wp.preset_neon_cyber_grid',
+    fallbackName: 'Cyber grid',
+  },
+  {
+    id: 'neon-prism-wave',
+    category: 'cyber',
+    file: 'neon-prism-wave.svg',
+    nameKey: 'wp.preset_neon_prism_wave',
+    fallbackName: 'Prism wave',
+  },
+  {
+    id: 'neon-tokyo-dusk',
+    category: 'cyber',
+    file: 'neon-tokyo-dusk.svg',
+    nameKey: 'wp.preset_neon_tokyo_dusk',
+    fallbackName: 'Tokyo dusk',
+  },
+  {
+    id: 'neon-synth-rings',
+    category: 'cyber',
+    file: 'neon-synth-rings.svg',
+    nameKey: 'wp.preset_neon_synth_rings',
+    fallbackName: 'Synth rings',
+  },
+  // Black / OLED
+  {
+    id: 'black-starfield',
+    category: 'oled',
+    file: 'black-starfield.svg',
+    nameKey: 'wp.preset_black_starfield',
+    fallbackName: 'Starfield',
+  },
+  {
+    id: 'black-obsidian-wave',
+    category: 'oled',
+    file: 'black-obsidian-wave.svg',
+    nameKey: 'wp.preset_black_obsidian_wave',
+    fallbackName: 'Obsidian wave',
+  },
+  {
+    id: 'black-eclipse',
+    category: 'oled',
+    file: 'black-eclipse.svg',
+    nameKey: 'wp.preset_black_eclipse',
+    fallbackName: 'Eclipse',
+  },
+  {
+    id: 'black-pure-oled',
+    category: 'oled',
+    file: 'black-pure-oled.svg',
+    nameKey: 'wp.preset_black_pure_oled',
+    fallbackName: 'Pure OLED',
+  },
+]);
+
+const BY_ID = new Map(BUILTIN_WALLPAPERS.map((wp) => [wp.id, wp]));
+
+/**
+ * Look up a built-in wallpaper descriptor by its id.
+ * @param {string} id
+ * @returns {BuiltinWallpaper | null}
+ */
+export function presetWallpaperById(id) {
+  return BY_ID.get(String(id || '')) || null;
+}
+
+/**
+ * Static URL for a built-in wallpaper id, or empty string if unknown.
+ * @param {string} id
+ * @returns {string}
+ */
+export function presetWallpaperUrl(id) {
+  const wp = presetWallpaperById(id);
+  return wp ? `/wallpapers/${wp.file}` : '';
+}

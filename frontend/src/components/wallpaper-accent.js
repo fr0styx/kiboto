@@ -11,6 +11,8 @@ export function currentWallpaperUrl(doc = typeof document === 'undefined' ? null
   const match = layer?.style.backgroundImage?.match(/url\(["']?([^"']+)["']?\)/);
   if (match) return match[1];
   try {
+    const savedUrl = localStorage.getItem('kiboto_active_wallpaper_url');
+    if (savedUrl) return savedUrl;
     const saved = localStorage.getItem('kiboto_active_wallpaper');
     return saved ? `/api/wallpapers/download/${encodeURIComponent(saved)}` : '';
   } catch {

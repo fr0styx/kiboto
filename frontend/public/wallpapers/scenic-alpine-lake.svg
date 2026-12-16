@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0d2238"/>
+      <stop offset="38%" stop-color="#1d4b6a"/>
+      <stop offset="62%" stop-color="#4e8fa0"/>
+      <stop offset="76%" stop-color="#9cc9c8"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="62%" cy="54%" r="32%">
+      <stop offset="0%" stop-color="#fff4d6" stop-opacity="0.85"/>
+      <stop offset="38%" stop-color="#f5c997" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#4e8fa0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3c7386"/>
+      <stop offset="32%" stop-color="#1a4357"/>
+      <stop offset="100%" stop-color="#081a26"/>
+    </linearGradient>
+    <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#335f78"/>
+      <stop offset="100%" stop-color="#1d3c52"/>
+    </linearGradient>
+    <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1a3b4d"/>
+      <stop offset="100%" stop-color="#0d2431"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="720" fill="url(#sky)"/>
+  <rect width="1920" height="720" fill="url(#sun)"/>
+  <path d="M0 680 L190 470 L370 560 L620 350 L870 520 L1140 310 L1410 495 L1670 385 L1920 530 L1920 720 L0 720 Z" fill="url(#m1)"/>
+  <path d="M620 350 L685 430 L640 422 L610 452 L575 415 Z M1140 310 L1215 410 L1162 396 L1128 430 L1086 392 Z" fill="#d9eef2" fill-opacity="0.52"/>
+  <path d="M0 720 L140 570 L320 635 L540 500 L790 640 L1030 515 L1290 650 L1560 495 L1810 610 L1920 575 L1920 720 L0 720 Z" fill="url(#m2)"/>
+  <rect y="715" width="1920" height="365" fill="url(#water)"/>
+  <path d="M0 715 L190 925 L370 835 L620 1015 L870 875 L1140 1035 L1410 895 L1670 985 L1920 865 L1920 715 Z" fill="#0d2431" fill-opacity="0.34"/>
+  <ellipse cx="1190" cy="790" rx="260" ry="18" fill="#f7deb8" fill-opacity="0.22"/>
+  <ellipse cx="1190" cy="845" rx="180" ry="10" fill="#f7deb8" fill-opacity="0.14"/>
+  <path d="M0 780 Q180 710 340 760 L0 840 Z M1920 760 Q1710 695 1520 755 L1920 835 Z" fill="#071720"/>
+</svg>

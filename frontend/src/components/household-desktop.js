@@ -11,6 +11,7 @@ import { api } from '../api.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { BUILTIN_WALLPAPERS } from './wallpaper-presets.js';
 
 const SECTION_ID = 'hhd-section';
 
@@ -43,6 +44,10 @@ export function wallpaperHtml(view) {
     <span class="kb-muted">${t('wpown.household_hint', 'Everyone who has not picked their own picture sees the household default.')}</span>
     <select id="hhd-wallpaper-select" class="tz-select-input">
       <option value="" ${current ? '' : 'selected'}>${t('wp.theme_gradient', 'Theme gradient')}</option>
+      ${BUILTIN_WALLPAPERS.map((wp) => {
+        const val = `preset:${wp.id}`;
+        return html`<option value="${val}" ${val === current ? 'selected' : ''}>${t(wp.nameKey, wp.fallbackName)}</option>`;
+      })}
       ${files.map((f) => html`<option value="${f}" ${f === current ? 'selected' : ''}>${f}</option>`)}
     </select>
   </label>`;

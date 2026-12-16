@@ -4,6 +4,7 @@ vi.mock('../api.js', () => ({ api: { put: vi.fn(() => Promise.resolve({ ok: true
 import { api } from '../api.js';
 import {
   DEFAULT_LOOK,
+  THEMES,
   applyLook,
   clearLook,
   fromLegacy,
@@ -156,5 +157,16 @@ describe('the look (APP-B)', () => {
     const done = saveLookToAccount({ theme: 'moss' }, 0);
     vi.advanceTimersByTime(0);
     await expect(done).resolves.toBeNull();
+  });
+
+  it('supports all nine themes including coral, dune, indigo and slate', () => {
+    for (const id of ['coral', 'dune', 'indigo', 'slate']) {
+      expect(THEMES).toContain(id);
+      const norm = normalizeLook({ theme: id, mode: 'dark', tint: 1 });
+      expect(norm.theme).toBe(id);
+      expect(tintFactor(norm)).toBeGreaterThan(1);
+      expect(lookColour({ theme: id }, true)).toMatch(/^#[0-9a-f]{6}$/);
+      expect(lookColour({ theme: id }, false)).toMatch(/^#[0-9a-f]{6}$/);
+    }
   });
 });

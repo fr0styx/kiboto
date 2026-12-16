@@ -20,7 +20,7 @@ import {
   storeLook,
   _resetForTests,
 } from '../look.js';
-import { coloursOf, followWallpaper } from '../components/wallpaper-accent.js';
+import { coloursOf, currentWallpaperUrl, followWallpaper } from '../components/wallpaper-accent.js';
 
 function memoryStorage() {
   const m = new Map();
@@ -127,5 +127,8 @@ describe('Match my wallpaper (APP-D)', () => {
     storeLook({ theme: 'fjord', wallpaperAccent: false });
     expect(await followWallpaper('/w.jpg', async () => ['#00ff00'])).toBe(''); // switched off: left alone
     expect(normalizeLook({ wallpaperAccent: 'yes' }).wallpaperAccent).toBe(false);
+
+    localStorage.setItem('kiboto_active_wallpaper_url', '/wallpapers/scenic-alpine-lake.svg');
+    expect(currentWallpaperUrl()).toBe('/wallpapers/scenic-alpine-lake.svg');
   });
 });

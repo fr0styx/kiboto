@@ -887,7 +887,17 @@ export function saveDesktopThemeToServer(_theme, _customAccent) {
   return saveLookToAccount(loadLook());
 }
 
-const THEME_NAMES = { lagoon: 'Lagoon', fjord: 'Fjord', moss: 'Moss', heather: 'Heather', canyon: 'Canyon' };
+const THEME_NAMES = {
+  lagoon: 'Lagoon',
+  fjord: 'Fjord',
+  moss: 'Moss',
+  heather: 'Heather',
+  canyon: 'Canyon',
+  coral: 'Coral',
+  dune: 'Dune',
+  indigo: 'Indigo',
+  slate: 'Slate',
+};
 const MODE_NAMES = { dark: 'Dark', light: 'Light', auto: 'Auto', sun: 'By sunset' };
 
 /** "Dark · Fjord": what the Appearance pane says the look is. */

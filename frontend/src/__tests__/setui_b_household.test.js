@@ -20,6 +20,7 @@ const { state } = await import('../state.js');
 const { KibotoEventBus } = await import('../event-bus.js');
 const zone = await import('../components/management/server-zone.js');
 const hhd = await import('../components/household-desktop.js');
+const { BUILTIN_WALLPAPERS } = await import('../components/wallpaper-presets.js');
 const vset = await import('../components/videos/videos-settings.js');
 const { PAGE_LOADERS } = await import('../components/management/moved-pages.js');
 
@@ -107,7 +108,12 @@ describe('People › Everyone’s desktop', () => {
     expect(section.previousElementSibling?.querySelector('#household-mount')).not.toBeNull();
     expect(section.textContent).toContain('Everyone’s desktop');
     const sel = /** @type {HTMLSelectElement} */ (document.getElementById('hhd-wallpaper-select'));
-    expect([...sel.options].map((o) => o.value)).toEqual(['', 'lake.png', 'home.png']);
+    expect([...sel.options].map((o) => o.value)).toEqual([
+      '',
+      ...BUILTIN_WALLPAPERS.map((wp) => `preset:${wp.id}`),
+      'lake.png',
+      'home.png',
+    ]);
     expect(sel.value).toBe('home.png');
     sel.value = 'lake.png';
     sel.dispatchEvent(new Event('change'));

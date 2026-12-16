@@ -429,3 +429,37 @@ def test_the_rules_of_what_goes_in(monkeypatch):
     assert be._wanted("settings.json", 10)
     budget = be._OwnWallpaperBudget()
     assert budget.take("settings.json", 10**12)  # anything else is never counted
+
+
+def test_builtin_preset_wallpapers_parse_and_resolve(client, auth_headers):
+    from pathlib import Path
+
+    assert len(wallpaper_choice.BUILTIN_PRESET_IDS) == 16
+    assert wallpaper_choice.parse("preset:scenic-alpine-lake") == ("preset", "scenic-alpine-lake")
+    assert wallpaper_choice.parse("preset:not-a-real-preset") == ("default", None)
+    assert wallpaper_choice.preset_url("scenic-alpine-lake") == "/wallpapers/scenic-alpine-lake.svg"
+    assert wallpaper_choice.preset_url("not-a-real-preset") is None
+
+    # Each bundled preset has its static SVG under frontend/public/wallpapers/
+    pub_dir = Path(__file__).resolve().parent.parent / "frontend" / "public" / "wallpapers"
+    for pid in wallpaper_choice.BUILTIN_PRESET_IDS:
+        assert (pub_dir / f"{pid}.svg").is_file(), f"missing preset SVG: {pid}"
+
+    alice = _sign_in(client, "preset_alice")
+
+    # Admin selects a built-in preset as the household default
+    res = client.post("/api/wallpapers/select", headers=auth_headers, json={"filename": "preset:black-starfield"})
+    assert res.status_code == 200, res.text
+    assert res.json() == {"success": True, "url": "/wallpapers/black-starfield.svg"}
+    listed = client.get("/api/wallpapers", headers=auth_headers).json()
+    assert listed["active"] == "preset:black-starfield"
+    assert listed["version"] is None
+    assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.svg"}
+
+    # Person chooses their own built-in preset, overriding the household default
+    _choose(client, alice, "preset:neon-cyber-grid")
+    assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/neon-cyber-grid.svg"}
+
+    # Unknown preset falls back to household default
+    _choose(client, alice, "preset:does-not-exist")
+    assert client.get("/api/wallpaper_url", headers=alice).json() == {"url": "/wallpapers/black-starfield.svg"}

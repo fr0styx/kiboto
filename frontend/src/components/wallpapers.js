@@ -8,6 +8,7 @@ import { state } from '../state.js';
 import { api } from '../api.js';
 import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { presetWallpaperUrl } from './wallpaper-presets.js';
 
 let _loadPromise = null;
 let _currentFiles = [];
@@ -37,21 +38,31 @@ export function resolveWallpaper(choice, view) {
   const at = (route, name, version) =>
     `/api/wallpapers/${route}/${encodeURIComponent(name)}${version ? `?v=${version}` : ''}`;
   const shared = (name) => ({ url: at('download', name, v.versions?.[name] ?? v.version), name, own: false });
+  const preset = (id) => {
+    const url = presetWallpaperUrl(id);
+    return url ? { url, name: id, own: false, preset: true } : null;
+  };
   if (choice === 'none') return null;
   const colon = (choice || '').indexOf(':');
   const kind = colon > 0 ? choice.slice(0, colon) : '';
   const name = colon > 0 ? choice.slice(colon + 1) : '';
+  if (kind === 'preset') {
+    const hit = preset(name);
+    if (hit) return hit;
+  }
   if (kind === 'shared' && (v.files || []).includes(name)) return shared(name);
   if (kind === 'mine' && (v.mine || []).includes(name))
     return { url: at('mine', name, v.mine_versions?.[name] ?? v.mine_version), name, own: true };
   const household = v.household !== undefined ? v.household : v.active;
-  return household ? shared(household) : null;
+  if (!household) return null;
+  if (String(household).startsWith('preset:')) return preset(String(household).slice(7));
+  return shared(household);
 }
 
 /** Shows the picture the person's choice says (with the list last read from the server). */
 export function applyWallpaperChoice(view = _view) {
   const pic = resolveWallpaper(readChoice(), view || {});
-  if (pic) setWallpaper(pic.url, pic.own ? null : pic.name);
+  if (pic) setWallpaper(pic.url, pic.own || pic.preset ? null : pic.name);
   else setWallpaper(null);
 }
 
@@ -64,7 +75,10 @@ let _turn = 0;
  * the person's own are signed with the page key (ADR 0025).
  */
 export function setWallpaper(picture, filename = null) {
-  const url = picture?.startsWith('/api/wallpapers/download/') ? picture : signedUrl(picture);
+  const url =
+    picture?.startsWith('/api/wallpapers/download/') || picture?.startsWith('/wallpapers/')
+      ? picture
+      : signedUrl(picture);
   if (
     state.isLcdDirect ||
     (typeof window !== 'undefined' && window.location.search.includes('mode=lcd')) ||

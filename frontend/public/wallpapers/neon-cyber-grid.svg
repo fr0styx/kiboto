@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#070516"/>
+      <stop offset="52%" stop-color="#190c33"/>
+      <stop offset="100%" stop-color="#3c114e"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe26a"/>
+      <stop offset="48%" stop-color="#ff5e93"/>
+      <stop offset="100%" stop-color="#a239ea"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c0936"/>
+      <stop offset="100%" stop-color="#060412"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="630" fill="url(#sky)"/>
+  <circle cx="960" cy="520" r="190" fill="url(#sun)"/>
+  <g fill="#190c33">
+    <rect x="760" y="540" width="400" height="10"/><rect x="760" y="565" width="400" height="13"/>
+    <rect x="760" y="592" width="400" height="17"/><rect x="760" y="618" width="400" height="22"/>
+  </g>
+  <rect y="625" width="1920" height="455" fill="url(#floor)"/>
+  <line x1="0" y1="625" x2="1920" y2="625" stroke="#33f0e0" stroke-width="3" stroke-opacity="0.85"/>
+  <g stroke="#33f0e0" stroke-opacity="0.34" stroke-width="1.5">
+    <line x1="0" y1="655" x2="1920" y2="655"/><line x1="0" y1="695" x2="1920" y2="695"/>
+    <line x1="0" y1="748" x2="1920" y2="748"/><line x1="0" y1="818" x2="1920" y2="818"/>
+    <line x1="0" y1="910" x2="1920" y2="910"/><line x1="0" y1="1025" x2="1920" y2="1025"/>
+    <line x1="960" y1="625" x2="960" y2="1080"/><line x1="960" y1="625" x2="620" y2="1080"/>
+    <line x1="960" y1="625" x2="1300" y2="1080"/><line x1="960" y1="625" x2="260" y2="1080"/>
+    <line x1="960" y1="625" x2="1660" y2="1080"/><line x1="960" y1="625" x2="-160" y2="1080"/>
+    <line x1="960" y1="625" x2="2080" y2="1080"/>
+  </g>
+</svg>

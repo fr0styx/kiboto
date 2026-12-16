@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#190e1a"/>
+      <stop offset="48%" stop-color="#3a1c26"/>
+      <stop offset="100%" stop-color="#1c120d"/>
+    </linearGradient>
+    <radialGradient id="g1" cx="70%" cy="28%" r="55%">
+      <stop offset="0%" stop-color="#f39a66" stop-opacity="0.62"/>
+      <stop offset="48%" stop-color="#c95b4e" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#190e1a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g2" cx="24%" cy="76%" r="55%">
+      <stop offset="0%" stop-color="#b76bd6" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#5b2859" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#190e1a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <rect width="1920" height="1080" fill="url(#g1)"/>
+  <rect width="1920" height="1080" fill="url(#g2)"/>
+  <path d="M-80 740 C460 520, 920 840, 1460 560 C1720 425, 1870 490, 2000 420 L2000 1140 L-80 1140 Z" fill="#f39a66" fill-opacity="0.14"/>
+  <path d="M-80 900 C560 710, 1080 960, 1620 740 L2000 660 L2000 1140 L-80 1140 Z" fill="#2b141a" fill-opacity="0.46"/>
+</svg>

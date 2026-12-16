@@ -11,6 +11,8 @@ const { KibotoEventBus } = await import('../event-bus.js');
 const { DESKTOP_KEYS, planDesktop } = await import('../account-desktop-prefs.js');
 const W = await import('../components/wallpapers.js');
 const P = await import('../components/wallpaper-pane.js');
+const { BUILTIN_WALLPAPERS, presetWallpaperById, presetWallpaperUrl } =
+  await import('../components/wallpaper-presets.js');
 
 const VIEW = {
   files: ['lake.png', 'home.png'],
@@ -91,7 +93,8 @@ describe('per-person wallpaper', () => {
   it('draws the household default, the gradient, everyone’s pictures and the person’s own', () => {
     P.showWallpaperList(VIEW.files, VIEW.active, VIEW.version, VIEW);
     const choices = [...document.querySelectorAll('.wallpaper-card')].map((c) => c.getAttribute('data-choice'));
-    expect(choices).toEqual(['', 'none', 'shared:lake.png', 'shared:home.png', 'mine:cat.png']);
+    const presetChoices = BUILTIN_WALLPAPERS.map((wp) => `preset:${wp.id}`);
+    expect(choices).toEqual(['', 'none', ...presetChoices, 'shared:lake.png', 'shared:home.png', 'mine:cat.png']);
     expect(card('').classList.contains('active')).toBe(true); // nothing picked: the household default
     expect(card('').querySelector('img').getAttribute('src')).toBe('/api/wallpapers/thumb/home.png?v=7');
     expect(document.querySelector('.wallpaper-gallery-heading').textContent).toBe('Your own pictures');
@@ -103,7 +106,7 @@ describe('per-person wallpaper', () => {
     expect(document.querySelector('.wallpaper-card-household-badge')).toBeNull();
     expect(document.getElementById('wallpaper-upload-shared-wrap')).toBeNull();
     expect(document.getElementById('wallpaper-select').value).toBe('home.png');
-    expect(document.getElementById('wallpaper-count-badge').textContent).toBe('5 backgrounds');
+    expect(document.getElementById('wallpaper-count-badge').textContent).toBe('21 backgrounds');
   });
 
   it('a guest has no upload button', () => {
@@ -216,5 +219,61 @@ describe('per-person wallpaper', () => {
     KibotoEventBus.emit('desktop-prefs:applied', { keys: [W.CHOICE_KEY] });
     await vi.waitFor(() => expect(layer()).toContain('lake.png'));
     expect(get).toHaveBeenCalledWith('/api/wallpapers');
+  });
+
+  it('resolves, picks, filters and sets built-in preset wallpapers', async () => {
+    expect(BUILTIN_WALLPAPERS).toHaveLength(16);
+    expect(presetWallpaperById('scenic-alpine-lake')?.category).toBe('scenic');
+    expect(presetWallpaperById('nope')).toBeNull();
+    expect(presetWallpaperUrl('scenic-alpine-lake')).toBe('/wallpapers/scenic-alpine-lake.svg');
+    expect(presetWallpaperUrl('nope')).toBe('');
+
+    expect(W.resolveWallpaper('preset:scenic-alpine-lake', VIEW)).toEqual({
+      url: '/wallpapers/scenic-alpine-lake.svg',
+      name: 'scenic-alpine-lake',
+      own: false,
+      preset: true,
+    });
+    expect(W.resolveWallpaper('preset:unknown-id', VIEW).name).toBe('home.png');
+    expect(W.resolveWallpaper('', { files: [], household: 'preset:black-starfield' })).toEqual({
+      url: '/wallpapers/black-starfield.svg',
+      name: 'black-starfield',
+      own: false,
+      preset: true,
+    });
+
+    P.showWallpaperList(VIEW.files, 'preset:neon-cyber-grid', null, {
+      ...VIEW,
+      household: 'preset:neon-cyber-grid',
+      can_manage: true,
+    });
+    expect(card('').querySelector('img').getAttribute('src')).toBe('/wallpapers/neon-cyber-grid.svg');
+    expect(card('preset:neon-cyber-grid').querySelector('.wallpaper-card-household-badge')).not.toBeNull();
+
+    P.chooseWallpaper('preset:scenic-alpine-lake');
+    expect(localStorage.getItem(W.CHOICE_KEY)).toBe('preset:scenic-alpine-lake');
+    expect(layer()).toContain('/wallpapers/scenic-alpine-lake.svg');
+    expect(localStorage.getItem('kiboto_active_wallpaper_url')).toBe('/wallpapers/scenic-alpine-lake.svg');
+    expect(localStorage.getItem('kiboto_active_wallpaper')).toBeNull();
+    expect(lastToast()[0]).toContain('Alpine lake');
+
+    P.filterGalleryByCategory('scenic');
+    expect(card('preset:scenic-alpine-lake').style.display).toBe('flex');
+    expect(card('preset:neon-cyber-grid').style.display).toBe('none');
+    expect(card('none').style.display).toBe('none');
+    P.filterGalleryByCategory('gradient');
+    expect(card('none').style.display).toBe('flex');
+    expect(card('preset:gradient-lagoon-silk').style.display).toBe('flex');
+    expect(card('').style.display).toBe('none');
+    P.filterGalleryByCategory('oled');
+    expect(card('preset:black-pure-oled').style.display).toBe('flex');
+    P.filterGalleryByCategory('all');
+    expect(card('preset:neon-cyber-grid').style.display).toBe('flex');
+
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ success: true });
+    vi.spyOn(api, 'get').mockResolvedValue(VIEW);
+    await P.setHouseholdDefault('preset:black-eclipse');
+    expect(post).toHaveBeenCalledWith('/api/wallpapers/select', { filename: 'preset:black-eclipse' });
+    expect(lastToast()[0]).toContain('Eclipse');
   });
 });

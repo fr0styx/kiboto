@@ -113,17 +113,28 @@ def _choice_for(principal: AuthenticatedPrincipal) -> str | None:
     return f"shared:{_now_named(name)}" if kind == "shared" and name else choice
 
 
+def _household_url(active: object) -> str | None:
+    if not isinstance(active, str) or not active:
+        return None
+    kind, name = wpc.parse(active)
+    if kind == "preset":
+        return wpc.preset_url(name)
+    return _file_url("download", WALLPAPERS_DIR, active)
+
+
 def _url_for(principal: AuthenticatedPrincipal) -> str | None:
     """The picture this person's desktop shows: their own choice, else the household default."""
     kind, name = wpc.parse(_choice_for(principal))
     if kind == "none":
         return None
     url = None
-    if kind == "shared":
+    if kind == "preset":
+        url = wpc.preset_url(name)
+    elif kind == "shared":
         url = _file_url("download", WALLPAPERS_DIR, name)
     elif kind == "mine":
         url = _file_url("mine", _own_dir(principal), name)
-    return url or _file_url("download", WALLPAPERS_DIR, _get_active())
+    return url or _household_url(_get_active())
 
 
 def _fail(status, detail, **extra):
@@ -269,7 +280,7 @@ def list_wallpapers(principal: AuthenticatedPrincipal = Depends(get_current_prin
     return {
         "files": _listed(WALLPAPERS_DIR),
         "active": active,
-        "version": _version_of(WALLPAPERS_DIR, active) if active else None,
+        "version": _version_of(WALLPAPERS_DIR, active) if active and not str(active).startswith("preset:") else None,
         "household": active,
         "mine": mine,
         "mine_version": max((_version_of(own, f) or 0 for f in mine), default=None),
@@ -521,6 +532,12 @@ def select_wallpaper(req: WallpaperSelectRequest):
         if not name:
             _set_active(None)
             return {"success": True}
+
+        kind, preset_id = wpc.parse(name)
+        if kind == "preset" and preset_id:
+            preset_href = wpc.preset_url(preset_id)
+            _set_active(f"preset:{preset_id}")
+            return {"success": True, "url": preset_href}
 
         safe, wp_path = _path_for(name)
         if not safe or not os.path.isfile(wp_path):

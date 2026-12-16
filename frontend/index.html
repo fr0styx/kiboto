@@ -126,7 +126,7 @@
       // the person's own picture or a shared one, as the last page showed it: only such an address, its
       // name as encodeURIComponent writes it (a signed one has `&kv=`), never a `"`, `\` or line break
       // that could end the CSS string below
-      if (!/^\/api\/wallpapers\/(download|mine)\/[\w.%!'()*~-]+(\?[\w.%=&-]*)?$/.test(savedWpUrl)) savedWpUrl = '';
+      if (!/^(\/api\/wallpapers\/(download|mine)\/[\w.%!'()*~-]+(\?[\w.%=&-]*)?|\/wallpapers\/[a-z0-9-]+\.svg)$/.test(savedWpUrl)) savedWpUrl = '';
       // the picture's colour under it while it loads after a hard refresh (wallpapers.js keeps it)
       var wpColour = localStorage.getItem('kiboto_wallpaper_colour') || '';
       if (/^#[\da-f]{6}$/.test(wpColour)) document.documentElement.style.setProperty('--wallpaper-colour', wpColour);

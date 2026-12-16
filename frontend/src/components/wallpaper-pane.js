@@ -25,6 +25,7 @@ import {
   resolveWallpaper,
   setWallpaper,
 } from './wallpapers.js';
+import { BUILTIN_WALLPAPERS, presetWallpaperById, presetWallpaperUrl } from './wallpaper-presets.js';
 
 /** The card of the picture shown is marked, whoever changed it. */
 function _updateGalleryActiveState(choice) {
@@ -70,6 +71,10 @@ export function chooseWallpaper(choice) {
     showToast(t('wpown.toast_default', 'Your desktop follows the household default again'), 'info');
   } else if (choice === 'none') {
     showToast(t('toast.theme_gradient_restored', 'Theme gradient restored'), 'info');
+  } else if (choice.startsWith('preset:')) {
+    const wp = presetWallpaperById(choice.slice(7));
+    const filename = wp ? t(wp.nameKey, wp.fallbackName) : choice.slice(7);
+    showToast(t('toast.active_wallpaper', 'Active wallpaper: {filename}', { filename }), 'success');
   } else {
     const filename = choice.slice(choice.indexOf(':') + 1);
     showToast(t('toast.active_wallpaper', 'Active wallpaper: {filename}', { filename }), 'success');
@@ -85,9 +90,12 @@ export function selectWallpaper(filename) {
 export async function setHouseholdDefault(filename) {
   try {
     await api.post('/api/wallpapers/select', { filename: filename || null });
+    const preset =
+      filename && String(filename).startsWith('preset:') ? presetWallpaperById(String(filename).slice(7)) : null;
+    const label = preset ? t(preset.nameKey, preset.fallbackName) : filename;
     showToast(
-      filename
-        ? t('wpown.toast_household', 'Household default: {name}', { name: filename })
+      label
+        ? t('wpown.toast_household', 'Household default: {name}', { name: label })
         : t('wpown.toast_household_gradient', 'The household default is now the theme gradient'),
       'success'
     );
@@ -176,7 +184,7 @@ function actionButton(cls, label, icon) {
 
 /**
  * One card of the gallery.
- * @param {{choice: string, file?: string, title: string, label: string, thumb?: string, full?: string,
+ * @param {{choice: string, category?: string, file?: string, title: string, label: string, thumb?: string, full?: string,
  *   badge?: string, actions?: Array<[string, Function]>, current: string}} c
  */
 function makeCard(c) {
@@ -184,6 +192,7 @@ function makeCard(c) {
   const card = document.createElement('div');
   card.className = `wallpaper-card ${on ? 'active' : ''}`;
   card.setAttribute('data-choice', c.choice);
+  card.setAttribute('data-cat', c.category || '');
   card.setAttribute('data-filename', c.file || '');
   card.setAttribute('title', c.title);
   const labels = {
@@ -242,24 +251,49 @@ function galleryCards(files, v, current) {
   const at = (n) => (n ? `?v=${n}` : '');
   const ver = (f) => at(v.versions?.[f] ?? v.version);
   const mineVer = (f) => at(v.mine_versions?.[f] ?? v.mine_version);
+  const householdThumb = !household
+    ? ''
+    : String(household).startsWith('preset:')
+      ? presetWallpaperUrl(String(household).slice(7))
+      : `/api/wallpapers/thumb/${encodeURIComponent(household)}${ver(household)}`;
   const out = [
     makeCard({
       choice: '',
+      category: 'default',
       title: manage
         ? t('wpown.household_hint', 'Everyone who has not picked their own picture sees the household default.')
         : t('wpown.use_household', 'Use the household default'),
       label: homeBadge,
-      thumb: household ? `/api/wallpapers/thumb/${encodeURIComponent(household)}${ver(household)}` : '',
+      thumb: householdThumb,
       current,
     }),
     makeCard({
       choice: 'none',
+      category: 'gradient',
       title: t('wp.default_title', 'Use the theme gradient'),
       label: t('wp.theme_gradient', 'Theme gradient'),
       badge: manage && !household ? homeBadge : '',
       current,
     }),
   ];
+  for (const wp of BUILTIN_WALLPAPERS) {
+    const label = t(wp.nameKey, wp.fallbackName);
+    const url = `/wallpapers/${wp.file}`;
+    const choice = `preset:${wp.id}`;
+    out.push(
+      makeCard({
+        choice,
+        category: wp.category,
+        file: wp.file,
+        title: t('wp.set_title', 'Use {name} as the wallpaper', { name: label }),
+        label,
+        thumb: url,
+        full: url,
+        badge: manage && household === choice ? homeBadge : '',
+        current,
+      })
+    );
+  }
   for (const f of files) {
     const actions = manage
       ? [
@@ -328,9 +362,14 @@ export function filterGalleryByCategory(cat = 'all') {
   const cards = document.querySelectorAll('.wallpaper-card');
   let visibleCount = 0;
   cards.forEach((card) => {
+    const cardCat = card.getAttribute('data-cat') || '';
     const fn = (card.getAttribute('data-filename') || '').toLowerCase();
     let isMatch = true;
-    if (cat === 'gradient') {
+    if (cat === 'all') {
+      isMatch = true;
+    } else if (cardCat) {
+      isMatch = cardCat === cat;
+    } else if (cat === 'gradient') {
       isMatch = !fn || fn.includes('gradient');
     } else if (cat === 'scenic') {
       isMatch =
