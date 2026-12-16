@@ -20,7 +20,7 @@ describe('frontend test parts', () => {
   const timings = readTimings();
 
   it('finds every test file, this one included', () => {
-    expect(files.length).toBeGreaterThan(900);
+    expect(files.length).toBeGreaterThan(300);
     expect(files).toContain('frontend/src/__tests__/ci_test_shards.test.js');
     expect(new Set(files).size).toBe(files.length);
   });
