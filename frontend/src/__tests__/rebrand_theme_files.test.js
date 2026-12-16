@@ -4,7 +4,6 @@ import { exportThemeBundle, importThemeBundle } from '../components/settings.js'
 import * as toastModule from '../toast.js';
 import { OLD_THEME_FORMAT } from '../legacy-names.js';
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const file = (obj) => new Blob([JSON.stringify(obj)], { type: 'application/json' });
 
 describe('Theme files after the Kiboto rebrand', () => {
@@ -29,19 +28,19 @@ describe('Theme files after the Kiboto rebrand', () => {
   });
 
   it('imports new and old theme files and refuses anything else', async () => {
+    // wait for each file to be read (a toast or the confirm), not for a time: a busy machine reads late
     const toast = vi.spyOn(toastModule, 'showToast').mockImplementation(() => {});
+    const confirm = vi.spyOn(toastModule, 'showDangerConfirm').mockImplementation(() => {});
     importThemeBundle(file({ not_a_theme: 1 }));
-    await settle();
     importThemeBundle(new Blob(['null'], { type: 'application/json' }));
-    await settle();
-    expect(toast.mock.calls.some(([msg]) => String(msg).includes('.kiboto-theme.json'))).toBe(true);
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    expect(toast.mock.calls.every(([msg]) => String(msg).includes('.kiboto-theme.json'))).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
     toast.mockClear();
     importThemeBundle(file({ format: 'kiboto-theme', theme: 'emerald' }));
-    await settle();
     importThemeBundle(file({ format: OLD_THEME_FORMAT, theme: 'amber' })); // saved before the rebrand
-    await settle();
     importThemeBundle(file({ format: 'kiboto-theme' }));
-    await settle();
-    expect(toast.mock.calls.some(([msg]) => String(msg).includes('.kiboto-theme.json'))).toBe(false);
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(3));
+    expect(toast).not.toHaveBeenCalled();
   });
 });
