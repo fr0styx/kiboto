@@ -96,7 +96,7 @@ def st(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path / "data"))
     (tmp_path / "data").mkdir()
     homes, family, media = tmp_path / "homes", tmp_path / "Family", tmp_path / "Media"
-    for d in (homes / "sam", homes / "alex", family, media):
+    for d in (homes / "samds", homes / "alex", family, media):
         d.mkdir(parents=True)
     box = {
         "Id": "st1",
@@ -126,7 +126,7 @@ def st(monkeypatch, tmp_path):
         return 404, b"{}"
 
     # what each person may change: Sam his home and Family, Alex her home, the admin everything
-    may = {"sam": {str(homes / "sam"), str(family)}, "alex": {str(homes / "alex")}}
+    may = {"samds": {str(homes / "samds"), str(family)}, "alex": {str(homes / "alex")}}
 
     def checker(principal, write=False):
         assert write
@@ -187,16 +187,16 @@ def test_a_syncthing_without_a_key_yet_is_said(st):
 def test_a_key_syncthing_no_longer_takes_asks_to_connect_again(st):
     desktop_sync.connect("admin")
     desktop_sync._update({"key": desktop_sync.secret_box.seal("old-key-0000")})
-    out = desktop_sync.status(_who("sam"))
+    out = desktop_sync.status(_who("samds"))
     assert not out["connected"] and "Connect again" in out["problem"]
 
 
 def test_each_person_is_offered_only_folders_they_may_change(st):
     c = desktop_sync.find_server()
-    sam = desktop_sync.offered(c, _who("sam"))
+    sam = desktop_sync.offered(c, _who("samds"))
     assert [(f["path"], f["inside"]) for f in sam] == [
         (str(st["family"]), "/data1"),
-        (str(st["homes"] / "sam"), "/homes/sam"),
+        (str(st["homes"] / "samds"), "/homes/samds"),
     ]
     alex = desktop_sync.offered(c, _who("alex"))
     assert [f["inside"] for f in alex] == ["/homes/alex"]  # never Sam's home, nor the homes folder itself
@@ -208,70 +208,70 @@ def test_each_person_is_offered_only_folders_they_may_change(st):
 
 def test_a_person_adds_a_computer_with_their_folders(st):
     desktop_sync.connect("admin")
-    sam = _who("sam")
-    desktop_sync.add_computer(sam, LAPTOP.lower(), "  Sam's   laptop ", [str(st["homes"] / "sam")])
+    sam = _who("samds")
+    desktop_sync.add_computer(sam, LAPTOP.lower(), "  Sam's   laptop ", [str(st["homes"] / "samds")])
     fake = st["fake"]
     assert {"deviceID": LAPTOP, "name": "Sam's laptop"} in fake.devices
     (folder,) = fake.folders
-    assert folder["path"] == "/homes/sam" and folder["type"] == "sendreceive"
+    assert folder["path"] == "/homes/samds" and folder["type"] == "sendreceive"
     assert [d["deviceID"] for d in folder["devices"]] == [NAS, LAPTOP]
     # a second computer of the same folder is added to it, not given a second folder
-    desktop_sync.add_computer(sam, DESK, "Desk", [str(st["homes"] / "sam"), str(st["family"])])
+    desktop_sync.add_computer(sam, DESK, "Desk", [str(st["homes"] / "samds"), str(st["family"])])
     assert len(fake.folders) == 2
     assert [d["deviceID"] for d in fake.folders[0]["devices"]] == [NAS, LAPTOP, DESK]
     assert ("PATCH", f"/rest/config/folders/{folder['id']}") in fake.calls
     kept = desktop_sync._computers()
-    assert kept[LAPTOP]["owner"] == "sam" and kept[DESK]["name"] == "Desk"
+    assert kept[LAPTOP]["owner"] == "samds" and kept[DESK]["name"] == "Desk"
 
 
 def test_what_a_person_may_not_add_is_refused_before_syncthing_changes(st):
     desktop_sync.connect("admin")
     fake = st["fake"]
     with pytest.raises(ValueError, match="folders listed"):
-        desktop_sync.add_computer(_who("alex"), LAPTOP, "x", [str(st["homes"] / "sam")])
+        desktop_sync.add_computer(_who("alex"), LAPTOP, "x", [str(st["homes"] / "samds")])
     with pytest.raises(ValueError, match="folders listed"):
-        desktop_sync.add_computer(_who("sam"), LAPTOP, "x", [str(st["media"])])
+        desktop_sync.add_computer(_who("samds"), LAPTOP, "x", [str(st["media"])])
     with pytest.raises(ValueError, match="folders listed"):
-        desktop_sync.add_computer(_who("sam"), LAPTOP, "x", [])
+        desktop_sync.add_computer(_who("samds"), LAPTOP, "x", [])
     with pytest.raises(ValueError, match="own ID"):
-        desktop_sync.add_computer(_who("sam"), NAS, "x", [str(st["family"])])
+        desktop_sync.add_computer(_who("samds"), NAS, "x", [str(st["family"])])
     assert not any(m in ("PUT", "PATCH") for m, _ in fake.calls)
-    desktop_sync.add_computer(_who("sam"), LAPTOP, "Laptop", [str(st["family"])])
+    desktop_sync.add_computer(_who("samds"), LAPTOP, "Laptop", [str(st["family"])])
     with pytest.raises(PermissionError):
         desktop_sync.add_computer(_who("alex"), LAPTOP, "Mine", [str(st["homes"] / "alex")])
     # an administrator may change it (never with another person's home); it stays Sam's
     with pytest.raises(ValueError, match="folders listed"):
         desktop_sync.add_computer(_who("admin", admin=True), LAPTOP, "Laptop", [str(st["homes"] / "alex")])
     desktop_sync.add_computer(_who("admin", admin=True), LAPTOP, "Laptop", [str(st["family"])])
-    assert desktop_sync._computers()[LAPTOP]["owner"] == "sam"
+    assert desktop_sync._computers()[LAPTOP]["owner"] == "samds"
 
 
 def test_computers_and_folders_show_their_state_and_only_to_their_person(st):
     desktop_sync.connect("admin")
-    desktop_sync.add_computer(_who("sam"), LAPTOP, "Laptop", [str(st["homes"] / "sam")])
-    desktop_sync.add_computer(_who("sam"), DESK, "Desk", [str(st["family"])])
+    desktop_sync.add_computer(_who("samds"), LAPTOP, "Laptop", [str(st["homes"] / "samds")])
+    desktop_sync.add_computer(_who("samds"), DESK, "Desk", [str(st["family"])])
     desktop_sync.add_computer(_who("alex"), "-".join(["ALEXPC2"] * 8), "Alex PC", [str(st["homes"] / "alex")])
     fake = st["fake"]
     fake.devices.append({"deviceID": "-".join(["OTHERPC"] * 8), "name": "Added in Syncthing"})
     home_id = fake.folders[0]["id"]
     fake.connected = {LAPTOP: True, DESK: True}
     fake.completion = {DESK: 42.0}
-    out = desktop_sync.status(_who("sam"))
+    out = desktop_sync.status(_who("samds"))
     rows = {c["name"]: c for c in out["computers"]}
     assert set(rows) == {"Desk", "Laptop"}  # never Alex's, nor one nobody added here
-    assert rows["Laptop"]["state"] == "up_to_date" and rows["Laptop"]["folders"] == ["sam"]
+    assert rows["Laptop"]["state"] == "up_to_date" and rows["Laptop"]["folders"] == ["samds"]
     assert rows["Desk"]["state"] == "syncing" and rows["Desk"]["folders"] == ["Family"]
     states = {f["label"]: f["state"] for f in out["folders"]}
-    assert states == {"Family": "up_to_date", "sam": "up_to_date"}
+    assert states == {"Family": "up_to_date", "samds": "up_to_date"}
 
     fake.db[home_id] = {"state": "idle", "pullErrors": 2}
     fake.connected = {}
-    out = desktop_sync.status(_who("sam"))
+    out = desktop_sync.status(_who("samds"))
     rows = {c["name"]: c["state"] for c in out["computers"]}
     assert rows == {"Laptop": "error", "Desk": "offline"}
-    assert {f["label"]: f["state"] for f in out["folders"]}["sam"] == "error"
+    assert {f["label"]: f["state"] for f in out["folders"]}["samds"] == "error"
     fake.db[home_id] = {"state": "syncing", "needTotalItems": 3}
-    assert {f["label"]: f["state"] for f in desktop_sync.status(_who("sam"))["folders"]}["sam"] == "syncing"
+    assert {f["label"]: f["state"] for f in desktop_sync.status(_who("samds"))["folders"]}["samds"] == "syncing"
     alex = desktop_sync.status(_who("alex"))
     assert [c["name"] for c in alex["computers"]] == ["Alex PC"]
     assert [(f["label"], f["state"]) for f in alex["folders"]] == [("alex", "up_to_date")]
@@ -287,11 +287,11 @@ def test_a_folder_no_computer_has_yet_says_so(st):
 
 def test_a_computer_is_removed_by_its_person_or_an_administrator(st):
     desktop_sync.connect("admin")
-    desktop_sync.add_computer(_who("sam"), LAPTOP, "Laptop", [str(st["family"])])
-    desktop_sync.add_computer(_who("sam"), DESK, "Desk", [str(st["family"])])
+    desktop_sync.add_computer(_who("samds"), LAPTOP, "Laptop", [str(st["family"])])
+    desktop_sync.add_computer(_who("samds"), DESK, "Desk", [str(st["family"])])
     with pytest.raises(PermissionError):
         desktop_sync.remove_computer(_who("alex"), LAPTOP)
-    desktop_sync.remove_computer(_who("sam"), LAPTOP)
+    desktop_sync.remove_computer(_who("samds"), LAPTOP)
     desktop_sync.remove_computer(_who("admin", admin=True), DESK)
     assert [d["deviceID"] for d in st["fake"].devices] == [NAS]
     assert desktop_sync._computers() == {}
@@ -301,20 +301,20 @@ def test_without_syncthing_or_docker_the_page_says_why(st, monkeypatch):
     from backend import docker_client
 
     st["listed"] = []
-    assert desktop_sync.status(_who("sam"))["installed"] is False
+    assert desktop_sync.status(_who("samds"))["installed"] is False
     st["listed"] = [{"Id": "st1", "Image": "syncthing/syncthing:1", "State": "exited"}]
-    out = desktop_sync.status(_who("sam"))
+    out = desktop_sync.status(_who("samds"))
     assert out["installed"] and not out["running"]
     with pytest.raises(desktop_sync.SyncError, match="not running"):
         desktop_sync.connect("admin")
     monkeypatch.setattr(docker_client, "docker_request", lambda *a, **k: (500, {}))
-    assert "Docker does not answer" in desktop_sync.status(_who("sam"))["problem"]
+    assert "Docker does not answer" in desktop_sync.status(_who("samds"))["problem"]
 
     def down(*_a, **_k):
         raise RuntimeError("no socket")
 
     monkeypatch.setattr(docker_client, "docker_request", down)
-    assert "Docker does not answer" in desktop_sync.status(_who("sam"))["problem"]
+    assert "Docker does not answer" in desktop_sync.status(_who("samds"))["problem"]
 
 
 def test_a_syncthing_that_does_not_answer_is_said_not_shown_as_nothing(st, monkeypatch):
@@ -324,12 +324,12 @@ def test_a_syncthing_that_does_not_answer_is_said_not_shown_as_nothing(st, monke
         raise httpx.ConnectError("refused")
 
     monkeypatch.setattr(desktop_sync, "TRANSPORT", httpx.MockTransport(broken))
-    out = desktop_sync.status(_who("sam"))
+    out = desktop_sync.status(_who("samds"))
     assert out["connected"] and "does not answer" in out["problem"]
     monkeypatch.setattr(desktop_sync, "TRANSPORT", httpx.MockTransport(lambda r: httpx.Response(500)))
-    assert "answered 500" in desktop_sync.status(_who("sam"))["problem"]
+    assert "answered 500" in desktop_sync.status(_who("samds"))["problem"]
     monkeypatch.setattr(desktop_sync, "TRANSPORT", httpx.MockTransport(lambda r: httpx.Response(200, text="<")))
-    assert "could not be read" in desktop_sync.status(_who("sam"))["problem"]
+    assert "could not be read" in desktop_sync.status(_who("samds"))["problem"]
 
 
 def test_a_sealed_key_that_cannot_be_opened_reads_as_none(st):
@@ -355,10 +355,10 @@ def test_the_routes(client, auth_headers, st, monkeypatch):
     made = client.post(
         "/api/users",
         headers=auth_headers,
-        json={"username": "sam", "display_name": "Sam", "password": "P@ssword123!", "role_id": "share_user"},
+        json={"username": "samds", "display_name": "Sam", "password": "P@ssword123!", "role_id": "share_user"},
     )
     assert made.status_code == 200, made.text
-    tok = client.post("/api/auth/login", json={"username": "sam", "password": "P@ssword123!"}).json()["token"]
+    tok = client.post("/api/auth/login", json={"username": "samds", "password": "P@ssword123!"}).json()["token"]
     sam = {"Authorization": f"Bearer {tok}"}
     assert client.post("/api/desktop-sync/connect", headers=sam).status_code == 403
     assert client.post("/api/desktop-sync/disconnect", headers=sam).status_code == 403
