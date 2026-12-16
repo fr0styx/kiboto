@@ -234,6 +234,28 @@ def _check_job(pool: str, scan: dict[str, Any], pausable: bool = False) -> Job:
     )
 
 
+def _balance_job(row: dict[str, Any]) -> Job | None:
+    """A btrfs pool spreading its files over its drives (after "Add a drive", or a balance started
+    in Storage), as the kernel says it. btrfs keeps no percent there, and Kiboto has no pause for a
+    balance: it runs until it has finished, or is cancelled in Storage."""
+    from backend.hardware.pal import pool_grow
+
+    state = pool_grow.balance_state(str(row.get("uuid") or ""))
+    if not state:
+        return None
+    pool = str(row["name"])
+    return Job(
+        id=f"storage:balance:{pool}",
+        kind="storage_check",
+        title=f"Spreading files over the drives of {pool}",
+        title_id="jobs.t.balance_pool",
+        title_params={"pool": pool},
+        status="paused" if state == "balance paused" else "running",
+        detail="The pool stays in use; keep the server on until it has finished",
+        detail_id="jobs.d.balance",
+    )
+
+
 def _pool_checks(adapter: Any, now: float | None = None) -> list[Job]:
     """Each ZFS pool's running scrub or resilver, with how far it is, and each btrfs pool's scrub
     on Kiboto OS. `zpool status` reads no disk; the answer is kept a few seconds, as the Jobs centre polls."""
@@ -255,7 +277,13 @@ def _pool_checks(adapter: Any, now: float | None = None) -> list[Job]:
 
     held = scrub_pause.held()
     for row in pool_registry.load():
-        if row.get("fs_type") != "btrfs" or row.get("ejected") or not hasattr(adapter, "scrub_result_of"):
+        if row.get("fs_type") != "btrfs" or row.get("ejected"):
+            continue
+        spreading = _balance_job(row)
+        if spreading is not None:
+            jobs.append(spreading)
+            continue
+        if not hasattr(adapter, "scrub_result_of"):
             continue
         try:
             scan = adapter.scrub_result_of(row["name"]) or {}

@@ -16,6 +16,7 @@ import { emptyStateHtml } from './empty-state.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { installSftpSettings, portLine } from './sftp-settings.js';
 import { addLateIcons } from '../icons/late-icons.js';
+import { wireMixedPath } from './pool-mixed.js';
 
 addLateIcons(); // the NVMe icon is not in the first load (budgetmv)
 
@@ -3719,6 +3720,8 @@ export async function openCreateStoragePoolModal(onSuccess) {
     fsSelect.onchange = updateProfiles;
     updateProfiles();
   }
+  // drives of different sizes: btrfs with two copies of every file, its space said first (mkt-t)
+  const mixedPath = wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles });
 
   // Populate available physical disks
   if (disksContainer) {
@@ -3754,7 +3757,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
           .map(
             (d) => `
           <label class="cv-row-xs-strong">
-            <input class="cv-x-9" type="checkbox" name="pool-disk" value="${escapeHtml(d.dev || d.name)}" />
+            <input class="cv-x-9" type="checkbox" name="pool-disk" value="${escapeHtml(d.dev || d.name)}" data-size="${Number(d.size_bytes) || 0}" />
             <span><strong>/dev/${escapeHtml(d.dev || d.name)}</strong> (${d.size || formatBytes(d.size_bytes)}) · ${escapeHtml(d.model || '')}</span>
           </label>
         `
@@ -3776,18 +3779,24 @@ export async function openCreateStoragePoolModal(onSuccess) {
       if (errorBox) errorBox.style.display = 'none';
 
       const name = /** @type {HTMLInputElement} */ (document.getElementById('create-pool-name'))?.value.trim();
-      const fsType = /** @type {HTMLSelectElement} */ (document.getElementById('create-pool-fs'))?.value || 'btrfs';
-      const profile =
-        /** @type {HTMLSelectElement} */ (document.getElementById('create-pool-profile'))?.value || 'raid1';
+      const mixed = mixedPath.mixed();
+      const fsType = mixed
+        ? 'btrfs'
+        : /** @type {HTMLSelectElement} */ (document.getElementById('create-pool-fs'))?.value || 'btrfs';
+      const profile = mixed
+        ? 'raid1'
+        : /** @type {HTMLSelectElement} */ (document.getElementById('create-pool-profile'))?.value || 'raid1';
       const mountpoint =
         /** @type {HTMLInputElement} */ (document.getElementById('create-pool-mountpoint'))?.value.trim() || '';
 
       const checkedBoxes = Array.from(modal.querySelectorAll('input[name="pool-disk"]:checked'));
       const disks = checkedBoxes.map((cb) => cb.value);
 
-      if (disks.length === 0) {
+      if (disks.length === 0 || (mixed && disks.length < 2)) {
         if (errorBox) {
-          errorBox.textContent = t('ui.please_select_at_least_one', 'Please select at least one member disk.');
+          errorBox.textContent = mixed
+            ? t('pmx.pick_two', 'Choose at least two drives: every file is kept on two of them.')
+            : t('ui.please_select_at_least_one', 'Please select at least one member disk.');
           errorBox.style.display = 'block';
         }
         return;

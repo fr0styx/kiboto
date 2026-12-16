@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { formatFixed, formatNumber } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { growLines, showLines } from './pool-mixed.js';
 
 const POLL_MS = 5000;
 
@@ -99,7 +100,25 @@ export function bodyHtml(plan) {
           ? driveRows
           : html`<p class="dr-none">${t('pg.none', 'No empty drive is connected. Put the new drive in, then open this again.')}</p>`
       }
-    </fieldset>`;
+    </fieldset>
+    <div class="pmx-sum" id="pg-space" aria-live="polite" hidden></div>`;
+}
+
+/** A RAID1 pool's space with the ticked drives, before anything is added (mkt-t); hidden for other ways. */
+export function followSpace(dlg, way, drives) {
+  const box = /** @type {HTMLElement | null} */ (dlg.querySelector('#pg-space'));
+  if (!box) return;
+  if (!way || way.profile !== 'raid1' || !Array.isArray(way.sizes) || !drives.length) {
+    box.hidden = true;
+    return;
+  }
+  const added = drives.map((path) => {
+    const el = [...dlg.querySelectorAll('input[name="pg-drive"]')].find(
+      (x) => /** @type {HTMLInputElement} */ (x).value === path
+    );
+    return Number(/** @type {HTMLElement | undefined} */ (el)?.dataset.size) || 0;
+  });
+  showLines(box, growLines(way.sizes, added));
 }
 
 /** Which way is chosen, the drives ticked, and whether that is enough to start. */
@@ -127,7 +146,9 @@ export function follow(dlg, plan) {
         ? t('pg.choose_two', 'Empty drives: choose two of the same size')
         : t('pg.choose_one', 'Empty drives: choose one, at least as large as the pool’s drives');
   const start = /** @type {HTMLButtonElement | null} */ (dlg.querySelector('#pg-start'));
-  if (start) start.disabled = !choice(dlg, plan).ready; // after too-small drives were unticked
+  const now = choice(dlg, plan); // after too-small drives were unticked
+  if (start) start.disabled = !now.ready;
+  followSpace(dlg, now.way, now.drives);
 }
 
 /** Opens the dialog for a pool; `done` runs after drives were added. Returns the dialog. */

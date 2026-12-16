@@ -700,6 +700,7 @@
   "frontend/src/__tests__/pool_encryption.test.js": 0.43,
   "frontend/src/__tests__/pool_grow.test.js": 0.2,
   "frontend/src/__tests__/pool_import_careful.test.js": 0.11,
+  "frontend/src/__tests__/pool_mixed.test.js": 0.18,
   "frontend/src/__tests__/pool_scrub_progress.test.js": 0.04,
   "frontend/src/__tests__/pool_status_words.test.js": 0.06,
   "frontend/src/__tests__/pool_zfs_arc.test.js": 0.04,

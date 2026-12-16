@@ -634,6 +634,8 @@ Video settings › TV: when Jellyfin's SSO plugin is missing and Jellyfin's offi
 
 Apps at a name of their own: an administrator can give an installed web app its own address in its Who can open sheet (Address), such as photos-kiboto.local at home and, with HTTPS at home through Let's Encrypt, photos.<your name>. Off for every app until turned on. Kiboto's sign-in always comes first, and the name works only from where the app may be reached (the home network, and Tailscale or NetBird for apps open to your private network). Names another app uses, the NAS's own names and names kept for Kiboto are refused.
 
+New pool setup has a guided path for drives of different sizes: Kiboto makes a btrfs pool that keeps two copies of every file. Before anything is made the sheet says how much space the chosen drives give, that any one drive may fail, and how much of the largest drive stays unused until another drive is added. Adding a drive to such a pool says the space it gives after, and the files being spread over the drives show in Jobs. Same-size pools are set up as before.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

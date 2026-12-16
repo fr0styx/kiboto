@@ -1,0 +1,47 @@
+/* Drives of different sizes (mkt-t): the new-pool sheet's path choice and its space line, and the
+   same line in "Add a drive". Tokens only. */
+#create-pool-form .pmx-path {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pmx-choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-height: 24px;
+  line-height: 1.4;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+  cursor: pointer;
+}
+.pmx-choice input {
+  flex-shrink: 0;
+  min-width: 16px;
+  margin-top: 2px;
+}
+#create-pool-form.is-mixed .pmx-same-only {
+  display: none;
+}
+.pmx-sum {
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-shade-25);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  color: var(--kb-text-strong);
+}
+.pmx-sum p {
+  margin: 0;
+}
+.pmx-sum p + p {
+  margin-top: 4px;
+  color: var(--muted);
+}
+#create-pool-mixed-sum {
+  margin-top: 8px;
+}

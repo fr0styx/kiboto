@@ -23,6 +23,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from backend import config
 from backend.hardware.pal import drive_replace as dr
 
 Run = Callable[[list[str]], tuple[int, str, str]]
@@ -55,6 +56,21 @@ def btrfs_progress(said: str) -> dict[str, Any]:
         return {"running": False, "percent": None}
     m = re.search(r"(\d+(?:\.\d+)?)% left", said)
     return {"running": True, "percent": 100.0 - float(m.group(1)) if m else None}
+
+
+def balance_state(uuid: str, sys_root: str = "") -> str:
+    """What the kernel says a mounted btrfs pool is doing: "balance" while it spreads its files over
+    its drives, "balance paused", or "" (nothing, or not mounted here). Read from /sys, which anyone
+    may read: Kiboto OS's web process cannot ask `btrfs balance status`."""
+    if not re.fullmatch(r"[0-9a-f-]{36}", uuid or ""):
+        return ""
+    path = os.path.join(sys_root or (config.HOST_SYS or "/sys"), "fs", "btrfs", uuid, "exclusive_operation")
+    try:
+        with open(path, encoding="utf-8") as f:
+            said = f.read().strip()
+    except OSError:
+        return ""
+    return said if said in ("balance", "balance paused") else ""
 
 
 # --- the plan -------------------------------------------------------------------------------------
@@ -134,7 +150,9 @@ def _btrfs_ways(pool: Any, run: Run) -> tuple[list[dict[str, Any]], dict[str, An
     ways = []
     if profile == "single" and len(devices) == 1:
         ways.append({"way": "mirror", "to": "", "label": devices[0]["path"], "count": 1, "min": smallest})
-    ways.append({"way": "add", "to": "", "label": "", "count": 1, "min": 1, "profile": profile})
+    # the drives' sizes now, so the page can say the space the pool gives with one more (mkt-t)
+    sizes = [int(d["size_bytes"]) for d in devices]
+    ways.append({"way": "add", "to": "", "label": "", "count": 1, "min": 1, "profile": profile, "sizes": sizes})
     return ways, progress, ""
 
 

@@ -401,6 +401,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "mixed_size_pools": {
+   "beside": "host",
+   "linux": "check",
+   "os": "check"
+  },
   "move_to_os": {
    "beside": "no",
    "linux": "no",
