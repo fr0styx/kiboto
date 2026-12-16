@@ -1139,8 +1139,6 @@
   "frontend/src/__tests__/zero_vpn_step_keys.test.js": 0.04,
   "frontend/src/__tests__/photos_viewer_pressed.test.js": 0.05,
   "frontend/src/__tests__/mktg_helpers.test.js": 0.2,
-  "frontend/src/__tests__/budgetmv2_lazy_dialogs.test.js": 1.0,
-  "frontend/src/__tests__/instant_refresh.test.js": 0.25,
-  "frontend/src/__tests__/wallpaper_refresh.test.js": 0.3,
-  "frontend/src/__tests__/mkt_h_time_locks.test.js": 0.31
+  "frontend/src/__tests__/mkt_h_time_locks.test.js": 0.31,
+  "frontend/src/__tests__/mktl_music_phone.test.js": 0.08
 }

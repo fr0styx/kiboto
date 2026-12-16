@@ -80,6 +80,7 @@ SEGMENTS: dict[str, str] = {
     "media": "media",
     "photos": "media",
     "videos": "media",
+    "music": "media",
     "cast": "media",
     "watch": "media",
     "dlna": "media",

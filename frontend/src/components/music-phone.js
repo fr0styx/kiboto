@@ -1,0 +1,298 @@
+// Music on your phone (mkt-l): the catalog's Navidrome app on the household's Music folder, for phone
+// players that speak Subsonic or OpenSubsonic. Two places draw it:
+// - Video settings › Household › Music on your phone (adults): administrators install Navidrome (its
+//   install gives it the Music folder, read only), connect it to Kiboto with a Navidrome administrator's
+//   one-time sign-in (made first while Navidrome has none; Kiboto keeps an account of its own, never the
+//   password), see which adults use it and disconnect.
+// - My account › Music: an adult turns it on for themselves (off by default), sets the password they
+//   type into the player (passed to Navidrome, never kept or shown), and finds the address and players.
+// GET /api/music/phone and its routes (backend/api/navidrome_phone.py). Loaded only with those places.
+import { api } from '../api.js';
+import { html } from '../html.js';
+import { t } from '../i18n.js';
+import '../styles/tv-lazy.css'; // the same look as Jellyfin on the TV; tokens only
+
+const AC_NAME = 'username';
+const AC_NOW = ['current', 'password'].join('-');
+const AC_NEW = ['new', 'password'].join('-');
+
+/** [the platform, the players' names]; app names stay as they are in every language. */
+export function players() {
+  return [
+    [t('mph.p_android', 'Android phones'), 'Symfonium, Ultrasonic, Tempo'],
+    [t('mph.p_apple', 'iPhone and iPad'), 'Amperfy, play:Sub, substreamer'],
+    [t('mph.p_pc', 'Computers'), 'Feishin, Supersonic'],
+  ];
+}
+
+/** The players, then the address to type in and how to sign in. */
+export function helpHtml(address) {
+  return html`<div class="jtv-help">
+    <p class="jtv-p">${t('mph.help_intro', 'Use a player that speaks Subsonic or OpenSubsonic, for example:')}</p>
+    <ul class="jtv-apps" role="list">
+      ${players().map(([where, apps]) => html`<li><span class="jtv-tv">${where}</span><span class="jtv-app" translate="no">${apps}</span></li>`)}
+    </ul>
+    ${
+      address
+        ? html`<p class="jtv-p">${t('mph.help_server', 'In the player, add this server:')} <code class="jtv-code">${address}</code></p>`
+        : html`<p class="jtv-p">${t('mph.no_address', 'Navidrome has no port on this NAS yet, so a phone can’t reach it.')}</p>`
+    }
+    <p class="jtv-p">${t('mph.help_signin', 'Then sign in with your Kiboto name and the player password you chose in My account.')}</p>
+  </div>`;
+}
+
+const helpToggle = (id, cls) =>
+  html`<button type="button" class="${cls}" data-mph-help="${id}" aria-controls="${id}" aria-expanded="false">${t('mph.help', 'Players and the address')}<span aria-hidden="true">›</span></button>`;
+
+function toggleHelp(root, btn) {
+  const box = /** @type {HTMLElement | null} */ (root.querySelector(`#${CSS.escape(btn.dataset.mphHelp || '')}`));
+  if (!box) return;
+  box.hidden = !box.hidden;
+  btn.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+}
+
+// --- Video settings › Household › Music on your phone ---------------------------------------------
+
+/** What Navidrome is now, in one line. */
+export function stateText(m) {
+  if (!m.installed)
+    return t('mph.none', 'Navidrome is not installed. Its install gives it your Music folder, read only.');
+  if (!m.running) return t('mph.stopped', 'Navidrome is installed but stopped. Start it in App Center.');
+  if (!m.connected)
+    return m.admin
+      ? t(
+          'mph.connect_note',
+          'Connect it so each adult who turns it on gets a Navidrome account for phone players. Kiboto makes its own account there; the password is used once and not kept. A new Navidrome gets this administrator first.'
+        )
+      : t('mph.wait_admin', 'Not connected to Kiboto yet. An administrator connects it here.');
+  return t('mph.connected', 'Connected to Navidrome. Adults turn it on in My account › Music.');
+}
+
+function connectHtml() {
+  return html`<form class="jtv-form" data-mph-connect novalidate>
+    <label class="vonl-field"><span>${t('mph.nd_admin', 'Navidrome administrator')}</span>
+      <input type="text" class="vonl-input" name="name" autocomplete="${AC_NAME}" spellcheck="false" maxlength="128" required></label>
+    <label class="vonl-field"><span>${t('mph.nd_pw', 'Their Navidrome password')}</span>
+      <input type="password" class="vonl-input" name="password" autocomplete="${AC_NOW}" maxlength="256" required></label>
+    <div class="vset-acts"><button type="submit" class="vset-btn is-primary">${t('jtv.connect', 'Connect to Kiboto')}</button></div>
+  </form>`;
+}
+
+function peopleHtml(m) {
+  const people = m.people || [];
+  if (!m.admin || !m.connected || !people.length) return '';
+  return html`<div class="vset-rule"></div>
+    <ul class="jtv-people" role="list">${people.map(
+      (
+        p
+      ) => html`<li class="jtv-person"><div class="vset-line"><span class="vset-l"><b>${p.display_name || p.username}</b></span>
+        <span class="vset-val">${p.on ? t('mph.on', 'Uses it') : t('mph.off', 'Doesn’t use it')}</span></div></li>`
+    )}</ul>`;
+}
+
+/** The card's body. m = GET /api/music/phone. */
+export function musicCardHtml(m) {
+  const ok = m.connected && m.running && !m.problem;
+  const state = html`<p class="vset-state${ok ? ' is-ok' : ''}" role="status" aria-live="polite">${ok ? html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>` : ''}<span>${m.problem || stateText(m)}</span></p>`;
+  let main = html``;
+  if (m.admin && !m.installed)
+    main = html`<div class="vset-acts"><button type="button" class="vset-btn is-primary" data-mph="install">${t('mph.install', 'Install Navidrome')}</button></div>`;
+  else if (m.admin && !m.running)
+    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="apps">${t('pcb.open_apps', 'Open App Center')}</button></div>`;
+  else if (m.admin && !m.connected) main = connectHtml();
+  else if (m.admin)
+    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="disconnect">${t('immich.disconnect', 'Disconnect')}</button></div>`;
+  return html`${state}${main}
+    <p class="vset-said" role="status" aria-live="polite" data-mph-said></p>
+    ${peopleHtml(m)}
+    ${m.installed ? html`<div class="vset-rule"></div>${helpToggle('mph-vset-help', 'vset-link')}<div class="vset-more" id="mph-vset-help" hidden>${helpHtml(m.address)}</div>` : ''}`;
+}
+
+/**
+ * The card's behaviour inside host.body: install, connect, disconnect and the help. host: {body, http?};
+ * returns {destroy()}.
+ */
+export function bindMusic(host) {
+  const http = host.http || api;
+  const box = () => /** @type {HTMLElement | null} */ (host.body.querySelector('[data-vset-body="music"]'));
+  const say = (text) => {
+    const el = box()?.querySelector('[data-mph-said]');
+    if (el) el.textContent = text;
+  };
+
+  async function redraw(call, focus = '') {
+    try {
+      const m = await call();
+      const b = box();
+      if (b && host.body.contains(b)) {
+        b.innerHTML = String(musicCardHtml(m));
+        if (focus) /** @type {HTMLElement | null} */ (b.querySelector(focus))?.focus();
+      }
+      return m;
+    } catch (err) {
+      say(t('voff.err_other', 'Could not do that: {error}', { error: err?.message || '' }));
+      return null;
+    }
+  }
+
+  async function act(what, el) {
+    if (what === 'install') {
+      const { openAppDeployModal } = await import('./management/docker.js');
+      await openAppDeployModal('navidrome');
+    } else if (what === 'apps') window.location.hash = '#/apps/installed';
+    else if (what === 'disconnect') {
+      el.setAttribute('disabled', '');
+      if (!(await redraw(() => http.post('/api/music/phone/disconnect', {}), '[name="name"]')))
+        el.removeAttribute('disabled');
+    }
+  }
+
+  function onClick(e) {
+    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mph],[data-mph-help]');
+    if (!el || !host.body.contains(el)) return;
+    if (el.dataset.mphHelp) toggleHelp(host.body, el);
+    else act(el.dataset.mph || '', el);
+  }
+
+  function onSubmit(e) {
+    const form = /** @type {HTMLFormElement} */ (e.target);
+    if (!form.matches?.('[data-mph-connect]')) return;
+    e.preventDefault();
+    const name = /** @type {HTMLInputElement} */ (form.elements.namedItem('name'));
+    const password = /** @type {HTMLInputElement} */ (form.elements.namedItem('password'));
+    if (!name.value.trim() || !password.value) {
+      say(t('mph.need_both', 'Type a Navidrome administrator’s name and password.'));
+      return;
+    }
+    const button = form.querySelector('button[type="submit"]');
+    button?.setAttribute('disabled', '');
+    const body = { name: name.value.trim(), password: password.value }; // gitleaks:allow (the typed field, not a secret)
+    password.value = ''; // never left in the page
+    redraw(() => http.post('/api/music/phone/connect', body), '[data-mph="disconnect"]').then((m) => {
+      if (!m) button?.removeAttribute('disabled');
+    });
+  }
+
+  host.body.addEventListener('click', onClick);
+  host.body.addEventListener('submit', onSubmit);
+  return {
+    destroy() {
+      host.body.removeEventListener('click', onClick);
+      host.body.removeEventListener('submit', onSubmit);
+    },
+  };
+}
+
+// --- My account › Music -------------------------------------------------------------------------
+
+/** Why it can't be turned on yet ('' when it can, or is on). */
+export function waitText(me) {
+  if (!me.installed) return t('mph.wait_install', 'Navidrome is not installed on this NAS.');
+  if (!me.connected) return t('mph.wait_connect', 'An administrator connects Navidrome in Video settings first.');
+  return '';
+}
+
+/** The section's body (adults only). me = GET /api/music/phone/me. */
+export function myMusicHtml(me) {
+  const wait = waitText(me);
+  const label = t('mph.title', 'Music on your phone');
+  const sw = html`<input type="checkbox" role="switch" class="jtv-sw" data-mph-me aria-label="${label}" ${me.on ? 'checked' : ''} ${wait && !me.on ? 'disabled' : ''}>`;
+  let password = html``;
+  if (me.linked && me.own_admin)
+    password = html`<p class="kb-sub">${t('mph.own_admin', 'Your Navidrome account is an administrator’s: change its password in Navidrome.')}</p>`;
+  else if (me.linked)
+    password = html`<form class="jtv-form" data-mph-pw novalidate>
+        <p class="kb-sub">${t('mph.your_name', 'Your name in Navidrome: {name}', { name: me.name })}</p>
+        <label class="jtv-field"><span>${t('mph.pw', 'Player password')}</span>
+          <input type="password" class="tz-select-input" name="password" autocomplete="${AC_NEW}" minlength="8" maxlength="256" required></label>
+        <p class="kb-sub">${t('mph.pw_note', 'You type it in the player. Kiboto passes it to Navidrome and doesn’t keep or show it.')}</p>
+        <div class="jtv-acts"><button type="submit" class="btn-pill-toggle">${t('mph.set_pw', 'Set player password')}</button></div>
+      </form>`;
+  return html`<div class="acc-row">
+      <div class="acc-row-text"><div class="acc-row-title">${label}</div>
+        <div class="acc-row-sub">${wait || t('mph.use_note', 'A Navidrome account for phone players, with the household’s music.')}</div></div>
+      ${sw}
+    </div>
+    ${password}
+    <p class="jtv-said" role="status" aria-live="polite" data-mph-said></p>
+    ${me.installed ? html`${helpToggle('mph-acc-help', 'btn-pill-toggle is-small')}<div class="jtv-more" id="mph-acc-help" hidden>${helpHtml(me.address)}</div>` : ''}`;
+}
+
+/** The section in My account › Connected services, made here (the window's markup stays as it is). */
+function musicSection(root) {
+  const found = /** @type {HTMLElement | null} */ (root.getElementById('account-music-mount'));
+  const group = root.getElementById('acc-g-services');
+  if (found || !group) return found;
+  const section = root.createElement('section');
+  section.className = 'account-section';
+  section.setAttribute('aria-labelledby', 'acc-music-title');
+  section.innerHTML = html`<h4 id="acc-music-title" class="account-h" data-i18n="catalog.sf_music">${t('catalog.sf_music', 'Music')}</h4><div id="account-music-mount"></div>`;
+  group.insertBefore(section, group.querySelector('[data-admin-only]'));
+  return /** @type {HTMLElement | null} */ (section.querySelector('#account-music-mount'));
+}
+
+/**
+ * Draws My account › Music and wires it (once). http: the API (tests pass their own).
+ * @param {Document} [root]
+ */
+export async function installMyMusic(root = document, http = api) {
+  const mount = musicSection(root);
+  if (!mount) return null;
+  const draw = (me) => {
+    mount.innerHTML = String(myMusicHtml(me));
+  };
+  const say = (text) => {
+    const el = mount.querySelector('[data-mph-said]');
+    if (el) el.textContent = text;
+  };
+  const failed = (err) => say(t('voff.err_other', 'Could not do that: {error}', { error: err?.message || '' }));
+  let me;
+  try {
+    me = await http.get('/api/music/phone/me');
+  } catch {
+    me = null;
+  }
+  if (!me || !me.can_turn_on) {
+    mount.closest('section')?.remove(); // for the household's adults only
+    return null;
+  }
+  draw(me);
+  if (mount.dataset.mphBound) return mount;
+  mount.dataset.mphBound = '1';
+  mount.addEventListener('change', async (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (!el.matches?.('[data-mph-me]')) return;
+    el.disabled = true;
+    try {
+      draw(await http.put('/api/music/phone/me', { on: el.checked }));
+      /** @type {HTMLElement | null} */ (mount.querySelector('[data-mph-me]'))?.focus();
+    } catch (err) {
+      el.checked = !el.checked;
+      el.disabled = false;
+      failed(err);
+    }
+  });
+  mount.addEventListener('submit', async (e) => {
+    const form = /** @type {HTMLFormElement} */ (e.target);
+    if (!form.matches?.('[data-mph-pw]')) return;
+    e.preventDefault();
+    const input = /** @type {HTMLInputElement} */ (form.elements.namedItem('password'));
+    const password = input.value;
+    input.value = ''; // never left in the page
+    if (password.length < 8) {
+      say(t('mph.pw_short', 'The player password needs at least 8 characters.'));
+      return;
+    }
+    try {
+      await http.post('/api/music/phone/me/password', { password });
+      say(t('mph.pw_saved', 'Player password set.'));
+    } catch (err) {
+      failed(err);
+    }
+  });
+  mount.addEventListener('click', (e) => {
+    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mph-help]');
+    if (el) toggleHelp(mount, /** @type {HTMLElement} */ (el));
+  });
+  return mount;
+}

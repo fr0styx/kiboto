@@ -336,7 +336,7 @@ describe('loading and reading again', () => {
     const own = await set.loadSettings((u) => (asked.push(u), answer(u)));
     expect(own.online).toBeNull();
     // an adult: their own keys, and Jellyfin on the TV (mkt-i)
-    expect(asked).toEqual(['/api/videos/library', '/api/media/online', '/api/videos/tv']);
+    expect(asked).toEqual(['/api/videos/library', '/api/media/online', '/api/videos/tv', '/api/music/phone']);
     expect(own.ownKeys).toBe(false);
     answers['/api/videos/library'] = lib();
     answers['/api/videos/online'] = ONLINE;

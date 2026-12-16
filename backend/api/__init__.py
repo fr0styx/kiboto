@@ -65,6 +65,7 @@ from backend.api.media_progress import router as media_progress_router
 from backend.api.metrics import router as metrics_router
 from backend.api.my_profile import router as my_profile_router
 from backend.api.nas_name import router as nas_name_router
+from backend.api.navidrome_phone import router as navidrome_phone_router
 from backend.api.network import router as network_router
 from backend.api.notifications import router as notifications_router
 from backend.api.offsite import router as offsite_router  # noqa: E402
@@ -176,6 +177,7 @@ api_router.include_router(media_router)
 api_router.include_router(media_progress_router)  # the video player's progress, next episode, outside services
 api_router.include_router(jellyfin_tv_router)  # Videos › TV and My account › TV on Jellyfin (mkt-i)
 api_router.include_router(desktop_sync_router)  # Sync with your computer on Syncthing (mkt-k)
+api_router.include_router(navidrome_phone_router)  # Music on your phone on Navidrome (mkt-l)
 api_router.include_router(videos_router)  # the Videos app's home, posters and captions by Kib
 api_router.include_router(videos_lists_router)  # the Videos app's marks and lists
 api_router.include_router(videos_online_router)  # Videos online details, age limits, subtitles

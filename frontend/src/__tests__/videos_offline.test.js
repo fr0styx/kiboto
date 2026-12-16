@@ -221,7 +221,12 @@ describe('Video settings', () => {
   it('asks for the copies only while they are on, or for an administrator', async () => {
     answers['/api/videos/library'] = LIB;
     expect((await settingsMod.loadSettings((u) => (calls.push(['GET', u]), reply(u)))).offline).toBeNull();
-    expect(calls.map((c) => c[1])).toEqual(['/api/videos/library', '/api/media/online', '/api/videos/tv']);
+    expect(calls.map((c) => c[1])).toEqual([
+      '/api/videos/library',
+      '/api/media/online',
+      '/api/videos/tv',
+      '/api/music/phone',
+    ]);
     answers['/api/videos/library'] = { ...LIB, offline_on: true };
     answers['/api/videos/offline'] = OV;
     expect((await settingsMod.loadSettings(reply)).offline).toEqual(OV);

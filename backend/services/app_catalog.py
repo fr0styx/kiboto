@@ -1204,15 +1204,23 @@ def hw_transcoding_seed(app: dict[str, Any]) -> dict[str, dict[str, str]]:
     return {"config": {"encoding.xml": JELLYFIN_ENCODING_XML.format(device=nodes[0])}}
 
 
+# the shares a library folder is looked for in, by the folder inside the app, best first
+LIBRARY_NAMES = {
+    "/media": {"media": 0, "movies": 1, "videos": 2, "video": 3, "films": 4},
+    "/music": {"music": 0, "audio": 1},
+}
+
+
 def media_library_bind(app: dict[str, Any]) -> str | None:
-    """ "<share>:/media:ro" for a template that wants the media library, when a media share exists."""
+    """ "<share>:/media:ro" for a template that wants the media library, when a media share exists
+    (a music server's "/music": the Music share, mkt-l)."""
     target = app.get("media_library")
     if not target:
         return None
     try:
         from backend.hardware.pal_storage import get_storage_platform
 
-        names = {"media": 0, "movies": 1, "videos": 2, "video": 3, "films": 4}
+        names = LIBRARY_NAMES.get(str(target), LIBRARY_NAMES["/media"])
         best = None
         for sh in get_storage_platform().list_shares():
             rank = names.get(str(sh.name).lower())
