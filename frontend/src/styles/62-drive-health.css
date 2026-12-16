@@ -8,7 +8,6 @@
 .dh-detail { padding: 16px 20px; overflow-y: auto; container-type: inline-size; }
 .dh-card-meta, .dh-sub, .dh-when, .dh-hint { color: var(--muted); font-size: var(--kb-fs-xs, 12px); }
 .dh-asleep { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--track); font-size: var(--kb-fs-xs); }
-.dh-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--muted); }
 .dh-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; border: 1.5px solid transparent; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; background: var(--track); color: var(--kb-text); }
 /* the word always beside the colour: Healthy green, Keep an eye on it an amber outline, Replace soon a red
    outline (the drawn front's red light), filled red for failing or too hot, Asleep grey, Can't read dashed */
@@ -25,7 +24,6 @@
 .dh-overall.is-ok { border-left-color: var(--ok2); }
 .dh-overall.is-watch { border-left-color: var(--warn); }
 .dh-overall.is-soon, .dh-overall.is-now { border-left-color: var(--crit); }
-.dh-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .dh-title { margin: 0; font-size: 18px; }
 .dh-note { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px dashed var(--track); }
 .dh-section { margin-top: 18px; }
@@ -52,7 +50,6 @@
 .dh-empty { color: var(--muted); }
 
 /* Drive Health revamp: the fleet line, the outlook notes, the schedule and the history charts */
-.dh-fleet-line { margin: 0 0 var(--kb-space-2); font-size: var(--kb-fs-xs); color: var(--muted); }
 .dh-schedule { margin: var(--kb-space-1) 0 var(--kb-space-2); font-size: var(--kb-fs-xs); color: var(--muted); }
 .dh-schedule:empty { display: none; }
 .dh-life { margin: var(--kb-space-1) 0 0; font-size: var(--kb-fs-sm); }
@@ -129,7 +126,6 @@
 .dh-score-pts { font-weight: 700; font-variant-numeric: tabular-nums; }
 .dh-hooks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .dh-hooks:not(:has(button:not([hidden]))) { display: none; }
-.dh-report-row { margin-top: 18px; }
 
 /* What changed */
 .dh-timeline, .dh-tl-events { list-style: none; margin: 0; padding: 0; }

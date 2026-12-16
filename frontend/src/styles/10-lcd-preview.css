@@ -10,11 +10,6 @@
   flex-direction: column; 
   gap: 8px; 
 }
-.mini-preview-label {
-  font-size: var(--kb-fs-xs);
-  font-weight: 600;
-  color: var(--muted);
-}
 .mini-lcd-canvas {
   width: 100%; 
   height: 126px; 
@@ -106,7 +101,6 @@
   border: 2px solid var(--ok2);
 }
 
-.tz-controls-row { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .tz-select-input, .tz-text-input {
   background: var(--lt-b-111822ff, #111822); border: 1px solid var(--c-border); border-radius: 8px; /* 3:1 edge (APP-A); it was about 1.4:1 */ color: var(--lt-t-eaf1f8ff, #eaf1f8); font-size: 12px; font-weight: 600; padding: 8px 10px; outline: none; width: 100%;
 }
@@ -145,7 +139,6 @@ select.tz-select-input option, select.tz-select option {
 
 .backup-row { display: flex; gap: 6px; align-items: center; }
 .backup-row button, .backup-row label { flex: 1; text-align: center; padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
-
 
 /* Light theme: the card around the front screen's preview follows the page (the preview itself
    stays dark, 58-light-palette.css); the style and theme chips get readable text */

@@ -126,12 +126,6 @@ export function tabForPane(pane) {
   return 'screen';
 }
 
-/** The machine has a front screen Kiboto can drive: the app is listed and holds the panel's settings. */
-export function hasFrontScreen(stats = state.latestStats) {
-  const s = stats || {};
-  return Boolean(s.peripherals?.fb_active || s.hardware?.has_lcd);
-}
-
 /** Which tabs this machine has: the light bar and the copy button only where they are. */
 export function tabsFor(stats = state.latestStats) {
   const s = stats || {};

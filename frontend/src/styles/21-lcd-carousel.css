@@ -42,8 +42,6 @@
   box-shadow: 0 0 8px rgba(37, 194, 160, 0.5);
 }
 
-
-
 .lcd-viewport {
   position: relative;
   width: 100%;
@@ -590,10 +588,6 @@
   cursor: grabbing;
 }
 
-
-
-
-
 .docker-table-top-scroll-inner,
 .docker-table-sticky-scroll-inner {
   height: 1px;
@@ -641,13 +635,6 @@
 .copy-history-table th.sortable-th:hover .docker-sort-indicator {
   opacity: 0.75;
 }
-.copy-history-table th.sortable-th.active-sort {
-  color: var(--lt-ink-brand, var(--accent-cyan, #38bdf8));
-}
-.copy-history-table th.sortable-th.active-sort .docker-sort-indicator {
-  opacity: 1;
-  color: var(--lt-ink-brand, var(--accent-cyan, #38bdf8));
-}
 .copy-history-table td {
   padding: 8px 10px;
   border-bottom: 1px solid var(--kb-line-5);
@@ -655,16 +642,5 @@
 }
 .copy-history-table tr:hover td {
   background: var(--kb-glaze-2);
-}
-.checksum-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--kb-fs-xs);
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(37, 194, 160, 0.15);
-  color: var(--ok2);
 }
 

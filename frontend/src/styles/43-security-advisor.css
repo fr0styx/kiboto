@@ -55,25 +55,7 @@
   }
 }
 
-
-
 /* B11 safe defaults: the "Add a person" dialog asks which shared folders they can open */
-.add-user-shares-label {
-  font-size: var(--kb-fs-xs);
-  font-weight: 700;
-  color: var(--muted);
-  margin-bottom: 4px;
-  letter-spacing: 0.5px;
-}
-.add-user-shares-hint {
-  font-size: var(--kb-fs-xs);
-  color: var(--kb-text-muted);
-  margin-bottom: 6px;
-}
-.add-user-shares-list {
-  max-height: 160px;
-  overflow: auto;
-}
 .add-user-share-row {
   display: flex;
   justify-content: space-between;

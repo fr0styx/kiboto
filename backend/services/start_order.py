@@ -124,10 +124,6 @@ def apps_in_order(names: list[str]) -> list[str]:
     return sorted(names, key=lambda n: (place.get(n, len(place)), str(n).lower(), str(n)))
 
 
-def entry_of(kind: str, name: str) -> dict[str, Any] | None:
-    return next((e for e in load() if e["kind"] == kind and e["name"] == name), None)
-
-
 def forget(kind: str, name: str) -> None:
     """A removed app or machine leaves the list."""
     with _LOCK:

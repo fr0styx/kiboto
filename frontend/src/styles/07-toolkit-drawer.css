@@ -118,7 +118,6 @@
   border-color: var(--lt-r-ffffff08, rgba(255, 255, 255, 0.03));
 }
 
-
 .dash-live-badge {
   font-size: var(--kb-fs-xs);
   font-weight: 800;
@@ -188,9 +187,7 @@
   border-color: var(--ok2);
   box-shadow: 0 0 12px rgba(var(--c-primary-rgb), 0.3);
 }
-.preset-info { display: flex; flex-direction: column; text-align: left; }
 .preset-name { font-size: var(--kb-fs-xs); font-weight: 800; color: var(--kb-text-strong); }
-.preset-desc { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
 .preset-btn-card.active .preset-name { color: var(--ok2); }
 
 .preset-state-badge {
@@ -220,7 +217,6 @@
   border-color: #f97316;
   box-shadow: 0 0 8px rgba(249, 115, 22, 0.35);
 }
-
 
 /* Hardware 2: one page. A section without its hardware is hidden; the cards' drag handles and
    fold buttons, which only rearranged the drawer, are not shown on the page */

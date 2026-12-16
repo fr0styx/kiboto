@@ -181,12 +181,6 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-.users-nav-bar .btn-pill-toggle.active {
-  background: var(--brand);
-  color: var(--accent-contrast-fg);
-  border-color: rgba(var(--c-primary-rgb), 0.4);
-}
-
 .reset-pwd-tokens { display: flex; align-items: flex-start; gap: var(--kb-space-2, 8px); font-size: var(--kb-fs-xs); color: var(--kb-text-soft); line-height: 1.4; }
 
 .reset-pwd-tokens[hidden] { display: none; }
