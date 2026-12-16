@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from starlette.responses import JSONResponse
 
 from backend import helper_access
-from backend.api import terminal
+from backend.api import elevation_auth, terminal
 from backend.auth import AuthenticatedPrincipal
 from backend.errors import ApiError
 from backend.services import host_terminal
@@ -151,7 +151,7 @@ async def test_companion_opt_in_requires_password_elevation_and_persists(
 
     checked: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        terminal.elevation_auth,
+        elevation_auth,
         "check_person",
         lambda p, pw, code: checked.append((pw, code)),
     )
@@ -188,7 +188,7 @@ async def test_host_permit_requires_enabled_and_password_and_is_single_use(
     assert isinstance(r409, JSONResponse)
     assert r409.status_code == 409
 
-    monkeypatch.setattr(terminal.elevation_auth, "check_person", lambda p, pw, code: None)
+    monkeypatch.setattr(elevation_auth, "check_person", lambda p, pw, code: None)
     issued = await terminal.post_host_terminal_permit(terminal.HostPermitRequest(current_password="pw"), admin)
     assert issued.permit
     assert host_terminal.take_permit(issued.permit, "u-other") is False

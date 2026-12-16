@@ -108,6 +108,7 @@ SEGMENTS: dict[str, str] = {
     "offsite": "backup",
     "remotes": "backup",
     "system": "system",
+    "terminal": "system",
     "jobs": "system",
     "events": "system",
     "confirmations": "system",

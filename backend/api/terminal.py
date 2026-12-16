@@ -14,7 +14,6 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
 from backend import docker_client, page_key, runtime
-from backend.api import elevation_auth
 from backend.auth import (
     CLIENT_IP_CTX,
     CLIENT_UA_CTX,
@@ -224,7 +223,9 @@ async def put_terminal_settings(
                 "Terminal",
                 "Enabling the host shell requires your administrator password.",
             )
-        await asyncio.to_thread(elevation_auth.check_person, principal, req.current_password, req.mfa_code)
+        from backend.api.elevation_auth import check_person
+
+        await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
 
     saved = await asyncio.to_thread(host_terminal.save_settings, next_enabled, next_idle)
     await asyncio.to_thread(
@@ -260,7 +261,9 @@ async def post_host_terminal_permit(
             "Host shell",
             "Opening a host shell requires your administrator password.",
         )
-    await asyncio.to_thread(elevation_auth.check_person, principal, req.current_password, req.mfa_code)
+    from backend.api.elevation_auth import check_person
+
+    await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
     permit = host_terminal.issue_permit(principal.user_id)
     await asyncio.to_thread(
         log_security_event,
