@@ -79,7 +79,7 @@ def test_lagoon_is_the_brand_palette():
     assert (r["primary"], r["accent"], r["bg"]) == ("#33cdb8", "#f6b44c", "#0a1113")
     # light mode: the research recipe (scripts/theme_palettes.json: lightRecipe), as it is
     light = themes.roles("lagoon", "light", PAL)
-    assert (light["primary"], light["n0"], light["n1"], light["n11"]) == ("#0e7f71", "#ffffff", "#f7fbfa", "#152220")
+    assert (light["primary"], light["n0"], light["n1"], light["n11"]) == ("#0b8274", "#ffffff", "#f2f5f5", "#0f1b1a")
 
 
 def test_teal_moves_to_the_theme_and_status_colours_stay():

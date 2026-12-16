@@ -119,7 +119,7 @@ def test_black_shadows_become_light_elevation_levels():
 def test_resolve_reads_the_roles_of_a_theme():
     assert lt.resolve("var(--role-n0)", "lagoon") == (255, 255, 255, 1.0)
     assert lt.resolve("rgba(var(--role-primary-rgb), 0.15)", "lagoon")[3] == 0.15
-    assert lt.resolve("var(--kb-stroke-2)", "lagoon")[3] == 0.1
+    assert lt.resolve("var(--kb-stroke-2)", "lagoon")[3] == 0.09
 
 
 def test_other_themes_get_the_original_colour():

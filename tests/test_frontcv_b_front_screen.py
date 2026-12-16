@@ -129,7 +129,7 @@ def test_a_look_becomes_the_screens_palette_and_accent():
         "lcd_theme": "sapphire",
         "lcd_custom_accent": "#64bdf8",
     }
-    assert fs.look_colours({"theme": "moss", "mode": "light"}) == {"lcd_theme": "light", "lcd_custom_accent": "#557b30"}
+    assert fs.look_colours({"theme": "moss", "mode": "light"}) == {"lcd_theme": "light", "lcd_custom_accent": "#567e32"}
     own = fs.look_colours({"theme": "canyon", "mode": "auto", "accent": "#AA0011"})
     assert own == {"lcd_theme": "amber", "lcd_custom_accent": "#aa0011"}
     assert fs.look_colours({"theme": "nope", "accent": "red"})["lcd_theme"] == "cyber"

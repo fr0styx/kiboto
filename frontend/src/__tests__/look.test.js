@@ -95,7 +95,7 @@ describe('the look (APP-B)', () => {
     expect(c.contains('kb-theme-fjord') && c.contains('theme-light') && c.contains('kb-tinted')).toBe(true);
     expect(c.contains('theme-oled')).toBe(false); // True black is for dark mode only
     expect(document.body.style.getPropertyValue('--kb-tint')).toBe('2');
-    expect(document.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#f7fafd');
+    expect(document.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#f3f4f6');
 
     expect(applyLook({ theme: 'canyon', mode: 'dark', tint: 1, trueBlack: true })).toBe('dark');
     expect(c.contains('kb-theme-fjord') || c.contains('theme-light')).toBe(false);
@@ -130,7 +130,7 @@ describe('the look (APP-B)', () => {
     expect(tintFactor({ theme: 'fjord', tint: 1 })).toBe(3);
     expect(tintFactor({ theme: 'canyon', tint: 1 })).toBe(2);
     expect(lookColour({ theme: 'moss' })).toBe('#98c275');
-    expect(lookColour({ theme: 'moss' }, false)).toBe('#557b30');
+    expect(lookColour({ theme: 'moss' }, false)).toBe('#567e32');
     expect(lookColour({ theme: 'moss', accent: '#112233' })).toBe('#112233');
   });
 

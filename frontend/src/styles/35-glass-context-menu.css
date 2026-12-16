@@ -36,7 +36,7 @@
 
 /* The light theme lightens whatever wallpaper is under it instead of darkening it (UX-33) */
 body.theme-light #desktop-wallpaper-dimmer {
-  background: rgba(245, 249, 249, calc(var(--wallpaper-dim, 0.15) + 0.35));
+  background: rgba(var(--role-n1-rgb), calc(var(--wallpaper-dim, 0.15) * 0.75));
 }
 
 /* The wallpaper layer above is blurred once; the dimmer used to blur it a second time by the same

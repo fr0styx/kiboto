@@ -26,7 +26,7 @@ body.theme-light {
   --accent-contrast-fg: var(--role-on-primary);
   --accent-glow: rgba(var(--role-primary-rgb), 0.3);
   --accent-hover: rgba(var(--role-primary-rgb), 0.12);
-  background: radial-gradient(circle at 50% 50%, var(--role-n1) 0%, var(--role-desktop) 70%);
+  background: radial-gradient(ellipse 85% 65% at 18% 12%, var(--role-primary-soft) 0%, transparent 58%), radial-gradient(ellipse 75% 60% at 84% 88%, var(--role-primary-selected) 0%, transparent 56%), linear-gradient(155deg, var(--role-n1) 0%, var(--role-desktop) 100%);
   color: var(--fg);
 }
 
@@ -34,7 +34,7 @@ body.theme-light {
    windows. 00-tokens.css sets the dark page on body.studio-workbench:not(.lcd-direct), which outranks
    body.theme-light above. */
 body.theme-light:not(.lcd-direct) {
-  background: radial-gradient(circle at 50% 50%, var(--role-n1) 0%, var(--role-desktop) 70%);
+  background: radial-gradient(ellipse 85% 65% at 18% 12%, var(--role-primary-soft) 0%, transparent 58%), radial-gradient(ellipse 75% 60% at 84% 88%, var(--role-primary-selected) 0%, transparent 56%), linear-gradient(155deg, var(--role-n1) 0%, var(--role-desktop) 100%);
 }
 
 /* =========================================================================
@@ -59,15 +59,15 @@ body.theme-oled {
 
 /* The theme cards' miniatures: each theme's panel in dark and light, with its main colour on each
    (scripts/theme_palettes.json: surface-raised and primary). */
-.theme-mini[data-theme-id="lagoon"] { --m-dark: #1a2629; --m-light: #e8f0ee; --m-p: #33cdb8; --m-pl: #0e7f71; }
-.theme-mini[data-theme-id="fjord"] { --m-dark: #1c242f; --m-light: #e9eff3; --m-p: #64bdf8; --m-pl: #0375ac; }
-.theme-mini[data-theme-id="moss"] { --m-dark: #1d2620; --m-light: #ecefe9; --m-p: #98c275; --m-pl: #557b30; }
-.theme-mini[data-theme-id="heather"] { --m-dark: #25222c; --m-light: #efedf3; --m-p: #c69ef4; --m-pl: #7f58a8; }
-.theme-mini[data-theme-id="canyon"] { --m-dark: #292318; --m-light: #f4ece9; --m-p: #f39a66; --m-pl: #a4552d; }
-.theme-mini[data-theme-id="coral"] { --m-dark: #2c2020; --m-light: #f4ecec; --m-p: #f69393; --m-pl: #a35156; }
-.theme-mini[data-theme-id="dune"] { --m-dark: #27241a; --m-light: #f1ede8; --m-p: #d6ac54; --m-pl: #90640d; }
-.theme-mini[data-theme-id="indigo"] { --m-dark: #20232e; --m-light: #ebeef4; --m-p: #99aefc; --m-pl: #5268b4; }
-.theme-mini[data-theme-id="slate"] { --m-dark: #212426; --m-light: #e8eff3; --m-p: #94b9cc; --m-pl: #517384; }
+.theme-mini[data-theme-id="lagoon"] { --m-dark: #1a2629; --m-light: #dde5e5; --m-p: #33cdb8; --m-pl: #0b8274; }
+.theme-mini[data-theme-id="fjord"] { --m-dark: #1c242f; --m-light: #dfe4e9; --m-p: #64bdf8; --m-pl: #0378b1; }
+.theme-mini[data-theme-id="moss"] { --m-dark: #1d2620; --m-light: #e0e5e0; --m-p: #98c275; --m-pl: #567e32; }
+.theme-mini[data-theme-id="heather"] { --m-dark: #25222c; --m-light: #e6e1e7; --m-p: #c69ef4; --m-pl: #825aac; }
+.theme-mini[data-theme-id="canyon"] { --m-dark: #292318; --m-light: #e8e2dd; --m-p: #f39a66; --m-pl: #a7572d; }
+.theme-mini[data-theme-id="coral"] { --m-dark: #2c2020; --m-light: #e9e1df; --m-p: #f69393; --m-pl: #a75357; }
+.theme-mini[data-theme-id="dune"] { --m-dark: #27241a; --m-light: #e5e3dd; --m-p: #d6ac54; --m-pl: #93670c; }
+.theme-mini[data-theme-id="indigo"] { --m-dark: #20232e; --m-light: #e2e2e9; --m-p: #99aefc; --m-pl: #556ab8; }
+.theme-mini[data-theme-id="slate"] { --m-dark: #212426; --m-light: #dfe4e9; --m-p: #94b9cc; --m-pl: #537687; }
 
 /* True black: windows, bars, the dock and widgets solid black with no glass, so an OLED screen
    switches those pixels off; cards inside sit just off black. It only changed the tab strip before. */
@@ -83,4 +83,4 @@ body.theme-oled:not(.theme-light) :is(.drawer-card, .network-card, .mgmt-app-car
 
 /* A light look's first frame (index.html marks <html> before any style or body is there): the page
    colour of Lagoon light under everything until the look is applied */
-html.kb-light-first { color-scheme: light; background: #f7fbfa; }
+html.kb-light-first { color-scheme: light; background: #f2f5f5; }

@@ -3,7 +3,7 @@
   "buttonClasses": 58,
   "inlineStyles": 634,
   "emojiIcons": 2,
-  "colours": 1940,
+  "colours": 1939,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 31,
@@ -120,7 +120,7 @@
     "frontend/src/styles/32-network-host-vlan.css": 11,
     "frontend/src/styles/33-wallpaper-gallery.css": 2,
     "frontend/src/styles/34-desktop-twin-preview.css": 30,
-    "frontend/src/styles/35-glass-context-menu.css": 10,
+    "frontend/src/styles/35-glass-context-menu.css": 9,
     "frontend/src/styles/36-wallpaper-drop.css": 4,
     "frontend/src/styles/37-screensaver.css": 12,
     "frontend/src/styles/38-ups.css": 18,

@@ -509,11 +509,11 @@ WORST_WALLPAPER = (16, 32, 42)
 # glass that carries words: (what, role, opacity) — top bar .80, window sidebar .88, widgets .86,
 # dock .86, a window body at its floor .94
 LIGHT_GLASS = (
-    ("top bar", "n1", 0.80),
-    ("sidebar", "n2", 0.88),
-    ("widget", "n0", 0.86),
-    ("dock", "n1", 0.86),
-    ("window", "n1", 0.94),
+    ("top bar", "n0", 0.76),
+    ("sidebar", "n2", 0.86),
+    ("widget", "n0", 0.80),
+    ("dock", "n0", 0.78),
+    ("window", "n1", 0.88),
 )
 OPAQUE = ("n0", "n1", "n2", "n3", "n4")
 SELECTED = ("primary-soft", "primary-selected", "primary-selected-hover")
@@ -533,7 +533,7 @@ def light_pairs() -> list[tuple[str, Surface, float]]:
         pairs += [(fg, bg, 4.5) for bg in OPAQUE + SELECTED + tuple(f"{s}-soft" for s in STATUS)]
         pairs += [(fg, g, 4.5) for g in glass]
     pairs += [("n9", bg, 4.5) for bg in OPAQUE[:4] + SELECTED[:2]]  # text3 / placeholders
-    pairs += [("n9", ("glass", "n1", 0.94), 4.5)]  # captions in a window body
+    pairs += [("n9", ("glass", "n1", 0.88), 4.5)]  # captions in a window body
     for fg in ("primary-text", "primary-strong"):  # accent words: never on glass
         pairs += [(fg, bg, 4.5) for bg in OPAQUE + SELECTED]
     for s in STATUS:

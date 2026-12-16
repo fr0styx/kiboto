@@ -50,12 +50,14 @@
 }
 /* light mode: the light roles (lightfix-a); one text1, one danger, --kb-line is --kb-line-10 */
 body.theme-light {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   --kb-text-strong: var(--role-n11);
   --kb-text: var(--role-n11);
   --kb-text-soft: var(--role-n10);
-  --kb-text-muted: var(--role-n10);
-  --kb-line: var(--kb-stroke-2);
-  --kb-line-strong: var(--kb-stroke-4);
+  --kb-text-muted: var(--role-n9);
+  --kb-line: var(--kb-stroke-1);
+  --kb-line-strong: var(--kb-stroke-3);
   --kb-surface: var(--role-n0);
   --kb-surface-line: var(--kb-stroke-2);
   --kb-danger-bg: var(--role-danger-soft);

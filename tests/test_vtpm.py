@@ -58,8 +58,10 @@ def test_stale_socket_is_removed_before_start(tmp_path):
     seen = {}
 
     def fake_popen(cmd, **kw):
-        seen["stale_present"] = stale.exists()
-        return FakeProc(sock_path=str(stale))
+        if cmd and cmd[0] == "/usr/bin/swtpm":
+            seen["stale_present"] = stale.exists()
+            return FakeProc(sock_path=str(stale))
+        return FakeProc(exit_code=0)
 
     with (
         patch.object(vm_host, "_swtpm_binary", return_value="/usr/bin/swtpm"),

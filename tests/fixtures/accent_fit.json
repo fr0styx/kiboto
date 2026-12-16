@@ -1,65 +1,65 @@
 {
- "_about": "An accent and how scripts/themes.py fits it per mode (A11-UX-1); accent-fit.js must give the same (frontend/src/__tests__/lookfix_a.test.js).",
- "fits": {
-  "#00f0ff": {
-   "dark": "#00f0ff",
-   "light": "#13777e"
-  },
-  "#38bdf8": {
-   "dark": "#38bdf8",
-   "light": "#01739d"
-  },
-  "#10b981": {
-   "dark": "#10b981",
-   "light": "#0c7b55"
-  },
-  "#a855f7": {
-   "dark": "#b46dfd",
-   "light": "#933ddf"
-  },
-  "#f59e0b": {
-   "dark": "#f59e0b",
-   "light": "#975f02"
-  },
-  "#f43f5e": {
-   "dark": "#fb526a",
-   "light": "#d41345"
-  },
-  "#ec4899": {
-   "dark": "#f551a0",
-   "light": "#c9207c"
-  },
-  "#33cdb8": {
-   "dark": "#33cdb8",
-   "light": "#12796c"
-  },
-  "#3bf58b": {
-   "dark": "#3bf58b",
-   "light": "#0d7c41"
-  },
-  "#ffbe40": {
-   "dark": "#ffbe40",
-   "light": "#8d640a"
-  },
-  "#c084fc": {
-   "dark": "#c084fc",
-   "light": "#8b4ec2"
-  },
-  "#4c1d95": {
-   "dark": "#9c7af6",
-   "light": "#4c1d95"
-  },
-  "#7f7f7f": {
-   "dark": "#909090",
-   "light": "#6b6b6b"
-  },
-  "#000000": {
-   "dark": "#909090",
-   "light": "#000000"
-  },
-  "#ffffff": {
-   "dark": "#ffffff",
-   "light": "#6b6b6b"
+  "_about": "An accent and how scripts/themes.py fits it per mode (A11-UX-1); accent-fit.js must give the same (frontend/src/__tests__/lookfix_a.test.js).",
+  "fits": {
+    "#00f0ff": {
+      "dark": "#00f0ff",
+      "light": "#017077"
+    },
+    "#38bdf8": {
+      "dark": "#38bdf8",
+      "light": "#026c93"
+    },
+    "#10b981": {
+      "dark": "#10b981",
+      "light": "#0c734f"
+    },
+    "#a855f7": {
+      "dark": "#b46dfd",
+      "light": "#8c34d7"
+    },
+    "#f59e0b": {
+      "dark": "#f59e0b",
+      "light": "#8d5904"
+    },
+    "#f43f5e": {
+      "dark": "#fb526a",
+      "light": "#c61340"
+    },
+    "#ec4899": {
+      "dark": "#f551a0",
+      "light": "#c01274"
+    },
+    "#33cdb8": {
+      "dark": "#33cdb8",
+      "light": "#107064"
+    },
+    "#3bf58b": {
+      "dark": "#3bf58b",
+      "light": "#0d743d"
+    },
+    "#ffbe40": {
+      "dark": "#ffbe40",
+      "light": "#845e0a"
+    },
+    "#c084fc": {
+      "dark": "#c084fc",
+      "light": "#8346b9"
+    },
+    "#4c1d95": {
+      "dark": "#9c7af6",
+      "light": "#4c1d95"
+    },
+    "#7f7f7f": {
+      "dark": "#909090",
+      "light": "#646464"
+    },
+    "#000000": {
+      "dark": "#909090",
+      "light": "#000000"
+    },
+    "#ffffff": {
+      "dark": "#ffffff",
+      "light": "#646464"
+    }
   }
- }
 }

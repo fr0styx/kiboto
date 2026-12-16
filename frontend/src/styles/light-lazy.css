@@ -1,8 +1,8 @@
 /* =========================================================================
-   LIGHT LOOK, LOADED WITH IT (lightfix-b): look.js brings this sheet when a light look is applied,
-   so the first page carries only what paints before any window opens (57-light-surfaces.css and
-   58-light-palette.css). Everything here sits under body.theme-light and reads the light roles
-   (--role-*, 58-light-palette.css or a theme's own file): the dark look never sees it.
+   LIGHT LOOK, LOADED WITH IT (lightfix-b / Light Mode 2.0): look.js brings this
+   sheet when a light look is applied, so the first page carries only what paints
+   before any window opens (57-light-surfaces.css and 58-light-palette.css).
+   Everything here sits under body.theme-light and reads the light roles (--role-*).
    ========================================================================= */
 @import './58-light-lcd-reset.css';
 
@@ -10,22 +10,36 @@
 body.theme-light .wallpaper-card-active-indicator,
 body.theme-light .wallpaper-card-active-indicator span { color: var(--role-on-primary); }
 
-/* Settings' sidebar: the frame step, n2 glass at .88 (opaque n2 without see-through) */
-body.theme-light .mgmt-sidebar {
-  background: rgba(var(--role-n2-rgb), 0.88);
+/* Window chrome: crisp specular top highlight, translucent titlebar, frosted recessed sidebar */
+body.theme-light :is(.management-window, .os-window, .file-manager-window, .smart-modal-window) {
+  border-color: rgba(var(--role-ink-rgb), 0.1);
+  -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(185%);
+  backdrop-filter: blur(var(--glass-blur, 24px)) saturate(185%);
+}
+body.theme-light :is(.management-window-header, .os-window-header, .smart-modal-header) {
+  background: rgba(var(--role-n0-rgb), 0.84);
+  border-bottom-color: var(--kb-stroke-1);
+  box-shadow: inset 0 1px 0 rgba(var(--role-n0-rgb), 0.9);
+}
+
+/* Settings & Files sidebars: distinct n2 recessed frame with macOS-like translucency */
+body.theme-light :is(.mgmt-sidebar, .fm-sidebar) {
+  background: rgba(var(--role-n2-rgb), 0.86);
   border-color: var(--kb-stroke-1);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  body.theme-light .mgmt-sidebar { background: var(--role-n2); }
+  body.theme-light :is(.mgmt-sidebar, .fm-sidebar) { background: var(--role-n2); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  body.theme-light .mgmt-sidebar { background: var(--role-n2); }
+  body.theme-light :is(.mgmt-sidebar, .fm-sidebar) { background: var(--role-n2); }
 }
 
-/* Settings' sidebar: labels in text1, icons in text2; the page you are on is the accent's selected
-   tint, its label in the strong accent and a 3 px bar in the fill (no glow) */
-body.theme-light .mgmt-sidebar-item { color: var(--role-n11); }
-body.theme-light .mgmt-sidebar-item .mgmt-sidebar-svg { color: var(--role-n10); }
+/* Settings' sidebar: calm labels in text1, icons in text2; active page in a crisp rounded accent pill */
+body.theme-light .mgmt-sidebar-item {
+  color: var(--role-n11);
+  border-radius: 8px;
+}
+body.theme-light .mgmt-sidebar-item .mgmt-sidebar-svg { color: var(--role-n9); }
 body.theme-light .mgmt-sidebar-item:hover { background: var(--kb-hover); color: var(--role-n11); }
 body.theme-light .mgmt-sidebar-item.active {
   background: var(--role-primary-selected);
@@ -34,105 +48,188 @@ body.theme-light .mgmt-sidebar-item.active {
 }
 body.theme-light .mgmt-sidebar-item.active .mgmt-sidebar-svg { color: var(--role-primary-text); }
 body.theme-light .mgmt-sidebar-item.active::before { background: var(--role-primary); box-shadow: none; }
+/* Files sidebar: rounded macOS Finder-style pill selection */
+body.theme-light .fm-tree-item { border-radius: 8px; margin-inline: 8px; }
+body.theme-light .fm-tree-item.active { background: var(--role-primary-selected); color: var(--role-primary-strong); }
 
-/* Cards: white content on the window body, one .10 stroke and no shadow (their hover stays theirs) */
+/* Cards: crisp pure-white elevated surfaces on the calm n1 off-white canvas with soft physical depth */
 body.theme-light :where(.look-card, .look-next, .nt-card, .sth-box, .sth-card, .apps-card, .dup-card, .phi-card, .aps-card, .aps-reach-card, .aps-set-card, .calx-card, .kibs-card, .hwh-card, .acc-card, .pa-set-card, .apc-card, .cw-card, .kibf-card, .ncs-card) {
   background: var(--role-n0);
   border-color: var(--kb-stroke-2);
+  box-shadow: var(--kb-elev-1);
+}
+body.theme-light .look-next {
+  background: rgba(var(--role-n0-rgb), 0.65);
+  box-shadow: none;
 }
 
-/* More cards and rows the windows draw as content (the probe's grey cards): white with the .10 stroke,
-   their hover their own. #kb-card-weight names no element: it lifts the rule over the panes' rules,
-   which name the pane by its id. */
-body.theme-light :is(.acc-row, .hwo-fact, .invite-card, .storage-share-card, .person-row, .users-table-wrap, .nsv-col-box, .ab-box, .ab-grid-xs-box, #about-diagnostics, #ups-status-line, #passkeys-card, .fm-home .fm-home-tile, .fmbin-card, .fm-cfg-card, .nd-nic-card, .nd-probe-card, .nd-result-card, .kb-bundles-section, #kb-card-weight):not(:hover) {
+/* More cards, rows and Settings Overview tiles: crisp pure white with hairline + micro-elevation */
+body.theme-light :is(.acc-row, .hwo-fact, .invite-card, .storage-share-card, .person-row, .users-table-wrap, .nsv-col-box, .ab-box, .ab-grid-xs-box, #about-diagnostics, #ups-status-line, #passkeys-card, .fm-home .fm-home-tile, .fmbin-card, .fm-cfg-card, .nd-nic-card, .nd-probe-card, .nd-result-card, .kb-bundles-section, .mgmt-home-account, .mgmt-home-tile, .mgmt-home-set > .mgmt-home-row, .mgmt-home-changes, #kb-card-weight):not(:hover) {
   background: var(--role-n0);
   border-color: var(--kb-stroke-2);
+  box-shadow: var(--kb-elev-1);
+}
+body.theme-light .mgmt-home-set > .mgmt-home-row:hover {
+  background: var(--role-n0);
+  border-color: rgba(var(--role-primary-rgb), 0.35);
+  box-shadow: var(--kb-elev-2);
+}
+body.theme-light .mgmt-home-tile[data-tone="warn"] {
+  background: var(--role-warning-soft);
+  border-color: color-mix(in srgb, var(--role-warning) 35%, transparent);
+}
+body.theme-light .mgmt-home-row-ic {
+  background: var(--role-primary-soft);
+  color: var(--role-primary-text);
+}
+
+/* Secondary pill buttons: crisp elevated white Apple/Stripe buttons instead of flat muddy grey slabs */
+body.theme-light .btn-pill-toggle:not(.active):not(.is-primary):not(.is-danger):not(.is-ghost):not([aria-pressed="true"]) {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-3);
+  color: var(--role-n11);
+  box-shadow: var(--kb-elev-1);
+}
+body.theme-light .btn-pill-toggle:not(.active):not(.is-primary):not(.is-danger):not(.is-ghost):not([aria-pressed="true"]):hover {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-4);
+}
+body.theme-light .btn-pill-toggle.is-primary {
+  box-shadow: 0 1px 3px rgba(var(--role-primary-rgb), 0.28);
 }
 
 /* the time zone picker's chevron in text3 (the dark theme's teal read 2.1:1) */
 body.theme-light :is(select.tz-select-input, select.tz-select) {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235f6c6a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23546361' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
 }
 
-/* Appearance's desktop preview draws the light desktop in light mode: n1 window, n1 dock, ink bars */
-body.theme-light .desktop-twin-viewport { background: radial-gradient(circle at 50% 50%, var(--role-n1) 0%, var(--role-desktop) 70%); }
-body.theme-light .dt-window { background: rgba(var(--role-n1-rgb), max(var(--preview-glass-opacity, var(--glass-opacity, 0.72)), 0.94)); }
-body.theme-light .dt-window-header { background: var(--kb-wash); border-bottom-color: var(--kb-stroke-1); }
+/* Appearance's desktop preview & gradient wallpaper card: true light desktop atmosphere */
+body.theme-light .desktop-twin-viewport,
+body.theme-light .wallpaper-gradient-preview {
+  background:
+    radial-gradient(ellipse 85% 65% at 22% 18%, var(--role-primary-selected) 0%, transparent 58%),
+    radial-gradient(ellipse 75% 60% at 84% 86%, var(--role-primary-soft) 0%, transparent 56%),
+    linear-gradient(155deg, var(--role-n1) 0%, var(--role-desktop) 100%);
+}
+body.theme-light .dt-wallpaper-dimmer {
+  background: var(--role-n1);
+  opacity: calc(var(--preview-wp-dim, var(--wallpaper-dim, 0.15)) * 0.75);
+}
+body.theme-light .dt-window { background: rgba(var(--role-n1-rgb), max(var(--preview-glass-opacity, var(--glass-opacity, 0.72)), 0.88)); }
+body.theme-light .dt-window-header { background: rgba(var(--role-n0-rgb), 0.85); border-bottom-color: var(--kb-stroke-1); }
 body.theme-light .dt-mock-line { background: var(--kb-pressed); }
-body.theme-light .dt-dock { background: rgba(var(--role-n1-rgb), 0.86); border-color: var(--kb-stroke-2); }
+body.theme-light .dt-dock { background: rgba(var(--role-n0-rgb), 0.82); border-color: var(--kb-stroke-2); }
 body.theme-light .dt-dock-icon { background: var(--kb-pressed); border-color: var(--kb-stroke-1); }
-/* the preview and its window lift by elevation (tinted, layered), not a .6-.7 black shadow */
-body.theme-light .desktop-twin-viewport { box-shadow: var(--kb-elev-2); }
+body.theme-light .desktop-twin-viewport { box-shadow: var(--kb-elev-2); border: 1px solid var(--kb-stroke-2); }
 body.theme-light .dt-window { box-shadow: var(--kb-elev-3); }
 
 /* =========================================================================
-   CONTROLS BY ROLE (lightfix-b). Forced colours keep their own (64-forced-colors.css).
+   CONTROLS BY ROLE (Light Mode 2.0). Forced colours keep their own (64-forced-colors.css).
    ========================================================================= */
 @media (forced-colors: none) {
-  /* Switches, off: a control-grey track with a 3:1 edge and a text2 knob, so off never reads as on;
-     on: the accent fill with a white knob (their own rules already draw it so) */
+  /* Switches: tactile Apple/iOS-style filled slate track (n8 >= 3:1 on white!) with pure-white elevated thumb */
   body.theme-light :is(.sth-switch, .aps-switch, .kibc-switch, .vset-sw, .vmset-switch, .pa-onoff, .fm-switch-input, .actset-switch input[type="checkbox"], #aps-community-mount input[role="switch"]):not(:checked),
   body.theme-light :is(.calx-switch:not(.is-on), .ncx-sw:not([aria-checked="true"])),
   body.theme-light:not(.mobile-mode):not(.phone-shell) .fm-switch:not(.is-on),
   body.theme-light:is(.mobile-mode, .phone-shell) .fm-switch:not(.is-on)::before,
   body.theme-light .switch input:not(:checked) + .toggle-slider {
-    background: var(--role-n3);
-    border-color: var(--role-border);
-    box-shadow: inset 0 0 0 1px var(--role-border);
+    background: var(--role-n8);
+    border-color: transparent;
+    box-shadow: inset 0 1px 2px rgba(var(--role-ink-rgb), 0.18);
   }
   body.theme-light :is(.sth-switch, .kibc-switch, .vset-sw, .pa-onoff, .fm-switch-input, .actset-switch input[type="checkbox"]):not(:checked)::after,
   body.theme-light :is(.aps-switch, .vmset-switch, #aps-community-mount input[role="switch"]):not(:checked)::before,
   body.theme-light :is(.calx-switch:not(.is-on), .ncx-sw:not([aria-checked="true"])) > span,
   body.theme-light .fm-switch:not(.is-on) .fm-switch-knob,
   body.theme-light .switch input:not(:checked) + .toggle-slider::before {
-    background: var(--role-n10);
-    box-shadow: none;
+    background: var(--role-n0);
+    box-shadow: 0 1px 3px rgba(var(--role-ink-rgb), 0.28), 0 0.5px 1px rgba(var(--role-ink-rgb), 0.14);
   }
   body.theme-light :is(.sth-switch, .aps-switch, .kibc-switch, .vset-sw, .vmset-switch, .pa-onoff, .fm-switch-input, .actset-switch input[type="checkbox"]):not(:checked):hover,
-  body.theme-light .switch input:not(:checked) + .toggle-slider:hover { background: var(--role-n4); }
-  body.theme-light .switch input:checked + .toggle-slider { background: var(--role-primary); border-color: var(--role-primary); }
-  body.theme-light .switch input:checked + .toggle-slider::before { background: var(--role-on-primary); box-shadow: none; }
+  body.theme-light .switch input:not(:checked) + .toggle-slider:hover { background: var(--role-n9); }
+  body.theme-light :is(.sth-switch, .aps-switch, .kibc-switch, .vset-sw, .vmset-switch, .pa-onoff, .fm-switch-input, .actset-switch input[type="checkbox"]):checked,
+  body.theme-light .switch input:checked + .toggle-slider {
+    background: var(--role-primary);
+    border-color: transparent;
+    box-shadow: inset 0 1px 2px rgba(var(--role-ink-rgb), 0.14);
+  }
+  body.theme-light :is(.sth-switch, .kibc-switch, .vset-sw, .pa-onoff, .fm-switch-input, .actset-switch input[type="checkbox"]):checked::after,
+  body.theme-light :is(.aps-switch, .vmset-switch, #aps-community-mount input[role="switch"]):checked::before,
+  body.theme-light .switch input:checked + .toggle-slider::before {
+    background: var(--role-n0);
+    box-shadow: 0 1px 3px rgba(var(--role-ink-rgb), 0.26), 0 0.5px 1px rgba(var(--role-ink-rgb), 0.12);
+  }
 
-  /* Segments, tabs drawn as segments and chosen chips: the chosen one on the accent's selected tint
-     in the strong accent words, beside its own 3:1 mark (1.09:1 grey before) */
-  body.theme-light :is(.look-mode-btn.active, .look-card .effects-style.active, .window-radius-btn.active, .fm-seg-btn[aria-checked="true"], .fm-chip-scope.is-on, .fmsb-tab[aria-selected="true"], .jobs-seg-btn:is([aria-selected="true"], [aria-pressed="true"]), .jobsapp-seg[aria-checked="true"], .iv-show-btn[aria-pressed="true"], .vmset-radio.is-on, .vmov-range-btn[aria-pressed="true"], .vmcr-chip[aria-pressed="true"], .actset-seg-o input:checked + span, .actset-seg-b[aria-pressed="true"], .aps-set-parts .aps-seg[aria-pressed="true"], .aps-seg[aria-checked="true"], .calx-seg-b.is-on, .cw-view-btn[aria-pressed="true"], .cw-folder-chip.active, .scr-chip.preset-btn-card.active, .dh-seg-b[aria-pressed="true"], .dh-seg-o input:checked + span, .fsapp-tab[aria-selected="true"], .fsapp-seg-btn[aria-checked="true"], .kibf-mode.active, .kibs-seg > button[aria-selected="true"], .ncx-seg-btn[aria-selected="true"], .pa-seg-btn:is([aria-pressed="true"], [aria-checked="true"]), .pa-zoom-btn[aria-pressed="true"], .oa-way[aria-selected="true"], .vset-part-b[aria-pressed="true"], .vset-seg-o input:checked + span, .vapp-tab[aria-current="page"], .vapp-chip[aria-checked="true"], .seg-size-btn.active, .wallpaper-cat-pill.active, .apc-file:is([aria-selected="true"], [aria-current="true"]), .calx-mini-d.is-on, .vmdi-tab[aria-selected="true"], .actapp-tabs:not(.is-single) .actapp-tab.active, .jobsapp-tab[aria-selected="true"], .fsapp-look[aria-pressed="true"]),
+  /* Segmented control troughs: soft recessed neutral pill */
+  body.theme-light :is(.look-seg, .look-mode) {
+    background: var(--role-n3);
+    border: 1px solid var(--kb-stroke-1);
+    box-shadow: inset 0 1px 2px rgba(var(--role-ink-rgb), 0.05);
+  }
+  body.theme-light :is(.look-mode-btn, .look-seg .window-radius-btn):not(.active) {
+    color: var(--role-n10);
+  }
+  /* Active macOS/Linear raised white pill inside segmented controls */
+  body.theme-light :is(.look-mode-btn.active, .look-seg .window-radius-btn.active) {
+    background: var(--role-n0);
+    color: var(--role-n11);
+    font-weight: 700;
+    border-color: transparent;
+    box-shadow: 0 1px 3px rgba(var(--role-ink-rgb), 0.14), 0 1px 1px rgba(var(--role-ink-rgb), 0.06), 0 0 0 1px rgba(var(--role-ink-rgb), 0.06);
+  }
+
+  /* Selection radio cards (Themes & Window style): crisp accent ring + airy accent wash */
+  body.theme-light :is(.look-themes .theme-preset-card, .look-card .effects-style) {
+    border-radius: 10px;
+  }
+  body.theme-light :is(.look-themes .theme-preset-card, .look-card .effects-style):hover:not(.active) {
+    background: var(--role-n1);
+    border-color: var(--kb-stroke-2);
+  }
+  body.theme-light :is(.look-themes .theme-preset-card.active, .theme-preset-card.active, .look-card .effects-style.active) {
+    background: var(--role-primary-soft);
+    border-color: var(--role-primary);
+    box-shadow: 0 0 0 1px var(--role-primary), 0 2px 8px rgba(var(--role-primary-rgb), 0.12);
+  }
+
+  /* Other tabs, filter chips & segmented controls across apps: clean accent-tinted selection */
+  body.theme-light :is(.fm-seg-btn[aria-checked="true"], .fm-chip-scope.is-on, .fmsb-tab[aria-selected="true"], .jobs-seg-btn:is([aria-selected="true"], [aria-pressed="true"]), .jobsapp-seg[aria-checked="true"], .iv-show-btn[aria-pressed="true"], .vmset-radio.is-on, .vmov-range-btn[aria-pressed="true"], .vmcr-chip[aria-pressed="true"], .actset-seg-o input:checked + span, .actset-seg-b[aria-pressed="true"], .aps-set-parts .aps-seg[aria-pressed="true"], .aps-seg[aria-checked="true"], .calx-seg-b.is-on, .cw-view-btn[aria-pressed="true"], .cw-folder-chip.active, .scr-chip.preset-btn-card.active, .dh-seg-b[aria-pressed="true"], .dh-seg-o input:checked + span, .fsapp-tab[aria-selected="true"], .fsapp-seg-btn[aria-checked="true"], .kibf-mode.active, .kibs-seg > button[aria-selected="true"], .ncx-seg-btn[aria-selected="true"], .pa-seg-btn:is([aria-pressed="true"], [aria-checked="true"]), .pa-zoom-btn[aria-pressed="true"], .oa-way[aria-selected="true"], .vset-part-b[aria-pressed="true"], .vset-seg-o input:checked + span, .vapp-tab[aria-current="page"], .vapp-chip[aria-checked="true"], .seg-size-btn.active, .wallpaper-cat-pill.active, .apc-file:is([aria-selected="true"], [aria-current="true"]), .calx-mini-d.is-on, .vmdi-tab[aria-selected="true"], .actapp-tabs:not(.is-single) .actapp-tab.active, .jobsapp-tab[aria-selected="true"], .fsapp-look[aria-pressed="true"]),
   body.theme-light #management-window :is(.btn-channel-toggle, .tz-fmt-btn).active,
   body.theme-light :is(#modal-vm-edit, #vm-page) .vme-nav-item[aria-current="true"],
   body.theme-light #containers-manager-window .aps-installed .cw-filter-btn.active {
     background: var(--role-primary-selected);
     color: var(--role-primary-strong);
+    border-color: rgba(var(--role-primary-rgb), 0.35);
   }
 
   /* the corner picker's chosen button wins over every rule (35-glass-context-menu.css): it reads these */
-  body.theme-light { --kb-seg-on: var(--role-primary-selected); --kb-seg-on-ink: var(--role-primary-strong); }
+  body.theme-light { --kb-seg-on: var(--role-n0); --kb-seg-on-ink: var(--role-n11); }
   body.theme-light :is(.vapp-tab[aria-current="page"], .vapp-chip[aria-checked="true"]) { border-color: var(--role-primary); }
 
-  /* Fields: white content with a 3:1 edge (an empty field is marked by its edge alone); the focus
-     ring, an error's red and a warning's tone stay theirs. #kb-field-weight names no element: it lifts
-     the rule over the windows' own field rules, which name a field (or its window) by its id. */
+  /* Fields: crisp pure white with refined Stripe/Linear neutral edge & subtle inset depth */
   body.theme-light :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea, #kb-field-weight#kb-field-weight):not(:focus, [aria-invalid="true"], [data-tone]):not(:is(.fm-search-wrap, .mgmt-sidebar-search, .kibc-search, .kibc-composer, .calx-addtask, .calx-search, .fm-chip-pick, .suite-navbar) *) {
-    border-color: var(--role-border);
+    border-color: color-mix(in srgb, var(--role-border) 58%, var(--role-n5));
     background-color: var(--role-n0);
-  }
-  /* the top bar's language menu: its edge in the border role; on touch screens the edge is drawn
-     inside a clear 4 px touch margin (61-touch.css), so it takes the inset line instead */
-  @media (pointer: fine) {
-    body.theme-light .suite-navbar #suite-lang-select:not(:focus) { border-color: var(--role-border); }
+    box-shadow: inset 0 1px 2px rgba(var(--role-ink-rgb), 0.04);
   }
   @media (pointer: coarse) {
-    body.theme-light .suite-navbar #suite-lang-select:not(:focus-visible) { box-shadow: inset 0 0 0 1px var(--role-border); }
+    body.theme-light .suite-navbar #suite-lang-select:not(:focus-visible) { box-shadow: inset 0 0 0 1px var(--kb-stroke-3); }
   }
-  /* search boxes, the chat composer and Files' filter chips draw the box around a bare field: the
-     box takes the edge and the white (a chip is a button: its words mark it) */
+  /* Search boxes & chat composer: crisp pure-white pill with calm subtle hairline instead of harsh dark borders */
   body.theme-light :is(.fm-search-wrap, .mgmt-sidebar-search, .kibc-search, .kibc-composer, .calx-addtask, .calx-search):not(:focus-within) {
-    border-color: var(--role-border);
+    border-color: var(--kb-stroke-3);
     background-color: var(--role-n0);
+    box-shadow: inset 0 1px 2px rgba(var(--role-ink-rgb), 0.035);
   }
-  /* sliders: a visible track (n7) and an accent knob without a glow */
+  body.theme-light :is(.fm-search-wrap, .mgmt-sidebar-search, .kibc-search, .kibc-composer, .calx-addtask, .calx-search):focus-within {
+    border-color: var(--role-primary);
+    box-shadow: 0 0 0 3px rgba(var(--role-primary-rgb), 0.16);
+  }
+  /* Sliders: clean soft track and tactile pure-white bordered thumb */
   body.theme-light input[type="range"] { accent-color: var(--role-primary); }
-  body.theme-light input[type="range"].tz-range-slider { background: var(--role-n7); }
-  body.theme-light input[type="range"].tz-range-slider::-webkit-slider-thumb { background: var(--role-primary); border-color: var(--role-n0); box-shadow: var(--kb-elev-1); }
-  body.theme-light input[type="range"].tz-range-slider::-moz-range-thumb { background: var(--role-primary); border-color: var(--role-n0); box-shadow: var(--kb-elev-1); }
+  body.theme-light input[type="range"].tz-range-slider { background: var(--role-n5); }
+  body.theme-light input[type="range"].tz-range-slider::-webkit-slider-thumb { background: var(--role-primary); border-color: var(--role-n0); box-shadow: 0 1px 3px rgba(var(--role-ink-rgb), 0.25); }
+  body.theme-light input[type="range"].tz-range-slider::-moz-range-thumb { background: var(--role-primary); border-color: var(--role-n0); box-shadow: 0 1px 3px rgba(var(--role-ink-rgb), 0.25); }
   /* checkboxes and radios the browser draws, in the accent */
   body.theme-light :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--role-primary); }
 }
@@ -143,11 +240,9 @@ body.theme-light .dt-window { box-shadow: var(--kb-elev-3); }
    var(--role-..., <dark colour>) themselves.
    ========================================================================= */
 body.theme-light {
-  /* the third AI tier's dot (management/ai.js) in the AI ink, without the glow */
   --kb-ai-ink: var(--kb-text-ai);
 }
-/* App Center's network map (container-network-map.js): white boxes with a stroke edge, words in
-   text1/text2; each network keeps its colour on its lines and edges */
+/* App Center's network map (container-network-map.js) */
 body.theme-light .nm-box { fill: var(--role-n0); }
 body.theme-light .nm-ctr .nm-box { stroke: var(--kb-stroke-3); }
 body.theme-light .nm-name { fill: var(--role-n11); }
@@ -155,7 +250,5 @@ body.theme-light :is(.nm-meta, .nm-ink) { fill: var(--role-n10); }
 body.theme-light .nm-dot { fill: var(--role-n7); }
 body.theme-light .nm-dot.on { fill: var(--role-success); }
 body.theme-light .nm-edge-shares { stroke: var(--role-n9); }
-/* the fan curve's points (fan-control.js): ringed in the card's white, not the dark page */
 body.theme-light .fan-pt { stroke: var(--role-n0); }
-/* the desktop menu's key hints: text2 at full strength (4.2:1 at .6 before) */
 body.theme-light #desktop-context-menu .dcm-xs-box { opacity: 1; color: var(--role-n10); background: var(--kb-pressed); }

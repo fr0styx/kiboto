@@ -348,31 +348,31 @@ ELEV_RAISED = re.compile(r"widget")
 ELEV_FLOAT = re.compile(r"menu|popover|dropdown|context|flyout|tooltip|suggest|toast|preview|picker|sheet|panel")
 ELEVATION = {
     0: "none",
-    1: "0 1px 2px rgba(var(--role-ink-rgb), 0.06)",
-    2: "0 0 0 1px rgba(var(--role-ink-rgb), 0.05), 0 1px 2px rgba(var(--role-ink-rgb), 0.06), "
-    "0 4px 12px rgba(var(--role-ink-rgb), 0.08)",
-    3: "0 0 0 1px rgba(var(--role-ink-rgb), 0.08), 0 8px 24px rgba(var(--role-ink-rgb), 0.12), "
-    "0 24px 64px rgba(var(--role-ink-rgb), 0.14)",
-    4: "0 0 0 1px rgba(var(--role-ink-rgb), 0.08), 0 8px 16px -4px rgba(var(--role-ink-rgb), 0.12), "
-    "0 16px 40px -8px rgba(var(--role-ink-rgb), 0.16)",
+    1: "0 1px 2px rgba(var(--role-ink-rgb), 0.05), 0 1px 3px rgba(var(--role-ink-rgb), 0.04)",
+    2: "0 0 0 1px rgba(var(--role-ink-rgb), 0.06), 0 2px 6px rgba(var(--role-ink-rgb), 0.06), "
+    "0 8px 20px -4px rgba(var(--role-ink-rgb), 0.1)",
+    3: "0 0 0 1px rgba(var(--role-ink-rgb), 0.08), 0 12px 32px -4px rgba(var(--role-ink-rgb), 0.14), "
+    "0 28px 64px -8px rgba(var(--role-ink-rgb), 0.18)",
+    4: "0 0 0 1px rgba(var(--role-ink-rgb), 0.08), 0 6px 16px -2px rgba(var(--role-ink-rgb), 0.12), "
+    "0 16px 36px -6px rgba(var(--role-ink-rgb), 0.16)",
 }
 # a window behind the one in front: about half of level 3
 ELEVATION_QUIET = (
-    "0 0 0 1px rgba(var(--role-ink-rgb), 0.06), 0 4px 12px rgba(var(--role-ink-rgb), 0.06), "
-    "0 12px 32px rgba(var(--role-ink-rgb), 0.07)"
+    "0 0 0 1px rgba(var(--role-ink-rgb), 0.06), 0 4px 14px rgba(var(--role-ink-rgb), 0.07), "
+    "0 14px 32px -4px rgba(var(--role-ink-rgb), 0.09)"
 )
 
 
-# washes (hover .05, pressed .09, a faint .03) and strokes (divider .08, card .10 and .12, control .16)
+# washes (hover .055, pressed .095, a faint .03) and strokes (divider .065, card .09 and .12, control .17)
 # of the theme's ink, and words that are off (text1 at 38 %)
 COMPOSITES = {
     "wash": "rgba(var(--role-ink-rgb), 0.03)",
-    "hover": "rgba(var(--role-ink-rgb), 0.05)",
-    "pressed": "rgba(var(--role-ink-rgb), 0.09)",
-    "stroke-1": "rgba(var(--role-ink-rgb), 0.08)",
-    "stroke-2": "rgba(var(--role-ink-rgb), 0.1)",
+    "hover": "rgba(var(--role-ink-rgb), 0.055)",
+    "pressed": "rgba(var(--role-ink-rgb), 0.095)",
+    "stroke-1": "rgba(var(--role-ink-rgb), 0.065)",
+    "stroke-2": "rgba(var(--role-ink-rgb), 0.09)",
     "stroke-3": "rgba(var(--role-ink-rgb), 0.12)",
-    "stroke-4": "rgba(var(--role-ink-rgb), 0.16)",
+    "stroke-4": "rgba(var(--role-ink-rgb), 0.17)",
     "text-disabled": "color-mix(in srgb, var(--role-n11) 38%, transparent)",
 }
 
