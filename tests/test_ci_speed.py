@@ -45,15 +45,16 @@ def test_preparing_reads_install_shs_own_lists_without_running_it():
     assert ". /root/install-functions.sh" in prep and "$TOOLS" in prep and "missing " in prep
 
 
-def test_preparing_builds_zfs_the_way_install_sh_does():
+def test_preparing_downloads_zfs_but_never_installs_it():
+    """A fresh install has no ZFS (ADR 0027), and an install over an installed ZFS keeps it: the
+    prepared disk only downloads ZFS's packages, for when the check adds ZFS later."""
     prep = _prep()
-    for line in (
-        "for pkg in zfs-dkms zfsutils-linux; do",
-        "contrib_sources\n",
-        "linux-headers-$(uname -r)",
-    ):
+    for line in ("contrib_sources\n", "linux-headers-$(uname -r)", "$ZFS"):
         assert line in prep, line
-        assert line in INSTALL, line  # the same as the installer, so a drift shows here
+        assert line in INSTALL, line  # the same names as the installer, so a drift shows here
+    assert "modprobe" not in prep and "for pkg in zfs-dkms" not in prep
+    installs = [ln for ln in prep.splitlines() if "apt-get install" in ln]
+    assert installs and all("--download-only" in ln for ln in installs)
     assert "trixie-backports" not in prep and "-t trixie-backports" not in INSTALL
 
 

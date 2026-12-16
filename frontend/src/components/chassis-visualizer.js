@@ -1348,11 +1348,12 @@ export function foundPoolsHtml(found) {
         <div>
           <strong class="cv-accent">${t('chassis.external_pool', 'External storage pool found:')}</strong>
           <span class="cv-semi-strong">${escapeHtml(p.pool_id)}</span>
-          <span class="cv-xs-muted-2">(${escapeHtml((p.fs_type || 'zfs').toUpperCase())}${p.status ? ` · ${escapeHtml(p.status)}` : ''})</span>
+          <span class="cv-xs-muted-2">(${escapeHtml((p.fs_type || 'zfs').toUpperCase())}${p.status && !p.needs_zfs ? ` · ${escapeHtml(p.status)}` : ''})</span>
+          ${p.needs_zfs ? `<div class="cv-xs-muted-2">${escapeHtml(t('zfsadd.found_note', 'ZFS is not on this machine yet. It is added first; it takes a few minutes.'))}</div>` : ''}
         </div>
       </div>
-      <button class="btn-import-external-pool btn-pill-toggle" data-pool-id="${escapeHtml(p.pool_id)}" data-fs-type="${escapeHtml(p.fs_type || 'zfs')}" data-guid="${escapeHtml(p.numeric_id || '')}">
-        ${ico('📥')} ${t('chassis.import_pool', 'Import pool')}
+      <button class="btn-import-external-pool btn-pill-toggle" data-pool-id="${escapeHtml(p.pool_id)}" data-fs-type="${escapeHtml(p.fs_type || 'zfs')}" data-guid="${escapeHtml(p.numeric_id || '')}"${p.needs_zfs ? ' data-needs-zfs="1"' : ''}>
+        ${p.needs_zfs ? `${ico('📦')} ${t('zfsadd.add_then_import', 'Add ZFS, then import')}` : `${ico('📥')} ${t('chassis.import_pool', 'Import pool')}`}
       </button>
     </div>`
     )
@@ -1361,6 +1362,7 @@ export function foundPoolsHtml(found) {
 
 /** Imports a pool that the look found, and draws the pools again. */
 export async function importFoundPool(container, importBtn) {
+  if (importBtn.dataset.needsZfs) return addZfsThenLook(container, importBtn);
   const pid = importBtn.dataset.poolId;
   const body = { pool_id: pid, fs_type: importBtn.dataset.fsType || 'zfs', guid: importBtn.dataset.guid || '' };
   const reset = () => {
@@ -1404,6 +1406,27 @@ export async function importFoundPool(container, importBtn) {
       null,
       { okText: t('chassis.import_anyway', 'Import anyway'), cancelText: t('common.cancel', 'Cancel') }
     );
+  }
+}
+
+/** A ZFS pool seen on the drives while this machine has no ZFS (ADR 0027): ZFS is added, its steps
+ * shown in the banner, then the drives are looked at again, so the pool is offered by its real name
+ * and imported as any other. */
+async function addZfsThenLook(container, button) {
+  const banner = button.closest('.external-pools-banner') || container;
+  button.disabled = true;
+  button.title = t('zfsadd.adding', 'ZFS is being added now; it takes a few minutes.');
+  try {
+    const zfs = await import('./zfs-add.js');
+    if (await zfs.ensureZfs((st) => zfs.showIn(banner, st))) await lookForPools(container, null);
+    else {
+      button.disabled = false;
+      button.title = '';
+    }
+  } catch (err) {
+    showToast(err?.message || t('zfsadd.failed', 'ZFS could not be added: {error}', { error: '' }), 'error');
+    button.disabled = false;
+    button.title = '';
   }
 }
 
@@ -3650,6 +3673,58 @@ function askPoolPrompt(title, msg, inputType) {
   });
 }
 
+/** The note under the file system choice that says ZFS is added first (made once, hidden). */
+function zfsNoteUnder(fsSelect) {
+  if (!fsSelect) return null;
+  let note = document.getElementById('create-pool-zfs-note');
+  if (!note) {
+    note = document.createElement('p');
+    note.id = 'create-pool-zfs-note';
+    note.className = 'cpool-zfs-note';
+    note.setAttribute('role', 'status');
+    note.hidden = true;
+    fsSelect.insertAdjacentElement('afterend', note);
+    fsSelect.setAttribute('aria-describedby', note.id);
+  }
+  return note;
+}
+
+/** A new ZFS pool on a machine without ZFS: ZFS is added first, its steps shown in the form, then
+ * the pool is made. False when it ended without ZFS (a Secure Boot restart, or it failed: said). */
+async function zfsFirst(form, submitBtn, errorBox) {
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = t('zfsadd.adding_short', 'Adding ZFS…');
+  }
+  let host = form.querySelector('.cpool-zfs-steps');
+  if (!host) {
+    // above the buttons, where the person looks while it runs
+    host = document.createElement('div');
+    host.className = 'cpool-zfs-steps';
+    const row = submitBtn?.parentElement;
+    if (row && row !== form && form.contains(row)) row.before(host);
+    else form.appendChild(host);
+  }
+  const reset = () => {
+    if (!submitBtn) return;
+    submitBtn.disabled = false;
+    setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Provision storage pool'));
+  };
+  try {
+    const zfs = await import('./zfs-add.js');
+    const ready = await zfs.ensureZfs((st) => zfs.showIn(host, st));
+    if (!ready) reset();
+    return ready;
+  } catch (err) {
+    if (errorBox) {
+      errorBox.textContent = err?.message || t('chassis.pool_create_failed', 'Could not create the storage pool');
+      errorBox.style.display = 'block';
+    }
+    reset();
+    return false;
+  }
+}
+
 export async function openCreateStoragePoolModal(onSuccess) {
   const modal = document.getElementById('modal-create-storage-pool');
   if (!modal) return;
@@ -3716,9 +3791,19 @@ export async function openCreateStoragePoolModal(onSuccess) {
       `;
     }
   };
+  // ZFS is added when first needed (ADR 0027): picking it says so, its part loaded only then
+  const zfsNote = zfsNoteUnder(fsSelect);
+  const noteZfs = () => {
+    if (zfsNote && fsSelect?.value !== 'zfs') zfsNote.hidden = true;
+    else import('./zfs-add.js').then((m) => m.noteForChoice(fsSelect, zfsNote)).catch(() => {});
+  };
   if (fsSelect) {
-    fsSelect.onchange = updateProfiles;
+    fsSelect.onchange = () => {
+      updateProfiles();
+      noteZfs();
+    };
     updateProfiles();
+    noteZfs();
   }
   // drives of different sizes: btrfs with two copies of every file, its space said first (mkt-t)
   const mixedPath = wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles });
@@ -3828,6 +3913,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
       );
       if (password === null) return;
 
+      if (fsType === 'zfs' && !(await zfsFirst(form, submitBtn, errorBox))) return;
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = t('ui.provisioning', 'Provisioning…');

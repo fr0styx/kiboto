@@ -24,7 +24,7 @@ from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.fsutil import atomic_write_json, child_path, held_path, read_small_file
 from backend.hardware import findmnt_said, fs_quota
 from backend.hardware.pal import base as pal_base
-from backend.hardware.pal import media_pool_rules, pool_registry, pool_rules, system_disk, worm_locks
+from backend.hardware.pal import media_pool_rules, pool_probe, pool_registry, pool_rules, system_disk, worm_locks
 from backend.hardware.pal.base import (
     NetworkShare,
     PlatformCapabilities,
@@ -2507,7 +2507,15 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
     def _discover_here(self) -> list[dict[str, Any]]:
         discovered = []
-        code, out, _ = self._run_cmd(["zpool", "import"])
+        code, out, err = self._run_cmd(["zpool", "import"])
+        if code != 0 and pool_probe.zfs_missing(code, err):
+            # no ZFS on this machine yet (ADR 0027): its pools are seen by the drives' own type, and
+            # the page adds ZFS before it imports one
+            discovered += [
+                {"pool_id": m["name"], "fs_type": "zfs", "status": "NEEDS_ZFS", "numeric_id": m["id"]}
+                | {"detachable": True, "needs_zfs": True}
+                for m in pool_probe.zfs_members(self._run_cmd)
+            ]
         if code == 0 and out.strip():
             current_pool = {}
             for line in out.splitlines():

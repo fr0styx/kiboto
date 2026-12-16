@@ -678,6 +678,13 @@ def _never_the_real_machine(monkeypatch):
     from backend.hardware import cpu
 
     monkeypatch.setattr(cpu, "read_cpu_limit", lambda: None)  # not the machine's processor: 80 °C everywhere
+    from backend.services import zfs_add
+
+    # nor its ZFS (ADR 0027): its packages and module are never read, and a ZFS pool may be made as on
+    # every machine before ZFS was added when first needed (tests about that point these elsewhere)
+    monkeypatch.setattr(zfs_add, "DPKG_INFO", os.path.join(ROOT, "no-such-dpkg"))
+    monkeypatch.setattr(zfs_add, "MODULE", os.path.join(ROOT, "no-such-module", "zfs"))
+    monkeypatch.setattr(zfs_add, "ready", lambda: True)
     start = subprocess.Popen._execute_child  # type: ignore[attr-defined]  # where every command starts
 
     def _guarded(self, args, *a, **k):

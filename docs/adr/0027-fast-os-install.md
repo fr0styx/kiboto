@@ -1,6 +1,6 @@
 # ADR 0027: A faster Kiboto OS install
 
-- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1, 2, 3 and 4 built)
+- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1, 2, 3, 4 and 5 built)
 - **Date:** 2026-12-15
 - **Decides:** where the install time of Kiboto OS goes, what to change first, and which choices
   (ZFS packaging, an image-based install) the owner has to make
@@ -510,6 +510,65 @@ Measured on the GitHub runner by `iso-check.yml` with this batch, 16 Dec 2026: t
 205 of Debian's packages from the stick, with internet and with the outside network cut, and every
 check passed in both.
 
+### Built: option 5
+
+- **The install:** `install.sh` installs ZFS only where it is or is needed now (`zfs_here`): a ZFS
+  package already installed (an earlier install, or a Debian set up by hand), a ZFS pool in
+  Kiboto's own pool list (settings kept from before), or a drive whose type is `zfs_member`. There
+  everything stays as before: the running kernel's headers, Debian's headers package, the module,
+  its tools and its event daemon, held at the tested version. Anywhere else no ZFS package, kernel
+  headers, DKMS or compiler is installed, and the install says ZFS comes with the first ZFS pool.
+  `FIRST_START` keeps only `systemd-resolved`, so the install image carries no ZFS either
+  (`offline_pool.sh` reads it). `contrib` stays in the package sources for later.
+- **Without the network:** ZFS is not on the install image. A machine installed without internet
+  runs, makes btrfs pools and imports nothing of ZFS until it has the network; adding ZFS then
+  downloads it from Debian's servers. A machine that would get ZFS at the install only for a ZFS
+  pool on its drives or in Kiboto's list, and cannot reach Debian's servers, installs without ZFS
+  and says so; it no longer stops there.
+- **Adding it:** one new host-door operation, `packages.zfs`, with no argument
+  (`backend/services/zfs_add.py`). It refuses off Kiboto OS, while a Kiboto update runs, from a
+  copy of the system, and while other package work runs (Debian's updates, the held-set step,
+  Debian's daily fixes, or dpkg's lock held); it does nothing when ZFS is loaded, and answers
+  "running" when it already runs. Its unit installs what `install.sh` installed, in the same order
+  (headers, `zfs-dkms`, `zfsutils-linux`, `zfs-zed` at exactly the tools' version), holds them as
+  `install.sh` holds them, loads the module and brings back the ZFS pools in Kiboto's list. Each
+  step is written to a record the page and the Jobs centre read. Nothing of ZFS is ever removed,
+  here or by the install. A Kiboto update is refused while ZFS is being added.
+- **Secure Boot:** a fresh install queues no key. When ZFS is added and does not load, the unit
+  queues the machine's DKMS key under a one-time code as the installer did (`secure_boot`), keeps
+  a code already waiting, and ends asking for a restart with the firmware's key screen. The page
+  says so, and the pool is made after that restart.
+- **The page:** btrfs stays the default for a new pool. Choosing ZFS on a machine without it says
+  "ZFS is added first; it takes a few minutes"; Create then adds it, shows its steps in the form,
+  and makes the pool. Look for pools, and the settings copy's "Look on the drives", show ZFS
+  pools found by their drive type with "Add ZFS, then import", and look again once it is there.
+  ZFS pools that came back with restored settings show a note with "Add ZFS" on the Storage page
+  and the settings copy card. Adding ZFS is for administrators (`storage:admin` and
+  `system:config`). The API refuses to make or import a ZFS pool before ZFS is there
+  (`zfs_needed`).
+- **Checks:** `os_install_check.sh` and `iso_install_check.sh` check that a fresh install has no
+  ZFS package, kernel headers, DKMS or module (and, from the install image, no compiler). On plain
+  Debian the check then adds ZFS through the API and checks it loads and is held. The update check
+  adds ZFS through the API before its ZFS mirror where the earlier release has no ZFS, and checks
+  ZFS stays as it was. The Secure Boot check finds no key queued at the install, adds ZFS through
+  the root service, and expects the key queued, the restart, and ZFS loaded after the firmware's
+  key screen.
+
+| | Before | After, machine without ZFS | After, machine with ZFS |
+|---|---|---|---|
+| ZFS packages, kernel headers, DKMS, compiler at the install | installed, ZFS built | none | as before |
+| ZFS on the install image's offline folder | yes | no | no (downloaded, as before the stick) |
+| Secure Boot key at the install | queued | not queued | queued, as before |
+| ZFS built on later kernel updates | yes | no | yes |
+
+The gain is the ZFS build's share in "Where the time goes" (about 30% on a machine without ZFS).
+The install image check on the GitHub runner, 16 Dec 2026, with and without the outside network,
+passed every check including "ZFS is not installed". The stick's Debian packages fell from 473
+files (483 MB) to 426 files (403 MB), the offline folder from 645 MB to 566 MB (about 12% smaller)
+and the install image from 1402 MB to 1324 MB. The first start installed 158 of Debian's packages
+from the stick instead of 205. Adding ZFS on demand (the door operation, the DKMS build and the
+Secure Boot key) is checked by the Kiboto OS jobs of CI on main, which use an image with this code.
+
 ## Delivery plan (small batches, each shippable alone)
 
 1. **Measure in CI.**
@@ -526,7 +585,7 @@ check passed in both.
    `native_update.extract`. Built (fi-2).
 5. **Offline stick** (option 4), after decision 3. Built (fi-3).
 6. **Lazy ZFS** (option 5), after decision 1. Storage set-up flow, door operation, restore path,
-   tests, and the Secure Boot step moved to pool creation.
+   tests, and the Secure Boot step moved to pool creation. Built (fi-4).
 7. **Image-based install prototype** (option 7), after decision 2. First a CI job that builds the
    root filesystem and an ISO with `live-installer`, checked by `iso_install_check.sh`. It then
    becomes the release ISO once it has passed on a few releases next to the current one.

@@ -15,9 +15,10 @@
 #   KB_OS_PORT    the port on this machine's loopback for SSH into the virtual machine (default 2230)
 #   KB_OS_KEEP=1  leave the virtual machine running at the end, to look at it
 #   KB_OS_INSTALLER  another install script than this checkout's (to try the check itself against a broken one)
-#   KB_OS_PREPARE=<file>  make a prepared disk instead of checking: a fresh Debian 13 in which ZFS is
-#                 built and the installer's other packages are downloaded (not installed: Debian's Samba
-#                 would write a config, and the installer then refuses the machine), saved to <file>
+#   KB_OS_PREPARE=<file>  make a prepared disk instead of checking: a fresh Debian 13 in which the
+#                 installer's packages, and ZFS's for when it is first needed, are downloaded (not
+#                 installed: Debian's Samba would write a config, and the installer then refuses the
+#                 machine; an installed ZFS would make the install keep ZFS), saved to <file>
 #   KB_OS_UPDATE=1  after the restart, also update the machine to the same build through the root
 #                 service and go back with Revert, checking it after each (the machine is then a test
 #                 machine: it takes main builds and unsigned images, which a real one never does)
@@ -36,11 +37,15 @@
 #                 (promote.yml, once the release is signed). Without it the machine is told to take
 #                 main builds and unsigned images, so CI can try a build that is not signed yet.
 #   KB_OS_SECURE_BOOT=1  the machine starts with Secure Boot on (OVMF with Microsoft's keys): the
-#                 install queues the machine's key, ZFS waits for it, and at the restart the firmware's
+#                 install queues no key (it has no ZFS); ZFS is then added as for a first ZFS pool,
+#                 which queues the machine's key, ZFS waits for it, and at the restart the firmware's
 #                 key manager is answered through QEMU's monitor as a person at the screen would
-#   KB_OS_PREPARED  such a disk, used instead of a fresh Debian: the install then skips building ZFS,
-#                 the slow part. It belongs to one install.sh and one Debian image (the workflow keys
-#                 it by both); anything else gets a fresh Debian.
+#   KB_OS_PREPARED  such a disk, used instead of a fresh Debian: the install and the later ZFS skip
+#                 their downloads. It belongs to one install.sh and one Debian image (the workflow
+#                 keys it by both); anything else gets a fresh Debian.
+# A fresh install has no ZFS (ADR 0027): that is checked, and at the end ZFS is added through the
+# page's API, as for a first ZFS pool. An update run's earlier release made a ZFS mirror (adding ZFS
+# first where that release adds it when first needed), and ZFS must stay as it was.
 #   KB_OS_BUNDLE  the native bundle of <image> (scripts/native_bundle.sh, ADR 0027; CI keeps it as the
 #                 run's native-bundle artifact): it is put in the machine's offline folder and this
 #                 checkout's install script is stamped with <image> and the bundle's checksum, as a
@@ -91,7 +96,7 @@ stage "A fresh Debian 13"
 if [ -n "${KB_OS_PREPARED:-}" ]; then
   BASE=$KB_OS_PREPARED
   [ -f "$BASE" ] || { say "$BASE is not there"; exit 1; }
-  say "using the prepared disk $(basename "$BASE"): ZFS is already built in it"
+  say "using the prepared disk $(basename "$BASE"): the packages are already downloaded in it"
 elif [ -n "${KB_OS_BASE:-}" ]; then
   BASE=$KB_OS_BASE
   [ -f "$BASE" ] || { say "$BASE is not there"; exit 1; }
@@ -176,7 +181,7 @@ wait_ssh 6
 say "up: Debian $($SSH 'cat /etc/debian_version; uname -r' | tr '\n' ' ')"
 
 if [ -n "${KB_OS_PREPARE:-}" ]; then
-  stage "Preparing a disk: ZFS built and the other packages downloaded, as install.sh would"
+  stage "Preparing a disk: the packages install.sh and the first ZFS pool would download"
   $SSH "cat > /root/install.sh" < "$HERE/packaging/install.sh"
   # install.sh's own variables and functions (TOOLS, missing), without running it
   $SSH "sh -s" <<'PREP'
@@ -186,17 +191,13 @@ sed '/^case "${1:-}" in$/,$d' /root/install.sh > /root/install-functions.sh
 export DEBIAN_FRONTEND=noninteractive
 contrib_sources
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends "linux-headers-$(uname -r)" >/dev/null
-# the module first, then the tools, Debian 13's own: as install.sh does
-for pkg in zfs-dkms zfsutils-linux; do
-  apt-get install -y -qq --no-install-recommends "$pkg" >/dev/null
-done
-modprobe zfs
+# downloaded only: a fresh install has no ZFS (ADR 0027), and an installed ZFS would make it keep ZFS;
+# ZFS's packages and this kernel's headers wait for when ZFS is added
 # shellcheck disable=SC2086
-need=$(missing linux-headers-amd64 $TOOLS)
+need=$(missing $TOOLS $FIRST_START "linux-headers-$(uname -r)" $ZFS)
 # shellcheck disable=SC2086
 [ -z "$need" ] || apt-get install -y -qq --no-install-recommends --download-only $need >/dev/null
-echo "ZFS $(zfs version | head -1); $(ls /var/cache/apt/archives/*.deb | wc -l) packages downloaded"
+echo "$(ls /var/cache/apt/archives/*.deb | wc -l) packages downloaded"
 # the next start is a first start again: a new machine id, and cloud-init reads its settings anew
 cloud-init clean --logs >/dev/null 2>&1 || true
 truncate -s 0 /etc/machine-id
@@ -307,14 +308,21 @@ look() {
     return 0
   fi
   check_failed_units "no service of the machine has failed"
-  check "ZFS is loaded and its tools answer" "modprobe zfs && zpool list >/dev/null && zfs version | head -2"
+  case "${ZFS_WANT:-absent}" in
+    present) check "ZFS is loaded and its tools answer" "modprobe zfs && zpool list >/dev/null && zfs version | head -2" ;;
+    # ADR 0027: added when the first ZFS pool is made, never at the install
+    absent) check "ZFS is not installed: no ZFS package, kernel headers or DKMS, no module" "for p in zfs-dkms zfsutils-linux zfs-zed dkms; do dpkg -s \$p >/dev/null 2>&1 && { echo \"installed: \$p\"; exit 1; }; done; dpkg -l 'linux-headers-*' 2>/dev/null | grep '^ii' && exit 1; ! lsmod | grep -q '^zfs '" ;;
+    *) say "  ZFS: $($SSH 'dpkg -s zfs-dkms >/dev/null 2>&1 && echo installed by that release || echo not installed by that release')" ;;
+  esac
   check "btrfs, ext4 and the drive tools are there" "for t in mkfs.btrfs mkfs.ext4 smartctl hdparm nft; do command -v \$t >/dev/null || { echo \"missing: \$t\"; exit 1; }; done"
   check "Docker runs" "docker info >/dev/null"
   check "Samba and NFS are installed" "command -v smbd >/dev/null && command -v exportfs >/dev/null"
   if [ "${EARLIER:-0}" = 1 ]; then  # the release updated from held Docker too, before 2.1.1
-    check "ZFS is held at the tested version" "apt-mark showhold | grep -q zfs"
-  else
+    [ "${ZFS_WANT:-absent}" != present ] || check "ZFS is held at the tested version" "apt-mark showhold | grep -q zfs"
+  elif [ "${ZFS_WANT:-absent}" = present ]; then
     check "ZFS is held at the tested version; Docker takes Debian's security fixes" "apt-mark showhold | grep -q zfs && ! apt-mark showhold | grep -q docker"
+  else
+    check "nothing of ZFS is held (it is not there); Docker takes Debian's security fixes" "! apt-mark showhold | grep -q zfs && ! apt-mark showhold | grep -q docker"
   fi
   check "the kernel takes Debian's security fixes (it is not held)" "! apt-mark showhold | grep -q linux-image"
   check "Debian's security fixes are set to install by themselves" "grep -q Debian-Security /etc/apt/apt.conf.d/52kiboto-security"
@@ -335,10 +343,34 @@ elif [ -z "${KB_OS_FROM:-}" ] && [ -z "${KB_OS_INSTALLER:-}" ]; then
 fi
 
 stage "The installed machine"
-[ "${KB_OS_SECURE_BOOT:-0}" = 1 ] && SB_WAITING=1
-[ -n "${KB_OS_FROM:-}" ] && EARLIER=1  # an update run looks at the earlier release first
+ZFS_WANT=absent
+if [ -n "${KB_OS_FROM:-}" ]; then
+  EARLIER=1  # an update run looks at the earlier release first
+  ZFS_WANT=any  # as that release's installer left it
+fi
 look
 $SSH "readlink /opt/kiboto/current; /opt/kiboto/current/venv/bin/python --version; df -h / | tail -1" | sed 's/^/  /'
+
+# the state of adding ZFS, once its job has ended (up to thirty minutes: it is built for the kernel)
+zfs_added() {
+  i=0
+  while $SSH "systemctl is-active -q kiboto-zfs-add" 2>/dev/null; do
+    i=$((i + 1)); [ "$i" -gt 360 ] && break; sleep 5
+  done
+  $SSH "python3 -c 'import json; print(json.load(open(\"/var/lib/kiboto/zfs_add.json\")).get(\"result\", \"\"))'" 2>/dev/null
+}
+if [ "${KB_OS_SECURE_BOOT:-0}" = 1 ]; then
+  check "the install queued no Secure Boot key (it has no ZFS to sign)" "test ! -e /etc/kiboto/secure-boot-code && ! mokutil --list-new 2>/dev/null | grep -q 'DKMS module signing key'"
+  stage "ZFS added when first needed, with Secure Boot on"
+  # what the page asks when ZFS is picked for a new pool: the root service's packages.zfs, as Kiboto's
+  # own web process asks it
+  $SSH "cd /opt/kiboto/current && sudo -u kiboto env DATA_DIR=/var/lib/kiboto ./venv/bin/python -c 'from backend import door; print(door.call(\"packages.zfs\", timeout=60))'" \
+    || say "  the root service refused or failed to add ZFS"
+  result=$(zfs_added)
+  check "ZFS was built and the machine's key queued: a restart is asked for (said: ${result:-nothing})" "test '$result' = restart"
+  SB_WAITING=1
+  look
+fi
 
 # hands the update to the root service of the installed version, old or new (scripts/update_start.py)
 update_start() {
@@ -349,6 +381,7 @@ if [ -n "${KB_OS_FROM:-}" ]; then
   stage "A pool, a shared folder and a file on the earlier release"
   $SSH "cat > /root/os_upgrade_data.py" < "$HERE/scripts/os_upgrade_data.py"
   $SSH "python3 /root/os_upgrade_data.py make /dev/disk/by-id/virtio-KBUPGRADE1 /dev/disk/by-id/virtio-KBUPGRADE2" || failed=$((failed + 1))
+  ZFS_WANT=present  # the mirror needs it: the update must keep it exactly as it is
   wait_for_build
   stage "The update to this build through the root service"
   EARLIER=0
@@ -413,6 +446,7 @@ if [ "${SB_WAITING:-0}" = 1 ]; then
     failed=$((failed + 1)); say "  FAILED  the firmware's key manager did not ask at the restart"
   fi
   SB_WAITING=0
+  ZFS_WANT=present  # the firmware knows the key now: ZFS loads
 else
   $SSH "systemctl reboot" 2>/dev/null || true
 fi
@@ -472,6 +506,14 @@ if [ "${KB_OS_UPDATE:-0}" = 1 ]; then
   update_done || say "  Revert was still running after 3 minutes"
   check "Revert went back to the release folder from before" "test \"\$(readlink /opt/kiboto/current)\" = '$before'"
   look
+fi
+
+if [ -z "${KB_OS_FROM:-}" ] && [ "${KB_OS_SECURE_BOOT:-0}" != 1 ]; then
+  stage "ZFS added when first needed, through the page's API"
+  $SSH "cat > /root/os_upgrade_data.py" < "$HERE/scripts/os_upgrade_data.py"
+  $SSH "python3 /root/os_upgrade_data.py zfs" || failed=$((failed + 1))
+  check "ZFS loads at once, without a restart, and is held as an install that built it held it" "lsmod | grep -q '^zfs ' && zpool list >/dev/null && apt-mark showhold | grep -q zfs-dkms"
+  check "ZFS was added as Kiboto's own job, which ended well" "test \"\$(python3 -c 'import json; print(json.load(open(\"/var/lib/kiboto/zfs_add.json\"))[\"result\"])')\" = done"
 fi
 
 stage "Result"

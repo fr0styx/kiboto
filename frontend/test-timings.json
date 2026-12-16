@@ -344,6 +344,7 @@
   "frontend/src/__tests__/feat08_rest_target.test.js": 0.04,
   "frontend/src/__tests__/feat13_encrypted_folders.test.js": 0.37,
   "frontend/src/__tests__/feat15_share_compression.test.js": 0.09,
+  "frontend/src/__tests__/fi4_zfs_add.test.js": 0.9,
   "frontend/src/__tests__/file_activity.test.js": 0.02,
   "frontend/src/__tests__/file_manager_dnd_comprehensive.test.js": 0.13,
   "frontend/src/__tests__/file_manager_icon_view.test.js": 0.21,

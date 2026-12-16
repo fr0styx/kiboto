@@ -368,6 +368,8 @@ Kiboto OS can install and update Kiboto from a native bundle instead of its cont
 
 Kiboto OS's install image now carries what the install needs: Debian's own packages with Debian's signed package lists of the day it was built, the native bundle and Kiboto's signature. Debian's installer and Kiboto's first start take Debian's packages from the stick, checked with Debian's keys as from Debian's servers; anything newer still comes from Debian's servers, which stay the machine's package sources, with security fixes as before. A stick whose lists do not pass is not used. The first start downloads little or nothing.
 
+Kiboto OS installs faster: a fresh install no longer builds ZFS, and btrfs stays the default pool. ZFS is added the first time it is needed: when ZFS is chosen for a new pool, when a ZFS pool is found on the drives, or when restored settings bring ZFS pools back. It takes a few minutes, shown step by step, and is for administrators. With Secure Boot on, the firmware's key screen comes at the restart after ZFS is added, not after the install. A machine that already has ZFS, or a ZFS pool on its drives, keeps ZFS exactly as before. ZFS is not on the install image, so a machine installed without internet adds it once it has the network.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

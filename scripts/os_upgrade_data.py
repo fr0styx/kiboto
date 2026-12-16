@@ -5,6 +5,10 @@ Runs inside the test machine, as root, against Kiboto's own API, as a person wou
     python3 os_upgrade_data.py make D1 D2   # earlier release: sign in, a ZFS mirror, a shared folder, a file
     python3 os_upgrade_data.py after D3     # this build: a new pool and a shared folder on it, at once
     python3 os_upgrade_data.py look         # every pool, shared folder and file still there
+    python3 os_upgrade_data.py zfs          # a fresh install: sign in, ZFS is not there, add it as the page does
+
+A release that adds ZFS when it is first needed (ADR 0027) has none after its install: ZFS is added
+through the API first, as the page does when ZFS is picked for a new pool.
 
 The first sign-in uses the code the installer wrote into /root/install.log; the administrator then gets
 a random password kept only in /root/upgrade-admin (0600). Nothing secret is printed.
@@ -92,6 +96,25 @@ def proofs():
         return {}
 
 
+def zfs_first(token):
+    """ZFS added through the API, as the page does when a ZFS pool is made on a machine without it
+    (ADR 0027). A release from before has no such route (404): its installer built ZFS. Any other
+    answer than "not ready" leaves it to the pool's own request, which says what is wrong."""
+    code, out = call("GET", "/api/storage/zfs", token=token)
+    if code != 200 or out.get("ready"):
+        return True
+    code, out = confirmed("POST", "/api/storage/zfs", None, token)
+    say(code == 200, "ZFS is added first (it is not on the machine yet)", out)
+    for _ in range(600):  # thirty minutes: it is built for the kernel here
+        out = call("GET", "/api/storage/zfs", token=token)[1]
+        if out.get("state") in ("ready", "restart", "failed"):
+            break
+        time.sleep(3)
+    ready = out.get("state") == "ready"
+    say(ready, "ZFS was added and loads", {k: out.get(k) for k in ("state", "error", "step")})
+    return ready
+
+
 def pool_and_share(token, password, pool, share, disks, profile, earlier_release=False):
     """A pool through the page's API, a shared folder on it and a file in that folder."""
     body = {
@@ -103,6 +126,7 @@ def pool_and_share(token, password, pool, share, disks, profile, earlier_release
         "current_password": password,
         "erase_existing_data": True,
     }
+    zfs_first(token)
     code, out = confirmed("POST", "/api/storage/pools", body, token)
     for _ in range(5):
         # Kiboto 2.0.8 can still ask for a new password right after it was chosen (seen once in CI):
@@ -151,12 +175,14 @@ def pool_and_share(token, password, pool, share, disks, profile, earlier_release
     return token
 
 
-def make(disks):
+def first_sign_in():
+    """The administrator's first sign-in with the install's code, and a password of their own:
+    (token, password), or ("", "") when the code is not in the install log."""
     with open("/root/install.log", encoding="utf-8", errors="replace") as f:
         codes = re.findall(r"\b[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}\b", f.read())
     if not codes:
         say(False, "the first sign-in code is in the install log")
-        return
+        return "", ""
     code, token = sign_in(codes[-1])
     say(code == 200 and bool(token), "the administrator signs in with the first sign-in code", code)
     me = call("GET", "/api/auth/me", token=token)[1]
@@ -170,7 +196,23 @@ def make(disks):
         f.write(password)
     code, token = sign_in(password)
     say(code == 200, "and signs in with it", code)
-    pool_and_share(token, password, "tank", "family", disks, "mirror", earlier_release=True)
+    return token, password
+
+
+def make(disks):
+    token, password = first_sign_in()
+    if token:
+        pool_and_share(token, password, "tank", "family", disks, "mirror", earlier_release=True)
+
+
+def zfs():
+    """A fresh install has no ZFS (ADR 0027); it is added as the page adds it for a first ZFS pool."""
+    token, _password = first_sign_in()
+    if not token:
+        return
+    code, out = call("GET", "/api/storage/zfs", token=token)
+    say(code == 200 and out.get("ready") is False, "Kiboto says ZFS is not on the fresh install", out)
+    zfs_first(token)
 
 
 def after(disks):
@@ -218,6 +260,8 @@ if __name__ == "__main__":
         after(sys.argv[2:])
     elif sys.argv[1:2] == ["look"]:
         look()
+    elif sys.argv[1:2] == ["zfs"]:
+        zfs()
     else:
         sys.exit(__doc__)
     sys.exit(1 if failed else 0)

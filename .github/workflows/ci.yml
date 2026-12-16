@@ -1152,7 +1152,7 @@ jobs:
     uses: ./.github/workflows/os-install.yml
     with:
       early: true
-      # main: start from a disk with ZFS already built, when one fits this install.sh; a version tag
+      # main: start from a disk with the packages already downloaded, when one fits this install.sh; a version tag
       # always installs from a fresh Debian (and so does any run after install.sh changed)
       fast: ${{ github.ref == 'refs/heads/main' }}
 
@@ -1173,8 +1173,9 @@ jobs:
       fast: true
       from_last_release: true
 
-  # Secure Boot on: the install queues the machine's ZFS key, ZFS waits for it, the firmware's key
-  # manager is answered at the restart (as the person at the screen would), and ZFS then loads.
+  # Secure Boot on: the install has no ZFS and queues no key; ZFS is then added as for a first ZFS
+  # pool, which queues the machine's key, ZFS waits for it, the firmware's key manager is answered
+  # at the restart (as the person at the screen would), and ZFS then loads.
   # Reports on main like the update check; a version tag's release waits for it.
   os-secure-boot:
     name: Kiboto OS Secure Boot

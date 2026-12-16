@@ -288,8 +288,10 @@ def test_the_medium_serves_the_whole_first_start_and_goes_after_the_network_move
     first = INSTALL[INSTALL.index('FIRST_START="') :].split('"')[1].split()
     tools = INSTALL[INSTALL.index('TOOLS="') :].split('"')[1].split()
     # every package the first start installs by name is in what the image carries
-    for name in ("linux-headers-amd64", "zfs-dkms", "zfsutils-linux", "zfs-zed", "systemd-resolved"):
-        assert name in first + tools
+    assert "systemd-resolved" in first + tools
+    # ZFS is added when it is first needed (ADR 0027): neither installed nor carried by the image
+    for name in ("linux-headers-amd64", "zfs-dkms", "zfsutils-linux", "zfs-zed"):
+        assert name not in first + tools
     assert "systemd-resolved" in _fn("network_to_networkd")
     for flow in (
         "network_to_networkd; stick_done; say_where; initramfs_now; release_debian_jobs",
@@ -515,9 +517,8 @@ def test_the_pool_holds_debians_packages_and_lists_in_debians_layout(tmp_path):
     asked = [x for x in log.splitlines() if "--print-uris" in x]
     # Kiboto's first start, the installer's own, and Debian's standard system, in one go
     for name in (
-        "zfs-dkms",
+        "mokutil",
         "systemd-resolved",
-        "linux-headers-amd64",
         "tgt",
         "linux-image-amd64",
         "shim-signed",
@@ -526,6 +527,8 @@ def test_the_pool_holds_debians_packages_and_lists_in_debians_layout(tmp_path):
     ):
         assert f" {name} " in f" {asked[0]} "
     assert " firmware-x " not in f" {asked[0]} "  # optional: not Debian's standard system
+    for name in ("zfs-dkms", "zfsutils-linux", "linux-headers-amd64"):  # ZFS comes when first needed (ADR 0027)
+        assert f" {name} " not in f" {asked[0]} "
     # and read back as the machine reads it, before the build goes on
     assert asked[-1].split()[:4] == ["-q", "-y", "install", "--print-uris"]
     assert "Debian's packages on the install image: 6 files" in done.stdout
@@ -546,7 +549,7 @@ def test_when_debians_standard_system_does_not_resolve_kibotos_packages_still_go
     assert done.returncode == 0, done.stderr + done.stdout
     assert "only Kiboto's and the installer's own go on the image" in done.stdout
     second = [x for x in log.splitlines() if "--print-uris" in x][1]
-    assert " less " not in f" {second} " and " zfs-dkms " in f" {second} "
+    assert " less " not in f" {second} " and " systemd-resolved " in f" {second} " and " mokutil " in f" {second} "
 
 
 @pytest.mark.parametrize(

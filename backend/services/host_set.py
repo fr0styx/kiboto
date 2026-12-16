@@ -244,13 +244,16 @@ def _start_here(do: Run | None = None) -> bool:
 
 
 def zfs_built_for_every_kernel(do: Run, modules: str = "") -> list[str]:
-    """The installed kernels ZFS has no module for. A restart into one of them comes up without pools."""
+    """The installed kernels ZFS has no module for. A restart into one of them comes up without pools.
+    None on a machine without ZFS (ADR 0027: added when first needed): DKMS knows no ZFS there."""
     modules = modules or MODULES
     try:
         kernels = sorted(k for k in os.listdir(modules) if os.path.isdir(os.path.join(modules, k, "kernel")))
     except OSError:
         return []
     _, said = do(["dkms", "status", "zfs"])
+    if not re.search(r"^zfs/", said or "", re.M) and do(["dpkg-query", "-W", "zfs-dkms"])[0] != 0:
+        return []  # dpkg never had ZFS's module source here: nothing to build
     built = {m.group(1) for m in re.finditer(r"zfs/[^,]+, ([^,]+), [^:]+: installed", said)}
     return [k for k in kernels if k not in built]
 

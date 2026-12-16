@@ -12,8 +12,10 @@
 # Debian keeps doing what it does: boot, drivers, and its own updates through apt, which stays yours
 # to use. Kiboto adds its service, the storage and sharing tools it drives, and Docker for apps.
 # Debian's security fixes are installed by themselves, the kernel included, and Kiboto never restarts
-# the machine for them, nor Docker. ZFS is held at the version Kiboto was tested with and moves only with
-# a Kiboto update (`apt-mark showhold` lists it; `apt-mark unhold` gives it back).
+# the machine for them, nor Docker. ZFS is not installed on a machine that has none: Kiboto adds it the
+# first time a ZFS pool is made or found (ADR 0027). Where it is, ZFS is held at the version Kiboto was
+# tested with and moves only with a Kiboto update (`apt-mark showhold` lists it; `apt-mark unhold`
+# gives it back).
 # Storage pools and what is on them are never touched by this script, in either direction.
 set -eu
 # Kiboto runs as its own user and reads what this script puts in place, whatever umask called it
@@ -49,10 +51,18 @@ restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 q
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
 vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin snapraid xfsprogs zstd"
-# What else the first start installs: the kernel's headers (for ZFS), ZFS, and systemd-resolved for the
-# network move. A release's install image carries these and TOOLS with all they need, as Debian's
-# own packages (scripts/offline_pool.sh reads both lists from here).
-FIRST_START="linux-headers-amd64 zfs-dkms zfsutils-linux zfs-zed systemd-resolved"
+# What else the first start installs: systemd-resolved for the network move. A release's install image
+# carries it and TOOLS with all they need, as Debian's own packages (scripts/offline_pool.sh reads both
+# lists from here).
+FIRST_START="systemd-resolved"
+# ZFS, the kernel's headers and the compiler they bring are not installed on a machine that has no ZFS
+# (ADR 0027): Debian ships ZFS only as source, and building it was about a third of the install. Kiboto
+# adds them the first time a ZFS pool is made or found (backend/services/zfs_add.py, through the host
+# door). They are not on the install image either, so a machine without internet adds ZFS later, once
+# it has the network. A machine that has ZFS or needs it now (zfs_here) gets and keeps it as before:
+# Debian's headers package (each new kernel's headers come with it, and DKMS builds ZFS for each),
+# the module, its tools and its event daemon.
+ZFS="linux-headers-amd64 zfs-dkms zfsutils-linux zfs-zed"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Kiboto was not installed: %s\n' "$*" >&2; exit 1; }
@@ -197,8 +207,8 @@ must_be_this_machine() {
   [ "$(dpkg --print-architecture)" = amd64 ] || die "this machine is not a 64-bit PC (amd64)."
   [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ] || die "this is a container; Kiboto needs the machine itself."
   command -v systemctl >/dev/null || die "systemd is not running here."
-  # Secure Boot on: ZFS is built here and signed with this machine's own key (DKMS makes one); the
-  # firmware learns that key once, from the person at the screen, at the next start (secure_boot_key)
+  # Secure Boot on: where ZFS is built here, it is signed with this machine's own key (DKMS makes one);
+  # the firmware learns that key once, from the person at the screen, at the next start (secure_boot_key)
 }
 
 # Secure Boot: ZFS is signed with this machine's DKMS key, which the firmware does not know yet. The
@@ -353,6 +363,20 @@ mark_started() { mkdir -p "$ETC"; : > "$ETC/install-started"; }
 # next run without --force would skip the updater and reinstall with no copy of Kiboto's data first.
 mark_started_if_new() { already_managed || mark_started; }
 
+# Whether this machine has ZFS or needs it now: a ZFS package installed (an install before this one,
+# or a Debian set up by hand), a ZFS pool in Kiboto's own pool list (its settings kept from before), or
+# a ZFS pool's drive attached (the drives' own type, as lsblk reads it from blkid). ZFS is then
+# installed and kept exactly as before; nothing of it is ever removed. Without any of these it is
+# added when the first ZFS pool is made.
+POOLS_LIST=${KIBOTO_POOLS_LIST:-$DATA/storage/pools.json}
+zfs_here() {
+  for p in $HELD; do
+    dpkg -s "$p" 2>/dev/null | grep -q '^Status: .* installed$' && return 0
+  done
+  grep -qs '"fs_type": *"zfs"' "$POOLS_LIST" && return 0
+  lsblk -nro FSTYPE 2>/dev/null | grep -qx zfs_member
+}
+
 # the packages of a list that are not installed
 missing() {
   for p in "$@"; do
@@ -491,13 +515,20 @@ stick_count() {
 
 packages() {
   disk_note
-  say "Installing the tools Kiboto drives (this takes a few minutes; ZFS is built for this kernel)..."
+  ZFS_NOW=""
+  if zfs_here; then
+    ZFS_NOW=1
+    say "Installing the tools Kiboto drives (this takes a few minutes; ZFS is built for this kernel)..."
+  else
+    say "Installing the tools Kiboto drives (this takes a few minutes)..."
+  fi
   export DEBIAN_FRONTEND=noninteractive
   # a restart in the middle of this step (a power cut while ZFS builds) left dpkg half way: finished
   # first, or every try after it stops at "dpkg was interrupted"
   dpkg --configure -a >/dev/null 2>&1 || true
   apt-get check >/dev/null 2>&1 || apt_get -f install -y -qq >/dev/null 2>&1 || true
-  # ZFS is in Debian's "contrib" part, as source that is built on this machine
+  # ZFS is in Debian's "contrib" part, as source that is built on this machine: now, or when Kiboto
+  # adds it for the first ZFS pool
   contrib_sources
   if stick_sources "${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"; then
     trap at_exit EXIT
@@ -517,15 +548,31 @@ packages() {
   # apt-get update reports a server it could not reach as a warning only; without the contrib list
   # ZFS is then "not found" further down, which says nothing about the network
   # shellcheck disable=SC2086
-  if [ -n "$(missing zfs-dkms)" ] && ! apt-cache $APT_FROM policy zfs-dkms 2>/dev/null | grep -q 'Candidate: [0-9]'; then
-    die "Debian's package servers could not be reached, or the contrib part is missing from the package sources (ZFS is in contrib). Check the network, then run this again."
+  # A machine that needs ZFS only for a pool on its drives or in Kiboto's list (nothing of ZFS
+  # installed yet) is not stopped by that: it installs without ZFS, as an install without the
+  # network does, and Kiboto adds ZFS once Debian's servers answer.
+  if [ -n "$ZFS_NOW" ] && [ -n "$(missing zfs-dkms)" ] && ! apt-cache $APT_FROM policy zfs-dkms 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+    say "Debian's package servers could not be reached, or the contrib part is missing from the package sources (ZFS is in contrib): ZFS is not installed now. Kiboto adds it from Storage once the network is there."
+    ZFS_NOW=""
   fi
   # Only what is not there yet is installed: a second run of this script leaves the held
   # packages at the version they have, as the hold promises.
+  if [ -z "$ZFS_NOW" ]; then
+    # shellcheck disable=SC2046,SC2086
+    stick_count $(missing $TOOLS $FIRST_START)
+    # shellcheck disable=SC2086
+    need=$(missing $TOOLS)
+    # shellcheck disable=SC2086
+    [ -z "$need" ] || apt_get install -y -qq --no-install-recommends $need >/dev/null
+    say "ZFS is not installed now: Kiboto adds it when the first ZFS pool is made (Storage), which takes a few minutes then."
+    # Debian starts its own iSCSI service with the package; Kiboto starts tgtd itself, only when turned on
+    systemctl disable -q --now tgt.service 2>/dev/null || true
+    return 0
+  fi
   # ZFS is built against the headers of the kernel that is running, not of the newest one.
   headers="linux-headers-$(uname -r)"
-  # shellcheck disable=SC2046
-  stick_count $(missing "$headers" $TOOLS $FIRST_START)
+  # shellcheck disable=SC2046,SC2086
+  stick_count $(missing "$headers" $TOOLS $FIRST_START $ZFS)
   if ! dpkg -s "$headers" >/dev/null 2>&1; then
     apt_get install -y -qq --no-install-recommends "$headers" >/dev/null 2>&1 \
       || die "Debian no longer offers the files for the kernel this machine is running ($(uname -r)). Update Debian (apt full-upgrade), restart, and run this again."

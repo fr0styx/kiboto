@@ -31,6 +31,7 @@ UNITS = (
     ("kiboto-debian-updates", "Debian's updates are being installed"),
     ("kiboto-host-set", "The kernel, ZFS and Docker are being brought to their tested versions"),
     ("apt-daily-upgrade", "Debian's daily security fixes are being installed"),
+    ("kiboto-zfs-add", "ZFS is being added"),  # zfs_add.UNIT
 )
 DPKG_SAID = "Debian's package manager is changing packages"
 UPDATE_SAID = "A Kiboto update or going back is running; try again when it has finished"

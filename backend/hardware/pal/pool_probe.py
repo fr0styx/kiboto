@@ -29,8 +29,40 @@ Runner = Callable[..., tuple[int, str, str]]
 PROBE_MAPPER = "kb-probe-{}"
 
 
+def zfs_missing(code: int, err: str) -> bool:
+    """What `zpool` answered says this machine has no working ZFS (ADR 0027: ZFS is added when it is
+    first needed): the program is not there, or its module is not loaded."""
+    return code == 127 or "ZFS modules" in (err or "")
+
+
+def zfs_members(run: Runner) -> list[dict[str, Any]]:
+    """ZFS pools on the drives, seen by the type the drives' own headers say (blkid's zfs_member, as
+    lsblk reads it), without ZFS on this machine: {kind, name, id, needs_zfs}. Nothing is opened, so
+    they can only be offered: ZFS is added first, then they are imported or looked into."""
+    code, out, _ = run(["lsblk", "-J", "-o", "PATH,FSTYPE,UUID,LABEL"])
+    try:
+        nodes = _walk((json.loads(out) if code == 0 else {}).get("blockdevices") or [])
+    except ValueError:
+        return []
+    found: dict[str, dict[str, Any]] = {}
+    for node in nodes:
+        guid = str(node.get("uuid") or "")
+        if node.get("fstype") != "zfs_member" or not guid.isdigit() or len(guid) > 24 or guid in found:
+            continue  # the drives of one pool count once, by the pool's id
+        label = str(node.get("label") or "")
+        found[guid] = {
+            "kind": "zfs",
+            "name": label if _ZFS_NAME.match(label) else guid[:8],
+            "id": guid,
+            "needs_zfs": True,
+        }
+    return list(found.values())
+
+
 def _zfs_candidates(run: Runner) -> list[dict[str, Any]]:
-    code, out, _ = run(["zpool", "import"])
+    code, out, err = run(["zpool", "import"])
+    if code != 0 and zfs_missing(code, err):
+        return zfs_members(run)
     found: list[dict[str, Any]] = []
     name = ""
     for line in (out if code == 0 else "").splitlines():
@@ -114,7 +146,10 @@ def close_drives(names: list[str], run: Runner) -> None:
 def look_into(found: dict[str, Any], run: Runner, read: Callable[[str], Any], recovery_key: str = "") -> Any:
     """Opens one candidate read-only, hands its root folder to `read`, and closes it again.
     Returns what `read` returned; None when it could not be opened. With the machine's recovery
-    key, a locked encrypted ZFS pool is opened by its key box (A1)."""
+    key, a locked encrypted ZFS pool is opened by its key box (A1). A ZFS pool seen while this
+    machine has no ZFS yet (needs_zfs) is not opened: ZFS is added first."""
+    if found.get("needs_zfs"):
+        return None
     spot = os.path.join(PROBE_ROOT, re.sub(r"[^A-Za-z0-9]", "", str(found["id"]))[:40] or "x")
     os.makedirs(spot, mode=0o700, exist_ok=True)
     try:

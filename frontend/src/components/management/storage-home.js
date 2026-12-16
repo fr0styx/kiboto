@@ -268,6 +268,7 @@ export function drawFrame(root = document) {
           <button type="button" class="btn-pill-toggle" id="sth-add-pool" hidden>${t('setcv.add_pool', 'Add a pool…')}</button>
           <button type="button" class="btn-pill-toggle is-ghost" id="sth-look" hidden>${t('setcv.look_pools', 'Look for pools')}</button>
         </div>
+        <div id="sth-zfs" hidden></div>
         <div id="sth-found"></div>
       </div>
     </section>
@@ -367,6 +368,11 @@ export async function renderStorageHome(root = document) {
   const defaults = el(root, 'sth-defaults');
   if (defaults) defaults.hidden = !(may('system:power') || may('storage:admin'));
   markStorage(summary, root);
+  // ZFS pools that wait for ZFS, as restored settings bring them (ADR 0027): added from here
+  if (may('storage:admin'))
+    import('../zfs-add.js')
+      .then((m) => m.drawWaiting(el(root, 'sth-zfs'), { then: () => renderStorageHome(root) }))
+      .catch(() => {});
   // media pools (mkt-v2): in the list, each opening only its own page (no erase or grow there)
   if (data)
     await import('../media-pools.js')

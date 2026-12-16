@@ -67,6 +67,7 @@ function earlier(st, looked) {
         </p>`
         : ''
     }
+    <div id="pcopy-zfs" hidden></div>
     <label class="ddns-field"
       ><span>${t('pcopy.look_key', 'Recovery key, to look into encrypted pools too (optional)')}</span>
       <input id="pcopy-look-key" type="text" autocomplete="off" spellcheck="false" maxlength="64" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
@@ -172,6 +173,11 @@ export async function renderPoolCopyCard(
       $('pcopy-look').textContent = t('pcopy.look', 'Look on the drives');
     }
   });
+  // ZFS pools that wait for ZFS (ADR 0027): brought back with settings, or seen on the drives by a
+  // look; ZFS is added first, then the drives are looked at again
+  import('./zfs-add.js')
+    .then((m) => m.drawWaiting($('pcopy-zfs'), { drives: looked, then: () => $('pcopy-look')?.click() }))
+    .catch(() => {});
   if (_lookWhenShown) {
     // from setup: the key first (an encrypted pool is looked into only with it), then Look (A12);
     // it looked at once, and a machine whose pool is encrypted read "nothing found"

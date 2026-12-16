@@ -83322,6 +83322,154 @@
     "title": "WireWriteIn",
     "type": "object"
    },
+   "ZfsAddStatus": {
+    "properties": {
+     "busy": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Busy"
+     },
+     "done_steps": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Done Steps"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "installed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Installed"
+     },
+     "loaded": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loaded"
+     },
+     "managed": {
+      "title": "Managed",
+      "type": "boolean"
+     },
+     "members": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/ZfsMember"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Members"
+     },
+     "percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Percent"
+     },
+     "ready": {
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "secure_boot": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Secure Boot"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "step": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Step"
+     },
+     "waiting": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waiting"
+     }
+    },
+    "required": [
+     "managed",
+     "ready"
+    ],
+    "title": "ZfsAddStatus",
+    "type": "object"
+   },
    "ZfsArcUpdateRequest": {
     "properties": {
      "max_bytes": {
@@ -83392,6 +83540,34 @@
      "quota_bytes"
     ],
     "title": "ZfsDatasetQuotaRequest",
+    "type": "object"
+   },
+   "ZfsMember": {
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "needs_zfs": {
+      "default": true,
+      "title": "Needs Zfs",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "id"
+    ],
+    "title": "ZfsMember",
     "type": "object"
    },
    "ZfsPropertiesUpdateRequest": {
@@ -135266,6 +135442,83 @@
     "x-required-scopes": [
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/storage/zfs": {
+   "get": {
+    "description": "Kiboto OS: whether ZFS is on this machine, or being added (`state`: ready, adding, restart,\nfailed, absent; the step and how far), and while it is not, the ZFS pools in Kiboto's list\n(`waiting`) and, with `drives`, those seen on the drives by their type (`members`; nothing is\nopened, no drive is woken). Kiboto Companion: `managed: false`, `ready: true` (the host's ZFS).",
+    "operationId": "get_zfs_status_api_v1_storage_zfs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "drives",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Drives",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ZfsAddStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Status",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Kiboto OS: adds ZFS (Debian's zfs-dkms, built for the running kernel, and its tools) in a job\nof its own through the host door's `packages.zfs`, which takes no argument. Administrators only.\nRefused while a Kiboto update or other package work runs. With Secure Boot on it ends asking for\na restart with the firmware's key screen. Nothing happens when ZFS is there. Written to the\nsecurity log.",
+    "operationId": "add_zfs_api_v1_storage_zfs_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ZfsAddStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Add Zfs",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "system:config"
     ]
    }
   },

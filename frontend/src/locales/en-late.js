@@ -893,6 +893,7 @@ export default {
   "jobs.t.vm_plan": "Back up {name}",
   "jobs.t.vm_plan_restore": "Restore from {name}",
   "jobs.t.vm_plan_test": "Test the copies of {name}",
+  "jobs.t.zfs_add": "Adding ZFS",
   "outside.dav_back": "Back to Kiboto",
   "outside.dav_change_pw": "Change your Kiboto password before using WebDAV.",
   "outside.dav_col_action": "Action",

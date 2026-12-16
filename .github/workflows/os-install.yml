@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       fast:
-        description: "Start from a prepared disk with ZFS already built, when one for this install.sh exists"
+        description: "Start from a prepared disk with the packages already downloaded, when one for this install.sh exists"
         required: false
         type: boolean
         default: false
@@ -25,7 +25,7 @@ on:
         type: string
         default: ""
       fast:
-        description: "Start from a prepared disk with ZFS already built, when one for this install.sh exists"
+        description: "Start from a prepared disk with the packages already downloaded, when one for this install.sh exists"
         required: false
         type: boolean
         default: false
@@ -40,7 +40,7 @@ on:
         type: boolean
         default: false
       secure_boot:
-        description: "Start the machine with Secure Boot on: the machine's ZFS key is queued at the install and enrolled at the firmware's key manager at the restart"
+        description: "Start the machine with Secure Boot on: the install queues no key; adding ZFS (as for a first ZFS pool) queues the machine's key, enrolled at the firmware's key manager at the restart"
         required: false
         type: boolean
         default: false

@@ -685,6 +685,15 @@ def _nvidia(on: bool) -> bool:
     return nvidia_driver._start_here(on)
 
 
+def _zfs_add() -> str:
+    """ZFS added on Kiboto OS when it is first needed (ADR 0027): no argument comes in. The packages
+    are zfs_add's own fixed list; the door checks itself that this is Kiboto OS, that no Kiboto update
+    and no other package work runs, and starts the unit only when ZFS is not there yet."""
+    from backend.services import zfs_add
+
+    return zfs_add._start_here()
+
+
 def _sftp(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import sftp_engine
@@ -2055,6 +2064,7 @@ OPERATIONS: dict[str, Operation] = {
     "packages.security": Operation(_packages("security"), {}),
     "packages.debian_updates": Operation(_debian_updates, {}),
     "packages.nvidia": Operation(_nvidia, {"on": ON}),
+    "packages.zfs": Operation(_zfs_add, {}, at_once=1),
     "disks.smartctl": Operation(_smartctl, {"args": LIST, "limit": (int, float)}, max_len=64),
     "smart.self_test": Operation(_self_test, {"dev_name": TEXT, "action": TEXT}, max_len=32),
     # the new-drive check's write pass: drive_write_pass.span checks the drive again every time

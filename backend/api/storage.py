@@ -456,6 +456,7 @@ def create_storage_pool(
         layout = pool_rules.pool_layout(req.fs_type, req.profile, len(req.disks))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    _zfs_first(req.fs_type)
     if req.confirm_name != req.name:
         raise HTTPException(status_code=400, detail="Type the pool name to confirm that the disks will be erased.")
     user = get_user_by_id(principal.user_id) if principal and principal.user_id else None
@@ -1311,6 +1312,7 @@ def import_storage_pool(req: StoragePoolImportRequest) -> dict[str, Any]:
             detail=f"Pool import is disabled on {adapter.get_platform_type().value} in Observer Mode.",
         )
     more: dict[str, Any] = {k: v for k, v in (("guid", req.guid), ("force", req.force)) if v}
+    _zfs_first(req.fs_type)
     try:
         done = adapter.import_pool(pool_id=req.pool_id, fs_type=req.fs_type, target_mount=req.target_mount, **more)
         if isinstance(done, dict) and done.get("status") == "error":
@@ -1924,6 +1926,94 @@ def remove_zfs_aux_vdev(
         details={"pool": pool_id, "role": res.get("role", ""), "device": res.get("device", "")},
     )
     return res
+
+
+class ZfsMember(BaseModel):
+    kind: str
+    name: str
+    id: str
+    needs_zfs: bool = True
+
+
+class ZfsAddStatus(BaseModel):
+    managed: bool
+    ready: bool
+    installed: bool | None = None
+    loaded: bool | None = None
+    busy: bool | None = None
+    state: str | None = None
+    step: str | None = None
+    done_steps: list[str] | None = None
+    percent: float | None = None
+    error: str | None = None
+    secure_boot: str | None = None
+    waiting: list[str] | None = None
+    members: list[ZfsMember] | None = None
+
+
+ZFS_NEEDED = "zfs_needed"
+
+
+def _zfs_first(fs_type: str) -> None:
+    """Kiboto OS adds ZFS when it is first needed (ADR 0027): a ZFS pool is made or imported only
+    once it is there (409 zfs_needed: the page adds it, then asks again)."""
+    from backend.services import zfs_add
+
+    if fs_type == "zfs" and not zfs_add.ready():
+        raise ApiError(409, "ZFS is not on this machine yet: add it first, then try again.", ZFS_NEEDED)
+
+
+@router.get(
+    "/zfs",
+    response_model=ZfsAddStatus,
+    response_model_exclude_none=True,
+    dependencies=[Depends(require_scope("storage:read", "system:view"))],
+)
+async def get_zfs_status(drives: bool = Query(default=False)) -> dict[str, Any]:
+    """Kiboto OS: whether ZFS is on this machine, or being added (`state`: ready, adding, restart,
+    failed, absent; the step and how far), and while it is not, the ZFS pools in Kiboto's list
+    (`waiting`) and, with `drives`, those seen on the drives by their type (`members`; nothing is
+    opened, no drive is woken). Kiboto Companion: `managed: false`, `ready: true` (the host's ZFS)."""
+    from backend.services import zfs_add
+
+    return await asyncio.to_thread(zfs_add.status, None, drives)
+
+
+@router.post(
+    "/zfs",
+    response_model=ZfsAddStatus,
+    response_model_exclude_none=True,
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_scope("system:config"))],
+)
+async def add_zfs(
+    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Kiboto OS: adds ZFS (Debian's zfs-dkms, built for the running kernel, and its tools) in a job
+    of its own through the host door's `packages.zfs`, which takes no argument. Administrators only.
+    Refused while a Kiboto update or other package work runs. With Secure Boot on it ends asking for
+    a restart with the firmware's key screen. Nothing happens when ZFS is there. Written to the
+    security log."""
+    from backend import runtime
+    from backend.services import zfs_add
+    from backend.users_db import log_security_event
+
+    if not runtime.managed_host():
+        raise HTTPException(status_code=409, detail="ZFS belongs to the system Kiboto runs on.")
+    try:
+        started = await asyncio.to_thread(zfs_add.start)
+    except ValueError as e:  # a Kiboto update or other package work runs, or a start from a copy
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    if started == "started":
+        log_security_event(
+            "storage.zfs_add",
+            "success",
+            actor_id=getattr(principal, "user_id", None),
+            actor_username=principal.username,
+            actor_ip=client_ip(request),
+        )
+    return await asyncio.to_thread(zfs_add.status)
 
 
 class ZfsArcUpdateRequest(BaseModel):

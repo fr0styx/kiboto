@@ -53,17 +53,19 @@ def test_it_installs_this_checkouts_script_from_a_checked_debian():
 def test_every_check_runs_before_and_after_a_restart_and_a_failed_one_fails_the_run():
     text = _script()
     look = text[text.index("look() {") : text.index("\n}\n", text.index("look() {"))]
-    checks = re.findall(r'^  check(?:_failed_units)? "([^"]+)"', look, re.M)
+    checks = re.findall(r'^ +(?:[a-z]+\) )?check(?:_failed_units)? "([^"]+)"', look, re.M)
     assert len(checks) >= 14
     for wanted in (
         "Kiboto's service is running",
         "Kiboto's root service is running",
         "the web process runs as its own user, not as root",
         "no service of the machine has failed",
-        "ZFS is loaded and its tools answer",
         "Docker runs",
     ):
         assert wanted in checks, wanted
+    # ADR 0027: absent after a fresh install, loaded once added (or kept from an earlier release)
+    assert 'present) check "ZFS is loaded and its tools answer"' in look
+    assert 'absent) check "ZFS is not installed: no ZFS package, kernel headers or DKMS, no module"' in look
     # one name for each is-active: with two names systemd is satisfied by either
     assert not re.search(r"is-active -q \S+ \S+\"", look)
     after = text[text.index('stage "The installed machine"') :]

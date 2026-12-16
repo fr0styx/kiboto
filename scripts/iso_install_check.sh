@@ -230,7 +230,7 @@ until $SSH true 2>/dev/null; do
   [ "$i" -gt 72 ] && { say "FAILED: no SSH after 6 minutes. The screen said last:"; tail -c 2000 "$WORK/console.log" | tr -d '\033' | tail -15; exit 1; }
   sleep 5
 done
-# Kiboto installs itself at the first start (late.sh's kiboto-firstboot): it builds ZFS, so it takes a while
+# Kiboto installs itself at the first start (late.sh's kiboto-firstboot), which takes a few minutes
 i=0
 until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -q '"status": *"ok"'; do
   i=$((i + 1))
@@ -266,7 +266,8 @@ check "the machine is marked as installed from the image" "test -f /etc/kiboto/m
 check "the firewall is on, with Kiboto's rules" "nft list table inet kiboto >/dev/null"
 check "SSH takes the root password until the first sign-in to Kiboto" "test -f /etc/ssh/sshd_config.d/kiboto.conf"
 check "Debian's security fixes are set to install by themselves" "grep -q Debian-Security /etc/apt/apt.conf.d/52kiboto-security"
-check "ZFS is loaded and its tools answer" "modprobe zfs && zpool list >/dev/null"
+# ZFS is added when the first ZFS pool is made, not at the install (ADR 0027 option 5)
+check "ZFS is not installed: no ZFS package, kernel headers, DKMS or compiler, no module" "for p in zfs-dkms zfsutils-linux zfs-zed dkms; do dpkg -s \$p >/dev/null 2>&1 && { echo \"installed: \$p\"; exit 1; }; done; dpkg -l 'linux-headers-*' 2>/dev/null | grep '^ii' && exit 1; command -v gcc && exit 1; ! lsmod | grep -q '^zfs '"
 check "no service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain)\" || { systemctl --failed --no-legend --plain; false; }"
 check "Kiboto waits for its first sign-in" "curl -fs -m 10 http://127.0.0.1:8082/api/auth/first-run | grep -q '\"waiting\": *true'"
 check "the first start's setup finished and was turned off" "test \"\$(systemctl show -p Result --value kiboto-firstboot)\" = success && test ! -e /etc/kiboto/install-started"

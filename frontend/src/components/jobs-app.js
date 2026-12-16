@@ -96,6 +96,7 @@ const LOOK = {
   system_disk_move: ['move', 'teal'],
   smart_test: ['check', 'teal'],
   storage_check: ['check', 'teal'],
+  zfs_add: ['check', 'teal'],
   storage_analysis: ['check', 'teal'],
   dup_files: ['check', 'teal'],
 };
@@ -116,6 +117,7 @@ const KIND_APP = {
   smart_test: 'drive-health',
   storage_check: 'storage',
   mover: 'storage',
+  zfs_add: 'storage',
   ai_index: 'kib',
   ai_reindex: 'kib',
   model_download: 'kib',

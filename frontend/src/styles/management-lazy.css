@@ -596,6 +596,13 @@
 .fw-error { color: var(--kb-text-crit); font-size: var(--kb-fs-xs); }
 .fw-trial { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--kb-line); border-radius: var(--kb-radius); }
 .fw-trial p { flex: 1 1 100%; margin: 0; font-size: var(--kb-fs-sm); }
+/* ZFS added when first needed (ADR 0027): the note where it is chosen, its steps, pools that wait */
+.cpool-zfs-note, .zfs-add-head, .zfs-add-wait p { margin: 4px 0; font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; }
+.zfs-add-steps { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; font-size: var(--kb-fs-xs); }
+.zfs-add-steps .is-done { color: var(--muted); }
+.zfs-add-end { margin: 4px 0; font-size: var(--kb-fs-xs); }
+.zfs-add-end.is-error { color: var(--kb-text-crit); }
+.zfs-add-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 4px 8px; }
 /* one line per pool: its name, then when its settings copy was written */
 .pcopy-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; font-size: var(--kb-fs-sm); }
 .pcopy-list span { color: var(--muted); }

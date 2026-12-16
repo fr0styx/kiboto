@@ -23,28 +23,34 @@ def test_the_first_start_waits_for_a_name_to_resolve_before_installing():
 
 def _check() -> str:
     body = INSTALL[INSTALL.index("packages() {") :]
-    start = body.index('  if [ -n "$(missing zfs-dkms)" ]')
+    start = body.index('  if [ -n "$ZFS_NOW" ] && [ -n "$(missing zfs-dkms)" ]')
     return body[start : body.index("  fi\n", start) + 5]
 
 
-def _run(tmp_path, policy: str, installed: bool) -> subprocess.CompletedProcess:
+def _run(tmp_path, policy: str, installed: bool, zfs_now: str = "1", end: str = "") -> subprocess.CompletedProcess:
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "apt-cache").write_text(f"#!/bin/sh\nprintf '%s\\n' '{policy}'\n")
     (bin_ / "apt-cache").chmod(0o755)
     script = (
-        'die() { echo "die: $*"; exit 1; }\n'
+        'die() { echo "die: $*"; exit 1; }\nsay() { echo "$*"; }\n'
+        + f"ZFS_NOW={zfs_now}\n"
         + f"missing() {{ {'true' if installed else 'echo zfs-dkms'}; }}\n"
         + _check()
+        + end
         + "echo went on\n"
     )
     env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"}
     return subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=env)
 
 
-def test_no_zfs_candidate_stops_with_the_network_sentence(tmp_path):
-    out = _run(tmp_path, "zfs-dkms:\n  Installed: (none)\n  Candidate: (none)", installed=False).stdout
-    assert "die: Debian's package servers could not be reached" in out and "went on" not in out
+def test_no_zfs_candidate_says_the_network_sentence_and_goes_on_without_zfs(tmp_path):
+    """ADR 0027: ZFS wanted only for a pool on the drives (nothing of it installed) never stops an
+    install without the network; it goes on without ZFS, which Kiboto adds later."""
+    script_end = "echo zfs_now=$ZFS_NOW\n"
+    out = _run(tmp_path, "zfs-dkms:\n  Installed: (none)\n  Candidate: (none)", installed=False, end=script_end).stdout
+    assert "Debian's package servers could not be reached" in out and "Kiboto adds it from Storage" in out
+    assert "die:" not in out and "zfs_now=\n" in out and "went on" in out
 
 
 def test_a_candidate_or_an_installed_zfs_goes_on(tmp_path):
@@ -54,6 +60,13 @@ def test_a_candidate_or_an_installed_zfs_goes_on(tmp_path):
     (tmp_path / "bin").rmdir()
     held = _run(tmp_path, "Candidate: (none)", installed=True)  # a second run: ZFS is there and held
     assert held.stdout.strip() == "went on"
+
+
+def test_a_machine_without_zfs_does_not_need_debians_zfs_now(tmp_path):
+    """ADR 0027: a fresh install has no ZFS and does not ask for it; whether contrib answers matters
+    when ZFS is added for the first ZFS pool (zfs_add says it there)."""
+    out = _run(tmp_path, "zfs-dkms:\n  Installed: (none)\n  Candidate: (none)", installed=False, zfs_now='""')
+    assert out.stdout.strip() == "went on"
 
 
 def test_the_check_comes_after_the_update_and_before_any_install():

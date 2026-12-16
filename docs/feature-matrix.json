@@ -38,7 +38,7 @@
           "beside": "view",
           "linux": "partly",
           "os": "yes",
-          "note": "Add a drive: a ZFS drive becomes a mirror, mirrors take one more mirror, a RAIDZ group is widened by a drive; a btrfs drive becomes a mirror or a pool gets more space. Adding is tried on a virtual machine. On plain Linux Kiboto makes new pools but does not take over pools that already exist. Every pool Kiboto makes or takes in is mounted without set-user-ID files or device nodes."
+          "note": "Add a drive: a ZFS drive becomes a mirror, mirrors take one more mirror, a RAIDZ group is widened by a drive; a btrfs drive becomes a mirror or a pool gets more space. Adding is tried on a virtual machine. On plain Linux Kiboto makes new pools but does not take over pools that already exist. Every pool Kiboto makes or takes in is mounted without set-user-ID files or device nodes. On Kiboto OS ZFS is added the first time a ZFS pool is made or found (see Where it runs)."
         },
         {
           "id": "mixed_size_pools",
@@ -1583,7 +1583,14 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "May stay on: ZFS is signed with the machine’s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image."
+          "note": "May stay on: ZFS is signed with the machine’s own key, which the firmware learns once at the screen. A fresh install has no ZFS, so nothing is asked then: the key is queued when ZFS is added for the first ZFS pool, and the page asks for a restart with the firmware's blue key screen before the pool is made. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image."
+        },
+        {
+          "name": "ZFS added when it is first needed (faster install)",
+          "beside": "host",
+          "linux": "host",
+          "os": "check",
+          "note": "A fresh Kiboto OS installs without ZFS, its kernel headers or a compiler; btrfs is the default pool. Choosing ZFS for a new pool, a ZFS pool found on the drives, or settings brought back with ZFS pools add it first (a few minutes, shown step by step and in Jobs; administrators only), then go on. A machine that already has ZFS, or a ZFS pool in Kiboto's list or on its drives, keeps it exactly as before, held at the tested version. ZFS is not on the install image, so a machine installed without the network adds it once it has the network. Being checked: tried in tests, not yet on a virtual machine."
         },
         {
           "id": "move_to_os",

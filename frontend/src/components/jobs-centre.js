@@ -75,6 +75,7 @@ const KIND = {
   vm_plan_test: ['jobs.kind_vm_backup', 'Virtual machine backup'],
   vm_plan_restore: ['jobs.kind_restore', 'Restore'],
   system_disk_move: ['jobs.kind_system_disk_move', 'System disk'],
+  zfs_add: ['jobs.kind_zfs_add', 'ZFS'],
   kept_copy: ['jobs.kind_kept_copy', 'Kept copy'],
   face_model: ['jobs.kind_model_download', 'AI model'],
   faces: ['jobs.kind_faces', 'People in photos'],

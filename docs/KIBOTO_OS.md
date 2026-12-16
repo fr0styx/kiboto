@@ -39,7 +39,7 @@ and a settings backup.
 | System disk | A disk of its own, 64 GB or more; an SSD is best | Only Debian, Kiboto and your apps' Docker images live there: a fresh install uses about 5 GB, and an image is not downloaded while less than 4 GB is free. It never holds your files, and setup never offers it as storage. |
 | Storage drives | SATA or NVMe drives on the board, or on a controller in HBA (IT) mode | ZFS, btrfs and ext4 want to see each drive as it is: a RAID card that hides the drives behind its own volumes is the wrong kind. USB drives are fine for backups; in a pool they are slow and can drop off, so they are not recommended there. |
 | Network | A wired Ethernet port Debian has a driver for | Wi-Fi is not set up by the installer or by Kiboto. VLANs, bonds, packet size, IPv6 and further routes are set under Network. |
-| Firmware | UEFI or the older BIOS mode, Secure Boot on or off | With Secure Boot on, ZFS is signed with a key of the machine's own, which the firmware learns once: at the next start after the install, at the machine's screen (see below). |
+| Firmware | UEFI or the older BIOS mode, Secure Boot on or off | With Secure Boot on, ZFS is signed with a key of the machine's own, which the firmware learns once: at the restart after ZFS is added, at the machine's screen (see below). |
 | Security chip | Optional: a TPM 2.0 | With one, the key for the AI chats and search index is sealed to the machine; without one, to its system disk. |
 | Fans, front screen, light bar | Driven on the reference box only | Elsewhere Kiboto shows the temperatures and the fans stay with the firmware. |
 
@@ -76,18 +76,23 @@ beside `install.sh`, while Kiboto OS is in beta on the
    "DD image" mode (Windows) do it in a few clicks. On Linux:
    `sudo dd if=kiboto-<version>-install.iso of=/dev/sdX bs=4M conv=fsync status=progress`, where
    `/dev/sdX` is the stick (everything on it is lost).
-3. Secure Boot may stay on. Kiboto then signs ZFS with a key of the machine's own, and one step is
-   left after the install: at the next start a blue screen asks to "Perform MOK management"; press
-   a key, choose Enroll MOK, Continue, Yes, type the code the screen showed after the install (it is
-   also on the screen above the sign-in prompt) and choose Reboot. Storage pools are ready after
-   that, and About in Kiboto says when the step is still open.
+3. Secure Boot may stay on. A fresh install has no ZFS, so nothing is asked then. When ZFS is added
+   for the first ZFS pool, Kiboto signs it with a key of the machine's own, and one step is left: at
+   the next start a blue screen asks to "Perform MOK management"; press a key, choose Enroll MOK,
+   Continue, Yes, type the code shown on the machine's screen above the sign-in prompt and choose
+   Reboot. ZFS is ready after that, and About in Kiboto says when the step is still open. A machine
+   that already had ZFS when Kiboto was installed asks at the next start after the install, as before.
 4. Start the machine from the stick (the firmware's boot menu, often F12, F11 or Esc at power-on).
    "Install Kiboto" is chosen after ten seconds.
 5. Debian's own installer asks three things only: your keyboard (so the passwords you type next are
    the ones you mean), which disk becomes the system disk (it shows them with size and model, then
    asks before writing) and a root password. No other disk is touched.
-6. When the machine starts again, Kiboto installs itself (about ten minutes, most of it building
-   ZFS) and the screen shows the code for the first sign-in.
+6. When the machine starts again, Kiboto installs itself (a few minutes) and the screen shows the
+   code for the first sign-in. ZFS is not installed then: btrfs is the default pool, and ZFS is
+   added the first time you choose it for a pool, a ZFS pool is found on the drives, or restored
+   settings bring ZFS pools back (a few minutes, shown step by step, administrators only). The
+   image does not carry ZFS, so a machine installed without internet adds it once it has the
+   network.
    If it stops, for example without a network, the screen says why. Put it right and restart the
    machine to try again. The whole log is in `/var/log/kiboto-install.log`.
 
@@ -139,12 +144,14 @@ as root:
 sh install.sh
 ```
 
-It installs the tools Kiboto drives (ZFS, btrfs and ext4 tools, Samba, the NFS server, Docker,
-QEMU), takes Kiboto's own files out of the release image, checks that Kiboto's own build service
-signed that image (against the public Sigstore log), and starts Kiboto as a service. A version that
-is not signed is taken out again and nothing changes; `--unsigned` after the image installs a build
-of your own without that check. On a small machine this takes about ten minutes, most of it
-building the ZFS module.
+It installs the tools Kiboto drives (btrfs and ext4 tools, Samba, the NFS server, Docker, QEMU),
+takes Kiboto's own files out of the release image, checks that Kiboto's own build service signed
+that image (against the public Sigstore log), and starts Kiboto as a service. A version that is not
+signed is taken out again and nothing changes; `--unsigned` after the image installs a build of your
+own without that check. ZFS is installed only where it is already, or where a ZFS pool is on the
+drives or in Kiboto's settings kept from before (building its module takes most of the time then);
+anywhere else Kiboto adds ZFS the first time it is needed, and nothing of an installed ZFS is ever
+removed.
 
 ## The first sign-in
 
@@ -196,7 +203,7 @@ sessions and API tokens end, and the security log records the reset.
   (`compatibility=openzfs-2.3-linux`), so a pool opens on any Debian 13 and on every later ZFS. A
   machine installed by an earlier version keeps the newer ZFS from Debian's backports.
 - ZFS (its module, its tools and its event daemon `zfs-zed`, which starts a hot spare when a drive
-  fails) is held at the versions Kiboto was tested with (`apt-mark showhold` lists them). Docker and
+  fails), once installed, is held at the versions Kiboto was tested with (`apt-mark showhold` lists them). Docker and
   the kernel take Debian's security fixes (see Updates). Everything else updates with `apt` as on any
   Debian, and you can install your own packages.
 - While a pool is missing, or an encrypted ZFS pool is locked, its empty folder under `/mnt/storage`

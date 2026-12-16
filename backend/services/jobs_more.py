@@ -360,6 +360,13 @@ def _pause_check(job_id: str, on: bool) -> bool:
     return kind == "check" and bool(pool) and scrub_pause.pause(pool, on)
 
 
+def _zfs_add() -> list[Job]:
+    """ZFS being added on Kiboto OS (ADR 0027), from the record its unit writes."""
+    from backend.services import zfs_add
+
+    return zfs_add.jobs()
+
+
 SOURCES.update(
     {
         "prune": (_docker_cleanup, _cancel_prune),
@@ -369,6 +376,7 @@ SOURCES.update(
         "storage": (_storage_checks, None),
         "faces": (_faces, None),
         "media": (_media_pools, None),
+        "zfs": (_zfs_add, None),
     }
 )
 PAUSERS.update(
