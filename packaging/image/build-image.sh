@@ -12,7 +12,10 @@
 # and runs at the first start; KIBOTO_NATIVE_BUNDLE and KIBOTO_NATIVE_BUNDLE_SHA256 name the release's
 # native bundle in it too. KIBOTO_ROOT_KEYS=<file> puts SSH public keys on the image that may sign
 # in as root on the installed machine; KIBOTO_EXTRA_ARGS adds to the installer's kernel line (a test
-# sends its screen to the serial console). Needs xorriso, cpio and gzip.
+# sends its screen to the serial console). KIBOTO_OFFLINE_DIR=<folder> goes on the image as kiboto/offline,
+# for the first start: Debian's packages with their signed lists (scripts/offline_pool.sh), which the
+# installer offers before Debian's servers (stick-source.sh), and Kiboto's native bundle with its
+# signature. Needs xorriso, cpio and gzip.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 brand=$(cd "$here/../brand" && pwd)
@@ -32,6 +35,12 @@ cp "$here/preseed.cfg" "$work/preseed.cfg"
 cp "$here/preseed-mirror-luks.cfg" "$work/preseed-mirror-luks.cfg"
 cp "$here/late.sh" "$work/late.sh"
 cp "$here/boot-files.sh" "$work/boot-files.sh"
+cp "$here/stick-source.sh" "$work/stick-source.sh"
+# apt-cdrom (Debian's installer adds the install medium as a package source with it) searches the
+# whole medium for package lists, and takes kiboto/offline's for its own: they are not the medium's,
+# it fails, and the installer stops at a question. .aptignr is apt-cdrom's own mark for a folder it
+# does not look into; stick-source.sh adds those lists the right way, checked with Debian's keys.
+: > "$work/aptignr"
 debian=$(basename "$iso")
 version=$(echo "$debian" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 sed -e "s|@DEBIAN_IMAGE@|$debian|g" -e "s|@DEBIAN_VERSION@|${version:-13}|g" "$here/NOTICE.txt" > "$work/NOTICE.txt"
@@ -117,6 +126,8 @@ xorriso -indev "$iso" -outdev "$out" $keys $offline \
   -map "$work/preseed-mirror-luks.cfg" /kiboto/preseed-mirror-luks.cfg \
   -map "$work/late.sh" /kiboto/late.sh \
   -map "$work/boot-files.sh" /kiboto/boot-files.sh \
+  -map "$work/stick-source.sh" /kiboto/stick-source.sh \
+  -map "$work/aptignr" /kiboto/.aptignr \
   -map "$work/install.sh" /kiboto/install.sh \
   -map "$work/NOTICE.txt" /kiboto/NOTICE.txt \
   -map "$work/brand.cpio.gz" /kiboto/brand.cpio.gz \

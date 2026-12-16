@@ -54,10 +54,16 @@ if [ -f /cdrom/kiboto/authorized_keys ]; then
   chmod 600 /target/root/.ssh/authorized_keys
 fi
 
-# Offline ISO bundle support (Batch 5.1): preserve pre-packaged artifacts for air-gapped first boot
-if [ -d /cdrom/kiboto/offline ]; then
+# What the install medium carries for the first start (kiboto/offline: Debian's packages with their
+# signed lists, Kiboto's native bundle and its signature) goes into the new system. When it carries
+# Debian's packages, the installer's package step has copied it already (stick-source.sh), and its
+# lines go from the package sources now: Debian's servers stay the machine's sources.
+if [ -d /cdrom/kiboto/offline ] && [ ! -d /target/var/cache/kiboto/offline ]; then
   mkdir -p /target/var/cache/kiboto/offline
   cp -a /cdrom/kiboto/offline/. /target/var/cache/kiboto/offline/
+fi
+if [ -f /cdrom/kiboto/stick-source.sh ]; then
+  sh /cdrom/kiboto/stick-source.sh late
 fi
 
 # Kiboto's start-up look inside the new system: boot menu theme and the "Kiboto OS" entry, the
@@ -94,15 +100,15 @@ show "${E}[36mkiboto${E}[0m  ${E}[90mSetting up Kiboto. This takes about ten min
 main=$(sed -n 's/^KIBOTO_ACCEPT_MAIN_BUILDS=//p' /etc/kiboto/kiboto.env 2>/dev/null | tail -1)
 [ -n "$main" ] && export KIBOTO_ACCEPT_MAIN_BUILDS="$main"
 # ifupdown marks the network online before DHCP has answered, so the install could ask Debian's
-# servers for packages before the machine has an address: wait up to two minutes for a name to resolve
-# (not when the install medium brought Debian's packages along: an offline folder with no packages
-# in it still needs the network)
+# servers for packages before the machine has an address: wait up to two minutes for a name to resolve,
+# or twenty seconds when the install medium brought Debian's packages along (an offline folder with
+# only Kiboto in it still needs the network for Debian's)
 i=0
+wait=60
 OFF=/var/cache/kiboto/offline
 [ -d "$OFF" ] && export KIBOTO_OFFLINE_CACHE="$OFF"
-if ! [ -f "$OFF/apt/Packages" ] && ! [ -f "$OFF/apt/Packages.gz" ]; then
-  until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 2; done
-fi
+[ -f "$OFF/debian/dists/trixie/InRelease" ] && wait=10
+until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge "$wait" ]; do i=$((i + 1)); sleep 2; done
 rm -f /run/kiboto-install.rc
 install -m 600 /dev/null "$LOG"
 # the install script's own lines name its steps; the splash shows them in order (never backwards)

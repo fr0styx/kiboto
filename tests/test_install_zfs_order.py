@@ -64,7 +64,7 @@ def test_the_loop_asks_apt_for_the_real_package_names(tmp_path, backports):
 def test_apt_waits_for_debians_own_jobs_and_apt_mark_tries_again():
     """A fresh Debian runs apt-daily and unattended-upgrades right after it starts: apt-mark failed at
     once on dpkg's lock (the Secure Boot check in CI); apt now waits and apt-mark tries again."""
-    assert 'apt_get() { apt-get -o DPkg::Lock::Timeout=600 "$@"; }' in TEXT
+    assert 'apt_get() { apt-get -o DPkg::Lock::Timeout=600 $APT_FROM "$@"; }' in TEXT
     body = _packages()
     assert "apt-get install" not in body and "apt-get update -qq" not in body and "apt_mark hold $HELD" in body
     assert 'until apt-mark "$@" >/dev/null 2>&1; do' in TEXT

@@ -366,6 +366,8 @@ Kiboto OS installs faster: the install image builds the machine's start-up files
 
 Kiboto OS can install and update Kiboto from a native bundle instead of its container image: each release now carries kiboto-vX.Y.Z-native-amd64.tar.zst, the same files and Python packages as the image in about a quarter of the download, listed in the release's signed SHA256SUMS. The install takes it when the release's install script names it, and only with the checksum written there; an update from Settings takes it only when the release's checksums are signed by Kiboto's build service for that very version and the file has the listed checksum. Both are checked before anything is unpacked. Anything else, and every release from before, installs from the image as before.
 
+Kiboto OS's install image now carries what the install needs: Debian's own packages with Debian's signed package lists of the day it was built, the native bundle and Kiboto's signature. Debian's installer and Kiboto's first start take Debian's packages from the stick, checked with Debian's keys as from Debian's servers; anything newer still comes from Debian's servers, which stay the machine's package sources, with security fixes as before. A stick whose lists do not pass is not used. The first start downloads little or nothing.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

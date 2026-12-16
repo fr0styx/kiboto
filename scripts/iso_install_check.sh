@@ -23,6 +23,17 @@
 #                 install image's offline folder, and the install script names it with its checksum, as
 #                 a release's names its own; the machine must then take Kiboto from it. Without it,
 #                 Kiboto comes out of the image. Either way the check says which path installed it.
+#   KB_ISO_POOL=0 no Debian packages on the image (scripts/offline_pool.sh, ADR 0027 option 4): an image
+#                 that needs the network, as before. With them (the default, as a release's image), the
+#                 check says where Debian's packages came from: the stick or the network.
+#   KB_ISO_OFFLINE=1 the machine has no way out after Debian's installer, as a home network without
+#                 internet: QEMU runs in a container with no network (docker --network none), so its user
+#                 network still gives the machine an address, a router that answers and a name server,
+#                 but nothing gets beyond them; SSH comes in through the container. (QEMU's restrict=on
+#                 is not used: with it QEMU's DHCP hands out no router at all, and the machine has no
+#                 default route.) Its first start must install everything from the stick,
+#                 the native bundle (KB_ISO_BUNDLE, needed) and the image's signature (put on the stick
+#                 for this, scripts/offline_signature.sh), and every check must still pass.
 set -eu
 IMAGE=${1:-}
 case "$IMAGE" in *@sha256:*) ;; *) echo "usage: iso_install_check.sh <image>@sha256:<digest>" >&2; exit 2 ;; esac
@@ -33,6 +44,34 @@ made=""
 if [ -n "${KB_ISO_DIR:-}" ]; then WORK=$KB_ISO_DIR; mkdir -p "$WORK"; else WORK=$(mktemp -d); made=1; fi
 KEY=$WORK/id_ed25519
 SSH="ssh -i $KEY -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 -o ServerAliveInterval=15 root@127.0.0.1"
+# Without the network, SSH reaches QEMU's port inside the machine's container, through this relay
+# (the container has no network this machine could reach it by)
+cat > "$WORK/relay.py" <<'RELAY'
+import socket, sys, threading
+try:
+    s = socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=8)
+except OSError:
+    sys.exit(255)
+s.settimeout(None)
+def up():
+    while True:
+        data = sys.stdin.buffer.read1(65536)
+        if not data:
+            s.shutdown(socket.SHUT_WR)
+            return
+        s.sendall(data)
+threading.Thread(target=up, daemon=True).start()
+while True:
+    data = s.recv(65536)
+    if not data:
+        break
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+RELAY
+if [ "${KB_ISO_OFFLINE:-0}" = 1 ]; then
+  printf 'Host *\n  ProxyCommand docker exec -i %s python3 /vm/relay.py %s\n' "$NAME" "$PORT" > "$WORK/ssh_config"
+  SSH="ssh -F $WORK/ssh_config ${SSH#ssh }"
+fi
 failed=0
 
 say() { printf '%s\n' "$*"; }
@@ -72,20 +111,31 @@ ANSWERS
 if [ "${KB_ISO_MAIN:-0}" = 1 ]; then
   printf '%s\n' "d-i preseed/late_command string sh /cdrom/kiboto/late.sh; mkdir -p /target/etc/kiboto; echo KIBOTO_ACCEPT_MAIN_BUILDS=1 >> /target/etc/kiboto/kiboto.env" >> "$WORK/answers.cfg"
 fi
-# the native bundle on the image, named by the install script with its checksum (as a release's is)
-BUNDLE_NAME="" BUNDLE_SUM="" OFFLINE=""
+# the image's offline folder: Debian's packages (build_release_image.sh puts them there), the native
+# bundle named by the install script with its checksum (as a release's is), and for a machine without
+# the network the image's signature
+OFFLINE_RUN=${KB_ISO_OFFLINE:-0}
+POOL=${KB_ISO_POOL:-1}
+BUNDLE_NAME="" BUNDLE_SUM="" OFFLINE=$WORK/offline
+# (a kept work folder's from an earlier run may be root's, from the build's Debian container)
+rm -rf "$OFFLINE" 2>/dev/null || docker run --rm -v "$WORK":/vm debian:13 rm -rf /vm/offline
+mkdir -p "$OFFLINE"
 if [ -n "${KB_ISO_BUNDLE:-}" ]; then
   [ -s "$KB_ISO_BUNDLE" ] || { say "FAILED: no native bundle at $KB_ISO_BUNDLE"; exit 1; }
   BUNDLE_NAME=$(basename "$KB_ISO_BUNDLE")
   BUNDLE_SUM=$(sha256sum "$KB_ISO_BUNDLE" | cut -d' ' -f1)
-  rm -rf "$WORK/offline" && mkdir -p "$WORK/offline"
-  cp "$KB_ISO_BUNDLE" "$WORK/offline/$BUNDLE_NAME"
-  OFFLINE=$WORK/offline
+  cp "$KB_ISO_BUNDLE" "$OFFLINE/$BUNDLE_NAME"
   say "  the native bundle $BUNDLE_NAME ($BUNDLE_SUM) on the image"
+fi
+if [ "$OFFLINE_RUN" = 1 ]; then
+  [ "$POOL" != 0 ] && [ -n "$BUNDLE_NAME" ] \
+    || { say "FAILED: a machine without the network needs Debian's packages and the native bundle on the stick (KB_ISO_BUNDLE)"; exit 1; }
+  sh "$HERE/scripts/offline_signature.sh" "$IMAGE" "$OFFLINE/kiboto-image.sigstore.json" $( [ "${KB_ISO_MAIN:-0}" = 1 ] && echo --main ) \
+    || { say "FAILED: the image's signature could not be put on the stick"; exit 1; }
 fi
 build() {
   KIBOTO_ROOT_KEYS="$1/id_ed25519.pub" KIBOTO_EXTRA_PRESEED="$1/answers.cfg" KIBOTO_EXTRA_ARGS="console=ttyS0,115200" \
-    KIBOTO_OFFLINE_DIR="$OFFLINE" KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" \
+    KIBOTO_OFFLINE_DIR="$OFFLINE" KIBOTO_OFFLINE_POOL="$POOL" KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" \
     sh "$2/scripts/build_release_image.sh" "$IMAGE" "$1/kiboto.iso"
 }
 # the release's own files on the image, with this checkout's tools to build and answer it
@@ -98,7 +148,7 @@ if [ -n "${KB_ISO_FROM:-}" ]; then
   cp "$KB_ISO_FROM/packaging/install.sh" "$SRC/packaging/"
   # everything build-image.sh reads: the release's own where it has it, else this checkout's (the
   # branding and the encrypted entry came later; v2.1.1's promotion stopped on the missing branding)
-  for f in preseed.cfg preseed-mirror-luks.cfg late.sh boot-files.sh NOTICE.txt; do
+  for f in preseed.cfg preseed-mirror-luks.cfg late.sh boot-files.sh stick-source.sh NOTICE.txt; do
     if [ -f "$KB_ISO_FROM/packaging/image/$f" ]; then from=$KB_ISO_FROM; else from=$HERE; fi
     cp "$from/packaging/image/$f" "$SRC/packaging/image/"
   done
@@ -106,43 +156,73 @@ if [ -n "${KB_ISO_FROM:-}" ]; then
   cp -r "$from/packaging/brand" "$SRC/packaging/"
   say "  the install script and the installer's files of $KB_ISO_FROM"
 fi
+# Debian's installer's own log goes to a second serial port (syslog.log), beside its screen: a check
+# that stops in the installer shows why, not only the last screen. The image's own first step stays;
+# the reader holds none of the installer's own channels (debconf's are 3 and up).
+early=$(sed -n 's/^d-i preseed\/early_command string //p' "$SRC/packaging/image/preseed.cfg" | tail -1)
+printf 'd-i preseed/early_command string %s%s(tail -n +1 -f /var/log/syslog </dev/null >/dev/ttyS1 2>/dev/null 3>&- 4>&- 5>&- 6>&- &)\n' \
+  "$early" "${early:+; }" >> "$WORK/answers.cfg"
+installer_log() {  # the installer's screen and its log, last lines (no passwords, no sign-in codes)
+  tail -c 3000 "$WORK/install.log" | tr -d '\033' | tail -25
+  if [ -s "$WORK/syslog.log" ]; then
+    say "  The installer's log said last:"
+    grep -iv 'passw' "$WORK/syslog.log" | tail -40 | hide
+  fi
+}
+# What the install script said (its own lines in /var/log/kiboto-install.log): the network move's lines
+# (which way it went), then its last lines
+install_said() {
+  say "  The install script said about the network:"
+  $SSH "grep -E 'network|ifupdown|router|systemd-resolved' /var/log/kiboto-install.log | tail -8" 2>/dev/null | hide | sed 's/^/    /' || true
+  say "  The install script said last:"
+  $SSH "grep -v '^[[:space:]]*\$' /var/log/kiboto-install.log | tail -25" 2>/dev/null | hide | sed 's/^/    /' || true
+}
+# Debian's packages go on the image only with an install script that takes them (an older release's does not)
+grep -q '^FIRST_START="' "$SRC/packaging/install.sh" || POOL=0
+# the build's own lines shown: what Debian's packages on the image come to, the sizes, the image built
+SHOWN="^(Debian's packages on the install image|size: |built )"
 if command -v xorriso >/dev/null && command -v gpg >/dev/null; then
-  build "$WORK" "$SRC" | tail -1
+  build "$WORK" "$SRC" | grep -E "$SHOWN" || true
 else
-  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work -e IMAGE="$IMAGE" \
-    -e KIBOTO_OFFLINE_DIR="${OFFLINE:+/work/offline}" -e KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" -e KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" debian:13 sh -c "
+  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work -e IMAGE="$IMAGE" -e KIBOTO_OFFLINE_DIR=/work/offline -e KIBOTO_OFFLINE_POOL="$POOL" \
+    -e KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" -e KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" debian:13 sh -c "
     apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso gnupg curl ca-certificates dirmngr >/dev/null
     KIBOTO_ROOT_KEYS=/work/id_ed25519.pub KIBOTO_EXTRA_PRESEED=/work/answers.cfg KIBOTO_EXTRA_ARGS='console=ttyS0,115200' \
-      sh /src/scripts/build_release_image.sh \"\$IMAGE\" /work/kiboto.iso" | tail -1
+      sh /src/scripts/build_release_image.sh \"\$IMAGE\" /work/kiboto.iso" | grep -E "$SHOWN" || true
 fi
 [ -s "$WORK/kiboto.iso" ] || { say "FAILED: the install image was not built"; exit 1; }
 
 docker pull -q "$IMAGE" >/dev/null
-vm() {  # vm <qemu args...>: the machine, with the QEMU of the Kiboto image
+VM_NET="--network host"
+vm() {  # vm <qemu args...>: the machine, with the QEMU of the Kiboto image (in the container's network: VM_NET)
   docker rm -f "$NAME" >/dev/null 2>&1 || true
-  docker run -d --name "$NAME" --no-healthcheck --network host --device /dev/kvm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "
+  # shellcheck disable=SC2086
+  docker run -d --name "$NAME" --no-healthcheck $VM_NET --device /dev/kvm -v "$WORK":/vm --entrypoint sh "$IMAGE" -c "
     exec qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 4096 -display none \
       -drive file=/vm/disk.qcow2,if=virtio,format=qcow2 $*" >/dev/null
 }
 
 stage "Debian's installer, with no questions"
 docker run --rm -v "$WORK":/vm --entrypoint qemu-img "$IMAGE" create -q -f qcow2 /vm/disk.qcow2 24G
-vm "-serial file:/vm/install.log -no-reboot -cdrom /vm/kiboto.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
+vm "-serial file:/vm/install.log -serial file:/vm/syslog.log -no-reboot -cdrom /vm/kiboto.iso -boot d -netdev user,id=n0 -device virtio-net-pci,netdev=n0"
 i=0
 while docker inspect "$NAME" --format '{{.State.Running}}' 2>/dev/null | grep -q true; do
   i=$((i + 1))
   if [ "$i" -gt 720 ]; then  # an hour
     say "FAILED: the installer did not finish in an hour. Its screen said last:"
-    tail -c 3000 "$WORK/install.log" | tr -d '\033' | tail -25
+    installer_log
     exit 1
   fi
   sleep 5
 done
 grep -q "Installation complete\|Requesting system reboot\|reboot: Restarting system" "$WORK/install.log" \
-  || { say "FAILED: the installer stopped before it finished. Its screen said last:"; tail -c 3000 "$WORK/install.log" | tr -d '\033' | tail -25; exit 1; }
+  || { say "FAILED: the installer stopped before it finished. Its screen said last:"; installer_log; exit 1; }
 say "  installed in $(( $(date +%s) - T0 )) s"
 
-stage "The machine starts from its disk and installs Kiboto"
+# without the network from here on (KB_ISO_OFFLINE): the container has none, so nothing the machine
+# sends gets beyond QEMU's own router and name server; SSH comes in through the relay
+if [ "$OFFLINE_RUN" = 1 ]; then VM_NET="--network none"; fi
+stage "The machine starts from its disk and installs Kiboto$( [ "$OFFLINE_RUN" = 1 ] && echo ", without the network" )"
 vm "-serial file:/vm/console.log -netdev user,id=n0,hostfwd=tcp:127.0.0.1:$PORT-:22 -device virtio-net-pci,netdev=n0"
 i=0
 until $SSH true 2>/dev/null; do
@@ -156,7 +236,8 @@ until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -
   i=$((i + 1))
   if [ "$i" -gt 480 ]; then  # forty minutes
     say "FAILED: Kiboto did not answer within forty minutes of the first start. What the machine logged:"
-    $SSH "journalctl -u kiboto-firstboot -u kiboto -u kiboto-door -n 40 --no-pager | cut -c1-220; tail -20 /var/log/kiboto-install.log 2>/dev/null" | hide || true
+    $SSH "journalctl -u kiboto-firstboot -u kiboto -u kiboto-door -n 40 --no-pager | cut -c1-220" | hide || true
+    install_said
     exit 1
   fi
   sleep 5
@@ -202,6 +283,28 @@ if [ -n "$BUNDLE_NAME" ]; then
 elif [ -z "${KB_ISO_FROM:-}" ]; then  # a release's own install script may be from before it said so
   check "Kiboto's files came out of the image (path: image)" "grep -q 'files: from the image' /var/log/kiboto-install.log"
 fi
+# Where Debian's packages came from (ADR 0027 option 4): the stick, its lists checked with Debian's keys,
+# or Debian's servers. The stick's lines are gone afterwards and Debian's servers stay the sources.
+counts=$($SSH "grep -o 'packages: [0-9]* from the install medium, [0-9]* from the network' /var/log/kiboto-install.log | tail -1" 2>/dev/null || true)
+medium=$(printf '%s\n' "$counts" | sed -n 's/^packages: \([0-9]*\) from the install medium, [0-9]* from the network$/\1/p')
+network=$(printf '%s\n' "$counts" | sed -n 's/^packages: [0-9]* from the install medium, \([0-9]*\) from the network$/\1/p')
+if [ -z "$counts" ]; then came="not said (none from the stick)"
+elif [ "$network" = 0 ]; then came="stick ($medium packages)"
+elif [ "$medium" = 0 ]; then came="network ($network packages)"
+else came="stick ($medium packages) and network ($network packages)"; fi
+say "  Debian's packages for Kiboto came from: $came"
+if [ "$POOL" = 1 ]; then
+  if grep -q 'stick-source.sh hooks' "$SRC/packaging/image/preseed.cfg"; then
+    check "Debian's installer took packages from the stick, their lists checked with Debian's keys" "grep -q 'installer used the install medium' /var/log/kiboto-install-medium.log"
+  fi
+  check "the stick's package lines are gone, Debian's servers stay the package sources" "! grep -rqs 'file:/var/cache/kiboto/offline' /etc/apt/sources.list /etc/apt/sources.list.d && grep -rqs 'deb.debian.org' /etc/apt/sources.list /etc/apt/sources.list.d"
+  check "the stick's folder on the machine was removed once Kiboto ran" "test ! -e /var/cache/kiboto/offline"
+  if [ "$OFFLINE_RUN" = 1 ]; then
+    check "Debian's packages came from the stick, none from the network (path: stick)" "grep -q 'packages: [1-9][0-9]* from the install medium, 0 from the network' /var/log/kiboto-install.log"
+  else
+    check "Debian's packages for Kiboto came from the stick (path: stick)" "grep -q 'packages: [1-9][0-9]* from the install medium' /var/log/kiboto-install.log"
+  fi
+fi
 check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
 
 # The network moved from ifupdown to networkd at the first start; the next start is the first one
@@ -227,6 +330,7 @@ stage "Result"
 if [ "$failed" != 0 ]; then
   say "FAILED: $failed check(s). What the machine logged last:"
   $SSH "journalctl -u kiboto -u kiboto-door -n 30 --no-pager | cut -c1-220" | hide || true
+  install_said
   exit 1
 fi
 say "Kiboto OS installs from its install image and runs ($IMAGE)"

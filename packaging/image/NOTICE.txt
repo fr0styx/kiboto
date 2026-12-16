@@ -20,6 +20,9 @@ software in this image, for no more than the cost of making and sending the copy
 titled "Source request" at https://github.com/fr0styx/kiboto/issues, naming the Kiboto release.
 Kiboto adds no change to any of that software.
 
-The packages installed during and after the installation come from Debian's own servers.
+The Debian packages under kiboto/offline on this image are Debian's own, unchanged, with Debian's
+signed package lists of the day the image was built; their sources are found as above. The packages
+installed during the installation come from there or from Debian's own servers, and those installed
+after it from Debian's own servers.
 Kiboto itself is installed from its signed release image; the third-party software in that image
 and its licences are listed at /third-party-licences.txt on the installed machine's web page.

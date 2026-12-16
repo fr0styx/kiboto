@@ -319,8 +319,12 @@ there goes back to the overview of the disk. On a disk that still carries parts 
 volume group (drives from an old NAS), both entries ask before taking them apart: they may span other
 disks.
 
-The install image needs a network connection: the first start downloads Debian's packages, the
-signature checker and Kiboto itself. An installer that works without internet is planned.
+A release's install image carries what the install needs: Debian's own packages with Debian's
+signed package lists of the day it was built, Kiboto itself, and its signature. The packages are
+checked with Debian's keys, as when they come from Debian's servers, and anything newer still comes
+from those servers. Debian's installer itself still asks for a network connection; Kiboto's first
+start installs from the stick. After the install, the machine's package sources are Debian's
+servers, and Debian's security fixes arrive as before.
 
 ## Encrypted pools
 

@@ -49,12 +49,19 @@ restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 q
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
 vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin snapraid xfsprogs zstd"
+# What else the first start installs: the kernel's headers (for ZFS), ZFS, and systemd-resolved for the
+# network move. A release's install image carries these and TOOLS with all they need, as Debian's
+# own packages (scripts/offline_pool.sh reads both lists from here).
+FIRST_START="linux-headers-amd64 zfs-dkms zfsutils-linux zfs-zed systemd-resolved"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Kiboto was not installed: %s\n' "$*" >&2; exit 1; }
 # Debian runs its own package jobs right after a machine starts (apt-daily, unattended-upgrades):
-# apt waits up to 10 minutes for their lock instead of failing
-apt_get() { apt-get -o DPkg::Lock::Timeout=600 "$@"; }
+# apt waits up to 10 minutes for their lock instead of failing. APT_FROM: the install medium's package
+# source first, for the install only (stick_sources)
+APT_FROM=""
+# shellcheck disable=SC2086
+apt_get() { apt-get -o DPkg::Lock::Timeout=600 $APT_FROM "$@"; }
 # apt-mark hands its work to dpkg, which does not wait for a lock another apt holds: tried again
 apt_mark() {
   n=0
@@ -167,11 +174,10 @@ image_boot_files_back() {
   dpkg-divert --quiet --local --rename --remove "$BOOT_TOOL" || say "update-initramfs is still moved aside: $BOOT_TOOL.kiboto-real"
 }
 
-# however the install ends: the unsigned offline package source goes, the start-up files are built
-# with what was installed, Debian's timers come back
-OFFLINE_APT_LIST=""
+# however the install ends: the install medium's package source is no longer used, the start-up
+# files are built with what was installed, Debian's timers come back
 at_exit() {
-  [ -z "$OFFLINE_APT_LIST" ] || rm -f "$OFFLINE_APT_LIST"
+  stick_done
   if initramfs_back; then update-initramfs -u >/dev/null 2>&1 || true; fi
   release_debian_jobs
 }
@@ -412,6 +418,77 @@ Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 SRC
 }
 
+# Debian's packages on the install medium (ADR 0027 option 4): a release's install image carries, in
+# its offline folder, what this script installs with all it needs, and Debian's own signed lists of
+# the day it was built (InRelease and Packages, in Debian's layout). They are a package source like
+# any other, never [trusted=yes]: apt checks the lists with Debian's keys and every package against
+# them. For the install only they come first, before the machine's own sources (apt takes a package
+# from the first source that has that very version, and the newest version from wherever it is), so
+# nothing that is on the medium is downloaded. Debian's lists of the security and updates parts are
+# valid for a week only (Valid-Until); for the medium's copies of these two apt does not hold their
+# age against them, and their signature and checksums are checked as always. Afterwards the machine's
+# sources are its own again: Debian's servers, with its security fixes as before.
+APT_ETC=${KIBOTO_APT_ETC:-/etc/apt}
+STICK_LIST=/run/kiboto-install-medium.sources
+STICK_PARTS=/run/kiboto-install-medium.d
+stick_sources() {
+  off=$1
+  [ -f "$off/debian/dists/trixie/InRelease" ] && [ -f "$off/debian/dists/trixie-updates/InRelease" ] \
+    && [ -f "$off/debian-security/dists/trixie-security/InRelease" ] || return 1
+  case $off in /*) ;; *) return 1 ;; esac
+  case $off in *[!A-Za-z0-9/._-]*) say "The install medium's folder ($off) has a name apt options cannot carry: its Debian packages are not used."; return 1 ;; esac
+  rm -rf "$STICK_PARTS"
+  mkdir -p "$STICK_PARTS"
+  # the machine's own sources, after the medium's (copies: apt reads one sources folder)
+  [ -f "$APT_ETC/sources.list" ] && cp "$APT_ETC/sources.list" "$STICK_PARTS/machine.list"
+  for f in "$APT_ETC"/sources.list.d/*.list "$APT_ETC"/sources.list.d/*.sources; do
+    [ -f "$f" ] && cp "$f" "$STICK_PARTS/"
+  done
+  cat > "$STICK_LIST" <<SRC
+# Written by Kiboto's install script for this install only: Debian's packages on the install medium
+Types: deb
+URIs: file:$off/debian
+Suites: trixie
+Components: main contrib non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+By-Hash: no
+Languages: none
+
+Types: deb
+URIs: file:$off/debian
+Suites: trixie-updates
+Components: main contrib non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+By-Hash: no
+Languages: none
+Check-Valid-Until: no
+
+Types: deb
+URIs: file:$off/debian-security
+Suites: trixie-security
+Components: main contrib non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+By-Hash: no
+Languages: none
+Check-Valid-Until: no
+SRC
+  APT_FROM="-o Dir::Etc::sourcelist=$STICK_LIST -o Dir::Etc::sourceparts=$STICK_PARTS"
+}
+# The install medium's source no longer used: the machine's own sources from here on
+stick_done() {
+  APT_FROM=""
+  rm -rf "$STICK_LIST" "$STICK_PARTS"
+}
+# How many of the packages still to install come from the install medium and how many from Debian's
+# servers (the install image check reads this line)
+stick_count() {
+  [ -n "$APT_FROM" ] && [ $# -gt 0 ] || return 0
+  uris=$(apt_get install --print-uris -y -q --no-install-recommends "$@" 2>/dev/null | grep "^'") || return 0
+  medium=$(printf '%s\n' "$uris" | grep -c "^'file:") || true
+  servers=$(printf '%s\n' "$uris" | grep -vc "^'file:") || true
+  say "Debian's packages: $medium from the install medium, $servers from the network."
+}
+
 packages() {
   disk_note
   say "Installing the tools Kiboto drives (this takes a few minutes; ZFS is built for this kernel)..."
@@ -421,31 +498,34 @@ packages() {
   dpkg --configure -a >/dev/null 2>&1 || true
   apt-get check >/dev/null 2>&1 || apt_get -f install -y -qq >/dev/null 2>&1 || true
   # ZFS is in Debian's "contrib" part, as source that is built on this machine
-  OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
-  OFFLINE_APT_LIST=""
-  if [ -d "$OFFLINE_CACHE/apt" ] && { [ -f "$OFFLINE_CACHE/apt/Packages" ] || [ -f "$OFFLINE_CACHE/apt/Packages.gz" ]; }; then
-    say "Using local offline package cache ($OFFLINE_CACHE/apt)..."
-    OFFLINE_APT_LIST="/etc/apt/sources.list.d/kiboto-offline.list"
-    # unsigned (a folder on the install medium): used for this install only, and gone afterwards,
-    # also when the install stops, so it never stays a source apt trusts without a signature
-    printf 'deb [trusted=yes] file://%s/apt ./\n' "$OFFLINE_CACHE" > "$OFFLINE_APT_LIST"
-    trap at_exit EXIT
-  fi
   contrib_sources
-  if [ -n "$OFFLINE_APT_LIST" ] && { [ "${KIBOTO_OFFLINE_ONLY:-0}" = "1" ] || ! apt_get update -qq 2>/dev/null; }; then
-    apt_get update -qq -o "Dir::Etc::sourcelist=$OFFLINE_APT_LIST" -o "Dir::Etc::sourceparts=-"
+  if stick_sources "${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"; then
+    trap at_exit EXIT
+    # the medium alone first: its lists must pass Debian's keys, or it is not used at all
+    if apt_get -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false update -qq; then
+      say "Using Debian's packages from the install medium, checked with Debian's keys; anything newer comes from Debian's servers."
+      # then with the machine's own sources: without a network they are left out, with a warning only
+      apt_get update -qq || say "  Debian's servers did not answer as they should: the install medium's packages are used."
+    else
+      say "The install medium's Debian packages did not pass apt's checks against Debian's keys: they are not used, and Debian's servers are used instead."
+      stick_done
+      apt_get update -qq
+    fi
   else
     apt_get update -qq
   fi
   # apt-get update reports a server it could not reach as a warning only; without the contrib list
   # ZFS is then "not found" further down, which says nothing about the network
-  if [ -n "$(missing zfs-dkms)" ] && ! apt-cache policy zfs-dkms 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+  # shellcheck disable=SC2086
+  if [ -n "$(missing zfs-dkms)" ] && ! apt-cache $APT_FROM policy zfs-dkms 2>/dev/null | grep -q 'Candidate: [0-9]'; then
     die "Debian's package servers could not be reached, or the contrib part is missing from the package sources (ZFS is in contrib). Check the network, then run this again."
   fi
   # Only what is not there yet is installed: a second run of this script leaves the held
   # packages at the version they have, as the hold promises.
   # ZFS is built against the headers of the kernel that is running, not of the newest one.
   headers="linux-headers-$(uname -r)"
+  # shellcheck disable=SC2046
+  stick_count $(missing "$headers" $TOOLS $FIRST_START)
   if ! dpkg -s "$headers" >/dev/null 2>&1; then
     apt_get install -y -qq --no-install-recommends "$headers" >/dev/null 2>&1 \
       || die "Debian no longer offers the files for the kernel this machine is running ($(uname -r)). Update Debian (apt full-upgrade), restart, and run this again."
@@ -484,10 +564,6 @@ packages() {
   systemctl disable -q --now tgt.service 2>/dev/null || true
   # shellcheck disable=SC2086
   apt_mark hold $HELD
-  if [ -n "$OFFLINE_APT_LIST" ]; then
-    rm -f "$OFFLINE_APT_LIST"
-    OFFLINE_APT_LIST=""
-  fi
 }
 
 docker_setup() {
@@ -1084,7 +1160,7 @@ case "${1:-}" in
     [ -n "${2:-}" ] || die "say where Kiboto's code is: --from <folder>"
     must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_started_if_new; stay_on_debian13
     hold_debian_jobs; initramfs_later; packages; docker_setup; mark_started; code "$2"
-    service "$PREFIX/current"; wait_up; network_to_networkd; say_where; initramfs_now; release_debian_jobs
+    service "$PREFIX/current"; wait_up; network_to_networkd; stick_done; say_where; initramfs_now; release_debian_jobs
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
@@ -1093,7 +1169,7 @@ case "${1:-}" in
     must_be_fresh; mark_started_if_new; stay_on_debian13
     hold_debian_jobs; initramfs_later; packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
     mark_started; code_of_release "$image"; must_be_signed "$image" "${3:-}"
-    service "$PREFIX/current"; wait_up; network_to_networkd; say_where; initramfs_now
+    service "$PREFIX/current"; wait_up; network_to_networkd; stick_done; say_where; initramfs_now
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true
     release_debian_jobs

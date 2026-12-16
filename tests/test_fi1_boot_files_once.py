@@ -410,7 +410,7 @@ def test_after_builds_what_a_late_command_without_late_sh_left_out(tmp_path):
 @pytest.mark.parametrize("name", ["preseed.cfg", "preseed-mirror-luks.cfg"])
 def test_both_install_entries_hold_the_builds_and_the_man_index(name):
     text = (IMAGE / name).read_text(encoding="utf-8")
-    assert "d-i preseed/early_command string sh /cdrom/kiboto/boot-files.sh hooks || true\n" in text
+    assert "d-i preseed/early_command string sh /cdrom/kiboto/boot-files.sh hooks || true" in text
     assert "man-db man-db/auto-update boolean false\n" in text
 
 

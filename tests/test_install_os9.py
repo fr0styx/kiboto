@@ -114,8 +114,10 @@ def test_the_install_check_prepares_contrib_the_same_way():
 def test_an_offline_folder_without_packages_still_waits_for_the_network():
     first = LATE[LATE.index("cat > /target/root/kiboto-firstboot.sh") :]
     wait = first[first.index("OFF=/var/cache/kiboto/offline") : first.index("rm -f /run/kiboto-install.rc")]
-    assert 'if ! [ -f "$OFF/apt/Packages" ] && ! [ -f "$OFF/apt/Packages.gz" ]; then' in wait
-    assert "getent ahosts deb.debian.org" in wait
+    # the full two minutes unless Debian's own signed lists are on the medium (ADR 0027 option 4)
+    assert "\nwait=60\n" in first[: first.index("OFF=/var/cache/kiboto/offline")]
+    assert '[ -f "$OFF/debian/dists/trixie/InRelease" ] && wait=10' in wait
+    assert "getent ahosts deb.debian.org" in wait and '[ "$i" -ge "$wait" ]' in wait
     good = first[first.index('if [ "$rc" != 0 ]; then') :]
     good = good[good.index("else") : good.index("\nfi\n")]
     assert 'rm -rf "$OFF"' in good  # only after a good install: a failed one tries again with it

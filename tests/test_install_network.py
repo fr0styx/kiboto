@@ -15,7 +15,10 @@ def test_the_first_start_waits_for_a_name_to_resolve_before_installing():
     run = LATE[LATE.index("<<'RUN'") : LATE.index("\nRUN\n")]
     wait = run.index("getent ahosts deb.debian.org")
     assert wait < run.index("sh /root/kiboto-install.sh")
-    assert '[ "$i" -ge 60 ]' in run  # two minutes at most, then the install says what failed
+    # two minutes at most, then the install says what failed; twenty seconds when the install medium
+    # brought Debian's packages along
+    assert '[ "$i" -ge "$wait" ]' in run and "\nwait=60\n" in run
+    assert '[ -f "$OFF/debian/dists/trixie/InRelease" ] && wait=10' in run
 
 
 def _check() -> str:

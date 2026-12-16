@@ -1349,16 +1349,28 @@ jobs:
 
       # Kiboto's install image (packaging/image), from Debian's current netinst image, checked
       # against Debian's CD signing key. Debian's servers being down must not stop a release.
+      # Everything the install needs is on it (ADR 0027 option 4): Debian's packages with Debian's
+      # signed lists (scripts/offline_pool.sh), the native bundle, and the image's signature, so the
+      # first start checks it without the network. A signature that cannot be fetched is left out:
+      # the first start then checks it online, as before.
       - name: Build the install image
         id: install_image
         continue-on-error: true
         env:
           KIBOTO_NATIVE_BUNDLE: ${{ steps.bundle.outputs.url }}
           KIBOTO_NATIVE_BUNDLE_SHA256: ${{ steps.bundle.outputs.sha256 }}
+          BUNDLE: ${{ steps.bundle.outputs.name }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
           d=$(cat digest.txt)
-          sh scripts/build_release_image.sh "${{ env.IMAGE }}@$d" "kiboto-${GITHUB_REF_NAME}-install.iso"
+          mkdir -p offline
+          cp "$BUNDLE" offline/
+          sh scripts/offline_signature.sh "${{ env.IMAGE }}@$d" offline/kiboto-image.sigstore.json \
+            || echo "::warning title=Install image::the image's signature is not on the install image; its first start checks it online"
+          KIBOTO_OFFLINE_DIR="$PWD/offline" sh scripts/build_release_image.sh "${{ env.IMAGE }}@$d" "kiboto-${GITHUB_REF_NAME}-install.iso" > install-image.log 2>&1 \
+            || { cat install-image.log; exit 1; }
+          cat install-image.log
+          grep '^size: ' install-image.log | sed 's/^size: /- install image size: /' >> "$GITHUB_STEP_SUMMARY" || true
 
       # What a release carries can be checked: SHA256SUMS lists install.sh, the native bundle and the
       # install image, and is signed keyless by this workflow (docs/KIBOTO_OS.md, "Check the

@@ -1,6 +1,6 @@
 # ADR 0027: A faster Kiboto OS install
 
-- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1, 2 and 3 built)
+- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1, 2, 3 and 4 built)
 - **Date:** 2026-12-15
 - **Decides:** where the install time of Kiboto OS goes, what to change first, and which choices
   (ZFS packaging, an image-based install) the owner has to make
@@ -440,6 +440,76 @@ spread. The gain shows on slower machines, where one build takes several seconds
 The share is the estimate from option 3, not a measurement of a release. No install times are given
 here: the first release with a bundle and its install image check measure them.
 
+### Built: option 4
+
+- **Made:** `scripts/offline_pool.sh` fills the install image's offline folder with Debian's own
+  packages, in Debian's own layout (`debian/` and `debian-security/`, each with `dists/` and
+  `pool/`). It runs Debian 13's apt with nothing of the building machine's settings and asks it, in
+  one set, for what the first start installs (`install.sh`'s `TOOLS` and `FIRST_START`: the
+  kernel's headers, ZFS as today, `systemd-resolved`), what Debian's installer adds (the kernel,
+  GRUB with Secure Boot's shim, SSH, the splash, the encrypted entry's tools) and Debian's standard
+  system, with everything they need. Debian's signed `InRelease` files are copied as they are, and
+  each `Packages.xz` is fetched by the checksum its `InRelease` names. Packages that Debian's netinst
+  image carries at the same version and that its installer always installs from there (priority
+  required or important, and the kernel) are left out. Before the build goes on, apt reads the
+  folder as the machine will, and every package the first start installs must be there.
+  `scripts/build_release_image.sh` runs it unless `KIBOTO_OFFLINE_POOL=0`; a pool that cannot be
+  made stops the image build, so a release never carries a half pool.
+- **Also on the stick:** the native bundle (as in option 3) and the image's Sigstore signature
+  (`kiboto-image.sigstore.json`, fetched and verified by `scripts/offline_signature.sh` with the
+  image's own signature code). With it the first start checks the image's signature without the
+  network, against the trust root Kiboto carries; the check is the same. A signature that cannot
+  be fetched is left out, and the first start checks online as before. cosign is not put on the
+  stick: a release's install script names its image by digest and never runs cosign, and its
+  146 MB would take the image past the size decision 3 allows.
+- **Debian's installer:** `packaging/image/stick-source.sh` adds an apt-setup step that runs before
+  Debian's own. It copies the folder into the new system and puts three lines first in its package
+  sources, `signed-by` Debian's archive keyring. apt-setup checks each line with `apt-get update`;
+  a line that fails is written commented out, so a changed stick is not used and Debian's servers
+  are. At the end of the install the lines go again, and a line in
+  `/var/log/kiboto-install-medium.log` says whether the installer used the stick. The image's
+  `kiboto` folder carries an empty `.aptignr`: apt-setup's own step for the install medium
+  (`apt-cdrom add`) searches the whole medium for package lists, would take the stick's for the
+  medium's own, fail, and stop the installer at a question.
+- **First start (`install.sh`):** with Debian's lists in the folder, apt reads the stick alone
+  first: its lists must pass Debian's keys, or it is not used at all. Then the stick comes first,
+  before the machine's own sources, for the install only (`-o Dir::Etc::sourcelist`); apt takes a
+  package from the first source that has that very version, so nothing on the stick is downloaded,
+  and anything newer still comes from Debian's servers. A line says how many packages came from
+  the stick and how many from the network. The stick's source goes after the network move (which
+  installs `systemd-resolved`), or however the install ends. The old unsigned `[trusted=yes]` source
+  for this folder is gone.
+- **Valid-Until:** Debian's `InRelease` for `trixie` has no end date. Those for `trixie-updates` and
+  `trixie-security` are valid for seven days after they are made, and apt refuses an expired one.
+  An install image older than a week would lose both, so the stick's lines for these two suites
+  carry `check-valid-until=no`. Their signature and every checksum are still checked. The machine's
+  own sources keep the end date.
+- **Stays the same:** a stick without the folder, or an older release's image, installs as before.
+  After the install the package sources are Debian's servers only, and `unattended-upgrades` brings
+  security fixes as before.
+- **Checks:** `iso-check.yml` runs the install image check twice on a push: with the network, and
+  with no way out from the machine's first start, as a home network without internet: QEMU runs in
+  a container with no network, so its user network still hands out an address, a router that
+  answers and a name server, but nothing gets beyond them (SSH comes in through the container).
+  QEMU's own `restrict=on` is not used: with it QEMU's DHCP hands out no router, so the machine has
+  no default route, which no home network looks like.
+  Without the network, every check must still pass, and a check says the packages came from the
+  stick with none from the network. Debian's installer itself still uses the network; an install
+  with no network at all is not tried. `build_release_image.sh` prints a size line (install image,
+  Debian's netinst image, offline folder), which the release and the check show in the run's summary.
+
+| | Before | After |
+|---|---|---|
+| Debian packages the first start downloads | all it installs | none when the stick is as new as Debian's servers; only newer ones otherwise |
+| check of the stick's packages | unsigned (`[trusted=yes]`), and no image put a folder there | Debian's keys and checksums, as for Debian's servers |
+| image's signature check at the first start | online | from the stick (online when the release has no signature file) |
+| install image size | Debian's netinst (759 MB) | 1402 MB: an offline folder of 645 MB, of which Debian's packages are 483 MB (473 files) and the rest the native bundle |
+
+Measured on the GitHub runner by `iso-check.yml` with this batch, 16 Dec 2026: the install image is
+1402 MB against Debian's netinst of 759 MB, about 85% larger. In that run the first start installed
+205 of Debian's packages from the stick, with internet and with the outside network cut, and every
+check passed in both.
+
 ## Delivery plan (small batches, each shippable alone)
 
 1. **Measure in CI.**
@@ -454,7 +524,7 @@ here: the first release with a bundle and its install image check measure them.
 3. **Smaller trims** (option 6, without the standard task).
 4. **Native bundle** (option 3): CI asset and signature first, then `install.sh`, then
    `native_update.extract`. Built (fi-2).
-5. **Offline stick** (option 4), after decision 3.
+5. **Offline stick** (option 4), after decision 3. Built (fi-3).
 6. **Lazy ZFS** (option 5), after decision 1. Storage set-up flow, door operation, restore path,
    tests, and the Secure Boot step moved to pool creation.
 7. **Image-based install prototype** (option 7), after decision 2. First a CI job that builds the

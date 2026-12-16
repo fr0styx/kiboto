@@ -7,6 +7,9 @@ name: Install image check
 # Kiboto comes from that build's native bundle (ADR 0027), as from a release's: the artifact of the CI
 # run that built the image, or packed here from the same image when that run has none. Run by hand
 # with native_bundle=false, it comes out of the image instead.
+# The image carries Debian's packages for the install (ADR 0027 option 4). A push runs it twice: with
+# the network, and with the machine cut off from it after Debian's installer, where its first start
+# installs everything from the stick. By hand, offline=true runs the second only.
 
 on:
   push:
@@ -17,6 +20,10 @@ on:
         description: "Install Kiboto from the main build's native bundle (else out of its image)"
         type: boolean
         default: true
+      offline:
+        description: "Cut the machine's network after Debian's installer: everything from the stick"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,8 +39,13 @@ env:
 
 jobs:
   iso:
+    name: Install image check (${{ matrix.network }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        network: ${{ fromJSON(github.event_name == 'push' && '["online","offline"]' || (inputs.offline && '["offline"]' || '["online"]')) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,6 +59,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NATIVE_BUNDLE: ${{ inputs.native_bundle }}
+          NETWORK: ${{ matrix.network }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq xorriso zstd
@@ -69,4 +82,6 @@ jobs:
               echo "- no native bundle kept for that build: packed here from $IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
             fi
           fi
-          KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" sh scripts/iso_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          offline=0
+          [ "$NETWORK" = offline ] && offline=1
+          KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" KB_ISO_OFFLINE=$offline sh scripts/iso_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
