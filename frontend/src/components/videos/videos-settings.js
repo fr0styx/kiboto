@@ -14,7 +14,8 @@
  *   by comparing episodes, on unless an administrator turned it off) and Sharing at home (Watch
  *   together, DLNA and casting, which live in Settings → Network, and the room for offline copies),
  *   and TV for adults: Jellyfin on Kiboto's library for the TV apps (videos-tv.js, mkt-i), and Music on
- *   your phone: Navidrome on the Music folder for Subsonic players (music-phone.js, mkt-l).
+ *   your phone: Navidrome on the Music folder for Subsonic players (music-phone.js, mkt-l), and Kiboto's
+ *   own music server above it (music-own.js, mkt-s).
  *   "What Videos sends and keeps" opens the privacy points with TMDb's and TVmaze's credits.
  *
  * A setting that lives in another app is a line with a link to that place, never a copy.
@@ -62,7 +63,7 @@ const quiet = (get, url) =>
 export async function loadSettings(get) {
   const lib = (await get('/api/videos/library')) || {};
   const caps = { online: Boolean(lib.can_set_online), limits: Boolean(lib.can_set_limits) };
-  const [extra, offline, gpu, dlna, cast, own, tv, music] = await Promise.all([
+  const [extra, offline, gpu, dlna, cast, own, tv, music, ownMusic] = await Promise.all([
     caps.online || caps.limits ? loadOnline(get, caps) : { online: null, ratings: null },
     lib.offline_on || caps.online ? quiet(get, '/api/videos/offline') : null,
     caps.online ? quiet(get, '/api/videos/gpu') : null,
@@ -71,6 +72,7 @@ export async function loadSettings(get) {
     lib.adult ? quiet(get, '/api/media/online') : null,
     lib.adult ? quiet(get, '/api/videos/tv') : null, // Jellyfin on the TV (mkt-i): adults
     lib.adult ? quiet(get, '/api/music/phone') : null, // Navidrome for phone players (mkt-l): adults
+    lib.adult ? quiet(get, '/api/music/own') : null, // Kiboto's own music server (mkt-s)
   ]);
   const on = (x) => (x && typeof x.enabled === 'boolean' ? x.enabled : null);
   return {
@@ -82,7 +84,7 @@ export async function loadSettings(get) {
     net: { dlna: on(dlna), cast: on(cast) },
     ownKeys: Boolean(own && ((own.tmdb && own.tmdb.key_set) || (own.opensubtitles && own.opensubtitles.key_set))),
     tv: tv || null,
-    music: music || null,
+    music: music ? { ...music, own: ownMusic || null } : null,
   };
 }
 
@@ -501,7 +503,7 @@ export function bindSettings(host) {
   const offline = bindOfflineSettings({ body: host.body, reload: host.reload, say: showToast });
   const gpu = bindGpu({ body: host.body });
   const tv = bindTv({ body: host.body });
-  const music = bindMusic({ body: host.body });
+  const music = bindMusic({ body: host.body, own: host.data?.music?.own });
 
   function onClick(e) {
     const el = /** @type {HTMLElement} */ (e.target).closest?.(

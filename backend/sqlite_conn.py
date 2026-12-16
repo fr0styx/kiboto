@@ -31,6 +31,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     "uploads": {"crypto": False, "wal": True, "pragmas": _COMMON},
     # contacts phones sync (contacts_store.py, CardDAV)
     "contacts": {"crypto": False, "pragmas": _COMMON},
+    # Kiboto's own music server: the library, stars, plays and playlists (music_library.py, mkt-s)
+    "music": {"crypto": False, "wal": True, "pragmas": _COMMON},
 }
 
 

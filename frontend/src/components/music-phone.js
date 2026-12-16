@@ -7,9 +7,11 @@
 // - My account › Music: an adult turns it on for themselves (off by default), sets the password they
 //   type into the player (passed to Navidrome, never kept or shown), and finds the address and players.
 // GET /api/music/phone and its routes (backend/api/navidrome_phone.py). Loaded only with those places.
+// Kiboto's own music server (mkt-s, music-own.js) is drawn above Navidrome in both places: m.own / own.
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { bindMyOwn, myOwnHtml, ownAct, ownCardHtml } from './music-own.js';
 import '../styles/tv-lazy.css'; // the same look as Jellyfin on the TV; tokens only
 
 const AC_NAME = 'username';
@@ -102,18 +104,19 @@ export function musicCardHtml(m) {
   else if (m.admin && !m.connected) main = connectHtml();
   else if (m.admin)
     main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="disconnect">${t('immich.disconnect', 'Disconnect')}</button></div>`;
-  return html`${state}${main}
+  return html`${ownCardHtml(m.own)}${state}${main}
     <p class="vset-said" role="status" aria-live="polite" data-mph-said></p>
     ${peopleHtml(m)}
     ${m.installed ? html`<div class="vset-rule"></div>${helpToggle('mph-vset-help', 'vset-link')}<div class="vset-more" id="mph-vset-help" hidden>${helpHtml(m.address)}</div>` : ''}`;
 }
 
 /**
- * The card's behaviour inside host.body: install, connect, disconnect and the help. host: {body, http?};
- * returns {destroy()}.
+ * The card's behaviour inside host.body: install, connect, disconnect and the help, and Kiboto's own music
+ * server's switch and scan. host: {body, http?, own?}; returns {destroy()}.
  */
 export function bindMusic(host) {
   const http = host.http || api;
+  let own = host.own || null; // GET /api/music/own as the card was drawn with it (mkt-s)
   const box = () => /** @type {HTMLElement | null} */ (host.body.querySelector('[data-vset-body="music"]'));
   const say = (text) => {
     const el = box()?.querySelector('[data-mph-said]');
@@ -123,6 +126,7 @@ export function bindMusic(host) {
   async function redraw(call, focus = '') {
     try {
       const m = await call();
+      m.own = own; // Kiboto's own music server (mkt-s), as last read
       const b = box();
       if (b && host.body.contains(b)) {
         b.innerHTML = String(musicCardHtml(m));
@@ -148,10 +152,26 @@ export function bindMusic(host) {
   }
 
   function onClick(e) {
-    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mph],[data-mph-help]');
+    const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mph],[data-mph-help],[data-mown]');
     if (!el || !host.body.contains(el)) return;
     if (el.dataset.mphHelp) toggleHelp(host.body, el);
+    else if (el.dataset.mown) ownClicked(el, '[data-mown="scan"]');
     else act(el.dataset.mph || '', el);
+  }
+
+  /** Kiboto's own music server: the switch or "Look for new music", then the card drawn again. */
+  async function ownClicked(el, focus) {
+    el.setAttribute('disabled', '');
+    const done = await redraw(async () => {
+      own = await ownAct(el, http);
+      return http.get('/api/music/phone');
+    }, focus);
+    if (!done) el.removeAttribute('disabled');
+  }
+
+  function onChange(e) {
+    const el = /** @type {HTMLElement} */ (e.target);
+    if (el.matches?.('[data-mown-switch]') && host.body.contains(el)) ownClicked(el, '[data-mown-switch]');
   }
 
   function onSubmit(e) {
@@ -174,10 +194,12 @@ export function bindMusic(host) {
   }
 
   host.body.addEventListener('click', onClick);
+  host.body.addEventListener('change', onChange);
   host.body.addEventListener('submit', onSubmit);
   return {
     destroy() {
       host.body.removeEventListener('click', onClick);
+      host.body.removeEventListener('change', onChange);
       host.body.removeEventListener('submit', onSubmit);
     },
   };
@@ -238,8 +260,9 @@ function musicSection(root) {
 export async function installMyMusic(root = document, http = api) {
   const mount = musicSection(root);
   if (!mount) return null;
+  let own = null; // Kiboto's own music server (mkt-s): the person's music phone passwords
   const draw = (me) => {
-    mount.innerHTML = String(myMusicHtml(me));
+    mount.innerHTML = String(html`${myOwnHtml(own)}${me.can_turn_on ? myMusicHtml(me) : ''}`);
   };
   const say = (text) => {
     const el = mount.querySelector('[data-mph-said]');
@@ -247,16 +270,25 @@ export async function installMyMusic(root = document, http = api) {
   };
   const failed = (err) => say(t('voff.err_other', 'Could not do that: {error}', { error: err?.message || '' }));
   let me;
-  try {
-    me = await http.get('/api/music/phone/me');
-  } catch {
-    me = null;
-  }
-  if (!me || !me.can_turn_on) {
-    mount.closest('section')?.remove(); // for the household's adults only
+  [me, own] = await Promise.all([
+    http.get('/api/music/phone/me').catch(() => null),
+    http.get('/api/music/own').catch(() => null),
+  ]);
+  const ownOpen = Boolean(own && own.on && own.may_use);
+  if (!ownOpen && (!me || !me.can_turn_on)) {
+    mount.closest('section')?.remove(); // Navidrome for adults; Kiboto's own server for whoever may use it
     return null;
   }
+  me = me || { can_turn_on: false };
   draw(me);
+  bindMyOwn(
+    mount,
+    (next) => {
+      own = next;
+      draw(me);
+    },
+    http
+  );
   if (mount.dataset.mphBound) return mount;
   mount.dataset.mphBound = '1';
   mount.addEventListener('change', async (e) => {
@@ -264,7 +296,8 @@ export async function installMyMusic(root = document, http = api) {
     if (!el.matches?.('[data-mph-me]')) return;
     el.disabled = true;
     try {
-      draw(await http.put('/api/music/phone/me', { on: el.checked }));
+      me = await http.put('/api/music/phone/me', { on: el.checked });
+      draw(me);
       /** @type {HTMLElement | null} */ (mount.querySelector('[data-mph-me]'))?.focus();
     } catch (err) {
       el.checked = !el.checked;

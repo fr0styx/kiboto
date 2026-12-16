@@ -226,6 +226,7 @@ describe('Video settings', () => {
       '/api/media/online',
       '/api/videos/tv',
       '/api/music/phone',
+      '/api/music/own',
     ]);
     answers['/api/videos/library'] = { ...LIB, offline_on: true };
     answers['/api/videos/offline'] = OV;

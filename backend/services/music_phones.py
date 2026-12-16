@@ -1,0 +1,203 @@
+"""Kiboto's own music server (mkt-s): the household switch and the phone passwords players sign in with.
+
+The switch "Kiboto's own music server" (Video settings › Music, administrators) is off until an
+administrator turns it on. While it is off /rest/ answers 404.
+
+A music phone password is a phone password as Calendar's (services/calendar_devices.py) with its own
+scope, MUSIC_SCOPE: shown once, listed, removable, gone with a new account password or "Lost phone",
+each one made or removed written to the security log by the API. It never opens /dav/ and a calendar
+one never opens /rest/; the account password opens neither.
+
+Subsonic players prove the password two ways: sent as it is (p=, or p=enc:<hex>), or as a token,
+md5(password + salt) with the salt beside it (t= and s=; the protocol's own, it can't be changed).
+A token can only be checked against the password itself, so a copy of each music phone password is
+kept sealed with Kiboto's secret key (data/music_phones.json, sealed again on a key rotation) beside
+the hash the phone-password table keeps; a copy whose password was removed is never used.
+
+Who may use it: an active person of the household with a phone password, never a guest or a helper;
+a kid only within their sign-in hours (signin_hours.network_open, as for the network shares). What a
+person hears is what their folder rights let them open in the Music folders (readable).
+"""
+
+from __future__ import annotations
+
+import binascii
+import hashlib
+import hmac
+import os
+from collections.abc import Callable
+from typing import Any
+
+from backend import config, secret_box
+from backend.config import logger
+from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.services import calendar_devices
+
+SCOPE = calendar_devices.MUSIC_SCOPE
+NOT_USERS = ("guest", "helper")
+
+
+def _file() -> str:
+    return os.path.join(config.DATA_DIR, "music_phones.json")
+
+
+def settings() -> dict[str, Any]:
+    data = read_json(_file(), {})
+    data = data if isinstance(data, dict) else {}
+    sealed = data.get("sealed")
+    data["sealed"] = sealed if isinstance(sealed, dict) else {}
+    return data
+
+
+@json_locked(lambda *a, **k: _file())
+def _update(change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+    data = settings()
+    change(data)
+    atomic_write_json(_file(), data)
+    return data
+
+
+def is_on() -> bool:
+    """The household switch (read from the data folder only)."""
+    return bool(settings().get("on"))
+
+
+def set_on(on: bool, actor: str = "") -> bool:
+    _update(lambda d: d.update(on=bool(on), changed_by=actor))
+    return bool(on)
+
+
+# --- phone passwords --------------------------------------------------------------------------------
+
+
+def may_use(role_id: str) -> bool:
+    return bool(role_id) and role_id not in NOT_USERS
+
+
+def make(user_id: str, name: str) -> tuple[str, dict[str, Any]]:
+    """A new music phone password, shown this once; its sealed copy is kept for token sign-ins."""
+    words, item = calendar_devices.make(user_id, name, scope=SCOPE)
+    sealed = secret_box.seal(calendar_devices.canonical(words))  # the same letters the hash holds
+    _update(lambda d: d["sealed"].update({item["token_id"]: sealed}))
+    return words, item
+
+
+def listing(user_id: str) -> list[dict[str, Any]]:
+    return calendar_devices.listing(user_id, scope=SCOPE)
+
+
+def remove(user_id: str, token_id: str) -> bool:
+    went = calendar_devices.remove(user_id, token_id, scope=SCOPE)
+    if went:
+        _update(lambda d: d["sealed"].pop(str(token_id), None))
+    return went
+
+
+def _plain(given: str) -> str:
+    """p= as sent: the password, or enc: and its bytes in hex."""
+    if given[:4].lower() != "enc:":
+        return given
+    try:
+        return binascii.unhexlify(given[4:]).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return ""
+
+
+def _by_token(username: str, token: str, salt: str) -> str:
+    """The person's music phone password whose md5(password + salt) is the token, else ""."""
+    from backend.users_db import get_user_by_username
+
+    user = get_user_by_username(username) if username and len(salt) >= 6 and len(token) == 32 else None
+    if not user:
+        return ""
+    sealed = settings()["sealed"]
+    for item in listing(str(user["id"])):
+        value = sealed.get(item["token_id"])
+        if not value:
+            continue
+        try:
+            letters = secret_box.unseal(value)
+        except secret_box.SecretBoxError:
+            logger.warning("[Music] a phone password's copy could not be opened (was the secret key changed?)")
+            continue
+        # Subsonic's token is md5 by the protocol: a phone password opens only the music server
+        digest = hashlib.md5((letters + salt).encode("utf-8"), usedforsecurity=False).hexdigest()
+        if hmac.compare_digest(digest, token.lower()):
+            return letters
+    return ""
+
+
+def check(username: str, given: str = "", token: str = "", salt: str = "") -> dict[str, Any] | None:
+    """The person a player signs in as, or None: a guest, a helper, a kid outside their hours, an
+    account password, a calendar phone password or a removed one all get None."""
+    words = _by_token(username, token, salt) if token else _plain(given)
+    person = calendar_devices.check(username, words, scope=SCOPE) if words else None
+    if person is None or not may_use(str(person.get("role_id") or "")):
+        return None
+    from backend.signin_hours import network_open
+    from backend.users_db import get_user_by_username
+
+    if not network_open(get_user_by_username(str(person["username"]))):
+        return None
+    return person
+
+
+def principal(person: dict[str, Any]) -> Any:
+    """The person as the rest of Kiboto asks about them: their role's scopes, through a token (so
+    another person's private folder stays shut, as for calendar phones)."""
+    from backend.auth import AuthenticatedPrincipal
+
+    return AuthenticatedPrincipal(
+        user_id=person.get("user_id", ""),
+        username=person.get("username", ""),
+        role_id=person.get("role_id", ""),
+        scopes=list(person.get("role_scopes") or []),
+        is_api_token=True,
+        token_id=person.get("token_id", ""),
+    )
+
+
+def readable(person: dict[str, Any]) -> Callable[[str], bool]:
+    """Whether the person may open a path: their folder rights, from the path's words (no disk is read)."""
+    from backend.services import calendar_files
+
+    return calendar_files.readable_by(principal(person))
+
+
+def forget_copies_of_gone() -> int:
+    """Copies whose phone password went (a new account password, Lost phone) are dropped; how many."""
+    from backend.users_db import users_db_session
+
+    with users_db_session(None, readonly=True) as conn:
+        alive = {str(r["token_id"]) for r in conn.execute("SELECT token_id FROM api_tokens")}
+    gone = [t for t in settings()["sealed"] if t not in alive]
+
+    def drop(data: dict[str, Any]) -> None:
+        for t in gone:
+            data["sealed"].pop(t, None)
+
+    if gone:
+        _update(drop)
+    return len(gone)
+
+
+_LAST = {"at": 0.0}
+
+
+def due(now: float) -> bool:
+    """Every SCAN_EVERY_S while the household switch is on (read from the data folder only)."""
+    from backend.services.music_library import SCAN_EVERY_S
+
+    if now - _LAST["at"] < SCAN_EVERY_S or not is_on():
+        return False
+    _LAST["at"] = now
+    return True
+
+
+def tick(now: float | None = None) -> None:
+    """The scheduler's round: the library scanned (sleeping drives wait) and copies of removed phone
+    passwords dropped."""
+    from backend.services import music_library
+
+    music_library.scan(now)
+    forget_copies_of_gone()

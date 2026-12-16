@@ -19,7 +19,16 @@ from tests.test_b11_write_scopes import _routes
 
 READS = {"GET", "HEAD", "OPTIONS"}
 # outside /api: WebDAV and CalDAV (their own sign-in), and pages opened with a link of their own
-OWN_SIGN_IN = ("/webdav", "/dav", "/.well-known/", "/portal/api/", "/watch/api/", "/console-share/", "/share-target")
+OWN_SIGN_IN = (
+    "/webdav",
+    "/dav",
+    "/.well-known/",
+    "/portal/api/",
+    "/watch/api/",
+    "/console-share/",
+    "/share-target",
+    "/rest/",  # music players: a music phone password, never a helper's (music_phones.NOT_USERS)
+)
 
 
 @pytest.fixture

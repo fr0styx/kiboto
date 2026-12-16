@@ -1379,3 +1379,21 @@ def _no_ups_grace_thread(monkeypatch):
 
     monkeypatch.setattr(ups_watchdog, "_in_background", lambda fn: None)
     monkeypatch.setattr(ups_watchdog, "_apps_stopped_early", False)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_music_server(monkeypatch, tmp_path_factory):
+    """Each test has its own music library file, no library kept from another test, and the music
+    server's hourly round not yet run (music_library, subsonic_view._CACHE, music_phones._LAST). No test
+    starts a scan thread (music_own._scan_soon) or a conversion thread (music_stream.start_conversion
+    answers "none free", so the original file is sent) unless it asks for one."""
+    from backend.api import music_own
+    from backend.services import music_library, music_phones, music_stream, subsonic_view
+
+    monkeypatch.setattr(music_own, "_scan_soon", lambda *_a, **_k: None)
+    monkeypatch.setattr(music_stream, "start_conversion", lambda *_a, **_k: None)
+
+    monkeypatch.setattr(music_library, "DB_FILE", str(tmp_path_factory.mktemp("music") / "music_library.db"))
+    monkeypatch.setattr(music_library, "_STATE", {"scanning": False, "generation": 0})
+    monkeypatch.setattr(subsonic_view, "_CACHE", subsonic_view.OrderedDict())
+    monkeypatch.setattr(music_phones, "_LAST", {"at": 0.0})

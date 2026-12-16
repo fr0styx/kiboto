@@ -50347,6 +50347,149 @@
     "title": "MusicOnIn",
     "type": "object"
    },
+   "MusicOwnDoneOut": {
+    "properties": {
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "title": "MusicOwnDoneOut",
+    "type": "object"
+   },
+   "MusicOwnOut": {
+    "additionalProperties": true,
+    "properties": {
+     "admin": {
+      "default": false,
+      "title": "Admin",
+      "type": "boolean"
+     },
+     "albums": {
+      "default": 0,
+      "title": "Albums",
+      "type": "integer"
+     },
+     "folders": {
+      "default": [],
+      "description": "The Music folders (administrators)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "may_use": {
+      "description": "Whether this person may make music phone passwords",
+      "title": "May Use",
+      "type": "boolean"
+     },
+     "on": {
+      "description": "Whether the household's own music server answers players",
+      "title": "On",
+      "type": "boolean"
+     },
+     "passwords": {
+      "default": [],
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Passwords",
+      "type": "array"
+     },
+     "path": {
+      "description": "The address on this server players are given (Subsonic)",
+      "title": "Path",
+      "type": "string"
+     },
+     "scanned_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scanned At"
+     },
+     "scanning": {
+      "default": false,
+      "title": "Scanning",
+      "type": "boolean"
+     },
+     "songs": {
+      "default": 0,
+      "title": "Songs",
+      "type": "integer"
+     },
+     "user": {
+      "description": "The user name a player signs in with",
+      "title": "User",
+      "type": "string"
+     }
+    },
+    "required": [
+     "on",
+     "may_use",
+     "user",
+     "path"
+    ],
+    "title": "MusicOwnOut",
+    "type": "object"
+   },
+   "MusicOwnPhoneIn": {
+    "properties": {
+     "name": {
+      "description": "What the phone is called, as Sam's phone",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "MusicOwnPhoneIn",
+    "type": "object"
+   },
+   "MusicOwnPhoneMadeOut": {
+    "additionalProperties": true,
+    "properties": {
+     "item": {
+      "additionalProperties": true,
+      "title": "Item",
+      "type": "object"
+     },
+     "password": {
+      "description": "The music phone password, shown this once",
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password",
+     "item"
+    ],
+    "title": "MusicOwnPhoneMadeOut",
+    "type": "object"
+   },
+   "MusicOwnSwitchIn": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "MusicOwnSwitchIn",
+    "type": "object"
+   },
    "MusicPasswordIn": {
     "properties": {
      "password": {
@@ -117632,6 +117775,208 @@
      "shares:user_write",
      "storage:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/music/own": {
+   "get": {
+    "description": "Kiboto's own music server: whether it is on, what a player is given, and the person's own\nmusic phone passwords (names, when and from where each was last used; never the password).",
+    "operationId": "music_own_api_v1_music_own_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Own",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns the household's own music server on (it then looks through the Music folders) or off\n(/rest/ answers 404; the phone passwords stay and work again once it is on).",
+    "operationId": "music_own_switch_api_v1_music_own_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnSwitchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Switch",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/music/own/passwords": {
+   "post": {
+    "description": "A music phone password for one player: it opens the songs of the Music folders the person may\nopen, at /rest/ and nothing else. Shown this once; made only from a person's own sign-in, while\nthe server is on.",
+    "operationId": "music_own_password_api_v1_music_own_passwords_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MusicOwnPhoneIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnPhoneMadeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Password",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/passwords/{token_id}": {
+   "delete": {
+    "description": "Removes one of the person's music phone passwords: that player stops at its next try. The\nsecurity log records it, as it records making one.",
+    "operationId": "music_own_password_remove_api_v1_music_own_passwords__token_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token_id",
+      "required": true,
+      "schema": {
+       "title": "Token Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnDoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Music Own Password Remove",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/music/own/scan": {
+   "post": {
+    "description": "Looks through the Music folders now (those on sleeping drives wait for a later scan).",
+    "operationId": "music_own_scan_api_v1_music_own_scan_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicOwnOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Music Own Scan",
+    "tags": [
+     "Music"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

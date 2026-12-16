@@ -7,6 +7,10 @@ so it never opens the API, and the account password never opens /dav/. Only a ha
 account password removes them all (users_db.update_user_password), and so does "Lost phone" with its
 sign-out (lost_device.carry_out): the person's phones ask again.
 
+Music players get phone passwords of their own, made the same way with the one scope "music:subsonic"
+(MUSIC_SCOPE, services/music_phones.py): each function takes the scope it works on, calendars by
+default, and never touches the other kind.
+
     make(user_id, name)          -> (password shown once, its row)
     listing(user_id)             -> the person's phone passwords, newest first (no secret)
     remove(user_id, token_id)    -> whether one of theirs went
@@ -24,9 +28,10 @@ import time
 import uuid
 from typing import Any
 
-from backend.users_db import PHONE_SCOPE, TOKEN_MAX_DAYS, users_db_session
+from backend.users_db import MUSIC_PHONE_SCOPE, PHONE_SCOPE, TOKEN_MAX_DAYS, users_db_session
 
 SCOPE = PHONE_SCOPE
+MUSIC_SCOPE = MUSIC_PHONE_SCOPE
 LETTERS = "abcdefghijkmnpqrstuvwxyz"  # no l or o: they read as 1 and 0 on a phone's keyboard
 GROUPS, GROUP_LEN = 4, 4
 MAX_PER_PERSON = 20
@@ -36,6 +41,9 @@ _DAY = 86400.0
 def _canonical(password: str) -> str:
     """The letters of a typed phone password: dashes and spaces left out, any case."""
     return "".join(ch for ch in str(password or "").lower() if ch not in "- ")
+
+
+canonical = _canonical  # the music server keeps these letters (music_phones.py)
 
 
 def _hash(canonical: str) -> str:
@@ -51,19 +59,19 @@ def new_password() -> str:
     return "-".join(letters[i : i + GROUP_LEN] for i in range(0, len(letters), GROUP_LEN))
 
 
-def _is_device(scopes_json: Any) -> bool:
+def _is_device(scopes_json: Any, scope: str = SCOPE) -> bool:
     try:
-        return json.loads(scopes_json or "[]") == [SCOPE]
+        return json.loads(scopes_json or "[]") == [scope]
     except (TypeError, ValueError):
         return False
 
 
-def make(user_id: str, name: str, db_path: str | None = None) -> tuple[str, dict[str, Any]]:
+def make(user_id: str, name: str, db_path: str | None = None, scope: str = SCOPE) -> tuple[str, dict[str, Any]]:
     """A new phone password for the person, shown this once. At most MAX_PER_PERSON each."""
     name = " ".join(str(name or "").split())[:64]
     if not name:
         raise ValueError("Give the phone a name.")
-    if len(listing(user_id, db_path)) >= MAX_PER_PERSON:
+    if len(listing(user_id, db_path, scope)) >= MAX_PER_PERSON:
         raise ValueError(f"At most {MAX_PER_PERSON} phone passwords each. Remove one you no longer use first.")
     password = new_password()
     now = time.time()
@@ -88,7 +96,7 @@ def make(user_id: str, name: str, db_path: str | None = None) -> tuple[str, dict
                 name,
                 _hash(_canonical(password)),
                 row["masked_token"],
-                json.dumps([SCOPE]),
+                json.dumps([scope]),
                 now,
                 row["expires_at"],
                 TOKEN_MAX_DAYS,
@@ -97,7 +105,7 @@ def make(user_id: str, name: str, db_path: str | None = None) -> tuple[str, dict
     return password, row
 
 
-def listing(user_id: str, db_path: str | None = None) -> list[dict[str, Any]]:
+def listing(user_id: str, db_path: str | None = None, scope: str = SCOPE) -> list[dict[str, Any]]:
     with users_db_session(db_path, readonly=True) as conn:
         rows = conn.execute(
             """
@@ -108,33 +116,35 @@ def listing(user_id: str, db_path: str | None = None) -> list[dict[str, Any]]:
         ).fetchall()
     out = []
     for r in rows:
-        if _is_device(r["scopes_json"]):
+        if _is_device(r["scopes_json"], scope):
             item = {k: r[k] for k in ("token_id", "name", "masked_token", "created_at", "expires_at", "last_used_at")}
             item["last_used_ip"] = r["last_used_ip"] or ""
             out.append(item)
     return out
 
 
-def remove(user_id: str, token_id: str, db_path: str | None = None) -> bool:
+def remove(user_id: str, token_id: str, db_path: str | None = None, scope: str = SCOPE) -> bool:
     """Removes one of the person's phone passwords (never another kind of token)."""
     with users_db_session(db_path) as conn:
         res = conn.execute(
             "DELETE FROM api_tokens WHERE token_id = ? AND user_id = ? AND scopes_json = ?",
-            (str(token_id), user_id, json.dumps([SCOPE])),
+            (str(token_id), user_id, json.dumps([scope])),
         )
         return (res.rowcount or 0) > 0
 
 
-def remove_all(user_id: str, db_path: str | None = None) -> list[str]:
+def remove_all(user_id: str, db_path: str | None = None, scope: str = SCOPE) -> list[str]:
     """Removes every one of the person's phone passwords (never another kind of token); their names."""
-    args = (str(user_id), json.dumps([SCOPE]))
+    args = (str(user_id), json.dumps([scope]))
     with users_db_session(db_path) as conn:
         rows = conn.execute("SELECT name FROM api_tokens WHERE user_id = ? AND scopes_json = ?", args).fetchall()
         conn.execute("DELETE FROM api_tokens WHERE user_id = ? AND scopes_json = ?", args)
     return [str(r["name"] or "") for r in rows]
 
 
-def check(username: str, password: str, db_path: str | None = None, now: float | None = None) -> dict[str, Any] | None:
+def check(
+    username: str, password: str, db_path: str | None = None, now: float | None = None, scope: str = SCOPE
+) -> dict[str, Any] | None:
     """The person a phone signs in as: their user name (any case) and one of their phone passwords
     that has not ended. None for anything else: the account password, an API token, a removed or
     ended phone password, a disabled account or a guest. Sign-in hours are not asked (decision 7)."""
@@ -157,7 +167,7 @@ def check(username: str, password: str, db_path: str | None = None, now: float |
             ).fetchone()
     except sqlite3.Error:
         return None
-    if not row or not _is_device(row["scopes_json"]) or row["status"] != "active" or row["role_id"] == "guest":
+    if not row or not _is_device(row["scopes_json"], scope) or row["status"] != "active" or row["role_id"] == "guest":
         return None
     if str(row["username"]).casefold() != str(username).strip().casefold():
         return None

@@ -124,6 +124,7 @@ NOT_CONTACTED = {
     "schemas.openxmlformats.org",
     "schemas.dmtf.org",  # XML namespaces of an exported machine's OVF description
     "calendarserver.org",  # XML namespaces of the CalDAV answers phones read (ADR 0026)
+    "subsonic.org",  # the XML namespace of the music server's answers to phone players (mkt-s)
     "apple.com",
     "www.vmware.com",
     "www.microsoft.com",  # the Windows 11 page a person opens; Kiboto downloads nothing from it

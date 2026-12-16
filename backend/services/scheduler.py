@@ -421,12 +421,17 @@ def _run_tv_sync(now: float) -> None:
 
 def _run_music_accounts(now: float) -> None:
     """The Navidrome accounts of the people who use Music on your phone, in line every hour while
-    Kiboto is connected to it (navidrome_phone)."""
+    Kiboto is connected to it (navidrome_phone); and the library of Kiboto's own music server,
+    scanned every hour while it is on (music_phones)."""
     try:
         from backend.services import navidrome_phone
 
         if navidrome_phone.due(now):
             on_its_own("Music accounts", navidrome_phone.tick, now)
+        from backend.services import music_phones
+
+        if music_phones.due(now):
+            on_its_own("Music library", music_phones.tick, now)
     except (OSError, ValueError) as e:
         logger.warning("[Scheduler] Music accounts failed: %s", e)
 

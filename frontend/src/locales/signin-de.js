@@ -94,6 +94,8 @@ export default {
   "err.list_too_many": "Es gibt bereits so viele Familienlisten wie möglich.",
   "err.mfa_setup_required": "Schalten Sie die Anmeldung in zwei Schritten ein, bevor Sie fortfahren: Ihre Rolle verlangt sie.",
   "err.mountpoints_outside": "Einige Dateisysteme dieses Pools würden außerhalb seines Ordners eingehängt. Stimmen Sie zuerst zu, sie zu verschieben.",
+  "err.music_not_for_you": "Gäste und Helfer nutzen den Musikserver nicht.",
+  "err.music_server_off": "Der Musikserver von Kiboto ist aus. Ein Administrator schaltet ihn unter Video-Einstellungen › Musik auf dem Telefon ein.",
   "err.netbird_failed": "NetBird konnte nicht eingerichtet werden.",
   "err.network": "Der Server war nicht erreichbar.",
   "err.next_bad_gateway": "Prüfen Sie die Verbindung zum Internet oder zum anderen Gerät und versuchen Sie es dann erneut.",

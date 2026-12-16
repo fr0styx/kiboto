@@ -636,6 +636,8 @@ Apps at a name of their own: an administrator can give an installed web app its 
 
 New pool setup has a guided path for drives of different sizes: Kiboto makes a btrfs pool that keeps two copies of every file. Before anything is made the sheet says how much space the chosen drives give, that any one drive may fail, and how much of the largest drive stays unused until another drive is added. Adding a drive to such a pool says the space it gives after, and the files being spread over the drives show in Jobs. Same-size pools are set up as before.
 
+Kiboto's own music server: phone players that speak Subsonic or OpenSubsonic (Symfonium, Amperfy, DSub, Feishin) can sign in to Kiboto itself at /rest/, with nothing to install. An administrator turns it on in Video settings › Music (off by default). It plays the shared folders called Music, scanned hourly while the drives are awake, and each person hears only what their folder rights open; guests and helpers get nothing, kids only within their sign-in hours. Players sign in with a music phone password from My account › Music (shown once, removable, gone with a new account password), never the account password. Artists, albums, songs, covers, search, album lists, random songs, stars, play counts and each person's own playlists; songs stream as they are or converted to MP3, AAC or Opus when the player asks. It answers over HTTPS on the home network and Tailscale only. Navidrome stays an optional catalog app.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

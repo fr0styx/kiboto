@@ -18,6 +18,7 @@ HOMES = {
     "backend/services/upload_sessions.py",  # uploads.db: phone uploads that resume
     "backend/services/video_meta.py",  # cache/videos_online/meta.db: films' and shows' details from TMDb
     "backend/services/contacts_store.py",  # contacts.db: contacts phones sync (CardDAV)
+    "backend/services/music_library.py",  # music_library.db: Kiboto's own music server (mkt-s)
     "backend/db_schema.py",  # migrations
 }
 CREATE = re.compile(r"CREATE\s+(VIRTUAL\s+)?(TABLE|INDEX|TRIGGER)", re.I)

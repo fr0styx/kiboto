@@ -1308,6 +1308,11 @@ from backend.api.caldav import router as caldav_router  # noqa: E402
 
 app.include_router(caldav_router)
 
+# Phone music players at /rest/ (Subsonic, Kiboto's own music server, mkt-s); off until turned on
+from backend.api.subsonic import router as subsonic_router  # noqa: E402
+
+app.include_router(subsonic_router)
+
 # The family portal: everything under /portal, its own sessions (ADR 0007)
 from backend.api.portal import router as portal_router  # noqa: E402
 

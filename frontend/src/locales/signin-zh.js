@@ -94,6 +94,8 @@ export default {
   "err.list_too_many": "家庭列表已达上限。",
   "err.mfa_setup_required": "请先开启两步登录再继续：你的角色要求这样做。",
   "err.mountpoints_outside": "此池的部分文件系统会挂载到其文件夹之外。请先同意移动它们。",
+  "err.music_not_for_you": "访客和帮手不使用音乐服务器。",
+  "err.music_server_off": "Kiboto 的音乐服务器已关闭。管理员可在 视频设置 › 手机上的音乐 中打开它。",
   "err.netbird_failed": "无法设置 NetBird。",
   "err.network": "无法连接到服务器。",
   "err.next_bad_gateway": "请检查与互联网或另一台设备的连接，然后重试。",

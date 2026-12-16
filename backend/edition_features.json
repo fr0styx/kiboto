@@ -411,6 +411,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "music_server_own": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "navidrome_phone": {
    "beside": "check",
    "linux": "check",

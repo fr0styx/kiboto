@@ -64,23 +64,26 @@ def carry_out(
 
 
 def _remove_phones(target: dict[str, Any], by: tuple[str, str]) -> list[str]:
-    """The person's calendar phone passwords removed; one api_token.removed line each, as when the
-    person removes one (api/calendar_phones.py)."""
+    """The person's phone passwords (calendars and music players) removed; one api_token.removed line
+    each, as when the person removes one (api/calendar_phones.py, api/music_own.py)."""
     from backend.services import calendar_devices
     from backend.users_db import log_security_event
 
-    names = calendar_devices.remove_all(target["id"])
-    for name in names:
-        try:
-            log_security_event(
-                "api_token.removed",
-                "success",
-                actor_id=by[0] or None,
-                actor_username=by[1] or None,
-                details={"name": name, "scopes": [calendar_devices.SCOPE], "target_user_id": target["id"]},
-            )
-        except (sqlite3.Error, OSError, ValueError):  # the audit log never stops the removal it records
-            logger.debug("[Users] a removed phone password was not recorded in the security log", exc_info=True)
+    names: list[str] = []
+    for scope in (calendar_devices.SCOPE, calendar_devices.MUSIC_SCOPE):
+        went = calendar_devices.remove_all(target["id"], scope=scope)
+        names += went
+        for name in went:
+            try:
+                log_security_event(
+                    "api_token.removed",
+                    "success",
+                    actor_id=by[0] or None,
+                    actor_username=by[1] or None,
+                    details={"name": name, "scopes": [scope], "target_user_id": target["id"]},
+                )
+            except (sqlite3.Error, OSError, ValueError):  # the audit log never stops the removal it records
+                logger.debug("[Users] a removed phone password was not recorded in the security log", exc_info=True)
     return names
 
 

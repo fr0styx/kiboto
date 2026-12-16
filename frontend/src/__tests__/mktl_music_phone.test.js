@@ -169,7 +169,7 @@ describe('Video settings › Music on your phone', () => {
     const lib = { adult: true, folders: [], reading: {} };
     const get = vi.fn(async (url) => (url === '/api/videos/library' ? lib : url === '/api/music/phone' ? M : null));
     const d = await settings.loadSettings(get);
-    expect(d.music).toEqual(M);
+    expect(d.music).toEqual({ ...M, own: null });
     expect(settings.sectionsFor(d).house.map((s) => s.id)).toContain('music');
     const kid = vi.fn(async (url) => (url === '/api/videos/library' ? { ...lib, adult: false } : M));
     const k = await settings.loadSettings(kid);

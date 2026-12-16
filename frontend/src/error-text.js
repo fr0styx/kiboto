@@ -71,6 +71,14 @@ const MESSAGES = {
     ),
   calendar_phones_full: () =>
     t('err.calendar_phones_full', 'At most 20 phone passwords each. Remove one you no longer use first.'),
+  music_phones_full: () =>
+    t('err.calendar_phones_full', 'At most 20 phone passwords each. Remove one you no longer use first.'),
+  music_server_off: () =>
+    t(
+      'err.music_server_off',
+      'Kiboto’s music server is off. An administrator turns it on in Video settings › Music on your phone.'
+    ),
+  music_not_for_you: () => t('err.music_not_for_you', 'Guests and helpers don’t use the music server.'),
   calendar_full: () =>
     t('err.calendar_full', 'At most 20,000 events and tasks each. Delete some you no longer need first.'),
   calendar_mail_cap: () =>
