@@ -91,8 +91,10 @@ def test_every_release_is_promoted_at_once_after_its_checks():
         in release
     )
     assert "actions: write" in release[: release.index("steps:")]
+    pick_steps = "\n".join(str(s.get("run", "")) for s in wf["jobs"]["pick"]["steps"])
     steps = "\n".join(str(s.get("run", "")) for s in wf["jobs"]["promote"]["steps"])
-    assert "HOLD" in steps and "cosign verify" in steps
+    assert "HOLD" in pick_steps and "pick" in wf["jobs"]["promote"]["needs"]
+    assert "cosign verify" in steps
     assert ':latest${suffix}" -t "$image:stable${suffix}' in steps
     assert 'for image in "$IMAGE" "$OLD_IMAGE"' in steps  # the old name too, until 2.2
     assert "prerelease=false" in steps
