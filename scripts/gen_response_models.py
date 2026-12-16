@@ -368,10 +368,10 @@ def main(samples_path: str, out_path: str) -> None:
                     break
     for key, changes in VARIES.items():  # answers the recording machine never gave
         if isinstance(first.get(key), dict):
-            for field, value in changes:
-                body = {k: v for k, v in first[key].items() if k != field}
+            for field_name, value in changes:
+                body = {k: v for k, v in first[key].items() if k != field_name}
                 if value is not _ABSENT:
-                    body[field] = value
+                    body[field_name] = value
                 shapes[key].add(body)
     w = Writer()
     registry: list[tuple[str, str]] = []
