@@ -345,6 +345,13 @@ def _pause_faces(_id: str, on: bool) -> bool:
     return photo_faces.hold(on)
 
 
+def _media_pools() -> list[Job]:
+    """Media pools' SnapRAID runs (mkt-v): a sync, scrub or rebuild with its percent, or a held sync."""
+    from backend.services import snapraid_pools
+
+    return snapraid_pools.jobs()
+
+
 def _pause_check(job_id: str, on: bool) -> bool:
     """storage:check:<pool>'s scrub, paused or resumed where its file system keeps the place."""
     from backend.services import scrub_pause
@@ -361,6 +368,7 @@ SOURCES.update(
         "smart": (_smart_tests, None),
         "storage": (_storage_checks, None),
         "faces": (_faces, None),
+        "media": (_media_pools, None),
     }
 )
 PAUSERS.update(

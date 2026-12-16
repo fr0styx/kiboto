@@ -48612,6 +48612,149 @@
     "title": "MediaOrganizePreviewRequest",
     "type": "object"
    },
+   "MediaPoolCreateIn": {
+    "properties": {
+     "confirm_name": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Confirm Name",
+      "type": "string"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "data": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 24,
+      "title": "Data",
+      "type": "array"
+     },
+     "erase_existing_data": {
+      "default": false,
+      "title": "Erase Existing Data",
+      "type": "boolean"
+     },
+     "name": {
+      "maxLength": 32,
+      "title": "Name",
+      "type": "string"
+     },
+     "parity": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2,
+      "title": "Parity",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "MediaPoolCreateIn",
+    "type": "object"
+   },
+   "MediaPoolHoldIn": {
+    "properties": {
+     "choice": {
+      "pattern": "^(sync_anyway|look_first)$",
+      "title": "Choice",
+      "type": "string"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "choice"
+    ],
+    "title": "MediaPoolHoldIn",
+    "type": "object"
+   },
+   "MediaPoolPlanIn": {
+    "properties": {
+     "data": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 24,
+      "title": "Data",
+      "type": "array"
+     },
+     "parity": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2,
+      "title": "Parity",
+      "type": "array"
+     }
+    },
+    "title": "MediaPoolPlanIn",
+    "type": "object"
+   },
+   "MediaPoolReplaceIn": {
+    "properties": {
+     "disk": {
+      "pattern": "^[a-z][a-z0-9]{1,31}$",
+      "title": "Disk",
+      "type": "string"
+     },
+     "slot": {
+      "pattern": "^(d[1-9][0-9]?|p[12])$",
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "slot",
+     "disk"
+    ],
+    "title": "MediaPoolReplaceIn",
+    "type": "object"
+   },
+   "MediaPoolRunIn": {
+    "properties": {
+     "action": {
+      "pattern": "^(sync|diff|scrub)$",
+      "title": "Action",
+      "type": "string"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "title": "MediaPoolRunIn",
+    "type": "object"
+   },
+   "MediaPoolScheduleIn": {
+    "properties": {
+     "scrub_day": {
+      "pattern": "^(mon|tue|wed|thu|fri|sat|sun)$",
+      "title": "Scrub Day",
+      "type": "string"
+     },
+     "sync_at": {
+      "pattern": "^\\d\\d:\\d\\d$",
+      "title": "Sync At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sync_at",
+     "scrub_day"
+    ],
+    "title": "MediaPoolScheduleIn",
+    "type": "object"
+   },
    "MediaScanRequest": {
     "properties": {
      "media_path": {
@@ -130675,6 +130818,374 @@
     "summary": "Erase Drive",
     "tags": [
      "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/media-pools": {
+   "get": {
+    "description": "The media pools, each with its drives, when the safety copy last matched the files, how many\nfiles are not protected yet, the scrub's age, a run under way and a held sync.",
+    "operationId": "media_pools_list_api_v1_storage_media_pools_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pools List Api V1 Storage Media Pools Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Media Pools List",
+    "tags": [
+     "Media pools"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Makes a media pool: erases the drives, so the name is typed again and the password asked.",
+    "operationId": "media_pool_create_api_v1_storage_media_pools_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaPoolCreateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pool Create Api V1 Storage Media Pools Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Media Pool Create",
+    "tags": [
+     "Media pools"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/media-pools/plan": {
+   "post": {
+    "description": "What the sheet says before anything is made: the space the drives give and what is wrong.",
+    "operationId": "media_pool_plan_api_v1_storage_media_pools_plan_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaPoolPlanIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pool Plan Api V1 Storage Media Pools Plan Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Media Pool Plan",
+    "tags": [
+     "Media pools"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/media-pools/{name}/hold": {
+   "post": {
+    "description": "A held sync: \"Look first\" lists what would be removed (the sync stays held); \"Sync anyway\" asks the\npassword and runs the sync whatever it removes.",
+    "operationId": "media_pool_hold_api_v1_storage_media_pools__name__hold_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaPoolHoldIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pool Hold Api V1 Storage Media Pools  Name  Hold Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Media Pool Hold",
+    "tags": [
+     "Media pools"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/media-pools/{name}/replace": {
+   "post": {
+    "description": "Replace a failed drive: the new drive is erased and mounted in its place, then its files are\nrebuilt from the safety copy and checked, shown in Jobs.",
+    "operationId": "media_pool_replace_api_v1_storage_media_pools__name__replace_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaPoolReplaceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pool Replace Api V1 Storage Media Pools  Name  Replace Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Media Pool Replace",
+    "tags": [
+     "Media pools"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/media-pools/{name}/run": {
+   "post": {
+    "description": "Protect now (a sync, held like the nightly one when too much would be removed), look for changed\nfiles (diff), or check a share of the safety copy (scrub). Returns at once; the list shows the run.",
+    "operationId": "media_pool_run_api_v1_storage_media_pools__name__run_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaPoolRunIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pool Run Api V1 Storage Media Pools  Name  Run Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Media Pool Run",
+    "tags": [
+     "Media pools"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/media-pools/{name}/schedule": {
+   "put": {
+    "description": "When the nightly sync runs (the household's time) and on which day the weekly scrub follows it.",
+    "operationId": "media_pool_schedule_api_v1_storage_media_pools__name__schedule_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaPoolScheduleIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pool Schedule Api V1 Storage Media Pools  Name  Schedule Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Media Pool Schedule",
+    "tags": [
+     "Media pools"
     ],
     "x-required-scopes": [
      "storage:admin"

@@ -41,9 +41,10 @@ def _pool_rows() -> list[dict[str, Any]]:
         from backend import door_places
 
         return [{"mountpoint": mp} for mp in door_places.live_pools()]
-    from backend.hardware.pal import pool_registry
+    from backend.hardware.pal import media_pool_rules, pool_registry
 
-    return pool_registry.load()
+    # a media pool's folder is a pool's too (mkt-v): it is in the door's record, not in pools.json
+    return pool_registry.load() + [{"mountpoint": mp} for mp in media_pool_rules.mounts()]
 
 
 def first_pool() -> str:

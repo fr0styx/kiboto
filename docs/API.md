@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1447 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1454 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -773,6 +773,18 @@ request and response schemas.
 | `GET` | `/api/v1/media/progress` | any of `shares:read`, `storage:read`, `system:view` | Where this person stopped in the file ({position: 0} when never played); a renamed or moved file keeps its place (it is known by its cont… |
 | `PUT` | `/api/v1/media/progress` | any of `shares:read`, `storage:read`, `system:view` | Keeps where this person is in the file; past 92% of the length it counts as finished |
 | `GET` | `/api/v1/media/progress/folder` | any of `shares:read`, `storage:read`, `system:view` | This person's places in the files directly inside a folder, for the marks on video thumbnails ({items: [{path, position, duration, finish… |
+
+### Media pools
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/storage/media-pools` | any of `storage:read`, `system:view` | The media pools, each with its drives, when the safety copy last matched the files, how many files are not protected yet, the scrub's age… |
+| `POST` | `/api/v1/storage/media-pools` | `storage:admin` | Makes a media pool: erases the drives, so the name is typed again and the password asked |
+| `POST` | `/api/v1/storage/media-pools/plan` | `storage:admin` | What the sheet says before anything is made: the space the drives give and what is wrong |
+| `POST` | `/api/v1/storage/media-pools/{name}/hold` | `storage:admin` | A held sync: "Look first" lists what would be removed (the sync stays held); "Sync anyway" asks the password and runs the sync whatever i… |
+| `POST` | `/api/v1/storage/media-pools/{name}/replace` | `storage:admin` | Replace a failed drive: the new drive is erased and mounted in its place, then its files are rebuilt from the safety copy and checked, sh… |
+| `POST` | `/api/v1/storage/media-pools/{name}/run` | `storage:admin` | Protect now (a sync, held like the nightly one when too much would be removed), look for changed files (diff), or check a share of the sa… |
+| `PUT` | `/api/v1/storage/media-pools/{name}/schedule` | `storage:admin` | When the nightly sync runs (the household's time) and on which day the weekly scrub follows it |
 
 ### Metrics
 

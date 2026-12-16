@@ -229,6 +229,7 @@ def fill_from_pool(top: str) -> dict[str, str]:
 
 
 POOL_KINDS = ("zfs", "btrfs", "ext4", "xfs")
+MEDIA_POOL = ("fuse.mergerfs", "kiboto-media-")  # a media pool's folder (media_pool_rules.FSNAME, mkt-v)
 
 
 def _mounts(mountinfo: str) -> list[tuple[str, str, str]]:
@@ -253,14 +254,14 @@ def _unescape(raw: str) -> str:
 
 def live_pools(mountinfo: str = "/proc/self/mountinfo") -> list[str]:
     """The top folders of the pools mounted now, strictly inside the storage root (POOL_PATH): what
-    the kernel has mounted there (a ZFS pool's own top dataset, a btrfs, ext4 or XFS filesystem),
-    leaving out what is mounted inside one of them. Never the pool list the web process writes."""
+    the kernel has mounted there (a ZFS pool's own top dataset, a btrfs, ext4 or XFS filesystem, a
+    media pool's mergerfs folder named by the door), leaving out what is mounted inside one of them. Never the pool list the web process writes."""
     root = os.path.realpath(config.POOL_PATH).rstrip("/") + "/"
     found = sorted(
         {
             mp
             for mp, fstype, source in _mounts(mountinfo)
-            if fstype in POOL_KINDS
+            if (fstype in POOL_KINDS or (fstype == MEDIA_POOL[0] and source.startswith(MEDIA_POOL[1])))
             and mp.startswith(root)
             and not (fstype == "zfs" and "/" in source)  # a dataset inside a pool
         }

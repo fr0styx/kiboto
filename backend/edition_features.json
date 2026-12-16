@@ -401,6 +401,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "media_pools": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "merged_folders": {
    "beside": "host",
    "linux": "yes",

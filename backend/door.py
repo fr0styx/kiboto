@@ -40,6 +40,8 @@ LONG = {  # seconds an operation may take, where the default is too short
     "sysmove.drop": 3600,
     "sysmove.halt": 900,
     "button.wait": 3700,  # waits for a press of the COPY button, up to an hour
+    "media_pool.create": 3600,  # formats and mounts every drive of a new media pool (mkt-v)
+    "media_pool.replace": 1200,
     "merge.add": 300,  # moves the folder aside and waits for the merge to come up
     "merge.remove": 300,
     "merge.ensure": 300,

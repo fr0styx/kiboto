@@ -49,6 +49,14 @@
           "note": "New pool setup has a guided \"Drives of different sizes\" path: a btrfs pool that keeps two copies of every file (data and metadata RAID1), so any one drive may fail. Before anything is made it says how much space the chosen drives give and how much of the largest drive stays unused until another drive is added (12, 6 and 4 TB give about 10 TB; 2 TB of the 12 TB drive waits). Adding a drive to such a pool says the space it gives after, then spreads the files over the drives in the background, shown in Jobs (it cannot be paused). Same-size pools are set up as before. Tried in tests."
         },
         {
+          "id": "media_pools",
+          "name": "Media pools: drives of any size with a safety drive (SnapRAID)",
+          "beside": "no",
+          "linux": "no",
+          "os": "check",
+          "note": "A media pool keeps each drive's own file system and shows the drives as one folder (mergerfs); one drive, or two from five drives for files on, keeps a SnapRAID safety copy, so a whole drive's files come back after one failure. Every safety drive must be at least as large as the largest drive for files. Each night (03:00 unless changed) a sync brings the safety copy up to date, and once a week a scrub checks a share of it; both show in Jobs. A sync that would remove more than 50 files or 5% of them waits and the administrators are told; an administrator chooses Sync anyway or Look first. Changes since the last sync are not protected yet. Replace a drive formats the new drive and rebuilds its files from the safety copy. Kiboto OS only. Tried in tests."
+        },
+        {
           "id": "drive_replace",
           "name": "Replace a failed drive from the app",
           "beside": "host",

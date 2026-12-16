@@ -319,6 +319,12 @@ def _run_pool_checks(now: float) -> None:
         protection_jobs.run_scrubs_due(now)  # monthly scrubs where Kiboto owns the pools (REL-12)
     except Exception as e:
         logger.warning("[Scheduler] Monthly scrub failed: %s", e)
+    try:
+        from backend.services import snapraid_pools
+
+        snapraid_pools.tick(now)  # media pools: the nightly sync, the weekly scrub, held syncs told (mkt-v)
+    except (OSError, ValueError, RuntimeError, LookupError) as e:
+        logger.warning("[Scheduler] Media pools failed: %s", e)
 
 
 def _run_drive_notes(now: float) -> None:

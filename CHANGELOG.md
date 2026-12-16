@@ -640,6 +640,8 @@ Kiboto's own music server: phone players that speak Subsonic or OpenSubsonic (Sy
 
 Videos: Sign in on TVs with Kiboto. An administrator turns it on in Video settings › TV (off by default); each person then signs a TV in to their own Jellyfin account by typing the code it shows in Jellyfin's Quick Connect into My account › TV, on a computer or a phone. Kiboto keeps an account for each person who may watch, with a password only Kiboto knows, kept sealed; no plugin is needed. Wrong codes are limited and each sign-in is in Activity. Turning it off leaves the accounts; an administrator can remove them.
 
+Storage: media pools on Kiboto OS (system side and API; the screens follow). Drives of any size, each with its own file system, show as one folder for shares, and one safety drive (two from five drives on) keeps a SnapRAID copy that can rebuild any one failed drive. A safety drive smaller than the largest drive is refused. The copy is brought up to date every night at 03:00 and checked a little each week, as Jobs at idle priority. If a night's update would remove more than 50 files or 5 % of them, it waits and administrators are told; they look first or update anyway. A failed drive is replaced with a guided rebuild. Off until someone makes one; existing pools are unchanged.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

@@ -55,6 +55,7 @@
  "backend/services/security_updates.py": 1,
  "backend/services/sftp_engine.py": 1,
  "backend/services/sftp_front.py": 1,
+ "backend/services/snapraid_runner.py": 1,
  "backend/services/ssh_admin.py": 1,
  "backend/services/system_disk_move.py": 1,
  "backend/services/tiering.py": 1,

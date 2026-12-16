@@ -772,6 +772,11 @@ def _no_background_threads_of_their_own(monkeypatch):
     monkeypatch.setattr(app_self_install, "threading", types.SimpleNamespace(Thread=_NotStarted))
     monkeypatch.setattr(video_gpu, "threading", types.SimpleNamespace(Thread=_NotStarted))
     monkeypatch.setattr(vm_compact, "threading", types.SimpleNamespace(Thread=_NotStarted, Event=threading.Event))
+    # mkt-v: the media-pool runner's reader thread only ever reads a snapraid it started; no test starts the
+    # machine's own snapraid (a test of the runner puts in a stand-in script and its thread then runs)
+    from backend.services import snapraid_runner
+
+    monkeypatch.setattr(snapraid_runner, "SNAPRAID", "/nonexistent/kiboto-test/snapraid")
 
 
 # Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so

@@ -24,7 +24,7 @@ from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.fsutil import atomic_write_json, child_path, held_path, read_small_file
 from backend.hardware import findmnt_said, fs_quota
 from backend.hardware.pal import base as pal_base
-from backend.hardware.pal import pool_registry, pool_rules, system_disk, worm_locks
+from backend.hardware.pal import media_pool_rules, pool_registry, pool_rules, system_disk, worm_locks
 from backend.hardware.pal.base import (
     NetworkShare,
     PlatformCapabilities,
@@ -3274,6 +3274,8 @@ def _discover_block_mount_pools(
             continue
         if adapter._is_os_overlay_or_emmc(mp) or mp in claimed_mount_paths:
             continue
+        if mp.startswith(media_pool_rules.MEDIA_ROOT + "/"):
+            continue  # a drive of a media pool (mkt-v): shown with its pool, never as a pool of its own
         if any(p.id == os.path.basename(dev) or p.mountpoint == mp for p in existing + out) or dev in claimed_devices:
             continue
         try:

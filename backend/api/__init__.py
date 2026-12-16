@@ -63,6 +63,7 @@ from backend.api.machine import router as machine_router
 from backend.api.malware_scan import router as malware_scan_router
 from backend.api.mcp import router as mcp_router
 from backend.api.media import router as media_router
+from backend.api.media_pools import router as media_pools_router
 from backend.api.media_progress import router as media_progress_router
 from backend.api.metrics import router as metrics_router
 from backend.api.music_own import router as music_own_router
@@ -304,6 +305,7 @@ api_router.include_router(drive_check_router)  # the check for a new drive, star
 api_router.include_router(spare_copy_router)  # a failing drive copied to a spare (ADR 0018), never by itself unless set
 api_router.include_router(iscsi_router)  # disks for other computers over iSCSI, off by default
 api_router.include_router(tiering_router)  # old files move to the slow pool at night, off for every folder
+api_router.include_router(media_pools_router)  # media pools: SnapRAID + mergerfs, Kiboto OS only (mkt-v)
 from backend.api.app_care import router as app_care_router  # noqa: E402
 
 api_router.include_router(app_care_router)  # the Apps page: dismissals, update jobs, notes, wiring, run -> Compose

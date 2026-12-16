@@ -704,6 +704,18 @@ def _merge(name: str) -> Callable[..., Any]:
     return run
 
 
+def _media_pool(name: str) -> Callable[..., Any]:
+    """Media pools (mkt-v): snapraid_pool_door checks every argument against the machine's own drive
+    list and the door's own record of its media pools."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import snapraid_pool_door
+
+        return getattr(snapraid_pool_door, name)(**kw)
+
+    return run
+
+
 def _tier_move(**kw: Any) -> Any:
     from backend.services import tiering
 
@@ -1879,6 +1891,18 @@ OPERATIONS: dict[str, Operation] = {
     "replication.close_copy": Operation(_replication("close_copy_here"), {"job": MAP}, max_len=512),
     "replication.check_copy": Operation(_replication("check_copy_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
     "button.wait": Operation(_button_wait, {"seconds": NUMBER}, at_once=2),  # one more across a restart
+    # media pools (mkt-v): drives of any size with a SnapRAID safety copy, joined by mergerfs. create
+    # formats only whole drives the machine lists now and nothing uses (never the system disk); run
+    # starts one SnapRAID run of a pool the door made; replace puts a new drive in a failed one's place
+    "media_pool.create": Operation(
+        _media_pool("create_here"), {"name": TEXT, "data": LIST, "parity": LIST}, max_len=32, at_once=1
+    ),
+    "media_pool.run": Operation(
+        _media_pool("run_here"), {"name": TEXT, "action": TEXT, "disk": TEXT, "force": ON}, max_len=32
+    ),
+    "media_pool.replace": Operation(
+        _media_pool("replace_here"), {"name": TEXT, "slot": TEXT, "disk": TEXT}, max_len=32, at_once=1
+    ),
     "merge.add": Operation(
         _merge("add_here"),
         {"name": TEXT, "path": TEXT, "slow_mount": TEXT, "slow_pool": TEXT},
