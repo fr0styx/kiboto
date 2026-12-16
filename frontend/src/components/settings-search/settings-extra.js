@@ -71,6 +71,7 @@ export const DRAWN = [
   ['machine-ssh-mount', 'machine.ssh', 'Command line over the network (SSH)', '', ''],
   ['machine-bridge-mount', 'machine.bridge', 'Virtual machines on the home network', '', ''],
   ['machine-power-mount', 'pp.btn_label', 'Power mode', '', ''],
+  ['hw-gpu-mount', 'nvd.use', "Use NVIDIA's own driver (closed-source)", '', ''],
   ['machine-services-mount', 'hsvc.btn_label', 'System services', '', ''],
   ['machine-boot-mount', 'hbe.btn_label', 'Copies before updates', '', ''],
   [

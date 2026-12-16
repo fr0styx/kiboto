@@ -34,3 +34,38 @@ The Hardware page used to list them all; they are now where you would look for t
 - The array's state, drives, parity check and mover: **Storage → Pools → Storage details**.
 - The AI chip: **Kib → Advanced**.
 - The load, beside the cores that share it: **Performance → Right now** (with Advanced on).
+
+## NVIDIA graphics cards
+
+**Settings → Hardware & power → Graphics** (administrators). On Kiboto OS with an NVIDIA card,
+"Use NVIDIA's own driver (closed-source)" is off: Debian starts the card on its open driver
+(nouveau), which cannot convert videos or run AI models. Intel and AMD graphics need nothing
+installed.
+
+Turning it on asks first, then installs Debian's `nvidia-kernel-dkms`, `nvidia-driver` and
+`firmware-misc-nonfree`, with Debian's `non-free` component added in a file of its own
+(`/etc/apt/sources.list.d/kiboto-nvidia.sources`). It runs in the background and takes a few
+minutes; the page says when it is done or why it did not finish. Turning it off removes
+`nvidia-kernel-dkms` and `nvidia-driver` and that file again. Both are written to the security
+log. Kiboto's root service does the work and installs only that fixed list, never a package named
+by the page.
+
+To do the same by hand at the NAS's command line (SSH, as the `kibadmin` account):
+
+```sh
+printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie trixie-updates\nComponents: non-free\n\nTypes: deb\nURIs: http://security.debian.org/debian-security\nSuites: trixie-security\nComponents: non-free\n' | sudo tee /etc/apt/sources.list.d/kiboto-nvidia.sources
+sudo apt-get update
+sudo apt-get install -y nvidia-kernel-dkms nvidia-driver firmware-misc-nonfree
+```
+
+- **Restart.** The driver loads at the next start. Kiboto never restarts the NAS by itself:
+  restart it from the power menu when nobody is using it. The page then says the card runs on
+  NVIDIA's driver.
+- **Secure Boot.** DKMS signs the driver with the machine's own key, the one Kiboto enrolled
+  for ZFS at install, so nothing more is needed. If that key still waits to be enrolled, do
+  the step at the NAS's screen first.
+- **What uses it.** Videos' "Use the graphics chip" (its test clip shows whether conversions
+  can use the card) and apps that ask for an NVIDIA card, such as Kib's AI server. Apps in
+  containers also need NVIDIA's Container Toolkit, from NVIDIA's own package source; Kiboto
+  does not add it.
+- **Kiboto Companion.** Drivers belong to the host system: install NVIDIA's driver there.

@@ -645,6 +645,14 @@ def _packages(name: str) -> Callable[[], Any]:
     return run
 
 
+def _nvidia(on: bool) -> bool:
+    """NVIDIA's own driver on or off (Settings › Hardware & power › Graphics). Only on/off comes in:
+    the packages and the package source are nvidia_driver's own fixed lists, never the caller's."""
+    from backend.services import nvidia_driver
+
+    return nvidia_driver._start_here(on)
+
+
 def _sftp(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import sftp_engine
@@ -1988,6 +1996,7 @@ OPERATIONS: dict[str, Operation] = {
     "packages.host_set": Operation(_packages("host_set"), {}),
     "packages.security": Operation(_packages("security"), {}),
     "packages.debian_updates": Operation(_debian_updates, {}),
+    "packages.nvidia": Operation(_nvidia, {"on": ON}),
     "disks.smartctl": Operation(_smartctl, {"args": LIST, "limit": (int, float)}, max_len=64),
     "smart.self_test": Operation(_self_test, {"dev_name": TEXT, "action": TEXT}, max_len=32),
     # the new-drive check's write pass: drive_write_pass.span checks the drive again every time

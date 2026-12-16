@@ -1314,6 +1314,7 @@ export function initManagement() {
         import('./power-schedule-card.js').then((m) => m.renderPowerScheduleCard()).catch(() => {}); // audit A10
         import('./management/machine-card.js').then((m) => m.renderMachineCard()).catch(() => {}); // CPU power mode
         import('./heat-shutdown-card.js').then((m) => m.renderHeatShutdownCard()).catch(() => {}); // hardware extra
+        import('./management/nvidia-driver.js').then((m) => m.renderGraphics()).catch(() => {}); // Graphics (mkt-m)
       } else if (targetId === 'mgmt-sec-system-group') {
         sectionName = t('mgmt.system_title', 'System & Identity');
         import('./management/machine-card.js').then((m) => m.renderMachineCard()).catch(() => {});

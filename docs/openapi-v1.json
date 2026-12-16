@@ -51860,6 +51860,159 @@
     "title": "NutServerRequest",
     "type": "object"
    },
+   "NvidiaCard": {
+    "properties": {
+     "driver": {
+      "title": "Driver",
+      "type": "string"
+     },
+     "pci_id": {
+      "title": "Pci Id",
+      "type": "string"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "slot",
+     "pci_id",
+     "driver"
+    ],
+    "title": "NvidiaCard",
+    "type": "object"
+   },
+   "NvidiaDriverChoice": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "NvidiaDriverChoice",
+    "type": "object"
+   },
+   "NvidiaDriverStatus": {
+    "properties": {
+     "busy": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Busy"
+     },
+     "can_switch": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Can Switch"
+     },
+     "cards": {
+      "items": {
+       "$ref": "#/components/schemas/NvidiaCard"
+      },
+      "title": "Cards",
+      "type": "array"
+     },
+     "commands": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commands"
+     },
+     "docs": {
+      "title": "Docs",
+      "type": "string"
+     },
+     "failed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failed"
+     },
+     "in_use": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "In Use"
+     },
+     "installed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Installed"
+     },
+     "managed": {
+      "title": "Managed",
+      "type": "boolean"
+     },
+     "restart": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Restart"
+     },
+     "secure_boot": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Secure Boot"
+     }
+    },
+    "required": [
+     "managed",
+     "cards",
+     "docs"
+    ],
+    "title": "NvidiaDriverStatus",
+    "type": "object"
+   },
    "OAuthExchangeRequest": {
     "properties": {
      "redirect_url": {
@@ -135846,6 +135999,79 @@
      }
     },
     "summary": "Put Machine Ntp",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/nvidia": {
+   "get": {
+    "description": "Settings \u203a Hardware & power \u203a Graphics: the NVIDIA cards found, whether NVIDIA's own driver is\ninstalled and in use, whether it is being installed or removed now, and the commands that install\nit by hand. Kiboto Companion: `managed: false` and the cards only, as the host owns its drivers.",
+    "operationId": "get_nvidia_driver_api_v1_system_machine_nvidia_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NvidiaDriverStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Nvidia Driver",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Installs (on) or removes (off) NVIDIA's own driver on Kiboto OS, in a unit of its own through\nthe host door's `packages.nvidia` (only on/off; the packages are Kiboto's fixed list). Never\nrestarts the machine: the driver loads at the next start. Written to the security log.",
+    "operationId": "put_nvidia_driver_api_v1_system_machine_nvidia_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NvidiaDriverChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NvidiaDriverStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Nvidia Driver",
     "tags": [
      "System"
     ],

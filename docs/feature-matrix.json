@@ -1264,6 +1264,14 @@
           "note": "Lists attached PCIe cards (GPUs, NVMe controllers, HBAs, NICs with kernel driver and IOMMU group) and USB peripherals (UPS, dongles, hubs) using lspci/lsusb with sysfs fallback."
         },
         {
+          "id": "nvidia_driver",
+          "name": "NVIDIA's own graphics driver (Settings › Hardware & power › Graphics)",
+          "beside": "host",
+          "linux": "host",
+          "os": "check",
+          "note": "Kiboto OS with an NVIDIA card: \"Use NVIDIA's own driver (closed-source)\" is off, with the card and the driver it runs on. Turning it on (asked first) installs Debian's NVIDIA packages from a fixed list through Kiboto's root service, in the background; off removes them; both are in the security log. The page also gives the commands to run by hand and links the docs, and says when a restart is needed (Kiboto never restarts the NAS by itself), what Secure Boot means for the driver and what uses it. On the Companion the host installs drivers. Tried in tests with stand-in cards, not yet with a real NVIDIA card."
+        },
+        {
           "id": "host_pcie_links",
           "name": "PCIe link negotiation & bandwidth bottleneck auditor",
           "beside": "view",

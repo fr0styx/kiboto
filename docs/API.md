@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1425 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1427 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1419,6 +1419,8 @@ request and response schemas.
 | `GET` | `/api/v1/system/machine/mounts` | any of `system:view`, `system:config` | Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts |
 | `GET` | `/api/v1/system/machine/ntp` | `system:config` | Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS |
 | `PUT` | `/api/v1/system/machine/ntp` | `system:config` | Configures custom NTP time servers (or clears to system defaults) on Kiboto OS |
+| `GET` | `/api/v1/system/machine/nvidia` | `system:config` | Settings › Hardware & power › Graphics: the NVIDIA cards found, whether NVIDIA's own driver is installed and in use, whether it is being… |
+| `PUT` | `/api/v1/system/machine/nvidia` | `system:config` | Installs (on) or removes (off) NVIDIA's own driver on Kiboto OS, in a unit of its own through the host door's `packages.nvidia` (only on/… |
 | `GET` | `/api/v1/system/machine/pcie-links` | any of `system:view`, `system:config` | Returns PCIe endpoint link speed/width negotiation and flags downgraded links |
 | `GET` | `/api/v1/system/machine/power-profile` | any of `system:view`, `system:config` | Returns live CPU frequency scaling governor, EPP, clock speeds, and active power profile |
 | `PUT` | `/api/v1/system/machine/power-profile` | `system:config` | Switches CPU power profile (powersave, balanced, performance) on Kiboto OS and persists across reboots |

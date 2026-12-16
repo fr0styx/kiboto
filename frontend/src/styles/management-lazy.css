@@ -1313,6 +1313,17 @@ dialog.drive-guide::backdrop {
 .hwo-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--kb-line-8); background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
 .hwo-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .hwo-none { font-size: var(--kb-fs-xs); color: var(--muted); }
+/* Graphics: NVIDIA's own driver (mkt-m) */
+.hwo-gpu { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); }
+.hwo-gpu > .pw-sec-title, .hwo-gpu p { margin: 0; }
+#hw-gpu-mount { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.nvd-toggle { flex-shrink: 0; min-width: 24px; }
+.nvd-cards { margin: 0; padding-left: 18px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.nvd-cmds { margin: 0; max-height: 200px; overflow: auto; padding: 10px; border-radius: 6px; background: var(--kb-shade-40); border: 1px solid var(--kb-line-8); color: var(--kb-text-soft); font-family: ui-monospace, monospace; font-size: var(--kb-fs-xs); white-space: pre-wrap; word-break: break-all; }
+.nvd-hand > summary { display: flex; align-items: center; min-height: 24px; cursor: pointer; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.nvd-hand > .nvd-cmds { margin-top: 6px; }
+.hwo-gpu .nvd-err { color: var(--kb-text-crit); }
+.nvd-docs { align-self: flex-start; display: inline-flex; align-items: center; min-height: 24px; font-size: var(--kb-fs-xs); }
 .hwo .front-panel { margin: 0; }
 /* Front screen: the start-up and shutdown animation */
 .lcs-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--track); }

@@ -100,6 +100,8 @@ const WORDS = {
   'system.ntp_servers_set': ['seclog.time_servers', '{user} changed the time servers'],
   'system.power_profile_set': ['seclog.power_profile', '{user} changed the power profile'],
   'system.service_restart': ['seclog.service_restart', '{user} restarted a service'],
+  'system.nvidia_on': ['seclog.nvidia_on', "{user} had NVIDIA's own graphics driver installed"],
+  'system.nvidia_off': ['seclog.nvidia_off', "{user} had NVIDIA's own graphics driver removed"],
   'user.created_by_invite': ['seclog.joined', '{user} joined through an invite'],
   'user.lost_device': ['seclog.lost_device', '{user} reported a lost device'],
   'redfish.enabled': ['seclog.redfish_on', '{user} turned on Redfish management'],

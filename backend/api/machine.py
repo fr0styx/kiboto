@@ -652,6 +652,79 @@ async def get_machine_hardware_inventory() -> dict[str, Any]:
     }
 
 
+class NvidiaCard(BaseModel):
+    slot: str
+    pci_id: str
+    driver: str
+
+
+class NvidiaDriverStatus(BaseModel):
+    managed: bool
+    cards: list[NvidiaCard]
+    docs: str
+    installed: bool | None = None
+    in_use: bool | None = None
+    restart: bool | None = None
+    busy: bool | None = None
+    failed: str | None = None
+    secure_boot: str | None = None
+    can_switch: bool | None = None
+    commands: list[str] | None = None
+
+
+class NvidiaDriverChoice(BaseModel):
+    on: bool
+
+
+@router.get(
+    "/system/machine/nvidia",
+    response_model=NvidiaDriverStatus,
+    response_model_exclude_none=True,
+    dependencies=[Depends(require_scope("system:config"))],
+)
+async def get_nvidia_driver() -> dict[str, Any]:
+    """Settings › Hardware & power › Graphics: the NVIDIA cards found, whether NVIDIA's own driver is
+    installed and in use, whether it is being installed or removed now, and the commands that install
+    it by hand. Kiboto Companion: `managed: false` and the cards only, as the host owns its drivers."""
+    from backend.services import nvidia_driver
+
+    return await asyncio.to_thread(nvidia_driver.status)
+
+
+@router.put(
+    "/system/machine/nvidia",
+    response_model=NvidiaDriverStatus,
+    response_model_exclude_none=True,
+    dependencies=[Depends(require_scope("system:config"))],
+)
+async def put_nvidia_driver(
+    req: NvidiaDriverChoice, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Installs (on) or removes (off) NVIDIA's own driver on Kiboto OS, in a unit of its own through
+    the host door's `packages.nvidia` (only on/off; the packages are Kiboto's fixed list). Never
+    restarts the machine: the driver loads at the next start. Written to the security log."""
+    from backend import runtime
+    from backend.services import nvidia_driver
+    from backend.users_db import log_security_event
+
+    if not runtime.managed_host():
+        raise HTTPException(status_code=409, detail="Graphics drivers belong to the system Kiboto runs on.")
+    try:
+        started = await asyncio.to_thread(nvidia_driver.start, req.on)
+    except ValueError as e:  # a Kiboto update runs, a start from a copy, or no card
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if not started:
+        raise HTTPException(status_code=409, detail="NVIDIA's driver is being installed or removed already.")
+    log_security_event(
+        "system.nvidia_on" if req.on else "system.nvidia_off",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=getattr(principal, "username", None),
+        actor_ip=client_ip(request),
+    )
+    return await asyncio.to_thread(nvidia_driver.status)
+
+
 @router.get("/system/machine/logins", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_logins(limit: int = Query(default=40, ge=1, le=100)) -> dict[str, Any]:
     """Returns active host login sessions (`who`) and recent accepted/failed SSH auth events."""

@@ -224,6 +224,11 @@ where root acts (December 2026):
   then removed as not its own, with the lines of the restore itself. One settings restore at a
   time: a second one while one is checked or waits for the next start is refused (409
   restore_busy) before anything is asked, so it never takes the first one's permit away.
+- **Packages.** No operation installs a package the web process names. `packages.nvidia` (NVIDIA's
+  own graphics driver, Settings → Hardware & power → Graphics, December 2026) takes only on or off:
+  the package list, the package source file and its contents are `nvidia_driver`'s own, and the
+  door checks itself that this is Kiboto OS, that no Kiboto update runs and, to turn it on, that an
+  NVIDIA card is there.
 
 ## Risks
 

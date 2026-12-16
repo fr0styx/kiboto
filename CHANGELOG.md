@@ -614,6 +614,8 @@ Sync with your computer (Settings › Shared folders › Ways to connect): folde
 
 Music on your phone: the catalog's Navidrome now gets your Music folder read only at install, and Video settings › Music on your phone connects it to Kiboto with a Navidrome administrator's one-time sign-in (Kiboto keeps its own sealed account there, not the password). Each adult turns it on in My account › Music (off by default), gets their own Navidrome account and sets a player password Kiboto doesn't keep; the address to type in and known Subsonic players for Android, iPhone and iPad and computers are listed there. Turning it off closes an account Kiboto made without deleting it.
 
+Kiboto OS: Settings › Hardware & power › Graphics has "Use NVIDIA's own driver (closed-source)" for an NVIDIA card, off by default. Turning it on (asked first) installs Debian's NVIDIA driver packages in the background through Kiboto's root service, and turning it off removes them; both are in the security log. The page says when a restart is needed (Kiboto never restarts the NAS by itself), what Secure Boot means for the driver and what uses it, and gives the commands to do it by hand. On Kiboto Companion it says the host installs drivers.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

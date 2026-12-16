@@ -165,6 +165,7 @@
             </button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/cooling" data-mgmt-target="mgmt-sec-hardware" data-mgmt-pane="mgmt-pane-unraid" data-route="hardware"><span class="mgmt-sidebar-text" data-i18n="hw.sec_cooling">Cooling</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/nights" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="pw-auto-title" data-route="power"><span class="mgmt-sidebar-text" data-i18n="setcv.page_nights">Night and schedules</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/graphics" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="hwo-gpu" data-route="power" data-admin-only><span class="mgmt-sidebar-text" data-i18n="hw.f_graphics">Graphics</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/cpu" data-mgmt-target="mgmt-sec-ups" data-mgmt-pane="machine-power-mount" data-route="power" data-machine-only data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="pp.title">CPU power mode</span></button>
           </div>
           <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="system" aria-expanded="false" aria-controls="mgmt-pages-system" title="System" data-i18n-title="setx.system">
@@ -1601,7 +1602,7 @@
                     </div>
                   </div>
 
-                  <!-- Quieter at night, off by default (hardware extra): drawn by quiet-night-card.js -->
+                  <!-- quiet-night-card.js -->
                   <section id="quiet-night-card" hidden></section>
                 </div>
               </div>
@@ -1646,7 +1647,7 @@
               <div class="mgmt-detail-body">
                 <div id="hw-screen-power" class="hw-power-row"></div>
                 <div id="mgmt-pane-hardware-lcd-slot" class="mgmt-hardware-tab-slot"></div>
-                <!-- Start-up and shutdown animation, off by default, last (fpfix-a): drawn by lcd-splash-card.js -->
+                <!-- lcd-splash-card.js -->
                 <section id="lcd-splash-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
               </div>
             </div>
@@ -1663,7 +1664,7 @@
               </div>
             </div>
 
-            <!-- Card copies, beside the Copy button (SET-22 Storage 2, decision ST6); a list since frontcv-c -->
+            <!-- Card copies (SET-22, ST6; frontcv-c) -->
             <div id="mgmt-pane-copy" class="mgmt-tab-pane" style="display: none;">
               <section class="cpb-card cpb-history" aria-labelledby="copy-history-title">
                 <div class="cpb-head">
@@ -2012,6 +2013,11 @@
             </section>
             <!-- CPU power mode, on Kiboto OS (setui-b: from This machine): drawn by management/machine-card.js -->
             <div class="nsv-col-box" id="machine-power-mount" data-admin-only hidden></div>
+            <!-- Graphics: NVIDIA's own driver on Kiboto OS (mkt-m): drawn by management/nvidia-driver.js -->
+            <section id="hwo-gpu" class="hwo-gpu" aria-labelledby="hwo-gpu-title" data-admin-only>
+              <h3 class="pw-sec-title" id="hwo-gpu-title" data-i18n="hw.f_graphics">Graphics</h3>
+              <div id="hw-gpu-mount"></div>
+            </section>
 
 
 
@@ -2349,7 +2355,7 @@
             </div>
 
             <div id="mgmt-pane-security" class="mgmt-tab-pane sec-x">
-          <!-- setcv-e: Security check and Sign-in rules are two parts of this pane (settings-nav.js shows one) -->
+          <!-- setcv-e: Security check + Sign-in rules (settings-nav.js shows one) -->
           <div class="set-part" id="sec-check">
           <div class="mgmt-card-intro">
             <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-shield"/></svg> <span data-i18n="mgmt.sec_title">Security</span></div>
@@ -2998,7 +3004,7 @@
                 </div>
               </div>
 
-              <!-- Kernel, ZFS and Docker of a machine set up for Kiboto: drawn by host-set-card.js -->
+              <!-- host-set-card.js -->
               <div id="host-set-card" class="kb-card kb-card--divided" data-admin-only hidden></div>
               <div id="update-last-result" class="update-last-result kb-note--crit kb-box" role="status" hidden style="margin-bottom: 10px; padding: 10px 12px; font-size: var(--kb-fs-xs);"></div>
               <div class="ab-box-3" id="update-status-box">
