@@ -1,0 +1,158 @@
+<div id="smart-modal-overlay" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="smart-modal-title">
+  <div class="smart-modal-window">
+    <div class="smart-modal-header">
+      <span class="smart-modal-title" id="smart-modal-title">
+        <svg class="ic"><use href="#i-disk"/></svg> <span data-i18n="modal.smart_title">S.M.A.R.T. Diagnostics</span>
+      </span>
+      <div class="smo-row">
+        <button id="smart-modal-refresh" class="btn-icon smo-fs20" title="Refresh SMART data" data-i18n-title="ui.refresh_smart_data">↻</button>
+        <div class="os-window-controls">
+          <button class="win-btn min-btn" id="smart-modal-min" title="Minimize" data-i18n-title="window.minimize" aria-label="Minimize" data-i18n-aria-label="window.minimize"></button>
+          <button class="win-btn max-btn" id="smart-modal-max" title="Maximize" data-i18n-title="ui.maximize" aria-label="Maximize" data-i18n-aria-label="ui.maximize"></button>
+          <button class="win-btn close-btn" id="smart-modal-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
+        </div>
+      </div>
+    </div>
+    <!-- Segmented Navigation Tabs -->
+    <div class="smart-nav-tabs" id="smart-nav-tabs">
+      <button type="button" class="smart-tab-btn active" data-tab="health" id="smart-tab-btn-health">
+        <span class="tab-icon">🛡️</span> <span aria-hidden="true">🏥</span> <span data-i18n="modal.smart_tab_health">Health</span>
+      </button>
+      <button type="button" class="smart-tab-btn" data-tab="selftest" id="smart-tab-btn-selftest">
+        <span class="tab-icon">⚡</span> <span data-i18n="modal.smart_tab_selftest">Self-test & reports</span>
+      </button>
+      <button type="button" class="smart-tab-btn" data-tab="raw" id="smart-tab-btn-raw">
+        <span class="tab-icon">📜</span> <span aria-hidden="true">📜</span> <span data-i18n="modal.smart_tab_raw">All readings</span>
+      </button>
+    </div>
+
+    <div class="smart-panes-container">
+      <!-- PANE 1: Health & Velocity -->
+      <div id="smart-pane-health" class="smart-pane active">
+        <div id="smart-standby-banner" hidden>
+          <div>
+            <div class="ixssb-div1">
+              <span aria-hidden="true">💤</span> <span data-i18n="modal.smart_standby_title">Drive platters in low-power standby</span>
+            </div>
+            <div class="smo-xs-muted" data-i18n="modal.smart_standby_desc">
+              This drive is asleep to save power and wear. Health readings resume when it wakes.
+            </div>
+          </div>
+          <button id="smart-btn-wake-modal" type="button" class="btn-primary">
+            <span aria-hidden="true">⚡</span> <span data-i18n="modal.smart_wake_btn">Wake drive</span>
+          </button>
+        </div>
+        <div class="smart-meta-grid" id="smart-modal-grid">
+          <div class="smart-meta-cell"><span class="lbl" id="smart-lbl-1" data-i18n="modal.smart_device_model">Drive and model</span><span class="val" id="smart-meta-model">--</span></div>
+          <div class="smart-meta-cell"><span class="lbl" id="smart-lbl-2" data-i18n="modal.smart_serial_metric">Serial number</span><span class="val" id="smart-meta-serial">--</span></div>
+          <div class="smart-meta-cell"><span class="lbl" id="smart-lbl-3" data-i18n="modal.smart_health_status">Health</span><span class="val" id="smart-meta-health">--</span></div>
+          <div class="smart-meta-cell"><span class="lbl" id="smart-lbl-4" data-i18n="modal.smart_hours_readout">Hours in use</span><span class="val" id="smart-meta-hours">--</span></div>
+        </div>
+        <div class="smo-xs-box" id="smart-degradation-banner" hidden></div>
+      </div>
+
+      <!-- PANE 2: Self-Test & Reports -->
+      <div id="smart-pane-selftest" class="smart-pane">
+        <div class="smo-box" id="smart-actions-container">
+          <span class="smo-xs-bold-muted" data-i18n="modal.smart_self_tests">Self-tests:</span>
+          <button id="smart-btn-short-test" class="smart-test-action-btn"><span aria-hidden="true">▶</span> <span data-i18n="modal.smart_short_test">Run short test (~2m)</span></button>
+          <button id="smart-btn-extended-test" class="smart-test-action-btn"><span aria-hidden="true">▶</span> <span data-i18n="modal.smart_extended_test">Run extended test</span></button>
+          <button id="smart-btn-abort-test" class="smart-test-action-btn" hidden><span aria-hidden="true">⏹</span> <span data-i18n="modal.smart_abort_test">Abort test</span></button>
+          <span class="smo-xs-muted-2" id="smart-test-status"></span>
+        </div>
+
+        <!-- S.M.A.R.T. Active Self-Test Progress Card -->
+        <div id="smart-progress-card" class="smart-progress-card" hidden>
+          <div class="smart-progress-header">
+            <div class="smart-progress-label-wrap">
+              <span class="smart-progress-pulse-dot" id="smart-progress-pulse"></span>
+              <span id="smart-progress-status-desc" class="smart-progress-status-desc" data-i18n="modal.smart_test_in_progress">Self-test in progress...</span>
+            </div>
+            <div class="smart-progress-meta-wrap">
+              <span id="smart-progress-pct-label" class="smart-progress-pct-label">0%</span>
+              <span id="smart-progress-eta" class="smart-progress-eta" hidden></span>
+            </div>
+          </div>
+          <div class="smart-progress-track">
+            <div id="smart-progress-bar" class="smart-progress-bar smo-size"></div>
+          </div>
+        </div>
+
+        <!-- S.M.A.R.T. Executive Diagnostic Report Card -->
+        <div id="smart-latest-report-card" class="smart-report-card" hidden>
+          <div class="smart-report-header">
+            <div class="smo-row-2">
+              <span class="smart-report-badge-pill" id="smart-report-badge">✓ PASSED</span>
+              <span class="smart-report-meta" id="smart-report-meta" data-sample>Short Test • Completed</span>
+            </div>
+            <button id="smart-btn-copy-report" type="button" class="smart-btn-copy-report" title="Copy formatted SMART report to clipboard" data-i18n-title="ui.copy_formatted_smart_report_to">
+              <span id="smart-copy-report-icon">📋</span>
+              <span id="smart-copy-report-label" data-i18n="modal.smart_copy_report">Copy report</span>
+            </button>
+          </div>
+          <div class="smart-report-grid">
+            <div class="smart-report-metric">
+              <span class="lbl" data-i18n="modal.smart_report_surface">Surface &amp; sectors</span>
+              <span class="val" id="smart-report-lba" data-sample>0 Defects</span>
+            </div>
+            <div class="smart-report-metric">
+              <span class="lbl" data-i18n="modal.smart_report_temp">Test temp</span>
+              <span class="val" id="smart-report-temp">--</span>
+            </div>
+            <div class="smart-report-metric">
+              <span class="lbl" data-i18n="modal.smart_report_hours">Power-on hours</span>
+              <span class="val" id="smart-report-hours">--</span>
+            </div>
+            <div class="smart-report-metric">
+              <span class="lbl" data-i18n="modal.smart_report_routine">Test routine</span>
+              <span class="val" id="smart-report-type" data-sample>Short Offline</span>
+            </div>
+          </div>
+          <div class="smart-report-recommendation" id="smart-report-recommendation"></div>
+        </div>
+
+        <!-- S.M.A.R.T. Self-Test History Card -->
+        <div id="smart-test-history-card" class="smart-test-history-card">
+          <div class="smart-test-history-header">
+            <div class="smo-row-2">
+              <span class="smart-test-history-title" data-i18n="modal.smart_test_history_title">Self-test results</span>
+              <span class="smart-test-count-badge" id="smart-test-count-badge">0</span>
+            </div>
+          </div>
+          <div class="smart-test-history-table-wrap" tabindex="0">
+            <table class="smart-test-table" id="smart-test-history-table">
+              <thead>
+                <tr>
+                  <th class="smo-size-2">#</th>
+                  <th data-i18n="modal.smart_col_type">Test type</th>
+                  <th data-i18n="modal.smart_col_status">Status / result</th>
+                  <th data-i18n="modal.smart_col_hours">Lifetime hours</th>
+                  <th data-i18n="modal.smart_col_lba">First error LBA</th>
+                </tr>
+              </thead>
+              <tbody id="smart-test-history-tbody">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+            <div id="smart-test-history-empty" class="smart-test-history-empty" hidden>
+              <div class="smart-empty-hero">
+                <div class="smart-empty-icon">🩺</div>
+                <div class="smart-empty-title" data-i18n="modal.smart_no_tests_title">No self-tests recorded yet</div>
+                <div class="smart-empty-desc" data-i18n="modal.smart_no_tests_desc">Run a 2-minute Short Test to verify controller ASIC, servo tracking, and sector readability.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANE 3: Raw SMART Telemetry -->
+      <div id="smart-pane-raw" class="smart-pane">
+        <div class="smo-row-3">
+          <input type="text" id="smart-raw-filter" class="smart-raw-search-input smo-xs-strong-mono-box-grow" placeholder="Filter attributes (e.g. realloc, temp, pending, crc)..." data-i18n-placeholder="ui.filter_attributes_e_g_realloc" aria-label="Filter attributes (e.g. realloc, temp, pending, crc)..." data-i18n-aria-label="ui.filter_attributes_e_g_realloc" />
+          <button id="smart-btn-copy-raw" class="smart-test-action-btn smo-xs-semi-soft-box"><span aria-hidden="true">📋</span> <span data-i18n="ix.copy_raw">Copy raw</span></button>
+        </div>
+        <pre class="smart-raw-pre smo-grow" id="smart-raw-output">Querying telemetry...</pre>
+      </div>
+    </div>
+  </div>
+</div>

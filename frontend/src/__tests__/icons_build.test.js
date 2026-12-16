@@ -29,7 +29,7 @@ describe('icons at build time', () => {
     document.body.innerHTML = '';
   });
 
-  it.each([['src/windows/drawer.html'], ['src/windows/management-window.html']])(
+  it.each([['src/windows/drawer.html'], ['src/windows/management-window.html'], ['src/windows/smart-dialog.html']])(
     '%s converts the same as in the page',
     (rel) => {
       const src = read(rel);
