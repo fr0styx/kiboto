@@ -329,6 +329,16 @@ def _web_off():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_app_widget_addresses():
+    """Where Kiboto found each app for its widgets (mkt-o) is kept a few seconds: each test finds it anew."""
+    from backend.services import app_widgets
+
+    app_widgets._BASES.clear()
+    yield
+    app_widgets._BASES.clear()
+
+
+@pytest.fixture(autouse=True)
 def _fresh_hardware_state():
     """Fan hold trackers, thermal fail-safe flags, standby caches, the detected chassis model,
     drive verdicts and risks, the last published stats and the remembered default UPS settings start

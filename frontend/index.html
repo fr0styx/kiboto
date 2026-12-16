@@ -1599,61 +1599,6 @@
   </div>
 </div>
 
-<!-- Media Organizer & Renamer Modal -->
-<div id="modal-media-organizer" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-media-org-title" style="display: none;">
-  <div class="smart-modal-window ixmmo-div1">
-    <div class="smart-modal-header mor-x">
-      <span class="smart-modal-title mor-x-2" id="modal-media-org-title" style="display: flex;">
-        <span class="mor-fs15">🎬</span>
-        <span data-i18n="media.title">Media organizer & renamer</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-media-org-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
-      </div>
-    </div>
-    <div class="smart-modal-body mor-col">
-      <div class="mor-xs-muted" data-i18n="media.desc">
-        Sorts downloaded films and series into the folder layout Plex and Jellyfin expect.
-      </div>
-
-      <div class="mor-grid">
-        <div>
-          <label class="mor-xs-bold-muted" for="media-org-source-input" data-i18n="media.source_dir">Source folder (downloads)</label>
-          <input type="text" id="media-org-source-input" class="tz-select-input mor-xs-strong-box" placeholder="/mnt/user/downloads" />
-        </div>
-        <div>
-          <label class="mor-xs-bold-muted" for="media-org-dest-input" data-i18n="media.dest_dir">Destination folder (media)</label>
-          <input type="text" id="media-org-dest-input" class="tz-select-input mor-xs-strong-box" placeholder="/mnt/user/media" />
-        </div>
-      </div>
-
-      <div class="mor-row">
-        <div class="mor-row-2">
-          <label class="mor-xs-bold-muted-2" for="media-org-mode-select" data-i18n="ix.operation_mode">Operation Mode:</label>
-          <select id="media-org-mode-select" class="tz-select-input mor-xs-strong-box-2">
-            <option value="hardlink" selected data-i18n="media.mode_hardlink">Hardlink (fastest, 0 MB disk used)</option>
-            <option value="move" data-i18n="media.mode_move">Move files</option>
-            <option value="copy" data-i18n="media.mode_copy">Copy files</option>
-          </select>
-        </div>
-        <button type="button" id="btn-media-org-preview" class="btn-pill-toggle">
-          🔍 <span data-i18n="media.preview_btn">Scan & preview diff</span>
-        </button>
-      </div>
-
-      <!-- Preview Diff Table -->
-      <div class="mor-box" id="media-org-preview-wrap">
-        <div class="mor-xs-muted-center" data-i18n="ix.click_scan_and_preview_diff_to">Click "Scan & Preview Diff" to analyze files.</div>
-      </div>
-
-      <div class="mor-row-3">
-        <button type="button" id="modal-media-org-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
-        <button type="button" class="media-org-apply-btn" id="btn-media-org-apply" disabled data-i18n="media.apply_btn">Execute reorganization</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <div id="os-dock-container" class="os-dock-container">
   <div class="os-dock active" id="os-dock">
     <!-- Dock items injected via JS -->

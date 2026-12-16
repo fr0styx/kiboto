@@ -91,6 +91,7 @@ SEGMENTS: dict[str, str] = {
     "apps": "apps",
     "start-order": "apps",
     "cameras": "apps",  # who sees the Cameras window on Frigate (mkt-n)
+    "app-widgets": "apps",
     "vms": "vms",
     "vm-desktop": "vms",
     "console-share": "vms",

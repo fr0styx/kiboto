@@ -152,6 +152,14 @@ window.getWidgetDisplayName = getWidgetDisplayName;
 export function removeWidget(widgetKey) {
   if (!widgetKey) return;
   const config = _config || loadWidgetConfig();
+  if (widgetKey.startsWith('app-')) {
+    // an app's widget (app-widgets.js): out of the person's list of them
+    const el = document.getElementById(`widget-${widgetKey}`);
+    saveWidgetConfig({ apps: (config.apps || []).filter((a) => `app-${a.k}` !== widgetKey) });
+    const name = el?.querySelector('.widget-title')?.textContent || getWidgetDisplayName(widgetKey);
+    showToast(t('widget.removed_toast', '{name} removed from desktop').replace('{name}', name), 'info');
+    return;
+  }
   const currentWidgets = Object.assign({}, config.widgets || {});
   currentWidgets[widgetKey] = false;
   saveWidgetConfig({ widgets: currentWidgets });
@@ -595,6 +603,14 @@ export function applyWidgetConfig() {
         container.appendChild(el);
       }
     });
+    container.querySelectorAll('.app-widget').forEach((el) => container.appendChild(el)); // apps' widgets last
+  }
+  // the widgets that apps offer, sandboxed (mkt-o): their own module, only when there are some
+  if (config.apps?.length || container.querySelector('.app-widget')) {
+    import('./app-widgets.js').then(
+      (m) => m.drawAppWidgets(config),
+      () => {}
+    );
   }
 
   // Safely remove early-injected style now that all classes and styles are applied
@@ -669,6 +685,11 @@ export function syncWidgetSettingsUI() {
     });
   }
   if (list) refreshWidgetMoveButtons(list);
+  if (list)
+    import('./app-widgets.js').then(
+      (m) => m.renderAppWidgetPicker(document, config, saveWidgetConfig),
+      () => {}
+    );
 }
 
 /** The widget ids in the order the Settings list shows them. */

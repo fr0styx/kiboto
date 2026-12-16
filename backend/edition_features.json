@@ -41,6 +41,11 @@
    "linux": "partly",
    "os": "check"
   },
+  "app_widgets": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "apps_in_backups": {
    "beside": "partly",
    "linux": "yes",

@@ -108,6 +108,15 @@ describe('media organizer', () => {
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Medien einsortiert: 1 Datei.', 'success'));
   });
 
+  it('puts its markup in the page the first time it opens (not in index.html: first-load room)', async () => {
+    document.body.innerHTML = '';
+    openMediaOrganizerModal('/mnt/user/in');
+    await vi.waitFor(() => expect(byId('modal-media-organizer')?.style.display).toBe('flex'));
+    expect(byId('media-org-source-input').value).toBe('/mnt/user/in');
+    expect(byId('modal-media-org-title').textContent).toContain('Media organizer');
+    expect(document.querySelectorAll('#modal-media-organizer')).toHaveLength(1);
+  });
+
   it('closes with its buttons and the backdrop', () => {
     for (const close of [
       () => byId('modal-media-org-close-btn').click(),

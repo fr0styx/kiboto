@@ -14,6 +14,7 @@ from backend.api.app_center import router as app_center_router
 from backend.api.app_git import router as app_git_router
 from backend.api.app_scan import router as app_scan_router
 from backend.api.app_use import router as app_use_router
+from backend.api.app_widgets import router as app_widgets_router
 from backend.api.auth import router as auth_router
 from backend.api.avatars import router as avatars_router
 from backend.api.backup import router as backup_router
@@ -151,6 +152,7 @@ api_router.include_router(app_center_router)  # App Center's settings and Ask to
 api_router.include_router(app_git_router)  # apps that follow a Git repository (ADR 0011)
 api_router.include_router(start_order_router)  # one start order for apps and machines (ADR 0012)
 api_router.include_router(app_use_router)  # each person's own apps (ADR 0010)
+api_router.include_router(app_widgets_router)  # desktop widgets that apps offer, sandboxed (mkt-o)
 api_router.include_router(start_menu_router)  # the household's Start menu settings: default pins per role
 api_router.include_router(catalog_router)
 api_router.include_router(fs_router)
@@ -236,6 +238,7 @@ __all__ = [
     "app_center_router",
     "app_git_router",
     "app_use_router",
+    "app_widgets_router",
     "catalog_router",
     "fs_router",
     "diagnostics_router",

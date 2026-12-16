@@ -22,7 +22,7 @@ import {
   showBottomSheet,
   showActionToast,
 } from '../toast.js';
-import { loadTexts, t } from '../i18n.js';
+import { applyTranslations, loadTexts, t } from '../i18n.js';
 import {
   startingView,
   saveFilesView,
@@ -4987,7 +4987,19 @@ export async function showCollisionModal({ sources, destinationDir, action, conf
 
 export function openMediaOrganizerModal(initialPath = '') {
   const modal = document.getElementById('modal-media-organizer');
-  if (!modal) return;
+  if (!modal) {
+    // its markup is not in index.html (first-load room): put in the page the first time it opens
+    import('../windows/media-organizer.html?raw').then(
+      ({ default: markup }) => {
+        if (document.getElementById('modal-media-organizer')) return;
+        document.body.insertAdjacentHTML('beforeend', markup);
+        applyTranslations(document.getElementById('modal-media-organizer') || document);
+        openMediaOrganizerModal(initialPath);
+      },
+      (err) => showToast(err?.message || String(err), 'error')
+    );
+    return;
+  }
 
   const closeBtn = document.getElementById('modal-media-org-close-btn');
   const cancelBtn = document.getElementById('modal-media-org-cancel-btn');

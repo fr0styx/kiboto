@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1433 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1435 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -344,6 +344,8 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/app-widgets` | signed in | The widgets the signed-in person may add to the desktop (each with its frame's address, good for some hours), and for administrators ever… |
+| `PUT` | `/api/v1/app-widgets/allowed/{name}` | `system:config` | Allows an app's widgets on the household's desktops, or takes them away (off for every app until allowed) |
 | `POST` | `/api/v1/apps/install` | `system:view` | An adult installs an app of Kiboto's catalog themself, while the household lets adults install (App Center → Settings → Who may install) |
 | `GET` | `/api/v1/apps/mine` | signed in | The apps shared with the signed-in person (every app for an administrator): name, state, the address to open, their level ("open", "look_… |
 | `GET` | `/api/v1/apps/requests` | `containers:manage` | Requests for apps that wait for an answer, oldest first |

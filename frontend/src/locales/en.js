@@ -17611,4 +17611,11 @@ export default {
   "cams.alerts_open": "Open camera alerts",
   "seclog.cameras_picks": "{user} changed who sees each camera",
   "seclog.cameras_moved": "Camera alerts moved to each administrator’s own notifications",
+  "aw.title": "Widgets from apps",
+  "aw.desc": "Cards that your apps offer. Each one runs apart from Kiboto and never gets your sign-in.",
+  "aw.none": "No app offers you a widget yet.",
+  "aw.allow_title": "Apps that may offer widgets",
+  "aw.allow_desc": "Off until you allow an app. Only people who may open the app can add its widgets.",
+  "aw.allow_failed": "That did not work. Try again.",
+  "aw.frame_title": "{title} from {app}",
 };

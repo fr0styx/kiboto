@@ -1,6 +1,7 @@
 // What the first frame of a refresh needs that the page cannot know yet (instant refresh): the icons
 // this person's rights hid, whether the Hardware button, the UPS pill and Kib's face show, the drive
-// grid's height, the person's name and initial, and the desktop's words in their language. Kept for
+// grid's height, the person's name and initial, the desktop's words in their language and the cards of
+// the app widgets (mkt-o). Kept for
 // the person whose desktop this browser holds (kiboto_desktop_owner); drawKept() puts it in at
 // start-up, before the first paint (index.html's main script holds the paint: blocking="render").
 // Layout facts and words only, never a reading; whatever is wrong for a moment is put right by the
@@ -92,6 +93,23 @@ function weatherPlaceSet() {
   }
 }
 
+/** An app's widget card as app-widgets.js draws it: its title and its frame's room (same markup). */
+function appBox(doc, a) {
+  const el = doc.createElement('div');
+  el.className = 'desktop-widget app-widget';
+  el.id = `widget-app-${a.k}`;
+  const head = el.appendChild(doc.createElement('div'));
+  head.className = 'widget-header';
+  const title = head.appendChild(doc.createElement('span'));
+  title.className = 'widget-title';
+  title.textContent = String(a.t || '');
+  const frame = el.appendChild(doc.createElement('div'));
+  frame.className = 'aw-frame';
+  frame.dataset.live = '';
+  frame.style.height = `${a.h > 0 && a.h < 400 ? a.h : 96}px`;
+  return el;
+}
+
 function addStyle(doc, id, css) {
   const style = doc.createElement('style');
   style.id = id;
@@ -115,7 +133,10 @@ export function drawKept(doc = document) {
     if (ask) ask.hidden = false;
     if (city) city.hidden = true;
   }
-  const { hide, tall, on, me, words } = readHints();
+  const { hide, tall, on, me, words, apps } = readHints();
+  // the app widgets drawn last time keep their room from the first frame (app-widgets.js fills them)
+  const box = $('desktop-widgets-container');
+  for (const a of Array.isArray(apps) ? apps : []) if (box && ID.test(a?.k)) box.append(appBox(doc, a));
   // the icons hidden last time stay out until the account is read (desktop-icons.js takes this away)
   const css = (Array.isArray(hide) ? hide : [])
     .filter((id) => typeof id === 'string' && ID.test(id))
@@ -158,6 +179,7 @@ export function drawKept(doc = document) {
 
 KibotoEventBus.on('boot:shown', (/** @type {{name: string, shown: boolean}} */ e) => noteShown(e.name, e.shown));
 KibotoEventBus.on('boot:tall', (/** @type {{id: string, px: number}} */ e) => noteTall(e.id, e.px));
+KibotoEventBus.on('boot:apps', (/** @type {object[]} */ a) => write({ apps: a.length ? a : undefined }));
 KibotoEventBus.on('boot:me', (/** @type {{n: string, l: string, c: string}} */ e) => noteMe(e));
 if (typeof window !== 'undefined') {
   window.addEventListener('kiboto:lang-changed', (e) => noteWords(/** @type {CustomEvent} */ (e).detail?.lang));

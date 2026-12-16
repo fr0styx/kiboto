@@ -1,0 +1,10 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Queue</title>
+<style>body{margin:0;font:600 22px/1.2 system-ui;color:CanvasText;background:transparent;font-variant-numeric:tabular-nums}</style>
+</head><body><span id="n">—</span> in the queue
+<script>
+// Kiboto says its look: the same colour scheme draws this page on the card's glass
+document.documentElement.style.colorScheme = new URLSearchParams(location.search).get('kb_theme') === 'light' ? 'light' : 'dark';
+// a widget reads its numbers from its own folder: relative addresses stay under Kiboto's token
+fetch('data.json').then((r) => r.json()).then((d) => { document.getElementById('n').textContent = String(d.queued); });
+</script></body></html>

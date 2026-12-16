@@ -17611,4 +17611,11 @@ export default {
   "cams.alerts_open": "打开摄像头提醒",
   "seclog.cameras_picks": "{user} 更改了谁能看到每个摄像头",
   "seclog.cameras_moved": "摄像头提醒已移到每位管理员自己的通知中",
+  "aw.title": "来自应用的小组件",
+  "aw.desc": "你的应用提供的卡片。每个都与 Kiboto 分开运行，绝不会拿到你的登录。",
+  "aw.none": "还没有应用向你提供小组件。",
+  "aw.allow_title": "可以提供小组件的应用",
+  "aw.allow_desc": "在你允许某个应用之前保持关闭。只有可以打开该应用的人才能添加它的小组件。",
+  "aw.allow_failed": "没有成功。请重试。",
+  "aw.frame_title": "{title}（来自 {app}）",
 };

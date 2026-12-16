@@ -17611,4 +17611,11 @@ export default {
   "cams.alerts_open": "Kamera-Benachrichtigungen öffnen",
   "seclog.cameras_picks": "{user} hat geändert, wer welche Kamera sieht",
   "seclog.cameras_moved": "Kamera-Benachrichtigungen wurden in die eigenen Benachrichtigungen jedes Administrators verschoben",
+  "aw.title": "Widgets aus Apps",
+  "aw.desc": "Karten, die Ihre Apps anbieten. Jede läuft getrennt von Kiboto und erhält nie Ihre Anmeldung.",
+  "aw.none": "Noch bietet Ihnen keine App ein Widget an.",
+  "aw.allow_title": "Apps, die Widgets anbieten dürfen",
+  "aw.allow_desc": "Aus, bis Sie eine App erlauben. Nur wer die App öffnen darf, kann ihre Widgets hinzufügen.",
+  "aw.allow_failed": "Das hat nicht geklappt. Versuchen Sie es erneut.",
+  "aw.frame_title": "{title} von {app}",
 };

@@ -620,6 +620,8 @@ Kiboto OS: Settings › Hardware & power › Graphics has "Use NVIDIA's own driv
 
 Cameras: once the catalog's Frigate is installed, a Cameras app shows each camera's newest picture, refreshed every few seconds while the window is in view, and Seen lately: the people and cars Frigate found, with their pictures, filtered to people or cars. Administrators see every camera; anyone else only the cameras an administrator picks for them in the app's Settings (nobody by default; kids and guests only when picked; helpers never), and Kiboto checks that on every picture and list. Frigate's install may now keep its recordings on a shared folder.
 
+Desktop widgets from apps: an app in the catalog can offer small cards for the desktop. Nothing shows until an administrator allows the app in Settings › Desktop and Start › Widgets, and only people who may open the app can add its widgets there. Each widget runs sandboxed in a frame of its own: it can't read Kiboto's page or cookies, and your sign-in is never sent to the app. A refresh keeps each card in its place. No catalog app offers a widget yet.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

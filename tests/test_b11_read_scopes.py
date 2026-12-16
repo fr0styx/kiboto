@@ -53,6 +53,7 @@ ANY_SIGNED_IN = {
     "/api/v1/setup/checklist": "Getting started for them",
     # their own apps (ADR 0010): each route checks their level for that app
     "/api/v1/apps/mine": "the apps shared with them",
+    "/api/v1/app-widgets": "the widgets of the apps shared with them; the apps to allow only for admins, checked in the route",
     "/api/v1/start/defaults": "the Start pins their own role starts with; the whole table only for admins, checked in the route",
     "/api/v1/apps/{name}/logo": "the logo of an app in their own list, checked in the route",
     "/api/v1/apps/{name}/logs": "the logs of an app they look after, checked in the route",
@@ -94,6 +95,7 @@ PUBLIC = {
     "/api/v1/wallpapers/download/{filename}": "the sign-in page background",
     "/api/v1/remotes/oauth/mobile-page": "cloud sign-in on a phone; the state is the credential",
     "/api/v1/cast/media/{token}/{name}": "a TV on the home network fetches the film; the cast's token is the credential",
+    "/api/v1/app-widgets/f/{token}/{sub:path}": "a desktop widget's sandboxed frame; the signed token is the credential",
 }
 
 
