@@ -184,7 +184,7 @@
 
 .ed-tool-btn[aria-pressed='true'] {
   border-color: var(--brand);
-  color: var(--brand);
+  color: var(--lt-ink-brand, var(--brand));
 }
 
 .ed-tab:focus-visible,
@@ -352,7 +352,7 @@
 }
 
 .ed-tok-kw {
-  color: var(--brand);
+  color: var(--lt-ink-brand, var(--brand));
 }
 
 .ed-tok-str {
@@ -368,7 +368,7 @@
 }
 
 .ed-tok-head {
-  color: var(--brand);
+  color: var(--lt-ink-brand, var(--brand));
 }
 
 .ed-tok-cmt {
