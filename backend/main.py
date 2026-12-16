@@ -622,6 +622,7 @@ def startup_system():
 
     users_db.on_status_change(smb_hours.follow_status)  # a person turned off loses open SMB sessions (OS10-SEC-8)
     users_db.on_people_change(_family_signin_follows_people)  # ... and every other change to the people (SET-19)
+    _rights_followed()
     _sign_ins_followed()
     from backend.services.supervisor import install_os_thread_names
 
@@ -879,6 +880,17 @@ def _start_app_names() -> None:
         except (OSError, ValueError, RuntimeError) as e:
             logger.error("[Main] A trial of network settings could not be settled: %s", e)
         threading.Thread(target=_machine_at_start, name="MachineTools", daemon=True).start()
+
+
+def _rights_followed() -> None:
+    """A person's Syncthing computers stop getting a folder they may no longer change (mkt-r): after a
+    share's access list, a group, a person's role or status changes (and every hour, scheduler)."""
+    from backend import users_db
+    from backend.services import desktop_sync, rights_watch
+
+    users_db.on_people_change(rights_watch.changed)
+    users_db.on_status_change(rights_watch.status_changed)
+    rights_watch.on_change(desktop_sync.tick)
 
 
 def _sign_ins_followed() -> None:

@@ -32,6 +32,7 @@ from typing import Any, Optional
 from backend import config, places
 from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.ignored_errors import ignored
+from backend.services import rights_watch
 
 logger = logging.getLogger("Kiboto")
 
@@ -89,6 +90,7 @@ def save_config(cfg: dict[str, Any]) -> dict[str, Any]:
     atomic_write_json(_file(), clean)
     os.chmod(_file(), 0o600)
     invalidate()
+    rights_watch.changed()  # copies of people's rights elsewhere follow (desktop sync, mkt-r)
     return clean
 
 

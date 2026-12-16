@@ -17,6 +17,7 @@ from typing import Any
 
 from backend import config
 from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.services import rights_watch
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 MAX_GROUPS = 64
@@ -89,6 +90,7 @@ def without_person(username: str) -> None:
 
 def _write(groups: dict[str, list[str]]) -> None:
     atomic_write_json(_file(), {"groups": {g: {"members": m} for g, m in groups.items()}})
+    rights_watch.changed()  # a group's members are its shares' people (desktop sync follows, mkt-r)
 
 
 def summary() -> list[dict[str, Any]]:

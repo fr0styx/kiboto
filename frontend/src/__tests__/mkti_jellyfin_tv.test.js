@@ -134,6 +134,21 @@ describe('Video settings › TV', () => {
     expect(post).toHaveBeenCalledWith('/api/videos/tv/disconnect', {});
   });
 
+  // mkt-r: the SSO plugin from Jellyfin's official repository, only on an administrator's click
+  it('offers Install sign-in plugin when Jellyfin’s repository has it, then waits for Jellyfin’s restart', async () => {
+    expect(tvMod.signinHtml({ ...TV }).toString()).toContain('doesn’t offer it');
+    const post = vi.fn(async () => ({ ...TV, sso_restart: true }));
+    const { body } = mountCard({ ...TV, sso_offered: true }, { post });
+    expect(body.textContent).toContain('from its official plugin repository');
+    expect(post).not.toHaveBeenCalled(); // nothing installs without the click
+    /** @type {HTMLElement} */ (body.querySelector('[data-jtv="plugin"]')).click();
+    await vi.waitFor(() => expect(body.textContent).toContain('starts when Jellyfin restarts'));
+    expect(post).toHaveBeenCalledWith('/api/videos/tv/signin/plugin', {});
+    expect(body.querySelector('[data-jtv="plugin"]')).toBeNull();
+    expect(document.activeElement).toBe(body.querySelector('[data-jtv="sync"]'));
+    expect(body.querySelector('[data-jtv="signin"]')).toBeNull();
+  });
+
   it('a failed action is said and its button works again', async () => {
     const post = vi.fn(async () => {
       throw new Error('Jellyfin does not answer. Is it running?');

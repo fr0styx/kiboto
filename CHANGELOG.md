@@ -360,6 +360,8 @@ Camera alerts from Frigate (still off until turned on) now go only to people who
 
 Drive Health › a drive › What changed: the same event repeated on one day shows as one row with how many times, and the list starts shorter.
 
+Sync with your computer: when a person may no longer change a folder (its access list, a group, their role or their account changed), their computers stop syncing that folder within seconds, and an hourly check catches the rest. The computer keeps its files and its other folders; each change is written in the security log. Computers added in Syncthing's own page are left as they are.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.
@@ -625,6 +627,10 @@ Cameras: once the catalog's Frigate is installed, a Cameras app shows each camer
 Desktop widgets from apps: an app in the catalog can offer small cards for the desktop. Nothing shows until an administrator allows the app in Settings › Desktop and Start › Widgets, and only people who may open the app can add its widgets there. Each widget runs sandboxed in a frame of its own: it can't read Kiboto's page or cookies, and your sign-in is never sent to the app. A refresh keeps each card in its place. No catalog app offers a widget yet.
 
 Kiboto picks in App Center: a second catalog of ten community apps (Jackett, LibreSpeed, BentoPDF, OmniTools, Enclosed, Papra, mStream, Mazanoke, Super Productivity, LibreTranslate), each reviewed by hand before it was listed: its ports, its folders, the user it runs as, and that it asks for no special powers over the machine. Off until you turn it on in App Center › Settings; then a "Kiboto picks" filter shows them, each installs at the exact version that was reviewed, and Media (read-only) and Downloads are offered at install.
+
+My account › Connected services has Sync with your computer for every adult: your own computers and the folders you may sync, with Add a computer. The household's card stays in Settings › Shared folders › Ways to connect.
+
+Video settings › TV: when Jellyfin's SSO plugin is missing and Jellyfin's official plugin repository offers it, an administrator can click Install sign-in plugin; Jellyfin installs it itself, and Kiboto's sign-in is set up after Jellyfin restarts. Nothing installs without that click, and plugins from other repositories are never used.
 
 #### Security
 

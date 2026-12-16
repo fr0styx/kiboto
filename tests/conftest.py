@@ -329,6 +329,15 @@ def _web_off():
 
 
 @pytest.fixture(autouse=True)
+def _no_rights_followers(monkeypatch):
+    """Services that follow a change to people's rights (rights_watch, mkt-r) start unregistered."""
+    from backend.services import rights_watch
+
+    monkeypatch.setattr(rights_watch, "_HOOKS", [])
+    monkeypatch.setattr(rights_watch, "_timer", {"t": None})
+
+
+@pytest.fixture(autouse=True)
 def _fresh_app_widget_addresses():
     """Where Kiboto found each app for its widgets (mkt-o) is kept a few seconds: each test finds it anew."""
     from backend.services import app_widgets

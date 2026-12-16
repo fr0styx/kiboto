@@ -45,6 +45,7 @@ class FakeJellyfin:
             {"Name": "Inside", "ItemId": "lib-inside", "Locations": ["/config/extra"]},
         ]
         self.plugins: list[dict] = []
+        self.packages: list[dict] | None = []  # None: the package list fails
         self.sso: dict = {}
         self.calls: list[tuple[str, str, dict, object]] = []
         self.old_routes = old_routes
@@ -147,6 +148,11 @@ class FakeJellyfin:
             return httpx.Response(200, json=self.folders)
         if path == "/Plugins":
             return httpx.Response(200, json=self.plugins)
+        if path == "/Packages":
+            return httpx.Response(200, json=self.packages) if self.packages is not None else httpx.Response(500)
+        if parts[:2] == ["Packages", "Installed"] and method == "POST":
+            self.plugins.append({"Name": parts[2], "Id": params["assemblyGuid"], "Status": "Restart"})
+            return httpx.Response(204)
         if path == "/sso/OID/Add/kiboto":
             self.sso = body
             return httpx.Response(204)
@@ -429,7 +435,7 @@ def test_kibotos_sign_in_goes_into_jellyfins_sso_plugin_only_when_it_is_there(jf
     from backend.services import family_signin
 
     _connect(jf)
-    with pytest.raises(jellyfin_tv.JellyfinError, match="does not install"):
+    with pytest.raises(jellyfin_tv.JellyfinError, match="not installed"):
         jellyfin_tv.wire_signin("sam")
     jf["fake"].plugins = [{"Name": "SSO Authentication", "Id": "505ce9d1"}]
     monkeypatch.setattr(family_signin, "config", lambda: {"enabled": False})
@@ -687,6 +693,12 @@ def test_the_routes(client, auth_headers, jf, monkeypatch):
     assert r.status_code == 200 and r.json()["people"] == 0
     r = client.post("/api/videos/tv/signin", headers=auth_headers)
     assert r.status_code == 409 and "plugin" in r.text
+    r = client.post("/api/videos/tv/signin/plugin", headers=auth_headers)
+    assert r.status_code == 409 and "official plugin repository" in r.text
+    jf["fake"].packages = [_sso_package(OFFICIAL)]
+    assert client.get("/api/videos/tv", headers=auth_headers).json()["sso_offered"] is True
+    r = client.post("/api/videos/tv/signin/plugin", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["sso_restart"] is True and r.json()["sso_plugin"] is False
     r = client.post("/api/videos/tv/disconnect", headers=auth_headers)
     assert r.status_code == 200 and r.json()["connected"] is False
 
@@ -699,6 +711,7 @@ def test_the_routes(client, auth_headers, jf, monkeypatch):
     kid = client.post("/api/auth/login", json={"username": "kidtv", "password": "P@ssword123!"}).json()["token"]
     as_kid = {"Authorization": f"Bearer {kid}"}
     assert client.get("/api/videos/tv", headers=as_kid).status_code == 403
+    assert client.post("/api/videos/tv/signin/plugin", headers=as_kid).status_code == 403
     assert client.post("/api/videos/tv/connect", headers=as_kid, json={"name": "a", "password": "b"}).status_code == 403
     assert client.put("/api/videos/tv/me", headers=as_kid, json={"on": True}).status_code == 403
     assert client.get("/api/videos/tv/me", headers=as_kid).json()["kid_waits"] is True
@@ -729,3 +742,67 @@ def test_the_real_helpers_read_the_people_their_rights_and_the_log(client, auth_
     assert REAL_ADDRESS() == "192.0.2.10"
     monkeypatch.setattr(network, "read_ip", lambda: None)
     assert REAL_ADDRESS() == ""
+
+
+# --- mkt-r: the sign-in plugin, from Jellyfin's official repository on an administrator's click -----
+
+OFFICIAL = "https://repo.jellyfin.org/files/plugin/manifest.json"
+SSO_GUID = "505ce9d1-d916-42fa-86ca-673ef241d7df"
+
+
+def _sso_package(*repos):
+    versions = [{"version": f"4.0.0.{i}", "repositoryUrl": r, "repositoryName": "x"} for i, r in enumerate(repos)]
+    return {"name": "SSO Authentication", "guid": SSO_GUID, "versions": versions}
+
+
+def _installs(fake):
+    return [c for c in fake.calls if c[0] == "POST" and c[1].startswith("/Packages/Installed/")]
+
+
+def test_the_sign_in_plugin_is_offered_only_from_jellyfins_official_repository(jf):
+    _connect(jf)
+    fake = jf["fake"]
+    assert jellyfin_tv.status()["sso_offered"] is False  # the repositories offer none
+    for repo in (
+        "https://raw.githubusercontent.com/9p4/jellyfin-plugin-sso/manifest-release/manifest.json",
+        "http://repo.jellyfin.org/files/plugin/manifest.json",
+        "https://repo.jellyfin.org.example.com/manifest.json",
+    ):
+        fake.packages = [_sso_package(repo), {"name": "Lessons", "guid": "g2", "versions": [{"version": "1"}]}]
+        assert jellyfin_tv.status()["sso_offered"] is False, repo
+        with pytest.raises(jellyfin_tv.JellyfinError, match="official plugin repository has no SSO plugin"):
+            jellyfin_tv.install_sso("sam")
+    assert _installs(fake) == []
+    fake.packages = None  # Jellyfin's package list fails: the section still shows
+    st = jellyfin_tv.status()
+    assert st["sso_offered"] is False and st["problem"] == ""
+    fake.packages = [_sso_package("https://example.com/m.json", OFFICIAL)]
+    assert jellyfin_tv.official_sso(jellyfin_tv.signed_in()[0])["repo"] == OFFICIAL
+    assert jellyfin_tv.status(plugins=False)["sso_offered"] is False  # asked for administrators only
+    assert jellyfin_tv.status()["sso_offered"] is True
+    assert _installs(fake) == []  # nothing installs without the click
+
+
+def test_the_click_installs_it_through_jellyfin_then_the_sign_in_setup_goes_on(jf, monkeypatch):
+    from backend.services import family_signin
+
+    _connect(jf)
+    fake = jf["fake"]
+    fake.packages = [_sso_package(OFFICIAL)]
+    st = jellyfin_tv.install_sso("sam")
+    ((_m, path, params, _body),) = _installs(fake)
+    assert path == "/Packages/Installed/SSO Authentication"  # the name, quoted on the way
+    assert params == {"assemblyGuid": SSO_GUID, "version": "4.0.0.0", "repositoryUrl": OFFICIAL}
+    assert ("videos.tv.sso_install", "sam", {"plugin": "SSO Authentication", "version": "4.0.0.0"}) in jf["audit"]
+    assert st["sso_restart"] and not st["sso_plugin"] and not st["sso_offered"]
+    with pytest.raises(jellyfin_tv.JellyfinError, match="already installed"):
+        jellyfin_tv.install_sso("sam")
+    with pytest.raises(jellyfin_tv.JellyfinError, match="restart"):
+        jellyfin_tv.wire_signin("sam")  # it starts when Jellyfin restarts
+    fake.plugins[0]["Status"] = "Active"
+    monkeypatch.setattr(family_signin, "config", lambda: {"enabled": True})
+    creds = {"issuer": "https://nas.example.com:11411", "client_id": "cid", "client_secret": "csecret"}
+    monkeypatch.setattr(family_signin, "connect_app", lambda key, actor="": creds)
+    st = jellyfin_tv.wire_signin("sam")
+    assert st["signin"] and st["sso_plugin"] and not st["sso_restart"]
+    assert fake.sso["OidClientId"] == "cid"

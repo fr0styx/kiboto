@@ -181,3 +181,81 @@ describe('what the card does', () => {
     await ds.renderDesktopSync(null); // no mount: nothing
   });
 });
+
+// mkt-r: My account › Connected services gets the card for every adult: the same API, their own computers
+// and folders only, without the administrator's tools (the household's card stays in Settings).
+describe('My account › Sync with your computer', () => {
+  const services = () =>
+    '<section id="acc-g-services"><section class="account-section" data-admin-only id="acc-api"></section></section>';
+  const own = () => /** @type {HTMLElement} */ (document.getElementById('account-dsync-mount'));
+  afterEach(() => {
+    delete (/** @type {any} */ (globalThis).kibotoUser);
+  });
+
+  it('shows an adult their own computers and folders, before the administrators’ part', async () => {
+    document.body.innerHTML = services();
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'Sam', role_id: 'admin' };
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ ...BASE, admin: true });
+    expect(await ds.installMyDesktopSync()).toBe(own());
+    expect(get).toHaveBeenCalledWith('/api/desktop-sync');
+    const section = /** @type {HTMLElement} */ (own().closest('section'));
+    expect(section.nextElementSibling?.id).toBe('acc-api');
+    expect(section.querySelector('h4')?.textContent).toBe('Sync with your computer');
+    const names = [...own().querySelectorAll('.dsy-row .dsy-strong')].map((e) => e.textContent);
+    expect(names).toEqual(['Sam <laptop>', 'Desk', 'Family', 'sam']); // never one with no person
+    expect(own().querySelector('[data-dsy="disconnect"]')).toBeNull(); // no administrator's tools here
+    expect(own().querySelector('a[href*="8384"]')).toBeNull();
+    expect(own().querySelector('[aria-controls="dsym-steps"]')).not.toBeNull();
+    await ds.installMyDesktopSync(); // again: the same section
+    expect(document.querySelectorAll('#account-dsync-mount')).toHaveLength(1);
+  });
+
+  it('the steps and the form have ids of their own beside the Settings card', async () => {
+    document.body.innerHTML = `${services()}<section id="desktop-sync-mount" hidden></section>`;
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', role_id: 'share_user' };
+    vi.spyOn(api, 'get').mockResolvedValue(BASE);
+    await ds.renderDesktopSync(mount());
+    await ds.installMyDesktopSync();
+    /** @type {HTMLElement} */ (own().querySelector('[data-dsy="steps"]')).click();
+    await vi.waitFor(() => expect(own().querySelector('#dsym-f-1')).not.toBeNull());
+    expect(/** @type {HTMLElement} */ (own().querySelector('#dsym-steps')).hidden).toBe(false);
+    expect(/** @type {HTMLElement} */ (mount().querySelector('#dsy-steps')).hidden).toBe(true);
+    const post = vi.spyOn(api, 'post').mockResolvedValue(BASE);
+    vi.spyOn(toast, 'showToast').mockImplementation(() => {});
+    const form = /** @type {HTMLFormElement} */ (own().querySelector('form'));
+    /** @type {HTMLInputElement} */ (form.querySelector('[name="device_id"]')).value = LAPTOP;
+    /** @type {HTMLInputElement} */ (form.querySelector('#dsym-f-0')).checked = true;
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/desktop-sync/computers', {
+        device_id: LAPTOP,
+        name: '',
+        folders: ['/mnt/user/Family'],
+      })
+    );
+  });
+
+  it('an administrator is told where the setup is; a person is told to ask', () => {
+    const box = document.createElement('div');
+    box.innerHTML = String(ds.mineHtml({ ...BASE, connected: false, admin: true }, 'sam'));
+    expect(box.textContent).toContain('Settings › Shared folders › Ways to connect');
+    expect(box.querySelector('[data-dsy="connect"]')).toBeNull();
+    box.innerHTML = String(ds.mineHtml({ ...BASE, installed: false, computers: undefined }, 'sam'));
+    expect(box.textContent).toContain('An administrator sets this up first.');
+    expect(box.textContent).not.toContain('Ways to connect');
+  });
+
+  it('kids, guests and a page with no account see nothing', async () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue(BASE);
+    for (const user of [{ username: 'ana', role_id: 'kid' }, { username: 'gus', role_id: 'guest' }, undefined]) {
+      document.body.innerHTML = services();
+      /** @type {any} */ (globalThis).kibotoUser = user;
+      expect(await ds.installMyDesktopSync()).toBeNull();
+      expect(own()).toBeNull();
+    }
+    document.body.innerHTML = '<div></div>'; // no Connected services group
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'sam', role_id: 'share_user' };
+    expect(await ds.installMyDesktopSync()).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+});

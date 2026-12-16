@@ -140,7 +140,7 @@ def st(monkeypatch, tmp_path):
     monkeypatch.setattr(places, "homes_roots", lambda resolve=True: [str(homes)])
     monkeypatch.setattr(path_access, "indexed_path_checker", checker)
     monkeypatch.setattr(desktop_sync, "TRANSPORT", httpx.MockTransport(lambda r: state["fake"].handler(r)))
-    state.update(homes=homes, family=family, media=media)
+    state.update(homes=homes, family=family, media=media, may=may)
     return state
 
 
@@ -410,3 +410,177 @@ def test_an_odd_completion_reads_as_syncing_and_a_failed_log_stops_nothing(monke
 
     monkeypatch.setattr(users_db, "log_security_event", broken)
     desktop_sync._audit("desktop_sync.connect", "admin", {})  # no error
+
+
+# --- mkt-r: a person who can no longer change a folder stops syncing it ------------------------------
+
+OTHER = "-".join(["OTHERPC"] * 8)
+
+
+@pytest.fixture
+def people(st, monkeypatch):
+    """Sam's computers: the laptop with his home and Family, the desk with Family; a computer added in
+    Syncthing's own page also has Family. Sam is an active account; the security log is recorded."""
+    from backend import users_db
+
+    accounts = {"samds": {"id": "u-samds", "username": "samds", "role_id": "share_user", "status": "active"}}
+    logged: list[tuple] = []
+    monkeypatch.setattr(users_db, "get_user_by_username", lambda name, db_path=None: accounts.get(name))
+    monkeypatch.setattr(users_db, "log_security_event", lambda event, status, **kw: logged.append((event, kw)))
+    monkeypatch.setattr(desktop_sync, "_LAST", {"at": 0.0})
+    desktop_sync.connect("admin")
+    sam = _who("samds")
+    desktop_sync.add_computer(sam, LAPTOP, "Laptop", [str(st["homes"] / "samds"), str(st["family"])])
+    desktop_sync.add_computer(sam, DESK, "Desk", [str(st["family"])])
+    fake = st["fake"]
+    family = next(f for f in fake.folders if f["path"] == "/data1")
+    family["devices"].append({"deviceID": OTHER})
+    fake.devices.append({"deviceID": OTHER, "name": "Added in Syncthing"})
+    fake.calls.clear()
+    st.update(accounts=accounts, logged=logged)
+    return st
+
+
+def _devices(st, inside):
+    folder = next(f for f in st["fake"].folders if f["path"] == inside)
+    return [d["deviceID"] for d in folder["devices"]]
+
+
+def test_rights_kept_leave_every_computer_as_it_is(people):
+    assert desktop_sync.follow_rights() == 0
+    assert _devices(people, "/data1") == [NAS, LAPTOP, DESK, OTHER]
+    assert _devices(people, "/homes/samds") == [NAS, LAPTOP]
+    assert not [m for m, _p in people["fake"].calls if m in ("PATCH", "PUT", "DELETE")]
+    assert not [e for e, _kw in people["logged"] if e == "desktop_sync.folder_unshared"]
+
+
+def test_a_folder_the_person_may_no_longer_change_leaves_their_computers_only(people):
+    people["may"]["samds"].discard(str(people["family"]))
+    assert desktop_sync.follow_rights() == 2
+    # Sam's computers leave Family; the one added in Syncthing's page stays; his home goes on syncing
+    assert _devices(people, "/data1") == [NAS, OTHER]
+    assert _devices(people, "/homes/samds") == [NAS, LAPTOP]
+    # the computers stay in Syncthing (their files stay on them): no computer or folder was deleted
+    assert {LAPTOP, DESK, OTHER} <= {d["deviceID"] for d in people["fake"].devices}
+    assert not [m for m, _p in people["fake"].calls if m in ("DELETE", "PUT")]
+    lines = [kw for e, kw in people["logged"] if e == "desktop_sync.folder_unshared"]
+    assert sorted(kw["details"]["computer"] for kw in lines) == ["Desk", "Laptop"]
+    assert {(kw["actor_username"], kw["details"]["folder"]) for kw in lines} == {("samds", "Family")}
+    assert desktop_sync.follow_rights() == 0  # done once
+
+
+def test_a_person_turned_off_or_removed_stops_syncing_everything(people):
+    people["accounts"]["samds"]["status"] = "disabled"
+    assert desktop_sync.follow_rights() == 3
+    assert _devices(people, "/data1") == [NAS, OTHER]
+    assert _devices(people, "/homes/samds") == [NAS]
+    people["accounts"].clear()
+    assert desktop_sync.follow_rights() == 0
+
+
+def test_an_administrators_own_computer_and_folders_outside_syncthings_mounts_are_left(people):
+    people["accounts"]["admin"] = {"id": "u-adm", "username": "admin", "role_id": "admin", "status": "active"}
+    people["accounts"]["admin"]["scopes"] = ["*"]
+    desktop_sync.add_computer(_who("admin", admin=True), "-".join(["ADMINPC"] * 8), "Admin", [str(people["family"])])
+    people["fake"].folders.append({"id": "x", "path": "/elsewhere", "devices": [{"deviceID": LAPTOP}]})
+    people["may"]["samds"].clear()
+    assert desktop_sync.follow_rights() == 3  # Sam's two in Family, his laptop in his home
+    assert _devices(people, "/data1") == [NAS, OTHER, "-".join(["ADMINPC"] * 8)]
+    assert _devices(people, "/elsewhere") == [LAPTOP]  # not a folder Kiboto gave: whose it is is unknown
+
+
+def test_nothing_is_asked_without_a_connection_or_a_persons_computer(st, monkeypatch):
+    monkeypatch.setattr(desktop_sync, "_LAST", {"at": 0.0})
+    assert desktop_sync.follow_rights() == 0  # no computers kept
+    desktop_sync._keep_computer(LAPTOP, "samds", "Laptop")
+    assert desktop_sync.follow_rights() == 0  # not connected
+    assert st["fake"].calls == []
+    assert desktop_sync.due(desktop_sync.EVERY_S * 2) is False
+
+
+def test_the_round_comes_every_hour_and_waits_when_syncthing_is_away(people, monkeypatch, caplog):
+    import logging
+
+    from backend.services import scheduler
+
+    ran = []
+    monkeypatch.setattr(scheduler, "on_its_own", lambda name, fn, *a: ran.append((name, fn)))
+    scheduler._run_desktop_sync_rights(desktop_sync.EVERY_S * 2)
+    scheduler._run_desktop_sync_rights(desktop_sync.EVERY_S * 2 + 60)  # not again within the hour
+    assert ran == [("Desktop sync rights", desktop_sync.tick)]
+    people["may"]["samds"].discard(str(people["family"]))
+    desktop_sync.tick()
+    assert _devices(people, "/data1") == [NAS, OTHER]
+    people["listed"] = []
+    with caplog.at_level(logging.INFO):
+        desktop_sync.tick()  # Syncthing gone: said, never raised
+    assert "waits for the next round" in caplog.text
+
+    def broken(now):
+        raise OSError("data folder")
+
+    monkeypatch.setattr(desktop_sync, "due", broken)
+    with caplog.at_level(logging.WARNING):
+        scheduler._run_desktop_sync_rights(3.0)
+    assert "Desktop sync rights failed" in caplog.text
+
+
+def test_a_change_to_rights_starts_one_round_soon(monkeypatch, tmp_path, caplog):
+    import logging
+
+    from backend import config
+    from backend.services import people_groups, rights_watch, share_access
+
+    made = []
+
+    class Timer:
+        def __init__(self, secs, fn):
+            self.secs, self.fn, self.cancelled = secs, fn, False
+            made.append(self)
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            self.cancelled = True
+
+    calls = []
+
+    def follow():
+        calls.append(1)
+
+    monkeypatch.setattr(rights_watch.threading, "Timer", Timer)
+    rights_watch.changed()
+    assert made == []  # nobody follows yet
+    rights_watch.on_change(follow)
+    rights_watch.on_change(follow)  # registering twice is once
+    assert [follow] == rights_watch._HOOKS
+    rights_watch.changed()
+    assert made == []  # never under tests
+    monkeypatch.setattr(rights_watch, "test_mode", lambda: False)
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    share_access.grant("mktrsam", {"Family": "read"})
+    people_groups.save_group("mktrgroup", ["mktrsam"], {"mktrsam"})
+    rights_watch.status_changed({"username": "mktrsam"}, False)
+    assert len(made) == 3 and [t.cancelled for t in made] == [True, True, False]
+    assert made[-1].secs == rights_watch.SETTLE_S
+
+    def broken():
+        raise RuntimeError("Syncthing away")
+
+    rights_watch.on_change(broken)
+    with caplog.at_level(logging.WARNING):
+        made[-1].fn()
+    assert calls == [1] and "did not follow a change" in caplog.text
+
+
+def test_startup_follows_people_their_status_and_the_lists(monkeypatch):
+    from backend import main, users_db
+    from backend.services import rights_watch
+
+    monkeypatch.setattr(users_db, "_PEOPLE_HOOKS", [])
+    monkeypatch.setattr(users_db, "_STATUS_HOOKS", [])
+    main._rights_followed()
+    assert [rights_watch.changed] == users_db._PEOPLE_HOOKS
+    assert [rights_watch.status_changed] == users_db._STATUS_HOOKS
+    assert [desktop_sync.tick] == rights_watch._HOOKS

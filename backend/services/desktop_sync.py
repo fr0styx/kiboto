@@ -19,7 +19,11 @@ logged; and, per computer, whose it is. Nothing changes in Syncthing until an ad
 
 People: each person adds their own computers and picks among the folders Syncthing can see that they
 may write in Kiboto: their own home folder (never another person's) and shared folders they may
-change. A person sees only their own computers; administrators see everyone's.
+change. A person sees only their own computers; administrators see everyone's. Every hour, and soon
+after a share's access list, a group, or a person's role or status changes (rights_watch), a person's
+computers stop getting each folder the person may no longer change: the computer leaves that folder
+only, its files stay, and the security log says so. Computers added in Syncthing's own page stay as
+they are.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ import os
 import re
 import sqlite3
 import tarfile
+import threading
 import time
 from typing import Any
 from urllib.parse import quote
@@ -443,3 +448,115 @@ def _forget_computer(did: str) -> None:
     kept: dict[str, Any] = found if isinstance(found, dict) else {}
     data["computers"] = {k: v for k, v in kept.items() if k != did}
     atomic_write_json(_file(), data)
+
+
+# --- a person who can no longer change a folder stops syncing it (mkt-r) ----------------------------
+
+EVERY_S = 3600  # the hourly round; a change to people's rights starts one sooner (rights_watch)
+_LAST = {"at": 0.0}
+_round = threading.Lock()  # the hourly round and a rights change never run at once
+
+
+def _mounts(c: dict[str, Any]) -> list[tuple[str, str]]:
+    """Syncthing's folders as {inside: on this NAS}, longest first; never its own settings."""
+    table = []
+    for m in c.get("Mounts") or []:
+        dest, src = os.path.normpath(str(m.get("Destination") or "")), os.path.normpath(str(m.get("Source") or ""))
+        if m.get("Type", "bind") != "bind" or not src.startswith("/") or not dest.startswith("/"):
+            continue
+        if not any(dest == o or dest.startswith(o + "/") for o in OWN_MOUNTS):
+            table.append((dest, src))
+    return sorted(table, key=lambda x: -len(x[0]))
+
+
+def on_nas(inside: str, table: list[tuple[str, str]]) -> str:
+    """Where a folder Syncthing sees is on this NAS ("" when it is not in a folder it was given)."""
+    p = os.path.normpath(str(inside or ""))
+    for dest, src in table:
+        if p == dest or p.startswith(dest.rstrip("/") + "/"):
+            return os.path.normpath(src + p[len(dest) :])
+    return ""
+
+
+def _may_write(owner: str) -> Any:
+    """path -> whether the person may change it in Kiboto now (nothing for a person removed or turned off)."""
+    from backend.auth import AuthenticatedPrincipal
+    from backend.services.path_access import indexed_path_checker
+    from backend.users_db import get_user_by_username
+
+    user = get_user_by_username(owner)
+    if not user or user.get("status") != "active":
+        return lambda _path: False
+    principal = AuthenticatedPrincipal(
+        {
+            "user_id": user["id"],
+            "username": user["username"],
+            "role_id": user.get("role_id"),
+            "scopes": user.get("scopes") or [],
+        }
+    )
+    return indexed_path_checker(principal, write=True)
+
+
+def follow_rights() -> int:
+    """Each computer a person added stops getting a folder they may no longer change in Kiboto: the
+    computer leaves that folder only (its files stay on it; its other folders go on syncing). Computers
+    added in Syncthing's own page (no person) are left alone. How many computer-folder pairs ended."""
+    kept = {did: str(rec.get("owner") or "") for did, rec in _computers().items() if rec.get("owner")}
+    if not kept or not _key():
+        return 0
+    c = _running()
+    client, table = _client(c), _mounts(c)
+    rights: dict[str, Any] = {}
+    names = {str(d.get("deviceID") or ""): str(d.get("name") or "") for d in client.items("/rest/config/devices")}
+    ended = 0
+    for folder in client.items("/rest/config/folders"):
+        path = on_nas(str(folder.get("path") or ""), table)
+        devices = [e for e in folder.get("devices") or [] if isinstance(e, dict)]
+        if not path:
+            continue  # not one of the folders Syncthing was given: Kiboto can't tell whose it is
+        drop = set()
+        for e in devices:
+            owner = kept.get(str(e.get("deviceID") or ""))
+            if owner and owner not in rights:
+                rights[owner] = _may_write(owner)  # once per person a round
+            if owner and not rights[owner](path):
+                drop.add(str(e["deviceID"]))
+        if not drop:
+            continue
+        fid = quote(str(folder.get("id") or ""), safe="")
+        client.call(
+            "PATCH",
+            f"/rest/config/folders/{fid}",
+            body={"devices": [e for e in devices if e.get("deviceID") not in drop]},
+        )
+        for did in sorted(drop):
+            ended += 1
+            details = {
+                "computer": names.get(did) or did[:7],
+                "folder": str(folder.get("label") or os.path.basename(path)),
+            }
+            _audit("desktop_sync.folder_unshared", kept[did], details)
+            logger.info(
+                "[Desktop sync] %s's computer no longer syncs %s: they can't change it now",
+                kept[did],
+                details["folder"],
+            )
+    return ended
+
+
+def due(now: float) -> bool:
+    """Every hour while Kiboto is connected to Syncthing (read from the data folder only)."""
+    if now - _LAST["at"] < EVERY_S or not _settings().get("key"):
+        return False
+    _LAST["at"] = now
+    return True
+
+
+def tick(now: float | None = None) -> None:
+    """The scheduler's round, and a change to people's rights: Syncthing not answering waits for the next."""
+    try:
+        with _round:
+            follow_rights()
+    except (SyncError, sqlite3.Error) as e:
+        logger.info("[Desktop sync] who syncs which folder waits for the next round: %s", e)

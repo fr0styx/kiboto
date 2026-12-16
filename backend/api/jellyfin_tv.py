@@ -1,7 +1,7 @@
 """Videos Settings › TV and My account › TV (mkt-i): the catalog's Jellyfin app on Kiboto's library.
-Administrators connect Kiboto to Jellyfin (and its sign-in, when its SSO plugin is there); adults turn
-"Use on the TV" on for themselves and for the household's kids; each person sets their own Jellyfin
-password. See backend/services/jellyfin_tv.py and jellyfin_watch.py."""
+Administrators connect Kiboto to Jellyfin (and its sign-in, in its SSO plugin from Jellyfin's official
+repository); adults turn "Use on the TV" on for themselves and for the household's kids; each person
+sets their own Jellyfin password. See backend/services/jellyfin_tv.py and jellyfin_watch.py."""
 
 from __future__ import annotations
 
@@ -36,7 +36,11 @@ class JellyfinTvOut(BaseModel):
     version: str = ""
     address: str = Field("", description="Jellyfin's address at home, for the TV apps")
     web_port: int | None = None
-    sso_plugin: bool = Field(False, description="Jellyfin's SSO plugin is installed (Kiboto never installs it)")
+    sso_plugin: bool = Field(False, description="Jellyfin's SSO plugin is installed and running")
+    sso_restart: bool = Field(False, description="The SSO plugin is installed and starts when Jellyfin restarts")
+    sso_offered: bool = Field(
+        False, description="Jellyfin's official plugin repository offers the SSO plugin (administrators)"
+    )
     signin: bool = Field(False, description="Kiboto's sign-in is set up in that plugin")
     problem: str = ""
     admin: bool = False
@@ -90,7 +94,7 @@ def _who(principal: AuthenticatedPrincipal) -> str:
 
 def _view(principal: AuthenticatedPrincipal) -> dict[str, Any]:
     admin = _admin(principal)
-    out = jellyfin_tv.status()
+    out = jellyfin_tv.status(plugins=admin)
     if not admin:
         out = {k: out[k] for k in ("installed", "running", "connected", "address", "web_port")}
     out["admin"] = admin
@@ -136,6 +140,17 @@ async def tv_signin(principal: AuthenticatedPrincipal = Depends(get_current_prin
     """Sets Kiboto's sign-in up in Jellyfin's SSO plugin, when that plugin is already installed"""
     try:
         await asyncio.to_thread(jellyfin_tv.wire_signin, _who(principal))
+    except jellyfin_tv.JellyfinError as e:
+        raise _refused(e) from e
+    return await asyncio.to_thread(_view, principal)
+
+
+@router.post("/signin/plugin", response_model=JellyfinTvOut, dependencies=ADMIN)
+async def tv_signin_plugin(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Jellyfin installs its SSO plugin from its official plugin repository (only on this click); it
+    starts when Jellyfin restarts"""
+    try:
+        await asyncio.to_thread(jellyfin_tv.install_sso, _who(principal))
     except jellyfin_tv.JellyfinError as e:
         raise _refused(e) from e
     return await asyncio.to_thread(_view, principal)

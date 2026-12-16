@@ -2,8 +2,9 @@
  * Video settings › Household › TV (mkt-i): the catalog's Jellyfin app on Kiboto's library, so TVs use
  * Jellyfin's own apps. Adults see it. Administrators install Jellyfin (its install offers the Videos
  * folders, read only), connect it to Kiboto with a Jellyfin administrator's one-time sign-in (Kiboto
- * keeps a key of its own, never the password), see who uses it, sync now, set Kiboto's sign-in up in
- * Jellyfin's SSO plugin when that plugin is there, and disconnect. Every adult turns it on or off for
+ * keeps a key of its own, never the password), see who uses it, sync now, have Jellyfin install its SSO
+ * plugin from its official repository (only on that click, mkt-r) and set Kiboto's sign-in up in it, and
+ * disconnect. Every adult turns it on or off for
  * the household's kids. GET /api/videos/tv and its routes (backend/api/jellyfin_tv.py).
  */
 import { api } from '../../api.js';
@@ -61,15 +62,33 @@ function peopleHtml(tv) {
     <ul class="jtv-people" role="list">${people.map(personHtml)}</ul>`;
 }
 
+/** Kiboto's sign-in in Jellyfin: set it up once the SSO plugin runs; before that, an administrator's click
+ *  has Jellyfin install the plugin from its official repository (nothing installs without it). */
+export function signinHtml(tv) {
+  const title = t('jtv.signin', 'Kiboto’s sign-in in Jellyfin');
+  if (tv.sso_plugin)
+    return plainLine(
+      title,
+      t('jtv.signin_note', 'Uses Jellyfin’s SSO plugin. Kiboto’s family sign-in must be on.'),
+      html`<button type="button" class="vset-btn" data-jtv="signin">${tv.signin ? t('jtv.again', 'Set up again') : t('ntf.set_up', 'Set up')}</button>`
+    );
+  if (tv.sso_restart)
+    return html`<p class="vset-n">${t('jtv.sso_restart', 'Jellyfin’s SSO plugin starts when Jellyfin restarts. Restart Jellyfin in App Center, then set up Kiboto’s sign-in here.')}</p>`;
+  if (tv.sso_offered)
+    return plainLine(
+      title,
+      t(
+        'jtv.sso_install_note',
+        'Jellyfin installs its SSO plugin from its official plugin repository, so people can sign in to Jellyfin with their Kiboto account.'
+      ),
+      html`<button type="button" class="vset-btn" data-jtv="plugin">${t('jtv.sso_install', 'Install sign-in plugin')}</button>`
+    );
+  return html`<p class="vset-n">${t('jtv.sso_none', 'Kiboto’s sign-in needs Jellyfin’s SSO plugin, and Jellyfin’s official plugin repository doesn’t offer it for this Jellyfin.')}</p>`;
+}
+
 /** The administrator's tools once connected: sync now, Kiboto's sign-in, disconnect. */
 function toolsHtml(tv) {
-  const signin = tv.sso_plugin
-    ? plainLine(
-        t('jtv.signin', 'Kiboto’s sign-in in Jellyfin'),
-        t('jtv.signin_note', 'Uses Jellyfin’s SSO plugin. Kiboto’s family sign-in must be on.'),
-        html`<button type="button" class="vset-btn" data-jtv="signin">${tv.signin ? t('jtv.again', 'Set up again') : t('ntf.set_up', 'Set up')}</button>`
-      )
-    : html`<p class="vset-n">${t('jtv.no_plugin', 'Kiboto’s sign-in needs Jellyfin’s SSO plugin. Kiboto doesn’t install plugins.')}</p>`;
+  const signin = signinHtml(tv);
   return html`<p class="vset-n">${t('jtv.sync_note', 'Watched and where each person stopped stay the same in Videos and Jellyfin, every few minutes, while the drives are awake.')}</p>
     ${signin}
     <div class="vset-acts">
@@ -151,8 +170,10 @@ export function bindTv(host) {
       el.removeAttribute('disabled');
       return;
     }
-    const url = what === 'signin' ? '/api/videos/tv/signin' : '/api/videos/tv/disconnect';
-    if (!(await redraw(() => http.post(url, {}), `[data-jtv="${what}"]`))) el.removeAttribute('disabled');
+    const urls = { signin: '/api/videos/tv/signin', plugin: '/api/videos/tv/signin/plugin' };
+    const url = urls[what] || '/api/videos/tv/disconnect';
+    const focus = what === 'plugin' ? '[data-jtv="sync"]' : `[data-jtv="${what}"]`; // the button is gone after
+    if (!(await redraw(() => http.post(url, {}), focus))) el.removeAttribute('disabled');
   }
 
   function onClick(e) {

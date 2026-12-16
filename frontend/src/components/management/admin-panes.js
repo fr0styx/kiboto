@@ -39,6 +39,7 @@ export function loadAccountPane() {
   import('./photo-settings-row.js').then((m) => m.installPhotoSettingsRow()).catch(() => {}); // a way to Photo settings
   import('../my-tv.js').then((m) => m.installMyTv()).catch(() => {}); // Jellyfin on the TV (mkt-i)
   import('../music-phone.js').then((m) => m.installMyMusic()).catch(() => {}); // Navidrome for phone players (mkt-l)
+  import('../desktop-sync.js').then((m) => m.installMyDesktopSync()).catch(() => {}); // Syncthing, own computers (mkt-r)
   const open = document.getElementById('acc-open-connections'); // API keys live on Connections (SET-23)
   if (open) open.onclick = () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-connections');
   return adminToo;

@@ -41622,10 +41622,22 @@
       "title": "Signin",
       "type": "boolean"
      },
+     "sso_offered": {
+      "default": false,
+      "description": "Jellyfin's official plugin repository offers the SSO plugin (administrators)",
+      "title": "Sso Offered",
+      "type": "boolean"
+     },
      "sso_plugin": {
       "default": false,
-      "description": "Jellyfin's SSO plugin is installed (Kiboto never installs it)",
+      "description": "Jellyfin's SSO plugin is installed and running",
       "title": "Sso Plugin",
+      "type": "boolean"
+     },
+     "sso_restart": {
+      "default": false,
+      "description": "The SSO plugin is installed and starts when Jellyfin restarts",
+      "title": "Sso Restart",
       "type": "boolean"
      },
      "version": {
@@ -142426,6 +142438,37 @@
      }
     },
     "summary": "Tv Signin",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/signin/plugin": {
+   "post": {
+    "description": "Jellyfin installs its SSO plugin from its official plugin repository (only on this click); it\nstarts when Jellyfin restarts",
+    "operationId": "tv_signin_plugin_api_v1_videos_tv_signin_plugin_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv Signin Plugin",
     "tags": [
      "Videos"
     ],

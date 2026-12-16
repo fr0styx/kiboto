@@ -28,12 +28,13 @@ Watch state (watched, and where each person stopped) is kept the same both ways 
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import sqlite3
 import time
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -52,6 +53,9 @@ NO_TV_ROLES = ("guest",)  # never on the TV
 KID = "kid"
 # what an age limit blocks when the person may not see videos without a rating
 UNRATED_BLOCKED = ["Movie", "Series", "Trailer"]
+# the only place the sign-in plugin may come from: Jellyfin's official plugin repository
+OFFICIAL_REPO_HOST = "repo.jellyfin.org"
+_SSO_NAME = re.compile(r"\b(sso|single sign-?on)\b", re.IGNORECASE)
 # tests put an httpx.MockTransport here: Jellyfin is never reached for real in tests
 TRANSPORT: httpx.BaseTransport | None = None
 
@@ -540,22 +544,81 @@ def set_password(username: str, password: str) -> None:
     _audit("videos.tv.password", username, {})
 
 
-# --- Kiboto's sign-in in Jellyfin (only when its SSO plugin is already there) ----------------------
+# --- Kiboto's sign-in in Jellyfin (its SSO plugin, from Jellyfin's official repository) ----------
+
+
+def _sso_plugins(client: Client) -> list[dict[str, Any]]:
+    plugins = client.call("GET", "/Plugins") or []
+    return [p for p in plugins if isinstance(p, dict) and "sso" in str(p.get("Name") or "").lower()]
+
+
+def _active(found: list[dict[str, Any]]) -> bool:
+    """The plugin is there and running (one installed a moment ago waits for Jellyfin to restart)."""
+    return any(str(p.get("Status") or "Active") == "Active" for p in found)
 
 
 def _sso_plugin(client: Client) -> bool:
-    plugins = client.call("GET", "/Plugins") or []
-    return any(isinstance(p, dict) and "sso" in str(p.get("Name") or "").lower() for p in plugins)
+    return _active(_sso_plugins(client))
+
+
+def official(url: Any) -> bool:
+    """Whether a plugin repository's address is Jellyfin's official one (https, its own host)."""
+    found = urlparse(str(url or ""))
+    return found.scheme == "https" and (found.hostname or "").lower() == OFFICIAL_REPO_HOST
+
+
+def official_sso(client: Client) -> dict[str, str] | None:
+    """The SSO plugin as Jellyfin's official repository offers it ({name, guid, version, repo}), read
+    through Jellyfin's own package list; None when that repository has none for this Jellyfin."""
+    for pkg in client.call("GET", "/Packages") or []:
+        if not isinstance(pkg, dict) or not _SSO_NAME.search(str(pkg.get("name") or "")) or not pkg.get("guid"):
+            continue
+        for v in pkg.get("versions") or []:
+            if isinstance(v, dict) and v.get("version") and official(v.get("repositoryUrl")):
+                return {
+                    "name": str(pkg["name"]),
+                    "guid": str(pkg["guid"]),
+                    "version": str(v["version"]),
+                    "repo": str(v["repositoryUrl"]),
+                }
+    return None
+
+
+def _offers_sso(client: Client) -> bool:
+    try:
+        return official_sso(client) is not None
+    except Refused:
+        raise
+    except JellyfinError as e:  # the package list is extra: the section still shows
+        logger.info("[TV] Jellyfin's plugin list could not be read: %s", e)
+        return False
+
+
+def install_sso(actor: str = "") -> dict[str, Any]:
+    """An administrator's click: Jellyfin installs its SSO plugin from its official repository (Jellyfin's
+    own install; Kiboto downloads nothing). It starts when Jellyfin next restarts; then Kiboto's
+    sign-in is set up as before (wire_signin)."""
+    client, _c = signed_in()
+    if _sso_plugins(client):
+        raise JellyfinError("Jellyfin's SSO plugin is already installed.")
+    pkg = official_sso(client)
+    if pkg is None:
+        raise JellyfinError("Jellyfin's official plugin repository has no SSO plugin for this Jellyfin.")
+    params = {"assemblyGuid": pkg["guid"], "version": pkg["version"], "repositoryUrl": pkg["repo"]}
+    client.call("POST", f"/Packages/Installed/{quote(pkg['name'], safe='')}", params=params)
+    _audit("videos.tv.sso_install", actor, {"plugin": pkg["name"], "version": pkg["version"]})
+    logger.info("[TV] Jellyfin installs its %s plugin %s from its official repository", pkg["name"], pkg["version"])
+    return status()
 
 
 def wire_signin(actor: str = "") -> dict[str, Any]:
     """Puts Kiboto's sign-in (Pocket ID) into Jellyfin's SSO plugin, as the other known apps get it.
-    Kiboto installs no plugin; the plugin changes nobody's rights (Kiboto keeps the libraries)."""
+    The plugin changes nobody's rights (Kiboto keeps the libraries)."""
     from backend.services import family_signin
 
     client, _c = signed_in()
     if not _sso_plugin(client):
-        raise JellyfinError("Jellyfin's SSO plugin is not installed. Kiboto does not install plugins.")
+        raise JellyfinError("Jellyfin's SSO plugin is not installed or waits for Jellyfin to restart.")
     if not family_signin.config().get("enabled"):
         raise JellyfinError("Turn on Kiboto's family sign-in first.")
     try:
@@ -609,8 +672,10 @@ def people_rows(users: dict[str, dict[str, Any]], kids_only: bool) -> list[dict[
     return rows
 
 
-def status() -> dict[str, Any]:
-    """The TV section's state. Never raises for Jellyfin's sake: `problem` says why."""
+def status(plugins: bool = True) -> dict[str, Any]:
+    """The TV section's state. Never raises for Jellyfin's sake: `problem` says why. With plugins
+    (an administrator's view), whether Jellyfin's official repository offers the SSO plugin when it
+    is missing."""
     data = settings()
     out: dict[str, Any] = {
         "installed": False,
@@ -620,6 +685,8 @@ def status() -> dict[str, Any]:
         "address": "",
         "web_port": None,
         "sso_plugin": False,
+        "sso_restart": False,
+        "sso_offered": False,
         "signin": bool(data.get("signin")),
         "problem": "",
     }
@@ -639,7 +706,11 @@ def status() -> dict[str, Any]:
     try:
         client, _c = signed_in()
         out["version"] = str((client.call("GET", "/System/Info/Public") or {}).get("Version") or "")
-        out["sso_plugin"] = _sso_plugin(client)
+        found = _sso_plugins(client)
+        out["sso_plugin"] = _active(found)
+        out["sso_restart"] = bool(found) and not out["sso_plugin"]
+        if plugins and not found:
+            out["sso_offered"] = _offers_sso(client)
     except Refused:
         out["problem"] = "Kiboto's key in Jellyfin no longer works. Connect again."
     except JellyfinError as e:

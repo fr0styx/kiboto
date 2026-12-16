@@ -2,7 +2,8 @@
 // Syncthing app. Kiboto writes no sync program of its own: an administrator installs Syncthing and connects
 // Kiboto to it (the server reads Syncthing's key itself; it never reaches the page), and each person adds
 // their own computers with folders they may change. Loaded when Settings › Shared folders › Ways to connect
-// opens (management.js).
+// opens (management.js), and in My account › Connected services for every adult (mkt-r: their own
+// computers only, without the administrator's tools).
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
@@ -57,8 +58,9 @@ function folderRow(f) {
   </li>`;
 }
 
-/** The steps to add a computer, with this NAS's ID as text and QR, and the form for the computer's ID. */
-export function stepsHtml(s, qrSvg = '') {
+/** The steps to add a computer, with this NAS's ID as text and QR, and the form for the computer's ID.
+ *  pre: the ids' prefix, one per card (Settings and My account may both be drawn). */
+export function stepsHtml(s, qrSvg = '', pre = 'dsy') {
   return html`<ol class="dsy-steps">
       <li>
         ${t('dsync.step_get', 'On the computer, download Syncthing for Windows, Mac or Linux from its official page and start it:')}
@@ -83,8 +85,8 @@ export function stepsHtml(s, qrSvg = '') {
       <fieldset class="dsy-picks">
         <legend class="dsy-soft">${t('dsync.pick', 'Folders to sync')}</legend>
         ${s.folders.map(
-          (f, i) => html`<label class="dsy-pick" for="dsy-f-${i}">
-            <input type="checkbox" id="dsy-f-${i}" name="folders" value="${f.path}" />
+          (f, i) => html`<label class="dsy-pick" for="${pre}-f-${i}">
+            <input type="checkbox" id="${pre}-f-${i}" name="folders" value="${f.path}" />
             <span>${f.label}</span>
           </label>`
         )}
@@ -95,17 +97,17 @@ export function stepsHtml(s, qrSvg = '') {
     </form>`;
 }
 
-function listHtml(s, host) {
+function listHtml(s, host, pre) {
   const url = s.admin ? webUrl(s, host) : '';
   const pcs = s.computers || [];
   if (!s.folders.length)
     return html`<p class="bk-desc">${t('dsync.no_offer', 'Syncthing can’t reach a folder you may change. An administrator picks the Home folders and shared folders it gets when installing it.')}</p>`;
   return html`<div class="dsy-bar">
-      <button type="button" class="btn-pill-toggle is-primary" data-dsy="steps" aria-expanded="false" aria-controls="dsy-steps">${t('dsync.add', 'Add a computer')}</button>
+      <button type="button" class="btn-pill-toggle is-primary" data-dsy="steps" aria-expanded="false" aria-controls="${pre}-steps">${t('dsync.add', 'Add a computer')}</button>
       ${url ? html`<a class="btn-pill-toggle" href="${url}" target="_blank" rel="noopener noreferrer">${t('dsync.open_page', 'Open Syncthing')}</a>` : ''}
       ${s.admin ? html`<button type="button" class="btn-pill-toggle" data-dsy="disconnect">${t('dsync.disconnect', 'Disconnect')}</button>` : ''}
     </div>
-    <div id="dsy-steps" class="dsy-box" hidden></div>
+    <div id="${pre}-steps" class="dsy-box" hidden></div>
     <h4 class="dsy-head">${t('dsync.computers', 'Your computers')}</h4>
     ${
       pcs.length
@@ -117,7 +119,7 @@ function listHtml(s, host) {
 }
 
 /** The card for one answer of GET /api/desktop-sync. */
-export function desktopSyncHtml(s, host = window.location.hostname) {
+export function desktopSyncHtml(s, host = window.location.hostname, pre = 'dsy') {
   const problem = s.problem ? html`<p class="dsy-warn" role="alert">${s.problem}</p>` : '';
   const intro = html`<p class="bk-desc">${t('dsync.intro', 'Keep folders on this NAS the same on your Windows, Mac or Linux computer with Syncthing, an app from the catalog. Changes on either side reach the other, at home or away.')}</p>`;
   if (!s.installed)
@@ -136,7 +138,7 @@ export function desktopSyncHtml(s, host = window.location.hostname) {
           <button type="button" class="btn-pill-toggle is-primary dsy-solo" data-dsy="connect">${t('dsync.connect', 'Connect')}</button>`
         : html`<p class="bk-desc">${t('dsync.ask_admin', 'An administrator sets this up first.')}</p>`
     }`;
-  return html`${problem}${listHtml(s, host)}`;
+  return html`${problem}${listHtml(s, host, pre)}`;
 }
 
 async function qrFor(text) {
@@ -150,9 +152,24 @@ async function qrFor(text) {
 
 const title = () => t('dsync.title', 'Sync with your computer');
 
+/** My account's view of an answer: the reader's own computers, no administrator's tools; an administrator
+ *  is told where the household's setup is. me: the reader's account name. */
+export function mineHtml(s, me) {
+  const own = { ...s, admin: false, computers: (s.computers || []).filter((pc) => pc.owner === me) };
+  const where =
+    s.admin && (!s.installed || !s.running || !s.connected)
+      ? html`<p class="bk-desc">${t('dsync.where', 'Set it up in Settings › Shared folders › Ways to connect.')}</p>`
+      : '';
+  return html`${desktopSyncHtml(own, window.location.hostname, 'dsym')}${where}`;
+}
+
+const me = () => String(/** @type {any} */ (globalThis).kibotoUser?.username || '').toLowerCase();
+
 function draw(mount, s) {
-  mount.innerHTML = html`<h3 class="offsite-title">${title()}</h3>
-    <div class="dsy-body" aria-live="polite">${desktopSyncHtml(s)}</div>`;
+  if (mount.dataset.dsyMine) mount.innerHTML = String(mineHtml(s, me()));
+  else
+    mount.innerHTML = html`<h3 class="offsite-title">${title()}</h3>
+      <div class="dsy-body" aria-live="polite">${desktopSyncHtml(s)}</div>`;
   mount.hidden = false;
   answers.set(mount, s);
 }
@@ -176,13 +193,14 @@ async function act(mount, call, done) {
 }
 
 async function toggleSteps(mount, btn) {
-  const box = /** @type {HTMLElement | null} */ (mount.querySelector('#dsy-steps'));
+  const box = /** @type {HTMLElement | null} */ (mount.querySelector('.dsy-box'));
   if (!box) return;
   const open = box.hidden;
   box.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
   const s = answers.get(mount) || {};
-  if (open && !box.childElementCount) box.innerHTML = String(stepsHtml(s, await qrFor(s.device_id || '')));
+  const pre = mount.dataset.dsyMine ? 'dsym' : 'dsy';
+  if (open && !box.childElementCount) box.innerHTML = String(stepsHtml(s, await qrFor(s.device_id || ''), pre));
 }
 
 async function addComputer(mount, form) {
@@ -245,4 +263,36 @@ export async function renderDesktopSync(mount) {
   mount.classList.add('drawer-card', 'bk-section'); // the page's card (its markup is only the mount)
   bind(mount);
   await load(mount);
+}
+
+/** The section in My account › Connected services, made here (the window's markup stays as small as it is). */
+function mineSection(root) {
+  const found = /** @type {HTMLElement | null} */ (root.getElementById('account-dsync-mount'));
+  const group = root.getElementById('acc-g-services');
+  if (found || !group) return found;
+  const section = root.createElement('section');
+  section.className = 'account-section';
+  section.setAttribute('aria-labelledby', 'acc-dsync-title');
+  section.innerHTML = html`<h4 id="acc-dsync-title" class="account-h" data-i18n="dsync.title">${title()}</h4><div id="account-dsync-mount" aria-live="polite"></div>`;
+  group.insertBefore(section, group.querySelector('[data-admin-only]'));
+  return /** @type {HTMLElement | null} */ (section.querySelector('#account-dsync-mount'));
+}
+
+/**
+ * My account › Sync with your computer, for every adult (kids and guests never see it): the same API, the
+ * reader's own computers and the folders they may change. The household's card stays in Settings.
+ * @param {Document} [root]
+ */
+export async function installMyDesktopSync(root = document) {
+  const role = String(/** @type {any} */ (globalThis).kibotoUser?.role_id || '');
+  if (!role || role === 'kid' || role === 'guest') {
+    root.getElementById('account-dsync-mount')?.closest('section')?.remove();
+    return null;
+  }
+  const mount = mineSection(root);
+  if (!mount) return null;
+  mount.dataset.dsyMine = '1';
+  bind(mount);
+  await load(mount);
+  return mount;
 }

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1435 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1436 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1664,6 +1664,7 @@ request and response schemas.
 | `PUT` | `/api/v1/videos/tv/me` | any of `shares:read`, `storage:read`, `system:view` | Turns Use on the TV on or off for yourself (adults; a kid's is turned on by an adult) |
 | `POST` | `/api/v1/videos/tv/me/password` | any of `shares:read`, `storage:read`, `system:view` | Sets your own Jellyfin password; Kiboto neither keeps nor shows it |
 | `POST` | `/api/v1/videos/tv/signin` | `system:config` | Sets Kiboto's sign-in up in Jellyfin's SSO plugin, when that plugin is already installed |
+| `POST` | `/api/v1/videos/tv/signin/plugin` | `system:config` | Jellyfin installs its SSO plugin from its official plugin repository (only on this click); it starts when Jellyfin restarts |
 | `POST` | `/api/v1/videos/tv/sync` | `system:config` | Keeps watched and where each person stopped the same in Kiboto and Jellyfin now |
 
 ### Virtual Machines
