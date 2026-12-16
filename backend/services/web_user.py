@@ -482,7 +482,10 @@ def _let_in(do: Run, folder: str, recursive: bool = False) -> bool:
     Never on a link: setfacl changes what a link given to it leads to, and with -P a walk follows
     no link either."""
     if os.path.islink(folder):
-        logger.warning("[WebUser] %s is a link; Kiboto's user is not let in through it", folder)
+        logger.warning(
+            "[WebUser] %s is a link; Kiboto's user is not let in through it",
+            str(folder).replace("\r", "").replace("\n", ""),
+        )
         return False
     deep = ["-R", "-P"] if recursive else []
     return all(do(["setfacl", *deep, *acl, folder])[0] == 0 for acl in (["-m", ACL], ["-d", "-m", ACL]))

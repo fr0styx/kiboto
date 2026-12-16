@@ -873,3 +873,26 @@ def test_remove_pool_on_companion(client, auth_headers):
     url = "/api/storage/media-pools/vault/remove"
     r = client.post(url, json={"confirm_name": "vault", "current_password": "admin"}, headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == "media_pool_os_only"
+
+
+def test_remove_pool_refuses_a_record_whose_folder_is_outside_the_storage_root(host):
+    assert _create()["ok"] is True
+    with open(mr.record_file()) as fh:
+        rec = json.loads(fh.read())
+    elsewhere = host.path / "elsewhere"
+    elsewhere.mkdir()
+    rec["pools"][0]["mount"] = str(elsewhere)
+    with open(mr.record_file(), "w") as fh:
+        fh.write(json.dumps(rec))
+    host.ran.clear()
+    reply = _remove()
+    assert reply["ok"] is False and "not in the storage root" in reply["error"]
+    assert not [c for c in host.ran if c[:2] in (["systemctl", "stop"], ["systemctl", "disable"])]
+    assert elsewhere.is_dir() and mr.find("vault")
+
+
+def test_only_a_media_pools_own_folders_are_removed(host, tmp_path):
+    stranger = host.path / "not-a-pool-folder"
+    stranger.mkdir()
+    assert snapraid_pool_door._empty_folder_gone(str(stranger)) is False
+    assert stranger.is_dir()

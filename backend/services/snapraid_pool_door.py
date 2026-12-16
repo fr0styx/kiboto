@@ -384,10 +384,16 @@ def _forget_state(name: str) -> None:
     for path in [state, f"{state}.lock"] if state else []:
         with contextlib.suppress(FileNotFoundError):
             os.remove(path)
-    folder = os.path.join(mr.STATE_DIR, name)
+    state_root = os.path.normpath(mr.STATE_DIR)
+    folder = os.path.normpath(os.path.join(state_root, name))
+    if not folder.startswith(state_root + os.sep):
+        return
     for part in STATE_FILES:
+        target = os.path.normpath(os.path.join(folder, part))
+        if not target.startswith(folder + os.sep):
+            continue
         with contextlib.suppress(FileNotFoundError):
-            os.remove(os.path.join(folder, part))
+            os.remove(target)
     with contextlib.suppress(OSError):  # anything else in it stays, and so does the folder
         os.rmdir(folder)
 
@@ -397,6 +403,11 @@ def _empty_folder_gone(path: str) -> bool:
     one something is mounted on, stays as it is. Nothing inside a folder is ever deleted here."""
     from backend.hardware.pal import pool_registry
 
+    path = os.path.normpath(path)
+    media_root = os.path.normpath(mr.MEDIA_ROOT)
+    pool_root = os.path.normpath(config.POOL_PATH)
+    if not (path.startswith(media_root + os.sep) or path.startswith(pool_root + os.sep)):
+        return False  # only a media pool's own mount folders are ever removed here
     if not os.path.isdir(path) or os.path.islink(path) or os.path.ismount(path):
         return not os.path.lexists(path)
     pool_registry.unprotect(path, lambda cmd: (*_run(cmd), ""))
@@ -421,12 +432,21 @@ def remove_here(name: str) -> dict[str, Any]:
     if _busy(name):
         raise ValueError("A run of this pool is under way: wait until it has finished, then remove the pool.")
     mount = os.path.normpath(row["mount"])
+    pool_root = os.path.normpath(config.POOL_PATH)
+    if not mount.startswith(pool_root + os.sep):
+        raise ValueError(f"{name}: its folder is not in the storage root; nothing was changed.")
     users = users_of(mount)
     if users:
         raise ValueError(
             f"{name} is still in use by {'; '.join(users)}. Remove them or move them to another pool first."
         )
-    drives = [(d["slot"], mr.slot_mount(name, d["slot"])) for d in row["drives"]]
+    media_root = os.path.normpath(mr.MEDIA_ROOT)
+    drives = []
+    for d in row["drives"]:
+        where = os.path.normpath(mr.slot_mount(name, d["slot"]))
+        if not where.startswith(media_root + os.sep):
+            raise ValueError(f"{name}: a drive's folder is not under {media_root}; nothing was changed.")
+        drives.append((d["slot"], where))
     pool_unit, drive_units = mr.unit_name(mount), [mr.unit_name(where) for _slot, where in drives]
     logger.warning("[Media pool] Taking %s apart; every drive keeps its files", name)
     _systemctl("stop", pool_unit)
@@ -441,8 +461,12 @@ def remove_here(name: str) -> dict[str, Any]:
         raise RuntimeError(f"{', '.join(still)} could not be unmounted: the pool is back as it was.")
     for unit in [pool_unit, *drive_units]:
         _systemctl("disable", unit)
+        unit_root = os.path.normpath(mr.UNIT_DIR)
+        unit_file = os.path.normpath(os.path.join(unit_root, unit))
+        if not unit_file.startswith(unit_root + os.sep) or os.path.dirname(unit_file) != unit_root:
+            continue
         with contextlib.suppress(FileNotFoundError):
-            os.remove(os.path.join(mr.UNIT_DIR, unit))
+            os.remove(unit_file)
     _systemctl("daemon-reload")
     with contextlib.suppress(FileNotFoundError):
         os.remove(mr.conf_path(name))
