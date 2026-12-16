@@ -78,8 +78,9 @@ before anything older:
 ## What a release carries
 
 Beside the images, the GitHub release has `install.sh` (the install script for a machine of its
-own, naming this release's image by its digest), the install image `kiboto-vX.Y.Z-install.iso`,
-and `SHA256SUMS` with its signature for both. Before it starts the promotion, the release job asks
+own, naming this release's image by its digest and its native bundle by its checksum), the native
+bundle `kiboto-vX.Y.Z-native-amd64.tar.zst` (Kiboto's files packed from the same image, ADR 0027),
+the install image `kiboto-vX.Y.Z-install.iso`, and `SHA256SUMS` with its signature for all of them. Before it starts the promotion, the release job asks
 the release whether the install image is there. If it is not (Debian's servers were down, or the
 upload failed), the release stays, because the container does not need the image, but the job is
 red and the promotion does not start: run that job again, and it builds and attaches the image

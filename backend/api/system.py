@@ -1941,6 +1941,73 @@ async def _apply_natively(
     }
 
 
+async def _release_to_install(target_img: str, channel: str) -> str:
+    """The release an update installs, when it is known without downloading the image: a version
+    asked for by name, or the newest release the channel's own check found (stable and beta; edge
+    follows main, which has no releases). "" when it is not known."""
+    if "@" in target_img:
+        return ""
+    tag = target_img.rsplit(":", 1)[1] if ":" in target_img.split("/")[-1] else ""
+    if _VERSION_TAG.match(tag):
+        return tag.lstrip("v")
+    if channel not in ("stable", "beta") or tag != CHANNEL_IMAGE_TAG[channel]:
+        return ""
+    found = await _check_system_updates_by_version(False, channel)
+    if found.get("error") or not found.get("update_available"):
+        return ""
+    return str(found.get("latest_version") or "")
+
+
+async def _from_native_bundle(
+    req: ApplySystemUpdateRequest, target_img: str, channel: str, principal: AuthenticatedPrincipal
+) -> Any:
+    """Kiboto OS: an update to a release published with a native bundle is made from that bundle
+    (ADR 0027 option 3), so the image, about four times its size, is not downloaded. The root service
+    looks the bundle up again itself, downloads it and checks it against the release's checksums,
+    signed by Kiboto's build service for that very release, before anything of it is unpacked. None:
+    this update takes the image as before (no bundle for that version or this machine, one that was
+    refused, or one that could not be made ready)."""
+    import httpx
+
+    from backend.services import native_bundle, release_floor
+
+    if config.IMAGE_VARIANT == "core" or not native_bundle.fits_this_machine():  # the full image's, for PCs
+        return None
+    version = await _release_to_install(target_img, channel)
+    if not version:
+        return None
+    newer = _is_newer_version(version, __version__)
+    if not newer and not (req.revert and older_than_running(version)):
+        return None
+    try:
+        found = await asyncio.to_thread(native_bundle.published, version)
+    except (native_bundle.Refused, OSError, httpx.HTTPError) as exc:
+        logger.warning("[System Update] %s is installed from its image: %s", one_line(version), one_line(exc))
+        return None
+    if found is None:
+        return None
+    if not newer and not req.current_password:
+        return release_floor.password_needed()
+    _last_update_check[channel]["data"] = None
+    _last_update_check[channel]["ts"] = 0.0
+    logger.info("[System Update] Installing %s from its native bundle %s", one_line(version), found.name)
+    signature = {
+        "checked": True,
+        "verified": True,
+        "reason": "the release's checksums are signed by this project's CI; the root service checks them again",
+        "identity": found.identity,
+    }
+    try:
+        return await _apply_natively(
+            target_img, version, channel, signature, principal.user_id or "", req.current_password
+        )
+    except HTTPException as exc:
+        if exc.status_code != 502:
+            raise
+        logger.warning("[System Update] The native bundle was not used (%s); the image is downloaded", exc.detail)
+        return None
+
+
 @router.post(
     "/system/updates/apply",
     dependencies=[
@@ -1992,6 +2059,8 @@ async def post_apply_system_update(
         from backend.config import variant_tag
 
         target_img = await _image_with_tag(variant_tag(CHANNEL_IMAGE_TAG[channel]))
+    if runtime.managed_host() and (via := await _from_native_bundle(req, target_img, channel, principal)) is not None:
+        return via  # Kiboto OS: the release's native bundle, the image not downloaded (ADR 0027)
 
     # Invalidate cached update check so immediate post-update checks reflect the new state
     _last_update_check[channel]["data"] = None

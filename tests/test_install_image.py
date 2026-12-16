@@ -278,7 +278,7 @@ def test_a_processor_without_a_pinned_cosign_is_refused(tmp_path):
 def test_the_check_comes_before_anything_is_unpacked():
     sh = _installer()
     order = sh[sh.index('--image | "")') :]
-    assert order.index("must_be_signed_before_unpacking") < order.index('code_from_image "$image"')
+    assert order.index("must_be_signed_before_unpacking") < order.index('code_of_release "$image"')
     step = sh[sh.index("must_be_signed_before_unpacking() {") : sh.index("must_be_signed() {")]
     # a release only, unless main builds are asked for; the signer is this project's CI
     assert "tags/v[0-9][^/]*$" in step and "KIBOTO_ACCEPT_MAIN_BUILDS:-0" in step

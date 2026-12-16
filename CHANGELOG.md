@@ -364,6 +364,8 @@ Sync with your computer: when a person may no longer change a folder (its access
 
 Kiboto OS installs faster: the install image builds the machine's start-up files (initramfs) once, at the end, for one kernel, instead of about eleven times for two kernels while packages install, and the install that follows at the first start builds them once instead of about three times. The installer's last step checks that the file was built and that the boot menu starts it, and stops with an error if not. The manual pages' index is built once too. Updates of an installed machine are unchanged.
 
+Kiboto OS can install and update Kiboto from a native bundle instead of its container image: each release now carries kiboto-vX.Y.Z-native-amd64.tar.zst, the same files and Python packages as the image in about a quarter of the download, listed in the release's signed SHA256SUMS. The install takes it when the release's install script names it, and only with the checksum written there; an update from Settings takes it only when the release's checksums are signed by Kiboto's build service for that very version and the file has the listed checksum. Both are checked before anything is unpacked. Anything else, and every release from before, installs from the image as before.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

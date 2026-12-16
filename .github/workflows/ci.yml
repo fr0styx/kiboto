@@ -853,6 +853,48 @@ jobs:
           # the release job reads it after the owner's approval, which may come days later
           retention-days: 30
 
+  # Kiboto as a native bundle (ADR 0027 option 3): exactly the files install.sh and the updater take
+  # out of the image for a machine of its own, and its Python packages, packed once from the full
+  # image this run built (scripts/native_bundle.sh). A version tag's release carries it, listed in the
+  # signed SHA256SUMS (create-release); every run keeps it as an artifact, which the install image
+  # check (iso-check.yml) takes for main builds.
+  native-bundle:
+    name: Native bundle (amd64)
+    needs: [build-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
+    permissions:
+      contents: read
+      packages: read # the image is pulled by its digest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download the digest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digest-full
+      - name: Pack the bundle from the image
+        run: |
+          d=$(cat digest.txt)
+          case "$d" in sha256:*) ;; *) echo "::error::bad digest file"; exit 1;; esac
+          sh scripts/native_bundle.sh "${{ env.IMAGE }}@$d" kiboto-native-amd64.tar.zst | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-bundle
+          path: kiboto-native-amd64.tar.zst
+          compression-level: 0 # zstd already
+          # the release job reads it after the owner's approval, which may come days later
+          retention-days: 30
+
   check-image:
     name: Check image (amd64, ${{ matrix.variant }})
     needs: [build-image]
@@ -1259,7 +1301,7 @@ jobs:
 
   create-release:
     name: GitHub Release & Release Notes
-    needs: [publish-release, os-upgrade, os-secure-boot]
+    needs: [publish-release, os-upgrade, os-secure-boot, native-bundle]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
@@ -1276,16 +1318,33 @@ jobs:
         id: extract_notes
         run: python3 scripts/extract_release_notes.py
 
-      # The install script for a machine of its own, naming this release's image by its digest
+      # The install script for a machine of its own, naming this release's image by its digest and its
+      # native bundle (made from that image) by its address on this release and its checksum
       - name: Download the digest
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: digest-full
+      - name: Download the native bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-bundle
+      - name: Name the native bundle for this release
+        id: bundle
+        run: |
+          name="kiboto-${GITHUB_REF_NAME}-native-amd64.tar.zst"
+          mv kiboto-native-amd64.tar.zst "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$name" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$name" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Stamp the install script
+        env:
+          BUNDLE_URL: ${{ steps.bundle.outputs.url }}
+          BUNDLE_SHA256: ${{ steps.bundle.outputs.sha256 }}
         run: |
           d=$(cat digest.txt)
-          sh scripts/stamp_installer.sh "${{ env.IMAGE }}@$d" > install.sh
+          sh scripts/stamp_installer.sh "${{ env.IMAGE }}@$d" "$BUNDLE_URL" "$BUNDLE_SHA256" > install.sh
           grep -c '^KIBOTO_IMAGE="${{ env.IMAGE }}@sha256:' install.sh
+          grep -c "^KIBOTO_BUNDLE_SHA256=\"$BUNDLE_SHA256\"" install.sh
           sh -n install.sh
 
       # Kiboto's install image (packaging/image), from Debian's current netinst image, checked
@@ -1293,16 +1352,22 @@ jobs:
       - name: Build the install image
         id: install_image
         continue-on-error: true
+        env:
+          KIBOTO_NATIVE_BUNDLE: ${{ steps.bundle.outputs.url }}
+          KIBOTO_NATIVE_BUNDLE_SHA256: ${{ steps.bundle.outputs.sha256 }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
           d=$(cat digest.txt)
           sh scripts/build_release_image.sh "${{ env.IMAGE }}@$d" "kiboto-${GITHUB_REF_NAME}-install.iso"
 
-      # What a release carries can be checked: SHA256SUMS lists install.sh and the install image,
-      # and is signed keyless by this workflow (docs/KIBOTO_OS.md, "Check the download")
+      # What a release carries can be checked: SHA256SUMS lists install.sh, the native bundle and the
+      # install image, and is signed keyless by this workflow (docs/KIBOTO_OS.md, "Check the
+      # download"). Kiboto's updater takes the bundle only with this signature, made for this tag.
       - name: Checksums of what the release carries
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.name }}
         run: |
-          files="install.sh"
+          files="install.sh $BUNDLE"
           iso="kiboto-${GITHUB_REF_NAME}-install.iso"
           if [ -f "$iso" ]; then files="$files $iso"; fi
           sha256sum $files > SHA256SUMS
@@ -1321,6 +1386,7 @@ jobs:
           body_path: RELEASE_NOTES.md
           files: |
             install.sh
+            ${{ steps.bundle.outputs.name }}
             SHA256SUMS
             SHA256SUMS.sigstore.json
           fail_on_unmatched_files: true

@@ -31,7 +31,7 @@ import urllib.request
 from typing import Any
 
 from backend.config import logger
-from backend.services import docker_client, package_work, release_floor
+from backend.services import docker_client, native_bundle, package_work, release_floor
 from backend.services.release_floor import LOWEST_VERSION  # noqa: F401 (read here by tests and docs)
 
 PREFIX = "/opt/kiboto"
@@ -220,10 +220,15 @@ def _site_from_image(cid: str, site: str, dest: str, prefix: str, run: Any) -> b
     return True
 
 
-def extract(image: str, dest: str, prefix: str = PREFIX, run: Any = None) -> dict[str, str]:
+def extract(
+    image: str, dest: str, prefix: str = PREFIX, run: Any = None, bundle: native_bundle.Fetched | None = None
+) -> dict[str, str]:
     """Copies Kiboto's own files out of the image into `dest`, and its Python packages when this
     machine can use them. Returns the image's build values. Nothing of the image runs: a container
-    is made from it, read and removed."""
+    is made from it, read and removed. With `bundle` (the release's native bundle, its checksum
+    checked against the release's signed list) the same files come from the bundle instead."""
+    if bundle is not None:
+        return _from_bundle(bundle, dest, prefix, run or _run)
     status, made = docker_client.request(
         "POST", "/containers/create", body={"Image": image, "Cmd": ["true"], "NetworkDisabled": True}
     )
@@ -252,6 +257,40 @@ def extract(image: str, dest: str, prefix: str = PREFIX, run: Any = None) -> dic
         return build
     finally:
         docker_client.request("DELETE", f"/containers/{cid}?force=true")
+
+
+def _from_bundle(bundle: native_bundle.Fetched, dest: str, prefix: str, run: Any) -> dict[str, str]:
+    """Kiboto's own files out of a release's native bundle (ADR 0027): the parts the image gives and
+    nothing else, of the version its release names, and its Python packages when this machine's
+    Python can use them and no version has an environment for these requirements yet."""
+    native_bundle.unpack(bundle, dest, run)  # its checksum once more before anything is unpacked
+    told = native_bundle.about(dest)
+    for name in os.listdir(dest):
+        extra = os.path.join(dest, name)
+        if name in (*PARTS, SITE, "build.env"):
+            continue
+        if os.path.isdir(extra) and not os.path.islink(extra):
+            shutil.rmtree(extra)
+        else:
+            os.remove(extra)
+    for part in NEEDED:
+        if not os.path.exists(os.path.join(dest, part)):
+            raise UpdateFailed(f"the native bundle has no {part}")
+    if version_of(dest) != bundle.version:
+        raise UpdateFailed(f"the native bundle is not the version its release {bundle.tag} names")
+    lock = os.path.join(dest, "requirements.lock")
+    here = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    if told.get("PYTHON") != here or os.path.exists(os.path.join(prefix, "venvs", lock_key(lock), ".ready")):
+        shutil.rmtree(os.path.join(dest, SITE), ignore_errors=True)  # pip makes them, or they are there
+    try:
+        with open(os.path.join(dest, "build.env"), encoding="utf-8") as f:
+            values = dict(line.split("=", 1) for line in f.read().splitlines() if "=" in line)
+    except OSError:
+        values = {}
+    build = {k: v for k, v in values.items() if k in BUILD_ENV}
+    with open(os.path.join(dest, "build.env"), "w", encoding="utf-8") as f:
+        f.write("".join(f"{k}={v}\n" for k, v in sorted(build.items())))
+    return build
 
 
 def venv_for(rel: str, prefix: str = PREFIX, run: Any = None) -> str:
@@ -514,14 +553,23 @@ def _not_too_old(rel: str, older_ok: "bool | release_floor.AdminWord" = True) ->
 
 
 def prepare(
-    image: str, version: str, prefix: str = PREFIX, run: Any = None, older_ok: "bool | release_floor.AdminWord" = True
+    image: str,
+    version: str,
+    prefix: str = PREFIX,
+    run: Any = None,
+    older_ok: "bool | release_floor.AdminWord" = True,
+    bundle: native_bundle.Fetched | None = None,
 ) -> str:
     """Makes the new version ready beside the running one. Returns its folder. A version older than
-    the running one only with `older_ok` (the root service checked an administrator's password)."""
+    the running one only with `older_ok` (the root service checked an administrator's password).
+    From the release's native bundle instead of the image when `bundle` is given."""
     run = run or _run
     rel = os.path.join(prefix, "releases", f"{version or 'new'}-{time.strftime('%Y%m%d%H%M%S')}")
     try:
-        extract(image, rel)
+        if bundle is None:
+            extract(image, rel)
+        else:
+            extract(image, rel, prefix, run, bundle=bundle)
         with open(os.path.join(rel, UNFINISHED), "w", encoding="utf-8"):
             pass  # until point_at switches to it
         _whole(rel)
@@ -545,9 +593,9 @@ def prepare(
     except release_floor.WrongPassword:  # said as it is: the page asks again
         shutil.rmtree(rel, ignore_errors=True)
         raise
-    except (UpdateFailed, OSError, tarfile.TarError, docker_client.DockerError) as e:
+    except (UpdateFailed, OSError, tarfile.TarError, docker_client.DockerError, native_bundle.Refused) as e:
         shutil.rmtree(rel, ignore_errors=True)
-        if isinstance(e, Damaged):
+        if isinstance(e, Damaged) and bundle is None:
             _forget(image)
         raise UpdateFailed(str(e)) from e
     return rel
@@ -1446,21 +1494,32 @@ def start(
     user_id: str = "",
     password: str = "",
     older_ok: "bool | release_floor.AdminWord | None" = None,
+    bundle: native_bundle.Published | None = None,
 ) -> str:
     """Makes the new version ready, then hands the switch to a helper that outlives the restart.
     Returns the new version's folder. Raises UpdateFailed when it could not be made ready.
     Through the host door where it runs (ADR 0006): the door checks the image's signature itself
     (image_signature.install_allowed) and uses its own data folder and port. A version older than
-    the running one only with an administrator's password, which the door checks (OS10-DOOR-7)."""
+    the running one only with an administrator's password, which the door checks (OS10-DOOR-7).
+    `bundle` is the release's native bundle, which the door found and checked in place of the image
+    (ADR 0027); the door's operation takes no such argument, so only the door itself gives one."""
     if run is None and prefix == PREFIX:
 
         def here(image: str, version: str, user_id: str, password: str) -> str:
             ok = release_floor.AdminWord(user_id, password) if older_ok is None else older_ok
-            return _start_here(image, version, data_dir, port, unpack=unpack, older_ok=ok)
+            return _start_here(image, version, data_dir, port, unpack=unpack, older_ok=ok, bundle=bundle)
 
         return _door("update.start", here, image=image, version=version, user_id=user_id, password=password)
     return _start_here(
-        image, version, data_dir, port, prefix, run, unpack, older_ok=True if older_ok is None else older_ok
+        image,
+        version,
+        data_dir,
+        port,
+        prefix,
+        run,
+        unpack,
+        older_ok=True if older_ok is None else older_ok,
+        bundle=bundle,
     )
 
 
@@ -1473,12 +1532,13 @@ def _start_here(
     run: Any = None,
     unpack: str = "",
     older_ok: "bool | release_floor.AdminWord" = True,
+    bundle: native_bundle.Published | None = None,
 ) -> str:
     run = run or _run
     with _update_lock(prefix) as lock:  # UpdateBusy, before anything is made or recorded
         _one_at_a_time(run)
         try:
-            rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack, older_ok)
+            rel = _ready_and_handed(image, version, data_dir, port, prefix, run, unpack, older_ok, bundle)
         except UpdateFailed as e:
             # recorded too: whoever asked may no longer wait for the answer (the door's timed out)
             # and watches update_result.json instead
@@ -1497,9 +1557,13 @@ def _ready_and_handed(
     run: Any,
     unpack: str,
     older_ok: "bool | release_floor.AdminWord" = True,
+    bundle: native_bundle.Published | None = None,
 ) -> str:
     _room_for_an_update(prefix)
-    rel = prepare(unpack or image, version, prefix, run, older_ok=older_ok)
+    if bundle is None:
+        rel = prepare(unpack or image, version, prefix, run, older_ok=older_ok)
+    else:
+        rel = _ready_from_bundle(bundle, image, version, prefix, run, older_ok)
     python = os.path.join(os.path.realpath(os.path.join(prefix, "current")), "venv", "bin", "python")
     unit = f"kiboto-update-{int(time.time())}"
     code, said = run(
@@ -1526,6 +1590,26 @@ def _ready_and_handed(
         shutil.rmtree(rel, ignore_errors=True)
         raise UpdateFailed(f"the update could not be handed over: {said}")
     return rel
+
+
+def _ready_from_bundle(
+    bundle: native_bundle.Published,
+    image: str,
+    version: str,
+    prefix: str,
+    run: Any,
+    older_ok: "bool | release_floor.AdminWord",
+) -> str:
+    """The new version made ready from the release's native bundle: downloaded into root's own
+    folder, checked against the release's signed checksum, unpacked, and the download removed."""
+    try:
+        fetched = native_bundle.fetch(bundle, os.path.join(prefix, native_bundle.DOWNLOADS))
+    except native_bundle.Refused as e:
+        raise UpdateFailed(str(e)) from None
+    try:
+        return prepare(image, version, prefix, run, older_ok=older_ok, bundle=fetched)
+    finally:
+        native_bundle.forget(fetched.path)
 
 
 def _stop_as_an_error(signum: int, _frame: Any) -> None:

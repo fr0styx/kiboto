@@ -9,7 +9,8 @@
 # Kiboto's look comes from packaging/brand: the menus' pictures and themes, and a second initrd
 # (/kiboto/brand.cpio.gz, loaded after Debian's own, which stays untouched) with the installer's banner,
 # colours and font. The release's install.sh, stamped with the given image digest, goes on the image
-# and runs at the first start. KIBOTO_ROOT_KEYS=<file> puts SSH public keys on the image that may sign
+# and runs at the first start; KIBOTO_NATIVE_BUNDLE and KIBOTO_NATIVE_BUNDLE_SHA256 name the release's
+# native bundle in it too. KIBOTO_ROOT_KEYS=<file> puts SSH public keys on the image that may sign
 # in as root on the installed machine; KIBOTO_EXTRA_ARGS adds to the installer's kernel line (a test
 # sends its screen to the serial console). Needs xorriso, cpio and gzip.
 set -eu
@@ -19,7 +20,13 @@ iso=$1 image=$2 out=$3 extra=${4:-}
 [ -f "$iso" ] || { echo "no such image: $iso" >&2; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-sh "$here/../../scripts/stamp_installer.sh" "$image" > "$work/install.sh"
+# the release's native bundle, when it has one (ADR 0027): its address (or its name, when it travels in
+# the offline folder) and its checksum, written in beside the image's digest
+if [ -n "${KIBOTO_NATIVE_BUNDLE:-}" ]; then
+  sh "$here/../../scripts/stamp_installer.sh" "$image" "$KIBOTO_NATIVE_BUNDLE" "${KIBOTO_NATIVE_BUNDLE_SHA256:-}" > "$work/install.sh"
+else
+  sh "$here/../../scripts/stamp_installer.sh" "$image" > "$work/install.sh"
+fi
 cp "$here/preseed.cfg" "$work/preseed.cfg"
 [ -n "$extra" ] && cat "$extra" >> "$work/preseed.cfg"
 cp "$here/preseed-mirror-luks.cfg" "$work/preseed-mirror-luks.cfg"

@@ -1,6 +1,6 @@
 # ADR 0027: A faster Kiboto OS install
 
-- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1 and 2 built)
+- **Status:** Accepted (decisions of 16 Dec 2026 below; options 1, 2 and 3 built)
 - **Date:** 2026-12-15
 - **Decides:** where the install time of Kiboto OS goes, what to change first, and which choices
   (ZFS packaging, an image-based install) the owner has to make
@@ -398,6 +398,48 @@ disks and CPUs, so each initramfs build costs it little and the difference is wi
 spread. The gain shows on slower machines, where one build takes several seconds; the share in
 "Where the time goes" (about 14%) comes from such a machine.
 
+### Built: option 3
+
+- **Made:** `scripts/native_bundle.sh` packs the bundle from the full amd64 image the same CI run
+  built: the five parts `code_from_image` copies (`backend`, `static`, `app.py`,
+  `requirements.lock`, `packaging`), the image's build values, its Python site-packages, and
+  `native.env` (the Python version the packages are for, and the image it came from). The `ci.yml`
+  job `native-bundle` keeps it as the run's artifact `native-bundle` on every image build.
+- **Released:** a version tag's release carries it as `kiboto-<tag>-native-amd64.tar.zst`. It is
+  listed in the release's `SHA256SUMS`, which CI signs keyless as before
+  (`SHA256SUMS.sigstore.json`). The release's `install.sh` and its install image name the bundle by
+  its address and checksum, beside the image's digest (`scripts/stamp_installer.sh`).
+- **Install (`install.sh`):** the bundle is taken only when the script names one for the very image
+  it installs. Its checksum must be the one written in before anything of it is unpacked, from the
+  install medium's folder or from the release; `--unsigned` does not skip that. Anything else
+  (no bundle named, another image, no zstd, a failed download, another checksum, a part missing)
+  installs from the image as before, with a line saying why.
+- **Update (`native_update`):** the root service takes the bundle only for a release version, on a
+  64-bit PC with zstd, when the image was not downloaded for this update. The release's
+  `SHA256SUMS` must verify against the Sigstore trust root and be signed by `ci.yml` of this
+  repository for exactly that tag (`image_signature.IDENTITY_RE`, then the tag; a main build's
+  signature or another version's does not count). The download must have the signed checksum, which
+  is checked again before zstd runs. The unpacked version must be the tag's. A bundle that fails any
+  of this is removed and nothing of it is unpacked; the page's update then pulls the image and checks
+  its signature as before. `install.sh`'s own update and the `os-upgrade` check still pull the image,
+  so they keep the image path.
+- **Checks:** `iso_install_check.sh` (`KB_ISO_BUNDLE`) and `os_install_check.sh` (`KB_OS_BUNDLE`)
+  take a CI-built bundle and say which path installed Kiboto's files ("bundle" or "image").
+  `iso-check.yml` takes the bundle of the CI run that built the main image, or packs it from that
+  image.
+
+| | Before | After, with a bundle |
+|---|---|---|
+| container images downloaded to install Kiboto's own files | 1 | 0 |
+| container images downloaded for an update from the page | 1 | 0 |
+| download for Kiboto's files, share of the image's | 100% | about 23% (the 155 MB estimate above against 667 MB) |
+| checks before anything of the release is unpacked, at install | image signature or stamped digest | stamped bundle checksum (the image's own check unchanged) |
+| checks before anything is unpacked, at update | image signature | release signature for that tag, bundle checksum, checksum again |
+| files a release carries beside its notes | 4 | 5 |
+
+The share is the estimate from option 3, not a measurement of a release. No install times are given
+here: the first release with a bundle and its install image check measure them.
+
 ## Delivery plan (small batches, each shippable alone)
 
 1. **Measure in CI.**
@@ -411,7 +453,7 @@ spread. The gain shows on slower machines, where one build takes several seconds
    Proven by the ISO check, the encrypted entry in a VM, and `os-secure-boot`. Built (fi-1).
 3. **Smaller trims** (option 6, without the standard task).
 4. **Native bundle** (option 3): CI asset and signature first, then `install.sh`, then
-   `native_update.extract`.
+   `native_update.extract`. Built (fi-2).
 5. **Offline stick** (option 4), after decision 3.
 6. **Lazy ZFS** (option 5), after decision 1. Storage set-up flow, door operation, restore path,
    tests, and the Secure Boot step moved to pool creation.

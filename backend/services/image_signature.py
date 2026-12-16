@@ -301,15 +301,18 @@ def pinned_ref(image: str, digest: str) -> str:
     return f"{repo}@{digest}" if repo in IMAGE_REPOS and digest.startswith("sha256:") else image
 
 
+def must_be_an_image_name(image: str) -> None:
+    """ValueError unless `image` is an image's name (a repository, a tag, a digest), nothing more."""
+    if not _LOCAL_REF.match(image or "") or ".." in image:
+        raise ValueError("Not updating: that is not an image name.")
+
+
 def install_allowed(image: str) -> str:
     """The host door's own check before it installs an image (ADR 0006): a downloaded image from
     Kiboto's repository and, unless this machine's settings say otherwise (UPDATE_SIGNATURES),
     signed by its CI, for a release on a machine Kiboto runs. Returns the digest; ValueError says
     why not."""
-    from backend import config
-
-    if not _LOCAL_REF.match(image or "") or ".." in image:
-        raise ValueError("Not updating: that is not an image name.")
+    must_be_an_image_name(image)
     digests = local_digests(image)
     if not digests:
         raise ValueError("Not updating: the image is not a downloaded one from Kiboto's repository.")

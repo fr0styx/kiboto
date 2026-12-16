@@ -746,9 +746,10 @@ def test_updates_and_packages_go_through_the_door(monkeypatch):
 
 def test_the_door_checks_the_image_before_it_installs_it(audit, monkeypatch):
     from backend import config
-    from backend.services import host_set, image_signature, native_update
+    from backend.services import host_set, image_signature, native_bundle, native_update
 
     started, checked = [], []
+    monkeypatch.setattr(native_bundle, "fits_this_machine", lambda: False)  # the image path (native bundles: test_fi2)
     monkeypatch.setattr(image_signature, "install_allowed", lambda image: checked.append(image) or "sha256:" + "a" * 64)
     monkeypatch.setattr(native_update, "start", lambda *a, **k: started.append((*a, k)) or "rel")
     monkeypatch.setattr(native_update, "start_back", lambda *a, **_kw: started.append(a))

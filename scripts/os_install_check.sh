@@ -41,6 +41,11 @@
 #   KB_OS_PREPARED  such a disk, used instead of a fresh Debian: the install then skips building ZFS,
 #                 the slow part. It belongs to one install.sh and one Debian image (the workflow keys
 #                 it by both); anything else gets a fresh Debian.
+#   KB_OS_BUNDLE  the native bundle of <image> (scripts/native_bundle.sh, ADR 0027; CI keeps it as the
+#                 run's native-bundle artifact): it is put in the machine's offline folder and this
+#                 checkout's install script is stamped with <image> and the bundle's checksum, as a
+#                 release's is; the install must then take Kiboto from the bundle. Not with KB_OS_FROM
+#                 or KB_OS_INSTALLER. Either way the check says which path installed Kiboto.
 set -eu
 IMAGE=${1:-}
 usage() { echo "usage: os_install_check.sh <image>@sha256:<digest> | --wait (with KB_OS_IMAGE_CMD and KB_OS_VM_IMAGE)" >&2; exit 2; }
@@ -243,6 +248,17 @@ $SSH "cat > /root/install.sh" < "$INSTALLER"
 if [ "${HEALTH_SIGNAL:-}" = off ]; then
   $SSH "mkdir -p /etc/kiboto && printf 'HEALTH_SIGNAL=off\n' >> /etc/kiboto/kiboto.env"
 fi
+# the native bundle, named with its checksum by the install script as a release names its own
+BUNDLE_NAME=""
+if [ -n "${KB_OS_BUNDLE:-}" ]; then
+  [ -z "${KB_OS_FROM:-}" ] && [ -z "${KB_OS_INSTALLER:-}" ] || { say "KB_OS_BUNDLE goes with this checkout's install script only"; exit 2; }
+  [ -s "$KB_OS_BUNDLE" ] || { say "no native bundle at $KB_OS_BUNDLE"; exit 1; }
+  BUNDLE_NAME=$(basename "$KB_OS_BUNDLE")
+  sh "$HERE/scripts/stamp_installer.sh" "$FIRST" "$BUNDLE_NAME" "$(sha256sum "$KB_OS_BUNDLE" | cut -d' ' -f1)" > "$WORK/install-bundle.sh"
+  $SSH "cat > /root/install.sh" < "$WORK/install-bundle.sh"
+  $SSH "mkdir -p /var/cache/kiboto/offline && cat > /var/cache/kiboto/offline/$BUNDLE_NAME" < "$KB_OS_BUNDLE"
+  say "  with the native bundle $BUNDLE_NAME"
+fi
 rc=0
 $SSH "sh /root/install.sh --image '$FIRST' --unsigned > /root/install.log 2>&1" || rc=$?
 $SSH "tail -25 /root/install.log" | hide
@@ -306,8 +322,17 @@ look() {
   [ -n "${KB_OS_FROM:-}" ] || check "Kiboto waits for its first sign-in" "curl -fs -m 10 http://127.0.0.1:8082/api/auth/first-run | grep -q '\"waiting\": *true'"
   check "the page itself is served" "curl -fs -m 10 http://127.0.0.1:8082/ | grep -qi '<title'"
   # an earlier release may still build them on the machine; this build must not
-  [ -n "${KB_OS_FROM:-}" ] || check "its Python packages came from the image, nothing downloaded" "grep -q 'Python packages: taken from the image' /root/install.log"
+  [ -n "${KB_OS_FROM:-}" ] || check "its Python packages came from the image or its bundle, nothing downloaded" "grep -Eq 'Python packages: taken from the (image|native bundle)' /root/install.log"
 }
+
+stage "Which path installed Kiboto's files"
+path=$($SSH "grep -o 'files: from the [a-z ]*' /root/install.log | tail -1" 2>/dev/null | hide | sed 's/^files: from the //')
+say "  Kiboto's files came from: $( [ "$path" = "native bundle" ] && echo bundle || echo "${path:-not said}" )"
+if [ -n "$BUNDLE_NAME" ]; then
+  check "Kiboto's files came from the native bundle, its checksum checked (path: bundle)" "grep -q 'files: from the native bundle $BUNDLE_NAME' /root/install.log"
+elif [ -z "${KB_OS_FROM:-}" ] && [ -z "${KB_OS_INSTALLER:-}" ]; then
+  check "Kiboto's files came out of the image (path: image)" "grep -q 'files: from the image' /root/install.log"
+fi
 
 stage "The installed machine"
 [ "${KB_OS_SECURE_BOOT:-0}" = 1 ] && SB_WAITING=1

@@ -192,8 +192,9 @@ def test_a_fresh_install_takes_its_python_packages_from_the_image():
         check = f.read()
     with open(os.path.join(ROOT, "packaging", "install.sh"), encoding="utf-8") as f:
         install = f.read()
-    assert "Python packages: taken from the image" in install
-    assert "grep -q 'Python packages: taken from the image' /root/install.log" in check
+    # from the image, or from its native bundle (ADR 0027): the same packages, nothing downloaded
+    assert "CODE_FROM=image" in install and 'say "Python packages: taken from the $CODE_FROM."' in install
+    assert "grep -Eq 'Python packages: taken from the (image|native bundle)' /root/install.log" in check
 
 
 def test_an_update_from_the_last_release_keeps_a_pool_a_shared_folder_and_a_file():

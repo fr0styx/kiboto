@@ -141,7 +141,7 @@ def test_a_second_run_leaves_the_held_packages_as_they_are():
 
 def test_a_version_not_signed_by_kibotos_build_service_is_taken_out_again():
     sh = _read("install.sh")
-    assert 'code_from_image "$image"; must_be_signed "$image"' in sh  # before the service is switched
+    assert 'code_of_release "$image"; must_be_signed "$image"' in sh  # before the service is switched
     check = sh[sh.index("must_be_signed() {") : sh.index("service() {")]
     assert "from backend.services.image_signature import verify_image" in check and 'rm -rf "$rel"' in check
     assert "-m backend.services.image_signature" not in check  # an older release has no such entry

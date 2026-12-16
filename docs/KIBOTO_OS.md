@@ -109,8 +109,8 @@ root too.
 
 ## Check the download
 
-Each release lists the SHA-256 of `install.sh` and of the install image in `SHA256SUMS`, signed by
-this project's build service with Sigstore (no key to trust by hand). In the folder you downloaded
+Each release lists the SHA-256 of `install.sh`, of its native bundle and of the install image in
+`SHA256SUMS`, signed by this project's build service with Sigstore (no key to trust by hand). In the folder you downloaded
 them to:
 
 ```sh
@@ -253,6 +253,13 @@ then. ZFS (and the kernel and Docker while the automatic security fixes are off)
 Kiboto release was tested with a newer version: Updates then offers it. A version's Python packages come out of its own image, the one whose signature was checked, so
 an update downloads nothing from the Python package index; only a version whose image has none for
 the machine's Python installs them with `pip`, from the hashes the version names.
+
+A release also carries Kiboto as a native bundle, `kiboto-vX.Y.Z-native-amd64.tar.zst`: the same
+files and Python packages as its image, in about a quarter of the download. The install and the
+updates from Settings take it on a 64-bit PC when the release has one, and only when the release's
+`SHA256SUMS` is signed by this project's build service for that very version and the file has the
+checksum listed there; both are checked before anything of it is unpacked. Otherwise, and for any
+release from before it, Kiboto comes out of its image as before.
 
 If the page does not come back after an update, use the machine's console (its own screen, or SSH
 as root or `kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and

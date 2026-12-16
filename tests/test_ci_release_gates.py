@@ -82,7 +82,7 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
     # fast as before (machines on Kiboto OS take only version tags)
     assert "os-upgrade" not in jobs["publish"]["needs"] and "os-secure-boot" not in jobs["publish"]["needs"]
     assert "refs/tags/v" not in jobs["publish"]["if"] and "environment" not in jobs["publish"]
-    assert jobs["create-release"]["needs"] == ["publish-release", "os-upgrade", "os-secure-boot"]
+    assert jobs["create-release"]["needs"] == ["publish-release", "os-upgrade", "os-secure-boot", "native-bundle"]
 
 
 def test_frontend_tests_run_in_parts_and_are_checked_whole():

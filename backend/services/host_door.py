@@ -345,6 +345,35 @@ def _sleep_after(minutes: int) -> list[dict[str, Any]]:
     return drive_sleep.apply(minutes)
 
 
+def _bundle_instead(image: str, version: str) -> Any:
+    """The release's native bundle in place of its image (ADR 0027 option 3), the door's own find:
+    only when the image was not downloaded (the page skips that download for a release that has a
+    bundle), for a release version, on a machine the bundle is for, and only a bundle whose
+    checksums are signed by Kiboto's build service for exactly that release (native_bundle.published
+    refuses anything else). None: the image is checked and installed as before."""
+    import httpx
+
+    from backend.services import docker_client, image_signature, native_bundle
+
+    image_signature.must_be_an_image_name(image)
+    name = image.split("@", 1)[0]
+    head, _, last = name.rpartition("/")
+    repo = f"{head}/{last.split(':', 1)[0]}" if head else last.split(":", 1)[0]
+    if repo not in image_signature.IMAGE_REPOS:  # someone else's image: its own check refuses it
+        return None
+    if not native_bundle.tag_of(version) or not native_bundle.fits_this_machine():
+        return None
+    try:
+        if image_signature.local_digests(image):
+            return None  # downloaded: installed from the image, as before
+    except (docker_client.DockerError, OSError):
+        return None  # Docker does not answer: the image's own check says so
+    try:
+        return native_bundle.published(version)
+    except httpx.HTTPError as e:
+        raise RuntimeError(f"the native bundle of {version} could not be looked up ({e})") from None
+
+
 def _update_start(image: str, version: str, user_id: str, password: str) -> str:
     """An update, after the door's own check of the image's signature; the data folder and port
     are the door's. A version older than the running one only with an administrator's password,
@@ -355,6 +384,9 @@ def _update_start(image: str, version: str, user_id: str, password: str) -> str:
     if version and not re.match(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$", version):
         raise ValueError("version must be a version's name")
     older_ok = release_floor.AdminWord(user_id, password)  # checked only for an older version
+    found = _bundle_instead(image, version)
+    if found is not None:  # the release's native bundle, signed for that release: the image is not used
+        return native_update.start(image, version, config.DATA_DIR, config.PORT, older_ok=older_ok, bundle=found)
     digest = image_signature.install_allowed(image)
     # unpacked by the digest that was checked: a tag can point elsewhere a moment later (A14)
     return native_update.start(

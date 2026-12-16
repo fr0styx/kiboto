@@ -19,6 +19,10 @@
 #                 installed machine is told to take such builds (it is a test machine then)
 #   KB_ISO_FROM   a checkout of the release being checked: its install script, its installer answers
 #                 and its first-start script go on the image, built with this checkout's tools
+#   KB_ISO_BUNDLE the native bundle of that image (scripts/native_bundle.sh, ADR 0027): it goes in the
+#                 install image's offline folder, and the install script names it with its checksum, as
+#                 a release's names its own; the machine must then take Kiboto from it. Without it,
+#                 Kiboto comes out of the image. Either way the check says which path installed it.
 set -eu
 IMAGE=${1:-}
 case "$IMAGE" in *@sha256:*) ;; *) echo "usage: iso_install_check.sh <image>@sha256:<digest>" >&2; exit 2 ;; esac
@@ -68,8 +72,20 @@ ANSWERS
 if [ "${KB_ISO_MAIN:-0}" = 1 ]; then
   printf '%s\n' "d-i preseed/late_command string sh /cdrom/kiboto/late.sh; mkdir -p /target/etc/kiboto; echo KIBOTO_ACCEPT_MAIN_BUILDS=1 >> /target/etc/kiboto/kiboto.env" >> "$WORK/answers.cfg"
 fi
+# the native bundle on the image, named by the install script with its checksum (as a release's is)
+BUNDLE_NAME="" BUNDLE_SUM="" OFFLINE=""
+if [ -n "${KB_ISO_BUNDLE:-}" ]; then
+  [ -s "$KB_ISO_BUNDLE" ] || { say "FAILED: no native bundle at $KB_ISO_BUNDLE"; exit 1; }
+  BUNDLE_NAME=$(basename "$KB_ISO_BUNDLE")
+  BUNDLE_SUM=$(sha256sum "$KB_ISO_BUNDLE" | cut -d' ' -f1)
+  rm -rf "$WORK/offline" && mkdir -p "$WORK/offline"
+  cp "$KB_ISO_BUNDLE" "$WORK/offline/$BUNDLE_NAME"
+  OFFLINE=$WORK/offline
+  say "  the native bundle $BUNDLE_NAME ($BUNDLE_SUM) on the image"
+fi
 build() {
   KIBOTO_ROOT_KEYS="$1/id_ed25519.pub" KIBOTO_EXTRA_PRESEED="$1/answers.cfg" KIBOTO_EXTRA_ARGS="console=ttyS0,115200" \
+    KIBOTO_OFFLINE_DIR="$OFFLINE" KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" \
     sh "$2/scripts/build_release_image.sh" "$IMAGE" "$1/kiboto.iso"
 }
 # the release's own files on the image, with this checkout's tools to build and answer it
@@ -93,7 +109,8 @@ fi
 if command -v xorriso >/dev/null && command -v gpg >/dev/null; then
   build "$WORK" "$SRC" | tail -1
 else
-  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work -e IMAGE="$IMAGE" debian:13 sh -c "
+  docker run --rm -v "$SRC":/src:ro -v "$WORK":/work -e IMAGE="$IMAGE" \
+    -e KIBOTO_OFFLINE_DIR="${OFFLINE:+/work/offline}" -e KIBOTO_NATIVE_BUNDLE="$BUNDLE_NAME" -e KIBOTO_NATIVE_BUNDLE_SHA256="$BUNDLE_SUM" debian:13 sh -c "
     apt-get update -qq >/dev/null && apt-get install -y -qq --no-install-recommends xorriso gnupg curl ca-certificates dirmngr >/dev/null
     KIBOTO_ROOT_KEYS=/work/id_ed25519.pub KIBOTO_EXTRA_PRESEED=/work/answers.cfg KIBOTO_EXTRA_ARGS='console=ttyS0,115200' \
       sh /src/scripts/build_release_image.sh \"\$IMAGE\" /work/kiboto.iso" | tail -1
@@ -177,6 +194,14 @@ check "systemd-networkd manages the network port" "iface=\$(ip -4 route show def
 # boot-files.sh), and once more at the end of the first start, after the network move (install.sh)
 check "one kernel, its start-up file built once in the installer" "test \$(ls /boot/vmlinuz-* | wc -l) = 1 && test \$(grep -c 'update-initramfs: Generating' /var/log/installer/syslog) = 1"
 check "the start-up file has the splash and the network port's name" "f=/boot/initrd.img-\$(uname -r); lsinitramfs \$f | grep -q plymouth/themes/kiboto/kiboto.plymouth && lsinitramfs \$f | grep -q 'systemd/network/10-kiboto-.*\\.link'"
+# Which path put Kiboto's files in place (ADR 0027): the native bundle the image carried, or the image
+path=$($SSH "grep -o 'files: from the [a-z ]*' /var/log/kiboto-install.log | tail -1" 2>/dev/null | hide | sed 's/^files: from the //')
+say "  Kiboto's files came from: $( [ "$path" = "native bundle" ] && echo bundle || echo "${path:-not said}" )"
+if [ -n "$BUNDLE_NAME" ]; then
+  check "Kiboto's files came from the native bundle, its checksum checked (path: bundle)" "grep -q 'files: from the native bundle $BUNDLE_NAME' /var/log/kiboto-install.log"
+elif [ -z "${KB_ISO_FROM:-}" ]; then  # a release's own install script may be from before it said so
+  check "Kiboto's files came out of the image (path: image)" "grep -q 'files: from the image' /var/log/kiboto-install.log"
+fi
 check "update-initramfs is Debian's again and builds on its own" "grep -qx update_initramfs=yes /etc/initramfs-tools/update-initramfs.conf && test ! -e /etc/kiboto/initramfs-later && test ! -e /usr/sbin/update-initramfs.kiboto-real && ! grep -q kiboto /usr/sbin/update-initramfs"
 
 # The network moved from ifupdown to networkd at the first start; the next start is the first one

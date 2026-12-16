@@ -22,6 +22,11 @@ umask 022
 # The version this script installs when it is given none: written in when a version is released,
 # with its digest, so what is installed is exactly what the release named.
 KIBOTO_IMAGE=""
+# The same version as one file, its native bundle (ADR 0027): where it is (the release's address, or
+# its name in the install medium's folder) and its checksum, written in with the release beside the
+# image's digest. Taken for that image only, and only with that checksum (bundle_unpacked).
+KIBOTO_BUNDLE=""
+KIBOTO_BUNDLE_SHA256=""
 PREFIX=/opt/kiboto
 DATA=/var/lib/kiboto
 ETC=/etc/kiboto
@@ -37,12 +42,13 @@ KERNEL="linux-image-amd64 linux-headers-amd64"
 # Mesa's for AMD and others; Debian's own Intel driver, from main, where the image has the non-free one),
 # RAW photos developed with LibRaw's dcraw_emu (libraw-bin), and media pools' safety copy (snapraid;
 # mergerfs, already here for merged folders, joins their drives; xfsprogs for drives made XFS).
-# rclone is not Debian's: Kiboto brings its own, checked, in packaging/bin of its version (SFTP-1)
+# rclone is not Debian's: Kiboto brings its own, checked, in packaging/bin of its version (SFTP-1).
+# zstd unpacks a version's native bundle, at the install and at each update (ADR 0027).
 TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
-vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin snapraid xfsprogs"
+vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin snapraid xfsprogs zstd"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Kiboto was not installed: %s\n' "$*" >&2; exit 1; }
@@ -521,7 +527,7 @@ code() {
     python3 -m venv "$venv"
     pyv=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
     if [ -d "$src/site-packages" ]; then  # from the image: the packages it was built and checked with
-      say "Python packages: taken from the image."
+      say "Python packages: taken from the $CODE_FROM."
       rm -rf "$venv/lib/python$pyv/site-packages"
       cp -a "$src/site-packages" "$venv/lib/python$pyv/site-packages"
     else
@@ -626,8 +632,89 @@ code_from_image() {
     /opt/kiboto/*/python"$pyv"/site-packages) docker cp "$cid:$site" "$tmp/site-packages" 2>/dev/null || rm -rf "$tmp/site-packages" ;;
   esac
   docker rm "$cid" >/dev/null
+  say "Kiboto's files: from the image."
   code "$tmp"
   rm -rf "$tmp"
+}
+
+# Where Kiboto's files and Python packages come from: the image, or the release's native bundle
+CODE_FROM=image
+
+# The release's native bundle (ADR 0027 option 3): the same files and Python packages as the image
+# gives, in one file of about a quarter of its download, with no Docker image to unpack first. Taken
+# only when this script names one for the image it installs: written in with the release by its
+# checksum, as the image is by its digest (SHA256SUMS lists this script and is signed by Kiboto's
+# build service). It comes from the install medium's folder or from the release, and its checksum must
+# be the one written here before anything of it is unpacked; --unsigned does not change that. A bundle
+# not taken leaves nothing behind, and the image is installed as before. Unpacked into $BUNDLE_DIR;
+# fails when the image is to be taken. Each step is checked here: this runs as an if's condition,
+# where set -e does not stop it.
+BUNDLE_DIR=""
+BUNDLE_DOWNLOADS=${KIBOTO_BUNDLE_DOWNLOADS:-/var/cache/kiboto/download}
+bundle_unpacked() {
+  [ -n "$KIBOTO_BUNDLE" ] && [ -n "$KIBOTO_BUNDLE_SHA256" ] && [ -n "$KIBOTO_IMAGE" ] && [ "$1" = "$KIBOTO_IMAGE" ] || return 1
+  if ! command -v zstd >/dev/null 2>&1; then
+    say "zstd is missing, so Kiboto's native bundle cannot be unpacked: the image is taken instead."
+    return 1
+  fi
+  OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
+  name=${KIBOTO_BUNDLE##*/}
+  fetched=""  # a download of this run, removed again whatever happens
+  if [ -f "$OFFLINE_CACHE/$name" ]; then
+    say "Fetching Kiboto (its native bundle, from the install medium)..."
+    file=$OFFLINE_CACHE/$name
+  else
+    case "$KIBOTO_BUNDLE" in
+      https://*) ;;
+      *) say "Kiboto's native bundle ($name) is not on this machine: the image is taken instead."; return 1 ;;
+    esac
+    say "Fetching Kiboto (its native bundle, $name)..."
+    file=$BUNDLE_DOWNLOADS/$name
+    fetched=$file
+    rm -f "$fetched"
+    if ! (umask 077 && mkdir -p "$BUNDLE_DOWNLOADS") \
+      || ! curl -fsSL --proto '=https' --retry 3 -o "$fetched" "$KIBOTO_BUNDLE"; then
+      rm -f "$fetched"
+      say "  The native bundle could not be downloaded: the image is taken instead."
+      return 1
+    fi
+  fi
+  if ! printf '%s  %s\n' "$KIBOTO_BUNDLE_SHA256" "$file" | sha256sum -c --status; then
+    rm -f "$fetched"
+    say "  The native bundle is not the one this release names (its checksum differs): it is not used, and the image is taken instead."
+    return 1
+  fi
+  if ! BUNDLE_DIR=$(mktemp -d) || ! zstd -dcq -- "$file" | tar -x -C "$BUNDLE_DIR" --no-same-owner -f -; then
+    rm -f "$fetched"; rm -rf "$BUNDLE_DIR"; BUNDLE_DIR=""
+    say "  The native bundle could not be unpacked: the image is taken instead."
+    return 1
+  fi
+  rm -f "$fetched"
+  for part in backend static app.py requirements.lock packaging; do
+    if [ ! -e "$BUNDLE_DIR/$part" ]; then
+      rm -rf "$BUNDLE_DIR"; BUNDLE_DIR=""
+      say "  The native bundle has no $part: the image is taken instead."
+      return 1
+    fi
+  done
+  # its Python packages when they are for this machine's Python, as from the image
+  pyv=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+  [ "$(sed -n 's/^PYTHON=//p' "$BUNDLE_DIR/native.env" 2>/dev/null)" = "$pyv" ] || rm -rf "$BUNDLE_DIR/site-packages"
+  rm -f "$BUNDLE_DIR/native.env"
+  say "Kiboto's files: from the native bundle $name, its checksum the one this release names."
+  return 0
+}
+
+# Kiboto's own files: from the release's native bundle when this script names one, else out of the
+# image, as before
+code_of_release() {
+  if bundle_unpacked "$1"; then
+    CODE_FROM="native bundle"
+    code "$BUNDLE_DIR"
+    rm -rf "$BUNDLE_DIR"
+  else
+    code_from_image "$1"
+  fi
 }
 
 # An image this script does not name is checked before anything of it is unpacked, with a cosign
@@ -1005,7 +1092,7 @@ case "${1:-}" in
     must_be_a_digest "$image"; must_be_this_machine; hand_off_if_managed --image "$image" "${3:-}"
     must_be_fresh; mark_started_if_new; stay_on_debian13
     hold_debian_jobs; initramfs_later; packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
-    mark_started; code_from_image "$image"; must_be_signed "$image" "${3:-}"
+    mark_started; code_of_release "$image"; must_be_signed "$image" "${3:-}"
     service "$PREFIX/current"; wait_up; network_to_networkd; say_where; initramfs_now
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true

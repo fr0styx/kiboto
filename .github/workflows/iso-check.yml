@@ -4,15 +4,24 @@ name: Install image check
 # virtual machine on a GitHub runner (scripts/iso_install_check.sh), with the current main build as the
 # Kiboto image. For changes to the installer (packaging/image, packaging/install.sh) before they reach
 # main: push the branch as iso-check/<name>, or run it by hand. It publishes, signs and tags nothing.
+# Kiboto comes from that build's native bundle (ADR 0027), as from a release's: the artifact of the CI
+# run that built the image, or packed here from the same image when that run has none. Run by hand
+# with native_bundle=false, it comes out of the image instead.
 
 on:
   push:
     branches: ["iso-check/**"]
   workflow_dispatch:
+    inputs:
+      native_bundle:
+        description: "Install Kiboto from the main build's native bundle (else out of its image)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
   packages: read
+  actions: read # the native bundle of the main build, from that build's own CI run
 
 concurrency:
   group: iso-check-${{ github.ref }}
@@ -35,8 +44,29 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Install Kiboto OS from this branch's install image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_BUNDLE: ${{ inputs.native_bundle }}
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso zstd
           digest=$(docker buildx imagetools inspect "$IMAGE:main" --format '{{json .Manifest}}' | jq -r .digest)
-          KB_ISO_MAIN=1 sh scripts/iso_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          bundle=""
+          if [ "$NATIVE_BUNDLE" != false ]; then
+            bundle=$RUNNER_TEMP/kiboto-native-amd64.tar.zst
+            # the CI run that built this image keeps its bundle; native.env inside names the image
+            commit=$(docker buildx imagetools inspect "$IMAGE@$digest" --format '{{json .Image}}' \
+              | jq -r '(."linux/amd64" // .).config.Env[]? | select(startswith("BUILD_COMMIT=")) | ltrimstr("BUILD_COMMIT=")' || true)
+            run=""
+            [ -z "$commit" ] || run=$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b main -c "$commit" --json databaseId -q '.[0].databaseId' || true)
+            got=$RUNNER_TEMP/native-bundle
+            if [ -n "$run" ] && gh run download "$run" -R "$GITHUB_REPOSITORY" -n native-bundle -D "$got" \
+              && zstd -dcq "$got/kiboto-native-amd64.tar.zst" | tar -xOf - native.env | grep -x "IMAGE=$IMAGE@$digest" >/dev/null; then
+              mv "$got/kiboto-native-amd64.tar.zst" "$bundle"
+              echo "- the native bundle of CI run $run (main $commit)" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              sh scripts/native_bundle.sh "$IMAGE@$digest" "$bundle"
+              echo "- no native bundle kept for that build: packed here from $IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" sh scripts/iso_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
