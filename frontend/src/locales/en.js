@@ -10451,6 +10451,7 @@ export default {
   "dhp.tl_bay": "Bay",
   "dhp.tl_temp": "Heat",
   "dhp.tl_note": "Note",
+  "dhp.tl_times": "{count, plural, one {# time} other {# times}}",
   "dhp.show_all": "Show all",
   "dhp.score_title": "Health score out of 100",
   "dhp.raw_table": "The numbers",

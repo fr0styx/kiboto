@@ -10451,6 +10451,7 @@ export default {
   "dhp.tl_bay": "Schacht",
   "dhp.tl_temp": "Hitze",
   "dhp.tl_note": "Notiz",
+  "dhp.tl_times": "{count, plural, one {#-mal} other {#-mal}}",
   "dhp.show_all": "Alle zeigen",
   "dhp.score_title": "Zustandspunkte von 100",
   "dhp.raw_table": "Die Zahlen",

@@ -135,7 +135,7 @@
 .dh-timeline, .dh-tl-events { list-style: none; margin: 0; padding: 0; }
 .dh-tl-day + .dh-tl-day { margin-top: 10px; }
 .dh-tl-day h5 { margin: 0 0 4px; font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
-.dh-tl-event { display: grid; grid-template-columns: 4.5em 7em minmax(0, 1fr); gap: 8px; padding: 6px 10px; border-left: 3px solid var(--track); background: var(--card); border-radius: 0 8px 8px 0; margin-bottom: 4px; font-size: var(--kb-fs-sm, 13px); }
+.dh-tl-event { display: grid; grid-template-columns: 7.5em 7em minmax(0, 1fr); gap: 8px; padding: 6px 10px; border-left: 3px solid var(--track); background: var(--card); border-radius: 0 8px 8px 0; margin-bottom: 4px; font-size: var(--kb-fs-sm, 13px); }
 .dh-tl-event.is-verdict, .dh-tl-event.is-first_error, .dh-tl-event.is-temperature { border-left-color: var(--warn); }
 .dh-tl-event.is-test { border-left-color: var(--ok2); }
 .dh-tl-time { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -207,7 +207,7 @@
 :root body.phone-shell .drive-health-window .dh-summary { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-score { display: flex; align-items: center; gap: 12px; text-align: left; }
 :root body.phone-shell .drive-health-window .dh-score-why > summary { text-align: left; }
-:root body.phone-shell .drive-health-window .dh-tl-event { grid-template-columns: 4em minmax(0, 1fr); }
+:root body.phone-shell .drive-health-window .dh-tl-event { grid-template-columns: 7.5em minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-tl-text { grid-column: 1 / -1; }
 :root body.phone-shell .drive-health-window .dhr-cards { grid-template-columns: minmax(0, 1fr); }
 :root body.phone-shell .drive-health-window .dh-test-buttons .btn-pill-toggle { min-height: 44px; }

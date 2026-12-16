@@ -358,6 +358,8 @@ Wallpapers: after a hard refresh the screen shows the wallpaper's own colour unt
 
 Camera alerts from Frigate (still off until turned on) now go only to people who may see that camera and asked for camera alerts in Notification Center, no longer to the household's shared channels. Where they were on, the upgrade turns on Cameras in each administrator's own Notification Center once and says so in Activity.
 
+Drive Health › a drive › What changed: the same event repeated on one day shows as one row with how many times, and the list starts shorter.
+
 #### New
 
 App Center: Updates is its own place, listing each app with a new version, Update all and Check now.

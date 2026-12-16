@@ -10451,6 +10451,7 @@ export default {
   "dhp.tl_bay": "盘位",
   "dhp.tl_temp": "温度",
   "dhp.tl_note": "备注",
+  "dhp.tl_times": "{count, plural, other {# 次}}",
   "dhp.show_all": "显示全部",
   "dhp.score_title": "健康评分（满分 100）",
   "dhp.raw_table": "具体数字",

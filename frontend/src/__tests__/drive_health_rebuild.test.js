@@ -267,6 +267,41 @@ describe('what changed', () => {
     expect(TL.timelineHtml([])).toContain('Nothing has changed');
   });
 
+  it('folds a run of the same event on one day into one row with its count and time span', () => {
+    const day = new Date(2026, 11, 3, 16, 10).getTime() / 1000;
+    const runs = [
+      ...Array.from({ length: 18 }, (_, i) => ({
+        ts: day - i * 600,
+        kind: 'test',
+        text: 'Short self-test passed',
+        params: {},
+      })),
+      { ts: day - 18 * 600, kind: 'note', text: 'First seen by Kiboto', params: {} },
+      { ts: day - 19 * 600, kind: 'test', text: 'Short self-test passed', params: {} },
+    ];
+    expect(TL.foldRuns(runs).map((r) => r.count)).toEqual([18, 1, 1]);
+    const box = el(TL.timelineHtml(runs));
+    const rows = box.querySelectorAll('.dh-tl-event');
+    expect(rows.length).toBe(3);
+    expect(rows[0].querySelector('.dh-tl-count').textContent).toContain('18 times');
+    expect(rows[0].querySelector('.dh-tl-time').textContent).toContain('–');
+    expect(rows[1].querySelector('.dh-tl-count')).toBeNull();
+  });
+
+  it('stops the short view at six rows, even inside one day', () => {
+    const day = new Date(2026, 11, 3, 16, 10).getTime() / 1000;
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      ts: day - i * 600,
+      kind: i % 2 ? 'note' : 'test',
+      text: `Event ${i}`,
+      params: {},
+    }));
+    const box = el(TL.timelineHtml(many));
+    expect(box.querySelectorAll('.dh-tl-event').length).toBe(6);
+    expect(box.querySelector('[data-dh-tl-all]')).not.toBeNull();
+    expect(el(TL.timelineHtml(many, true)).querySelectorAll('.dh-tl-event').length).toBe(9);
+  });
+
   it('reads the timeline by serial, and hides the section on an older server', async () => {
     const host = el(TL.timelineSectionHtml()).firstElementChild;
     api.get.mockResolvedValueOnce({ events: EVENTS });
