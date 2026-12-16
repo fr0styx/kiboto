@@ -288,7 +288,7 @@ jobs:
   unit-debian13:
     name: Pytest Unit Suite on Debian 13's Python (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
-    container: debian:13
+    container: mirror.gcr.io/library/debian:13
     timeout-minutes: 15  # ARC-26: a hung step fails the run instead of holding a runner for 6 hours
     strategy:
       fail-fast: false

@@ -179,7 +179,7 @@ def test_the_unit_suite_also_runs_on_the_python_kiboto_os_uses():
     runs there too, before anything is signed, tagged or deployed."""
     jobs = _jobs()
     job = jobs["unit-debian13"]
-    assert job["container"] == "debian:13"  # Debian 13's current Python, as the machines get it
+    assert job["container"] in ("debian:13", "mirror.gcr.io/library/debian:13")  # Debian 13's current Python
     steps = "\n".join(str(step.get("run", "")) for step in job["steps"])
     assert "apt-get install" in steps and "python3 python3-venv" in steps
     assert "setup-python" not in str(job["steps"])  # never a Python from elsewhere
