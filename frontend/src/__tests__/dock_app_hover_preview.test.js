@@ -152,7 +152,7 @@ describe('Revamped Dock App Hover Preview Engine', () => {
     const previewContent = document.getElementById('dock-tooltip-preview-content');
     const splashCard = previewContent.querySelector('.dock-preview-app-splash');
     expect(splashCard).not.toBeNull();
-    expect(splashCard.querySelector('.dock-splash-title').textContent).toBe('Virtual Machines');
+    expect(splashCard.querySelector('.dock-splash-title').textContent).toBe('Machines');
     expect(splashCard.querySelector('.dock-splash-desc').textContent).toContain('KVM');
 
     // Action chip offers Open / Launch

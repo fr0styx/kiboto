@@ -295,7 +295,7 @@ describe('Settings › Hardware links to the app, and search still finds what mo
     document.body.append(mount);
     await renderFrontPanel(mount, STATS());
     const open = /** @type {HTMLElement} */ (mount.querySelector('[data-open-front-screen]'));
-    expect(mount.textContent).toContain('The screen, the front light and the copy button are set in Front panel.');
+    expect(mount.textContent).toContain('The screen, the front light and the copy button are set in Front Panel.');
     open.click();
     await vi.waitFor(() => expect(document.getElementById(app.WIN_ID)?.classList.contains('open')).toBe(true));
     await renderFrontPanel(mount, { hardware: { has_mcu: true } });
@@ -469,11 +469,11 @@ describe('Front screen follow-up (frontcv-b): turn off when idle, colours same a
 describe('Front panel (frontcv-c): the name, the Dock and the Hardware panel', () => {
   it('is called Front panel in its title bar, its heading and the dock, under its old ids', async () => {
     const w = await opened();
-    expect(w.querySelector('.os-window-title')?.textContent).toBe('Front panel');
-    expect(w.querySelector('#fsapp-title')?.textContent).toBe('Front panel');
+    expect(w.querySelector('.os-window-title')?.textContent).toBe('Front Panel');
+    expect(w.querySelector('#fsapp-title')?.textContent).toBe('Front Panel');
     expect(app.WIN_ID).toBe('fsapp-window'); // saved windows, pins and links still find it
     expect(app.DOCK_ID).toBe('console');
-    expect(DockManager.windows.console.title).toBe('Front panel');
+    expect(DockManager.windows.console.title).toBe('Front Panel');
   });
 
   it('comes back from the Dock after its own minimize button, in front', async () => {

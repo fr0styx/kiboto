@@ -117,7 +117,7 @@ export function openPlaceDialog(kind, house, done) {
       await api.put('/api/vms/household', { [machines ? 'disks_place' : 'images_place']: to });
       if (ids.length) {
         await api.post('/api/vms/household/moves', { to, ids });
-        showToast(t('vmmv.started', 'The move started. Follow it in Jobs.'), 'success');
+        showToast(t('vmmv.started', 'The move started. Follow it in Tasks.'), 'success');
       } else showToast(t('vmhs.saved', 'Saved.'), 'success');
       close();
       done();

@@ -189,7 +189,7 @@ function shell() {
   const idle = IDLE.map(([v, w]) => html`<option value="${v}">${w()}</option>`);
   return html`<div id="${WIN_ID}" class="os-window fsapp" role="dialog" aria-labelledby="fsapp-title" data-tab="screen">
     <div class="os-window-header">
-      <div class="os-window-title"><svg class="ic fsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="fsapp-title">${t('front.title', 'Front panel')}</span></div>
+      <div class="os-window-title"><svg class="ic fsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="fsapp-title">${t('front.title', 'Front Panel')}</span></div>
       <div class="os-window-controls">${ctl('min', 'min-btn', t('window.minimize', 'Minimize'))}${ctl('close', 'close-btn', t('window.close', 'Close'))}</div>
     </div>
     <div class="fsapp-top">
@@ -197,7 +197,7 @@ function shell() {
       <span class="fsapp-live">${svg(PATHS.check)}${t('fscr.at_once', 'Changes show on the screen at once')}</span>
       <span class="fsapp-pill" data-fsapp-pill></span>
     </div>
-    <nav class="fsapp-tabs" role="tablist" aria-label="${t('front.title', 'Front panel')}" data-i18n-aria-label="front.title">${tabButton('screen', t('cshare.screen', 'Screen'))}${tabButton('light', t('front.light', 'Front light'))}${tabButton('copy', t('hwo.tab_copy', 'Copy button'))}</nav>
+    <nav class="fsapp-tabs" role="tablist" aria-label="${t('front.title', 'Front Panel')}" data-i18n-aria-label="front.title">${tabButton('screen', t('cshare.screen', 'Screen'))}${tabButton('light', t('front.light', 'Front light'))}${tabButton('copy', t('hwo.tab_copy', 'Copy button'))}</nav>
     <div class="fsapp-body">
       <div class="fsapp-pane fsapp-screen" id="fsapp-pane-screen" role="tabpanel" aria-labelledby="fsapp-tab-screen">
         <div class="fsapp-main">
@@ -936,7 +936,7 @@ export function openFrontScreenApp(opts = {}) {
   const win = ensureWindow();
   const d = /** @type {any} */ (window).DockManager;
   if (d) {
-    if (d.windows?.[DOCK_ID]?.el !== win) d.register(DOCK_ID, win, ICON, t('front.title', 'Front panel'));
+    if (d.windows?.[DOCK_ID]?.el !== win) d.register(DOCK_ID, win, ICON, t('front.title', 'Front Panel'));
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => hide(win, 'close');
     d.restore?.(DOCK_ID);
   }

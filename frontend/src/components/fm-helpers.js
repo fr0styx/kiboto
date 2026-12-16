@@ -48,7 +48,7 @@ export function binConfirmText(paths, files = []) {
     const name = shownName(paths[0], files[0]);
     return inBin
       ? t('fm.confirm_delete_one_permanent', "“{name}” will be deleted for good. This can't be undone.", { name })
-      : t('fm.confirm_delete_one', 'Move “{name}” to the Recycle Bin?', { name });
+      : t('fm.confirm_delete_one', 'Move “{name}” to Trash?', { name });
   }
   return inBin
     ? t(
@@ -56,7 +56,7 @@ export function binConfirmText(paths, files = []) {
         "{count, plural, one {# item will be deleted for good. This can't be undone.} other {# items will be deleted for good. This can't be undone.}}",
         { count: paths.length }
       )
-    : t('fm.confirm_bulk_delete', 'Move {count, plural, one {# item} other {# items}} to the Recycle Bin?', {
+    : t('fm.confirm_bulk_delete', 'Move {count, plural, one {# item} other {# items}} to Trash?', {
         count: paths.length,
       });
 }

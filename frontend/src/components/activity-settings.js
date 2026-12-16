@@ -323,7 +323,7 @@ export function forMeHtml(prefs, household) {
     <div class="actset-cell"><h3 class="actset-me-h" id="actset-me-h">${t('actv.for_me', 'For me')}</h3><small>${t('actv.for_me_sub', 'Only your account. Follows you to every device.')}</small></div>
     ${
       household
-        ? html`<fieldset class="actset-cell actset-row"><legend><b>${t('actv.open_on', 'Open Activity on')}</b><small>${t('actv.open_on_sub', 'If you may see Household.')}</small></legend>
+        ? html`<fieldset class="actset-cell actset-row"><legend><b>${t('actv.open_on', 'Open History on')}</b><small>${t('actv.open_on_sub', 'If you may see Household.')}</small></legend>
             <span class="actset-seg">${segment('open', 'mine', prefs.open, t('account.my_activity', 'My activity'))}${segment('open', 'household', prefs.open, t('actv.household', 'Household'))}</span></fieldset>`
         : ''
     }
@@ -462,7 +462,7 @@ async function shareRows() {
 function settingsToolsHtml(household) {
   return html`${
     household
-      ? html`<span class="actset-seg actset-seg--bar" role="group" aria-label="${t('actv.settings_of', 'Activity settings')}" data-i18n-aria-label="actv.settings_of">
+      ? html`<span class="actset-seg actset-seg--bar" role="group" aria-label="${t('actv.settings_of', 'History settings')}" data-i18n-aria-label="actv.settings_of">
           <button type="button" class="actset-seg-b" data-set-part="me" aria-pressed="false">${t('actv.for_me', 'For me')}</button>
           <button type="button" class="actset-seg-b" data-set-part="home" aria-pressed="true">${t('actv.household', 'Household')}</button>
         </span>`

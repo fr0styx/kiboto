@@ -66,7 +66,7 @@ FileZilla, Cyberduck or a terminal), each with its own address and what it may o
 
 ## Who changed what
 
-Changes made in Files are always in the file activity log (the Activity app).
+Changes made in Files are always in the file activity log (the History app).
 Changes made over the network are recorded only for the folders you choose: **Activity** on a
 folder's card. With it on, new files, saves, renames, moves, deletes, new folders and permission
 changes made over SMB and WebDAV are recorded with the person, the address and the computer's
@@ -84,7 +84,7 @@ that keeps a file open stays unrecorded until it reconnects.
   not recorded, because a Samba that does not know the names Kiboto records by refuses every
   connection to the folder. The Activity dialog says so.
 - A save through a temporary file (Word, Excel, LibreOffice, a Mac app) is one entry for the file
-  saved. A delete says "to the Recycle Bin" only when the bin keeps it: never for a folder or for
+  saved. A delete says "to Trash" only when the bin keeps it: never for a folder or for
   the names the bin leaves out (`*.tmp`, `~$*`, `.~lock.*`).
 - SFTP and NFS are not recorded: Kiboto's SFTP server does not say who changed which file, and NFS
   does not say which person made a change.

@@ -74,7 +74,7 @@ export const PAGES = [
     'sp.kw_hardware',
     'fans, temperature, cpu, front screen, lcd, light',
   ],
-  ['vms', 'dock.vm_manager', 'Virtual Machines', 'sp.kw_vms', 'vm, windows, linux, virtual machine'],
+  ['vms', 'dock.vm_manager', 'Machines', 'sp.kw_vms', 'vm, windows, linux, virtual machine, virtual machines'],
 ];
 
 // tabs inside a page: [the page whose rights it needs, pane, name key, name, words key, words]

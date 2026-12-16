@@ -24,10 +24,10 @@ export const SYSTEM_SHORTCUTS = [
     id: 'containers-desktop-icon',
     route: 'apps', // route-access.js: who may open the page it leads to
     get name() {
-      return t('dock.containers', 'App Center');
+      return t('dock.containers', 'Apps');
     },
     get title() {
-      return t('dsc.containers', 'App Center');
+      return t('dsc.containers', 'Apps');
     },
     desc: 'Manage Docker containers, Compose stacks, app catalog, and live container terminal.',
     icon: '#i-chip',
@@ -94,10 +94,10 @@ export const SYSTEM_SHORTCUTS = [
     id: 'activity-app-desktop-icon',
     app: 'activity',
     get name() {
-      return t('actapp.title', 'Activity');
+      return t('actapp.title', 'History');
     },
     get title() {
-      return t('actapp.title', 'Activity');
+      return t('actapp.title', 'History');
     },
     get desc() {
       return t(

@@ -88,7 +88,7 @@ describe('What stayed on the system disk (APPSVM-4)', () => {
     expect(post).not.toHaveBeenCalled(); // nothing moves before the yes
     await onYes();
     expect(post).toHaveBeenCalledWith('/api/storage/system-disk/move/tank', {}, { confirmed: true });
-    expect(showToast).toHaveBeenCalledWith('The move has started. Follow it in Jobs.', 'success');
+    expect(showToast).toHaveBeenCalledWith('The move has started. Follow it in Tasks.', 'success');
   });
 
   it("offers only the apps' pool when only apps are left, and says why (STORAGE-7)", () => {

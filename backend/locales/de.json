@@ -7,7 +7,7 @@
  "alert.activity.token_change": "Mit einem API-Token wurde etwas geändert",
  "alert.activity.weekly_msg": "Letzte 7 Tage: {signins} Anmeldungen, {new_devices} neue Geräte, {wrong} falsche Passwörter, {many}-mal viele Dateien auf einmal, {files} geänderte Dateien, {settings} geänderte Einstellungen",
  "alert.activity.weekly_summary": "Die Aktivität der Woche",
- "alert.app_ask.msg": "{who} möchte {app} auf diesem NAS. Stimmen Sie im App Center zu oder lehnen Sie ab.",
+ "alert.app_ask.msg": "{who} möchte {app} auf diesem NAS. Stimmen Sie in Apps zu oder lehnen Sie ab.",
  "alert.app_ask.title": "{who} fragt {app} an",
  "alert.app_ask_no.msg": "{by} hat {app} vorerst abgelehnt.",
  "alert.app_ask_no.title": "{app} wird nicht installiert",

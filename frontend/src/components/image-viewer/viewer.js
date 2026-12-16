@@ -1298,7 +1298,7 @@ export function createImageViewer(host) {
       },
       {
         id: 'bin',
-        label: t('fm.move_to_bin', 'Move to Recycle Bin'),
+        label: t('fm.move_to_bin', 'Move to Trash'),
         icon: IV_ICONS.trash,
         danger: true,
         onSelect: () => binCurrent(),

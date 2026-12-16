@@ -95,7 +95,7 @@ export function keptHtml(data) {
 async function remove(mount, id) {
   try {
     await api.delete(`/api/kept-copies/${encodeURIComponent(id)}`);
-    showToast(t('kept.started', 'Deleting the copy. Jobs shows how far it is.'), 'info');
+    showToast(t('kept.started', 'Deleting the copy. Tasks shows how far it is.'), 'info');
   } catch (e) {
     if (/** @type {any} */ (e)?.error === 'cancelled') return; // the person said no
     showToast(

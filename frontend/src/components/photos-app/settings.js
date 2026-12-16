@@ -195,9 +195,9 @@ export function mineHtml(/** @type {any} */ me, /** @type {any[]} */ people = []
 }
 
 const APP_WORDS = () => [
-  ['both', t('phs.apps_both', 'Photos and Videos')],
+  ['both', t('phs.apps_both', 'Photos and Cinema')],
   ['photos', t('phs.apps_photos', 'Photos only')],
-  ['videos', t('phs.apps_videos', 'Videos only')],
+  ['videos', t('phs.apps_videos', 'Cinema only')],
 ];
 
 /** A folder's name as the list shows it: the folder, after the one it is in when that is a person's or a share's. */
@@ -286,7 +286,7 @@ export function householdHtml(/** @type {any} */ h, /** @type {any} */ faces = n
   const folderCard = card(
     'folders',
     t('phs.h_folders', 'Folders Photos reads'),
-    html`<p class="pa-set-note">${t('phs.folders_note', 'One list for Photos, Videos and search. Choose which app shows each folder; search reads them all.')}${sharper}</p>
+    html`<p class="pa-set-note">${t('phs.folders_note', 'One list for Photos, Cinema and search. Choose which app shows each folder; search reads them all.')}${sharper}</p>
       ${folders.length ? html`<ul class="pa-set-folders" role="list">${folders.map(folderHtml)}</ul>` : html`<p class="pa-set-note">${t('phs.folders_none', 'No folders yet. Add the folders that hold your photos.')}</p>`}
       <div class="pa-set-foot">
         <button type="button" class="btn-pill-toggle is-small" data-folder-add>${icon('plus')}<span>${t('phs.folder_add', 'Add a folder…')}</span></button>

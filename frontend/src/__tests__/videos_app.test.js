@@ -173,7 +173,7 @@ describe('the Videos window', () => {
     const win = app.openVideosApp();
     await vi.advanceTimersByTimeAsync(0);
     expect(win.style.display).toBe('flex');
-    expect(/** @type {any} */ (window).DockManager.register).toHaveBeenCalledWith('videos', win, '#i-video', 'Videos');
+    expect(/** @type {any} */ (window).DockManager.register).toHaveBeenCalledWith('videos', win, '#i-video', 'Cinema');
     // only the NAS's records: one request, no folder listing
     expect(calls.map((c) => c[1])).toEqual(['/api/videos/home']);
     const body = bodyOf(win);
@@ -214,7 +214,7 @@ describe('the Videos window', () => {
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await vi.advanceTimersByTimeAsync(0);
     expect(search.value).toBe('');
-    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Videos');
+    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Cinema');
 
     // Back returns along the trail: folder → Folders
     tab('folders').click();
@@ -226,7 +226,7 @@ describe('the Videos window', () => {
     expect(win.querySelector('.vapp-heading')?.textContent).toBe('Folders');
     /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')).click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Videos');
+    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Cinema');
   });
 
   it('says so when the NAS does not answer, and the empty home opens File Explorer', async () => {
@@ -427,7 +427,7 @@ describe('the ways in', () => {
     const tree = new FmSidebarTree(fm, document.getElementById('tree'));
     await tree.refresh();
     const entry = /** @type {HTMLElement} */ (document.querySelector('[data-videos-app]'));
-    expect(entry.textContent).toContain('Videos');
+    expect(entry.textContent).toContain('Cinema');
     entry.click();
     await vi.waitFor(() => expect(document.getElementById(app.HOME_ID)).toBeTruthy());
     expect(fm.loadPath).not.toHaveBeenCalled();
@@ -440,7 +440,7 @@ describe('the ways in', () => {
     const spy = vi.spyOn(DockManager, 'pinApp').mockImplementation(pinApp);
     const { KNOWN_APPS } = await import('../components/dock/apps.js');
     const { KibotoEventBus } = await import('../event-bus.js');
-    expect(KNOWN_APPS.videos.getTitle()).toBe('Videos');
+    expect(KNOWN_APPS.videos.getTitle()).toBe('Cinema');
     expect(KNOWN_APPS.videos.icon).toBe('#i-video');
     localStorage.removeItem('kiboto_videos_offered_v1');
     KibotoEventBus.emit('session:user', { username: 'kid', scopes: ['ai:use'] });

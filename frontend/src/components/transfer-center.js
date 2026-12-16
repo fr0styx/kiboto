@@ -290,7 +290,7 @@ class TransferCenter {
       showConfirmToast(
         t(
           'transfers.undo_confirm',
-          'Undo this transfer? Copies go to the Recycle Bin and moved items go back. Items merged into folders that already existed stay where they are.'
+          'Undo this transfer? Copies go to Trash and moved items go back. Items merged into folders that already existed stay where they are.'
         ),
         () => run().catch(failed)
       );

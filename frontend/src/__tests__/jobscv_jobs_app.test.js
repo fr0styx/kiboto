@@ -382,7 +382,7 @@ describe('the Jobs window', () => {
     };
     try {
       openJobsApp();
-      expect(/** @type {any} */ (window).DockManager.register).toHaveBeenCalledWith('jobs', win(), '#i-chip', 'Jobs');
+      expect(/** @type {any} */ (window).DockManager.register).toHaveBeenCalledWith('jobs', win(), '#i-chip', 'Tasks');
       click('[data-jobsw="min"]');
       expect(/** @type {any} */ (window).DockManager.minimize).toHaveBeenCalledWith('jobs');
       openJobsApp();

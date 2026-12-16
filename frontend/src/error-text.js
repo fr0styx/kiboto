@@ -76,7 +76,7 @@ const MESSAGES = {
   music_server_off: () =>
     t(
       'err.music_server_off',
-      'Kiboto’s music server is off. An administrator turns it on in Video settings › Music on your phone.'
+      'Kiboto’s music server is off. An administrator turns it on in Cinema settings › Music on your phone.'
     ),
   music_not_for_you: () => t('err.music_not_for_you', 'Guests and helpers don’t use the music server.'),
   calendar_full: () =>
@@ -263,10 +263,7 @@ const MESSAGES = {
   too_much_staged: () =>
     t('err.too_much_staged', 'Your unfinished uploads already hold a lot of space. Let them finish or cancel some.'),
   bin_admin_only: () =>
-    t(
-      'err.bin_admin_only',
-      'Only an administrator can delete items in the Recycle Bin for good. You can still restore them.'
-    ),
+    t('err.bin_admin_only', 'Only an administrator can delete items in Trash for good. You can still restore them.'),
   terms_not_accepted: () =>
     t(
       'err.terms_not_accepted',
@@ -295,7 +292,7 @@ const MESSAGES = {
       'err.app_bad_registry',
       "That sign-in can't be saved: check the registry address, the user name and the password."
     ),
-  app_center_bad_setting: () => t('err.app_bad_setting', "That value can't be used for App Center."),
+  app_center_bad_setting: () => t('err.app_bad_setting', "That value can't be used for Apps."),
   app_center_admins_only: () => t('actv.admins_only', 'Only administrators can change this.'),
   app_center_bad_place: () => t('err.app_bad_place', "New apps can't keep their data there. Pick another pool."),
   app_center_bad_offered: () => t('err.app_bad_offered', "That shared folder can't be offered to new apps."),

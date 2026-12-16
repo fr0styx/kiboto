@@ -78,7 +78,7 @@ function navHtml(id, label, count = '') {
 /** The sidebar: Discover · Installed · Updates, the categories (Discover) or the person's folders
  *  (Installed), and at the foot "Add your own app" and Settings. Counts are filled in later. */
 export function sideHtml() {
-  return html`<nav class="aps-side" id="aps-side" aria-label="${t('apv.title', 'App Center')}" data-i18n-aria-label="apv.title">
+  return html`<nav class="aps-side" id="aps-side" aria-label="${t('apv.title', 'Apps')}" data-i18n-aria-label="apv.title">
     <div class="aps-side-places">
       ${navHtml('discover', t('aps.tab_discover', 'Discover'))}
       ${navHtml('installed', t('aps.tab_installed', 'Installed'), html`<span class="aps-nav-n" id="aps-n-installed"></span>`)}
@@ -101,7 +101,7 @@ export function sideHtml() {
 
 /** App Center's own bar at the bottom of a phone: Discover · Installed · Updates · Settings. */
 export function phoneBarHtml() {
-  return html`<nav class="aps-phonebar" id="aps-phonebar" aria-label="${t('apv.title', 'App Center')}" data-i18n-aria-label="apv.title">
+  return html`<nav class="aps-phonebar" id="aps-phonebar" aria-label="${t('apv.title', 'Apps')}" data-i18n-aria-label="apv.title">
     ${navHtml('discover', t('aps.tab_discover', 'Discover'))}
     ${navHtml('installed', t('aps.tab_installed', 'Installed'))}
     ${navHtml('updates', t('mgmt.docker_filter_updates', 'Updates'), html`<span class="aps-nav-badge" data-aps-n-updates hidden></span>`)}

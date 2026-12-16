@@ -393,7 +393,7 @@ export class FmSidebarTree {
     if (!this.roots.length) {
       this.roots = [
         { name: t('fm.place_shares', 'Shared folders'), path: fmHome(), icon: '📁', is_dir: true },
-        { name: t('dock.recycle_bin', 'Recycle Bin'), path: `${fmHome()}/.RecycleBin`, icon: '🗑️', is_dir: true },
+        { name: t('dock.recycle_bin', 'Trash'), path: `${fmHome()}/.RecycleBin`, icon: '🗑️', is_dir: true },
         { name: t('fm.cloud_mounts', 'Cloud folders'), path: '/mnt/remotes', icon: '☁️', is_dir: true },
       ];
     }
@@ -495,7 +495,7 @@ export class FmSidebarTree {
               )
             : '',
           view('data-photos-app', I('photo'), t('photos.title', 'Photos')),
-          view('data-videos-app', I('film'), t('vapp.title', 'Videos')),
+          view('data-videos-app', I('film'), t('vapp.title', 'Cinema')),
           labels
             .map(
               (l) => `
@@ -533,7 +533,7 @@ export class FmSidebarTree {
       )}
 
       <div class="fm-tree-group fm-tree-bin">
-        ${place(`${base}/.RecycleBin`, I('bin'), t('fmside.bin', 'Bin'), !atHome && here.includes('.RecycleBin'), this.binMeta?.() ? `<span class="fm-tree-count">${escapeHtml(this.binMeta())}</span>` : '')}
+        ${place(`${base}/.RecycleBin`, I('bin'), t('fmside.bin', 'Trash'), !atHome && here.includes('.RecycleBin'), this.binMeta?.() ? `<span class="fm-tree-count">${escapeHtml(this.binMeta())}</span>` : '')}
       </div>
     `;
 

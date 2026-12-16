@@ -172,7 +172,7 @@ export function emptyHtml(d = /** @type {any} */ ({})) {
     <svg class="vapp-empty-ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-video"/></svg>
     <p>${why}</p>
     <div class="vapp-actions is-center">
-      <button type="button" class="btn-pill-toggle${d.can_manage ? ' is-primary' : ''}" data-vapp-go="settings">${t('vset.title', 'Video settings')}</button>
+      <button type="button" class="btn-pill-toggle${d.can_manage ? ' is-primary' : ''}" data-vapp-go="settings">${t('vset.title', 'Cinema settings')}</button>
       <button type="button" class="btn-pill-toggle" data-vapp-files>${t('vapp.open_files', 'Open Files')}</button>
     </div>
   </div>`;
@@ -315,7 +315,7 @@ export function createHome(host, get = (u) => api.get(u)) {
   const VIEWS = {
     home: {
       load: () => get('/api/videos/home'),
-      title: () => t('vapp.title', 'Videos'),
+      title: () => t('vapp.title', 'Cinema'),
       paint: (d) => homeHtml(d, st.look.spoilers),
       items: (d) => [
         ...(d.up_next || []),
@@ -357,7 +357,7 @@ export function createHome(host, get = (u) => api.get(u)) {
         st.setMod = st.setMod || (await import('./videos-settings.js'));
         return st.setMod.loadSettings(get);
       },
-      title: () => t('vset.title', 'Video settings'),
+      title: () => t('vset.title', 'Cinema settings'),
       paint: (d) => st.setMod.settingsHtml({ ...d, view: st.look }),
       items: () => [],
     },

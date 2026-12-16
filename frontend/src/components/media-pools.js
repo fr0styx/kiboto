@@ -479,7 +479,7 @@ function replaceHtml(p, free) {
       </li>
       <li>${t('mpl.r3', 'Shut the server down, swap the drive, and start the server again.')}</li>
       <li>
-        ${t('mpl.r4', 'Choose the place and the new drive here. Kiboto erases the new drive and rebuilds the files of that place onto it from the safety copy; Jobs shows how far it is. Keep the server on until it has finished.')}
+        ${t('mpl.r4', 'Choose the place and the new drive here. Kiboto erases the new drive and rebuilds the files of that place onto it from the safety copy; Tasks shows how far it is. Keep the server on until it has finished.')}
       </li>
       <li>${t('mpl.r5', 'Files changed after the last safety copy cannot be rebuilt.')}</li>
     </ol>
@@ -707,7 +707,7 @@ export async function openMediaPool(name, { admin = false, changed = () => {} } 
         const slot = /** @type {HTMLSelectElement} */ (dlg.querySelector('#mpl-slot')).value;
         const disk = /** @type {HTMLSelectElement} */ (dlg.querySelector('#mpl-disk')).value;
         await api.post(poolUrl(name, 'replace'), { slot, disk });
-        showToast(t('mpl.rebuilding', 'Rebuilding onto {drive}. Jobs shows how far it is.', { drive: disk }), 'info');
+        showToast(t('mpl.rebuilding', 'Rebuilding onto {drive}. Tasks shows how far it is.', { drive: disk }), 'info');
       }
       if (what === 'remove') {
         if (await removePool(name)) {

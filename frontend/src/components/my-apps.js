@@ -105,7 +105,7 @@ function ensureWindow() {
       <div class="os-window-header">
         <div class="os-window-title">
           <svg class="ic ma-ic" aria-hidden="true"><use href="#i-chip" /></svg
-          ><span id="my-apps-title">${t('myapps.title', 'My apps')}</span>
+          ><span id="my-apps-title">${t('myapps.title', 'My Apps')}</span>
         </div>
         <div class="os-window-controls">
           ${ctlHtml('min', 'min-btn', 'window.minimize', 'Minimize')}${ctlHtml('close', 'close-btn', 'diagnostics.close_btn', 'Close')}
@@ -207,7 +207,7 @@ export async function openMyApps() {
   const win = ensureWindow();
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
-    if (!dm.windows?.myapps) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My apps'));
+    if (!dm.windows?.myapps) dm.register('myapps', win, '#i-chip', t('myapps.title', 'My Apps'));
     dm.restore('myapps');
   }
   win.classList.remove('window-minimized');

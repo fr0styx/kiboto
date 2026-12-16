@@ -388,8 +388,8 @@ function createViewer(host, list, start) {
     if (!may.mark) return;
     if (current().raw) return void binPair();
     showConfirmToast(
-      t('phb.sel_bin_title', 'Move to the Recycle Bin?'),
-      t('phb.sel_bin_text', 'Photos: {n}. They go to the Recycle Bin of their folder, where they can be restored.', {
+      t('phb.sel_bin_title', 'Move to Trash?'),
+      t('phb.sel_bin_text', 'Photos: {n}. They go to the Trash of their folder, where they can be restored.', {
         n: 1,
       }),
       () => {

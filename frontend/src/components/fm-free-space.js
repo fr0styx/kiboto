@@ -20,7 +20,7 @@ const S = { data: null, sets: [], timer: 0, floor: 1024 * 1024 };
 
 function startHtml(running) {
   if (running) {
-    return html`<div class="kb-row" data-fsp-running><span class="kb-muted">${t('fsp.running', 'Looking for copies… It carries on in Jobs if you close this.')}</span>
+    return html`<div class="kb-row" data-fsp-running><span class="kb-muted">${t('fsp.running', 'Looking for copies… It carries on in Tasks if you close this.')}</span>
       <button type="button" class="btn-pill-toggle is-small" data-fsp-stop>${t('fsp.stop', 'Stop')}</button></div>`;
   }
   const options = FLOORS.map(
@@ -59,7 +59,7 @@ export function bodyHtml(data, sets) {
   }
   if (sets.length > 1)
     parts.push(
-      html`<div class="kb-row"><button type="button" class="btn-pill-toggle" data-fsp-all>${t('fsp.move_all', 'Move the other copies of every set shown to the recycle bin')}</button></div>`
+      html`<div class="kb-row"><button type="button" class="btn-pill-toggle" data-fsp-all>${t('fsp.move_all', 'Move the other copies of every set shown to Trash')}</button></div>`
     );
   parts.push(html`${sets.map((s) => setHtml(s))}`);
   if ((r.shown_sets || 0) > sets.length)

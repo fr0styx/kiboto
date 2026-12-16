@@ -39,8 +39,8 @@ export const TILES = () => [
   ['files', t('dock.file_manager', 'Files'), '#i-storage', 'dock.file_manager'],
   // the Photos and Videos apps, as their desktop icons (for the roles that may open them: route-access.js)
   ['photos', t('photos.title', 'Photos'), '#i-camera', 'photos.title'],
-  ['videos', t('vapp.title', 'Videos'), '#i-video', 'vapp.title'],
-  ['apps', t('dock.containers', 'App Center'), '#i-chip', 'dock.containers'],
+  ['videos', t('vapp.title', 'Cinema'), '#i-video', 'vapp.title'],
+  ['apps', t('dock.containers', 'Apps'), '#i-chip', 'dock.containers'],
   ['ask', t('kibw.title', 'Kib'), '#i-kib', 'kibw.title'], // the Kib window, for every role that may use Kib (AI 5)
   // every group of Settings as a list with its status line, a page and Back to the list (setui-c)
   ['overview', t('setc.all_settings', 'All settings'), '#i-grid', 'setc.all_settings'],
@@ -55,7 +55,7 @@ export const TILES = () => [
   ['power', t('mgmt.sidebar_ups', 'Power'), '#i-bolt', 'mgmt.sidebar_ups'],
   ['network', t('mgmt.sidebar_network', 'Network'), '#i-net', 'mgmt.sidebar_network'],
   ['hardware', t('mgmt.sidebar_hardware', 'Hardware'), '#i-fan', 'mgmt.sidebar_hardware'],
-  ['vms', t('dock.vm_manager', 'Virtual Machines'), '#i-vm', 'dock.vm_manager'], // the VM window
+  ['vms', t('dock.vm_manager', 'Machines'), '#i-vm', 'dock.vm_manager'], // the VM window
   ['performance', t('mgmt.sidebar_activity', 'Performance'), '#i-cpu', 'mgmt.sidebar_activity'],
   // General opens General (it opened Security through #/settings)
   ['general', t('mgmt.sidebar_general', 'General'), '#i-sliders', 'mgmt.sidebar_general'],

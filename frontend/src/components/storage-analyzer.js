@@ -144,7 +144,7 @@ function largestRow(f, canShow) {
 export function analysisHtml(share, data, prefix = '', canShow = true, width = W) {
   const r = data?.result;
   const running = data?.running
-    ? `<p class="immich-note" data-space-running>${escapeHtml(t('space.running', 'Adding up… It carries on in Jobs if you close this.'))}</p>`
+    ? `<p class="immich-note" data-space-running>${escapeHtml(t('space.running', 'Adding up… It carries on in Tasks if you close this.'))}</p>`
     : '';
   const note = `<p class="dgs-foot">${escapeHtml(t('space.note', 'Adding up reads only the folder list, not the files. Its drives wake up if they are asleep.'))}</p>`;
   if (!r)

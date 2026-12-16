@@ -232,7 +232,7 @@ function bindPlans(root, vm, data, reload) {
 
 async function runOrTest(plan, what, root, reload) {
   try {
-    showToast(t('vbp.started', 'Started. The Jobs centre shows how far it is.'), 'info');
+    showToast(t('vbp.started', 'Started. Tasks shows how far it is.'), 'info');
     const end = await startJob(`/api/vms/backup-plans/${encodeURIComponent(plan.id)}/${what}`, {}, root, '');
     if (end.status === 'error') throw new Error(end.error || t('vmx.err_generic', 'It stopped with an error.'));
   } catch (err) {

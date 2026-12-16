@@ -14,8 +14,8 @@ const AC_NEW = ['new', 'password'].join('-');
 /** Why it can't be turned on yet ('' when it can, or is on). */
 export function waitText(me) {
   if (!me.installed) return t('jtv.wait_install', 'Jellyfin is not installed on this NAS.');
-  if (!me.connected) return t('jtv.wait_connect', 'An administrator connects Jellyfin in Video settings first.');
-  if (me.kid_waits) return t('jtv.kid_wait', 'An adult turns this on for you in Video settings.');
+  if (!me.connected) return t('jtv.wait_connect', 'An administrator connects Jellyfin in Cinema settings first.');
+  if (me.kid_waits) return t('jtv.kid_wait', 'An adult turns this on for you in Cinema settings.');
   return '';
 }
 

@@ -143,7 +143,7 @@ describe('A11-UX-7: the Bin wording follows the household setting', () => {
     expect(await binDays()).toBe(30);
     const en = read('locales/en.js');
     expect(en).toMatch(/"fsp\.confirm_msg": ".*\{days\} days, or less if it gets full/);
-    expect(en).toMatch(/"protect\.recycle": ".*\{days\} days, or sooner if its bin gets full/);
+    expect(en).toMatch(/"protect\.recycle": ".*\{days\} days, or sooner if it gets full/);
   });
 });
 

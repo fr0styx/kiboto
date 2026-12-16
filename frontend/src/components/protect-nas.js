@@ -220,7 +220,7 @@ export async function openProtectGuide(preselect = '') {
       showToast(
         t(
           'protect.done',
-          'Protection is set up and the first backup has started; it shows in Jobs. Save the recovery kit now.'
+          'Protection is set up and the first backup has started; it shows in Tasks. Save the recovery kit now.'
         ),
         'success'
       );

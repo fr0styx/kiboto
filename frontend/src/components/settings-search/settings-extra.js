@@ -32,7 +32,7 @@ export const DRAWN = [
   [
     'general-front-panel',
     'front.title',
-    'Front panel',
+    'Front Panel',
     'front.light_help',
     'Turns the light bar on the front of the server on or off.',
   ],
@@ -181,8 +181,8 @@ export const APP_SETTINGS = [
     'setx.app_settings',
     '{app} settings',
     'dock.containers',
-    'App Center',
-    'app updates, automatic updates, catalog, docker, registry, who may install, new apps, sign-in in front',
+    'Apps',
+    'app center, app updates, automatic updates, catalog, docker, registry, who may install, new apps, sign-in in front',
     { app: 'containers', view: 'settings' },
   ],
   [
@@ -201,8 +201,8 @@ export const APP_SETTINGS = [
     'setx.app_settings',
     '{app} settings',
     'vapp.title',
-    'Videos',
-    'video folders, subtitles, tmdb, opensubtitles, home videos, age ratings',
+    'Cinema',
+    'videos, video folders, subtitles, tmdb, opensubtitles, home videos, age ratings',
     { app: 'videos', view: 'settings' },
   ],
   [
@@ -221,8 +221,8 @@ export const APP_SETTINGS = [
     'setx.app_settings',
     '{app} settings',
     'mgmt.sidebar_vms',
-    'Virtual machines',
-    'vm, kvm, iso, passthrough, slow mode, vhost-net, bridge',
+    'Machines',
+    'virtual machines, vm, kvm, iso, passthrough, slow mode, vhost-net, bridge',
     { app: 'vm', view: 'settings' }, // the Virtual Machines' gear (setui-b)
   ],
   [
@@ -232,7 +232,7 @@ export const APP_SETTINGS = [
     'Files: view, sort and hidden files',
     'dock.file_manager',
     'Files',
-    'file explorer, view, sort, hidden files, columns, recycle bin, links, thumbnails',
+    'file explorer, view, sort, hidden files, columns, trash, recycle bin, links, thumbnails',
     { app: 'fm', view: 'settings' },
   ],
   [
@@ -241,7 +241,7 @@ export const APP_SETTINGS = [
     'setx.app_settings',
     '{app} settings',
     'actapp.title',
-    'Activity',
+    'History',
     'activity record, how long, syslog, audit, sign-ins',
     { app: 'activity', view: 'settings' },
   ],
@@ -252,7 +252,7 @@ export const APP_SETTINGS = [
     'Notification settings',
     'notifc.title',
     'Notifications',
-    'alerts, my alerts, push, this device, phone, ntfy, e-mail, quiet hours, do not disturb, summary, telegram, discord, webhook',
+    'notification center, alerts, my alerts, push, this device, phone, ntfy, e-mail, quiet hours, do not disturb, summary, telegram, discord, webhook',
     { app: 'notif', view: 'settings' }, // the sliders in the bell's panel (notifcv-a)
   ],
   [

@@ -155,7 +155,7 @@ export async function openPreviousVersions(path, name, onChange = null) {
         folder
           ? t(
               'fm.versions_folder_replace_msg',
-              'The folder as it is now goes to the Recycle Bin, and this earlier version takes its place.'
+              'The folder as it is now goes to Trash, and this earlier version takes its place.'
             )
           : t('fm.versions_replace_msg', 'The file as it is now is replaced by this earlier version.'),
         () => restore(true),

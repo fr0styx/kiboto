@@ -408,7 +408,7 @@ describe('file actions', () => {
       'Share link',
       'Rename',
       'Move to…',
-      'Move to Recycle Bin',
+      'Move to Trash',
       'Download original',
       'Copy image',
     ])

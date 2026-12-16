@@ -35,18 +35,15 @@ function confirmThen(title, msg, action) {
 
 function emptyTrash() {
   return confirmThen(
-    t('confirm.fs_trash_empty.title', 'Empty the Recycle Bin'),
-    t('confirm.fs_trash_empty.msg', "Permanently delete everything in every Recycle Bin? This can't be undone."),
+    t('confirm.fs_trash_empty.title', 'Empty Trash'),
+    t('confirm.fs_trash_empty.msg', "Permanently delete everything in Trash? This can't be undone."),
     async () => {
       try {
         await api.delete('/api/fs/trash/empty', { confirmed: true });
-        showToast(
-          t('toast.trash_emptied_storage_reclaimed', 'Recycle Bin emptied. The space is free again.'),
-          'success'
-        );
+        showToast(t('toast.trash_emptied_storage_reclaimed', 'Trash emptied. The space is free again.'), 'success');
       } catch (e) {
         showToast(
-          t('toast.failed_to_empty_trash', 'Could not empty the Recycle Bin: {message}', { message: e.message }),
+          t('toast.failed_to_empty_trash', 'Could not empty Trash: {message}', { message: e.message }),
           'error'
         );
       }
@@ -204,8 +201,8 @@ function _buildDefaultSpotlightItems() {
     },
     {
       id: 'act-trash-empty',
-      title: `${t('confirm.fs_trash_empty.title', 'Empty the Recycle Bin')} (${CMD.trash})`,
-      subtitle: t('spotlight.empty_bins_sub', "Permanently delete what every share's Recycle Bin holds"),
+      title: `${t('confirm.fs_trash_empty.title', 'Empty Trash')} (${CMD.trash})`,
+      subtitle: t('spotlight.empty_bins_sub', "Permanently delete what every share's Trash holds"),
       icon: '🗑️',
       category: 'action',
       keywords: ['trash', 'empty', 'recycle', 'purge', 'clean', '>trash'],
@@ -300,8 +297,8 @@ export function parseNaturalLanguageAction(rawQuery) {
   if (/^(?:trash\s+empty|empty\s+trash)/i.test(clean)) {
     return {
       id: 'dyn-trash-empty',
-      title: t('confirm.fs_trash_empty.title', 'Empty the Recycle Bin'),
-      subtitle: t('spotlight.empty_bins_sub', "Permanently delete what every share's Recycle Bin holds"),
+      title: t('confirm.fs_trash_empty.title', 'Empty Trash'),
+      subtitle: t('spotlight.empty_bins_sub', "Permanently delete what every share's Trash holds"),
       icon: '🗑️',
       category: 'action',
       keywords: ['trash', 'empty', 'recycle'],

@@ -44,7 +44,7 @@ const WHO = {
 export const APP_ROWS = [
   {
     id: 'containers',
-    name: () => t('dock.containers', 'App Center'),
+    name: () => t('dock.containers', 'Apps'),
     who: 'admins',
     icon: '#i-docker',
     route: 'apps',
@@ -58,7 +58,7 @@ export const APP_ROWS = [
   },
   {
     id: 'videos',
-    name: () => t('vapp.title', 'Videos'),
+    name: () => t('vapp.title', 'Cinema'),
     who: 'all',
     icon: '#i-video',
     route: 'videos',
@@ -86,7 +86,7 @@ export const APP_ROWS = [
   },
   {
     id: 'vm',
-    name: () => t('dock.vm_manager', 'Virtual Machines'),
+    name: () => t('dock.vm_manager', 'Machines'),
     who: 'admins',
     icon: '#i-vm',
     route: 'vms',
@@ -113,7 +113,7 @@ export const APP_ROWS = [
   },
   {
     id: 'activity',
-    name: () => t('actapp.title', 'Activity'),
+    name: () => t('actapp.title', 'History'),
     who: 'admins',
     icon: '#i-activity',
     route: 'security',

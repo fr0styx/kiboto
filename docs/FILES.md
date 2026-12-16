@@ -9,7 +9,7 @@ A new Files window opens at **Home**: the folders you pinned, the files you open
 folders shared with you, and the storage places with their free space. Nothing on Home wakes a
 drive: a place on a sleeping drive is marked **Asleep**, and opening it wakes the drive. **My
 files** is your own folder. The side panel groups the places (Home, Pinned, Views, Storage, then
-the Recycle Bin), and the path at the top says the place's name, such as "My files › Holidays".
+Trash), and the path at the top says the place's name, such as "My files › Holidays".
 The folder you were in and your open tabs come back in any browser you sign in to.
 
 ## Searching
@@ -60,24 +60,24 @@ gets the folder's owner. What belongs to someone else is not changed, and app fo
 out. It works on a shared folder or a folder inside one, not above them (a drive's or pool's
 top folder holds appdata and system, which stay the system's). It reads the whole folder, so on a large one it takes a while and wakes the drives it is on.
 
-## Deleting and the Recycle Bin
+## Deleting and Trash
 
-Deleting moves a file to the **Recycle Bin** of its shared folder, where you can put it
+Deleting moves a file to **Trash** in its shared folder, where you can put it
 back; it stays there for 30 days. A file larger than the bin keeps (a tenth of its drive) stays in the bin for one day,
-then goes for good; Files says so before you delete it. **Empty all Recycle Bins** deletes for
-good. Your private folder has a Recycle Bin of its own. A bin on a sleeping drive is not
+then goes for good; Files says so before you delete it. **Empty Trash** deletes for
+good. Your private folder has its own Trash. A bin on a sleeping drive is not
 shown, so the drive stays asleep; it appears once the drive is awake.
 
 When an upload has the same name as a file already there, **Replace** puts the old one in
-the Recycle Bin and **Keep both** keeps both.
+Trash and **Keep both** keeps both.
 
 ## Copies, moves and uploads
 
-Copies, moves, uploads and deletes show in **Jobs**, the ⇅ button in the top bar, with the
+Copies, moves, uploads and deletes show in **Tasks**, the ⇅ button in the top bar, with the
 other work running in the background: under **Now** while they run, with pause, resume and
 cancel, and under **Finished** after. Files' **Transfers** button opens it on your own.
 A copy that takes more than a moment makes the ⇅ button pulse. **Transfers** was an entry in the
-Start menu; the Start menu's search still finds it by that name and opens Jobs.
+Start menu; the Start menu's search still finds it by that name and opens Tasks.
 
 ## Earlier versions
 
@@ -85,7 +85,7 @@ Right-click a file or folder and choose **Earlier versions…** (on a phone, it 
 **···** menu) to list the earlier versions the NAS kept; the panel shows only what you may do there.
 **Restore a copy** puts the old version next to the current one under a free name; nothing is
 overwritten. Anyone who may write in that folder can do it, and a folder comes back whole.
-**Replace current** puts the old version in its place and the current one in the Recycle Bin: in
+**Replace current** puts the old version in its place and the current one in Trash: in
 a shared folder only an administrator does that; in your own private folder, you do. A whole shared
 folder comes back from **Backup → Get something back**. Your private folder keeps earlier versions of its own, which you open and get files back from
 yourself.
@@ -104,16 +104,15 @@ name and opens Files at your private folder with its earlier versions open.
 and how long it works, and stops one. It was **Links I shared** in the Start menu; the Start
 menu's search still finds it by that name and opens it here.
 
-## Videos
+## Cinema
 
-**Videos** (in the dock, and in Files' sidebar) shows Continue watching, Recently
+**Cinema** (in the dock, and in Files' sidebar) shows Continue watching, Recently
 added and your folders with videos, and searches your videos by name. It reads Kib's file index
 and where you stopped, so opening it doesn't wake sleeping drives; Recently added stays empty
 until Kib has looked through your folders. A video you open, there or in Files,
 plays in a window of its own, and several can be open at once. For a film without subtitles,
 **Make captions with Kib** in the subtitles menu has Kib write them from the film's speech (when
-the NAS has a speech model and you may use Kib). It runs in the background, shows in the Jobs
-centre, and saves `name.<language>.srt` next to the film, or in your own data folder when the
+the NAS has a speech model and you may use Kib). It runs in the background, shows in Tasks, and saves `name.<language>.srt` next to the film, or in your own data folder when the
 film's folder is read-only.
 
 ## Tidying films and series
@@ -132,5 +131,5 @@ Labels are your own: they are kept with your account, not in the files, so nothi
 changes and other people do not see them. Renaming or moving a file or folder in Files keeps its
 label, and so do the labelled things inside a folder you move. A copy starts without one, and so
 does anything that lands on a name already taken (merged into a folder that was there, or kept
-under a second name). A label goes into the Recycle Bin with its file and comes back with it
+under a second name). A label goes into Trash with its file and comes back with it
 when you restore it; once the bin has let the file go, the label is forgotten too.

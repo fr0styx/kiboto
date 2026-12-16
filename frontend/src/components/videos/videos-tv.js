@@ -22,7 +22,7 @@ const AC_NOW = ['current', 'password'].join('-');
 export function stateText(tv) {
   if (!tv.installed)
     return t('jtv.none', 'Jellyfin is not installed. Its install offers your video folders, read only.');
-  if (!tv.running) return t('jtv.stopped', 'Jellyfin is installed but stopped. Start it in App Center.');
+  if (!tv.running) return t('jtv.stopped', 'Jellyfin is installed but stopped. Start it in Apps.');
   if (!tv.connected)
     return tv.admin
       ? t(
@@ -74,7 +74,7 @@ export function signinHtml(tv) {
       html`<button type="button" class="vset-btn" data-jtv="signin">${tv.signin ? t('jtv.again', 'Set up again') : t('ntf.set_up', 'Set up')}</button>`
     );
   if (tv.sso_restart)
-    return html`<p class="vset-n">${t('jtv.sso_restart', 'Jellyfin’s SSO plugin starts when Jellyfin restarts. Restart Jellyfin in App Center, then set up Kiboto’s sign-in here.')}</p>`;
+    return html`<p class="vset-n">${t('jtv.sso_restart', 'Jellyfin’s SSO plugin starts when Jellyfin restarts. Restart Jellyfin in Apps, then set up Kiboto’s sign-in here.')}</p>`;
   if (tv.sso_offered)
     return plainLine(
       title,
@@ -90,7 +90,7 @@ export function signinHtml(tv) {
 /** The administrator's tools once connected: sync now, Kiboto's sign-in, disconnect. */
 function toolsHtml(tv) {
   const signin = signinHtml(tv);
-  return html`<p class="vset-n">${t('jtv.sync_note', 'Watched and where each person stopped stay the same in Videos and Jellyfin, every few minutes, while the drives are awake.')}</p>
+  return html`<p class="vset-n">${t('jtv.sync_note', 'Watched and where each person stopped stay the same in Cinema and Jellyfin, every few minutes, while the drives are awake.')}</p>
     ${signin}
     <div class="vset-acts">
       <button type="button" class="vset-btn" data-jtv="sync">${t('sync2.run', 'Sync now')}</button>
@@ -106,7 +106,7 @@ export function tvHtml(tv) {
   if (tv.admin && !tv.installed)
     main = html`<div class="vset-acts"><button type="button" class="vset-btn is-primary" data-jtv="install">${t('jtv.install', 'Install Jellyfin')}</button></div>`;
   else if (tv.admin && !tv.running)
-    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-jtv="apps">${t('pcb.open_apps', 'Open App Center')}</button></div>`;
+    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-jtv="apps">${t('pcb.open_apps', 'Open Apps')}</button></div>`;
   else if (tv.admin && !tv.connected) main = connectHtml();
   else if (tv.admin) main = toolsHtml(tv);
   return html`${state}${main}${quickAdminHtml(tv)}

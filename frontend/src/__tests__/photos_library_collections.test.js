@@ -615,10 +615,10 @@ describe('selecting', () => {
     click(tile(3));
     bar().querySelector('[data-sel-act="bin"]').click();
     await flush();
-    expect(toast.showDangerConfirm.mock.calls.at(-1)[1]).toMatch(/Photos: 2\. They go to the Recycle Bin/);
+    expect(toast.showDangerConfirm.mock.calls.at(-1)[1]).toMatch(/Photos: 2\. They go to the Trash/);
     expect(calls.find((c) => c[1] === '/api/fs/delete')[2]).toEqual({ paths: [photo(1).path, photo(4).path] });
     expect(toasts.slice(-2)).toEqual([
-      ['Moved to the Recycle Bin: 1', 'success'],
+      ['Moved to Trash: 1', 'success'],
       ['Photos that could not be changed: 1', 'warn'],
     ]);
     opened.mockRestore();

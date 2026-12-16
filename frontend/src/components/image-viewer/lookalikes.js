@@ -63,7 +63,7 @@ function groupHtml(/** @type {LGroup} */ g, /** @type {number} */ at, /** @type 
         <img src="${escapeHtml(screenUrl(m, 480))}" alt="${escapeHtml(m.name)}" loading="lazy" decoding="async" />
         <span class="iv-la-name">${escapeHtml(m.name)}</span>
         <span class="iv-la-facts">${escapeHtml(facts)}</span>
-        <span class="iv-la-keep">${escapeHtml(keep ? t('iv.la_keep_this', 'Keep this one') : t('iv.la_to_bin', 'To the Recycle Bin'))}</span>
+        <span class="iv-la-keep">${escapeHtml(keep ? t('iv.la_keep_this', 'Keep this one') : t('iv.la_to_bin', 'To Trash'))}</span>
       </label>`;
     })
     .join('');
@@ -72,7 +72,7 @@ function groupHtml(/** @type {LGroup} */ g, /** @type {number} */ at, /** @type 
     <div class="iv-la-actions">
       <button type="button" class="btn-pill-toggle" data-la="prev"${at === 0 ? ' disabled' : ''}>${escapeHtml(t('iv.la_prev', 'Previous group'))}</button>
       <button type="button" class="btn-pill-toggle" data-la="skip">${escapeHtml(t('iv.la_skip', 'Keep all, next group'))}</button>
-      <button type="button" class="btn-pill-toggle is-primary" data-la="keep">${IV_ICONS.check}<span>${escapeHtml(t('iv.la_keep_btn', 'Keep the chosen one, move {n} to the Recycle Bin', { n: g.members.length - 1 }))}</span></button>
+      <button type="button" class="btn-pill-toggle is-primary" data-la="keep">${IV_ICONS.check}<span>${escapeHtml(t('iv.la_keep_btn', 'Keep the chosen one, move {n} to Trash', { n: g.members.length - 1 }))}</span></button>
     </div>`;
 }
 

@@ -130,7 +130,7 @@ export function desktopSyncHtml(s, host = window.location.hostname, pre = 'dsy')
         : html`<p class="bk-desc">${t('dsync.ask_admin', 'An administrator sets this up first.')}</p>`
     }`;
   if (!s.running)
-    return html`${problem}<p class="bk-desc">${t('dsync.stopped', 'Syncthing is installed but not running. Start it in App Center.')}</p>`;
+    return html`${problem}<p class="bk-desc">${t('dsync.stopped', 'Syncthing is installed but not running. Start it in Apps.')}</p>`;
   if (!s.connected)
     return html`${problem}${intro}${
       s.admin

@@ -136,7 +136,7 @@ export function initDockSystem() {
 
   window.addEventListener('kiboto:lang-changed', () => {
     if (DockManager.windows['console']) {
-      DockManager.windows['console'].title = t('front.title', 'Front panel');
+      DockManager.windows['console'].title = t('front.title', 'Front Panel');
     }
     if (DockManager.windows['management']) {
       DockManager.windows['management'].title = t('dock.management', 'Settings');
@@ -274,7 +274,7 @@ export function initDockSystem() {
   // Update dock window titles on language change
   window.addEventListener('kiboto:lang-changed', () => {
     if (DockManager.windows['console']) {
-      DockManager.windows['console'].title = t('front.title', 'Front panel');
+      DockManager.windows['console'].title = t('front.title', 'Front Panel');
     }
     if (DockManager.windows['management']) {
       DockManager.windows['management'].title = t('dock.management', 'Settings');

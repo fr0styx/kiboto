@@ -57,7 +57,7 @@ Each script shows when it last ran and how it ended. **Last runs** shows the las
 end of what each printed (the last 16 KB; a script that prints for hours does not fill a
 drive). The last 20 runs of each script are kept.
 
-Every run is written to the security log (Activity → History, and "Save as a file" there):
+Every run is written to the security log (History, and "Save as a file" there):
 which script, whether it ran on its schedule or who started it, how long it took and how it
 ended. A scheduled run that ends with an error, runs past its time limit or could not be
 limited to its folder also raises an alert, like other things that need a look.

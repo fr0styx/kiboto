@@ -446,7 +446,7 @@ describe('in the Videos window', () => {
     answers['/api/videos/ratings'] = RATINGS;
     await h.settings();
     await shown(host);
-    await vi.waitFor(() => expect(host.heading.textContent).toBe('Video settings'));
+    await vi.waitFor(() => expect(host.heading.textContent).toBe('Cinema settings'));
     await vi.waitFor(() => expect(host.body.querySelector('[data-vonl-limit="robin"]')).not.toBeNull());
     expect(host.body.querySelector('[data-vset-sec="online"],[data-vset-sec="sharing"]')).toBeNull();
     expect(calls.some((c) => c[1] === '/api/videos/online')).toBe(false); // not theirs to set

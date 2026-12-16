@@ -253,7 +253,7 @@ export async function applyFound(name, found, say, wait) {
     if (/** @type {any} */ (err)?.error !== 'cancelled') say(errText(err));
     return false;
   }
-  say(t('stap.running', 'Applying {name}; it shows in Jobs.', { name }));
+  say(t('stap.running', 'Applying {name}; it shows in Tasks.', { name }));
   const end = await followJob(started.job, wait);
   if (end.status === 'done') {
     say(t('stap.done', '{name} is applied.', { name }));
@@ -263,7 +263,7 @@ export async function applyFound(name, found, say, wait) {
   say(
     t('stap.failed', '{name} was not applied: {error}', {
       name,
-      error: end.error || t('stap.unknown', 'Kiboto could not tell how it ended; look in Jobs.'),
+      error: end.error || t('stap.unknown', 'Kiboto could not tell how it ended; look in Tasks.'),
     })
   );
   return false;

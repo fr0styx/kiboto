@@ -126,7 +126,7 @@ describe('Where machines live › Change', () => {
       expect(api.post).toHaveBeenCalledWith('/api/vms/household/moves', { to: '/mnt/tank/vms', ids: ['vm-a'] })
     );
     expect(api.put).toHaveBeenCalledWith('/api/vms/household', { disks_place: '/mnt/tank/vms' });
-    expect(showToast).toHaveBeenCalledWith('The move started. Follow it in Jobs.', 'success');
+    expect(showToast).toHaveBeenCalledWith('The move started. Follow it in Tasks.', 'success');
     expect(document.getElementById('modal-vm-place')).toBeNull();
   });
 

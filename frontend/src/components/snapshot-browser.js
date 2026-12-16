@@ -219,10 +219,7 @@ export function entriesHtml(listing) {
 export async function convertShare(share, after = null) {
   try {
     await api.post(`/api/snapshots/shares/${encodeURIComponent(share)}/convert`, {});
-    showToast(
-      t('snap.converting', 'Making {share} snapshot-ready; the Jobs centre shows how far it is.', { share }),
-      'success'
-    );
+    showToast(t('snap.converting', 'Making {share} snapshot-ready; Tasks shows how far it is.', { share }), 'success');
     if (after) after();
   } catch (err) {
     if (err?.error !== 'cancelled') showToast(err.message || String(err), 'error');
@@ -235,11 +232,9 @@ export async function rollbackShare(name, after = null) {
     const res = await api.post(`/api/snapshots/${encodeURIComponent(name)}/rollback`, {});
     if (res.job_id)
       showToast(
-        t(
-          'snap.rolling_back',
-          'Rolling back; the Jobs centre shows how far it is. How it was before is kept as {safety}.',
-          { safety: res.safety_snapshot }
-        ),
+        t('snap.rolling_back', 'Rolling back; Tasks shows how far it is. How it was before is kept as {safety}.', {
+          safety: res.safety_snapshot,
+        }),
         'success'
       );
     else

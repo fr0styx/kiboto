@@ -300,7 +300,7 @@ describe('selecting', () => {
     await vi.waitFor(() => expect(toasts.length).toBeGreaterThan(1));
     const body = calls.find((c) => c[1] === '/api/fs/delete')[2];
     expect(body.paths).toEqual([`${DIR}/IMG_1.JPG`, RAW.path, `${DIR}/IMG_2.JPG`]);
-    expect(toasts).toContainEqual(['Moved to the Recycle Bin: 2', 'success']);
+    expect(toasts).toContainEqual(['Moved to Trash: 2', 'success']);
     expect(toasts).toContainEqual([
       'Photos that could not be changed: 1. You have read-only access to this folder.',
       'warn',

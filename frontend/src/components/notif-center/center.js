@@ -62,7 +62,7 @@ export const APPS = () => ({
   backup: { name: t('mgmt.sidebar_backup', 'Backup'), icon: 'backup', tint: 'ok' },
   drives: { name: t('dh.title', 'Drive Health'), icon: 'drive', tint: 'warn' },
   power: { name: t('notifc.app_power', 'Power and hardware'), icon: 'bolt', tint: 'warn' },
-  apps: { name: t('dock.containers', 'App Center'), icon: 'app', tint: 'app' },
+  apps: { name: t('dock.containers', 'Apps'), icon: 'app', tint: 'app' },
   cameras: { name: t('alerts.ev_camera', 'Cameras'), icon: 'camera', tint: 'cal' },
   other: { name: 'Kiboto', icon: 'update', tint: 'ok' },
 });
@@ -292,7 +292,7 @@ export function centerHtml({ cards, groups, choices, phone = false, part = 'need
   const until = choices.quiet.end || '07:00';
   const needs = n
     ? html`<ul class="ncx-cards">${cards.map((c) => cardHtml(c, phone))}</ul>`
-    : html`<p class="ncx-empty">${t('notif.nothing_to_look_at', 'Nothing needs a look. Everything that happened is in Activity.')}</p>`;
+    : html`<p class="ncx-empty">${t('notif.nothing_to_look_at', 'Nothing needs a look. Everything that happened is in History.')}</p>`;
   const earlier = groups.length
     ? html`<ul class="ncx-grps">${groups.map((g) => groupHtml(g, open.has(g.app)))}</ul>`
     : html`<p class="ncx-empty">${t('notifc.earlier_none', 'Nothing read yet.')}</p>`;
@@ -322,8 +322,8 @@ export function centerHtml({ cards, groups, choices, phone = false, part = 'need
     </section>`;
   const earlierPart = html`<section class="ncx-part" data-part="apps">
       <h3 class="ncx-sh">${t('notifc.earlier', 'Earlier, by app')}</h3>${earlier}</section>`;
-  const foot = html`<footer class="ncx-foot"><span class="ncx-note">${phone ? t('notifc.foot_phone', 'Everything that happened stays in Activity.') : t('notifc.foot', 'What you read moves to Earlier. Everything that happened stays in Activity.')}</span>
-      <button type="button" class="ncx-link" data-ncx="activity">${t('notifc.open_activity', 'Open Activity ›')}</button></footer>`;
+  const foot = html`<footer class="ncx-foot"><span class="ncx-note">${phone ? t('notifc.foot_phone', 'Everything that happened stays in History.') : t('notifc.foot', 'What you read moves to Earlier. Everything that happened stays in History.')}</span>
+      <button type="button" class="ncx-link" data-ncx="activity">${t('notifc.open_activity', 'Open History ›')}</button></footer>`;
   return html`${head}${strip}${tabs}<div class="ncx-body" data-scrollable="true">${needsPart}${earlierPart}</div>${foot}`;
 }
 

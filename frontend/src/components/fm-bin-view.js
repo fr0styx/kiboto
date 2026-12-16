@@ -300,7 +300,7 @@ function headerCount(fm, data) {
   }
   const items = data.items || [];
   const bytes = items.reduce((a, i) => a + (i.size || 0), 0);
-  title.innerHTML = html`<span class="fmbin-h1">${t('fmside.bin', 'Bin')}</span><span class="fmbin-count">${t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: items.length })} · ${formatBytes(bytes)}</span>`;
+  title.innerHTML = html`<span class="fmbin-h1">${t('fmside.bin', 'Trash')}</span><span class="fmbin-count">${t('fmstat.items', '{n, plural, one {# item} other {# items}}', { n: items.length })} · ${formatBytes(bytes)}</span>`;
   let empty = /** @type {HTMLButtonElement | null} */ (head.querySelector('.fmbin-empty'));
   if (!empty) {
     empty = document.createElement('button');
@@ -551,10 +551,7 @@ export function askEmpty(fm) {
         if (res?.skipped_asleep)
           showToast(t('fmbin.empty_asleep', 'Emptied. A bin on a sleeping drive is emptied once it wakes.'), 'info');
         else
-          showToast(
-            t('toast.trash_emptied_storage_reclaimed', 'Recycle Bin emptied. The space is free again.'),
-            'success'
-          );
+          showToast(t('toast.trash_emptied_storage_reclaimed', 'Trash emptied. The space is free again.'), 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }

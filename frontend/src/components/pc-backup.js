@@ -151,8 +151,8 @@ export function pcBackupHtml(s, host = window.location.hostname) {
   const problem = s.problem ? html`<p class="pcb-warn" role="alert">${s.problem}</p>` : '';
   if (!s.installed) return html`${problem}${setupHtml(s)}`;
   if (!s.running)
-    return html`<p class="bk-desc">${t('pcb.stopped', 'UrBackup is installed but not running. Start it in App Center.')}</p>
-      <button type="button" class="btn-pill-toggle" data-pcb="apps">${t('pcb.open_apps', 'Open App Center')}</button>`;
+    return html`<p class="bk-desc">${t('pcb.stopped', 'UrBackup is installed but not running. Start it in Apps.')}</p>
+      <button type="button" class="btn-pill-toggle" data-pcb="apps">${t('pcb.open_apps', 'Open Apps')}</button>`;
   if (!s.connected) return html`${problem}${connectHtml(s)}`;
   return html`${problem}${listHtml(s, webUrl(s, host))}`;
 }

@@ -167,7 +167,7 @@ const FAMILIES = [
   [/^tiering\./, 'seclog.tiering', '{user} changed storage tiering'],
   [/^scripts\./, 'seclog.script', '{user} changed a script'],
   [/^ha\./, 'seclog.ha', '{user} changed the Home Assistant link'],
-  [/^videos\./, 'seclog.videos', '{user} changed the online services for Videos'],
+  [/^videos\./, 'seclog.videos', '{user} changed the online services for Cinema'],
 ];
 
 /** A confirmed action (confirm.<action>): the confirm dialog's own title says what it was. */

@@ -96,7 +96,7 @@ export function cloudDeleteText(remote, count) {
   if (remote?.bin === 'provider') {
     return t(
       'cloudf.delete_bin',
-      "{count, plural, one {# item goes} other {# items go}} to {provider}'s own bin, not Kiboto's Recycle Bin.",
+      "{count, plural, one {# item goes} other {# items go}} to {provider}'s own bin, not Kiboto's Trash.",
       { count, provider: remote.provider }
     );
   }

@@ -354,7 +354,7 @@ function privacyHtml(d) {
     ),
     t(
       'vset.p_drives',
-      'Opening Videos and this page wakes no sleeping drive. Folders are read while their drives are awake.'
+      'Opening Cinema and this page wakes no sleeping drive. Folders are read while their drives are awake.'
     ),
     t(
       'vset.p_tvs',
@@ -389,7 +389,7 @@ function headHtml(lib) {
   return html`<div class="vset-head">
     <button type="button" class="vset-back" data-vset-back aria-label="${t('vset.back', 'Back to videos')}" data-i18n-aria-label="vset.back" title="${t('vset.back', 'Back to videos')}" data-i18n-title="vset.back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
     <h3 class="vset-title">${t('mgmt.title', 'Settings')}</h3>
-    <div class="vset-parts" role="group" aria-label="${t('vset.title', 'Video settings')}" data-i18n-aria-label="vset.title">${part('me', t('setb.for_me', 'For me'), true)}${part('house', t('setb.household', 'Household'), false)}</div>
+    <div class="vset-parts" role="group" aria-label="${t('vset.title', 'Cinema settings')}" data-i18n-aria-label="vset.title">${part('me', t('setb.for_me', 'For me'), true)}${part('house', t('setb.household', 'Household'), false)}</div>
     <span class="vset-saves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>${t('kibs2.saves', 'Changes save at once')}</span>
     <span class="vset-grow"></span>
     <span class="vset-pill${r.active ? ' is-reading' : r.waiting ? ' is-waiting' : ''}" role="status" aria-live="polite" data-vset-pill>${pillText(lib)}</span>
@@ -414,7 +414,7 @@ export function settingsHtml(d) {
           ? t('actv.household_sub', 'Applies to everyone. Only administrators can change these.')
           : t('vset.house_note_ro', 'Set by whoever runs this NAS. You see the folders you may open.')
       }</small>
-        ${toggleButton('vset-privacy', html`${t('vsg.privacy', 'What Videos sends and keeps')}<span aria-hidden="true">›</span>`)}</div>
+        ${toggleButton('vset-privacy', html`${t('vsg.privacy', 'What Cinema sends and keeps')}<span aria-hidden="true">›</span>`)}</div>
       ${privacyHtml(d || {})}
       ${gridHtml(house)}
     </section>

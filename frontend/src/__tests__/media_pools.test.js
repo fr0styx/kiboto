@@ -364,7 +364,7 @@ describe('Settings › Storage and the media pool’s page', () => {
     await vi.waitFor(() =>
       expect(post).toHaveBeenCalledWith('/api/storage/media-pools/vault/replace', { slot: 'd2', disk: 'sdf' })
     );
-    expect(said.toasts.at(-1)[0]).toBe('Rebuilding onto sdf. Jobs shows how far it is.');
+    expect(said.toasts.at(-1)[0]).toBe('Rebuilding onto sdf. Tasks shows how far it is.');
   });
 
   it('says when no free drive fits the place', async () => {

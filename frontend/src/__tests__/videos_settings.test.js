@@ -113,7 +113,7 @@ describe('the Settings button and the page around it', () => {
     const win = app.openVideosApp();
     const btn = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-settings]'));
     expect(btn.textContent?.trim()).toBe(''); // the Main board's gear, one header row
-    expect(btn.getAttribute('aria-label')).toBe('Video settings');
+    expect(btn.getAttribute('aria-label')).toBe('Cinema settings');
     expect(btn.querySelector('use')?.getAttribute('href')).toBe('/zi-sprite.svg#zi-settings');
     expect(win.querySelector('[data-vapp-library]')).toBeNull();
     const tabs = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tabs]'));
@@ -123,7 +123,7 @@ describe('the Settings button and the page around it', () => {
 
     btn.click();
     await vi.waitFor(() => expect(win.querySelector('[data-vset-sec="folders"]')).not.toBeNull());
-    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Video settings');
+    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Cinema settings');
     expect(win.classList.contains('is-vset')).toBe(true); // the page draws its own header
     expect(btn.getAttribute('aria-pressed')).toBe('true');
     expect(tabs.hidden).toBe(true);
@@ -132,7 +132,7 @@ describe('the Settings button and the page around it', () => {
     expect(back.textContent).toBe('Back to videos');
 
     /** @type {HTMLElement} */ (win.querySelector('[data-vset-back]')).click(); // the page's own Back
-    await vi.waitFor(() => expect(win.querySelector('.vapp-heading')?.textContent).toBe('Videos'));
+    await vi.waitFor(() => expect(win.querySelector('.vapp-heading')?.textContent).toBe('Cinema'));
     expect(win.classList.contains('is-vset')).toBe(false);
     expect(tabs.hidden).toBe(false);
     expect(search.hidden).toBe(false);
@@ -250,7 +250,7 @@ describe('what each person sees', () => {
     expect(row.querySelector('.vlib-holds')?.textContent).toBe('Holds: Kiboto guesses');
     expect(row.querySelector('[data-vlib-more]')?.getAttribute('aria-label')).toBe('Actions for Films');
     expect(body.querySelector('.vlib-more')?.textContent).toContain(
-      'so no video in them shows in Videos, Photos or search'
+      'so no video in them shows in Cinema, Photos or search'
     );
     expect(body.textContent).toContain('Folders are read while their drives are awake.');
   });

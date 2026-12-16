@@ -88,11 +88,11 @@ describe('Batch 5.4b (r589): ai-formatters.js & fm-helpers.js extracted modules'
     expect(fmHelpers.allInBin([])).toBe(false);
 
     expect(fmHelpers.binConfirmText(['/mnt/a/.RecycleBin/1_x'])).toContain('deleted for good');
-    expect(fmHelpers.binConfirmText(['/mnt/a/x'])).toContain('Recycle Bin');
+    expect(fmHelpers.binConfirmText(['/mnt/a/x'])).toContain('Trash');
     expect(fmHelpers.binConfirmText(['/mnt/a/.RecycleBin/1_x', '/mnt/a/.RecycleBin/2_y'])).toContain(
       'deleted for good'
     );
-    expect(fmHelpers.binConfirmText(['/mnt/a/x', '/mnt/a/y'])).toContain('Recycle Bin');
+    expect(fmHelpers.binConfirmText(['/mnt/a/x', '/mnt/a/y'])).toContain('Trash');
 
     const row = fmHelpers.gridMessage('Empty');
     expect(row.getAttribute('role')).toBe('row');

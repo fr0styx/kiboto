@@ -94,7 +94,7 @@ describe('the panel does what the server allows', () => {
     /** @type {HTMLElement} */ (dialog.querySelector('[data-version="v-1a2b"] [data-act="replace"]')).click();
     await flush();
     expect(confirms).toEqual([
-      ['Replace trip?', 'The folder as it is now goes to the Recycle Bin, and this earlier version takes its place.'],
+      ['Replace trip?', 'The folder as it is now goes to Trash, and this earlier version takes its place.'],
     ]);
     expect(api.post).toHaveBeenCalledWith('/api/fs/versions/restore', {
       path: TRIP,

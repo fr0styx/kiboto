@@ -500,7 +500,7 @@ describe('My activity', () => {
     host.id = 'my-activity-mount';
     document.body.append(host);
     expect(renderMyActivityLink()).toBe(host);
-    expect(host.textContent).toContain('Activity app');
+    expect(host.textContent).toContain('History app');
     expect(renderMyActivityLink(null)).toBeNull();
   });
 });

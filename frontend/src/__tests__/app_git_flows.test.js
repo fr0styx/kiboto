@@ -154,7 +154,7 @@ describe('the Git dialog', () => {
     expect(lines.at(-1)).toBe('shop was not applied: web did not start');
     job.end = { status: 'failed' };
     await git.applyFound('shop', found, (s) => lines.push(s));
-    expect(lines.at(-1)).toContain('look in Jobs');
+    expect(lines.at(-1)).toContain('look in Tasks');
   });
 
   it('keeps the settings, shows the webhook address once and copies it', async () => {

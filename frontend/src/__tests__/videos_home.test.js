@@ -735,7 +735,7 @@ describe('Video settings: folders', () => {
       n++ ? lib({ reading: { active: false, files: 0, waiting: 0, folder: '' } }) : lib();
     host.settings.click();
     await vi.waitFor(() => expect(host.body.querySelector('[data-vset-sec="folders"]')).not.toBeNull());
-    expect(host.heading.textContent).toBe('Video settings');
+    expect(host.heading.textContent).toBe('Cinema settings');
     expect(host.settings.getAttribute('aria-pressed')).toBe('true');
     const text = host.body.textContent || '';
     expect(text).toContain('Reading Films… Files read so far: 1234.');

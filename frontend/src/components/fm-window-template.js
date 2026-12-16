@@ -90,7 +90,7 @@ function selectionBar(p) {
         ${btn('bulk-move-btn', 'fm-bulk-move-btn', SVG.move, 'fm.move_to', 'Move to…', false, ['fmsel.short_move', 'Move'])}
         ${btn('bulk-copy-btn', 'fm-bulk-copy-btn', SVG.copy, 'fmmenu.copy_to', 'Copy to…')}
         ${btn('bulk-label-btn', 'fm-bulk-label-btn', SVG.label, 'fmsel.label', 'Label')}
-        ${btn('bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SVG.trash, 'fmmenu.to_bin', 'Move to bin', false, ['fmside.bin', 'Bin'])}
+        ${btn('bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SVG.trash, 'fmmenu.to_bin', 'Move to bin', false, ['fmside.bin', 'Trash'])}
         ${btn('bulk-more-btn', 'fm-bulk-more-btn fm-sel-more', SVG.dots, 'fm.m_more', 'More')}
       </div>
       <button type="button" id="${p}sel-all-btn" class="fm-sel-btn fm-sel-all-btn"></button>

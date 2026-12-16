@@ -172,7 +172,7 @@ function pageNote() {
  *  back) and the app opens on the same tab, with the pages and the live screen the panel has not. */
 function appLink(tab) {
   const btn = el('button', { type: 'button', className: 'btn-pill-toggle hwd-app-link' });
-  btn.textContent = t('hwd.open_app', 'Open Front panel');
+  btn.textContent = t('hwd.open_app', 'Open Front Panel');
   btn.addEventListener('click', () => {
     closeHardwareDrawer();
     import('./front-screen-app.js').then((m) => m.openFrontScreenApp({ tab })).catch(() => {});

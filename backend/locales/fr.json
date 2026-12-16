@@ -7,7 +7,7 @@
  "alert.activity.token_change": "Une modification a été faite avec un jeton d’API",
  "alert.activity.weekly_msg": "7 derniers jours : {signins} connexions, {new_devices} nouveaux appareils, {wrong} mots de passe erronés, {many} fois beaucoup de fichiers d’un coup, {files} fichiers modifiés, {settings} réglages modifiés",
  "alert.activity.weekly_summary": "L’activité de la semaine",
- "alert.app_ask.msg": "{who} aimerait {app} sur ce NAS. Acceptez ou refusez dans App Center.",
+ "alert.app_ask.msg": "{who} aimerait {app} sur ce NAS. Acceptez ou refusez dans Apps.",
  "alert.app_ask.title": "{who} demande {app}",
  "alert.app_ask_no.msg": "{by} a dit non à {app} pour l’instant.",
  "alert.app_ask_no.title": "{app} ne sera pas installée",

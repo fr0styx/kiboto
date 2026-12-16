@@ -206,7 +206,7 @@ export function batches(steps) {
 const REASONS = {
   not_in_set: () => t('fsp.r_not_in_set', "This isn't a copy in your last search, so it stays. Search again."),
   kept: () => t('fsp.r_kept', 'You chose to keep this copy, so it stays.'),
-  in_bin: () => t('fsp.r_in_bin', 'This is in a recycle bin already.'),
+  in_bin: () => t('fsp.r_in_bin', 'This is in Trash already.'),
   keep_changed: () =>
     t('fsp.r_keep_changed', 'The copy you keep changed or is gone since the search, so the others stay. Search again.'),
   same_file: () => t('fsp.r_same_file', 'This is the copy you keep, seen from another folder, so it stays.'),

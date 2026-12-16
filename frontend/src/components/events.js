@@ -81,8 +81,8 @@ function ensureControls(list) {
     <div class="history-chips" role="group" aria-label="${escapeHtml(t('act.filter', 'Show'))}" data-i18n-aria-label="act.filter">
       <button type="button" class="btn-pill-toggle history-chip active" data-filter="all" aria-pressed="true">${escapeHtml(t('act.chip_all', 'All'))}</button>
       <button type="button" class="btn-pill-toggle history-chip" data-filter="look" aria-pressed="false">${escapeHtml(t('act.chip_look', 'Needs a look'))}</button>
-      <button type="button" class="btn-pill-toggle history-link" data-open-activity="files" title="${escapeHtml(t('act.opens_activity', 'Opens in Activity'))}" data-i18n-title="act.opens_activity" hidden>${escapeHtml(t('act.chip_files', 'Files'))} ↗</button>
-      <button type="button" class="btn-pill-toggle history-link" data-open-activity="signins" title="${escapeHtml(t('act.opens_activity', 'Opens in Activity'))}" data-i18n-title="act.opens_activity" hidden>${escapeHtml(t('act.chip_signins', 'Sign-ins'))} ↗</button>
+      <button type="button" class="btn-pill-toggle history-link" data-open-activity="files" title="${escapeHtml(t('act.opens_activity', 'Opens in History'))}" data-i18n-title="act.opens_activity" hidden>${escapeHtml(t('act.chip_files', 'Files'))} ↗</button>
+      <button type="button" class="btn-pill-toggle history-link" data-open-activity="signins" title="${escapeHtml(t('act.opens_activity', 'Opens in History'))}" data-i18n-title="act.opens_activity" hidden>${escapeHtml(t('act.chip_signins', 'Sign-ins'))} ↗</button>
     </div>
     <input type="search" class="tz-text-input history-search" placeholder="${escapeHtml(t('act.search', 'Search the history'))}" aria-label="${escapeHtml(t('act.search', 'Search the history'))}" data-i18n-aria-label="act.search">
     <button type="button" class="btn-pill-toggle is-small history-export">${escapeHtml(t('act.export', 'Save as a file'))}</button>`;

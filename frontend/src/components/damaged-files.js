@@ -98,7 +98,7 @@ const ERRORS = {
   no_bin: () =>
     t(
       'dmf.e_no_bin',
-      'Nothing was replaced: this drive has no Recycle Bin for the damaged file. Put it back beside it instead.'
+      'Nothing was replaced: this drive has no Trash for the damaged file. Put it back beside it instead.'
     ),
   too_many: () => t('dmf.e_too_many', 'Nothing was put back: too many restored copies are there already.'),
   broken: () => t('dmf.e_broken', 'Nothing was put back: something went wrong. Try again.'),
@@ -119,7 +119,7 @@ export function putBackText(p) {
       ? t('dmf.p_from_backup', 'the backup “{name}” of {date}', { name: src.name || '', date })
       : t('dmf.p_from_snapshot', 'the snapshot of {date}', { date });
   return p.replaced
-    ? t('dmf.p_replaced', 'Put back in its place from {from}. The damaged file is in the Recycle Bin.', { from })
+    ? t('dmf.p_replaced', 'Put back in its place from {from}. The damaged file is in Trash.', { from })
     : t('dmf.p_beside', 'Put back from {from} as “{name}”.', { from, name });
 }
 
@@ -260,7 +260,7 @@ function replace(id, button) {
   const item = (_data?.items || []).find((i) => i.id === id);
   showConfirmToast(
     t('dmf.replace_title', 'Replace the damaged file?'),
-    t('dmf.replace_msg', 'The newest good copy of {name} takes its place. The damaged file goes to the Recycle Bin.', {
+    t('dmf.replace_msg', 'The newest good copy of {name} takes its place. The damaged file goes to Trash.', {
       name: item?.name || '',
     }),
     () => go(id, 'replace', button),

@@ -291,8 +291,8 @@ export function updateNotificationBadge() {
     btn.setAttribute(
       'aria-label',
       unreadCount > 0
-        ? t('dock.notifications_unread', 'Notification Center, {count} unread', { count: unreadCount })
-        : t('dock.notifications', 'Notification Center')
+        ? t('dock.notifications_unread', 'Notifications, {count} unread', { count: unreadCount })
+        : t('dock.notifications', 'Notifications')
     );
   }
 }
@@ -394,13 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tooltip && tooltip.classList.contains('visible') && tooltip.dataset.currentWindowId === 'notif') {
       const notifBtn = document.querySelector('.dock-notif-btn');
       if (notifBtn && window.DockManager && window.DockManager.showTooltip) {
-        window.DockManager.showTooltip(
-          notifBtn,
-          'notif',
-          t('dock.notifications', 'Notification Center'),
-          '#i-bell',
-          false
-        );
+        window.DockManager.showTooltip(notifBtn, 'notif', t('dock.notifications', 'Notifications'), '#i-bell', false);
       }
     }
   });

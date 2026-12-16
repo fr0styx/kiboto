@@ -231,8 +231,8 @@ const FILE_WORDS = {
     ['actfile.upload_n', 'Added {many} files to {place}'],
   ],
   delete: [
-    ['actfile.delete_1', 'Moved {name} to the Recycle Bin'],
-    ['actfile.delete_n', 'Moved {many} files to the Recycle Bin'],
+    ['actfile.delete_1', 'Moved {name} to Trash'],
+    ['actfile.delete_n', 'Moved {many} files to Trash'],
   ],
   delete_permanent: [
     ['actfile.gone_1', 'Deleted {name} for good'],

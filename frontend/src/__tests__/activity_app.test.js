@@ -59,7 +59,7 @@ describe('the Activity window', () => {
     /** @type {any} */ (globalThis).kibotoUser = ADMIN;
     openActivityApp({ view: 'all' });
     expect(win().classList.contains('open')).toBe(true);
-    expect(dock.register).toHaveBeenCalledWith(DOCK_ID, win(), '#i-activity', 'Activity');
+    expect(dock.register).toHaveBeenCalledWith(DOCK_ID, win(), '#i-activity', 'History');
     expect(dock.restore).toHaveBeenCalledWith(DOCK_ID);
     expect(/** @type {HTMLElement} */ (win().querySelector('.actapp-tabs')).hidden).toBe(false);
     expect(tab('all').getAttribute('aria-selected')).toBe('true');

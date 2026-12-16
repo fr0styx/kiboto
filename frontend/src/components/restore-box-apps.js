@@ -45,7 +45,7 @@ export function appsStepHtml(listing, flow) {
     state === 'files_pending'
       ? t('restorebox.apps_after_files', 'Bring back the files first: the apps start after them.')
       : state === 'apps_running'
-        ? t('restorebox.apps_running', 'The apps are starting; it shows in Jobs.')
+        ? t('restorebox.apps_running', 'The apps are starting; it shows in Tasks.')
         : state === 'apps_pending' && flow.interrupted_at
           ? t(
               'restorebox.apps_interrupted',

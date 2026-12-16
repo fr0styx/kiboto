@@ -150,7 +150,7 @@ export function foldersHtml(lib) {
     ${
       (lib.excluded || []).length
         ? html`<details class="vlib-more"><summary>${t('vlib.never_read', 'Never read ({n})', { n: lib.excluded.length })}</summary>
-          <p class="vset-n">${t('vset.never_read_note', 'Kib never reads these folders, so no video in them shows in Videos, Photos or search.')}</p>
+          <p class="vset-n">${t('vset.never_read_note', 'Kib never reads these folders, so no video in them shows in Cinema, Photos or search.')}</p>
           <ul class="vlib-plain" role="list">${lib.excluded.map((p) => html`<li class="vapp-sub" title="${p}">${p}</li>`)}</ul></details>`
         : ''
     }
@@ -233,7 +233,7 @@ export function bindLibrary(host) {
       t('vlib.remove_title', 'Stop reading {name}?', { name }),
       t(
         'vlib.remove_text',
-        'Its videos leave Videos, Photos and search for everyone. No file is deleted, and you can add the folder again.'
+        'Its videos leave Cinema, Photos and search for everyone. No file is deleted, and you can add the folder again.'
       ),
       () =>
         act(

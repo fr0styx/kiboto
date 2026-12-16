@@ -59,7 +59,7 @@ function toggleHelp(root, btn) {
 export function stateText(m) {
   if (!m.installed)
     return t('mph.none', 'Navidrome is not installed. Its install gives it your Music folder, read only.');
-  if (!m.running) return t('mph.stopped', 'Navidrome is installed but stopped. Start it in App Center.');
+  if (!m.running) return t('mph.stopped', 'Navidrome is installed but stopped. Start it in Apps.');
   if (!m.connected)
     return m.admin
       ? t(
@@ -100,7 +100,7 @@ export function musicCardHtml(m) {
   if (m.admin && !m.installed)
     main = html`<div class="vset-acts"><button type="button" class="vset-btn is-primary" data-mph="install">${t('mph.install', 'Install Navidrome')}</button></div>`;
   else if (m.admin && !m.running)
-    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="apps">${t('pcb.open_apps', 'Open App Center')}</button></div>`;
+    main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="apps">${t('pcb.open_apps', 'Open Apps')}</button></div>`;
   else if (m.admin && !m.connected) main = connectHtml();
   else if (m.admin)
     main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-mph="disconnect">${t('immich.disconnect', 'Disconnect')}</button></div>`;
@@ -210,7 +210,7 @@ export function bindMusic(host) {
 /** Why it can't be turned on yet ('' when it can, or is on). */
 export function waitText(me) {
   if (!me.installed) return t('mph.wait_install', 'Navidrome is not installed on this NAS.');
-  if (!me.connected) return t('mph.wait_connect', 'An administrator connects Navidrome in Video settings first.');
+  if (!me.connected) return t('mph.wait_connect', 'An administrator connects Navidrome in Cinema settings first.');
   return '';
 }
 

@@ -24,7 +24,7 @@ function offHtml(st) {
 
 function stateHtml(st) {
   if (st.job)
-    return html`<div class="nsv-xs-muted">${t('ascan.running', 'Checking the apps… (Jobs shows how far it is)')}</div>`;
+    return html`<div class="nsv-xs-muted">${t('ascan.running', 'Checking the apps… (Tasks shows how far it is)')}</div>`;
   if (st.waiting)
     return html`<div class="nsv-xs-muted">${t('ascan.waiting', "Waiting for the drive with Kiboto's data to wake up.")}</div>`;
   const db = st.db_updated_at
@@ -95,7 +95,7 @@ function wire(box) {
     if (action === 'now')
       act(box, async () => {
         await api.post('/api/docker/scan/now', {});
-        showToast(t('ascan.started', 'The check runs in the background; Jobs shows how far it is.'), 'success');
+        showToast(t('ascan.started', 'The check runs in the background; Tasks shows how far it is.'), 'success');
       });
   });
   box.addEventListener('change', (e) => {

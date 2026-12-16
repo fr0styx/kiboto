@@ -310,7 +310,7 @@ the console when the page does not open.
 ## When a disk fills up
 
 Kiboto sends an alert when a pool or its own disk is nearly full. On a full pool, new files and
-copies fail until there is room again: empty the Recycle Bin in Files (deleted files still take
+copies fail until there is room again: empty Trash in Files (deleted files still take
 space there), delete snapshots you no longer need under Storage, move files to another pool, or add
 a drive. A full system disk can stop Kiboto itself. At the console, `sudo apt clean` and
 `sudo journalctl --vacuum-size=200M` free space Debian keeps for itself. Kiboto keeps only the five

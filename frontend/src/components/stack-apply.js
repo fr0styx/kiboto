@@ -111,8 +111,8 @@ export async function applyStack(name, compose, env, opts = {}) {
     showToast(/** @type {Error} */ (err).message, 'error');
     return false;
   }
-  say(t('stap.running', 'Applying {name}; it shows in Jobs.', { name }));
-  showToast(t('stap.running', 'Applying {name}; it shows in Jobs.', { name }), 'info');
+  say(t('stap.running', 'Applying {name}; it shows in Tasks.', { name }));
+  showToast(t('stap.running', 'Applying {name}; it shows in Tasks.', { name }), 'info');
   const end = await followJob(started.job, opts.wait);
   if (end.status === 'done') {
     say(t('stap.done', '{name} is applied.', { name }));
@@ -120,7 +120,7 @@ export async function applyStack(name, compose, env, opts = {}) {
     if (opts.done) await opts.done();
     return true;
   }
-  const why = end.error || t('stap.unknown', 'Kiboto could not tell how it ended; look in Jobs.');
+  const why = end.error || t('stap.unknown', 'Kiboto could not tell how it ended; look in Tasks.');
   say(why);
   showToast(t('stap.failed', '{name} was not applied: {error}', { name, error: why }), 'error');
   return false;

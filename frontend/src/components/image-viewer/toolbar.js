@@ -48,7 +48,7 @@ export function imageToolButtons() {
       ' aria-pressed="false"'
     ),
     `<button type="button" class="quicklook-btn iv-order-btn iv-phone-hide" id="ql-timeline-btn" aria-pressed="false" title="${orderTitle}">${IV_ICONS.calendar}<span>${escapeHtml(t('iv.timeline', 'Timeline'))}</span></button>`,
-    btnHtml('ql-bin-btn', 'iv.bin', 'Move to Recycle Bin (Delete)', IV_ICONS.trash, 'iv-phone-hide'),
+    btnHtml('ql-bin-btn', 'iv.bin', 'Move to Trash (Delete)', IV_ICONS.trash, 'iv-phone-hide'),
     btnHtml('ql-more-btn', 'iv.more', 'More', IV_ICONS.more, 'iv-more', ' aria-haspopup="menu" aria-expanded="false"'),
   ].join('');
 }

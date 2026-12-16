@@ -72,7 +72,7 @@ describe('ADR 0021: cloud folders in the File Explorer', () => {
 
   it("says where deletes go: the provider's bin, or gone for good", () => {
     expect(cloud.cloudDeleteText({ bin: 'provider', provider: 'Google Drive' }, 2)).toBe(
-      "2 items go to Google Drive's own bin, not Kiboto's Recycle Bin."
+      "2 items go to Google Drive's own bin, not Kiboto's Trash."
     );
     expect(cloud.cloudDeleteText({ bin: 'none', name: 'backup' }, 1)).toBe(
       '1 item is deleted for good: backup has no bin.'

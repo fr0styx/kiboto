@@ -22,7 +22,7 @@ const LOOKS = {
 const PLACE_NAMES = {
   ai: ['mgmt.sidebar_ai', 'AI'],
   alerts: ['events.place.alerts', 'Notifications'],
-  apps: ['dock.containers', 'App Center'],
+  apps: ['dock.containers', 'Apps'],
   backup: ['mgmt.sidebar_backup', 'Backup'],
   calendar: ['mgmt.sidebar_calendar', 'Calendar'], // an invitation in the person's own news
   cards: ['mgmt.sidebar_copy', 'Card copies'],
@@ -37,7 +37,7 @@ const PLACE_NAMES = {
   shares: ['mgmt.sidebar_shares', 'Shares'],
   storage: ['mgmt.sidebar_storage', 'Storage'],
   users: ['mgmt.sidebar_users', 'Users'],
-  vms: ['dock.vm_manager', 'Virtual Machines'], // the VM window (#/vms)
+  vms: ['dock.vm_manager', 'Machines'], // the VM window (#/vms)
 };
 
 /** When an entry was last reported: a repeat moves it up. */

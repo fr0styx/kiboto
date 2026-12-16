@@ -588,7 +588,7 @@ export const DockManager = {
           container.innerHTML = `
             <div class="dkp-empty">
               <span class="dkp-empty-icon">🔔</span>
-              <strong class="dkp-strong-xs">${escapeHtml(t('dock.notifications', 'Notification Center'))}</strong>
+              <strong class="dkp-strong-xs">${escapeHtml(t('dock.notifications', 'Notifications'))}</strong>
               <span class="dkp-muted-xs">${escapeHtml(t('dock.no_alerts', 'No recent notifications'))}</span>
             </div>
           `;
@@ -1185,17 +1185,17 @@ export const DockManager = {
     const notifItem = document.createElement('button');
     notifItem.type = 'button';
     notifItem.className = 'dock-item dock-notif-btn';
-    notifItem.setAttribute('aria-label', t('dock.notifications', 'Notification Center'));
+    notifItem.setAttribute('aria-label', t('dock.notifications', 'Notifications'));
     notifItem.setAttribute('data-i18n-aria-label', 'dock.notifications');
     notifItem.innerHTML = `<svg><use href="#i-bell"/></svg><span class="dock-badge" id="dock-notif-badge" aria-hidden="true" data-live>0</span>`;
     notifItem.addEventListener('mouseenter', () =>
-      showDockTooltip(notifItem, 'notif', t('dock.notifications', 'Notification Center'), '#i-bell', false)
+      showDockTooltip(notifItem, 'notif', t('dock.notifications', 'Notifications'), '#i-bell', false)
     );
     notifItem.addEventListener(
       'focus',
       () =>
         keyboardFocused(notifItem) &&
-        showDockTooltip(notifItem, 'notif', t('dock.notifications', 'Notification Center'), '#i-bell', false)
+        showDockTooltip(notifItem, 'notif', t('dock.notifications', 'Notifications'), '#i-bell', false)
     );
     notifItem.addEventListener('mouseleave', hideDockTooltip);
     notifItem.addEventListener('blur', hideDockTooltip);

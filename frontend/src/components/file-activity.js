@@ -8,13 +8,13 @@ import { t } from '../i18n.js';
 /** What each action is called in the list. */
 export function actionLabel(action) {
   const names = {
-    delete: t('activity.delete', 'Moved to the Recycle Bin'),
+    delete: t('activity.delete', 'Moved to Trash'),
     delete_permanent: t('activity.delete_permanent', 'Deleted for good'),
     rename: t('activity.rename', 'Renamed'),
     move: t('activity.move', 'Moved'),
     copy: t('activity.copy', 'Copied'),
     restore: t('activity.restore', 'Restored'),
-    empty_bin: t('activity.empty_bin', 'Emptied the Recycle Bin'),
+    empty_bin: t('activity.empty_bin', 'Emptied Trash'),
     upload: t('activity.upload', 'Uploaded'),
     mkdir: t('activity.mkdir', 'New folder'),
     new_file: t('activity.new_file', 'New file'),

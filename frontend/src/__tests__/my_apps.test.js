@@ -56,7 +56,7 @@ describe('My apps', () => {
     const dm = { windows: {}, register: vi.fn(), restore: vi.fn(), minimize: vi.fn(), closeWindow: vi.fn() };
     /** @type {any} */ (window).DockManager = dm;
     const win = await openMyApps();
-    expect(dm.register).toHaveBeenCalledWith('myapps', win, '#i-chip', 'My apps');
+    expect(dm.register).toHaveBeenCalledWith('myapps', win, '#i-chip', 'My Apps');
     expect(win.querySelectorAll('.ma-card').length).toBe(1);
     const open = /** @type {HTMLAnchorElement} */ (win.querySelector('a.is-primary'));
     expect(open.getAttribute('href')).toBe(`http://${window.location.hostname}:8096/`);
@@ -158,7 +158,7 @@ describe('My apps', () => {
   it('the dock knows My apps and opens it', async () => {
     const { KNOWN_APPS } = await import('../components/dock/apps.js');
     answers['/api/apps/mine'] = { apps: [] };
-    expect(KNOWN_APPS.myapps.getTitle()).toBe('My apps');
+    expect(KNOWN_APPS.myapps.getTitle()).toBe('My Apps');
     await KNOWN_APPS.myapps.launch();
     await flush();
     expect(document.getElementById('my-apps-window')).not.toBeNull();

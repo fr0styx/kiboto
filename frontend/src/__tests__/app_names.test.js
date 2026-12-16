@@ -51,26 +51,47 @@ describe('one name per app', () => {
     }
   });
 
-  it('the containers window and the catalog are one app: App Center', async () => {
-    expect(appById('containers')?.title()).toBe('App Center');
+  it('the containers window and the catalog are one app: Apps', async () => {
+    expect(appById('containers')?.title()).toBe('Apps');
     expect(appById('catalog')).toBeNull();
-    expect(appById('containers')?.keywords).toEqual(expect.arrayContaining(['catalog', 'store', 'install']));
-    expect(SETTINGS).not.toMatch(/>App catalog</); // Settings' Overview no longer has an App Center tile (setui-a)
-    expect(t('apv.title', 'App Center')).toBe('App Center');
+    expect(appById('containers')?.keywords).toEqual(
+      expect.arrayContaining(['app center', 'catalog', 'store', 'install'])
+    );
+    expect(SETTINGS).not.toMatch(/>App catalog</); // Settings' Overview no longer has an Apps tile (setui-a)
+    expect(t('apv.title', 'Apps')).toBe('Apps');
     await setLanguage('de');
-    expect(t('dock.containers', 'App Center')).toBe('App-Center');
+    expect(t('dock.containers', 'Apps')).toBe('Apps');
     expect(appById('containers')?.subtitle?.()).toBe('Ihre Apps und der Katalog mit Apps zum Installieren');
   });
 
-  it('the front panel is called that, and Kib is "Kib": "Ask Kib" is the chat inside its window', async () => {
-    // "Front panel" since frontcv-c (owner, 14 Dec): the screen, the light and the copy button
-    expect(appById('console')?.title()).toBe('Front panel');
+  it('the front panel is called Front Panel, and Kib is "Kib": "Ask Kib" is the chat inside its window', async () => {
+    expect(appById('console')?.title()).toBe('Front Panel');
     expect(appById('kib')?.title()).toBe('Kib');
     expect(t('ai.tab_chat', 'Ask Kib')).toBe('Ask Kib');
     await setLanguage('de');
     expect(appById('kib')?.title()).toBe('Kib');
     expect(t('ai.tab_chat', 'Ask Kib')).toBe('Kib fragen'); // German without the du form ("Frag Kib")
     expect(appById('console')?.title()).toBe('Vorderseite');
+  });
+
+  it('renamed apps keep their old English names in search keywords', () => {
+    const expected = [
+      ['recycle', 'Trash', 'recycle bin'],
+      ['videos', 'Cinema', 'videos'],
+      ['containers', 'Apps', 'app center'],
+      ['myapps', 'My Apps', null],
+      ['netmap', 'App Network', 'container network map'],
+      ['vm', 'Machines', 'virtual machines'],
+      ['activity', 'History', 'activity'],
+      ['jobs', 'Tasks', 'jobs'],
+      ['console', 'Front Panel', 'front panel'],
+      ['notif', 'Notifications', 'notification center'],
+    ];
+    for (const [id, title, oldKw] of expected) {
+      const entry = appById(id);
+      expect(entry?.title(), id).toBe(title);
+      if (oldKw) expect(entry?.keywords, id).toContain(oldKw);
+    }
   });
 });
 
@@ -83,10 +104,10 @@ describe('Performance (the old Activity page) and Activity (the app)', () => {
     const page = PAGES.find(([route]) => route === 'performance');
     expect(page?.[2]).toBe('Performance');
     expect(page?.[4]).toMatch(/\bactivity\b.*\bslow\b/); // the old name and the household's word still find it
-    expect(appById('activity')?.title()).toBe('Activity');
+    expect(appById('activity')?.title()).toBe('History');
     await setLanguage('fr');
     expect(t('mgmt.sidebar_activity', 'Performance')).toBe('Performances');
-    expect(appById('activity')?.title()).toBe('Activité');
+    expect(appById('activity')?.title()).toBe('Historique');
   });
 
   it('#/activity opens the Activity app, which every person may open; #/performance opens Performance', async () => {

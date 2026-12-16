@@ -306,7 +306,7 @@ describe('Notification Center Draggable Window & Event Detail Inspector', () => 
     expect(dock.querySelector('.dock-item-spotlight')).toBeNull();
 
     // Second item is Notification Center
-    expect(items[1].getAttribute('aria-label')).toBe('Notification Center');
+    expect(items[1].getAttribute('aria-label')).toBe('Notifications');
     expect(items[1].innerHTML).toContain('#i-bell');
   });
 

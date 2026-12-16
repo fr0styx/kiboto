@@ -30,7 +30,7 @@ export function groupSnapshots(snaps, wholeFolder = false) {
 export function doorHtml() {
   const b = (act, label, line) =>
     `<button type="button" class="rd-choice" data-rd="${act}"><span class="rd-choice-name">${escapeHtml(label)}</span><span class="rd-choice-line">${escapeHtml(line)}</span></button>`;
-  return `<p class="rd-bin">${escapeHtml(t('rd.bin', 'Deleted it just now? Look in the Recycle Bin first.'))} <button type="button" class="rd-link" data-rd="bin">${escapeHtml(t('rd.open_bin', 'Open the Recycle Bin'))}</button></p>
+  return `<p class="rd-bin">${escapeHtml(t('rd.bin', 'Deleted it just now? Look in Trash first.'))} <button type="button" class="rd-link" data-rd="bin">${escapeHtml(t('rd.open_bin', 'Open Trash'))}</button></p>
     <div class="rd-choices">
       ${b('file', t('rd.file', 'A file or folder'), t('rd.file_d', 'Pick the folder and the day; a copy comes back next to the current one.'))}
       ${b('folder', t('rd.folder', 'A whole folder as it was'), t('rd.folder_d', 'The folder goes back to that day. How it is now is kept first.'))}

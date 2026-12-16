@@ -44,8 +44,8 @@ export function liveUrl(camera, n, height = 360) {
 /** The line shown instead of pictures, or '' when there are cameras to show. */
 export function stateLine(state) {
   if (!state?.installed)
-    return t('cams.not_installed', 'Frigate is not installed. An administrator installs it from App Center.');
-  if (!state.running) return t('cams.not_running', 'Frigate is not running. An administrator starts it in App Center.');
+    return t('cams.not_installed', 'Frigate is not installed. An administrator installs it from Apps.');
+  if (!state.running) return t('cams.not_running', 'Frigate is not running. An administrator starts it in Apps.');
   if (state.problem) return state.problem;
   if (!(state.cameras || []).length)
     return t('cams.none', 'Frigate has no cameras yet. Add them in Frigate’s own settings.');

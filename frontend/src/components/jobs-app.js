@@ -140,10 +140,10 @@ const ADVICE = {
     'jobsapp.todo_backup',
     'Open Backup to see what went wrong and run it again there. The copies made before are kept.',
   ],
-  containers: ['jobsapp.todo_apps', 'Open App Center to read the app’s log, then try again.'],
+  containers: ['jobsapp.todo_apps', 'Open Apps to read the app’s log, then try again.'],
   'drive-health': ['jobsapp.todo_drives', 'Open Drive health to see how the drive is.'],
 };
-const TODO_ANY = ['jobsapp.todo_any', 'Try it again where you started it. Activity shows what happened.'];
+const TODO_ANY = ['jobsapp.todo_any', 'Try it again where you started it. History shows what happened.'];
 /** Why a running job has no Pause, in one plain line, by its kind (the rest: TODO_NO_PAUSE). */
 const NO_PAUSE = {
   app_update: ['jobsapp.np_apps', 'Can’t pause: an app is halfway through changing.'],
@@ -182,9 +182,9 @@ const svg = (/** @type {string} */ name, cls = 'jobsapp-svg') =>
 const APP_NAMES = {
   fm: ['dock.file_manager', 'Files'],
   photos: ['photos.title', 'Photos'],
-  videos: ['vapp.title', 'Videos'],
-  containers: ['dock.containers', 'App Center'],
-  vm: ['dock.vm_manager', 'Virtual Machines'],
+  videos: ['vapp.title', 'Cinema'],
+  containers: ['dock.containers', 'Apps'],
+  vm: ['dock.vm_manager', 'Machines'],
   kib: ['kibw.title', 'Kib'],
   'drive-health': ['dh.title', 'Drive Health'],
   storage: ['mgmt.sidebar_storage', 'Storage'],
@@ -320,7 +320,7 @@ function partlyParts(job) {
     label = t('jobsapp.p_backup_again', 'Back up the {n} again', { n });
     allowed = may(BACKUP_SCOPES);
   } else if (job.retry === 'apps') {
-    todo = ['jobsapp.p_todo_apps', 'Open App Center to read why, then update those apps again.'];
+    todo = ['jobsapp.p_todo_apps', 'Open Apps to read why, then update those apps again.'];
     label = t('jobsapp.p_apps_again', 'Update the {n} again', { n });
     allowed = may(['containers:manage']);
   }
@@ -546,24 +546,24 @@ export function nowHtml(sorted) {
     ${running.length ? section('running', t('jobsapp.running', 'Running now'), running.length, running.map(runRow), html`<span class="jobsapp-note">${t('jobsapp.slow_note', 'Big jobs slow down by themselves while someone is watching a video.')}</span>`) : ''}
     ${waiting.length ? section('waiting', t('jobs.status_queued', 'Waiting'), waiting.length, waiting.map(waitRow)) : ''}
     <section class="jobsapp-today" aria-label="${t('jobsapp.today_done', 'Finished today')}" data-i18n-aria-label="jobsapp.today_done">
-      <div class="jobsapp-card-head"><h2>${t('jobsapp.today_done', 'Finished today')}</h2><button type="button" class="jobsapp-link" data-jobsapp-view="finished">${t('jobsapp.all_done', 'All finished jobs ›')}</button></div>
+      <div class="jobsapp-card-head"><h2>${t('jobsapp.today_done', 'Finished today')}</h2><button type="button" class="jobsapp-link" data-jobsapp-view="finished">${t('jobsapp.all_done', 'All finished tasks ›')}</button></div>
       <ul class="jobsapp-list">${today.length ? today.map((j) => doneRow(j)) : html`<li class="jobsapp-empty">${t('jobsapp.none_today', 'Nothing finished yet today.')}</li>`}</ul>
     </section>`;
 }
 
 function finishedHtml(sorted) {
-  return html`<div class="jobsapp-card-head jobsapp-fin-head"><button type="button" class="jobsapp-link is-back" data-jobsapp-view="now">${t('jobsapp.back', '‹ Jobs')}</button><h2>${t('jobs.finished', 'Finished')}</h2></div>
-    <ul class="jobsapp-list jobsapp-fin">${sorted.finished.length ? sorted.finished.map((j) => doneRow(j, true)) : html`<li class="jobsapp-empty">${t('jobs.none_recent', 'No finished jobs yet.')}</li>`}</ul>`;
+  return html`<div class="jobsapp-card-head jobsapp-fin-head"><button type="button" class="jobsapp-link is-back" data-jobsapp-view="now">${t('jobsapp.back', '‹ Tasks')}</button><h2>${t('jobs.finished', 'Finished')}</h2></div>
+    <ul class="jobsapp-list jobsapp-fin">${sorted.finished.length ? sorted.finished.map((j) => doneRow(j, true)) : html`<li class="jobsapp-empty">${t('jobs.none_recent', 'No finished tasks yet.')}</li>`}</ul>`;
 }
 
 function comingHtml() {
   const items = (_coming && _coming.items) || [];
   const canChange = Boolean(_coming && _coming.can_change);
   return html`<section class="jobsapp-card jobsapp-coming" aria-label="${t('jobsapp.coming', 'Coming up')}" data-i18n-aria-label="jobsapp.coming">
-      <div class="jobsapp-card-head"><h2>${t('jobsapp.coming', 'Coming up')}</h2><span class="jobsapp-note">${t('jobsapp.coming_line', 'jobs that run on a schedule')}</span></div>
+      <div class="jobsapp-card-head"><h2>${t('jobsapp.coming', 'Coming up')}</h2><span class="jobsapp-note">${t('jobsapp.coming_line', 'tasks that run on a schedule')}</span></div>
       <ul class="jobsapp-list">${items.length ? items.map((i) => comingRow(i, canChange)) : html`<li class="jobsapp-empty">${_coming ? t('jobsapp.coming_none', 'Nothing is scheduled.') : t('common.loading', 'Loading…')}</li>`}</ul>
     </section>
-    <section class="jobsapp-card jobsapp-know" aria-label="${t('jobsapp.know', 'Good to know')}" data-i18n-aria-label="jobsapp.know">${svg('moon')}<p>${t('jobsapp.know_text', 'Jobs that need a sleeping drive wait for it. Kiboto asks before waking one. Kiboto never restarts the machine on its own.')}</p></section>`;
+    <section class="jobsapp-card jobsapp-know" aria-label="${t('jobsapp.know', 'Good to know')}" data-i18n-aria-label="jobsapp.know">${svg('moon')}<p>${t('jobsapp.know_text', 'Tasks that need a sleeping drive wait for it. Kiboto asks before waking one. Kiboto never restarts the machine on its own.')}</p></section>`;
 }
 
 /** The phone's foot line: the next scheduled job. */
@@ -837,20 +837,20 @@ function shell() {
     html`<button type="button" role="tab" class="jobsapp-tab" data-jobsapp-view="${v}" data-jobsapp-tab="${v}" data-tab-target="jobsapp-pane-${v}" aria-selected="false">${t(key, words)}</button>`;
   return html`<div id="${WIN_ID}" class="os-window jobs-app-window" role="dialog" aria-labelledby="jobsapp-title" data-view="now" data-phone-head="1">
     <div class="os-window-header">
-      <div class="os-window-title"><svg class="ic jobsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="jobsapp-title">${t('jobs.title', 'Jobs')}</span></div>
+      <div class="os-window-title"><svg class="ic jobsapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="jobsapp-title">${t('jobs.title', 'Tasks')}</span></div>
       <div class="os-window-controls">${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('close', 'close-btn', 'window.close', 'Close')}</div>
     </div>
     <div class="jobsapp-top">
-      <h1 class="jobsapp-h1">${t('jobs.title', 'Jobs')}</h1>
+      <h1 class="jobsapp-h1">${t('jobs.title', 'Tasks')}</h1>
       <span class="jobsapp-pill" data-jobsapp-pill hidden></span>
       <span class="jobsapp-line">${t('jobsapp.line', 'Copies, uploads and other work Kiboto does for you')}</span>
       <button type="button" class="jobsapp-more" data-jobsapp="more" aria-expanded="false" aria-label="${t('fm.m_more', 'More')}" data-i18n-aria-label="fm.m_more">${svg('more')}</button>
       <div class="jobsapp-tools">
-        <div class="jobsapp-scope" role="radiogroup" data-jobsapp-scope aria-label="${t('jobs.whose', 'Whose jobs')}" data-i18n-aria-label="jobs.whose" hidden>${radio('mine', 'jobs.mine', 'Mine')}${radio('everyone', 'jobsapp.everyones', 'Everyone’s')}</div>
+        <div class="jobsapp-scope" role="radiogroup" data-jobsapp-scope aria-label="${t('jobs.whose', 'Whose tasks')}" data-i18n-aria-label="jobs.whose" hidden>${radio('mine', 'jobs.mine', 'Mine')}${radio('everyone', 'jobsapp.everyones', 'Everyone’s')}</div>
         <button type="button" class="jobsapp-btn" data-jobsapp="clear">${t('transfers.clear', 'Clear finished')}</button>
       </div>
     </div>
-    <nav class="jobsapp-tabs" role="tablist" aria-label="${t('jobs.title', 'Jobs')}" data-i18n-aria-label="jobs.title">${tab('now', 'jobs.now', 'Now')}${tab('coming', 'jobsapp.coming', 'Coming up')}${tab('finished', 'jobs.finished', 'Finished')}</nav>
+    <nav class="jobsapp-tabs" role="tablist" aria-label="${t('jobs.title', 'Tasks')}" data-i18n-aria-label="jobs.title">${tab('now', 'jobs.now', 'Now')}${tab('coming', 'jobsapp.coming', 'Coming up')}${tab('finished', 'jobs.finished', 'Finished')}</nav>
     <div class="jobsapp-body">
       <div class="jobsapp-pane jobsapp-main" id="jobsapp-pane-now" data-pane="now"></div>
       <div class="jobsapp-pane jobsapp-main" id="jobsapp-pane-finished" data-pane="finished"></div>
@@ -897,7 +897,7 @@ export function openJobsApp(opts = {}) {
   const win = ensureWindow();
   const d = /** @type {any} */ (window).DockManager;
   if (d) {
-    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Jobs'));
+    if (!d.windows?.[DOCK_ID]) d.register(DOCK_ID, win, ICON, t('jobs.title', 'Tasks'));
     if (d.windows?.[DOCK_ID]) d.windows[DOCK_ID].onClose = () => hide(win, 'close');
     d.restore?.(DOCK_ID);
   }

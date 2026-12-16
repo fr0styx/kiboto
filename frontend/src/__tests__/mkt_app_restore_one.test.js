@@ -166,7 +166,7 @@ describe('restoring', () => {
     await submit();
     expect(calls).toContainEqual(['POST', base, { source: OFFSITE.id, how: 'copy', wake: false }]);
     expect(confirmed.asked).toEqual([]); // a copy touches nothing: no question
-    expect(dlg().textContent).toContain('Restoring kuma. Follow it in Jobs');
+    expect(dlg().textContent).toContain('Restoring kuma. Follow it in Tasks');
     dlg().querySelector('#aro-jobs').click();
     expect(bus).toEqual([['jobs:open', {}]]);
     expect(dlg()).toBeNull();

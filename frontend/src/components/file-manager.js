@@ -799,7 +799,7 @@ export class FileManagerWindow {
         if (pool.available !== false)
           places.push({ icon: pool.type === 'disk' ? '💽' : '⚡', name: poolName(pool.name), path: pool.path });
       });
-      places.push({ icon: '🗑️', name: t('dock.recycle_bin', 'Recycle Bin'), path: `${home}/.RecycleBin` });
+      places.push({ icon: '🗑️', name: t('dock.recycle_bin', 'Trash'), path: `${home}/.RecycleBin` });
       favorites().forEach((f) => places.push({ icon: '⭐', name: f.name, path: f.path, favorite: true }));
       const here = this.currentPath;
       const starred = isFavorite(here);
@@ -2182,7 +2182,7 @@ export class FileManagerWindow {
       const word = this.bulkDeleteBtn.querySelector('.fm-sel-label');
       if (word) word.textContent = del;
       const short = this.bulkDeleteBtn.querySelector('.fm-sel-short');
-      if (short) short.textContent = inBin ? del : t('fmside.bin', 'Bin');
+      if (short) short.textContent = inBin ? del : t('fmside.bin', 'Trash');
       this.bulkDeleteBtn.title = del;
       this.bulkDeleteBtn.setAttribute('aria-label', del);
     }
@@ -3052,7 +3052,7 @@ export class FileManagerWindow {
     return showBottomSheet({
       title: name || path.split('/').pop(),
       subtitle: this._inBin
-        ? t('fm.bin_sheet_sub', 'In the Recycle Bin')
+        ? t('fm.bin_sheet_sub', 'In Trash')
         : file.is_dir
           ? fileKind({ name: '', is_dir: true })
           : formatBytes(file.size || 0),
@@ -3892,7 +3892,9 @@ export class FileManagerWindow {
       kind: permanent ? 'delete' : 'trash',
       label: permanent
         ? t('transfers.deleting', 'Deleting {count} item(s)', { count: targets.length })
-        : t('transfers.trashing', 'Moving {count} item(s) to the Recycle Bin', { count: targets.length }),
+        : t('transfers.trashing', 'Moving {count, plural, one {# item} other {# items}} to Trash', {
+            count: targets.length,
+          }),
       totalFiles: targets.length,
     });
     let results;
@@ -3943,21 +3945,21 @@ export class FileManagerWindow {
   askTooLarge(path, count = 1) {
     return new Promise((resolve) => {
       showDangerConfirm(
-        t('fm.too_large_title', 'Larger than the Recycle Bin keeps'),
+        t('fm.too_large_title', 'Larger than Trash keeps'),
         count > 1
           ? t(
               'fmw.too_large_many',
-              '{count, plural, one {# item is larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin it stays for one day, then it goes for good. Move it there anyway?} other {# items are larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin they stay for one day, then they go for good. Move them there anyway?}}',
+              '{count, plural, one {# item is larger than Trash keeps, which is a tenth of its drive. In Trash it stays for one day, then it goes for good. Move it there anyway?} other {# items are larger than Trash keeps, which is a tenth of its drive. In Trash they stay for one day, then they go for good. Move them there anyway?}}',
               { count }
             )
           : t(
               'fm.too_large_msg',
-              '“{name}” is larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin it stays for one day, then it goes for good. Move it there anyway?',
+              '“{name}” is larger than Trash keeps, which is a tenth of its drive. In Trash it stays for one day, then it goes for good. Move it there anyway?',
               { name: shownName(path) }
             ),
         () => resolve(true),
         () => resolve(false),
-        { okText: t('fm.move_to_bin', 'Move to Recycle Bin') }
+        { okText: t('fm.move_to_bin', 'Move to Trash') }
       );
     });
   }
@@ -3999,11 +4001,9 @@ export class FileManagerWindow {
   /** UX-6: a toast with Undo that brings the items back from the Recycle Bin. */
   offerUndo(trashIds) {
     showActionToast(
-      t(
-        'fm.moved_to_bin',
-        '{count, plural, one {Moved # item to the Recycle Bin} other {Moved # items to the Recycle Bin}}',
-        { count: trashIds.length }
-      ),
+      t('fm.moved_to_bin', '{count, plural, one {Moved # item to Trash} other {Moved # items to Trash}}', {
+        count: trashIds.length,
+      }),
       t('fm.undo', 'Undo'),
       async () => {
         let restored = 0;
@@ -4129,7 +4129,7 @@ export class FileManagerWindow {
         binConfirmText(targets, files),
         run,
         null,
-        { okText: t('fm.move_to_bin', 'Move to Recycle Bin'), destructive: false }
+        { okText: t('fm.move_to_bin', 'Move to Trash'), destructive: false }
       );
     }
   }

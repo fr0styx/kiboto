@@ -874,8 +874,8 @@ async function onMineClick(el, { f, load, loadSide, state, before, host, openSet
 /** My account's way to the Activity app, where the person's own activity and devices live. */
 export function renderMyActivityLink(host = document.getElementById('my-activity-mount')) {
   if (!host) return null;
-  host.innerHTML = html`<p class="kb-sub is-spaced">${t('actv.link_mine', 'Your sign-ins, the devices signed in as you, your changes and who else can see them are in the Activity app.')}</p>
-    <button type="button" class="btn-pill-toggle is-primary" data-actapp-open>${t('actapp.open', 'Open Activity')}</button>`;
+  host.innerHTML = html`<p class="kb-sub is-spaced">${t('actv.link_mine', 'Your sign-ins, the devices signed in as you, your changes and who else can see them are in the History app.')}</p>
+    <button type="button" class="btn-pill-toggle is-primary" data-actapp-open>${t('actapp.open', 'Open History')}</button>`;
   host.querySelector('[data-actapp-open]')?.addEventListener('click', () => {
     import('./activity-app.js').then((m) => m.openActivityApp({ view: 'mine' })).catch(() => {});
   });

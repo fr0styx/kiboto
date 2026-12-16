@@ -5,11 +5,7 @@ import { t } from './i18n.js';
 
 // action -> [English title (the button reads like it), English question, destructive]
 const ACTIONS = {
-  'fs.trash.empty': [
-    'Empty the Recycle Bin',
-    "Permanently delete everything in every Recycle Bin? This can't be undone.",
-    true,
-  ],
+  'fs.trash.empty': ['Empty Trash', "Permanently delete everything in Trash? This can't be undone.", true],
   'storage.pool.create': [
     'Create the pool',
     'Create a storage pool? Everything on the selected disks is erased.',

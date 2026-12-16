@@ -49,7 +49,7 @@ export function progressHtml(note = '') {
   return html`<div class="vmx-progress" hidden>
     <progress class="vmx-progress-bar" max="100"></progress>
     <p class="vmx-progress-words" role="status" aria-live="polite"></p>
-    <p class="vmx-progress-note">${note || t('vmx.job_keeps', 'It keeps running on the NAS if you close this window. The Jobs centre shows it too.')}</p>
+    <p class="vmx-progress-note">${note || t('vmx.job_keeps', 'It keeps running on the NAS if you close this window. Tasks shows it too.')}</p>
   </div>`;
 }
 

@@ -109,7 +109,7 @@ describe('the words of the list', () => {
       ['no_copy', 'no snapshot or backup keeps a copy'],
       ['no_good_copy', 'damaged too'],
       ['no_room', 'free space'],
-      ['no_bin', 'no Recycle Bin'],
+      ['no_bin', 'no Trash'],
       ['too_many', 'too many'],
       ['what', 'went wrong'],
     ])
@@ -119,7 +119,7 @@ describe('the words of the list', () => {
       /^Put back from the snapshot of (12 Dec|Dec 12) as “Café day \(restored\)\.jpg”\.$/
     );
     const backup = { ...beside, source: { kind: 'backup', when: FOUND, name: 'Weekly to USB' }, replaced: true };
-    expect(D.putBackText(backup)).toMatch(/^Put back in its place from the backup “Weekly to USB” of .*Recycle Bin\.$/);
+    expect(D.putBackText(backup)).toMatch(/^Put back in its place from the backup “Weekly to USB” of .*Trash\.$/);
   });
 });
 

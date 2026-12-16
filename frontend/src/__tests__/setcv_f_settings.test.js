@@ -231,15 +231,15 @@ describe('Find a setting, each app setting (SettingsApps)', () => {
     const hits = sets('subtitles', ADMIN);
     const size = hits.find((i) => i.key === 'vsg.size');
     expect(size).toMatchObject({
-      path: 'Apps › Videos › Settings › For me',
+      path: 'Apps › Cinema › Settings › For me',
       sub: 'Subtitles',
-      app: 'Videos',
+      app: 'Cinema',
       kind: 'a',
     });
     expect(valueOf(size)).toBe('Large');
     expect(iconOf(size)).toBe('#i-video');
     const key = hits.find((i) => i.key === 'vonl.subs_field');
-    expect(key?.path).toBe('Apps › Videos › Settings › Household');
+    expect(key?.path).toBe('Apps › Cinema › Settings › Household');
     expect(valueOf(key)).toBe(''); // its app's answer is not here yet
     expect(await list.loadSetValues(hits, ADMIN)).toBe(true);
     expect(valueOf(key)).toBe('Saved');

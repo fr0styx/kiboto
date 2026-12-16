@@ -64,7 +64,7 @@ sudo apt-get install -y nvidia-kernel-dkms nvidia-driver firmware-misc-nonfree
 - **Secure Boot.** DKMS signs the driver with the machine's own key, the one Kiboto enrolled
   for ZFS at install, so nothing more is needed. If that key still waits to be enrolled, do
   the step at the NAS's screen first.
-- **What uses it.** Videos' "Use the graphics chip" (its test clip shows whether conversions
+- **What uses it.** Cinema's "Use the graphics chip" (its test clip shows whether conversions
   can use the card) and apps that ask for an NVIDIA card, such as Kib's AI server. Apps in
   containers also need NVIDIA's Container Toolkit, from NVIDIA's own package source; Kiboto
   does not add it.

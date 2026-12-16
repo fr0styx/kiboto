@@ -7,7 +7,7 @@
  "alert.activity.token_change": "有人用 API 令牌做了更改",
  "alert.activity.weekly_msg": "过去 7 天：{signins} 次登录，{new_devices} 台新设备，{wrong} 次密码错误，{many} 次一次处理很多文件，{files} 个文件有改动，{settings} 项设置有改动",
  "alert.activity.weekly_summary": "本周活动",
- "alert.app_ask.msg": "{who} 想在这台 NAS 上安装 {app}。请在应用中心批准或拒绝。",
+ "alert.app_ask.msg": "{who} 想在这台 NAS 上安装 {app}。请在“应用”中批准或拒绝。",
  "alert.app_ask.title": "{who} 申请 {app}",
  "alert.app_ask_no.msg": "{by} 暂时拒绝了 {app}。",
  "alert.app_ask_no.title": "{app} 不会被安装",

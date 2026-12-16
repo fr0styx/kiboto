@@ -67,7 +67,7 @@ export function graphicsHtml(st) {
     <ul class="nvd-cards">${list}</ul>
     ${steps}
     ${sb ? p(sb) : ''}
-    ${p(t('nvd.uses', "Used by Videos' “Use the graphics chip” and by apps that ask for an NVIDIA card, such as Kib's AI server."))}
+    ${p(t('nvd.uses', "Used by Cinema's “Use the graphics chip” and by apps that ask for an NVIDIA card, such as Kib's AI server."))}
     <a class="nvd-docs" href="${escapeHtml(String(st.docs || ''))}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('nvd.docs', "How to install NVIDIA's driver"))}</a>`;
 }
 

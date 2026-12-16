@@ -297,7 +297,7 @@ describe('the page', () => {
     expect(showToast).toHaveBeenCalledWith('Emptied. A bin on a sleeping drive is emptied once it wakes.', 'info');
     api.delete.mockResolvedValueOnce({ purged_count: 7 });
     await ok();
-    expect(showToast).toHaveBeenCalledWith('Recycle Bin emptied. The space is free again.', 'success');
+    expect(showToast).toHaveBeenCalledWith('Trash emptied. The space is free again.', 'success');
     api.delete.mockRejectedValueOnce(new Error('refused'));
     await ok();
     expect(showToast).toHaveBeenCalledWith('refused', 'error');

@@ -335,7 +335,7 @@ export async function openAppDeployModal(appId, opts = null) {
           t(
             'toast.deploying_in_background_click_dock_icon',
             '{activeAppId} is still installing. Its window is in the dock.',
-            { activeAppId: modal._activeAppName || modal._activeAppId || t('apv.title', 'App Center') }
+            { activeAppId: modal._activeAppName || modal._activeAppId || t('apv.title', 'Apps') }
           ),
           'info'
         );

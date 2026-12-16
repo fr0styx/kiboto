@@ -299,7 +299,7 @@ function jobsBlock(jobs) {
   const open = /** @type {any} */ (globalThis).openJobsCentre;
   let btn = null;
   if (typeof open === 'function') {
-    btn = el('button', 'btn-pill-toggle is-small right-now-open', t('now.jobs_open', 'Open the Jobs list'));
+    btn = el('button', 'btn-pill-toggle is-small right-now-open', t('now.jobs_open', 'Open the Tasks list'));
     btn.setAttribute('type', 'button');
     btn.addEventListener('click', () => open());
   }

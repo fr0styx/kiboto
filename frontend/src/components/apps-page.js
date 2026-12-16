@@ -331,7 +331,7 @@ function beforeHtml(app, state) {
   else if (foldersOf(app).length && !shares.length)
     items.push([
       t('acv.b_own', 'Keeps its data in a folder of its own'),
-      t('acv.b_own_sub', 'In App Center’s app data place, set in its Settings'),
+      t('acv.b_own_sub', 'In Apps’ app data place, set in its Settings'),
       'ok',
     ]);
   const [port, portSub, portTone] = portFact(app, state.portUser || '');

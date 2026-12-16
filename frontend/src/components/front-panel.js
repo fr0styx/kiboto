@@ -105,10 +105,10 @@ export async function renderHardwarePower(doc = document, stats = state.latestSt
 function appLink() {
   const wrap = Object.assign(document.createElement('div'), { className: 'front-panel-row front-panel-app' });
   const text = Object.assign(document.createElement('span'), { className: 'front-panel-desc' });
-  text.textContent = t('fscr.moved', 'The screen, the front light and the copy button are set in Front panel.');
+  text.textContent = t('fscr.moved', 'The screen, the front light and the copy button are set in Front Panel.');
   const open = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary' });
   open.textContent = t('dock.open_app', 'Open');
-  open.setAttribute('aria-label', `${t('dock.open_app', 'Open')}: ${t('front.title', 'Front panel')}`);
+  open.setAttribute('aria-label', `${t('dock.open_app', 'Open')}: ${t('front.title', 'Front Panel')}`);
   open.dataset.openFrontScreen = '';
   open.addEventListener('click', () => import('./front-screen-app.js').then((m) => m.openFrontScreenApp()));
   wrap.append(text, open);
@@ -126,7 +126,7 @@ export async function renderFrontPanel(
     return false;
   }
   const title = Object.assign(document.createElement('div'), { className: 'kb-title' });
-  title.textContent = t('front.title', 'Front panel');
+  title.textContent = t('front.title', 'Front Panel');
   /** @type {HTMLElement[]} */
   const kids = [title];
   if (parts.light) kids.push(await lightRow('front-light-on'));

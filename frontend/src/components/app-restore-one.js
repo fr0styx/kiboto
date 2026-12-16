@@ -176,9 +176,9 @@ export async function openAppRestoreOne(app, opts = {}) {
     try {
       const res = await api.post(restoreUrl(app), { source: s.id, how: st.how, wake: st.wake });
       form.innerHTML = html`${head}
-        <p class="ag-help" role="status">${t('aro.started', 'Restoring {app}. Follow it in Jobs; Cancel there leaves {app} as it was.', { app })}</p>
+        <p class="ag-help" role="status">${t('aro.started', 'Restoring {app}. Follow it in Tasks; Cancel there leaves {app} as it was.', { app })}</p>
         ${res.copy_name ? html`<p class="aro-meta">${t('aro.copy_name', 'The copy will be called {name}.', { name: res.copy_name })}</p>` : ''}
-        <div class="ag-actions kb-sheet-acts"><button type="button" class="btn-pill-toggle is-primary" id="aro-jobs">${t('aro.open_jobs', 'Open Jobs')}</button></div>`;
+        <div class="ag-actions kb-sheet-acts"><button type="button" class="btn-pill-toggle is-primary" id="aro-jobs">${t('aro.open_jobs', 'Open Tasks')}</button></div>`;
       q('#aro-jobs').addEventListener('click', () => {
         KibotoEventBus.emit('jobs:open', {});
         shut();

@@ -247,15 +247,15 @@ export function renderJobs(data, root = document) {
   if (rec) {
     rec.innerHTML = history.length
       ? history.map((j) => jobRowHtml(j, false)).join('')
-      : `<li class="jobs-empty">${escapeHtml(t('jobs.none_recent', 'No finished jobs yet.'))}</li>`;
+      : `<li class="jobs-empty">${escapeHtml(t('jobs.none_recent', 'No finished tasks yet.'))}</li>`;
   }
   setJobsBadge(running);
   // UX-28: say when the number of running jobs changes, not each progress update
   announceChange(
     'jobs-running',
     running
-      ? t('a11y.jobs_running', '{n, plural, one {# job running} other {# jobs running}}', { n: running })
-      : t('a11y.jobs_none', 'No jobs running.')
+      ? t('a11y.jobs_running', '{n, plural, one {# task running} other {# tasks running}}', { n: running })
+      : t('a11y.jobs_none', 'No tasks running.')
   );
 }
 
@@ -325,7 +325,9 @@ export function setJobsBadge(n) {
     btn.classList.toggle('has-jobs', n > 0);
     btn.setAttribute(
       'aria-label',
-      n > 0 ? t('jobs.button_running', '{n} jobs running', { n }) : t('jobs.title', 'Jobs')
+      n > 0
+        ? t('jobs.button_running', '{n, plural, one {# task running} other {# tasks running}}', { n })
+        : t('jobs.title', 'Tasks')
     );
   }
 }
@@ -363,22 +365,22 @@ function ensureWindow() {
     el.hidden = true;
     el.innerHTML = `
       <div class="os-window-header">
-        <div class="os-window-title" id="jobs-centre-title">${escapeHtml(t('jobs.title', 'Jobs'))}</div>
+        <div class="os-window-title" id="jobs-centre-title">${escapeHtml(t('jobs.title', 'Tasks'))}</div>
         <div class="os-window-controls">
           <button class="win-btn close-btn" id="jobs-centre-close" title="${escapeHtml(t('window.close', 'Close'))}" data-i18n-title="window.close" aria-label="${escapeHtml(t('window.close', 'Close'))}" data-i18n-aria-label="window.close"></button>
         </div>
       </div>
       <div class="jobs-body">
         <div class="jobs-switches">
-          <div class="jobs-seg" role="tablist" aria-label="${escapeHtml(t('jobs.title', 'Jobs'))}" data-i18n-aria-label="jobs.title">
+          <div class="jobs-seg" role="tablist" aria-label="${escapeHtml(t('jobs.title', 'Tasks'))}" data-i18n-aria-label="jobs.title">
             <button type="button" class="jobs-seg-btn" role="tab" id="jobs-tab-now" aria-controls="jobs-now" data-jobs-tab="now">${escapeHtml(t('jobs.now', 'Now'))} <span class="jobs-seg-n" id="jobs-now-n"></span></button>
             <button type="button" class="jobs-seg-btn" role="tab" id="jobs-tab-finished" aria-controls="jobs-finished" data-jobs-tab="finished">${escapeHtml(t('jobs.finished', 'Finished'))}</button>
           </div>
-          <div class="jobs-seg" role="group" id="jobs-scope" aria-label="${escapeHtml(t('jobs.whose', 'Whose jobs'))}" data-i18n-aria-label="jobs.whose" hidden>
+          <div class="jobs-seg" role="group" id="jobs-scope" aria-label="${escapeHtml(t('jobs.whose', 'Whose tasks'))}" data-i18n-aria-label="jobs.whose" hidden>
             <button type="button" class="jobs-seg-btn" data-jobs-scope="mine">${escapeHtml(t('jobs.mine', 'Mine'))}</button>
             <button type="button" class="jobs-seg-btn" data-jobs-scope="everyone">${escapeHtml(t('jobs.everyone', 'Everyone'))}</button>
           </div>
-          <button type="button" class="jobs-open-app" id="jobs-open-app">${escapeHtml(t('jobs.open_app', 'Open Jobs ›'))}</button>
+          <button type="button" class="jobs-open-app" id="jobs-open-app">${escapeHtml(t('jobs.open_app', 'Open Tasks ›'))}</button>
         </div>
         <div role="tabpanel" id="jobs-now" aria-labelledby="jobs-tab-now">
           <ul id="jobs-active-list" class="jobs-list"></ul>
@@ -434,7 +436,7 @@ function ensureWindow() {
       await api.post(`/api/jobs/${encodeURIComponent(btn.dataset.jobCancel)}/cancel`, {});
       showToast(t('jobs.cancelling', 'Cancelling…'), 'info');
     } catch (err) {
-      showToast(t('jobs.cancel_failed', 'That job can no longer be cancelled.'), 'error');
+      showToast(t('jobs.cancel_failed', 'That task can no longer be cancelled.'), 'error');
     }
     refreshJobs();
   });

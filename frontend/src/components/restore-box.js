@@ -157,7 +157,7 @@ export async function openRestoreBox(repoId = null, onDone = null) {
   };
   const afterApps = async (r) => {
     showToast(
-      t('restorebox.apps_started', 'Starting {n, plural, one {# app} other {# apps}}; it shows in Jobs.', {
+      t('restorebox.apps_started', 'Starting {n, plural, one {# app} other {# apps}}; it shows in Tasks.', {
         n: (r.apps || []).length,
       }),
       'info'
@@ -226,7 +226,7 @@ export async function openRestoreBox(repoId = null, onDone = null) {
         showToast(
           t(
             'restorebox.files_started',
-            'Bringing back {n, plural, one {# folder} other {# folders}}; it shows in Jobs.',
+            'Bringing back {n, plural, one {# folder} other {# folders}}; it shows in Tasks.',
             { n: (r.paths || []).length }
           ),
           'info'

@@ -1,6 +1,6 @@
-# Virtual machines
+# Machines
 
-**Virtual machines** (a window of its own, with its own Settings behind the gear;
+**Machines** (a window of its own, with its own Settings behind the gear;
 **Settings → Apps** has a row that opens them) runs whole other systems on the NAS: Linux,
 Windows 11, Home Assistant.
 

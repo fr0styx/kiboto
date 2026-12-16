@@ -334,7 +334,7 @@ function binCard(s) {
     admins: t('fmcfg.admins_delete', 'Only admins delete for good'),
   };
   const locked = html`<input type="checkbox" class="fm-switch-input" role="switch" checked disabled aria-label="${L.admins}" title="${t('fmcfg.admins_locked', 'Always on: only administrators delete for good.')}" data-i18n-title="fmcfg.admins_locked" />`;
-  return group(t('fmside.bin', 'Bin'), [
+  return group(t('fmside.bin', 'Trash'), [
     row(
       L.keep,
       select(

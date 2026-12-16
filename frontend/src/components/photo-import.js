@@ -408,7 +408,7 @@ function summaryHtml() {
   const st = S.ic || {};
   const who = t('ic.signed_in', 'Signed in as {apple_id}.', { apple_id: st.apple_id || '' });
   return html`${appleCard('', who, btn('ic-sign-out', t('ic.sign_out', 'Sign out')))}
-    ${st.downloading ? html`<p class="phi-note">${t('ic.running', 'A download is running. You can follow it in Jobs.')}</p>` : ''}
+    ${st.downloading ? html`<p class="phi-note">${t('ic.running', 'A download is running. You can follow it in Tasks.')}</p>` : ''}
     ${st.last_download ? html`<p class="phi-note" id="ic-last">${lastDownloadText(st.last_download)}</p>` : ''}`;
 }
 
@@ -428,13 +428,13 @@ function whereView() {
       ? t('phi.p_again', 'Photos brought home before are not downloaded again.')
       : t('phi.p_skip', 'Photos already in the folder are skipped.'),
     direct ? '' : t('phi.p_export', 'The export itself is not changed.'),
-    t('phi.p_jobs', 'It runs in Jobs. You can close this window.'),
+    t('phi.p_jobs', 'It runs in Tasks. You can close this window.'),
   ].filter(Boolean);
   const bytes = direct ? 0 : S.info?.bytes || 0;
   const free = freeAt(S.dest);
   const busy = direct && S.ic?.downloading;
   const why = busy
-    ? t('ic.running', 'A download is running. You can follow it in Jobs.')
+    ? t('ic.running', 'A download is running. You can follow it in Tasks.')
     : t('phi.pick_dest', 'Choose a folder first.');
   const ready = !busy && Boolean(S.dest);
   frame({
@@ -482,7 +482,7 @@ async function start() {
   try {
     if (S.source === 'direct') await api.post('/api/media/icloud/download', { destination: S.dest });
     else await api.post('/api/media/photo-import', { source: S.exportPath, destination: S.dest });
-    showToast(t('phi.started', 'The import started. You can follow it in Jobs.'), 'success');
+    showToast(t('phi.started', 'The import started. You can follow it in Tasks.'), 'success');
     close();
   } catch (err) {
     showToast(/** @type {Error} */ (err).message || t('phi.failed', 'The import could not start.'), 'error');

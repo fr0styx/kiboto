@@ -366,11 +366,11 @@ class Settings:
     ups_port: str = _s("UPS_PORT", "", "Older setups: that server's port (3551 apcupsd, 3493 NUT).", group="Power")
     ups_type: str = _s("UPS_TYPE", "", "Older setups: nut for a NUT server, else apcupsd.", group="Power")
     nut_ups_name: str = _s("NUT_UPS_NAME", "", "Older setups: the UPS name on the NUT server.", group="Power")
-    # Front panel
-    enable_fb: bool = _s("ENABLE_FB", True, "Drive the front LCD.", group="Front panel")
-    lcd_fps: int = _s("LCD_FPS", 5, "Frames per second sent to the front LCD.", lo=1, hi=30, group="Front panel")
+    # Front Panel
+    enable_fb: bool = _s("ENABLE_FB", True, "Drive the front LCD.", group="Front Panel")
+    lcd_fps: int = _s("LCD_FPS", 5, "Frames per second sent to the front LCD.", lo=1, hi=30, group="Front Panel")
     lcd_format: str = _s(
-        "LCD_FORMAT", "jpeg", "Image format of LCD frames.", choices=("jpeg", "png"), group="Front panel"
+        "LCD_FORMAT", "jpeg", "Image format of LCD frames.", choices=("jpeg", "png"), group="Front Panel"
     )
     lcd_renderer: str = _s(
         "LCD_RENDERER",
@@ -378,29 +378,29 @@ class Settings:
         "What draws the front LCD: chromium (the web dashboard), pil (drawn directly, no browser) "
         "or auto (chromium when installed, otherwise pil).",
         choices=("auto", "chromium", "pil"),
-        group="Front panel",
+        group="Front Panel",
     )
     lcd_sleep_sec: int = _s(
-        "LCD_SLEEP_SEC", 300, "Seconds without activity before the LCD dims.", lo=0, hi=86400, group="Front panel"
+        "LCD_SLEEP_SEC", 300, "Seconds without activity before the LCD dims.", lo=0, hi=86400, group="Front Panel"
     )
     lcd_capture: str = _s(
         "KIBOTO_LCD_CAPTURE",
         "screencast",
         "How the front LCD gets its frames: pushed when the page changes, or a screenshot every frame.",
         choices=("screencast", "poll"),
-        group="Front panel",
+        group="Front Panel",
     )
     framebuffer: str = _s(
-        "FRAMEBUFFER", "", "The front LCD's framebuffer device, when it isn't /dev/fb0.", group="Front panel"
+        "FRAMEBUFFER", "", "The front LCD's framebuffer device, when it isn't /dev/fb0.", group="Front Panel"
     )
     led_port: str = _s(
-        "LED_PORT", "", "The light bar's serial port, when it isn't found by itself.", group="Front panel"
+        "LED_PORT", "", "The light bar's serial port, when it isn't found by itself.", group="Front Panel"
     )
     chromium_path: str = _s(
         "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH",
         "",
         "The Chromium that draws the front LCD; empty uses the image's.",
-        group="Front panel",
+        group="Front Panel",
     )
     # Disks and health
     smart_poll_hdd: int = _s(
@@ -535,7 +535,7 @@ class Settings:
     video_hwenc: str = _s(
         "KIBOTO_VIDEO_HWENC",
         "auto",
-        'off keeps video conversion on the processor; auto follows Videos\' "Use the graphics chip".',
+        'off keeps video conversion on the processor; auto follows Cinema\'s "Use the graphics chip".',
         choices=("auto", "off"),
         group="AI and media",
     )

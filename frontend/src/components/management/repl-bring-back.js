@@ -109,7 +109,7 @@ export async function openBringBack(id, name) {
         return;
       }
       showToast(
-        t('repl.back_started', 'Bringing the copy back. The Jobs centre follows it; it lands beside the original.'),
+        t('repl.back_started', 'Bringing the copy back. Tasks follows it; it lands beside the original.'),
         'success'
       );
       close();

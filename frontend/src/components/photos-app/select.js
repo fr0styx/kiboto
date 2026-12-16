@@ -193,8 +193,8 @@ export async function runAction(/** @type {string} */ id, /** @type {HTMLElement
   if (id === 'bin' && list.some((p) => p.raw)) return binPairs(list, bar);
   if (id === 'bin')
     return showDangerConfirm(
-      t('phb.sel_bin_title', 'Move to the Recycle Bin?'),
-      t('phb.sel_bin_text', 'Photos: {n}. They go to the Recycle Bin of their folder, where they can be restored.', {
+      t('phb.sel_bin_title', 'Move to Trash?'),
+      t('phb.sel_bin_text', 'Photos: {n}. They go to the Trash of their folder, where they can be restored.', {
         n: paths.length,
       }),
       () => awake(list, () => toBin(paths))
@@ -240,7 +240,7 @@ export async function toBin(/** @type {string[]} */ paths) {
   const refused = results.filter((/** @type {any} */ r) => !r?.ok);
   const failed = refused.length;
   const done = results.length ? results.length - failed : paths.length;
-  if (done) showToast(t('phb.sel_binned', 'Moved to the Recycle Bin: {n}', { n: done }), 'success');
+  if (done) showToast(t('phb.sel_binned', 'Moved to Trash: {n}', { n: done }), 'success');
   // each file's rights are checked on its own: the first refusal says why, in plain words
   const first = refused[0] || null;
   const own = typeof first?.detail === 'string' ? first.detail : '';

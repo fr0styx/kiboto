@@ -42,7 +42,7 @@ export function askPairDelete(items, host = document.body) {
   const text = one
     ? t(
         'rawp.del_one',
-        'This photo is kept as two files: {lead} and {raw}. Which should go to the Recycle Bin? They can be restored there.',
+        'This photo is kept as two files: {lead} and {raw}. Which should go to Trash? They can be restored there.',
         {
           lead: nameOf(one.path),
           raw: one.raw?.name || nameOf(one.raw?.path || ''),
@@ -50,7 +50,7 @@ export function askPairDelete(items, host = document.body) {
       )
     : t(
         'rawp.del_many',
-        'Photos kept as two files (a RAW file beside each): {n}. Which should go to the Recycle Bin? They can be restored there.',
+        'Photos kept as two files (a RAW file beside each): {n}. Which should go to Trash? They can be restored there.',
         {
           n: pairs.length,
         }
@@ -61,10 +61,10 @@ export function askPairDelete(items, host = document.body) {
   const choice = (/** @type {string} */ value, /** @type {string} */ words, on = false) =>
     html`<label class="pa-rawask-opt"><input type="radio" name="pa-rawask" value="${value}"${on ? html` checked` : ''} /><span>${words}</span></label>`;
   wrap.innerHTML = html`<form class="pa-rawask" role="alertdialog" aria-modal="true" aria-labelledby="pa-rawask-title" aria-describedby="pa-rawask-text">
-    <h2 class="pa-rawask-title" id="pa-rawask-title">${t('phb.sel_bin_title', 'Move to the Recycle Bin?')}</h2>
+    <h2 class="pa-rawask-title" id="pa-rawask-title">${t('phb.sel_bin_title', 'Move to Trash?')}</h2>
     <p class="pa-rawask-text" id="pa-rawask-text">${text}</p>
     <fieldset class="pa-rawask-opts">
-      <legend class="sr-only">${t('phb.sel_bin_title', 'Move to the Recycle Bin?')}</legend>
+      <legend class="sr-only">${t('phb.sel_bin_title', 'Move to Trash?')}</legend>
       ${choice('both', t('rawp.del_both', 'Both files'), true)}
       ${choice('lead', t('rawp.del_lead', 'Only the {kind}', { kind: kinds || 'JPEG' }))}
       ${choice('raw', t('rawp.del_raw', 'Only the RAW'))}

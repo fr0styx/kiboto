@@ -85,7 +85,7 @@ describe('bring photos home (NFEAT-3, filescv-e)', () => {
       source: '/mnt/user/homes/sam/Downloads/takeout',
       destination: '/mnt/user/homes/sam/Photos',
     });
-    expect(showToast).toHaveBeenCalledWith('The import started. You can follow it in Jobs.', 'success');
+    expect(showToast).toHaveBeenCalledWith('The import started. You can follow it in Tasks.', 'success');
   });
 
   it('an export outside My files goes beside it; another folder may be chosen; too little room is marked', async () => {

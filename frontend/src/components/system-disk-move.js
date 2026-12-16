@@ -90,7 +90,7 @@ async function move(pool, button) {
       async () => {
         try {
           await api.post(`/api/storage/system-disk/move/${encodeURIComponent(pool)}`, {}, { confirmed: true });
-          showToast(t('sdm.started', 'The move has started. Follow it in Jobs.'), 'success');
+          showToast(t('sdm.started', 'The move has started. Follow it in Tasks.'), 'success');
         } catch (e) {
           showToast(e?.message || String(e));
         }

@@ -59,9 +59,9 @@ export { keptText }; // the keep line lives with the rows: My activity says it i
 export function renderActivityLink(host = document.getElementById('activity-log-mount')) {
   if (!host) return null;
   host.hidden = false;
-  host.innerHTML = html`<div class="kb-title">${t('actapp.title', 'Activity')}</div>
-    <div class="kb-sub is-spaced">${t('actv.link_security', 'Sign-ins, every change made through Kiboto, file activity and system events live in the Activity app. Its Settings hold what is recorded, how long it is kept, alerts and the copy to a syslog server.')}</div>
-    <button type="button" class="btn-pill-toggle is-primary" data-actapp-open>${t('actapp.open', 'Open Activity')}</button>`;
+  host.innerHTML = html`<div class="kb-title">${t('actapp.title', 'History')}</div>
+    <div class="kb-sub is-spaced">${t('actv.link_security', 'Sign-ins, every change made through Kiboto, file activity and system events live in the History app. Its Settings hold what is recorded, how long it is kept, alerts and the copy to a syslog server.')}</div>
+    <button type="button" class="btn-pill-toggle is-primary" data-actapp-open>${t('actapp.open', 'Open History')}</button>`;
   host
     .querySelector('[data-actapp-open]')
     ?.addEventListener('click', () => KibotoEventBus.emit('app:open', { id: 'activity' }));
@@ -204,7 +204,7 @@ export function coversHtml({ shares = null, retention = null, filesOnly = false 
   return html`<section class="actlog-covers" aria-labelledby="actlog-covers-h">
     <h3 class="actlog-h" id="actlog-covers-h">${t('actv.covers', 'What this list covers')}</h3>
     <ul>${lines.map(([icon, words]) => html`<li>${svgIcon(icon)}<span>${words}</span></li>`)}</ul>
-    <button type="button" class="actlog-link" data-recorded>${t('actv.change_in_settings', 'Change in Activity settings')} ›</button>
+    <button type="button" class="actlog-link" data-recorded>${t('actv.change_in_settings', 'Change in History settings')} ›</button>
   </section>`;
 }
 
@@ -602,7 +602,7 @@ export async function renderActivityLog(host = document.getElementById('activity
         try {
           await api.post('/api/security/ip-blocks', {
             ip,
-            reason: t('actlog.block_reason', 'blocked from the Activity screen'),
+            reason: t('actlog.block_reason', 'blocked from the History screen'),
           });
           showToast(t('actlog.blocked', '{ip} is blocked', { ip }), 'success');
           load(false);

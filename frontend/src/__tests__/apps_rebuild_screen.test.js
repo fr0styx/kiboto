@@ -163,10 +163,8 @@ describe('the Apps window', () => {
     localStorage.removeItem('kiboto_apps_details');
   });
 
-  it('is called App Center (the installed apps and the catalog, one name everywhere)', () => {
-    expect(document.querySelector('#containers-manager-window .os-window-title')?.textContent.trim()).toBe(
-      'App Center'
-    );
+  it('is called Apps (the installed apps and the catalog, one name everywhere)', () => {
+    expect(document.querySelector('#containers-manager-window .os-window-title')?.textContent.trim()).toBe('Apps');
   });
 
   it('keeps the stack headings when a long list is drawn in parts', () => {

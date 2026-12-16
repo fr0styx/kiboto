@@ -369,7 +369,7 @@ export async function renderOffsite(mount, where = null) {
     try {
       if (act === 'backup') {
         await api.post(`/api/offsite/repos/${id}/backup`, {});
-        showToast(t('offsite.started', 'Backup started; it shows in Jobs.'), 'info');
+        showToast(t('offsite.started', 'Backup started; it shows in Tasks.'), 'info');
       } else if (act === 'check') {
         await api.post(`/api/offsite/repos/${id}/check`, {});
         showToast(t('offsite.verified', 'The backup is readable and complete.'), 'success');
@@ -518,7 +518,7 @@ async function openVersions(repoId) {
           target,
         });
         showToast(
-          t('offsite.restore_started', 'Restoring into {path}; it shows in Jobs.', { path: r.restored_to }),
+          t('offsite.restore_started', 'Restoring into {path}; it shows in Tasks.', { path: r.restored_to }),
           'info'
         );
       }

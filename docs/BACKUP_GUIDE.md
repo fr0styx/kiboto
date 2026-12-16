@@ -216,7 +216,7 @@ encrypted with the backup's recovery key.
 4. **Bring back the files**: Backup → *Bring back everything* puts every backed-up folder back
    where it was, the apps' folders first. Files that are already there stay as they are, so it can run
    again if it stops; only an app folder made since the settings came back is replaced, and when the
-   app folders hold older files Kiboto asks first. It shows in Jobs.
+   app folders hold older files Kiboto asks first. It shows in Tasks.
 5. **Start the apps**: in the same window, tick the apps and press *Start the apps*. Each starts with
    its old data, at the image it ran. When that exact image is no longer available, Kiboto says so and
    waits until you choose *Use the current image*. An app that asks for access to the machine itself

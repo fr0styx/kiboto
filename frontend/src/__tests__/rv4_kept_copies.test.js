@@ -73,7 +73,7 @@ describe('kept copies (ST-11)', () => {
     /** @type {HTMLButtonElement} */ (mount.querySelector('[data-kept-delete]')).click();
     await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     expect(del).toHaveBeenCalledWith(`/api/kept-copies/${ROW.id}`);
-    expect(said).toHaveBeenCalledWith('Deleting the copy. Jobs shows how far it is.', 'info');
+    expect(said).toHaveBeenCalledWith('Deleting the copy. Tasks shows how far it is.', 'info');
     await vi.waitFor(() => expect(mount.hidden).toBe(true));
   });
 

@@ -34,23 +34,22 @@ export async function moveToBin(paths) {
       failed.push(`${nameOf(path)}: ${/** @type {any} */ (err)?.message || ''}`);
     }
   }
-  if (failed.length)
-    showToast(t('iv.bin_failed', "Couldn't move to the Recycle Bin: {error}", { error: failed[0] }), 'error');
+  if (failed.length) showToast(t('iv.bin_failed', "Couldn't move to Trash: {error}", { error: failed[0] }), 'error');
   return ids;
 }
 
 function askTooLarge(/** @type {string} */ path) {
   return new Promise((resolve) => {
     showConfirmToast(
-      t('fm.too_large_title', 'Larger than the Recycle Bin keeps'),
+      t('fm.too_large_title', 'Larger than Trash keeps'),
       t(
         'fm.too_large_msg',
-        '“{name}” is larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin it stays for one day, then it goes for good. Move it there anyway?',
+        '“{name}” is larger than Trash keeps, which is a tenth of its drive. In Trash it stays for one day, then it goes for good. Move it there anyway?',
         { name: nameOf(path) }
       ),
       () => resolve(true),
       () => resolve(false),
-      { okText: t('fm.move_to_bin', 'Move to Recycle Bin') }
+      { okText: t('fm.move_to_bin', 'Move to Trash') }
     );
   });
 }
@@ -75,13 +74,9 @@ export async function restoreFromBin(ids) {
 /** A toast that says what went to the bin, with Undo. @param {string[]} ids @param {() => void} onUndone */
 export function offerBinUndo(ids, onUndone) {
   showActionToast(
-    t(
-      'fm.moved_to_bin',
-      '{count, plural, one {Moved # item to the Recycle Bin} other {Moved # items to the Recycle Bin}}',
-      {
-        count: ids.length,
-      }
-    ),
+    t('fm.moved_to_bin', '{count, plural, one {Moved # item to Trash} other {Moved # items to Trash}}', {
+      count: ids.length,
+    }),
     t('fm.undo', 'Undo'),
     async () => {
       const n = await restoreFromBin(ids);

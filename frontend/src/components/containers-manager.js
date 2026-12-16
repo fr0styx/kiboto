@@ -207,7 +207,7 @@ export function initContainersManager() {
         <div class="os-window-header">
           <div class="os-window-title">
             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-            <span data-i18n="apv.title">${t('apv.title', 'App Center')}</span>
+            <span data-i18n="apv.title">${t('apv.title', 'Apps')}</span>
           </div>
           <div class="os-window-controls">
             <button class="win-btn min-btn" id="containers-min" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
@@ -715,7 +715,7 @@ export function openContainersManager(opts = {}) {
 
   if (window.DockManager) {
     if (!window.DockManager.windows['containers']) {
-      window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'App Center'));
+      window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'Apps'));
     }
     window.DockManager.restore('containers');
   }
@@ -773,7 +773,7 @@ function confirmUpdateAll(btn) {
     t('cw.update_all_title', 'Update all containers?'),
     t(
       'apv.update_all_msg',
-      'Each app with a new version is backed up first, then updated one after the other. An app that does not come up again goes back to the version before by itself. It shows in Jobs.'
+      'Each app with a new version is backed up first, then updated one after the other. An app that does not come up again goes back to the version before by itself. It shows in Tasks.'
     ),
     async () => {
       btn.disabled = true;
@@ -1494,12 +1494,12 @@ async function updateAllFollowed(done) {
   const id = done?.job_id || done?.job;
   if (done?.status === 'up_to_date') return showToast(t('apv.update_all_none', 'Every app is up to date.'), 'info');
   if (done?.status === 'already_updating')
-    return showToast(t('apv.update_all_busy', 'Your apps are being updated already; it shows in Jobs.'), 'info');
+    return showToast(t('apv.update_all_busy', 'Your apps are being updated already; it shows in Tasks.'), 'info');
   if (!id) {
     showToast(...updateAllSaid(done)); // what was updated and what was not
     return;
   }
-  showToast(t('apv.update_all_running', 'Updating your apps; it shows in Jobs.'), 'info');
+  showToast(t('apv.update_all_running', 'Updating your apps; it shows in Tasks.'), 'info');
   let ended = 0; // each app that ends leaves Updates at once, not only after the last one
   const report = await followUpdateJob(id, {
     progress: (r) => {
@@ -1511,7 +1511,7 @@ async function updateAllFollowed(done) {
   if (!report) {
     const end = await followJob(id); // a server without the update report: the job's own end
     if (end.status === 'done') showToast(t('apv.update_all_done', 'All updates are installed.'), 'success');
-    else showToast(end.error || t('apv.update_all_failed', 'Not every app was updated; Jobs says which.'), 'error');
+    else showToast(end.error || t('apv.update_all_failed', 'Not every app was updated; Tasks says which.'), 'error');
     return;
   }
   const [summary, tone, lines] = updateJobSaid(report);
@@ -2459,7 +2459,7 @@ export function cwMoreItems() {
 function openCwMoreMenu(btn) {
   btn.setAttribute('aria-expanded', 'true');
   openAppMenu(btn, {
-    title: t('apv.title', 'App Center'),
+    title: t('apv.title', 'Apps'),
     items: cwMoreItems(),
     onCancel: () => btn.setAttribute('aria-expanded', 'false'),
   });

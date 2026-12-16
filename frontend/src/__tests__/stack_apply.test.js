@@ -78,7 +78,7 @@ describe('Apply a stack (Apps decision 4b)', () => {
     vi.spyOn(api, 'get').mockResolvedValue({ history: [{ id: 'job:1', status: 'cancelled' }] });
     await applyStack('shop', 'x', '', { wait: now });
     expect(showToast).toHaveBeenLastCalledWith(
-      'shop was not applied: Kiboto could not tell how it ended; look in Jobs.',
+      'shop was not applied: Kiboto could not tell how it ended; look in Tasks.',
       'error'
     );
   });

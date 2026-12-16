@@ -32,7 +32,7 @@ written down and tested ([safe AI](docs/SAFE_AI.md)).
 
 - **Ask Kib**: questions over your own files in five languages, on the NAS's GPU or NPU, with the files it
   used; AI clients such as Claude and Cursor can use it over MCP.
-- **Files**: windows with share links, "send me files" links and a Recycle Bin; a picture
+- **Files**: windows with share links, "send me files" links and Trash; a picture
   viewer for HEIC and camera RAW with lossless turns and marks kept in XMP files; a video player with every
   sound track and subtitle, and "Continue watching".
 - **Apps**: 186 tested one-click apps, Docker Compose stacks, safe updates that go back on their own, and
@@ -43,7 +43,7 @@ written down and tested ([safe AI](docs/SAFE_AI.md)).
   can't wipe, and a recovery kit that brings back a whole box.
 - **Family**: accounts with roles, private folders, kid accounts with sign-in hours, passkeys, and one
   passkey sign-in for the family's apps.
-- **Virtual machines**: KVM with UEFI and TPM 2.0, live snapshots, backups of running VMs and a console in
+- **Machines**: KVM with UEFI and TPM 2.0, live snapshots, backups of running VMs and a console in
   the browser.
 - **Power and hardware**: Wake-on-LAN, a start and shutdown schedule, UPS safe shutdown, fan curves and the
   front screen; alerts by e-mail, Telegram, Discord, ntfy and more.

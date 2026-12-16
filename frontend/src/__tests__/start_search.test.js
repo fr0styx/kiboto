@@ -150,7 +150,7 @@ describe('one search, in groups', () => {
     await openAs(OWNER);
     await vi.waitFor(() => {
       type('movies');
-      expect(rowsOf('Apps')).toEqual(['jellyfin', 'Videos']);
+      expect(rowsOf('Apps')).toEqual(['Cinema', 'jellyfin']);
     });
     type('media');
     expect(rowsOf('Apps')[0]).toBe('jellyfin');

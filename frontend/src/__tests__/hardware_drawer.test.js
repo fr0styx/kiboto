@@ -264,7 +264,7 @@ describe('The panel', () => {
     ]);
     const links = [...document.querySelectorAll('.hwd-app-link')];
     expect(links.map((b) => b.closest('.hwd-group').dataset.tab)).toEqual(['screen', 'lights', 'copies']);
-    expect(links[0].textContent).toBe('Open Front panel');
+    expect(links[0].textContent).toBe('Open Front Panel');
     const lcd = document.getElementById('mgmt-pane-hardware-lcd');
     expect(lcd.closest('#hw-drawer')).not.toBeNull(); // the same section the app shows, not a copy
     links[2].click();

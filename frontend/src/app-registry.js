@@ -60,11 +60,11 @@ export const APPS = [
   {
     id: 'recycle',
     kind: 'tool',
-    title: () => t('dock.recycle_bin', 'Recycle Bin'),
+    title: () => t('dock.recycle_bin', 'Trash'),
     subtitle: () => t('sp.bin_sub', 'Restore files or delete them for good'),
     icon: '#i-trash',
     group: 'files',
-    keywords: ['trash', 'recycle', 'bin', 'restore', 'delete'],
+    keywords: ['trash', 'recycle', 'recycle bin', 'bin', 'restore', 'delete'],
     route: 'bin',
     desktopIconId: 'rb-desktop-icon',
     // a place in Files now (filesui-b): kept for its desktop icon, links and pins, and found by
@@ -85,10 +85,10 @@ export const APPS = [
   {
     id: 'videos',
     kind: 'app',
-    title: () => t('vapp.title', 'Videos'),
+    title: () => t('vapp.title', 'Cinema'),
     icon: '#i-video',
     group: 'files',
-    keywords: ['movies', 'films', 'shows', 'player'],
+    keywords: ['videos', 'movies', 'films', 'shows', 'player'],
     route: 'videos',
     windowId: 'videos',
     desktopIconId: 'videos-desktop-icon',
@@ -98,12 +98,13 @@ export const APPS = [
     id: 'containers',
     kind: 'app',
     // the installed apps and the catalog, in one window
-    title: () => t('dock.containers', 'App Center'),
+    title: () => t('dock.containers', 'Apps'),
     subtitle: () => t('apv.sp_sub', 'Your apps, and the catalog of apps to install'),
     icon: '#i-chip',
     group: 'installed',
     keywords: [
       'apps',
+      'app center',
       'docker',
       'containers',
       'stacks',
@@ -134,7 +135,7 @@ export const APPS = [
   {
     id: 'myapps',
     kind: 'app',
-    title: () => t('myapps.title', 'My apps'),
+    title: () => t('myapps.title', 'My Apps'),
     icon: '#i-chip',
     group: 'installed',
     windowId: 'myapps',
@@ -143,20 +144,20 @@ export const APPS = [
   {
     id: 'netmap',
     kind: 'tool',
-    title: () => t('cw.netmap_title', 'Container network map'),
+    title: () => t('cw.netmap_title', 'App Network'),
     icon: '#i-net',
     group: 'installed',
-    keywords: ['docker', 'networks', 'ip', 'containers'],
+    keywords: ['container network map', 'network map', 'docker', 'networks', 'ip', 'containers'],
     route: 'apps/map',
   },
   // Virtual machines
   {
     id: 'vm',
     kind: 'app',
-    title: () => t('dock.vm_manager', 'Virtual Machines'),
+    title: () => t('dock.vm_manager', 'Machines'),
     icon: '#i-vm',
     group: 'vms',
-    keywords: ['vm', 'windows', 'linux', 'virtual machine'],
+    keywords: ['vm', 'vms', 'virtual machines', 'virtual machine', 'windows', 'linux'],
     route: 'vms',
     windowId: 'vm',
     desktopIconId: 'vm-desktop-icon',
@@ -245,7 +246,7 @@ export const APPS = [
   {
     id: 'activity',
     kind: 'app',
-    title: () => t('actapp.title', 'Activity'),
+    title: () => t('actapp.title', 'History'),
     subtitle: () =>
       t(
         'actapp.sp_sub',
@@ -260,17 +261,17 @@ export const APPS = [
   {
     id: 'jobs',
     kind: 'app',
-    title: () => t('jobs.title', 'Jobs'),
+    title: () => t('jobs.title', 'Tasks'),
     icon: '#i-chip',
     group: 'system',
-    keywords: ['running', 'progress', 'tasks', 'cancel'],
+    keywords: ['jobs', 'running', 'progress', 'tasks', 'cancel'],
     route: 'jobs',
     windowId: 'jobs',
   },
   {
     id: 'console',
     kind: 'app',
-    title: () => t('front.title', 'Front panel'),
+    title: () => t('front.title', 'Front Panel'),
     subtitle: () => t('sp.lcd_sub', 'The front screen, front light and copy button'),
     icon: '#i-screen',
     group: 'system',
@@ -281,6 +282,7 @@ export const APPS = [
       'screen',
       'front screen',
       'twin',
+      'front panel',
       'front',
       'panel',
       'light bar',
@@ -294,9 +296,10 @@ export const APPS = [
   {
     id: 'notif',
     kind: 'app',
-    title: () => t('dock.notifications', 'Notification Center'),
+    title: () => t('dock.notifications', 'Notifications'),
     icon: '#i-bell',
     group: 'system',
+    keywords: ['notifications', 'notification center', 'alerts', 'bell'],
     windowId: 'notif',
     listed: false, // always in the dock
   },
@@ -337,9 +340,9 @@ export const APP_VIEWS = [
     app: 'fm',
     view: 'bin',
     route: 'bin',
-    title: () => t('dock.recycle_bin', 'Recycle Bin'),
+    title: () => t('dock.recycle_bin', 'Trash'),
     icon: '#i-trash',
-    keywords: ['trash', 'recycle', 'bin', 'restore', 'deleted files', 'get a file back'],
+    keywords: ['trash', 'recycle', 'recycle bin', 'bin', 'restore', 'deleted files', 'get a file back'],
   },
   // Transfers, once an entry of its own in Start: now the copies and uploads in the top bar's ⇅ panel (Jobs)
   {

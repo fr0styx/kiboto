@@ -149,7 +149,7 @@ export function protectionHtml(p) {
   if (!p || !p.recycle_bytes) return '';
   // the household's rule (A11-UX-7), and a full bin lets its oldest items go sooner
   const days = Number(p.recycle_keep_days) || 30;
-  return html`<p class="offsite-meta">${t('protect.recycle', 'The Recycle Bins hold {size}; each item goes after {days} days, or sooner if its bin gets full.', { size: formatBytes(p.recycle_bytes), days })}</p>`;
+  return html`<p class="offsite-meta">${t('protect.recycle', 'Trash holds {size}; each item goes after {days} days, or sooner if it gets full.', { size: formatBytes(p.recycle_bytes), days })}</p>`;
 }
 
 /** The status in one sentence, for screen readers (UX-28). */

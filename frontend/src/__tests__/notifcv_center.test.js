@@ -163,7 +163,7 @@ describe('the panel', () => {
     expect(panel.querySelector('.ncx-card')).toBeNull();
     expect(panel.querySelector('.ncx-empty')?.textContent).toContain('Nothing needs a look');
     const groups = [...panel.querySelectorAll('.ncx-grp-name')].map((e) => e.textContent);
-    expect(groups).toEqual(['Backup', 'Drive Health', 'App Center']);
+    expect(groups).toEqual(['Backup', 'Drive Health', 'Apps']);
     /** @type {HTMLElement} */ (panel.querySelector('[data-ncx-grp="apps"]')).click();
     expect(panel.querySelector('[data-ncx-grp="apps"]')?.getAttribute('aria-expanded')).toBe('true');
     expect(panel.querySelector('.ncx-grp-list')?.textContent).toContain('Jellyfin restarted');

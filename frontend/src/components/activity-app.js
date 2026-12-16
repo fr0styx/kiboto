@@ -26,7 +26,7 @@ export const ICON = '#i-activity';
 export const VIEWS = /** @type {const} */ (['all', 'mine']);
 
 const dm = () => /** @type {any} */ (window).DockManager;
-const title = () => t('actapp.title', 'Activity');
+const title = () => t('actapp.title', 'History');
 
 /** The views this person may open: the household's only with audit:read or activity:files. */
 export function viewsFor(user = /** @type {any} */ (globalThis).kibotoUser) {
@@ -86,7 +86,7 @@ function ensureWindow() {
         <div class="actapp-tools" data-actapp-tools="mine" hidden></div>
         <div class="actapp-tools" data-actapp-tools="all" hidden></div>
         <div class="actapp-tools" data-actapp-tools="settings" hidden></div>
-        <button type="button" class="actapp-gear" data-actw="settings" aria-pressed="false" aria-label="${t('actv.settings_of', 'Activity settings')}" data-i18n-aria-label="actv.settings_of" title="${t('actv.settings_of', 'Activity settings')}" data-i18n-title="actv.settings_of">${svgIcon('gear')}</button>
+        <button type="button" class="actapp-gear" data-actw="settings" aria-pressed="false" aria-label="${t('actv.settings_of', 'History settings')}" data-i18n-aria-label="actv.settings_of" title="${t('actv.settings_of', 'History settings')}" data-i18n-title="actv.settings_of">${svgIcon('gear')}</button>
       </div>
       <div class="actapp-body">
         <section class="actapp-view" id="actapp-pane-mine" data-actapp-pane="mine" role="tabpanel" hidden>

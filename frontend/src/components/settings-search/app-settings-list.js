@@ -32,7 +32,7 @@ const SECRET = 'k'; // a key or password: only whether one is saved
 export const APPS = {
   videos: {
     route: 'videos',
-    name: ['vapp.title', 'Videos'],
+    name: ['vapp.title', 'Cinema'],
     house: ADMIN,
     gets: ['/api/videos/online', '/api/videos/gpu'],
   },
@@ -51,7 +51,7 @@ export const APPS = {
   },
   containers: {
     route: 'apps',
-    name: ['dock.containers', 'App Center'],
+    name: ['dock.containers', 'Apps'],
     house: ['containers:manage', 'containers:admin'], // apps-settings.js canManageApps
     gets: ['/api/docker/app-center/settings'],
   },
@@ -64,7 +64,7 @@ export const APPS = {
   },
   activity: {
     route: '',
-    name: ['actapp.title', 'Activity'],
+    name: ['actapp.title', 'History'],
     house: ['audit:read', 'activity:files'], // activity-app.js maySeeActivity, not for kids
     houseOut: ['kid'],
     gets: ['/api/activity/options'],
@@ -89,7 +89,7 @@ export const APPS = {
   },
   vm: {
     route: 'vms',
-    name: ['mgmt.sidebar_vms', 'Virtual machines'],
+    name: ['mgmt.sidebar_vms', 'Machines'],
     house: [], // one page, every card for whoever opens the window
     gets: ['/api/vms/household'],
     one: true,
