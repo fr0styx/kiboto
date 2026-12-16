@@ -669,6 +669,14 @@
           "note": "A switch on App Center's Settings tab, off by default, adds about 800 community-maintained apps in Portainer template format. They are not reviewed by Kiboto, are marked \"Not checked\" on their cards (Kiboto's own apps carry no mark: one line says they are checked), and still get the security check and the Docker proxy before they install."
         },
         {
+          "id": "kiboto_picks",
+          "name": "Kiboto picks: hand-reviewed community apps",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "A second catalog of ten community apps from the Umbrel and CasaOS stores, each reviewed by hand (ports, folders, the user it runs as; none asks for privileged mode, the host's network, the Docker socket, devices or extra capabilities) with its review kept beside it, never a whole-store subscription. It ships inside Kiboto, so it is signed with Kiboto's own image and nothing is fetched to list it. Off until turned on in App Center's Settings; then a \"Kiboto picks\" filter and a \"Kiboto pick\" mark show, each installs at the digest that was reviewed, and Media (read-only) and Downloads are offered at install. Tried in tests."
+        },
+        {
           "id": "app_oidc_sso",
           "name": "One sign-in for the family's apps (OIDC, with Pocket ID run by Kiboto)",
           "beside": "yes",

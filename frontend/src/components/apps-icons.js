@@ -46,6 +46,7 @@ export const CAT_PATHS = {
   games: 'M6 9h12a3 3 0 0 1 3 3v3a2 2 0 0 1-4 1l-1-2H8l-1 2a2 2 0 0 1-4-1v-3a3 3 0 0 1 3-3z',
   utilities: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z',
   other: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
+  picks: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z',
 };
 
 /** An inline line icon: `name` from NAV_PATHS, or a path of its own. */

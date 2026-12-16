@@ -22,6 +22,8 @@ import {
   filterCatalog,
   installedIndex,
   isChecked,
+  isPick,
+  PICKS,
 } from './catalog-view.js';
 import { catSvg, iconSvg } from './apps-icons.js';
 import {
@@ -295,8 +297,9 @@ export function renderCategories(win) {
   const chips = win && win.querySelector('#aps-chips');
   if (!nav && !chips) return;
   const counts = categoryCounts(_data.apps);
+  counts[PICKS] = (_data.apps || []).filter(isPick).length; // "Kiboto picks" (mkt-p), once its source is on
   if (_cat !== 'all' && _cat !== '*' && !counts[_cat]) _cat = 'all';
-  const cats = CATALOG_CATEGORIES.filter(([id]) => counts[id]);
+  const cats = [...CATALOG_CATEGORIES, [PICKS]].filter(([id]) => counts[id]);
   const item = (id, n) =>
     html`<button type="button" class="aps-cat" data-cat="${id}" aria-pressed="${String(id === _cat)}"><span class="aps-cat-ic">${catSvg(id)}</span><span class="aps-cat-label">${shortLabel(id)}</span><span class="aps-cat-count">${n}</span></button>`;
   if (nav) nav.innerHTML = String(html`${cats.map(([id]) => item(id, counts[id]))}`);
@@ -323,11 +326,14 @@ function checkedLine(win) {
   const line = win.querySelector('#aps-checked');
   if (!line) return;
   const community = (_data.apps || []).some((a) => isChecked(a) === false);
+  const picks = !community && (_data.apps || []).some(isPick); // reviewed by hand, not tried like its own
   line.innerHTML = String(
     html`${iconSvg('shield', 'aps-checked-ic')}<span>${
       community
         ? t('aps.checked_some', 'Kiboto checks every app in its own catalog. The others are marked “Not checked”.')
-        : t('aps.checked_all', 'Every app here is checked by Kiboto')
+        : picks
+          ? t('kpk.checked_line', 'Kiboto checks every app in its own catalog and reviewed each Kiboto pick by hand.')
+          : t('aps.checked_all', 'Every app here is checked by Kiboto')
     }</span>`
   );
 }

@@ -1,0 +1,417 @@
+{
+  "about": "Kiboto picks: community apps from the Umbrel and CasaOS stores, each read and reviewed by hand before it is listed (catalog_picks.py). Never a whole-store subscription; an app is added here only with its review.",
+  "reviewed": "2026-12-15",
+  "apps": [
+    {
+      "id": "pick-jackett",
+      "name": "Jackett",
+      "category": "downloads",
+      "description": "Turns many torrent sites into one search that Sonarr, Radarr and download apps can ask.",
+      "image": "linuxserver/jackett:0.25.164",
+      "digest": "sha256:348514e4f7f2dedb0fedd8d2ddb5079c7e9e461bb3bc4c828b422cd8031dfb6c",
+      "default_port": 9117,
+      "ports": [
+        "9117:9117"
+      ],
+      "webui_path": "/",
+      "env": {
+        "PUID": "1000",
+        "PGID": "100",
+        "TZ": "UTC"
+      },
+      "volumes": {
+        "config": "/config",
+        "downloads": "/downloads"
+      },
+      "logo": "jackett",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/jackett/docker-compose.yml",
+          "https://github.com/IceWhaleTech/CasaOS-AppStore/blob/main/Apps/Jackett/docker-compose.yml"
+        ],
+        "image": "linuxserver/jackett:0.25.164@sha256:348514e4f7f2dedb0fedd8d2ddb5079c7e9e461bb3bc4c828b422cd8031dfb6c",
+        "checks": {
+          "ports": "9117/tcp in the container, published on 9117",
+          "folders": "/config and /downloads, both in its own folder; the Downloads shared folder is offered at install",
+          "runs_as": "root at start, then the PUID user (linuxserver s6 images)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": "Umbrel mounts its shared downloads folder; here the install offers Downloads instead."
+      }
+    },
+    {
+      "id": "pick-librespeed",
+      "name": "LibreSpeed",
+      "category": "network",
+      "description": "Speed test for your home network: how fast each device reaches the NAS, in the browser.",
+      "image": "ghcr.io/librespeed/speedtest:6.3.3",
+      "digest": "sha256:01c83d98e8226823b016f14212bfe477aafe9d185af4d75724833f0ce6b268a7",
+      "default_port": 8761,
+      "ports": [
+        "8761:8080"
+      ],
+      "webui_path": "/",
+      "env": {},
+      "volumes": {},
+      "logo": "librespeed",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/librespeed/docker-compose.yml"
+        ],
+        "image": "ghcr.io/librespeed/speedtest:6.3.3@sha256:01c83d98e8226823b016f14212bfe477aafe9d185af4d75724833f0ce6b268a7",
+        "checks": {
+          "ports": "8080/tcp in the container, published on 8761",
+          "folders": "none: it keeps no results (telemetry off by default)",
+          "runs_as": "root inside its container (web server)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": "Umbrel maps a /config folder the image does not use; left out."
+      }
+    },
+    {
+      "id": "pick-bentopdf",
+      "name": "BentoPDF",
+      "category": "productivity",
+      "description": "PDF tools that work in the browser: merge, split, compress, sign and convert, without uploading files.",
+      "image": "ghcr.io/alam00000/bentopdf:v2.8.12",
+      "digest": "sha256:beec9d0e0ccb96e59dbff6d26bd7c954c89c880a8c0be5c85004ecc707736516",
+      "default_port": 8762,
+      "ports": [
+        "8762:8080"
+      ],
+      "webui_path": "/",
+      "env": {},
+      "volumes": {},
+      "logo": "bentopdf",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/bentopdf/docker-compose.yml",
+          "https://github.com/IceWhaleTech/CasaOS-AppStore/blob/main/Apps/BentoPDF/docker-compose.yml"
+        ],
+        "image": "ghcr.io/alam00000/bentopdf:v2.8.12@sha256:beec9d0e0ccb96e59dbff6d26bd7c954c89c880a8c0be5c85004ecc707736516",
+        "checks": {
+          "ports": "8080/tcp in the container, published on 8762",
+          "folders": "none: files stay in the browser",
+          "runs_as": "nginx (not root)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": ""
+      }
+    },
+    {
+      "id": "pick-omni-tools",
+      "name": "OmniTools",
+      "category": "utilities",
+      "description": "Everyday tools in the browser: images, video clips, PDF, text, lists and number converters.",
+      "image": "iib0011/omni-tools:0.7.0",
+      "digest": "sha256:85f0e052a97326396c753e39de0ef74631c0783999ccca81ebc36262903ec9fa",
+      "default_port": 8763,
+      "ports": [
+        "8763:80"
+      ],
+      "webui_path": "/",
+      "env": {},
+      "volumes": {},
+      "logo": "omni-tools",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/omnitools/docker-compose.yml"
+        ],
+        "image": "iib0011/omni-tools:0.7.0@sha256:85f0e052a97326396c753e39de0ef74631c0783999ccca81ebc36262903ec9fa",
+        "checks": {
+          "ports": "80/tcp in the container, published on 8763",
+          "folders": "none: files stay in the browser",
+          "runs_as": "root inside its container (nginx, workers drop rights)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": ""
+      }
+    },
+    {
+      "id": "pick-enclosed",
+      "name": "Enclosed",
+      "category": "utilities",
+      "description": "Share notes and files through links that are encrypted in the browser and can expire or burn after reading.",
+      "image": "corentinth/enclosed:1.16.1-rootless",
+      "digest": "sha256:26cfc00ba76f20b9ed7c5f867d241eddb02379c39090e9ad88c08c671d31d5e9",
+      "default_port": 8787,
+      "ports": [
+        "8787:8787"
+      ],
+      "webui_path": "/",
+      "env": {},
+      "volumes": {
+        "data": "/app/.data"
+      },
+      "logo": "enclosed",
+      "volume_owner": "100:101",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/enclosed/docker-compose.yml"
+        ],
+        "image": "corentinth/enclosed:1.16.1-rootless@sha256:26cfc00ba76f20b9ed7c5f867d241eddb02379c39090e9ad88c08c671d31d5e9",
+        "checks": {
+          "ports": "8787/tcp in the container, published on 8787",
+          "folders": "/app/.data in its own folder, handed to 100:101",
+          "runs_as": "nonroot (uid 100, gid 101, read from the image's /etc/passwd)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": "The rootless image is used; Umbrel runs it as 1000:1000, Kiboto keeps the image's own user."
+      }
+    },
+    {
+      "id": "pick-papra",
+      "name": "Papra",
+      "category": "cloud",
+      "description": "Simple document archive: upload papers and receipts, tag them and find them again by their text.",
+      "image": "ghcr.io/papra-hq/papra:26.7.1-rootless",
+      "digest": "sha256:d1f596a35332ad04d8a69d88a5e19bc82acd47f2bc2fe687dd2145b1ef5a8b19",
+      "default_port": 1221,
+      "ports": [
+        "1221:1221"
+      ],
+      "webui_path": "/",
+      "env": {
+        "AUTH_SECRET": "{{secret:auth_secret}}",
+        "APP_BASE_URL": "http://{{host}}:{{port}}"
+      },
+      "volumes": {
+        "data": "/app/app-data"
+      },
+      "logo": "papra",
+      "volume_owner": "999:999",
+      "address_bound": true,
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/papra/docker-compose.yml"
+        ],
+        "image": "ghcr.io/papra-hq/papra:26.7.1-rootless@sha256:d1f596a35332ad04d8a69d88a5e19bc82acd47f2bc2fe687dd2145b1ef5a8b19",
+        "checks": {
+          "ports": "1221/tcp in the container, published on 1221",
+          "folders": "/app/app-data (database and documents) in its own folder, handed to 999:999",
+          "runs_as": "nonroot (uid 999, gid 999, read from the image's /etc/passwd)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": "Sign-in secret made at install; the address people open it at is filled in from the installing browser."
+      }
+    },
+    {
+      "id": "pick-mstream",
+      "name": "mStream",
+      "category": "media",
+      "description": "Music streaming from your own collection to any browser or phone, with playlists and offline sync.",
+      "image": "linuxserver/mstream:6.36.1",
+      "digest": "sha256:fdf6c61c9f89593827f802c8ded8e53483363893c731a4f71974c7d8d4f6efe5",
+      "default_port": 8764,
+      "ports": [
+        "8764:3000"
+      ],
+      "webui_path": "/",
+      "env": {
+        "PUID": "1000",
+        "PGID": "100",
+        "TZ": "UTC"
+      },
+      "volumes": {
+        "config": "/config",
+        "music": "/music"
+      },
+      "logo": "mstream",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/mstream/docker-compose.yml"
+        ],
+        "image": "linuxserver/mstream:6.36.1@sha256:fdf6c61c9f89593827f802c8ded8e53483363893c731a4f71974c7d8d4f6efe5",
+        "checks": {
+          "ports": "3000/tcp in the container, published on 8764",
+          "folders": "/config and /music in its own folder; the Media shared folder is offered read-only at install",
+          "runs_as": "root at start, then the PUID user (linuxserver s6 images)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": "Umbrel mounts its shared downloads/music folder; here the install offers Media read-only instead."
+      }
+    },
+    {
+      "id": "pick-mazanoke",
+      "name": "Mazanoke",
+      "category": "photos",
+      "description": "Shrinks and converts photos in the browser (JPEG, PNG, WebP, HEIC) before you share them.",
+      "image": "ghcr.io/civilblur/mazanoke:v1.1.7",
+      "digest": "sha256:ca83cddd90cd1e4b43102884bf39025731a1c7569f3bbda9d6530de72528cbab",
+      "default_port": 8765,
+      "ports": [
+        "8765:80"
+      ],
+      "webui_path": "/",
+      "env": {},
+      "volumes": {},
+      "logo": "mazanoke",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/mazanoke/docker-compose.yml"
+        ],
+        "image": "ghcr.io/civilblur/mazanoke:v1.1.7@sha256:ca83cddd90cd1e4b43102884bf39025731a1c7569f3bbda9d6530de72528cbab",
+        "checks": {
+          "ports": "80/tcp in the container, published on 8765",
+          "folders": "none: photos stay in the browser",
+          "runs_as": "root inside its container (web server)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": ""
+      }
+    },
+    {
+      "id": "pick-super-productivity",
+      "name": "Super Productivity",
+      "category": "productivity",
+      "description": "To-do list with time tracking, focus timer and calendar view; tasks stay in your browser.",
+      "image": "johannesjo/super-productivity:v20.3.2",
+      "digest": "sha256:315030b85d5b9e48e4df050c1bb8f36f99dcf5f623bb96dfc9cf3eded9dde88c",
+      "default_port": 8766,
+      "ports": [
+        "8766:80"
+      ],
+      "webui_path": "/",
+      "env": {},
+      "volumes": {},
+      "logo": "super-productivity",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/super-productivity/docker-compose.yml"
+        ],
+        "image": "johannesjo/super-productivity:v20.3.2@sha256:315030b85d5b9e48e4df050c1bb8f36f99dcf5f623bb96dfc9cf3eded9dde88c",
+        "checks": {
+          "ports": "80/tcp in the container, published on 8766",
+          "folders": "none: tasks are kept in the browser",
+          "runs_as": "root inside its container (nginx, workers drop rights)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": ""
+      }
+    },
+    {
+      "id": "pick-libretranslate",
+      "name": "LibreTranslate",
+      "category": "ai",
+      "description": "Translates text and documents on the NAS itself, with no cloud service. The first start fetches the language models (several GB).",
+      "image": "libretranslate/libretranslate:v1.6.5",
+      "digest": "sha256:a3518195e4e810ba0d9dd251a851f24918059d757ef3c5cf8e0f881daf4242fc",
+      "default_port": 8767,
+      "ports": [
+        "8767:5000"
+      ],
+      "webui_path": "/",
+      "env": {},
+      "volumes": {
+        "models": "/home/libretranslate/.local"
+      },
+      "logo": "libretranslate",
+      "volume_owner": "1032:1032",
+      "review": {
+        "reviewed": "2026-12-15",
+        "sources": [
+          "https://github.com/getumbrel/umbrel-apps/blob/master/libretranslate/docker-compose.yml"
+        ],
+        "image": "libretranslate/libretranslate:v1.6.5@sha256:a3518195e4e810ba0d9dd251a851f24918059d757ef3c5cf8e0f881daf4242fc",
+        "checks": {
+          "ports": "5000/tcp in the container, published on 8767",
+          "folders": "/home/libretranslate/.local (language models) in its own folder, handed to 1032:1032",
+          "runs_as": "libretranslate (uid 1032, gid 1032, from its Dockerfile)",
+          "privileged": "no",
+          "host_network": "no",
+          "docker_socket": "no",
+          "devices": "no",
+          "cap_add": "none"
+        },
+        "notes": "Umbrel turns on API keys; left at the image's default (the web page works without a key)."
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "Dockge",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/dockge/docker-compose.yml",
+      "reason": "Docker socket, privileged Docker-in-Docker and host network"
+    },
+    {
+      "name": "Portainer",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/portainer/docker-compose.yml",
+      "reason": "Docker socket and privileged Docker-in-Docker"
+    },
+    {
+      "name": "Tailscale",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/tailscale/docker-compose.yml",
+      "reason": "host network, NET_ADMIN and /dev/net/tun"
+    },
+    {
+      "name": "WatchYourLAN",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/watch-your-lan/docker-compose.yml",
+      "reason": "host network"
+    },
+    {
+      "name": "scanservjs",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/scanservjs/docker-compose.yml",
+      "reason": "privileged with the host's /dev"
+    },
+    {
+      "name": "AnythingLLM",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/anything-llm/docker-compose.yml",
+      "reason": "SYS_ADMIN capability"
+    },
+    {
+      "name": "Lobe Chat",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/lobe-chat/docker-compose.yml",
+      "reason": "eight containers (database, cache, storage); not a small pick"
+    },
+    {
+      "name": "Jotty",
+      "source": "https://github.com/getumbrel/umbrel-apps/blob/master/jotty/docker-compose.yml",
+      "reason": "the image runs as root and Umbrel overrides its user; Kiboto keeps an image's own user"
+    }
+  ]
+}

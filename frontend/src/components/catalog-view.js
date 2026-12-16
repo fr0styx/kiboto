@@ -25,6 +25,15 @@ export const CATALOG_CATEGORIES = [
 ];
 const BY_ID = Object.fromEntries(CATALOG_CATEGORIES.map((c) => [c[0], c]));
 
+/** The "Kiboto picks" filter beside the categories (mkt-p): community apps Kiboto reviewed by hand. */
+export const PICKS = 'picks';
+
+/** Whether the app is a Kiboto pick (its own source, catalog_picks on the server). */
+export function isPick(app) {
+  const trust = app && app.trust;
+  return Boolean(app) && (app.source_id === PICKS || (trust && typeof trust === 'object' && trust.source === PICKS));
+}
+
 /** The category an app is listed under: its own when Kiboto knows it, else Other. */
 export function categoryOf(app) {
   const cat = app && app.category;
@@ -32,6 +41,7 @@ export function categoryOf(app) {
 }
 
 export function categoryLabel(cat) {
+  if (cat === PICKS) return t('kpk.label', 'Kiboto picks');
   const c = BY_ID[cat] || BY_ID.other;
   return t(c[1], c[2]);
 }
@@ -85,7 +95,9 @@ export function filterCatalog(apps, cat, query) {
     .trim()
     .toLowerCase();
   return (apps || []).filter((app) => {
-    if (cat && cat !== 'all' && categoryOf(app) !== cat) return false;
+    if (cat === PICKS) {
+      if (!isPick(app)) return false;
+    } else if (cat && cat !== 'all' && categoryOf(app) !== cat) return false;
     if (!q) return true;
     const hay = [
       app.name,
@@ -126,16 +138,18 @@ export function appLogoHtml(app) {
 const CURATED = ['curated', 'builtin', 'built-in', 'kiboto'];
 
 /** Whether Kiboto checked the app (its own catalog); false for community and added apps, null when
- *  the server says nothing about it. */
+ *  the server says nothing about it, or for a Kiboto pick (reviewed by hand, marked on its own). */
 export function isChecked(app) {
   const trust = app && app.trust;
-  if (!trust || typeof trust !== 'object') return null;
+  if (!trust || typeof trust !== 'object' || isPick(app)) return null;
   return CURATED.includes(String(trust.source || '').toLowerCase());
 }
 
 /** The one mark a card may carry (owner's answer, 8 Dec): "Not checked" on an app Kiboto did not
  *  check. Those come only from a community source someone turned on, or from a file added here. */
 export function notCheckedHtml(app) {
+  if (isPick(app))
+    return html`<span class="aps-mark" title="${t('kpk.mark_hint', 'Made by other people; Kiboto reviewed what it asks for before listing it')}" data-i18n-title="kpk.mark_hint">${t('kpk.mark', 'Kiboto pick')}</span>`;
   return isChecked(app) === false
     ? html`<span class="aps-mark" title="${t('aps.not_checked_hint', 'Made by other people; Kiboto did not review it')}" data-i18n-title="aps.not_checked_hint">${t('aps.not_checked', 'Not checked')}</span>`
     : '';

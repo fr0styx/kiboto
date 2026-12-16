@@ -529,6 +529,7 @@
   "frontend/src/__tests__/mktf_pc_backup.test.js": 0.5,
   "frontend/src/__tests__/mktk_desktop_sync.test.js": 0.5,
   "frontend/src/__tests__/mkti_jellyfin_tv.test.js": 0.8,
+  "frontend/src/__tests__/mktp_catalog_picks.test.js": 0.28,
   "frontend/src/__tests__/modules_dialog.test.js": 0.04,
   "frontend/src/__tests__/mounts_dialog.test.js": 0.04,
   "frontend/src/__tests__/move_in.test.js": 1.02,

@@ -1,7 +1,8 @@
 """What the catalog says about where an app comes from and what it may do, before it is installed.
 
 `trust` on every catalog entry: curated (Kiboto's own list, each one installed and tried before it
-was added) or community (a source someone added, a sideloaded file); whether its image is signed
+was added), picks (a Kiboto pick: a community app reviewed by hand, catalog_picks) or community
+(a source someone added, a sideloaded file); whether its image is signed
 (True or False only from a signature check of the exact digest it installs, kept by
 catalog_signature; None: not checked) and whether its maker signs at all (`signer`); the version this catalog installs and, when the last update check found
 one, the newest upstream; and a plain list of the powers over the machine it asks for.
@@ -113,6 +114,10 @@ def catalog_version(app: dict[str, Any]) -> str:
     image = str(app.get("image") or "")
     tag = _tag(image)
     digest = split_ref(pinned(image))[3] if app.get("source_id") == "builtin" and image else ""
+    if app.get("source_id") == "picks" and image:  # a Kiboto pick: the digest it was reviewed at
+        from backend.services import catalog_picks
+
+        digest = catalog_picks.digest_of(str(app.get("id") or ""))
     return f"{tag}@{digest.split(':', 1)[-1][:12]}" if digest else tag
 
 
@@ -142,7 +147,7 @@ def trust_of(app: dict[str, Any], upstream: dict[str, str] | None = None) -> dic
 
     kept = catalog_signature.cached(app)  # a check somebody ran for this digest; never a network call
     return {
-        "source": "curated" if app.get("source_id") == "builtin" else "community",
+        "source": {"builtin": "curated", "picks": "picks"}.get(str(app.get("source_id")), "community"),
         "signed": kept["signed"] if kept else None,
         "signature": kept["state"] if kept else None,  # verified, not_signed, mismatch: what the check said
         "signature_digest": (kept.get("digest") or None) if kept else None,  # the image that check was of

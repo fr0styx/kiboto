@@ -10,7 +10,7 @@
  */
 import { html } from '../html.js';
 import { t } from '../i18n.js';
-import { appLogoHtml, cardActionHtml, categoryLabel, categoryOf, isChecked } from './catalog-view.js';
+import { appLogoHtml, cardActionHtml, categoryLabel, categoryOf, isChecked, isPick } from './catalog-view.js';
 import { asksHtml } from './apps-requests.js';
 import { iconSvg } from './apps-icons.js';
 
@@ -227,7 +227,9 @@ function metaHtml(app) {
       ? html`<span class="aps-hero-checked">${iconSvg('shield', 'aps-hero-shield')}${t('aps.checked', 'Checked by Kiboto')}</span>`
       : checked === false
         ? t('aps.not_checked_long', 'Not checked: made by other people')
-        : '';
+        : isPick(app)
+          ? t('kpk.long', 'Kiboto pick: reviewed by Kiboto, made by other people')
+          : '';
   return source ? html`${categoryLabel(categoryOf(app))} · ${source}` : html`${categoryLabel(categoryOf(app))}`;
 }
 

@@ -622,6 +622,8 @@ Cameras: once the catalog's Frigate is installed, a Cameras app shows each camer
 
 Desktop widgets from apps: an app in the catalog can offer small cards for the desktop. Nothing shows until an administrator allows the app in Settings › Desktop and Start › Widgets, and only people who may open the app can add its widgets there. Each widget runs sandboxed in a frame of its own: it can't read Kiboto's page or cookies, and your sign-in is never sent to the app. A refresh keeps each card in its place. No catalog app offers a widget yet.
 
+Kiboto picks in App Center: a second catalog of ten community apps (Jackett, LibreSpeed, BentoPDF, OmniTools, Enclosed, Papra, mStream, Mazanoke, Super Productivity, LibreTranslate), each reviewed by hand before it was listed: its ports, its folders, the user it runs as, and that it asks for no special powers over the machine. Off until you turn it on in App Center › Settings; then a "Kiboto picks" filter shows them, each installs at the exact version that was reviewed, and Media (read-only) and Downloads are offered at install.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

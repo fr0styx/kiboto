@@ -15,6 +15,7 @@ from backend.config import DATA_DIR, docker_sock, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
 from backend.hardware.docker_stats import UnixHTTPConnection
 from backend.ignored_errors import ignored
+from backend.services import catalog_picks
 from backend.services.catalog_templates import CURATED_APP_CATALOG
 from backend.services.container_mutator import _docker_request, check_port_available, check_port_available_detailed
 from backend.state import add_event, event_text
@@ -249,6 +250,8 @@ def get_catalog_sources() -> list[dict[str, Any]]:
         for c in COMMUNITY_SOURCES
         if c["url"] not in known_urls and not any(s.get("id") == c["id"] for s in sources)
     ]
+    if not any(s.get("id") == catalog_picks.SOURCE_ID for s in sources):
+        added.append(catalog_picks.source())  # Kiboto picks (mkt-p), off until someone turns it on
     if added:
         sources.extend(added)
         save_catalog_sources(sources)
@@ -342,8 +345,8 @@ def sync_catalog_source(source_id: str) -> dict[str, Any]:
     if not src:
         raise ValueError(f"Source '{source_id}' not found.")
 
-    if src["id"] == "builtin":
-        src["item_count"] = len(CURATED_APP_CATALOG)
+    if src["id"] in ("builtin", catalog_picks.SOURCE_ID):  # both ship inside Kiboto: nothing to fetch
+        src["item_count"] = len(CURATED_APP_CATALOG if src["id"] == "builtin" else catalog_picks.apps())
         src["last_synced"] = int(time.time())
         src["status"] = "ok"
         src["error"] = None
@@ -699,9 +702,12 @@ def get_all_catalog_apps() -> list[dict[str, Any]]:
             item.pop("seed_files", None)  # starter files stay on the server
             apps.append(item)
 
-    # 2. Custom Sources
+    # 2. Custom Sources (Kiboto picks are read from Kiboto itself, mkt-p)
     for src in sources:
         if src["id"] == "builtin" or not src.get("enabled", True):
+            continue
+        if src["id"] == catalog_picks.SOURCE_ID:
+            apps.extend(catalog_picks.apps())
             continue
         cache_file = os.path.join(CATALOG_CACHE_DIR, f"{src['id']}.json")
         cached = read_json(cache_file, [])
@@ -721,6 +727,10 @@ def get_catalog_app(app_id: str) -> dict[str, Any] | None:
 
     for app in get_all_catalog_apps():
         if app["id"] == app_id:
+            if app.get("source_id") == catalog_picks.SOURCE_ID:  # installed at the digest it was reviewed at
+                from backend.services.image_ref import with_digest
+
+                return {**app, "image": with_digest(app["image"], catalog_picks.digest_of(app_id))}
             if app.get("source_id") != "builtin":
                 return dict(app)
             # the listing leaves out starter files (seed_files); the install needs them

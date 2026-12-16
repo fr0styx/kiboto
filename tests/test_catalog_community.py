@@ -50,4 +50,4 @@ def test_no_duplicate_when_the_url_is_already_configured(tmp_path, monkeypatch):
             f,
         )
     ids = [s["id"] for s in app_catalog.get_catalog_sources()]
-    assert ids == ["builtin", "mine"]
+    assert ids == ["builtin", "mine", "picks"]  # Kiboto picks (mkt-p) are offered, off

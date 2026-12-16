@@ -699,8 +699,10 @@ export async function renderAppsSettings(win, ctx) {
   if (!ctx.manage) return;
   lockAccess(win, ctx.admin);
   const mount = win.querySelector('#aps-community-mount');
-  import('./catalog-community.js') // the community catalog's switch, off by default (C11)
-    .then((m) => m.renderCommunitySwitch(ctx.reloadCatalog, mount))
+  import('./catalog-community.js') // the community catalog's and Kiboto picks' switches, off by default (C11, mkt-p)
+    .then((m) =>
+      Promise.all([m.renderCommunitySwitch(ctx.reloadCatalog, mount), m.renderPicksSwitch(ctx.reloadCatalog, mount)])
+    )
     .catch(() => {});
   const reads = [
     api.get('/api/docker/app-center/settings').then((s) => showHousehold(win, s)),

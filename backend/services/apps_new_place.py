@@ -248,9 +248,9 @@ def set_offered(items: list[dict[str, Any]], who: Any = None) -> list[dict[str, 
 
 def offers_for(app: dict[str, Any], known: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """The offered shared folders an install of `app` lists: {name, read_only, target, path}, only
-    for an app of Kiboto's own catalog and only folders that exist; the media folder an app already
-    reads as its library is left out (it has it already)."""
-    if not app or app.get("source_id", "builtin") != "builtin":
+    for an app of Kiboto's own catalog or a Kiboto pick (mkt-p) and only folders that exist; the
+    media folder an app already reads as its library is left out (it has it already)."""
+    if not app or app.get("source_id", "builtin") not in ("builtin", "picks"):
         return []
     from backend.services.app_catalog import media_library_bind
 
