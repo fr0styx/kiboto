@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1414 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1417 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -606,6 +606,11 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/desktop-sync` | any of `shares:read`, `storage:read`, `system:view` | Syncthing on this NAS: whether it is installed and connected, the reader's folders and computers |
+| `POST` | `/api/v1/desktop-sync/computers` | any of `shares:user_write`, `files:write`, `storage:admin` | Adds the reader's computer and shares the folders they picked (only folders they may change) |
+| `DELETE` | `/api/v1/desktop-sync/computers/{device_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Takes the reader's computer out of Syncthing; the files on both sides stay |
+| `POST` | `/api/v1/desktop-sync/connect` | `system:config` | Reads Syncthing's API key from its own settings and keeps it sealed |
+| `POST` | `/api/v1/desktop-sync/disconnect` | `system:config` | Forgets Syncthing's key; its computers and folders stay |
 | `GET` | `/api/v1/fs/versions` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | The item's earlier versions, and what this person may do with them |
 | `GET` | `/api/v1/fs/versions/available` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Whether the file or folder has earlier versions, and how many (FM-1), for "Earlier versions" in the menu; a folder's only for someone who… |
 | `GET` | `/api/v1/fs/versions/download` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Download Version |
@@ -1217,8 +1222,6 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/kept-copies` | any of `backup:read`, `storage:read` | Lists the folders restores, rollbacks and conversions kept aside, with their size and age |
 | `DELETE` | `/api/v1/kept-copies/{copy_id}` | any of `backup:manage`, `storage:admin` | Deletes one kept copy for good, as a job; only a folder with a kept copy's name on the storage |
-| `GET` | `/api/v1/snapshots/locks` | any of `backup:read`, `storage:read` | Each pool's "Lock new snapshots for" and what its time-locked snapshots hold (as last measured, when the drives were awake: this reads no… |
-| `PUT` | `/api/v1/snapshots/locks` | `storage:admin` | Sets how long new snapshots of a pool's folders are locked |
 | `GET` | `/api/v1/snapshots/mine` | signed in | Mine |
 | `GET` | `/api/v1/snapshots/mine/{name}/browse` | signed in | Mine Browse |
 | `POST` | `/api/v1/snapshots/mine/{name}/restore` | signed in | Mine Restore |

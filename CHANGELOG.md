@@ -610,6 +610,8 @@ Storage: time-locked snapshots. Settings › Storage › Locked snapshots sets, 
 
 Storage: the Locked snapshots card shows how much each pool's locked snapshots hold and until when, and a pool over 85% full where they hold more than a tenth of it gets a Storage notice with the size and the date. A locked snapshot in Backup shows its lock and the day it can be deleted from.
 
+Sync with your computer (Settings › Shared folders › Ways to connect): folders on the NAS kept the same on Windows, Mac and Linux computers with the catalog's Syncthing app. Its install can now put Home folders on the homes folder so each person syncs their own home. An administrator connects Kiboto, which reads Syncthing's own key from its settings and keeps it sealed. Each person sees their own computers and folders as up to date, syncing, needing a look or not connected, and adds a computer with this NAS's Syncthing ID (text and QR code) and the folders they may change.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

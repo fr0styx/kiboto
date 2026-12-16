@@ -28,6 +28,7 @@ from backend.api.console_share import router as console_share_router
 from backend.api.damaged_files import router as damaged_files_router
 from backend.api.ddns import router as ddns_router
 from backend.api.desktop_lock import router as desktop_lock_router
+from backend.api.desktop_sync import router as desktop_sync_router
 from backend.api.diagnostics import router as diagnostics_router
 from backend.api.dlna import router as dlna_router
 from backend.api.docker import router as docker_router
@@ -174,6 +175,7 @@ api_router.include_router(encrypted_folders_router)
 api_router.include_router(media_router)
 api_router.include_router(media_progress_router)  # the video player's progress, next episode, outside services
 api_router.include_router(jellyfin_tv_router)  # Videos › TV and My account › TV on Jellyfin (mkt-i)
+api_router.include_router(desktop_sync_router)  # Sync with your computer on Syncthing (mkt-k)
 api_router.include_router(videos_router)  # the Videos app's home, posters and captions by Kib
 api_router.include_router(videos_lists_router)  # the Videos app's marks and lists
 api_router.include_router(videos_online_router)  # Videos online details, age limits, subtitles

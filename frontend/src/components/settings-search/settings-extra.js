@@ -54,6 +54,13 @@ export const DRAWN = [
   ['tiering-card', 'tier.title', 'Old files move to the slower drives', '', ''],
   ['iscsi-card', 'iscsi.title', 'Disks for other computers (iSCSI)', '', ''],
   [
+    'desktop-sync-mount',
+    'dsync.title',
+    'Sync with your computer',
+    'dsync.search_desc',
+    'Folders kept the same on your Windows, Mac or Linux computer by the Syncthing app.',
+  ],
+  [
     'server-zone-mount',
     'setb.zone_title',
     'Time zone of the NAS',

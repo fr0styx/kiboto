@@ -1,0 +1,38 @@
+/* Sync with your computer (desktop-sync.js, mkt-k): computers and folders Syncthing keeps the same. Loads
+   with that code. Tokens only, nothing forced: every theme, light included, and the window glass come from them. */
+.dsy-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.dsy-bar .btn-pill-toggle, .dsy-solo, .dsy-form .btn-pill-toggle { flex-shrink: 0; min-width: 24px; text-decoration: none; }
+.dsy-solo, .dsy-form .btn-pill-toggle { align-self: flex-start; }
+.dsy-head { margin: 14px 0 6px; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.dsy-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dsy-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-glaze-5); }
+.dsy-folder { grid-template-columns: minmax(0, 1fr) auto; }
+.dsy-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dsy-strong { font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.dsy-soft { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.dsy-row .dsy-tag { justify-self: start; white-space: nowrap; text-transform: none; }
+.dsy-remove { flex-shrink: 0; min-width: 24px; min-height: 28px; }
+.dsy-box { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 10px; display: flex; flex-direction: column; gap: 12px; }
+.dsy-box[hidden] { display: none; }
+.dsy-steps { margin: 0; padding-left: 22px; list-style: decimal; display: flex; flex-direction: column; gap: 10px; color: var(--kb-text-strong); }
+.dsy-steps > li { display: list-item; line-height: 1.45; }
+.dsy-code { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.dsy-id { user-select: all; }
+.dsy-qr { display: block; width: 112px; margin-top: 6px; }
+.dsy-qr svg { display: block; width: 100%; height: auto; }
+.dsy-form { display: flex; flex-direction: column; gap: 10px; max-width: 460px; }
+.dsy-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.dsy-picks { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.dsy-pick { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--kb-text-strong); }
+.dsy-pick input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; }
+.dsy-warn { margin: 0 0 10px; color: var(--kb-text-warn); }
+.dsy-said { margin: 0; color: var(--kb-text-crit); }
+.dsy-said[hidden] { display: none; }
+
+/* phones: each computer a small card, its button on its own line */
+@media (max-width: 600px) {
+  .dsy-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .dsy-remove { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
+  .dsy-bar .btn-pill-toggle, .dsy-solo, .dsy-form .btn-pill-toggle { min-height: 44px; }
+  .dsy-pick { min-height: 44px; }
+}

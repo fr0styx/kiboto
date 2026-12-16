@@ -30,6 +30,7 @@ function folderLabel(label) {
     'Original photos': t('catalog.sf_originals', 'Original photos'),
     Files: t('catalog.sf_files', 'Files'),
     'Synced folders': t('catalog.sf_synced', 'Synced folders'),
+    'Home folders': t('catalog.sf_homes', 'Home folders'),
     'Files to browse': t('catalog.sf_browse', 'Files to browse'),
     'PC backups': t('catalog.sf_pc_backups', 'PC backups'),
   };
