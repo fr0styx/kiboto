@@ -41,6 +41,7 @@ export const PARTS = {
   // the Settings window's markup is put in the page by management-dom.js, which waits for these words first
   settings: ['src/components/management.js', 'src/windows/management-window.html'],
   terminal: ['src/components/terminal-app/terminal-app.js'],
+  contacts: ['src/components/contacts-app/contacts-app.js'],
   videos: ['src/components/videos/videos-app.js'],
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
 };

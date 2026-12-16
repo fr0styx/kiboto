@@ -110,6 +110,7 @@ NEVER = (
     "/api/ai",
     "/api/mcp",
     "/api/calendar",
+    "/api/contacts",
     "/api/immich",
     "/api/cast",
     "/api/watch",

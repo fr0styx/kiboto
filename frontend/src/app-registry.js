@@ -115,6 +115,17 @@ export const APPS = [
     route: 'terminal',
     windowId: 'terminal',
   },
+  {
+    id: 'contacts',
+    kind: 'app',
+    title: () => t('ct.title', 'Contacts'),
+    subtitle: () => t('ct.sub', 'Personal and household address books'),
+    icon: '#i-contacts',
+    group: 'files',
+    keywords: ['contacts', 'address book', 'people', 'phonebook', 'carddav', 'vcard', 'birthdays'],
+    route: 'contacts',
+    windowId: 'contacts',
+  },
   // Installed apps
   {
     id: 'containers',

@@ -651,6 +651,48 @@
     "title": "AddOrUpdateCalendarFeedResponseFeed",
     "type": "object"
    },
+   "AddressItem": {
+    "properties": {
+     "city": {
+      "default": "",
+      "maxLength": 128,
+      "title": "City",
+      "type": "string"
+     },
+     "country": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Country",
+      "type": "string"
+     },
+     "postal": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Postal",
+      "type": "string"
+     },
+     "region": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Region",
+      "type": "string"
+     },
+     "street": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Street",
+      "type": "string"
+     },
+     "type": {
+      "default": "home",
+      "maxLength": 32,
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "title": "AddressItem",
+    "type": "object"
+   },
    "AdminPassword": {
     "description": "An administrator's password (and code); someone who is not an administrator names the\nadministrator whose password it is. The same fields as a terminal's permit asks for.",
     "properties": {
@@ -6163,6 +6205,106 @@
      }
     },
     "title": "ConnectionIn",
+    "type": "object"
+   },
+   "ContactWrite": {
+    "properties": {
+     "addresses": {
+      "items": {
+       "$ref": "#/components/schemas/AddressItem"
+      },
+      "maxItems": 10,
+      "title": "Addresses",
+      "type": "array"
+     },
+     "birthday": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Birthday",
+      "type": "string"
+     },
+     "emails": {
+      "items": {
+       "$ref": "#/components/schemas/TypedValue"
+      },
+      "maxItems": 20,
+      "title": "Emails",
+      "type": "array"
+     },
+     "first_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "First Name",
+      "type": "string"
+     },
+     "fn": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Fn",
+      "type": "string"
+     },
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Groups",
+      "type": "array"
+     },
+     "if_match": {
+      "default": "",
+      "maxLength": 128,
+      "title": "If Match",
+      "type": "string"
+     },
+     "last_name": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Last Name",
+      "type": "string"
+     },
+     "nickname": {
+      "default": "",
+      "maxLength": 128,
+      "title": "Nickname",
+      "type": "string"
+     },
+     "notes": {
+      "default": "",
+      "maxLength": 8192,
+      "title": "Notes",
+      "type": "string"
+     },
+     "org": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Org",
+      "type": "string"
+     },
+     "phones": {
+      "items": {
+       "$ref": "#/components/schemas/TypedValue"
+      },
+      "maxItems": 20,
+      "title": "Phones",
+      "type": "array"
+     },
+     "title": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Title",
+      "type": "string"
+     },
+     "urls": {
+      "items": {
+       "$ref": "#/components/schemas/TypedValue"
+      },
+      "maxItems": 10,
+      "title": "Urls",
+      "type": "array"
+     }
+    },
+    "title": "ContactWrite",
     "type": "object"
    },
    "ContainerExecRequest": {
@@ -41635,6 +41777,21 @@
     "title": "ImmichConnect",
     "type": "object"
    },
+   "ImportVcfRequest": {
+    "properties": {
+     "vcf": {
+      "maxLength": 10485760,
+      "minLength": 1,
+      "title": "Vcf",
+      "type": "string"
+     }
+    },
+    "required": [
+     "vcf"
+    ],
+    "title": "ImportVcfRequest",
+    "type": "object"
+   },
    "ImportVmResponse": {
     "additionalProperties": true,
     "description": "POST /vms/import",
@@ -49164,6 +49321,28 @@
      "threads"
     ],
     "title": "MemorySample",
+    "type": "object"
+   },
+   "MergeRequest": {
+    "properties": {
+     "primary_name": {
+      "maxLength": 180,
+      "minLength": 1,
+      "title": "Primary Name",
+      "type": "string"
+     },
+     "secondary_name": {
+      "maxLength": 180,
+      "minLength": 1,
+      "title": "Secondary Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "primary_name",
+     "secondary_name"
+    ],
+    "title": "MergeRequest",
     "type": "object"
    },
    "MetricsNetworkTopologyResponse": {
@@ -77791,6 +77970,24 @@
     "title": "TypeTextResponse",
     "type": "object"
    },
+   "TypedValue": {
+    "properties": {
+     "type": {
+      "default": "home",
+      "maxLength": 32,
+      "title": "Type",
+      "type": "string"
+     },
+     "value": {
+      "default": "",
+      "maxLength": 512,
+      "title": "Value",
+      "type": "string"
+     }
+    },
+    "title": "TypedValue",
+    "type": "object"
+   },
    "UnlockIn": {
     "properties": {
      "current_password": {
@@ -96281,6 +96478,748 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/contacts/overview": {
+   "get": {
+    "description": "Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status.",
+    "operationId": "get_contacts_overview_api_v1_contacts_overview_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "book",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Book"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 200,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "group",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 100,
+       "title": "Group",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Contacts Overview Api V1 Contacts Overview Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Contacts Overview",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}": {
+   "post": {
+    "description": "Creates a new contact in My Contacts (`contacts`) or shared `household` book.",
+    "operationId": "create_contact_api_v1_contacts__book__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContactWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Contact Api V1 Contacts  Book  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Contact",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/deleted": {
+   "delete": {
+    "description": "Permanently empties Recently Deleted for `book`.",
+    "operationId": "empty_deleted_contacts_api_v1_contacts__book__deleted_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Empty Deleted Contacts Api V1 Contacts  Book  Deleted Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Empty Deleted Contacts",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "get": {
+    "description": "Lists 30-day Recently Deleted contacts for an editable address book.",
+    "operationId": "list_deleted_contacts_api_v1_contacts__book__deleted_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Deleted Contacts Api V1 Contacts  Book  Deleted Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Deleted Contacts",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/deleted/{deleted_id}": {
+   "delete": {
+    "description": "Permanently deletes one contact from Recently Deleted.",
+    "operationId": "purge_one_deleted_contact_api_v1_contacts__book__deleted__deleted_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deleted_id",
+      "required": true,
+      "schema": {
+       "title": "Deleted Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Purge One Deleted Contact Api V1 Contacts  Book  Deleted  Deleted Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Purge One Deleted Contact",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/deleted/{deleted_id}/restore": {
+   "post": {
+    "description": "Restores a contact from Recently Deleted back into the active address book.",
+    "operationId": "restore_deleted_contact_api_v1_contacts__book__deleted__deleted_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deleted_id",
+      "required": true,
+      "schema": {
+       "title": "Deleted Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Restore Deleted Contact Api V1 Contacts  Book  Deleted  Deleted Id  Restore Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Deleted Contact",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/duplicates": {
+   "get": {
+    "description": "Returns likely duplicate contact clusters in `book` for safe review and merging.",
+    "operationId": "get_duplicate_contacts_api_v1_contacts__book__duplicates_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Duplicate Contacts Api V1 Contacts  Book  Duplicates Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Duplicate Contacts",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/export.vcf": {
+   "get": {
+    "description": "Exports all contacts in `book` as a standard `.vcf` vCard file.",
+    "operationId": "export_contacts_vcf_api_v1_contacts__book__export_vcf_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Contacts Vcf",
+    "tags": [
+     "Contacts"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/import": {
+   "post": {
+    "description": "Imports one or more vCards from `.vcf` text into `book`.",
+    "operationId": "import_contacts_vcf_api_v1_contacts__book__import_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportVcfRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "integer"
+         },
+         "title": "Response Import Contacts Vcf Api V1 Contacts  Book  Import Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Contacts Vcf",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/merge": {
+   "post": {
+    "description": "Merges `secondary_name` into `primary_name` and moves secondary to Recently Deleted.",
+    "operationId": "merge_duplicate_contacts_api_v1_contacts__book__merge_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MergeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Merge Duplicate Contacts Api V1 Contacts  Book  Merge Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Merge Duplicate Contacts",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/contacts/{book}/{name}": {
+   "delete": {
+    "description": "Soft-deletes a contact into 30-day Recently Deleted.",
+    "operationId": "delete_contact_api_v1_contacts__book___name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Contact Api V1 Contacts  Book   Name  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Contact",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "put": {
+    "description": "Updates an existing contact while preserving unknown phone/CardDAV vCard properties.",
+    "operationId": "update_contact_api_v1_contacts__book___name__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "book",
+      "required": true,
+      "schema": {
+       "enum": [
+        "contacts",
+        "household"
+       ],
+       "title": "Book",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContactWrite"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Update Contact Api V1 Contacts  Book   Name  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Contact",
+    "tags": [
+     "Contacts"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },
