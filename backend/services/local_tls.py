@@ -89,6 +89,10 @@ def wanted_names() -> tuple[list[str], list[str]]:
         from backend.services import nas_name
 
         names |= {f"{n}.local" for n in nas_name.answering_names(nas_name.config())}
+    with contextlib.suppress(Exception):  # the apps' own names (app_names.py), when turned on
+        from backend.services import app_names_store, nas_name
+
+        names |= {f"{n}.local" for n in app_names_store.local_labels(nas_name.answering_names(nas_name.config())[0])}
     extra = str(getattr(SETTINGS, "tls_extra_names", "") or "")
     names |= {n.strip().lower() for n in extra.split(",") if n.strip()}
     ips = {"127.0.0.1", "::1"}

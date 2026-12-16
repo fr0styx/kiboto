@@ -701,6 +701,14 @@
           "note": "A new app is seen by administrators only until they share it with people or groups; right after an install, Kiboto offers that step (skippable, nothing shared by itself). Who can open it see it in My apps (a window in their dock) and get past Kiboto's sign-in in front of it; who can look after it may also restart it, read its logs and update it, never its settings, folders or ports. Kiboto checks every one of these on the server, and an app that is not theirs answers like one that is not there. \"Only through Kiboto's sign-in\" is off for every app: turned on, the app's address asks for a Kiboto account first, at home too, and its other ports close; apps with their own clients (TV and phone apps, DLNA) can stop working. It needs Kiboto's firewall (Kiboto OS). Apps connected to family sign-in from now on let in only the people they are shared with; apps connected before keep letting the family in. Kiboto's own parts are never shared or closed off. Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "app_own_names",
+          "name": "Each app at a name of its own, over HTTPS",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off for every app until an administrator turns it on in the app's Who can open sheet (Address). A web app then answers at <name>-<nas>.local at home, announced by Find this NAS by name and covered by the machine's own certificate, and, while HTTPS with Let's Encrypt is on, at <name>.<that name> too: the certificate is asked again once to cover one label under the name (with Cloudflare that name also needs a DNS record pointing at the NAS). Kiboto's web port serves it, with Kiboto's sign-in always in front, and only from where the app may be reached: the home network, and Tailscale or NetBird when the app is open to the private network. Only names Kiboto keeps lead to an app; any other address opens Kiboto as before. A name another app holds, the NAS's own names and names kept for Kiboto are refused, and Kiboto's own parts and apps without a web page get none. Tried in tests."
+        },
+        {
           "id": "apps_page_arrangement",
           "name": "App Center: a list or cards, \"Needs a look\", folders, pins and notes",
           "beside": "yes",

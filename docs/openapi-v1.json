@@ -1035,6 +1035,59 @@
     "title": "AppAccessRowOut",
     "type": "object"
    },
+   "AppAddressIn": {
+    "properties": {
+     "label": {
+      "description": "the name: 1 to 32 small letters, digits or dashes",
+      "maxLength": 32,
+      "title": "Label",
+      "type": "string"
+     },
+     "on": {
+      "description": "the app answers at its own name (off until turned on)",
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on",
+     "label"
+    ],
+    "title": "AppAddressIn",
+    "type": "object"
+   },
+   "AppAddressOut": {
+    "properties": {
+     "addresses": {
+      "description": "where the app answers by its name (or would, when on)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Addresses",
+      "type": "array"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "on",
+     "label",
+     "addresses"
+    ],
+    "title": "AppAddressOut",
+    "type": "object"
+   },
    "AppBackupRequest": {
     "properties": {
      "custom_name": {
@@ -97591,6 +97644,110 @@
      }
     },
     "summary": "Put App Access",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{name}/address": {
+   "get": {
+    "description": "The app's own name (per-app HTTPS names): whether it is on and the addresses it answers at,\nalways behind Kiboto's sign-in and reachable as the app's own reach allows.",
+    "operationId": "get_app_address_api_v1_docker_apps__name__address_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppAddressOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get App Address",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Turns the app's own name on or off, or changes it. Refused for names another app holds, the\nNAS's own names, names kept for Kiboto, Kiboto's own parts and apps without a web page.",
+    "operationId": "put_app_address_api_v1_docker_apps__name__address_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppAddressIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppAddressOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Address",
     "tags": [
      "Docker Containers & Stacks"
     ],

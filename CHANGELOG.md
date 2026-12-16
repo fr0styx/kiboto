@@ -632,6 +632,8 @@ My account › Connected services has Sync with your computer for every adult: y
 
 Video settings › TV: when Jellyfin's SSO plugin is missing and Jellyfin's official plugin repository offers it, an administrator can click Install sign-in plugin; Jellyfin installs it itself, and Kiboto's sign-in is set up after Jellyfin restarts. Nothing installs without that click, and plugins from other repositories are never used.
 
+Apps at a name of their own: an administrator can give an installed web app its own address in its Who can open sheet (Address), such as photos-kiboto.local at home and, with HTTPS at home through Let's Encrypt, photos.<your name>. Off for every app until turned on. Kiboto's sign-in always comes first, and the name works only from where the app may be reached (the home network, and Tailscale or NetBird for apps open to your private network). Names another app uses, the NAS's own names and names kept for Kiboto are refused.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

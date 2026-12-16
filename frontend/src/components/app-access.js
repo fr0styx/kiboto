@@ -18,6 +18,7 @@ import { showToast } from '../toast.js';
 import { serverSaid } from '../server-text.js';
 import { choicesOf, teamOf, whoFieldHtml, whoLine, whoOf, wireWho } from './app-access-who.js';
 import { sheetHeadHtml, wireSheetX } from './sheet-head.js';
+import { addressError, addressHtml, addressUrl, mayName, readAddress } from './app-address.js';
 
 export const MODES = ['home', 'private', 'public'];
 
@@ -196,8 +197,8 @@ export function teamRowHtml(view) {
   )}</button></div>`;
 }
 
-/** The dialog's inside for a view from the server. */
-export function bodyHtml(view, picked = view.mode) {
+/** The dialog's inside for a view from the server (and the app's own name, for administrators). */
+export function bodyHtml(view, picked = view.mode, addr = null) {
   const use = hasUse(view);
   const head = sheetHeadHtml({
     icon: 'who',
@@ -215,6 +216,7 @@ export function bodyHtml(view, picked = view.mode) {
     ${use ? signInOnlyHtml(view) : ''}
     ${urlHtml(view)}
     ${problemsHtml(view)}
+    ${addressHtml(addr)}
     <p class="aa-msg" id="aa-msg" role="status" aria-live="polite"></p>
     <div class="aa-actions kb-sheet-acts">
       <button type="button" class="btn-pill-toggle" id="aa-close">${escapeHtml(t('common.cancel', 'Cancel'))}</button>
@@ -249,8 +251,10 @@ export async function openAppAccess(appName) {
   if (typeof dlg.showModal === 'function') dlg.showModal();
   else dlg.setAttribute('open', '');
 
+  /** @type {any} */
+  let addr = null;
   const draw = (view) => {
-    form.innerHTML = bodyHtml(view);
+    form.innerHTML = bodyHtml(view, view.mode, addr);
     const q = (sel) => /** @type {any} */ (form.querySelector(sel));
     q('#aa-close').addEventListener('click', shut);
     const readWho = wireWho(form, view);
@@ -288,7 +292,20 @@ export async function openAppAccess(appName) {
       q('#aa-save').disabled = true;
       q('#aa-msg').textContent = t('appaccess.saving', 'Saving…');
       try {
-        draw(await api.put(accessUrl(view.name), body));
+        const saved = await api.put(accessUrl(view.name), body);
+        const named = readAddress(form, addr);
+        if (named) {
+          try {
+            addr = await api.put(addressUrl(view.name), named);
+          } catch (err) {
+            draw(saved);
+            const e3 = /** @type {any} */ (err);
+            q('#aa-msg').textContent =
+              addressError(e3?.error) || serverSaid(e3?.body, e3 instanceof Error ? e3.message : String(e3));
+            return;
+          }
+        }
+        draw(saved);
         showToast(t('appaccess.saved', 'Saved'), 'success');
       } catch (err) {
         const e2 = /** @type {any} */ (err);
@@ -301,7 +318,12 @@ export async function openAppAccess(appName) {
   };
 
   try {
-    draw(await api.get(accessUrl(appName)));
+    const [view, named] = await Promise.all([
+      api.get(accessUrl(appName)),
+      mayName() ? api.get(addressUrl(appName)).catch(() => null) : null,
+    ]);
+    addr = named;
+    draw(view);
   } catch (err) {
     const e2 = /** @type {any} */ (err);
     const why = serverSaid(e2?.body, e2 instanceof Error ? e2.message : String(e2));

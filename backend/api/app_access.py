@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, said
-from backend.services import app_access, app_access_store, family_signin
+from backend.services import app_access, app_access_store, app_names, family_signin
 
 router = APIRouter(tags=["Docker Containers & Stacks"])
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
@@ -129,3 +129,53 @@ async def put_app_start_group(
     actor = getattr(principal, "username", "") or ""
     await asyncio.to_thread(app_access_store.set_start_group, name, req.group, actor)
     return {"name": name, "group": req.group}
+
+
+class AppAddressIn(BaseModel):
+    on: bool = Field(description="the app answers at its own name (off until turned on)")
+    label: str = Field(max_length=32, description="the name: 1 to 32 small letters, digits or dashes")
+
+
+class AppAddressOut(BaseModel):
+    name: str
+    on: bool
+    label: str
+    addresses: list[str] = Field(description="where the app answers by its name (or would, when on)")
+
+
+def _address_refused(e: app_names.AddressError) -> ApiError:
+    return ApiError(e.status, str(e), f"app_name_{e.code}")
+
+
+@router.get(
+    "/docker/apps/{name}/address",
+    response_model=AppAddressOut,
+    dependencies=[Depends(require_scope("system:config"))],
+)
+async def get_app_address(name: str) -> dict[str, Any]:
+    """The app's own name (per-app HTTPS names): whether it is on and the addresses it answers at,
+    always behind Kiboto's sign-in and reachable as the app's own reach allows."""
+    _name_ok(name)
+    return await asyncio.to_thread(app_names.view, name)
+
+
+@router.put(
+    "/docker/apps/{name}/address",
+    response_model=AppAddressOut,
+    dependencies=[Depends(require_scope("system:config"))],
+)
+async def put_app_address(
+    name: str, req: AppAddressIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Turns the app's own name on or off, or changes it. Refused for names another app holds, the
+    NAS's own names, names kept for Kiboto, Kiboto's own parts and apps without a web page."""
+    _name_ok(name)
+    actor = getattr(principal, "username", "") or ""
+    try:
+        view = await asyncio.to_thread(app_names.change, name, req.on, req.label, actor)
+    except app_names.AddressError as e:
+        raise _address_refused(e) from None
+    from backend.api.https import check_local
+
+    await check_local()  # the machine's own certificate covers the name at once
+    return view

@@ -31,6 +31,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "app_own_names": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "app_restore_one": {
    "beside": "check",
    "linux": "check",

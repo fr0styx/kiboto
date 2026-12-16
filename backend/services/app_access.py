@@ -354,8 +354,9 @@ def who(name: str) -> dict[str, Any]:
     return value
 
 
-def gate_for(name: str, funnel_port: int, home: bool = False) -> app_gate.GateApp:
-    """The gate of an app: on a Funnel port, or (home) on its own port at home."""
+def gate_for(name: str, funnel_port: int, home: bool = False, by_name: bool = False) -> app_gate.GateApp:
+    """The gate of an app: on a Funnel port, (home) on its own port at home, or (by_name) at its own
+    name on Kiboto's web port."""
     return app_gate.GateApp(
         app=name,
         funnel_port=funnel_port,
@@ -363,6 +364,7 @@ def gate_for(name: str, funnel_port: int, home: bool = False) -> app_gate.GateAp
         who=lambda: {**who(name), "outside": not home},  # a Funnel gate: kids and guests by name only
         hooks=hooks(),
         home=home,
+        by_name=by_name,
     )
 
 

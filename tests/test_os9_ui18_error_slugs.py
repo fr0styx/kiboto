@@ -19,6 +19,9 @@ WORDED_ELSEWHERE |= {
     for k in ("ambiguous", "elsewhere", "failed", "no_member", "no_status", "not_out", "not_there", "read_only")
 }
 
+# an app's own name (mkt-q): app-address.js addressError words its refusals (appaddr.*)
+WORDED_ELSEWHERE |= {f"app_name_{k}" for k in ("bad", "reserved", "taken", "no_web", "kiboto", "missing")}
+
 
 def _messages() -> set[str]:
     text = (ROOT / "frontend" / "src" / "error-text.js").read_text(encoding="utf-8")
@@ -31,6 +34,7 @@ def _messages() -> set[str]:
 FAMILIES = {
     "list_": ("backend/services/video_lists.py", "ListError"),
     "drive_out_": ("backend/hardware/pal/drive_out.py", "_refuse"),  # drvcv-i: taking a drive out of use
+    "app_name_": ("backend/services/app_names.py", "AddressError"),  # mkt-q: an app's own name
 }
 
 

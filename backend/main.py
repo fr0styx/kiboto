@@ -1290,6 +1290,11 @@ from backend.auth import BodySizeLimit, JsonGzip  # noqa: E402
 app.add_middleware(JsonGzip)  # JSON answers gzipped; streams and files untouched (PERF-25)
 app.add_middleware(BodySizeLimit)
 
+# An app's own name (off until turned on) goes to its sign-in gate; any other Host to Kiboto
+from backend.services.app_names import ByName  # noqa: E402
+
+app.add_middleware(ByName)
+
 # A plain request from another machine goes to https:// on the same port (built-in HTTPS; outermost)
 from backend.web_front import RedirectToHttps  # noqa: E402
 

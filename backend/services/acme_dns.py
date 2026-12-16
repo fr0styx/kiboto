@@ -57,6 +57,7 @@ def _defaults() -> dict[str, Any]:
         "last_try": 0.0,
         "last_error": "",
         "issued_at": 0.0,
+        "wildcard": False,
     }
 
 
@@ -265,19 +266,26 @@ def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep
             raise RuntimeError("Set up Dynamic DNS first: the certificate is for that name.")
         acme = Acme(LE_STAGING if st["staging"] else LE, _account_key(), http3)
         acme.account()
-        _s, order, h = acme.post(acme.dir["newOrder"], {"identifiers": [{"type": "dns", "value": hostname}]})
+        names = [hostname, f"*.{hostname}"] if apps_named() else [hostname]
+        _s, order, h = acme.post(acme.dir["newOrder"], {"identifiers": [{"type": "dns", "value": n} for n in names]})
         order_url = h.get("location", "")
-        _s, authz, _h = acme.post(order["authorizations"][0], None)
-        # a name this account proved lately comes back already valid (asked again after a failure,
-        # or a renewal soon after): its check is not answered again, which the server refuses
-        if authz.get("status") != "valid":
-            remove = _prove(acme, authz, hostname, http, sleep)
-            acme.poll(order["authorizations"][0], "valid", sleep=sleep)
+        # one name at a time: both checks of *.name and name use the same TXT record, and DuckDNS
+        # holds one value
+        for authz_url in order["authorizations"]:
+            _s, authz, _h = acme.post(authz_url, None)
+            # a name this account proved lately comes back already valid (asked again after a failure,
+            # or a renewal soon after): its check is not answered again, which the server refuses
+            if authz.get("status") != "valid":
+                remove = _prove(acme, authz, hostname, http, sleep)
+                acme.poll(authz_url, "valid", sleep=sleep)
+                with contextlib.suppress(OSError, RuntimeError):
+                    remove()
+                remove = None
         cert_key = ec.generate_private_key(ec.SECP256R1())
         csr = (
             x509.CertificateSigningRequestBuilder()
             .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hostname)]))
-            .add_extension(x509.SubjectAlternativeName([x509.DNSName(hostname)]), critical=False)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(n) for n in names]), critical=False)
             .sign(cert_key, hashes.SHA256())
         )
         acme.post(order["finalize"], {"csr": _b64(csr.public_bytes(serialization.Encoding.DER))})
@@ -293,6 +301,7 @@ def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep
         st.update(
             {
                 "hostname": hostname,
+                "wildcard": len(names) > 1,
                 "not_after": cert.not_valid_after_utc.timestamp(),
                 "issued_at": now,
                 "last_error": "",
@@ -332,11 +341,22 @@ def write_pair(cert_path: str, key_path: str, cert: bytes, key: bytes) -> None:
     os.replace(cert_path + ".new", cert_path)
 
 
+def apps_named() -> bool:
+    """Whether an app has its own name turned on: the certificate then covers *.name too (app_names.py)."""
+    from backend.services import app_names_store
+
+    return app_names_store.wanted()
+
+
 def renew_due(now: float) -> bool:
+    """Once a day when 30 days are left; within the hour when an app's own name needs *.name."""
     st = state()
-    if not st["enabled"] or now - float(st["last_try"] or 0) < 86400:
+    if not st["enabled"]:
         return False
-    return float(st["not_after"] or 0) - now < RENEW_DAYS * 86400
+    since = now - float(st["last_try"] or 0)
+    if since >= 3600 and st.get("hostname") and not st.get("wildcard") and apps_named():
+        return True
+    return since >= 86400 and float(st["not_after"] or 0) - now < RENEW_DAYS * 86400
 
 
 def days_left(now: float | None = None) -> int:

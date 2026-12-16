@@ -220,6 +220,12 @@ def strip_cookies(header: str, private: tuple[str, ...]) -> str:
     return "; ".join(keep)
 
 
+def host_only(cookie: str) -> str:
+    """A Set-Cookie without its Domain: an app at its own name may not set cookies for Kiboto's
+    name above it."""
+    return ";".join(p for p in cookie.split(";") if not p.strip().lower().startswith("domain="))
+
+
 def raw_path(scope: Any) -> str:
     """The path as the visitor sent it, still percent-encoded, for the app: decoding it first would
     turn an encoded slash into a real one. The gate's own checks use the decoded path."""
@@ -267,6 +273,7 @@ class GateApp:
     hooks: Hooks
     sessions: Sessions = field(default_factory=lambda: SESSIONS)
     home: bool = False  # the gate at home: plain http there, https when Tailscale serves it
+    by_name: bool = False  # the app's own name on Kiboto's web port (app_names.py): its scheme as reached
     _client: httpx.AsyncClient | None = None
 
     def scheme(self, request: Any) -> str:
@@ -274,6 +281,8 @@ class GateApp:
         scheme, or https when Tailscale serves the gate from this machine and says so."""
         if not self.home:
             return "https"
+        if self.by_name:
+            return "https" if request.url.scheme in ("https", "wss") else "http"
         peer = _unmapped(request.client.host if request.client else "")
         forwarded = (request.headers.get("x-forwarded-proto") or "").lower()
         return "https" if peer in ("127.0.0.1", "::1") and forwarded == "https" else "http"
@@ -454,6 +463,8 @@ class GateApp:
                 continue  # the app may not set (or wipe) the gate's or Kiboto's cookies
             if low == "location" and v.startswith(origin):
                 v = v[len(origin) :] or "/"
+            if low == "set-cookie" and self.by_name:
+                v = host_only(v)
             out.append((k.encode("latin-1"), v.encode("latin-1")))
         return out
 

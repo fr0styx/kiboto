@@ -288,6 +288,18 @@ def _fresh_health_check():
 
 
 @pytest.fixture(autouse=True)
+def _no_app_names_kept(monkeypatch, tmp_path):
+    """The apps' own names (mkt-q): their file, the table, the home ranges and the gates are each
+    test's own, so a name turned on in one test never sends another test's requests to a gate."""
+    from backend.services import app_names, app_names_store
+
+    monkeypatch.setattr(app_names_store, "STATE_FILE", str(tmp_path / "app_names.json"))
+    monkeypatch.setattr(app_names, "_table", [0.0, {}])
+    monkeypatch.setattr(app_names, "_home", [0.0, ()])
+    monkeypatch.setattr(app_names, "_gates", {})
+
+
+@pytest.fixture(autouse=True)
 def _no_real_dpkg_lock(monkeypatch, tmp_path):
     """dpkg's lock on the machine running the tests is never opened: on the NAS test image it is
     there and not openable by the test user, on the Mac it is missing (rule 2)."""

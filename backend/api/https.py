@@ -45,7 +45,7 @@ def load_front() -> bool:
     st = acme_dns.state()
     cert, key = acme_dns.cert_paths()
     acme = (cert, key, str(st.get("hostname") or "")) if st["enabled"] and os.path.exists(cert) else None
-    return web_front.CONTEXTS.load(made["cert"], made["key"], acme)
+    return web_front.CONTEXTS.load(made["cert"], made["key"], acme, wild=bool(st.get("wildcard")))
 
 
 def start_tls(app: Any = None) -> bool:

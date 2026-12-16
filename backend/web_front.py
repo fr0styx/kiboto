@@ -59,9 +59,10 @@ class Contexts:
     def get(self) -> ssl.SSLContext | None:
         return self._ctx
 
-    def load(self, cert: str, key: str, acme: tuple[str, str, str] | None = None) -> bool:
-        """Builds the context from the local certificate (and the ACME one for its name). False, and
-        the old context kept, when the files can't be loaded."""
+    def load(self, cert: str, key: str, acme: tuple[str, str, str] | None = None, wild: bool = False) -> bool:
+        """Builds the context from the local certificate (and the ACME one for its name, and with
+        `wild` for one label under it: the apps' own names). False, and the old context kept, when
+        the files can't be loaded."""
         try:
             ctx = _server_context(cert, key)
             self.acme_host = ""
@@ -76,7 +77,10 @@ class Contexts:
                     self.acme_host = want
 
                     def pick(sslobj: ssl.SSLObject, name: str | None, _ctx: ssl.SSLContext) -> None:
-                        if name and name.lower().rstrip(".") == want:
+                        asked = (name or "").lower().rstrip(".")
+                        if asked == want or (
+                            wild and asked.endswith("." + want) and "." not in asked[: -len(want) - 1]
+                        ):
                             sslobj.context = acme_ctx
 
                     ctx.sni_callback = pick  # type: ignore[assignment]

@@ -193,7 +193,10 @@ def device_seed() -> str:
 def responder_args(cfg: dict[str, Any], port: int) -> list[str]:
     """What the responder is told: the names, the web page's port, the backup disks, Windows."""
     names = answering_names(cfg)
-    args = ["--names", ",".join(names), "--label", label(cfg["name"]), "--http-port", str(port)]
+    from backend.services import app_names_store  # the apps' own names, announced as names of the NAS
+
+    apps = [n for n in app_names_store.local_labels(cfg["name"]) if valid(n) and n not in names]
+    args = ["--names", ",".join([*names, *apps]), "--label", label(cfg["name"]), "--http-port", str(port)]
     for share in timemachine_shares():
         args += ["--timemachine", share]
     if serves_windows():
