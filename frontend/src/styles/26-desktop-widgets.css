@@ -137,10 +137,6 @@
   outline-offset: 2px;
 }
 
-
-
-
-
 /* Glass Transparency Themes */
 #desktop-widgets-container.glass-subtle .desktop-widget {
   background: var(--lt-b-0e1b1d66, rgba(14, 27, 29, 0.4));
@@ -274,7 +270,6 @@
   box-shadow: 0 0 10px rgba(var(--c-primary-rgb), 0.4);
 }
 
-
 /* Calendar Holiday Highlighting */
 .cal-day.cal-holiday {
   color: var(--lt-t-fbd38dff, #fbd38d);
@@ -323,10 +318,6 @@
   background: rgba(246, 173, 85, 0.35);
   box-shadow: none;
 }
-
-
-
-
 
 /* Calendar Holiday Instant Hover Tooltip */
 .cal-holiday-tooltip {
@@ -437,57 +428,6 @@
 }
 
 /* Modal Calendar Grid */
-.modal-calendar-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-  text-align: center;
-}
-.modal-calendar-grid .cal-weekday {
-  font-size: var(--kb-fs-xs);
-  font-weight: 700;
-  color: var(--kb-text-muted);
-  padding: 4px 0;
-  text-transform: uppercase;
-}
-.modal-calendar-grid .cal-day {
-  font-size: var(--kb-fs-xs);
-  font-weight: 600;
-  padding: 8px 0;
-  border-radius: 6px;
-  color: var(--kb-text);
-  cursor: pointer;
-  position: relative;
-  transition: 0.15s ease;
-  transition-property: background, border-color, color, box-shadow, opacity, transform;
-  background: var(--kb-glaze-3);
-  border: 1px solid transparent;
-}
-.modal-calendar-grid .cal-day:hover {
-  background: var(--kb-glaze-10);
-  border-color: var(--kb-line-15);
-}
-.modal-calendar-grid .cal-day.cal-other-month {
-  color: var(--lt-t-ffffff40, rgba(255, 255, 255, 0.25));
-  background: transparent;
-}
-.modal-calendar-grid .cal-day.cal-today {
-  border-color: var(--brand);
-  color: var(--lt-ink-brand, var(--brand));
-  background: var(--lt-b-33cdb814, rgba(51, 205, 184, 0.08));
-  font-weight: 800;
-}
-.modal-calendar-grid .cal-day.cal-selected {
-  background: var(--brand) !important;
-  color: var(--accent-contrast-fg) !important;
-  font-weight: 800;
-  border-color: var(--brand) !important;
-  box-shadow: 0 0 14px rgba(var(--c-primary-rgb), 0.45);
-}
-.modal-calendar-grid .cal-day.cal-selected::after,
-.modal-calendar-grid .cal-day.cal-selected::before {
-  display: none !important;
-}
 
 /* Timezone selector styles */
 .tz-region-pill {
@@ -533,52 +473,8 @@
 }
 
 /* Filter pills in Agenda */
-.cal-filter-pill {
-  padding: 3px 9px;
-  font-size: var(--kb-fs-xs);
-  font-weight: 600;
-  border-radius: 5px;
-  border: 1px solid var(--kb-line-10);
-  background: var(--kb-glaze-4);
-  color: var(--kb-text-muted);
-  cursor: pointer;
-  transition: 0.15s ease;
-  transition-property: background, border-color, color, box-shadow, opacity, transform;
-}
-.cal-filter-pill:hover {
-  color: var(--kb-text-strong);
-  background: var(--kb-glaze-8);
-}
-.cal-filter-pill.active {
-  background: var(--brand);
-  color: var(--accent-contrast-fg);
-  border-color: var(--brand);
-  font-weight: 700;
-}
 
 /* Agenda Cards */
-.cal-agenda-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 14px;
-  background: var(--kb-shade-25);
-  border: 1px solid var(--kb-line-8);
-  border-radius: 8px;
-  transition: 0.15s ease;
-  transition-property: background, border-color, color, box-shadow, opacity, transform;
-}
-.cal-agenda-card:hover {
-  background: var(--kb-glaze-4);
-  border-color: var(--kb-line-14);
-}
-.cal-agenda-card.completed {
-  opacity: 0.55;
-}
-.cal-agenda-card.completed .cal-agenda-title {
-  text-decoration: line-through;
-  color: var(--kb-text-muted);
-}
 
 /* Weather City Autocomplete Dropdown */
 .weather-city-dropdown {
@@ -718,11 +614,6 @@
   transform: translateY(2px);
 }
 
-
-
-
-
-
 /* The Notification Center: a sheet along the right edge (its content: notif-lazy.css) */
 #notif-center-panel {
   box-sizing: border-box;
@@ -803,7 +694,6 @@
 #fan-delete-confirm-btn:hover {
   filter: brightness(1.15);
 }
-
 
 /* The dock's and the desktop's context menus (dock/apps.js, dock/desktop-icons.js): each rule is the
    inline style it replaced (NUX-15) */

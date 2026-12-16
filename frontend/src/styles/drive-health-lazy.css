@@ -45,7 +45,6 @@
 .dh-link { padding: 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .dh-temps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .dh-temp-row { display: grid; grid-template-columns: minmax(80px, 9em) minmax(0, 1fr) auto; gap: var(--kb-space-2); align-items: center; font-size: var(--kb-fs-sm); }
-.dh-temp-bar { width: 100%; height: 10px; }
 .dh-temp-row.is-asleep .dh-temp-name, .dh-temp-row.is-asleep .dh-temp-bar { color: var(--muted); }
 .dh-temp-row.is-watch .dh-temp-val { color: var(--kb-text-warn, var(--warn)); }
 .dh-temp-row.is-now .dh-temp-val { color: var(--kb-text-crit, var(--crit)); font-weight: 700; }
@@ -70,7 +69,6 @@
 .dh-hooks { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); margin: var(--kb-space-2) 0; }
 .dh-hooks:not(:has(button:not([hidden]))) { display: none; }
 .dh-wear h5, .dh-io h5 { margin: var(--kb-space-3) 0 4px; font-size: var(--kb-fs-sm); }
-.dh-report-row { margin-top: var(--kb-space-3); }
 
 /* Drive Health's own Settings */
 .dh-set h4 { margin: 0 0 var(--kb-space-2); }
@@ -404,7 +402,6 @@ button.dhf-sled:hover .dhf-open, button.dhf-sled:focus-visible .dhf-open { displ
 #dh-signs .dh-sign-value { grid-column: 3; grid-row: 1; font-size: var(--kb-fs-title); }
 #dh-signs .dh-sign-was { grid-column: 3; grid-row: 2; text-align: right; }
 #dh-signs .dh-sign.is-watch { border-left: 0; }
-.dh-checks-sub { color: var(--muted); }
 #dh-checks .dh-box-head .dh-test-buttons { margin: 0 0 0 auto; }
 #dh-checks .dh-wake-confirm p { display: flex; align-items: center; gap: 6px; }
 #dh-checks .dh-wake-confirm .dh-hbtn-icon { width: 16px; height: 16px; }

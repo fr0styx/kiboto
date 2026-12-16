@@ -250,23 +250,6 @@ export async function offerRecoveryKit(repo, onSaved = null) {
   );
 }
 
-export function recoveryKitText(repo, key) {
-  return [
-    'Kiboto off-site backup: recovery kit',
-    `Name: ${repo.name || repo.id}`,
-    `Location: ${repo.location}`,
-    `Recovery key: ${key}`,
-    '',
-    'To get your files back on any computer with restic installed:',
-    `  export RESTIC_PASSWORD='${key}'`,
-    `  restic -r '${repo.location}' snapshots`,
-    `  restic -r '${repo.location}' restore latest --target ./restored`,
-    'A cloud location also needs its access keys (the same ones set up in Kiboto).',
-    'Keep this file somewhere other than the NAS.',
-    '',
-  ].join('\n');
-}
-
 function downloadText(name, text) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   const a = document.createElement('a');

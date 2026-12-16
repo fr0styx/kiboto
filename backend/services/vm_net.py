@@ -125,11 +125,6 @@ def default_network(nets: list[dict[str, Any]] | None = None, wants_home: bool =
     return home_network(nets) if wants_home else NAT
 
 
-def valid_choice(choice: str, nets: list[dict[str, Any]] | None = None) -> bool:
-    nets = networks() if nets is None else nets
-    return any(n["id"] == choice for n in nets)
-
-
 def view(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     """The network a machine is on: while it runs, the one it really got; else the one chosen.
     fell_back is true when a bridge was chosen and the machine got the private network instead."""

@@ -110,7 +110,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-0a1113ff: var(--role-n0);
   --lt-b-0a1314f2: var(--role-n0);
   --lt-b-0a1314ff: var(--role-n0);
-  --lt-b-0a1719ff: var(--role-n0);
   --lt-b-0b1415ff: var(--role-n0);
   --lt-b-0b1416ff: var(--role-n0);
   --lt-b-0b1517d9: rgba(var(--role-n0-rgb), 0.92);
@@ -121,7 +120,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-0c1517ff: var(--role-n0);
   --lt-b-0c1618ff: var(--role-n0);
   --lt-b-0c1a1dff: var(--role-n0);
-  --lt-b-0c1c1fff: var(--role-n0);
   --lt-b-0d0d0dff: var(--role-n0);
   --lt-b-0d141eff: var(--role-n0);
   --lt-b-0d1617d9: rgba(var(--role-n0-rgb), 0.92);
@@ -172,10 +170,8 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-132326b2: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-141e2eff: var(--role-n0);
   --lt-b-142326ff: var(--role-n0);
-  --lt-b-14292dff: var(--role-n0);
   --lt-b-151e1ff5: var(--role-n0);
   --lt-b-152123d9: rgba(var(--role-n0-rgb), 0.92);
-  --lt-b-152123ff: var(--role-n0);
   --lt-b-152427ff: var(--role-n0);
   --lt-b-152629bf: rgba(var(--role-n0-rgb), 0.92);
   --lt-b-15272bff: var(--role-n0);
@@ -196,7 +192,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-1d363bff: var(--role-n3);
   --lt-b-1f3337ff: var(--role-n3);
   --lt-b-20373bff: var(--role-n3);
-  --lt-b-213337ff: var(--role-n3);
   --lt-b-251c14ff: var(--role-n0);
   --lt-b-253c40ff: var(--role-n3);
   --lt-b-274045ff: var(--role-n3);
@@ -204,7 +199,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-29454aff: var(--role-n3);
   --lt-b-2a4247ff: var(--role-n3);
   --lt-b-2a4449ff: var(--role-n3);
-  --lt-b-33464aff: var(--role-n3);
   --lt-b-33cdb80f: rgba(var(--role-primary-rgb), 0.06);
   --lt-b-33cdb814: rgba(var(--role-primary-rgb), 0.08);
   --lt-b-33cdb81a: rgba(var(--role-primary-rgb), 0.1);
@@ -234,8 +228,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-r-0d1617ff: var(--kb-stroke-4);
   --lt-r-0e1b1dff: var(--kb-stroke-4);
   --lt-r-0f1c1ef0: var(--kb-stroke-4);
-  --lt-r-111d1fff: var(--kb-stroke-4);
-  --lt-r-152123ff: var(--kb-stroke-4);
   --lt-r-33cdb840: rgba(var(--role-primary-rgb), 0.25);
   --lt-r-33cdb84c: rgba(var(--role-primary-rgb), 0.3);
   --lt-r-33cdb859: rgba(var(--role-primary-rgb), 0.35);
@@ -295,7 +287,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-t-fde68aff: var(--role-warning-text);
   --lt-t-ff6b6bff: var(--role-danger-text);
   --lt-t-ffffff33: var(--role-n9);
-  --lt-t-ffffff40: var(--role-n9);
   --lt-t-ffffff4c: var(--role-n9);
   /* the semantic tokens (UX-10) */
   --kb-glaze-10: var(--kb-pressed);

@@ -46,10 +46,6 @@ export function categoryLabel(cat) {
   return t(c[1], c[2]);
 }
 
-export function categoryIcon(cat) {
-  return (BY_ID[cat] || BY_ID.other)[3];
-}
-
 /** Image name without registry defaults or tag, for matching installed containers. */
 export function imageRepo(image) {
   return String(image || '')

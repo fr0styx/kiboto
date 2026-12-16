@@ -629,22 +629,6 @@ def save_stack_config(stack_name: str, compose_yaml: str, env_content: str | Non
         return {"success": False, "error": f"Failed creating stack directory: {e}"}
 
 
-def deploy_stack(stack_name: str, compose_yaml: str, env_content: str | None = None) -> dict[str, Any]:
-    """
-    Saves a Compose stack configuration and redeploys it.
-    Used by App Backup restore and stack deployments.
-    """
-    save_res = save_stack_config(stack_name, compose_yaml, env_content)
-    if not save_res.get("success"):
-        return save_res
-    redeploy_res = execute_stack_action(stack_name, "redeploy")
-    return {
-        "success": redeploy_res.get("success", False),
-        "save": save_res,
-        "redeploy": redeploy_res,
-    }
-
-
 def execute_dependency_ordered_rolling_update(stack_name: str, wait_timeout: float = 30.0) -> dict[str, Any]:
     """
     Performs a dependency-ordered rolling update of containers in a stack.

@@ -42,7 +42,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-b-0a1113ff: initial;
   --lt-b-0a1314f2: initial;
   --lt-b-0a1314ff: initial;
-  --lt-b-0a1719ff: initial;
   --lt-b-0b1415ff: initial;
   --lt-b-0b1416ff: initial;
   --lt-b-0b1517d9: initial;
@@ -53,7 +52,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-b-0c1517ff: initial;
   --lt-b-0c1618ff: initial;
   --lt-b-0c1a1dff: initial;
-  --lt-b-0c1c1fff: initial;
   --lt-b-0d0d0dff: initial;
   --lt-b-0d141eff: initial;
   --lt-b-0d1617d9: initial;
@@ -104,10 +102,8 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-b-132326b2: initial;
   --lt-b-141e2eff: initial;
   --lt-b-142326ff: initial;
-  --lt-b-14292dff: initial;
   --lt-b-151e1ff5: initial;
   --lt-b-152123d9: initial;
-  --lt-b-152123ff: initial;
   --lt-b-152427ff: initial;
   --lt-b-152629bf: initial;
   --lt-b-15272bff: initial;
@@ -128,7 +124,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-b-1d363bff: initial;
   --lt-b-1f3337ff: initial;
   --lt-b-20373bff: initial;
-  --lt-b-213337ff: initial;
   --lt-b-251c14ff: initial;
   --lt-b-253c40ff: initial;
   --lt-b-274045ff: initial;
@@ -136,7 +131,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-b-29454aff: initial;
   --lt-b-2a4247ff: initial;
   --lt-b-2a4449ff: initial;
-  --lt-b-33464aff: initial;
   --lt-b-33cdb80f: initial;
   --lt-b-33cdb814: initial;
   --lt-b-33cdb81a: initial;
@@ -166,8 +160,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-r-0d1617ff: initial;
   --lt-r-0e1b1dff: initial;
   --lt-r-0f1c1ef0: initial;
-  --lt-r-111d1fff: initial;
-  --lt-r-152123ff: initial;
   --lt-r-33cdb840: initial;
   --lt-r-33cdb84c: initial;
   --lt-r-33cdb859: initial;
@@ -227,6 +219,5 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-t-fde68aff: initial;
   --lt-t-ff6b6bff: initial;
   --lt-t-ffffff33: initial;
-  --lt-t-ffffff40: initial;
   --lt-t-ffffff4c: initial;
 }

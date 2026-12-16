@@ -232,21 +232,6 @@
   flex-direction: column;
   gap: 6px;
 }
-.ti-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: var(--kb-fs-xs);
-}
-.ti-row span {
-  color: var(--muted);
-  font-weight: 700;
-}
-.ti-row strong {
-  color: var(--kb-text);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
 
 /* =========================================================================
    DIAGNOSTIC S.M.A.R.T. MODAL

@@ -4,12 +4,6 @@
 /* Containers window: classes instead of inline styles (NUX-15), same look */
 #containers-manager-window .cwm-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
 #containers-manager-window .cwm-row-2 { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-#containers-manager-window .cwm-x { opacity: 0.35; }
-#containers-manager-window .cwm-xs-soft { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); font-weight: 500; }
-#containers-manager-window .cwm-strong { color: var(--kb-text-strong); }
-#containers-manager-window .cwm-ok { color: var(--kb-text-ok); }
-#containers-manager-window .cwm-muted { color: var(--kb-text-muted); }
-#containers-manager-window .cwm-warn { color: var(--kb-text-warn); }
 #containers-manager-window .cwm-row-3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #containers-manager-window .cwm-row-4 { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #containers-manager-window .cwm-row-5 { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -19,7 +13,6 @@
 #containers-manager-window .cwm-box { overflow-x: auto; background: var(--kb-shade-25); border: 1px solid var(--kb-line-6); border-radius: 8px; }
 #containers-manager-window .cwm-x-3 { text-align: right; }
 #containers-manager-window .cwm-muted-center { text-align: center; color: var(--muted); padding: 24px; }
-#containers-manager-window .cwm-row-box { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-6); border-radius: 8px; padding: 10px 14px; }
 #containers-manager-window .cwm-box-2 { padding: 0; border: 0; }
 
 /* For experts: Docker networks, folded under the installed apps (SET-24) */
