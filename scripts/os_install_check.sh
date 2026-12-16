@@ -512,8 +512,16 @@ if [ -z "${KB_OS_FROM:-}" ] && [ "${KB_OS_SECURE_BOOT:-0}" != 1 ]; then
   stage "ZFS added when first needed, through the page's API"
   $SSH "cat > /root/os_upgrade_data.py" < "$HERE/scripts/os_upgrade_data.py"
   $SSH "python3 /root/os_upgrade_data.py zfs" || failed=$((failed + 1))
-  check "ZFS loads at once, without a restart, and is held as an install that built it held it" "lsmod | grep -q '^zfs ' && zpool list >/dev/null && apt-mark showhold | grep -q zfs-dkms"
-  check "ZFS was added as Kiboto's own job, which ended well" "test \"\$(python3 -c 'import json; print(json.load(open(\"/var/lib/kiboto/zfs_add.json\"))[\"result\"])')\" = done"
+  # each says what it found when it fails: the add's record, the holds, its unit's last lines
+  record="echo '-- the add:'; cat /var/lib/kiboto/zfs_add.json; echo; journalctl -u kiboto-zfs-add -n 8 --no-pager | cut -c1-200"
+  SHOW=16
+  check "ZFS loads at once, without a restart, and is held as an install that built it held it" \
+    "lsmod | grep -q '^zfs ' || { echo 'the zfs module is not loaded'; $record; exit 1; }; zpool list >/dev/null || exit 1; \
+apt-mark showhold | grep -q zfs-dkms || { echo '-- held now:'; apt-mark showhold; $record; exit 1; }"
+  check "ZFS was added as Kiboto's own job, which ended well" \
+    "r=\$(python3 -c 'import json; print(json.load(open(\"/var/lib/kiboto/zfs_add.json\"))[\"result\"])'); \
+test \"\$r\" = done || { echo \"result: \$r\"; $record; exit 1; }"
+  SHOW=6
 fi
 
 stage "Result"

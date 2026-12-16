@@ -27,6 +27,7 @@ import urllib.request
 API = "http://127.0.0.1:8082"
 SECRET = "/root/upgrade-admin"
 PROOF = "/root/upgrade-proof"
+ZFS_RECORD = "/var/lib/kiboto/zfs_add.json"  # zfs_add's record of the last add (step, result, error)
 failed = 0
 
 # sign-in answers' page keys, by session token: an older release sends none
@@ -105,14 +106,35 @@ def zfs_first(token):
         return True
     code, out = confirmed("POST", "/api/storage/zfs", None, token)
     say(code == 200, "ZFS is added first (it is not on the machine yet)", out)
-    for _ in range(600):  # thirty minutes: it is built for the kernel here
-        out = call("GET", "/api/storage/zfs", token=token)[1]
-        if out.get("state") in ("ready", "restart", "failed"):
-            break
-        time.sleep(3)
+    out = zfs_add_ended(token)
     ready = out.get("state") == "ready"
-    say(ready, "ZFS was added and loads", {k: out.get(k) for k in ("state", "error", "step")})
+    say(ready, "ZFS was added and loads", {k: out.get(k) for k in ("state", "busy", "error", "step")})
+    if not ready:
+        print(f"            the add's record: {zfs_record()}", flush=True)
     return ready
+
+
+def zfs_add_ended(token, polls=600, pause=3.0, sleep=time.sleep):
+    """The page's last answer once the add has ended: its unit gone (not busy) and a final state.
+    The module loads half way (installing the tools loads it); the event daemon, the holds and the
+    pools come after, so a loaded module alone is not the end. Thirty minutes at most: it is built
+    for the kernel here."""
+    out = {}
+    for _ in range(polls):
+        out = call("GET", "/api/storage/zfs", token=token)[1] or {}
+        if not out.get("busy") and out.get("state") in ("ready", "restart", "failed"):
+            return out
+        sleep(pause)
+    return {**out, "state": out.get("state") or "", "error": out.get("error") or "the add did not end in time"}
+
+
+def zfs_record(path=ZFS_RECORD):
+    """The add's own record as the machine keeps it, for a failure's lines."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        return f"not readable: {e}"
 
 
 def pool_and_share(token, password, pool, share, disks, profile, earlier_release=False):

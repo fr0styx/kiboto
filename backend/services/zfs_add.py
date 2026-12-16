@@ -90,9 +90,10 @@ def loaded(module: str = "") -> bool:
 
 
 def ready() -> bool:
-    """A ZFS pool can be made or imported here now. Where Kiboto is a guest the host has its own ZFS,
-    and nothing is asked of it."""
-    return not runtime.managed_host() or (installed() and loaded())
+    """A ZFS pool can be made or imported here now: ZFS is installed and loaded, and its add has
+    ended (after the module loads it still installs the event daemon and holds the packages). Where
+    Kiboto is a guest the host has its own ZFS, and nothing is asked of it."""
+    return not runtime.managed_host() or (installed() and loaded() and not busy())
 
 
 def last() -> dict[str, Any]:
@@ -122,11 +123,13 @@ def members() -> list[dict[str, Any]]:
 
 
 def state_of(there: bool, running: bool, record: dict[str, Any], sb: str) -> str:
-    """ "ready", "adding", "restart" (Secure Boot's key waits for the screen), "failed" or "absent"."""
-    if there:
-        return "ready"
+    """ "ready", "adding", "restart" (Secure Boot's key waits for the screen), "failed" or "absent".
+    A running add wins over a loaded module: installing the tools loads ZFS, and the add still has
+    the event daemon, the holds and the pools to do after that."""
     if running:
         return "adding"
+    if there:
+        return "ready"
     result = record.get("result")
     if sb == "waiting" and (result == "restart" or installed()):
         return "restart"
@@ -150,7 +153,7 @@ def status(do: Run | None = None, drives: bool = False) -> dict[str, Any]:
         "managed": True,
         "installed": have,
         "loaded": up,
-        "ready": have and up,
+        "ready": have and up and not running,
         "busy": running,
         "state": state_of(have and up, running, record, sb),
         "step": str(record.get("step") or ""),

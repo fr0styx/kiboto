@@ -6,6 +6,7 @@ already has ZFS, or needs it now, keeps it exactly as before: nothing of it is e
 dpkg lists, a recording command runner and stub programs; nothing is installed and no program of the
 machine runs."""
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -415,6 +416,70 @@ def test_the_status_says_what_waits_for_zfs(machine, monkeypatch):
     assert zfs_add.ready() is True  # Companion: the host's own ZFS
 
 
+def test_a_loaded_module_is_not_ready_while_the_add_still_runs(machine, monkeypatch):
+    # installing ZFS's tools loads the module half way; the event daemon, the holds and the pools come
+    # after, and the page (and a pool made now) waits for them
+    assert zfs_add.state_of(True, True, {"result": "running", "step": "events"}, "off") == "adding"
+    assert zfs_add.state_of(True, False, {"result": "done"}, "off") == "ready"
+    monkeypatch.setattr(secure_boot, "status", lambda: "off")
+    machine.there()
+    st = zfs_add.status(Machine(active=True))
+    assert st["installed"] and st["loaded"] and st["busy"]
+    assert st["state"] == "adding" and st["ready"] is False
+    st = zfs_add.status(Machine())
+    assert st["state"] == "ready" and st["ready"] is True
+    monkeypatch.setattr(zfs_add, "busy", lambda do=None: True)
+    assert zfs_add.ready() is False
+    monkeypatch.setattr(zfs_add, "busy", lambda do=None: False)
+    assert zfs_add.ready() is True
+
+
+def _os_upgrade_data():
+    spec = importlib.util.spec_from_file_location(
+        "os_upgrade_data_fi4", os.path.join(os.path.dirname(__file__), "..", "scripts", "os_upgrade_data.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_install_check_waits_for_the_add_to_end_not_for_the_module(monkeypatch, tmp_path):
+    data = _os_upgrade_data()
+    answers = iter(
+        [
+            {"state": "adding", "busy": True, "step": "tools"},
+            {"state": "ready", "busy": True, "step": "events"},  # as an add from before this fix answered
+            {"state": "adding", "busy": True, "step": "pools"},
+            {"state": "ready", "busy": False, "step": "pools"},
+        ]
+    )
+    asked, slept = [], []
+    monkeypatch.setattr(data, "call", lambda method, path, token="", **kw: asked.append(path) or (200, next(answers)))
+    out = data.zfs_add_ended("t", polls=10, pause=3, sleep=slept.append)
+    assert out == {"state": "ready", "busy": False, "step": "pools"}
+    assert asked == ["/api/storage/zfs"] * 4 and slept == [3, 3, 3]
+    # one that never ends stops at its time limit and says so
+    monkeypatch.setattr(data, "call", lambda *a, **kw: (200, {"state": "adding", "busy": True, "step": "build"}))
+    out = data.zfs_add_ended("t", polls=5, pause=1, sleep=slept.append)
+    assert out["state"] == "adding" and "did not end" in out["error"]
+    for end in ("restart", "failed"):
+        monkeypatch.setattr(data, "call", lambda *a, end=end, **kw: (200, {"state": end, "busy": False}))
+        assert data.zfs_add_ended("t", polls=2, sleep=slept.append)["state"] == end
+    record = tmp_path / "zfs_add.json"
+    record.write_text('{"result": "running", "step": "events"}')
+    assert data.zfs_record(str(record)) == {"result": "running", "step": "events"}
+    assert "not readable" in data.zfs_record(str(tmp_path / "none.json"))
+
+
+def test_the_install_check_says_what_it_found_when_zfs_is_not_held():
+    with open(os.path.join(os.path.dirname(__file__), "..", "scripts", "os_install_check.sh"), encoding="utf-8") as f:
+        sh = f.read()
+    stage = sh[sh.index('stage "ZFS added when first needed, through the page\'s API"') :]
+    stage = stage[: stage.index("\nfi\n")]
+    assert "apt-mark showhold; $record" in stage and 'echo \\"result: \\$r\\"; $record' in stage
+    assert "cat /var/lib/kiboto/zfs_add.json" in stage and "journalctl -u kiboto-zfs-add" in stage
+
+
 def test_the_jobs_centre_shows_the_steps(machine, monkeypatch):
     assert zfs_add.jobs() == []
     zfs_add.apply(Machine(candidate=False))
@@ -587,8 +652,11 @@ def test_a_zfs_pool_waits_for_zfs_and_others_do_not(monkeypatch):
 def test_making_or_importing_a_zfs_pool_without_zfs_is_refused_before_any_drive_is_touched(
     client, auth_headers, monkeypatch
 ):
+    from backend.hardware import pal_storage
     from backend.hardware.pal import generic_linux
 
+    # Kiboto OS's own platform, whatever an earlier test in this process left cached
+    monkeypatch.setattr(pal_storage, "_CACHED_ADAPTER", generic_linux.GenericLinuxStorageAdapter())
     monkeypatch.setattr(zfs_add, "ready", lambda: False)
     imported = []
     monkeypatch.setattr(

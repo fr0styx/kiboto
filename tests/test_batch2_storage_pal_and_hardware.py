@@ -138,7 +138,7 @@ GlobalReserve, single: total=512.00MiB, used=0.00B
     assert pools[0].parity_protected is True
 
 
-def test_truenas_and_proxmox_observer_mode():
+def test_truenas_and_proxmox_observer_mode(monkeypatch):
     """Verifies TrueNAS and Proxmox adapters operate in observer mode with disarmed mutations."""
     truenas_adapter = TrueNASStorageAdapter()
     assert truenas_adapter.get_platform_type() == PlatformType.TRUENAS
@@ -164,7 +164,11 @@ def test_truenas_and_proxmox_observer_mode():
     with pytest.raises(PlatformCapabilityError):
         pve_adapter.create_pool("pve_pool", ["/dev/sdc"])
 
-    # Test detection routing in get_storage_platform
+    # Test detection routing in get_storage_platform; the cached platform is put back after the test,
+    # or every later test in this process would run as an observer on Proxmox
+    from backend.hardware import pal_storage
+
+    monkeypatch.setattr(pal_storage, "_CACHED_ADAPTER", pal_storage._CACHED_ADAPTER)
     with patch.object(StoragePlatformDetector, "detect", return_value=PlatformType.TRUENAS):
         assert isinstance(get_storage_platform(force_refresh=True), TrueNASStorageAdapter)
 
