@@ -3722,6 +3722,8 @@ export async function openCreateStoragePoolModal(onSuccess) {
   }
   // drives of different sizes: btrfs with two copies of every file, its space said first (mkt-t)
   const mixedPath = wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles });
+  // a media pool: drives of any size, one keeps a SnapRAID safety copy (mkt-v2), its part loaded on demand
+  const mediaPath = import('./media-pools.js').then((m) => m.wireMediaPath(modal, mixedPath)).catch(() => null);
 
   // Populate available physical disks
   if (disksContainer) {
@@ -3777,6 +3779,11 @@ export async function openCreateStoragePoolModal(onSuccess) {
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (errorBox) errorBox.style.display = 'none';
+      if (mixedPath.media()) {
+        const media = await mediaPath;
+        await media?.submit({ ask: askPoolPrompt, errorBox, submitBtn, close, onSuccess });
+        return;
+      }
 
       const name = /** @type {HTMLInputElement} */ (document.getElementById('create-pool-name'))?.value.trim();
       const mixed = mixedPath.mixed();

@@ -513,6 +513,7 @@
   "frontend/src/__tests__/management_dom_translations.test.js": 0.12,
   "frontend/src/__tests__/media_auto_ingest_dialog.test.js": 0.06,
   "frontend/src/__tests__/media_online_card.test.js": 0.04,
+  "frontend/src/__tests__/media_pools.test.js": 3.1,
   "frontend/src/__tests__/media_support.test.js": 0.03,
   "frontend/src/__tests__/mediacv_a_media.test.js": 0.06,
   "frontend/src/__tests__/metrics_chart.test.js": 0.39,

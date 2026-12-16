@@ -3,7 +3,8 @@
 For whoever manages the storage, on Kiboto OS (elsewhere the list is empty and making one is refused
 with "Available on Kiboto OS"). Making a pool erases its drives: the pool's name and the person's
 password are asked, as for any new pool, and it is confirmed. "Sync anyway" on a held sync asks the
-password too: it lets a mass delete reach the safety copy."""
+password too: it lets a mass delete reach the safety copy. "Remove pool" (mkt-v2) asks the pool's name
+and the password and is confirmed; it never erases a drive: each keeps its files."""
 
 import asyncio
 import re
@@ -36,6 +37,12 @@ class MediaPoolCreateIn(MediaPoolPlanIn):
     confirm_name: str = Field("", max_length=32)
     current_password: str = Field("", max_length=1024)
     erase_existing_data: bool = False
+    fs: str = Field("ext4", pattern=r"^(ext4|xfs)$")
+
+
+class MediaPoolRemoveIn(BaseModel):
+    confirm_name: str = Field("", max_length=32)
+    current_password: str = Field("", max_length=1024)
 
 
 class MediaPoolRunIn(BaseModel):
@@ -133,10 +140,10 @@ async def media_pool_create(
             "disks_not_safe",
         )
     try:
-        made = await asyncio.to_thread(snapraid_pools.create, req.name, req.data, req.parity)
+        made = await asyncio.to_thread(snapraid_pools.create, req.name, req.data, req.parity, req.fs)
     except (OSError, ValueError, RuntimeError, LookupError, door.DoorError) as e:
         raise _refused(e) from e
-    _note(principal, request, "create", pool=req.name, data=req.data, parity=req.parity)
+    _note(principal, request, "create", pool=req.name, data=req.data, parity=req.parity, fs=req.fs)
     return made
 
 
@@ -209,3 +216,25 @@ async def media_pool_schedule(req: MediaPoolScheduleIn, name: str = PoolName) ->
         return await asyncio.to_thread(snapraid_pools.set_schedule, name, req.sync_at, req.scrub_day)
     except (ValueError, LookupError) as e:
         raise _refused(e) from e
+
+
+@router.post("/{name}/remove", dependencies=[ADMIN, Depends(require_confirmation("storage.pool.delete"))])
+async def media_pool_remove(
+    req: MediaPoolRemoveIn,
+    request: Request,
+    name: str = PoolName,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Remove pool, files kept: the pool's name is typed again and the password asked. Refused while a
+    run is under way or while shared folders use the pool (named). Nothing is erased: each drive keeps
+    its own files and can be used alone."""
+    if req.confirm_name != name:
+        raise ApiError(400, "Type the pool name to confirm that the pool is taken apart.", "media_pool_refused")
+    if not await asyncio.to_thread(_password_ok, principal, req.current_password):
+        raise ApiError(403, "Current password is incorrect.", "wrong_password")
+    try:
+        done = await asyncio.to_thread(snapraid_pools.remove, name)
+    except (OSError, ValueError, RuntimeError, LookupError, door.DoorError) as e:
+        raise _refused(e) from e
+    _note(principal, request, "remove", pool=name)
+    return done

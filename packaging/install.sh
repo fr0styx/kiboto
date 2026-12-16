@@ -36,13 +36,13 @@ KERNEL="linux-image-amd64 linux-headers-amd64"
 # videos on the GPU (the image's VA-API drivers with vainfo: Intel's, with Quick Sync's runtime, and
 # Mesa's for AMD and others; Debian's own Intel driver, from main, where the image has the non-free one),
 # RAW photos developed with LibRaw's dcraw_emu (libraw-bin), and media pools' safety copy (snapraid;
-# mergerfs, already here for merged folders, joins their drives).
+# mergerfs, already here for merged folders, joins their drives; xfsprogs for drives made XFS).
 # rclone is not Debian's: Kiboto brings its own, checked, in packaging/bin of its version (SFTP-1)
 TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs e2fsprogs parted gdisk cryptsetup-bin fuse3 gocryptfs mergerfs \
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
-vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin snapraid"
+vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin snapraid xfsprogs"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Kiboto was not installed: %s\n' "$*" >&2; exit 1; }

@@ -1893,9 +1893,10 @@ OPERATIONS: dict[str, Operation] = {
     "button.wait": Operation(_button_wait, {"seconds": NUMBER}, at_once=2),  # one more across a restart
     # media pools (mkt-v): drives of any size with a SnapRAID safety copy, joined by mergerfs. create
     # formats only whole drives the machine lists now and nothing uses (never the system disk); run
-    # starts one SnapRAID run of a pool the door made; replace puts a new drive in a failed one's place
+    # starts one SnapRAID run of a pool the door made; replace puts a new drive in a failed one's place;
+    # remove takes a pool apart and never formats or deletes a file (mkt-v2); fs is ext4 or xfs (mkt-v2)
     "media_pool.create": Operation(
-        _media_pool("create_here"), {"name": TEXT, "data": LIST, "parity": LIST}, max_len=32, at_once=1
+        _media_pool("create_here"), {"name": TEXT, "data": LIST, "parity": LIST, "fs": TEXT}, max_len=32, at_once=1
     ),
     "media_pool.run": Operation(
         _media_pool("run_here"), {"name": TEXT, "action": TEXT, "disk": TEXT, "force": ON}, max_len=32
@@ -1903,6 +1904,7 @@ OPERATIONS: dict[str, Operation] = {
     "media_pool.replace": Operation(
         _media_pool("replace_here"), {"name": TEXT, "slot": TEXT, "disk": TEXT}, max_len=32, at_once=1
     ),
+    "media_pool.remove": Operation(_media_pool("remove_here"), {"name": TEXT}, max_len=32, at_once=1),
     "merge.add": Operation(
         _merge("add_here"),
         {"name": TEXT, "path": TEXT, "slow_mount": TEXT, "slow_pool": TEXT},

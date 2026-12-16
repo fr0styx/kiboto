@@ -367,5 +367,10 @@ export async function renderStorageHome(root = document) {
   const defaults = el(root, 'sth-defaults');
   if (defaults) defaults.hidden = !(may('system:power') || may('storage:admin'));
   markStorage(summary, root);
+  // media pools (mkt-v2): in the list, each opening only its own page (no erase or grow there)
+  if (data)
+    await import('../media-pools.js')
+      .then((m) => m.drawMediaRows(root, { admin: may('storage:admin'), changed: () => renderStorageHome(root) }))
+      .catch(() => []);
   return _pools;
 }

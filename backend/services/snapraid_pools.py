@@ -9,7 +9,10 @@ before it, `snapraid diff` counts what would be removed, and a sync that would r
 files or 5 % of them is HELD (snapraid_runner.held) and the administrators are told: someone chooses
 "Sync anyway" or "Look first". Once a week, right after a good sync, a scrub checks a small share of
 the safety copy. Both show in Jobs with SnapRAID's own progress. Nothing here asks a drive anything:
-what the page shows is read from the door's record and the state the runs write."""
+what the page shows is read from the door's record and the state the runs write.
+
+"Remove pool" (mkt-v2) takes a pool apart and keeps every file: each drive can then be mounted alone.
+It is refused while a run is under way or while shared folders use the pool, naming them."""
 
 from __future__ import annotations
 
@@ -136,6 +139,7 @@ def status(row: dict[str, Any], now: float | None = None) -> dict[str, Any]:
                 "size_bytes": int(d.get("size_bytes") or 0),
                 "mounted": os.path.ismount(where),
                 "health": _health(dev, now) if dev else "",
+                "fs": str(d.get("fs") or "ext4"),
             }
         )
     last_diff = st.get("last_diff") if isinstance(st.get("last_diff"), dict) else {}
@@ -152,6 +156,7 @@ def status(row: dict[str, Any], now: float | None = None) -> dict[str, Any]:
         held = {"at": st.get("finished_at"), "removed": int(counts.get("removed", 0)), "counts": counts}
     return {
         "name": name,
+        "fs": str(row.get("fs") or "ext4"),
         "mountpoint": row["mount"],
         "mounted": os.path.ismount(row["mount"]),
         "drives": drives,
@@ -190,12 +195,12 @@ def plan(data: list[str], parity: list[str]) -> dict[str, Any]:
     }
 
 
-def create(name: str, data: list[str], parity: list[str]) -> dict[str, Any]:
+def create(name: str, data: list[str], parity: list[str], fs: str = "ext4") -> dict[str, Any]:
     from backend.services import snapraid_pool_door
 
     if not available():
         raise NotNow(NOT_HERE)
-    made = door.via("media_pool.create", snapraid_pool_door.create_here, name=name, data=data, parity=parity)
+    made = door.via("media_pool.create", snapraid_pool_door.create_here, name=name, data=data, parity=parity, fs=fs)
     _note(name, sync_at=DEFAULT_AT, scrub_day=DEFAULT_SCRUB_DAY)
     return made
 
@@ -221,6 +226,45 @@ def replace(name: str, slot: str, disk: str) -> dict[str, Any]:
     if mr.find(name) is None:
         raise LookupError("There is no media pool of that name.")
     return door.via("media_pool.replace", snapraid_pool_door.replace_here, name=name, slot=slot, disk=disk)
+
+
+def _shares_on(mount: str) -> list[str]:
+    """The shared folders inside a media pool's folder, by name (as Storage's erase plan finds them)."""
+    from backend.hardware.pal_storage import get_storage_platform
+
+    root = os.path.normpath(mount)
+    return sorted(
+        str(sh.name)
+        for sh in get_storage_platform().list_shares()
+        if os.path.normpath(str(sh.mountpoint or "/")) == root
+        or os.path.normpath(str(sh.mountpoint or "/")).startswith(root + os.sep)
+    )
+
+
+def remove(name: str) -> dict[str, Any]:
+    """Remove pool, files kept: refused while a run is under way or while shared folders use the pool
+    (named); the door then takes it apart (snapraid_pool_door.remove_here) and Kiboto forgets its
+    schedule. Nothing on the drives is erased."""
+    from backend.services import snapraid_pool_door
+
+    if not available():
+        raise NotNow(NOT_HERE)
+    row = mr.find(name)
+    if row is None:
+        raise LookupError("There is no media pool of that name.")
+    if state(name).get("status") == "running":
+        raise NotNow("A run of this pool is under way: wait until it has finished, then remove the pool.")
+    shares = _shares_on(row["mount"])
+    if shares:
+        raise NotNow(
+            f"Shared folders still use {name}: {', '.join(shares)}. Remove them or move them to another pool first."
+        )
+    done = door.via("media_pool.remove", snapraid_pool_door.remove_here, name=name)
+    with locked_json(_file()):
+        data = _saved()
+        if data.pop(name, None) is not None:
+            atomic_write_json(_file(), data)
+    return done
 
 
 def look(name: str) -> dict[str, Any]:

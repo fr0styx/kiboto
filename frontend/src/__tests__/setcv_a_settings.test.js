@@ -17,6 +17,9 @@ const chassis = vi.hoisted(() => ({
   lookForPools: vi.fn(),
 }));
 vi.mock('../components/chassis-visualizer.js', () => chassis);
+// media pools (mkt-v2) add their own rows from their own module, tried in media_pools.test.js
+const mediaPools = vi.hoisted(() => ({ drawMediaRows: vi.fn(async () => []) }));
+vi.mock('../components/media-pools.js', () => mediaPools);
 
 const home = await import('../components/management/storage-home.js');
 const sh = await import('../components/management/settings-home.js');
@@ -263,6 +266,7 @@ describe('Storage as one page', () => {
       '/api/system/status-summary',
     ]);
     expect(byId('sth-line').textContent).toMatch(/^58% used/);
+    expect(mediaPools.drawMediaRows).toHaveBeenCalledWith(document, expect.objectContaining({ admin: true }));
     expect(document.querySelectorAll('.sth-pool')).toHaveLength(2);
     expect(byId('sth-add-pool').hidden).toBe(false);
     expect(byId('sth-look').hidden).toBe(false);

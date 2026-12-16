@@ -642,6 +642,10 @@ Videos: Sign in on TVs with Kiboto. An administrator turns it on in Video settin
 
 Storage: media pools on Kiboto OS (system side and API; the screens follow). Drives of any size, each with its own file system, show as one folder for shares, and one safety drive (two from five drives on) keeps a SnapRAID copy that can rebuild any one failed drive. A safety drive smaller than the largest drive is refused. The copy is brought up to date every night at 03:00 and checked a little each week, as Jobs at idle priority. If a night's update would remove more than 50 files or 5 % of them, it waits and administrators are told; they look first or update anyway. A failed drive is replaced with a guided rebuild. Off until someone makes one; existing pools are unchanged.
 
+Storage: media pools get their screens. Add a pool now offers "Media pool: drives of any size, one drive keeps the safety copy", with the drives for files on ext4 or XFS, and each media pool has its own page in Settings › Storage: how well the files are protected, Protect now, a held night's update with Look first or Sync anyway, each drive's health and a guide to replace a drive. Kiboto OS only; on Kiboto Companion the choice says "Available on Kiboto OS".
+
+Storage: Remove pool for media pools. Kiboto stops using the drives as one pool and erases nothing: each drive keeps its files and can be used on its own. It asks for the pool's name and your password, and waits while a protection run is going, while shared folders or apps use the pool, or while files of it are open.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

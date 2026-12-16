@@ -1,14 +1,17 @@
 """The host door's side of media pools (mkt-v): making one, starting its SnapRAID runs, and putting a
-new drive in place of a failed one. Runs as root in the door (ADR 0006) and trusts nothing the web
+new drive in place of a failed one, and taking a pool apart again with every file kept. Runs as root in the door (ADR 0006) and trusts nothing the web
 process wrote: drives must be whole drives the machine lists now (never the system disk, never a
 removable one, never one in use), a pool and a drive slot are looked up in the door's own record.
 
-Three operations, each checked here (host_door.OPERATIONS):
-  media_pool.create   formats each drive (ext4, as Kiboto's ext4 pools), mounts it with a mount unit of
-                      its own, writes SnapRAID's configuration and the mergerfs mount unit of the pool.
+Four operations, each checked here (host_door.OPERATIONS):
+  media_pool.create   formats each drive (ext4 as Kiboto's ext4 pools, or XFS), mounts it with a mount unit
+                      of its own, writes SnapRAID's configuration and the mergerfs mount unit of the pool.
   media_pool.run      starts one SnapRAID run (snapraid_runner.py) as a unit of its own at idle priority.
   media_pool.replace  formats a new drive in a failed drive's place, mounts it there, then starts the
                       run that rebuilds its files from the safety copy and checks them.
+  media_pool.remove   takes the pool apart: its mount units, SnapRAID's configuration and the door's record
+                      go, the empty folders too. It never formats, wipes or deletes a file: each drive keeps
+                      its own files and can be mounted alone.
 Commands run through host_basics.run (a fixed program with its arguments, a time limit)."""
 
 from __future__ import annotations
@@ -29,6 +32,12 @@ GROUP = "kiboto"  # the web process's group: it reads the run state
 UNIT_PREFIX = "kiboto-media-"
 MKFS_SECS = 900
 STOP_SECS = 120
+# what else may use a media pool's folder, in root's own files: the file server's checked settings
+# (samba_trusted.TRUSTED_CONF) and the NFS exports (nfs_engine.EXPORTS_D_FILE, SYSTEM_EXPORTS_FILE)
+SAMBA_CONF = "/etc/samba/kiboto.conf"
+NFS_FILES = ("/etc/exports.d/kiboto.exports", "/etc/exports")
+# what SnapRAID keeps in a pool's state folder on the system disk: Kiboto's, never the person's files
+STATE_FILES = ("snapraid.content", "snapraid.content.tmp", "snapraid.content.lock")
 
 
 def _run(cmd: list[str], timeout: float = 60) -> tuple[int, str]:
@@ -127,12 +136,16 @@ def _systemctl(*args: str, timeout: float = STOP_SECS) -> tuple[int, str]:
     return _run(["systemctl", *args], timeout=timeout)
 
 
-def _format(dev: str, slot: str, pool: str) -> str:
-    """An ext4 file system on the whole drive, as Kiboto's ext4 pools (no space kept back for root;
-    a safety drive holds one big file); its id."""
-    label = f"{pool[:12]}-{slot}"
-    extra = ["-T", "largefile4"] if slot.startswith("p") else []
-    code, said = _run(["mkfs.ext4", "-F", "-q", "-m", "0", *extra, "-L", label, f"/dev/{dev}"], timeout=MKFS_SECS)
+def _format(dev: str, slot: str, pool: str, fs: str = "ext4") -> str:
+    """A file system on the whole drive; its id. ext4 as Kiboto's ext4 pools (no space kept back for
+    root; a safety drive holds one big file), or XFS."""
+    label = mr.label(pool, slot, fs)
+    if fs == "xfs":
+        cmd = ["mkfs.xfs", "-f", "-q", "-L", label, f"/dev/{dev}"]
+    else:
+        extra = ["-T", "largefile4"] if slot.startswith("p") else []
+        cmd = ["mkfs.ext4", "-F", "-q", "-m", "0", *extra, "-L", label, f"/dev/{dev}"]
+    code, said = _run(cmd, timeout=MKFS_SECS)
     if code != 0:
         raise RuntimeError(f"/dev/{dev} could not be formatted: {said[:200]}")
     _run(["udevadm", "settle", "--timeout=30"], timeout=40)  # the drive's /dev/disk/by-uuid name is there
@@ -142,22 +155,22 @@ def _format(dev: str, slot: str, pool: str) -> str:
     return uuid.strip()
 
 
-def _mount_drive(pool: str, slot: str, dev: str) -> dict[str, Any]:
+def _mount_drive(pool: str, slot: str, dev: str, fs: str = "ext4") -> dict[str, Any]:
     """Formats a drive and mounts it in its slot with a mount unit of its own."""
     from backend.hardware.pal import pool_registry
 
-    uuid = _format(dev, slot, pool)
+    uuid = _format(dev, slot, pool, fs)
     where = _own_folder(mr.slot_mount(pool, slot))
     pool_registry.protect(where, lambda cmd: (*_run(cmd), ""))  # unwritable while nothing is mounted on it
     unit = mr.unit_name(where)
-    _write(os.path.join(mr.UNIT_DIR, unit), mr.drive_unit(pool, slot, uuid))
+    _write(os.path.join(mr.UNIT_DIR, unit), mr.drive_unit(pool, slot, uuid, fs=fs))
     _systemctl("daemon-reload")
     code, said = _systemctl("enable", "--now", unit)
     if code != 0 or not os.path.ismount(where):
         raise RuntimeError(f"/dev/{dev} could not be mounted at {where}: {said[:200]}")
     if slot.startswith("d"):
         _own_folder(os.path.join(where, mr.FILES))
-    return {"slot": slot, "uuid": uuid, "unit": unit}
+    return {"slot": slot, "uuid": uuid, "unit": unit, "fs": fs}
 
 
 def _undo(units: list[str], target: str) -> None:
@@ -175,10 +188,14 @@ def _undo(units: list[str], target: str) -> None:
 
 
 # --- the operations -----------------------------------------------------------------------------------
-def create_here(name: str, data: list[Any], parity: list[Any]) -> dict[str, Any]:
-    """The host door's media_pool.create: a media pool from these drives (their kernel names)."""
+def create_here(name: str, data: list[Any], parity: list[Any], fs: str = "ext4") -> dict[str, Any]:
+    """The host door's media_pool.create: a media pool from these drives (their kernel names), the drives
+    for files made `fs` (ext4 or xfs). A safety drive is ext4, or XFS when it is larger than one ext4 file
+    can be (mr.safety_fs)."""
     from backend.hardware.pal import pool_registry, pool_rules
 
+    if fs not in mr.FS_KINDS:
+        raise ValueError("fs: ext4 or xfs.")
     pool_rules.new_pool_name(name)
     if mr.find(name) or pool_registry.find(name):
         raise ValueError(f"A pool named {name} is already there.")
@@ -196,7 +213,7 @@ def create_here(name: str, data: list[Any], parity: list[Any]) -> dict[str, Any]
     try:
         _own_folder(os.path.join(mr.MEDIA_ROOT, name))
         for slot, dev in slots:
-            made = _mount_drive(name, slot, dev)
+            made = _mount_drive(name, slot, dev, fs if slot[0] == "d" else mr.safety_fs(listed[dev]))
             units.append(made["unit"])
             drives.append({**made, "size_bytes": listed[dev], "role": "data" if slot[0] == "d" else "parity"})
         _own_folder(os.path.join(_state_dir(), name), 0o700)
@@ -214,7 +231,7 @@ def create_here(name: str, data: list[Any], parity: list[Any]) -> dict[str, Any]
     except (OSError, ValueError, RuntimeError):
         _undo(units, target)
         raise
-    row = {"name": name, "mount": target, "unit": unit, "drives": drives, "created_at": time.time(), "fs": "ext4"}
+    row = {"name": name, "mount": target, "unit": unit, "drives": drives, "created_at": time.time(), "fs": fs}
     _save_record(row)
     from backend.services import web_user
 
@@ -285,10 +302,154 @@ def replace_here(name: str, slot: str, disk: str) -> dict[str, Any]:
     logger.warning("[Media pool] %s: drive %s goes on %s", name, slot, disk)
     _systemctl("stop", str(row.get("unit") or mr.unit_name(row["mount"])))
     _systemctl("stop", mr.unit_name(mr.slot_mount(name, slot)))
-    made = _mount_drive(name, slot, disk)
+    fs = str(row.get("fs") or "ext4") if slot.startswith("d") else mr.safety_fs(listed[disk])
+    made = _mount_drive(name, slot, disk, fs if fs in mr.FS_KINDS else "ext4")
     code, said = _systemctl("start", str(row.get("unit") or mr.unit_name(row["mount"])))
     if code != 0:
         logger.warning("[Media pool] %s's folder did not come back: %s", name, said)
     drives = [d if d["slot"] != slot else {**d, **made, "size_bytes": listed[disk]} for d in row["drives"]]
     _save_record({**row, "drives": drives})
     return {**run_here(name, "fix", slot, False), "slot": slot, "drive": disk}
+
+
+# --- taking a pool apart, every file kept ---------------------------------------------------------------
+def _under(path: str, root: str) -> bool:
+    path, root = os.path.normpath(path), os.path.normpath(root)
+    return path == root or path.startswith(root + os.sep)
+
+
+def _small_text(path: str) -> str:
+    from backend.fsutil import read_small_file
+
+    try:
+        return (read_small_file(path, 4 * 1024 * 1024) or b"").decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def _samba_shares(mount: str) -> list[str]:
+    """The file server's shared folders inside `mount`, from root's checked copy of its settings."""
+    found, section = [], ""
+    for line in _small_text(SAMBA_CONF).splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+        elif section and line.split("=", 1)[0].strip().lower() == "path" and "=" in line:
+            if _under(line.split("=", 1)[1].strip(), mount):
+                found.append(section)
+    return found
+
+
+def _nfs_exports(mount: str) -> list[str]:
+    """The NFS exports of folders inside `mount` (the first word of each line is the folder)."""
+    found = []
+    for path in NFS_FILES:
+        for line in _small_text(path).splitlines():
+            words = line.split()
+            if words and not words[0].startswith("#") and _under(words[0].strip('"'), mount):
+                found.append(words[0].strip('"'))
+    return found
+
+
+def users_of(mount: str) -> list[str]:
+    """What still uses a media pool's folder, in plain words: shared folders, NFS exports, Kiboto's own
+    places (people's homes, apps, virtual machines) and anything mounted inside it. Read from root's own
+    files and the kernel's list of mounts, never from the web process's."""
+    from backend import door_places
+
+    said = []
+    shares = _samba_shares(mount)
+    if shares:
+        said.append("shared folders " + ", ".join(sorted(set(shares))))
+    exports = _nfs_exports(mount)
+    if exports:
+        said.append("NFS exports " + ", ".join(sorted(set(exports))))
+    places = [k for k in door_places.KINDS if door_places.recorded(k) and _under(door_places.recorded(k), mount)]
+    if places:
+        said.append("Kiboto's folder for " + ", ".join(places))
+    inside = sorted({mp for mp, _src in door_places.sources(pool_kinds_only=False) if mp.startswith(mount + "/")})
+    if inside:
+        said.append("folders mounted inside it: " + ", ".join(inside))
+    return said
+
+
+def _drop_record(name: str) -> None:
+    rows = [r for r in mr.records() if r["name"] != name]
+    _write(mr.record_file(), json.dumps({"pools": rows}, indent=1, sort_keys=True))
+
+
+def _forget_state(name: str) -> None:
+    """The pool's run state and SnapRAID's list on the system disk (Kiboto's files, never a person's)."""
+    state = mr.state_path(name)
+    for path in [state, f"{state}.lock"] if state else []:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
+    folder = os.path.join(mr.STATE_DIR, name)
+    for part in STATE_FILES:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(folder, part))
+    with contextlib.suppress(OSError):  # anything else in it stays, and so does the folder
+        os.rmdir(folder)
+
+
+def _empty_folder_gone(path: str) -> bool:
+    """An empty mount folder removed (it was made unwritable while empty); a folder with anything in it, or
+    one something is mounted on, stays as it is. Nothing inside a folder is ever deleted here."""
+    from backend.hardware.pal import pool_registry
+
+    if not os.path.isdir(path) or os.path.islink(path) or os.path.ismount(path):
+        return not os.path.lexists(path)
+    pool_registry.unprotect(path, lambda cmd: (*_run(cmd), ""))
+    try:
+        os.rmdir(path)
+    except OSError:
+        pool_registry.protect(path, lambda cmd: (*_run(cmd), ""))
+        return False
+    return True
+
+
+def remove_here(name: str) -> dict[str, Any]:
+    """The host door's media_pool.remove: Kiboto stops using these drives as one pool. Refused while a run
+    is under way or while anything uses the pool's folder (users_of). The pool's folder and then each
+    drive is unmounted (a drive that stays open puts everything back as it was), their mount units, the
+    SnapRAID configuration, the run state and the door's record go, and the empty mount folders. Nothing
+    is formatted, wiped or deleted on a drive: each keeps its files in its folder "files" (and SnapRAID's
+    own files beside them) and can be mounted alone."""
+    row = mr.find(name)
+    if row is None:
+        raise LookupError("There is no media pool of that name.")
+    if _busy(name):
+        raise ValueError("A run of this pool is under way: wait until it has finished, then remove the pool.")
+    mount = os.path.normpath(row["mount"])
+    users = users_of(mount)
+    if users:
+        raise ValueError(
+            f"{name} is still in use by {'; '.join(users)}. Remove them or move them to another pool first."
+        )
+    drives = [(d["slot"], mr.slot_mount(name, d["slot"])) for d in row["drives"]]
+    pool_unit, drive_units = mr.unit_name(mount), [mr.unit_name(where) for _slot, where in drives]
+    logger.warning("[Media pool] Taking %s apart; every drive keeps its files", name)
+    _systemctl("stop", pool_unit)
+    if os.path.ismount(mount):
+        raise RuntimeError(f"{mount} is still open (a program has files of it open): close them, then try again.")
+    for unit in drive_units:
+        _systemctl("stop", unit)
+    still = [where for _slot, where in drives if os.path.ismount(where)]
+    if still:
+        for unit in [*drive_units, pool_unit]:
+            _systemctl("start", unit)
+        raise RuntimeError(f"{', '.join(still)} could not be unmounted: the pool is back as it was.")
+    for unit in [pool_unit, *drive_units]:
+        _systemctl("disable", unit)
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(mr.UNIT_DIR, unit))
+    _systemctl("daemon-reload")
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(mr.conf_path(name))
+    _drop_record(name)
+    _forget_state(name)
+    left = [
+        p for p in [*(w for _s, w in drives), os.path.join(mr.MEDIA_ROOT, name), mount] if not _empty_folder_gone(p)
+    ]
+    kept = [{"slot": d["slot"], "uuid": d.get("uuid") or "", "fs": d.get("fs") or "ext4"} for d in row["drives"]]
+    return {"removed": name, "drives": kept, "left": left}

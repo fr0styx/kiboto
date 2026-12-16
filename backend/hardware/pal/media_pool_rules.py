@@ -27,6 +27,10 @@ FILES = "files"  # the folder on each data drive that mergerfs joins and SnapRAI
 MAX_DATA = 24
 TWO_SAFETY_FROM = 5  # a second safety drive may be added from this many data drives on
 SNAP_NAMES = {"p1": "parity", "p2": "2-parity"}  # SnapRAID's names for the safety drives
+FS_KINDS = ("ext4", "xfs")  # a media pool's drives for files: ext4 (the default) or XFS
+# ext4 holds no file over 16 TiB (4 KiB blocks), and a safety drive holds ONE file as large as the largest
+# drive for files: a safety drive larger than that is made XFS, which has no such limit (SnapRAID's FAQ)
+EXT4_LARGEST_FILE = 16 * 2**40
 _SLOT = re.compile(r"(d[1-9][0-9]?|p[12])")
 _DEV = re.compile(r"[a-z][a-z0-9]{1,31}")  # a drive's kernel name: sdb, nvme0n1, vdc
 
@@ -42,6 +46,17 @@ def snap_name(slot: str) -> str:
 
 def dev_ok(name: Any) -> bool:
     return isinstance(name, str) and bool(_DEV.fullmatch(name))
+
+
+def safety_fs(size: int) -> str:
+    """The file system of a safety drive of this size: ext4 (one big file, largefile4), XFS when one file
+    could not fill it on ext4."""
+    return "xfs" if size > EXT4_LARGEST_FILE else "ext4"
+
+
+def label(pool: str, slot: str, fs: str) -> str:
+    """The drive's file system label: the pool's name and the slot (XFS takes 12 characters, ext4 16)."""
+    return f"{pool[: 8 if fs == 'xfs' else 12]}-{slot}"
 
 
 def tb(size: int) -> str:
@@ -129,7 +144,7 @@ def snapraid_conf(pool: str, data: list[str], safety: list[str], root: str = "",
     return "\n".join(lines)
 
 
-def drive_unit(pool: str, slot: str, uuid: str, root: str = "") -> str:
+def drive_unit(pool: str, slot: str, uuid: str, root: str = "", fs: str = "ext4") -> str:
     """The mount unit of one drive: by its file system's id, never with set-user-ID files or devices."""
     return "\n".join(
         [
@@ -141,7 +156,7 @@ def drive_unit(pool: str, slot: str, uuid: str, root: str = "") -> str:
             "[Mount]",
             f"What=/dev/disk/by-uuid/{uuid}",
             f"Where={slot_mount(pool, slot, root)}",
-            "Type=ext4",
+            f"Type={fs if fs in FS_KINDS else 'ext4'}",
             "Options=nosuid,nodev,noatime",
             "",
             "[Install]",

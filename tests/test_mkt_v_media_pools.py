@@ -282,16 +282,24 @@ def host(tmp_path, monkeypatch):
     pools.chmod(0o755)
     monkeypatch.setattr(config, "POOL_PATH", str(pools))
     mounted: set[str] = set()
+    held: set[str] = set()  # mounts a program keeps open: stopping their unit leaves them mounted
     ran: list[list[str]] = []
+
+    def where_of(unit_name):
+        unit = (tmp_path / "units" / unit_name).read_text()
+        return next(line[6:] for line in unit.splitlines() if line.startswith("Where="))
 
     def run(cmd, timeout=60):
         ran.append(cmd)
         if cmd[0] == "blkid":
             return 0, f"uuid-{cmd[-1].rsplit('/', 1)[-1]}"
         if cmd[:3] == ["systemctl", "enable", "--now"] or cmd[:2] == ["systemctl", "start"]:
-            unit = (tmp_path / "units" / cmd[-1]).read_text()
-            where = next(line[6:] for line in unit.splitlines() if line.startswith("Where="))
-            mounted.add(where)
+            mounted.add(where_of(cmd[-1]))
+        if cmd[:2] == ["systemctl", "stop"] and (tmp_path / "units" / cmd[-1]).exists():
+            where = where_of(cmd[-1])
+            if where in held:
+                return 1, "umount: target is busy"
+            mounted.discard(where)
         if cmd[:2] == ["systemctl", "is-active"]:
             return 3, "inactive"
         return 0, ""
@@ -303,12 +311,21 @@ def host(tmp_path, monkeypatch):
     let_in: list[list[str]] = []
     monkeypatch.setattr("backend.services.web_user.let_into_pools", lambda roots=None, **kw: let_in.append(roots) or 1)
     monkeypatch.setattr(snapraid_pool_door, "_group", lambda: -1)
-    return SimpleNamespace(path=tmp_path, ran=ran, mounted=mounted, let_in=let_in)
+    # what else may use a pool's folder: root's files and the kernel's mounts, stand-ins here (mkt-v2)
+    monkeypatch.setattr(snapraid_pool_door, "SAMBA_CONF", str(tmp_path / "kiboto.conf"))
+    monkeypatch.setattr(snapraid_pool_door, "NFS_FILES", (str(tmp_path / "kiboto.exports"),))
+    monkeypatch.setattr(door_places, "recorded", lambda kind: "")
+    monkeypatch.setattr(door_places, "sources", lambda mountinfo="", pool_kinds_only=True: [])
+    return SimpleNamespace(path=tmp_path, ran=ran, mounted=mounted, let_in=let_in, held=held)
 
 
 def _create(**args):
     return host_door.handle(
-        {"op": "media_pool.create", "args": {"name": "vault", "data": ["zzb", "zzc"], "parity": ["zzd"], **args}}, 0
+        {
+            "op": "media_pool.create",
+            "args": {"name": "vault", "data": ["zzb", "zzc"], "parity": ["zzd"], "fs": "ext4", **args},
+        },
+        0,
     )
 
 
@@ -610,12 +627,12 @@ def test_a_media_pools_drive_is_not_listed_as_a_pool(monkeypatch):
     assert len(generic_linux._discover_block_mount_pools(adapter, {}, other, [], set(), set())) == 1
 
 
-def test_kiboto_os_installs_snapraid_and_mergerfs():
+def test_kiboto_os_installs_snapraid_mergerfs_and_xfsprogs():
     from backend.services import native_update
 
     with open(os.path.join(os.path.dirname(__file__), "..", "packaging", "install.sh"), encoding="utf-8") as f:
         tools = native_update._shell_list(f.read(), "TOOLS")
-    assert {"snapraid", "mergerfs"} <= set(tools)
+    assert {"snapraid", "mergerfs", "xfsprogs"} <= set(tools)
 
 
 # --- the routes -------------------------------------------------------------------------------------------
@@ -673,7 +690,7 @@ def test_making_and_replacing_from_the_routes(client, auth_headers, web, monkeyp
     r = client.post("/api/storage/media-pools", json={**body, "data": ["zzp"]}, headers=auth_headers)
     assert r.status_code == 409 and "md7" in r.json()["detail"] and made == []
     r = client.post("/api/storage/media-pools", json=body, headers=auth_headers)
-    assert r.status_code == 200 and made == [{"name": "films", "data": ["zze"], "parity": ["zzd"]}]
+    assert r.status_code == 200 and made == [{"name": "films", "data": ["zze"], "parity": ["zzd"], "fs": "ext4"}]
     swapped: list = []
     monkeypatch.setattr(snapraid_pool_door, "replace_here", lambda **kw: swapped.append(kw) or {"started": True})
     r = client.post("/api/storage/media-pools/vault/replace", json={"slot": "d2", "disk": "zze"}, headers=auth_headers)
@@ -682,3 +699,177 @@ def test_making_and_replacing_from_the_routes(client, auth_headers, web, monkeyp
         "/api/storage/media-pools/vault/replace", json={"slot": "../d", "disk": "zze"}, headers=auth_headers
     )
     assert r.status_code == 422
+
+
+# --- mkt-v2: XFS drives and Remove pool, files kept --------------------------------------------------------
+def test_a_safety_drive_too_large_for_one_ext4_file_is_made_xfs_and_labels_fit():
+    assert mr.safety_fs(mr.EXT4_LARGEST_FILE) == "ext4" and mr.safety_fs(mr.EXT4_LARGEST_FILE + 1) == "xfs"
+    assert mr.safety_fs(20 * TB) == "xfs" and mr.safety_fs(16 * TB) == "ext4"  # 16 TB is 14.6 TiB
+    assert mr.label("averylongpoolname", "p1", "xfs") == "averylon-p1"  # XFS takes 12 characters
+    assert mr.label("averylongpoolname", "d12", "ext4") == "averylongpoo-d12"  # ext4 takes 16
+    assert "Type=xfs\n" in mr.drive_unit("vault", "d1", "u", fs="xfs")
+    assert "Type=ext4\n" in mr.drive_unit("vault", "d1", "u", fs="nonsense")
+
+
+def test_the_door_makes_a_media_pool_on_xfs(host):
+    reply = _create(fs="xfs")
+    assert reply["ok"] is True, reply
+    mkfs = [c for c in host.ran if c[0].startswith("mkfs")]
+    assert mkfs == [
+        ["mkfs.xfs", "-f", "-q", "-L", "vault-d1", "/dev/zzb"],
+        ["mkfs.xfs", "-f", "-q", "-L", "vault-d2", "/dev/zzc"],
+        ["mkfs.ext4", "-F", "-q", "-m", "0", "-T", "largefile4", "-L", "vault-p1", "/dev/zzd"],  # the safety drive
+    ]
+    srv = host.path / "srv" / "vault"
+    assert "Type=xfs" in (host.path / "units" / mr.unit_name(str(srv / "d1"))).read_text()
+    assert "Type=ext4" in (host.path / "units" / mr.unit_name(str(srv / "p1"))).read_text()
+    record = mr.find("vault")
+    assert record["fs"] == "xfs" and [d["fs"] for d in record["drives"]] == ["xfs", "xfs", "ext4"]
+
+
+def test_a_large_safety_drive_and_a_replaced_drive_keep_their_file_systems(host, monkeypatch):
+    monkeypatch.setattr(snapraid_pool_door, "listed_drives", lambda: {**DRIVES, "zzd": 20 * TB})
+    assert _create(fs="xfs")["ok"] is True
+    assert ["mkfs.xfs", "-f", "-q", "-L", "vault-p1", "/dev/zzd"] in host.ran
+    host.ran.clear()
+    monkeypatch.setattr(snapraid_pool_door, "listed_drives", lambda: {**DRIVES, "zzd": 20 * TB, "zze": 4 * TB})
+    assert _replace()["ok"] is True  # d2 again on XFS, as the pool's drives for files
+    assert ["mkfs.xfs", "-f", "-q", "-L", "vault-d2", "/dev/zze"] in host.ran
+    assert next(d for d in mr.find("vault")["drives"] if d["slot"] == "d2")["fs"] == "xfs"
+
+
+@pytest.mark.parametrize("fs", ["btrfs", "", "ext4 -E root_owner"])
+def test_the_door_takes_only_ext4_or_xfs(host, fs):
+    reply = _create(fs=fs)
+    assert reply["ok"] is False and "fs: ext4 or xfs" in reply["error"]
+    assert not [c for c in host.ran if c[0].startswith("mkfs")] and mr.records() == []
+    missing = host_door.handle(
+        {"op": "media_pool.create", "args": {"name": "vault", "data": ["zzb"], "parity": ["zzd"]}}, 0
+    )
+    assert missing["ok"] is False and "takes data, fs, name, parity" in missing["error"]
+
+
+def _remove(name="vault"):
+    return host_door.handle({"op": "media_pool.remove", "args": {"name": name}}, 0)
+
+
+def test_remove_pool_takes_it_apart_and_keeps_every_file(host):
+    assert _create()["ok"] is True
+    srv, target = host.path / "srv" / "vault", host.path / "pools" / "vault"
+    (srv / "d1" / "files" / "Films").mkdir(parents=True)
+    (srv / "d1" / "files" / "Films" / "a.mkv").write_text("a film")
+    (srv / "d2" / "files").rmdir()  # the stand-in's d2 holds nothing once "unmounted", as a real drive's folder
+    state = host.path / "state" / "vault"
+    (state / "snapraid.content").write_text("list")
+    (host.path / "state" / "vault.json").write_text("{}")
+    host.ran.clear()
+    reply = _remove()
+    assert reply["ok"] is True, reply
+    assert reply["result"]["removed"] == "vault"
+    assert [(d["slot"], d["uuid"], d["fs"]) for d in reply["result"]["drives"]] == [
+        ("d1", "uuid-zzb", "ext4"),
+        ("d2", "uuid-zzc", "ext4"),
+        ("p1", "uuid-zzd", "ext4"),
+    ]
+    # the files are where they were: the drive's folder stays, as everything in it
+    assert (srv / "d1" / "files" / "Films" / "a.mkv").read_text() == "a film"
+    assert reply["result"]["left"] == [str(srv / "d1"), str(srv)]
+    # the empty folders, units, configuration, state and record are gone
+    assert not (srv / "d2").exists() and not (srv / "p1").exists() and not target.exists()
+    assert os.listdir(host.path / "units") == [] and not (host.path / "etc-snapraid" / "vault.conf").exists()
+    assert mr.records() == [] and not (host.path / "state" / "vault.json").exists() and not state.exists()
+    assert host.mounted == set()
+    stops = [c[2] for c in host.ran if c[:2] == ["systemctl", "stop"]]
+    assert stops[0] == mr.unit_name(str(target)) and len(stops) == 4  # the pool's folder first, then each drive
+    assert len([c for c in host.ran if c[:2] == ["systemctl", "disable"]]) == 4
+    # never a program that writes on a drive
+    assert not [c for c in host.ran if c[0] in ("mkfs.ext4", "mkfs.xfs", "wipefs", "rm", "dd", "sgdisk", "blkdiscard")]
+    assert _remove()["ok"] is False  # gone
+
+
+def test_remove_pool_is_refused_while_a_run_is_under_way(host, monkeypatch):
+    assert _create()["ok"] is True
+    monkeypatch.setattr(snapraid_pool_door, "_busy", lambda name: True)
+    reply = _remove()
+    assert reply["ok"] is False and "A run of this pool is under way" in reply["error"]
+    assert mr.find("vault") and len(os.listdir(host.path / "units")) == 4
+
+
+def test_remove_pool_says_what_still_uses_the_pool(host, monkeypatch):
+    assert _create()["ok"] is True
+    target = str(host.path / "pools" / "vault")
+    (host.path / "kiboto.conf").write_text(
+        f"[global]\n   workgroup = HOME\n[Films]\n   path = {target}/Films\n[Docs]\n   path = {target}2/Docs\n"
+    )
+    (host.path / "kiboto.exports").write_text(f'# Kiboto\n"{target}/Music" 192.0.2.0/24(ro)\n/elsewhere *(ro)\n')
+    monkeypatch.setattr(door_places, "recorded", lambda kind: f"{target}/appdata" if kind == "apps" else "")
+    monkeypatch.setattr(door_places, "sources", lambda mountinfo="", pool_kinds_only=True: [(f"{target}/vault2", "x")])
+    reply = _remove()
+    assert reply["ok"] is False
+    assert (
+        f"vault is still in use by shared folders Films; NFS exports {target}/Music; Kiboto's folder for apps; "
+        f"folders mounted inside it: {target}/vault2." in reply["error"]
+    )
+    assert mr.find("vault") and not [c for c in host.ran if c[:2] == ["systemctl", "disable"]]
+
+
+def test_remove_pool_with_files_open_changes_nothing(host):
+    assert _create()["ok"] is True
+    target = str(host.path / "pools" / "vault")
+    host.held.add(target)
+    reply = _remove()
+    assert reply["ok"] is False and "is still open" in reply["error"]
+    assert mr.find("vault") and target in host.mounted and len(os.listdir(host.path / "units")) == 4
+    host.held.clear()
+    d2 = str(host.path / "srv" / "vault" / "d2")
+    host.held.add(d2)  # a drive kept open: everything comes back
+    reply = _remove()
+    assert reply["ok"] is False and "the pool is back as it was" in reply["error"]
+    assert target in host.mounted and str(host.path / "srv" / "vault" / "d1") in host.mounted
+    assert mr.find("vault") and (host.path / "etc-snapraid" / "vault.conf").exists()
+
+
+def test_remove_pool_from_the_web_side(web, monkeypatch):
+    shares = [SimpleNamespace(name="Films", mountpoint=f"{mr.find('vault')['mount']}/Films")]
+    shares.append(SimpleNamespace(name="Other", mountpoint="/mnt/elsewhere"))
+    monkeypatch.setattr(
+        "backend.hardware.pal_storage.get_storage_platform", lambda: SimpleNamespace(list_shares=lambda: shares)
+    )
+    with pytest.raises(snapraid_pools.NotNow, match="Shared folders still use vault: Films. Remove them"):
+        snapraid_pools.remove("vault")
+    shares.pop(0)
+    _state(web, action="sync", status="running", started_at=1.0, beat_at=time.time())
+    with pytest.raises(snapraid_pools.NotNow, match="under way"):
+        snapraid_pools.remove("vault")
+    _state(web, action="sync", status="done", started_at=1.0, finished_at=2.0)
+    snapraid_pools.set_schedule("vault", "01:30", "wed")
+    done = snapraid_pools.remove("vault")
+    assert done["removed"] == "vault" and mr.records() == [] and "vault" not in snapraid_pools._saved()
+    with pytest.raises(LookupError):
+        snapraid_pools.remove("vault")
+
+
+def test_the_status_says_the_file_system(web):
+    st = snapraid_pools.pools()[0]
+    assert st["fs"] == "ext4" and [d["fs"] for d in st["drives"]] == ["ext4", "ext4", "ext4"]
+
+
+def test_remove_pool_from_the_routes(client, auth_headers, web, monkeypatch):
+    monkeypatch.setattr(
+        "backend.hardware.pal_storage.get_storage_platform", lambda: SimpleNamespace(list_shares=lambda: [])
+    )
+    url = "/api/storage/media-pools/vault/remove"
+    r = client.post(url, json={"confirm_name": "films", "current_password": "admin"}, headers=auth_headers)
+    assert r.status_code == 400 and mr.find("vault")
+    r = client.post(url, json={"confirm_name": "vault", "current_password": "nope"}, headers=auth_headers)
+    assert r.status_code == 403 and mr.find("vault")
+    r = client.post(url, json={"confirm_name": "vault", "current_password": "admin"}, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["removed"] == "vault" and mr.records() == []
+    r = client.post(url, json={"confirm_name": "vault", "current_password": "admin"}, headers=auth_headers)
+    assert r.status_code == 404
+
+
+def test_remove_pool_on_companion(client, auth_headers):
+    url = "/api/storage/media-pools/vault/remove"
+    r = client.post(url, json={"confirm_name": "vault", "current_password": "admin"}, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["error"] == "media_pool_os_only"

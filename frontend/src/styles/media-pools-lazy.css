@@ -1,0 +1,205 @@
+/* Media pools (mkt-v2): the new-pool sheet's media part, the rows in Storage's pool list and the pool's
+   own page (a drive-guide dialog). Tokens only. */
+.mpl-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mpl-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.mpl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 14em;
+  min-width: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--muted);
+}
+.mpl-field select {
+  min-height: 36px;
+  width: 100%;
+}
+.mpl-words {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  color: var(--kb-text-muted);
+}
+#create-pool-media-sum p {
+  margin: 0;
+}
+#create-pool-media-sum[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--kb-text-warn) 45%, transparent);
+}
+
+/* the pool's page */
+.mpl-page {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.mpl-page section {
+  margin-top: 14px;
+}
+.mpl-h {
+  margin: 0 0 6px;
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+.mpl-line {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  line-height: 1.45;
+}
+.mpl-line::before,
+.mpl-drive-state::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--kb-text-muted);
+  vertical-align: 1px;
+}
+.mpl-line[data-tone='ok']::before,
+.mpl-drive-state[data-tone='ok']::before {
+  background: var(--kb-text-ok);
+}
+.mpl-line[data-tone='warn']::before,
+.mpl-drive-state[data-tone='warn']::before {
+  background: var(--kb-text-warn);
+}
+.mpl-line[data-tone='busy']::before {
+  background: var(--kb-text-accent);
+}
+.mpl-muted {
+  margin: 4px 0 0;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  color: var(--kb-text-muted);
+}
+.mpl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.mpl-acts button,
+.mpl-remove button {
+  flex-shrink: 0;
+  min-width: 24px;
+  min-height: 32px;
+}
+.mpl-banner {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--kb-text-warn) 45%, transparent);
+  border-radius: var(--kb-radius);
+  background: color-mix(in srgb, var(--kb-text-warn) 10%, transparent);
+}
+.mpl-banner h3 {
+  margin: 0 0 4px;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text-warn);
+}
+.mpl-banner p {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+}
+.mpl-removed {
+  max-height: 160px;
+  overflow: auto;
+  margin: 6px 0 0;
+  padding: 6px 8px 6px 24px;
+  border: 1px solid var(--kb-line-8);
+  border-radius: 6px;
+  background: var(--kb-shade-25);
+  font-size: var(--kb-fs-xs);
+  overflow-wrap: anywhere;
+}
+.mpl-drives {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--kb-line-10);
+  border-radius: var(--kb-radius);
+}
+.mpl-drives li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  font-size: var(--kb-fs-xs);
+}
+.mpl-drives li + li {
+  border-top: 1px solid var(--kb-line-8);
+}
+.mpl-drives strong {
+  color: var(--kb-text-strong);
+  font-weight: 600;
+}
+.mpl-drive-state {
+  color: var(--kb-text-muted);
+}
+.mpl-guide {
+  margin-top: 14px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: var(--kb-radius);
+  padding: 0 12px;
+}
+.mpl-guide > summary {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mpl-guide[open] {
+  padding-bottom: 12px;
+}
+.mpl-guide .drive-guide-steps {
+  margin-bottom: 10px;
+  font-size: var(--kb-fs-xs);
+}
+.mpl-remove {
+  margin-top: 14px;
+}
+.mpl-row .sth-pool-state {
+  overflow-wrap: anywhere;
+}
+
+/* phones: one column, buttons the width of the screen */
+@media (max-width: 600px) {
+  /* over the guide dialogs' own size (management-lazy.css: dialog.drive-guide:modal) */
+  dialog.drive-guide.mpl-page:modal {
+    width: 100%;
+    max-width: none;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    padding: 16px;
+  }
+  .mpl-acts button,
+  .mpl-remove button {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+  .mpl-drives li {
+    flex-direction: column;
+  }
+}

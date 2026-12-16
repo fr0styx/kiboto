@@ -110,6 +110,17 @@ export function addParts(modal) {
             >${t('pmx.path_mixed', 'Drives of different sizes: two copies of every file, set up for you')}</span
           ></label
         >
+        <label class="pmx-choice"
+          ><input type="radio" name="create-pool-path" value="media" />
+          <span
+            ><span data-i18n="mpl.path_media"
+              >${t('mpl.path_media', 'Media pool: drives of any size, one drive keeps the safety copy')}</span
+            >
+            <span class="pmx-os-only" id="create-pool-media-os" data-i18n="mpl.os_only" hidden
+              >${t('mpl.os_only', 'Available on Kiboto OS')}</span
+            ></span
+          ></label
+        >
       </fieldset>`
     );
   const list = modal.querySelector('#create-pool-disks-container');
@@ -122,12 +133,16 @@ export function addParts(modal) {
   if (fsBox && fsBox !== form) fsBox.classList.add('pmx-same-only');
   const layoutBox = modal.querySelector('#create-pool-profile')?.closest('.cpool-grid-box');
   if (layoutBox) layoutBox.classList.add('pmx-same-only');
+  // a media pool's folder is its name in the storage folder, and it is not encrypted (mkt-v2)
+  modal.querySelector('#create-pool-mountpoint')?.closest('.cpool-box')?.classList.add('pmx-not-media');
+  modal.querySelector('#create-pool-encryption-box')?.classList.add('pmx-not-media');
 }
 
 /**
- * Wires the new-pool sheet's choice "Drives of the same size" / "Drives of different sizes". The sheet
- * opens on the same-size path, as before; the guided path hides the file system and layout (btrfs, two
- * copies) and keeps the space line under the drives current. Returns `mixed()`: whether it is chosen.
+ * Wires the new-pool sheet's choice "Drives of the same size" / "Drives of different sizes" / "Media
+ * pool". The sheet opens on the same-size path, as before; the guided path hides the file system and
+ * layout (btrfs, two copies) and keeps the space line under the drives current; the media pool's own
+ * part is media-pools.js (mkt-v2). Returns `mixed()` and `media()`: whether that path is chosen.
  */
 export function wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles }) {
   addParts(modal);
@@ -137,11 +152,13 @@ export function wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles }
   const same = /** @type {HTMLInputElement | null} */ (
     modal.querySelector('input[name="create-pool-path"][value="same"]')
   );
-  const mixed = () =>
+  const chosen = (value) =>
     Boolean(
-      /** @type {HTMLInputElement | null} */ (modal.querySelector('input[name="create-pool-path"][value="mixed"]'))
+      /** @type {HTMLInputElement | null} */ (modal.querySelector(`input[name="create-pool-path"][value="${value}"]`))
         ?.checked
     );
+  const mixed = () => chosen('mixed');
+  const media = () => chosen('media');
   const sizes = () =>
     [...modal.querySelectorAll('input[name="pool-disk"]:checked')].map(
       (el) => Number(/** @type {HTMLElement} */ (el).dataset.size) || 0
@@ -149,6 +166,7 @@ export function wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles }
   const follow = () => {
     const on = mixed();
     form?.classList.toggle('is-mixed', on);
+    form?.classList.toggle('is-media', media());
     if (on && fsSelect && profileSelect) {
       fsSelect.value = 'btrfs';
       updateProfiles();
@@ -162,5 +180,5 @@ export function wireMixedPath(modal, { fsSelect, profileSelect, updateProfiles }
   const list = /** @type {HTMLElement | null} */ (modal.querySelector('#create-pool-disks-container'));
   if (list) list.onchange = () => mixed() && showLines(box, spaceLines(sizes()));
   follow();
-  return { mixed, sizes, follow };
+  return { mixed, media, sizes, follow };
 }

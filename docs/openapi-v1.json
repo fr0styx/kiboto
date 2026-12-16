@@ -48639,6 +48639,12 @@
       "title": "Erase Existing Data",
       "type": "boolean"
      },
+     "fs": {
+      "default": "ext4",
+      "pattern": "^(ext4|xfs)$",
+      "title": "Fs",
+      "type": "string"
+     },
      "name": {
       "maxLength": 32,
       "title": "Name",
@@ -48699,6 +48705,24 @@
      }
     },
     "title": "MediaPoolPlanIn",
+    "type": "object"
+   },
+   "MediaPoolRemoveIn": {
+    "properties": {
+     "confirm_name": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Confirm Name",
+      "type": "string"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "title": "MediaPoolRemoveIn",
     "type": "object"
    },
    "MediaPoolReplaceIn": {
@@ -131001,6 +131025,67 @@
      }
     },
     "summary": "Media Pool Hold",
+    "tags": [
+     "Media pools"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/media-pools/{name}/remove": {
+   "post": {
+    "description": "Remove pool, files kept: the pool's name is typed again and the password asked. Refused while a\nrun is under way or while shared folders use the pool (named). Nothing is erased: each drive keeps\nits own files and can be used alone.",
+    "operationId": "media_pool_remove_api_v1_storage_media_pools__name__remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$",
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MediaPoolRemoveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Media Pool Remove Api V1 Storage Media Pools  Name  Remove Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Media Pool Remove",
     "tags": [
      "Media pools"
     ],
