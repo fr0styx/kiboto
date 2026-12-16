@@ -860,6 +860,8 @@ Desktop: the Network IO widget's Upload column no longer moves when the rates ch
 
 Security hardening from code review.
 
+App Center › Updates › Check now no longer warns that apps built on your own NAS could not be checked.
+
 #### Removed
 
 The per-model benchmark table in Kib's settings; Test speed under "Kib answers with" runs the same measurement and picks the levels from it.

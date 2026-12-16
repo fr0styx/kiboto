@@ -402,7 +402,28 @@ def _check_image_of(c: dict) -> dict[str, Any]:
         res["status"] = "error"
         res["error"] = str(exc)
 
+    if res["status"] in _NO_ANSWER and _built_here(c, c.get("Image", "")):
+        # made on this machine (docker build, docker load) or started from a bare image id: no registry
+        # could ever answer for it, so it is not "could not be checked" either
+        res["status"] = "local"
+        res["error"] = None
     return res
+
+
+def _built_here(c: dict, img: str) -> bool:
+    """True when the app's image never came from a registry: a container started from a bare image id,
+    or an image with no registry digest (built or loaded on this machine). Asked of the image the
+    container really runs (its ImageID), so a tag moved since does not matter. Any doubt (Docker did not
+    answer) is False: the registry check runs as before."""
+    if img.startswith("sha256:"):
+        return True
+    ref = c.get("ImageID") or img
+    try:
+        st, data = _docker_request("GET", f"/images/{ref}/json", timeout=6.0)
+    except Exception:
+        return False
+    # Docker always lists RepoDigests; an empty list (not a missing one) means no registry ever served it
+    return st == 200 and isinstance(data, dict) and data.get("RepoDigests", None) == []
 
 
 # what a registry check ends in when it did not find out: no answer, not allowed, not found
