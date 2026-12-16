@@ -1,0 +1,42 @@
+name: Install image check
+
+# Installs Kiboto OS from the install image built from this branch's own installer files, in a fresh
+# virtual machine on a GitHub runner (scripts/iso_install_check.sh), with the current main build as the
+# Kiboto image. For changes to the installer (packaging/image, packaging/install.sh) before they reach
+# main: push the branch as iso-check/<name>, or run it by hand. It publishes, signs and tags nothing.
+
+on:
+  push:
+    branches: ["iso-check/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: iso-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/fr0styx/kiboto
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Install Kiboto OS from this branch's install image
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
+          digest=$(docker buildx imagetools inspect "$IMAGE:main" --format '{{json .Manifest}}' | jq -r .digest)
+          KB_ISO_MAIN=1 sh scripts/iso_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
