@@ -135,7 +135,7 @@ jobs:
           prev=$(git ls-remote --tags --refs "https://github.com/${{ github.repository }}" 'v*' \
             | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
             | sort -t. -k1,1n -k2,2n -k3,3n | awk -v v="$VERSION" '$0 == v {exit} {print}' \
-            | sort -r -t. -k1,1n -k2,2n -k3,3n | while read -r t; do
+            | sort -t. -k1,1nr -k2,2nr -k3,3nr | while read -r t; do
                 if docker buildx imagetools inspect "$IMAGE:$t" >/dev/null 2>&1; then
                   echo "$t"
                   break

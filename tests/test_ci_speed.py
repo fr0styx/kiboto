@@ -140,3 +140,12 @@ def test_the_build_cache_is_in_the_registry_and_warmed_each_night():
 def test_main_takes_the_os_fast_path_and_a_version_tag_never_does():
     job = _wf("ci.yml")["jobs"]["os-install"]
     assert job["with"] == {"fast": "${{ github.ref == 'refs/heads/main' }}", "early": True}
+
+
+def test_reverse_semver_sort_uses_per_key_r_flag() -> None:
+    """GNU sort ignores global -r when keys carry per-key n flags; each key needs nr."""
+    for rel in (".github/workflows/os-install.yml", ".github/workflows/promote.yml"):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as fh:
+            text = fh.read()
+        assert "sort -r -t. -k1,1n" not in text, f"{rel} sorts ascending under GNU sort"
+        assert "sort -t. -k1,1nr -k2,2nr -k3,3nr" in text

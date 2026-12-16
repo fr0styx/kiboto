@@ -124,7 +124,7 @@ jobs:
           THIS="${GITHUB_REF_NAME#v}"
           tag=$(git ls-remote --tags --refs "https://github.com/${{ github.repository }}" 'v*' \
             | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | grep -vxF "$THIS" \
-            | sort -r -t. -k1,1n -k2,2n -k3,3n | while read -r v; do
+            | sort -t. -k1,1nr -k2,2nr -k3,3nr | while read -r v; do
                 if docker buildx imagetools inspect "ghcr.io/fr0styx/kiboto:$v" >/dev/null 2>&1; then
                   echo "$v"
                   break
