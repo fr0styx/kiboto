@@ -1,0 +1,410 @@
+"""Native Contacts REST API (Wave 1: Contacts app).
+
+Thin JSON interface over `contacts_store.py` (CardDAV SQLite store on the system disk, zero
+storage-pool/HDD wakes) and `contacts_app.py` (lossless vCard 3.0/4.0 parsing, duplicate
+merging, 30-day Recently Deleted, .vcf import/export, and upcoming birthdays).
+
+Privacy invariants:
+- Real signed-in person sessions only (`refuse_unless_person`).
+- Guests are refused (403).
+- Personal book (`contacts`) is strictly private per user — even admins cannot read others'.
+- Shared `household` book: adults/admins read & write; kids read-only (403 on writes/deleted).
+- Never logs contact names, emails, phones, addresses, or notes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, Field
+
+from backend.auth import (
+    AuthenticatedPrincipal,
+    get_current_principal,
+    refuse_unless_person,
+    require_scope,
+)
+from backend.errors import ApiError
+from backend.services import calendar_store as cs
+from backend.services import contacts_app as svc
+from backend.services import contacts_store as ct
+from backend.services import vcard
+
+router = APIRouter(prefix="/contacts", tags=["Contacts"])
+
+WRITE = Depends(require_scope("system:config", "shares:user_write"))
+
+BookName = Literal["contacts", "household"]
+
+
+class TypedValue(BaseModel):
+    value: str = Field(default="", max_length=512)
+    type: str = Field(default="home", max_length=32)
+
+
+class AddressItem(BaseModel):
+    street: str = Field(default="", max_length=256)
+    city: str = Field(default="", max_length=128)
+    region: str = Field(default="", max_length=128)
+    postal: str = Field(default="", max_length=64)
+    country: str = Field(default="", max_length=128)
+    type: str = Field(default="home", max_length=32)
+
+
+class ContactWrite(BaseModel):
+    fn: str = Field(default="", max_length=256)
+    first_name: str = Field(default="", max_length=128)
+    last_name: str = Field(default="", max_length=128)
+    nickname: str = Field(default="", max_length=128)
+    org: str = Field(default="", max_length=256)
+    title: str = Field(default="", max_length=256)
+    emails: list[TypedValue] = Field(default_factory=list, max_length=20)
+    phones: list[TypedValue] = Field(default_factory=list, max_length=20)
+    addresses: list[AddressItem] = Field(default_factory=list, max_length=10)
+    urls: list[TypedValue] = Field(default_factory=list, max_length=10)
+    birthday: str = Field(default="", max_length=32)
+    notes: str = Field(default="", max_length=8192)
+    groups: list[str] = Field(default_factory=list, max_length=30)
+    if_match: str = Field(default="", max_length=128)
+
+
+class MergeRequest(BaseModel):
+    primary_name: str = Field(..., min_length=1, max_length=180)
+    secondary_name: str = Field(..., min_length=1, max_length=180)
+
+
+class ImportVcfRequest(BaseModel):
+    vcf: str = Field(..., min_length=1, max_length=svc.MAX_IMPORT_BYTES)
+
+
+def _who_or_403(principal: AuthenticatedPrincipal) -> cs.Who:
+    refuse_unless_person(principal)
+    who = cs.who_of(principal)
+    if not who.uid or who.kind == "guest":
+        raise HTTPException(status_code=403, detail="Guests do not have access to Contacts.")
+    return who
+
+
+def _map_refused(exc: ct.Refused) -> HTTPException | ApiError:
+    if exc.status == 412:
+        return ApiError(
+            409,
+            "This contact was changed on another device since you opened it. Reload and try again.",
+            "contact_conflict",
+        )
+    if exc.status == 409:
+        return ApiError(409, "A contact with the same ID already exists.", "contact_exists")
+    if exc.status == 507:
+        return ApiError(507, exc.said[1] or ct.FULL, "contacts_quota_exceeded")
+    if exc.status == 413:
+        return ApiError(413, "Import file is too large (maximum 10 MB).", "import_too_large")
+    if exc.status == 403:
+        return HTTPException(status_code=403, detail=exc.said[1] or "You cannot edit this address book.")
+    if exc.status == 404:
+        return HTTPException(status_code=404, detail="Contact not found.")
+    return HTTPException(status_code=400, detail=exc.said[1] or "Invalid contact data.")
+
+
+def _overview_sync(who: cs.Who, book: str | None, q: str, group: str) -> dict[str, Any]:
+    all_contacts = svc.list_contacts(who)
+    counts = {ct.MINE: 0, ct.HOUSEHOLD: 0}
+    group_counts: dict[str, int] = {}
+    for c in all_contacts:
+        counts[c["book"]] = counts.get(c["book"], 0) + 1
+        for g in c["groups"]:
+            group_counts[g] = group_counts.get(g, 0) + 1
+
+    books_out: list[dict[str, Any]] = []
+    for b in ct.BOOKS:
+        can_edit = ct.can_change(who, b)
+        del_count = 0
+        if can_edit:
+            try:
+                del_count = len(ct.deleted_items(who, b))
+            except ct.Refused:
+                del_count = 0
+        books_out.append(
+            {
+                "id": b,
+                "count": counts.get(b, 0),
+                "can_edit": can_edit,
+                "deleted_count": del_count,
+            }
+        )
+
+    filtered = (
+        svc.filter_contacts(all_contacts, book=book, query=q, group=group) if (book or q or group) else all_contacts
+    )
+    cal_store = cs.load()
+    groups_sorted = [
+        {"name": name, "count": cnt} for name, cnt in sorted(group_counts.items(), key=lambda kv: kv[0].lower())
+    ]
+    return {
+        "books": books_out,
+        "contacts": filtered,
+        "groups": groups_sorted,
+        "upcoming_birthdays": svc.upcoming_birthdays(who, days=60, contacts=all_contacts),
+        "carddav_enabled": ct.contacts_on(cal_store),
+        "carddav_url": f"/dav/addressbooks/{who.uid}/",
+        "me": {"kind": who.kind, "admin": who.admin},
+    }
+
+
+@router.get("/overview")
+async def get_contacts_overview(
+    book: Annotated[str | None, Query()] = None,
+    q: Annotated[str, Query(max_length=200)] = "",
+    group: Annotated[str, Query(max_length=100)] = "",
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status."""
+    who = _who_or_403(principal)
+    if book and book not in ct.BOOKS:
+        raise HTTPException(status_code=400, detail="Unknown address book.")
+    return await asyncio.to_thread(_overview_sync, who, book, q, group)
+
+
+@router.post("/{book}", status_code=201, dependencies=[WRITE])
+async def create_contact(
+    book: BookName,
+    req: ContactWrite,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Creates a new contact in My Contacts (`contacts`) or shared `household` book."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            uid, vcf_text = svc.build_vcard_text(req.model_dump())
+            name = f"{uid}.vcf"
+            saved = ct.put(who, book, name, vcf_text.encode("utf-8"), if_none_match="*")
+            return {"contact": svc.parse_contact_card({"name": name, "etag": saved.etag, "text": vcf_text}, book)}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+        except vcard.VCardError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{book}/deleted")
+async def list_deleted_contacts(
+    book: BookName,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Lists 30-day Recently Deleted contacts for an editable address book."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            rows = ct.deleted_items(who, book)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            fn = ""
+            email = ""
+            try:
+                parsed = svc.parse_contact_card({"name": row["name"], "etag": "", "text": row["text"]}, book)
+                fn = parsed["fn"]
+                email = parsed["emails"][0]["value"] if parsed["emails"] else ""
+            except vcard.VCardError:
+                fn = str(row["name"])
+            items.append(
+                {
+                    "id": int(row["id"]),
+                    "book": book,
+                    "name": str(row["name"]),
+                    "fn": fn or str(row["name"]),
+                    "email": email,
+                    "deleted_at": float(row["at"]),
+                }
+            )
+        return {"items": items}
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/{book}/deleted/{deleted_id}/restore", dependencies=[WRITE])
+async def restore_deleted_contact(
+    book: BookName,
+    deleted_id: int,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, str]:
+    """Restores a contact from Recently Deleted back into the active address book."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, str]:
+        try:
+            ct.restore_deleted(who, book, deleted_id)
+            return {"status": "ok"}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.delete("/{book}/deleted/{deleted_id}", dependencies=[WRITE])
+async def purge_one_deleted_contact(
+    book: BookName,
+    deleted_id: int,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Permanently deletes one contact from Recently Deleted."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            removed = ct.purge_deleted(who, book, deleted_id)
+            return {"status": "ok", "removed": removed}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.delete("/{book}/deleted", dependencies=[WRITE])
+async def empty_deleted_contacts(
+    book: BookName,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Permanently empties Recently Deleted for `book`."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            removed = ct.purge_deleted(who, book, None)
+            return {"status": "ok", "removed": removed}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{book}/duplicates")
+async def get_duplicate_contacts(
+    book: BookName,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Returns likely duplicate contact clusters in `book` for safe review and merging."""
+    who = _who_or_403(principal)
+    clusters = await asyncio.to_thread(svc.find_duplicates, who, book)
+    return {"clusters": clusters}
+
+
+@router.post("/{book}/merge", dependencies=[WRITE])
+async def merge_duplicate_contacts(
+    book: BookName,
+    req: MergeRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Merges `secondary_name` into `primary_name` and moves secondary to Recently Deleted."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            merged = svc.merge_contacts(who, book, req.primary_name, req.secondary_name)
+            return {"contact": merged}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.get("/{book}/export.vcf", response_class=PlainTextResponse)
+async def export_contacts_vcf(
+    book: BookName,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> PlainTextResponse:
+    """Exports all contacts in `book` as a standard `.vcf` vCard file."""
+    who = _who_or_403(principal)
+
+    def _run() -> str:
+        try:
+            return svc.export_vcf(who, book)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    content = await asyncio.to_thread(_run)
+    filename = "household-contacts.vcf" if book == ct.HOUSEHOLD else "my-contacts.vcf"
+    return PlainTextResponse(
+        content=content,
+        media_type="text/vcard; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/{book}/import", dependencies=[WRITE])
+async def import_contacts_vcf(
+    book: BookName,
+    req: ImportVcfRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, int]:
+    """Imports one or more vCards from `.vcf` text into `book`."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, int]:
+        try:
+            return svc.import_vcf(who, book, req.vcf)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.put("/{book}/{name}", dependencies=[WRITE])
+async def update_contact(
+    book: BookName,
+    name: str,
+    req: ContactWrite,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Updates an existing contact while preserving unknown phone/CardDAV vCard properties."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            clean_name = svc.safe_card_name(name)
+            key = ct.key_of(who, book)
+            if key is None:
+                raise ct.Refused(404)
+            if not ct.can_change(who, book):
+                raise ct.Refused(403, "need-privileges")
+            existing = ct.card(key, clean_name)
+            if not existing:
+                raise ct.Refused(404)
+            _uid, vcf_text = svc.build_vcard_text(req.model_dump(), existing_text=str(existing["text"]))
+            saved = ct.put(who, book, clean_name, vcf_text.encode("utf-8"), if_match=req.if_match or "")
+            return {"contact": svc.parse_contact_card({"name": clean_name, "etag": saved.etag, "text": vcf_text}, book)}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+        except vcard.VCardError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.delete("/{book}/{name}", dependencies=[WRITE])
+async def delete_contact(
+    book: BookName,
+    name: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, str]:
+    """Soft-deletes a contact into 30-day Recently Deleted."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, str]:
+        try:
+            clean_name = svc.safe_card_name(name)
+            ct.delete(who, book, clean_name)
+            return {"status": "ok"}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)

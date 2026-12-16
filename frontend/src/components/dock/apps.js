@@ -227,6 +227,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openTerminalApp(opts))
         .catch((err) => console.error('Could not open Terminal:', err)),
   }),
+  contacts: registered('contacts', {
+    launch: () =>
+      import('../contacts-app/contacts-app.js')
+        .then((m) => m.openContactsApp())
+        .catch((err) => console.error('Could not open Contacts:', err)),
+  }),
   editor: registered('editor', {
     launch: (opts = null) =>
       import('../editor-app/editor-app.js')

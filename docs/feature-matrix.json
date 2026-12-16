@@ -394,6 +394,14 @@
           "note": "Multi-tab browser editor in Start and Spotlight (also opened from Files via Open in Editor or Quick Look’s Edit button) for UTF-8 text, Markdown, YAML, JSON, configs, and scripts up to 2 MB, with syntax highlighting, Markdown split preview, Find & Replace, earlier-version diff, ETag conflict protection, and atomic saves that respect folder permissions."
         },
         {
+          "id": "contacts_app",
+          "name": "Contacts app and CardDAV phone sync",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Private My Contacts and shared Household address books (kids read-only, guests excluded) with 30-day Recently Deleted, duplicate finder and merge, .vcf import/export, upcoming birthdays, and CardDAV phone sync on the system disk without waking drives."
+        },
+        {
           "id": "web_terminal",
           "name": "Built-in multi-tab Terminal (host & containers)",
           "beside": "yes",

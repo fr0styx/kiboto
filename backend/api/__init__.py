@@ -27,6 +27,7 @@ from backend.api.catalog import router as catalog_router
 from backend.api.chassis import router as chassis_router
 from backend.api.cloud_folders import router as cloud_folders_router
 from backend.api.console_share import router as console_share_router
+from backend.api.contacts_app import router as contacts_app_router
 from backend.api.damaged_files import router as damaged_files_router
 from backend.api.ddns import router as ddns_router
 from backend.api.desktop_lock import router as desktop_lock_router
@@ -152,6 +153,7 @@ api_router.include_router(drives_router)
 api_router.include_router(wallpapers_router)
 api_router.include_router(system_router)
 api_router.include_router(terminal_router)
+api_router.include_router(contacts_app_router)
 api_router.include_router(docker_router)
 api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(app_center_router)  # App Center's settings and Ask to install

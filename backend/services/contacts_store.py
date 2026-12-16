@@ -359,6 +359,131 @@ def _purge(conn: sqlite3.Connection, maker: str, now: float) -> None:
     )
 
 
+# --- Recently deleted (30-day recovery for Contacts app) ------------------------------------------
+
+
+def merge_cards(
+    who: Who,
+    book: str,
+    primary_name: str,
+    primary_body: bytes,
+    primary_if_match: str,
+    secondary_name: str,
+    secondary_if_match: str,
+) -> Saved:
+    """Atomically updates `primary_name` and soft-deletes `secondary_name` in one transaction."""
+    key = key_of(who, book)
+    if key is None:
+        raise Refused(404)
+    if not can_change(who, book):
+        raise Refused(403, "need-privileges")
+    try:
+        parsed = vcard.parse(primary_body)
+    except vcard.VCardError as e:
+        if e.size:
+            raise Refused(403, "max-resource-size", ("calx.contacts_photo", PHOTO)) from e
+        raise Refused(403, "valid-address-data") from e
+    tag, size = etag_of(parsed.text), len(parsed.text.encode("utf-8"))
+    with _WRITE, _db(write=True) as conn:
+        p_row = conn.execute(
+            "SELECT etag, made_by, size FROM cards WHERE book = ? AND name = ?", (key, primary_name)
+        ).fetchone()
+        s_row = conn.execute("SELECT * FROM cards WHERE book = ? AND name = ?", (key, secondary_name)).fetchone()
+        if p_row is None or s_row is None:
+            raise Refused(404)
+        _matches(p_row, primary_if_match, "")
+        _matches(s_row, secondary_if_match, "")
+        same = conn.execute("SELECT name FROM cards WHERE book = ? AND uid = ?", (key, parsed.uid)).fetchone()
+        if same is not None and same["name"] not in (primary_name, secondary_name):
+            raise Refused(403, "no-uid-conflict")
+        maker = str(p_row["made_by"])
+        count, used = used_by(conn, maker)
+        grows = size - int(p_row["size"])
+        if grows > 0 and used + grows > MAX_BYTES:
+            raise Refused(507, "quota-not-exceeded", ("calx.contacts_full", FULL))
+        now = time.time()
+        conn.execute(
+            "INSERT INTO deleted (book, name, uid, text, made_by, deleted_by, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (key, secondary_name, s_row["uid"], s_row["text"], s_row["made_by"], who.uid, now),
+        )
+        conn.execute("DELETE FROM cards WHERE book = ? AND name = ?", (key, secondary_name))
+        conn.execute(
+            "INSERT OR REPLACE INTO cards (book, name, uid, text, etag, made_by, size, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (key, primary_name, parsed.uid, parsed.text, tag, maker, size, now),
+        )
+        _journal(conn, key, secondary_name, True)
+        _journal(conn, key, primary_name, False)
+        _purge(conn, str(s_row["made_by"]), now)
+    return Saved(204, tag)
+
+
+def deleted_items(who: Who, book: str) -> list[dict[str, Any]]:
+    """Soft-deleted cards kept in `deleted` for up to 30 days (newest first)."""
+    key = key_of(who, book)
+    if key is None or not can_change(who, book):
+        raise Refused(403, "need-privileges")
+    cutoff = time.time() - KEEP_DELETED_S
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT rowid AS id, name, uid, text, deleted_by, at FROM deleted "
+            "WHERE book = ? AND at >= ? ORDER BY at DESC",
+            (key, cutoff),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def restore_deleted(who: Who, book: str, deleted_id: int) -> Saved:
+    """Restores one card from `deleted` back into `cards` and records it in the CardDAV sync journal."""
+    key = key_of(who, book)
+    if key is None:
+        raise Refused(404)
+    if not can_change(who, book):
+        raise Refused(403, "need-privileges")
+    with _WRITE, _db(write=True) as conn:
+        row = conn.execute(
+            "SELECT rowid AS id, name, uid, text, made_by FROM deleted WHERE book = ? AND rowid = ?",
+            (key, int(deleted_id)),
+        ).fetchone()
+        if row is None:
+            raise Refused(404)
+        name = str(row["name"])
+        uid = str(row["uid"])
+        text = str(row["text"])
+        maker = str(row["made_by"]) or who.uid
+        exists = conn.execute(
+            "SELECT name FROM cards WHERE book = ? AND (name = ? OR uid = ?)", (key, name, uid)
+        ).fetchone()
+        if exists is not None:
+            raise Refused(409, "already-exists")
+        tag = etag_of(text)
+        size = len(text.encode("utf-8"))
+        count, used = used_by(conn, maker)
+        if count >= MAX_CARDS or used + size > MAX_BYTES:
+            raise Refused(507, "quota-not-exceeded", ("calx.contacts_full", FULL))
+        conn.execute(
+            "INSERT INTO cards (book, name, uid, text, etag, made_by, size, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (key, name, uid, text, tag, maker, size, time.time()),
+        )
+        conn.execute("DELETE FROM deleted WHERE book = ? AND rowid = ?", (key, int(deleted_id)))
+        _journal(conn, key, name, False)
+    return Saved(201, tag)
+
+
+def purge_deleted(who: Who, book: str, deleted_id: int | None = None) -> int:
+    """Permanently removes one deleted card (or all deleted cards in `book` when deleted_id is None)."""
+    key = key_of(who, book)
+    if key is None:
+        raise Refused(404)
+    if not can_change(who, book):
+        raise Refused(403, "need-privileges")
+    with _WRITE, _db(write=True) as conn:
+        if deleted_id is None:
+            cur = conn.execute("DELETE FROM deleted WHERE book = ?", (key,))
+        else:
+            cur = conn.execute("DELETE FROM deleted WHERE book = ? AND rowid = ?", (key, int(deleted_id)))
+    return int(cur.rowcount or 0)
+
+
 # --- one person's data (My data, deleting an account) ---------------------------------------------
 
 

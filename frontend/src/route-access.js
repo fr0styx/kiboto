@@ -73,6 +73,7 @@ export const ROUTE_ALSO = {
 // place -> roles it is never for: kids and guests make no links (share_links.py NO_LINK_ROLES), so
 // their list could only stay empty
 export const ROUTE_ROLES_OUT = {
+  contacts: ['guest'],
   links: ['kid', 'guest'],
   'drives/damaged': ['kid', 'guest'], // a kid never sees the damaged files; a guest changes nothing (mkt-b)
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's

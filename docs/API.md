@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1462 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1474 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -306,6 +306,23 @@ request and response schemas.
 | `POST` | `/api/v1/cloud/servers` | any of `storage:admin`, `shares:manage` | Add Server |
 | `GET` | `/api/v1/cloud/servers/exports` | any of `storage:admin`, `shares:manage` | Server Exports |
 | `DELETE` | `/api/v1/cloud/servers/{name}` | any of `storage:admin`, `shares:manage` | Remove Server |
+
+### Contacts
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/contacts/overview` | signed in | Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status |
+| `POST` | `/api/v1/contacts/{book}` | any of `system:config`, `shares:user_write` | Creates a new contact in My Contacts (`contacts`) or shared `household` book |
+| `DELETE` | `/api/v1/contacts/{book}/deleted` | any of `system:config`, `shares:user_write` | Permanently empties Recently Deleted for `book` |
+| `GET` | `/api/v1/contacts/{book}/deleted` | signed in | Lists 30-day Recently Deleted contacts for an editable address book |
+| `DELETE` | `/api/v1/contacts/{book}/deleted/{deleted_id}` | any of `system:config`, `shares:user_write` | Permanently deletes one contact from Recently Deleted |
+| `POST` | `/api/v1/contacts/{book}/deleted/{deleted_id}/restore` | any of `system:config`, `shares:user_write` | Restores a contact from Recently Deleted back into the active address book |
+| `GET` | `/api/v1/contacts/{book}/duplicates` | signed in | Returns likely duplicate contact clusters in `book` for safe review and merging |
+| `GET` | `/api/v1/contacts/{book}/export.vcf` | signed in | Exports all contacts in `book` as a standard `.vcf` vCard file |
+| `POST` | `/api/v1/contacts/{book}/import` | any of `system:config`, `shares:user_write` | Imports one or more vCards from `.vcf` text into `book` |
+| `POST` | `/api/v1/contacts/{book}/merge` | any of `system:config`, `shares:user_write` | Merges `secondary_name` into `primary_name` and moves secondary to Recently Deleted |
+| `DELETE` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Soft-deletes a contact into 30-day Recently Deleted |
+| `PUT` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Updates an existing contact while preserving unknown phone/CardDAV vCard properties |
 
 ### DLNA media server
 

@@ -82,5 +82,10 @@
   "de-terminal": 3500,
   "zh-terminal": 3500,
   "fr-terminal": 3500,
-  "es-terminal": 3500
+  "es-terminal": 3500,
+  "en-contacts": 4500,
+  "de-contacts": 4500,
+  "zh-contacts": 4500,
+  "fr-contacts": 4500,
+  "es-contacts": 4500
 }
