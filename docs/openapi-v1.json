@@ -41665,6 +41665,18 @@
       "title": "Problem",
       "type": "string"
      },
+     "quick": {
+      "default": false,
+      "description": "Sign in on TVs with Kiboto (Jellyfin's Quick Connect) is on",
+      "title": "Quick",
+      "type": "boolean"
+     },
+     "quick_left": {
+      "default": 0,
+      "description": "With it off: accounts only it kept, which an administrator may remove",
+      "title": "Quick Left",
+      "type": "integer"
+     },
      "running": {
       "title": "Running",
       "type": "boolean"
@@ -77010,6 +77022,22 @@
     "title": "TriggerTestNotificationResponse",
     "type": "object"
    },
+   "TvCodeIn": {
+    "properties": {
+     "code": {
+      "description": "The code the TV shows in Jellyfin's Quick Connect",
+      "maxLength": 16,
+      "minLength": 1,
+      "title": "Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "TvCodeIn",
+    "type": "object"
+   },
    "TvConnectIn": {
     "properties": {
      "name": {
@@ -77068,6 +77096,18 @@
      },
      "on": {
       "title": "On",
+      "type": "boolean"
+     },
+     "quick": {
+      "default": false,
+      "description": "The person can sign a TV in with the code it shows",
+      "title": "Quick",
+      "type": "boolean"
+     },
+     "quick_ready": {
+      "default": false,
+      "description": "Kiboto keeps a password for the account, for TV codes",
+      "title": "Quick Ready",
       "type": "boolean"
      }
     },
@@ -142914,6 +142954,166 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/me/quick": {
+   "post": {
+    "description": "Signs the TV showing this Quick Connect code in to your own Jellyfin account (wrong codes are limited)",
+    "operationId": "tv_quick_code_api_v1_videos_tv_me_quick_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TvCodeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TvMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Tv Quick Code",
+    "tags": [
+     "Videos"
+    ],
+    "x-rate-limit": {
+     "description": "Five wrong TV codes in ten minutes make the person wait; Retry-After says how long."
+    },
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/me/quick/codes": {
+   "post": {
+    "description": "Use codes for TVs: your Jellyfin password becomes one only Kiboto knows and keeps sealed",
+    "operationId": "tv_quick_ready_api_v1_videos_tv_me_quick_codes_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TvMineOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv Quick Ready",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/quick": {
+   "put": {
+    "description": "Sign in on TVs with Kiboto: Jellyfin's Quick Connect on, and an account Kiboto keeps for each person\nwho may watch; off leaves the accounts",
+    "operationId": "tv_quick_api_v1_videos_tv_quick_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TvOnIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Tv Quick",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/videos/tv/quick/remove": {
+   "post": {
+    "description": "With Sign in on TVs with Kiboto off: removes the Jellyfin accounts Kiboto made only for it",
+    "operationId": "tv_quick_remove_api_v1_videos_tv_quick_remove_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JellyfinTvOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Tv Quick Remove",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

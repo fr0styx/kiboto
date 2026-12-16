@@ -1145,5 +1145,6 @@
   "frontend/src/__tests__/mkt_h_time_locks.test.js": 0.31,
   "frontend/src/__tests__/mktl_music_phone.test.js": 0.08,
   "frontend/src/__tests__/mktm_nvidia_driver.test.js": 0.37,
-  "frontend/src/__tests__/mkt_q_app_address.test.js": 0.2
+  "frontend/src/__tests__/mkt_q_app_address.test.js": 0.2,
+  "frontend/src/__tests__/mktu_jellyfin_quick.test.js": 0.47
 }

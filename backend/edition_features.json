@@ -361,6 +361,11 @@
    "linux": "check",
    "os": "check"
   },
+  "jellyfin_tv_codes": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "kept_copies": {
    "beside": "check",
    "linux": "check",

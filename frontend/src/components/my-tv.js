@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { toggleHelp, tvHelpHtml, tvHelpToggle } from './tv-help.js';
+import { bindMyQuick, myQuickHtml } from './jellyfin-quick.js';
 
 const AC_NEW = ['new', 'password'].join('-');
 
@@ -38,7 +39,7 @@ export function myTvHtml(me) {
         <div class="acc-row-sub">${wait || t('jtv.use_note', 'A Jellyfin account with the videos you may open here. Watched and where you stopped follow you.')}</div></div>
       ${sw}
     </div>
-    ${password}
+    ${myQuickHtml(me)}${password}
     <p class="jtv-said" role="status" aria-live="polite" data-jtv-said></p>
     ${me.installed ? html`${tvHelpToggle('jtv-acc-help', 'btn-pill-toggle is-small')}<div class="jtv-more" id="jtv-acc-help" hidden>${tvHelpHtml(me.address)}</div>` : ''}`;
 }
@@ -79,6 +80,7 @@ export async function installMyTv(root = document, http = api) {
   }
   if (mount.dataset.jtvBound) return mount;
   mount.dataset.jtvBound = '1';
+  bindMyQuick(mount, { http, draw, say, failed }); // Sign in on a TV with a code (mkt-u)
   mount.addEventListener('change', async (e) => {
     const el = /** @type {HTMLInputElement} */ (e.target);
     if (!el.matches?.('[data-jtv-me]')) return;

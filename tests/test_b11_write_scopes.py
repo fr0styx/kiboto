@@ -105,6 +105,8 @@ READ_LIKE = {
     "/api/v1/videos/tv/me": "turns Jellyfin on the TV on or off for themselves (adults, role checked); no file is touched",
     "/api/v1/videos/tv/me/password": "their own Jellyfin password, passed to Jellyfin and not kept; no file is touched",
     "/api/v1/videos/tv/kids/{username}": "an adult turns Jellyfin on the TV on or off for a kid (role checked); no file is touched",
+    "/api/v1/videos/tv/me/quick": "signs a TV in to the person's own Jellyfin account with its Quick Connect code (wrong codes limited); no file is touched",
+    "/api/v1/videos/tv/me/quick/codes": "gives the person's own Jellyfin account a password only Kiboto keeps, for TV codes; no file is touched",
     "/api/v1/music/phone/me": "turns Music on your phone on or off for themselves (adults, role checked); no file is touched",
     "/api/v1/music/phone/me/password": "their own Navidrome password, passed to Navidrome and not kept; no file is touched",
     "/api/v1/music/own/passwords": "their own music phone password for Kiboto's music server (guests and helpers refused); no file is touched",

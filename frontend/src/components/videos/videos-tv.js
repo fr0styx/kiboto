@@ -12,6 +12,7 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { plainLine } from './videos-set-parts.js';
 import { toggleHelp, tvHelpHtml, tvHelpToggle } from '../tv-help.js';
+import { bindQuickAdmin, quickAdminHtml } from '../jellyfin-quick.js';
 
 // the browser's fill-in hints for the sign-in form
 const AC_NAME = 'username';
@@ -108,7 +109,7 @@ export function tvHtml(tv) {
     main = html`<div class="vset-acts"><button type="button" class="vset-btn" data-jtv="apps">${t('pcb.open_apps', 'Open App Center')}</button></div>`;
   else if (tv.admin && !tv.connected) main = connectHtml();
   else if (tv.admin) main = toolsHtml(tv);
-  return html`${state}${main}
+  return html`${state}${main}${quickAdminHtml(tv)}
     <p class="vset-said" role="status" aria-live="polite" data-jtv-said></p>
     ${tv.installed && tv.connected ? peopleHtml(tv) : ''}
     ${tv.installed ? html`<div class="vset-rule"></div>${tvHelpToggle('jtv-vset-help', 'vset-link')}<div class="vset-more" id="jtv-vset-help" hidden>${tvHelpHtml(tv.address)}</div>` : ''}`;
@@ -222,8 +223,10 @@ export function bindTv(host) {
   host.body.addEventListener('click', onClick);
   host.body.addEventListener('submit', onSubmit);
   host.body.addEventListener('change', onChange);
+  const quick = bindQuickAdmin(host.body, { http, redraw }); // Sign in on TVs with Kiboto (mkt-u)
   return {
     destroy() {
+      quick.destroy();
       host.body.removeEventListener('click', onClick);
       host.body.removeEventListener('submit', onSubmit);
       host.body.removeEventListener('change', onChange);

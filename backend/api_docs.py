@@ -121,6 +121,7 @@ OWN_RATE_LIMITS = {
     "POST /ai/openai/chat/completions": "One request at a time per app key.",
     "POST /ai/openai/embeddings": "One request at a time per app key.",
     "POST /vms/{vm_id}/console-shares": "Wrong passwords for a control link lock this for the account for a while.",
+    "POST /videos/tv/me/quick": "Five wrong TV codes in ten minutes make the person wait; Retry-After says how long.",
 }
 
 ERROR_SCHEMA = {

@@ -638,6 +638,8 @@ New pool setup has a guided path for drives of different sizes: Kiboto makes a b
 
 Kiboto's own music server: phone players that speak Subsonic or OpenSubsonic (Symfonium, Amperfy, DSub, Feishin) can sign in to Kiboto itself at /rest/, with nothing to install. An administrator turns it on in Video settings › Music (off by default). It plays the shared folders called Music, scanned hourly while the drives are awake, and each person hears only what their folder rights open; guests and helpers get nothing, kids only within their sign-in hours. Players sign in with a music phone password from My account › Music (shown once, removable, gone with a new account password), never the account password. Artists, albums, songs, covers, search, album lists, random songs, stars, play counts and each person's own playlists; songs stream as they are or converted to MP3, AAC or Opus when the player asks. It answers over HTTPS on the home network and Tailscale only. Navidrome stays an optional catalog app.
 
+Videos: Sign in on TVs with Kiboto. An administrator turns it on in Video settings › TV (off by default); each person then signs a TV in to their own Jellyfin account by typing the code it shows in Jellyfin's Quick Connect into My account › TV, on a computer or a phone. Kiboto keeps an account for each person who may watch, with a password only Kiboto knows, kept sealed; no plugin is needed. Wrong codes are limited and each sign-in is in Activity. Turning it off leaves the accounts; an administrator can remove them.
+
 #### Security
 
 Kiboto no longer uses the orjson library, which has open memory-safety advisories with no fixed release; JSON answers are made by Python's own json.

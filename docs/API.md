@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1443 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1447 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1670,6 +1670,10 @@ request and response schemas.
 | `GET` | `/api/v1/videos/tv/me` | any of `shares:read`, `storage:read`, `system:view` | My account › TV: whether you use Jellyfin on the TV, and its address at home |
 | `PUT` | `/api/v1/videos/tv/me` | any of `shares:read`, `storage:read`, `system:view` | Turns Use on the TV on or off for yourself (adults; a kid's is turned on by an adult) |
 | `POST` | `/api/v1/videos/tv/me/password` | any of `shares:read`, `storage:read`, `system:view` | Sets your own Jellyfin password; Kiboto neither keeps nor shows it |
+| `POST` | `/api/v1/videos/tv/me/quick` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Signs the TV showing this Quick Connect code in to your own Jellyfin account (wrong codes are limited) |
+| `POST` | `/api/v1/videos/tv/me/quick/codes` | any of `shares:read`, `storage:read`, `system:view` | Use codes for TVs: your Jellyfin password becomes one only Kiboto knows and keeps sealed |
+| `PUT` | `/api/v1/videos/tv/quick` | `system:config` | Sign in on TVs with Kiboto: Jellyfin's Quick Connect on, and an account Kiboto keeps for each person who may watch; off leaves the accounts |
+| `POST` | `/api/v1/videos/tv/quick/remove` | `system:config` | With Sign in on TVs with Kiboto off: removes the Jellyfin accounts Kiboto made only for it |
 | `POST` | `/api/v1/videos/tv/signin` | `system:config` | Sets Kiboto's sign-in up in Jellyfin's SSO plugin, when that plugin is already installed |
 | `POST` | `/api/v1/videos/tv/signin/plugin` | `system:config` | Jellyfin installs its SSO plugin from its official plugin repository (only on this click); it starts when Jellyfin restarts |
 | `POST` | `/api/v1/videos/tv/sync` | `system:config` | Keeps watched and where each person stopped the same in Kiboto and Jellyfin now |

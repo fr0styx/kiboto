@@ -267,7 +267,8 @@ def soon(username: str) -> None:
     """A minute after the person's last saved place (the video stopped), their watch state goes to
     Jellyfin; each new place starts the minute again. Nothing for someone not using it."""
     name = (username or "").lower()
-    if not name or not jellyfin_tv.connected() or not jellyfin_tv.person(name).get("on"):
+    rec = jellyfin_tv.person(name) if name else {}
+    if not name or not jellyfin_tv.connected() or not (rec.get("on") or rec.get("qc")):
         return
     with _timers_lock:
         old = _timers.pop(name, None)

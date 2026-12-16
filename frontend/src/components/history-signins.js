@@ -149,6 +149,13 @@ const WORDS = {
     'seclog.dsync_unshared',
     '{user}’s computer stopped syncing a folder they may no longer change',
   ],
+  // Sign in on TVs with Kiboto (mkt-u)
+  'videos.tv.quick_on': ['seclog.tv_quick_on', '{user} turned on signing in on TVs with Kiboto'],
+  'videos.tv.quick_off': ['seclog.tv_quick_off', '{user} turned off signing in on TVs with Kiboto'],
+  'videos.tv.quick_ready': ['seclog.tv_quick_ready', '{user} let Kiboto keep their Jellyfin password for TV codes'],
+  'videos.tv.quick_code': ['seclog.tv_quick_code', '{user} signed a TV in with a code'],
+  'videos.tv.quick_code_wrong': ['seclog.tv_quick_wrong', '{user} typed a TV code that no TV was waiting with'],
+  'videos.tv.quick_removed': ['seclog.tv_quick_removed', '{user} removed the Jellyfin accounts kept for TV codes'],
 };
 
 // kinds made from a name (storage.<what>, iscsi.<what>): one sentence for each family

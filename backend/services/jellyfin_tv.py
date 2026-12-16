@@ -22,6 +22,10 @@ an age limit an administrator gave the person in Videos becomes Jellyfin's paren
 A Jellyfin administrator's account is linked but never changed. Turning it off, or a person who
 is no longer active, turns off an account Kiboto made (never deletes it).
 
+With "Sign in on TVs with Kiboto" on (jellyfin_quick.py, mkt-u, off by default), every adult who may
+watch gets an account without turning it on, and a new account's password is kept sealed so the person
+can sign a TV in with Jellyfin's own Quick Connect code from Kiboto.
+
 Watch state (watched, and where each person stopped) is kept the same both ways in jellyfin_watch.py.
 """
 
@@ -49,7 +53,7 @@ DEVICE = 'MediaBrowser Client="Kiboto", Device="Kiboto", DeviceId="kiboto-tv", V
 TIMEOUT_S = 10.0
 MAX_ANSWER = 64_000_000  # a big library's item list
 MIN_PASSWORD = 8
-NO_TV_ROLES = ("guest",)  # never on the TV
+NO_TV_ROLES = ("guest", "helper")  # never on the TV (a helper is there for a limited time)
 KID = "kid"
 # what an age limit blocks when the person may not see videos without a rating
 UNRATED_BLOCKED = ["Movie", "Series", "Trailer"]
@@ -114,6 +118,11 @@ def _key() -> str:
     except secret_box.SecretBoxError:
         logger.warning("[TV] Kiboto's Jellyfin key could not be opened (was the secret key changed?)")
         return ""
+
+
+def quick_on() -> bool:
+    """The household switch "Sign in on TVs with Kiboto" (mkt-u, jellyfin_quick.py) is on."""
+    return bool(settings().get("quick"))
 
 
 def connected() -> bool:
@@ -361,11 +370,17 @@ def may_use(user: dict[str, Any] | None) -> bool:
 
 
 def wanted(username: str, user: dict[str, Any] | None) -> bool:
-    """The person uses Jellyfin on the TV now: turned on, still active, and a kid only by an adult."""
+    """The person uses Jellyfin on the TV now: turned on, still active, and a kid only by an adult.
+    An adult who never turned it on or off uses it while "Sign in on TVs with Kiboto" is on, or when
+    Kiboto keeps an account for them from that switch (turning it off leaves those accounts)."""
     rec = person(username)
-    if not rec.get("on") or not may_use(user):
+    if not may_use(user):
         return False
-    return (user or {}).get("role_id") != KID or bool(rec.get("by"))
+    if (user or {}).get("role_id") == KID:
+        return bool(rec.get("on") and rec.get("by"))
+    if rec.get("on") is None:
+        return quick_on() or bool(rec.get("qc"))
+    return bool(rec.get("on"))
 
 
 def set_own(username: str, role_id: str, on: bool) -> dict[str, Any]:
@@ -466,15 +481,20 @@ def _link(client: Client, username: str) -> tuple[str, dict[str, Any]]:
     accounts = _jf_users(client)
     found = next((u for u in accounts if str(u["Id"]) == rec.get("jf_id")), None)
     found = found or next((u for u in accounts if str(u.get("Name") or "").lower() == username), None)
+    # with "Sign in on TVs with Kiboto" on, the account is one Kiboto keeps for TV codes (mkt-u)
+    kept: dict[str, Any] = {"qc": True} if quick_on() else {}
     if found:
         made = bool(rec.get("made")) and str(found["Id"]) == rec.get("jf_id")
-        _set_person(username, {"jf_id": str(found["Id"]), "made": made})
+        _set_person(username, {"jf_id": str(found["Id"]), "made": made, **kept})
         return str(found["Id"]), found
-    new = client.call("POST", "/Users/New", body={"Name": username, "Password": secrets.token_urlsafe(24)}) or {}
+    password = secrets.token_urlsafe(32)
+    new = client.call("POST", "/Users/New", body={"Name": username, "Password": password}) or {}
     if not new.get("Id"):
         raise JellyfinError("Jellyfin did not make the account.")
     logger.info("[TV] Made %s's Jellyfin account", username)
-    _set_person(username, {"jf_id": str(new["Id"]), "made": True})
+    if kept:  # a new account's password is one only Kiboto knows: kept sealed, for TV codes
+        kept["qc_pw"] = secret_box.seal(password)
+    _set_person(username, {"jf_id": str(new["Id"]), "made": True, **kept})
     return str(new["Id"]), new
 
 
@@ -496,7 +516,9 @@ def keep_person(client: Client, username: str, user: dict[str, Any] | None, libs
             _put_policy(client, jf_id, new)
         return
     rec = person(username)
-    if rec.get("made") and rec.get("jf_id"):
+    if user is None and rec.get("qc_pw"):
+        _set_person(username, {"qc_pw": ""})  # a removed person's kept password goes with them
+    if (rec.get("made") or rec.get("qc_pw")) and rec.get("jf_id"):
         try:
             account = client.call("GET", f"/Users/{quote(rec['jf_id'], safe='')}") or {}
         except JellyfinError:
@@ -512,7 +534,7 @@ def keep_everyone() -> list[str]:
     client, c = signed_in()
     libs = libraries(client, c)
     users = _users()
-    names = set(settings()["people"])
+    names = set(settings()["people"]) | (set(users) if quick_on() else set())
     using = []
     for username in sorted(names):
         try:
@@ -541,6 +563,7 @@ def set_password(username: str, password: str) -> None:
         raise PermissionError("This is a Jellyfin administrator's account: change its password in Jellyfin.")
     body = {"NewPw": password, "ResetPassword": False}
     client.first("POST", ["/Users/Password", f"/Users/{jf}/Password"], params={"userId": rec["jf_id"]}, body=body)
+    _set_person(username.lower(), {"qc_pw": ""})  # the person's own now: Kiboto's kept one no longer works
     _audit("videos.tv.password", username, {})
 
 
