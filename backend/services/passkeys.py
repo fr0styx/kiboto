@@ -21,7 +21,7 @@ import uuid
 from typing import Any
 from urllib.parse import urlsplit
 
-from fido2.server import Fido2Server
+from fido2.server import Fido2Server, reject_cross_origin
 from fido2.webauthn import (
     AttestedCredentialData,
     PublicKeyCredentialRpEntity,
@@ -72,7 +72,11 @@ def _server(rp_id: str) -> Fido2Server:
         secure = parts.scheme == "https" or (parts.scheme == "http" and parts.hostname == "localhost")
         return secure and (parts.hostname or "").lower() == rp_id
 
-    return Fido2Server(PublicKeyCredentialRpEntity(id=rp_id, name=RP_NAME), verify_origin=origin_ok)
+    return Fido2Server(
+        PublicKeyCredentialRpEntity(id=rp_id, name=RP_NAME),
+        verify_origin=origin_ok,
+        verify_top_origin=reject_cross_origin,
+    )
 
 
 def _put(kind: str, state: Any, rp_id: str, user_id: str = "", extra: dict[str, Any] | None = None) -> str:
