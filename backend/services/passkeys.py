@@ -151,7 +151,7 @@ def register_options(user: dict[str, Any], host: str) -> dict[str, Any]:
             name=user["username"],
             display_name=user.get("display_name") or user["username"],
         ),
-        existing,
+        credentials=existing,
         resident_key_requirement=ResidentKeyRequirement.REQUIRED,  # usable without typing a name
         user_verification=UserVerificationRequirement.REQUIRED,
     )
