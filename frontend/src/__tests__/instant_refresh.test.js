@@ -360,8 +360,17 @@ describe('hardware readings at start-up', () => {
   it('keeps the network rates as wide as the longest the server writes, so the Upload column stays put', () => {
     for (const sel of ['#w-net-rx', '#w-net-tx']) {
       const rate = declared(css, sel);
-      expect(rate['min-width'], sel).toBe('11ch');
+      expect(rate['min-width'], sel).toBe('12ch');
       expect(rate['font-family'], sel).toBe('var(--font-mono)');
     }
+  });
+
+  it("keeps the network dial's rates as wide as the longest one, so the dial's column stays put", () => {
+    // the longest rate is four digits with a group mark, a decimal and the unit: "1,023.9 KB/s"
+    for (const lang of ['en', 'de', 'fr', 'es', 'zh']) {
+      const n = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(1023.9);
+      expect(`${n} KB/s`.length, lang).toBeLessThanOrEqual(12);
+    }
+    for (const sel of ['#w-net-dial-rx', '#w-net-dial-tx']) expect(declared(css, sel)['min-width'], sel).toBe('12ch');
   });
 });

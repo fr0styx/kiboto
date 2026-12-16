@@ -22,8 +22,8 @@
 #w-ram-bar { height: 100%; background: var(--ok2); width: 0%; transition: width 0.3s ease; }
 /* the rates keep the width of the longest the server writes ("1023.9 MB/s"), so the Upload column, measured
    from the right, does not move as they change (instant refresh) */
-#w-net-rx { font-size: 14.5px; font-weight: 700; color: var(--lt-ink-brand, var(--brand)); font-family: var(--font-mono); min-width: 11ch; }
-#w-net-tx { font-size: 14.5px; font-weight: 700; color: var(--warn); font-family: var(--font-mono); min-width: 11ch; }
+#w-net-rx { font-size: 14.5px; font-weight: 700; color: var(--lt-ink-brand, var(--brand)); font-family: var(--font-mono); min-width: 12ch; }
+#w-net-tx { font-size: 14.5px; font-weight: 700; color: var(--warn); font-family: var(--font-mono); min-width: 12ch; }
 #w-storage-bar { height: 100%; background: linear-gradient(90deg, var(--ok2), var(--brand)); width: 0%; transition: width 0.3s ease; }
 #w-host-name { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); }
 #widget-net-dial .ixwnd-span1 { color: var(--lt-ink-brand, var(--brand)); font-weight: 600; }

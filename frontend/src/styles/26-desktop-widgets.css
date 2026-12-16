@@ -197,11 +197,12 @@
   direction: rtl;
   unicode-bidi: plaintext;
 }
-/* the network dial's rates keep the width of the longest ("999.9 KB/s"), so the dial beside them
-   stays put, as do the words before the UPS runtime; a chip's speed line is as wide as its column, centred */
+/* the network dial's rates keep the width of the longest ("1,023.9 KB/s": four digits with a group
+   mark, a decimal and the unit), so the dial beside them stays put, as do the words before the UPS
+   runtime; a chip's speed line is as wide as its column, centred */
 #w-net-dial-rx,
 #w-net-dial-tx {
-  min-width: 10ch;
+  min-width: 12ch;
 }
 #w-ups-runtime {
   display: inline-block;
