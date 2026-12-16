@@ -14,6 +14,7 @@ vi.mock('../api.js', () => {
 import { api } from '../api.js';
 import { COMPACT_MAX, isCompact, isTouch } from '../device.js';
 import { enablePhoneShell, refreshHealth } from '../components/phone-shell.js';
+import { KibotoEventBus } from '../event-bus.js';
 // the card's words come from this module, which the phone shell loads when it needs it: loaded here
 // first, so the card is drawn within a tick on a slow machine too (it took one only on a fast one)
 import '../components/management/overview.js';
@@ -113,5 +114,25 @@ describe('the phone launcher leads with health', () => {
     expect(api.get.mock.calls.length).toBe(calls);
     await refreshHealth(true);
     expect(api.get.mock.calls.length).toBe(calls + 1);
+  });
+
+  it('keeps its room for the next refresh, which holds it free until the summary is read (instant refresh)', async () => {
+    localStorage.setItem('kiboto_desktop_owner', 'u-sam');
+    localStorage.setItem('kiboto_boot_hints', JSON.stringify({ u: 'u-sam', tall: { 'phone-health': 120 } }));
+    let answer;
+    api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const said = vi.fn();
+    const off = KibotoEventBus.on('boot:tall', said);
+    enablePhoneShell(true);
+    const box = /** @type {HTMLElement} */ (document.querySelector('#phone-shell .phone-health'));
+    expect(box.hidden).toBe(false);
+    expect(box.style.minHeight).toBe('120px');
+    expect(box.hasAttribute('data-live')).toBe(true); // the server's status: live, like the numbers
+    answer({ ok: true, items: [] });
+    await settle();
+    expect(box.style.minHeight).toBe('');
+    expect(said.mock.lastCall[0]).toMatchObject({ id: 'phone-health' });
+    off();
+    localStorage.clear();
   });
 });

@@ -2554,15 +2554,80 @@ export function initWidgets() {
   };
   const drawStats = (stats) => {
     onStats(stats);
-    if (stats) startedUp();
+    if (stats) {
+      startedUp();
+      keepNumbers(stats);
+    }
   };
   KibotoEventBus.on('stats:updated', drawStats);
   // this module loads after the page: the first numbers may have come before it listened, and are sent
-  // again only when they change, so the ones already here are drawn now
+  // again only when they change, so the ones already here are drawn now; without any yet, the ones
+  // this tab drew last (a refresh), until the live ones come
   if (state.latestStats) drawStats(state.latestStats);
+  else {
+    const last = lastNumbers();
+    if (last) onStats(last);
+  }
 }
 
-/** The first numbers are drawn: from the frame after, the desktop may animate again (index.html sets
+// The numbers the widgets read, kept in this tab only (sessionStorage) for the person signed in, so a
+// refresh shows them at once; at most 10 minutes old, and forgotten at every sign-in and sign-out and
+// when the session runs out (forgetNumbers in api.js)
+const NUMBERS = 'kiboto_last_numbers:'; // gitleaks:allow (a storage key name)
+const NUMBERS_READ = [
+  'cpu',
+  'mem',
+  'net',
+  'storage',
+  'unraid',
+  'disks',
+  'ups',
+  'npu',
+  'gpu',
+  'ai_accelerator',
+  'ai_active',
+  'name',
+  'uptime',
+];
+const NUMBERS_FRESH_MS = 10 * 60 * 1000;
+let _numbersAt = 0;
+
+function numbersKey() {
+  try {
+    const owner = localStorage.getItem('kiboto_desktop_owner');
+    return owner ? NUMBERS + owner : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Keeps the widgets' numbers in this tab, every 5 s at most. */
+export function keepNumbers(stats, now = Date.now()) {
+  const key = numbersKey();
+  if (!key || Math.abs(now - _numbersAt) < 5000) return;
+  _numbersAt = now;
+  const s = Object.fromEntries(NUMBERS_READ.filter((k) => stats[k] != null).map((k) => [k, stats[k]]));
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ at: now, s }));
+  } catch {
+    /* storage full or off: the next refresh starts from dashes */
+  }
+}
+
+/** The numbers this tab kept for the person signed in, when at most 10 minutes old and the desktop
+ *  is not locked (index.html marks it while the lock screen is up); else null. */
+export function lastNumbers(now = Date.now()) {
+  const key = numbersKey();
+  if (document.documentElement.classList.contains('is-desktop-locked')) return null;
+  try {
+    const kept = key && JSON.parse(sessionStorage.getItem(key) || 'null');
+    return kept && kept.s && now >= kept.at && now - kept.at <= NUMBERS_FRESH_MS ? kept.s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The first numbers are drawn: from the frame after, the desktop may animate again (boot-hints.js sets
  *  kb-booting while it starts, so bars take their first value at once instead of growing from 0). */
 export function startedUp(root = document.documentElement) {
   if (!root.classList.contains('kb-booting')) return;

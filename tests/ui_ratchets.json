@@ -195,7 +195,7 @@
   "buttons": 0,
   "globals": 1,
   "styles": 1,
-  "templates": 2
+  "templates": 1
  },
  "frontend/src/components/kib-window.js": {
   "buttons": 0,

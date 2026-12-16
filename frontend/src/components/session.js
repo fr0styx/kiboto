@@ -7,7 +7,7 @@ import { followAccountDesktop } from '../account-desktop-prefs.js';
 import { setLanguage, t, textsComplete } from '../i18n.js';
 import { formatRole } from './role-names.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { paintAvatar } from './avatar.js';
+import { avatarColor, avatarLetter, paintAvatar } from './avatar.js';
 
 let _currentUser = null;
 
@@ -98,6 +98,8 @@ export function updateUserInterfaceElements() {
   paintAvatar(topbarAvatar, _currentUser, { small: true, colorEl: topbarAvatar?.parentElement });
   const topbarName = document.getElementById('topbar-user-display-name');
   if (topbarName) topbarName.textContent = displayName;
+  // the next refresh draws them from its first frame (boot-hints.js)
+  KibotoEventBus.emit('boot:me', { n: displayName, l: avatarLetter(_currentUser), c: avatarColor(_currentUser) });
 
   // Update Dock User Pill (backward compatibility)
   paintAvatar(document.getElementById('dock-user-avatar-initial'), _currentUser, { small: true });

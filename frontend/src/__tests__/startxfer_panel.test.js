@@ -6,6 +6,13 @@
  * panel connects to the transfers' live list when it opens, whatever opened it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// the top bar's Jobs button as index.html draws it
+const JOBS_BUTTON = fs
+  .readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8')
+  .match(/<button type="button" id="topbar-jobs-btn"[\s\S]*?<\/button>/)[0];
 
 vi.mock('../api.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
@@ -95,7 +102,7 @@ const titles = (list) => $$(`#${list} .jobs-title`).map((n) => n.textContent);
 
 beforeEach(() => {
   jobs._resetJobsCentreForTesting();
-  document.body.innerHTML = '<div class="suite-telemetry-pills"></div>';
+  document.body.innerHTML = `<div class="suite-telemetry-pills">${JOBS_BUTTON}</div>`;
   transferCenter.tasks.clear();
   transferCenter.local.clear();
   transferCenter.watch.clear();

@@ -1172,7 +1172,7 @@ export function mayChangeHardware(user = /** @type {any} */ (globalThis).kibotoU
 export function showHardwareButton(s) {
   const btn = $('hw-drawer-btn');
   if (!btn) return;
-  // until the account is known the button stays as the last visit left it (the head script in index.html)
+  // until the account is known the button stays as the last visit left it (boot-hints.js)
   if (/** @type {any} */ (globalThis).kibotoUser) {
     btn.hidden = !(mayChangeHardware() && hardwareSections(s).length);
     KibotoEventBus.emit('boot:shown', { name: 'hw', shown: !btn.hidden });
