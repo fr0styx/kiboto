@@ -19,14 +19,14 @@ from backend.config import docker_sock, logger
 from backend.ignored_errors import ignored
 
 ALLOWED_CONTAINER_SHELLS: tuple[str, ...] = ("/bin/sh", "/bin/bash", "/bin/ash", "/bin/zsh")
-_CONTAINER_USER_RE = re.compile(r"^[a-zA-Z0-9._:-]{1,64}$")
+_CONTAINER_USER_RE = re.compile(r"\A(?=.{1,64}\Z)[a-zA-Z0-9_.][a-zA-Z0-9_.-]*(?::[a-zA-Z0-9_.][a-zA-Z0-9_.-]*)?\Z")
 
 
 def validate_container_shell(shell: str | None) -> str:
     """Validates container shell against the fixed allowlist; empty defaults to /bin/sh."""
-    raw = str(shell or "").strip()
-    if not raw:
+    if shell is None or shell == "":
         return "/bin/sh"
+    raw = str(shell)
     if raw not in ALLOWED_CONTAINER_SHELLS:
         raise ValueError("Unsupported container shell")
     return raw
@@ -34,9 +34,9 @@ def validate_container_shell(shell: str | None) -> str:
 
 def validate_container_user(user: str | None) -> str:
     """Validates an optional Docker exec User value (empty or safe user/uid[:gid])."""
-    raw = str(user or "").strip()
-    if not raw:
+    if user is None or user == "":
         return ""
+    raw = str(user)
     if not _CONTAINER_USER_RE.fullmatch(raw):
         raise ValueError("Invalid container user")
     return raw

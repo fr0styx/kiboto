@@ -43,6 +43,11 @@ vi.mock('../components/elevation-password.js', () => ({
 
 const createdViews = [];
 vi.mock('../components/terminal-view.js', () => ({
+  stripAnsi: (text) =>
+    String(text || '')
+      .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, ''),
   createTerminalView: vi.fn((host, opts) => {
     const view = {
       host,
@@ -85,6 +90,7 @@ vi.mock('../components/terminal-view.js', () => ({
         view._matches = out;
         return out;
       }),
+      paste: vi.fn(() => false),
       highlightMatch: vi.fn(),
       clearSearch: vi.fn(),
       dispose: vi.fn(),
@@ -549,10 +555,11 @@ describe('terminal-app', () => {
       wsInstances[0].emitOpen();
       expect(win.querySelector('.tm-status-target')?.textContent).toContain('1000:1000');
 
-      // Export log creates Blob URL and immediately revokes it
+      // Export log creates Blob URL and defers revokeObjectURL for Safari safety
       createdViews[0].text.mockReturnValue('\x1b[32mok\x1b[0m line');
       win.querySelector('[data-tm-act="export-log"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(createUrlMock).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1000);
       expect(revokeUrlMock).toHaveBeenCalledWith('blob:mock-log');
 
       // Smart Copy prefers non-empty selection over full buffer
@@ -635,6 +642,140 @@ describe('terminal-app', () => {
       vi.useRealTimers();
       URL.createObjectURL = origCreateUrl;
       URL.revokeObjectURL = origRevokeUrl;
+    }
+  });
+
+  it('fixes review regressions: OSC bell filtering, multi-line Insert guard, bracketed paste, search Esc/tab-switch, copyOnSelect cancel, rename preservation, and Light match-app palette', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.classList.add('theme-light');
+      document.documentElement.style.setProperty('--role-n0', '#ffffff');
+      document.documentElement.style.setProperty('--kb-text-strong', '#121920');
+      document.documentElement.style.setProperty('--kb-text-soft', '#3e4850');
+      document.documentElement.style.setProperty('--kb-text-muted', '#57616a');
+      document.documentElement.style.setProperty('--kb-text-crit', '#c81e1e');
+      document.documentElement.style.setProperty('--kb-text-ok', '#0f766e');
+      document.documentElement.style.setProperty('--kb-text-warn', '#b45309');
+      document.documentElement.style.setProperty('--kb-text-accent', '#05547e');
+      document.documentElement.style.setProperty('--kb-text-ai', '#6d28d9');
+      document.documentElement.style.setProperty('--role-primary-selected', '#ddf1ff');
+      document.documentElement.style.setProperty('--role-primary-strong', '#05547e');
+
+      apiGet.mockImplementation(async (url) => {
+        if (url === '/api/terminal/snippets') {
+          return {
+            snippets: [{ id: 'sm', title: 'Two lines', cmd: 'echo A\necho B', scope: 'both' }],
+            max_snippets: 50,
+          };
+        }
+        return {
+          edition: 'os',
+          host_shell_available: true,
+          host_shell_enabled: true,
+          idle_timeout_seconds: 900,
+          max_tabs: 8,
+          containers: [
+            { id: 'c1', name: 'one', image: 'alpine', status: 'Up', state: 'running' },
+            { id: 'c2', name: 'two', image: 'alpine', status: 'Up', state: 'running' },
+          ],
+          quick_checks: [],
+        };
+      });
+
+      await openTerminalApp();
+      const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+      apiPost.mockResolvedValueOnce({ permit: 'p1' }).mockResolvedValueOnce({ ticket: 't1' });
+      win.querySelector('[data-tm-open-cid="c1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(1));
+      wsInstances[0].emitOpen();
+      createdViews[0].text.mockReturnValue('alpha line');
+
+      // Switch to Light Mode match-app theme -> full ANSI palette populated (no white-on-white)
+      win.querySelector('[data-tm-act="toggle-settings"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const themeSel = /** @type {HTMLSelectElement} */ (win.querySelector('#tm-theme-select'));
+      themeSel.value = 'match-app';
+      themeSel.dispatchEvent(new Event('change', { bubbles: true }));
+      const appliedTheme = createdViews[0].setTheme.mock.calls.at(-1)[0];
+      expect(appliedTheme.background).toBe('#ffffff');
+      expect(appliedTheme.foreground).toBe('#121920');
+      expect(appliedTheme.white).toBe('#3e4850');
+      expect(appliedTheme.brightWhite).toBe('#121920');
+      expect(appliedTheme.selectionBackground).toBe('#ddf1ff');
+
+      // copyOnSelect cancels pending debounce if selection is cleared before timer fires
+      win
+        .querySelector('[data-tm-act="toggle-copy-select"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      createdViews[0]._selection = 'transient';
+      createdViews[0].opts.onSelectionChange('transient');
+      createdViews[0]._selection = '';
+      createdViews[0].opts.onSelectionChange('');
+      vi.advanceTimersByTime(250);
+      expect(copyText).not.toHaveBeenCalled();
+
+      // Multi-line Snippet Insert triggers Paste Guard and uses view.paste() on Paste as-is
+      createdViews[0].paste.mockReturnValue(true);
+      win.querySelector('[data-tm-act="toggle-quick"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      win.querySelector('[data-tm-drawer-tab="snippets"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(win.querySelector('[data-tm-snippet-insert="sm"]')).toBeTruthy());
+      win.querySelector('[data-tm-snippet-insert="sm"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(win.querySelector('#tm-paste-guard')).toBeTruthy();
+      win.querySelector('[data-tm-act="paste-as-is"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(createdViews[0].paste).toHaveBeenCalledWith('echo A\necho B');
+
+      // Esc from #tm-search-case (inside #tm-search-bar) closes search bar
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, bubbles: true }));
+      expect(/** @type {HTMLElement} */ (win.querySelector('#tm-search-bar')).hidden).toBe(false);
+      win
+        .querySelector('#tm-search-case')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(/** @type {HTMLElement} */ (win.querySelector('#tm-search-bar')).hidden).toBe(true);
+
+      // Open tab 2; OSC title sequence on tab 0 does NOT set has-bell (only has-activity)
+      apiPost.mockResolvedValueOnce({ permit: 'p2' }).mockResolvedValueOnce({ ticket: 't2' });
+      win.querySelector('[data-tm-open-cid="c2"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(wsInstances.length).toBe(2));
+      wsInstances[1].emitOpen();
+      wsInstances[0].onmessage?.({ data: new TextEncoder().encode('\x1b]0;user@host:~\x07$ ').buffer });
+      expect(win.querySelectorAll('[data-tm-tab]')[0].classList.contains('has-activity')).toBe(true);
+      expect(win.querySelectorAll('[data-tm-tab]')[0].classList.contains('has-bell')).toBe(false);
+
+      // Background output while inline renaming active tab preserves the live input value
+      win.querySelectorAll('[data-tm-tab]')[1].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      const rInput = /** @type {HTMLInputElement} */ (win.querySelector('#tm-tab-rename-input'));
+      rInput.value = 'Draft Name';
+      wsInstances[0].onmessage?.({ data: new TextEncoder().encode('real bell\x07').buffer });
+      expect(/** @type {HTMLInputElement} */ (win.querySelector('#tm-tab-rename-input')).value).toBe('Draft Name');
+      expect(win.querySelectorAll('[data-tm-tab]')[0].classList.contains('has-bell')).toBe(true);
+      rInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+      // Switching tabs clears previous search highlight and resets sticky Ctrl
+      win
+        .querySelector('[data-tm-act="toggle-sticky-ctrl"]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(win.querySelector('[data-tm-act="toggle-sticky-ctrl"]')?.getAttribute('aria-pressed')).toBe('true');
+      createdViews[1].clearSearch.mockClear();
+      win.querySelectorAll('[data-tm-tab]')[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(createdViews[1].clearSearch).toHaveBeenCalled();
+      expect(win.querySelector('[data-tm-act="toggle-sticky-ctrl"]')?.getAttribute('aria-pressed')).toBe('false');
+    } finally {
+      vi.useRealTimers();
+      for (const prop of [
+        '--role-n0',
+        '--kb-text-strong',
+        '--kb-text-soft',
+        '--kb-text-muted',
+        '--kb-text-crit',
+        '--kb-text-ok',
+        '--kb-text-warn',
+        '--kb-text-accent',
+        '--kb-text-ai',
+        '--role-primary-selected',
+        '--role-primary-strong',
+      ]) {
+        document.documentElement.style.removeProperty(prop);
+      }
     }
   });
 });

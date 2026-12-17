@@ -25,7 +25,15 @@ vi.mock('@xterm/xterm', () => {
           get length() {
             return self._lines.length;
           },
-          getLine: (i) => (i >= 0 && i < this._lines.length ? { translateToString: () => this._lines[i] } : undefined),
+          getLine: (i) => {
+            if (i < 0 || i >= this._lines.length) return undefined;
+            const entry = this._lines[i];
+            if (typeof entry === 'string') return { isWrapped: false, translateToString: () => entry };
+            return {
+              isWrapped: Boolean(entry.isWrapped),
+              translateToString: (trimRight) => (trimRight ? entry.text.trimEnd() : entry.text),
+            };
+          },
         },
       };
       const self = this;
@@ -63,10 +71,17 @@ vi.mock('@xterm/xterm', () => {
     }
     select(col, line, len) {
       this.selectedRange = { col, line, len };
+      this._selectionText = 'programmatic';
+      this._sel.forEach((cb) => cb());
     }
     clearSelection() {
       this.clearedSel += 1;
       this.selectedRange = null;
+      this._selectionText = '';
+      this._sel.forEach((cb) => cb());
+    }
+    paste(text) {
+      this.pasted = (this.pasted || []).concat([text]);
     }
     emitSelection(text) {
       this._selectionText = text;
@@ -227,6 +242,31 @@ describe('terminal-view', () => {
     expect(view.findMatches('Foo', { caseSensitive: true })).toEqual([{ line: 0, col: 6, length: 3 }]);
     view.highlightMatch({ line: 1, col: 7, length: 3 });
     view.highlightMatch(null);
+    view.setTheme({ foreground: 'rgb(18, 25, 32)', background: 'rgb(255, 255, 255)' });
+    expect(view.pre.style.color).toBe('rgb(18, 25, 32)');
+    expect(view.pre.style.backgroundColor).toBe('rgb(255, 255, 255)');
+  });
+
+  it('suppresses onSelectionChange during search highlight, matches wrapped rows, and supports paste()', async () => {
+    const onSelectionChange = vi.fn();
+    const view = createTerminalView(host(), { onSelectionChange });
+    await view.ready;
+    const term = instances[0];
+    term._lines = [
+      { text: 'hello wor', isWrapped: false },
+      { text: 'ld again', isWrapped: true },
+    ];
+    const matches = view.findMatches('world');
+    expect(matches).toEqual([{ line: 0, col: 6, length: 5 }]);
+
+    // Programmatic highlightMatch / clearSearch must NOT trigger onSelectionChange
+    view.highlightMatch(matches[0]);
+    view.clearSearch();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+
+    // paste() delegates to xterm.paste() for bracketed paste preservation
+    expect(view.paste('a\nb')).toBe(true);
+    expect(term.pasted).toEqual(['a\nb']);
   });
 });
 

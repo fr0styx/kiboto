@@ -730,3 +730,62 @@ async def test_stream_container_terminal_fallback_preserves_user(monkeypatch: py
     await docker_terminal.stream_container_terminal(ws_fb, "abc123", shell="/bin/zsh", user="1000:1000")  # type: ignore[arg-type]
     assert calls == [("abc123", "/bin/zsh", "1000:1000"), ("abc123", "/bin/sh", "1000:1000")]
     assert ws_fb.closed == [(1011, "Exec creation failed")]
+
+
+@pytest.mark.asyncio
+async def test_review_regressions_snippet_id_strictness_and_user_compat(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from backend.api import docker as docker_api
+    from backend.services import docker_terminal, terminal_gate, terminal_snippets
+
+    monkeypatch.setattr(terminal_snippets, "DATA_DIR", str(isolated))
+
+    # Strict snippet ID validation rejects leading/trailing whitespace & newlines (no .strip())
+    for bad_id in ("abc\n", "\nabc\n", " abc", "abc ", ""):
+        with pytest.raises(ValueError, match="Invalid snippet ID"):
+            terminal_snippets.validate_snippet_id(bad_id)
+
+    admin = _principal("*")
+    with pytest.raises(HTTPException) as exc_nl:
+        await terminal.delete_terminal_snippet("abc123\n", admin)
+    assert exc_nl.value.status_code == 400
+
+    # Corrupt non-integer timestamps in stored JSON do not crash list_snippets or update_snippet
+    spath = terminal_snippets.user_snippets_path("u-ts")
+    Path(spath).write_text(
+        '{"version":1,"snippets":[{"id":"ok1","title":"T","cmd":"ls","scope":"both","created_at":"bad","updated_at":null}]}',
+        encoding="utf-8",
+    )
+    items = terminal_snippets.list_snippets("u-ts")
+    assert len(items) == 1
+    assert items[0]["created_at"] == 0
+    upd = terminal_snippets.update_snippet("u-ts", "ok1", "T2", "pwd", "both")
+    assert upd["created_at"] > 0
+
+    # Tightened container user regex rejects :::, leading -, extra colons, and trailing newline
+    for bad_u in (":::", "-root", "1000:-1000", "root:staff:extra", "root\n"):
+        with pytest.raises(ValueError, match="Invalid container user"):
+            docker_terminal.validate_container_user(bad_u)
+
+    # Empty user calls stream_container_terminal WITHOUT user= kwarg (compat with 3-arg monkeypatches)
+    docker_admin = _principal("containers:exec", "containers:manage")
+
+    async def fake_auth(_ws: Any, _scopes: Any = ()) -> Any:
+        return docker_admin
+
+    monkeypatch.setattr(docker_api, "_authenticate_ws", fake_auth)
+    monkeypatch.setattr(terminal_gate, "needs_permit", lambda cid, p: (False, []))
+    import backend.users_db as users_db
+
+    monkeypatch.setattr(users_db, "log_security_event", lambda *a, **kw: None)
+
+    seen: list[tuple[str, str]] = []
+
+    async def three_arg_stream(ws: Any, cid: str, shell: str = "/bin/sh") -> None:
+        seen.append((cid, shell))
+
+    monkeypatch.setattr(docker_terminal, "stream_container_terminal", three_arg_stream)
+    ws_no_user = FakeWebSocket(query_params={"shell": "/bin/sh"})
+    await docker_api.websocket_docker_terminal(ws_no_user, "web1")  # type: ignore[arg-type]
+    assert seen == [("web1", "/bin/sh")]

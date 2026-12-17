@@ -1239,7 +1239,10 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
         details={"container": container_id, "shell": shell, "user": user},
     )
 
-    await stream_container_terminal(websocket, container_id, shell=shell, user=user)
+    if user:
+        await stream_container_terminal(websocket, container_id, shell=shell, user=user)
+    else:
+        await stream_container_terminal(websocket, container_id, shell=shell)
 
 
 @router.delete(

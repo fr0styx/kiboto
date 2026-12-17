@@ -16,7 +16,7 @@ import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { askElevationPassword, needsPassword } from '../elevation-password.js';
-import { createTerminalView } from '../terminal-view.js';
+import { createTerminalView, stripAnsi } from '../terminal-view.js';
 import '../../styles/terminal-lazy.css';
 
 await loadTexts('terminal');
@@ -30,7 +30,7 @@ const MIN_FONT = 10;
 const MAX_FONT = 20;
 const IDLE_PRESETS = [300, 900, 1800, 3600];
 const ALLOWED_SHELLS = ['/bin/sh', '/bin/bash', '/bin/ash', '/bin/zsh'];
-const CONTAINER_USER_RE = /^[a-zA-Z0-9._:-]{1,64}$/;
+const CONTAINER_USER_RE = /^(?=.{1,64}$)[a-zA-Z0-9_.][a-zA-Z0-9_.-]*(?::[a-zA-Z0-9_.][a-zA-Z0-9_.-]*)?$/;
 const PREFS_KEY = 'kb_terminal_prefs_v1';
 const VALID_CURSORS = new Set(['block', 'bar', 'underline']);
 const VALID_THEMES = new Set(['dark-console', 'match-app']);
@@ -38,8 +38,8 @@ const VALID_TOUCH_MODES = new Set(['auto', 'on', 'off']);
 const VALID_SCOPES = new Set(['both', 'host', 'container']);
 const MAX_TAB_LABEL_LEN = 32;
 const COPY_SELECT_DEBOUNCE_MS = 160;
-const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78DEHMc]/g;
-const CTRL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+const OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const REVOKE_URL_DELAY_MS = 1000;
 
 const DEFAULT_PREFS = {
   fontSize: 13,
@@ -188,14 +188,6 @@ function savePrefs(prefs) {
   }
 }
 
-function stripAnsiText(text) {
-  return String(text || '')
-    .replace(ANSI_RE, '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '')
-    .replace(CTRL_RE, '');
-}
-
 function normalizeNewlines(text) {
   return String(text || '')
     .replace(/\r\n/g, '\n')
@@ -228,10 +220,18 @@ function toCtrlChar(ch) {
 }
 
 function chunkHasBell(data) {
-  if (typeof data === 'string') return data.includes('\x07');
-  if (data instanceof ArrayBuffer) return new Uint8Array(data).includes(7);
-  if (data instanceof Uint8Array) return data.includes(7);
-  return false;
+  let text;
+  if (typeof data === 'string') {
+    text = data;
+  } else if (data instanceof ArrayBuffer) {
+    text = new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(data));
+  } else if (data instanceof Uint8Array) {
+    text = new TextDecoder('utf-8', { fatal: false }).decode(data);
+  } else {
+    return false;
+  }
+  if (!text.includes('\x07')) return false;
+  return text.replace(OSC_RE, '').includes('\x07');
 }
 
 /** @type {TermTab[]} */
@@ -262,6 +262,10 @@ let _themeObserver = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let _copySelectTimer = null;
 let _lastCopiedSelection = '';
+/** @type {Map<ReturnType<typeof setTimeout>, string>} */
+const _revokeTimers = new Map();
+/** @type {CanvasRenderingContext2D | null} */
+let _colorCanvasCtx = null;
 
 // Search state
 let _searchOpen = false;
@@ -297,19 +301,81 @@ function activeTab() {
   return _tabs.find((x) => x.id === _activeId) || _tabs[0] || null;
 }
 
+function getColorCanvasCtx() {
+  if (_colorCanvasCtx) return _colorCanvasCtx;
+  if (typeof document === 'undefined') return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    _colorCanvasCtx = canvas.getContext('2d', { willReadFrequently: true });
+  } catch {
+    _colorCanvasCtx = null;
+  }
+  return _colorCanvasCtx;
+}
+
+function toHexByte(n) {
+  return Math.max(0, Math.min(255, Math.round(n)))
+    .toString(16)
+    .padStart(2, '0');
+}
+
+function resolveOpaqueHex(rawColor, baseColor = '') {
+  const val = String(rawColor || '').trim();
+  if (!val) return '';
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(val)) return val;
+  const ctx = getColorCanvasCtx();
+  if (!ctx) return '';
+  if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && !CSS.supports('color', val)) {
+    return '';
+  }
+  ctx.clearRect(0, 0, 1, 1);
+  if (baseColor) {
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, 0, 1, 1);
+  }
+  ctx.fillStyle = val;
+  ctx.fillRect(0, 0, 1, 1);
+  const data = ctx.getImageData(0, 0, 1, 1).data;
+  if (data[3] === 0 && !baseColor) return '';
+  return `#${toHexByte(data[0])}${toHexByte(data[1])}${toHexByte(data[2])}`;
+}
+
 function buildTerminalTheme() {
   if (_prefs.themeMode !== 'match-app') return {};
   const rootStyle = getComputedStyle(document.documentElement);
   const bodyStyle = document.body ? getComputedStyle(document.body) : rootStyle;
   const isLight = Boolean(document.body?.classList?.contains('theme-light'));
   const tok = (name) => bodyStyle.getPropertyValue(name).trim() || rootStyle.getPropertyValue(name).trim();
-  const bg = isLight ? tok('--role-n0') || tok('--kb-surface') : tok('--kb-surface') || tok('--role-n0');
-  const fg = tok('--kb-text-strong');
-  const accent = tok('--kb-text-accent');
-  const ok = tok('--kb-text-ok');
-  const warn = tok('--kb-text-warn');
-  const crit = tok('--kb-text-crit');
-  const muted = tok('--kb-text-muted');
+
+  const baseRaw = isLight
+    ? tok('--role-n0') || tok('--kb-surface')
+    : tok('--bg') || tok('--c-bg') || tok('--card') || tok('--kb-glass-tint');
+  const baseHex = resolveOpaqueHex(baseRaw);
+  const bgRaw = isLight ? tok('--role-n0') || tok('--kb-surface') : tok('--kb-surface') || baseRaw;
+  const bg = resolveOpaqueHex(bgRaw, baseHex) || baseHex;
+  const pick = (...names) => {
+    for (const n of names) {
+      const hex = resolveOpaqueHex(tok(n), bg);
+      if (hex) return hex;
+    }
+    return '';
+  };
+
+  const fg = pick('--kb-text-strong', '--kb-text', '--fg', '--c-text');
+  const soft = pick('--kb-text-soft', '--kb-text', '--kb-text-strong');
+  const muted = pick('--kb-text-muted', '--c-muted');
+  const accent = pick('--kb-text-accent', '--role-primary-strong', '--brand');
+  const accentStrong = pick('--role-primary-strong', '--kb-text-accent', '--c-info-text', '--brand');
+  const ok = pick('--kb-text-ok', '--c-success');
+  const warn = pick('--kb-text-warn', '--c-accent');
+  const crit = pick('--kb-text-crit');
+  const ai = pick('--kb-text-ai', '--kb-text-accent', '--brand');
+  const selBg = isLight
+    ? pick('--role-primary-selected', '--role-primary-soft', '--role-n3')
+    : pick('--accent-glow', '--c-neutral-soft', '--card-hi');
+
   /** @type {Record<string, string>} */
   const theme = {};
   if (bg) {
@@ -317,15 +383,66 @@ function buildTerminalTheme() {
     theme.cursorAccent = bg;
   }
   if (fg) theme.foreground = fg;
-  if (accent) {
-    theme.cursor = accent;
-    theme.blue = accent;
-    theme.cyan = accent;
+  if (accent) theme.cursor = accent;
+  if (selBg) theme.selectionBackground = selBg;
+
+  if (isLight) {
+    // Full high-contrast Light Mode ANSI palette so no xterm default light-on-light survives
+    if (fg) {
+      theme.black = fg;
+      theme.brightWhite = fg;
+    }
+    if (soft || fg) theme.white = soft || fg;
+    if (muted || soft) theme.brightBlack = muted || soft;
+    if (crit) {
+      theme.red = crit;
+      theme.brightRed = crit;
+    }
+    if (ok) {
+      theme.green = ok;
+      theme.brightGreen = ok;
+    }
+    if (warn) {
+      theme.yellow = warn;
+      theme.brightYellow = warn;
+    }
+    if (accentStrong || accent) {
+      theme.blue = accentStrong || accent;
+      theme.brightBlue = accent || accentStrong;
+      theme.cyan = accentStrong || accent;
+      theme.brightCyan = accent || accentStrong;
+    }
+    if (ai || accent) {
+      theme.magenta = ai || accent;
+      theme.brightMagenta = ai || accent;
+    }
+  } else {
+    if (crit) {
+      theme.red = crit;
+      theme.brightRed = crit;
+    }
+    if (ok) {
+      theme.green = ok;
+      theme.brightGreen = ok;
+    }
+    if (warn) {
+      theme.yellow = warn;
+      theme.brightYellow = warn;
+    }
+    if (accent) {
+      theme.blue = accent;
+      theme.brightBlue = accent;
+      theme.cyan = accent;
+      theme.brightCyan = accent;
+    }
+    if (ai) {
+      theme.magenta = ai;
+      theme.brightMagenta = ai;
+    }
+    if (muted) theme.brightBlack = muted;
+    if (soft) theme.white = soft;
+    if (fg) theme.brightWhite = fg;
   }
-  if (ok) theme.green = ok;
-  if (warn) theme.yellow = warn;
-  if (crit) theme.red = crit;
-  if (muted) theme.brightBlack = muted;
   return theme;
 }
 
@@ -422,6 +539,15 @@ export function closeTerminalApp() {
   _lastCopiedSelection = '';
   _userChoice = '';
   clearCopySelectTimer();
+  for (const [timerId, url] of _revokeTimers.entries()) {
+    clearTimeout(timerId);
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore revoke errors
+    }
+  }
+  _revokeTimers.clear();
   _stopTabScroll?.();
   _stopTabScroll = null;
   _stopTouchScroll?.();
@@ -529,7 +655,13 @@ function setPhoneView(view) {
 
 function setActiveTab(tabId) {
   if (!tabId) return;
+  const prev = activeTab();
+  if (prev && prev.id !== tabId) {
+    prev.view?.clearSearch?.();
+  }
   _activeId = tabId;
+  _stickyCtrl = false;
+  _searchIndex = -1;
   const tab = activeTab();
   if (tab) {
     tab.hasActivity = false;
@@ -539,7 +671,13 @@ function setActiveTab(tabId) {
     _pendingPaste = null;
   }
   renderChrome();
-  if (_searchOpen && _searchQuery) runSearch(0);
+  if (_searchOpen) {
+    if (_searchQuery) runSearch(0);
+    else {
+      _searchMatches = [];
+      renderSearchBar();
+    }
+  }
 }
 
 async function fetchTargets() {
@@ -666,12 +804,17 @@ function handleTerminalData(tab, data) {
 function handleSelectionChange(tab, sel) {
   if (!_prefs.copyOnSelect || tab.id !== _activeId) return;
   const text = String(sel || '');
-  if (!text || text === _lastCopiedSelection) return;
+  if (!text) {
+    clearCopySelectTimer();
+    _lastCopiedSelection = '';
+    return;
+  }
+  if (text === _lastCopiedSelection) return;
   clearCopySelectTimer();
   _copySelectTimer = setTimeout(async () => {
     _copySelectTimer = null;
     if (!_prefs.copyOnSelect || tab.id !== _activeId) return;
-    const latest = tab.view?.selection?.() || text;
+    const latest = tab.view?.selection?.() || '';
     if (!latest || latest === _lastCopiedSelection) return;
     _lastCopiedSelection = latest;
     await copyText(latest);
@@ -761,6 +904,7 @@ async function connectTab(tab) {
       if (tab.ws !== ws) return;
       tab.status = 'closed';
       tab.ws = null;
+      if (_pendingPaste?.tabId === tab.id) _pendingPaste = null;
       const reason = ev?.reason ? ` (${ev.reason})` : '';
       tab.view?.writeln(`\r\n\x1b[90m${t('term.disconnected_line', '[Session closed]')}${reason}\x1b[0m`);
       renderChrome();
@@ -846,6 +990,7 @@ function closeSessionTab(tabId) {
   if (idx === -1) return;
   const [tab] = _tabs.splice(idx, 1);
   disposeTab(tab);
+  _stickyCtrl = false;
   if (_renamingTabId === tabId) _renamingTabId = '';
   if (_pendingPaste?.tabId === tabId) _pendingPaste = null;
   if (_activeId === tabId) {
@@ -860,8 +1005,18 @@ function closeSessionTab(tabId) {
     _searchOpen = false;
     _searchMatches = [];
     _searchIndex = -1;
+    renderChrome();
+    return;
   }
   renderChrome();
+  if (_searchOpen) {
+    _searchIndex = -1;
+    if (_searchQuery) runSearch(0);
+    else {
+      _searchMatches = [];
+      renderSearchBar();
+    }
+  }
 }
 
 // ---- Scrollback Search ----
@@ -945,17 +1100,27 @@ function renderSearchBar() {
 
 // ---- Multi-line Paste Guard ----
 
+function deliverPasteOrCommand(tab, normText, appendReturn) {
+  if (!appendReturn && isMultiLineText(normText) && tab.view?.paste?.(normText)) {
+    tab.view?.focus?.();
+    return true;
+  }
+  let out = normText.replace(/\n/g, '\r');
+  if (appendReturn && !out.endsWith('\r')) out += '\r';
+  const ok = sendTabInput(tab, out);
+  if (ok) tab.view?.focus?.();
+  return ok;
+}
+
 function requestPasteOrSend(tab, text, { appendReturn = false } = {}) {
   if (!tab || tab.status !== 'open') return false;
-  if (_prefs.confirmMultiLinePaste && isMultiLineText(text)) {
-    _pendingPaste = { tabId: tab.id, text: normalizeNewlines(text), appendReturn };
+  const norm = normalizeNewlines(text);
+  if (_prefs.confirmMultiLinePaste && isMultiLineText(norm)) {
+    _pendingPaste = { tabId: tab.id, text: norm, appendReturn };
     renderPasteGuard();
     return true;
   }
-  const payload = appendReturn ? `${text}\r` : text;
-  const ok = sendTabInput(tab, payload);
-  if (ok) tab.view?.focus?.();
-  return ok;
+  return deliverPasteOrCommand(tab, norm, appendReturn);
 }
 
 function resolvePasteGuard(mode) {
@@ -971,12 +1136,10 @@ function resolvePasteGuard(mode) {
   if (mode === 'single') {
     const single = toSingleLine(pending.text);
     if (single) sendTabInput(tab, single);
+    tab.view?.focus?.();
   } else {
-    let out = pending.text.replace(/\n/g, '\r');
-    if (pending.appendReturn && !out.endsWith('\r')) out += '\r';
-    sendTabInput(tab, out);
+    deliverPasteOrCommand(tab, pending.text, pending.appendReturn);
   }
-  tab.view?.focus?.();
 }
 
 function renderPasteGuard() {
@@ -1016,7 +1179,7 @@ function exportSessionLog(tab) {
     headerLines.push(`# Shell: ${tab.shell || '/bin/sh'}${userPart}`);
   }
   headerLines.push(`# Exported: ${stamp}`, '');
-  const body = stripAnsiText(tab.view?.text?.() || '');
+  const body = stripAnsi(tab.view?.text?.() || '');
   const content = `${headerLines.join('\n')}\n${body}\n`;
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -1034,7 +1197,11 @@ function exportSessionLog(tab) {
     a.click();
   } finally {
     a.remove();
-    URL.revokeObjectURL(url);
+    const timerId = setTimeout(() => {
+      _revokeTimers.delete(timerId);
+      URL.revokeObjectURL(url);
+    }, REVOKE_URL_DELAY_MS);
+    _revokeTimers.set(timerId, url);
   }
   showToast(t('term.exported', 'Session log downloaded'), 'success');
 }
@@ -1220,6 +1387,20 @@ function syncStageVisibility() {
 function renderTabs() {
   const el = document.getElementById('tm-tabs');
   if (!el) return;
+  const activeRename = _renamingTabId
+    ? el.querySelector(`[data-tm-tab-editing="${_renamingTabId}"] #tm-tab-rename-input`)
+    : null;
+  if (activeRename) {
+    for (const tab of _tabs) {
+      if (tab.id === _renamingTabId) continue;
+      const btn = el.querySelector(`[data-tm-tab="${tab.id}"]`);
+      if (!btn) continue;
+      const selected = tab.id === _activeId;
+      btn.classList.toggle('has-bell', Boolean(!selected && tab.hasBell));
+      btn.classList.toggle('has-activity', Boolean(!selected && tab.hasActivity));
+    }
+    return;
+  }
   el.innerHTML = _tabs
     .map((tab) => {
       const selected = tab.id === _activeId;
@@ -1802,7 +1983,15 @@ function wireEvents(win) {
     true
   );
 
-  // Search bar input & keyboard navigation
+  // Search bar input & keyboard navigation (Esc works from any control inside #tm-search-bar)
+  const searchBar = win.querySelector('#tm-search-bar');
+  searchBar?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSearchBar();
+    }
+  });
   const searchInput = /** @type {HTMLInputElement | null} */ (win.querySelector('#tm-search-input'));
   searchInput?.addEventListener('input', () => {
     _searchQuery = searchInput.value;
@@ -1813,9 +2002,6 @@ function wireEvents(win) {
     if (e.key === 'Enter') {
       e.preventDefault();
       runSearch(e.shiftKey ? -1 : 1);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      closeSearchBar();
     }
   });
 
@@ -1874,8 +2060,8 @@ function wireEvents(win) {
     if (snipInsert) {
       const tab = activeTab();
       const snip = _snippets.find((s) => s.id === snipInsert.getAttribute('data-tm-snippet-insert'));
-      if (tab && snip && sendTabInput(tab, snip.cmd)) {
-        tab.view?.focus?.();
+      if (tab && snip) {
+        requestPasteOrSend(tab, snip.cmd, { appendReturn: false });
       }
       return;
     }
@@ -1911,6 +2097,10 @@ function wireEvents(win) {
     if (touchKeyEl) {
       const keyDef = TOUCH_KEYS.find((k) => k.id === touchKeyEl.getAttribute('data-tm-key'));
       const tab = activeTab();
+      if (_stickyCtrl) {
+        _stickyCtrl = false;
+        renderTouchKeys();
+      }
       if (tab && keyDef?.seq && sendTabInput(tab, keyDef.seq)) {
         tab.view?.focus?.();
       }

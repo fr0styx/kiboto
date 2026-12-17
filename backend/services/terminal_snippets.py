@@ -25,7 +25,7 @@ MAX_SNIPPETS_PER_USER = 50
 MAX_TITLE_LEN = 80
 MAX_CMD_LEN = 1000
 VALID_SCOPES = ("host", "container", "both")
-_SNIPPET_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_SNIPPET_ID_RE = re.compile(r"\A[a-zA-Z0-9_-]{1,64}\Z")
 
 _lock = threading.Lock()
 
@@ -64,10 +64,16 @@ def user_snippets_path(user_id: str) -> str:
 
 
 def validate_snippet_id(snippet_id: str) -> str:
-    sid = str(snippet_id or "").strip()
-    if not _SNIPPET_ID_RE.fullmatch(sid):
+    if not isinstance(snippet_id, str) or not _SNIPPET_ID_RE.fullmatch(snippet_id):
         raise ValueError("Invalid snippet ID.")
-    return sid
+    return snippet_id
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def validate_snippet_fields(title: str, cmd: str, scope: str = "both") -> tuple[str, str, str]:
@@ -120,8 +126,8 @@ def _read_items_unlocked(path: str) -> list[dict[str, Any]]:
                 "title": title[:MAX_TITLE_LEN],
                 "cmd": cmd[:MAX_CMD_LEN],
                 "scope": scope,
-                "created_at": int(item.get("created_at") or 0),
-                "updated_at": int(item.get("updated_at") or 0),
+                "created_at": _safe_int(item.get("created_at"), 0),
+                "updated_at": _safe_int(item.get("updated_at"), 0),
             }
         )
     return out[:MAX_SNIPPETS_PER_USER]
@@ -176,7 +182,7 @@ def update_snippet(user_id: str, snippet_id: str, title: str, cmd: str, scope: s
                     "title": clean_title,
                     "cmd": clean_cmd,
                     "scope": clean_scope,
-                    "created_at": int(existing.get("created_at") or now),
+                    "created_at": _safe_int(existing.get("created_at"), now) or now,
                     "updated_at": now,
                 }
                 items[idx] = updated

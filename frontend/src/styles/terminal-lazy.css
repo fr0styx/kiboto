@@ -1489,9 +1489,12 @@ body.theme-light .terminal-window[data-tm-theme='match-app'] .tm-pane {
 /* ---- Drawer 2-tab switcher & Saved Snippets ---- */
 
 .tm-drawer-tabs {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 2px;
   border-radius: 9px;
   border: 1px solid var(--kb-line-10);
@@ -1500,8 +1503,9 @@ body.theme-light .terminal-window[data-tm-theme='match-app'] .tm-pane {
 }
 
 .tm-drawer-tab {
+  flex: 1 1 auto;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -1509,8 +1513,8 @@ body.theme-light .terminal-window[data-tm-theme='match-app'] .tm-pane {
   font: inherit;
   font-size: var(--kb-fs-xs);
   font-weight: 600;
+  text-align: center;
   cursor: pointer;
-  white-space: nowrap;
   transition: background 0.14s ease, color 0.14s ease;
 }
 
@@ -1736,17 +1740,30 @@ body.theme-light .tm-touch-key[aria-pressed='true'] {
   color: var(--role-primary-strong);
 }
 
-/* ---- Phone 44 px targets for new controls ---- */
+/* ---- Phone 44 px targets & narrow wrapping for new controls ---- */
+
+@container termwin (max-width: 720px) {
+  .tm-panel-row .tm-btn {
+    white-space: normal;
+    text-align: left;
+  }
+}
 
 @media (max-width: 768px) {
   .tm-search-input,
   .tm-search-case,
   .tm-search-nav,
   .tm-input,
+  .tm-tab-rename-input,
   .tm-drawer-tab,
   .tm-btn.is-sm,
   .tm-select-sm {
     min-height: 44px;
+  }
+
+  .tm-panel-row .tm-btn {
+    white-space: normal;
+    text-align: left;
   }
 
   .tm-search-case,
@@ -1755,9 +1772,15 @@ body.theme-light .tm-touch-key[aria-pressed='true'] {
   }
 }
 
-body.mobile-mode .terminal-window :is(.tm-search-input, .tm-search-case, .tm-search-nav, .tm-input, .tm-drawer-tab, .tm-btn.is-sm, .tm-select-sm),
-body.phone-shell .terminal-window :is(.tm-search-input, .tm-search-case, .tm-search-nav, .tm-input, .tm-drawer-tab, .tm-btn.is-sm, .tm-select-sm) {
+body.mobile-mode .terminal-window :is(.tm-search-input, .tm-search-case, .tm-search-nav, .tm-input, .tm-tab-rename-input, .tm-drawer-tab, .tm-btn.is-sm, .tm-select-sm),
+body.phone-shell .terminal-window :is(.tm-search-input, .tm-search-case, .tm-search-nav, .tm-input, .tm-tab-rename-input, .tm-drawer-tab, .tm-btn.is-sm, .tm-select-sm) {
   min-height: 44px;
+}
+
+body.mobile-mode .terminal-window .tm-panel-row .tm-btn,
+body.phone-shell .terminal-window .tm-panel-row .tm-btn {
+  white-space: normal;
+  text-align: left;
 }
 
 body.mobile-mode .terminal-window :is(.tm-search-case, .tm-search-nav),

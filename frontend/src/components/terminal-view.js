@@ -91,6 +91,7 @@ export class TerminalView {
     this.onBell = onBell;
     this._cursorStyle = normalizeCursorStyle(cursorStyle);
     this._themeOverride = theme && typeof theme === 'object' ? { ...theme } : {};
+    this._programmaticSelect = false;
     this.term = null;
     this.fit = null;
     this._chunks = [];
@@ -111,11 +112,26 @@ export class TerminalView {
     this.pre.className = 'zt-terminal-fallback';
     this.pre.style.cssText =
       'margin:0; height:100%; overflow:auto; white-space:pre-wrap; word-break:break-word; font:var(--kb-fs-xs)/1.45 var(--font-mono, monospace); color:#e2e8f0;';
+    this._syncFallbackTheme();
     host.appendChild(this.pre);
 
     this.ready = loadXterm()
       .then((mods) => this._attachXterm(mods, fontSize, this._themeOverride))
       .catch(() => false);
+  }
+
+  _syncFallbackTheme() {
+    if (!this.pre) return;
+    if (this._themeOverride.foreground) {
+      this.pre.style.color = this._themeOverride.foreground;
+    } else {
+      this.pre.style.color = THEME.foreground;
+    }
+    if (this._themeOverride.background) {
+      this.pre.style.backgroundColor = this._themeOverride.background;
+    } else {
+      this.pre.style.removeProperty('background-color');
+    }
   }
 
   _attachXterm({ Terminal, FitAddon }, fontSize, theme) {
@@ -153,7 +169,9 @@ export class TerminalView {
     term.onData((d) => this.onData?.(d));
     term.onBinary((d) => this.onData?.(d));
     term.onResize(({ cols, rows }) => this.onResize?.(cols, rows));
-    term.onSelectionChange?.(() => this.onSelectionChange?.(this.selection()));
+    term.onSelectionChange?.(() => {
+      if (!this._programmaticSelect) this.onSelectionChange?.(this.selection());
+    });
     term.onBell?.(() => this.onBell?.());
     for (const chunk of this._chunks) term.write(chunk);
     this.refit();
@@ -208,6 +226,15 @@ export class TerminalView {
     this.write(`${text}\r\n`);
   }
 
+  paste(text) {
+    if (this._disposed || text == null || text === '') return false;
+    if (this.term && typeof this.term.paste === 'function') {
+      this.term.paste(String(text));
+      return true;
+    }
+    return false;
+  }
+
   clear() {
     this._chunks = [];
     this._chunkBytes = 0;
@@ -239,6 +266,7 @@ export class TerminalView {
 
   setTheme(theme = {}) {
     this._themeOverride = theme && typeof theme === 'object' ? { ...theme } : {};
+    this._syncFallbackTheme();
     if (this.term?.options) {
       this.term.options.theme = { ...THEME, ...this._themeOverride };
     }
@@ -256,25 +284,48 @@ export class TerminalView {
     if (!q) return [];
     const needle = caseSensitive ? q : q.toLowerCase();
     const matches = [];
-    const scanLine = (lineIdx, rawLine) => {
-      const hay = caseSensitive ? rawLine : rawLine.toLowerCase();
+    const scanSegments = (segments, joined) => {
+      const hay = caseSensitive ? joined : joined.toLowerCase();
       let pos = 0;
       while (pos <= hay.length - needle.length) {
         const idx = hay.indexOf(needle, pos);
         if (idx === -1) break;
-        matches.push({ line: lineIdx, col: idx, length: needle.length });
+        let seg = segments[segments.length - 1];
+        for (const s of segments) {
+          if (idx >= s.start && idx < s.end) {
+            seg = s;
+            break;
+          }
+        }
+        matches.push({ line: seg.line, col: idx - seg.start, length: needle.length });
         pos = idx + Math.max(1, needle.length);
       }
     };
     const buf = this.term?.buffer?.active;
     if (buf && typeof buf.getLine === 'function') {
-      for (let i = 0; i < buf.length; i++) {
-        scanLine(i, buf.getLine(i)?.translateToString(true) ?? '');
+      let row = 0;
+      while (row < buf.length) {
+        const segments = [];
+        let joined = '';
+        let cursor = row;
+        while (cursor < buf.length) {
+          const nextWrapped = cursor + 1 < buf.length && Boolean(buf.getLine(cursor + 1)?.isWrapped);
+          const chunk = buf.getLine(cursor)?.translateToString(!nextWrapped) ?? '';
+          const start = joined.length;
+          joined += chunk;
+          segments.push({ line: cursor, start, end: joined.length });
+          cursor += 1;
+          if (!nextWrapped) break;
+        }
+        if (segments.length) scanSegments(segments, joined);
+        row = cursor;
       }
       return matches;
     }
     const lines = String(this.pre?.textContent || '').split('\n');
-    for (let i = 0; i < lines.length; i++) scanLine(i, lines[i]);
+    for (let i = 0; i < lines.length; i++) {
+      scanSegments([{ line: i, start: 0, end: lines[i].length }], lines[i]);
+    }
     return matches;
   }
 
@@ -284,8 +335,13 @@ export class TerminalView {
       return;
     }
     if (this.term) {
-      this.term.scrollToLine?.(match.line);
-      this.term.select?.(match.col, match.line, match.length);
+      this._programmaticSelect = true;
+      try {
+        this.term.scrollToLine?.(match.line);
+        this.term.select?.(match.col, match.line, match.length);
+      } finally {
+        this._programmaticSelect = false;
+      }
       return;
     }
     if (this.pre && this.pre.scrollHeight > 0) {
@@ -295,7 +351,13 @@ export class TerminalView {
   }
 
   clearSearch() {
-    this.term?.clearSelection?.();
+    if (!this.term) return;
+    this._programmaticSelect = true;
+    try {
+      this.term.clearSelection?.();
+    } finally {
+      this._programmaticSelect = false;
+    }
   }
 
   text() {

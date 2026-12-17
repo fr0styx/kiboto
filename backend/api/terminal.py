@@ -451,7 +451,8 @@ async def delete_terminal_snippet(
     """Deletes a saved command snippet for the signed-in administrator."""
     _require_admin(principal)
     try:
-        deleted = await asyncio.to_thread(terminal_snippets.delete_snippet, principal.user_id, snippet_id)
+        sid = terminal_snippets.validate_snippet_id(snippet_id)
+        deleted = await asyncio.to_thread(terminal_snippets.delete_snippet, principal.user_id, sid)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not deleted:
@@ -464,6 +465,6 @@ async def delete_terminal_snippet(
         actor_username=principal.username,
         actor_ip=CLIENT_IP_CTX.get(),
         actor_user_agent=CLIENT_UA_CTX.get(),
-        details={"action": "delete", "snippet_id": snippet_id},
+        details={"action": "delete", "snippet_id": sid},
     )
-    return TerminalSnippetDeleteResponse(deleted=True, id=snippet_id)
+    return TerminalSnippetDeleteResponse(deleted=True, id=sid)
