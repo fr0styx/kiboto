@@ -444,4 +444,190 @@ describe('notes-app', () => {
       vi.useRealTimers();
     }
   });
+
+  it('supports revamped studio filters, sort, segmented modes, formatting strip, side sheets, and passes axe-core', async () => {
+    const ov = sampleOverview();
+    const revisions = [
+      { id: 7, note_id: 'n-1', title: 'Draft', body: 'Older text', excerpt: 'Older text', saved_at: 1764700000 },
+    ];
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/notes/n-1/revisions') return Promise.resolve({ revisions });
+      return Promise.resolve(ov);
+    });
+
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    expect(win).toBeTruthy();
+
+    // Sidebar primary CTA, privacy subtitles, and zero-wake reassurance
+    const sidebar = document.getElementById('nt-sidebar');
+    expect(sidebar.querySelector('#nt-new-note-btn')).toBeTruthy();
+    expect(sidebar.textContent).toContain('Only you');
+    expect(sidebar.textContent).toContain('Everyone at home');
+    expect(sidebar.textContent).toContain('never wakes sleeping disks');
+
+    // Middle rail filters (All / Pinned / Checklists) & sort toggle
+    expect(win.querySelectorAll('[data-nt-select]').length).toBe(2);
+    win.querySelector('[data-nt-filter="checklists"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelectorAll('[data-nt-select]').length).toBe(1);
+    expect(win.querySelector('.nt-check-pill')?.textContent).toContain('1/2 done');
+    win.querySelector('[data-nt-filter="all"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelectorAll('[data-nt-select]').length).toBe(2);
+
+    win.querySelector('[data-nt-act="toggle-sort"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const titles = [...win.querySelectorAll('.nt-card-title')].map((el) => el.textContent);
+    expect(titles).toEqual(['Packing List', 'WiFi Info']);
+
+    // Segmented Write | Preview | Split switcher
+    win.querySelector('[data-nt-view="edit"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(document.getElementById('nt-body-input')).toBeTruthy();
+    expect(document.getElementById('nt-preview-pane')).toBeNull();
+    expect(win.querySelector('[data-nt-view="edit"]').getAttribute('aria-pressed')).toBe('true');
+
+    // Formatting strip mutates textarea in place without destroying DOM node
+    const ta = /** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input'));
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = ta.value.length;
+    win.querySelector('[data-nt-fmt="bold"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(document.getElementById('nt-body-input')).toBe(ta);
+    expect(ta.value).toContain('**Bold**');
+    win.querySelector('[data-nt-act="add-check"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(ta.value).toContain('- [ ] ');
+
+    // Preview mode renders without editor textarea
+    win.querySelector('[data-nt-view="preview"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(document.getElementById('nt-body-input')).toBeNull();
+    expect(document.getElementById('nt-preview-pane')).toBeTruthy();
+
+    // History side sheet passes axe-core
+    win.querySelector('[data-nt-act="toggle-history"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-nt-restore-rev="7"]')).toBeTruthy());
+    expect((await axe.run(win)).violations).toEqual([]);
+
+    // Mirror side sheet passes axe-core
+    win.querySelector('[data-nt-act="open-note-mirror"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(document.getElementById('nt-mirror-enabled')).toBeTruthy());
+    expect((await axe.run(win)).violations).toEqual([]);
+  });
+
+  it('supports 3-step phone navigation (Notebooks -> Notes list -> Note editor with Back) and passes axe-core', async () => {
+    document.body.classList.add('phone-shell');
+    try {
+      const ov = sampleOverview();
+      apiGet.mockResolvedValue(ov);
+      await openNotesApp();
+      const win = document.getElementById(WIN_ID);
+      const shell = document.getElementById('nt-shell');
+      expect(shell?.dataset.ntStep).toBe('nav');
+
+      // Step 1 -> Step 2 (tap notebook)
+      win
+        .querySelector('[data-nt-nav="notebook"][data-nt-nb="nb-p1"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(shell?.dataset.ntStep).toBe('list'));
+
+      // Step 2 -> Step 3 (tap note)
+      win.querySelector('[data-nt-select="n-1"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(shell?.dataset.ntStep).toBe('detail');
+
+      // Axe audit on phone editor step
+      expect((await axe.run(win)).violations).toEqual([]);
+
+      // Back: detail -> list -> nav
+      win
+        .querySelector('#nt-detail-pane [data-nt-step-to="list"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(shell?.dataset.ntStep).toBe('list');
+      win
+        .querySelector('#nt-list-pane [data-nt-step-to="nav"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(shell?.dataset.ntStep).toBe('nav');
+    } finally {
+      document.body.classList.remove('phone-shell');
+    }
+  });
+
+  it('focuses title after creating a note, keeps textarea focus when History refreshes during autosave, and cleans up draggable on close', async () => {
+    vi.useFakeTimers();
+    try {
+      const ov = sampleOverview();
+      let revCalls = 0;
+      apiGet.mockImplementation((url) => {
+        if (url === '/api/notes/n-1/revisions') {
+          revCalls += 1;
+          return Promise.resolve({
+            revisions: [
+              {
+                id: 100 + revCalls,
+                note_id: 'n-1',
+                title: 'Packing List',
+                body: `Rev ${revCalls}`,
+                excerpt: `Rev ${revCalls}`,
+                saved_at: 1765000000 + revCalls,
+              },
+            ],
+          });
+        }
+        return Promise.resolve(ov);
+      });
+      apiPut.mockImplementation((_url, body) => {
+        ov.notes[0] = { ...ov.notes[0], title: body.title, body: body.body, etag: '"e-hist"' };
+        return Promise.resolve({ note: ov.notes[0] });
+      });
+      apiPost.mockImplementation((url) => {
+        if (url === '/api/notes') {
+          const created = {
+            id: 'n-new',
+            notebook_id: 'nb-p1',
+            notebook_name: 'General',
+            scope: 'personal',
+            title: '',
+            body: '',
+            excerpt: '',
+            tags: [],
+            pinned: false,
+            etag: '"e-new"',
+            checklist_done: 0,
+            checklist_total: 0,
+            can_edit: true,
+            updated_at: 1765000500,
+          };
+          ov.notes = [created, ...ov.notes];
+          return Promise.resolve({ note: created });
+        }
+        return Promise.resolve({});
+      });
+
+      await openNotesApp();
+      const win = document.getElementById(WIN_ID);
+      const cleanupSpy = vi.fn();
+      /** @type {any} */ (win)._cleanupDraggable = cleanupSpy;
+
+      // Open History side sheet, then focus textarea and trigger autosave -> drawer updates without stealing focus
+      win.querySelector('[data-nt-act="toggle-history"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(win.querySelector('[data-nt-restore-rev="101"]')).toBeTruthy());
+
+      const ta = /** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input'));
+      ta.focus();
+      ta.value = `${ta.value}
+More lines`;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(700);
+      await vi.waitFor(() => expect(win.querySelector('[data-nt-restore-rev="102"]')).toBeTruthy());
+      expect(document.getElementById('nt-body-input')).toBe(ta);
+      expect(document.activeElement).toBe(ta);
+
+      // Creating a new note focuses #nt-title-input AFTER the final renderAll()
+      win.querySelector('#nt-new-note-btn').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/notes', expect.any(Object)));
+      await vi.waitFor(() => expect(document.activeElement).toBe(document.getElementById('nt-title-input')));
+
+      // Closing cleans up makeDraggable ResizeObserver before removing window
+      closeNotesApp();
+      expect(cleanupSpy).toHaveBeenCalledTimes(1);
+      expect(document.getElementById(WIN_ID)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,5 +1,5 @@
 /**
- * Built-in native Docs hybrid office suite app (Wave 3).
+ * Built-in native Docs hybrid office suite app (Canvas Revamp).
  * Zero-RAM native Documents (.kdoc.md/.md/.txt), Formula Spreadsheets (.ksheet.json/.csv/.tsv),
  * and Markdown Slide Presentations (.kdeck.md), plus optional Collabora/OnlyOffice detection.
  * 100% lazy-loaded on first open (0 B first-load budget).
@@ -8,11 +8,12 @@ import { ApiError, api } from '../../api.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatBytes, formatDate, formatDateTime, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
-import { escapeHtml } from '../../utils.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
+import { watchSideScroll } from '../../side-scroll.js';
 import { SHORT_URL_SECS, signedUrl } from '../../signed-url.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
+import { escapeHtml } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { colIndexToLetter, evaluateSheet } from './sheet-formula.js';
 import '../../styles/docs-lazy.css';
@@ -59,6 +60,17 @@ let _recent = [];
 /** @type {{ installed: boolean, running: boolean, engine: string | null, label: string, container_name: string, app_center_id: string, supported_heavy_formats: string[] } | null} */
 let _engine = null;
 
+// Library navigation & layout state
+/** @type {'all' | 'doc' | 'sheet' | 'deck'} */
+let _navFilter = 'all';
+let _searchQuery = '';
+/** @type {'grid' | 'list'} */
+let _layoutMode = 'grid';
+let _newMenuOpen = false;
+let _sidebarCollapsed = false;
+let _drawerOpen = false;
+let _inspectorOpen = false;
+
 // Home panels
 /** @type {null | { kind: 'doc' | 'sheet' | 'deck', folder: string, name: string, formatHint: string, blank: boolean }} */
 let _createForm = null;
@@ -89,11 +101,19 @@ let _slides = [''];
 let _slideIdx = 0;
 let _presenting = false;
 
-// Earlier versions drawer
+// Earlier versions state
 let _versionsOpen = false;
 let _versionsLoading = false;
 /** @type {Array<{ id: string, label?: string, created?: number, mtime?: number, size?: number }>} */
 let _versions = [];
+
+/** @type {Array<() => void>} */
+let _sideScrollStops = [];
+
+function clearSideScrollers() {
+  for (const stop of _sideScrollStops) stop();
+  _sideScrollStops = [];
+}
 
 /**
  * Checks if a filename is a supported native Docs file.
@@ -105,7 +125,7 @@ export function isSupportedDocName(name) {
 }
 
 /**
- * Safely sanitizes URLs for Markdown links (allows https:, http:, mailto:, #anchor, relative /).
+ * Safely sanitizes URLs for Markdown links (allows https:, http:, mailto:, #anchor).
  * @param {string} url
  */
 function safeLinkUrl(url) {
@@ -144,10 +164,10 @@ export function renderDocMarkdown(text) {
     .split('\n');
   /** @type {string[]} */
   const out = [];
-  /** @type {'ul' | 'ol' | null} */
-  let listType = null;
   /** @type {string[]} */
   let para = [];
+  /** @type {'ul' | 'ol' | null} */
+  let listType = null;
   /** @type {string[] | null} */
   let codeLines = null;
 
@@ -157,6 +177,7 @@ export function renderDocMarkdown(text) {
       para = [];
     }
   };
+
   const flushList = () => {
     if (listType) {
       out.push(`</${listType}>`);
@@ -182,7 +203,6 @@ export function renderDocMarkdown(text) {
       continue;
     }
 
-    // Markdown table: header row + separator row
     if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
       flushPara();
       flushList();
@@ -194,7 +214,7 @@ export function renderDocMarkdown(text) {
           .split('|')
           .map((c) => c.trim());
       const headers = splitRow(line);
-      i += 1; // skip separator
+      i += 1;
       /** @type {string[][]} */
       const bodyRows = [];
       while (i + 1 < lines.length && lines[i + 1].includes('|') && lines[i + 1].trim() !== '') {
@@ -322,6 +342,44 @@ export function splitDeckSlides(md) {
   return slides.length ? slides : [''];
 }
 
+/**
+ * Splits optional speaker notes after a standalone `???` line on a slide.
+ * @param {string} md
+ * @returns {{ body: string, notes: string }}
+ */
+function splitSlideNotes(md) {
+  const lines = String(md || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
+  let inFence = false;
+  let fence = '';
+  for (let i = 0; i < lines.length; i += 1) {
+    const s = lines[i].trim();
+    if (!inFence && (s.startsWith('```') || s.startsWith('~~~'))) {
+      inFence = true;
+      fence = s.slice(0, 3);
+      continue;
+    }
+    if (inFence) {
+      if (s.startsWith(fence)) {
+        inFence = false;
+        fence = '';
+      }
+      continue;
+    }
+    if (s === '???') {
+      return {
+        body: lines.slice(0, i).join('\n'),
+        notes: lines
+          .slice(i + 1)
+          .join('\n')
+          .trim(),
+      };
+    }
+  }
+  return { body: String(md || ''), notes: '' };
+}
+
 function joinDeckSlides(slides) {
   return (slides.length ? slides : ['']).join('\n\n---\n\n');
 }
@@ -339,14 +397,133 @@ function kindLabel(kind) {
 }
 
 function slideTitleExcerpt(md, idx) {
-  const first = String(md || '')
+  const { body } = splitSlideNotes(md);
+  const first = String(body || '')
     .split('\n')
     .map((l) => l.replace(/^#+\s*/, '').trim())
     .find(Boolean);
   return first || t('docapp.slide_n', 'Slide {n}', { n: formatNumber(idx + 1) });
 }
 
+function parentFolderLabel(path) {
+  const clean = String(path || '').replace(/\/+$/, '');
+  const idx = clean.lastIndexOf('/');
+  if (idx <= 0) return clean || '/';
+  return clean.slice(0, idx);
+}
+
+function extBadge(name) {
+  const low = String(name || '').toLowerCase();
+  if (low.endsWith('.kdoc.md')) return '.kdoc';
+  if (low.endsWith('.ksheet.json')) return '.ksheet';
+  if (low.endsWith('.kdeck.md')) return '.kdeck';
+  const dot = low.lastIndexOf('.');
+  return dot > 0 ? low.slice(dot) : '';
+}
+
+function isNumericDisplay(val) {
+  return /^-?\d+(?:[.,]\d+)?%?$/.test(String(val || '').trim());
+}
+
+/**
+ * Clean inline SVG icon helpers (zero emoji, zero external assets).
+ * @param {string} name
+ * @param {string} [extraClass]
+ */
+function svgIcon(name, extraClass = '') {
+  const cls = `docapp-svg${extraClass ? ` ${extraClass}` : ''}`;
+  if (name === 'plus') {
+    return raw(`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`);
+  }
+  if (name === 'search') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>`
+    );
+  }
+  if (name === 'x') {
+    return raw(`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>`);
+  }
+  if (name === 'back') {
+    return raw(`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>`);
+  }
+  if (name === 'sidebar') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>`
+    );
+  }
+  if (name === 'inspector') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>`
+    );
+  }
+  if (name === 'grid') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`
+    );
+  }
+  if (name === 'list') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>`
+    );
+  }
+  if (name === 'clock') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`
+    );
+  }
+  if (name === 'folder') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`
+    );
+  }
+  if (name === 'doc') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>`
+    );
+  }
+  if (name === 'sheet') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>`
+    );
+  }
+  if (name === 'deck') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`
+    );
+  }
+  if (name === 'play') {
+    return raw(
+      `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`
+    );
+  }
+  if (name === 'menu') {
+    return raw(`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`);
+  }
+  return raw(`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>`);
+}
+
+/**
+ * Stylized miniature wireframe preview inside Library Home tinted tiles.
+ * @param {'doc' | 'sheet' | 'deck'} kind
+ */
+function tileWireframe(kind) {
+  if (kind === 'sheet') {
+    return raw(
+      `<svg class="docapp-tile-wireframe" viewBox="0 0 56 44" aria-hidden="true"><rect x="4" y="4" width="48" height="36" rx="4"/><path d="M4 14h48M4 24h48M4 33h48M20 4v36M37 4v36"/></svg>`
+    );
+  }
+  if (kind === 'deck') {
+    return raw(
+      `<svg class="docapp-tile-wireframe" viewBox="0 0 56 44" aria-hidden="true"><rect x="4" y="6" width="48" height="32" rx="4"/><path d="M12 16h20M12 23h30M12 29h16"/></svg>`
+    );
+  }
+  return raw(
+    `<svg class="docapp-tile-wireframe" viewBox="0 0 56 44" aria-hidden="true"><rect x="11" y="3" width="34" height="38" rx="4"/><path d="M18 12h14M18 19h20M18 25h20M18 31h12"/></svg>`
+  );
+}
+
 function resetState() {
+  clearSideScrollers();
   _view = 'home';
   _doc = null;
   _dirty = false;
@@ -356,6 +533,13 @@ function resetState() {
   _conflict = false;
   _recent = [];
   _engine = null;
+  _navFilter = 'all';
+  _searchQuery = '';
+  _layoutMode = 'grid';
+  _newMenuOpen = false;
+  _sidebarCollapsed = false;
+  _drawerOpen = false;
+  _inspectorOpen = false;
   _createForm = null;
   _pickerOpen = false;
   _pickerPurpose = 'open';
@@ -424,8 +608,9 @@ function ensureWindow() {
   win.className = 'os-window docs-window';
   win.setAttribute('role', 'dialog');
   win.setAttribute('aria-label', appTitle());
+  win.setAttribute('data-phone-head', '1');
   win.innerHTML = html`
-    <div class="os-window-header" data-phone-head="1">
+    <div class="os-window-header">
       <div class="os-window-title">
         <svg class="ic docapp-ic" aria-hidden="true"><use href="${ICON}"></use></svg>
         <span id="docapp-win-title">${appTitle()}</span>
@@ -433,31 +618,25 @@ function ensureWindow() {
       <div class="os-window-controls">
         <button
           type="button"
-          class="os-win-btn os-win-min"
+          class="win-btn min-btn"
           data-docapp-win="min"
           aria-label="${t('window.minimize', 'Minimize')}"
           title="${t('window.minimize', 'Minimize')}"
-        >
-          <svg class="ic" aria-hidden="true"><use href="#i-min"></use></svg>
-        </button>
+        ></button>
         <button
           type="button"
-          class="os-win-btn os-win-max"
+          class="win-btn max-btn"
           data-docapp-win="max"
           aria-label="${t('ui.maximize', 'Maximize')}"
           title="${t('ui.maximize', 'Maximize')}"
-        >
-          <svg class="ic" aria-hidden="true"><use href="#i-max"></use></svg>
-        </button>
+        ></button>
         <button
           type="button"
-          class="os-win-btn os-win-close"
+          class="win-btn close-btn"
           data-docapp-win="close"
           aria-label="${t('diagnostics.close_btn', 'Close')}"
           title="${t('diagnostics.close_btn', 'Close')}"
-        >
-          <svg class="ic" aria-hidden="true"><use href="#i-x"></use></svg>
-        </button>
+        ></button>
       </div>
     </div>
     <div class="docapp-shell" id="docapp-shell"></div>
@@ -496,6 +675,10 @@ function loadDocIntoState(payload) {
   _versionsOpen = false;
   _versions = [];
   _presenting = false;
+  _newMenuOpen = false;
+  _drawerOpen = false;
+  _sidebarCollapsed = true;
+  _inspectorOpen = false;
 
   if (payload.kind === 'sheet') {
     const rawRows = payload.sheet?.rows;
@@ -631,6 +814,7 @@ async function openFilesPicker(purpose = 'open') {
   _pickerOpen = true;
   _pickerPurpose = purpose;
   _pickerLoading = true;
+  _drawerOpen = false;
   _errorMsg = '';
   renderAll();
   try {
@@ -672,8 +856,10 @@ async function openFilesPicker(purpose = 'open') {
 }
 
 async function browsePickerPath(path) {
+  _pickerOpen = true;
   _pickerPath = path;
   _pickerLoading = true;
+  _drawerOpen = false;
   renderAll();
   try {
     const res = await api.get(`/api/browse?path=${encodeURIComponent(path)}`);
@@ -755,13 +941,8 @@ function exportActiveDocHtml() {
   showToast(t('docapp.exported_html', 'Exported HTML document'), 'success');
 }
 
-async function toggleVersionsDrawer() {
-  if (!_doc || !_doc.path) return;
-  _versionsOpen = !_versionsOpen;
-  if (!_versionsOpen) {
-    renderAll();
-    return;
-  }
+async function loadVersionsList() {
+  if (!_doc) return;
   _versionsLoading = true;
   renderAll();
   try {
@@ -775,6 +956,17 @@ async function toggleVersionsDrawer() {
   } finally {
     _versionsLoading = false;
     if (isOpen()) renderAll();
+  }
+}
+
+async function toggleVersionsDrawer() {
+  if (!_doc) return;
+  _versionsOpen = !_versionsOpen;
+  if (_versionsOpen) {
+    _inspectorOpen = true;
+    await loadVersionsList();
+  } else {
+    renderAll();
   }
 }
 
@@ -818,28 +1010,204 @@ function applyDocFormat(fmt) {
   }
 }
 
-function renderEnginePill() {
+function filteredRecentItems() {
+  const q = _searchQuery.trim().toLowerCase();
+  return _recent.filter((item) => {
+    if (_navFilter !== 'all' && item.kind !== _navFilter) return false;
+    if (q) {
+      const hay = `${item.name || ''} ${item.path || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderEngineCard() {
   const eng = _engine;
+  const name = eng?.label || eng?.engine || '';
   let dotClass = '';
-  let statusText = t('docapp.engine_none', 'Optional Collabora / OnlyOffice: Not installed');
-  let btnLabel = t('docapp.engine_install', 'Install in App Center');
+  let statusLine = t('docapp.engine_none', 'Optional Collabora / OnlyOffice: Not installed');
+  let detailLine = '';
+  let actionLabel = `${t('docapp.engine_add_apps', 'Add Collabora in Apps')} ›`;
+  let actionTitle = t('docapp.engine_install', 'Install in App Center');
+
   if (eng?.installed) {
-    const name = eng.label || eng.engine || 'Office';
     if (eng.running) {
       dotClass = 'is-on';
-      statusText = t('docapp.engine_running', '{name}: Running', { name });
+      statusLine = t('docapp.engine_running', '{name}: Running', { name });
+      detailLine = t('docapp.engine_heavy_ready', 'Installed · Open heavy .docx/.xlsx');
     } else {
       dotClass = 'is-warn';
-      statusText = t('docapp.engine_stopped', '{name}: Stopped', { name });
+      statusLine = t('docapp.engine_stopped', '{name}: Stopped', { name });
     }
-    btnLabel = t('docapp.engine_open', 'Open in App Center');
+    actionLabel = `${t('docapp.engine_open', 'Open in App Center')} ›`;
+    actionTitle = t('docapp.engine_open', 'Open in App Center');
   }
+
   return html`
-    <div class="docapp-engine-pill">
-      <span class="docapp-engine-dot ${dotClass}" aria-hidden="true"></span>
-      <span>${statusText}</span>
-      <button type="button" class="docapp-btn docapp-btn-ghost" data-docapp-act="open-engine">${btnLabel}</button>
+    <div class="docapp-engine-card">
+      <div class="docapp-engine-row">
+        <span class="docapp-engine-dot is-fast" aria-hidden="true"></span>
+        <span>${t('docapp.builtin_engine', 'Built-in fast editor · 0 MB RAM')}</span>
+      </div>
+      <div class="docapp-engine-sub">
+        <div class="docapp-engine-badge">
+          <span class="docapp-engine-dot ${dotClass}" aria-hidden="true"></span>
+          <span>${statusLine}</span>
+        </div>
+        ${detailLine ? html`<span>${detailLine}</span>` : raw('')}
+        <button type="button" class="docapp-engine-link" data-docapp-act="open-engine" title="${actionTitle}">
+          ${actionLabel}
+        </button>
+      </div>
     </div>
+  `;
+}
+
+function renderSidebar() {
+  const counts = {
+    all: _recent.length,
+    doc: _recent.filter((i) => i.kind === 'doc').length,
+    sheet: _recent.filter((i) => i.kind === 'sheet').length,
+    deck: _recent.filter((i) => i.kind === 'deck').length,
+  };
+  const newBtnClass = _createForm ? 'docapp-new-btn is-secondary' : 'docapp-new-btn';
+
+  return html`
+    <aside class="docapp-sidebar" aria-label="${t('docapp.sidebar_label', 'Docs navigation')}">
+      <div class="docapp-new-wrap">
+        <button
+          type="button"
+          class="${newBtnClass}"
+          data-docapp-act="toggle-new-menu"
+          aria-expanded="${_newMenuOpen ? 'true' : 'false'}"
+        >
+          ${svgIcon('plus')}
+          <span>${t('docapp.new_btn', 'New')}</span>
+        </button>
+        ${
+          _newMenuOpen
+            ? html`
+              <div class="docapp-new-menu" role="group" aria-label="${t('docapp.new_panel_title', 'Create new file')}">
+                <button
+                  type="button"
+                  class="docapp-new-choice"
+                  data-docapp-new="doc"
+                  title="${t('docapp.new_doc_desc', 'Structured Markdown rich documents with tables, callouts, live preview, and HTML export.')}"
+                >
+                  <span class="docapp-kind-icon is-doc" aria-hidden="true">${svgIcon('doc', 'docapp-svg-sm')}</span>
+                  <span class="docapp-new-choice-text">
+                    <span class="docapp-new-choice-title">${t('docapp.new_doc', 'New Document')}</span>
+                    <span class="docapp-new-choice-ext">${['.kdoc.md', '.md', '.txt'].join(' · ')}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="docapp-new-choice"
+                  data-docapp-new="sheet"
+                  title="${t('docapp.new_sheet_desc', 'Formula grid with SUM, AVG, MIN, MAX, COUNT, IF, arithmetic, and CSV export.')}"
+                >
+                  <span class="docapp-kind-icon is-sheet" aria-hidden="true">${svgIcon('sheet', 'docapp-svg-sm')}</span>
+                  <span class="docapp-new-choice-text">
+                    <span class="docapp-new-choice-title">${t('docapp.new_sheet', 'New Spreadsheet')}</span>
+                    <span class="docapp-new-choice-ext">${['.ksheet.json', '.csv'].join(' · ')}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="docapp-new-choice"
+                  data-docapp-new="deck"
+                  title="${t('docapp.new_deck_desc', 'Markdown slide decks with thumbnail strip, 16:9 canvas preview, and Presenter View.')}"
+                >
+                  <span class="docapp-kind-icon is-deck" aria-hidden="true">${svgIcon('deck', 'docapp-svg-sm')}</span>
+                  <span class="docapp-new-choice-text">
+                    <span class="docapp-new-choice-title">${t('docapp.new_deck', 'New Presentation')}</span>
+                    <span class="docapp-new-choice-ext">.kdeck.md</span>
+                  </span>
+                </button>
+              </div>
+            `
+            : raw('')
+        }
+      </div>
+
+      <nav class="docapp-nav-group" aria-label="${t('docapp.nav_views', 'Views')}">
+        <div class="docapp-nav-label">${t('docapp.nav_views', 'Views')}</div>
+        <button
+          type="button"
+          class="docapp-nav-item ${_view === 'home' && !_pickerOpen && _navFilter === 'all' ? 'is-active' : ''}"
+          data-docapp-filter="all"
+        >
+          ${svgIcon('clock')}
+          <span class="docapp-nav-text">${t('docapp.nav_recent', 'Recent')}</span>
+          ${counts.all ? html`<span class="docapp-nav-count">${formatNumber(counts.all)}</span>` : raw('')}
+        </button>
+        <button
+          type="button"
+          class="docapp-nav-item ${_view === 'home' && !_pickerOpen && _navFilter === 'doc' ? 'is-active' : ''}"
+          data-docapp-filter="doc"
+        >
+          <span class="docapp-kind-dot is-doc" aria-hidden="true"></span>
+          <span class="docapp-nav-text">${t('docapp.nav_all_docs', 'All documents')}</span>
+          ${counts.doc ? html`<span class="docapp-nav-count">${formatNumber(counts.doc)}</span>` : raw('')}
+        </button>
+        <button
+          type="button"
+          class="docapp-nav-item ${_view === 'home' && !_pickerOpen && _navFilter === 'sheet' ? 'is-active' : ''}"
+          data-docapp-filter="sheet"
+        >
+          <span class="docapp-kind-dot is-sheet" aria-hidden="true"></span>
+          <span class="docapp-nav-text">${t('docapp.nav_sheets', 'Spreadsheets')}</span>
+          ${counts.sheet ? html`<span class="docapp-nav-count">${formatNumber(counts.sheet)}</span>` : raw('')}
+        </button>
+        <button
+          type="button"
+          class="docapp-nav-item ${_view === 'home' && !_pickerOpen && _navFilter === 'deck' ? 'is-active' : ''}"
+          data-docapp-filter="deck"
+        >
+          <span class="docapp-kind-dot is-deck" aria-hidden="true"></span>
+          <span class="docapp-nav-text">${t('docapp.nav_decks', 'Presentations')}</span>
+          ${counts.deck ? html`<span class="docapp-nav-count">${formatNumber(counts.deck)}</span>` : raw('')}
+        </button>
+      </nav>
+
+      <nav class="docapp-nav-group" aria-label="${t('docapp.nav_folders', 'Folders')}">
+        <div class="docapp-nav-label">${t('docapp.nav_folders', 'Folders')}</div>
+        ${
+          _pickerRoots.length
+            ? _pickerRoots.map(
+                (r) => html`
+                  <button
+                    type="button"
+                    class="docapp-nav-item ${_pickerOpen && _pickerPath === r.path ? 'is-active' : ''}"
+                    data-docapp-browse="${r.path}"
+                  >
+                    ${svgIcon('folder')}
+                    <span class="docapp-nav-text">${r.name}</span>
+                  </button>
+                `
+              )
+            : html`
+              <button
+                type="button"
+                class="docapp-nav-item ${_pickerOpen ? 'is-active' : ''}"
+                data-docapp-act="open-picker"
+              >
+                ${svgIcon('folder')}
+                <span class="docapp-nav-text">${t('docapp.browse_folders_hint', 'Browse shares and folders')}</span>
+              </button>
+            `
+        }
+      </nav>
+
+      ${renderEngineCard()}
+    </aside>
+    <button
+      type="button"
+      class="docapp-sidebar-backdrop"
+      data-docapp-act="close-drawer"
+      aria-label="${t('docapp.close', 'Close')}"
+    ></button>
   `;
 }
 
@@ -864,8 +1232,8 @@ function renderCreatePanel() {
   return html`
     <section class="docapp-panel" aria-label="${t('docapp.new_panel_title', 'Create new file')}">
       <div class="docapp-panel-head">
-        <h3 class="docapp-panel-title">${t('docapp.new_kind_heading', 'New {kind}', { kind: kindLabel(f.kind) })}</h3>
-        <button type="button" class="docapp-btn docapp-btn-ghost" data-docapp-act="cancel-create">
+        <h2 class="docapp-panel-title">${t('docapp.new_kind_heading', 'New {kind}', { kind: kindLabel(f.kind) })}</h2>
+        <button type="button" class="docapp-btn is-ghost" data-docapp-act="cancel-create">
           ${t('docapp.cancel', 'Cancel')}
         </button>
       </div>
@@ -901,7 +1269,7 @@ function renderCreatePanel() {
         </button>
         <button
           type="submit"
-          class="docapp-btn docapp-btn-primary"
+          class="docapp-btn is-primary"
           title="${_saving ? t('docapp.creating', 'Creating...') : t('docapp.create_btn', 'Create')}"
           ${_saving ? raw('disabled') : raw('')}
         >
@@ -921,21 +1289,28 @@ function renderFilesPicker() {
   return html`
     <section class="docapp-panel" aria-label="${t('docapp.picker_title', 'Browse Files')}">
       <div class="docapp-panel-head">
-        <h3 class="docapp-panel-title">
+        <h2 class="docapp-panel-title">
           ${
             _pickerPurpose === 'folder'
               ? t('docapp.pick_folder_title', 'Choose destination folder')
               : t('docapp.pick_file_title', 'Open from Files')
           }
-        </h3>
-        <button type="button" class="docapp-btn docapp-btn-ghost" data-docapp-act="close-picker">
+        </h2>
+        <button type="button" class="docapp-btn is-ghost" data-docapp-act="close-picker">
           ${t('docapp.close', 'Close')}
         </button>
       </div>
       <div class="docapp-form-row">
         ${_pickerRoots.map(
           (r) => html`
-            <button type="button" class="docapp-btn" data-docapp-browse="${r.path}">${r.name}</button>
+            <button
+              type="button"
+              class="docapp-btn ${_pickerPath === r.path ? 'is-active' : ''}"
+              data-docapp-browse="${r.path}"
+            >
+              ${svgIcon('folder', 'docapp-svg-sm')}
+              <span>${r.name}</span>
+            </button>
           `
         )}
         ${
@@ -945,11 +1320,11 @@ function renderFilesPicker() {
             </button>`
             : raw('')
         }
-        <span class="docapp-recent-path">${_pickerPath}</span>
+        ${_pickerPath ? html`<span class="docapp-path-chip">${_pickerPath}</span>` : raw('')}
         <span class="docapp-spacer"></span>
         ${
           _pickerPurpose === 'folder' && _pickerPath
-            ? html`<button type="button" class="docapp-btn docapp-btn-primary" data-docapp-select-folder="${_pickerPath}">
+            ? html`<button type="button" class="docapp-btn is-primary" data-docapp-select-folder="${_pickerPath}">
               ${t('docapp.use_this_folder', 'Use this folder')}
             </button>`
             : raw('')
@@ -971,8 +1346,6 @@ function renderFilesPicker() {
                         <span class="docapp-recent-main">
                           <span class="docapp-recent-name">${entry.name}</span>
                         </span>
-                        <span class="docapp-recent-meta"></span>
-                        <span class="docapp-recent-meta"></span>
                       </button>
                     `
                       : html`
@@ -983,7 +1356,6 @@ function renderFilesPicker() {
                           <span class="docapp-recent-path">${entry.path}</span>
                         </span>
                         <span class="docapp-recent-meta">${formatBytes(entry.size || 0)}</span>
-                        <span class="docapp-recent-meta"></span>
                       </button>
                     `
                   )
@@ -993,120 +1365,475 @@ function renderFilesPicker() {
   `;
 }
 
-function renderHome() {
-  return html`
-    <div class="docapp-home">
-      <div class="docapp-home-head">
-        <div>
-          <h2 class="docapp-home-title">${t('docapp.home_heading', 'Docs Office Suite')}</h2>
-          <p class="docapp-home-sub">
-            ${t(
-              'docapp.home_sub',
-              'Create and edit documents, spreadsheets, and slide presentations directly in your shares with zero idle RAM.'
-            )}
-          </p>
-        </div>
-        ${renderEnginePill()}
-      </div>
-
-      <div class="docapp-create-grid">
-        <button type="button" class="docapp-card-btn" data-docapp-new="doc">
-          <span class="docapp-card-kind">${['.kdoc.md', '.md', '.txt'].join(' · ')}</span>
-          <span class="docapp-card-title">${t('docapp.new_doc', 'New Document')}</span>
-          <span class="docapp-card-desc">
-            ${t('docapp.new_doc_desc', 'Structured Markdown rich documents with tables, callouts, live preview, and HTML export.')}
-          </span>
-        </button>
-        <button type="button" class="docapp-card-btn" data-docapp-new="sheet">
-          <span class="docapp-card-kind">${['.ksheet.json', '.csv', '.tsv'].join(' · ')}</span>
-          <span class="docapp-card-title">${t('docapp.new_sheet', 'New Spreadsheet')}</span>
-          <span class="docapp-card-desc">
-            ${t('docapp.new_sheet_desc', 'Formula grid with SUM, AVG, MIN, MAX, COUNT, IF, arithmetic, and CSV export.')}
-          </span>
-        </button>
-        <button type="button" class="docapp-card-btn" data-docapp-new="deck">
-          <span class="docapp-card-kind">.kdeck.md</span>
-          <span class="docapp-card-title">${t('docapp.new_deck', 'New Presentation')}</span>
-          <span class="docapp-card-desc">
-            ${t('docapp.new_deck_desc', 'Markdown slide decks with thumbnail strip, 16:9 canvas preview, and Presenter View.')}
-          </span>
-        </button>
-      </div>
-
-      ${renderCreatePanel()}
-      ${renderFilesPicker()}
-
-      <section aria-label="${t('docapp.recent_heading', 'Recent files')}">
-        <div class="docapp-section-head">
-          <h3 class="docapp-section-title">${t('docapp.recent_heading', 'Recent files')}</h3>
-          <button type="button" class="docapp-btn" data-docapp-act="open-picker">
-            ${t('docapp.open_from_files', 'Open from Files')}
+function renderLibraryItems() {
+  if (_loading) {
+    return html`<div class="docapp-empty">${t('docapp.loading', 'Loading...')}</div>`;
+  }
+  const items = filteredRecentItems();
+  if (!_recent.length) {
+    return html`
+      <div class="docapp-empty-card">
+        <h2 class="docapp-empty-title">${t('docapp.home_heading', 'Docs Office Suite')}</h2>
+        <p class="docapp-empty-sub">
+          ${t(
+            'docapp.home_sub',
+            'Create and edit documents, spreadsheets, and slide presentations directly in your shares with zero idle RAM.'
+          )}
+        </p>
+        <p class="docapp-empty-sub">
+          ${t('docapp.recent_empty', 'No recent documents yet. Create a new file above or open one from Files.')}
+        </p>
+        <div class="docapp-quick-grid">
+          <button type="button" class="docapp-quick-card" data-docapp-new="doc">
+            <span class="docapp-quick-card-head">
+              <span class="docapp-kind-icon is-doc" aria-hidden="true">${svgIcon('doc', 'docapp-svg-sm')}</span>
+              <span class="docapp-quick-card-title">${t('docapp.new_doc', 'New Document')}</span>
+            </span>
+            <span class="docapp-quick-card-desc">
+              ${t('docapp.new_doc_desc', 'Structured Markdown rich documents with tables, callouts, live preview, and HTML export.')}
+            </span>
+          </button>
+          <button type="button" class="docapp-quick-card" data-docapp-new="sheet">
+            <span class="docapp-quick-card-head">
+              <span class="docapp-kind-icon is-sheet" aria-hidden="true">${svgIcon('sheet', 'docapp-svg-sm')}</span>
+              <span class="docapp-quick-card-title">${t('docapp.new_sheet', 'New Spreadsheet')}</span>
+            </span>
+            <span class="docapp-quick-card-desc">
+              ${t('docapp.new_sheet_desc', 'Formula grid with SUM, AVG, MIN, MAX, COUNT, IF, arithmetic, and CSV export.')}
+            </span>
+          </button>
+          <button type="button" class="docapp-quick-card" data-docapp-new="deck">
+            <span class="docapp-quick-card-head">
+              <span class="docapp-kind-icon is-deck" aria-hidden="true">${svgIcon('deck', 'docapp-svg-sm')}</span>
+              <span class="docapp-quick-card-title">${t('docapp.new_deck', 'New Presentation')}</span>
+            </span>
+            <span class="docapp-quick-card-desc">
+              ${t('docapp.new_deck_desc', 'Markdown slide decks with thumbnail strip, 16:9 canvas preview, and Presenter View.')}
+            </span>
           </button>
         </div>
-        <div class="docapp-list">
-          ${
-            _loading
-              ? html`<div class="docapp-empty">${t('docapp.loading', 'Loading...')}</div>`
-              : !_recent.length
-                ? html`<div class="docapp-empty">
-                  ${t('docapp.recent_empty', 'No recent documents yet. Create a new file above or open one from Files.')}
-                </div>`
-                : _recent.map(
-                    (item) => html`
-                    <button type="button" class="docapp-recent-row" data-docapp-open="${item.path}">
-                      <span class="docapp-badge">${kindLabel(item.kind)}</span>
-                      <span class="docapp-recent-main">
-                        <span class="docapp-recent-name">${item.name}</span>
-                        <span class="docapp-recent-path">${item.path}</span>
-                      </span>
-                      <span class="docapp-recent-meta">${formatBytes(item.size || 0)}</span>
-                      <span class="docapp-recent-meta">
-                        ${item.updated_at ? formatDate(item.updated_at * 1000) : ''}
-                      </span>
-                    </button>
-                  `
-                  )
-          }
+      </div>
+    `;
+  }
+
+  if (!items.length) {
+    return html`<div class="docapp-empty">${t('docapp.no_matches', 'No documents match your filter.')}</div>`;
+  }
+
+  if (_layoutMode === 'list') {
+    return html`
+      <div class="docapp-list">
+        ${items.map(
+          (item) => html`
+            <button type="button" class="docapp-recent-row" data-docapp-open="${item.path}">
+              <span class="docapp-kind-icon is-${item.kind}" aria-hidden="true">
+                ${svgIcon(item.kind, 'docapp-svg-sm')}
+              </span>
+              <span class="docapp-recent-main">
+                <span class="docapp-recent-name">${item.name}</span>
+                <span class="docapp-recent-path">${item.path}</span>
+              </span>
+              <span class="docapp-badge">${kindLabel(item.kind)}</span>
+              <span class="docapp-recent-meta">${formatBytes(item.size || 0)}</span>
+              <span class="docapp-recent-meta">
+                ${item.updated_at ? formatDate(item.updated_at * 1000) : ''}
+              </span>
+            </button>
+          `
+        )}
+      </div>
+    `;
+  }
+
+  return html`
+    <div class="docapp-tile-grid">
+      ${items.map((item) => {
+        const ext = extBadge(item.name);
+        const folder = parentFolderLabel(item.path);
+        const dateStr = item.updated_at ? formatDate(item.updated_at * 1000) : formatBytes(item.size || 0);
+        const sub = [dateStr, folder].filter(Boolean).join(' · ');
+        return html`
+          <button type="button" class="docapp-tile" data-docapp-open="${item.path}">
+            <span class="docapp-tile-preview is-${item.kind}" aria-hidden="true">
+              ${tileWireframe(item.kind)}
+              ${ext ? html`<span class="docapp-tile-ext">${ext}</span>` : raw('')}
+            </span>
+            <span class="docapp-tile-meta">
+              <span class="docapp-tile-name">${item.name}</span>
+              <span class="docapp-tile-sub">${sub}</span>
+            </span>
+          </button>
+        `;
+      })}
+    </div>
+  `;
+}
+
+function renderHome() {
+  const headingText =
+    _navFilter === 'doc'
+      ? t('docapp.nav_all_docs', 'All documents')
+      : _navFilter === 'sheet'
+        ? t('docapp.nav_sheets', 'Spreadsheets')
+        : _navFilter === 'deck'
+          ? t('docapp.nav_decks', 'Presentations')
+          : appTitle();
+
+  return html`
+    <header class="docapp-lib-head">
+      <button
+        type="button"
+        class="docapp-icon-btn docapp-mobile-nav-btn"
+        data-docapp-act="toggle-drawer"
+        aria-label="${t('docapp.toggle_sidebar', 'Toggle sidebar')}"
+        aria-expanded="${_drawerOpen ? 'true' : 'false'}"
+      >
+        ${svgIcon('menu')}
+      </button>
+      <h1 class="docapp-h1">${headingText}</h1>
+      <div class="docapp-search-wrap">
+        ${svgIcon('search', 'docapp-svg-sm')}
+        <input
+          id="docapp-search-input"
+          class="docapp-search-input"
+          type="search"
+          value="${_searchQuery}"
+          placeholder="${t('docapp.search_placeholder', 'Search documents')}"
+          aria-label="${t('docapp.search_placeholder', 'Search documents')}"
+        />
+        <button
+          type="button"
+          id="docapp-search-clear"
+          class="docapp-search-clear"
+          data-docapp-act="clear-search"
+          aria-label="${t('docapp.clear_search', 'Clear search')}"
+          ${_searchQuery ? raw('') : raw('hidden')}
+        >
+          ${svgIcon('x', 'docapp-svg-sm')}
+        </button>
+      </div>
+      <div class="docapp-seg" role="group" aria-label="${t('docapp.view_mode_label', 'View layout')}">
+        <button
+          type="button"
+          class="docapp-seg-btn"
+          data-docapp-layout="grid"
+          aria-pressed="${_layoutMode === 'grid' ? 'true' : 'false'}"
+          aria-label="${t('docapp.view_grid', 'Grid view')}"
+          title="${t('docapp.view_grid', 'Grid view')}"
+        >
+          ${svgIcon('grid', 'docapp-svg-sm')}
+        </button>
+        <button
+          type="button"
+          class="docapp-seg-btn"
+          data-docapp-layout="list"
+          aria-pressed="${_layoutMode === 'list' ? 'true' : 'false'}"
+          aria-label="${t('docapp.view_list', 'List view')}"
+          title="${t('docapp.view_list', 'List view')}"
+        >
+          ${svgIcon('list', 'docapp-svg-sm')}
+        </button>
+      </div>
+      <button type="button" class="docapp-btn" data-docapp-act="open-picker">
+        ${svgIcon('folder', 'docapp-svg-sm')}
+        <span>${t('docapp.open_from_files', 'Open from Files')}</span>
+      </button>
+    </header>
+
+    <div class="docapp-chips-row" role="group" aria-label="${t('docapp.filter_label', 'Filter by type')}">
+      <button
+        type="button"
+        class="docapp-chip"
+        data-docapp-filter="all"
+        aria-pressed="${_navFilter === 'all' ? 'true' : 'false'}"
+      >
+        <span>${t('docapp.filter_all', 'All')}</span>
+      </button>
+      <button
+        type="button"
+        class="docapp-chip"
+        data-docapp-filter="doc"
+        aria-pressed="${_navFilter === 'doc' ? 'true' : 'false'}"
+      >
+        <span class="docapp-kind-dot is-doc" aria-hidden="true"></span>
+        <span>${t('docapp.filter_docs', 'Documents')}</span>
+      </button>
+      <button
+        type="button"
+        class="docapp-chip"
+        data-docapp-filter="sheet"
+        aria-pressed="${_navFilter === 'sheet' ? 'true' : 'false'}"
+      >
+        <span class="docapp-kind-dot is-sheet" aria-hidden="true"></span>
+        <span>${t('docapp.nav_sheets', 'Spreadsheets')}</span>
+      </button>
+      <button
+        type="button"
+        class="docapp-chip"
+        data-docapp-filter="deck"
+        aria-pressed="${_navFilter === 'deck' ? 'true' : 'false'}"
+      >
+        <span class="docapp-kind-dot is-deck" aria-hidden="true"></span>
+        <span>${t('docapp.nav_decks', 'Presentations')}</span>
+      </button>
+    </div>
+
+    <div class="docapp-lib-scroll">
+      ${renderCreatePanel()}
+      ${renderFilesPicker()}
+      <section aria-label="${t('docapp.recent_heading', 'Recent files')}">
+        <div class="docapp-section-head">
+          <h2 class="docapp-section-title">${t('docapp.recent_heading', 'Recent files')}</h2>
         </div>
+        <div id="docapp-lib-content">${renderLibraryItems()}</div>
       </section>
     </div>
   `;
 }
 
-function renderVersionsDrawer() {
-  if (!_versionsOpen || !_doc) return raw('');
+function renderStudioBar() {
+  if (!_doc) return raw('');
+  const ro = !_doc.writable;
+  const saveDisabled = _saving || ro || !_dirty;
+  const isDeck = _doc.kind === 'deck';
+  const saveBtnClass = isDeck ? 'docapp-btn' : 'docapp-btn is-primary';
+
   return html`
-    <div class="docapp-versions-drawer" role="region" aria-label="${t('docapp.versions_title', 'Earlier versions')}">
-      <div class="docapp-panel-head">
-        <strong>${t('docapp.versions_title', 'Earlier versions')}</strong>
-        <button type="button" class="docapp-btn docapp-btn-ghost" data-docapp-act="toggle-versions">
-          ${t('docapp.close', 'Close')}
+    <div class="docapp-studio-bar">
+      <button
+        type="button"
+        class="docapp-btn is-ghost"
+        data-docapp-act="home"
+        aria-label="${t('docapp.back_home', 'Home')}"
+      >
+        ${svgIcon('back', 'docapp-svg-sm')}
+        <span>${t('docapp.back_home', 'Home')}</span>
+      </button>
+      <button
+        type="button"
+        class="docapp-icon-btn docapp-desktop-only"
+        data-docapp-act="toggle-sidebar"
+        aria-label="${t('docapp.toggle_sidebar', 'Toggle sidebar')}"
+        aria-pressed="${!_sidebarCollapsed ? 'true' : 'false'}"
+        title="${t('docapp.toggle_sidebar', 'Toggle sidebar')}"
+      >
+        ${svgIcon('sidebar', 'docapp-svg-sm')}
+      </button>
+
+      <div class="docapp-studio-title">
+        <span class="docapp-kind-icon is-${_doc.kind}" aria-hidden="true">
+          ${svgIcon(_doc.kind, 'docapp-svg-sm')}
+        </span>
+        <h1 class="docapp-filename" title="${_doc.path}">${_doc.name}</h1>
+        <span
+          id="docapp-unsaved-badge"
+          class="docapp-pill is-dirty"
+          ${_dirty ? raw('') : raw('hidden')}
+        >
+          ${t('docapp.unsaved_badge', 'Not saved')}
+        </span>
+        <span
+          id="docapp-saved-badge"
+          class="docapp-pill is-saved"
+          ${!_dirty && !ro ? raw('') : raw('hidden')}
+        >
+          ${t('docapp.saved_badge', 'Saved')}
+        </span>
+        ${ro ? html`<span class="docapp-pill is-ro">${t('docapp.read_only', 'Read-only')}</span>` : raw('')}
+      </div>
+
+      <span class="docapp-spacer"></span>
+
+      ${
+        _doc.kind === 'doc'
+          ? html`
+            <div class="docapp-seg" role="group" aria-label="${t('docapp.view_mode_label', 'View layout')}">
+              <button
+                type="button"
+                class="docapp-seg-btn"
+                data-docapp-docmode="edit"
+                aria-pressed="${_docMode === 'edit' ? 'true' : 'false'}"
+              >
+                ${t('docapp.mode_edit', 'Write')}
+              </button>
+              <button
+                type="button"
+                class="docapp-seg-btn"
+                data-docapp-docmode="preview"
+                aria-pressed="${_docMode === 'preview' ? 'true' : 'false'}"
+              >
+                ${t('docapp.mode_preview', 'Preview')}
+              </button>
+              <button
+                type="button"
+                class="docapp-seg-btn"
+                data-docapp-docmode="split"
+                aria-pressed="${_docMode === 'split' ? 'true' : 'false'}"
+              >
+                ${t('docapp.mode_split', 'Split')}
+              </button>
+            </div>
+          `
+          : raw('')
+      }
+
+      <div class="docapp-studio-actions">
+        <button
+          type="button"
+          class="docapp-btn is-ghost"
+          data-docapp-act="toggle-versions"
+          aria-pressed="${_versionsOpen ? 'true' : 'false'}"
+        >
+          ${t('docapp.versions_btn', 'Earlier versions')}${_doc.versions_count ? ` (${formatNumber(_doc.versions_count)})` : ''}
+        </button>
+
+        <button
+          type="button"
+          class="${saveBtnClass}"
+          data-docapp-act="save"
+          title="${
+            ro
+              ? t('docapp.read_only', 'Read-only')
+              : !_dirty
+                ? t('docapp.no_changes', 'No unsaved changes')
+                : t('docapp.save_shortcut', 'Save (Ctrl+S)')
+          }"
+          ${saveDisabled ? raw('disabled') : raw('')}
+        >
+          ${_saving ? t('docapp.saving', 'Saving...') : t('docapp.save', 'Save')}
+        </button>
+
+        ${
+          isDeck
+            ? html`
+              <button type="button" class="docapp-btn is-primary" data-docapp-deck="present">
+                ${svgIcon('play', 'docapp-svg-sm')}
+                <span>${t('docapp.present_btn', 'Present')}</span>
+              </button>
+            `
+            : raw('')
+        }
+
+        <button
+          type="button"
+          class="docapp-icon-btn"
+          data-docapp-act="toggle-inspector"
+          aria-label="${t('docapp.inspector_btn', 'Inspector')}"
+          aria-pressed="${_inspectorOpen ? 'true' : 'false'}"
+          title="${t('docapp.inspector_btn', 'Inspector')}"
+        >
+          ${svgIcon('inspector', 'docapp-svg-sm')}
         </button>
       </div>
-      ${
-        _versionsLoading
-          ? html`<div class="docapp-empty">${t('docapp.loading', 'Loading...')}</div>`
-          : !_versions.length
-            ? html`<div class="docapp-empty">
-              ${t('docapp.versions_empty', 'No earlier snapshot versions found for this document.')}
-            </div>`
-            : _versions.map((v) => {
-                const label = v.label || formatDateTime((v.created || v.mtime || 0) * 1000);
-                const dlUrl = signedUrl(
-                  `/api/fs/versions/download?path=${encodeURIComponent(_doc.path)}&version=${encodeURIComponent(v.id)}`,
-                  SHORT_URL_SECS
-                );
-                return html`
-                <div class="docapp-version-row">
-                  <span>${label} · ${formatBytes(v.size || 0)}</span>
-                  <a class="docapp-btn" href="${dlUrl}" target="_blank" rel="noopener noreferrer">
-                    ${t('docapp.download_version', 'Download copy')}
-                  </a>
-                </div>
-              `;
-              })
-      }
     </div>
+  `;
+}
+
+function renderInspector() {
+  if (!_inspectorOpen || !_doc) return raw('');
+  const eng = _engine;
+  const engName = eng?.label || eng?.engine || 'Collabora';
+  return html`
+    <aside class="docapp-inspector" aria-label="${t('docapp.inspector_title', 'Inspector')}">
+      <div class="docapp-insp-head">
+        <h2 class="docapp-insp-title">${t('docapp.inspector_title', 'Inspector')}</h2>
+        <button
+          type="button"
+          class="docapp-icon-btn"
+          data-docapp-act="toggle-inspector"
+          aria-label="${t('docapp.close', 'Close')}"
+        >
+          ${svgIcon('x', 'docapp-svg-sm')}
+        </button>
+      </div>
+
+      <div class="docapp-insp-sec">
+        <div class="docapp-insp-kv">
+          <span class="docapp-insp-k">${t('docapp.inspector_location', 'Location')}</span>
+          <span class="docapp-insp-v is-mono">${_doc.path}</span>
+        </div>
+        <div class="docapp-insp-kv">
+          <span class="docapp-insp-k">${t('docapp.inspector_format', 'Format')}</span>
+          <span class="docapp-insp-v">${kindLabel(_doc.kind)}</span>
+        </div>
+        <div class="docapp-insp-kv">
+          <span class="docapp-insp-k">${t('docapp.inspector_size', 'Size')}</span>
+          <span class="docapp-insp-v">${formatBytes(_doc.size || 0)}</span>
+        </div>
+      </div>
+
+      <div class="docapp-insp-sec">
+        <h3 class="docapp-insp-sec-title">${t('docapp.inspector_safety', 'Conflict safety')}</h3>
+        <p class="docapp-insp-note">
+          ${t('docapp.inspector_etag_note', 'ETag protection active. Changes on disk prompt before overwriting.')}
+        </p>
+      </div>
+
+      <div class="docapp-insp-sec" role="region" aria-label="${t('docapp.versions_title', 'Earlier versions')}">
+        <div class="docapp-insp-head">
+          <h3 class="docapp-insp-sec-title">${t('docapp.versions_title', 'Earlier versions')}</h3>
+          <button type="button" class="docapp-btn is-ghost" data-docapp-act="load-versions">
+            ${t('docapp.reload', 'Reload')}
+          </button>
+        </div>
+        ${
+          _versionsLoading
+            ? html`<div class="docapp-empty">${t('docapp.loading', 'Loading...')}</div>`
+            : !_versions.length
+              ? html`<p class="docapp-insp-note">
+                ${t('docapp.versions_empty', 'No earlier snapshot versions found for this document.')}
+              </p>`
+              : html`
+                <div class="docapp-version-list">
+                  ${_versions.map((v) => {
+                    const label = v.label || formatDateTime((v.created || v.mtime || 0) * 1000);
+                    const dlUrl = signedUrl(
+                      `/api/fs/versions/download?path=${encodeURIComponent(_doc.path)}&version=${encodeURIComponent(v.id)}`,
+                      SHORT_URL_SECS
+                    );
+                    return html`
+                      <div class="docapp-version-row">
+                        <span>${label} · ${formatBytes(v.size || 0)}</span>
+                        <a class="docapp-version-dl" href="${dlUrl}" target="_blank" rel="noopener noreferrer">
+                          ${t('docapp.download_version', 'Download copy')}
+                        </a>
+                      </div>
+                    `;
+                  })}
+                </div>
+              `
+        }
+      </div>
+
+      <div class="docapp-insp-sec">
+        <h3 class="docapp-insp-sec-title">${t('docapp.inspector_export', 'Export and tools')}</h3>
+        <div class="docapp-insp-actions">
+          ${
+            _doc.kind === 'doc'
+              ? html`<button type="button" class="docapp-btn" data-docapp-act="export-html">
+                ${t('docapp.export_html', 'Export HTML')}
+              </button>`
+              : raw('')
+          }
+          ${
+            _doc.kind === 'sheet'
+              ? html`<button type="button" class="docapp-btn" data-docapp-act="export-csv">
+                ${t('docapp.export_csv', 'Export CSV')}
+              </button>`
+              : raw('')
+          }
+          ${
+            eng?.installed
+              ? html`<button type="button" class="docapp-btn" data-docapp-act="open-engine">
+                ${t('docapp.inspector_open_engine', 'Open in {name}', { name: engName })}
+              </button>`
+              : html`<button type="button" class="docapp-btn is-ghost" data-docapp-act="open-engine">
+                ${t('docapp.engine_add_apps', 'Add Collabora in Apps')} ›
+              </button>`
+          }
+        </div>
+      </div>
+    </aside>
   `;
 }
 
@@ -1127,12 +1854,12 @@ function renderDocWorkspace() {
     ['link', t('docapp.fmt_link', 'Link')],
   ];
   return html`
-    <div class="docapp-toolbar" role="toolbar" aria-label="${t('docapp.doc_toolbar', 'Document formatting')}">
+    <div class="docapp-subtoolbar" role="toolbar" aria-label="${t('docapp.doc_toolbar', 'Document formatting')}">
       ${fmtBtns.map(
         ([code, label]) => html`
           <button
             type="button"
-            class="docapp-btn docapp-btn-ghost"
+            class="docapp-btn is-ghost"
             data-docapp-fmt="${code}"
             title="${ro ? t('docapp.read_only', 'Read-only') : label}"
             ${ro ? raw('disabled') : raw('')}
@@ -1141,64 +1868,45 @@ function renderDocWorkspace() {
           </button>
         `
       )}
-      <span class="docapp-sep" aria-hidden="true"></span>
-      <button
-        type="button"
-        class="docapp-btn docapp-btn-ghost"
-        data-docapp-docmode="edit"
-        aria-pressed="${_docMode === 'edit' ? 'true' : 'false'}"
-      >
-        ${t('docapp.mode_edit', 'Edit')}
-      </button>
-      <button
-        type="button"
-        class="docapp-btn docapp-btn-ghost"
-        data-docapp-docmode="split"
-        aria-pressed="${_docMode === 'split' ? 'true' : 'false'}"
-      >
-        ${t('docapp.mode_split', 'Split')}
-      </button>
-      <button
-        type="button"
-        class="docapp-btn docapp-btn-ghost"
-        data-docapp-docmode="preview"
-        aria-pressed="${_docMode === 'preview' ? 'true' : 'false'}"
-      >
-        ${t('docapp.mode_preview', 'Preview')}
-      </button>
       <span class="docapp-spacer"></span>
       <button type="button" class="docapp-btn" data-docapp-act="export-html">
         ${t('docapp.export_html', 'Export HTML')}
       </button>
     </div>
-    <div class="docapp-doc-body ${_docMode === 'split' ? 'is-split' : ''}">
-      ${
-        _docMode !== 'preview'
-          ? html`
-            <div class="docapp-editor-pane">
-              <textarea
-                id="docapp-doc-textarea"
-                class="docapp-textarea"
-                aria-label="${t('docapp.doc_editor_label', 'Document Markdown editor')}"
-                ${ro ? raw('readonly') : raw('')}
-              >${_doc.content}</textarea>
-            </div>
-          `
-          : raw('')
-      }
-      ${
-        _docMode !== 'edit'
-          ? html`
-            <div class="docapp-preview-pane docapp-prose" aria-label="${t('docapp.doc_preview_label', 'Document preview')}">
-              ${raw(renderDocMarkdown(_doc.content))}
-            </div>
-          `
-          : raw('')
-      }
+
+    <div class="docapp-doc-canvas">
+      <div class="docapp-doc-body ${_docMode === 'split' ? 'is-split' : ''}">
+        ${
+          _docMode !== 'preview'
+            ? html`
+              <div class="docapp-doc-sheet">
+                <textarea
+                  id="docapp-doc-textarea"
+                  class="docapp-textarea"
+                  aria-label="${t('docapp.doc_editor_label', 'Document Markdown editor')}"
+                  ${ro ? raw('readonly') : raw('')}
+                >${_doc.content}</textarea>
+              </div>
+            `
+            : raw('')
+        }
+        ${
+          _docMode !== 'edit'
+            ? html`
+              <div class="docapp-doc-sheet">
+                <div class="docapp-preview-pane docapp-prose" aria-label="${t('docapp.doc_preview_label', 'Document preview')}">
+                  ${raw(renderDocMarkdown(_doc.content))}
+                </div>
+              </div>
+            `
+            : raw('')
+        }
+      </div>
     </div>
+
     <div class="docapp-statusbar">
       <span id="docapp-doc-counts">${t('docapp.word_count', '{n, plural, one {# word} other {# words}}', { n: words })} · ${t('docapp.char_count', '{n, plural, one {# character} other {# characters}}', { n: chars })}</span>
-      <span>${_doc.path}</span>
+      <span class="docapp-statusbar-path">${_doc.path}</span>
     </div>
   `;
 }
@@ -1214,39 +1922,39 @@ function renderSheetWorkspace() {
   const selEval = evaluated[_selRow]?.[_selCol];
 
   return html`
-    <div class="docapp-toolbar" role="toolbar" aria-label="${t('docapp.sheet_toolbar', 'Spreadsheet tools')}">
+    <div class="docapp-subtoolbar" role="toolbar" aria-label="${t('docapp.sheet_toolbar', 'Spreadsheet tools')}">
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-sheet="add-row"
-        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_row', 'Add row')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_row', '+ Row')}"
         ${ro ? raw('disabled') : raw('')}
       >
         ${t('docapp.add_row', '+ Row')}
       </button>
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-sheet="del-row"
-        title="${ro || rows.length <= 1 ? t('docapp.cannot_remove_last', 'Cannot remove the last row') : t('docapp.del_row', 'Delete row')}"
+        title="${ro || rows.length <= 1 ? t('docapp.cannot_remove_last', 'Cannot remove the last row') : t('docapp.del_row', '- Row')}"
         ${ro || rows.length <= 1 ? raw('disabled') : raw('')}
       >
         ${t('docapp.del_row', '- Row')}
       </button>
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-sheet="add-col"
-        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_col', 'Add column')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_col', '+ Column')}"
         ${ro ? raw('disabled') : raw('')}
       >
         ${t('docapp.add_col', '+ Column')}
       </button>
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-sheet="del-col"
-        title="${ro || colCount <= 1 ? t('docapp.cannot_remove_last_col', 'Cannot remove the last column') : t('docapp.del_col', 'Delete column')}"
+        title="${ro || colCount <= 1 ? t('docapp.cannot_remove_last_col', 'Cannot remove the last column') : t('docapp.del_col', '- Column')}"
         ${ro || colCount <= 1 ? raw('disabled') : raw('')}
       >
         ${t('docapp.del_col', '- Column')}
@@ -1274,68 +1982,80 @@ function renderSheetWorkspace() {
       </span>
     </div>
 
-    <div class="docapp-sheet-wrap" id="docapp-sheet-wrap">
-      <table class="docapp-sheet-table" aria-label="${t('docapp.sheet_grid_label', 'Spreadsheet grid')}">
-        <thead>
-          <tr>
-            <th scope="col" class="docapp-corner"><span class="docapp-sr-only">${t('docapp.row_header_col', 'Row')}</span></th>
-            ${Array.from({ length: colCount }, (_, c) => html`<th scope="col">${colIndexToLetter(c)}</th>`)}
-          </tr>
-        </thead>
-        <tbody>
-          ${rows.map(
-            (row, r) => html`
-              <tr>
-                <th scope="row" class="docapp-row-head">${formatNumber(r + 1)}</th>
-                ${Array.from({ length: colCount }, (_, c) => {
-                  const isSel = r === _selRow && c === _selCol;
-                  const ev = evaluated[r]?.[c] || { display: '', isFormula: false, error: '' };
-                  const rawVal = row[c] ?? '';
-                  if (isSel && _editingCell && !ro) {
+    <div class="docapp-sheet-stage">
+      <div
+        class="docapp-sheet-wrap"
+        id="docapp-sheet-wrap"
+        role="region"
+        tabindex="0"
+        aria-label="${t('docapp.sheet_grid_label', 'Spreadsheet grid')}"
+      >
+        <table class="docapp-sheet-table">
+          <thead>
+            <tr>
+              <th scope="col" class="docapp-corner">
+                <span class="docapp-sr-only">${t('docapp.row_header_col', 'Row')}</span>
+              </th>
+              ${Array.from({ length: colCount }, (_, c) => html`<th scope="col">${colIndexToLetter(c)}</th>`)}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(
+              (row, r) => html`
+                <tr>
+                  <th scope="row" class="docapp-row-head">${formatNumber(r + 1)}</th>
+                  ${Array.from({ length: colCount }, (_, c) => {
+                    const isSel = r === _selRow && c === _selCol;
+                    const ev = evaluated[r]?.[c] || { display: '', isFormula: false, error: '' };
+                    const cellAddr = `${colIndexToLetter(c)}${r + 1}`;
+                    if (isSel && _editingCell && !ro) {
+                      return html`
+                        <td>
+                          <input
+                            id="docapp-active-cell"
+                            class="docapp-cell-input"
+                            type="text"
+                            data-cell-r="${r}"
+                            data-cell-c="${c}"
+                            value="${row[c] ?? ''}"
+                            aria-label="${t('docapp.cell_edit_label', 'Edit cell {cell}', { cell: cellAddr })}"
+                          />
+                        </td>
+                      `;
+                    }
+                    const btnCls = [
+                      'docapp-cell-btn',
+                      isSel ? 'is-selected' : '',
+                      ev.isFormula ? 'is-formula' : '',
+                      ev.error ? 'is-err' : '',
+                      isNumericDisplay(ev.display) ? 'is-num' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ');
                     return html`
                       <td>
-                        <input
-                          id="docapp-active-cell"
-                          class="docapp-cell-input"
-                          type="text"
-                          value="${rawVal}"
-                          aria-label="${t('docapp.cell_edit_label', 'Edit cell {cell}', { cell: `${colIndexToLetter(c)}${r + 1}` })}"
-                          data-cell-r="${r}"
-                          data-cell-c="${c}"
-                        />
+                        <button
+                          type="button"
+                          class="${btnCls}"
+                          data-docapp-cell="${r}:${c}"
+                          aria-label="${cellAddr}: ${ev.display || t('docapp.empty_cell', 'empty')}"
+                        >
+                          ${ev.display}
+                        </button>
                       </td>
                     `;
-                  }
-                  const cls = [
-                    'docapp-cell-btn',
-                    isSel ? 'is-selected' : '',
-                    ev.isFormula ? 'is-formula' : '',
-                    ev.error ? 'is-err' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ');
-                  return html`
-                    <td>
-                      <button
-                        type="button"
-                        class="${cls}"
-                        data-docapp-cell="${r}:${c}"
-                        aria-label="${`${colIndexToLetter(c)}${r + 1}: ${ev.display || t('docapp.empty_cell', 'empty')}`}"
-                      >
-                        ${ev.display}
-                      </button>
-                    </td>
-                  `;
-                })}
-              </tr>
-            `
-          )}
-        </tbody>
-      </table>
+                  })}
+                </tr>
+              `
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
+
     <div class="docapp-statusbar">
       <span>${t('docapp.sheet_dims', '{rows, plural, one {# row} other {# rows}} × {cols, plural, one {# column} other {# columns}}', { rows: rows.length, cols: colCount })}</span>
-      <span>${_doc.path}</span>
+      <span class="docapp-statusbar-path">${_doc.path}</span>
     </div>
   `;
 }
@@ -1345,57 +2065,59 @@ function renderDeckWorkspace() {
   const ro = !_doc.writable;
   const total = _slides.length;
   const curSlide = _slides[_slideIdx] ?? '';
+  const { body: slideBody } = splitSlideNotes(curSlide);
+
   return html`
-    <div class="docapp-toolbar" role="toolbar" aria-label="${t('docapp.deck_toolbar', 'Presentation controls')}">
+    <div class="docapp-subtoolbar" role="toolbar" aria-label="${t('docapp.deck_toolbar', 'Presentation controls')}">
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-deck="add"
-        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_slide', 'Add slide')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_slide', '+ Slide')}"
         ${ro ? raw('disabled') : raw('')}
       >
         ${t('docapp.add_slide', '+ Slide')}
       </button>
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-deck="duplicate"
-        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.duplicate_slide', 'Duplicate slide')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.duplicate_slide', 'Duplicate')}"
         ${ro ? raw('disabled') : raw('')}
       >
         ${t('docapp.duplicate_slide', 'Duplicate')}
       </button>
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-deck="up"
-        title="${ro || _slideIdx <= 0 ? t('docapp.already_first', 'Already first slide') : t('docapp.move_up', 'Move earlier')}"
+        title="${ro || _slideIdx <= 0 ? t('docapp.already_first', 'Already first slide') : t('docapp.move_up', 'Move Up')}"
         ${ro || _slideIdx <= 0 ? raw('disabled') : raw('')}
       >
         ${t('docapp.move_up', 'Move Up')}
       </button>
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost"
+        class="docapp-btn is-ghost"
         data-docapp-deck="down"
-        title="${ro || _slideIdx >= total - 1 ? t('docapp.already_last', 'Already last slide') : t('docapp.move_down', 'Move later')}"
+        title="${ro || _slideIdx >= total - 1 ? t('docapp.already_last', 'Already last slide') : t('docapp.move_down', 'Move Down')}"
         ${ro || _slideIdx >= total - 1 ? raw('disabled') : raw('')}
       >
         ${t('docapp.move_down', 'Move Down')}
       </button>
       <button
         type="button"
-        class="docapp-btn docapp-btn-ghost docapp-btn-danger"
+        class="docapp-btn is-ghost is-danger"
         data-docapp-deck="delete"
-        title="${ro || total <= 1 ? t('docapp.cannot_delete_last_slide', 'Cannot delete the only slide') : t('docapp.delete_slide', 'Delete slide')}"
+        title="${ro || total <= 1 ? t('docapp.cannot_delete_last_slide', 'Cannot delete the only slide') : t('docapp.delete_slide', 'Delete')}"
         ${ro || total <= 1 ? raw('disabled') : raw('')}
       >
         ${t('docapp.delete_slide', 'Delete')}
       </button>
       <span class="docapp-spacer"></span>
-      <button type="button" class="docapp-btn docapp-btn-primary" data-docapp-deck="present">
-        ${t('docapp.present_btn', 'Present')}
-      </button>
+      <span class="docapp-pill is-neutral">
+        ${t('docapp.slide_counter', 'Slide {cur} of {total}', { cur: formatNumber(_slideIdx + 1), total: formatNumber(total) })}
+      </span>
     </div>
 
     <div class="docapp-deck-body">
@@ -1414,24 +2136,27 @@ function renderDeckWorkspace() {
           `
         )}
       </aside>
-      <div class="docapp-editor-pane">
+      <div class="docapp-deck-editor">
         <textarea
           id="docapp-slide-textarea"
           class="docapp-textarea"
           aria-label="${t('docapp.slide_editor_label', 'Slide Markdown editor')}"
           ${ro ? raw('readonly') : raw('')}
         >${curSlide}</textarea>
+        <div class="docapp-deck-hint">
+          ${t('docapp.speaker_notes_empty', 'Add speaker notes after a ??? line on any slide.')}
+        </div>
       </div>
       <div class="docapp-slide-stage-wrap">
         <div class="docapp-slide-canvas docapp-prose" aria-label="${t('docapp.slide_preview_label', 'Slide preview')}">
-          ${raw(renderDocMarkdown(curSlide))}
+          ${raw(renderDocMarkdown(slideBody))}
         </div>
       </div>
     </div>
 
     <div class="docapp-statusbar">
       <span>${t('docapp.slide_counter', 'Slide {cur} of {total}', { cur: formatNumber(_slideIdx + 1), total: formatNumber(total) })}</span>
-      <span>${_doc.path}</span>
+      <span class="docapp-statusbar-path">${_doc.path}</span>
     </div>
   `;
 }
@@ -1440,6 +2165,8 @@ function renderPresenterOverlay() {
   if (!_presenting || !_doc || _doc.kind !== 'deck') return raw('');
   const total = _slides.length;
   const curSlide = _slides[_slideIdx] ?? '';
+  const { body, notes } = splitSlideNotes(curSlide);
+
   return html`
     <div
       class="docapp-presenter"
@@ -1450,32 +2177,38 @@ function renderPresenterOverlay() {
       aria-label="${t('docapp.presenter_title', 'Presenter view')}"
     >
       <div class="docapp-presenter-stage">
-        <div class="docapp-presenter-slide docapp-prose">${raw(renderDocMarkdown(curSlide))}</div>
+        <div class="docapp-presenter-slide docapp-prose">${raw(renderDocMarkdown(body))}</div>
+        <div class="docapp-presenter-notes" aria-label="${t('docapp.speaker_notes', 'Speaker notes')}">
+          <span class="docapp-presenter-notes-label">${t('docapp.speaker_notes', 'Speaker notes')}</span>
+          <p class="docapp-presenter-notes-body">
+            ${notes || t('docapp.speaker_notes_empty', 'Add speaker notes after a ??? line on any slide.')}
+          </p>
+        </div>
       </div>
       <div class="docapp-presenter-bar">
         <button
           type="button"
           class="docapp-btn"
           data-docapp-pres="prev"
-          title="${_slideIdx <= 0 ? t('docapp.already_first', 'Already first slide') : t('docapp.prev_slide', 'Previous slide')}"
+          title="${_slideIdx <= 0 ? t('docapp.already_first', 'Already first slide') : t('docapp.prev_slide', 'Previous')}"
           ${_slideIdx <= 0 ? raw('disabled') : raw('')}
         >
           ${t('docapp.prev_slide', 'Previous')}
         </button>
-        <span id="docapp-pres-counter">
+        <span class="docapp-pres-counter" id="docapp-pres-counter">
           ${t('docapp.slide_counter', 'Slide {cur} of {total}', { cur: formatNumber(_slideIdx + 1), total: formatNumber(total) })}
         </span>
-        <div>
+        <div class="docapp-studio-actions">
           <button
             type="button"
             class="docapp-btn"
             data-docapp-pres="next"
-            title="${_slideIdx >= total - 1 ? t('docapp.already_last', 'Already last slide') : t('docapp.next_slide', 'Next slide')}"
+            title="${_slideIdx >= total - 1 ? t('docapp.already_last', 'Already last slide') : t('docapp.next_slide', 'Next')}"
             ${_slideIdx >= total - 1 ? raw('disabled') : raw('')}
           >
             ${t('docapp.next_slide', 'Next')}
           </button>
-          <button type="button" class="docapp-btn docapp-btn-primary" data-docapp-pres="exit">
+          <button type="button" class="docapp-btn is-primary" data-docapp-pres="exit">
             ${t('docapp.exit_present', 'Exit')}
           </button>
         </div>
@@ -1484,46 +2217,14 @@ function renderPresenterOverlay() {
   `;
 }
 
-function renderEditorTopbar() {
-  if (!_doc) return raw('');
-  const ro = !_doc.writable;
-  const saveDisabled = _saving || ro || !_dirty;
-  const saveTitle = ro
-    ? t('docapp.read_only', 'Read-only')
-    : !_dirty
-      ? t('docapp.no_changes', 'No unsaved changes')
-      : t('docapp.save_shortcut', 'Save (Ctrl+S)');
-  return html`
-    <div class="docapp-topbar">
-      <button type="button" class="docapp-btn docapp-btn-ghost" data-docapp-act="home">
-        ${t('docapp.back_home', 'Home')}
-      </button>
-      <div class="docapp-topbar-title">
-        <span class="docapp-badge">${kindLabel(_doc.kind)}</span>
-        <span class="docapp-filename" title="${_doc.path}">${_doc.name}</span>
-        <span id="docapp-unsaved-badge" class="docapp-badge docapp-badge-dirty" ${_dirty ? raw('') : raw('hidden')}>${t('docapp.unsaved_badge', 'Unsaved')}</span>
-        ${ro ? html`<span class="docapp-badge docapp-badge-ro">${t('docapp.read_only', 'Read-only')}</span>` : raw('')}
-      </div>
-      <span class="docapp-spacer"></span>
-      <button
-        type="button"
-        class="docapp-btn"
-        data-docapp-act="toggle-versions"
-        aria-pressed="${_versionsOpen ? 'true' : 'false'}"
-      >
-        ${t('docapp.versions_btn', 'Earlier versions')}
-      </button>
-      <button
-        type="button"
-        class="docapp-btn docapp-btn-primary"
-        data-docapp-act="save"
-        title="${saveTitle}"
-        ${saveDisabled ? raw('disabled') : raw('')}
-      >
-        ${_saving ? t('docapp.saving', 'Saving...') : t('docapp.save', 'Save')}
-      </button>
-    </div>
-  `;
+function attachSideScrollers(shell) {
+  clearSideScrollers();
+  const scrollers = shell.querySelectorAll(
+    '.docapp-chips-row, .docapp-subtoolbar, #docapp-sheet-wrap, .docapp-slide-strip'
+  );
+  for (const el of scrollers) {
+    _sideScrollStops.push(watchSideScroll(el));
+  }
 }
 
 function renderAll() {
@@ -1540,9 +2241,10 @@ function renderAll() {
       _conflict
         ? html`
           <div class="docapp-banner docapp-banner-warn" role="alert">
-            <span>${t('docapp.conflict_msg', 'This file changed on disk since you opened it.')}</span>
+            <span>${_errorMsg}</span>
+            <span class="docapp-spacer"></span>
             <button type="button" class="docapp-btn" data-docapp-act="reload">${t('docapp.reload', 'Reload')}</button>
-            <button type="button" class="docapp-btn docapp-btn-danger" data-docapp-act="force-save">
+            <button type="button" class="docapp-btn is-danger" data-docapp-act="force-save">
               ${t('docapp.overwrite', 'Overwrite')}
             </button>
           </div>
@@ -1554,7 +2256,8 @@ function renderAll() {
         ? html`
           <div class="docapp-banner docapp-banner-err" role="alert">
             <span>${_errorMsg}</span>
-            <button type="button" class="docapp-btn docapp-btn-ghost" data-docapp-act="dismiss-error">
+            <span class="docapp-spacer"></span>
+            <button type="button" class="docapp-btn is-ghost" data-docapp-act="dismiss-error">
               ${t('docapp.dismiss', 'Dismiss')}
             </button>
           </div>
@@ -1563,8 +2266,25 @@ function renderAll() {
     }
   `;
 
+  const frameCls = [
+    'docapp-frame',
+    _sidebarCollapsed && _view === 'editor' ? 'is-sidebar-collapsed' : '',
+    _drawerOpen ? 'is-drawer-open' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   if (_view === 'home' || !_doc) {
-    shell.innerHTML = html`${banners}${renderHome()}`;
+    shell.innerHTML = html`
+      <div class="${frameCls}">
+        ${renderSidebar()}
+        <main class="docapp-main">
+          ${banners}
+          ${renderHome()}
+        </main>
+      </div>
+    `;
+    attachSideScrollers(shell);
     return;
   }
 
@@ -1576,12 +2296,21 @@ function renderAll() {
         : renderDocWorkspace();
 
   shell.innerHTML = html`
-    ${renderEditorTopbar()}
-    ${banners}
-    ${renderVersionsDrawer()}
-    ${workspace}
-    ${renderPresenterOverlay()}
+    <div class="${frameCls}">
+      ${renderSidebar()}
+      <main class="docapp-main">
+        ${renderStudioBar()}
+        ${banners}
+        <div class="docapp-studio-body">
+          <div class="docapp-studio-main">${workspace}</div>
+          ${renderInspector()}
+        </div>
+      </main>
+      ${renderPresenterOverlay()}
+    </div>
   `;
+
+  attachSideScrollers(shell);
 
   if (_presenting) {
     const pres = document.getElementById('docapp-presenter');
@@ -1604,8 +2333,11 @@ function syncDirtyUi(win) {
         ? t('docapp.no_changes', 'No unsaved changes')
         : t('docapp.save_shortcut', 'Save (Ctrl+S)');
   }
-  const badge = document.getElementById('docapp-unsaved-badge');
-  if (badge) badge.hidden = !_dirty;
+  const unsavedBadge = document.getElementById('docapp-unsaved-badge');
+  if (unsavedBadge) unsavedBadge.hidden = !_dirty;
+
+  const savedBadge = document.getElementById('docapp-saved-badge');
+  if (savedBadge) savedBadge.hidden = _dirty || !_doc?.writable;
 
   if (_doc?.kind === 'doc') {
     const countsEl = document.getElementById('docapp-doc-counts');
@@ -1641,6 +2373,7 @@ function refreshSheetGridInPlace() {
     btn.textContent = ev.display;
     btn.classList.toggle('is-formula', Boolean(ev.isFormula));
     btn.classList.toggle('is-err', Boolean(ev.error));
+    btn.classList.toggle('is-num', isNumericDisplay(ev.display));
     btn.setAttribute('aria-label', `${colIndexToLetter(c)}${r + 1}: ${ev.display || t('docapp.empty_cell', 'empty')}`);
   }
 }
@@ -1662,6 +2395,9 @@ function goHome(force = false) {
   _errorMsg = '';
   _presenting = false;
   _versionsOpen = false;
+  _inspectorOpen = false;
+  _sidebarCollapsed = false;
+  _drawerOpen = false;
   _view = 'home';
   fetchHomeData();
 }
@@ -1676,6 +2412,57 @@ function updateSheetCell(r, c, value) {
   _dirty = true;
 }
 
+function confirmDiscardIfDirty(onProceed) {
+  if (_dirty && _doc) {
+    showDangerConfirm(
+      t('docapp.unsaved_title', 'Discard unsaved changes?'),
+      t('docapp.unsaved_msg', 'You have unsaved edits in "{name}". Continue without saving?', { name: _doc.name }),
+      () => {
+        _dirty = false;
+        onProceed();
+      },
+      () => {},
+      { confirmText: t('docapp.discard_btn', 'Discard') }
+    );
+    return;
+  }
+  onProceed();
+}
+
+function exitEditorToHomeState() {
+  _doc = null;
+  _dirty = false;
+  _conflict = false;
+  _errorMsg = '';
+  _presenting = false;
+  _versionsOpen = false;
+  _inspectorOpen = false;
+  _sidebarCollapsed = false;
+  _drawerOpen = false;
+  _view = 'home';
+}
+
+function startCreate(kind) {
+  const applyCreate = () => {
+    const defaultFolder = _pickerPath || _pickerRoots[0]?.path || '';
+    const defaultFmt = kind === 'sheet' ? 'ksheet' : kind === 'deck' ? 'kdeck' : 'kdoc';
+    if (_view !== 'home') exitEditorToHomeState();
+    _createForm = {
+      kind,
+      folder: defaultFolder,
+      name: '',
+      formatHint: defaultFmt,
+      blank: false,
+    };
+    _newMenuOpen = false;
+    _drawerOpen = false;
+    renderAll();
+    /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-new-name'))?.focus();
+  };
+  if (_view !== 'home') confirmDiscardIfDirty(applyCreate);
+  else applyCreate();
+}
+
 function bindEvents(win) {
   win.addEventListener('click', async (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
@@ -1683,28 +2470,43 @@ function bindEvents(win) {
 
     const winBtn = target.closest('[data-docapp-win]');
     if (winBtn) {
-      const wAct = winBtn.getAttribute('data-docapp-win');
-      if (wAct === 'min') hideWindow(win, 'min');
-      else if (wAct === 'max') {
-        if (win.dataset.snapped === 'maximize') restoreWindowSnap(win, DOCK_ID);
+      const action = winBtn.getAttribute('data-docapp-win');
+      if (action === 'min') hideWindow(win, 'min');
+      else if (action === 'close') closeDocsApp();
+      else if (action === 'max') {
+        if (win.dataset.snapped) restoreWindowSnap(win, DOCK_ID);
         else applyWindowSnap(win, 'maximize', DOCK_ID);
-      } else if (wAct === 'close') closeDocsApp();
+      }
       return;
     }
 
-    const newBtn = target.closest('[data-docapp-new]');
-    if (newBtn) {
-      const kind = /** @type {'doc' | 'sheet' | 'deck'} */ (newBtn.getAttribute('data-docapp-new') || 'doc');
-      _createForm = {
-        kind,
-        folder: _pickerPath || _pickerRoots[0]?.path || '',
-        name: '',
-        formatHint: kind === 'sheet' ? 'ksheet' : kind === 'deck' ? 'kdeck' : 'kdoc',
-        blank: false,
-      };
-      _errorMsg = '';
+    const filterEl = target.closest('[data-docapp-filter]');
+    if (filterEl) {
+      const next = /** @type {'all' | 'doc' | 'sheet' | 'deck'} */ (
+        filterEl.getAttribute('data-docapp-filter') || 'all'
+      );
+      _navFilter = next;
+      _pickerOpen = false;
+      _drawerOpen = false;
+      if (_view !== 'home') {
+        goHome();
+        return;
+      }
       renderAll();
-      document.getElementById('docapp-new-name')?.focus();
+      return;
+    }
+
+    const layoutEl = target.closest('[data-docapp-layout]');
+    if (layoutEl) {
+      _layoutMode = /** @type {'grid' | 'list'} */ (layoutEl.getAttribute('data-docapp-layout') || 'grid');
+      renderAll();
+      return;
+    }
+
+    const newEl = target.closest('[data-docapp-new]');
+    if (newEl) {
+      const k = /** @type {'doc' | 'sheet' | 'deck'} */ (newEl.getAttribute('data-docapp-new') || 'doc');
+      startCreate(k);
       return;
     }
 
@@ -1718,7 +2520,14 @@ function bindEvents(win) {
     const browseEl = target.closest('[data-docapp-browse]');
     if (browseEl) {
       const p = browseEl.getAttribute('data-docapp-browse') || '';
-      if (p) await browsePickerPath(p);
+      if (p) {
+        const goBrowse = async () => {
+          if (_view !== 'home') exitEditorToHomeState();
+          await browsePickerPath(p);
+        };
+        if (_view !== 'home') confirmDiscardIfDirty(() => void goBrowse());
+        else await goBrowse();
+      }
       return;
     }
 
@@ -1851,16 +2660,43 @@ function bindEvents(win) {
     else if (act === 'save') await saveActiveDoc(false);
     else if (act === 'force-save') await saveActiveDoc(true);
     else if (act === 'reload' && _doc) await openFilePath(_doc.path);
-    else if (act === 'open-picker') await openFilesPicker('open');
-    else if (act === 'pick-folder') await openFilesPicker('folder');
+    else if (act === 'open-picker') {
+      const goOpenPicker = async () => {
+        if (_view !== 'home') exitEditorToHomeState();
+        await openFilesPicker('open');
+      };
+      if (_view !== 'home') confirmDiscardIfDirty(() => void goOpenPicker());
+      else await goOpenPicker();
+    } else if (act === 'pick-folder') await openFilesPicker('folder');
     else if (act === 'close-picker') {
       _pickerOpen = false;
       renderAll();
     } else if (act === 'cancel-create') {
       _createForm = null;
       renderAll();
+    } else if (act === 'toggle-new-menu') {
+      _newMenuOpen = !_newMenuOpen;
+      renderAll();
+    } else if (act === 'toggle-sidebar') {
+      _sidebarCollapsed = !_sidebarCollapsed;
+      renderAll();
+    } else if (act === 'toggle-drawer') {
+      _drawerOpen = !_drawerOpen;
+      renderAll();
+    } else if (act === 'close-drawer') {
+      _drawerOpen = false;
+      renderAll();
+    } else if (act === 'toggle-inspector') {
+      _inspectorOpen = !_inspectorOpen;
+      if (!_inspectorOpen) _versionsOpen = false;
+      renderAll();
     } else if (act === 'toggle-versions') await toggleVersionsDrawer();
-    else if (act === 'export-csv') await exportActiveSheetCsv();
+    else if (act === 'load-versions') await loadVersionsList();
+    else if (act === 'clear-search') {
+      _searchQuery = '';
+      renderAll();
+      /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-search-input'))?.focus();
+    } else if (act === 'export-csv') await exportActiveSheetCsv();
     else if (act === 'export-html') exportActiveDocHtml();
     else if (act === 'open-engine') openEngineInAppCenter();
     else if (act === 'dismiss-error') {
@@ -1880,7 +2716,13 @@ function bindEvents(win) {
   win.addEventListener('input', (e) => {
     const el = /** @type {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null} */ (e.target);
     if (!el) return;
-    if (el.id === 'docapp-new-name' && _createForm) {
+    if (el.id === 'docapp-search-input') {
+      _searchQuery = el.value;
+      const content = document.getElementById('docapp-lib-content');
+      if (content) content.innerHTML = renderLibraryItems();
+      const clr = document.getElementById('docapp-search-clear');
+      if (clr) clr.hidden = !_searchQuery;
+    } else if (el.id === 'docapp-new-name' && _createForm) {
       _createForm.name = el.value;
     } else if (el.id === 'docapp-new-folder' && _createForm) {
       _createForm.folder = el.value;
@@ -1893,8 +2735,9 @@ function bindEvents(win) {
     } else if (el.id === 'docapp-slide-textarea' && _doc) {
       _slides[_slideIdx] = el.value;
       _dirty = true;
+      const { body } = splitSlideNotes(el.value);
       const canvas = win.querySelector('.docapp-slide-canvas');
-      if (canvas) canvas.innerHTML = renderDocMarkdown(el.value);
+      if (canvas) canvas.innerHTML = renderDocMarkdown(body);
       syncDirtyUi(win);
     } else if (el.id === 'docapp-fx-input' && _doc?.writable) {
       updateSheetCell(_selRow, _selCol, el.value);
@@ -1923,7 +2766,9 @@ function bindEvents(win) {
 
   win.addEventListener('keydown', (e) => {
     if (_presenting) {
-      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+      const tgt = /** @type {HTMLElement | null} */ (e.target);
+      const onInteractive = Boolean(tgt && tgt.closest('button, a, input, select, textarea'));
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !onInteractive)) {
         e.preventDefault();
         if (_slideIdx < _slides.length - 1) {
           _slideIdx += 1;
@@ -1990,8 +2835,20 @@ export async function openDocsApp(opts = null) {
   const path = typeof opts === 'string' ? opts : opts?.path || '';
   if (path) {
     await openFilePath(path);
+    if (isOpen() && _engine === null) {
+      try {
+        const engineRes = await api.get('/api/docs/engine');
+        if (isOpen() && engineRes && typeof engineRes === 'object' && 'installed' in engineRes) {
+          _engine = engineRes;
+          renderAll();
+        }
+      } catch {
+        // Optional engine detection failure stays quiet
+      }
+    }
   } else {
     _view = 'home';
+    _sidebarCollapsed = false;
     await fetchHomeData();
   }
 }
@@ -2000,5 +2857,3 @@ export function _resetDocsForTesting() {
   resetState();
   document.getElementById(WIN_ID)?.remove();
 }
-
-export default { openDocsApp, closeDocsApp };

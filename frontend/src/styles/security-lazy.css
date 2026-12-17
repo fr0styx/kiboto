@@ -1,18 +1,54 @@
-/* Built-in Security Hub app (Wave 2) — 100% lazy-loaded, Light Mode 2.0 safe tokens. */
+/* Built-in Security app (security-app.js): 100% lazy-loaded, board-authentic glass canvas,
+   Light Mode 2.0 safe tokens across all 9 themes. Zero color literals, zero important overrides. */
 
 .security-hub-window {
-  width: min(1060px, calc(100vw - 40px));
-  height: min(740px, calc(100vh - 96px));
-  min-width: 360px;
-  min-height: 460px;
+  --sec-ink-brand: var(--lt-ink-brand, var(--brand));
+  --sec-ink-ok: var(--kb-text-ok, var(--ok));
+  --sec-ink-warn: var(--kb-text-warn, var(--warn));
+  --sec-ink-crit: var(--kb-text-crit, var(--crit));
+  width: 1280px;
+  max-width: calc(100vw - 32px);
+  height: 820px;
+  max-height: calc(100vh - 120px);
+  min-width: 320px;
+  min-height: 360px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.security-hub-window[data-snapped] {
+  max-width: none;
+  max-height: none;
+}
+
+/* Follow Appearance shared .os-window glass; cards sit cleanly on top of it */
+.security-hub-window > .os-window-header {
+  background: transparent;
+  border-bottom: 1px solid var(--kb-line-8);
+  gap: var(--kb-space-2);
 }
 
 .sechub-ic {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.sechub-svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sechub-svg-sm {
+  width: 15px;
+  height: 15px;
 }
 
 .sechub-shell {
@@ -20,134 +56,115 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  background: var(--bg);
-  color: var(--fg);
+  color: var(--kb-text);
   overflow: hidden;
 }
 
-.sechub-hero {
+/* Spacious top header bar (DrivesHome / Jobs board rhythm) */
+.sechub-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-  background: var(--card);
-  border-bottom: 1px solid var(--c-border);
+  gap: 8px 14px;
+  padding: 14px 20px 10px;
+  flex-shrink: 0;
 }
 
-.sechub-hero-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.sechub-score-ring {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 52px;
-  height: 52px;
-  padding: 0 10px;
-  border-radius: 12px;
-  border: 2px solid var(--c-border);
-  background: var(--card-hi);
-  font-family: var(--font-mono);
-  font-size: 1.15rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.sechub-score-ring.is-ok {
-  border-color: var(--ok);
-  color: var(--ok);
-}
-
-.sechub-score-ring.is-warn {
-  border-color: var(--warn);
-  color: var(--warn);
-}
-
-.sechub-score-ring.is-attention {
-  border-color: var(--crit);
-  color: var(--crit);
-}
-
-.sechub-hero-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sechub-hero-title {
+.sechub-h1 {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--fg);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  font-size: var(--kb-fs-display);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--kb-text-strong);
 }
 
-.sechub-hero-sub {
+.sechub-status-line {
+  flex: 1 1 220px;
+  min-width: 0;
   margin: 0;
-  font-size: 0.82rem;
-  color: var(--muted);
+  font-size: var(--kb-fs-sm);
+  line-height: 1.35;
+  color: var(--kb-text-muted);
 }
 
-.sechub-hero-actions {
+.sechub-top-tools {
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
+.security-hub-window .kb-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Clean single-row horizontal tablist with 3px accent bar on active tab (ActivityHousehold rhythm) */
 .sechub-tablist {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px 16px 0;
-  background: var(--card);
-  border-bottom: 1px solid var(--c-border);
+  gap: 6px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--kb-line-8);
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.sechub-tablist::-webkit-scrollbar {
+  display: none;
 }
 
 .sechub-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 8px 8px 0 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 500;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 10px 9px;
+  border: 0;
+  background: none;
+  color: var(--kb-text-muted);
+  font: inherit;
+  font-size: var(--kb-fs);
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .sechub-tab:hover {
-  background: var(--kb-glaze-4);
-  color: var(--fg);
+  color: var(--kb-text);
 }
 
-.sechub-tab.is-active {
-  background: var(--bg);
-  color: var(--lt-ink-brand, var(--brand));
-  border-color: var(--c-border);
-  font-weight: 600;
+.sechub-tab[aria-selected="true"] {
+  color: var(--kb-text-strong);
+  font-weight: 700;
+}
+
+.sechub-tab[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--brand);
 }
 
 .sechub-tab:focus-visible,
 .sechub-btn:focus-visible,
+.sechub-link:focus-visible,
+.sechub-area-tile:focus-visible,
+.sechub-seg:focus-visible,
 .sechub-input:focus-visible,
 .sechub-select:focus-visible,
+.sechub-details > summary:focus-visible,
 .sechub-panel:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -157,20 +174,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
   border-radius: 999px;
-  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  background: var(--kb-glaze-4);
-  color: var(--fg);
+  background: var(--kb-glaze-8);
+  color: var(--kb-text-strong);
 }
 
 .sechub-tab-badge.is-warn {
   background: var(--warn);
-  color: var(--bg);
+  color: var(--kb-badge-new-ink);
+}
+
+.sechub-tab-badge.is-crit {
+  background: var(--kb-confirm-danger);
+  color: var(--kb-confirm-on);
 }
 
 .sechub-tab-badge.hidden,
@@ -178,157 +201,72 @@
   display: none;
 }
 
-.sechub-tab-badge.is-crit {
-  background: var(--crit);
-  color: var(--bg);
-}
-
+/* Scrollable body with container-query context */
 .sechub-panel-root {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px;
+  padding: 16px 20px 20px;
+  container-type: inline-size;
+  container-name: sechub;
 }
 
 .sechub-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
-.sechub-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 14px;
-}
-
-.sechub-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  background: var(--card);
-  border: 1px solid var(--c-border);
-  border-radius: 12px;
-  min-width: 0;
-}
-
-.sechub-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.sechub-card-title {
-  margin: 0;
-  font-size: 0.94rem;
-  font-weight: 700;
-  color: var(--fg);
-}
-
-.sechub-card-sub {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
-.sechub-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--c-border);
-  background: var(--card-hi);
-}
-
-.sechub-banner.is-crit {
-  border-color: var(--crit);
-}
-
-.sechub-banner.is-warn {
-  border-color: var(--warn);
-}
-
-.sechub-banner-title {
-  margin: 0 0 2px;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--fg);
-}
-
-.sechub-banner-desc {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
-.sechub-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  border: 1px solid var(--c-border);
-  background: var(--card-hi);
-  color: var(--fg);
-  white-space: nowrap;
-}
-
-.sechub-pill.is-ok {
-  border-color: var(--ok);
-  color: var(--ok);
-}
-
-.sechub-pill.is-warn {
-  border-color: var(--warn);
-  color: var(--warn);
-}
-
-.sechub-pill.is-crit {
-  border-color: var(--crit);
-  color: var(--crit);
-}
-
-.sechub-pill.is-muted {
-  color: var(--muted);
-}
-
+/* Board buttons & quiet links (one filled --brand primary action per view) */
 .sechub-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 5px 11px;
-  border-radius: 8px;
-  border: 1px solid var(--c-border);
-  background: var(--card-hi);
-  color: var(--fg);
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
+  flex-shrink: 0;
+  min-width: 24px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--kb-line-18);
+  border-radius: var(--kb-radius, 10px);
+  background: none;
+  color: var(--kb-text);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .sechub-btn:hover:not(:disabled) {
+  border-color: var(--brand);
   background: var(--kb-glaze-4);
 }
 
 .sechub-btn.is-primary {
-  border-color: var(--brand);
-  color: var(--lt-ink-brand, var(--brand));
+  border-color: transparent;
+  background: var(--brand);
+  color: var(--accent-contrast-fg);
+}
+
+.sechub-btn.is-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand) 88%, var(--kb-text-strong));
 }
 
 .sechub-btn.is-danger {
+  border-color: color-mix(in srgb, var(--crit) 65%, transparent);
+  color: var(--sec-ink-crit);
+}
+
+.sechub-btn.is-danger:hover:not(:disabled) {
   border-color: var(--crit);
-  color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 12%, transparent);
+}
+
+.sechub-btn.is-small {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: var(--kb-fs-xs);
 }
 
 .sechub-btn:disabled {
@@ -343,6 +281,546 @@
   flex-wrap: wrap;
 }
 
+.sechub-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  min-width: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--sec-ink-brand);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sechub-link:hover {
+  text-decoration: underline;
+}
+
+.sechub-seg-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--kb-glaze-5);
+}
+
+.sechub-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--kb-text-soft);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sechub-seg.is-active {
+  background: var(--kb-glaze-12);
+  color: var(--kb-text-strong);
+  font-weight: 700;
+  box-shadow: var(--kb-sel-mark);
+}
+
+/* Hero Posture Verdict Banner (DrivesHome + Jobs board rhythm) */
+.sechub-verdict {
+  --sec-tint: var(--ok);
+  --sec-ink: var(--sec-ink-ok);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--sec-tint) 36%, transparent);
+  background: color-mix(in srgb, var(--sec-tint) 8%, var(--kb-surface, transparent));
+}
+
+.sechub-verdict.is-warn {
+  --sec-tint: var(--warn);
+  --sec-ink: var(--sec-ink-warn);
+}
+
+.sechub-verdict.is-crit {
+  --sec-tint: var(--crit);
+  --sec-ink: var(--sec-ink-crit);
+}
+
+.sechub-circle-ic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sec-tint, var(--brand)) 15%, transparent);
+  color: var(--sec-ink, var(--sec-tint, var(--sec-ink-brand)));
+}
+
+.sechub-circle-ic.is-sm {
+  width: 34px;
+  height: 34px;
+}
+
+.sechub-circle-ic.is-muted {
+  background: var(--kb-glaze-8);
+  color: var(--kb-text-muted);
+}
+
+.sechub-verdict-body {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sechub-verdict-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sechub-verdict-title {
+  margin: 0;
+  font-size: var(--kb-fs-lg);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--kb-text-strong);
+}
+
+.sechub-verdict-copy {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  line-height: 1.45;
+  color: var(--kb-text-soft);
+}
+
+.sechub-verdict-copy strong {
+  color: var(--kb-text-strong);
+  font-weight: 700;
+}
+
+.sechub-verdict-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Asymmetric 2-Column Overview Canvas (Main column flex: 1 + 300px right rail) */
+.sechub-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+  align-items: start;
+}
+
+.sechub-main,
+.sechub-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Section cards (Jobs / ActivityHousehold 14px surface cards) */
+.sechub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-surface, var(--kb-glaze-6));
+  min-width: 0;
+}
+
+.sechub-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sechub-card-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sechub-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sechub-card-title {
+  margin: 0;
+  font-size: var(--kb-fs-title);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.sechub-card-sub {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  line-height: 1.4;
+  color: var(--kb-text-muted);
+}
+
+.sechub-count-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--kb-glaze-8);
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Needs a look action cards (Jobs.webp pattern) */
+.sechub-needs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sechub-need {
+  --sec-tint: var(--warn);
+  --sec-ink: var(--sec-ink-warn);
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--sec-tint) 38%, transparent);
+  background: color-mix(in srgb, var(--sec-tint) 7%, var(--kb-surface, transparent));
+}
+
+.sechub-need.is-crit {
+  --sec-tint: var(--crit);
+  --sec-ink: var(--sec-ink-crit);
+}
+
+.sechub-need-body {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sechub-need-tag {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--sec-ink);
+}
+
+.sechub-need-title {
+  margin: 0;
+  font-size: var(--kb-fs-title);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--kb-text-strong);
+}
+
+.sechub-need-line {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  line-height: 1.4;
+  color: var(--kb-text-soft);
+}
+
+.sechub-need-line strong {
+  color: var(--kb-text-strong);
+}
+
+.sechub-need-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 152px;
+  flex-shrink: 0;
+}
+
+.sechub-need-acts .sechub-link {
+  justify-content: center;
+}
+
+/* Protection areas 2-column surface tiles (SettingsHome.webp pattern) */
+.sechub-areas-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sechub-area-tile {
+  --sec-tint: var(--brand);
+  --sec-ink: var(--sec-ink-brand);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-4);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sechub-area-tile:hover {
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  background: var(--kb-glaze-6);
+}
+
+.sechub-area-tile.is-ok {
+  --sec-tint: var(--ok);
+  --sec-ink: var(--sec-ink-ok);
+}
+
+.sechub-area-tile.is-warn {
+  --sec-tint: var(--warn);
+  --sec-ink: var(--sec-ink-warn);
+}
+
+.sechub-area-tile.is-crit {
+  --sec-tint: var(--crit);
+  --sec-ink: var(--sec-ink-crit);
+}
+
+.sechub-area-tile.is-muted {
+  --sec-tint: var(--muted);
+  --sec-ink: var(--kb-text-muted);
+}
+
+.sechub-area-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sechub-area-title {
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.sechub-area-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--kb-fs-xs);
+  line-height: 1.35;
+  color: var(--kb-text-muted);
+}
+
+.sechub-area-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--sec-ink);
+}
+
+.sechub-area-chev {
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--kb-text-muted);
+}
+
+/* Right contextual rail: At a glance 2x2 quiet metric tiles + What Security watches */
+.sechub-glance-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sechub-glance-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--kb-glaze-5);
+  border: 1px solid var(--kb-line-6);
+  min-width: 0;
+}
+
+.sechub-glance-val {
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--kb-text-strong);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.sechub-glance-item.is-ok .sechub-glance-val {
+  color: var(--sec-ink-ok);
+}
+
+.sechub-glance-item.is-warn .sechub-glance-val {
+  color: var(--sec-ink-warn);
+}
+
+.sechub-glance-item.is-crit .sechub-glance-val {
+  color: var(--sec-ink-crit);
+}
+
+.sechub-glance-label {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  line-height: 1.3;
+}
+
+.sechub-watches-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sechub-watches-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: var(--kb-fs-sm);
+  line-height: 1.4;
+  color: var(--kb-text-soft);
+}
+
+.sechub-watches-ic {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  flex: none;
+  color: var(--sec-ink-brand);
+}
+
+.sechub-rail-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-line-6);
+}
+
+/* Status pills with dot + words (never color alone) */
+.sechub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: currentColor;
+}
+
+.sechub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-5);
+  color: var(--kb-text-soft);
+  white-space: nowrap;
+}
+
+.sechub-pill.is-ok {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--sec-ink-ok);
+}
+
+.sechub-pill.is-warn {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--sec-ink-warn);
+}
+
+.sechub-pill.is-crit {
+  border-color: color-mix(in srgb, var(--crit) 45%, transparent);
+  background: color-mix(in srgb, var(--crit) 14%, transparent);
+  color: var(--sec-ink-crit);
+}
+
+.sechub-pill.is-muted {
+  color: var(--kb-text-muted);
+}
+
+/* Sub-tab banners, quiet KV metric strip, lists, forms, and expert disclosures */
+.sechub-banner {
+  --sec-tint: var(--warn);
+  --sec-ink: var(--sec-ink-warn);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--sec-tint) 42%, transparent);
+  background: color-mix(in srgb, var(--sec-tint) 8%, var(--kb-surface, transparent));
+}
+
+.sechub-banner.is-crit {
+  --sec-tint: var(--crit);
+  --sec-ink: var(--sec-ink-crit);
+}
+
+.sechub-banner-title {
+  margin: 0 0 2px;
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.sechub-banner-desc {
+  margin: 0;
+  font-size: var(--kb-fs-sm);
+  line-height: 1.4;
+  color: var(--kb-text-soft);
+}
+
 .sechub-kv-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -352,22 +830,23 @@
 .sechub-kv {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--kb-line-10);
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-6);
+  min-width: 0;
 }
 
 .sechub-kv-label {
-  font-size: 0.74rem;
-  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
 }
 
 .sechub-kv-val {
-  font-size: 0.88rem;
+  font-size: var(--kb-fs);
   font-weight: 600;
-  color: var(--fg);
+  color: var(--kb-text-strong);
   font-variant-numeric: tabular-nums;
   word-break: break-word;
 }
@@ -378,38 +857,45 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .sechub-list-item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--kb-line-10);
+  gap: 12px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--kb-line-6);
+}
+
+.sechub-list-item:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.sechub-list-item:last-child {
+  padding-bottom: 2px;
 }
 
 .sechub-item-main {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   flex: 1 1 auto;
 }
 
 .sechub-item-title {
-  font-size: 0.86rem;
+  font-size: var(--kb-fs);
   font-weight: 600;
-  color: var(--fg);
+  color: var(--kb-text-strong);
   word-break: break-word;
 }
 
 .sechub-item-meta {
-  font-size: 0.78rem;
-  color: var(--muted);
+  font-size: var(--kb-fs-xs);
+  line-height: 1.4;
+  color: var(--kb-text-muted);
   word-break: break-word;
 }
 
@@ -418,19 +904,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sechub-checks-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .sechub-check-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.84rem;
-  color: var(--fg);
+  gap: 10px;
+  min-height: 30px;
+  font-size: var(--kb-fs-sm);
+  color: var(--kb-text);
   cursor: pointer;
+}
+
+.sechub-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
 }
 
 .sechub-form {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -438,58 +938,72 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 120px;
-  flex: 1 1 140px;
+  min-width: 130px;
+  flex: 1 1 150px;
 }
 
 .sechub-field-sm {
-  flex: 0 1 110px;
-  min-width: 96px;
+  flex: 0 1 124px;
+  min-width: 104px;
 }
 
 .sechub-label {
-  font-size: 0.76rem;
+  font-size: var(--kb-fs-xs);
   font-weight: 600;
-  color: var(--muted);
+  color: var(--kb-text-muted);
 }
 
 .sechub-input,
 .sechub-select {
-  height: 32px;
-  padding: 4px 9px;
-  border-radius: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--kb-radius-sm, 8px);
   border: 1px solid var(--c-border);
-  background: var(--bg);
-  color: var(--fg);
-  font-size: 0.84rem;
+  background: var(--kb-glaze-4);
+  color: var(--kb-text);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
   min-width: 0;
 }
 
-.sechub-table-wrap {
-  width: 100%;
-  overflow-x: auto;
+/* Expert disclosures (firewall rules, TPM devices & crypto flags, ZFS snapshots) */
+.sechub-details {
+  border-top: 1px solid var(--kb-line-6);
+  padding-top: 10px;
 }
 
-.sechub-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
+.sechub-details > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--sec-ink-brand);
+  cursor: pointer;
 }
 
-.sechub-table th,
-.sechub-table td {
-  padding: 7px 9px;
-  text-align: left;
-  border-bottom: 1px solid var(--kb-line-10);
-  white-space: nowrap;
+.sechub-details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
 }
 
-.sechub-table th {
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+.sechub-code {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-4);
+  color: var(--kb-text-soft);
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .sechub-flags {
@@ -500,47 +1014,258 @@
 
 .sechub-empty {
   margin: 0;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--bg);
-  border: 1px dashed var(--c-border);
-  color: var(--muted);
-  font-size: 0.84rem;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--kb-glaze-3);
+  border: 1px dashed var(--kb-line-14);
+  color: var(--kb-text-muted);
+  font-size: var(--kb-fs-sm);
+  line-height: 1.4;
 }
 
 .sechub-error {
   padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--crit);
-  background: var(--card-hi);
-  color: var(--crit);
-  font-size: 0.85rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--crit) 45%, transparent);
+  background: color-mix(in srgb, var(--crit) 10%, var(--kb-surface, transparent));
+  color: var(--sec-ink-crit);
+  font-size: var(--kb-fs-sm);
 }
 
 .sechub-loading {
-  padding: 24px;
+  padding: 28px 16px;
   text-align: center;
-  color: var(--muted);
-  font-size: 0.88rem;
+  color: var(--kb-text-muted);
+  font-size: var(--kb-fs);
 }
 
-@media (max-width: 720px) {
+/* Light Mode 2.0 across all 9 themes: high-contrast text roles & --role-n0 cards over --role-n1 */
+body.theme-light .security-hub-window {
+  --sec-ink-brand: var(--kb-text-accent);
+  --sec-ink-ok: var(--role-success-text, var(--kb-text-ok));
+  --sec-ink-warn: var(--kb-text-warn);
+  --sec-ink-crit: var(--kb-text-crit);
+}
+
+body.theme-light .sechub-card {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  box-shadow: var(--kb-elev-1);
+}
+
+body.theme-light .sechub-area-tile {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-2);
+}
+
+body.theme-light .sechub-area-tile:hover {
+  background: var(--role-n0);
+  border-color: var(--role-primary);
+}
+
+body.theme-light .sechub-glance-item,
+body.theme-light .sechub-kv,
+body.theme-light .sechub-code,
+body.theme-light .sechub-empty {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-1);
+}
+
+body.theme-light .sechub-verdict,
+body.theme-light .sechub-need,
+body.theme-light .sechub-banner {
+  background: color-mix(in srgb, var(--sec-tint) 8%, var(--role-n0));
+}
+
+body.theme-light .sechub-input,
+body.theme-light .sechub-select {
+  background: var(--role-n0);
+  border-color: var(--role-border);
+}
+
+body.theme-light .sechub-tab-badge.is-crit {
+  background: var(--role-danger);
+  color: var(--role-on-danger);
+}
+
+body.theme-light .sechub-tab-badge.is-warn {
+  background: var(--role-warning);
+  color: var(--role-on-warning);
+}
+
+body.theme-light .sechub-btn.is-primary {
+  background: var(--role-primary);
+  color: var(--role-on-primary);
+}
+
+body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
+  background: var(--role-primary-hover);
+}
+
+/* Container queries: smoothly adapt as the window is resized */
+@container sechub (max-width: 860px) {
+  .sechub-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container sechub (max-width: 560px) {
+  .sechub-areas-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sechub-need-acts {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sechub-verdict-acts {
+    width: 100%;
+  }
+
+  .sechub-verdict-acts .sechub-btn {
+    width: 100%;
+  }
+}
+
+/* Phone & narrow viewports (390 x 844, mobile-mode, phone-shell): 44px targets, zero overflow */
+@media (max-width: 768px) {
   .security-hub-window {
     width: 100vw;
+    max-width: 100vw;
     height: 100vh;
+    max-height: 100vh;
     min-width: 0;
     min-height: 0;
   }
 
-  .sechub-hero {
-    padding: 10px 12px;
+  .sechub-top {
+    padding: 12px 14px 8px;
+    gap: 8px 10px;
+  }
+
+  .sechub-status-line {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .sechub-top-tools {
+    margin-left: 0;
+  }
+
+  .sechub-tablist {
+    padding: 0 14px;
+    gap: 2px;
+  }
+
+  .sechub-tab {
+    min-height: 44px;
+    padding: 8px 10px 10px;
   }
 
   .sechub-panel-root {
-    padding: 12px;
+    padding: 12px 14px 18px;
   }
 
-  .sechub-grid {
-    grid-template-columns: 1fr;
+  .sechub-overview-grid,
+  .sechub-areas-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sechub-btn,
+  .sechub-link,
+  .sechub-seg,
+  .sechub-input,
+  .sechub-select,
+  .sechub-check-row,
+  .sechub-details > summary {
+    min-height: 44px;
+  }
+
+  .sechub-input,
+  .sechub-select {
+    height: 44px;
+  }
+
+  .sechub-list-item {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .sechub-need-acts,
+  .sechub-verdict-acts {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sechub-need-acts .sechub-btn,
+  .sechub-verdict-acts .sechub-btn {
+    width: 100%;
+  }
+
+  .sechub-field,
+  .sechub-field-sm {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .sechub-form .sechub-btn {
+    width: 100%;
+  }
+}
+
+body.mobile-mode .sechub-top-tools,
+body.phone-shell .sechub-top-tools {
+  margin-left: 0;
+}
+
+body.mobile-mode .sechub-tab,
+body.phone-shell .sechub-tab,
+body.mobile-mode .sechub-btn,
+body.phone-shell .sechub-btn,
+body.mobile-mode .sechub-link,
+body.phone-shell .sechub-link,
+body.mobile-mode .sechub-seg,
+body.phone-shell .sechub-seg,
+body.mobile-mode .sechub-input,
+body.phone-shell .sechub-input,
+body.mobile-mode .sechub-select,
+body.phone-shell .sechub-select,
+body.mobile-mode .sechub-check-row,
+body.phone-shell .sechub-check-row,
+body.mobile-mode .sechub-details > summary,
+body.phone-shell .sechub-details > summary {
+  min-height: 44px;
+}
+
+body.mobile-mode .sechub-input,
+body.phone-shell .sechub-input,
+body.mobile-mode .sechub-select,
+body.phone-shell .sechub-select {
+  height: 44px;
+}
+
+body.mobile-mode .sechub-overview-grid,
+body.phone-shell .sechub-overview-grid,
+body.mobile-mode .sechub-areas-grid,
+body.phone-shell .sechub-areas-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (pointer: coarse) {
+  .sechub-tab,
+  .sechub-btn,
+  .sechub-link,
+  .sechub-seg,
+  .sechub-input,
+  .sechub-select,
+  .sechub-check-row,
+  .sechub-details > summary {
+    min-height: 44px;
+  }
+
+  .sechub-input,
+  .sechub-select {
+    height: 44px;
   }
 }

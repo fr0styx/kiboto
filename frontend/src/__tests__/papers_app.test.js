@@ -359,4 +359,110 @@ describe('papers-app', () => {
     /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="delete"]')).click();
     await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/papers/ppr-1'));
   });
+
+  it('supports 3-pane layout, List/Grid toggle, category chips, expiring banner, and passes axe-core in Grid view', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse());
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+      return Promise.resolve({ paper: SAMPLE_PAPER_2 });
+    });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // 3-pane desk structure
+    expect(win.querySelector('#ppr-sidebar')).not.toBeNull();
+    expect(win.querySelector('.ppr-main')).not.toBeNull();
+    expect(win.querySelector('#ppr-detail')).not.toBeNull();
+    expect(win.querySelector('.ppr-table')).not.toBeNull();
+
+    // Calm Expiring Soon amber banner appears when expiring > 0 and routes to expiring view
+    const expBanner = win.querySelector('.ppr-expiring-banner');
+    expect(expBanner).not.toBeNull();
+    /** @type {HTMLButtonElement | null} */ (expBanner?.querySelector('[data-ppr-tab="expiring"]'))?.click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('view=expiring')));
+    expect(win.querySelector('.ppr-expiring-banner')).toBeNull();
+
+    // Horizontal category chip filtering (watched by watchSideScroll)
+    const chipRow = win.querySelector('#ppr-chips-row');
+    expect(chipRow?.getAttribute('data-side-watch')).toBe('1');
+    const insChip = /** @type {HTMLButtonElement | null} */ (chipRow?.querySelector('[data-ppr-cat="Insurance"]'));
+    expect(insChip).not.toBeNull();
+    insChip?.click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('category=Insurance')));
+
+    // List view attaches watchSideScroll to table wrapper and includes inline mobile amount metadata
+    expect(win.querySelector('.ppr-table-wrap')?.getAttribute('data-side-watch')).toBe('1');
+    expect(win.querySelector('.ppr-row-inline-meta')?.textContent).toContain('USD 1245.50');
+
+    // Switch to Grid view (FilesHome-style tinted cards), verify .is-checked persists, and run axe-core
+    /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-view="grid"]'))?.click();
+    expect(win.querySelector('.ppr-grid')).not.toBeNull();
+    expect(win.querySelectorAll('.ppr-card-tile').length).toBe(2);
+    const gridChk = /** @type {HTMLInputElement | null} */ (win.querySelector('.ppr-grid-item [data-ppr-merge-id]'));
+    expect(gridChk).not.toBeNull();
+    if (gridChk) {
+      gridChk.checked = true;
+      gridChk.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(gridChk.closest('.ppr-grid-item')?.classList.contains('is-checked')).toBe(true);
+      gridChk.checked = false;
+      gridChk.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(gridChk.closest('.ppr-grid-item')?.classList.contains('is-checked')).toBe(false);
+    }
+
+    const axeGrid = await axe.run(win);
+    expect(axeGrid.violations).toEqual([]);
+
+    // Switch back to List view
+    /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-view="list"]'))?.click();
+    expect(win.querySelector('.ppr-table')).not.toBeNull();
+  });
+
+  it('supports phone drawer and full-page inspector back navigation with 0 axe-core violations', async () => {
+    document.body.classList.add('phone-shell');
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse());
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+      return Promise.resolve({ paper: SAMPLE_PAPER_2 });
+    });
+
+    try {
+      await openPapersApp();
+      const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+      // Toggle sidebar drawer open and close via backdrop
+      expect(win.classList.contains('is-sidebar-open')).toBe(false);
+      /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="toggle-sidebar"]'))?.click();
+      expect(win.classList.contains('is-sidebar-open')).toBe(true);
+      /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="close-sidebar"]'))?.click();
+      expect(win.classList.contains('is-sidebar-open')).toBe(false);
+
+      // Selecting a paper opens the full-page inspector on phone, Back closes it
+      expect(win.classList.contains('is-inspector-open')).toBe(false);
+      /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-select="ppr-2"]'))?.click();
+      expect(win.classList.contains('is-inspector-open')).toBe(true);
+      const axePhone = await axe.run(win);
+      expect(axePhone.violations).toEqual([]);
+
+      /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="close-inspector"]'))?.click();
+      expect(win.classList.contains('is-inspector-open')).toBe(false);
+    } finally {
+      document.body.classList.remove('phone-shell');
+    }
+  });
+
+  it('surfaces load errors in the main banner slot without duplicating them in the inspector', async () => {
+    document.body.classList.add('phone-shell');
+    apiGet.mockRejectedValue(new Error('Papers index unavailable'));
+
+    try {
+      await openPapersApp();
+      const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+      const bannerErr = win.querySelector('#ppr-banner-slot .ppr-banner.is-err');
+      expect(bannerErr?.textContent).toContain('Papers index unavailable');
+      expect(win.querySelector('#ppr-detail .ppr-banner.is-err')).toBeNull();
+    } finally {
+      document.body.classList.remove('phone-shell');
+    }
+  });
 });

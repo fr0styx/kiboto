@@ -508,4 +508,325 @@ describe('docs-app UI modes and accessibility', () => {
       })
     );
   });
+
+  it('supports Library sidebar + New menu, tinted tiles, type filters, live search, Grid/List toggle, and 0 axe violations', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') {
+        return Promise.resolve({
+          items: [
+            { path: '/share/Lasagne.kdoc.md', name: 'Lasagne.kdoc.md', kind: 'doc', size: 840, updated_at: 1700000000 },
+            {
+              path: '/share/Budget 2027.ksheet.json',
+              name: 'Budget 2027.ksheet.json',
+              kind: 'sheet',
+              size: 1200,
+              updated_at: 1700000100,
+            },
+            {
+              path: '/share/Slides.kdeck.md',
+              name: 'Slides.kdeck.md',
+              kind: 'deck',
+              size: 640,
+              updated_at: 1700000200,
+            },
+          ],
+        });
+      }
+      if (url === '/api/docs/engine') {
+        return Promise.resolve({ installed: false, running: false, engine: null });
+      }
+      return Promise.resolve({});
+    });
+
+    await openDocsApp();
+    const win = document.getElementById(WIN_ID);
+
+    // Sidebar + quiet engine status card
+    expect(win.querySelector('.docapp-sidebar')).not.toBeNull();
+    expect(win.querySelector('.docapp-engine-card').textContent).toContain('Built-in fast editor · 0 MB RAM');
+    expect(win.querySelector('.docapp-engine-card').textContent).toContain('Add Collabora in Apps');
+
+    // Tinted preview tiles in Grid view (doc, sheet, deck)
+    expect(win.querySelectorAll('.docapp-tile')).toHaveLength(3);
+    expect(win.querySelector('.docapp-tile-preview.is-doc')).not.toBeNull();
+    expect(win.querySelector('.docapp-tile-preview.is-sheet')).not.toBeNull();
+    expect(win.querySelector('.docapp-tile-preview.is-deck')).not.toBeNull();
+
+    // + New quick creation menu
+    win.querySelector('[data-docapp-act="toggle-new-menu"]').click();
+    expect(win.querySelector('.docapp-new-menu')).not.toBeNull();
+    win.querySelector('.docapp-new-menu [data-docapp-new="sheet"]').click();
+    expect(win.querySelector('#docapp-create-form')).not.toBeNull();
+    win.querySelector('[data-docapp-act="cancel-create"]').click();
+
+    // Type filter chip filters tiles
+    win.querySelector('.docapp-chips-row [data-docapp-filter="sheet"]').click();
+    expect(win.querySelectorAll('.docapp-tile')).toHaveLength(1);
+    expect(win.querySelector('.docapp-tile-name').textContent).toBe('Budget 2027.ksheet.json');
+
+    // Reset filter and live-search
+    win.querySelector('.docapp-chips-row [data-docapp-filter="all"]').click();
+    const search = win.querySelector('#docapp-search-input');
+    search.value = 'lasagne';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelectorAll('.docapp-tile')).toHaveLength(1);
+    expect(win.querySelector('.docapp-tile-name').textContent).toBe('Lasagne.kdoc.md');
+    win.querySelector('#docapp-search-clear').click();
+    expect(win.querySelectorAll('.docapp-tile')).toHaveLength(3);
+
+    // Switch to List view
+    win.querySelector('[data-docapp-layout="list"]').click();
+    expect(win.querySelectorAll('.docapp-recent-row')).toHaveLength(3);
+
+    const results = await axe.run(win);
+    expect(results.violations).toEqual([]);
+  });
+
+  it('provides distraction-free studio with Saved/Not saved pills, Write/Preview/Split, collapsible sidebar, and Inspector side sheet', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/docs/open')) {
+        return Promise.resolve({
+          path: '/share/Guide.kdoc.md',
+          name: 'Guide.kdoc.md',
+          kind: 'doc',
+          content: '# Guide\n\nClean sheet canvas.',
+          size: 29,
+          mtime_ns: 100,
+          etag: '100:29',
+          writable: true,
+          versions_count: 0,
+          sheet: null,
+          slides: null,
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    await openDocsApp({ path: '/share/Guide.kdoc.md' });
+    const win = document.getElementById(WIN_ID);
+
+    // Sidebar auto-collapsed in studio; toggles cleanly
+    expect(win.querySelector('.docapp-frame').classList.contains('is-sidebar-collapsed')).toBe(true);
+    win.querySelector('[data-docapp-act="toggle-sidebar"]').click();
+    expect(win.querySelector('.docapp-frame').classList.contains('is-sidebar-collapsed')).toBe(false);
+
+    // Saved pill shown when clean, swaps to Not saved on edit
+    expect(win.querySelector('#docapp-saved-badge').hidden).toBe(false);
+    expect(win.querySelector('#docapp-unsaved-badge').hidden).toBe(true);
+    const ta = win.querySelector('#docapp-doc-textarea');
+    ta.value = '# Guide\n\nUpdated.';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('#docapp-saved-badge').hidden).toBe(true);
+    expect(win.querySelector('#docapp-unsaved-badge').hidden).toBe(false);
+
+    // Write | Preview | Split segmented control
+    win.querySelector('[data-docapp-docmode="edit"]').click();
+    expect(win.querySelector('#docapp-doc-textarea')).not.toBeNull();
+    expect(win.querySelector('.docapp-preview-pane')).toBeNull();
+    win.querySelector('[data-docapp-docmode="preview"]').click();
+    expect(win.querySelector('#docapp-doc-textarea')).toBeNull();
+    expect(win.querySelector('.docapp-preview-pane')).not.toBeNull();
+
+    // Right Inspector side sheet
+    win.querySelector('[data-docapp-act="toggle-inspector"]').click();
+    const insp = win.querySelector('.docapp-inspector');
+    expect(insp).not.toBeNull();
+    expect(insp.textContent).toContain('/share/Guide.kdoc.md');
+    expect(insp.textContent).toContain('ETag');
+
+    const results = await axe.run(win);
+    expect(results.violations).toEqual([]);
+  });
+
+  it('renders keyboard-scrollable Spreadsheet region with numeric alignment and Presentation speaker notes', async () => {
+    apiGet.mockResolvedValueOnce({
+      path: '/share/Metrics.ksheet.json',
+      name: 'Metrics.ksheet.json',
+      kind: 'sheet',
+      content: '{}',
+      size: 48,
+      mtime_ns: 200,
+      etag: '200:48',
+      writable: true,
+      versions_count: 0,
+      sheet: {
+        format: 'ksheet',
+        delimiter: ',',
+        rows: [
+          ['Quarter', 'Total'],
+          ['Q1', '4200'],
+        ],
+      },
+      slides: null,
+    });
+
+    await openDocsApp({ path: '/share/Metrics.ksheet.json' });
+    const win = document.getElementById(WIN_ID);
+    const wrap = win.querySelector('#docapp-sheet-wrap');
+    expect(wrap.getAttribute('role')).toBe('region');
+    expect(wrap.getAttribute('tabindex')).toBe('0');
+    expect(win.querySelector('[data-docapp-cell="1:1"]').classList.contains('is-num')).toBe(true);
+    expect(win.querySelector('[data-docapp-cell="1:0"]').classList.contains('is-num')).toBe(false);
+
+    // Presentation mode: Present is the single primary button and ??? splits speaker notes
+    apiGet.mockResolvedValueOnce({
+      path: '/share/Deck.kdeck.md',
+      name: 'Deck.kdeck.md',
+      kind: 'deck',
+      content: '# Roadmap\n\n???\n\nMention timeline carefully.',
+      size: 50,
+      mtime_ns: 300,
+      etag: '300:50',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: ['# Roadmap\n\n???\n\nMention timeline carefully.'],
+    });
+    await openDocsApp({ path: '/share/Deck.kdeck.md' });
+    expect(win.querySelector('[data-docapp-deck="present"]').classList.contains('is-primary')).toBe(true);
+    expect(win.querySelector('[data-docapp-act="save"]').classList.contains('is-primary')).toBe(false);
+    expect(win.querySelector('.docapp-slide-canvas').textContent).not.toContain('Mention timeline carefully.');
+
+    win.querySelector('[data-docapp-deck="present"]').click();
+    expect(win.querySelector('.docapp-presenter-notes').textContent).toContain('Mention timeline carefully.');
+    expect(win.querySelector('.docapp-presenter-slide').textContent).not.toContain('Mention timeline carefully.');
+
+    const results = await axe.run(win);
+    expect(results.violations).toEqual([]);
+  });
+
+  it('supports phone shell drawer navigation and passes axe-core with 0 violations', async () => {
+    document.body.classList.add('phone-shell', 'mobile-mode');
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') {
+        return Promise.resolve({
+          items: [
+            { path: '/share/Notes.kdoc.md', name: 'Notes.kdoc.md', kind: 'doc', size: 120, updated_at: 1700000000 },
+          ],
+        });
+      }
+      if (url === '/api/docs/engine') {
+        return Promise.resolve({ installed: false, running: false, engine: null });
+      }
+      return Promise.resolve({});
+    });
+
+    try {
+      await openDocsApp();
+      const win = document.getElementById(WIN_ID);
+      win.querySelector('[data-docapp-act="toggle-drawer"]').click();
+      expect(win.querySelector('.docapp-frame').classList.contains('is-drawer-open')).toBe(true);
+      win.querySelector('[data-docapp-act="close-drawer"]').click();
+      expect(win.querySelector('.docapp-frame').classList.contains('is-drawer-open')).toBe(false);
+
+      const results = await axe.run(win);
+      expect(results.violations).toEqual([]);
+    } finally {
+      document.body.classList.remove('phone-shell', 'mobile-mode');
+    }
+  });
+
+  it('places data-phone-head on window root, uses standard traffic-light buttons, guards dirty sidebar navigation, and loads engine on direct open', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/docs/open')) {
+        return Promise.resolve({
+          path: '/share/Spec.kdoc.md',
+          name: 'Spec.kdoc.md',
+          kind: 'doc',
+          content: '# Spec',
+          size: 6,
+          mtime_ns: 100,
+          etag: '100:6',
+          writable: true,
+          versions_count: 0,
+          sheet: null,
+          slides: null,
+        });
+      }
+      if (url === '/api/docs/engine') {
+        return Promise.resolve({
+          installed: true,
+          running: true,
+          engine: 'collabora',
+          label: 'Collabora Online',
+          container_name: 'collabora',
+          app_center_id: 'office-suite',
+          supported_heavy_formats: ['.docx', '.xlsx', '.pptx'],
+        });
+      }
+      if (url === '/api/fs/roots') {
+        return Promise.resolve({ home: { name: 'My Folder', path: '/home/alice' } });
+      }
+      return Promise.resolve({});
+    });
+
+    await openDocsApp({ path: '/share/Spec.kdoc.md' });
+    const win = document.getElementById(WIN_ID);
+
+    // data-phone-head on root and standard .win-btn traffic lights
+    expect(win.getAttribute('data-phone-head')).toBe('1');
+    expect(win.querySelector('.os-window-header').getAttribute('data-phone-head')).toBeNull();
+    expect(win.querySelector('.win-btn.min-btn')).not.toBeNull();
+    expect(win.querySelector('.win-btn.max-btn')).not.toBeNull();
+    expect(win.querySelector('.win-btn.close-btn')).not.toBeNull();
+
+    // Direct open fetched /api/docs/engine so Inspector shows Collabora Online
+    win.querySelector('[data-docapp-act="toggle-inspector"]').click();
+    expect(win.querySelector('.docapp-inspector').textContent).toContain('Open in Collabora Online');
+
+    // Make doc dirty and reveal sidebar
+    const ta = win.querySelector('#docapp-doc-textarea');
+    ta.value = '# Spec updated';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    win.querySelector('[data-docapp-act="toggle-sidebar"]').click();
+
+    // Clicking sidebar open-picker while dirty prompts confirm and keeps doc open if cancelled
+    win.querySelector('.docapp-sidebar [data-docapp-act="open-picker"]').click();
+    expect(showDangerConfirm).toHaveBeenCalledTimes(1);
+    expect(win.querySelector('#docapp-doc-textarea')).not.toBeNull();
+
+    // Clicking + New -> Document while dirty prompts confirm and does NOT mutate _createForm if cancelled
+    win.querySelector('[data-docapp-act="toggle-new-menu"]').click();
+    win.querySelector('.docapp-new-menu [data-docapp-new="doc"]').click();
+    expect(showDangerConfirm).toHaveBeenCalledTimes(2);
+    expect(win.querySelector('#docapp-create-form')).toBeNull();
+    expect(win.querySelector('#docapp-doc-textarea')).not.toBeNull();
+
+    // Confirming open-picker switches cleanly to home picker
+    const onConfirmPicker = showDangerConfirm.mock.calls[0][2];
+    onConfirmPicker();
+    await vi.waitFor(() => expect(win.textContent).toContain('My Folder'));
+    expect(win.querySelector('#docapp-create-form')).toBeNull();
+  });
+
+  it('ignores Space in Presenter View when focus is on an interactive button', async () => {
+    apiGet.mockResolvedValueOnce({
+      path: '/share/Slides.kdeck.md',
+      name: 'Slides.kdeck.md',
+      kind: 'deck',
+      content: '# One\n\n---\n\n# Two',
+      size: 20,
+      mtime_ns: 300,
+      etag: '300:20',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: ['# One', '# Two'],
+    });
+
+    await openDocsApp({ path: '/share/Slides.kdeck.md' });
+    const win = document.getElementById(WIN_ID);
+    win.querySelector('[data-docapp-deck="present"]').click();
+    expect(win.querySelector('#docapp-pres-counter').textContent).toContain('1');
+
+    const exitBtn = win.querySelector('[data-docapp-pres="exit"]');
+    exitBtn.focus();
+    exitBtn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(win.querySelector('#docapp-pres-counter').textContent).toContain('1');
+
+    const pres = win.querySelector('#docapp-presenter');
+    pres.focus();
+    pres.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(win.querySelector('#docapp-pres-counter').textContent).toContain('2');
+  });
 });

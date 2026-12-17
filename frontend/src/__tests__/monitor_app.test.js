@@ -27,7 +27,7 @@ const MOCK_SUMMARY = {
   stats: {
     name: 'kiboto-test',
     uptime: '2d 5h',
-    cpu: { util: 18.4, temp: 46, model: 'Test CPU' },
+    cpu: { util: 18.4, temp: 46, model: 'Test CPU', load_avg: [0.42, 0.38, 0.31] },
     mem: { pct: 48, used_gb: 15.2, total_gb: 32.0 },
     net: {
       rx: '1.2 MB/s',
@@ -39,7 +39,8 @@ const MOCK_SUMMARY = {
     },
     storage: { used: '4.0 TB', total: '12.0 TB', pct: 33 },
     disks: [
-      { name: 'sda', standby: true, temp: null },
+      { name: 'sda', standby: true, temp: null, last_temp: 31, last_temp_ts: 1700000000 },
+      { name: 'sdb', standby: true, temp: null },
       { name: 'nvme0n1', standby: false, temp: 36 },
     ],
     docker: [{ name: 'jellyfin', state: 'running', image: 'jellyfin/jellyfin:latest' }],
@@ -84,6 +85,7 @@ const MOCK_SUMMARY = {
 describe('monitor-app', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
+    document.body.className = '';
     vi.mocked(api.get).mockReset();
     vi.mocked(api.post).mockReset();
     const dmMock = {
@@ -150,7 +152,7 @@ describe('monitor-app', () => {
               pid: 202,
               name: 'smbd',
               command: 'smbd -F',
-              state: 'S',
+              state: 'R',
               rss_bytes: 32 * 1024 ** 2,
               cpu_seconds: 2.1,
               threads: 1,
@@ -183,57 +185,119 @@ describe('monitor-app', () => {
   afterEach(async () => {
     const mod = await import('../components/monitor-app/monitor-app.js');
     mod.closeMonitorApp();
+    document.body.className = '';
   });
 
-  it('renders live Overview with zero-wake SLEEP badge, updates on stats:updated, and passes axe-core', async () => {
+  it('renders revamped Overview with plain-word verdict, asymmetric rail, zero-wake Asleep pills, live SSE updates, and 0 axe violations', async () => {
     const mod = await import('../components/monitor-app/monitor-app.js');
     await mod.openMonitorApp({ tab: 'overview' });
 
     const win = document.getElementById(mod.WIN_ID);
     expect(win).toBeTruthy();
+    expect(win.querySelector('h1.mon-h1')?.textContent).toBe('Monitor');
+    expect(win.querySelector('#mon-meta-line')?.textContent).toContain('2 drives asleep, left asleep');
+    expect(win.querySelector('.mon-verdict.is-ok')?.textContent).toContain('Healthy');
+    expect(win.querySelector('.mon-verdict.is-ok')?.textContent).toContain('Running smoothly');
+    expect(win.querySelectorAll('.btn-pill-toggle.is-primary').length).toBe(1);
+    expect(win.querySelector('.mon-ov-grid .mon-ov-main')).toBeTruthy();
+    expect(win.querySelector('.mon-ov-grid .mon-ov-rail')).toBeTruthy();
+    expect(win.querySelectorAll('.mon-tbar-tick').length).toBeGreaterThanOrEqual(4);
+    expect(win.querySelector('details.mon-experts summary')?.textContent).toBe('For experts');
     expect(win.textContent).toContain('18.4%');
     expect(win.textContent).toContain('10G');
-    expect(win.textContent).toContain('SLEEP');
+    expect(win.querySelector('.mon-temp-row.is-asleep .mon-status')?.textContent?.trim()).toBe('Asleep');
+    expect(win.querySelector('.mon-temp-row.is-asleep .mon-temp-sub')?.textContent).toContain('31°C');
+    const uptimeVal = [...win.querySelectorAll('.mon-vital-row')]
+      .find((r) => r.textContent?.includes('Uptime'))
+      ?.querySelector('dd');
+    expect(uptimeVal?.textContent?.trim()).toBe('2d 5h');
     expect(win.textContent).toContain('36°C');
     expect(win.textContent).toContain('15.2 / 32.0 GB');
     expect(win.textContent).toContain('All ports');
+    expect(win.textContent).toContain('97.4%');
+    expect(win.querySelector('#monitor-app-body').querySelectorAll('[style]').length).toBe(0);
     expect(window.DockManager.windows.monitor?.el).toBe(win);
     expect(window.DockManager.windows.monitor?.onClose).toBe(mod.closeMonitorApp);
+
+    // Open "For experts" fold and focus its summary, then verify live SSE tick preserves both
+    const details = win.querySelector('details.mon-experts');
+    const summary = details.querySelector('summary');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
 
     // Live SSE update pushes into view (EventBus coalesces stats:updated via rAF)
     KibotoEventBus.emit('stats:updated', { cpu: { util: 31.2, temp: 50 } });
     await vi.waitFor(() => expect(win.textContent).toContain('31.2%'));
+    expect(win.querySelector('details.mon-experts')?.open).toBe(true);
+    expect(document.activeElement).toBe(win.querySelector('details.mon-experts > summary'));
+
+    // Elevated CPU switches verdict banner to warning/critical and points CTA to processes
+    KibotoEventBus.emit('stats:updated', { cpu: { util: 91.5, temp: 58 } });
+    await vi.waitFor(() => expect(win.querySelector('.mon-verdict.is-crit')).toBeTruthy());
+    expect(win.querySelector('.mon-verdict-cta [data-mon-tab="processes"]')).toBeTruthy();
 
     const a11y = await axe.run(win);
     expect(a11y.violations).toEqual([]);
   });
 
-  it('switches across History, Processes, Storage & I/O, and Connections tabs (including SMB disconnect)', async () => {
+  it('switches across History, Processes, Storage & I/O, and Connections with datatables, SMB disconnect, Drive Health link, and 0 axe violations', async () => {
     const mod = await import('../components/monitor-app/monitor-app.js');
     await mod.openMonitorApp({ tab: 'overview' });
     const win = document.getElementById(mod.WIN_ID);
 
-    // History tab
-    win.querySelector('[data-mon-tab="history"]').click();
+    // Quick link to Drive Health from Overview right rail
+    const openSpy = vi.fn();
+    const offOpen = KibotoEventBus.on('app:open', openSpy);
+    win.querySelector('[data-mon-open="drive-health"]').click();
+    expect(openSpy).toHaveBeenCalledWith({ id: 'drive-health' }, expect.anything());
+    offOpen();
+
+    // Verdict CTA jumps directly to History tab when healthy
+    win.querySelector('.mon-verdict-cta [data-mon-tab="history"]').click();
     await vi.waitFor(() => expect(win.textContent).toContain('2 samples'));
     expect(win.querySelectorAll('.mon-chart-svg').length).toBeGreaterThanOrEqual(3);
+    expect(win.querySelectorAll('.mon-chart-axis').length).toBeGreaterThanOrEqual(6);
+    expect((await axe.run(win)).violations).toEqual([]);
 
-    // Processes tab + search filter
+    // Processes tab + search filter + .kb-datatable
     win.querySelector('[data-mon-tab="processes"]').click();
     await vi.waitFor(() => expect(win.textContent).toContain('python3'));
     expect(win.textContent).toContain('jellyfin');
+    expect(win.querySelector('.kb-datatable-wrap[role="region"][tabindex="0"] table.kb-datatable')).toBeTruthy();
+    expect((await axe.run(win)).violations).toEqual([]);
 
-    // Storage & I/O tab
+    // Storage & I/O tab + .kb-datatable
     win.querySelector('[data-mon-tab="storage"]').click();
     await vi.waitFor(() => expect(win.textContent).toContain('97.4%'));
     expect(win.textContent).toContain('nvme0n1');
+    expect(win.querySelector('.kb-datatable-wrap[role="region"][tabindex="0"] table.kb-datatable')).toBeTruthy();
+    expect((await axe.run(win)).violations).toEqual([]);
 
     // Connections tab + disconnect SMB session
     win.querySelector('[data-mon-tab="connections"]').click();
     await vi.waitFor(() => expect(win.textContent).toContain('alex'));
     expect(win.textContent).toContain('192.168.1.44');
+    expect(win.querySelector('.kb-datatable-wrap[role="region"][tabindex="0"] table.kb-datatable')).toBeTruthy();
+    expect((await axe.run(win)).violations).toEqual([]);
     win.querySelector('[data-mon-disconnect="9001"]').click();
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/samba/sessions/9001/disconnect', {}));
+  });
+
+  it('supports Light Mode and phone-shell layout cleanly with side-scroll tablist and 0 axe violations', async () => {
+    document.body.classList.add('theme-light', 'phone-shell', 'mobile-mode');
+    const mod = await import('../components/monitor-app/monitor-app.js');
+    await mod.openMonitorApp({ tab: 'overview' });
+    const win = document.getElementById(mod.WIN_ID);
+
+    expect(win.getAttribute('data-phone-head')).toBe('1');
+    expect(win.querySelector('#mon-tabs-bar')?.getAttribute('data-side-scroll')).toBe('1');
+    expect(win.querySelector('#mon-tabs-bar')?.dataset.sideWatch).toBe('1');
+    expect(win.querySelector('#monitor-app-body').querySelectorAll('[style]').length).toBe(0);
+
+    const a11y = await axe.run(win);
+    expect(a11y.violations).toEqual([]);
   });
 
   it('blocks kid and guest users from opening Monitor and toggles maximize/restore cleanly', async () => {

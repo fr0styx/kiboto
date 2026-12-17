@@ -3,6 +3,7 @@
  */
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../i18n.js';
 import { routeFromHash } from '../router.js';
 
 const apiGet = vi.fn();
@@ -296,8 +297,10 @@ describe('security-app', () => {
     DOCK_ID = mod.DOCK_ID;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     closeSecurityApp?.();
+    document.body.className = '';
+    await setLanguage('en');
     delete window.DockManager;
     delete window.openManagementSection;
     vi.restoreAllMocks();
@@ -510,7 +513,7 @@ describe('security-app', () => {
       overview: {
         advisor: { score: 100, grade: 'A', checks: [], issues: [], evaluated_at: 0 },
         alerts: [],
-        updates: { on: false, last: null, kernel_without_zfs: '', failed: true, restart_needed: false },
+        updates: { on: false, last: null, kernel_without_zfs: '', failed: false, restart_needed: false },
         mfa_required_roles: [],
       },
       ransomware: { guard: { enabled: false, canaries: false, frozen: false, canary_count: 0 }, events: [] },
@@ -536,6 +539,8 @@ describe('security-app', () => {
     for (const badge of win.querySelectorAll('.sechub-tab-badge')) {
       expect(badge.hidden).toBe(true);
       expect(badge.classList.contains('hidden')).toBe(true);
+      expect(badge.classList.contains('is-crit')).toBe(false);
+      expect(badge.classList.contains('is-warn')).toBe(false);
     }
 
     // Firewall why_not='host' maps to human-readable message (not raw "host")
@@ -563,5 +568,166 @@ describe('security-app', () => {
     expect(actualRouteAccess.canOpen('security-hub', { role_id: 'guest', scopes: ['shares:read'] })).toBe(false);
     expect(actualRouteAccess.canOpen('security-hub', { role_id: 'share_user', scopes: ['shares:read'] })).toBe(false);
     expect(actualRouteAccess.ROUTE_SCOPES.security).toEqual(['system:config']);
+  });
+
+  it('renders board canvas layout: top bar, verdict banner with single primary CTA, Needs a look, Protection areas, and right rail', async () => {
+    apiGet.mockResolvedValue(sampleSummary());
+    await openSecurityApp();
+
+    const win = document.getElementById(WIN_ID);
+    expect(win.querySelector('.sechub-h1')?.textContent).toBe('Security');
+    expect(win.querySelector('.sechub-status-line')?.textContent).toContain(
+      'Firewall and ransomware protection are on'
+    );
+
+    // Tablist watched by watchSideScroll
+    const tablist = win.querySelector('#sechub-tablist');
+    expect(tablist?.dataset.sideWatch).toBe('1');
+
+    // Hero verdict banner shows plain Why / What to do and holds the single filled primary button on Overview
+    const verdict = win.querySelector('#sechub-hero');
+    expect(verdict?.classList.contains('sechub-verdict')).toBe(true);
+    expect(verdict?.classList.contains('is-crit')).toBe(true);
+    expect(verdict?.textContent).toContain('Why:');
+    expect(verdict?.textContent).toContain('What to do:');
+    const primaryBtns = win.querySelectorAll('.sechub-panel .sechub-btn.is-primary');
+    expect(primaryBtns).toHaveLength(1);
+    expect(primaryBtns[0].getAttribute('data-sh-jump')).toBe('ransomware');
+
+    // Asymmetric 2-column canvas: Needs a look + Protection areas tiles + right rail At a glance & What Security watches
+    expect(win.querySelector('.sechub-overview-grid')).not.toBeNull();
+    expect(win.querySelectorAll('.sechub-need').length).toBeGreaterThan(0);
+    expect(win.querySelectorAll('.sechub-area-tile')).toHaveLength(4);
+    expect(win.querySelectorAll('.sechub-glance-item')).toHaveLength(4);
+    expect(win.querySelectorAll('.sechub-watches-list li')).toHaveLength(4);
+
+    // Clicking hero primary CTA jumps directly to top-priority Ransomware Guard tab and exposes protected snapshots disclosure
+    primaryBtns[0].click();
+    expect(win.querySelector('#sechub-tab-ransomware')?.getAttribute('aria-selected')).toBe('true');
+    expect(win.querySelector('.sechub-details')?.textContent).toContain('pool/media@rg-1');
+
+    // Malware quarantine uses .kb-datatable-wrap / .kb-datatable
+    win.querySelector('#sechub-tab-malware').click();
+    expect(win.querySelector('.kb-datatable-wrap .kb-datatable')).not.toBeNull();
+
+    // Network firewall exposes expandable nftables rules disclosure and .kb-datatable ports table
+    win.querySelector('#sechub-tab-network').click();
+    expect(win.querySelector('.sechub-details')?.textContent).toContain('table inet kiboto');
+    expect(win.querySelector('.kb-datatable-wrap .kb-datatable.sechub-table')).not.toBeNull();
+
+    // Hardware tab exposes expandable TPM/RNG/crypto flags disclosure and .kb-datatable for vulnerable apps
+    win.querySelector('#sechub-tab-hardware').click();
+    expect(win.querySelector('.sechub-details')?.textContent).toContain('tpm-rng-0');
+    expect(win.querySelector('.sechub-details')?.textContent).toContain('sha_ni');
+    expect(win.querySelector('.kb-datatable-wrap .kb-datatable')).not.toBeNull();
+  });
+
+  it('renders calm healthy verdict, clean empty states, light mode, phone mode, and German copy with 0 axe violations', async () => {
+    const healthySummary = {
+      posture: { status: 'ok', score: 100, grade: 'A', attention_count: 0, evaluated_at: 1734400000 },
+      overview: {
+        advisor: { score: 100, grade: 'A', checks: [], issues: [], evaluated_at: 1734400000 },
+        alerts: [],
+        updates: { on: true, last: 1734400000, kernel_without_zfs: '', failed: false, restart_needed: false },
+        mfa_required_roles: ['admin'],
+      },
+      ransomware: {
+        guard: { enabled: true, canaries: true, frozen: false, canary_count: 4, watch_mode: 'inotify' },
+        events: [],
+      },
+      malware: {
+        scanner: { enabled: true, running: true, ready: true, scanned: 12, found: 0, quarantine: [], kinds: {} },
+      },
+      network: {
+        firewall: { enabled: true, possible: true, why_not: '', home: ['192.168.1.0/24'], trial: null },
+        ip_blocks: [],
+        listening_ports: { supported: true, total_count: 1, exposed_count: 0, ports: [] },
+        failed_signins: [],
+      },
+      hardware: {
+        host: { tpm_present: true, tpm_version: '2.0', secure_boot: 'enabled', aes_ni: true, crypto_flags: ['aes'] },
+        secure_boot_status: 'on',
+        app_scan: { on: true, pinned: true, job: null, apps: [], last_error: '' },
+        exposed_ai_runtimes: [],
+      },
+    };
+
+    document.body.classList.add('theme-light', 'phone-shell', 'mobile-mode');
+    apiGet.mockResolvedValue(healthySummary);
+    await openSecurityApp();
+
+    const win = document.getElementById(WIN_ID);
+    const verdict = win.querySelector('#sechub-hero');
+    expect(verdict?.classList.contains('is-ok')).toBe(true);
+    expect(verdict?.textContent).toContain('Everything looks well protected.');
+    expect(verdict?.textContent).toContain('No urgent security issues found.');
+    expect(win.querySelectorAll('.sechub-need')).toHaveLength(0);
+
+    // Clean empty quarantine copy
+    win.querySelector('#sechub-tab-malware').click();
+    expect(win.textContent).toContain('No quarantined files. Everything scanned came back clean.');
+
+    // Axe audit in light + phone shell mode
+    win.querySelector('#sechub-tab-overview').click();
+    let axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
+
+    // German locale check + axe audit
+    await setLanguage('de');
+    win.querySelector('[data-sh-act="refresh"]').click();
+    await waitIdle(win);
+    expect(win.textContent).toContain('Alles sieht gut geschützt aus.');
+    expect(win.textContent).toContain('Schutzbereiche');
+    expect(win.textContent).toContain('Auf einen Blick');
+    axeRes = await axe.run(win);
+    expect(axeRes.violations).toEqual([]);
+  });
+
+  it('formats object-shaped ransomware snapshots, aligns verdict banner with pending needs, and updates tab labels on kiboto:lang-changed', async () => {
+    const summary = sampleSummary();
+    summary.posture = { status: 'ok', score: 100, grade: 'A', attention_count: 0, evaluated_at: 1734400000 };
+    summary.overview.advisor = { score: 100, grade: 'A', checks: [], issues: [], evaluated_at: 1734400000 };
+    summary.overview.updates = {
+      on: true,
+      last: 1734400000,
+      kernel_without_zfs: '',
+      failed: false,
+      restart_needed: true,
+      restart_packages: ['linux-image-amd64'],
+    };
+    summary.ransomware.guard.frozen = false;
+    summary.ransomware.guard.snapshots = [
+      { pool: 'tank', share: 'photos', name: 'tank/photos@rg-1', ok: true },
+      { pool: 'backup', share: 'docs', ok: false, error: 'pool asleep' },
+    ];
+    summary.malware.scanner.quarantine = [];
+    summary.network.firewall.trial = null;
+    summary.hardware.secure_boot_status = 'on';
+    summary.hardware.app_scan.apps = [];
+
+    apiGet.mockResolvedValue(summary);
+    await openSecurityApp();
+
+    const win = document.getElementById(WIN_ID);
+    const verdict = win.querySelector('#sechub-hero');
+    expect(verdict?.classList.contains('is-warn')).toBe(true);
+    expect(verdict?.classList.contains('is-ok')).toBe(false);
+    expect(verdict?.textContent).toContain('1 thing needs a look');
+    expect(verdict?.textContent).toContain('Needs review');
+    expect(verdict?.textContent).not.toContain('Everything looks well protected.');
+
+    // Object-shaped rg.snapshots render human-readable names and error details (never [object Object])
+    win.querySelector('#sechub-tab-ransomware').click();
+    const detailsText = win.querySelector('.sechub-details')?.textContent || '';
+    expect(detailsText).toContain('tank/photos@rg-1');
+    expect(detailsText).toContain('backup/docs — pool asleep');
+    expect(detailsText).not.toContain('[object Object]');
+
+    // Live language switch updates tab strip labels and window title via kiboto:lang-changed
+    await setLanguage('de');
+    window.dispatchEvent(new CustomEvent('kiboto:lang-changed', { detail: { lang: 'de' } }));
+    expect(win.querySelector('#sechub-win-title')?.textContent).toBe('Sicherheit');
+    expect(win.querySelector('#sechub-tab-overview .sechub-tab-label')?.textContent).toBe('Übersicht');
+    expect(win.querySelector('#sechub-tab-network .sechub-tab-label')?.textContent).toBe('Netzwerk & Zugriff');
   });
 });

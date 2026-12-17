@@ -1,14 +1,17 @@
 /**
- * Built-in multi-tab Text & Config Editor app (Wave 1).
+ * Built-in multi-tab Text & Config Editor app.
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { ApiError, api } from '../../api.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { formatDateTime } from '../../format.js';
+import { formatBytes, formatDateTime } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
+import { currentUser } from '../../route-access.js';
+import { watchSideScroll } from '../../side-scroll.js';
 import { signedUrl, SHORT_URL_SECS } from '../../signed-url.js';
 import { showToast } from '../../toast.js';
+import { uiButton } from '../../ui/primitives.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { renderMarkdown } from '../viewer-kit.js';
 import {
@@ -28,6 +31,19 @@ export const DOCK_ID = 'editor';
 export const ICON = '#i-editor';
 const MAX_VERSION_DIFF_BYTES = 2 * 1024 * 1024;
 const MAX_COPY_ATTEMPTS = 20;
+const RECENT_STORAGE_PREFIX = 'kiboto_editor_recent_v1:';
+const MAX_RECENT_FILES = 6;
+
+const IC_CHECK = '<svg class="ed-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+const IC_SHIELD =
+  '<svg class="ed-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>';
+const IC_LOCK =
+  '<svg class="ed-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const IC_BACK = '<svg class="ed-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
+const IC_FILE =
+  '<svg class="ed-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+const IC_PLUS =
+  '<svg class="ed-svg" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
 
 /**
  * @typedef {{
@@ -36,8 +52,12 @@ const MAX_COPY_ATTEMPTS = 20;
  *   name: string,
  *   content: string,
  *   savedContent: string,
+ *   size: number,
+ *   mtimeMs: number | null,
+ *   encoding: string,
  *   etag: string | null,
  *   eol: 'lf' | 'crlf',
+ *   savedEol: 'lf' | 'crlf',
  *   language: string,
  *   writable: boolean,
  *   dirty: boolean,
@@ -54,8 +74,76 @@ const MAX_COPY_ATTEMPTS = 20;
  * }} EditorTab
  */
 
+/** @typedef {{ path: string, name: string, ts: number }} RecentEntry */
+
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ed.title', 'Editor');
+
+function isInspectorOverlayMode(win = document.getElementById(WIN_ID)) {
+  if (typeof window === 'undefined') return false;
+  if (document.body?.classList?.contains('phone-shell') || document.body?.classList?.contains('mobile-mode')) {
+    return true;
+  }
+  if (window.innerWidth <= 768) return true;
+  if (win && win.clientWidth > 0 && win.clientWidth <= 820) return true;
+  return false;
+}
+
+function defaultInspectorOpen(win = document.getElementById(WIN_ID)) {
+  return !isInspectorOverlayMode(win);
+}
+
+function activeUsername(user = currentUser?.()) {
+  const name = typeof user?.username === 'string' ? user.username.trim() : '';
+  return name || '';
+}
+
+function recentStorageKey(username = activeUsername()) {
+  return username ? `${RECENT_STORAGE_PREFIX}${encodeURIComponent(username)}` : '';
+}
+
+/** @returns {RecentEntry[]} */
+function loadRecentFilesFor(username) {
+  const key = recentStorageKey(username);
+  if (!key) return [];
+  try {
+    const rawVal = window.localStorage?.getItem(key);
+    if (!rawVal) return [];
+    const parsed = JSON.parse(rawVal);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item) => item && typeof item.path === 'string' && item.path.trim())
+      .slice(0, MAX_RECENT_FILES)
+      .map((item) => ({
+        path: String(item.path),
+        name: String(item.name || item.path.split('/').pop() || item.path),
+        ts: Number(item.ts) || 0,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentFilesFor(username, entries) {
+  const key = recentStorageKey(username);
+  if (!key) return;
+  try {
+    window.localStorage?.setItem(key, JSON.stringify(entries));
+  } catch {
+    // Ignore storage quota / private-mode restrictions.
+  }
+}
+
+function utf8Bytes(text) {
+  const str = String(text ?? '');
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).length;
+  return str.length;
+}
+
+/** @param {EditorTab} tab */
+function isTabDirty(tab) {
+  return tab.content !== tab.savedContent || tab.eol !== tab.savedEol;
+}
 
 /** @type {EditorTab[]} */
 let _tabs = [];
@@ -67,10 +155,57 @@ let _findQuery = '';
 let _replaceText = '';
 let _findCase = false;
 let _findIndex = 0;
+let _inspectorOpen = defaultInspectorOpen();
+let _recentUser = activeUsername();
+/** @type {RecentEntry[]} */
+let _recentFiles = _recentUser ? loadRecentFilesFor(_recentUser) : [];
 /** @type {null | { mode: 'save-as' | 'open', value: string, tabId: string }} */
 let _pathPrompt = null;
 /** @type {null | { kind: 'tab' | 'window', tabId?: string }} */
 let _pendingClose = null;
+/** @type {null | (() => void)} */
+let _stopSideScroll = null;
+
+function syncRecentUser(user = currentUser?.()) {
+  const nextUser = activeUsername(user);
+  if (nextUser !== _recentUser) {
+    _recentUser = nextUser;
+    _recentFiles = nextUser ? loadRecentFilesFor(nextUser) : [];
+    return true;
+  }
+  return false;
+}
+
+function recordRecentFile(filePath, name) {
+  syncRecentUser();
+  if (!_recentUser) return;
+  const cleaned = String(filePath || '').trim();
+  if (!cleaned) return;
+  const label = String(name || cleaned.split('/').pop() || cleaned);
+  _recentFiles = [
+    { path: cleaned, name: label, ts: Date.now() },
+    ..._recentFiles.filter((item) => item.path !== cleaned),
+  ].slice(0, MAX_RECENT_FILES);
+  saveRecentFilesFor(_recentUser, _recentFiles);
+}
+
+KibotoEventBus.on?.('session:user', (user) => {
+  const changed = syncRecentUser(user);
+  if (!changed) return;
+  const win = document.getElementById(WIN_ID);
+  if (!win) return;
+  const tab = activeTab();
+  if (tab) renderInspector(tab);
+  else renderWorkspace(null);
+});
+
+function dismissInspectorIfOverlay(win = document.getElementById(WIN_ID)) {
+  if (_inspectorOpen && isInspectorOverlayMode(win)) {
+    _inspectorOpen = false;
+    return true;
+  }
+  return false;
+}
 
 function activeTab() {
   return _tabs.find((x) => x.id === _activeId) || _tabs[0] || null;
@@ -86,8 +221,12 @@ function makeUntitledTab(name = '') {
     name: label,
     content: '',
     savedContent: '',
+    size: 0,
+    mtimeMs: null,
+    encoding: 'UTF-8',
     etag: null,
     eol: /** @type {'lf' | 'crlf'} */ ('lf'),
+    savedEol: /** @type {'lf' | 'crlf'} */ ('lf'),
     language: 'plaintext',
     writable: true,
     dirty: false,
@@ -119,6 +258,7 @@ export function closeEditorApp(force = false) {
   if (!win) return;
   if (!force && _tabs.some((x) => x.dirty)) {
     _pendingClose = { kind: 'window' };
+    dismissInspectorIfOverlay(win);
     renderAll();
     return;
   }
@@ -126,6 +266,8 @@ export function closeEditorApp(force = false) {
   _pathPrompt = null;
   _tabs = [];
   _activeId = '';
+  _stopSideScroll?.();
+  _stopSideScroll = null;
   hideWindow(win, 'close');
   win.remove();
 }
@@ -150,25 +292,35 @@ function ensureWindow() {
         </div>
       </div>
       <div class="ed-shell" id="ed-shell">
-        <div class="ed-tabbar">
-          <nav class="ed-tabs" id="ed-tabs" aria-label="${t('ed.open_files', 'Open files')}"></nav>
-          <div class="ed-tab-actions">
-            <button type="button" class="ed-tool-btn" data-ed-act="new-tab" title="${t('ed.new_file', 'New file')}">+ ${t('ed.new', 'New')}</button>
-            <button type="button" class="ed-tool-btn" data-ed-act="open-path" title="${t('ed.open_file', 'Open file…')}">${t('ed.open', 'Open…')}</button>
+        <div class="ed-header" id="ed-header">
+          <div class="ed-tabstrip">
+            <nav class="ed-tabs" id="ed-tabs" data-side-scroll aria-label="${t('ed.open_files', 'Open files')}"></nav>
+            <button type="button" class="ed-tab-add" data-ed-act="new-tab" title="${t('ed.new_file', 'New file')}" aria-label="${t('ed.new_file', 'New file')}">${raw(IC_PLUS)}</button>
           </div>
+          <div class="ed-header-actions" id="ed-header-actions"></div>
         </div>
-        <div class="ed-toolbar" id="ed-toolbar"></div>
-        <div id="ed-prompt-slot"></div>
-        <div id="ed-banner-slot"></div>
-        <div id="ed-find-slot"></div>
-        <div class="ed-workspace" id="ed-workspace"></div>
-        <div class="ed-statusbar" id="ed-statusbar"></div>
+        <div class="ed-canvas" id="ed-canvas">
+          <div class="ed-main" id="ed-main">
+            <div id="ed-prompt-slot"></div>
+            <div id="ed-banner-slot"></div>
+            <div class="ed-surface" id="ed-surface">
+              <div id="ed-find-slot"></div>
+              <div class="ed-workspace" id="ed-workspace"></div>
+            </div>
+            <div class="ed-statusbar" id="ed-statusbar"></div>
+          </div>
+          <aside class="ed-inspector" id="ed-inspector" aria-label="${t('ed.file_details', 'File details')}"></aside>
+        </div>
       </div>
     </div>`
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+  _inspectorOpen = defaultInspectorOpen(win);
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
   if (hdr) makeDraggable?.(win, hdr);
+  const tabsEl = win.querySelector('#ed-tabs');
+  _stopSideScroll?.();
+  _stopSideScroll = tabsEl ? watchSideScroll(tabsEl) : null;
   wireEvents(win);
   return win;
 }
@@ -203,6 +355,20 @@ function cursorPosition(textarea) {
   return { line: lines.length, col: lines[lines.length - 1].length + 1 };
 }
 
+function formatParentDir(filePath) {
+  const idx = String(filePath || '').lastIndexOf('/');
+  if (idx <= 0) return '/';
+  return filePath.slice(0, idx);
+}
+
+function renderBreadcrumb(filePath) {
+  const parts = String(filePath || '')
+    .split('/')
+    .filter(Boolean);
+  if (!parts.length) return '';
+  return parts.join(' › ');
+}
+
 function updateCodeLayers(tab) {
   const win = document.getElementById(WIN_ID);
   if (!win || !tab) return;
@@ -218,32 +384,61 @@ function updateCodeLayers(tab) {
   updateStatusbar(tab, ta);
 }
 
+function updateInspectorMetrics(tab) {
+  const sizeEl = document.getElementById('ed-info-size');
+  const linesEl = document.getElementById('ed-info-lines');
+  if (!tab) return;
+  if (sizeEl) sizeEl.textContent = formatBytes(tab.size);
+  if (linesEl) {
+    const lines = tab.content.split('\n').length;
+    linesEl.textContent = t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines });
+  }
+}
+
 function updateStatusbar(tab, ta = null) {
   const bar = document.getElementById('ed-statusbar');
   if (!bar) return;
   if (!tab) {
-    bar.innerHTML = html`<span>${t('ed.ready', 'Ready')}</span>`;
+    bar.innerHTML = html`<span class="ed-status-ok">${raw(IC_CHECK)}<span>${t('ed.ready', 'Ready')}</span></span>`;
     return;
   }
   const textarea = ta || /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
   const { line, col } = cursorPosition(textarea);
   const lines = tab.content.split('\n').length;
+  const sizeText = formatBytes(tab.size);
+  const statusIcon = !tab.writable ? IC_LOCK : IC_CHECK;
+  const statusClass = tab.loading
+    ? 'ed-status-lead'
+    : !tab.writable
+      ? 'ed-status-lead is-ro'
+      : tab.dirty || !tab.path
+        ? 'ed-status-lead is-warn'
+        : 'ed-status-lead is-ok';
   const stateLabel = tab.loading
     ? t('ed.loading', 'Loading…')
     : !tab.writable
       ? t('ed.read_only', 'Read-only')
       : tab.dirty
         ? t('ed.unsaved', 'Unsaved')
-        : t('ed.saved', 'Saved');
+        : tab.path
+          ? t('ed.loaded_disk', 'Loaded from disk')
+          : t('ed.not_saved_yet', 'Not saved to a folder yet');
   const pathText = tab.path || t('ed.not_saved_yet', 'Not saved to a folder yet');
   bar.innerHTML = html`
-    <button type="button" class="ed-status-path" data-ed-act="reveal-path" title="${pathText}" ${tab.path ? raw('') : raw('disabled')}>${pathText}</button>
-    <span>${t('ed.ln_col', 'Ln {line}, Col {col}', { line, col })}</span>
-    <span>${t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines })}</span>
-    <span>UTF-8</span>
+    <span class="${statusClass}">${raw(statusIcon)}<span>${stateLabel}</span></span>
+    <span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${tab.encoding || 'UTF-8'}</span>
+    <span class="ed-status-sep" aria-hidden="true">·</span>
     <button type="button" class="ed-status-btn" data-ed-act="toggle-eol" title="${t('ed.line_endings', 'Line endings')}" ${tab.writable ? raw('') : raw('disabled')}>${tab.eol.toUpperCase()}</button>
-    <span>${languageLabel(tab.language)}</span>
-    <span>${stateLabel}</span>
+    <span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${t('ed.ln_col', 'Ln {line}, Col {col}', { line, col })}</span>
+    <span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines })}</span>
+    <span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${sizeText}</span>
+    <span class="ed-status-sep" aria-hidden="true">·</span>
+    <span class="ed-status-meta">${languageLabel(tab.language)}</span>
+    <button type="button" class="ed-status-path" data-ed-act="reveal-path" title="${tab.path ? t('ed.open_in_files', 'Show in Files') : pathText}" ${tab.path ? raw('') : raw('disabled')}>${pathText}</button>
   `;
 }
 
@@ -265,11 +460,28 @@ function renderTabs() {
     .join('');
 }
 
-function renderToolbar(tab) {
-  const el = document.getElementById('ed-toolbar');
+function renderStatePill(tab) {
+  if (!tab) return '';
+  if (tab.loading) {
+    return html`<span class="ed-state-pill is-busy"><span>${t('ed.loading', 'Loading…')}</span></span>`;
+  }
+  if (!tab.writable) {
+    return html`<span class="ed-state-pill is-ro">${raw(IC_LOCK)}<span>${t('ed.read_only', 'Read-only')}</span></span>`;
+  }
+  if (tab.dirty || !tab.path) {
+    return html`<span class="ed-state-pill is-dirty"><span class="ed-state-dot" aria-hidden="true"></span><span>${t('ed.not_saved', 'Not saved')}</span></span>`;
+  }
+  return html`<span class="ed-state-pill is-saved"><span class="ed-state-dot" aria-hidden="true"></span><span>${t('ed.saved', 'Saved')}</span></span>`;
+}
+
+function renderHeaderActions(tab) {
+  const el = document.getElementById('ed-header-actions');
   if (!el) return;
   if (!tab) {
-    el.innerHTML = '';
+    el.innerHTML = html`
+      ${raw(uiButton({ label: t('ed.new', 'New'), extra: { 'data-ed-act': 'new-tab', title: t('ed.new_file', 'New file') } }))}
+      ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', title: t('ed.open_file', 'Open file…') } }))}
+    `;
     return;
   }
   const canSave = Boolean(tab.writable && !tab.loading && !tab.saving && (tab.dirty || !tab.path));
@@ -282,23 +494,45 @@ function renderToolbar(tab) {
         ? t('ed.preview_only', 'Preview only')
         : t('ed.preview_edit', 'Back to edit');
   el.innerHTML = html`
-    <button type="button" class="ed-tool-btn is-primary" data-ed-act="save" title="${!tab.writable ? t('ed.read_only', 'Read-only') : t('ed.save', 'Save')}" ${canSave ? raw('') : raw('disabled')}>${t('ed.save', 'Save')}</button>
-    <button type="button" class="ed-tool-btn" data-ed-act="save-as" title="${tab.loading ? t('ed.loading', 'Loading…') : t('ed.save_as', 'Save as…')}" ${tab.loading || tab.saving ? raw('disabled') : raw('')}>${t('ed.save_as', 'Save as…')}</button>
-    <span class="ed-toolbar-sep" aria-hidden="true"></span>
-    <button type="button" class="ed-tool-btn" data-ed-act="toggle-find" aria-pressed="${_findOpen ? 'true' : 'false'}">${t('ed.find', 'Find')}</button>
-    <button type="button" class="ed-tool-btn" data-ed-act="toggle-wrap" aria-pressed="${_wordWrap ? 'true' : 'false'}">${t('ed.wrap', 'Wrap')}</button>
+    ${renderStatePill(tab)}
+    ${raw(uiButton({ label: t('ed.open', 'Open…'), extra: { 'data-ed-act': 'open-path', title: t('ed.open_file', 'Open file…') } }))}
+    ${raw(uiButton({ label: t('ed.find', 'Find'), extra: { 'data-ed-act': 'toggle-find', 'aria-pressed': _findOpen ? 'true' : 'false' } }))}
+    ${raw(uiButton({ label: t('ed.wrap', 'Wrap'), extra: { 'data-ed-act': 'toggle-wrap', 'aria-pressed': _wordWrap ? 'true' : 'false' } }))}
     ${
       md
-        ? html`<button type="button" class="ed-tool-btn" data-ed-act="cycle-preview" data-next-mode="${nextPreview}" aria-pressed="${tab.previewMode !== 'edit' ? 'true' : 'false'}">${previewLabel}</button>`
+        ? raw(
+            uiButton({
+              label: previewLabel,
+              extra: {
+                'data-ed-act': 'cycle-preview',
+                'data-next-mode': nextPreview,
+                'aria-pressed': tab.previewMode !== 'edit' ? 'true' : 'false',
+              },
+            })
+          )
         : raw('')
     }
-    ${
-      tab.path
-        ? html`<button type="button" class="ed-tool-btn" data-ed-act="toggle-diff" aria-pressed="${tab.diffMode ? 'true' : 'false'}">${t('ed.versions', 'Compare versions')}</button>
-            <button type="button" class="ed-tool-btn" data-ed-act="reload">${t('ed.reload', 'Reload')}</button>`
-        : raw('')
-    }
-    <span class="ed-toolbar-spacer"></span>
+    ${raw(
+      uiButton({
+        label: t('ed.inspector', 'Inspector'),
+        extra: {
+          'data-ed-act': 'toggle-inspector',
+          'aria-pressed': _inspectorOpen ? 'true' : 'false',
+          'aria-expanded': _inspectorOpen ? 'true' : 'false',
+        },
+      })
+    )}
+    ${raw(
+      uiButton({
+        label: t('ed.save', 'Save'),
+        variant: 'primary',
+        extra: {
+          'data-ed-act': 'save',
+          title: !tab.writable ? t('ed.read_only', 'Read-only') : t('ed.save', 'Save'),
+          disabled: !canSave,
+        },
+      })
+    )}
   `;
 }
 
@@ -314,10 +548,10 @@ function renderPrompt() {
   const btn = isSave ? t('ed.save', 'Save') : t('ed.open_btn', 'Open');
   slot.innerHTML = html`<form class="ed-save-dialog" id="ed-path-form">
     <div class="ed-save-row">
-      <label for="ed-path-input">${label}</label>
-      <input id="ed-path-input" class="ed-save-input" type="text" value="${_pathPrompt.value}" placeholder="/path/to/file.md" required />
-      <button type="submit" class="ed-tool-btn is-primary">${btn}</button>
-      <button type="button" class="ed-tool-btn" data-ed-act="cancel-prompt">${t('ed.cancel', 'Cancel')}</button>
+      <label class="ed-save-label" for="ed-path-input">${label}</label>
+      <input id="ed-path-input" class="ed-save-input" type="text" value="${_pathPrompt.value}" placeholder="/path/to/file.md" data-sample required />
+      ${raw(uiButton({ label: btn, variant: 'primary', type: 'submit' }))}
+      ${raw(uiButton({ label: t('ed.cancel', 'Cancel'), extra: { 'data-ed-act': 'cancel-prompt' } }))}
     </div>
   </form>`;
   const input = /** @type {HTMLInputElement | null} */ (slot.querySelector('#ed-path-input'));
@@ -339,8 +573,8 @@ function renderBanners(tab) {
     parts.push(html`<div class="ed-banner is-warn" role="alert">
       <span class="ed-banner-msg">${msg}</span>
       <span class="ed-banner-actions">
-        <button type="button" class="ed-tool-btn is-primary" data-ed-act="confirm-discard">${t('ed.discard', 'Discard changes')}</button>
-        <button type="button" class="ed-tool-btn" data-ed-act="cancel-discard">${t('ed.keep_editing', 'Keep editing')}</button>
+        ${raw(uiButton({ label: t('ed.discard', 'Discard changes'), variant: 'danger', extra: { 'data-ed-act': 'confirm-discard' } }))}
+        ${raw(uiButton({ label: t('ed.keep_editing', 'Keep editing'), extra: { 'data-ed-act': 'cancel-discard' } }))}
       </span>
     </div>`);
   }
@@ -349,8 +583,8 @@ function renderBanners(tab) {
     parts.push(html`<div class="ed-banner is-warn" role="alert">
       <span class="ed-banner-msg">${t('ed.save_as_exists', '{name} already exists. Overwrite it?', { name: destName })}</span>
       <span class="ed-banner-actions">
-        <button type="button" class="ed-tool-btn is-primary" data-ed-act="confirm-save-as-overwrite">${t('ed.overwrite', 'Overwrite')}</button>
-        <button type="button" class="ed-tool-btn" data-ed-act="cancel-save-as-overwrite">${t('ed.cancel', 'Cancel')}</button>
+        ${raw(uiButton({ label: t('ed.overwrite', 'Overwrite'), variant: 'danger', extra: { 'data-ed-act': 'confirm-save-as-overwrite' } }))}
+        ${raw(uiButton({ label: t('ed.cancel', 'Cancel'), extra: { 'data-ed-act': 'cancel-save-as-overwrite' } }))}
       </span>
     </div>`);
   }
@@ -358,9 +592,9 @@ function renderBanners(tab) {
     parts.push(html`<div class="ed-banner is-warn" role="alert">
       <span class="ed-banner-msg">${t('ed.conflict_msg', 'This file changed on disk since you opened it.')}</span>
       <span class="ed-banner-actions">
-        <button type="button" class="ed-tool-btn" data-ed-act="reload">${t('ed.reload_disk', 'Reload from disk')}</button>
-        <button type="button" class="ed-tool-btn" data-ed-act="save-copy">${t('ed.save_copy', 'Save as copy')}</button>
-        <button type="button" class="ed-tool-btn is-primary" data-ed-act="force-save">${t('ed.overwrite', 'Overwrite')}</button>
+        ${raw(uiButton({ label: t('ed.reload_disk', 'Reload from disk'), extra: { 'data-ed-act': 'reload' } }))}
+        ${raw(uiButton({ label: t('ed.save_copy', 'Save as copy'), extra: { 'data-ed-act': 'save-copy' } }))}
+        ${raw(uiButton({ label: t('ed.overwrite', 'Overwrite'), variant: 'danger', extra: { 'data-ed-act': 'force-save' } }))}
       </span>
     </div>`);
   }
@@ -368,7 +602,7 @@ function renderBanners(tab) {
     parts.push(html`<div class="ed-banner is-danger" role="alert">
       <span class="ed-banner-msg">${tab.error}</span>
       <span class="ed-banner-actions">
-        <button type="button" class="ed-tool-btn" data-ed-act="dismiss-error">${t('ed.dismiss', 'Dismiss')}</button>
+        ${raw(uiButton({ label: t('ed.dismiss', 'Dismiss'), extra: { 'data-ed-act': 'dismiss-error' } }))}
       </span>
     </div>`);
   }
@@ -391,14 +625,149 @@ function renderFindbar(tab) {
   slot.innerHTML = html`<div class="ed-findbar" role="search">
     <input id="ed-find-input" class="ed-find-input" type="search" value="${_findQuery}" placeholder="${t('ed.find_ph', 'Find…')}" aria-label="${t('ed.find_ph', 'Find…')}" />
     <input id="ed-replace-input" class="ed-find-input" type="text" value="${_replaceText}" placeholder="${t('ed.replace_ph', 'Replace with…')}" aria-label="${t('ed.replace_ph', 'Replace with…')}" ${tab.writable ? raw('') : raw('disabled')} />
-    <button type="button" class="ed-tool-btn" data-ed-act="find-case" aria-pressed="${_findCase ? 'true' : 'false'}" title="${t('ed.match_case', 'Match case')}">${t('ed.case_btn', 'Aa')}</button>
+    ${raw(uiButton({ label: t('ed.case_btn', 'Aa'), small: true, extra: { 'data-ed-act': 'find-case', 'aria-pressed': _findCase ? 'true' : 'false', title: t('ed.match_case', 'Match case') } }))}
     <span class="ed-find-count" id="ed-find-count">${countText}</span>
-    <button type="button" class="ed-tool-btn" data-ed-act="find-prev">${t('ed.prev', 'Prev')}</button>
-    <button type="button" class="ed-tool-btn" data-ed-act="find-next">${t('ed.next', 'Next')}</button>
-    <button type="button" class="ed-tool-btn" data-ed-act="replace-one" title="${tab.writable ? t('ed.replace', 'Replace') : t('ed.read_only', 'Read-only')}" ${tab.writable ? raw('') : raw('disabled')}>${t('ed.replace', 'Replace')}</button>
-    <button type="button" class="ed-tool-btn" data-ed-act="replace-all" title="${tab.writable ? t('ed.replace_all', 'Replace all') : t('ed.read_only', 'Read-only')}" ${tab.writable ? raw('') : raw('disabled')}>${t('ed.replace_all', 'Replace all')}</button>
-    <button type="button" class="ed-tool-btn" data-ed-act="close-find" aria-label="${t('ed.close_find', 'Close find')}">×</button>
+    ${raw(uiButton({ label: t('ed.prev', 'Prev'), small: true, extra: { 'data-ed-act': 'find-prev' } }))}
+    ${raw(uiButton({ label: t('ed.next', 'Next'), small: true, extra: { 'data-ed-act': 'find-next' } }))}
+    ${raw(uiButton({ label: t('ed.replace', 'Replace'), small: true, extra: { 'data-ed-act': 'replace-one', title: tab.writable ? t('ed.replace', 'Replace') : t('ed.read_only', 'Read-only'), disabled: !tab.writable } }))}
+    ${raw(uiButton({ label: t('ed.replace_all', 'Replace all'), small: true, extra: { 'data-ed-act': 'replace-all', title: tab.writable ? t('ed.replace_all', 'Replace all') : t('ed.read_only', 'Read-only'), disabled: !tab.writable } }))}
+    <button type="button" class="ed-find-close" data-ed-act="close-find" aria-label="${t('ed.close_find', 'Close find')}">×</button>
   </div>`;
+}
+
+function renderRecentList(activePath = '') {
+  if (!_recentFiles.length) {
+    return html`<p class="ed-card-note">${t('ed.recent_empty', 'Files you open or save appear here.')}</p>`;
+  }
+  return html`<ul class="ed-recent-list">
+    ${raw(
+      _recentFiles
+        .map((item) => {
+          const isCur = Boolean(activePath && item.path === activePath);
+          return html`<li>
+            <button type="button" class="ed-recent-item${isCur ? ' is-current' : ''}" data-ed-open-recent="${item.path}" title="${item.path}">
+              <span class="ed-recent-ic">${raw(IC_FILE)}</span>
+              <span class="ed-recent-text">
+                <span class="ed-recent-name">${item.name}</span>
+                <span class="ed-recent-dir">${formatParentDir(item.path)}</span>
+              </span>
+            </button>
+          </li>`;
+        })
+        .join('')
+    )}
+  </ul>`;
+}
+
+function renderInspector(tab) {
+  const aside = document.getElementById('ed-inspector');
+  const shell = document.getElementById('ed-shell');
+  if (!aside) return;
+  const open = Boolean(tab && _inspectorOpen);
+  aside.hidden = !open;
+  shell?.classList.toggle('is-inspector-open', open);
+  if (!tab) {
+    aside.innerHTML = '';
+    return;
+  }
+  const lines = tab.content.split('\n').length;
+  const modText = tab.mtimeMs ? formatDateTime(tab.mtimeMs, undefined, '') : '';
+  const safetyNote = tab.writable
+    ? t('ed.save_safe_note', 'Saves safely without overwriting if another device changed this file.')
+    : t('ed.ro_note', 'This file is read-only. Use Save as… to keep a copy elsewhere.');
+  const pathDisplay = tab.path ? renderBreadcrumb(tab.path) : t('ed.not_saved_yet', 'Not saved to a folder yet');
+  aside.innerHTML = html`
+    <div class="ed-sheet-head">
+      <button type="button" class="ed-sheet-back" data-ed-act="close-inspector">${raw(IC_BACK)}<span>${t('ed.back_to_file', 'Back to file')}</span></button>
+      <span class="ed-sheet-title">${t('ed.file_details', 'File details')}</span>
+    </div>
+    <section class="ed-card">
+      <h2 class="ed-card-title">${t('ed.file_details', 'File details')}</h2>
+      <div class="ed-crumb-wrap">
+        <span class="ed-fact-label">${t('ed.path', 'Location')}</span>
+        <button type="button" class="ed-crumb-btn" data-ed-act="reveal-path" title="${tab.path ? t('ed.open_in_files', 'Show in Files') : pathDisplay}" ${tab.path ? raw('') : raw('disabled')}>${pathDisplay}</button>
+      </div>
+      <dl class="ed-facts">
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label">${t('ed.language', 'Format')}</dt>
+          <dd class="ed-fact-val">${languageLabel(tab.language)}</dd>
+        </div>
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label">${t('ed.encoding', 'Encoding')}</dt>
+          <dd class="ed-fact-val is-mono">${tab.encoding || 'UTF-8'}</dd>
+        </div>
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label"><label for="ed-eol-select">${t('ed.line_endings', 'Line endings')}</label></dt>
+          <dd class="ed-fact-val">
+            <select id="ed-eol-select" class="ed-select" ${tab.writable ? raw('') : raw('disabled')}>
+              <option value="lf" ${tab.eol === 'lf' ? raw('selected') : raw('')}>${t('ed.eol_lf', 'LF (Unix / macOS)')}</option>
+              <option value="crlf" ${tab.eol === 'crlf' ? raw('selected') : raw('')}>${t('ed.eol_crlf', 'CRLF (Windows)')}</option>
+            </select>
+          </dd>
+        </div>
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label">${t('ed.size', 'Size')}</dt>
+          <dd class="ed-fact-val is-mono" id="ed-info-size">${formatBytes(tab.size)}</dd>
+        </div>
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label">${t('ed.lines', 'Lines')}</dt>
+          <dd class="ed-fact-val is-mono" id="ed-info-lines">${t('ed.lines_count', '{count, plural, one {# line} other {# lines}}', { count: lines })}</dd>
+        </div>
+        ${
+          modText
+            ? html`<div class="ed-fact-row">
+                <dt class="ed-fact-label">${t('ed.modified', 'Modified')}</dt>
+                <dd class="ed-fact-val">${modText}</dd>
+              </div>`
+            : raw('')
+        }
+        <div class="ed-fact-row">
+          <dt class="ed-fact-label">${t('ed.access', 'Access')}</dt>
+          <dd class="ed-fact-val${tab.writable ? '' : ' is-warn'}">${tab.writable ? t('ed.writable', 'Editable') : t('ed.read_only', 'Read-only')}</dd>
+        </div>
+      </dl>
+      <div class="ed-card-actions">
+        ${raw(
+          uiButton({
+            label: t('ed.save_as', 'Save as…'),
+            extra: {
+              'data-ed-act': 'save-as',
+              title: tab.loading ? t('ed.loading', 'Loading…') : t('ed.save_as', 'Save as…'),
+              disabled: tab.loading || tab.saving,
+            },
+          })
+        )}
+        ${
+          tab.path
+            ? html`${raw(
+                uiButton({
+                  label: t('ed.versions', 'Compare versions'),
+                  extra: { 'data-ed-act': 'toggle-diff', 'aria-pressed': tab.diffMode ? 'true' : 'false' },
+                })
+              )}
+              ${raw(uiButton({ label: t('ed.reload', 'Reload'), extra: { 'data-ed-act': 'reload' } }))}`
+            : raw('')
+        }
+      </div>
+      <div class="ed-safety-note${tab.writable ? '' : ' is-warn'}">
+        <span class="ed-safety-ic">${raw(tab.writable ? IC_SHIELD : IC_LOCK)}</span>
+        <p>${safetyNote}</p>
+      </div>
+    </section>
+    <section class="ed-card">
+      <h2 class="ed-card-title">${t('ed.recent_files', 'Recent files')}</h2>
+      ${renderRecentList(tab.path)}
+    </section>
+    <section class="ed-card ed-shortcuts-card">
+      <h2 class="ed-card-title">${t('ed.shortcuts', 'Shortcuts')}</h2>
+      <ul class="ed-kbd-list">
+        <li><span>${t('ed.save', 'Save')}</span><kbd class="ed-kbd" data-sample>Ctrl / ⌘ S</kbd></li>
+        <li><span>${t('ed.find', 'Find')}</span><kbd class="ed-kbd" data-sample>Ctrl / ⌘ F</kbd></li>
+        <li><span>${t('ed.replace', 'Replace')}</span><kbd class="ed-kbd" data-sample>Ctrl / ⌘ H</kbd></li>
+        <li><span>${t('ed.sc_indent', 'Indent')}</span><kbd class="ed-kbd" data-sample>Tab</kbd></li>
+      </ul>
+    </section>
+  `;
 }
 
 function versionDisplayLabel(v, index) {
@@ -435,9 +804,9 @@ function renderDiffView(tab) {
   }
   return html`<div class="ed-diff-pane">
     <div class="ed-diff-bar">
-      <label for="ed-version-select">${t('ed.compare_with', 'Compare current buffer against:')}</label>
+      <label class="ed-diff-label" for="ed-version-select">${t('ed.compare_with', 'Compare current buffer against:')}</label>
       <select id="ed-version-select" class="ed-diff-select" ${tab.versions.length ? raw('') : raw('disabled')}>${raw(options)}</select>
-      <button type="button" class="ed-tool-btn" data-ed-act="toggle-diff">${t('ed.back_to_editor', 'Back to editor')}</button>
+      ${raw(uiButton({ label: t('ed.back_to_editor', 'Back to editor'), small: true, extra: { 'data-ed-act': 'toggle-diff' } }))}
     </div>
     <div class="ed-diff-body">${raw(body)}</div>
   </div>`;
@@ -445,15 +814,29 @@ function renderDiffView(tab) {
 
 function renderWorkspace(tab) {
   const ws = document.getElementById('ed-workspace');
+  const shell = document.getElementById('ed-shell');
   if (!ws) return;
   ws.classList.toggle('ed-wrap', _wordWrap);
+  shell?.classList.toggle('is-empty', !tab);
   if (!tab) {
+    const recentBlock = _recentFiles.length
+      ? html`<div class="ed-empty-recent">
+          <h3 class="ed-empty-recent-title">${t('ed.recent_files', 'Recent files')}</h3>
+          ${renderRecentList()}
+        </div>`
+      : '';
     ws.innerHTML = html`<div class="ed-empty">
-      <h3 class="ed-empty-title">${t('ed.empty_title', 'No file open')}</h3>
-      <p class="ed-empty-sub">${t('ed.empty_sub', 'Open any text, Markdown, YAML, JSON, or config file from Files, or start a new document here.')}</p>
-      <div class="ed-empty-actions">
-        <button type="button" class="ed-tool-btn is-primary" data-ed-act="new-tab">${t('ed.new_file', 'New file')}</button>
-        <button type="button" class="ed-tool-btn" data-ed-act="open-path">${t('ed.open_file', 'Open file…')}</button>
+      <div class="ed-empty-card">
+        <div class="ed-empty-badge" aria-hidden="true">
+          <svg class="ic ed-empty-ic" aria-hidden="true"><use href="${ICON}"/></svg>
+        </div>
+        <h2 class="ed-empty-title">${t('ed.empty_title', 'No file open')}</h2>
+        <p class="ed-empty-sub">${t('ed.empty_sub', 'Open any text or configuration file from Files, or start a new one here.')}</p>
+        <div class="ed-empty-actions">
+          ${raw(uiButton({ label: t('ed.open_file', 'Open file…'), variant: 'primary', extra: { 'data-ed-act': 'open-path' } }))}
+          ${raw(uiButton({ label: t('ed.new_file', 'New file'), extra: { 'data-ed-act': 'new-tab' } }))}
+        </div>
+        ${recentBlock}
       </div>
     </div>`;
     return;
@@ -497,10 +880,12 @@ function renderWorkspace(tab) {
     ta.value = tab.content;
     ta.addEventListener('input', () => {
       tab.content = ta.value;
-      tab.dirty = tab.content !== tab.savedContent;
+      tab.size = utf8Bytes(tab.content);
+      tab.dirty = isTabDirty(tab);
       renderTabs();
-      renderToolbar(tab);
+      renderHeaderActions(tab);
       updateCodeLayers(tab);
+      updateInspectorMetrics(tab);
       if (_findOpen) refreshFindCount(tab);
     });
     ta.addEventListener('scroll', () => {
@@ -539,11 +924,12 @@ function renderWorkspace(tab) {
 function renderAll() {
   const tab = activeTab();
   renderTabs();
-  renderToolbar(tab);
+  renderHeaderActions(tab);
   renderPrompt();
   renderBanners(tab);
   renderFindbar(tab);
   renderWorkspace(tab);
+  renderInspector(tab);
   updateStatusbar(tab);
 }
 
@@ -576,14 +962,31 @@ function jumpToMatch(tab, delta = 0) {
   refreshFindCount(tab);
 }
 
+function applyInPlaceContentEdit(tab) {
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
+  if (ta) {
+    const scrollTop = ta.scrollTop;
+    const scrollLeft = ta.scrollLeft;
+    ta.value = tab.content;
+    ta.scrollTop = scrollTop;
+    ta.scrollLeft = scrollLeft;
+  }
+  renderTabs();
+  renderHeaderActions(tab);
+  updateCodeLayers(tab);
+  updateInspectorMetrics(tab);
+  refreshFindCount(tab);
+}
+
 function replaceCurrent(tab) {
   if (!tab || !tab.writable || !_findQuery) return;
   const matches = findAllMatches(tab.content, _findQuery, _findCase);
   if (!matches.length) return;
   const hit = matches[_findIndex % matches.length];
   tab.content = tab.content.slice(0, hit.start) + _replaceText + tab.content.slice(hit.end);
-  tab.dirty = tab.content !== tab.savedContent;
-  renderAll();
+  tab.size = utf8Bytes(tab.content);
+  tab.dirty = isTabDirty(tab);
+  applyInPlaceContentEdit(tab);
   jumpToMatch(tab, 0);
 }
 
@@ -599,9 +1002,10 @@ function replaceAllMatches(tab) {
   }
   out += tab.content.slice(last);
   tab.content = out;
-  tab.dirty = tab.content !== tab.savedContent;
+  tab.size = utf8Bytes(tab.content);
+  tab.dirty = isTabDirty(tab);
   _findIndex = 0;
-  renderAll();
+  applyInPlaceContentEdit(tab);
   showToast(
     t('ed.replaced_n', 'Replaced {count, plural, one {# match} other {# matches}}', { count: matches.length }),
     'success'
@@ -630,6 +1034,7 @@ export async function loadFileIntoEditor(filePath) {
     if (dup) {
       _tabs = _tabs.filter((x) => x.id !== tab.id);
       _activeId = dup.id;
+      recordRecentFile(dup.path, dup.name);
       renderAll();
       return dup;
     }
@@ -637,14 +1042,19 @@ export async function loadFileIntoEditor(filePath) {
     tab.name = res.name || canonPath.split('/').pop() || cleaned;
     tab.content = res.content ?? '';
     tab.savedContent = tab.content;
+    tab.size = typeof res.size === 'number' ? res.size : utf8Bytes(tab.content);
+    tab.mtimeMs = typeof res.mtime_ns === 'number' ? Math.floor(res.mtime_ns / 1e6) : null;
+    tab.encoding = String(res.encoding || 'utf-8').toUpperCase();
     tab.etag = res.etag || null;
     tab.eol = res.eol === 'crlf' ? 'crlf' : 'lf';
+    tab.savedEol = tab.eol;
     tab.language = res.language || 'plaintext';
     tab.writable = Boolean(res.writable);
     tab.dirty = false;
     tab.conflict = false;
     tab.pendingSaveAs = '';
     tab.error = '';
+    recordRecentFile(tab.path, tab.name);
   } catch (err) {
     tab.error = (err && err.message) || t('ed.load_failed', 'Could not open this file.');
     tab.writable = false;
@@ -660,13 +1070,17 @@ export async function saveTab(tab, opts = {}) {
   const targetPath = opts.path || tab.path;
   if (!targetPath) {
     _pathPrompt = { mode: 'save-as', value: tab.name, tabId: tab.id };
+    if (dismissInspectorIfOverlay()) {
+      renderHeaderActions(tab);
+      renderInspector(tab);
+    }
     renderPrompt();
     return false;
   }
   const isSaveAs = Boolean(opts.path && opts.path !== tab.path);
   const createOnly = Boolean(opts.createOnly || (isSaveAs && !opts.force));
   tab.saving = true;
-  renderToolbar(tab);
+  renderHeaderActions(tab);
   try {
     const res = await api.put('/api/fs/editor/save', {
       path: targetPath,
@@ -678,8 +1092,11 @@ export async function saveTab(tab, opts = {}) {
     });
     tab.path = res.path || targetPath;
     tab.name = res.name || targetPath.split('/').pop() || tab.name;
+    tab.size = typeof res.size === 'number' ? res.size : utf8Bytes(tab.content);
+    tab.mtimeMs = typeof res.mtime_ns === 'number' ? Math.floor(res.mtime_ns / 1e6) : tab.mtimeMs;
     tab.etag = res.etag || tab.etag;
     tab.eol = res.eol === 'crlf' ? 'crlf' : 'lf';
+    tab.savedEol = tab.eol;
     tab.language = res.language || tab.language;
     tab.savedContent = tab.content;
     tab.dirty = false;
@@ -687,6 +1104,7 @@ export async function saveTab(tab, opts = {}) {
     tab.pendingSaveAs = '';
     tab.error = '';
     tab.writable = true;
+    recordRecentFile(tab.path, tab.name);
     showToast(t('ed.saved_toast', 'Saved {name}', { name: tab.name }), 'success');
     return true;
   } catch (err) {
@@ -695,11 +1113,14 @@ export async function saveTab(tab, opts = {}) {
     if (status === 409 && code === 'editor_conflict' && !isSaveAs) {
       tab.conflict = true;
       tab.error = '';
+      dismissInspectorIfOverlay();
     } else if (status === 409 && code === 'name_taken' && isSaveAs && !opts.silentNameTaken) {
       tab.pendingSaveAs = targetPath;
       tab.error = '';
+      dismissInspectorIfOverlay();
     } else if (!(opts.silentNameTaken && status === 409 && code === 'name_taken')) {
       tab.error = (err && err.message) || t('ed.save_failed', 'Could not save this file.');
+      dismissInspectorIfOverlay();
     }
     return false;
   } finally {
@@ -734,8 +1155,12 @@ async function reloadTab(tab) {
     const res = await api.get(`/api/fs/editor/read?path=${encodeURIComponent(tab.path)}`);
     tab.content = res.content ?? '';
     tab.savedContent = tab.content;
+    tab.size = typeof res.size === 'number' ? res.size : utf8Bytes(tab.content);
+    tab.mtimeMs = typeof res.mtime_ns === 'number' ? Math.floor(res.mtime_ns / 1e6) : tab.mtimeMs;
+    tab.encoding = String(res.encoding || 'utf-8').toUpperCase();
     tab.etag = res.etag || null;
     tab.eol = res.eol === 'crlf' ? 'crlf' : 'lf';
+    tab.savedEol = tab.eol;
     tab.language = res.language || tab.language;
     tab.writable = Boolean(res.writable);
     tab.dirty = false;
@@ -803,6 +1228,7 @@ function closeTab(tabId, force = false) {
   const idx = _tabs.findIndex((x) => x.id === tabId);
   if (idx === -1) return;
   const tab = _tabs[idx];
+  dismissInspectorIfOverlay();
   if (!force && tab.dirty) {
     _activeId = tabId;
     _pendingClose = { kind: 'tab', tabId };
@@ -830,6 +1256,15 @@ function wireEvents(win) {
       else if (act === 'close') closeEditorApp();
       return;
     }
+    const recentBtn = target.closest('[data-ed-open-recent]');
+    if (recentBtn) {
+      const p = recentBtn.getAttribute('data-ed-open-recent') || '';
+      if (p) {
+        dismissInspectorIfOverlay(win);
+        await loadFileIntoEditor(p);
+      }
+      return;
+    }
     const closeBtn = target.closest('[data-ed-close]');
     if (closeBtn) {
       e.stopPropagation();
@@ -840,6 +1275,7 @@ function wireEvents(win) {
     if (tabEl) {
       _activeId = tabEl.getAttribute('data-ed-tab') || '';
       _pendingClose = null;
+      dismissInspectorIfOverlay(win);
       renderAll();
       return;
     }
@@ -851,15 +1287,25 @@ function wireEvents(win) {
       const nt = makeUntitledTab();
       _tabs.push(nt);
       _activeId = nt.id;
+      dismissInspectorIfOverlay(win);
       renderAll();
     } else if (act === 'open-path') {
       const folder = tab?.path ? tab.path.slice(0, tab.path.lastIndexOf('/') + 1) : '/';
       _pathPrompt = { mode: 'open', value: folder, tabId: tab?.id || '' };
+      if (dismissInspectorIfOverlay(win)) {
+        renderHeaderActions(tab);
+        renderInspector(tab);
+      }
       renderPrompt();
     } else if (act === 'save' && tab) {
+      if (dismissInspectorIfOverlay(win)) renderInspector(tab);
       await saveTab(tab);
     } else if (act === 'save-as' && tab) {
       _pathPrompt = { mode: 'save-as', value: tab.path || tab.name, tabId: tab.id };
+      if (dismissInspectorIfOverlay(win)) {
+        renderHeaderActions(tab);
+        renderInspector(tab);
+      }
       renderPrompt();
     } else if (act === 'cancel-prompt') {
       _pathPrompt = null;
@@ -873,11 +1319,16 @@ function wireEvents(win) {
       renderBanners(tab);
     } else if (act === 'toggle-find') {
       _findOpen = !_findOpen;
-      renderAll();
+      if (_findOpen && dismissInspectorIfOverlay(win)) renderInspector(tab);
+      renderFindbar(tab);
+      renderHeaderActions(tab);
       if (_findOpen) document.getElementById('ed-find-input')?.focus();
+      else document.getElementById('ed-textarea')?.focus();
     } else if (act === 'close-find') {
       _findOpen = false;
-      renderAll();
+      renderFindbar(tab);
+      renderHeaderActions(tab);
+      document.getElementById('ed-textarea')?.focus();
     } else if (act === 'find-case') {
       _findCase = !_findCase;
       _findIndex = 0;
@@ -892,14 +1343,26 @@ function wireEvents(win) {
       replaceAllMatches(tab);
     } else if (act === 'toggle-wrap') {
       _wordWrap = !_wordWrap;
-      renderAll();
+      document.getElementById('ed-workspace')?.classList.toggle('ed-wrap', _wordWrap);
+      renderHeaderActions(tab);
+    } else if (act === 'toggle-inspector') {
+      _inspectorOpen = !_inspectorOpen;
+      renderHeaderActions(tab);
+      renderInspector(tab);
+    } else if (act === 'close-inspector') {
+      _inspectorOpen = false;
+      renderHeaderActions(tab);
+      renderInspector(tab);
     } else if (act === 'cycle-preview' && tab) {
       const next = /** @type {'edit'|'split'|'preview'} */ (actEl.getAttribute('data-next-mode') || 'split');
       tab.previewMode = next;
+      dismissInspectorIfOverlay(win);
       renderAll();
     } else if (act === 'toggle-diff' && tab) {
+      dismissInspectorIfOverlay(win);
       await openVersionsDiff(tab);
     } else if (act === 'reload' && tab) {
+      dismissInspectorIfOverlay(win);
       await reloadTab(tab);
     } else if (act === 'force-save' && tab) {
       await saveTab(tab, { force: true });
@@ -916,8 +1379,11 @@ function wireEvents(win) {
       renderBanners(tab);
     } else if (act === 'toggle-eol' && tab && tab.writable) {
       tab.eol = tab.eol === 'lf' ? 'crlf' : 'lf';
-      tab.dirty = true;
-      renderAll();
+      tab.dirty = isTabDirty(tab);
+      renderTabs();
+      renderHeaderActions(tab);
+      updateStatusbar(tab);
+      renderInspector(tab);
     } else if (act === 'reveal-path' && tab?.path) {
       const dir = tab.path.slice(0, tab.path.lastIndexOf('/')) || '/';
       KibotoEventBus.emit('app:open', { id: 'fm', arg: dir });
@@ -958,9 +1424,20 @@ function wireEvents(win) {
 
   win.addEventListener('change', (e) => {
     const el = /** @type {HTMLSelectElement | null} */ (e.target);
-    if (el?.id === 'ed-version-select') {
-      const tab = activeTab();
-      if (tab) loadVersionText(tab, el.value);
+    if (!el) return;
+    const tab = activeTab();
+    if (el.id === 'ed-version-select' && tab) {
+      loadVersionText(tab, el.value);
+    } else if (el.id === 'ed-eol-select' && tab && tab.writable) {
+      const nextEol = el.value === 'crlf' ? 'crlf' : 'lf';
+      if (tab.eol !== nextEol) {
+        tab.eol = nextEol;
+        tab.dirty = isTabDirty(tab);
+        renderTabs();
+        renderHeaderActions(tab);
+        updateStatusbar(tab);
+        renderInspector(tab);
+      }
     }
   });
 
@@ -988,17 +1465,30 @@ function wireEvents(win) {
     const tab = activeTab();
     if (mod && e.key.toLowerCase() === 's') {
       e.preventDefault();
-      if (tab && tab.writable) saveTab(tab);
+      if (tab && tab.writable) {
+        if (dismissInspectorIfOverlay(win)) renderInspector(tab);
+        saveTab(tab);
+      }
     } else if (mod && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
       e.preventDefault();
       _findOpen = true;
-      renderAll();
+      if (dismissInspectorIfOverlay(win)) renderInspector(tab);
+      renderFindbar(tab);
+      renderHeaderActions(tab);
       const targetId = e.key.toLowerCase() === 'h' ? 'ed-replace-input' : 'ed-find-input';
       document.getElementById(targetId)?.focus();
+    } else if (e.key === 'Escape' && _inspectorOpen && isInspectorOverlayMode(win)) {
+      e.preventDefault();
+      _inspectorOpen = false;
+      renderHeaderActions(tab);
+      renderInspector(tab);
+      /** @type {HTMLElement | null} */ (win.querySelector('[data-ed-act="toggle-inspector"]'))?.focus();
     } else if (e.key === 'Escape' && _findOpen) {
       e.preventDefault();
       _findOpen = false;
-      renderAll();
+      renderFindbar(tab);
+      renderHeaderActions(tab);
+      document.getElementById('ed-textarea')?.focus();
     }
   });
 }
@@ -1008,6 +1498,7 @@ function wireEvents(win) {
  * @param {{ path?: string, newFile?: boolean } | string | null} [opts]
  */
 export async function openEditorApp(opts = null) {
+  syncRecentUser();
   showWindow();
   const path = typeof opts === 'string' ? opts : opts?.path || '';
   if (path) {
@@ -1032,7 +1523,25 @@ export function _resetEditorForTesting() {
   _replaceText = '';
   _findCase = false;
   _findIndex = 0;
+  _inspectorOpen = defaultInspectorOpen();
+  _recentUser = activeUsername();
+  _recentFiles = [];
+  try {
+    const ls = window.localStorage;
+    if (ls) {
+      const toRemove = [];
+      for (let i = 0; i < ls.length; i += 1) {
+        const k = ls.key(i);
+        if (k && k.startsWith(RECENT_STORAGE_PREFIX)) toRemove.push(k);
+      }
+      for (const k of toRemove) ls.removeItem(k);
+    }
+  } catch {
+    // Ignore storage errors in tests.
+  }
   _pathPrompt = null;
   _pendingClose = null;
+  _stopSideScroll?.();
+  _stopSideScroll = null;
   document.getElementById(WIN_ID)?.remove();
 }
