@@ -128,7 +128,7 @@ function ensureWindow() {
   });
   // arrow keys, Home and End between the views, each tab naming its panel (OS10-UI-17e)
   wireTablist(/** @type {HTMLElement | null} */ (win.querySelector('.actapp-tabs')));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }

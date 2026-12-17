@@ -883,7 +883,7 @@ function ensureWindow() {
   };
   // arrow keys, Home and End between the phone's tabs (each a click, so the view follows)
   wireTablist(/** @type {HTMLElement | null} */ (win.querySelector('.jobsapp-tabs')));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   _offTransfers = KibotoEventBus.on('transfers:changed', () => renderJobsApp());
   return win;

@@ -617,7 +617,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const tabsEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-tabs'));
   if (tabsEl) _stopTabScroll = watchSideScroll(tabsEl);
   const touchEl = /** @type {HTMLElement | null} */ (win.querySelector('#tm-touch-keys'));

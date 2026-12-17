@@ -589,7 +589,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const strip = document.getElementById('ct-chip-strip');
   if (strip) _unwatchChips = watchSideScroll(strip);
   wireEvents(win);

@@ -281,7 +281,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   win.addEventListener('click', onClick);
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }

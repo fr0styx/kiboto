@@ -503,7 +503,7 @@ function ensureWindow() {
     ?.addEventListener('input', (ev) => findSetting(w, /** @type {HTMLInputElement} */ (ev.target).value));
   meBox.addEventListener('submit', (ev) => ev.preventDefault());
   /** @type {any} */ (win).pageBack = () => false;
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), DOCK_ID);
   win.addEventListener('mousedown', () => bringToFront(w));
   return win;
 }

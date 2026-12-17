@@ -195,7 +195,7 @@ function ensureWindow() {
     },
     openShared: () => setView('shared'),
   });
-  makeDraggable(w, w.querySelector('.os-window-header'));
+  makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   w.addEventListener('mousedown', () => bringToFront(w));
   // the phone's own Back: an album's, a person's or a shared album's page goes back as its Back does
   pageBackByButton(w, '[data-pa-back], [data-sa-back]');

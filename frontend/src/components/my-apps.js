@@ -118,7 +118,7 @@ function ensureWindow() {
   win.querySelector('[data-maw="min"]')?.addEventListener('click', () => hide(win, 'min'));
   win.querySelector('[data-maw="close"]')?.addEventListener('click', () => hide(win, 'close'));
   win.addEventListener('click', (e) => onAction(/** @type {Element} */ (e.target)));
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), 'myapps');
   win.addEventListener('mousedown', () => bringToFront(win));
   return win;
 }

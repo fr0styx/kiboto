@@ -1015,7 +1015,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
       window.DockManager.register('vm-console', consoleWin, '#i-vm', `Console: ${vmName}`);
     }
 
-    makeDraggable(consoleWin, consoleWin.querySelector('#vm-console-header'));
+    makeDraggable(consoleWin, consoleWin.querySelector('#vm-console-header'), 'vm-console');
     consoleWin.addEventListener('mousedown', (e) => {
       bringToFront(consoleWin);
       setConsoleFocus(true);

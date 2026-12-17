@@ -22,7 +22,10 @@ vi.mock('../api.js', () => ({
     },
   },
 }));
-vi.mock('../components/dock.js', () => ({ makeDraggable: vi.fn(), bringToFront: vi.fn() }));
+vi.mock('../components/dock.js', async () => {
+  const { toggleWindowMaximize } = await vi.importActual('../components/dock/snap.js');
+  return { makeDraggable: vi.fn(), bringToFront: vi.fn(), toggleWindowMaximize };
+});
 const players = [];
 vi.mock('../components/player/player.js', () => ({
   renderMediaPlayer: vi.fn(async (stage, ctx) => {
@@ -288,18 +291,19 @@ describe('the Videos window', () => {
     await homeShown(win);
     const dock = /** @type {any} */ (window).DockManager;
     win.style.left = '40px';
+    win.style.top = '90px';
     win.style.width = '700px';
+    win.style.height = '480px';
     const max = /** @type {HTMLElement} */ (win.querySelector('[data-vappw="max"]'));
     max.click();
-    expect(win.classList.contains('is-maximized')).toBe(true);
-    expect(win.style.left).toBe('');
+    expect(win.dataset.snapped).toBe('maximize');
     max.click();
-    expect(win.classList.contains('is-maximized')).toBe(false);
+    expect(win.dataset.snapped).toBe('');
     expect([win.style.left, win.style.width]).toEqual(['40px', '700px']);
-    win.dataset.place = 'not json';
-    win.classList.add('is-maximized');
+    win.dataset.preferredRect = 'not json';
+    win.dataset.snapped = 'maximize';
     max.click();
-    expect(win.style.left).toBe('');
+    expect(win.dataset.snapped).toBe('');
     /** @type {HTMLElement} */ (win.querySelector('[data-vappw="min"]')).click();
     expect(dock.minimize).toHaveBeenCalledWith('videos');
     win.dispatchEvent(new MouseEvent('mousedown'));

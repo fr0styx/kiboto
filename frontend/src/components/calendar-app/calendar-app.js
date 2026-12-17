@@ -857,7 +857,7 @@ function ensureWindow() {
     }
     return false;
   };
-  makeDraggable(w, w.querySelector('.os-window-header'));
+  makeDraggable(w, w.querySelector('.os-window-header'), DOCK_ID);
   // a phone has its own top bar and Back; the window's title row (forced visible by the phone styles) goes
   if (onPhone()) w.querySelector('.os-window-header')?.remove();
   w.addEventListener('mousedown', () => bringToFront(w));

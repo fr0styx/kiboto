@@ -2918,7 +2918,7 @@ function buildWindow() {
   document.body.appendChild(win);
 
   const header = win.querySelector('#monitor-window-header');
-  if (header) makeDraggable(win, /** @type {HTMLElement} */ (header));
+  if (header) makeDraggable(win, /** @type {HTMLElement} */ (header), DOCK_ID);
   win.querySelector('#mon-win-close')?.addEventListener('click', () => closeMonitorApp());
   win.querySelector('#mon-win-min')?.addEventListener('click', () => {
     const d = dm();
@@ -3001,7 +3001,7 @@ export async function openMonitorApp(opts = null) {
 
   const d = dm();
   if (d) {
-    if (!d.windows?.[DOCK_ID]) {
+    if (!d.windows?.[DOCK_ID]?.el) {
       d.register?.(DOCK_ID, win, ICON, appTitle(), false);
     }
     if (d.windows?.[DOCK_ID]) {

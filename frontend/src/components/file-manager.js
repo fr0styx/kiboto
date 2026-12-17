@@ -40,7 +40,7 @@ import { binMeta, binSearch, goesSoon, leaveBin, showBin } from './fm-bin-view.j
 import { kindOf, kindIcon, relativeDate, absoluteDate, shortDate, daysLeft } from './fm-kinds.js';
 import { partBar } from './fm-part-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
-import { makeDraggable, bringToFront, loadSavedWindowBounds } from './dock.js';
+import { makeDraggable, bringToFront, loadSavedWindowBounds, toggleWindowMaximize } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { transferCenter, askLeavingEncryption } from './transfer-center.js';
 import { uploadAll, planDrop, pickFolder } from './fm-upload.js';
@@ -1450,7 +1450,7 @@ export class FileManagerWindow {
       this.resizeObserver.observe(this.viewport);
     }
     if (window.DockManager) {
-      if (!window.DockManager.windows[this.dockId]) {
+      if (!window.DockManager.windows[this.dockId]?.el) {
         window.DockManager.register(this.dockId, this.windowEl, '#i-storage', this.getTitle());
       }
       window.DockManager.restore(this.dockId);
@@ -1483,7 +1483,7 @@ export class FileManagerWindow {
 
   minimize() {
     if (window.DockManager) {
-      if (!window.DockManager.windows[this.dockId]) {
+      if (!window.DockManager.windows[this.dockId]?.el) {
         window.DockManager.register(this.dockId, this.windowEl, '#i-storage', this.getTitle());
       }
       window.DockManager.minimize(this.dockId);
@@ -1493,27 +1493,7 @@ export class FileManagerWindow {
   }
 
   toggleMaximize() {
-    if (!this.isMaximized) {
-      this.preMaxBounds = {
-        left: this.windowEl.style.left,
-        top: this.windowEl.style.top,
-        width: this.windowEl.style.width,
-        height: this.windowEl.style.height,
-      };
-      this.windowEl.style.left = '16px';
-      this.windowEl.style.top = '56px';
-      this.windowEl.style.width = 'calc(100vw - 32px)';
-      this.windowEl.style.height = 'calc(100vh - 128px)';
-      this.isMaximized = true;
-    } else {
-      if (this.preMaxBounds) {
-        this.windowEl.style.left = this.preMaxBounds.left;
-        this.windowEl.style.top = this.preMaxBounds.top;
-        this.windowEl.style.width = this.preMaxBounds.width;
-        this.windowEl.style.height = this.preMaxBounds.height;
-      }
-      this.isMaximized = false;
-    }
+    this.isMaximized = toggleWindowMaximize(this.windowEl, this.dockId);
   }
 
   /**

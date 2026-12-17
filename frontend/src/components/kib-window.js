@@ -6,7 +6,7 @@
 // every handler the page code bound stays bound.
 import { ensureManagementDom, ensureManagementSection } from '../management-dom.js';
 import { api } from '../api.js';
-import { makeDraggable, bringToFront } from './dock.js';
+import { makeDraggable, bringToFront, toggleWindowMaximize } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
 import { loadTexts, t } from '../i18n.js';
@@ -116,7 +116,7 @@ export function ensureKibWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   bindWindow(win);
-  makeDraggable(win, win.querySelector('.os-window-header'));
+  makeDraggable(win, win.querySelector('.os-window-header'), 'kib');
   win.addEventListener('mousedown', () => bringToFront(win));
   // the phone's own Back: Kib's settings go back to the chat first, as their Back button does
   /** @type {any} */ (win).pageBack = () => {
@@ -132,7 +132,7 @@ function bindWindow(win) {
   const on = (act, fn) => win.querySelector(`[data-kibw="${act}"]`)?.addEventListener('click', fn);
   on('min', () => hide(win, 'min'));
   on('close', () => hide(win, 'close'));
-  on('max', () => win.classList.toggle('is-maximized'));
+  on('max', () => toggleWindowMaximize(win, 'kib'));
   const gear = () => (win.classList.contains('is-settings') ? closeKibSettings() : showKibSettings());
   on('customize', async () => {
     await Promise.all([

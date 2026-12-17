@@ -22,6 +22,13 @@ import { applySavedBounds, restoredWindowOpened, saveOpenWindowsState } from './
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
+import {
+  buildStubHoverPreview,
+  clearInflightStub,
+  closeStubEntry,
+  hydrateStubEntry,
+  registerStubEntry,
+} from './minimized-stubs.js';
 
 let _saveQueued = false;
 let _saveIdle = 0;
@@ -61,6 +68,25 @@ function scheduleSaveOpenWindowsState() {
   }
 }
 
+const INNER_WIN_SEL = '.smart-modal-window, .chassis-front-panel, .os-window, .mgmt-app-window, .file-manager-window';
+
+function hideWinEl(el) {
+  if (!el) return;
+  el.classList.add('window-minimized');
+  el.classList.remove('open');
+  el.style.setProperty('display', 'none', 'important');
+  const inner = el.querySelector?.(INNER_WIN_SEL);
+  if (inner) {
+    inner.classList.add('window-minimized');
+    inner.style.setProperty('display', 'none', 'important');
+  }
+}
+
+function innerWinOf(el) {
+  if (!el) return null;
+  return el.matches?.(INNER_WIN_SEL) ? el : el.querySelector?.(INNER_WIN_SEL) || el;
+}
+
 export const DockManager = {
   windows: {},
   activeId: null,
@@ -89,41 +115,31 @@ export const DockManager = {
     return this.getPinnedApps().includes(canonicalAppId(id));
   },
 
+  _pinToast(id, msg) {
+    const appName = KNOWN_APPS[id]?.getTitle?.() || this.windows[id]?.title || '';
+    showDockToast(appName ? `${appName}: ${msg}` : msg, id);
+  },
+
   pinApp(rawId) {
     if (!rawId || rawId === 'home' || rawId === 'notif') return;
     const id = canonicalAppId(rawId);
-    if (!this.getPinnedApps().includes(id)) {
-      const list = this.storedPins();
-      list.push(id);
-      localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(list));
-      KibotoEventBus.emit('desktop-prefs:changed');
-      this.render();
-      const appName = KNOWN_APPS[id]?.getTitle ? KNOWN_APPS[id].getTitle() : this.windows[id]?.title || '';
-      const toastMsg = appName
-        ? `${appName}: ${t('dock.pinned_toast', 'Pinned to Dock')}`
-        : t('dock.pinned_toast', 'Pinned to Dock');
-      showDockToast(toastMsg, id);
-    }
+    if (this.getPinnedApps().includes(id)) return;
+    localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify([...this.storedPins(), id]));
+    KibotoEventBus.emit('desktop-prefs:changed');
+    this.render();
+    this._pinToast(id, t('dock.pinned_toast', 'Pinned to Dock'));
   },
 
   unpinApp(rawId) {
     if (!rawId) return;
     const id = canonicalAppId(rawId);
-    if (this.getPinnedApps().includes(id)) {
-      // every stored form of it goes ('smart' and 'drive-health')
-      const list = this.storedPins().filter((item) => canonicalAppId(item) !== id);
-      localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(list));
-      KibotoEventBus.emit('desktop-prefs:changed');
-      if (this.windows[id] && this.windows[id].closed) {
-        delete this.windows[id];
-      }
-      this.render();
-      const appName = KNOWN_APPS[id]?.getTitle ? KNOWN_APPS[id].getTitle() : this.windows[id]?.title || '';
-      const toastMsg = appName
-        ? `${appName}: ${t('dock.unpinned_toast', 'Unpinned from Dock')}`
-        : t('dock.unpinned_toast', 'Unpinned from Dock');
-      showDockToast(toastMsg, id);
-    }
+    if (!this.getPinnedApps().includes(id)) return;
+    const list = this.storedPins().filter((item) => canonicalAppId(item) !== id);
+    localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(list));
+    KibotoEventBus.emit('desktop-prefs:changed');
+    if (this.windows[id]?.closed) delete this.windows[id];
+    this.render();
+    this._pinToast(id, t('dock.unpinned_toast', 'Unpinned from Dock'));
   },
 
   togglePin(id) {
@@ -138,7 +154,22 @@ export const DockManager = {
     this.closeWindow(id);
   },
 
-  closeWindow(id) {
+  registerStub(id, meta = {}) {
+    return registerStubEntry(this, id, meta, KNOWN_APPS);
+  },
+
+  hydrateStub(id) {
+    return hydrateStubEntry(this, id, KNOWN_APPS);
+  },
+
+  closeWindow(id, opts = undefined) {
+    if (this.windows[id]?.lazyStub) {
+      closeStubEntry(this, id, {
+        ...(opts || {}),
+        onClosed: () => scheduleSaveOpenWindowsState(),
+      });
+      return;
+    }
     if (typeof this.windows[id]?.onClose === 'function') {
       this.windows[id].onClose(); // a pop-up parked in the dock closes through its own close button
       return;
@@ -154,101 +185,54 @@ export const DockManager = {
         window.closeAllFileManagerWindows();
         return;
       }
-    } else if (id === 'management') {
-      const mgmtClose = document.getElementById('management-close');
-      if (mgmtClose) {
-        mgmtClose.click();
-        return;
-      }
     } else if (id === 'console') {
-      const consoleOverlay = document.getElementById('console-modal-overlay');
-      const consoleModal = document.getElementById('console-window');
-      if (consoleOverlay) {
-        consoleOverlay.classList.remove('open');
-        consoleOverlay.style.setProperty('display', 'none', 'important');
-      }
-      if (consoleModal) {
-        consoleModal.classList.add('window-minimized');
-        consoleModal.style.setProperty('display', 'none', 'important');
-      }
+      hideWinEl(document.getElementById('console-modal-overlay'));
+      hideWinEl(document.getElementById('console-window'));
       this.unregister('console');
       return;
-    } else if (id === 'diagnostics') {
-      const smartClose = document.getElementById('smart-modal-close');
-      if (smartClose) {
-        smartClose.click();
+    } else {
+      const closeBtnId = {
+        management: 'management-close',
+        diagnostics: 'smart-modal-close',
+        'container-inspector': 'ci-close-btn',
+        'app-deploy': 'adm-close-btn',
+        'cloud-remote': 'modal-remote-close-btn',
+      }[id];
+      const closeBtn = closeBtnId ? document.getElementById(closeBtnId) : null;
+      if (closeBtn) {
+        closeBtn.click();
         return;
       }
-    } else if (id === 'container-inspector') {
-      const ciClose = document.getElementById('ci-close-btn');
-      if (ciClose) {
-        ciClose.click();
-        return;
-      }
-    } else if (id === 'app-deploy') {
-      const deployClose = document.getElementById('adm-close-btn');
-      if (deployClose) {
-        deployClose.click();
-        return;
-      }
-    } else if (id === 'cloud-remote') {
-      const crClose = document.getElementById('modal-remote-close-btn');
-      if (crClose) {
-        crClose.click();
-        return;
-      }
-    } else if (id === 'vm-console') {
-      const cw = document.getElementById('vm-console-window');
-      if (cw) {
-        cw.classList.add('window-minimized');
-        cw.classList.remove('open');
-        cw.style.setProperty('display', 'none', 'important');
-      }
-    } else if (id === 'containers' || id === 'containers-manager') {
-      const cWin = document.getElementById('containers-manager-window');
-      if (cWin) {
-        cWin.classList.add('window-minimized');
-        cWin.classList.remove('open');
-        cWin.style.setProperty('display', 'none', 'important');
-      }
-    } else if (id === 'vm' || id === 'vm-manager') {
-      const vmWin = document.getElementById('vm-manager-window');
-      if (vmWin) {
-        vmWin.classList.add('window-minimized');
-        vmWin.classList.remove('open');
-        vmWin.style.setProperty('display', 'none', 'important');
-      }
+      const hideWinId = {
+        'vm-console': 'vm-console-window',
+        containers: 'containers-manager-window',
+        'containers-manager': 'containers-manager-window',
+        vm: 'vm-manager-window',
+        'vm-manager': 'vm-manager-window',
+      }[id];
+      if (hideWinId) hideWinEl(document.getElementById(hideWinId));
     }
 
-    if (this.windows[id] && this.windows[id].el) {
-      const el = this.windows[id].el;
-      el.classList.add('window-minimized');
-      el.classList.remove('open');
-      el.style.setProperty('display', 'none', 'important');
-      const innerWin = el.querySelector(
-        '.smart-modal-window, .chassis-front-panel, .os-window, .mgmt-app-window, .file-manager-window'
-      );
-      if (innerWin) {
-        innerWin.classList.add('window-minimized');
-        innerWin.style.setProperty('display', 'none', 'important');
-      }
-    }
+    if (this.windows[id]?.el) hideWinEl(this.windows[id].el);
 
     this.unregister(id);
   },
 
   register(id, el, icon, title, initialMinimized = false) {
+    if (!el) return;
+    clearInflightStub(id);
     if (!this.windows[id]) {
       this.windows[id] = { el, icon, title, minimized: initialMinimized, closed: initialMinimized };
     } else {
       this.windows[id].el = el;
+      this.windows[id].lazyStub = false;
+      delete this.windows[id].hydrate;
+      delete this.windows[id].onConfirmDiscard;
       if (icon) this.windows[id].icon = icon;
       if (title) this.windows[id].title = title;
       this.windows[id].closed = initialMinimized;
     }
-    const innerWin = el.querySelector(
-      '.smart-modal-window, .chassis-front-panel, .os-window, .mgmt-app-window, .file-manager-window'
-    );
+    const innerWin = el.querySelector(INNER_WIN_SEL);
     if (!initialMinimized) {
       this.windows[id].minimized = false;
       this.windows[id].closed = false;
@@ -269,13 +253,7 @@ export const DockManager = {
     } else {
       this.windows[id].minimized = true;
       this.windows[id].closed = true;
-      el.classList.add('window-minimized');
-      el.classList.remove('open');
-      el.style.setProperty('display', 'none', 'important');
-      if (innerWin) {
-        innerWin.classList.add('window-minimized');
-        innerWin.style.setProperty('display', 'none', 'important');
-      }
+      hideWinEl(el);
     }
     this.render();
     if (!initialMinimized) {
@@ -293,23 +271,14 @@ export const DockManager = {
   },
 
   unregister(id) {
+    clearInflightStub(id);
     if (this.windows[id]) {
       const winObj = this.windows[id];
-      if (winObj.el) {
-        winObj.el.classList.add('window-minimized');
-        winObj.el.classList.remove('open');
-        winObj.el.style.setProperty('display', 'none', 'important');
-        const innerWin = winObj.el.querySelector(
-          '.smart-modal-window, .chassis-front-panel, .os-window, .mgmt-app-window, .file-manager-window'
-        );
-        if (innerWin) {
-          innerWin.classList.add('window-minimized');
-          innerWin.style.setProperty('display', 'none', 'important');
-        }
-      }
+      hideWinEl(winObj.el);
       if (this.isPinned(id)) {
         winObj.minimized = true;
         winObj.closed = true;
+        winObj.lazyStub = false;
       } else {
         delete this.windows[id];
       }
@@ -320,26 +289,20 @@ export const DockManager = {
   },
 
   minimize(id) {
-    if (this.windows[id]) {
-      this.windows[id].minimized = true;
-      this.windows[id].el.classList.add('window-minimized');
-      this.windows[id].el.classList.remove('open');
-      this.windows[id].el.style.setProperty('display', 'none', 'important');
-      const innerWin = this.windows[id].el.querySelector(
-        '.smart-modal-window, .chassis-front-panel, .os-window, .mgmt-app-window'
-      );
-      if (innerWin) {
-        innerWin.classList.add('window-minimized');
-        innerWin.style.setProperty('display', 'none', 'important');
-      }
-      this.render();
-      scheduleSaveOpenWindowsState();
-    }
+    const win = this.windows[id];
+    if (!win || win.lazyStub || !win.el) return;
+    win.minimized = true;
+    hideWinEl(win.el);
+    this.render();
+    scheduleSaveOpenWindowsState();
   },
 
   restore(id) {
-    if (this.windows[id]) {
-      this.windows[id].minimized = false;
+    const win = this.windows[id];
+    if (!win) return;
+    if (win.lazyStub || !win.el) return this.hydrateStub(id);
+    if (win) {
+      win.minimized = false;
       this.windows[id].closed = false;
       this.windows[id].el.classList.remove('window-minimized');
       this.windows[id].el.classList.add('open');
@@ -355,16 +318,7 @@ export const DockManager = {
         el.style.setProperty('display', 'flex', 'important');
       }
 
-      const winEl =
-        el.classList.contains('smart-modal-window') ||
-        el.classList.contains('chassis-front-panel') ||
-        el.classList.contains('os-window') ||
-        el.classList.contains('file-manager-window') ||
-        el.classList.contains('mgmt-app-window')
-          ? el
-          : el.querySelector(
-              '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window'
-            ) || el;
+      const winEl = innerWinOf(el);
       if (winEl) {
         winEl.classList.remove('window-minimized');
         // a window inside an overlay shows again by its own sheet; a window that is its own dock entry
@@ -387,6 +341,7 @@ export const DockManager = {
   focusWindow(id) {
     const win = this.windows[id];
     if (!win) return;
+    if (win.lazyStub || !win.el) return this.hydrateStub(id);
     if (win.minimized || win.closed) {
       this.restore(id);
       return;
@@ -401,21 +356,15 @@ export const DockManager = {
   },
 
   toggle(id) {
-    if (this.windows[id]) {
-      if (this.windows[id].minimized) {
+    const win = this.windows[id];
+    if (!win) return;
+    if (win.lazyStub || !win.el) return this.hydrateStub(id);
+    if (win) {
+      if (win.minimized) {
         this.restore(id);
       } else {
-        const el = this.windows[id].el;
-        const winEl =
-          el.classList.contains('smart-modal-window') ||
-          el.classList.contains('chassis-front-panel') ||
-          el.classList.contains('os-window') ||
-          el.classList.contains('file-manager-window') ||
-          el.classList.contains('mgmt-app-window')
-            ? el
-            : el.querySelector(
-                '.smart-modal-window, .chassis-front-panel, .os-window, .file-manager-window, .mgmt-app-window'
-              ) || el;
+        const el = win.el;
+        const winEl = innerWinOf(el);
         if (winEl) {
           bringToFront(winEl);
         }
@@ -694,6 +643,20 @@ export const DockManager = {
           <div class="dkp-file">${file}</div>
         `;
         return container;
+      }
+
+      // Lazy-stubbed minimized window: show restore stub card instead of closed-app launcher
+      const stubRec =
+        DockManager.windows[id]?.lazyStub && !DockManager.windows[id].closed
+          ? DockManager.windows[id]
+          : id === 'fm'
+            ? Object.values(DockManager.windows).find((w) => w?.lazyStub && w.appId === 'fm' && !w.closed)
+            : null;
+      if (stubRec) {
+        return buildStubHoverPreview(stubRec.id || id, stubRec, (targetId) => {
+          hideDockTooltip();
+          DockManager.hydrateStub(targetId);
+        });
       }
 
       // Check running status
@@ -996,6 +959,14 @@ export const DockManager = {
       }, 120);
     }
 
+    const bindTip = (btn, args) => {
+      const show = () => showDockTooltip(btn, ...args);
+      btn.addEventListener('mouseenter', show);
+      btn.addEventListener('focus', () => keyboardFocused(btn) && show());
+      btn.addEventListener('mouseleave', hideDockTooltip);
+      btn.addEventListener('blur', hideDockTooltip);
+    };
+
     // Start: one button made once and put back first on every render (Ctrl/Cmd+K opens it too)
     const startBtn = startDockButton({
       pinDock: (id) => this.pinApp(id),
@@ -1010,17 +981,7 @@ export const DockManager = {
     dashItem.setAttribute('aria-label', t('dock.home', 'Dashboard Home'));
     dashItem.setAttribute('data-i18n-aria-label', 'dock.home');
     dashItem.innerHTML = `<svg><use href="#i-globe"/></svg>`;
-    dashItem.addEventListener('mouseenter', () =>
-      showDockTooltip(dashItem, 'home', t('dock.home', 'Dashboard Home'), '#i-globe', false)
-    );
-    dashItem.addEventListener(
-      'focus',
-      () =>
-        keyboardFocused(dashItem) &&
-        showDockTooltip(dashItem, 'home', t('dock.home', 'Dashboard Home'), '#i-globe', false)
-    );
-    dashItem.addEventListener('mouseleave', hideDockTooltip);
-    dashItem.addEventListener('blur', hideDockTooltip);
+    bindTip(dashItem, ['home', t('dock.home', 'Dashboard Home'), '#i-globe', false]);
     dashItem.addEventListener('click', () => {
       hideDockTooltip();
       this.toggleDesktop();
@@ -1088,31 +1049,7 @@ export const DockManager = {
         item.innerHTML = innerContent;
 
         item.addEventListener('mousedown', (e) => e.stopPropagation());
-        item.addEventListener('mouseenter', () =>
-          showDockTooltip(
-            item,
-            'fm',
-            win.title,
-            win.icon,
-            !isRunning || fmWindows.every((w) => w.minimized),
-            !isRunning
-          )
-        );
-        item.addEventListener(
-          'focus',
-          () =>
-            keyboardFocused(item) &&
-            showDockTooltip(
-              item,
-              'fm',
-              win.title,
-              win.icon,
-              !isRunning || fmWindows.every((w) => w.minimized),
-              !isRunning
-            )
-        );
-        item.addEventListener('mouseleave', hideDockTooltip);
-        item.addEventListener('blur', hideDockTooltip);
+        bindTip(item, ['fm', win.title, win.icon, !isRunning || fmWindows.every((w) => w.minimized), !isRunning]);
 
         item.addEventListener('click', () => {
           hideDockTooltip();
@@ -1190,15 +1127,7 @@ export const DockManager = {
           { once: true }
         );
       }
-      item.addEventListener('mouseenter', () =>
-        showDockTooltip(item, id, win.title, win.icon, win.minimized, !isRunning)
-      );
-      item.addEventListener(
-        'focus',
-        () => keyboardFocused(item) && showDockTooltip(item, id, win.title, win.icon, win.minimized, !isRunning)
-      );
-      item.addEventListener('mouseleave', hideDockTooltip);
-      item.addEventListener('blur', hideDockTooltip);
+      bindTip(item, [id, win.title, win.icon, win.minimized, !isRunning]);
       item.addEventListener('click', () => {
         hideDockTooltip();
         if (!isRunning) {
@@ -1227,17 +1156,7 @@ export const DockManager = {
     notifItem.setAttribute('aria-label', t('dock.notifications', 'Notifications'));
     notifItem.setAttribute('data-i18n-aria-label', 'dock.notifications');
     notifItem.innerHTML = `<svg><use href="#i-bell"/></svg><span class="dock-badge" id="dock-notif-badge" aria-hidden="true" data-live>0</span>`;
-    notifItem.addEventListener('mouseenter', () =>
-      showDockTooltip(notifItem, 'notif', t('dock.notifications', 'Notifications'), '#i-bell', false)
-    );
-    notifItem.addEventListener(
-      'focus',
-      () =>
-        keyboardFocused(notifItem) &&
-        showDockTooltip(notifItem, 'notif', t('dock.notifications', 'Notifications'), '#i-bell', false)
-    );
-    notifItem.addEventListener('mouseleave', hideDockTooltip);
-    notifItem.addEventListener('blur', hideDockTooltip);
+    bindTip(notifItem, ['notif', t('dock.notifications', 'Notifications'), '#i-bell', false]);
     notifItem.addEventListener('click', () => {
       hideDockTooltip();
       if (window.toggleNotificationCenter) window.toggleNotificationCenter();

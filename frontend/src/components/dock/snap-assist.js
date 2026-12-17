@@ -2,8 +2,15 @@
 // Part of dock.js, split out by ARC-5.
 
 import { t } from '../../i18n.js';
-import { applyWindowSnap } from './snap.js';
-import { keyboardFocused } from './window-drag.js';
+import { applyWindowSnap, resolveCanonicalWindowId } from '../dock.js';
+
+const keyboardFocused = (el) => {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+};
 
 export function initSnapAssistFlyout() {
   if (typeof document === 'undefined') return;
@@ -51,16 +58,7 @@ export function initSnapAssistFlyout() {
         ) || btn.closest('[id$="-window"]');
       if (!win) return;
       activeTargetWindow = win;
-      activeTargetWinId =
-        win.id === 'file-manager-window'
-          ? 'fm'
-          : win.id === 'management-window'
-            ? 'management'
-            : win.id === 'console-window'
-              ? 'console'
-              : win.id === 'smart-modal-window'
-                ? 'smart'
-                : win.id;
+      activeTargetWinId = resolveCanonicalWindowId(win);
 
       const rect = btn.getBoundingClientRect();
       flyout.style.top = `${rect.bottom + 6}px`;

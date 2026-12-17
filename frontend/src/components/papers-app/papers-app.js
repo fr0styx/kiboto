@@ -3441,7 +3441,7 @@ function ensureWindow() {
   );
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
-  if (hdr) makeDraggable?.(win, hdr);
+  if (hdr) makeDraggable?.(win, hdr, DOCK_ID);
   const chipRow = /** @type {HTMLElement | null} */ (win.querySelector('#ppr-chips-row'));
   if (chipRow) _stopSideScroll = watchSideScroll(chipRow);
   const filterStrip = /** @type {HTMLElement | null} */ (win.querySelector('#ppr-filter-strip'));

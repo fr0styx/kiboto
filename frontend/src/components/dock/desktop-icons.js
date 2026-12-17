@@ -775,49 +775,10 @@ export function initDraggableDesktopIcons() {
    * "Move" in the icon's menu (OS10-UI-16): the arrow keys move the icon one grid step, Enter puts it there,
    * Escape puts it back.
    */
-  const moveIconWithKeys = (el, id) => {
-    const from = standsAt(el);
-    el.classList.add('dragging');
-    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
-    el.focus();
-    const steps = {
-      ArrowLeft: [-PITCH_X, 0],
-      ArrowRight: [PITCH_X, 0],
-      ArrowUp: [0, -PITCH_Y],
-      ArrowDown: [0, PITCH_Y],
-    };
-    const done = () => {
-      el.classList.remove('dragging');
-      el.removeEventListener('keydown', onKey, true);
-      el.removeEventListener('blur', onBlur);
-    };
-    const onBlur = () => {
-      el.style.left = `${from.left}px`;
-      el.style.top = `${from.top}px`;
-      done();
-    };
-    const onKey = (e) => {
-      const step = steps[e.key];
-      if (step) {
-        const at = standsAt(el);
-        const max = maxSpot(el);
-        el.style.left = `${Math.max(ORIGIN_X, Math.min(max.left, at.left + step[0]))}px`;
-        el.style.top = `${Math.max(ORIGIN_Y, Math.min(max.top, at.top + step[1]))}px`;
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        done();
-        settleIcon(el, id);
-      } else if (e.key === 'Escape') {
-        onBlur();
-      } else {
-        if (e.key === 'Tab') onBlur(); // leaving the icon puts it back
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation(); // not the desktop's own keys, and Enter does not open the app
-    };
-    el.addEventListener('keydown', onKey, true);
-    el.addEventListener('blur', onBlur);
-  };
+  const moveIconWithKeys = (el, id) =>
+    import('./icon-key-move.js')
+      .then((m) => m.moveIconWithKeys(el, id, { standsAt, maxSpot, settleIcon, ORIGIN_X, ORIGIN_Y, PITCH_X, PITCH_Y }))
+      .catch(() => {});
 
   const LONG_PRESS_MS = 450;
 
