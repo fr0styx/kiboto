@@ -2406,3 +2406,582 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
 :is(body.mobile-mode, body.phone-shell).theme-light .docapp-inspector {
   background: var(--role-n0);
 }
+
+/* ---- Feature Upgrades: Templates, Find/Replace, Outline, Tasks, Multi-Sheet, Deck Themes, Presenter ---- */
+
+/* Info banner (session draft recovery) */
+.docapp-banner-info {
+  background: color-mix(in srgb, var(--brand) 12%, var(--kb-glaze-4));
+  border-bottom: 1px solid color-mix(in srgb, var(--brand) 32%, transparent);
+  color: var(--kb-text-strong);
+}
+
+/* Starter Template Gallery strip */
+.docapp-tpl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.docapp-template-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+}
+
+.docapp-tpl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  flex: 0 0 168px;
+  padding: 9px 11px;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 10px;
+  background: var(--kb-glaze-4);
+  color: var(--kb-text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.docapp-tpl-card:hover {
+  border-color: var(--kb-line-20);
+  background: var(--kb-glaze-6);
+}
+
+.docapp-tpl-card.is-selected {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
+.docapp-tpl-title {
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.docapp-tpl-desc {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  line-height: 1.35;
+}
+
+/* Recent tile & list remove button wrappers (zero nested interactive buttons) */
+.docapp-tile-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.docapp-tile-card > .docapp-tile {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.docapp-tile-rm {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 7px;
+  background: var(--kb-menu-surface, var(--card));
+  color: var(--kb-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.docapp-tile-card:hover .docapp-tile-rm,
+.docapp-tile-card:focus-within .docapp-tile-rm,
+.docapp-tile-rm:focus-visible {
+  opacity: 1;
+}
+
+.docapp-tile-rm:hover {
+  color: var(--kb-text-crit);
+  border-color: color-mix(in srgb, var(--crit) 40%, transparent);
+}
+
+.docapp-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.docapp-recent-item > .docapp-recent-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.docapp-recent-rm {
+  flex: 0 0 auto;
+}
+
+/* Collapsible Find & Replace bar */
+.docapp-find-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-3);
+  flex-shrink: 0;
+}
+
+.docapp-find-input {
+  width: 164px;
+  min-height: 30px;
+}
+
+.docapp-find-count {
+  min-width: 56px;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Interactive Markdown checklists & two-column layout blocks */
+.docapp-prose ul.docapp-task-list {
+  list-style: none;
+  padding-left: 4px;
+}
+
+.docapp-task-item {
+  margin: 4px 0;
+}
+
+.docapp-task-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.docapp-task-item.is-checked > .docapp-task-label > span {
+  text-decoration: line-through;
+  color: var(--kb-text-muted);
+}
+
+.docapp-task-cb {
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.docapp-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 18px;
+  margin: 10px 0;
+}
+
+.docapp-col {
+  min-width: 0;
+}
+
+/* Document Outline TOC inside Inspector */
+.docapp-outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.docapp-outline-item {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--kb-text-soft);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docapp-outline-item:hover,
+.docapp-outline-item:focus-visible {
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-strong);
+}
+
+.docapp-outline-item.is-lvl-1 {
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.docapp-outline-item.is-lvl-2 {
+  padding-left: 16px;
+}
+
+.docapp-outline-item.is-lvl-3 {
+  padding-left: 24px;
+}
+
+.docapp-outline-item.is-lvl-4,
+.docapp-outline-item.is-lvl-5,
+.docapp-outline-item.is-lvl-6 {
+  padding-left: 32px;
+}
+
+/* Inspector inline Rename / Save As forms & version restore actions */
+.docapp-insp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 10px;
+  background: var(--kb-glaze-3);
+}
+
+.docapp-insp-form-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.docapp-version-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.docapp-version-meta {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-strong);
+}
+
+.docapp-version-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Spreadsheet Power Controls: select, formatting, frozen header, multi-sheet tab bar */
+.docapp-tool-select {
+  min-height: 30px;
+  height: 30px;
+  padding: 0 8px;
+  font-size: var(--kb-fs-xs);
+  flex-shrink: 0;
+}
+
+.docapp-cell-btn.is-bold {
+  font-weight: 700;
+}
+
+.docapp-cell-btn.is-align-left {
+  text-align: left;
+}
+
+.docapp-cell-btn.is-align-center {
+  text-align: center;
+}
+
+.docapp-cell-btn.is-align-right {
+  text-align: right;
+}
+
+.docapp-sheet-table.is-frozen-header .docapp-frozen-row td,
+.docapp-sheet-table.is-frozen-header .docapp-frozen-row th {
+  position: sticky;
+  top: 30px;
+  z-index: 2;
+  background: var(--kb-menu-surface, var(--card));
+  border-bottom: 2px solid color-mix(in srgb, var(--brand) 45%, var(--kb-line-12));
+}
+
+.docapp-sheet-table.is-frozen-header .docapp-frozen-row th.docapp-row-head {
+  z-index: 3;
+}
+
+.docapp-sheet-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-3);
+  flex-shrink: 0;
+}
+
+.docapp-sheet-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.docapp-sheet-tab {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--kb-text-soft);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.docapp-sheet-tab:hover {
+  background: var(--kb-glaze-6);
+  color: var(--kb-text-strong);
+}
+
+.docapp-sheet-tab.is-active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  color: var(--kb-text-strong);
+}
+
+.docapp-tab-rename-input {
+  width: 132px;
+  min-height: 28px;
+  height: 28px;
+  font-size: var(--kb-fs-xs);
+}
+
+.docapp-sheet-tab-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* Presentation Studio: Speaker Notes drawer, Deck Themes (tokens only), Enhanced Presenter */
+.docapp-notes-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--kb-line-8);
+  background: var(--kb-glaze-3);
+  flex-shrink: 0;
+}
+
+.docapp-notes-textarea {
+  width: 100%;
+  min-height: 76px;
+  max-height: 140px;
+  padding: 8px 10px;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 8px;
+  background: var(--kb-surface, var(--kb-glaze-4));
+  color: var(--kb-text-strong);
+  font: inherit;
+  font-size: var(--kb-fs-sm);
+  resize: vertical;
+  box-sizing: border-box;
+}
+
+/* Deck visual themes (strictly Kiboto CSS tokens, zero hex literals) */
+.is-theme-lagoon {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--brand) 18%, var(--kb-surface, var(--card))),
+    var(--kb-surface, var(--card))
+  );
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--kb-line-10));
+}
+
+.is-theme-lagoon h1,
+.is-theme-lagoon h2 {
+  color: var(--lt-ink-brand, var(--brand));
+}
+
+.is-theme-midnight {
+  background: linear-gradient(155deg, var(--bg), var(--card-hi, var(--card)));
+  color: var(--fg);
+  border-color: var(--kb-line-14);
+}
+
+.is-theme-midnight h1,
+.is-theme-midnight h2,
+.is-theme-midnight h3 {
+  color: var(--fg);
+}
+
+.is-theme-paper {
+  background: var(--role-n0, var(--kb-surface, var(--card)));
+  border-color: var(--kb-line-14);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.is-theme-slate {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--c-info-text, var(--brand)) 12%, var(--kb-surface, var(--card))),
+    var(--kb-glaze-6, var(--card))
+  );
+  border-color: color-mix(in srgb, var(--c-info-text, var(--brand)) 34%, var(--kb-line-10));
+}
+
+/* Enhanced Presenter View: progress bar, elapsed timer, Next Slide preview */
+.docapp-pres-progress {
+  width: 100%;
+  height: 5px;
+  border: 0;
+  appearance: none;
+  background: var(--kb-glaze-6);
+  accent-color: var(--brand);
+  flex-shrink: 0;
+}
+
+.docapp-pres-progress::-webkit-progress-bar {
+  background: var(--kb-glaze-6);
+}
+
+.docapp-pres-progress::-webkit-progress-value {
+  background: var(--brand);
+}
+
+.docapp-pres-progress::-moz-progress-bar {
+  background: var(--brand);
+}
+
+.docapp-presenter-main-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 18px;
+  width: min(1180px, 100%);
+}
+
+.docapp-presenter-main-row > .docapp-presenter-slide {
+  flex: 1 1 720px;
+  min-width: 0;
+}
+
+.docapp-presenter-next {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 248px;
+  min-width: 0;
+}
+
+.docapp-presenter-next-slide {
+  aspect-ratio: 16 / 9;
+  padding: 14px 16px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 12px;
+  background: var(--kb-surface, var(--card));
+  font-size: var(--kb-fs-xs);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.docapp-pres-timer-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.docapp-pres-timer {
+  min-width: 56px;
+  padding: 4px 10px;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 8px;
+  background: var(--kb-glaze-5);
+  color: var(--kb-text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Light Mode 2.0 overrides for new panels */
+body.theme-light .docapp-find-bar,
+body.theme-light .docapp-sheet-tabbar,
+body.theme-light .docapp-notes-drawer {
+  background: var(--role-n1);
+  border-color: var(--kb-stroke-2);
+}
+
+body.theme-light .docapp-tpl-card,
+body.theme-light .docapp-tile-rm,
+body.theme-light .docapp-presenter-next-slide {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+}
+
+body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row td,
+body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row th {
+  background: var(--role-n0);
+}
+
+/* Print / PDF surface (hidden on screen, sole printed content when body.docapp-printing) */
+.docapp-print-root {
+  display: none;
+}
+
+@media print {
+  body.docapp-printing > :not(#docapp-print-root) {
+    display: none;
+  }
+  body.docapp-printing > #docapp-print-root {
+    display: block;
+    max-width: 72ch;
+    margin: 0 auto;
+    padding: 16px;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* Mobile / narrow screens: hide Next Slide preview card & keep touch targets >= 44px */
+@media (max-width: 768px) {
+  .docapp-presenter-next {
+    display: none;
+  }
+  .docapp-tile-rm {
+    opacity: 1;
+    width: 34px;
+    height: 34px;
+  }
+  .docapp-sheet-tabbar {
+    flex-wrap: wrap;
+  }
+}
+
+:is(body.mobile-mode, body.phone-shell) .docapp-presenter-next {
+  display: none;
+}
+
+:is(body.mobile-mode, body.phone-shell) .docapp-tile-rm {
+  opacity: 1;
+  width: 44px;
+  height: 44px;
+}
+
+:is(body.mobile-mode, body.phone-shell) .docapp-sheet-tab,
+:is(body.mobile-mode, body.phone-shell) .docapp-tool-select {
+  min-height: 44px;
+}

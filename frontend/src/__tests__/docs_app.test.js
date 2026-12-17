@@ -6,16 +6,18 @@ import { resolve } from 'node:path';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { apiGet, apiPost, apiPut, showToast, showDangerConfirm, signedUrl, canOpen, currentUser } = vi.hoisted(() => ({
-  apiGet: vi.fn(),
-  apiPost: vi.fn(),
-  apiPut: vi.fn(),
-  showToast: vi.fn(),
-  showDangerConfirm: vi.fn(),
-  signedUrl: vi.fn((u) => `${u}${u.includes('?') ? '&' : '?'}kv=sig`),
-  canOpen: vi.fn(() => true),
-  currentUser: vi.fn(() => ({ role_id: 'share_user', username: 'alice' })),
-}));
+const { apiGet, apiPost, apiPut, apiDelete, showToast, showDangerConfirm, signedUrl, canOpen, currentUser } =
+  vi.hoisted(() => ({
+    apiGet: vi.fn(),
+    apiPost: vi.fn(),
+    apiPut: vi.fn(),
+    apiDelete: vi.fn(),
+    showToast: vi.fn(),
+    showDangerConfirm: vi.fn(),
+    signedUrl: vi.fn((u) => `${u}${u.includes('?') ? '&' : '?'}kv=sig`),
+    canOpen: vi.fn(() => true),
+    currentUser: vi.fn(() => ({ role_id: 'share_user', username: 'alice' })),
+  }));
 
 const { applyWindowSnap, restoreWindowSnap, bringToFront, makeDraggable } = vi.hoisted(() => ({
   applyWindowSnap: vi.fn((win) => {
@@ -38,7 +40,7 @@ vi.mock('../api.js', () => {
   }
   return {
     ApiError,
-    api: { get: apiGet, post: apiPost, put: apiPut },
+    api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
   };
 });
 
@@ -66,7 +68,10 @@ import {
   _resetDocsForTesting,
   closeDocsApp,
   isSupportedDocName,
+  extractDeckTheme,
+  extractDocOutline,
   openDocsApp,
+  parseCsvText,
   renderDocMarkdown,
   splitDeckSlides,
 } from '../components/docs-app/docs-app.js';
@@ -189,6 +194,8 @@ describe('docs-app UI modes and accessibility', () => {
     apiGet.mockReset();
     apiPost.mockReset();
     apiPut.mockReset();
+    apiDelete.mockReset();
+    window.sessionStorage?.clear();
     showToast.mockReset();
     showDangerConfirm.mockReset();
     signedUrl.mockClear();
@@ -828,5 +835,554 @@ describe('docs-app UI modes and accessibility', () => {
     pres.focus();
     pres.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
     expect(win.querySelector('#docapp-pres-counter').textContent).toContain('2');
+  });
+});
+
+describe('sheet-formula upgraded functions and cross-sheet refs', () => {
+  it('supports & concat, MEDIAN, CONCAT, SUMIF, COUNTIF, IFERROR, logic, text, and math functions', () => {
+    const rows = [
+      ['Food', '10', '20', '30'],
+      ['Rent', '40', '50', ''],
+      ['Food', '15', '', ''],
+      ['="Sum: " & SUM(B1:B3)', '=MEDIAN(B1:D1)', '=MEDIAN(B1:B2)', '=CONCAT("Hi", " ", UPPER(TRIM("  kiboto  ")))'],
+      ['=SUMIF(A1:A3, "Food", B1:B3)', '=COUNTIF(B1:B3, ">12")', '=IFERROR(1/0, "Safe")', '=IFERROR(2+3, "Safe")'],
+      ['=AND(1, 2>1)', '=OR(0, 1)', '=NOT(0)', '=LEN(LOWER("ABC"))'],
+      ['=LEFT("Kiboto", 3)', '=RIGHT("Kiboto", 2)', '=INT(4.9)', '=MOD(10, 3)'],
+      ['=SQRT(16)', '=POWER(2, 5)', '=ROUNDUP(1.21, 1)', '=ROUNDDOWN(1.29, 1)'],
+      ['=SQRT(-1)', '=MOD(5, 0)', '=CONCATENATE("a", 1)', '=MEDIAN(D2:D3)'],
+    ];
+    const res = evaluateSheet(rows);
+    expect(res[3][0].display).toBe('Sum: 65');
+    expect(res[3][1].display).toBe('20');
+    expect(res[3][2].display).toBe('25');
+    expect(res[3][3].display).toBe('Hi KIBOTO');
+    expect(res[4][0].display).toBe('25');
+    expect(res[4][1].display).toBe('2');
+    expect(res[4][2].display).toBe('Safe');
+    expect(res[4][3].display).toBe('5');
+    expect(res[5][0].display).toBe('1');
+    expect(res[5][1].display).toBe('1');
+    expect(res[5][2].display).toBe('1');
+    expect(res[5][3].display).toBe('3');
+    expect(res[6][0].display).toBe('Kib');
+    expect(res[6][1].display).toBe('to');
+    expect(res[6][2].display).toBe('4');
+    expect(res[6][3].display).toBe('1');
+    expect(res[7][0].display).toBe('4');
+    expect(res[7][1].display).toBe('32');
+    expect(res[7][2].display).toBe('1.3');
+    expect(res[7][3].display).toBe('1.2');
+    expect(res[8][0].display).toBe('#NUM!');
+    expect(res[8][1].display).toBe('#DIV/0!');
+    expect(res[8][2].display).toBe('a1');
+    expect(res[8][3].display).toBe('#NUM!');
+  });
+
+  it('evaluates cross-sheet references and catches cross-sheet cycles', () => {
+    const sheets = {
+      sheet1: [
+        ['=Sheet2!A1 + 5', "=SUM('Q2 Data'!A1:A2)", '=Missing!A1'],
+        ['=Sheet2!A2', '', ''],
+      ],
+      sheet2: [['10'], ['=Sheet1!A2']],
+      'q2 data': [['100'], ['250']],
+    };
+    const lookup = (name) => {
+      const k = name.toLowerCase();
+      return sheets[k] ? { key: k, rows: sheets[k] } : null;
+    };
+    const res = evaluateSheet(sheets.sheet1, { sheetKey: 'sheet1', sheetLookup: lookup });
+    expect(res[0][0].display).toBe('15');
+    expect(res[0][1].display).toBe('350');
+    expect(res[0][2].display).toBe('#REF!');
+    expect(res[1][0].display).toBe('#CYCLE!');
+  });
+});
+
+describe('Markdown power renderer, outline extraction, CSV parser, and deck themes', () => {
+  it('renders XSS-safe strikethrough, interactive checklists, heading anchors, and :::col blocks', () => {
+    const md = [
+      '# Intro',
+      '~~<img src=x onerror=alert(1)>~~',
+      '- [ ] First task',
+      '- [x] Done task',
+      '```md',
+      '# Ignored heading inside fence',
+      '```',
+      '## Details',
+      ':::col',
+      'Left **bold**',
+      ':::col',
+      'Right <script>alert(1)</script>',
+      ':::',
+    ].join('\n');
+
+    const outline = extractDocOutline(md);
+    expect(outline).toEqual([
+      { id: 'docapp-h-0', level: 1, text: 'Intro', line: 0 },
+      { id: 'docapp-h-1', level: 2, text: 'Details', line: 7 },
+    ]);
+
+    const rendered = renderDocMarkdown(md);
+    expect(rendered).toContain('<del>&lt;img src=x onerror=alert(1)&gt;</del>');
+    expect(rendered).toContain('id="docapp-h-0" data-docapp-heading-line="0"');
+    expect(rendered).toContain('id="docapp-h-1" data-docapp-heading-line="7"');
+    expect(rendered).toContain('data-docapp-task-line="2"');
+    expect(rendered).toContain('data-docapp-task-line="3" checked');
+    expect(rendered).toContain('class="docapp-cols"');
+    expect(rendered).not.toContain('<script>');
+
+    const roRendered = renderDocMarkdown('- [ ] Locked', { readOnly: true });
+    expect(roRendered).toContain('disabled title="Read-only"');
+  });
+
+  it('parses RFC 4180 CSV text and extracts deck theme safely', () => {
+    const parsed = parseCsvText('Name,Notes\n"Alice","Line 1\n""quoted"", ok"\nBob,Plain\n');
+    expect(parsed).toEqual([
+      ['Name', 'Notes'],
+      ['Alice', 'Line 1\n"quoted", ok'],
+      ['Bob', 'Plain'],
+    ]);
+    expect(extractDeckTheme('<!-- kdeck:theme=lagoon -->\n\n# Hi')).toBe('lagoon');
+    expect(extractDeckTheme('<!-- kdeck:theme=invalid -->\n\n# Hi')).toBe('default');
+    expect(splitDeckSlides('<!-- kdeck:theme=midnight -->\n\n# One\n\n---\n\n# Two')).toEqual(['# One', '# Two']);
+  });
+});
+
+describe('Docs power suite UI flows', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    _resetDocsForTesting();
+    apiGet.mockReset();
+    apiPost.mockReset();
+    apiPut.mockReset();
+    apiDelete.mockReset();
+    showToast.mockReset();
+    showDangerConfirm.mockReset();
+    window.sessionStorage?.clear();
+    canOpen.mockReturnValue(true);
+    currentUser.mockReturnValue({ role_id: 'share_user', username: 'alice' });
+  });
+
+  afterEach(() => {
+    _resetDocsForTesting();
+    vi.useRealTimers();
+  });
+
+  it('renders starter template strip in create panel and submits selected template_id', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') return Promise.resolve({ items: [] });
+      if (url === '/api/docs/engine') return Promise.resolve({ installed: false, running: false });
+      if (url === '/api/docs/templates') {
+        return Promise.resolve({
+          items: [
+            { id: 'blank', kind: 'doc', title: 'Blank', description: 'Empty' },
+            { id: 'meeting_notes', kind: 'doc', title: 'Meeting notes', description: 'Agenda' },
+          ],
+        });
+      }
+      return Promise.resolve({});
+    });
+    apiPost.mockResolvedValueOnce({
+      path: '/home/alice/Sync.kdoc.md',
+      name: 'Sync.kdoc.md',
+      kind: 'doc',
+      content: '# Sync\n\n- [ ] Action\n',
+      size: 24,
+      mtime_ns: 10,
+      etag: '10:24',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: null,
+    });
+
+    await openDocsApp();
+    const win = document.getElementById(WIN_ID);
+    win.querySelector('[data-docapp-new="doc"]').click();
+    await vi.waitFor(() => expect(win.querySelector('[data-docapp-tpl="meeting_notes"]')).not.toBeNull());
+
+    win.querySelector('[data-docapp-tpl="meeting_notes"]').click();
+    const nameIn = win.querySelector('#docapp-new-name');
+    nameIn.value = 'Sync';
+    nameIn.dispatchEvent(new Event('input', { bubbles: true }));
+    const folderIn = win.querySelector('#docapp-new-folder');
+    folderIn.value = '/home/alice';
+    folderIn.dispatchEvent(new Event('input', { bubbles: true }));
+
+    win.querySelector('#docapp-create-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/docs/create',
+        expect.objectContaining({
+          folder: '/home/alice',
+          name: 'Sync',
+          kind: 'doc',
+          template_id: 'meeting_notes',
+        })
+      )
+    );
+  });
+
+  it('supports Doc checklists, Find & Replace, Outline TOC, reading time, Print cleanup, Undo/Redo, and session draft recovery', async () => {
+    const docPayload = {
+      path: '/home/alice/Guide.kdoc.md',
+      name: 'Guide.kdoc.md',
+      kind: 'doc',
+      content: '# Heading One\n\nAlpha beta alpha.\n\n- [ ] Task one\n\n## Section Two\n',
+      size: 64,
+      mtime_ns: 50,
+      etag: '50:64',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: null,
+    };
+    apiGet.mockResolvedValue(docPayload);
+
+    await openDocsApp({ path: '/home/alice/Guide.kdoc.md' });
+    const win = document.getElementById(WIN_ID);
+
+    // Status bar shows reading time
+    expect(win.querySelector('#docapp-doc-counts').textContent).toContain('min read');
+
+    // Interactive checklist click toggles [ ] -> [x] and enables Undo
+    const cb = win.querySelector('[data-docapp-task-line="4"]');
+    expect(cb.checked).toBe(false);
+    cb.checked = true;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('#docapp-doc-textarea').value).toContain('- [x] Task one');
+
+    // Undo reverts checklist toggle; Redo re-applies it
+    win.querySelector('[data-docapp-act="undo"]').click();
+    expect(win.querySelector('#docapp-doc-textarea').value).toContain('- [ ] Task one');
+    win.querySelector('[data-docapp-act="redo"]').click();
+    expect(win.querySelector('#docapp-doc-textarea').value).toContain('- [x] Task one');
+
+    // Find & Replace via Ctrl+F
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    const findIn = win.querySelector('#docapp-find-input');
+    expect(findIn).not.toBeNull();
+    findIn.value = 'alpha';
+    findIn.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('#docapp-find-count').textContent).toContain('2');
+
+    // Replace all
+    const repIn = win.querySelector('#docapp-replace-input');
+    repIn.value = 'gamma';
+    repIn.dispatchEvent(new Event('input', { bubbles: true }));
+    win.querySelector('[data-docapp-find="replace-all"]').click();
+    expect(win.querySelector('#docapp-doc-textarea').value).toContain('gamma beta gamma.');
+
+    // Outline TOC in Inspector
+    win.querySelector('[data-docapp-act="toggle-outline"]').click();
+    expect(win.querySelectorAll('[data-docapp-jump-heading]')).toHaveLength(2);
+
+    // Print / PDF mounts #docapp-print-root and cleans up on afterprint
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    win.querySelector('[data-docapp-act="print-doc"]').click();
+    expect(document.getElementById('docapp-print-root')).not.toBeNull();
+    expect(document.body.classList.contains('docapp-printing')).toBe(true);
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.getElementById('docapp-print-root')).toBeNull();
+    expect(document.body.classList.contains('docapp-printing')).toBe(false);
+    printSpy.mockRestore();
+
+    // Session draft recovery banner on reopen
+    window.sessionStorage.setItem(
+      'kiboto:docs:draft:alice:/home/alice/Guide.kdoc.md',
+      JSON.stringify({ kind: 'doc', etag: '50:64', savedAt: Date.now(), content: '# Recovered draft' })
+    );
+    _resetDocsForTesting();
+    await openDocsApp({ path: '/home/alice/Guide.kdoc.md' });
+    const win2 = document.getElementById(WIN_ID);
+    expect(win2.querySelector('[data-docapp-act="restore-draft"]')).not.toBeNull();
+    win2.querySelector('[data-docapp-act="restore-draft"]').click();
+    expect(win2.querySelector('#docapp-doc-textarea').value).toBe('# Recovered draft');
+  });
+
+  it('supports Spreadsheet formatting, freeze header, sort, multi-sheet tabs, keyboard nav, and 0 axe violations', async () => {
+    apiGet.mockResolvedValue({
+      path: '/home/alice/Book.ksheet.json',
+      name: 'Book.ksheet.json',
+      kind: 'sheet',
+      content: '{}',
+      size: 80,
+      mtime_ns: 99,
+      etag: '99:80',
+      writable: true,
+      versions_count: 0,
+      sheet: {
+        format: 'ksheet',
+        delimiter: ',',
+        active_sheet: 0,
+        rows: [
+          ['Item', 'Price'],
+          ['Zebra', '30'],
+          ['Apple', '10'],
+        ],
+        sheets: [
+          {
+            name: 'Items',
+            freeze_header: true,
+            formats: { '1:1': { bold: true, num: 'currency' } },
+            rows: [
+              ['Item', 'Price'],
+              ['Zebra', '30'],
+              ['Apple', '10'],
+            ],
+          },
+          {
+            name: 'Totals',
+            freeze_header: false,
+            formats: {},
+            rows: [['Grand', '=SUM(Items!B2:B3)']],
+          },
+        ],
+      },
+      slides: null,
+    });
+
+    await openDocsApp({ path: '/home/alice/Book.ksheet.json' });
+    const win = document.getElementById(WIN_ID);
+
+    // Frozen header class present
+    expect(win.querySelector('.docapp-sheet-table.is-frozen-header')).not.toBeNull();
+
+    // Sort A->Z keeps row 0 frozen and moves Apple above Zebra, remapping Zebra's bold format
+    win.querySelector('[data-docapp-sheet="sort-asc"]').click();
+    expect(win.querySelector('[data-docapp-cell="0:0"]').textContent.trim()).toBe('Item');
+    expect(win.querySelector('[data-docapp-cell="1:0"]').textContent.trim()).toBe('Apple');
+    expect(win.querySelector('[data-docapp-cell="2:0"]').textContent.trim()).toBe('Zebra');
+    expect(win.querySelector('[data-docapp-cell="2:1"]').classList.contains('is-bold')).toBe(true);
+
+    // Switch to Totals tab and verify cross-sheet formula evaluates to 40
+    win.querySelector('[data-docapp-sheet-tab="1"]').click();
+    expect(win.querySelector('[data-docapp-cell="0:1"]').textContent.trim()).toBe('40');
+
+    // Add & Duplicate & Delete sheet tab
+    win.querySelector('[data-docapp-sheet="add-tab"]').click();
+    expect(win.querySelectorAll('[data-docapp-sheet-tab]')).toHaveLength(3);
+    win.querySelector('[data-docapp-sheet="del-tab"]').click();
+    expect(win.querySelectorAll('[data-docapp-sheet-tab]')).toHaveLength(2);
+
+    // Keyboard nav ArrowRight moves selection from A1 to B1
+    const wrap = win.querySelector('#docapp-sheet-wrap');
+    wrap.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(win.querySelector('#docapp-fx-addr').textContent).toBe('B1');
+
+    // Toggle bold & number format
+    win.querySelector('[data-docapp-sheet-fmt="bold"]').click();
+    expect(win.querySelector('[data-docapp-cell="0:1"]').classList.contains('is-bold')).toBe(true);
+
+    const results = await axe.run(win);
+    expect(results.violations).toEqual([]);
+  });
+
+  it('supports Presentation layout presets, deck themes, speaker notes drawer, enhanced Presenter View, and 0 axe violations', async () => {
+    vi.useFakeTimers();
+    apiGet.mockResolvedValue({
+      path: '/home/alice/Deck.kdeck.md',
+      name: 'Deck.kdeck.md',
+      kind: 'deck',
+      content: '<!-- kdeck:theme=lagoon -->\n\n# Slide One\n\n---\n\n# Slide Two',
+      size: 60,
+      mtime_ns: 20,
+      etag: '20:60',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: ['# Slide One', '# Slide Two'],
+      deck_theme: 'lagoon',
+    });
+
+    await openDocsApp({ path: '/home/alice/Deck.kdeck.md' });
+    const win = document.getElementById(WIN_ID);
+
+    expect(win.querySelector('.docapp-slide-canvas.is-theme-lagoon')).not.toBeNull();
+
+    // Insert Two Columns layout preset
+    const layoutSel = win.querySelector('#docapp-slide-layout');
+    layoutSel.value = 'two_col';
+    layoutSel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelectorAll('.docapp-slide-thumb')).toHaveLength(3);
+    expect(win.querySelector('.docapp-slide-canvas .docapp-cols')).not.toBeNull();
+
+    // Open speaker notes drawer and edit notes -> syncs ??? into slide textarea
+    win.querySelector('[data-docapp-deck="toggle-notes"]').click();
+    const notesTa = win.querySelector('#docapp-slide-notes');
+    notesTa.value = 'Remember key metric';
+    notesTa.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('#docapp-slide-textarea').value).toContain('???\nRemember key metric');
+
+    // Switch deck theme to midnight
+    const themeSel = win.querySelector('#docapp-deck-theme');
+    themeSel.value = 'midnight';
+    themeSel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('.docapp-slide-canvas.is-theme-midnight')).not.toBeNull();
+
+    // Enter Presenter View: progress bar, live timer ticks, Next Slide preview
+    win.querySelector('[data-docapp-deck="present"]').click();
+    expect(win.querySelector('progress.docapp-pres-progress')).not.toBeNull();
+    expect(win.querySelector('.docapp-presenter-next')).not.toBeNull();
+    expect(win.querySelector('#docapp-pres-timer').textContent).toBe('00:00');
+    vi.advanceTimersByTime(3000);
+    expect(win.querySelector('#docapp-pres-timer').textContent).toBe('00:03');
+
+    // Pause timer & Reset
+    win.querySelector('[data-docapp-pres="toggle-timer"]').click();
+    vi.advanceTimersByTime(2000);
+    expect(win.querySelector('#docapp-pres-timer').textContent).toBe('00:03');
+    win.querySelector('[data-docapp-pres="reset-timer"]').click();
+    expect(win.querySelector('#docapp-pres-timer').textContent).toBe('00:00');
+
+    vi.useRealTimers();
+    const results = await axe.run(win);
+    expect(results.violations).toEqual([]);
+
+    // Exit Presenter View cleanly
+    win.querySelector('[data-docapp-pres="exit"]').click();
+    expect(win.querySelector('#docapp-presenter')).toBeNull();
+  });
+
+  it('supports recent removal, inline Rename, Save As, and snapshot version Restore Copy & Replace', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/docs/recent') {
+        return Promise.resolve({
+          items: [{ path: '/home/alice/Doc1.kdoc.md', name: 'Doc1.kdoc.md', kind: 'doc', size: 12, updated_at: 100 }],
+        });
+      }
+      if (url === '/api/docs/engine') return Promise.resolve({ installed: false, running: false });
+      if (url.startsWith('/api/docs/open')) {
+        return Promise.resolve({
+          path: '/home/alice/Doc1.kdoc.md',
+          name: 'Doc1.kdoc.md',
+          kind: 'doc',
+          content: '# V2',
+          size: 4,
+          mtime_ns: 200,
+          etag: '200:4',
+          writable: true,
+          versions_count: 1,
+          sheet: null,
+          slides: null,
+        });
+      }
+      if (url.startsWith('/api/fs/versions?')) {
+        return Promise.resolve({
+          can_copy: true,
+          can_replace: true,
+          versions: [{ id: 'snap-1', label: 'Earlier', size: 10, created: 100 }],
+        });
+      }
+      return Promise.resolve({});
+    });
+    apiDelete.mockResolvedValueOnce({ status: 'ok', removed: true });
+
+    await openDocsApp();
+    const win = document.getElementById(WIN_ID);
+
+    // Home grid with remove button has 0 axe violations
+    const homeAxe = await axe.run(win);
+    expect(homeAxe.violations).toEqual([]);
+
+    // Remove recent item calls DELETE /api/docs/recent
+    win.querySelector('[data-docapp-remove-recent="/home/alice/Doc1.kdoc.md"]').click();
+    await vi.waitFor(() =>
+      expect(apiDelete).toHaveBeenCalledWith('/api/docs/recent?path=%2Fhome%2Falice%2FDoc1.kdoc.md')
+    );
+
+    // Open doc, test Rename, Save As, and Version Restore Copy + Replace
+    await openDocsApp({ path: '/home/alice/Doc1.kdoc.md' });
+    win.querySelector('[data-docapp-act="toggle-versions"]').click();
+    await vi.waitFor(() => expect(win.querySelector('[data-docapp-ver-copy="snap-1"]')).not.toBeNull());
+
+    apiPost.mockResolvedValueOnce({ status: 'ok', path: '/home/alice/Doc1 (restored).kdoc.md', overwrote: false });
+    win.querySelector('[data-docapp-ver-copy="snap-1"]').click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/fs/versions/restore', {
+        path: '/home/alice/Doc1.kdoc.md',
+        version: 'snap-1',
+        overwrite: false,
+      })
+    );
+
+    // Replace asks showDangerConfirm first, then calls restore with overwrite: true
+    win.querySelector('[data-docapp-ver-replace="snap-1"]').click();
+    expect(showDangerConfirm).toHaveBeenCalledTimes(1);
+    apiPost.mockResolvedValueOnce({ status: 'ok', path: '/home/alice/Doc1.kdoc.md', overwrote: true });
+    const confirmReplace = showDangerConfirm.mock.calls[0][2];
+    confirmReplace();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/fs/versions/restore', {
+        path: '/home/alice/Doc1.kdoc.md',
+        version: 'snap-1',
+        overwrite: true,
+      })
+    );
+
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.stringContaining('earlier version'), 'success')
+    );
+
+    // Inspector inline Rename
+    if (!win.querySelector('.docapp-inspector')) {
+      win.querySelector('[data-docapp-act="toggle-inspector"]').click();
+    }
+    win.querySelector('[data-docapp-act="toggle-rename"]').click();
+    const rnInput = win.querySelector('#docapp-rename-input');
+    rnInput.value = 'RenamedDoc';
+    rnInput.dispatchEvent(new Event('input', { bubbles: true }));
+    apiPost.mockResolvedValueOnce({
+      path: '/home/alice/RenamedDoc.kdoc.md',
+      name: 'RenamedDoc.kdoc.md',
+      kind: 'doc',
+      content: '# V2',
+      size: 4,
+      mtime_ns: 201,
+      etag: '201:4',
+      writable: true,
+      versions_count: 1,
+      sheet: null,
+      slides: null,
+    });
+    win.querySelector('#docapp-rename-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/docs/rename', {
+        path: '/home/alice/Doc1.kdoc.md',
+        new_name: 'RenamedDoc',
+      })
+    );
+
+    // Inspector inline Save As
+    win.querySelector('[data-docapp-act="toggle-saveas"]').click();
+    const saName = win.querySelector('#docapp-saveas-name');
+    saName.value = 'CopyDoc';
+    saName.dispatchEvent(new Event('input', { bubbles: true }));
+    apiPost.mockResolvedValueOnce({
+      path: '/home/alice/CopyDoc.kdoc.md',
+      name: 'CopyDoc.kdoc.md',
+      kind: 'doc',
+      content: '# V2',
+      size: 4,
+      mtime_ns: 202,
+      etag: '202:4',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: null,
+    });
+    win.querySelector('#docapp-saveas-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/docs/save-as',
+        expect.objectContaining({
+          folder: '/home/alice',
+          name: 'CopyDoc',
+          kind: 'doc',
+          overwrite: false,
+        })
+      )
+    );
   });
 });

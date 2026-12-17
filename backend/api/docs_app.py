@@ -1,20 +1,23 @@
 """Native Docs hybrid office suite REST API (Wave 3: Docs app).
 
 Provides zero-RAM native editing for Documents (.kdoc.md / .md / .txt), Formula Spreadsheets
-(.ksheet.json / .csv / .tsv), and Markdown Presentations (.kdeck.md), plus read-only optional
-Collabora/OnlyOffice container engine detection.
+(.ksheet.json / .csv / .tsv), and Markdown Presentations (.kdeck.md), plus starter templates,
+in-app file lifecycle (rename / save-as / recent removal), and optional Collabora/OnlyOffice
+container engine detection.
 
 Security & spindown invariants:
 - Real signed-in person sessions only (`refuse_unless_person`); guests are excluded (403).
-- Every POST/PUT/DELETE route declares `dependencies=[Depends(require_scope("system:config", "shares:user_write"))]`.
-- `/status`, `/recent`, and `/engine` NEVER stat pool or share folders (zero HDD wakes).
+- Every POST/PUT/DELETE route declares `dependencies=[Depends(require_scope(...))]`.
+- `/status`, `/recent`, `DELETE /recent`, `/templates`, and `/engine` NEVER stat pool or share
+  folders (zero HDD wakes).
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
-from typing import Literal
+import re
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -42,6 +45,18 @@ class RecentDocItem(BaseModel):
     updated_at: float = 0.0
 
 
+class TemplateItem(BaseModel):
+    id: str
+    kind: svc.DocKind
+    title: str
+    description: str = ""
+
+
+class TemplatesResponse(BaseModel):
+    status: str = "ok"
+    items: list[TemplateItem] = Field(default_factory=list)
+
+
 class EngineStatusResponse(BaseModel):
     installed: bool = False
     running: bool = False
@@ -66,10 +81,30 @@ class RecentDocsResponse(BaseModel):
     items: list[RecentDocItem] = Field(default_factory=list)
 
 
+class RecentDeleteResponse(BaseModel):
+    status: str = "ok"
+    removed: bool = False
+
+
+class CellFormat(BaseModel):
+    num: svc.CellNumFormat | None = None
+    bold: bool | None = None
+    align: svc.CellAlign | None = None
+
+
+class SheetTabPayload(BaseModel):
+    name: str = Field(default="Sheet 1", min_length=1, max_length=64)
+    rows: list[list[str]] = Field(default_factory=list)
+    freeze_header: bool = False
+    formats: dict[str, CellFormat] = Field(default_factory=dict)
+
+
 class SheetPayload(BaseModel):
     format: Literal["ksheet", "csv", "tsv"] = "ksheet"
     delimiter: str = ","
     rows: list[list[str]] = Field(default_factory=list)
+    sheets: list[SheetTabPayload] = Field(default_factory=list)
+    active_sheet: int = 0
 
 
 class DocOpenResponse(BaseModel):
@@ -85,6 +120,7 @@ class DocOpenResponse(BaseModel):
     versions_count: int = 0
     sheet: SheetPayload | None = None
     slides: list[str] | None = None
+    deck_theme: svc.DeckTheme | None = None
     dirs: list[str] = Field(default_factory=list)
 
 
@@ -95,20 +131,41 @@ class DocCreateRequest(BaseModel):
     format_hint: str = Field(default="", max_length=16)
     content: str | None = None
     blank: bool = False
+    template_id: str | None = Field(default=None, max_length=64)
 
 
 class DocSaveRequest(BaseModel):
     path: str = Field(..., min_length=1, max_length=4096)
     content: str | None = None
     rows: list[list[str]] | None = None
+    sheets: list[SheetTabPayload] | None = None
+    active_sheet: int | None = None
     expected_etag: str | None = None
     force: bool = False
+
+
+class DocSaveAsRequest(BaseModel):
+    folder: str = Field(..., min_length=1, max_length=4096)
+    name: str = Field(..., min_length=1, max_length=255)
+    kind: svc.DocKind = "doc"
+    format_hint: str = Field(default="", max_length=16)
+    content: str | None = None
+    rows: list[list[str]] | None = None
+    sheets: list[SheetTabPayload] | None = None
+    active_sheet: int | None = None
+    overwrite: bool = False
+
+
+class DocRenameRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=4096)
+    new_name: str = Field(..., min_length=1, max_length=255)
 
 
 class ExportCsvRequest(BaseModel):
     name: str = Field(default="spreadsheet.csv", max_length=255)
     rows: list[list[str]] = Field(default_factory=list)
     delimiter: Literal[",", "\t", ";"] = ","
+    sheet_name: str | None = Field(default=None, max_length=64)
 
 
 class ExportCsvResponse(BaseModel):
@@ -126,6 +183,12 @@ def _person_or_403(principal: AuthenticatedPrincipal) -> AuthenticatedPrincipal:
     if not uid or role == "guest":
         raise HTTPException(status_code=403, detail="Guests do not have access to Docs.")
     return principal
+
+
+def _dump_sheets(sheets: list[SheetTabPayload] | None) -> list[dict[str, Any]] | None:
+    if sheets is None:
+        return None
+    return [tab.model_dump(exclude_none=True) for tab in sheets]
 
 
 def _status_sync(principal: AuthenticatedPrincipal) -> DocsStatusResponse:
@@ -154,6 +217,7 @@ def _create_sync(req: DocCreateRequest, principal: AuthenticatedPrincipal) -> Do
         content=req.content,
         format_hint=req.format_hint,
         blank=req.blank,
+        template_id=req.template_id,
     )
     record_activity("new_file", doc["path"], principal)
     dirs = changed([parent_of(doc["path"])], principal)
@@ -171,10 +235,38 @@ def _save_sync(req: DocSaveRequest, principal: AuthenticatedPrincipal) -> DocOpe
         principal,
         content=req.content,
         rows=req.rows,
+        sheets=_dump_sheets(req.sheets),
+        active_sheet=req.active_sheet,
         expected_etag=req.expected_etag,
         force=req.force,
     )
     record_activity("write" if existed else "new_file", doc["path"], principal)
+    dirs = changed([parent_of(doc["path"])], principal)
+    return DocOpenResponse(status="ok", dirs=dirs, **doc)
+
+
+def _save_as_sync(req: DocSaveAsRequest, principal: AuthenticatedPrincipal) -> DocOpenResponse:
+    doc, existed = svc.save_as_document(
+        req.folder,
+        req.name,
+        req.kind,
+        principal,
+        content=req.content,
+        rows=req.rows,
+        sheets=_dump_sheets(req.sheets),
+        active_sheet=req.active_sheet,
+        format_hint=req.format_hint,
+        overwrite=req.overwrite,
+    )
+    record_activity("write" if existed else "new_file", doc["path"], principal)
+    dirs = changed([parent_of(doc["path"])], principal)
+    return DocOpenResponse(status="ok", dirs=dirs, **doc)
+
+
+def _rename_sync(req: DocRenameRequest, principal: AuthenticatedPrincipal) -> DocOpenResponse:
+    doc, old_path = svc.rename_document(req.path, req.new_name, principal)
+    if doc["path"] != old_path:
+        record_activity("rename", doc["path"], principal)
     dirs = changed([parent_of(doc["path"])], principal)
     return DocOpenResponse(status="ok", dirs=dirs, **doc)
 
@@ -185,8 +277,13 @@ def _export_csv_sync(req: ExportCsvRequest) -> ExportCsvResponse:
         if base.lower().endswith(ext):
             base = base[: -len(ext)]
             break
+    sheet_suffix = ""
+    if req.sheet_name:
+        safe_sheet = re.sub(r"[^A-Za-z0-9._ -]+", "_", req.sheet_name.strip()).strip(" ._")
+        if safe_sheet:
+            sheet_suffix = f"-{safe_sheet[:40]}"
     out_ext = ".tsv" if req.delimiter == "\t" else ".csv"
-    filename = f"{base or 'spreadsheet'}{out_ext}"
+    filename = f"{base or 'spreadsheet'}{sheet_suffix}{out_ext}"
     norm = svc.normalize_sheet_rows(req.rows) if req.rows else [[""]]
     csv_text = svc.serialize_sheet(norm, filename, delimiter=req.delimiter, sanitize_formulas=True)
     return ExportCsvResponse(
@@ -207,6 +304,17 @@ async def get_docs_status(
     return await asyncio.to_thread(_status_sync, principal)
 
 
+@router.get("/templates", response_model=TemplatesResponse)
+async def get_docs_templates(
+    kind: svc.DocKind | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> TemplatesResponse:
+    """Returns the static starter template registry without touching storage drives."""
+    _person_or_403(principal)
+    items = svc.list_templates(kind)
+    return TemplatesResponse(status="ok", items=[TemplateItem(**i) for i in items])
+
+
 @router.get("/recent", response_model=RecentDocsResponse)
 async def get_docs_recent(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
@@ -215,6 +323,17 @@ async def get_docs_recent(
     _person_or_403(principal)
     items = await asyncio.to_thread(svc.list_recent, principal)
     return RecentDocsResponse(status="ok", items=[RecentDocItem(**i) for i in items])
+
+
+@router.delete("/recent", dependencies=[EXPORT_READ], response_model=RecentDeleteResponse)
+async def delete_docs_recent(
+    path: str = Query(..., min_length=1, max_length=4096),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> RecentDeleteResponse:
+    """Removes an entry from the signed-in user's recent list without waking storage drives."""
+    _person_or_403(principal)
+    removed = await asyncio.to_thread(svc.remove_recent, principal, path)
+    return RecentDeleteResponse(status="ok", removed=removed)
 
 
 @router.post("/create", dependencies=[WRITE], response_model=DocOpenResponse)
@@ -245,6 +364,26 @@ async def put_docs_save(
     """Atomically saves a native Document, Spreadsheet, or Presentation with ETag conflict checks."""
     _person_or_403(principal)
     return await asyncio.to_thread(_save_sync, req, principal)
+
+
+@router.post("/save-as", dependencies=[WRITE], response_model=DocOpenResponse)
+async def post_docs_save_as(
+    req: DocSaveAsRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> DocOpenResponse:
+    """Saves a copy of a document to a new path with 409 collision protection."""
+    _person_or_403(principal)
+    return await asyncio.to_thread(_save_as_sync, req, principal)
+
+
+@router.post("/rename", dependencies=[WRITE], response_model=DocOpenResponse)
+async def post_docs_rename(
+    req: DocRenameRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> DocOpenResponse:
+    """Renames a native Docs file in place and updates the user's recent list."""
+    _person_or_403(principal)
+    return await asyncio.to_thread(_rename_sync, req, principal)
 
 
 @router.post("/export-csv", dependencies=[EXPORT_READ], response_model=ExportCsvResponse)

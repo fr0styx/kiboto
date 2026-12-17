@@ -570,3 +570,319 @@ async def test_csv_export_formula_neutralization_size_cap_and_readonly_user(sand
             principal=viewer,
         )
     assert exc_big.value.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_templates_registry_and_template_creation(sandbox: Path):
+    alice = _person("u-alice")
+    guest = _person("u-guest", role="guest", scopes=["shares:read"])
+
+    with pytest.raises(HTTPException) as exc_guest:
+        await api.get_docs_templates(principal=guest)
+    assert exc_guest.value.status_code == 403
+
+    all_tpls = await api.get_docs_templates(principal=alice)
+    assert len(all_tpls.items) == 10
+    doc_tpls = await api.get_docs_templates(kind="doc", principal=alice)
+    assert [t.id for t in doc_tpls.items] == ["blank", "meeting_notes", "project_brief", "memo"]
+    sheet_tpls = await api.get_docs_templates(kind="sheet", principal=alice)
+    assert [t.id for t in sheet_tpls.items] == ["blank", "household_budget", "expense_invoice"]
+    deck_tpls = await api.get_docs_templates(kind="deck", principal=alice)
+    assert [t.id for t in deck_tpls.items] == ["blank", "project_update", "pitch_deck"]
+
+    # Create with each rich template kind
+    meeting = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Standup", kind="doc", template_id="meeting_notes"),
+        principal=alice,
+    )
+    assert "- [ ]" in meeting.content
+    assert "## Action Items" in meeting.content
+
+    brief = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Roadmap", kind="doc", template_id="project_brief"),
+        principal=alice,
+    )
+    assert "> [!IMPORTANT]" in brief.content
+
+    memo = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Update", kind="doc", template_id="memo"),
+        principal=alice,
+    )
+    assert "## Executive Summary" in memo.content
+
+    budget = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Budget", kind="sheet", template_id="household_budget"),
+        principal=alice,
+    )
+    assert budget.sheet is not None
+    assert len(budget.sheet.sheets) == 2
+    assert budget.sheet.sheets[0].name == "Monthly"
+    assert budget.sheet.sheets[0].freeze_header is True
+    assert budget.sheet.sheets[1].name == "Summary"
+    assert budget.sheet.sheets[1].rows[1][1] == "=Monthly!B7"
+
+    # CSV template falls back cleanly to flat 2D grid
+    budget_csv = await api.post_docs_create(
+        api.DocCreateRequest(
+            folder=str(sandbox),
+            name="BudgetFlat",
+            kind="sheet",
+            format_hint="csv",
+            template_id="household_budget",
+        ),
+        principal=alice,
+    )
+    assert budget_csv.name == "BudgetFlat.csv"
+    assert budget_csv.sheet is not None
+    assert budget_csv.sheet.format == "csv"
+
+    invoice = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Inv1", kind="sheet", template_id="expense_invoice"),
+        principal=alice,
+    )
+    assert invoice.sheet is not None
+    assert invoice.sheet.sheets[0].name == "Invoice"
+
+    invoice_csv = await api.post_docs_create(
+        api.DocCreateRequest(
+            folder=str(sandbox),
+            name="InvFlat",
+            kind="sheet",
+            format_hint="csv",
+            template_id="expense_invoice",
+        ),
+        principal=alice,
+    )
+    assert invoice_csv.sheet is not None
+    assert invoice_csv.sheet.format == "csv"
+
+    update_deck = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Q2", kind="deck", template_id="project_update"),
+        principal=alice,
+    )
+    assert update_deck.deck_theme == "default"
+    assert update_deck.slides is not None
+    assert any(":::col" in s for s in update_deck.slides)
+
+    pitch = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Pitch", kind="deck", template_id="pitch_deck"),
+        principal=alice,
+    )
+    assert pitch.deck_theme == "lagoon"
+    assert pitch.slides is not None
+    assert "kdeck:theme" not in pitch.slides[0]
+
+    # Unknown or mismatched template_id rejected with 400
+    with pytest.raises(HTTPException) as exc_mismatch:
+        await api.post_docs_create(
+            api.DocCreateRequest(folder=str(sandbox), name="Bad", kind="doc", template_id="household_budget"),
+            principal=alice,
+        )
+    assert exc_mismatch.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc_unknown:
+        await api.post_docs_create(
+            api.DocCreateRequest(folder=str(sandbox), name="Bad2", kind="deck", template_id="nonexistent"),
+            principal=alice,
+        )
+    assert exc_unknown.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_multisheet_v2_formats_limits_and_csv_sheet_name(sandbox: Path):
+    alice = _person("u-alice")
+
+    # v1 file loads cleanly as single "Sheet 1"
+    v1_file = sandbox / "legacy.ksheet.json"
+    v1_file.write_text('{"version": 1, "rows": [["A", "B"], ["1", "2"]]}\n', encoding="utf-8")
+    opened_v1 = await api.get_docs_open(path=str(v1_file), principal=alice)
+    assert opened_v1.sheet is not None
+    assert len(opened_v1.sheet.sheets) == 1
+    assert opened_v1.sheet.sheets[0].name == "Sheet 1"
+    assert opened_v1.sheet.rows == [["A", "B"], ["1", "2"]]
+
+    # Save v2 multi-sheet workbook with formats, freeze_header, and duplicate sheet names deduplicated
+    saved_v2 = await api.put_docs_save(
+        api.DocSaveRequest(
+            path=str(v1_file),
+            active_sheet=1,
+            sheets=[
+                api.SheetTabPayload(
+                    name="Sales",
+                    rows=[["Item", "Total"], ["Desk", "250"]],
+                    freeze_header=True,
+                    formats={
+                        "0:0": api.CellFormat(bold=True, align="left"),
+                        "1:1": api.CellFormat(num="currency", align="right"),
+                        "99:99": api.CellFormat(bold=True),  # out of bounds stripped
+                        "bad": api.CellFormat(bold=True),  # invalid key stripped
+                    },
+                ),
+                api.SheetTabPayload(
+                    name="Sales",  # duplicate name deduplicated to "Sales (2)"
+                    rows=[["Ref", "=Sales!B2"]],
+                    freeze_header=False,
+                    formats={"0:1": api.CellFormat(num="fixed2")},
+                ),
+            ],
+            expected_etag=opened_v1.etag,
+        ),
+        principal=alice,
+    )
+    assert saved_v2.sheet is not None
+    assert saved_v2.sheet.active_sheet == 1
+    assert [s.name for s in saved_v2.sheet.sheets] == ["Sales", "Sales (2)"]
+    assert saved_v2.sheet.sheets[0].freeze_header is True
+    assert "0:0" in saved_v2.sheet.sheets[0].formats
+    assert "99:99" not in saved_v2.sheet.sheets[0].formats
+    assert saved_v2.sheet.rows == [["Ref", "=Sales!B2"]]
+
+    # Saving CSV with sheets writes flat 2D CSV
+    flat_csv = sandbox / "flat.csv"
+    flat_csv.write_text("X,Y\n1,2\n", encoding="utf-8")
+    saved_flat = await api.put_docs_save(
+        api.DocSaveRequest(
+            path=str(flat_csv),
+            active_sheet=0,
+            sheets=[api.SheetTabPayload(name="Tab", rows=[["K", "V"], ["a", "10"]])],
+        ),
+        principal=alice,
+    )
+    assert saved_flat.content == "K,V\na,10\n"
+
+    # Bounds enforcement: >20 sheets and >100,000 total cells rejected with 413
+    with pytest.raises(ApiError) as exc_tabs:
+        svc.normalize_sheets_book([{"name": f"S{i}", "rows": [["1"]]} for i in range(svc.MAX_SHEETS_PER_BOOK + 1)])
+    assert exc_tabs.value.status_code == 413
+
+    with pytest.raises(ApiError) as exc_cells:
+        big_tab = {"name": "Huge", "rows": [["x"] * 50 for _ in range(2500)]}
+        svc.normalize_sheets_book([big_tab])
+    assert exc_cells.value.status_code == 413
+
+    with pytest.raises(ApiError) as exc_empty:
+        svc.normalize_sheets_book([])
+    assert exc_empty.value.status_code == 400
+
+    # Export CSV with sheet_name
+    exp = await api.post_docs_export_csv(
+        api.ExportCsvRequest(name="Workbook.ksheet.json", sheet_name="Q2 Summary!", rows=[["A"], ["1"]]),
+        principal=alice,
+    )
+    assert exp.filename == "Workbook-Q2 Summary.csv"
+
+
+def test_deck_theme_extraction_and_allowlist():
+    assert svc.extract_deck_theme("<!-- kdeck:theme=midnight -->\n\n# Hi") == "midnight"
+    assert svc.extract_deck_theme("<!-- kdeck:theme=PAPER -->\n# Hi") == "paper"
+    assert svc.extract_deck_theme("<!-- kdeck:theme=slate -->\n# Hi") == "slate"
+    assert svc.extract_deck_theme("<!-- kdeck:theme=evil_theme -->\n# Hi") == "default"
+    assert svc.extract_deck_theme("# Plain deck") == "default"
+    assert svc.split_slides("<!-- kdeck:theme=lagoon -->\n\n# One\n\n---\n\n# Two") == ["# One", "# Two"]
+
+
+@pytest.mark.asyncio
+async def test_file_lifecycle_save_as_rename_and_delete_recent(sandbox: Path, tmp_path: Path):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+
+    created = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Notes", kind="doc", content="# Original\n"),
+        principal=alice,
+    )
+
+    # Save As to new file
+    copy_doc = await api.post_docs_save_as(
+        api.DocSaveAsRequest(
+            folder=str(sandbox),
+            name="Notes Copy",
+            kind="doc",
+            content="# Copy\n",
+        ),
+        principal=alice,
+    )
+    assert copy_doc.name == "Notes Copy.kdoc.md"
+    assert copy_doc.content == "# Copy\n"
+
+    # Save As collision returns 409 unless overwrite=True
+    with pytest.raises(ApiError) as exc_col:
+        await api.post_docs_save_as(
+            api.DocSaveAsRequest(folder=str(sandbox), name="Notes Copy", kind="doc", content="# Updated\n"),
+            principal=alice,
+        )
+    assert exc_col.value.status_code == 409
+
+    overwritten = await api.post_docs_save_as(
+        api.DocSaveAsRequest(
+            folder=str(sandbox),
+            name="Notes Copy",
+            kind="doc",
+            content="# Overwritten\n",
+            overwrite=True,
+        ),
+        principal=alice,
+    )
+    assert overwritten.content == "# Overwritten\n"
+
+    # Rename in place updates recent list and preserves content
+    renamed = await api.post_docs_rename(
+        api.DocRenameRequest(path=created.path, new_name="Renamed Notes"),
+        principal=alice,
+    )
+    assert renamed.name == "Renamed Notes.kdoc.md"
+    assert not os.path.exists(created.path)
+    assert os.path.exists(renamed.path)
+    recent_after_rename = await api.get_docs_recent(principal=alice)
+    paths_after = [r.path for r in recent_after_rename.items]
+    assert renamed.path in paths_after
+    assert created.path not in paths_after
+
+    # Same-name rename is a clean no-op
+    noop = await api.post_docs_rename(
+        api.DocRenameRequest(path=renamed.path, new_name="Renamed Notes.kdoc.md"),
+        principal=alice,
+    )
+    assert noop.path == renamed.path
+
+    # Rename refuses collision, dotfile, traversal, and symlink
+    with pytest.raises(ApiError) as exc_rcol:
+        await api.post_docs_rename(
+            api.DocRenameRequest(path=renamed.path, new_name="Notes Copy"),
+            principal=alice,
+        )
+    assert exc_rcol.value.status_code == 409
+
+    for bad_name in (".hidden", "../escape", "sub/dir", ""):
+        with pytest.raises(HTTPException) as exc_bad:
+            await api.post_docs_rename(
+                api.DocRenameRequest(path=renamed.path, new_name=bad_name or " "),
+                principal=alice,
+            )
+        assert exc_bad.value.status_code == 400
+
+    outside = tmp_path / "ext.md"
+    outside.write_text("ext", encoding="utf-8")
+    sym = sandbox / "sym.kdoc.md"
+    sym.symlink_to(outside)
+    with pytest.raises(HTTPException) as exc_sym:
+        await api.post_docs_rename(api.DocRenameRequest(path=str(sym), new_name="Safe"), principal=alice)
+    assert exc_sym.value.status_code == 403
+
+    # DELETE /api/docs/recent is per-user isolated and never touches storage drives
+    await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="Bob File", kind="doc", blank=True),
+        principal=bob,
+    )
+    bob_before = await api.get_docs_recent(principal=bob)
+    assert len(bob_before.items) == 1
+
+    # Alice removing Bob's path does not affect Bob
+    del_other = await api.delete_docs_recent(path=bob_before.items[0].path, principal=alice)
+    assert del_other.removed is False
+    assert len((await api.get_docs_recent(principal=bob)).items) == 1
+
+    # Alice removing her own entry succeeds and second call returns removed=False
+    del_own = await api.delete_docs_recent(path=renamed.path, principal=alice)
+    assert del_own.removed is True
+    del_again = await api.delete_docs_recent(path=renamed.path, principal=alice)
+    assert del_again.removed is False
