@@ -188,13 +188,16 @@
       if (localStorage.getItem('kiboto_eco_mode') === 'true') document.documentElement.setAttribute('data-performance-mode', 'eco');
       var st = JSON.parse(localStorage.getItem('kiboto_shell_tokens_v1') || 'null');
       if (st && typeof st === 'object') {
-        var rt = document.documentElement, re = /^(?:\d{1,3},\s*\d{1,3},\s*\d{1,3}|#[0-9a-fA-F]{3,8}|(?:rgba?|oklch)\([\d.,%\s/]+\))$/;
-        '--win-tint --card-hi --accent-rgb --track --fg --role-n0-rgb --role-n1-rgb'.split(' ').forEach(function(k) {
-          if (typeof st[k] === 'string' && re.test(st[k])) rt.style.setProperty(k, st[k]);
-        });
-        if (st.trueBlack === true && !rt.classList.contains('kb-light-first')) {
-          rt.classList.add('kb-oled-first');
-          if (document.body) document.body.classList.add('theme-oled');
+        var rt = document.documentElement;
+        if (typeof st.dark !== 'boolean' || st.dark !== rt.classList.contains('kb-light-first')) {
+          var re = /^(?:\d{1,3},\s*\d{1,3},\s*\d{1,3}|#[0-9a-fA-F]{3,8}|(?:rgba?|oklch)\([\d.,%\s/]+\))$/;
+          '--win-tint --card-hi --accent-rgb --track --fg --role-n0-rgb --role-n1-rgb'.split(' ').forEach(function(k) {
+            if (typeof st[k] === 'string' && re.test(st[k])) rt.style.setProperty(k, st[k]);
+          });
+          if (st.trueBlack === true && !rt.classList.contains('kb-light-first')) {
+            rt.classList.add('kb-oled-first');
+            if (document.body) document.body.classList.add('theme-oled');
+          }
         }
       }
     } catch (e) {}

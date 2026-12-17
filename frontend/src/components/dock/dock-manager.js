@@ -28,6 +28,7 @@ let _saveQueued = false;
 let _saveIdle = 0;
 let _saveTimer = 0;
 let _flushBound = false;
+let _renderedWithBootHints = false;
 
 function flushSaveOpenWindowsState() {
   if (!_saveQueued) return;
@@ -1034,10 +1035,14 @@ export const DockManager = {
       wId === 'fm' || (typeof wId === 'string' && (wId.startsWith('fm-') || wId.startsWith('file-manager-window')));
 
     const bootHints = readBootDockHints();
+    _renderedWithBootHints = Boolean(bootHints);
     const allWins = bootHints ? { ...bootHints.windows, ...this.windows } : this.windows;
     const activeWinId = this.activeId || bootHints?.focusedId || null;
 
-    // Collect all open FM windows (including Frame-0 pre-hydration hints)
+    // Collect all open FM windows (including Frame-0 pre-hydration hints for visuals, plus real hydrated list for actions)
+    const realFmWindows = Object.entries(this.windows)
+      .filter(([k, v]) => isFmAppId(k) && !v.closed)
+      .map(([k, v]) => ({ id: k, ...v }));
     const fmWindows = Object.entries(allWins)
       .filter(([k, v]) => isFmAppId(k) && !v.closed)
       .map(([k, v]) => ({ id: k, ...v }));
@@ -1121,7 +1126,7 @@ export const DockManager = {
 
         item.addEventListener('click', () => {
           hideDockTooltip();
-          if (!isRunning) {
+          if (!realFmWindows.length) {
             if (KNOWN_APPS.fm?.launch) {
               KNOWN_APPS.fm.launch();
               KibotoEventBus.emit('app:launched', { id: 'fm' }); // Start's Recent, when the person turned it on
@@ -1129,9 +1134,9 @@ export const DockManager = {
             return;
           }
           // the window used last comes forward; a second click on it lists every window
-          const target = this.lastUsedFmId(fmWindows);
+          const target = this.lastUsedFmId(realFmWindows);
           const front = target === this.activeId && !this.windows[target]?.minimized;
-          if (front && fmWindows.length > 1) toggleFmWindowSwitcher(item, fmWindows);
+          if (front && realFmWindows.length > 1) toggleFmWindowSwitcher(item, realFmWindows);
           else if (target) this.focusWindow(target);
         });
         // a middle click opens another window, as in a browser's tab bar
@@ -1150,7 +1155,7 @@ export const DockManager = {
           e.preventDefault();
           e.stopPropagation();
           hideDockTooltip();
-          showDockItemContextMenu(e.pageX, e.pageY, 'fm', win.title, isPinned, isRunning, fmWindows);
+          showDockItemContextMenu(e.pageX, e.pageY, 'fm', win.title, isPinned, realFmWindows.length > 0, realFmWindows);
         });
 
         frag.appendChild(item);
@@ -1220,7 +1225,7 @@ export const DockManager = {
         e.preventDefault();
         e.stopPropagation();
         hideDockTooltip();
-        showDockItemContextMenu(e.pageX, e.pageY, id, win.title, isPinned, isRunning);
+        showDockItemContextMenu(e.pageX, e.pageY, id, win.title, isPinned, isRealRunning);
       });
 
       frag.appendChild(item);
@@ -1275,3 +1280,10 @@ export const DockManager = {
     }
   },
 };
+
+KibotoEventBus.on?.('boot:shells-done', () => {
+  if (_renderedWithBootHints) {
+    _renderedWithBootHints = false;
+    DockManager.render();
+  }
+});

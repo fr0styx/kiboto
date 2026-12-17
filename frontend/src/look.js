@@ -243,12 +243,12 @@ export function applyLook(
     if (!pending.length) _clearPrebootTokens(doc, false);
     // the person's own accent, fitted to this mode (A11-UX-1): again whenever the mode changes
     paintAccent(l.accent, dark, doc);
-    _persistShellTokens(isOled, doc, win);
+    _persistShellTokens(dark, isOled, doc, win);
     if (pending.length) {
       Promise.all(pending).then(() => {
         if (seq !== _applySeq) return;
         _clearPrebootTokens(doc, Boolean(l.accent));
-        _persistShellTokens(isOled, doc, win);
+        _persistShellTokens(dark, isOled, doc, win);
       });
     }
   } else {
@@ -276,11 +276,11 @@ function _clearPrebootTokens(doc, keepAccent = false) {
   }
 }
 
-function _persistShellTokens(trueBlack, doc, win, storage = _storage()) {
+function _persistShellTokens(dark, trueBlack, doc, win, storage = _storage()) {
   const body = doc?.body;
   if (!body || !storage) return;
   /** @type {Record<string, string | boolean>} */
-  const out = { trueBlack: Boolean(trueBlack) };
+  const out = { dark: Boolean(dark), trueBlack: Boolean(trueBlack) };
   try {
     const cs = win?.getComputedStyle?.(body);
     if (cs) {
@@ -295,6 +295,7 @@ function _persistShellTokens(trueBlack, doc, win, storage = _storage()) {
 
 /** Clears cached Frame-0 shell tokens and any pre-boot root overrides. */
 export function clearShellTokens(doc = typeof document === 'undefined' ? null : document, storage = _storage()) {
+  _applySeq++;
   _clearPrebootTokens(doc, false);
   try {
     storage?.removeItem(SHELL_TOKENS_KEY);
@@ -303,7 +304,6 @@ export function clearShellTokens(doc = typeof document === 'undefined' ? null : 
 
 /** Takes the look classes off the page. */
 export function clearLook(doc = typeof document === 'undefined' ? null : document) {
-  _applySeq++;
   clearShellTokens(doc);
   const body = doc?.body;
   if (!body) return;

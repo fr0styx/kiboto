@@ -406,12 +406,15 @@ export function clearAllWindowShells(doc = document) {
 
 /** Ends the Frame-0 window hydration gate and cancels the 3 s failsafe timer. */
 export function finishWindowHydrating(doc = document) {
+  const wasActive =
+    !_dockHintsDone || Boolean(_hydrateTimer) || Boolean(doc?.documentElement?.classList?.contains('kb-win-hydrating'));
   if (_hydrateTimer) {
     clearTimeout(_hydrateTimer);
     _hydrateTimer = null;
   }
   _dockHintsDone = true;
   doc?.documentElement?.classList?.remove('kb-win-hydrating');
+  if (wasActive) KibotoEventBus.emit('boot:shells-done');
 }
 
 /** Pre-hydration dock running/minimized hints from TabSessionV3 for Frame-0 DockManager.render(). */

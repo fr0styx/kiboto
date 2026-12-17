@@ -20,6 +20,7 @@ import {
 } from '../boot-hints.js';
 import { SHELL_TOKENS_KEY, applyLook, clearLook, clearShellTokens, _resetForTests as resetLook } from '../look.js';
 import { DockManager } from '../components/dock/dock-manager.js';
+import { KNOWN_APPS } from '../components/dock/apps.js';
 import { updateUnraidTelemetry } from '../components/dashboard.js';
 import { readStyleCss } from './helpers/read-style-css.js';
 
@@ -163,6 +164,7 @@ describe('PR 3 — Theme token cache, True Black OLED & index.html pre-boot', ()
     await Promise.resolve();
 
     const saved = JSON.parse(localStorage.getItem(SHELL_TOKENS_KEY));
+    expect(saved.dark).toBe(true);
     expect(saved.trueBlack).toBe(true);
     expect(saved['--win-tint']).toBe('20, 26, 34');
     expect(saved['--card-hi']).toBe('#1c242f');
@@ -174,7 +176,9 @@ describe('PR 3 — Theme token cache, True Black OLED & index.html pre-boot', ()
 
     // Light mode forces trueBlack=false
     applyLook({ theme: 'lagoon', mode: 'light', trueBlack: true });
-    expect(JSON.parse(localStorage.getItem(SHELL_TOKENS_KEY)).trueBlack).toBe(false);
+    const lightSaved = JSON.parse(localStorage.getItem(SHELL_TOKENS_KEY));
+    expect(lightSaved.dark).toBe(false);
+    expect(lightSaved.trueBlack).toBe(false);
 
     // clearLook() removes cached tokens and root overrides
     root.style.setProperty('--card-hi', '#1c242f');
@@ -529,5 +533,123 @@ describe('PR 3 — Frame-0 pre-hydration window shells (boot-hints.js)', () => {
     expect(readBootDockHints()).toBeNull();
     DockManager.render();
     expect(document.querySelector('#os-dock .dock-item[data-window-id="monitor"]')).toBeNull();
+  });
+});
+
+describe('PR 3 — Adversarial review regression fixes', () => {
+  it('skips stamping cached shell tokens on auto/sun Light <-> Dark mode flips', () => {
+    const { headScript, bodyScript } = extractHeadAndBodyBootScripts();
+
+    // Case 1: Light cache (dark: false) loaded into Dark mode -> must NOT stamp light tokens
+    localStorage.setItem('kiboto_look', JSON.stringify({ mode: 'dark', theme: 'fjord' }));
+    localStorage.setItem(
+      SHELL_TOKENS_KEY,
+      JSON.stringify({
+        dark: false,
+        trueBlack: false,
+        '--card-hi': '#f3f4f6',
+        '--fg': '#0f1b1a',
+        '--win-tint': '243, 244, 246',
+      })
+    );
+    new Function(headScript)();
+    new Function(bodyScript)();
+    expect(root.classList.contains('kb-light-first')).toBe(false);
+    expect(root.style.getPropertyValue('--card-hi')).toBe('');
+    expect(root.style.getPropertyValue('--fg')).toBe('');
+    expect(root.style.getPropertyValue('--win-tint')).toBe('');
+
+    // Case 2: Dark cache (dark: true) loaded into Light mode -> must NOT stamp dark tokens or OLED
+    root.className = 'has-auth-session';
+    root.removeAttribute('style');
+    document.body.className = '';
+    localStorage.setItem('kiboto_look', JSON.stringify({ mode: 'light', theme: 'fjord' }));
+    localStorage.setItem(
+      SHELL_TOKENS_KEY,
+      JSON.stringify({
+        dark: true,
+        trueBlack: true,
+        '--card-hi': '#1c242f',
+        '--fg': '#e6eef5',
+      })
+    );
+    new Function(headScript)();
+    new Function(bodyScript)();
+    expect(root.classList.contains('kb-light-first')).toBe(true);
+    expect(root.style.getPropertyValue('--card-hi')).toBe('');
+    expect(root.style.getPropertyValue('--fg')).toBe('');
+    expect(root.classList.contains('kb-oled-first')).toBe(false);
+  });
+
+  it('prevents an in-flight lazy theme import from re-persisting shell tokens after auth:logout', async () => {
+    document.body.style.setProperty('--card-hi', '#1c242f');
+    applyLook({ theme: 'canyon', mode: 'dark', trueBlack: true });
+    // Logout fires before SHEETS.canyon() promise resolves
+    KibotoEventBus.emit('auth:logout');
+    expect(localStorage.getItem(SHELL_TOKENS_KEY)).toBeNull();
+    // Drain async sheet microtasks / macrotask
+    await new Promise((r) => setTimeout(r, 20));
+    expect(localStorage.getItem(SHELL_TOKENS_KEY)).toBeNull();
+  });
+
+  it('launches unhydrated Frame-0 fm on click, passes real hydrated state to contextmenu, and auto re-renders dock on failsafe', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div id="os-dock-container"><div id="os-dock"></div></div>';
+    sessionStorage.setItem(
+      TAB_SESSION_KEY,
+      JSON.stringify(
+        makeSession({
+          zOrder: ['fm', 'monitor'],
+          focusedId: 'fm',
+          windows: {
+            fm: {
+              id: 'fm',
+              title: 'Files',
+              icon: '#i-storage',
+              preferredRect: { left: 80, top: 80, width: 700, height: 500 },
+              minimized: false,
+            },
+            monitor: {
+              id: 'monitor',
+              title: 'Monitor',
+              icon: '#i-cpu',
+              preferredRect: { left: 120, top: 100, width: 700, height: 500 },
+              minimized: false,
+            },
+          },
+        })
+      )
+    );
+    const fmLaunch = vi.spyOn(KNOWN_APPS.fm, 'launch').mockImplementation(() => {});
+    const focusSpy = vi.spyOn(DockManager, 'focusWindow');
+
+    drawWindowShells();
+    DockManager.render();
+
+    const fmBtn = document.querySelector('#os-dock .dock-item[data-window-id="fm"]');
+    const monBtn = document.querySelector('#os-dock .dock-item[data-window-id="monitor"]');
+    expect(fmBtn).not.toBeNull();
+    expect(monBtn).not.toBeNull();
+
+    // Clicking unhydrated Frame-0 fm launches instead of focusWindow()
+    fmBtn.click();
+    expect(fmLaunch).toHaveBeenCalledTimes(1);
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    // Right-clicking unhydrated Frame-0 fm or monitor shows non-running context menu (no Close action)
+    fmBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const fmMenuText = document.getElementById('dock-context-menu')?.textContent || '';
+    expect(fmMenuText).not.toContain('Close');
+    monBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const monMenuText = document.getElementById('dock-context-menu')?.textContent || '';
+    expect(monMenuText).not.toContain('Close');
+
+    // 3 s failsafe emits boot:shells-done -> DockManager automatically re-renders and drops stale hints
+    vi.advanceTimersByTime(3000);
+    expect(document.querySelector('#os-dock .dock-item[data-window-id="fm"]')).toBeNull();
+    expect(document.querySelector('#os-dock .dock-item[data-window-id="monitor"]')).toBeNull();
+
+    fmLaunch.mockRestore();
+    focusSpy.mockRestore();
   });
 });
