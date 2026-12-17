@@ -1,8 +1,11 @@
 import {
+  ensureManagementDom,
   ensureManagementSection,
   isLazyManagementSection,
+  isManagementDomReady,
   isManagementSectionReady,
   onManagementDom,
+  resolveLazySectionId,
 } from '../management-dom.js';
 import { syncWidgetSettingsUI } from './widgets.js';
 import { isNvmeDrive } from './temp-rule.js';
@@ -1558,9 +1561,18 @@ export function initManagement() {
     }
   };
 
-  // Explicit helper for section and subpane deep-linking
+  // Explicit helper for section and subpane deep-linking: parallelize shell + lazy section loads
   window.openManagementSection = (sectionId, paneId = null, subTabId = null) => {
-    window.openManagementWindow(sectionId, paneId, subTabId);
+    const lazySec = resolveLazySectionId(sectionId) || resolveLazySectionId(paneId);
+    const needsDom = !isManagementDomReady();
+    const needsSec = Boolean(lazySec && !isManagementSectionReady(lazySec));
+    if (needsDom || needsSec) {
+      return Promise.all([
+        ensureManagementDom(),
+        lazySec ? ensureManagementSection(lazySec).catch(() => {}) : Promise.resolve(),
+      ]).then(() => window.openManagementWindow(sectionId, paneId, subTabId));
+    }
+    return window.openManagementWindow(sectionId, paneId, subTabId);
   };
 
   // Support window:open event bus deep-linking

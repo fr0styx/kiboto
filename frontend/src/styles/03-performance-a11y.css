@@ -52,7 +52,8 @@
 
 /* Window paint/layout containment */
 .os-window,
-.management-window {
+.management-window,
+#notif-center-panel {
   contain: layout style paint;
 }
 

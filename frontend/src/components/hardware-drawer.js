@@ -4,7 +4,7 @@
 // back to the page when the panel closes. On a phone the panel covers the screen.
 import '../styles/hardware-drawer.css'; // loads with the panel, not on every page
 import { t } from '../i18n.js';
-import { ensureManagementDom } from '../management-dom.js';
+import { ensureManagementDom, isManagementDomReady } from '../management-dom.js';
 import { state } from '../state.js';
 
 /** Each tab and the Hardware page sections it shows (management-window.html), in the Front panel
@@ -18,6 +18,7 @@ export const TABS = {
 };
 
 let _open = null; // { tabs, active, moved: [{ pane, marker }], returnFocus, onKey }
+let _openGen = 0;
 
 export function isOpen() {
   return Boolean(_open);
@@ -185,24 +186,61 @@ function appLink(tab) {
  * first. Nothing opens when the list is empty. `hasApp`: the machine has the Front panel app (a front
  * screen Kiboto drives), so its sections carry a button to it.
  */
+function showDrawerLoading(body) {
+  const wrap = el('div', { className: 'kb-section-loading' });
+  wrap.setAttribute('role', 'status');
+  wrap.setAttribute('aria-busy', 'true');
+  for (let i = 0; i < 3; i += 1) wrap.append(el('span', { className: 'kb-skeleton kb-skeleton-row' }));
+  body.replaceChildren(wrap);
+}
+
 export async function openHardwareDrawer(sections, tab = null, hasApp = false) {
   const tabs = Object.keys(TABS).filter((id) => (sections || []).includes(id));
   if (!tabs.length) return false;
   if (_open) closeHardwareDrawer();
-  // Load shell DOM and management controller in parallel (the fan/light controls and status)
-  const [, mgmt] = await Promise.all([ensureManagementDom(), import('./management.js').catch(() => null)]);
-  if (mgmt && typeof mgmt.prepareHardwarePage === 'function') {
-    await Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {});
-  }
-  // the screen style, light and copy controls are wired by settings.js: the desktop loads it while
-  // idle, a phone only here (frontcv-c), else they showed sample values and did nothing
-  if (tabs.some((id) => id !== 'cooling'))
-    await import('./settings.js').then((m) => m.initSettingsOnce()).catch(() => false);
-  if (tabs.includes('copies'))
-    await import('./dashboard.js').then((m) => m.updateMediaSlots(state.latestStats?.media_slots)).catch(() => {});
+  const gen = ++_openGen;
+  const returnFocus = document.activeElement;
+  const targetTab = tabs.includes(tab) ? tab : tabs[0];
   const drawer = shell();
+  const backdrop = document.getElementById('hw-drawer-backdrop');
   const tablist = drawer.querySelector('.hwd-tabs');
   const body = document.getElementById('hwd-panel');
+  // Unhide immediately so cold taps feel instantaneous while chunks load in parallel
+  const cold = !isManagementDomReady();
+  _open = { tabs, active: targetTab, moved: [], returnFocus };
+  document.getElementById('hwd-title').textContent = t(...TABS[targetTab].label);
+  document.getElementById('hwd-nas').textContent = nasName();
+  if (cold) showDrawerLoading(body);
+  document.addEventListener('keydown', onKey, true);
+  drawer.hidden = false;
+  backdrop.hidden = false;
+  document.body.classList.add('hwd-is-open');
+  requestAnimationFrame(() => {
+    if (gen !== _openGen) return;
+    drawer.classList.add('open');
+    backdrop.classList.add('open');
+  });
+  // Fetch shell DOM and all needed controllers in parallel instead of sequentially
+  const needSettings = tabs.some((id) => id !== 'cooling');
+  const needCopies = tabs.includes('copies');
+  const [mgmt, settingsMod, dashMod] = await Promise.all([
+    ensureManagementDom().then(() => import('./management.js').catch(() => null)),
+    needSettings ? import('./settings.js').catch(() => null) : Promise.resolve(null),
+    needCopies ? import('./dashboard.js').catch(() => null) : Promise.resolve(null),
+  ]);
+  if (gen !== _openGen || !_open) return false;
+  await Promise.all([
+    mgmt && typeof mgmt.prepareHardwarePage === 'function'
+      ? Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {})
+      : Promise.resolve(),
+    settingsMod && typeof settingsMod.initSettingsOnce === 'function'
+      ? Promise.resolve(settingsMod.initSettingsOnce()).catch(() => false)
+      : Promise.resolve(),
+    dashMod && typeof dashMod.updateMediaSlots === 'function'
+      ? Promise.resolve(dashMod.updateMediaSlots(state.latestStats?.media_slots)).catch(() => {})
+      : Promise.resolve(),
+  ]);
+  if (gen !== _openGen || !_open) return false;
   tablist.replaceChildren();
   body.replaceChildren();
   const moved = [];
@@ -231,24 +269,16 @@ export async function openHardwareDrawer(sections, tab = null, hasApp = false) {
     }
     body.append(group);
   }
-  _open = { tabs, active: tabs[0], moved, returnFocus: document.activeElement };
-  showTab(tabs.includes(tab) ? tab : tabs[0]);
+  _open = { tabs, active: tabs[0], moved, returnFocus };
+  showTab(targetTab);
   pageNote();
-  document.addEventListener('keydown', onKey, true);
-  const backdrop = document.getElementById('hw-drawer-backdrop');
-  drawer.hidden = false;
-  backdrop.hidden = false;
-  document.body.classList.add('hwd-is-open');
-  requestAnimationFrame(() => {
-    drawer.classList.add('open');
-    backdrop.classList.add('open');
-  });
   document.getElementById(`hwd-tab-${_open.active}`)?.focus();
   return true;
 }
 
 /** Closes the panel: every section goes back to its place on the Hardware page. */
 export function closeHardwareDrawer() {
+  _openGen += 1;
   if (!_open) return;
   const { moved, returnFocus } = _open;
   _open = null;

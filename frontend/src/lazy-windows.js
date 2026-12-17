@@ -12,7 +12,14 @@ const _entries = {};
 const _extraPrefetch = {};
 const _PREFETCH_ALIASES = {
   fm: 'file-manager-window',
+  files: 'file-manager-window',
   kib: 'kib-window',
+  ask: 'kib-window',
+  'management-window': 'management',
+  'containers-manager-window': 'containers',
+  apps: 'containers',
+  'vm-manager-window': 'vm',
+  vms: 'vm',
 };
 // A window builds its markup with t() once, when its module first loads. A window reopened after a
 // reload (or preloaded by hovering its icon) could load before the language did, and stayed English
@@ -31,6 +38,13 @@ function wasOpen(id) {
   } catch (e) {
     return false;
   }
+}
+
+/** @type {((id: string) => any) | null} */
+let _fallbackPrefetch = null;
+
+export function setFallbackPrefetch(fn) {
+  _fallbackPrefetch = typeof fn === 'function' ? fn : null;
 }
 
 export function registerPrefetch(id, loader) {
@@ -56,10 +70,11 @@ export function prefetchWindow(id) {
   if (entry && typeof entry.prefetch === 'function') return entry.prefetch();
   const extra = _extraPrefetch[key] || _extraPrefetch[id];
   if (typeof extra === 'function') return extra();
+  if (_fallbackPrefetch) return _fallbackPrefetch(key) || (key !== id ? _fallbackPrefetch(id) : undefined);
   return undefined;
 }
 
-export function lazyWindow({ id, iconId = '', load, init, globals = [], openGlobal }) {
+export function lazyWindow({ id, iconId = '', load, init, globals = [], openGlobal, beforeEnsure = null }) {
   let chunkPromise = null;
   let promise = null;
   const stubs = {};
@@ -89,7 +104,8 @@ export function lazyWindow({ id, iconId = '', load, init, globals = [], openGlob
   };
   globals.forEach((name) => {
     const stub = async (...args) => {
-      await ensure();
+      const extra = typeof beforeEnsure === 'function' ? beforeEnsure(name, args) : null;
+      await (extra ? Promise.all([ensure(), Promise.resolve(extra).catch(() => {})]) : ensure());
       const w = /** @type {any} */ (window);
       if (w[name] && w[name] !== stub) return w[name](...args);
       return undefined;

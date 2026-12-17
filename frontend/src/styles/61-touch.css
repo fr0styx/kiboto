@@ -10,6 +10,14 @@
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]) {
     min-height: 44px;
   }
+  button,
+  [role="button"],
+  a[href],
+  .btn-pill-toggle,
+  summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
   input[type="checkbox"],
   input[type="radio"] {
     width: 22px;
@@ -179,3 +187,153 @@
     text-align: left;
   }
 }
+
+/* Phone shell launcher, tiles, tabs, loading shell, tap feedback, and GPU blur hygiene
+   (loaded on demand via responsive-lazy.css so desktop never downloads phone-only CSS) */
+.phone-launcher { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; overflow-y: auto; padding: var(--kb-space-3); z-index: 500; background: var(--bg); contain: layout style paint; }
+.phone-launcher[data-view="settings"] > :not(.phone-settings),
+.phone-launcher:not([data-view="settings"]) > .phone-settings,
+.phone-launcher[data-view="all"] > :not(.phone-all),
+.phone-launcher:not([data-view="all"]) > .phone-all {
+  content-visibility: hidden;
+  position: absolute;
+  inset: 0;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+@supports not (content-visibility: hidden) {
+  .phone-launcher[data-view="settings"] > :not(.phone-settings),
+  .phone-launcher:not([data-view="settings"]) > .phone-settings,
+  .phone-launcher[data-view="all"] > :not(.phone-all),
+  .phone-launcher:not([data-view="all"]) > .phone-all {
+    display: none;
+  }
+}
+.phone-loading-shell {
+  position: fixed;
+  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  z-index: 550;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-3);
+  padding: var(--kb-space-3);
+  background: var(--bg);
+  contain: layout style paint;
+}
+.phone-loading-shell[hidden] { display: none; }
+.phone-loading-title { margin: 0; font-size: var(--kb-fs-lg, 18px); color: var(--fg); }
+.phone-loading-rows { display: flex; flex-direction: column; gap: var(--kb-space-2); }
+.phone-settings-title { margin: 0 0 var(--kb-space-3); font-size: var(--kb-fs-lg, 18px); }
+.phone-settings-search { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--kb-space-3); padding: 0 12px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: var(--kb-glaze-5); color: var(--muted); }
+.phone-settings-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.phone-settings-search input { flex: 1; min-width: 0; padding: 10px 0; border: 0; background: transparent; outline: none; color: var(--kb-text-strong); font: inherit; font-size: 16px; }
+.phone-settings-results[hidden] { display: none; }
+.phone-launcher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kb-space-3); }
+.phone-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--kb-space-1); min-height: 92px; border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--fg); font-size: var(--kb-fs-sm); font-weight: 600; text-align: center; }
+.phone-tile .ic { width: 28px; height: 28px; }
+.phone-alerts-page { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; z-index: 600; overflow-y: auto; padding: var(--kb-space-3); background: var(--bg); display: flex; flex-direction: column; gap: var(--kb-space-3); }
+.phone-alerts-page[hidden] { display: none; }
+.phone-alerts-head { display: flex; justify-content: space-between; align-items: center; }
+.phone-alerts-head h2 { margin: 0; font-size: var(--kb-fs-lg, 18px); }
+.phone-alerts-close { min-width: 44px; min-height: 44px; border: none; background: none; color: var(--fg); font-size: 24px; }
+.phone-alerts-log { align-self: flex-start; }
+.phone-health { margin-bottom: var(--kb-space-3); }
+.phone-health .ov-item .btn-pill-toggle { flex-shrink: 0; }
+.phone-status { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--kb-space-2); margin-bottom: var(--kb-space-3); }
+.phone-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--kb-space-2) var(--kb-space-3); border-radius: var(--kb-radius); border: 1px solid var(--kb-line); background: var(--card); }
+.phone-stat-label { font-size: var(--kb-fs-xs); color: var(--muted); }
+.phone-stat-val { font-size: var(--kb-fs); font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone-tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; background: none; border: none; color: var(--muted); font-size: var(--kb-fs-xs); }
+.phone-tab .ic { width: 22px; height: 22px; color: inherit; }
+.phone-tab.is-current { color: var(--lt-ink-brand, var(--brand)); font-weight: 700; }
+.phone-tab.is-current::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: currentColor; }
+.phone-tile,
+.phone-tab,
+.phone-back {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.phone-tabs,
+.phone-tile,
+.fm-row,
+.fm-grid-card,
+.pa-tile {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .phone-tab,
+  .phone-tile,
+  .phone-back {
+    transition: transform 80ms ease-out, opacity 80ms ease-out;
+  }
+  .phone-tab:active,
+  .phone-tile:active,
+  .phone-back:active {
+    transform: scale(0.96);
+    opacity: 0.84;
+  }
+}
+:root body.phone-shell #phone-widgets #desktop-widgets-container .desktop-widget,
+:root body.phone-shell #phone-widgets .desktop-widget,
+:root body.phone-shell #confirm-toast-modal {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--card);
+}
+:root body.phone-shell #confirm-toast-backdrop,
+:root body.phone-shell .quicklook-modal-overlay {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(var(--kb-scrim-rgb), 0.65);
+}
+:root body.phone-shell #notif-center-panel,
+:root body.phone-shell .quicklook-modal-overlay .quicklook-modal {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--bg);
+}
+
+/* Pages: full screen between the top bar and the tabs, opaque (the launcher is underneath) */
+.phone-shell .os-window, .phone-shell .file-manager-window, .phone-shell #management-window, .phone-shell #containers-manager-window {
+  position: fixed;
+  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+}
+:root body.phone-shell .ap-backdrop { bottom: calc(61px + env(safe-area-inset-bottom, 0px)); }
+.phone-back[hidden] { display: none; }
+body.phone-page-open .suite-navbar .suite-brand { visibility: hidden; }
+/* A quieter top bar: the stacked-layout switch and the easter egg are desktop things */
+body.phone-shell #mobile-view-toggle-btn, body.phone-shell .suite-badge { display: none; }
+:root body.phone-shell .quicklook-modal-overlay {
+  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+}
+:root body.phone-shell .quicklook-modal-overlay .quicklook-modal {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+}
+/* Section headers with an action button wrap instead of pushing it off screen */
+body.phone-shell .mgmt-card-intro { flex-wrap: wrap; gap: var(--kb-space-2); }
+
+/* Navigation is the launcher, Back and the tabs: no sidebar strip or window buttons in pages */
+body.phone-shell #management-modal-overlay .mgmt-sidebar { display: none; }
+/* (the stacked layout forces their display; Back still uses the close button behind the scenes) */
+body.phone-shell .management-window-header .win-btn,
+body.phone-shell .os-window-header .win-btn { visibility: hidden; pointer-events: none; }
+/* A window that draws its own header on a phone (a big title with its buttons: data-phone-head) drops
+   its title strip: under the phone's top bar it would only repeat the app's name */
+body.phone-shell [data-phone-head] > .os-window-header { display: none; }
+/* Videos and Photos ask for 340px: on a 320px phone they ran 20px past the edge (OS9-UI-23k) */
+body.phone-shell .os-window { min-width: 0; }

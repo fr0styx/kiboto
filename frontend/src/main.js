@@ -3,7 +3,12 @@
  * Modular architecture orchestrating telemetry streaming, layout management, and desktop widgets.
  */
 import { installHiddenPause, pageHidden } from './hidden-pause.js';
-import { ensureManagementDom, onManagementDom } from './management-dom.js';
+import {
+  ensureManagementDom,
+  ensureManagementSection,
+  onManagementDom,
+  resolveLazySectionId,
+} from './management-dom.js';
 import { ensureDrawerDom, whenDrawerDom } from './drawer-dom.js';
 import './style.css';
 
@@ -54,6 +59,7 @@ import './modals.js';
 import {
   initDockSystem,
   DockManager,
+  prefetchKnownApp,
   restoreOpenWindowsState,
   setWindowRestorationComplete,
 } from './components/dock.js';
@@ -84,10 +90,10 @@ import { applyDashboardLayout, fetchDashboardLayout, fitMiniPreviewScale } from 
 import { initWallpapers, loadWallpapers } from './components/wallpapers.js';
 import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
-import { lazyWindow, whenTextsReady } from './lazy-windows.js';
+import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
 import { initJobsCentre } from './components/jobs-centre.js';
 import { initRouter, openRoute } from './router.js';
-import { initPhoneShell } from './components/phone-shell.js';
+import { initPhoneShell, warmPhoneApps } from './components/phone-shell.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
 import { installWindowFocus } from './window-focus.js';
@@ -367,8 +373,9 @@ export function startSSE() {
 
 /** forDesktopUser from load-when.js, loaded when first needed: it is only used once the page has
  *  settled, so it stays out of the first load (FE-01 budget). */
+const loadWhen = () => import('./load-when.js');
 function forDesktopUser(fn, doc, flags) {
-  return import('./load-when.js').then((m) => m.forDesktopUser(fn, doc, flags));
+  return loadWhen().then((m) => m.forDesktopUser(fn, doc, flags));
 }
 
 /** The pages that never fetch the desktop's windows ahead of use (NPERF-5). */
@@ -464,6 +471,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (auth.hasToken()) loadRestOfLanguage();
   const textsReady = initI18n();
   whenTextsReady(textsReady.then(textsComplete)); // windows build their markup once the whole language is in
+  setFallbackPrefetch(prefetchKnownApp);
   initDockSystem();
   installDialogChrome();
   installWindowFocus(DockManager);
@@ -492,6 +500,10 @@ document.addEventListener('DOMContentLoaded', () => {
     init: 'initManagement',
     globals: ['openManagementWindow', 'openManagementSection'],
     openGlobal: 'openManagementWindow',
+    beforeEnsure: (_name, args) => {
+      const secId = resolveLazySectionId(args[0]) || resolveLazySectionId(args[1]);
+      return secId ? ensureManagementSection(secId) : null;
+    },
   });
   lazyWindow({
     id: 'kib-window',
@@ -511,7 +523,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
   // Mission Control warms up once the first 10 s have passed (load-when.js: idleLoad, NPERF-5)
-  import('./load-when.js').then((m) =>
+  loadWhen().then((m) =>
     m.idleLoad(
       () =>
         m.forDesktopUser(
@@ -546,7 +558,16 @@ document.addEventListener('DOMContentLoaded', () => {
     openGlobal: 'openFileManager',
   });
   (window.requestIdleCallback || ((fn) => setTimeout(fn, 1500)))(
-    () => forDesktopUser(() => ensureFiles(), document, desktopFlags()),
+    () => {
+      forDesktopUser(() => ensureFiles(), document, desktopFlags());
+      loadWhen()
+        .then((m) => {
+          if (!m.phoneIdleWarmupOk(document, desktopFlags())) return;
+          prefetchWindow('file-manager-window')?.catch?.(() => {});
+          warmPhoneApps();
+        })
+        .catch(() => {});
+    },
     { timeout: 3000 }
   );
   // The VM manager (~220 kB) loads the first time it's opened (FE-02)

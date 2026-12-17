@@ -352,12 +352,14 @@ export const centerContext = {
   },
 };
 
+export const warmNotifCenter = () => import('../notif-center/center.js');
+
 /** Draws the panel: its code loads the first time the bell opens (never with the page). */
 export function renderNotificationCenter() {
   const panel = document.getElementById('notif-center-panel');
   if (!panel || !state.latestStats) return Promise.resolve(false);
   if (panel.style.display === 'none' || panel.style.display === '') return Promise.resolve(false);
-  return import('../notif-center/center.js')
+  return warmNotifCenter()
     .then((m) => {
       m.renderCenter(panel, centerContext);
       return true;

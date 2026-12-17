@@ -129,7 +129,7 @@ export function openMenu(host, anchor, entries, title, run, lines = /** @type {s
     }
   });
   document.addEventListener('mousedown', outside, true);
-  document.addEventListener('touchstart', outside, true);
+  document.addEventListener('touchstart', outside, { capture: true, passive: true });
   /** @type {HTMLElement | null} */ (
     box.querySelector('.vapp-menu-item') || box.querySelector('.vapp-menu-sheet')
   )?.focus();

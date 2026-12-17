@@ -23,6 +23,20 @@ import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
 
+let _saveQueued = false;
+function scheduleSaveOpenWindowsState() {
+  if (!document.body?.classList?.contains('phone-shell')) return void saveOpenWindowsState();
+  if (_saveQueued) return;
+  _saveQueued = true;
+  const run = () => {
+    _saveQueued = false;
+    saveOpenWindowsState();
+  };
+  typeof window !== 'undefined' && window.requestIdleCallback
+    ? window.requestIdleCallback(run, { timeout: 1000 })
+    : setTimeout(run, 0);
+}
+
 export const DockManager = {
   windows: {},
   activeId: null,
@@ -242,7 +256,7 @@ export const DockManager = {
     this.render();
     if (!initialMinimized) {
       restoredWindowOpened(id);
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -251,7 +265,7 @@ export const DockManager = {
   forgetOnReload(id) {
     if (!this.windows[id]) return;
     this.windows[id].transient = true;
-    saveOpenWindowsState();
+    scheduleSaveOpenWindowsState();
   },
 
   unregister(id) {
@@ -277,7 +291,7 @@ export const DockManager = {
       }
       if (this.activeId === id) this.activeId = null;
       this.render();
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -295,7 +309,7 @@ export const DockManager = {
         innerWin.style.setProperty('display', 'none', 'important');
       }
       this.render();
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -341,7 +355,7 @@ export const DockManager = {
       }
       this.render();
       restoredWindowOpened(id);
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -424,6 +438,7 @@ export const DockManager = {
   },
 
   render() {
+    if (document.body?.classList?.contains('phone-shell')) return;
     syncDesktopTabOrder(this.windows);
     const dockContainer = document.getElementById('os-dock-container');
     const dock = document.getElementById('os-dock');

@@ -47,7 +47,7 @@ import {
   saveWindowBounds,
   setWindowRestorationComplete,
 } from './dock/window-state.js';
-export { KNOWN_APPS, showDockItemContextMenu, toggleFmWindowSwitcher } from './dock/apps.js';
+export { KNOWN_APPS, prefetchKnownApp, showDockItemContextMenu, toggleFmWindowSwitcher } from './dock/apps.js';
 export { openConsoleWindow, toggleConsoleMaximize } from './dock/console-window.js';
 export { initDraggableDesktopIcons } from './dock/desktop-icons.js';
 export { DockManager } from './dock/dock-manager.js';

@@ -26,8 +26,40 @@ export function isManagementDomReady() {
   return !!document.getElementById('management-modal-overlay');
 }
 
+const LAZY_MAP = {
+  ai: 'mgmt-sec-ai',
+  kib: 'mgmt-sec-ai',
+  appearance: 'mgmt-sec-wallpaper',
+  wallpaper: 'mgmt-sec-wallpaper',
+  power: 'mgmt-sec-ups',
+  ups: 'mgmt-sec-ups',
+  away: 'mgmt-sec-away',
+  sharing: 'mgmt-sec-away',
+  network: 'mgmt-sec-network',
+  ports: 'mgmt-sec-network',
+  performance: 'mgmt-sec-activity',
+  events: 'mgmt-sec-activity',
+  system: 'mgmt-sec-system',
+  shares: 'mgmt-sec-shares',
+  folders: 'mgmt-sec-shares',
+  'mgmt-pane-storage-shares': 'mgmt-sec-shares',
+  'mgmt-pane-network-wireguard': 'mgmt-sec-away',
+  'mgmt-pane-network': 'mgmt-sec-network',
+  'mgmt-pane-events': 'mgmt-sec-activity',
+  'mgmt-pane-metrics': 'mgmt-sec-activity',
+};
+
 export function isLazyManagementSection(sectionId) {
   return Boolean(sectionId && SECTION_LOADERS.has(sectionId));
+}
+
+export function resolveLazySectionId(id) {
+  if (!id || typeof id !== 'string') return null;
+  if (SECTION_LOADERS.has(id)) return id;
+  if (LAZY_MAP[id]) return LAZY_MAP[id];
+  if (id.startsWith('mgmt-pane-ai-')) return 'mgmt-sec-ai';
+  if (id.startsWith('mgmt-pane-sys-')) return 'mgmt-sec-system';
+  return null;
 }
 
 export function isManagementSectionReady(sectionId) {

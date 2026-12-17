@@ -22,19 +22,10 @@ body.phone-shell #desktop-icons-container,
 body.phone-shell #os-dock-container,
 body.phone-shell .getting-started-card { visibility: hidden; pointer-events: none; }
 
-/* Pages: full screen between the top bar and the tabs, opaque (the launcher is underneath) */
-.phone-shell .os-window, .phone-shell .file-manager-window, .phone-shell #management-window, .phone-shell #containers-manager-window {
-  position: fixed;
-  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  max-height: none;
-  border-radius: 0;
-}
+
 body.phone-shell #management-modal-overlay #management-window,
 body.phone-shell .os-window,
-body.phone-shell .file-manager-window { background-color: var(--bg); backdrop-filter: none; }
+body.phone-shell .file-manager-window { background-color: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* ... and they end above the tabs, whatever loads later. The stacked sheet (loaded on demand, after
    this one) ends windows and dialogs 56px from the bottom with !important, so every page ran 5px
    under the tab bar (60px + its 1px top line): the Kib message box, the Files bars and Settings' foot
@@ -52,61 +43,26 @@ body.phone-shell .file-manager-window { background-color: var(--bg); backdrop-fi
 }
 /* Add a person too: its backdrop lay over the tabs at their own z-index, so no tab could be tapped
    (a tab tapped over a dialog closes it and opens the tab, phone-shell.js) */
-:root body.phone-shell .ap-backdrop { bottom: calc(61px + env(safe-area-inset-bottom, 0px)); }
 
-.phone-launcher { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; overflow-y: auto; padding: var(--kb-space-3); z-index: 500; background: var(--bg); }
-/* Home: the person's widgets, as on the desktop; the Settings tab: every section as a tile */
-.phone-launcher[data-view="settings"] > :not(.phone-settings) { display: none; }
-.phone-launcher:not([data-view="settings"]) .phone-settings { display: none; }
-.phone-settings-title { margin: 0 0 var(--kb-space-3); font-size: var(--kb-fs-lg, 18px); }
-/* "Search settings" above the list (SET-20): the results take the tiles' place while it has words */
-.phone-settings-search { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 var(--kb-space-3); padding: 0 12px; border: 1px solid var(--kb-line-14); border-radius: 10px; background: var(--kb-glaze-5); color: var(--muted); }
-.phone-settings-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.phone-settings-search input { flex: 1; min-width: 0; padding: 10px 0; border: 0; background: transparent; outline: none; color: var(--kb-text-strong); font: inherit; font-size: 16px; }
-.phone-settings-results[hidden] { display: none; }
+
+
 html.has-auth-session body.phone-shell #phone-widgets #desktop-widgets-container {
   visibility: visible; pointer-events: auto; position: relative !important; inset: auto !important;
   height: auto !important; max-height: none !important; margin: var(--kb-space-3) 0 0;
   grid-template-columns: minmax(0, 1fr) !important; /* one widget per row: two cut their titles */
 }
-.phone-launcher-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--kb-space-3); }
-.phone-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--kb-space-1); min-height: 92px; border-radius: var(--kb-radius); border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--fg); font-size: var(--kb-fs-sm); font-weight: 600; text-align: center; }
-.phone-tile .ic { width: 28px; height: 28px; }
 
-/* The Alerts tab: what needs attention (UX-37) */
-.phone-alerts-page { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; z-index: 600; overflow-y: auto; padding: var(--kb-space-3); background: var(--bg); display: flex; flex-direction: column; gap: var(--kb-space-3); }
-.phone-alerts-page[hidden] { display: none; }
-.phone-alerts-head { display: flex; justify-content: space-between; align-items: center; }
-.phone-alerts-head h2 { margin: 0; font-size: var(--kb-fs-lg, 18px); }
-.phone-alerts-close { min-width: 44px; min-height: 44px; border: none; background: none; color: var(--fg); font-size: 24px; }
-.phone-alerts-log { align-self: flex-start; }
-
-/* What the desktop widgets showed, in one line of numbers */
-.phone-health { margin-bottom: var(--kb-space-3); }
-.phone-health .ov-item .btn-pill-toggle { flex-shrink: 0; }
-.phone-status { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--kb-space-2); margin-bottom: var(--kb-space-3); }
-.phone-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--kb-space-2) var(--kb-space-3); border-radius: var(--kb-radius); border: 1px solid var(--kb-line); background: var(--card); }
-.phone-stat-label { font-size: var(--kb-fs-xs); color: var(--muted); }
-.phone-stat-val { font-size: var(--kb-fs); font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .phone-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10050; display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--lt-b-0a1113f5, rgba(10, 17, 19, 0.96)); border-top: 1px solid var(--kb-line-strong); }
-.phone-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; background: none; border: none; color: var(--muted); font-size: var(--kb-fs-xs); }
-/* The icon follows its tab: grey like the word under it, and only the current tab in the brand
-   colour, with a line above it (every icon used to be in the brand colour, so the current tab
-   stood out by its word alone). */
-.phone-tab { position: relative; }
-.phone-tab .ic { width: 22px; height: 22px; color: inherit; }
-.phone-tab.is-current { color: var(--lt-ink-brand, var(--brand)); font-weight: 700; }
-.phone-tab.is-current::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: currentColor; }
+
 
 /* Back takes the brand's place in the top bar while a page is open */
 .phone-back { position: fixed; top: 4px; left: 8px; z-index: 10060; min-height: 40px; padding: 0 var(--kb-space-3); border-radius: 20px; border: 1px solid var(--kb-line-strong); background: var(--lt-b-0a1113eb, rgba(10, 17, 19, 0.92)); color: var(--fg); font-size: var(--kb-fs); font-weight: 600; }
-.phone-back[hidden] { display: none; }
-body.phone-page-open .suite-navbar .suite-brand { visibility: hidden; }
+
+
 body.theme-light .phone-tabs, body.theme-light .phone-back { background: rgba(255, 255, 255, 0.96); }
 
-/* A quieter top bar: the stacked-layout switch and the easter egg are desktop things */
-body.phone-shell #mobile-view-toggle-btn, body.phone-shell .suite-badge { display: none; }
+
 
 /* Messages come in at the top, just under the top bar (phone-shell.js measures where it ends), in
    front of everything; the stacked layout's "66px from the bottom" put them under the tabs. :root
@@ -121,16 +77,7 @@ body.phone-shell #mobile-view-toggle-btn, body.phone-shell .suite-badge { displa
 /* Quick Look (photos, files) fills the page between the top bar and the tabs, like any page: as a
    full-screen overlay under the tabs (z-index 9600 < 10050), the strip of the next photos at its foot
    was hidden behind them. :root: wins over the tablet and stacked sheets loaded later. */
-:root body.phone-shell .quicklook-modal-overlay {
-  inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0;
-}
-:root body.phone-shell .quicklook-modal-overlay .quicklook-modal {
-  width: 100%;
-  max-width: 100%;
-  height: 100%;
-  max-height: none;
-  border-radius: 0;
-}
+
 /* maximised it is the same page: its full-screen rule (!important, under the tabs) does not apply here */
 :root body.phone-shell .quicklook-modal-overlay .quicklook-modal.maximized {
   inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0 !important;
@@ -140,19 +87,7 @@ body.phone-shell #mobile-view-toggle-btn, body.phone-shell .suite-badge { displa
   max-height: none !important;
 }
 
-/* Section headers with an action button wrap instead of pushing it off screen */
-body.phone-shell .mgmt-card-intro { flex-wrap: wrap; gap: var(--kb-space-2); }
 
-/* Navigation is the launcher, Back and the tabs: no sidebar strip or window buttons in pages */
-body.phone-shell #management-modal-overlay .mgmt-sidebar { display: none; }
-/* (the stacked layout forces their display; Back still uses the close button behind the scenes) */
-body.phone-shell .management-window-header .win-btn,
-body.phone-shell .os-window-header .win-btn { visibility: hidden; pointer-events: none; }
-/* A window that draws its own header on a phone (a big title with its buttons: data-phone-head) drops
-   its title strip: under the phone's top bar it would only repeat the app's name */
-body.phone-shell [data-phone-head] > .os-window-header { display: none; }
-/* Videos and Photos ask for 340px: on a 320px phone they ran 20px past the edge (OS9-UI-23k) */
-body.phone-shell .os-window { min-width: 0; }
 
 /* Kib's chat on a phone is drawn by its own lazy sheets (kibcv-a, KibPhone board) */
 
@@ -167,6 +102,7 @@ body.phone-shell .os-window { min-width: 0; }
   -webkit-user-select: none;
   user-select: none;
 }
+
 
 /* The "About <file>" chip in Ask Kib */
 .ai-chat-focus { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--card-hi); border: 1px solid var(--track); color: var(--fg); font-size: var(--kb-fs-xs); }
@@ -211,23 +147,6 @@ body.phone-shell .os-window { min-width: 0; }
 .metrics-chart-state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .metrics-chart-state[hidden] { display: none; }
 
-/* FEAT-13: encrypted folders */
-.ef-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
-.ef-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--track); border-radius: 8px; font-size: var(--kb-fs-xs); }
-.ef-where { grid-column: 1; }
-.ef-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.ef-state { font-size: var(--kb-fs-xs); padding: 1px 6px; border-radius: 999px; background: var(--card-hi); }
-.ef-open { color: var(--ok2); }
-.ef-locked { color: var(--muted); }
-.ef-create { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--track); border-radius: 8px; padding: 10px; font-size: var(--kb-fs-xs); }
-.ef-create .ef-actions { grid-column: auto; grid-row: auto; justify-content: flex-start; }
-.ef-field { display: grid; grid-template-columns: minmax(110px, 30%) 1fr; gap: 8px; align-items: center; }
-.ef-keep { display: inline-flex; gap: 4px; align-items: center; }
-.ef-hint { margin: 0; line-height: 1.4; }
-.ef-adopt { margin-top: 8px; font-size: var(--kb-fs-xs); }
-.ef-recovery { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--warn); border-radius: 8px; font-size: var(--kb-fs-xs); }
-.ef-key { font-family: var(--font-mono); word-break: break-all; padding: 6px 8px; background: var(--card-hi); border-radius: 6px; user-select: all; }
-@media (max-width: 600px) { .ef-row { grid-template-columns: 1fr; } .ef-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; } .ef-field { grid-template-columns: 1fr; } }
 
 /* SET-12: the status box says its state with an icon and a word, and keeps its place while it checks */
 .mgmt-status-summary { min-height: 68px; }
