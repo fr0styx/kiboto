@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1508 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1512 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1480,6 +1480,15 @@ request and response schemas.
 | `POST` | `/api/v1/storage/zfs` | any of `storage:admin`, `system:config` | Kiboto OS: adds ZFS (Debian's zfs-dkms, built for the running kernel, and its tools) in a job of its own through the host door's `package… |
 | `GET` | `/api/v1/storage/zfs/arc` | `storage:read` | Returns live OpenZFS ARC and L2ARC cache telemetry and current memory cap |
 | `PUT` | `/api/v1/storage/zfs/arc` | `storage:admin` | Sets the ZFS ARC memory cap live (0 = automatic default) and persists it for boot |
+
+### Sync
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/sync-hub/conflicts/resolve` | any of `system:config`, `shares:manage`, `shares:user_write` | Resolve a pending sync conflict by keeping NAS, Device/Cloud, or both copies |
+| `GET` | `/api/v1/sync-hub/overview` | any of `shares:manage`, `shares:user_write`, `system:config` | Return unified, spindown-safe overview across cloud sync, devices, and conflicts |
+| `PUT` | `/api/v1/sync-hub/pairs/{pair_id}/pause` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Pause or resume a sync pair |
+| `POST` | `/api/v1/sync-hub/pairs/{pair_id}/run` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Trigger an on-demand sync run for an approved, unpaused cloud sync pair |
 
 ### System
 

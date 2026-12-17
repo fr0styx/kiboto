@@ -27,6 +27,11 @@ export const ROUTES = {
   'security-hub': () => KibotoEventBus.emit('app:open', { id: 'security-hub' }),
   notes: () => KibotoEventBus.emit('app:open', { id: 'notes' }),
   papers: () => KibotoEventBus.emit('app:open', { id: 'papers' }),
+  sync: () => KibotoEventBus.emit('app:open', { id: 'sync' }),
+  'sync/overview': () => KibotoEventBus.emit('app:open', { id: 'sync', arg: { tab: 'overview' } }),
+  'sync/cloud': () => KibotoEventBus.emit('app:open', { id: 'sync', arg: { tab: 'cloud' } }),
+  'sync/devices': () => KibotoEventBus.emit('app:open', { id: 'sync', arg: { tab: 'devices' } }),
+  'sync/conflicts': () => KibotoEventBus.emit('app:open', { id: 'sync', arg: { tab: 'conflicts' } }),
   storage: () => window.openManagementSection?.('mgmt-sec-storage'),
   drives: () => KibotoEventBus.emit('modal:smart:open', null),
   // a drive taken out of use: Drive Health on it with its replacement guide over it (the Overview's Open)
@@ -113,6 +118,7 @@ const ARG_RE = {
   calendar: /^(\d{4}-\d{2}-\d{2}|f[0-9a-f]{16})$/,
   monitor: /^(overview|history|processes|storage|connections)$/,
   'apps/app': /./,
+  sync: /^(overview|cloud|devices|conflicts)$/,
 };
 
 // a page of Settings (setui-a): #/settings/storage/drives, or a group alone, #/settings/storage

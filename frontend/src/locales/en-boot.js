@@ -882,6 +882,8 @@ export default {
   "stk.risk_msg": "This Compose file came from an AI answer and asks for:\n{risks}",
   "stm.found": "{count, plural, one {# result} other {# results}}",
   "stm.hid_note": "{count, plural, one {# app is hidden from Start. Search finds it.} other {# apps are hidden from Start. Search finds them.}}",
+  "sy.tb_conflicts": "{n, plural, one {# sync conflict} other {# sync conflicts}}",
+  "sy.tb_syncing": "{n, plural, one {Syncing #} other {Syncing #}}",
   "sys.drives_standby": "{count, plural, one {# drive} other {# drives}} ({standby} asleep)",
   "sys.kernel": "Kernel {platform}",
   "sysu.secure_boot_waiting": "One step is left at this machine's own screen: restart it, and when a blue screen asks to \"Perform MOK management\", choose Enroll MOK and type the code shown on that screen. Storage pools are ready after that.",

@@ -5855,6 +5855,107 @@
     "title": "CloudOpenRequest",
     "type": "object"
    },
+   "CloudPairOut": {
+    "properties": {
+     "can_run": {
+      "title": "Can Run",
+      "type": "boolean"
+     },
+     "direction": {
+      "enum": [
+       "two-way",
+       "push",
+       "pull"
+      ],
+      "title": "Direction",
+      "type": "string"
+     },
+     "every_hours": {
+      "title": "Every Hours",
+      "type": "integer"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "ignore_filters": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Ignore Filters",
+      "type": "array"
+     },
+     "last_result": {
+      "default": "",
+      "title": "Last Result",
+      "type": "string"
+     },
+     "last_sync": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Sync"
+     },
+     "local_path": {
+      "title": "Local Path",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     },
+     "provider": {
+      "title": "Provider",
+      "type": "string"
+     },
+     "remote_path": {
+      "title": "Remote Path",
+      "type": "string"
+     },
+     "remote_type": {
+      "title": "Remote Type",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "provider",
+     "remote_type",
+     "local_path",
+     "remote_path",
+     "direction",
+     "every_hours",
+     "status",
+     "state",
+     "paused",
+     "running",
+     "can_run"
+    ],
+    "title": "CloudPairOut",
+    "type": "object"
+   },
    "CloudServerRequest": {
     "properties": {
      "export": {
@@ -6069,6 +6170,49 @@
     "title": "ConfigBackupRequest",
     "type": "object"
    },
+   "ConfiguredRemoteOut": {
+    "properties": {
+     "is_mounted": {
+      "default": false,
+      "title": "Is Mounted",
+      "type": "boolean"
+     },
+     "kind": {
+      "default": "cloud",
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner": {
+      "default": "",
+      "title": "Owner",
+      "type": "string"
+     },
+     "provider": {
+      "default": "",
+      "title": "Provider",
+      "type": "string"
+     },
+     "state": {
+      "default": "",
+      "title": "State",
+      "type": "string"
+     },
+     "type": {
+      "default": "",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "ConfiguredRemoteOut",
+    "type": "object"
+   },
    "ConfirmHostIpConfigEndpointResponse": {
     "additionalProperties": true,
     "description": "POST /network/host/confirm",
@@ -6122,6 +6266,32 @@
      "action"
     ],
     "title": "ConfirmationTokenRequest",
+    "type": "object"
+   },
+   "ConflictVersionOut": {
+    "properties": {
+     "label": {
+      "default": "",
+      "title": "Label",
+      "type": "string"
+     },
+     "mtime": {
+      "default": 0.0,
+      "title": "Mtime",
+      "type": "number"
+     },
+     "path": {
+      "default": "",
+      "title": "Path",
+      "type": "string"
+     },
+     "size": {
+      "default": 0,
+      "title": "Size",
+      "type": "integer"
+     }
+    },
+    "title": "ConflictVersionOut",
     "type": "object"
    },
    "ConnectIn": {
@@ -55893,6 +56063,47 @@
     "title": "PauseCopyResponse",
     "type": "object"
    },
+   "PausePairIn": {
+    "properties": {
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "paused"
+    ],
+    "title": "PausePairIn",
+    "type": "object"
+   },
+   "PausePairOut": {
+    "properties": {
+     "pair_id": {
+      "title": "Pair Id",
+      "type": "string"
+     },
+     "pair_status": {
+      "title": "Pair Status",
+      "type": "string"
+     },
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "pair_id",
+     "paused",
+     "pair_status"
+    ],
+    "title": "PausePairOut",
+    "type": "object"
+   },
    "PeopleIn": {
     "properties": {
      "people": {
@@ -71069,6 +71280,69 @@
     "title": "ResizeVmDiskResponse2",
     "type": "object"
    },
+   "ResolveConflictIn": {
+    "properties": {
+     "conflict_id": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Conflict Id",
+      "type": "string"
+     },
+     "resolution": {
+      "enum": [
+       "keep_nas",
+       "keep_device",
+       "keep_both"
+      ],
+      "title": "Resolution",
+      "type": "string"
+     }
+    },
+    "required": [
+     "conflict_id",
+     "resolution"
+    ],
+    "title": "ResolveConflictIn",
+    "type": "object"
+   },
+   "ResolveConflictOut": {
+    "properties": {
+     "conflict_id": {
+      "title": "Conflict Id",
+      "type": "string"
+     },
+     "kept_path": {
+      "title": "Kept Path",
+      "type": "string"
+     },
+     "remaining_conflicts": {
+      "title": "Remaining Conflicts",
+      "type": "integer"
+     },
+     "resolution": {
+      "enum": [
+       "keep_nas",
+       "keep_device",
+       "keep_both"
+      ],
+      "title": "Resolution",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "conflict_id",
+     "resolution",
+     "kept_path",
+     "remaining_conflicts"
+    ],
+    "title": "ResolveConflictOut",
+    "type": "object"
+   },
    "RestartVmResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/restart",
@@ -72166,6 +72440,29 @@
      "share"
     ],
     "title": "RunNowResponse",
+    "type": "object"
+   },
+   "RunPairOut": {
+    "properties": {
+     "pair_id": {
+      "title": "Pair Id",
+      "type": "string"
+     },
+     "simulated": {
+      "title": "Simulated",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "pair_id",
+     "simulated"
+    ],
+    "title": "RunPairOut",
     "type": "object"
    },
    "SFTPSettings": {
@@ -76040,6 +76337,39 @@
     "title": "SyncAllCalendarFeedsResponseFeedsItem",
     "type": "object"
    },
+   "SyncCapabilitiesOut": {
+    "properties": {
+     "can_manage_cloud": {
+      "title": "Can Manage Cloud",
+      "type": "boolean"
+     },
+     "can_manage_devices": {
+      "title": "Can Manage Devices",
+      "type": "boolean"
+     },
+     "can_resolve_conflicts": {
+      "title": "Can Resolve Conflicts",
+      "type": "boolean"
+     },
+     "is_admin": {
+      "title": "Is Admin",
+      "type": "boolean"
+     },
+     "webdav_url": {
+      "title": "Webdav Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "can_manage_cloud",
+     "can_manage_devices",
+     "can_resolve_conflicts",
+     "is_admin",
+     "webdav_url"
+    ],
+    "title": "SyncCapabilitiesOut",
+    "type": "object"
+   },
    "SyncComputerOut": {
     "properties": {
      "folders": {
@@ -76080,6 +76410,87 @@
     "title": "SyncComputerOut",
     "type": "object"
    },
+   "SyncConflictOut": {
+    "properties": {
+     "detected_at": {
+      "title": "Detected At",
+      "type": "number"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "nas_version": {
+      "$ref": "#/components/schemas/ConflictVersionOut"
+     },
+     "other_version": {
+      "$ref": "#/components/schemas/ConflictVersionOut"
+     },
+     "pair_id": {
+      "title": "Pair Id",
+      "type": "string"
+     },
+     "pair_name": {
+      "title": "Pair Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "source": {
+      "enum": [
+       "cloud",
+       "device"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "source_label": {
+      "title": "Source Label",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "pair_id",
+     "pair_name",
+     "path",
+     "filename",
+     "source",
+     "source_label",
+     "nas_version",
+     "other_version",
+     "detected_at",
+     "status"
+    ],
+    "title": "SyncConflictOut",
+    "type": "object"
+   },
+   "SyncDevicesOut": {
+    "properties": {
+     "syncthing": {
+      "$ref": "#/components/schemas/SyncthingOverviewOut"
+     },
+     "webdav": {
+      "$ref": "#/components/schemas/WebdavOverviewOut"
+     }
+    },
+    "required": [
+     "syncthing",
+     "webdav"
+    ],
+    "title": "SyncDevicesOut",
+    "type": "object"
+   },
    "SyncFolderOut": {
     "properties": {
      "label": {
@@ -76103,6 +76514,71 @@
      "state"
     ],
     "title": "SyncFolderOut",
+    "type": "object"
+   },
+   "SyncOverviewOut": {
+    "properties": {
+     "active_count": {
+      "title": "Active Count",
+      "type": "integer"
+     },
+     "capabilities": {
+      "$ref": "#/components/schemas/SyncCapabilitiesOut"
+     },
+     "cloud_pairs": {
+      "items": {
+       "$ref": "#/components/schemas/CloudPairOut"
+      },
+      "title": "Cloud Pairs",
+      "type": "array"
+     },
+     "configured_remotes": {
+      "items": {
+       "$ref": "#/components/schemas/ConfiguredRemoteOut"
+      },
+      "title": "Configured Remotes",
+      "type": "array"
+     },
+     "conflict_count": {
+      "title": "Conflict Count",
+      "type": "integer"
+     },
+     "conflicts": {
+      "items": {
+       "$ref": "#/components/schemas/SyncConflictOut"
+      },
+      "title": "Conflicts",
+      "type": "array"
+     },
+     "devices": {
+      "$ref": "#/components/schemas/SyncDevicesOut"
+     },
+     "is_syncing": {
+      "title": "Is Syncing",
+      "type": "boolean"
+     },
+     "resolved_count": {
+      "title": "Resolved Count",
+      "type": "integer"
+     },
+     "spindown_safe": {
+      "title": "Spindown Safe",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "active_count",
+     "is_syncing",
+     "conflict_count",
+     "resolved_count",
+     "spindown_safe",
+     "cloud_pairs",
+     "configured_remotes",
+     "devices",
+     "conflicts",
+     "capabilities"
+    ],
+    "title": "SyncOverviewOut",
     "type": "object"
    },
    "SyncPairIn": {
@@ -76157,6 +76633,125 @@
      "remote"
     ],
     "title": "SyncPairIn",
+    "type": "object"
+   },
+   "SyncthingComputerOut": {
+    "properties": {
+     "folders": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner": {
+      "default": "",
+      "title": "Owner",
+      "type": "string"
+     },
+     "state": {
+      "default": "offline",
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "SyncthingComputerOut",
+    "type": "object"
+   },
+   "SyncthingFolderOut": {
+    "properties": {
+     "id": {
+      "default": "",
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "default": "",
+      "title": "Label",
+      "type": "string"
+     },
+     "path": {
+      "default": "",
+      "title": "Path",
+      "type": "string"
+     },
+     "state": {
+      "default": "not_shared",
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "title": "SyncthingFolderOut",
+    "type": "object"
+   },
+   "SyncthingOverviewOut": {
+    "properties": {
+     "computers": {
+      "items": {
+       "$ref": "#/components/schemas/SyncthingComputerOut"
+      },
+      "title": "Computers",
+      "type": "array"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "device_id": {
+      "default": "",
+      "title": "Device Id",
+      "type": "string"
+     },
+     "folders": {
+      "items": {
+       "$ref": "#/components/schemas/SyncthingFolderOut"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "problem": {
+      "default": "",
+      "title": "Problem",
+      "type": "string"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "web_port": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Web Port"
+     }
+    },
+    "required": [
+     "installed",
+     "running",
+     "connected"
+    ],
+    "title": "SyncthingOverviewOut",
     "type": "object"
    },
    "SyslogIn": {
@@ -84259,6 +84854,44 @@
      }
     },
     "title": "WebdavConfigRequest",
+    "type": "object"
+   },
+   "WebdavOverviewOut": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "port": {
+      "title": "Port",
+      "type": "integer"
+     },
+     "proxy_url": {
+      "title": "Proxy Url",
+      "type": "string"
+     },
+     "read_only": {
+      "default": false,
+      "title": "Read Only",
+      "type": "boolean"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "username": {
+      "default": "",
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "enabled",
+     "running",
+     "port",
+     "proxy_url"
+    ],
+    "title": "WebdavOverviewOut",
     "type": "object"
    },
    "WebdavToggleRequest": {
@@ -139274,6 +139907,201 @@
     ],
     "x-required-scopes": [
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/conflicts/resolve": {
+   "post": {
+    "description": "Resolve a pending sync conflict by keeping NAS, Device/Cloud, or both copies.",
+    "operationId": "resolve_sync_conflict_api_v1_sync_hub_conflicts_resolve_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ResolveConflictIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResolveConflictOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Resolve Sync Conflict",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:manage",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/overview": {
+   "get": {
+    "description": "Return unified, spindown-safe overview across cloud sync, devices, and conflicts.",
+    "operationId": "get_sync_overview_api_v1_sync_hub_overview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncOverviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Sync Overview",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/pairs/{pair_id}/pause": {
+   "put": {
+    "description": "Pause or resume a sync pair.",
+    "operationId": "pause_sync_pair_api_v1_sync_hub_pairs__pair_id__pause_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pair_id",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Pair Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PausePairIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PausePairOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Pause Sync Pair",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
+    ]
+   }
+  },
+  "/api/v1/sync-hub/pairs/{pair_id}/run": {
+   "post": {
+    "description": "Trigger an on-demand sync run for an approved, unpaused cloud sync pair.",
+    "operationId": "run_sync_pair_api_v1_sync_hub_pairs__pair_id__run_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pair_id",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Pair Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunPairOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Run Sync Pair",
+    "tags": [
+     "Sync"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "storage:admin",
+     "storage:write",
+     "backup:write"
     ]
    }
   },

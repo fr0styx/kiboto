@@ -453,7 +453,9 @@ document.addEventListener('DOMContentLoaded', () => {
       () =>
         m.forDesktopUser(
           () =>
-            (initScreensaverLazy(), ensureManagement()).then(
+            (import('./components/sync-topbar.js').then((t) => t.initSyncTopbar()).catch(() => {}),
+            initScreensaverLazy(),
+            ensureManagement()).then(
               () => {
                 managementReady = true;
               },
