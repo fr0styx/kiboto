@@ -18414,6 +18414,7 @@ export default {
   "sechub.open_guide": "指南",
   "sechub.passed_fold": "已通过 ({count})",
   "sechub.open_mfa": "两步验证",
+  "sechub.open_people": "成员设置",
   "sechub.open_shares": "共享文件夹",
   "sechub.open_tokens": "API 令牌",
   "sechub.open_wizard": "密码设置",

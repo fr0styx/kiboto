@@ -1120,4 +1120,238 @@ describe('security-app', () => {
     expect(win.querySelector('#sechub-block-search')).toBe(searchInput);
     expect(fwDetails.open).toBe(true);
   });
+
+  it('aligns Overview tab badge, hero banner, Needs a look, and #action:open-people across Home, Strict, and deduplicated findings', async () => {
+    const cleanBase = () => {
+      const s = sampleSummary();
+      s.ransomware.guard.frozen = false;
+      s.malware.scanner.quarantine = [];
+      s.overview.updates.failed = false;
+      s.overview.updates.restart_needed = false;
+      s.network.firewall.trial = null;
+      s.hardware.secure_boot_status = 'on';
+      s.hardware.app_scan.apps = [];
+      return s;
+    };
+
+    // 1. Home baseline: 1 actionable high check + 1 info (penalty 0) check + 1 Home LAN HTTP (penalty 0) check
+    const homeSummary = cleanBase();
+    homeSummary.posture = {
+      status: 'warn',
+      score: 75,
+      grade: 'B',
+      attention_count: 1,
+      ransomware_frozen: false,
+      quarantine_count: 0,
+      issues_count: 1,
+      evaluated_at: 1734400000,
+    };
+    homeSummary.overview.advisor = {
+      score: 75,
+      grade: 'B',
+      status: 'good',
+      baseline: 'home',
+      suppressed_count: 0,
+      checks: [
+        {
+          id: 'admin_mfa',
+          name: 'Administrator Two-Factor Authentication (2FA)',
+          category: 'Authentication',
+          passed: false,
+          penalty: 25,
+          severity: 'high',
+          details: '1 administrator lacks 2FA',
+          remediation: 'Enable 2FA in My Account.',
+          action_url: '#action:open-users-mfa',
+        },
+        {
+          id: 'sec_superadmin_redundancy',
+          name: 'A second administrator',
+          category: 'Authentication',
+          passed: false,
+          penalty: 0,
+          severity: 'info',
+          details: '1 administrator account(s) can manage this NAS',
+          remediation: 'Add a second administrator account under Settings → People so you cannot lose access.',
+          action_url: '#action:open-people',
+        },
+        {
+          id: 'https_transport',
+          name: 'HTTPS Transport Encryption',
+          category: 'Network',
+          passed: false,
+          penalty: 0,
+          severity: 'low',
+          details: 'Plain HTTP on the home network',
+        },
+      ],
+      issues: [
+        {
+          id: 'sec-issue-admin-mfa',
+          check_id: 'admin_mfa',
+          severity: 'high',
+          title: 'Admin 2FA disabled',
+          action_url: '#action:open-users-mfa',
+        },
+      ],
+      evaluated_at: 1734400000,
+    };
+
+    apiGet.mockResolvedValueOnce(homeSummary);
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+
+    expect(win.querySelector('#sechub-tab-overview .sechub-tab-badge')?.textContent).toBe('1');
+    expect(win.querySelector('#sechub-hero')?.textContent).toContain('1 thing needs a look');
+    expect(win.querySelector('.sechub-count-chip')?.textContent).toBe('1');
+    expect(win.querySelectorAll('.sechub-need')).toHaveLength(1);
+    expect(win.querySelector('.sechub-need')?.textContent).toContain('Administrator Two-Factor Authentication (2FA)');
+
+    const homePeopleLink = win.querySelector('[data-sh-action-url="#action:open-people"]');
+    expect(homePeopleLink?.textContent).toContain('People settings');
+    homePeopleLink.click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-users');
+
+    // 2. Strict baseline: sec_superadmin_redundancy becomes penalty 5 / low -> 2 across all counts, button says People settings
+    const strictSummary = cleanBase();
+    strictSummary.posture = {
+      status: 'warn',
+      score: 70,
+      grade: 'C',
+      attention_count: 2,
+      ransomware_frozen: false,
+      quarantine_count: 0,
+      issues_count: 2,
+      evaluated_at: 1734400000,
+    };
+    strictSummary.overview.advisor = {
+      score: 70,
+      grade: 'C',
+      status: 'warning',
+      baseline: 'strict',
+      suppressed_count: 0,
+      checks: [
+        {
+          id: 'admin_mfa',
+          name: 'Administrator Two-Factor Authentication (2FA)',
+          category: 'Authentication',
+          passed: false,
+          penalty: 25,
+          severity: 'high',
+          details: '1 administrator lacks 2FA',
+          remediation: 'Enable 2FA in My Account.',
+          action_url: '#action:open-users-mfa',
+        },
+        {
+          id: 'sec_superadmin_redundancy',
+          name: 'A second administrator',
+          category: 'Authentication',
+          passed: false,
+          penalty: 5,
+          severity: 'low',
+          details: '1 administrator account(s) can manage this NAS',
+          remediation: 'Add a second administrator account under Settings → People so you cannot lose access.',
+          action_url: '#action:open-people',
+        },
+      ],
+      issues: [
+        {
+          id: 'sec-issue-admin-mfa',
+          check_id: 'admin_mfa',
+          severity: 'high',
+          title: 'Admin 2FA disabled',
+          action_url: '#action:open-users-mfa',
+        },
+        {
+          id: 'sec-issue-superadmin-redundancy',
+          check_id: 'sec_superadmin_redundancy',
+          severity: 'low',
+          title: 'Only one administrator account exists',
+          action_url: '#action:open-people',
+        },
+      ],
+      evaluated_at: 1734400000,
+    };
+
+    window.openManagementSection.mockClear();
+    apiGet.mockResolvedValueOnce(strictSummary);
+    win.querySelector('[data-sh-act="refresh"]').click();
+    await waitIdle(win);
+
+    expect(win.querySelector('#sechub-tab-overview .sechub-tab-badge')?.textContent).toBe('2');
+    expect(win.querySelector('#sechub-hero')?.textContent).toContain('2 things need a look');
+    expect(win.querySelector('.sechub-count-chip')?.textContent).toBe('2');
+    const strictNeeds = Array.from(win.querySelectorAll('.sechub-need'));
+    expect(strictNeeds).toHaveLength(2);
+    const secondAdminCard = strictNeeds.find((el) => el.textContent.includes('A second administrator'));
+    expect(secondAdminCard).toBeTruthy();
+    const peopleBtn = secondAdminCard.querySelector('[data-sh-action-url="#action:open-people"]');
+    expect(peopleBtn?.textContent.trim()).toBe('People settings');
+    expect(secondAdminCard.textContent).not.toContain('2FA settings');
+    peopleBtn.click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-sec-system-group', 'mgmt-pane-users');
+
+    // 3. Non-advisor attention items count in Overview tab badge & deduplicate serious apps against advisor app_scan
+    const nonAdvisorSummary = cleanBase();
+    nonAdvisorSummary.posture = {
+      status: 'warn',
+      score: 96,
+      grade: 'A',
+      attention_count: 3,
+      ransomware_frozen: false,
+      quarantine_count: 0,
+      issues_count: 0,
+      evaluated_at: 1734400000,
+    };
+    nonAdvisorSummary.overview.advisor = {
+      score: 96,
+      grade: 'A',
+      status: 'secure',
+      baseline: 'home',
+      checks: [],
+      issues: [],
+      evaluated_at: 1734400000,
+    };
+    nonAdvisorSummary.overview.updates.failed = true;
+    nonAdvisorSummary.hardware.secure_boot_status = 'waiting';
+    nonAdvisorSummary.hardware.app_scan.apps = [{ name: 'immich', image_id: 'img-1', serious: 2, kev: 1 }];
+
+    apiGet.mockResolvedValueOnce(nonAdvisorSummary);
+    win.querySelector('[data-sh-act="refresh"]').click();
+    await waitIdle(win);
+
+    expect(win.querySelector('#sechub-tab-overview .sechub-tab-badge')?.textContent).toBe('3');
+    expect(win.querySelector('#sechub-hero')?.textContent).toContain('3 things need a look');
+    expect(win.querySelector('.sechub-count-chip')?.textContent).toBe('3');
+    expect(win.querySelectorAll('.sechub-need')).toHaveLength(3);
+
+    const dedupSummary = structuredClone(nonAdvisorSummary);
+    dedupSummary.overview.advisor.checks = [
+      {
+        id: 'app_scan',
+        name: 'Known weaknesses in app images',
+        category: 'Apps',
+        passed: false,
+        penalty: 10,
+        severity: 'medium',
+        details: 'immich has fixable findings',
+        remediation: 'Update affected apps.',
+        action_url: '#action:open-apps-updates',
+      },
+    ];
+    dedupSummary.overview.advisor.issues = [
+      { id: 'sec-issue-app-scan', check_id: 'app_scan', severity: 'medium', title: 'App weaknesses' },
+    ];
+    dedupSummary.posture.issues_count = 1;
+    dedupSummary.posture.attention_count = 3;
+
+    apiGet.mockResolvedValueOnce(dedupSummary);
+    win.querySelector('[data-sh-act="refresh"]').click();
+    await waitIdle(win);
+
+    expect(win.querySelector('#sechub-tab-overview .sechub-tab-badge')?.textContent).toBe('3');
+    expect(win.querySelector('#sechub-hero')?.textContent).toContain('3 things need a look');
+    expect(win.querySelector('.sechub-count-chip')?.textContent).toBe('3');
+    expect(win.querySelectorAll('.sechub-need')).toHaveLength(3);
+  });
 });
