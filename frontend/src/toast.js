@@ -8,6 +8,7 @@ import { t } from './i18n.js';
 import { detailsFor } from './error-text.js';
 import { escapeHtml, sanitizeModalHtml } from './utils.js';
 import { triggerHaptic } from './haptics.js';
+import { prefersReducedMotion } from './motion.js';
 
 let _toastContainer = null;
 // a toast's edge colour: information, and a failure (showToast and showActionToast alike)
@@ -800,34 +801,69 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     </div>
   `;
 
-  clearTimeout(/** @type {any} */ (sheet)._hide); // a sheet opened from the last one's item stays open
+  const s = /** @type {any} */ (sheet);
+  const stopRaf = () => {
+    if (typeof cancelAnimationFrame === 'function') {
+      if (s._raf1) cancelAnimationFrame(s._raf1);
+      if (s._raf2) cancelAnimationFrame(s._raf2);
+    }
+    s._raf1 = s._raf2 = 0;
+  };
+  clearTimeout(s._hide); // a sheet opened from the last one's item stays open
+  stopRaf();
   backdrop.style.display = 'block';
   sheet.style.display = 'flex';
   sheet.style.transform = '';
   sheet.style.transition = '';
 
-  requestAnimationFrame(() => {
+  const prevFocus = /** @type {HTMLElement | null} */ (document.activeElement);
+  let closed = false;
+  const reveal = () => {
+    if (closed) return;
     backdrop.classList.add('open');
     sheet.classList.add('open');
     const firstBtn = /** @type {HTMLElement | null} */ (sheet.querySelector('button'));
-    firstBtn?.focus();
-  });
+    firstBtn?.focus({ preventScroll: true });
+  };
 
-  const prevFocus = /** @type {HTMLElement | null} */ (document.activeElement);
-  if (/** @type {any} */ (sheet)._onKeyDown) {
-    document.removeEventListener('keydown', /** @type {any} */ (sheet)._onKeyDown);
-    /** @type {any} */ (sheet)._onKeyDown = null;
+  if (prefersReducedMotion()) {
+    reveal();
+  } else {
+    // Double-rAF guarantees display:none -> flex paints off-screen before .open slides in
+    s._raf1 = requestAnimationFrame(() => {
+      s._raf1 = 0;
+      s._raf2 = requestAnimationFrame(() => {
+        s._raf2 = 0;
+        reveal();
+      });
+    });
+  }
+
+  if (s._onKeyDown) {
+    document.removeEventListener('keydown', s._onKeyDown);
+    s._onKeyDown = null;
   }
 
   const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(s._hide);
+    s._hide = 0;
+    stopRaf();
     backdrop.classList.remove('open');
     sheet.classList.remove('open');
     sheet.style.transform = '';
     sheet.style.transition = '';
-    /** @type {any} */ (sheet)._hide = setTimeout(() => {
+    if (prefersReducedMotion()) {
       backdrop.style.display = 'none';
       sheet.style.display = 'none';
-    }, 250);
+    } else {
+      s._hide = setTimeout(() => {
+        s._hide = 0;
+        backdrop.style.display = 'none';
+        sheet.style.display = 'none';
+      }, 150);
+    }
     document.removeEventListener('keydown', onKeyDown);
     /** @type {any} */ (sheet)._onKeyDown = null;
     if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) {
@@ -836,6 +872,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   };
 
   const onCancelClick = () => {
+    if (closed) return;
     cleanup();
     if (onCancel) onCancel();
   };

@@ -1,3 +1,4 @@
+import '../styles/27-chassis-twin.css';
 import '../styles/29-storage-pools-remote.css';
 import { escapeHtml, trapFocus, copyTextToClipboard, reconcileKeyedTable } from '../utils.js';
 import { poolName, shareComment, accessWords } from './pool-names.js';

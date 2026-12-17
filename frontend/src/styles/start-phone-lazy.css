@@ -2,14 +2,6 @@
    Rows of 52 px with a 48 px ⋯ button beside each, letter headings that open a picker, a search field
    that stays at the top. Nothing needs hover; nothing moves when motion is reduced. */
 
-/* the launcher's third view: only All apps shows (phone-shell.js sets data-view) */
-.phone-launcher[data-view='all'] > :not(.phone-all) {
-  display: none;
-}
-.phone-launcher:not([data-view='all']) > .phone-all {
-  display: none;
-}
-
 .phone-all {
   display: flex;
   flex-direction: column;
@@ -115,6 +107,13 @@
   display: flex;
   align-items: stretch;
   gap: 2px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+@supports not (content-visibility: auto) {
+  .phone-all-row {
+    contain: layout style paint;
+  }
 }
 .phone-all-open {
   flex: 1 1 auto;

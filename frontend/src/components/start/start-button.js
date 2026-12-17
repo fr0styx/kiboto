@@ -16,6 +16,14 @@ import { state } from '../../state.js';
 import { SYSTEM_SHORTCUTS, addDesktopShortcut, getCustomShortcuts } from '../desktop-shortcuts.js';
 import { showToast } from '../../toast.js';
 
+/** @type {((id: string) => any) | null} */
+let _prefetcher = null;
+
+/** Registers a read-only chunk prefetcher without importing lazy-windows into start-button. */
+export function setStartPrefetcher(fn) {
+  _prefetcher = typeof fn === 'function' ? fn : null;
+}
+
 /** @type {HTMLButtonElement | null} */
 let _btn = null;
 /** @type {{pinDock?: (id: string) => void, isDockPinned?: (id: string) => boolean, canPinDock?: (id: string) => boolean}} */
@@ -129,6 +137,12 @@ function context() {
     // an app, or an app at one of its views (APP_VIEWS: a search result of its own)
     open: (/** @type {string} */ id, /** @type {string} */ view = '') =>
       KibotoEventBus.emit('app:open', view ? { id, view } : { id }),
+    prefetch: (/** @type {string} */ id) => {
+      if (!id || !_prefetcher) return undefined;
+      const p = _prefetcher(canonicalAppId(id));
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      return p;
+    },
     pinDock: (/** @type {string} */ id) => _dock.pinDock?.(id),
     isDockPinned: (/** @type {string} */ id) => Boolean(_dock.isDockPinned?.(id)),
     canPinDock: (/** @type {string} */ id) => Boolean(_dock.canPinDock?.(id)),

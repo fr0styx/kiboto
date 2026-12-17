@@ -1,3 +1,4 @@
+import '../../styles/overview-lazy.css';
 // The Overview's status box (SET-12): one box, five states, each with an icon and a word.
 //
 // It used to be two boxes that could contradict each other (a green "Everything is fine" above an

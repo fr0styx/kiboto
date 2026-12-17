@@ -310,6 +310,8 @@ function menuHtml() {
 }
 
 /** The drawer, Recently deleted or the menu over the page. */
+let _peopleReq = 0;
+
 export function renderLayer() {
   const layer = $('[data-calx-layer]');
   if (!layer) return;
@@ -342,19 +344,28 @@ export async function openEditor(id = '', occ = '', day = '', time = '') {
     E.newDraft(state, day || state.day, time);
   }
   E.draft.back = /** @type {HTMLElement | null} */ (document.activeElement);
-  E.draft.people = await api
-    .get('/api/calendar/people')
-    .then((r) => {
-      E.draft.mail = r.mail || 'ok';
-      return r.people || [];
-    })
-    .catch(() => []);
+  const reqId = ++_peopleReq;
+  const draftForm = E.draft.form;
+  E.draft.people = [];
   state.layer = 'editor';
   state.menu = null;
   renderLayer();
   /** @type {HTMLElement | null} */ (
     $('[data-calx-drawer] [data-calx-field="title"]') || $('[data-calx-drawer] .calx-dclose')
   )?.focus();
+  // Populate people & mail eligibility asynchronously without blocking editor open
+  api
+    .get('/api/calendar/people')
+    .then((r) => {
+      if (reqId !== _peopleReq || state.layer !== 'editor' || E.draft.form !== draftForm) return;
+      E.draft.mail = r?.mail || 'ok';
+      E.draft.people = r?.people || [];
+      const host = $('[data-calx-people-host]');
+      if (host && !host.contains(document.activeElement)) {
+        host.innerHTML = String(E.peopleHostHtml(state));
+      }
+    })
+    .catch(() => {});
   return true;
 }
 

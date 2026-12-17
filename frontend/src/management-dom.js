@@ -20,14 +20,79 @@ const waiters = [];
 const sectionWaiters = {};
 /** @type {Record<string, Promise<void>>} */
 const sectionPending = {};
+/** @type {Record<string, Promise<void>>} */
+const sectionPrefetch = {};
+const loadMgmtShell = () => import('virtual:mgmt-shell');
 let pending = null;
+let shellPrefetch = null;
 
 export function isManagementDomReady() {
   return !!document.getElementById('management-modal-overlay');
 }
 
+const LAZY_MAP = {
+  ai: 'ai',
+  kib: 'ai',
+  appearance: 'wallpaper',
+  wallpaper: 'wallpaper',
+  power: 'ups',
+  ups: 'ups',
+  away: 'away',
+  sharing: 'away',
+  network: 'network',
+  ports: 'network',
+  performance: 'activity',
+  events: 'activity',
+  system: 'system',
+  shares: 'shares',
+  folders: 'shares',
+  'mgmt-pane-storage-shares': 'shares',
+  'mgmt-pane-network-wireguard': 'away',
+  'mgmt-pane-network': 'network',
+  'mgmt-pane-events': 'activity',
+  'mgmt-pane-metrics': 'activity',
+};
+
 export function isLazyManagementSection(sectionId) {
   return Boolean(sectionId && SECTION_LOADERS.has(sectionId));
+}
+
+export function resolveLazySectionId(id) {
+  if (!id || typeof id !== 'string') return null;
+  if (SECTION_LOADERS.has(id)) return id;
+  if (LAZY_MAP[id]) return `mgmt-sec-${LAZY_MAP[id]}`;
+  if (id.startsWith('mgmt-pane-ai-')) return 'mgmt-sec-ai';
+  if (id.startsWith('mgmt-pane-sys-')) return 'mgmt-sec-system';
+  return null;
+}
+
+/** Read-only chunk warmup for Mission Control: no DOM insertion, translations, waiters, or events. */
+export function prefetchManagementShell() {
+  if (isManagementDomReady()) return Promise.resolve();
+  if (!shellPrefetch) {
+    shellPrefetch = Promise.all([loadMgmtShell(), loadTexts('settings')])
+      .then(() => undefined)
+      .catch(() => {
+        shellPrefetch = null;
+      });
+  }
+  return shellPrefetch;
+}
+
+/** Read-only chunk warmup for a lazy Management section: no DOM insertion, waiters, or events. */
+export function prefetchManagementSection(sectionId) {
+  const sec = resolveLazySectionId(sectionId);
+  const loadSection = sec ? SECTION_LOADERS.get(sec) : null;
+  if (!sec || typeof loadSection !== 'function' || isManagementSectionReady(sec)) return Promise.resolve();
+  if (!sectionPrefetch[sec]) {
+    sectionPrefetch[sec] = Promise.resolve()
+      .then(() => loadSection())
+      .then(() => undefined)
+      .catch(() => {
+        delete sectionPrefetch[sec];
+      });
+  }
+  return sectionPrefetch[sec];
 }
 
 export function isManagementSectionReady(sectionId) {
@@ -105,7 +170,7 @@ export function ensureManagementDom(sectionId = '') {
   if (isManagementDomReady()) return Promise.resolve();
   if (!pending) {
     // the Settings window's words come first, so its markup is translated as it goes in (langsplit-a)
-    const parts = [import('virtual:mgmt-shell'), ensureDrawerDom(), loadTexts('settings')];
+    const parts = [loadMgmtShell(), ensureDrawerDom(), loadTexts('settings')];
     pending = Promise.all(parts).then(([{ default: markup }]) => {
       if (!isManagementDomReady()) {
         const slot = document.getElementById('management-window-slot');

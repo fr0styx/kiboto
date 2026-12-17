@@ -331,6 +331,16 @@ function calendarRowHtml(state, f, ro) {
     <p class="calx-hint">${who}</p></div></div>`;
 }
 
+/** Markup for the Invited people block alone (patched in place when people load async). */
+export function peopleHostHtml(state) {
+  const f = draft.form;
+  if (!f) return '';
+  const ev = draft.ev;
+  const me = state.data?.me || {};
+  const ro = Boolean(ev && !ev.can_change);
+  return peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer));
+}
+
 /** The drawer's markup for the draft. */
 export function drawerHtml(state) {
   const f = draft.form;
@@ -372,7 +382,7 @@ export function drawerHtml(state) {
         <button type="button" class="calx-btn is-primary" data-calx="save">${f.invitees.length || (f.outside || []).length ? t('calx.save_tell', 'Save and tell people') : t('calx.save', 'Save')}</button></div>`;
   return html`<div class="calx-scrim" data-calx="close-editor"></div>
     <aside class="calx-drawer" role="dialog" aria-modal="true" aria-label="${f.title || t('calx.new_event', 'New event')}" data-calx-drawer>
-      ${head}<div class="calx-dbody">${when}${repeatHtml(f, ro)}${remindersHtml(f, ro)}${peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer))}${calendarRowHtml(state, f, ro)}${notes}</div>
+      ${head}<div class="calx-dbody">${when}${repeatHtml(f, ro)}${remindersHtml(f, ro)}<div data-calx-people-host>${peopleHtml(f, ro, me, ev?.by, !ev || Boolean(ev.organizer))}</div>${calendarRowHtml(state, f, ro)}${notes}</div>
       <div class="calx-dfoot">${foot}</div>${pickerHtml()}
     </aside>`;
 }

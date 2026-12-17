@@ -23,6 +23,44 @@ import { syncDesktopTabOrder } from './desktop-tab-order.js';
 import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
 
+let _saveQueued = false;
+let _saveIdle = 0;
+let _saveTimer = 0;
+let _flushBound = false;
+
+function flushSaveOpenWindowsState() {
+  if (!_saveQueued) return;
+  _saveQueued = false;
+  if (_saveIdle && typeof window !== 'undefined' && window.cancelIdleCallback) {
+    window.cancelIdleCallback(_saveIdle);
+  }
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveIdle = 0;
+  _saveTimer = 0;
+  saveOpenWindowsState();
+}
+
+function bindSaveFlush() {
+  if (_flushBound || typeof window === 'undefined') return;
+  _flushBound = true;
+  window.addEventListener('pagehide', flushSaveOpenWindowsState);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSaveOpenWindowsState();
+  });
+}
+
+function scheduleSaveOpenWindowsState() {
+  if (!document.body?.classList?.contains('phone-shell')) return void saveOpenWindowsState();
+  bindSaveFlush();
+  if (_saveQueued) return;
+  _saveQueued = true;
+  if (typeof window !== 'undefined' && window.requestIdleCallback) {
+    _saveIdle = window.requestIdleCallback(flushSaveOpenWindowsState, { timeout: 1000 });
+  } else {
+    _saveTimer = /** @type {any} */ (setTimeout(flushSaveOpenWindowsState, 0));
+  }
+}
+
 export const DockManager = {
   windows: {},
   activeId: null,
@@ -242,7 +280,7 @@ export const DockManager = {
     this.render();
     if (!initialMinimized) {
       restoredWindowOpened(id);
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -251,7 +289,7 @@ export const DockManager = {
   forgetOnReload(id) {
     if (!this.windows[id]) return;
     this.windows[id].transient = true;
-    saveOpenWindowsState();
+    scheduleSaveOpenWindowsState();
   },
 
   unregister(id) {
@@ -277,7 +315,7 @@ export const DockManager = {
       }
       if (this.activeId === id) this.activeId = null;
       this.render();
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -295,7 +333,7 @@ export const DockManager = {
         innerWin.style.setProperty('display', 'none', 'important');
       }
       this.render();
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -341,7 +379,7 @@ export const DockManager = {
       }
       this.render();
       restoredWindowOpened(id);
-      saveOpenWindowsState();
+      scheduleSaveOpenWindowsState();
     }
   },
 
@@ -424,6 +462,7 @@ export const DockManager = {
   },
 
   render() {
+    if (document.body?.classList?.contains('phone-shell')) return;
     syncDesktopTabOrder(this.windows);
     const dockContainer = document.getElementById('os-dock-container');
     const dock = document.getElementById('os-dock');

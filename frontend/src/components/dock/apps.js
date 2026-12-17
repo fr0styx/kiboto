@@ -10,6 +10,7 @@ import { APP_VIEWS, appById, canonicalAppId, movedTo } from '../../app-registry.
 import { canOpen, currentUser } from '../../route-access.js';
 import { showToast } from '../../toast.js';
 import { ROUTES } from '../../router.js';
+import { warmNotifCenter } from './notifications.js';
 
 /** A dock entry for an app of the registry: its name and icon come from app-registry.js, its
  *  launcher (with the arguments a restore passes) stays here. */
@@ -36,6 +37,31 @@ function openFm(path = null) {
   }
 }
 
+const _appChunkCache = {};
+const lazyApp = (id, load, open) =>
+  registered(id, {
+    load,
+    launch: (opts = undefined) =>
+      load()
+        .then((m) => open(m, opts))
+        .catch((err) => console.error(`Could not open ${id}:`, err)),
+  });
+
+/** Read-only chunk prefetch for lazy KNOWN_APPS entries; never opens or calls APIs. */
+export function prefetchKnownApp(id) {
+  const key = canonicalAppId(id || '');
+  const load = KNOWN_APPS[key]?.load || KNOWN_APPS[id]?.load;
+  if (typeof load !== 'function') return undefined;
+  if (!_appChunkCache[key]) {
+    _appChunkCache[key] = Promise.resolve()
+      .then(() => load())
+      .catch(() => {
+        delete _appChunkCache[key];
+      });
+  }
+  return _appChunkCache[key];
+}
+
 export const KNOWN_APPS = {
   fm: registered('fm', {
     launch: openFm,
@@ -51,12 +77,11 @@ export const KNOWN_APPS = {
   }),
   // the Front screen app (front-screen-app.js, frontcv-a), loaded on first use; the screen itself
   // (?mode=lcd) still shows the old window
-  console: registered('console', {
-    launch: (/** @type {any} */ opts = null) =>
-      import('../front-screen-app.js')
-        .then((m) => m.openFrontScreenApp(opts && typeof opts === 'object' ? opts : {}))
-        .catch((err) => console.error('Could not open Front screen:', err)),
-  }),
+  console: lazyApp(
+    'console',
+    () => import('../front-screen-app.js'),
+    (m, opts) => m.openFrontScreenApp(opts && typeof opts === 'object' ? opts : {})
+  ),
   // Drive Health: its window registers as 'drive-health'; a pin stored as 'smart' reads as this one
   'drive-health': registered('drive-health', {
     launch: (devName = null) => KibotoEventBus.emit('modal:smart:open', devName),
@@ -174,6 +199,7 @@ export const KNOWN_APPS = {
     },
   },
   notif: registered('notif', {
+    load: warmNotifCenter,
     launch: () => {
       const panel = document.getElementById('notif-center-panel');
       if (panel && (panel.style.display === 'none' || panel.style.display === '')) {
@@ -202,101 +228,81 @@ export const KNOWN_APPS = {
       }
     },
   },
-  myapps: registered('myapps', {
-    // the apps shared with this person (ADR 0010); its module loads on first use
-    launch: () =>
-      import('../my-apps.js').then((m) => m.openMyApps()).catch((err) => console.error('Could not open My apps:', err)),
-  }),
-  photos: registered('photos', {
-    // the Photos app (from Kib's photo index); its module loads on first use
-    launch: (opts = {}) =>
-      import('../photos-app/photos-app.js')
-        .then((m) => m.openPhotos(opts || {}))
-        .catch((err) => console.error('Could not open Photos:', err)),
-  }),
-  videos: registered('videos', {
-    // the video player as an app of its own; its module loads on first use
-    launch: () =>
-      import('../videos/videos-app.js')
-        .then((m) => m.openVideosApp())
-        .catch((err) => console.error('Could not open Videos:', err)),
-  }),
-  terminal: registered('terminal', {
-    launch: (opts = null) =>
-      import('../terminal-app/terminal-app.js')
-        .then((m) => m.openTerminalApp(opts))
-        .catch((err) => console.error('Could not open Terminal:', err)),
-  }),
-  monitor: registered('monitor', {
-    launch: (opts = null) =>
-      import('../monitor-app/monitor-app.js')
-        .then((m) => m.openMonitorApp(opts))
-        .catch((err) => console.error('Could not open Monitor:', err)),
-  }),
-  'security-hub': registered('security-hub', {
-    launch: (opts = null) =>
-      import('../security-app/security-app.js')
-        .then((m) => m.openSecurityApp(opts))
-        .catch((err) => console.error('Could not open Security:', err)),
-  }),
-  contacts: registered('contacts', {
-    launch: () =>
-      import('../contacts-app/contacts-app.js')
-        .then((m) => m.openContactsApp())
-        .catch((err) => console.error('Could not open Contacts:', err)),
-  }),
-  notes: registered('notes', {
-    launch: () =>
-      import('../notes-app/notes-app.js')
-        .then((m) => m.openNotesApp())
-        .catch((err) => console.error('Could not open Notes:', err)),
-  }),
-  papers: registered('papers', {
-    launch: () =>
-      import('../papers-app/papers-app.js')
-        .then((m) => m.openPapersApp())
-        .catch((err) => console.error('Could not open Papers:', err)),
-  }),
-  sync: registered('sync', {
-    launch: (opts = null) =>
-      import('../sync-app/sync-app.js')
-        .then((m) => m.openSyncApp(opts))
-        .catch((err) => console.error('Could not open Sync:', err)),
-  }),
-  docs: registered('docs', {
-    launch: (opts = null) =>
-      import('../docs-app/docs-app.js')
-        .then((m) => m.openDocsApp(opts))
-        .catch((err) => console.error('Could not open Docs:', err)),
-  }),
-  editor: registered('editor', {
-    launch: (opts = null) =>
-      import('../editor-app/editor-app.js')
-        .then((m) => m.openEditorApp(opts))
-        .catch((err) => console.error('Could not open Editor:', err)),
-  }),
-  activity: registered('activity', {
-    // sign-ins and changes: everyone's own, the household's for administrators and Auditors. In
-    // Spotlight and Settings → Security; on nobody's desktop or dock until they put it there
-    launch: (opts = {}) =>
-      import('../activity-app.js')
-        .then((m) => m.openActivityApp(opts || {}))
-        .catch((err) => console.error('Could not open Activity:', err)),
-  }),
-  calendar: registered('calendar', {
-    // Calendar, its own app since D2 (it was a Settings page); its module loads on first use
-    launch: (opts = {}) =>
-      import('../calendar-app/calendar-app.js')
-        .then((m) => m.openCalendarApp(opts || {}))
-        .catch((err) => console.error('Could not open Calendar:', err)),
-  }),
-  // Cameras on Frigate (mkt-n); its module loads on first use
-  cameras: registered('cameras', {
-    launch: () =>
-      import('../cameras-app.js')
-        .then((m) => m.openCamerasApp())
-        .catch((err) => console.error('Could not open Cameras:', err)),
-  }),
+  myapps: lazyApp(
+    'myapps',
+    () => import('../my-apps.js'),
+    (m) => m.openMyApps()
+  ),
+  photos: lazyApp(
+    'photos',
+    () => import('../photos-app/photos-app.js'),
+    (m, opts) => m.openPhotos(opts || {})
+  ),
+  videos: lazyApp(
+    'videos',
+    () => import('../videos/videos-app.js'),
+    (m) => m.openVideosApp()
+  ),
+  terminal: lazyApp(
+    'terminal',
+    () => import('../terminal-app/terminal-app.js'),
+    (m, opts) => m.openTerminalApp(opts ?? null)
+  ),
+  monitor: lazyApp(
+    'monitor',
+    () => import('../monitor-app/monitor-app.js'),
+    (m, opts) => m.openMonitorApp(opts ?? null)
+  ),
+  'security-hub': lazyApp(
+    'security-hub',
+    () => import('../security-app/security-app.js'),
+    (m, opts) => m.openSecurityApp(opts ?? null)
+  ),
+  contacts: lazyApp(
+    'contacts',
+    () => import('../contacts-app/contacts-app.js'),
+    (m) => m.openContactsApp()
+  ),
+  notes: lazyApp(
+    'notes',
+    () => import('../notes-app/notes-app.js'),
+    (m) => m.openNotesApp()
+  ),
+  papers: lazyApp(
+    'papers',
+    () => import('../papers-app/papers-app.js'),
+    (m) => m.openPapersApp()
+  ),
+  sync: lazyApp(
+    'sync',
+    () => import('../sync-app/sync-app.js'),
+    (m, opts) => m.openSyncApp(opts ?? null)
+  ),
+  docs: lazyApp(
+    'docs',
+    () => import('../docs-app/docs-app.js'),
+    (m, opts) => m.openDocsApp(opts ?? null)
+  ),
+  editor: lazyApp(
+    'editor',
+    () => import('../editor-app/editor-app.js'),
+    (m, opts) => m.openEditorApp(opts ?? null)
+  ),
+  activity: lazyApp(
+    'activity',
+    () => import('../activity-app.js'),
+    (m, opts) => m.openActivityApp(opts || {})
+  ),
+  calendar: lazyApp(
+    'calendar',
+    () => import('../calendar-app/calendar-app.js'),
+    (m, opts) => m.openCalendarApp(opts || {})
+  ),
+  cameras: lazyApp(
+    'cameras',
+    () => import('../cameras-app.js'),
+    (m) => m.openCamerasApp()
+  ),
   // the Jobs app (jobs-app.js, loaded on first use) through the ⇅ panel's first-load global
   jobs: registered('jobs', {
     launch: () => /** @type {any} */ (window).openJobsCentre?.({ app: true }),
@@ -363,13 +369,15 @@ export const APP_VIEW_OPENERS = {
   containers: { settings: () => /** @type {any} */ (window).openContainersManager?.({ view: 'settings' }) },
   photos: {
     settings: () =>
-      import('../photos-app/photos-app.js')
+      KNOWN_APPS.photos
+        .load()
         .then((m) => m.openPhotos({ settings: 'me' }))
         .catch((err) => console.error('Could not open Photo settings:', err)),
   },
   videos: {
     settings: () =>
-      import('../videos/videos-app.js')
+      KNOWN_APPS.videos
+        .load()
         .then((m) => m.openVideosApp({ settings: true }))
         .catch((err) => console.error('Could not open Video settings:', err)),
   },
@@ -384,7 +392,8 @@ export const APP_VIEW_OPENERS = {
   kib: { settings: () => /** @type {any} */ (window).openKibWindow?.('settings') },
   activity: {
     settings: () =>
-      import('../activity-app.js')
+      KNOWN_APPS.activity
+        .load()
         .then((m) => m.openActivityApp({ view: 'settings' }))
         .catch((err) => console.error('Could not open Activity settings:', err)),
   },
@@ -436,7 +445,10 @@ KibotoEventBus.on?.('session:user', (user) => {
     scopes.some((s) => ['*', '*:read', 'system:view', 'system:config'].includes(s) || s.startsWith('containers:'))
   )
     return;
-  import('../my-apps.js').then((m) => m.offerMyApps()).catch(() => {});
+  KNOWN_APPS.myapps
+    .load()
+    .then((m) => m.offerMyApps())
+    .catch(() => {});
 });
 
 // Photos goes in everyone's dock once (guests aside); taking it out keeps it out on this browser

@@ -635,12 +635,26 @@ function onContextMenu(e) {
   if (item) showMenu(item, row.nextElementSibling || row);
 }
 
+/** Speculatively warms a touched built-in app chunk without opening it or making API calls. */
+function prefetchTouchedRow(row) {
+  const key = row?.dataset?.key;
+  if (!key || typeof _ctx?.prefetch !== 'function') return;
+  const item = itemByKey(key);
+  if (!item) return;
+  if (item.kind === 'app') {
+    _ctx.prefetch(item.entry?.id || item.key);
+  } else if (item.kind === 'view' && item.app) {
+    _ctx.prefetch(item.app);
+  }
+}
+
 /** A long press opens the row's menu: own timer, cancelled by a move, a lift or a scroll. */
 function onPointerDown(e) {
   _touching = true;
   _swallowClick = false; // a new touch: a long press that ended without a click swallows nothing more
-  if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
   const row = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.phone-all-open'));
+  if (row) prefetchTouchedRow(row);
+  if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
   if (!row) return;
   _cancelPress?.();
   const x = e.clientX;
@@ -701,7 +715,7 @@ function wire(page) {
     );
   });
   page.addEventListener('contextmenu', onContextMenu);
-  page.addEventListener('pointerdown', onPointerDown);
+  page.addEventListener('pointerdown', onPointerDown, { passive: true });
   page.addEventListener('pointerup', onPointerEnd);
   page.addEventListener('pointercancel', onPointerEnd);
   // scrolling the list is not a long press; a scroll event that arrives after the press began from a

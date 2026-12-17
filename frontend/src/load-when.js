@@ -13,6 +13,24 @@ export function desktopUser(doc = document, flags = {}) {
 }
 
 /**
+ * True on a signed-in phone when the connection is not constrained (Save-Data off and not 2G/slow-2g),
+ * allowing lightweight idle warmup of core phone chunks (file-manager and start-phone) after first paint.
+ */
+export function phoneIdleWarmupOk(
+  doc = document,
+  flags = {},
+  nav = typeof navigator !== 'undefined' ? navigator : null
+) {
+  if (flags.lcd || flags.console) return false;
+  if (doc.documentElement.classList.contains('auth-required')) return false;
+  if (!doc.body.classList.contains('phone-shell')) return false;
+  const conn = /** @type {any} */ (nav)?.connection;
+  if (conn?.saveData === true) return false;
+  if (conn?.effectiveType && ['slow-2g', '2g'].includes(conn.effectiveType)) return false;
+  return true;
+}
+
+/**
  * Runs fn once, as soon as desktopUser() holds: now, or after signing in or leaving the phone
  * layout. Returns a function that stops waiting.
  */

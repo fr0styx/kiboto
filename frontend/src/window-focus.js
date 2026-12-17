@@ -140,6 +140,11 @@ export function focusWindow(win) {
   if (!win) return;
   const active = document.activeElement;
   if (active && active !== document.body && !win.contains(active)) _openers.set(win, active);
+  if (document.body?.classList?.contains('phone-shell')) {
+    if (!win.hasAttribute('tabindex')) win.setAttribute('tabindex', '-1');
+    win.focus({ preventScroll: true });
+    return;
+  }
   const body = win.querySelector('.os-window-body, .modal-body, .fm-body') || win;
   // a window may name its own first stop (Photos: the view shown, not its search box)
   const first = body.querySelector('[data-focus-first]');
@@ -236,16 +241,28 @@ export function installWindowFocus(dock) {
       return result;
     };
   };
-  wrap('restore', (d, id) =>
+  // Coalesce same-tick focusWindow calls (e.g. register + restore firing back-to-back)
+  let queuedFocus = null;
+  const scheduleFocus = (d, id) => {
+    const already = Boolean(queuedFocus);
+    queuedFocus = { d, id };
+    if (already) return;
+    later(() => {
+      const next = queuedFocus;
+      queuedFocus = null;
+      if (next) focusWindow(winOf(next.d.windows?.[next.id]));
+    });
+  };
+  wrap('restore', (d, id) => {
     later(() => {
       placeIfUnplaced(winOf(d.windows?.[id]));
       labelWindow(winOf(d.windows?.[id]));
-      focusWindow(winOf(d.windows?.[id]));
-    })
-  );
+    });
+    scheduleFocus(d, id);
+  });
   wrap('register', (d, id, before, rest) => {
     later(() => labelWindow(winOf(d.windows?.[id])));
-    if (!rest[3]) later(() => focusWindow(winOf(d.windows?.[id])));
+    if (!rest[3]) scheduleFocus(d, id);
   });
   document.addEventListener('pointerover', tipLongTitle, { passive: true });
   wrap('minimize', (d, id, before) => returnFocus(before, d));
