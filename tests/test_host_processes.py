@@ -155,3 +155,24 @@ def test_live_cpu_percent_delta_pruning_and_extras(tmp_path: Path, monkeypatch: 
     assert (1002, 6666) not in host_processes._PREV_TICKS
     assert (1001, 5555) in host_processes._PREV_TICKS
     assert host_processes._parse_container_id("0::/user.slice/user-1000.slice") is None
+
+
+def test_live_cpu_percent_clamped_to_ncpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    p = tmp_path / "2001"
+    p.mkdir()
+    rest1 = ["R", "1"] + ["0"] * 9 + ["100", "0"] + ["0"] * 4 + ["4", "0", "7777", "0", "10"]
+    (p / "stat").write_text("2001 (burst) " + " ".join(rest1) + "\n", encoding="utf-8")
+    (p / "status").write_text("Name:\tburst\nUid:\t0\nVmRSS:\t1024 kB\n", encoding="utf-8")
+
+    host_processes._PREV_TICKS.clear()
+    clock = [50.0]
+    monkeypatch.setattr(host_processes.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(host_processes.os, "cpu_count", lambda: 2)
+
+    host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
+    # Huge tick jump (+10000 ticks over 1.0s => 10000% unclamped, must clamp to 2 * 100 = 200.0%)
+    rest2 = ["R", "1"] + ["0"] * 9 + ["10100", "0"] + ["0"] * 4 + ["4", "0", "7777", "0", "10"]
+    (p / "stat").write_text("2001 (burst) " + " ".join(rest2) + "\n", encoding="utf-8")
+    clock[0] = 51.0
+    warm = host_processes.collect(str(tmp_path), sort_by="cpu", limit=10)
+    assert warm["processes"][0]["cpu_percent"] == 200.0

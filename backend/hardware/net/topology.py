@@ -5,6 +5,7 @@ Part of backend/hardware/network.py, split out by ARC-5."""
 import contextlib
 import os
 import re
+import threading
 import time
 from typing import Any
 
@@ -367,6 +368,9 @@ def get_network_topology() -> dict[str, Any]:
     }
 
 
+_NET_RATES_LOCK = threading.Lock()
+
+
 def _iface_operstate(name: str) -> str:
     """Reads sysfs `operstate` for an interface without spawning subprocesses."""
     iface_dir = os.path.join(common.HOST_SYS, "class/net", os.path.basename(name))
@@ -417,17 +421,6 @@ def read_network_rates():
             return f"{b / 1024:.0f} KB/s"
         return f"{b:.0f} B/s"
 
-    prev_ifaces = getattr(Z_STATE, "prev_net_ifaces", None)
-    if not isinstance(prev_ifaces, dict):
-        prev_ifaces = {}
-
-    interfaces_info = {}
-    total_physical_rx_rate = 0.0
-    total_physical_tx_rate = 0.0
-    total_physical_rx_bytes = 0
-    total_physical_tx_bytes = 0
-    counted_ifaces: list[str] = []
-
     bond_slaves = set()
     for b in [i for i in ifaces if i.startswith("bond")]:
         try:
@@ -438,70 +431,88 @@ def read_network_rates():
         except Exception:
             ignored("backend.hardware.network.read_network_rates")
 
-    for iface_name, (cur_rx, cur_tx) in ifaces.items():
+    # Pre-read sysfs attributes outside the rate lock
+    iface_meta: dict[str, tuple[str, int]] = {}
+    for iface_name in ifaces:
         if iface_name == "lo" or iface_name.startswith(("veth", "docker", "br-", "shim-", "tunl", "tailscale", "wg")):
             continue
+        iface_meta[iface_name] = (_iface_operstate(iface_name), _link_speed_mbps(iface_name))
 
-        prev_data = prev_ifaces.get(iface_name)
-        rx_rate = 0.0
-        tx_rate = 0.0
-        if prev_data:
-            dt = max(0.1, now - prev_data["time"])
-            if cur_rx >= prev_data["rx"] and cur_tx >= prev_data["tx"]:
-                rx_rate = max(0.0, (cur_rx - prev_data["rx"]) / dt)
-                tx_rate = max(0.0, (cur_tx - prev_data["tx"]) / dt)
+    interfaces_info = {}
+    total_physical_rx_rate = 0.0
+    total_physical_tx_rate = 0.0
+    total_physical_rx_bytes = 0
+    total_physical_tx_bytes = 0
+    counted_ifaces: list[str] = []
 
-        prev_ifaces[iface_name] = {"time": now, "rx": cur_rx, "tx": cur_tx}
+    with _NET_RATES_LOCK:
+        raw_prev = getattr(Z_STATE, "prev_net_ifaces", None)
+        prev_ifaces = dict(raw_prev) if isinstance(raw_prev, dict) else {}
 
-        is_physical = iface_name.startswith(("eth", "en"))
-        iface_speed = _link_speed_mbps(iface_name)
-        interfaces_info[iface_name] = {
-            "rx": fmt_speed(rx_rate),
-            "tx": fmt_speed(tx_rate),
-            "rx_bytes": cur_rx,
-            "tx_bytes": cur_tx,
-            "rx_rate": round(rx_rate, 1),
-            "tx_rate": round(tx_rate, 1),
-            "is_physical": is_physical,
-            "is_bond": iface_name.startswith("bond"),
-            "is_bridge": iface_name.startswith("br"),
-            "operstate": _iface_operstate(iface_name),
-            "link_speed_mbps": iface_speed or None,
+        for iface_name, (cur_rx, cur_tx) in ifaces.items():
+            if iface_name not in iface_meta:
+                continue
+
+            prev_data = prev_ifaces.get(iface_name)
+            rx_rate = 0.0
+            tx_rate = 0.0
+            if prev_data:
+                dt = max(0.1, now - prev_data["time"])
+                if cur_rx >= prev_data["rx"] and cur_tx >= prev_data["tx"]:
+                    rx_rate = max(0.0, (cur_rx - prev_data["rx"]) / dt)
+                    tx_rate = max(0.0, (cur_tx - prev_data["tx"]) / dt)
+
+            prev_ifaces[iface_name] = {"time": now, "rx": cur_rx, "tx": cur_tx}
+
+            is_physical = iface_name.startswith(("eth", "en"))
+            iface_oper, iface_speed = iface_meta[iface_name]
+            interfaces_info[iface_name] = {
+                "rx": fmt_speed(rx_rate),
+                "tx": fmt_speed(tx_rate),
+                "rx_bytes": cur_rx,
+                "tx_bytes": cur_tx,
+                "rx_rate": round(rx_rate, 1),
+                "tx_rate": round(tx_rate, 1),
+                "is_physical": is_physical,
+                "is_bond": iface_name.startswith("bond"),
+                "is_bridge": iface_name.startswith("br"),
+                "operstate": iface_oper,
+                "link_speed_mbps": iface_speed or None,
+            }
+
+            if iface_name.startswith("bond") or is_physical and iface_name not in bond_slaves:
+                total_physical_rx_rate += rx_rate
+                total_physical_tx_rate += tx_rate
+                total_physical_rx_bytes += cur_rx
+                total_physical_tx_bytes += cur_tx
+                counted_ifaces.append(iface_name)
+
+        Z_STATE.prev_net_ifaces = prev_ifaces
+
+        env_iface = SETTINGS.host_net_iface.strip()
+        if env_iface and env_iface in interfaces_info:
+            target = interfaces_info[env_iface]
+            combined_rx_rate = target["rx_rate"]
+            combined_tx_rate = target["tx_rate"]
+            combined_rx_bytes = target["rx_bytes"]
+            combined_tx_bytes = target["tx_bytes"]
+            chosen_iface = env_iface
+            link_speed_mbps = int(target.get("link_speed_mbps") or 0)
+        else:
+            combined_rx_rate = total_physical_rx_rate
+            combined_tx_rate = total_physical_tx_rate
+            combined_rx_bytes = total_physical_rx_bytes
+            combined_tx_bytes = total_physical_tx_bytes
+            chosen_iface = "combined"
+            # the traffic above is the sum of these ports, so the line it can fill is their sum too
+            link_speed_mbps = sum(int(interfaces_info[i].get("link_speed_mbps") or 0) for i in counted_ifaces)
+
+        Z_STATE.prev_net = {
+            "time": now,
+            "rx": combined_rx_bytes,
+            "tx": combined_tx_bytes,
+            "iface": chosen_iface,
         }
-
-        if iface_name.startswith("bond") or is_physical and iface_name not in bond_slaves:
-            total_physical_rx_rate += rx_rate
-            total_physical_tx_rate += tx_rate
-            total_physical_rx_bytes += cur_rx
-            total_physical_tx_bytes += cur_tx
-            counted_ifaces.append(iface_name)
-
-    Z_STATE.prev_net_ifaces = prev_ifaces
-
-    env_iface = SETTINGS.host_net_iface.strip()
-    if env_iface and env_iface in interfaces_info:
-        target = interfaces_info[env_iface]
-        combined_rx_rate = target["rx_rate"]
-        combined_tx_rate = target["tx_rate"]
-        combined_rx_bytes = target["rx_bytes"]
-        combined_tx_bytes = target["tx_bytes"]
-        chosen_iface = env_iface
-        link_speed_mbps = _link_speed_mbps(env_iface)
-    else:
-        combined_rx_rate = total_physical_rx_rate
-        combined_tx_rate = total_physical_tx_rate
-        combined_rx_bytes = total_physical_rx_bytes
-        combined_tx_bytes = total_physical_tx_bytes
-        chosen_iface = "combined"
-        # the traffic above is the sum of these ports, so the line it can fill is their sum too
-        link_speed_mbps = sum(_link_speed_mbps(i) for i in counted_ifaces)
-
-    Z_STATE.prev_net = {
-        "time": now,
-        "rx": combined_rx_bytes,
-        "tx": combined_tx_bytes,
-        "iface": chosen_iface,
-    }
 
     return {
         "rx": fmt_speed(combined_rx_rate),

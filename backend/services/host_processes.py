@@ -210,6 +210,7 @@ def collect(
             }
         )
 
+    max_cpu_pct = max(1, os.cpu_count() or 1) * 100.0
     with _PREV_LOCK:
         for row in rows:
             key = row.pop("_key")
@@ -223,7 +224,8 @@ def collect(
                 dt = now - prev_ts
                 if dt >= _MIN_DELTA_SECS:
                     d_ticks = max(0, ticks - prev_ticks)
-                    row["cpu_percent"] = round((d_ticks / float(clk_tck)) / dt * 100.0, 1)
+                    raw_pct = (d_ticks / float(clk_tck)) / dt * 100.0
+                    row["cpu_percent"] = round(min(max_cpu_pct, max(0.0, raw_pct)), 1)
                     _PREV_TICKS[key] = (now, ticks)
                 else:
                     row["cpu_percent"] = None

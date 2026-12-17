@@ -128,16 +128,33 @@ async def get_monitor_storage_io(
     return {"disks_io": disks_io, "zfs_arc": arc}
 
 
+def _cached_net_rates() -> dict[str, Any] | None:
+    with Z_STATE.lock:
+        raw = Z_STATE.cached_stats
+        net = raw.get("net") if isinstance(raw, dict) else None
+        if isinstance(net, dict) and isinstance(net.get("interfaces"), dict) and net["interfaces"]:
+            return {
+                **net,
+                "interfaces": {k: dict(v) for k, v in net["interfaces"].items() if isinstance(v, dict)},
+            }
+    return None
+
+
 @router.get("/network", dependencies=[Depends(require_scope("system:view"))])
 async def get_monitor_network(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Returns zero-wake per-interface network rates/link states and kernel TCP/UDP socket health."""
     _ensure_monitor_role(principal)
-    net_rates, sockets = await asyncio.gather(
-        asyncio.to_thread(hw_network.read_network_rates),
-        asyncio.to_thread(net_sockets.collect),
-    )
+    cached_net = _cached_net_rates()
+    if cached_net is not None:
+        net_rates = cached_net
+        sockets = await asyncio.to_thread(net_sockets.collect)
+    else:
+        net_rates, sockets = await asyncio.gather(
+            asyncio.to_thread(hw_network.read_network_rates),
+            asyncio.to_thread(net_sockets.collect),
+        )
     raw_ifaces = net_rates.get("interfaces") if isinstance(net_rates, dict) else {}
     interfaces = [{"name": name, **info} for name, info in sorted((raw_ifaces or {}).items()) if isinstance(info, dict)]
     return {

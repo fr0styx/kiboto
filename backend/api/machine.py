@@ -1533,6 +1533,7 @@ async def get_machine_processes(
                 "threads": int(p["threads"]),
                 "rss_bytes": int(p["rss_bytes"]),
                 "vm_swap_bytes": int(p.get("vm_swap_bytes", 0)),
+                "uid": int(p["uid"]) if p.get("uid") is not None else None,
                 "cpu_seconds": float(p["cpu_seconds"]),
                 "cpu_percent": float(p["cpu_percent"]) if p.get("cpu_percent") is not None else None,
                 "container_id": str(p["container_id"]) if p.get("container_id") else None,

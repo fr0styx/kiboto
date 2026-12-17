@@ -51,6 +51,8 @@ let _paused = false;
 let _summary = null;
 /** @type {any} */
 let _liveStats = null;
+/** @type {any} */
+let _pendingStats = null;
 /** @type {any[]} */
 let _history = [];
 /** @type {any} */
@@ -98,7 +100,7 @@ let _unwatchScroll = null;
 /** @type {ReturnType<typeof setInterval> | null} */
 let _procTimer = null;
 
-/** @type {Map<string, { series: any[], unit: string, padL: number, plotW: number, maxLen: number }>} */
+/** @type {Map<string, { series: any[], unit: string, nullLabel: string, padL: number, plotW: number, maxLen: number }>} */
 let _chartRegistry = new Map();
 /** @type {Map<string, number>} */
 let _chartScrubIdx = new Map();
@@ -141,8 +143,8 @@ function fmtLinkSpeed(mbps) {
   return '';
 }
 
-function fmtChartValue(v, unit) {
-  if (v === null || !Number.isFinite(v)) return t('mon.sleep_badge', 'Asleep');
+function fmtChartValue(v, unit, nullLabel = '—') {
+  if (v === null || !Number.isFinite(v)) return nullLabel;
   if (unit === 'rate') return fmtRate(v);
   if (unit === ' RPM') return `${formatNumber(Math.round(v))} RPM`;
   return `${formatFixed(v, 1)}${unit}`;
@@ -239,7 +241,7 @@ function swatchClass(tone) {
   return 'mon-swatch-brand';
 }
 
-function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaLabel = '' }) {
+function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaLabel = '', nullLabel = '—' }) {
   const valid = seriesList.filter((s) => s.points.some((p) => p.y !== null && Number.isFinite(p.y)));
   if (!valid.length) {
     return html`<div class="mon-chart-empty">
@@ -272,9 +274,9 @@ function chartSvg(seriesList, { id = 'chart', unit = '%', fixedMax = null, ariaL
   const denom = Math.max(1, maxLen - 1);
   const fmtAxis = (v) =>
     unit === 'rate' ? fmtRate(v) : unit === ' RPM' ? `${Math.round(v)}` : `${formatFixed(v, 0)}${unit}`;
-  const fmtVal = (v) => fmtChartValue(v, unit);
+  const fmtVal = (v) => fmtChartValue(v, unit, nullLabel);
 
-  _chartRegistry.set(id, { series: seriesList, unit, padL, plotW, maxLen });
+  _chartRegistry.set(id, { series: seriesList, unit, nullLabel, padL, plotW, maxLen });
 
   const lines = valid.map((s, seriesIdx) => {
     const segments = [];
@@ -382,7 +384,7 @@ function updateChartScrub(wrap, idx) {
     for (const s of meta.series) {
       const pt = s.points[clamped];
       if (pt && ts == null && pt.x != null) ts = pt.x;
-      const val = pt ? fmtChartValue(pt.y, meta.unit) : t('mon.sleep_badge', 'Asleep');
+      const val = pt ? fmtChartValue(pt.y, meta.unit, meta.nullLabel) : meta.nullLabel;
       parts.push(html`<span class="mon-readout-item">
         <span class="mon-legend-swatch ${swatchClass(s.tone)}" aria-hidden="true"></span>
         <span>${s.name}:</span>
@@ -611,6 +613,9 @@ function renderMetaLine() {
 function renderTopActions() {
   const host = document.getElementById('mon-top-actions');
   if (!host) return;
+  const active = document.activeElement;
+  const activeAction =
+    active instanceof HTMLElement && host.contains(active) ? active.getAttribute('data-mon-action') : null;
   const exportDisabled = _tab === 'history' && _history.length === 0;
   const exportTitle =
     _tab === 'history'
@@ -652,10 +657,19 @@ function renderTopActions() {
       })
     )}
   `;
+  if (activeAction) {
+    const nextFocus = host.querySelector(`[data-mon-action="${cssEscape(activeAction)}"]`);
+    if (nextFocus instanceof HTMLButtonElement && !nextFocus.disabled) {
+      nextFocus.focus({ preventScroll: true });
+    }
+  }
 }
 
 function csvEscape(val) {
-  const str = val == null ? '' : String(val);
+  if (val == null) return '';
+  if (typeof val === 'number') return Number.isFinite(val) ? String(val) : '';
+  let str = String(val);
+  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
   if (/[",\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
   return str;
 }
@@ -672,7 +686,7 @@ function triggerDownload(filename, content, mimeType) {
   a.remove();
   setTimeout(() => {
     if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
-  }, 0);
+  }, 1000);
 }
 
 function exportSnapshot() {
@@ -702,7 +716,12 @@ function exportSnapshot() {
     ];
     const rows = [headers.map(csvEscape).join(',')];
     for (const p of _history) {
-      const iso = p.ts ? new Date(num(p.ts, 0) * 1000).toISOString() : '';
+      const tsNum = p.ts != null ? num(p.ts, NaN) : NaN;
+      let iso = '';
+      if (Number.isFinite(tsNum) && tsNum > 0) {
+        const dt = new Date(tsNum * 1000);
+        if (!Number.isNaN(dt.getTime())) iso = dt.toISOString();
+      }
       const dMap = new Map((p.disks || []).map((d) => [d.name, d]));
       const vals = [
         iso,
@@ -732,6 +751,10 @@ function exportSnapshot() {
   if (!caps.can_view_apps) {
     delete rawStats.docker;
   }
+  if (!caps.can_view_connections) {
+    delete rawStats.smb;
+    delete rawStats.nfs;
+  }
   /** @type {Record<string, any>} */
   const payload = {
     exported_at: new Date().toISOString(),
@@ -744,7 +767,16 @@ function exportSnapshot() {
     disks_io: _summary?.disks_io || null,
     zfs_arc: _summary?.zfs_arc || null,
   };
-  if (_processes) payload.processes = _processes;
+  if (_processes) {
+    payload.processes = caps.can_view_apps
+      ? _processes
+      : {
+          ..._processes,
+          processes: Array.isArray(_processes.processes)
+            ? _processes.processes.map(({ container_id: _cid, ...rest }) => rest)
+            : [],
+        };
+  }
   if (_network) payload.network = _network;
   if (caps.can_view_connections && (_smb || _nfs)) {
     payload.connections = { smb: _smb, nfs: _nfs };
@@ -759,6 +791,14 @@ function exportSnapshot() {
 
 function renderMemoryComposition(s, memInfo, arc) {
   const totalBytes = num(memInfo.total_bytes, 0) || num(s.mem?.total_gb, 0) * 1024 ** 3;
+  const hasPct = s.mem?.pct != null || s.mem?.percent != null;
+  if (totalBytes <= 0 && !hasPct) {
+    return html`<div class="mon-mem-comp">
+      <span class="mon-hint">
+        ${t('mon.mem_calm_hint', 'Linux uses spare RAM as disk cache and frees it instantly when apps need it.')}
+      </span>
+    </div>`;
+  }
   const arcBytesRaw = arc?.available ? Math.max(0, num(arc.size_bytes, 0)) : 0;
   const cacheBufRaw = Math.max(0, num(memInfo.cached_bytes, 0) + num(memInfo.buffers_bytes, 0));
   const usedRaw =
@@ -1484,6 +1524,7 @@ function renderHistory() {
           id: 'drive-temps',
           unit: '°C',
           ariaLabel: t('mon.chart_drive_temps', 'Drive Temperatures (°C)'),
+          nullLabel: t('mon.sleep_badge', 'Asleep'),
         })}
       </section>
 
@@ -1504,16 +1545,15 @@ function renderHistory() {
 }
 
 function procStateBadge(rawState) {
-  const code = String(rawState || '')
+  const low = String(rawState || '')
     .trim()
-    .toUpperCase()
-    .slice(0, 1);
-  if (code === 'R') return statusPill('ok', t('mon.proc_state_r', 'Running'));
-  if (code === 'D') return statusPill('warn', t('mon.proc_state_d', 'Disk wait'));
-  if (code === 'Z') return statusPill('crit', t('mon.proc_state_z', 'Zombie'));
-  if (code === 'T') return statusPill('warn', t('mon.proc_state_t', 'Stopped'));
-  if (code === 'I') return statusPill('asleep', t('mon.proc_state_i', 'Idle'));
-  if (code === 'S') return statusPill('asleep', t('mon.proc_state_s', 'Sleeping'));
+    .toLowerCase();
+  if (low === 'running' || low === 'r') return statusPill('ok', t('mon.proc_state_r', 'Running'));
+  if (low === 'disk_sleep' || low === 'd') return statusPill('warn', t('mon.proc_state_d', 'Disk wait'));
+  if (low === 'zombie' || low === 'z') return statusPill('crit', t('mon.proc_state_z', 'Zombie'));
+  if (low === 'stopped' || low === 't') return statusPill('warn', t('mon.proc_state_t', 'Stopped'));
+  if (low === 'idle' || low === 'i') return statusPill('asleep', t('mon.proc_state_i', 'Idle'));
+  if (low === 'sleeping' || low === 's') return statusPill('asleep', t('mon.proc_state_s', 'Sleeping'));
   return html`<span class="mon-pill">${rawState || '—'}</span>`;
 }
 
@@ -1555,7 +1595,9 @@ function renderProcesses() {
   const q = _procFilter.trim().toLowerCase();
   const filtered = q
     ? list.filter((p) =>
-        `${p.name || ''} ${p.command || ''} ${p.pid || ''} ${p.container_id || ''}`.toLowerCase().includes(q)
+        `${p.name || ''} ${p.command || ''} ${p.pid || ''} ${caps.can_view_apps ? p.container_id || '' : ''}`
+          .toLowerCase()
+          .includes(q)
       )
     : list;
   const maxRss = Math.max(...filtered.map((p) => num(p.rss_bytes, 0)), 1);
@@ -1682,8 +1724,13 @@ function renderProcesses() {
                     const rss = num(p.rss_bytes, 0);
                     const hasCpuPct = p.cpu_percent != null && Number.isFinite(num(p.cpu_percent, NaN));
                     const cpuPctVal = hasCpuPct ? num(p.cpu_percent, 0) : 0;
-                    const matchedApp = p.container_id ? containerByCid.get(String(p.container_id).toLowerCase()) : null;
-                    const appLabel = matchedApp?.name || (p.container_id ? String(p.container_id).slice(0, 12) : '');
+                    const matchedApp =
+                      caps.can_view_apps && p.container_id
+                        ? containerByCid.get(String(p.container_id).toLowerCase())
+                        : null;
+                    const appLabel = caps.can_view_apps
+                      ? matchedApp?.name || (p.container_id ? String(p.container_id).slice(0, 12) : '')
+                      : '';
                     const isExpanded = _openProcPids.has(pidStr);
                     return html`<tr>
                       <td class="is-mono">${p.pid}</td>
@@ -2596,8 +2643,9 @@ async function switchTab(nextTab) {
 function togglePause() {
   _paused = !_paused;
   syncProcTimer();
-  if (!_paused && state.latestStats) {
-    _liveStats = { ...(_liveStats || {}), ...state.latestStats };
+  if (!_paused && _pendingStats) {
+    _liveStats = { ...(_liveStats || {}), ..._pendingStats };
+    _pendingStats = null;
     pushSample(_liveStats);
   }
   renderBody();
@@ -2713,11 +2761,6 @@ function bindEvents(win) {
     if (target.id === 'mon-proc-search') {
       _procFilter = target.value;
       renderPanel();
-      const restored = /** @type {HTMLInputElement | null} */ (document.getElementById('mon-proc-search'));
-      if (restored) {
-        restored.focus();
-        restored.setSelectionRange(_procFilter.length, _procFilter.length);
-      }
     }
   });
 
@@ -2911,6 +2954,7 @@ export function closeMonitorApp() {
   }
   _summary = null;
   _liveStats = null;
+  _pendingStats = null;
   _history = [];
   _processes = null;
   _network = null;
@@ -2969,7 +3013,11 @@ export async function openMonitorApp(opts = null) {
 
   if (!_unsubStats) {
     const onStats = (stats) => {
-      if (!isOpen() || _paused || !stats || typeof stats !== 'object') return;
+      if (!isOpen() || !stats || typeof stats !== 'object') return;
+      if (_paused) {
+        _pendingStats = { ...(_pendingStats || {}), ...stats };
+        return;
+      }
       _liveStats = { ...(_liveStats || {}), ...stats };
       pushSample(_liveStats);
       renderMetaLine();

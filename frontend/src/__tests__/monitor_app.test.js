@@ -492,17 +492,21 @@ describe('monitor-app', () => {
     await mod.openMonitorApp({ tab: 'overview' });
     const win = document.getElementById(mod.WIN_ID);
 
-    // Pause blocks SSE updates; Resume re-enables them
+    // Pause buffers SSE updates; Resume applies buffered stats & preserves button focus
     const pauseBtn = win.querySelector('[data-mon-action="toggle-pause"]');
     expect(pauseBtn.getAttribute('aria-pressed')).toBe('false');
+    pauseBtn.focus();
     pauseBtn.click();
-    expect(win.querySelector('[data-mon-action="toggle-pause"]').getAttribute('aria-pressed')).toBe('true');
+    const pausedBtn = win.querySelector('[data-mon-action="toggle-pause"]');
+    expect(pausedBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(pausedBtn);
     expect(win.querySelector('#mon-meta-line').textContent).toContain('Paused');
     KibotoEventBus.emit('stats:updated', { cpu: { util: 77.7, temp: 52 } });
     await new Promise((r) => setTimeout(r, 30));
     expect(win.textContent).not.toContain('77.7%');
-    win.querySelector('[data-mon-action="toggle-pause"]').click();
+    pausedBtn.click();
     expect(win.querySelector('[data-mon-action="toggle-pause"]').getAttribute('aria-pressed')).toBe('false');
+    expect(win.textContent).toContain('77.7%');
 
     // JSON export on Overview
     win.querySelector('[data-mon-action="export-snapshot"]').click();
@@ -687,5 +691,112 @@ describe('monitor-app', () => {
     expect(win2.textContent).toContain('High wait');
     expect(win2.textContent).toContain('Elevated CLOSE_WAIT');
     expect((await axe.run(win2)).violations).toEqual([]);
+  });
+
+  it('neutralizes CSV formulas, handles bad timestamps, preserves mid-string search caret, distinguishes missing CPU temp from Asleep, and maps stopped state accurately', async () => {
+    const historyEdge = [
+      {
+        ts: 1700000000,
+        cpu_util: 10,
+        cpu_temp: 0,
+        mem_pct: 40,
+        net_rx: 0,
+        net_tx: 0,
+        disk_read: 0,
+        disk_write: 0,
+        disks: [{ name: '=CMD|calc', temp: 35, standby: false }],
+      },
+      {
+        ts: '=1+1',
+        cpu_util: '+CMD()',
+        cpu_temp: 45,
+        mem_pct: 41,
+        net_rx: 0,
+        net_tx: 0,
+        disk_read: 0,
+        disk_write: 0,
+        disks: [],
+      },
+      {
+        ts: 9e18,
+        cpu_util: 20,
+        cpu_temp: 50,
+        mem_pct: 42,
+        net_rx: 0,
+        net_tx: 0,
+        disk_read: 0,
+        disk_write: 0,
+        disks: [{ name: '=CMD|calc', temp: null, standby: true }],
+      },
+    ];
+    const procsEdge = {
+      available: true,
+      total_processes: 1,
+      processes: [
+        {
+          pid: 501,
+          ppid: 1,
+          name: 'alpha-worker',
+          command: 'alpha-worker',
+          state: 'stopped',
+          rss_bytes: 1024 * 1024,
+          vm_swap_bytes: 0,
+          cpu_seconds: 1.0,
+          cpu_percent: 0.0,
+          threads: 1,
+          container_id: 'deadbeef1234',
+        },
+      ],
+    };
+    const origImpl = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.startsWith('/api/history')) return historyEdge;
+      if (url.startsWith('/api/system/machine/processes')) return procsEdge;
+      return origImpl ? origImpl(url) : {};
+    });
+
+    const blobs = [];
+    URL.createObjectURL = vi.fn((blob) => {
+      blobs.push(blob);
+      return 'blob:test';
+    });
+    URL.revokeObjectURL = vi.fn();
+
+    const mod = await import('../components/monitor-app/monitor-app.js');
+    await mod.openMonitorApp({ tab: 'history' });
+    const win = document.getElementById(mod.WIN_ID);
+    await vi.waitFor(() => expect(win.querySelector('.mon-chart-wrap[data-mon-chart="cpu-temp"]')).toBeTruthy());
+
+    // Scrub missing cpu_temp sample (index 0): shows "—" and NOT "Asleep"
+    const cpuTempChart = win.querySelector('.mon-chart-wrap[data-mon-chart="cpu-temp"]');
+    cpuTempChart.focus();
+    cpuTempChart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    const readout = cpuTempChart.querySelector('.mon-chart-readout').textContent;
+    expect(readout).toContain('—');
+    expect(readout).not.toContain('Asleep');
+
+    // CSV export neutralizes leading formula chars and survives out-of-range ts without RangeError
+    win.querySelector('[data-mon-action="export-snapshot"]').click();
+    expect(blobs.length).toBe(1);
+    const csvText = await blobs[0].text();
+    expect(csvText).toContain("'=1+1");
+    expect(csvText).toContain("'+CMD()");
+    expect(csvText.split('\r\n').length).toBeGreaterThanOrEqual(3);
+
+    // Processes tab: "stopped" maps to Stopped (not Sleeping) and mid-string caret stays at index 2
+    win.querySelector('[data-mon-tab="processes"]').click();
+    await vi.waitFor(() => expect(win.textContent).toContain('alpha-worker'));
+    expect(win.textContent).toContain('Stopped');
+    expect(win.textContent).not.toContain('Sleeping');
+
+    const search = win.querySelector('#mon-proc-search');
+    search.focus();
+    search.value = 'alxpha';
+    search.setSelectionRange(3, 3);
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const restored = win.querySelector('#mon-proc-search');
+    expect(document.activeElement).toBe(restored);
+    expect(restored.selectionStart).toBe(3);
+    expect(restored.selectionEnd).toBe(3);
   });
 });

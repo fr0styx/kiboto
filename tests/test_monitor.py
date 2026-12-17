@@ -264,6 +264,7 @@ def test_monitor_network_endpoint_and_role_guards():
         "hint": "",
     }
     with (
+        patch("backend.api.monitor.Z_STATE.cached_stats", {}),
         patch("backend.api.monitor.hw_network.read_network_rates", return_value=fake_rates),
         patch("backend.api.monitor.net_sockets.collect", return_value=fake_sockets),
     ):
@@ -334,3 +335,50 @@ def test_read_cpu_breakdown_delta_and_edge_cases(tmp_path):
     assert capped["available"] is True
     assert capped["idle_pct"] == 100.0
     assert len(capped["per_core"]) == 128
+
+
+def test_monitor_network_uses_cached_stats_without_recomputing_rates():
+    adult = _principal("share_user", {"system:view"})
+    cached_stats = {
+        "net": {
+            "iface": "combined",
+            "link_speed_mbps": 1000,
+            "rx_rate": 500.0,
+            "tx_rate": 250.0,
+            "interfaces": {
+                "eth0": {
+                    "rx": "500 B/s",
+                    "tx": "250 B/s",
+                    "rx_bytes": 1000,
+                    "tx_bytes": 500,
+                    "rx_rate": 500.0,
+                    "tx_rate": 250.0,
+                    "is_physical": True,
+                    "is_bond": False,
+                    "is_bridge": False,
+                    "operstate": "up",
+                    "link_speed_mbps": 1000,
+                }
+            },
+        }
+    }
+    fake_sockets = {
+        "available": True,
+        "sockets_used": 5,
+        "tcp_total": 3,
+        "udp_total": 2,
+        "states": {},
+        "status": "ok",
+        "hint": "",
+    }
+    with (
+        patch("backend.api.monitor.Z_STATE.cached_stats", cached_stats),
+        patch("backend.api.monitor.hw_network.read_network_rates") as mock_read,
+        patch("backend.api.monitor.net_sockets.collect", return_value=fake_sockets),
+    ):
+        resp = _make_client(adult).get("/api/monitor/network")
+
+    assert resp.status_code == 200
+    assert mock_read.call_count == 0
+    assert resp.json()["interfaces"][0]["name"] == "eth0"
+    assert resp.json()["link_speed_mbps"] == 1000
