@@ -1,5 +1,6 @@
 import { ensureManagementDom, onManagementDom } from '../management-dom.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { canOpen, currentUser } from '../route-access.js';
 import { state } from '../state.js';
 import { showDangerConfirm, showToast } from '../toast.js';
 import { escapeHtml } from '../utils.js';
@@ -15,6 +16,12 @@ const POOL_STATES = {
 export function poolStateWord(state) {
   const known = POOL_STATES[state || 'STANDALONE'];
   return known ? t(known[0], known[1]) : state;
+}
+
+function openMonitorFromWidget(tab) {
+  const u = currentUser();
+  if (u && !canOpen('monitor', u)) return;
+  KibotoEventBus.emit('app:open', { id: 'monitor', arg: { tab } });
 }
 
 export const ifaceWord = (iface) => (iface === 'combined' ? t('w.net_all_ports', 'All ports') : iface);
@@ -381,17 +388,13 @@ export function applyWidgetConfig() {
           /** @type {HTMLElement} */ (e.target).closest('button')
         )
           return;
-        if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-activity', 'mgmt-pane-metrics');
-        }
+        openMonitorFromWidget('overview');
       });
       wSystem.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           if (e.target === wSystem) {
             e.preventDefault();
-            if (typeof window.openManagementWindow === 'function') {
-              window.openManagementWindow('mgmt-sec-activity', 'mgmt-pane-metrics');
-            }
+            openMonitorFromWidget('overview');
           }
         }
       });
@@ -413,17 +416,13 @@ export function applyWidgetConfig() {
           /** @type {HTMLElement} */ (e.target).closest('button')
         )
           return;
-        if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-network', 'mgmt-pane-network');
-        }
+        openMonitorFromWidget('history');
       });
       wNetwork.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           if (e.target === wNetwork) {
             e.preventDefault();
-            if (typeof window.openManagementWindow === 'function') {
-              window.openManagementWindow('mgmt-sec-network', 'mgmt-pane-network');
-            }
+            openMonitorFromWidget('history');
           }
         }
       });
@@ -477,17 +476,13 @@ export function applyWidgetConfig() {
           /** @type {HTMLElement} */ (e.target).closest('button')
         )
           return;
-        if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-activity', 'mgmt-pane-metrics');
-        }
+        openMonitorFromWidget('overview');
       });
       wUptime.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           if (e.target === wUptime) {
             e.preventDefault();
-            if (typeof window.openManagementWindow === 'function') {
-              window.openManagementWindow('mgmt-sec-activity', 'mgmt-pane-metrics');
-            }
+            openMonitorFromWidget('overview');
           }
         }
       });
@@ -509,17 +504,13 @@ export function applyWidgetConfig() {
           /** @type {HTMLElement} */ (e.target).closest('button')
         )
           return;
-        if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-storage');
-        }
+        openMonitorFromWidget('storage');
       });
       wDriveTemp.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           if (e.target === wDriveTemp) {
             e.preventDefault();
-            if (typeof window.openManagementWindow === 'function') {
-              window.openManagementWindow('mgmt-sec-storage');
-            }
+            openMonitorFromWidget('storage');
           }
         }
       });
@@ -541,17 +532,13 @@ export function applyWidgetConfig() {
           /** @type {HTMLElement} */ (e.target).closest('button')
         )
           return;
-        if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-network');
-        }
+        openMonitorFromWidget('history');
       });
       wNetDial.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           if (e.target === wNetDial) {
             e.preventDefault();
-            if (typeof window.openManagementWindow === 'function') {
-              window.openManagementWindow('mgmt-sec-network');
-            }
+            openMonitorFromWidget('history');
           }
         }
       });

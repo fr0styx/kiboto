@@ -65,6 +65,7 @@ export const ROUTE_SCOPES = {
 
 // place -> and also any of these: a tool that needs a second right to be of use
 export const ROUTE_ALSO = {
+  monitor: ['system:view'],
   links: ['files:write', 'shares:user_write', 'storage:admin'], // making a link (share_links.py)
   // Free up space's one action, moving copies to the Recycle Bin (backend/api/duplicate_files.py bin_copies)
   duplicates: ['shares:manage', 'shares:user_write', 'storage:write', 'storage:admin'],
@@ -74,6 +75,7 @@ export const ROUTE_ALSO = {
 // their list could only stay empty
 export const ROUTE_ROLES_OUT = {
   contacts: ['guest'],
+  monitor: ['kid', 'guest'],
   links: ['kid', 'guest'],
   'drives/damaged': ['kid', 'guest'], // a kid never sees the damaged files; a guest changes nothing (mkt-b)
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's

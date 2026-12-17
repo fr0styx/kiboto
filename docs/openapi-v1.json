@@ -119575,6 +119575,89 @@
     ]
    }
   },
+  "/api/v1/monitor/storage-io": {
+   "get": {
+    "description": "Samples `/proc/diskstats` and ZFS ARC without waking sleeping drives.",
+    "operationId": "get_monitor_storage_io_api_v1_monitor_storage_io_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Monitor Storage Io Api V1 Monitor Storage Io Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Monitor Storage Io",
+    "tags": [
+     "Monitor"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/monitor/summary": {
+   "get": {
+    "description": "Returns live Monitor summary: capabilities, stats snapshot, PSI pressure, disk I/O, and ZFS ARC.",
+    "operationId": "get_monitor_summary_api_v1_monitor_summary_get",
+    "parameters": [
+     {
+      "description": "Include live /proc/diskstats I/O sample",
+      "in": "query",
+      "name": "sample_io",
+      "required": false,
+      "schema": {
+       "default": true,
+       "description": "Include live /proc/diskstats I/O sample",
+       "title": "Sample Io",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Monitor Summary Api V1 Monitor Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Monitor Summary",
+    "tags": [
+     "Monitor"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/music/own": {
    "get": {
     "description": "Kiboto's own music server: whether it is on, what a player is given, and the person's own\nmusic phone passwords (names, when and from where each was last used; never the password).",

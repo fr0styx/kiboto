@@ -68,6 +68,7 @@ from backend.api.media import router as media_router
 from backend.api.media_pools import router as media_pools_router
 from backend.api.media_progress import router as media_progress_router
 from backend.api.metrics import router as metrics_router
+from backend.api.monitor import router as monitor_router
 from backend.api.music_own import router as music_own_router
 from backend.api.my_profile import router as my_profile_router
 from backend.api.nas_name import router as nas_name_router
@@ -169,6 +170,7 @@ api_router.include_router(photos_router)  # the picture viewer
 api_router.include_router(diagnostics_router)
 api_router.include_router(notifications_router)
 api_router.include_router(metrics_router)
+api_router.include_router(monitor_router)
 api_router.include_router(backup_router)
 api_router.include_router(pc_backup_router)  # Backup › Computers on the catalog's UrBackup (mkt-f)
 api_router.include_router(chassis_router)
@@ -252,6 +254,7 @@ __all__ = [
     "fs_router",
     "diagnostics_router",
     "metrics_router",
+    "monitor_router",
     "backup_router",
     "chassis_router",
     "storage_router",

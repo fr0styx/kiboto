@@ -92,6 +92,8 @@ for (const [name, id] of Object.entries({
 }))
   ROUTES[name] = () => section(`mgmt-${id}`);
 // Calendar, its own app (D2), at a day when a link names one (a reminder's notification)
+ROUTES.monitor = (tab = '') =>
+  tool(import('./components/monitor-app/monitor-app.js'), (m) => m.openMonitorApp(tab ? { tab } : {}));
 ROUTES.calendar = (day = '') =>
   tool(import('./components/calendar-app/calendar-app.js'), (m) => m.openCalendarApp({ day }));
 
@@ -104,7 +106,11 @@ function section(id) {
 // for an app's page in App Center the app: #/apps/app/jellyfin
 const ROUTE_RE = /^#\/([a-z]+(?:\/[a-z]+)?)(?:\/([\w.-]{1,128}))?\/?$/;
 // a file on a Calendar event, where a phone's link to it leads: #/calendar/f<id> (calcv-c)
-const ARG_RE = { calendar: /^(\d{4}-\d{2}-\d{2}|f[0-9a-f]{16})$/, 'apps/app': /./ };
+const ARG_RE = {
+  calendar: /^(\d{4}-\d{2}-\d{2}|f[0-9a-f]{16})$/,
+  monitor: /^(overview|history|processes|storage|connections)$/,
+  'apps/app': /./,
+};
 
 // a page of Settings (setui-a): #/settings/storage/drives, or a group alone, #/settings/storage
 const SETTINGS_RE = /^#\/settings\/([a-z]+(?:\/[a-z]+)?)\/?$/;
