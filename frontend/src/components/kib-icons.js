@@ -34,6 +34,8 @@ const P = {
   video: '<path d="M3 6h12v12H3z M15 10l6-3v10l-6-3"/>',
   mic: '<path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3"/>',
   chip: '<path d="M7 7h10v10H7z M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+  palette:
+    '<path d="M12 3a9 9 0 0 0 0 18h1.2a2.3 2.3 0 0 0 1.6-3.9 2 2 0 0 1 1.4-3.4H18a3 3 0 0 0 3-3A7.7 7.7 0 0 0 12 3z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/>',
 };
 
 /** The dots of a "More" button, filled. */

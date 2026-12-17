@@ -187,12 +187,27 @@ export function initDraggableDesktopIcons() {
     return { left: startLeft, top: Math.min(fallbackTop, maxTop) };
   };
 
+  const bottomClearance = () => {
+    const d = document.getElementById('os-dock-container');
+    if (
+      d &&
+      (d.classList.contains('dock-pos-left') ||
+        d.classList.contains('dock-pos-top') ||
+        d.classList.contains('dock-autohide'))
+    )
+      return 24;
+    const dockRect = document.getElementById('os-dock')?.getBoundingClientRect?.();
+    const dh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-height'));
+    const px = dockRect && dockRect.height > 0 ? dockRect.height + 16 : Number.isFinite(dh) && dh > 0 ? dh + 16 : NaN;
+    return Number.isFinite(px) && px > 0 ? Math.max(76, Math.round(px) + 12) : 84;
+  };
+
   const alignGrid = () => {
     if (isCompact()) return;
     const icons = getAllIconElements();
     const placedInGrid = [];
     const maxLeft = Math.max(ORIGIN_X, window.innerWidth - ICON_W - 10);
-    const maxTop = Math.max(ORIGIN_Y, window.innerHeight - ICON_H - 70);
+    const maxTop = Math.max(ORIGIN_Y, window.innerHeight - ICON_H - bottomClearance());
 
     icons.forEach(({ id, el }) => {
       const here = standsAt(el);
@@ -236,7 +251,7 @@ export function initDraggableDesktopIcons() {
       return a.name.localeCompare(b.name);
     });
     // down the grid's columns, a new column when the next row would reach the dock
-    const maxH = typeof window !== 'undefined' ? window.innerHeight - 100 : 700;
+    const maxH = typeof window !== 'undefined' ? window.innerHeight - bottomClearance() : 700;
     let col = 0;
     let row = 0;
     items.forEach((item) => {
@@ -626,7 +641,7 @@ export function initDraggableDesktopIcons() {
       const curTop = chosen ? saved.top : (shownTop ?? defaultTop);
 
       const maxLeft = Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10);
-      const maxTop = Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70);
+      const maxTop = Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - bottomClearance());
 
       let clampedLeft = Math.max(ORIGIN_X, Math.min(maxLeft, curLeft));
       let clampedTop = Math.max(ORIGIN_Y, Math.min(maxTop, curTop));
@@ -699,7 +714,7 @@ export function initDraggableDesktopIcons() {
 
   const maxSpot = (el) => ({
     left: Math.max(ORIGIN_X, window.innerWidth - (el.offsetWidth || ICON_W) - 10),
-    top: Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - 70),
+    top: Math.max(ORIGIN_Y, window.innerHeight - (el.offsetHeight || ICON_H) - bottomClearance()),
   });
 
   /** The boxes of panels drawn over the desktop icons (Getting started): an icon let go under one

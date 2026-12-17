@@ -44076,6 +44076,23 @@
       "title": "Own Files",
       "type": "boolean"
      },
+     "season": {
+      "default": "auto",
+      "description": "Seasonal outfit mode for Kib on the desktop.",
+      "enum": [
+       "auto",
+       "off",
+       "winter",
+       "newyear",
+       "valentine",
+       "spring",
+       "summer",
+       "halloween",
+       "autumn"
+      ],
+      "title": "Season",
+      "type": "string"
+     },
      "skip": {
       "description": "Own folders Kib leaves out.",
       "items": {
@@ -44096,6 +44113,26 @@
       "description": "A question typed in Start's search goes to Kib.",
       "title": "Start Search",
       "type": "boolean"
+     },
+     "style": {
+      "default": "neo-flat",
+      "description": "Visual style of Kib on the desktop.",
+      "enum": [
+       "neo-flat",
+       "monoline-cad",
+       "pure-visor",
+       "swiss-flat",
+       "pixel-oled",
+       "ink-paper",
+       "anodized-glass",
+       "liquid-glass",
+       "matte-ceramic",
+       "obsidian-carbon",
+       "soft-vinyl",
+       "holo-prism"
+      ],
+      "title": "Style",
+      "type": "string"
      },
      "web_new_chats": {
       "default": false,

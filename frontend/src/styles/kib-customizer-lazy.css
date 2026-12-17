@@ -1,0 +1,235 @@
+/* Settings -> Look -> Kib customizer card (lazy; 0 raw colours; token-only). */
+
+.kib-look-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-margin-top: 72px;
+}
+
+.kib-look-card > * + * {
+  margin-top: 0;
+}
+
+.kib-look-card.is-highlighted {
+  box-shadow: 0 0 0 2px var(--brand);
+  transition: box-shadow 0.35s ease;
+}
+
+.kib-look-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.kib-look-head .look-card-h {
+  margin: 0;
+}
+
+.kib-look-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-soft);
+  cursor: pointer;
+}
+
+.kib-look-filters {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--c-raised);
+  border: 1px solid var(--c-border);
+}
+
+.kib-look-filter {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kib-look-filter.active {
+  background: var(--kb-glaze-12);
+  color: var(--kb-text-strong);
+  font-weight: 700;
+  box-shadow: var(--kb-sel-mark);
+}
+
+.kib-look-filter:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.kib-look-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kib-skin-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px 9px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-4);
+  color: var(--c-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.kib-skin-card:hover {
+  background: var(--kb-glaze-8);
+  border-color: var(--kb-line-20);
+  transform: translateY(-1px);
+}
+
+.kib-skin-card.active {
+  border-color: var(--lt-ink-brand, var(--brand));
+  background: rgba(var(--c-primary-rgb), 0.1);
+  box-shadow: 0 0 0 1px var(--lt-ink-brand, var(--brand));
+}
+
+.kib-skin-card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.kib-skin-card[hidden] {
+  display: none;
+}
+
+.kib-skin-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+}
+
+.kib-skin-preview svg {
+  width: 52px;
+  height: 60px;
+  display: block;
+}
+
+/* Keep preview cards calm and show default eyes cleanly */
+.kib-skin-preview .kb-smile,
+.kib-skin-preview .kb-ring,
+.kib-skin-preview .kb-pip {
+  opacity: 0;
+}
+
+.kib-skin-card:hover .kib-skin-preview .kb-pill,
+.kib-skin-card:focus-visible .kib-skin-preview .kb-pill {
+  opacity: 0;
+}
+
+.kib-skin-card:hover .kib-skin-preview .kb-smile,
+.kib-skin-card:focus-visible .kib-skin-preview .kb-smile {
+  opacity: 1;
+}
+
+.kib-skin-preview svg:is([data-season="valentine"], [data-season="summer"]) .kb-pill {
+  opacity: 0;
+}
+
+.kib-skin-card:hover .kib-skin-preview .kb-val-hearts,
+.kib-skin-card:focus-visible .kib-skin-preview .kb-val-hearts {
+  opacity: 0;
+}
+
+.kib-skin-name {
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+  line-height: 1.25;
+}
+
+.kib-skin-kind {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-muted);
+}
+
+.kib-skin-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--accent-contrast-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.75);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.kib-skin-card.active .kib-skin-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.kib-look-season-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--kb-line-8);
+  flex-wrap: wrap;
+}
+
+.kib-look-season-select {
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--c-border);
+  background: var(--c-raised);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kib-look-season-select:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .kib-look-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kib-look-filter {
+    min-height: 40px;
+  }
+  .kib-look-season-select {
+    min-height: 42px;
+    width: 100%;
+  }
+}

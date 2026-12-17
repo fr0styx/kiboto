@@ -1352,6 +1352,31 @@ class KibPrefs(BaseModel):
     immich_search: bool = Field(
         default=True, description="Photo searches in Kib also show the person's own Immich photos when connected."
     )
+    style: Literal[
+        "neo-flat",
+        "monoline-cad",
+        "pure-visor",
+        "swiss-flat",
+        "pixel-oled",
+        "ink-paper",
+        "anodized-glass",
+        "liquid-glass",
+        "matte-ceramic",
+        "obsidian-carbon",
+        "soft-vinyl",
+        "holo-prism",
+    ] = Field(default="neo-flat", description="Visual style of Kib on the desktop.")
+    season: Literal[
+        "auto",
+        "off",
+        "winter",
+        "newyear",
+        "valentine",
+        "spring",
+        "summer",
+        "halloween",
+        "autumn",
+    ] = Field(default="auto", description="Seasonal outfit mode for Kib on the desktop.")
 
     @field_validator("skip")
     @classmethod
@@ -1565,6 +1590,11 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
     refused = _merge_desktop(prefs, changes)
     if refused is not None:
         return refused
+    if req.kib is not None:
+        raw_kib = prefs.get("kib")
+        cur_kib: dict[str, Any] = raw_kib if isinstance(raw_kib, dict) else {}
+        merged_kib = {**KibPrefs().model_dump(), **cur_kib, **req.kib.model_dump(exclude_unset=True)}
+        changes["kib"] = KibPrefs.model_validate(merged_kib).model_dump()
     prefs.update(changes)
     update_user_profile(user["id"], preferences=prefs)
     if "events_seen" in changes:  # every entry marked read: a warning the front screen held lets go

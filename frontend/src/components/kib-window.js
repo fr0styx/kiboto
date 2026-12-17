@@ -4,7 +4,7 @@
 // (those who manage Kib), with every technical setting under one For experts row. The panes keep their
 // markup and code: the window takes them out of Settings' markup the first time it needs them, so
 // every handler the page code bound stays bound.
-import { ensureManagementDom } from '../management-dom.js';
+import { ensureManagementDom, ensureManagementSection } from '../management-dom.js';
 import { api } from '../api.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -68,6 +68,7 @@ function topRowHtml() {
           <button type="button" role="menuitem" class="is-danger" data-kibw-menu="delete">${esc(t('kibc.delete_chat', 'Delete this chat'))}</button>
         </div>
       </div>
+      ${iconBtn('customize', ki('palette', 18), 'kibw.customize', 'Customize Kib')}
       ${iconBtn('settings', ki('gear', 18), 'setb.kib_settings', 'Kib settings', ' aria-pressed="false"').replace('class="kibw-ico"', 'class="kibw-ico kibw-gear"')}
     </div>`;
 }
@@ -133,6 +134,21 @@ function bindWindow(win) {
   on('close', () => hide(win, 'close'));
   on('max', () => win.classList.toggle('is-maximized'));
   const gear = () => (win.classList.contains('is-settings') ? closeKibSettings() : showKibSettings());
+  on('customize', async () => {
+    await Promise.all([
+      Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look')),
+      ensureManagementSection('mgmt-sec-wallpaper').catch(() => {}),
+    ]);
+    const card = document.getElementById('mgmt-pane-kib-look');
+    if (card) {
+      card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('is-highlighted');
+      void card.offsetWidth;
+      card.classList.add('is-highlighted');
+      setTimeout(() => card.classList.remove('is-highlighted'), 1600);
+    }
+    KibotoEventBus.emit('kib:focus-look');
+  });
   on('settings', gear);
   on('phone-settings', gear);
   win

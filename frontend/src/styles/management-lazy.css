@@ -1495,6 +1495,7 @@ dialog.drive-guide::backdrop {
 #management-window[data-settings-at^="you/"] #mgmt-sec-wallpaper .mgmt-sticky-subnav,
 #management-window:not([data-settings-at="you/look"]) .look-sum,
 #management-window:not([data-settings-at="you/look"]) .look-next,
+#management-window:not([data-settings-at="you/look"]) #mgmt-pane-kib-look,
 #management-window[data-settings-at="system/about"] #updates-card,
 #management-window[data-settings-at="system/about"] #about-version-badge,
 #management-window[data-settings-at="system/updates"] #mgmt-pane-about .mgmt-card-intro,
@@ -1636,7 +1637,8 @@ input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }
   #mgmt-pane-theme.look-card { order: 3; }
   #mgmt-pane-wallpaper.look-card { order: 4; }
   #mgmt-pane-glass.look-card { order: 5; }
-  .look-grid .look-next { order: 6; }
+  #mgmt-pane-kib-look.look-card { order: 6; }
+  .look-grid .look-next { order: 7; }
   #mgmt-sec-wallpaper .look-themes { display: flex; gap: 4px; }
   #mgmt-sec-wallpaper .look-themes .theme-preset-card { flex-direction: column; flex: 1 1 0; min-width: 0; padding: 8px 2px; text-align: center; }
   .look-themes .theme-preset-desc { display: none; }

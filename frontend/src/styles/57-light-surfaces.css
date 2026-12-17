@@ -157,12 +157,24 @@ body.theme-light .chassis-hero-box:hover .console-hero-box {
 body.theme-light .console-hero-icon { color: var(--role-primary-text); filter: none; }
 
 /* The dock: luminous macOS-style frosted glass with top highlight & soft floating shadow */
-body.theme-light .os-dock {
+body.theme-light .os-dock,
+body.theme-light .kib-buddy {
   background: rgba(var(--role-n0-rgb), 0.78);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   backdrop-filter: blur(28px) saturate(190%);
   border-color: rgba(var(--role-n0-rgb), 0.78);
   box-shadow: var(--kb-elev-2), inset 0 1px 0 rgba(var(--role-n0-rgb), 0.94);
+}
+body.theme-light .kib-buddy:hover,
+body.theme-light .kib-buddy:focus-visible {
+  background: rgba(var(--role-n0-rgb), 0.9);
+  border-color: var(--kb-stroke-1);
+}
+body.theme-light .kib-buddy-label {
+  background: rgba(var(--role-n0-rgb), 0.92);
+  border-color: var(--kb-stroke-1);
+  color: var(--role-n11);
+  box-shadow: var(--kb-elev-2);
 }
 body.theme-light .dock-item { background: transparent; border-color: transparent; }
 body.theme-light .os-dock .dock-item:hover { background: var(--kb-hover); border-color: var(--kb-stroke-1); }
@@ -232,7 +244,9 @@ body.theme-light #w-ai-gpu-arc { stroke: var(--kb-text-ai); }
    opaque n1 by 03-performance-a11y.css, whose --win-tint is n1 here) */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   body.theme-light .suite-navbar,
-  body.theme-light .os-dock { background: var(--role-n1); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body.theme-light .os-dock,
+  body.theme-light .kib-buddy,
+  body.theme-light .kib-buddy-label { background: var(--role-n1); -webkit-backdrop-filter: none; backdrop-filter: none; }
   body.theme-light #desktop-widgets-container:is(.glass-subtle, .glass-standard, .glass-solid) .desktop-widget,
   body.theme-light .desktop-widget,
   body.theme-light .getting-started-card,
@@ -240,7 +254,9 @@ body.theme-light #w-ai-gpu-arc { stroke: var(--kb-text-ai); }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   body.theme-light .suite-navbar,
-  body.theme-light .os-dock { background: var(--role-n1); }
+  body.theme-light .os-dock,
+  body.theme-light .kib-buddy,
+  body.theme-light .kib-buddy-label { background: var(--role-n1); }
   body.theme-light #desktop-widgets-container:is(.glass-subtle, .glass-standard, .glass-solid) .desktop-widget,
   body.theme-light .desktop-widget,
   body.theme-light .getting-started-card,

@@ -316,3 +316,51 @@ def test_the_routes_see_mark_and_switch_people(client, auth_headers, tmp_path, m
     assert res.status_code == 200, res.text
     assert client.get("/api/auth/me", headers=kid).json()["preferences"]["kib"]["keep_days"] == 30
     assert client.put("/api/auth/me/preferences", json={"kib": {"keep_days": 45}}, headers=kid).status_code == 422
+    # Kib desktop mascot style & seasonal outfit persistence and validation
+    res = client.put(
+        "/api/auth/me/preferences",
+        json={"kib": {"style": "holo-prism", "season": "halloween"}},
+        headers=kid,
+    )
+    assert res.status_code == 200, res.text
+    kib_saved = client.get("/api/auth/me", headers=kid).json()["preferences"]["kib"]
+    assert kib_saved["style"] == "holo-prism"
+    assert kib_saved["season"] == "halloween"
+    # Partial PUT must preserve previously saved Kib preferences
+    assert kib_saved["keep_days"] == 30
+    assert kib_saved["web_new_chats"] is True
+    assert (
+        client.put("/api/auth/me/preferences", json={"kib": {"style": "unknown-skin"}}, headers=kid).status_code == 422
+    )
+    assert client.put("/api/auth/me/preferences", json={"kib": {"season": "monsoon"}}, headers=kid).status_code == 422
+
+
+def test_kib_prefs_accept_all_mascot_styles_and_seasons():
+    from pydantic import ValidationError
+
+    from backend.api.auth import KibPrefs
+
+    defaults = KibPrefs()
+    assert defaults.style == "neo-flat"
+    assert defaults.season == "auto"
+    for style in (
+        "neo-flat",
+        "monoline-cad",
+        "pure-visor",
+        "swiss-flat",
+        "pixel-oled",
+        "ink-paper",
+        "anodized-glass",
+        "liquid-glass",
+        "matte-ceramic",
+        "obsidian-carbon",
+        "soft-vinyl",
+        "holo-prism",
+    ):
+        assert KibPrefs(style=style).style == style
+    for season in ("auto", "off", "winter", "newyear", "valentine", "spring", "summer", "halloween", "autumn"):
+        assert KibPrefs(season=season).season == season
+    with pytest.raises(ValidationError):
+        KibPrefs(style="not-a-style")
+    with pytest.raises(ValidationError):
+        KibPrefs(season="not-a-season")

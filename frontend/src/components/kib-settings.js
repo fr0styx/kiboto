@@ -4,6 +4,7 @@
 // row: Settings' old Kib pane, taken in with its handlers, so no setting is lost and old search links
 // still land there.
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
@@ -31,6 +32,8 @@ export const KIB_DEFAULTS = {
   own_files: true,
   skip: [],
   immich_search: true,
+  style: 'neo-flat',
+  season: 'auto',
 };
 
 /** "90 days", "1 year". */
@@ -44,25 +47,35 @@ export function myKibPrefs() {
   return { ...KIB_DEFAULTS, ...(u?.preferences?.kib || {}) };
 }
 
-/** Saves the person's settings (the server keeps the whole set at once). */
+let _kibSaveSeq = 0;
+let _kibSaveQueue = Promise.resolve();
+
+/** Saves the person's settings (serialized so a stale failed PUT never overwrites a newer edit). */
 export async function saveMyKib(change) {
   const before = myKibPrefs();
   const next = { ...before, ...change };
+  const token = ++_kibSaveSeq;
   // kept here at once, so a second change right after the first builds on it
   const u = /** @type {any} */ (globalThis).kibotoUser;
   const keep = (k) => {
     if (u) u.preferences = { ...(u.preferences || {}), kib: k };
     document.getElementById('kib-window')?.classList.toggle('no-sources', k.sources === false);
     document.getElementById('kib-buddy')?.toggleAttribute('hidden', k.buddy === false);
+    KibotoEventBus.emit('boot:shown', { name: 'nokib', shown: k.buddy === false });
+    KibotoEventBus.emit('kib:look-changed', { style: k.style, season: k.season, buddy: k.buddy !== false });
   };
   keep(next);
-  try {
-    await api.put('/api/auth/me/preferences', { kib: next });
-  } catch (err) {
-    keep(before);
-    throw err;
-  }
-  return next;
+  const run = _kibSaveQueue.then(async () => {
+    try {
+      await api.put('/api/auth/me/preferences', { kib: change });
+    } catch (err) {
+      if (token === _kibSaveSeq) keep(before);
+      throw err;
+    }
+    return next;
+  });
+  _kibSaveQueue = run.catch(() => {});
+  return run;
 }
 
 /** A switch row: words on the left, the switch on the right. */
@@ -148,7 +161,10 @@ export function forMeCardsHtml(p, sees, chats) {
       'spark',
       t('kibs2.desktop', 'Kib on the desktop'),
       `${switchRow('kibs-buddy', t('kibs2.buddy', 'Kib’s little helper'), t('kibs2.buddy_2', 'The spark in the corner with tips'), p.buddy)}
-       ${switchRow('kibs-start', t('kibs2.start', 'Ask Kib from Start search'), t('kibs2.start_2', 'A question in search goes to Kib'), p.start_search)}`
+       ${switchRow('kibs-start', t('kibs2.start', 'Ask Kib from Start search'), t('kibs2.start_2', 'A question in search goes to Kib'), p.start_search)}
+       <div class="kibs-btns">
+         <button type="button" class="kibs-btn" data-kibs="customize-kib">${ki('palette', 15)}<span>${esc(t('kibs2.customize', 'Customize Kib →'))}</span></button>
+       </div>`
     ),
   ].join('');
 }
@@ -494,6 +510,21 @@ function bindPage(box, { may }) {
   on('[data-kibs="delete-all"]', 'click', () => import('./management/ai.js').then((m) => m.clearAllAiConversations()));
   on('#kibs-find', 'input', (e) => findSetting(box, /** @type {HTMLInputElement} */ (e.target).value));
   on('[data-kibs="experts"]', 'click', () => showExperts(box));
+  on('[data-kibs="customize-kib"]', 'click', async () => {
+    await Promise.all([
+      Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look')),
+      import('../management-dom.js').then((m) => m.ensureManagementSection?.('mgmt-sec-wallpaper')).catch(() => {}),
+    ]);
+    const card = document.getElementById('mgmt-pane-kib-look');
+    if (card) {
+      card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('is-highlighted');
+      void card.offsetWidth;
+      card.classList.add('is-highlighted');
+      setTimeout(() => card.classList.remove('is-highlighted'), 1600);
+    }
+    KibotoEventBus.emit('kib:focus-look');
+  });
   box
     .querySelectorAll('[data-kibset]')
     .forEach((b) =>

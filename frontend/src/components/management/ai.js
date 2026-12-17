@@ -3075,6 +3075,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
   }
 
   try {
+    KibotoEventBus.emit('kib:busy', { busy: true });
     const isTestEnv = window.__forceAiStreamingTest
       ? false
       : typeof vi !== 'undefined' ||
@@ -3419,6 +3420,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
     return null;
   } finally {
     listEl?.removeAttribute('aria-busy');
+    KibotoEventBus.emit('kib:busy', { busy: false });
     if (sendBtn) {
       sendBtn.disabled = false;
       sendBtn.classList.remove('is-busy');
