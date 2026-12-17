@@ -123,6 +123,8 @@ let _historyLoaded = false;
 let _historyLoading = false;
 let _historySeq = 0;
 let _historyPairFilter = '';
+let _deviceSheetSeq = 0;
+let _testRemoteSeq = 0;
 /** @type {(() => void) | null} */
 let _stopSideScroll = null;
 
@@ -141,6 +143,7 @@ let _stopSideScroll = null;
  *   max_delete: number,
  *   ignoreText: string,
  *   testingRemote: boolean,
+ *   testedRemote: string,
  *   testResult: any,
  *   saving: boolean,
  *   error: string,
@@ -229,6 +232,20 @@ function parseIgnoreLines(text) {
     }
   }
   return out;
+}
+
+/** @param {string} val */
+function normalizeHhMm(val) {
+  const trimmed = String(val || '')
+    .trim()
+    .replace(/^(\d{2}:\d{2}):\d{2}$/, '$1');
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed) ? trimmed : '';
+}
+
+function isConfirmModalOpen() {
+  const modal = document.getElementById('confirm-toast-modal');
+  if (!modal || modal.hidden) return false;
+  return modal.style.display !== 'none' && modal.style.opacity !== '0';
 }
 
 /** @param {string} status */
@@ -469,8 +486,8 @@ function renderSampleFiles(files) {
   const buckets = [
     ['to_remote', `↑ ${t('sy.preview_upload', 'Upload')}`],
     ['to_local', `↓ ${t('sy.preview_download', 'Download')}`],
-    ['delete_remote', `✕ ${t('sy.preview_delete', 'Delete')}`],
-    ['delete_local', `✕ ${t('sy.preview_delete', 'Delete')}`],
+    ['delete_remote', `✕ ${t('sy.preview_delete_remote', 'Delete on cloud')}`],
+    ['delete_local', `✕ ${t('sy.preview_delete_local', 'Delete on NAS')}`],
     ['conflicts', `⚠ ${t('sy.preview_conflicts', 'Conflicts')}`],
   ];
   const populated = buckets
@@ -556,7 +573,7 @@ function renderPairRow(pair, showFilters) {
     : pair.paused
       ? t('sy.tip_resume_first', 'Resume this pair before running a sync.')
       : pair.state !== 'active'
-        ? t('sy.tip_preview_first', 'Preview and approve this pair in Settings before running.')
+        ? t('sy.tip_preview_first', 'Preview and approve this pair before running.')
         : isRunning
           ? t('sy.tip_already_running', 'This pair is already syncing.')
           : t('sy.sync_now', 'Sync now');
@@ -1852,9 +1869,11 @@ function renderDeviceSheetContent(s) {
   const submitDisabled = s.saving || s.loadingFolders || !s.availableFolders.length;
   const submitTip = s.saving
     ? t('sy.pair_device_saving', 'Pairing…')
-    : !s.availableFolders.length
-      ? t('sy.pair_device_no_folders', 'No writable NAS folders are available for Syncthing yet.')
-      : t('sy.pair_device_submit', 'Pair device');
+    : s.loadingFolders
+      ? t('sy.loading', 'Loading sync status…')
+      : !s.availableFolders.length
+        ? t('sy.pair_device_no_folders', 'No writable NAS folders are available for Syncthing yet.')
+        : t('sy.pair_device_submit', 'Pair device');
 
   return html`<div class="sy-sheet" role="dialog" aria-modal="true" aria-labelledby="sy-sheet-title">
     <div class="sy-sheet-head">
@@ -2041,7 +2060,7 @@ function detachSheetEsc() {
 function attachSheetEsc() {
   if (_sheetEscHandler) return;
   _sheetEscHandler = (e) => {
-    if (e.key === 'Escape' && _sheet) {
+    if (e.key === 'Escape' && _sheet && !isConfirmModalOpen()) {
       e.preventDefault();
       closeSheet(true);
     }
@@ -2095,6 +2114,7 @@ function openPairSheet(pair = null, opener = null) {
       max_delete: Number(pair.max_delete || 25),
       ignoreText: Array.isArray(pair.ignore_filters) ? pair.ignore_filters.join('\n') : '',
       testingRemote: false,
+      testedRemote: '',
       testResult: null,
       saving: false,
       error: '',
@@ -2115,6 +2135,7 @@ function openPairSheet(pair = null, opener = null) {
       max_delete: 25,
       ignoreText: '',
       testingRemote: false,
+      testedRemote: '',
       testResult: null,
       saving: false,
       error: '',
@@ -2166,11 +2187,14 @@ async function openDeviceSheet(opener = null) {
     saving: false,
     error: '',
   };
+  const seq = ++_deviceSheetSeq;
   attachSheetEsc();
   renderSheet();
   try {
     const res = await api.get('/api/desktop-sync');
-    if (!isOpen() || !_sheet || _sheet.kind !== 'device') return;
+    if (seq !== _deviceSheetSeq || !isOpen() || !_sheet || _sheet.kind !== 'device') return;
+    syncDeviceFieldsFromDom();
+    const activeId = document.activeElement instanceof HTMLElement ? document.activeElement.id : '';
     const folders = Array.isArray(res?.folders) ? res.folders : [];
     _sheet.availableFolders = folders;
     if (res?.device_id) _sheet.nasDeviceId = String(res.device_id);
@@ -2179,10 +2203,14 @@ async function openDeviceSheet(opener = null) {
     }
     _sheet.loadingFolders = false;
     renderSheet();
-    const input = /** @type {HTMLInputElement | null} */ (document.getElementById('sy-dev-id'));
-    input?.focus();
+    const focusTarget = /** @type {HTMLElement | null} */ (
+      (activeId && activeId.startsWith('sy-dev-') ? document.getElementById(activeId) : null) ||
+      document.getElementById('sy-dev-id')
+    );
+    focusTarget?.focus();
   } catch (err) {
-    if (!isOpen() || !_sheet || _sheet.kind !== 'device') return;
+    if (seq !== _deviceSheetSeq || !isOpen() || !_sheet || _sheet.kind !== 'device') return;
+    syncDeviceFieldsFromDom();
     _sheet.loadingFolders = false;
     _sheet.error = (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.');
     renderSheet();
@@ -2193,6 +2221,8 @@ async function openDeviceSheet(opener = null) {
 function closeSheet(shouldRestoreFocus = true) {
   if (!_sheet) return;
   const fallbackSel = _sheetOpenerSel;
+  _deviceSheetSeq += 1;
+  _testRemoteSeq += 1;
   _sheet = null;
   detachSheetEsc();
   renderSheet();
@@ -2280,7 +2310,7 @@ async function submitPairSheet() {
     closeSheet(false);
     showToast(t('sy.sheet_saved', 'Sync pair saved'), 'success');
     await loadOverview();
-    if (isOpen()) restoreSheetFocus(fallbackSel);
+    if (isOpen() && !_sheet) restoreSheetFocus(fallbackSel);
   } catch (err) {
     if (!isOpen() || !_sheet || _sheet.kind !== 'pair') return;
     _sheet.saving = false;
@@ -2298,6 +2328,20 @@ async function submitBandwidthSheet() {
     renderSheet();
     return;
   }
+  const quietStart = normalizeHhMm(_sheet.quiet_start);
+  const quietEnd = normalizeHhMm(_sheet.quiet_end);
+  if (!quietStart || !quietEnd) {
+    _sheet.error = t('sy.bw_quiet_invalid', 'Enter valid 24-hour times (HH:MM) for quiet hours.');
+    renderSheet();
+    return;
+  }
+  if (_sheet.quiet_enabled && limit > 0 && quietStart === quietEnd) {
+    _sheet.error = t('sy.bw_quiet_same', 'Quiet hours start and end times must be different.');
+    renderSheet();
+    return;
+  }
+  _sheet.quiet_start = quietStart;
+  _sheet.quiet_end = quietEnd;
   _sheet.saving = true;
   _sheet.error = '';
   renderSheet();
@@ -2305,15 +2349,15 @@ async function submitBandwidthSheet() {
     await api.put('/api/sync-hub/settings/bandwidth', {
       limit_mb_s: limit,
       quiet_enabled: _sheet.quiet_enabled,
-      quiet_start: _sheet.quiet_start,
-      quiet_end: _sheet.quiet_end,
+      quiet_start: quietStart,
+      quiet_end: quietEnd,
     });
     if (!isOpen()) return;
     const fallbackSel = _sheetOpenerSel;
     closeSheet(false);
     showToast(t('sy.bw_saved', 'Speed limit updated'), 'success');
     await loadOverview();
-    if (isOpen()) restoreSheetFocus(fallbackSel);
+    if (isOpen() && !_sheet) restoreSheetFocus(fallbackSel);
   } catch (err) {
     if (!isOpen() || !_sheet || _sheet.kind !== 'bandwidth') return;
     _sheet.saving = false;
@@ -2343,7 +2387,7 @@ async function submitDeviceSheet() {
     closeSheet(false);
     showToast(t('sy.pair_device_done', 'Device paired'), 'success');
     await loadOverview();
-    if (isOpen()) restoreSheetFocus(fallbackSel);
+    if (isOpen() && !_sheet) restoreSheetFocus(fallbackSel);
   } catch (err) {
     if (!isOpen() || !_sheet || _sheet.kind !== 'device') return;
     _sheet.saving = false;
@@ -2361,24 +2405,54 @@ async function triggerTestRemote() {
     renderSheet();
     return;
   }
+  const seq = ++_testRemoteSeq;
+  const reqId = _sheet.id;
+  const reqMode = _sheet.mode;
   _sheet.testingRemote = true;
   _sheet.error = '';
+  _sheet.testedRemote = '';
   _sheet.testResult = null;
   renderSheet();
   try {
     const res = await api.post('/api/sync-hub/pairs/test-remote', { remote });
-    if (!isOpen() || !_sheet || _sheet.kind !== 'pair') return;
+    if (
+      seq !== _testRemoteSeq ||
+      !isOpen() ||
+      !_sheet ||
+      _sheet.kind !== 'pair' ||
+      _sheet.id !== reqId ||
+      _sheet.mode !== reqMode
+    ) {
+      return;
+    }
+    syncPairFieldsFromDom();
     _sheet.testingRemote = false;
-    _sheet.testResult = res;
+    if (_sheet.remote.trim() === remote) {
+      _sheet.testedRemote = remote;
+      _sheet.testResult = res;
+    }
     renderSheet();
   } catch (err) {
-    if (!isOpen() || !_sheet || _sheet.kind !== 'pair') return;
+    if (
+      seq !== _testRemoteSeq ||
+      !isOpen() ||
+      !_sheet ||
+      _sheet.kind !== 'pair' ||
+      _sheet.id !== reqId ||
+      _sheet.mode !== reqMode
+    ) {
+      return;
+    }
+    syncPairFieldsFromDom();
     _sheet.testingRemote = false;
-    _sheet.testResult = {
-      ok: false,
-      error: (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.'),
-      sample_dirs: [],
-    };
+    if (_sheet.remote.trim() === remote) {
+      _sheet.testedRemote = remote;
+      _sheet.testResult = {
+        ok: false,
+        error: (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.'),
+        sample_dirs: [],
+      };
+    }
     renderSheet();
   }
 }
@@ -2396,7 +2470,7 @@ function confirmForgetPair() {
       void executeForgetPair(pid);
     },
     () => {},
-    { confirmText: t('sy.forget_pair', 'Forget') }
+    { confirmText: t('sy.forget_pair', 'Forget'), allowHtml: false }
   );
 }
 
@@ -2415,6 +2489,7 @@ async function executeForgetPair(pairId) {
     closeSheet(false);
     showToast(t('sy.forget_done', 'Sync pair forgotten'), 'success');
     await loadOverview();
+    if (isOpen() && !_sheet) restoreSheetFocus('[data-sy-act="open-pair-sheet"]');
   } catch (err) {
     if (!isOpen()) return;
     const msg = (err && /** @type {any} */ (err).message) || t('sy.forget_failed', 'Could not forget sync pair.');
@@ -2667,7 +2742,7 @@ function confirmUnpairDevice(deviceId, deviceName) {
       void executeUnpairDevice(deviceId);
     },
     () => {},
-    { confirmText: t('sy.unpair_device', 'Unpair') }
+    { confirmText: t('sy.unpair_device', 'Unpair'), allowHtml: false }
   );
 }
 
@@ -2741,7 +2816,7 @@ function confirmAndResolve(conflictId, resolution) {
       void executeResolve(conflictId, resolution);
     },
     () => {},
-    { confirmText }
+    { confirmText, allowHtml: false }
   );
 }
 
@@ -2759,6 +2834,8 @@ export function closeSyncApp() {
   const win = document.getElementById(WIN_ID);
   _overviewSeq += 1;
   _historySeq += 1;
+  _deviceSheetSeq += 1;
+  _testRemoteSeq += 1;
   _overview = null;
   _activeTab = 'overview';
   _loading = false;
@@ -2799,12 +2876,43 @@ function wireEvents(win) {
     }
   });
 
+  win.addEventListener('input', (e) => {
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (!target || !_sheet) return;
+    if (target.id === 'sy-f-ignores' && _sheet.kind === 'pair') {
+      _sheet.ignoreText = /** @type {HTMLTextAreaElement} */ (target).value;
+      const cur = new Set(parseIgnoreLines(_sheet.ignoreText));
+      win.querySelectorAll('#sy-sheet-host [data-sy-ignore-preset]').forEach((btn) => {
+        const pid = btn.getAttribute('data-sy-ignore-preset') || '';
+        const preset = IGNORE_PRESETS.find((pr) => pr.id === pid);
+        if (preset) {
+          btn.setAttribute('aria-pressed', preset.patterns.every((pat) => cur.has(pat)) ? 'true' : 'false');
+        }
+      });
+    } else if (target.id === 'sy-f-remote' && _sheet.kind === 'pair') {
+      _sheet.remote = /** @type {HTMLInputElement} */ (target).value;
+      if (_sheet.testResult || _sheet.testedRemote) {
+        _sheet.testResult = null;
+        _sheet.testedRemote = '';
+        win.querySelector('#sy-sheet-host .sy-test-result')?.remove();
+      }
+    } else if (target.id === 'sy-bw-limit' && _sheet.kind === 'bandwidth') {
+      _sheet.limit_mb_s = /** @type {HTMLInputElement} */ (target).value;
+      const curVal = Number(_sheet.limit_mb_s || 0);
+      win.querySelectorAll('#sy-sheet-host [data-sy-bw-preset]').forEach((btn) => {
+        const pVal = Number(btn.getAttribute('data-sy-bw-preset') || 0);
+        btn.setAttribute('aria-pressed', Number.isFinite(curVal) && curVal === pVal ? 'true' : 'false');
+      });
+    }
+  });
+
   win.addEventListener('change', (e) => {
     const target = e.target instanceof HTMLElement ? e.target : null;
     if (!target) return;
     if (target.id === 'sy-bw-quiet' && _sheet && _sheet.kind === 'bandwidth') {
       syncBandwidthFieldsFromDom();
       renderSheet();
+      document.getElementById('sy-bw-quiet')?.focus();
     }
   });
 
@@ -2870,6 +2978,7 @@ function wireEvents(win) {
         _sheet.remote = remotePrefixFor(pid);
       }
       _sheet.testResult = null;
+      _sheet.testedRemote = '';
       renderSheet();
       const nextChip = /** @type {HTMLElement | null} */ (win.querySelector(`[data-sy-provider="${pid}"]`));
       nextChip?.focus();
@@ -2914,11 +3023,12 @@ function wireEvents(win) {
       syncPairFieldsFromDom();
       const dirName = pickDirEl.getAttribute('data-sy-pick-dir') || '';
       if (dirName) {
-        const colonIdx = _sheet.remote.indexOf(':');
-        const remoteName = colonIdx >= 0 ? _sheet.remote.slice(0, colonIdx) : _sheet.remote;
-        const curSub = colonIdx >= 0 ? _sheet.remote.slice(colonIdx + 1).replace(/^\/+|\/+$/g, '') : '';
-        const fromRoot = Boolean(_sheet.testResult?.will_create) || !curSub;
-        _sheet.remote = fromRoot ? `${remoteName}:${dirName}` : `${remoteName}:${curSub}/${dirName}`;
+        const baseSpec = (_sheet.testedRemote || _sheet.remote).trim();
+        const colonIdx = baseSpec.indexOf(':');
+        const remoteName = colonIdx >= 0 ? baseSpec.slice(0, colonIdx) : baseSpec;
+        const baseSub = colonIdx >= 0 ? baseSpec.slice(colonIdx + 1).replace(/^\/+|\/+$/g, '') : '';
+        const fromRoot = Boolean(_sheet.testResult?.will_create) || !baseSub;
+        _sheet.remote = fromRoot ? `${remoteName}:${dirName}` : `${remoteName}:${baseSub}/${dirName}`;
         renderSheet();
         const remoteInput = /** @type {HTMLInputElement | null} */ (document.getElementById('sy-f-remote'));
         remoteInput?.focus();
@@ -2929,8 +3039,11 @@ function wireEvents(win) {
     const bwPresetEl = target.closest('[data-sy-bw-preset]');
     if (bwPresetEl && _sheet && _sheet.kind === 'bandwidth') {
       syncBandwidthFieldsFromDom();
-      _sheet.limit_mb_s = bwPresetEl.getAttribute('data-sy-bw-preset') || '0';
+      const val = bwPresetEl.getAttribute('data-sy-bw-preset') || '0';
+      _sheet.limit_mb_s = val;
       renderSheet();
+      const nextChip = /** @type {HTMLElement | null} */ (win.querySelector(`[data-sy-bw-preset="${val}"]`));
+      nextChip?.focus();
       return;
     }
 
@@ -2973,7 +3086,7 @@ function wireEvents(win) {
       const pid = histEl.getAttribute('data-sy-history') || '';
       if (pid) {
         _historyPairFilter = pid;
-        _historyLoaded = false;
+        _historyLoaded = true;
         setTab('cloud');
         void loadHistory(pid).then(() => {
           document.getElementById('sy-history-section')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });

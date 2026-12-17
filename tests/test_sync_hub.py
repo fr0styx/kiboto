@@ -1197,3 +1197,45 @@ def test_two_way_sync_extra_branches_for_coverage(env: dict[str, Path], monkeypa
         two_way_sync.save_pair("bad-p", "Bad", str(local_dir), "gdrive:x", check=lambda s: s, conflict_policy="yolo")
     assert two_way_sync.format_bwlimit_spec({"limit_mb_s": 0}) == ""
     assert two_way_sync.format_bwlimit_spec({"limit_mb_s": 2, "quiet_enabled": False}) == "2048k"
+
+
+@pytest.mark.asyncio
+async def test_remotes_whitespace_bypass_ctrl_and_test_remote_oserror(
+    env: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+):
+    from backend.api import remotes as remotes_api
+    from backend.services import shared_folders
+
+    admin = _person("admin", role="admin", scopes=["*"])
+    pool_root = str(env["share"])
+    monkeypatch.setattr(shared_folders, "in_a_shared_folder", lambda p: p.startswith(str(env["alice_home"])))
+
+    # Leading whitespace must NOT bypass in_a_shared_folder guard
+    with pytest.raises(HTTPException) as exc_ws:
+        remotes_api.put_sync_pair(
+            remotes_api.SyncPairIn(
+                id="sneaky",
+                name="Sneaky",
+                local=f"  {pool_root}",
+                remote="gdrive:Pool",
+                direction="pull",
+            )
+        )
+    assert exc_ws.value.status_code == 400
+
+    # Trailing newline/control char rejected BEFORE strip()
+    with pytest.raises(ValueError, match="control"):
+        two_way_sync.normalize_ignore_filters(["*.tmp\n"])
+    with pytest.raises(ValueError, match="control"):
+        two_way_sync.normalize_ignore_filters(["\t*.tmp"])
+
+    # Missing rclone binary (OSError) returns ok=False cleanly instead of crashing
+    def _probe_missing_bin(args, timeout=12):
+        raise FileNotFoundError("rclone binary not found")
+
+    _probe_missing_bin._sync_hub_mock = True
+    monkeypatch.setattr(two_way_sync, "run_rclone_probe", _probe_missing_bin)
+    res = await api.test_sync_remote(api.TestRemoteIn(remote="gdrive:Docs"), principal=admin)
+    assert res["ok"] is False
+    assert res["remote_reachable"] is False
+    assert "rclone" in res["error"]

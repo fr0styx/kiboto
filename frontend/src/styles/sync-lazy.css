@@ -1069,6 +1069,7 @@ body.theme-light .sy-sheet {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 12px 20px 16px;
   border-top: 1px solid var(--kb-line-8);
@@ -1178,9 +1179,9 @@ body.theme-light .sy-sheet {
   width: 100%;
   min-height: 84px;
   padding: 8px 10px;
-  border: 1px solid var(--kb-line-16);
+  border: 1px solid var(--c-border);
   border-radius: var(--kb-radius, 10px);
-  background: var(--kb-surface-input, var(--kb-glaze-4));
+  background: var(--kb-glaze-4);
   color: var(--kb-text-strong);
   font-family: var(--font-mono);
   font-size: var(--kb-fs-sm);
@@ -1357,6 +1358,12 @@ body.theme-light .sy-sheet {
   .sy-sheet-two-col {
     grid-template-columns: minmax(0, 1fr);
   }
+  .sy-local-row {
+    flex-wrap: wrap;
+  }
+  .sy-local-row > .kb-field {
+    flex: 1 1 200px;
+  }
   .sy-sheet {
     width: 100%;
   }
@@ -1368,6 +1375,15 @@ body.theme-light .sy-sheet {
 :is(body.mobile-mode, body.phone-shell) .sy-rail {
   width: auto;
   align-self: stretch;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-sheet {
+  width: 100%;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-local-row {
+  flex-wrap: wrap;
+}
+:is(body.mobile-mode, body.phone-shell) .sy-local-row > .kb-field {
+  flex: 1 1 200px;
 }
 :is(body.mobile-mode, body.phone-shell)
   :is(.sy-tab, .sy-btn, .sy-link, .sy-icon-btn, .sy-chip, .sy-input, .sy-select, .sy-textarea, .sy-check-row, .sy-local-row > .sy-btn),

@@ -996,7 +996,17 @@ def test_remote(remote: str, principal: Any, run: Any = None) -> dict[str, Any]:
         config.RCLONE_CONFIG_FILE,
     ]
     probe_kwargs = {"run": run} if run is not None else {}
-    res = two_way_sync.run_rclone_probe([*base_args, "--", spec], timeout=12, **probe_kwargs)
+    try:
+        res = two_way_sync.run_rclone_probe([*base_args, "--", spec], timeout=12, **probe_kwargs)
+    except OSError as exc:
+        return {
+            "ok": False,
+            "remote_reachable": False,
+            "folder_exists": False,
+            "will_create": False,
+            "sample_dirs": [],
+            "error": str(exc)[:300],
+        }
     if getattr(res, "returncode", 1) == 0:
         dirs = [line.rstrip("/") for line in (getattr(res, "stdout", "") or "").splitlines() if line.endswith("/")][:12]
         return {
@@ -1011,9 +1021,19 @@ def test_remote(remote: str, principal: Any, run: Any = None) -> dict[str, Any]:
     err = _probe_error_tail(res)
     missing_hints = ("not found", "doesn't exist", "does not exist", "directory not found", "no such")
     if subpath and any(h in err.lower() for h in missing_hints):
-        root_res = two_way_sync.run_rclone_probe(
-            [*base_args, "--dirs-only", "--", f"{remote_name}:"], timeout=12, **probe_kwargs
-        )
+        try:
+            root_res = two_way_sync.run_rclone_probe(
+                [*base_args, "--dirs-only", "--", f"{remote_name}:"], timeout=12, **probe_kwargs
+            )
+        except OSError as exc:
+            return {
+                "ok": False,
+                "remote_reachable": False,
+                "folder_exists": False,
+                "will_create": False,
+                "sample_dirs": [],
+                "error": str(exc)[:300],
+            }
         if getattr(root_res, "returncode", 1) == 0:
             root_dirs = [
                 line.rstrip("/") for line in (getattr(root_res, "stdout", "") or "").splitlines() if line.strip()

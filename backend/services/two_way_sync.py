@@ -96,13 +96,13 @@ def normalize_ignore_filters(raw: Any) -> list[str]:
     for item in raw:
         if not isinstance(item, str):
             raise ValueError("Each ignore pattern must be a string.")
+        if _CTRL_RE.search(item):
+            raise ValueError("Ignore patterns must not contain control characters or newlines.")
         pat = item.strip()
         if not pat:
             continue
         if len(pat) > MAX_IGNORE_LEN:
             raise ValueError(f"Ignore pattern is too long (maximum {MAX_IGNORE_LEN} characters).")
-        if _CTRL_RE.search(pat):
-            raise ValueError("Ignore patterns must not contain control characters or newlines.")
         if pat.startswith("-"):
             raise ValueError("Ignore patterns must not start with '-'.")
         if pat not in seen:

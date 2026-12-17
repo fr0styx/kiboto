@@ -795,4 +795,82 @@ describe('sync-app', () => {
       expect(apiDelete).toHaveBeenCalledWith('/api/desktop-sync/computers/DEV-1');
     });
   });
+
+  it('handles bidirectional preset sync, sibling sample_dirs selection, quiet hours validation, and Escape with confirm modal', async () => {
+    apiGet.mockResolvedValue({
+      ...SAMPLE_OVERVIEW,
+      all_paused: false,
+      failed_count: 0,
+      bandwidth: { limit_mb_s: 5, quiet_enabled: true, quiet_start: '08:00', quiet_end: '22:00' },
+    });
+    apiPut.mockResolvedValue({ status: 'ok' });
+    apiPost.mockResolvedValue({
+      ok: true,
+      remote_reachable: true,
+      folder_exists: true,
+      will_create: false,
+      sample_dirs: ['Documents', 'Photos'],
+      error: '',
+    });
+
+    await openSyncApp({ tab: 'cloud' });
+    const win = document.getElementById(WIN_ID);
+
+    // 1. Open Edit sheet -> test connection on gdrive:Shared -> click Documents then Photos -> must NOT nest
+    win.querySelector('[data-sy-edit-pair="docs-drive"]')?.click();
+    const remoteInput = win.querySelector('#sy-f-remote');
+    remoteInput.value = 'gdrive:Shared';
+    win.querySelector('[data-sy-act="test-remote"]')?.click();
+    await vi.waitFor(() => {
+      expect(win.querySelector('[data-sy-pick-dir="Documents"]')).toBeTruthy();
+    });
+    win.querySelector('[data-sy-pick-dir="Documents"]')?.click();
+    expect(win.querySelector('#sy-f-remote')?.value).toBe('gdrive:Shared/Documents');
+    win.querySelector('[data-sy-pick-dir="Photos"]')?.click();
+    expect(win.querySelector('#sy-f-remote')?.value).toBe('gdrive:Shared/Photos');
+
+    // Typing into #sy-f-remote clears stale test result in place
+    const remEl = win.querySelector('#sy-f-remote');
+    remEl.value = 'gdrive:Other';
+    remEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('.sy-test-result')).toBeNull();
+
+    // 2. Bidirectional #sy-f-ignores textarea <-> preset chip aria-pressed sync without losing focus
+    const igEl = win.querySelector('#sy-f-ignores');
+    igEl.focus();
+    igEl.value = '.DS_Store\nThumbs.db\ndesktop.ini\n._*';
+    igEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('[data-sy-ignore-preset="os"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(igEl);
+
+    // 3. Escape must NOT close Edit Pair sheet while #confirm-toast-modal is visible
+    const fakeModal = document.createElement('div');
+    fakeModal.id = 'confirm-toast-modal';
+    document.body.appendChild(fakeModal);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(false);
+
+      // Once confirm modal hides, Escape closes the Edit Pair sheet cleanly
+      fakeModal.style.display = 'none';
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(true);
+    } finally {
+      fakeModal.remove();
+    }
+
+    // 4. Bandwidth sheet: bidirectional input sync + Quiet Hours start === end client-side rejection
+    win.querySelector('[data-sy-act="open-bw-sheet"]')?.click();
+    const limitEl = win.querySelector('#sy-bw-limit');
+    limitEl.value = '25';
+    limitEl.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('[data-sy-bw-preset="25"]')?.getAttribute('aria-pressed')).toBe('true');
+
+    win.querySelector('#sy-bw-start').value = '09:00';
+    win.querySelector('#sy-bw-end').value = '09:00';
+    apiPut.mockClear();
+    win.querySelector('#sy-bw-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(apiPut).not.toHaveBeenCalled();
+    expect(win.querySelector('.sy-sheet [role="alert"]')?.textContent).toContain('different');
+  });
 });

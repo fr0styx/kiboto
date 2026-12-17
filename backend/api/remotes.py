@@ -261,7 +261,8 @@ def put_sync_pair(req: SyncPairIn):
     from backend.services.shared_folders import in_a_shared_folder
 
     # a two-way sync deletes here what was deleted in the cloud: only inside a shared folder
-    if req.local.startswith("/") and not in_a_shared_folder(req.local):
+    local_clean = req.local.strip()
+    if local_clean.startswith("/") and not in_a_shared_folder(local_clean):
         raise HTTPException(
             status_code=400, detail="The folder on this NAS must be a shared folder or a folder in one."
         )
@@ -269,7 +270,7 @@ def put_sync_pair(req: SyncPairIn):
         two_way_sync.save_pair,
         req.id,
         req.name,
-        req.local,
+        local_clean,
         req.remote,
         req.every_hours,
         req.max_delete,
