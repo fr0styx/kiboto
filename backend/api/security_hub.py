@@ -10,6 +10,7 @@ waking sleeping disks or importing sibling API modules.
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 import time
 from collections.abc import Callable
 from typing import Any
@@ -55,7 +56,7 @@ _MAX_PORTS = 100
 def _safe(label: str, default: Any, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     try:
         return fn(*args, **kwargs)
-    except Exception:
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, LookupError, AttributeError, sqlite3.Error):
         ignored(f"backend.api.security_hub.{label}")
         return default
 
