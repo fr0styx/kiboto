@@ -18518,6 +18518,8 @@ export default {
   'ppr.reprocess_btn': 'Reextraer datos',
   'ppr.reprocess_title': 'Volver a extraer metadatos y ejecutar reglas activas desde el texto indexado',
   'ppr.reprocess_done': 'Datos reextraídos',
+  'ppr.merge_pdfs_only': 'Solo se pueden combinar documentos PDF',
+  'ppr.bulk_no_inbox': 'No hay documentos de la bandeja seleccionados para archivar',
   "sy.title": "Sync",
   "sy.sub": "Carpetas en la nube, dispositivos y conflictos",
   "sy.tb_syncing": "{n, plural, one {Sincronizando #} other {Sincronizando #}}",

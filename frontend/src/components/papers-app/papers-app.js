@@ -181,6 +181,8 @@ let _selectedDetail = null;
 let _cfDraft = [];
 let _cfDraftPaperId = '';
 let _editingOcr = false;
+/** @type {string | null} */
+let _ocrDraft = null;
 /** @type {Set<string>} */
 let _mergeIds = new Set();
 let _uploading = false;
@@ -259,6 +261,7 @@ function syncCfDraftFromPaper(paper) {
   if (pid === _cfDraftPaperId) return;
   _cfDraftPaperId = pid;
   _editingOcr = false;
+  _ocrDraft = null;
   const rawCf = paper?.custom_fields && typeof paper.custom_fields === 'object' ? paper.custom_fields : {};
   _cfDraft = Object.entries(rawCf).map(([k, v]) => ({ key: String(k), value: String(v ?? '') }));
 }
@@ -321,7 +324,7 @@ function syncWindowClasses() {
   win.classList.toggle('is-inspector-open', _inspectorOpen);
 }
 
-async function loadList() {
+async function loadList({ preserveSelectedId = '' } = {}) {
   if (_tab === 'summary') {
     await loadSummary();
     return;
@@ -364,7 +367,9 @@ async function loadList() {
     for (const id of [..._mergeIds]) {
       if (!validIds.has(id)) _mergeIds.delete(id);
     }
-    if (_selectedId && !validIds.has(_selectedId)) {
+    if (preserveSelectedId) {
+      _selectedId = preserveSelectedId;
+    } else if (_selectedId && !validIds.has(_selectedId)) {
       _selectedId = _papers[0]?.id || '';
       _selectedDetail = null;
       _cfDraftPaperId = '';
@@ -530,16 +535,16 @@ async function uploadSingleFile(file, scope, allowDuplicate) {
   return api.post('/api/papers/upload', fd);
 }
 
-async function handleFilesUpload(fileList, { allowDuplicate = false } = {}) {
+async function handleFilesUpload(fileList, { allowDuplicate = false, scopeOverride = '' } = {}) {
   const files = Array.from(fileList || []).filter(Boolean);
   if (!files.length || _uploading) return;
   _uploading = true;
   _errorMsg = '';
-  if (allowDuplicate) _dupConflict = null;
+  _dupConflict = null;
   renderSidebar();
   renderBanners();
   let lastId = '';
-  const scope = uploadScope();
+  const scope = scopeOverride === 'household' || scopeOverride === 'personal' ? scopeOverride : uploadScope();
   try {
     for (const file of files) {
       try {
@@ -558,7 +563,13 @@ async function handleFilesUpload(fileList, { allowDuplicate = false } = {}) {
         const dup = extractConflictDuplicates(fileErr);
         if (dup) {
           _dupConflict = { file, scope, message: dup.message, duplicates: dup.duplicates };
-          renderBanners();
+          if (lastId) {
+            _selectedId = lastId;
+            if (_tab === 'summary' || _tab === 'rules') _tab = 'inbox';
+            await loadList();
+          } else {
+            renderBanners();
+          }
           return;
         }
         throw fileErr;
@@ -673,18 +684,23 @@ async function handleSaveOcr() {
   if (!paper || !paper.can_edit || _busy || !win) return;
   const area = /** @type {HTMLTextAreaElement | null} */ (win.querySelector('#ppr-ocr-edit'));
   if (!area) return;
+  const draftText = area.value;
+  _ocrDraft = draftText;
   _busy = true;
   _errorMsg = '';
   renderDetail();
   try {
-    const res = await api.put(`/api/papers/${encodeURIComponent(paper.id)}`, { ocr_text: area.value });
+    const res = await api.put(`/api/papers/${encodeURIComponent(paper.id)}`, { ocr_text: draftText });
     if (!isOpen()) return;
     _selectedDetail = res?.paper || _selectedDetail;
     _editingOcr = false;
+    _ocrDraft = null;
     showToast(t('ppr.ocr_saved', 'Indexed text updated'), 'success');
     await loadList();
   } catch (err) {
     if (!isOpen()) return;
+    _editingOcr = true;
+    _ocrDraft = draftText;
     _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
     showToast(_errorMsg, 'error');
     renderBanners();
@@ -826,10 +842,9 @@ function selectedPapers() {
 }
 
 async function handleMergeSelected() {
-  const pdfIds = selectedPapers()
-    .filter((p) => p.is_pdf)
-    .map((p) => p.id);
-  if (pdfIds.length < 2 || _busy) return;
+  const sel = selectedPapers();
+  if (sel.length < 2 || sel.some((p) => !p.is_pdf) || _busy) return;
+  const pdfIds = sel.map((p) => p.id);
   _busy = true;
   _errorMsg = '';
   renderList();
@@ -918,6 +933,39 @@ function handleBulkDelete() {
   );
 }
 
+async function downloadZipBlob(url, defaultFilename, body) {
+  const res = await api.request(url, { method: 'POST', body });
+  if (!res.ok) {
+    let errMsg = t('ppr.export_zip_failed', 'Could not export ZIP archive.');
+    try {
+      const data = await res.json();
+      if (data && typeof data.detail === 'string' && data.detail.trim()) errMsg = data.detail.trim();
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new Error(errMsg);
+  }
+  const blob = await res.blob();
+  const disposition = res.headers?.get?.('content-disposition') || '';
+  let filename = defaultFilename;
+  const match = disposition.match(/filename="?([^";]+)"?/);
+  if (match && match[1]) filename = match[1];
+  const blobUrl = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => {
+    try {
+      window.URL.revokeObjectURL(blobUrl);
+    } catch {
+      /* ignore */
+    }
+  }, 60_000);
+}
+
 async function handleBulkExportZip() {
   const ids = [..._mergeIds];
   if (!ids.length || _busy) return;
@@ -925,10 +973,7 @@ async function handleBulkExportZip() {
   _errorMsg = '';
   renderMergeBar();
   try {
-    await api.downloadBlob('/api/papers/export.zip', 'kiboto-papers-export.zip', {
-      method: 'POST',
-      body: { paper_ids: ids },
-    });
+    await downloadZipBlob('/api/papers/export.zip', 'kiboto-papers-export.zip', { paper_ids: ids });
     if (!isOpen()) return;
     showToast(t('ppr.export_zip_done', 'ZIP archive downloaded'), 'success');
   } catch (err) {
@@ -1020,6 +1065,11 @@ function applySavedView(view) {
   _sort = String(f.sort || 'updated');
   _order = f.order === 'asc' ? 'asc' : 'desc';
   _activeSavedViewId = String(view?.id || '');
+  _savingView = false;
+  _editingOcr = false;
+  _ocrDraft = null;
+  _editingNewRule = false;
+  _inspectorOpen = false;
   _sidebarOpen = false;
   const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ppr-search'));
   if (searchEl) searchEl.value = _query;
@@ -1129,7 +1179,13 @@ async function handleApplyRulesToInbox() {
       }),
       'success'
     );
-    await loadRules();
+    const [countsRes] = await Promise.all([
+      api.get(`/api/papers?view=inbox&scope=${encodeURIComponent(_scope)}&expiring_days=90`).catch(() => null),
+      loadRules(),
+    ]);
+    if (isOpen() && countsRes?.counts) {
+      _counts = { all: 0, inbox: 0, filed: 0, expiring: 0, duplicates: 0, ...countsRes.counts };
+    }
   } catch (err) {
     if (!isOpen()) return;
     _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
@@ -1328,11 +1384,11 @@ function renderHeader() {
   }
   const csvLink = /** @type {HTMLAnchorElement | null} */ (document.getElementById('ppr-export-csv'));
   if (csvLink) {
-    const csvQs =
-      _tab === 'summary' && _summaryYear
-        ? `scope=${encodeURIComponent(_scope)}&year=${encodeURIComponent(_summaryYear)}`
-        : listParams();
-    csvLink.href = signedUrl(`/api/papers/export.csv?${csvQs}`, SHORT_URL_SECS);
+    const hideCsv = _tab === 'summary' || _tab === 'rules';
+    csvLink.hidden = hideCsv;
+    if (!hideCsv) {
+      csvLink.href = signedUrl(`/api/papers/export.csv?${listParams()}`, SHORT_URL_SECS);
+    }
   }
   const viewWrap = document.getElementById('ppr-view-seg');
   if (viewWrap) {
@@ -1570,6 +1626,7 @@ function renderMergeBar() {
     return;
   }
   const editableCount = sel.filter((p) => p.can_edit).length;
+  const fileableCount = sel.filter((p) => p.can_edit && p.status === 'inbox').length;
   const pdfCount = sel.filter((p) => p.is_pdf).length;
   const editDisabled = _busy || editableCount === 0;
   const editReason = _busy
@@ -1577,14 +1634,24 @@ function renderMergeBar() {
     : editableCount === 0
       ? t('ppr.bulk_no_editable', 'No selected papers can be edited')
       : '';
-  const mergeDisabled = _busy || !_settings.pdf_tools_available || pdfCount < 2;
+  const fileDisabled = _busy || fileableCount === 0;
+  const fileTitle = _busy
+    ? t('ppr.busy_title', 'Action in progress')
+    : editableCount === 0
+      ? t('ppr.bulk_no_editable', 'No selected papers can be edited')
+      : fileableCount === 0
+        ? t('ppr.bulk_no_inbox', 'No selected inbox papers to file')
+        : t('ppr.bulk_file_title', 'File selected editable papers');
+  const mergeDisabled = _busy || !_settings.pdf_tools_available || selCount < 2 || pdfCount !== selCount;
   const mergeTitle = _busy
     ? t('ppr.busy_title', 'Action in progress')
     : !_settings.pdf_tools_available
       ? t('ppr.merge_unavailable', 'PDF tools are unavailable on this server')
-      : pdfCount < 2
+      : selCount < 2
         ? t('ppr.merge_need_pdfs', 'Select at least 2 PDFs to merge')
-        : t('ppr.merge_title', 'Merge selected PDF documents into a new PDF in Inbox');
+        : pdfCount !== selCount
+          ? t('ppr.merge_pdfs_only', 'Only PDF documents can be merged')
+          : t('ppr.merge_title', 'Merge selected PDF documents into a new PDF in Inbox');
 
   mergeBar.hidden = false;
   mergeBar.innerHTML = html`<span class="ppr-merge-count">
@@ -1594,8 +1661,8 @@ function renderMergeBar() {
       type="button"
       class="ppr-btn is-sm"
       data-ppr-act="bulk-file"
-      title="${editReason || t('ppr.bulk_file_title', 'File selected editable papers')}"
-      ${editDisabled ? raw('disabled') : raw('')}
+      title="${fileTitle}"
+      ${fileDisabled ? raw('disabled') : raw('')}
     >
       ${t('ppr.bulk_file', 'File')}
     </button>
@@ -1821,6 +1888,21 @@ function renderSummaryCanvas(listEl) {
   </div>`;
 }
 
+function ruleFieldLabel(field) {
+  if (field === 'title') return t('ppr.rule_field_title', 'Title');
+  if (field === 'sender') return t('ppr.rule_field_sender', 'Sender');
+  if (field === 'filename') return t('ppr.rule_field_filename', 'Filename');
+  if (field === 'ocr_text') return t('ppr.rule_field_ocr', 'OCR text');
+  return t('ppr.rule_field_any', 'Any field');
+}
+
+function ruleModeLabel(mode) {
+  if (mode === 'all_words') return t('ppr.rule_mode_all_words', 'All words');
+  if (mode === 'any_word') return t('ppr.rule_mode_any_word', 'Any word');
+  if (mode === 'exact') return t('ppr.rule_mode_exact', 'Exact match');
+  return t('ppr.rule_mode_contains', 'Contains');
+}
+
 function ruleActionsSummary(r) {
   const parts = [];
   if (r.set_sender) parts.push(r.set_sender);
@@ -1899,7 +1981,7 @@ function renderRulesCanvas(listEl) {
                   <span class="ppr-row-title">${r.name}</span>
                 </button>
               </td>
-              <td class="ppr-date-cell">${r.match_field} · ${r.match_mode}: ${r.match_text}</td>
+              <td class="ppr-date-cell">${ruleFieldLabel(r.match_field)} · ${ruleModeLabel(r.match_mode)}: ${r.match_text}</td>
               <td class="ppr-date-cell">${ruleActionsSummary(r)}</td>
               <td class="ppr-amount-cell is-end">${formatNumber(r.priority)}</td>
               <td class="ppr-status-cell">
@@ -1980,7 +2062,19 @@ function renderList() {
   }
 
   if (_viewMode === 'grid') {
-    listEl.innerHTML = html`<div class="ppr-grid">
+    const allGridSelected = _papers.length > 0 && _papers.every((p) => _mergeIds.has(p.id));
+    listEl.innerHTML = html`<div class="ppr-grid-select-bar">
+        <label class="ppr-rule-check-row" for="ppr-select-all">
+          <input
+            type="checkbox"
+            id="ppr-select-all"
+            class="ppr-item-check"
+            ${allGridSelected ? raw('checked') : raw('')}
+          />
+          <span>${t('ppr.select_all_visible', 'Select all visible papers')}</span>
+        </label>
+      </div>
+      <div class="ppr-grid">
       ${_papers.map((p) => {
         const active = p.id === _selectedId;
         const checked = _mergeIds.has(p.id);
@@ -2763,7 +2857,7 @@ function renderDetail() {
               class="ppr-textarea ppr-ocr-edit"
               aria-label="${t('ppr.ocr_heading', 'Indexed text (OCR)')}"
               ${editBlocked ? raw('disabled') : raw('')}
-            >${ocrText}</textarea>`
+            >${_ocrDraft !== null ? _ocrDraft : ocrText}</textarea>`
           : html`<pre class="ppr-ocr-pre">${ocrText.trim() || t('ppr.ocr_empty', 'No extracted text stored for this document.')}</pre>`
       }
     </details>`;
@@ -2814,6 +2908,9 @@ function wireEvents(win) {
     ) {
       _tab = tabId;
       _activeSavedViewId = '';
+      _savingView = false;
+      _editingOcr = false;
+      _ocrDraft = null;
       _editingNewRule = false;
       _sidebarOpen = false;
       _inspectorOpen = false;
@@ -2869,7 +2966,16 @@ function wireEvents(win) {
       _tab = 'search';
       _category = drillCat;
       _year = _summaryYear;
+      _sender = '';
+      _tag = '';
+      _duplicatesOnly = false;
+      _query = '';
+      _savingView = false;
+      _editingOcr = false;
+      _ocrDraft = null;
       _activeSavedViewId = '';
+      const searchEl = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-search'));
+      if (searchEl) searchEl.value = '';
       void loadList();
       return;
     }
@@ -2879,7 +2985,16 @@ function wireEvents(win) {
       _tab = 'search';
       _sender = drillSender;
       _year = _summaryYear;
+      _category = '';
+      _tag = '';
+      _duplicatesOnly = false;
+      _query = '';
+      _savingView = false;
+      _editingOcr = false;
+      _ocrDraft = null;
       _activeSavedViewId = '';
+      const searchEl = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-search'));
+      if (searchEl) searchEl.value = '';
       void loadList();
       return;
     }
@@ -2908,6 +3023,7 @@ function wireEvents(win) {
       _selectedId = selectId;
       _cfDraftPaperId = '';
       _editingOcr = false;
+      _ocrDraft = null;
       _inspectorOpen = true;
       _errorMsg = '';
       syncWindowClasses();
@@ -2974,17 +3090,34 @@ function wireEvents(win) {
     } else if (act === 'open-dup-existing') {
       const existingId = _dupConflict?.duplicates?.[0]?.id;
       _dupConflict = null;
-      renderBanners();
       if (existingId) {
+        _tab = 'search';
+        _scope = 'all';
+        _category = '';
+        _year = '';
+        _tag = '';
+        _sender = '';
+        _duplicatesOnly = false;
+        _query = '';
+        _activeSavedViewId = '';
+        _savingView = false;
+        _editingNewRule = false;
+        _editingOcr = false;
+        _ocrDraft = null;
+        _cfDraftPaperId = '';
         _selectedId = existingId;
         _inspectorOpen = true;
-        if (_tab === 'summary' || _tab === 'rules') _tab = 'search';
-        syncWindowClasses();
-        void loadDetail(existingId);
+        const searchEl = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-search'));
+        if (searchEl) searchEl.value = '';
+        renderAll();
+        void loadList({ preserveSelectedId: existingId });
+      } else {
+        renderBanners();
       }
     } else if (act === 'upload-dup-anyway') {
-      const file = _dupConflict?.file;
-      if (file) void handleFilesUpload([file], { allowDuplicate: true });
+      const conflict = _dupConflict;
+      if (conflict?.file)
+        void handleFilesUpload([conflict.file], { allowDuplicate: true, scopeOverride: conflict.scope });
     } else if (act === 'dismiss-dup') {
       _dupConflict = null;
       renderBanners();
@@ -3001,10 +3134,13 @@ function wireEvents(win) {
         renderDetail();
       }
     } else if (act === 'edit-ocr') {
+      const paper = activePaper();
       _editingOcr = true;
+      _ocrDraft = typeof paper?.ocr_text === 'string' ? paper.ocr_text : paper?.ocr_preview || '';
       renderDetail();
     } else if (act === 'cancel-ocr') {
       _editingOcr = false;
+      _ocrDraft = null;
       renderDetail();
     } else if (act === 'save-ocr') {
       void handleSaveOcr();
@@ -3129,7 +3265,11 @@ function wireEvents(win) {
   });
 
   win.addEventListener('input', (ev) => {
-    const target = /** @type {HTMLInputElement | null} */ (ev.target);
+    const target = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (ev.target);
+    if (target?.id === 'ppr-ocr-edit') {
+      _ocrDraft = target.value;
+      return;
+    }
     if (target?.id === 'ppr-search') {
       _query = target.value;
       _activeSavedViewId = '';
@@ -3383,6 +3523,7 @@ export function closePapersApp() {
   _cfDraft = [];
   _cfDraftPaperId = '';
   _editingOcr = false;
+  _ocrDraft = null;
   _mergeIds = new Set();
   _uploading = false;
   _dragOver = false;

@@ -18518,6 +18518,8 @@ export default {
   'ppr.reprocess_btn': 'Ré-extraire les infos',
   'ppr.reprocess_title': 'Relancer l\'extraction des métadonnées et les règles actives depuis le texte indexé',
   'ppr.reprocess_done': 'Informations ré-extraites',
+  'ppr.merge_pdfs_only': 'Seuls les documents PDF peuvent être fusionnés',
+  'ppr.bulk_no_inbox': 'Aucun document de la boîte de réception sélectionné à classer',
   "sy.title": "Sync",
   "sy.sub": "Dossiers cloud, appareils et conflits",
   "sy.tb_syncing": "{n, plural, one {# synchro en cours} other {# synchros en cours}}",

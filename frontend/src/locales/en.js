@@ -18518,6 +18518,8 @@ export default {
   'ppr.reprocess_btn': 'Re-extract details',
   'ppr.reprocess_title': 'Re-run metadata extraction and enabled rules from indexed text',
   'ppr.reprocess_done': 'Details re-extracted',
+  'ppr.merge_pdfs_only': 'Only PDF documents can be merged',
+  'ppr.bulk_no_inbox': 'No selected inbox papers to file',
   "sy.title": "Sync",
   "sy.sub": "Cloud folders, devices, and conflicts",
   "sy.tb_syncing": "{n, plural, one {Syncing #} other {Syncing #}}",

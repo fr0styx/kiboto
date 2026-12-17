@@ -22,7 +22,6 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from starlette.background import BackgroundTask
 
 from backend.auth import (
     AuthenticatedPrincipal,
@@ -161,6 +160,16 @@ def _unlink_quiet(path: str) -> None:
             os.unlink(path)
     except OSError:
         ignored("papers.export_zip.unlink")
+
+
+class _TempFileResponse(FileResponse):
+    """FileResponse subclass that guarantees temp file deletion even if streaming raises or disconnects."""
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            _unlink_quiet(str(self.path))
 
 
 def _parse_bool_flag(raw: str) -> bool:
@@ -510,16 +519,19 @@ async def export_papers_zip(
             raise _map_err(exc) from exc
 
     tmp_zip = await asyncio.to_thread(_run)
-    return FileResponse(
-        path=tmp_zip,
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": 'attachment; filename="kiboto-papers-export.zip"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-store",
-        },
-        background=BackgroundTask(_unlink_quiet, tmp_zip),
-    )
+    try:
+        return _TempFileResponse(
+            path=tmp_zip,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": 'attachment; filename="kiboto-papers-export.zip"',
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+            },
+        )
+    except Exception:
+        _unlink_quiet(tmp_zip)
+        raise
 
 
 # --- Listing, Upload & Merge ----------------------------------------------------------------------

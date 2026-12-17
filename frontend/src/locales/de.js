@@ -18518,6 +18518,8 @@ export default {
   'ppr.reprocess_btn': 'Angaben neu auslesen',
   'ppr.reprocess_title': 'Metadaten und aktive Regeln aus dem indizierten Text neu auswerten',
   'ppr.reprocess_done': 'Angaben neu ausgelesen',
+  'ppr.merge_pdfs_only': 'Nur PDF-Dokumente können zusammengeführt werden',
+  'ppr.bulk_no_inbox': 'Keine ausgewählten Posteingangs-Dokumente zum Ablegen',
   "sy.title": "Sync",
   "sy.sub": "Cloud-Ordner, Geräte und Konflikte",
   "sy.tb_syncing": "{n, plural, one {# Synchronisierung läuft} other {# Synchronisierungen laufen}}",

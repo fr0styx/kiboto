@@ -8,7 +8,7 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
 const apiDelete = vi.fn();
-const apiDownloadBlob = vi.fn();
+const apiRequest = vi.fn();
 const showToast = vi.fn();
 const showDangerConfirm = vi.fn();
 const signedUrl = vi.fn((u) => `${u}${u.includes('?') ? '&' : '?'}kv=sig`);
@@ -29,7 +29,7 @@ const currentUser = vi.fn(() => ({
 }));
 
 vi.mock('../api.js', () => ({
-  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, downloadBlob: apiDownloadBlob },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, request: apiRequest },
 }));
 vi.mock('../signed-url.js', () => ({
   SHORT_URL_SECS: 600,
@@ -118,7 +118,7 @@ describe('papers-app', () => {
     apiPost.mockReset();
     apiPut.mockReset();
     apiDelete.mockReset();
-    apiDownloadBlob.mockReset();
+    apiRequest.mockReset();
     showToast.mockReset();
     showDangerConfirm.mockReset();
     signedUrl.mockClear();
@@ -590,7 +590,17 @@ describe('papers-app', () => {
       return Promise.resolve({ paper: SAMPLE_PAPER_1 });
     });
     apiPost.mockResolvedValue({ processed: 2, skipped: 0, paper_ids: ['ppr-1', 'ppr-img'] });
-    apiDownloadBlob.mockResolvedValue('kiboto-papers-export.zip');
+    const origCreateUrl = window.URL.createObjectURL;
+    const origRevokeUrl = window.URL.revokeObjectURL;
+    const createUrlSpy = vi.fn(() => 'blob:kiboto-zip-test');
+    const revokeUrlSpy = vi.fn();
+    window.URL.createObjectURL = createUrlSpy;
+    window.URL.revokeObjectURL = revokeUrlSpy;
+    apiRequest.mockResolvedValue({
+      ok: true,
+      headers: new Headers({ 'content-disposition': 'attachment; filename="kiboto-papers-export.zip"' }),
+      blob: () => Promise.resolve(new Blob(['PK'], { type: 'application/zip' })),
+    });
 
     await openPapersApp();
     const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
@@ -648,12 +658,15 @@ describe('papers-app', () => {
 
     /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="bulk-export-zip"]')).click();
     await vi.waitFor(() =>
-      expect(apiDownloadBlob).toHaveBeenCalledWith(
-        '/api/papers/export.zip',
-        'kiboto-papers-export.zip',
-        expect.objectContaining({ method: 'POST', body: { paper_ids: ['ppr-1', 'ppr-img'] } })
-      )
+      expect(apiRequest).toHaveBeenCalledWith('/api/papers/export.zip', {
+        method: 'POST',
+        body: { paper_ids: ['ppr-1', 'ppr-img'] },
+      })
     );
+    await vi.waitFor(() => expect(createUrlSpy).toHaveBeenCalledTimes(1));
+    expect(revokeUrlSpy).not.toHaveBeenCalled();
+    window.URL.createObjectURL = origCreateUrl;
+    window.URL.revokeObjectURL = origRevokeUrl;
     await waitBulkIdle();
 
     showDangerConfirm.mockImplementation((_t, _m, onConfirm) => onConfirm());
@@ -813,5 +826,115 @@ describe('papers-app', () => {
     // Re-extract details calls POST /reprocess with reread_file: false
     /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="reprocess"]')).click();
     await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/papers/ppr-1/reprocess', { reread_file: false }));
+  });
+
+  it('supports Grid select-all, disables Merge PDFs on mixed PDF+PNG, and disables File on filed-only selection', async () => {
+    const pdfA = { ...SAMPLE_PAPER_1, id: 'ppr-pdf-a', status: 'filed', is_pdf: true, can_edit: true };
+    const pdfB = { ...SAMPLE_PAPER_1, id: 'ppr-pdf-b', status: 'filed', is_pdf: true, can_edit: true };
+    const pngC = {
+      ...SAMPLE_PAPER_1,
+      id: 'ppr-png-c',
+      status: 'filed',
+      is_pdf: false,
+      mime_type: 'image/png',
+      can_edit: true,
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse([pdfA, pdfB, pngC]));
+      return Promise.resolve({ paper: pdfA });
+    });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Switch to Grid view and use Grid Select all visible
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-view="grid"]')).click();
+    const gridSelectAll = /** @type {HTMLInputElement | null} */ (
+      win.querySelector('.ppr-grid-select-bar #ppr-select-all')
+    );
+    expect(gridSelectAll).not.toBeNull();
+    if (gridSelectAll) {
+      gridSelectAll.checked = true;
+      gridSelectAll.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    // Even with 2 PDFs + 1 PNG selected, Merge PDFs must be disabled with localized title
+    const mergeBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="merge-selected"]'));
+    expect(mergeBtn.disabled).toBe(true);
+    expect(mergeBtn.getAttribute('title')).toContain('PDF');
+
+    // All selected papers are already filed -> bulk File button must be disabled with explicit title
+    const fileBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="bulk-file"]'));
+    expect(fileBtn.disabled).toBe(true);
+    expect(fileBtn.getAttribute('title')).toBeTruthy();
+  });
+
+  it('localizes Rules field/mode labels, hides header CSV on Rules/Summary, preserves OCR draft on error, and handles Open existing from Rules', async () => {
+    const sampleRule = {
+      id: 'rule-r2',
+      name: 'OCR all words rule',
+      enabled: true,
+      priority: 10,
+      match_field: 'ocr_text',
+      match_mode: 'all_words',
+      match_text: 'harbor mutual',
+      set_sender: 'Harbor Mutual',
+      set_category: 'Insurance',
+      add_tags: [],
+      set_scope: '',
+      auto_file: true,
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse([SAMPLE_PAPER_1]));
+      if (url === '/api/papers/rules') return Promise.resolve({ rules: [sampleRule] });
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+      return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+    });
+    apiPut.mockRejectedValueOnce(new Error('Disk temporarily busy'));
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Edit OCR text -> save fails -> draft is preserved in textarea!
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="edit-ocr"]')).click();
+    const ocrArea = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ppr-ocr-edit'));
+    ocrArea.value = 'Unsaved critical OCR correction';
+    ocrArea.dispatchEvent(new Event('input', { bubbles: true }));
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="save-ocr"]')).click();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Disk temporarily busy', 'error'));
+    const preservedArea = /** @type {HTMLTextAreaElement | null} */ (win.querySelector('#ppr-ocr-edit'));
+    expect(preservedArea).not.toBeNull();
+    expect(preservedArea?.value).toBe('Unsaved critical OCR correction');
+
+    // Open Rules tab -> header CSV hidden + localized labels shown instead of raw slugs
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-tab="rules"]')).click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/papers/rules'));
+    expect(/** @type {HTMLElement} */ (win.querySelector('#ppr-export-csv')).hidden).toBe(true);
+    const rulesText = win.querySelector('#ppr-list')?.textContent || '';
+    expect(rulesText).toContain('OCR text');
+    expect(rulesText).toContain('All words');
+    expect(rulesText).not.toContain('ocr_text');
+    expect(rulesText).not.toContain('all_words');
+
+    // Trigger 409 duplicate while on Rules tab -> Open existing switches away from Rules & opens existing paper
+    apiPost.mockRejectedValueOnce(
+      Object.assign(new Error('Duplicate'), {
+        status: 409,
+        body: {
+          message: 'Duplicate found',
+          duplicates: [{ id: 'ppr-1', title: 'Harbor Mutual Home Policy', status: 'inbox' }],
+        },
+      })
+    );
+    const fileInput = /** @type {HTMLInputElement} */ (win.querySelector('#ppr-upload-file'));
+    const f = new File(['%PDF-1.4\n'], 'dup2.pdf', { type: 'application/pdf' });
+    Object.defineProperty(fileInput, 'files', { value: [f], configurable: true });
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-ppr-act="open-dup-existing"]')).not.toBeNull());
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="open-dup-existing"]')).click();
+    await vi.waitFor(() =>
+      expect(win.querySelector('.ppr-detail-title')?.textContent).toContain('Harbor Mutual Home Policy')
+    );
+    expect(/** @type {HTMLElement} */ (win.querySelector('#ppr-export-csv')).hidden).toBe(false);
   });
 });

@@ -18518,6 +18518,8 @@ export default {
   'ppr.reprocess_btn': '重新提取信息',
   'ppr.reprocess_title': '根据当前索引文本重新提取元数据并运行已启用规则',
   'ppr.reprocess_done': '已重新提取详细信息',
+  'ppr.merge_pdfs_only': '仅支持合并 PDF 文档',
+  'ppr.bulk_no_inbox': '所选文档中没有可归档的收件箱文档',
   "sy.title": "同步",
   "sy.sub": "云端文件夹、设备与冲突处理",
   "sy.tb_syncing": "{n, plural, other {正在同步 # 项}}",

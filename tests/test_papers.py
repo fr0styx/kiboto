@@ -1316,8 +1316,19 @@ async def test_bulk_actions_csv_injection_and_zip_export(isolated: Path, monkeyp
         assert "index.csv" in names
         assert "2026/Education/report.txt" in names
         assert "2026/Tax/report.txt" in names
-    assert zip_resp.background is not None
-    await zip_resp.background()
+
+    async def _send_noop(_msg):
+        return None
+
+    async def _recv_noop():
+        import asyncio
+
+        await asyncio.Event().wait()
+        return {"type": "http.disconnect"}
+
+    await zip_resp(
+        {"type": "http", "method": "POST", "path": "/api/papers/export.zip", "headers": []}, _recv_noop, _send_noop
+    )
     assert not zip_path.exists()
 
     with pytest.raises(HTTPException) as exc_bob_zip:
@@ -1425,3 +1436,194 @@ async def test_asn_custom_fields_editable_ocr_and_reprocess(isolated: Path, monk
     assert "harbor-auto" in reproc["tags"]
     reproc2 = (await api.reprocess_paper(p1, api.PaperReprocessRequest(reread_file=True), principal=alice))["paper"]
     assert "Initial sparse scan" in reproc2["ocr_text"]
+
+
+def test_csv_safe_leading_whitespace_variants():
+    for raw in (" =1+1", " \t=1+1", " \r=1+1", "\n=1+1", "\tfoo", "\u00a0=1+1", "=SUM(A1)", "+cmd", "-1", "@at"):
+        out = store._csv_safe(raw)
+        assert out == f"'{raw}", f"failed to neutralize {raw!r}: got {out!r}"
+    assert store._csv_safe("Harbor Mutual") == "Harbor Mutual"
+    assert store._csv_safe("") == ""
+
+
+async def test_r2_security_acl_temp_zip_and_edge_regressions(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    import zipfile
+
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"], is_kid=True)
+
+    # 1. Household ASN assignment + collision (409) + kid 403 on assign-asn & reprocess
+    hh1 = (
+        await api.upload_paper(
+            request=_raw_request(b"Household doc one", "text/plain"),
+            filename="same.txt",
+            scope="household",
+            principal=alice,
+        )
+    )["paper"]["id"]
+    hh2 = (
+        await api.upload_paper(
+            request=_raw_request(b"Household doc two", "text/plain"),
+            filename="same.txt",
+            scope="household",
+            principal=bob,
+        )
+    )["paper"]["id"]
+    await api.update_paper(hh1, api.PaperMetadataUpdate(doc_date="2026-03-01", category="Tax"), principal=alice)
+    await api.update_paper(hh2, api.PaperMetadataUpdate(doc_date="2026-03-02", category="Tax"), principal=bob)
+
+    a_hh1 = (await api.assign_paper_asn(hh1, principal=alice))["paper"]
+    assert a_hh1["asn"] == 1
+    a_hh2 = (await api.assign_paper_asn(hh2, principal=bob))["paper"]
+    assert a_hh2["asn"] == 2
+    with pytest.raises(HTTPException) as exc_hh_dup:
+        await api.update_paper(hh2, api.PaperMetadataUpdate(asn=1), principal=bob)
+    assert exc_hh_dup.value.status_code == 409
+
+    with pytest.raises(HTTPException) as exc_kid_asn:
+        await api.assign_paper_asn(hh1, principal=kid)
+    assert exc_kid_asn.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc_kid_reproc:
+        await api.reprocess_paper(hh1, api.PaperReprocessRequest(reread_file=False), principal=kid)
+    assert exc_kid_reproc.value.status_code == 403
+
+    # 2. Kid rules/apply skips household docs and bulk_papers skips scope='household'
+    kid_p = (
+        await api.upload_paper(
+            request=_raw_request(b"Kid homework alpha beta", "text/plain"),
+            filename="hw.txt",
+            scope="personal",
+            principal=kid,
+        )
+    )["paper"]["id"]
+    await api.create_paper_rule(
+        api.PaperRuleCreate(
+            name="Kid all_words",
+            match_field="any",
+            match_mode="all_words",
+            match_text="alpha beta",
+            add_tags=["matched-all"],
+        ),
+        principal=kid,
+    )
+    kid_applied = await api.apply_paper_rules(principal=kid)
+    assert kid_applied["matched"] == 1
+    assert kid_applied["updated"] == 1
+    assert "matched-all" in (await api.get_paper(kid_p, principal=kid))["paper"]["tags"]
+
+    bulk_kid_hh = await api.bulk_papers(
+        api.PaperBulkRequest(paper_ids=[kid_p], action="update", scope="household"),
+        principal=kid,
+    )
+    assert bulk_kid_hh["processed"] == 0 and bulk_kid_hh["skipped"] == 1
+
+    # 3. apply_rules_to_inbox with ASN collision reverting sole scope change must NOT count as updated
+    p_asn1 = (
+        await api.upload_paper(
+            request=_raw_request(b"Personal scope clash", "text/plain"),
+            filename="clash.txt",
+            scope="personal",
+            principal=alice,
+        )
+    )["paper"]["id"]
+    await api.update_paper(p_asn1, api.PaperMetadataUpdate(asn=1), principal=alice)
+    await api.create_paper_rule(
+        api.PaperRuleCreate(
+            name="Promote clash to household",
+            match_field="filename",
+            match_mode="exact",
+            match_text="clash.txt",
+            set_scope="household",
+        ),
+        principal=alice,
+    )
+    clash_res = await api.apply_paper_rules(principal=alice)
+    assert clash_res["matched"] == 1
+    assert clash_res["updated"] == 0
+    assert (await api.get_paper(p_asn1, principal=alice))["paper"]["scope"] == "personal"
+
+    # 4. ZIP duplicate-arcname numbering + _TempFileResponse cleanup even when send() raises
+    zip_resp = await api.export_papers_zip(api.PaperExportZipRequest(paper_ids=[hh1, hh2]), principal=alice)
+    zip_path = Path(str(zip_resp.path))
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = set(zf.namelist())
+        assert "2026/Tax/same.txt" in names
+        assert "2026/Tax/same-1.txt" in names
+
+    async def _send_boom(_msg):
+        raise RuntimeError("client disconnected")
+
+    async def _recv_noop():
+        import asyncio
+
+        await asyncio.Event().wait()
+        return {"type": "http.disconnect"}
+
+    with pytest.raises(RuntimeError, match="client disconnected"):
+        await zip_resp(
+            {"type": "http", "method": "POST", "path": "/api/papers/export.zip", "headers": []}, _recv_noop, _send_boom
+        )
+    assert not zip_path.exists()
+
+    # 5. Custom field key/value length & empty-key validation
+    with pytest.raises(HTTPException) as exc_cf_empty:
+        await api.update_paper(hh1, api.PaperMetadataUpdate(custom_fields={"   ": "v"}), principal=alice)
+    assert exc_cf_empty.value.status_code == 400
+    with pytest.raises(HTTPException) as exc_cf_klen:
+        await api.update_paper(hh1, api.PaperMetadataUpdate(custom_fields={"k" * 41: "v"}), principal=alice)
+    assert exc_cf_klen.value.status_code == 400
+    with pytest.raises(HTTPException) as exc_cf_vlen:
+        await api.update_paper(hh1, api.PaperMetadataUpdate(custom_fields={"Policy": "v" * 201}), principal=alice)
+    assert exc_cf_vlen.value.status_code == 400
+
+    # 6. reprocess_paper TOCTOU: if paper deleted mid-reprocess, returns 404 and leaves zero orphan FTS5 row
+    orig_extract = proc.extract_text_and_pages
+
+    def _extract_and_delete(path, ext):
+        res = orig_extract(path, ext)
+        with store._WRITE_LOCK, store._db(write=True) as c:
+            c.execute("DELETE FROM papers WHERE id = ?", (hh2,))
+            c.execute("DELETE FROM papers_fts WHERE paper_id = ?", (hh2,))
+        return res
+
+    with monkeypatch.context() as m:
+        m.setattr(proc, "extract_text_and_pages", _extract_and_delete)
+        with pytest.raises(HTTPException) as exc_gone:
+            await api.reprocess_paper(hh2, api.PaperReprocessRequest(reread_file=True), principal=bob)
+        assert exc_gone.value.status_code == 404
+    with store._db(write=False) as c:
+        orphan = c.execute("SELECT COUNT(*) FROM papers_fts WHERE paper_id = ?", (hh2,)).fetchone()[0]
+    assert int(orphan) == 0
+
+    # 7. Concurrent duplicate upload locked re-check cleans up staged file
+    dup_bytes = b"Concurrent duplicate body"
+    first_up = await api.upload_paper(
+        request=_raw_request(dup_bytes, "text/plain"),
+        filename="race1.txt",
+        scope="personal",
+        principal=alice,
+    )
+    assert first_up["paper"]["id"]
+    orig_find = store._find_duplicates
+    calls = {"n": 0}
+
+    def _race_find(conn, who, sha, *, exclude_id=""):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return []  # Simulate pre-lock check racing before first commit
+        return orig_find(conn, who, sha, exclude_id=exclude_id)
+
+    inbox_before = set(Path(store.INBOX_DIR).iterdir())
+    with monkeypatch.context() as m:
+        m.setattr(store, "_find_duplicates", _race_find)
+        with pytest.raises(ApiError) as exc_race:
+            await api.upload_paper(
+                request=_raw_request(dup_bytes, "text/plain"),
+                filename="race2.txt",
+                scope="personal",
+                principal=alice,
+            )
+        assert exc_race.value.status_code == 409
+    assert set(Path(store.INBOX_DIR).iterdir()) == inbox_before

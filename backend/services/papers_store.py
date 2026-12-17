@@ -263,12 +263,21 @@ def _open(write: bool) -> sqlite3.Connection:
     if write:
         with _WRITE_LOCK:
             conn: sqlite3.Connection = connect("papers", DB_PATH, readonly=False)
-            for stmt in SCHEMA:
-                conn.execute(stmt)
-            _ensure_migrations(conn)
+            try:
+                for stmt in SCHEMA:
+                    conn.execute(stmt)
+                _ensure_migrations(conn)
+            except Exception:
+                conn.close()
+                raise
             return conn
     conn = connect("papers", DB_PATH, readonly=True)
-    if _needs_migration(conn):
+    try:
+        needs_mig = _needs_migration(conn)
+    except Exception:
+        conn.close()
+        raise
+    if needs_mig:
         conn.close()
         _ensure_schema()
         conn = connect("papers", DB_PATH, readonly=True)
@@ -984,22 +993,29 @@ def apply_rules_to_inbox(who: Who, *, principal: Any = None) -> dict[str, int]:
                         )
                     except PapersError:
                         rec["scope"] = scope
-                conn.execute(
-                    """UPDATE papers SET
-                           scope = ?, sender = ?, category = ?, tags = ?, suggested_path = ?, updated_at = ?
-                       WHERE id = ?""",
-                    (
-                        rec["scope"],
-                        rec["sender"],
-                        rec["category"],
-                        json.dumps(rec["tags"]),
-                        rec["suggested_path"],
-                        now,
-                        rec["id"],
-                    ),
+                actual_changed = (
+                    rec["scope"] != scope
+                    or rec["sender"] != str(row["sender"] or "")
+                    or rec["category"] != str(row["category"] or "General")
+                    or rec["tags"] != _parse_tags(row["tags"])
                 )
-                _sync_fts(conn, rec)
-                updated_count += 1
+                if actual_changed:
+                    conn.execute(
+                        """UPDATE papers SET
+                               scope = ?, sender = ?, category = ?, tags = ?, suggested_path = ?, updated_at = ?
+                           WHERE id = ?""",
+                        (
+                            rec["scope"],
+                            rec["sender"],
+                            rec["category"],
+                            json.dumps(rec["tags"]),
+                            rec["suggested_path"],
+                            now,
+                            rec["id"],
+                        ),
+                    )
+                    _sync_fts(conn, rec)
+                    updated_count += 1
             if want_file:
                 to_file.append(rec["id"])
 
@@ -1667,7 +1683,12 @@ def _csv_safe(val: Any) -> str:
     s = str(val if val is not None else "")
     if not s:
         return ""
-    if s[0] in _CSV_FORMULA_PREFIXES or s.lstrip(" ")[0:1] in ("=", "+", "-", "@"):
+    stripped = s.lstrip()
+    if (
+        s[0] in _CSV_FORMULA_PREFIXES
+        or s.lstrip(" ")[0:1] in _CSV_FORMULA_PREFIXES
+        or (stripped and stripped[0] in _CSV_FORMULA_PREFIXES)
+    ):
         return f"'{s}"
     return s
 
@@ -1765,7 +1786,10 @@ def export_papers_zip(who: Who, paper_ids: list[str], *, principal: Any = None) 
             if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
                 raise PapersError(404, "One or more selected papers were not found.")
             verified = _verified_stored_path(str(row["stored_path"]), principal=principal, write=False)
-            total_bytes += os.path.getsize(verified)
+            try:
+                total_bytes += os.path.getsize(verified)
+            except OSError as exc:
+                raise PapersError(404, "Document file could not be found.") from exc
             if total_bytes > MAX_EXPORT_ZIP_BYTES:
                 raise PapersError(413, "Selected documents exceed the 200 MB ZIP export limit.")
             entries.append((row, verified))
@@ -1897,6 +1921,16 @@ def upload_paper(
         }
 
         with _WRITE_LOCK, _db(write=True) as conn:
+            if not allow_duplicate:
+                dups_locked = _find_duplicates(conn, who, sha256)
+                if dups_locked:
+                    msg = "A paper with identical file contents already exists."
+                    raise PapersError(
+                        409,
+                        msg,
+                        error="duplicate_paper",
+                        extra={"message": msg, "duplicates": dups_locked},
+                    )
             cnt = conn.execute("SELECT COUNT(*) FROM papers WHERE owner_id = ?", (who.uid,)).fetchone()[0]
             if int(cnt) >= MAX_PAPERS_PER_USER:
                 raise PapersError(507, "Paper storage limit reached. Delete old papers first.")
@@ -2160,51 +2194,62 @@ def reprocess_paper(
     """Re-runs metadata extraction and enabled rules on a paper. Default reread_file=False never wakes HDDs."""
     if not who.uid or who.kind == "guest":
         raise PapersError(403, "Guests do not have access to Papers.")
-    with _db(write=False) as conn:
-        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
-    if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
-        raise PapersError(404, "Paper not found.")
-    if not can_write_paper(who, str(row["owner_id"]), str(row["scope"])):
-        raise PapersError(403, "You have read-only access to this paper.")
 
-    orig_name = str(row["original_filename"])
-    ext = os.path.splitext(orig_name)[1].lower() or ".pdf"
-    ocr_text = str(row["ocr_text"] or "")
-    page_count = int(row["page_count"] or 0)
+    reread_ocr: str | None = None
+    reread_pages: int | None = None
     if reread_file:
-        path = _verified_stored_path(str(row["stored_path"]), principal=principal, write=False)
-        ocr_text, page_count = proc.extract_text_and_pages(path, ext)
-
-    meta = proc.extract_metadata(ocr_text, orig_name, ext)
-    existing_tags = _parse_tags(row["tags"])
-    merged_tags = list(existing_tags)
-    for tag in _parse_tags(meta["tags"]):
-        if tag not in merged_tags and len(merged_tags) < 20:
-            merged_tags.append(tag)
-
-    record: dict[str, Any] = {
-        "id": paper_id,
-        "owner_id": str(row["owner_id"]),
-        "scope": str(row["scope"]),
-        "title": str(row["title"]) or str(meta["title"]),
-        "original_filename": orig_name,
-        "sender": str(meta["sender"] or row["sender"] or ""),
-        "doc_date": str(meta["doc_date"] or row["doc_date"] or ""),
-        "amount": meta["amount"]
-        if meta["amount"] is not None
-        else (float(row["amount"]) if row["amount"] is not None else None),
-        "currency": str(meta["currency"] or row["currency"] or ""),
-        "category": str(meta["category"] if meta["category"] != "General" else (row["category"] or "General")),
-        "expiry_date": str(meta["expiry_date"] or row["expiry_date"] or ""),
-        "tags": merged_tags,
-        "notes": str(row["notes"] or ""),
-        "ocr_text": ocr_text,
-        "confidence": float(meta["confidence"]),
-        "asn": int(row["asn"]) if row["asn"] is not None else None,
-        "custom_fields": _parse_custom_fields(row["custom_fields"]),
-    }
+        with _db(write=False) as conn:
+            pre_row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if pre_row is None or not can_read_paper(who, str(pre_row["owner_id"]), str(pre_row["scope"])):
+            raise PapersError(404, "Paper not found.")
+        if not can_write_paper(who, str(pre_row["owner_id"]), str(pre_row["scope"])):
+            raise PapersError(403, "You have read-only access to this paper.")
+        pre_name = str(pre_row["original_filename"])
+        pre_ext = os.path.splitext(pre_name)[1].lower() or ".pdf"
+        path = _verified_stored_path(str(pre_row["stored_path"]), principal=principal, write=False)
+        reread_ocr, reread_pages = proc.extract_text_and_pages(path, pre_ext)
 
     with _WRITE_LOCK, _db(write=True) as conn:
+        row = conn.execute("SELECT * FROM papers WHERE id = ?", (paper_id,)).fetchone()
+        if row is None or not can_read_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(404, "Paper not found.")
+        if not can_write_paper(who, str(row["owner_id"]), str(row["scope"])):
+            raise PapersError(403, "You have read-only access to this paper.")
+
+        orig_name = str(row["original_filename"])
+        ext = os.path.splitext(orig_name)[1].lower() or ".pdf"
+        ocr_text = reread_ocr if reread_ocr is not None else str(row["ocr_text"] or "")
+        page_count = reread_pages if reread_pages is not None else int(row["page_count"] or 0)
+
+        meta = proc.extract_metadata(ocr_text, orig_name, ext)
+        existing_tags = _parse_tags(row["tags"])
+        merged_tags = list(existing_tags)
+        for tag in _parse_tags(meta["tags"]):
+            if tag not in merged_tags and len(merged_tags) < 20:
+                merged_tags.append(tag)
+
+        record: dict[str, Any] = {
+            "id": paper_id,
+            "owner_id": str(row["owner_id"]),
+            "scope": str(row["scope"]),
+            "title": str(row["title"]) or str(meta["title"]),
+            "original_filename": orig_name,
+            "sender": str(meta["sender"] or row["sender"] or ""),
+            "doc_date": str(meta["doc_date"] or row["doc_date"] or ""),
+            "amount": meta["amount"]
+            if meta["amount"] is not None
+            else (float(row["amount"]) if row["amount"] is not None else None),
+            "currency": str(meta["currency"] or row["currency"] or ""),
+            "category": str(meta["category"] if meta["category"] != "General" else (row["category"] or "General")),
+            "expiry_date": str(meta["expiry_date"] or row["expiry_date"] or ""),
+            "tags": merged_tags,
+            "notes": str(row["notes"] or ""),
+            "ocr_text": ocr_text,
+            "confidence": float(meta["confidence"]),
+            "asn": int(row["asn"]) if row["asn"] is not None else None,
+            "custom_fields": _parse_custom_fields(row["custom_fields"]),
+        }
+
         rules = _load_enabled_rules(conn, who.uid)
         if rules:
             _apply_rules_to_record(rules, record, who)

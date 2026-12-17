@@ -1207,7 +1207,7 @@ body.theme-light [data-ppr-tint='violet'] { --ppr-ink: var(--kb-text-ai); }
   min-height: var(--kb-btn-h);
   padding: 0 12px;
   border-radius: var(--kb-radius);
-  border: 1px solid var(--kb-line-16);
+  border: 1px solid var(--kb-line-14);
   background: transparent;
   color: var(--kb-text);
   font: inherit;
@@ -1351,12 +1351,12 @@ body.theme-light .ppr-inspector {
   border-left-color: var(--kb-stroke-1);
 }
 
-body.theme-light :where(.ppr-table-wrap, .ppr-card-tile, .ppr-sheet-hero, .ppr-dest-box, .ppr-card, .ppr-fold) {
+body.theme-light :where(.ppr-table-wrap, .ppr-card-tile, .ppr-sheet-hero, .ppr-dest-box, .ppr-card, .ppr-fold, .ppr-metric-tile, .ppr-dup-link) {
   background: var(--role-n0);
   border-color: var(--kb-stroke-2);
 }
 
-body.theme-light :where(.ppr-input, .ppr-select, .ppr-textarea, .ppr-search-wrap) {
+body.theme-light :where(.ppr-input, .ppr-select, .ppr-textarea, .ppr-search-wrap, .ppr-flt-select, .ppr-save-view-input, .ppr-bulk-select, .ppr-bulk-input) {
   background: var(--role-n0);
   border-color: var(--kb-stroke-3);
 }
@@ -1541,6 +1541,9 @@ body.theme-light .ppr-expiring-banner {
     width: 20px;
     height: 20px;
   }
+  .ppr-head-tools {
+    flex-wrap: wrap;
+  }
   .ppr-menu-btn,
   .ppr-add-btn,
   .ppr-nav-item,
@@ -1553,8 +1556,21 @@ body.theme-light .ppr-expiring-banner {
   .ppr-select,
   .ppr-row-btn,
   .ppr-autofile,
-  .ppr-fold > summary {
+  .ppr-fold > summary,
+  .ppr-flt-select,
+  .ppr-bulk-select,
+  .ppr-bulk-input,
+  .ppr-save-view-input,
+  .ppr-saved-del,
+  .ppr-dup-link,
+  .ppr-cat-drill,
+  .ppr-rule-check-row,
+  .ppr-drill-link {
     min-height: 44px;
+  }
+  .ppr-saved-del {
+    width: 44px;
+    height: 44px;
   }
   .ppr-menu-btn {
     width: 44px;
@@ -1787,11 +1803,13 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
 }
 
 .ppr-flt-select:focus-visible,
+.ppr-save-view-input:focus-visible,
 .ppr-bulk-select:focus-visible,
 .ppr-bulk-input:focus-visible,
 .ppr-saved-del:focus-visible,
 .ppr-dup-link:focus-visible,
-.ppr-cat-drill:focus-visible {
+.ppr-cat-drill:focus-visible,
+.ppr-drill-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -1949,7 +1967,7 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
   min-height: var(--kb-btn-h-sm);
   max-width: 132px;
   padding: 2px 8px;
-  border: 1px solid var(--kb-line-16);
+  border: 1px solid var(--kb-line-14);
   border-radius: var(--kb-radius-sm);
   background: var(--kb-surface, var(--kb-glaze-4));
   color: var(--kb-text-strong);
@@ -1961,7 +1979,7 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
   width: 108px;
   min-height: var(--kb-btn-h-sm);
   padding: 2px 8px;
-  border: 1px solid var(--kb-line-16);
+  border: 1px solid var(--kb-line-14);
   border-radius: var(--kb-radius-sm);
   background: var(--kb-surface, var(--kb-glaze-4));
   color: var(--kb-text-strong);
@@ -2199,8 +2217,25 @@ body.theme-light:is(.mobile-mode, .phone-shell) :where(.ppr-sidebar, .ppr-inspec
   }
 }
 
-body.mobile-mode :where(.ppr-flt-select, .ppr-bulk-select, .ppr-bulk-input, .ppr-save-view-input, .ppr-saved-del, .ppr-dup-link, .ppr-cat-drill),
-body.phone-shell :where(.ppr-flt-select, .ppr-bulk-select, .ppr-bulk-input, .ppr-save-view-input, .ppr-saved-del, .ppr-dup-link, .ppr-cat-drill) {
+.ppr-grid-select-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--kb-space-2);
+}
+
+@container pprwin (max-width: 860px) {
+  .ppr-head-tools {
+    flex-wrap: wrap;
+  }
+}
+
+body.mobile-mode .ppr-head-tools,
+body.phone-shell .ppr-head-tools {
+  flex-wrap: wrap;
+}
+
+body.mobile-mode :where(.ppr-flt-select, .ppr-bulk-select, .ppr-bulk-input, .ppr-save-view-input, .ppr-saved-del, .ppr-dup-link, .ppr-cat-drill, .ppr-rule-check-row, .ppr-drill-link),
+body.phone-shell :where(.ppr-flt-select, .ppr-bulk-select, .ppr-bulk-input, .ppr-save-view-input, .ppr-saved-del, .ppr-dup-link, .ppr-cat-drill, .ppr-rule-check-row, .ppr-drill-link) {
   min-height: 44px;
 }
 
@@ -2224,7 +2259,9 @@ body.phone-shell .ppr-summary-grid {
   .ppr-save-view-input,
   .ppr-saved-del,
   .ppr-dup-link,
-  .ppr-cat-drill {
+  .ppr-cat-drill,
+  .ppr-rule-check-row,
+  .ppr-drill-link {
     min-height: 44px;
   }
   .ppr-saved-del {
