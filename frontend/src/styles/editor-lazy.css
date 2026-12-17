@@ -1021,17 +1021,25 @@
   color: var(--kb-text-ok);
 }
 
+.ed-fact-val.has-control {
+  overflow: visible;
+  flex: 1 1 auto;
+}
+
 .ed-fact-control {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
   max-width: 100%;
   min-width: 0;
 }
 
 .ed-fact-control .ed-select {
-  max-width: 122px;
+  flex: 1 1 84px;
+  min-width: 0;
+  max-width: 140px;
 }
 
 .ed-syntax-err-btn {
@@ -1377,6 +1385,12 @@ body.theme-light .ed-status-btn.is-error {
   color: var(--kb-text-crit);
 }
 
+body.theme-light .ed-status-btn.is-error:hover:not(:disabled) {
+  border-color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 22%, transparent);
+  color: var(--kb-text-crit);
+}
+
 body.theme-light .editor-window .btn-pill-toggle {
   border-color: var(--kb-stroke-3);
   color: var(--kb-text-strong);
@@ -1558,7 +1572,8 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
   height: 44px;
 }
 
-:is(body.phone-shell, body.mobile-mode) .ed-status-btn {
+:is(body.phone-shell, body.mobile-mode) .ed-status-btn,
+:is(body.phone-shell, body.mobile-mode) .editor-window .ed-findbar .btn-pill-toggle {
   min-width: 44px;
 }
 
@@ -1667,7 +1682,8 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
     height: 44px;
   }
 
-  .ed-status-btn {
+  .ed-status-btn,
+  .editor-window .ed-findbar .btn-pill-toggle {
     min-width: 44px;
   }
 }

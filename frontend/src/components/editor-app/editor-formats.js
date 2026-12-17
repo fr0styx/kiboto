@@ -388,6 +388,49 @@ function escapeRegex(s) {
 }
 
 /**
+ * Linear-time static guard rejecting nested quantifiers (e.g. `(a+)+`, `(?:\w*)*`, `((a+)){2,}`)
+ * to prevent catastrophic regex backtracking in the browser UI thread.
+ */
+function hasNestedQuantifier(pattern) {
+  /** @type {boolean[]} */
+  const groupHasQuant = [];
+  let inCharClass = false;
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (inCharClass) {
+      if (ch === ']') inCharClass = false;
+      continue;
+    }
+    if (ch === '[') {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === '(') {
+      groupHasQuant.push(false);
+      continue;
+    }
+    if (ch === ')') {
+      const hadQuant = groupHasQuant.pop() || false;
+      const next = pattern[i + 1] || '';
+      const isQuantified = next === '+' || next === '*' || next === '{';
+      if (hadQuant && isQuantified) return true;
+      if ((hadQuant || isQuantified) && groupHasQuant.length > 0) {
+        groupHasQuant[groupHasQuant.length - 1] = true;
+      }
+      continue;
+    }
+    if (groupHasQuant.length > 0 && (ch === '+' || ch === '*' || ch === '{')) {
+      groupHasQuant[groupHasQuant.length - 1] = true;
+    }
+  }
+  return false;
+}
+
+/**
  * Converts a 0-based character offset to 1-based `{ line, col }`.
  * @param {string} text
  * @param {number} offset
@@ -500,6 +543,9 @@ export function searchMatches(text, query, opts = {}) {
   if (regex && q.length > MAX_FIND_REGEX_LEN) {
     return { matches: [], error: 'Pattern exceeds 256 character limit.', capped: false };
   }
+  if (regex && hasNestedQuantifier(q)) {
+    return { matches: [], error: 'Nested quantifiers are not allowed.', capped: false };
+  }
 
   let re;
   try {
@@ -579,7 +625,7 @@ export function applyIndent(text, start, end, opts = {}) {
     };
   }
 
-  const blockStart = raw.lastIndexOf('\n', s - 1) + 1;
+  const blockStart = s === 0 ? 0 : raw.lastIndexOf('\n', s - 1) + 1;
   const effectiveEnd = e > s && raw[e - 1] === '\n' ? e - 1 : e;
   const nlAfter = raw.indexOf('\n', effectiveEnd);
   const blockEnd = nlAfter === -1 ? raw.length : nlAfter;
@@ -628,7 +674,7 @@ export function applyIndent(text, start, end, opts = {}) {
 export function computeAutoIndent(text, cursorPos, lang = 'plaintext', unit = '  ') {
   const raw = String(text ?? '');
   const pos = Math.max(0, Math.min(raw.length, Math.floor(Number(cursorPos) || 0)));
-  const lineStart = raw.lastIndexOf('\n', pos - 1) + 1;
+  const lineStart = pos === 0 ? 0 : raw.lastIndexOf('\n', pos - 1) + 1;
   const lineBefore = raw.slice(lineStart, pos);
   const baseMatch = lineBefore.match(/^[ \t]*/);
   const baseIndent = baseMatch ? baseMatch[0] : '';

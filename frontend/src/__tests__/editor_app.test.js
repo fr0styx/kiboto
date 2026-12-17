@@ -181,6 +181,18 @@ describe('editor-formats', () => {
     expect(computeAutoIndent('  items: [', 10, 'yaml', '  ')).toBe('    ');
     expect(computeAutoIndent('if (ok) {', 9, 'javascript', '    ')).toBe('    ');
     expect(computeAutoIndent('Note:', 5, 'plaintext', '  ')).toBe('');
+
+    // Leading blank line at offset 0 must not corrupt buffer (lastIndexOf('\n', -1) trap)
+    const leadInd = applyIndent('\nabc', 0, 4, { unit: '  ' });
+    expect(leadInd.value).toBe('  \n  abc');
+    const leadOut = applyIndent('\n  abc', 0, 6, { outdent: true, unit: '  ' });
+    expect(leadOut.value).toBe('\nabc');
+    expect(computeAutoIndent('\n  abc', 0, 'yaml', '  ')).toBe('');
+
+    // Static nested-quantifier ReDoS guard rejects (a+)+ and ((a*))+ but allows [+]
+    expect(searchMatches('aaaa', '(a+)+', { regex: true }).error).toBeTruthy();
+    expect(searchMatches('aaaa', '((a*))+', { regex: true }).error).toBeTruthy();
+    expect(searchMatches('a+b', '[+]+', { regex: true }).error).toBeNull();
   });
 });
 
@@ -954,5 +966,130 @@ describe('editor-app UI', () => {
     await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1));
     expect(apiPut.mock.calls[0][1].encoding).toBe('utf-8-sig');
     expect(win.querySelector('#ed-statusbar')?.textContent).toContain('UTF-8 BOM');
+  });
+
+  it('clears error pill on language switch, handles literal $/self-match replace, guards format race, Ctrl+H RO, and localStorage SecurityError', async () => {
+    // Ctrl+F with no open tab is safely ignored
+    await openEditorApp();
+    const emptyWin = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    emptyWin.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true }));
+    expect(emptyWin.querySelector('#ed-find-input')).toBeNull();
+
+    // Open invalid JSON, switch language to plaintext -> error pill disappears immediately
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/conf/bad.json',
+      name: 'bad.json',
+      content: '{"a": }',
+      size: 7,
+      mtime_ns: 100,
+      etag: 'etag-b1',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: true,
+      language: 'json',
+    });
+    await openEditorApp({ path: '/shares/conf/bad.json' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    expect(win.querySelector('#ed-statusbar [data-ed-act="jump-validation-error"]')).toBeTruthy();
+
+    const langSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ed-lang-select'));
+    langSel.value = 'plaintext';
+    langSel.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(win.querySelector('#ed-statusbar [data-ed-act="jump-validation-error"]')).toBeNull();
+
+    // Saving preserves manual language override when path is unchanged
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    ta.value = 'foo foo';
+    ta.dispatchEvent(new Event('input'));
+    apiPut.mockResolvedValueOnce({
+      status: 'ok',
+      path: '/shares/conf/bad.json',
+      name: 'bad.json',
+      size: 7,
+      mtime_ns: 200,
+      etag: 'etag-b2',
+      eol: 'lf',
+      encoding: 'utf-8',
+      language: 'json',
+    });
+    win.querySelector('[data-ed-act="save"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPut).toHaveBeenCalledTimes(1));
+    expect(/** @type {HTMLSelectElement} */ (win.querySelector('#ed-lang-select')).value).toBe('plaintext');
+
+    // Literal $&/$1 replacement when regex is OFF + advance past self-matching replacement
+    win.querySelector('[data-ed-act="toggle-find"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const findIn = /** @type {HTMLInputElement} */ (win.querySelector('#ed-find-input'));
+    const replIn = /** @type {HTMLInputElement} */ (win.querySelector('#ed-replace-input'));
+    findIn.value = 'foo';
+    findIn.dispatchEvent(new Event('input', { bubbles: true }));
+    replIn.value = 'foo$&1';
+    replIn.dispatchEvent(new Event('input', { bubbles: true }));
+    win.querySelector('[data-ed-act="replace-one"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(/** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea')).value).toBe('foo$&1 foo');
+    // Second replace advances to the second 'foo', not re-matching the first 'foo$&1'
+    win.querySelector('[data-ed-act="replace-one"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(/** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea')).value).toBe('foo$&1 foo$&1');
+
+    // formatActiveTab async race: switching tabs while format is in-flight must NOT overwrite the new active tab
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/conf/race.json',
+      name: 'race.json',
+      content: '{"x":1}',
+      size: 7,
+      mtime_ns: 100,
+      etag: 'etag-r1',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: true,
+      language: 'json',
+    });
+    await openEditorApp({ path: '/shares/conf/race.json' });
+    /** @type {(v: any) => void} */
+    let resolveFormat = () => {};
+    apiPost.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolveFormat = r;
+        })
+    );
+    win.querySelector('[data-ed-act="format-doc"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    // Switch to another tab before format resolves
+    win.querySelector('[data-ed-act="new-tab"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const newTa = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    newTa.value = 'keep-me';
+    newTa.dispatchEvent(new Event('input'));
+    resolveFormat({ valid: true, formatted: '{\n  "x": 1\n}\n' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(/** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea')).value).toBe('keep-me');
+
+    // Read-only Ctrl+H focuses #ed-find-input (not disabled #ed-replace-input)
+    apiGet.mockResolvedValueOnce({
+      path: '/shares/conf/ro.txt',
+      name: 'ro.txt',
+      content: 'readonly',
+      size: 8,
+      mtime_ns: 100,
+      etag: 'etag-ro2',
+      eol: 'lf',
+      encoding: 'utf-8',
+      writable: false,
+      language: 'plaintext',
+    });
+    await openEditorApp({ path: '/shares/conf/ro.txt' });
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', ctrlKey: true, bubbles: true }));
+    expect(document.activeElement?.id).toBe('ed-find-input');
+
+    // localStorage SecurityError must never crash wrap/indent changes
+    const spySet = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    try {
+      expect(() =>
+        win.querySelector('[data-ed-act="toggle-wrap"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      ).not.toThrow();
+    } finally {
+      spySet.mockRestore();
+    }
   });
 });

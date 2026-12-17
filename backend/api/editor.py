@@ -20,6 +20,7 @@ import stat
 import tomllib
 import xml.etree.ElementTree as ET
 from typing import Any, Literal
+from xml.parsers import expat
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException
@@ -51,6 +52,7 @@ WRITE = Depends(require_scope(*WRITE_SCOPES))
 
 MAX_EDITOR_BYTES = 2 * 1024 * 1024  # 2 MiB ceiling for browser text editing
 MAX_YAML_ALIASES = 100
+MAX_FORMAT_DEPTH = 128
 
 EncodingName = Literal["utf-8", "utf-8-sig", "cp1252", "iso-8859-1", "utf-16-le", "utf-16-be"]
 SUPPORTED_ENCODINGS: tuple[EncodingName, ...] = (
@@ -314,10 +316,10 @@ def _encode_text(content: str, eol: Literal["lf", "crlf"], encoding: EncodingNam
             raw = b"\xfe\xff" + normalized.encode("utf-16-be")
         else:
             raw = normalized.encode(encoding)
-    except UnicodeEncodeError as exc:
+    except UnicodeEncodeError:
         raise ApiError(
             422,
-            f"Text contains characters that cannot be encoded as {encoding}: {exc.reason}.",
+            f"Text contains characters that cannot be encoded as {encoding}.",
             "encoding_error",
         ) from None
     if len(raw) > MAX_EDITOR_BYTES:
@@ -486,26 +488,63 @@ def _save_sync(req: EditorSaveRequest, principal: AuthenticatedPrincipal) -> Edi
     )
 
 
+def _json_depth_exceeds(obj: Any, limit: int = MAX_FORMAT_DEPTH) -> bool:
+    stack: list[tuple[Any, int]] = [(obj, 0)]
+    while stack:
+        cur, depth = stack.pop()
+        if depth > limit:
+            return True
+        if isinstance(cur, dict):
+            for val in cur.values():
+                if isinstance(val, (dict, list)):
+                    stack.append((val, depth + 1))
+        elif isinstance(cur, list):
+            for val in cur:
+                if isinstance(val, (dict, list)):
+                    stack.append((val, depth + 1))
+    return False
+
+
+def _xml_depth_exceeds(root: ET.Element, limit: int = MAX_FORMAT_DEPTH) -> bool:
+    stack: list[tuple[ET.Element, int]] = [(root, 0)]
+    while stack:
+        el, depth = stack.pop()
+        if depth > limit:
+            return True
+        for child in el:
+            stack.append((child, depth + 1))
+    return False
+
+
 def _check_json(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorCheckResponse:
     try:
         parsed = json.loads(content)
     except json.JSONDecodeError as exc:
         return EditorCheckResponse(valid=False, error=exc.msg, line=exc.lineno, col=exc.colno)
-    formatted = json.dumps(parsed, indent=indent, ensure_ascii=False) + "\n" if do_format else None
+    formatted: str | None = None
+    if do_format:
+        if _json_depth_exceeds(parsed):
+            return EditorCheckResponse(valid=False, error="Nesting depth exceeds formatting limit.")
+        formatted = json.dumps(parsed, indent=indent, ensure_ascii=False) + "\n"
+        if len(formatted.encode("utf-8")) > MAX_EDITOR_BYTES:
+            raise ApiError(413, "Formatted output exceeds the 2 MB Editor limit.", "file_too_large")
     return EditorCheckResponse(valid=True, formatted=formatted)
 
 
 def _check_yaml(content: str) -> EditorCheckResponse:
     try:
         list(yaml.load_all(content, Loader=_BoundedSafeLoader))
+    except _YamlAliasLimitError:
+        return EditorCheckResponse(valid=False, error=f"Too many YAML aliases (limit {MAX_YAML_ALIASES}).")
     except yaml.YAMLError as exc:
         line: int | None = None
         col: int | None = None
-        msg = str(exc)
+        msg = "Invalid YAML syntax."
         if isinstance(exc, yaml.MarkedYAMLError) and exc.problem_mark is not None:
             line = exc.problem_mark.line + 1
             col = exc.problem_mark.column + 1
-            msg = exc.problem or msg
+            if isinstance(exc.problem, str) and exc.problem:
+                msg = exc.problem
         return EditorCheckResponse(valid=False, error=msg, line=line, col=col)
     return EditorCheckResponse(valid=True)
 
@@ -514,11 +553,10 @@ def _check_toml(content: str) -> EditorCheckResponse:
     try:
         tomllib.loads(content)
     except tomllib.TOMLDecodeError as exc:
-        msg = str(exc)
-        match = _TOML_POS_RE.search(msg)
+        match = _TOML_POS_RE.search(str(exc))
         line = int(match.group(1)) if match else None
         col = int(match.group(2)) if match else None
-        return EditorCheckResponse(valid=False, error=msg, line=line, col=col)
+        return EditorCheckResponse(valid=False, error="Invalid TOML syntax.", line=line, col=col)
     return EditorCheckResponse(valid=True)
 
 
@@ -538,12 +576,17 @@ def _check_xml(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorCh
         pos = getattr(exc, "position", None)
         line = pos[0] if isinstance(pos, tuple) and len(pos) >= 2 else None
         col = pos[1] + 1 if isinstance(pos, tuple) and len(pos) >= 2 else None
-        return EditorCheckResponse(valid=False, error=str(exc), line=line, col=col)
+        err_msg = expat.ErrorString(exc.code) or "Invalid XML syntax."
+        return EditorCheckResponse(valid=False, error=err_msg, line=line, col=col)
     formatted: str | None = None
     if do_format:
+        if _xml_depth_exceeds(root):
+            return EditorCheckResponse(valid=False, error="Nesting depth exceeds formatting limit.")
         ET.indent(root, space=" " * indent)
-        has_decl = content.lstrip().startswith("<?xml")
+        has_decl = content.lstrip("\ufeff \t\r\n").startswith("<?xml")
         formatted = ET.tostring(root, encoding="unicode", xml_declaration=has_decl) + "\n"
+        if len(formatted.encode("utf-8")) > MAX_EDITOR_BYTES:
+            raise ApiError(413, "Formatted output exceeds the 2 MB Editor limit.", "file_too_large")
     return EditorCheckResponse(valid=True, formatted=formatted)
 
 
@@ -562,7 +605,7 @@ def _check_ini(content: str) -> EditorCheckResponse:
         return _ini_error_response(exc, 0)
 
     try:
-        _parse("[__default__]\n" + content)
+        _parse("[__kiboto_env_root__]\n" + content)
         return EditorCheckResponse(valid=True)
     except configparser.Error as exc:
         return _ini_error_response(exc, line_offset)
@@ -572,25 +615,34 @@ def _ini_error_response(exc: configparser.Error, line_offset: int) -> EditorChec
     raw_line: int | None = None
     if isinstance(exc, configparser.ParsingError) and exc.errors:
         raw_line = exc.errors[0][0]
-    elif isinstance(exc, (configparser.DuplicateSectionError, configparser.DuplicateOptionError)):
+        msg = "Invalid INI syntax."
+    elif isinstance(exc, configparser.DuplicateSectionError):
         raw_line = exc.lineno
+        msg = "Duplicate section."
+    elif isinstance(exc, configparser.DuplicateOptionError):
+        raw_line = exc.lineno
+        msg = "Duplicate key."
+    else:
+        msg = "Invalid INI syntax."
     line = max(1, raw_line - line_offset) if isinstance(raw_line, int) else None
-    msg = exc.message.splitlines()[0] if getattr(exc, "message", None) else str(exc).splitlines()[0]
     return EditorCheckResponse(valid=False, error=msg, line=line, col=1 if line is not None else None)
 
 
 def _check_sync(req: EditorCheckRequest) -> EditorCheckResponse:
     if len(req.content.encode("utf-8")) > MAX_EDITOR_BYTES:
         raise ApiError(413, "File exceeds the 2 MB Editor limit.", "file_too_large")
-    if req.language == "json":
-        return _check_json(req.content, req.format, req.indent)
-    if req.language == "yaml":
-        return _check_yaml(req.content)
-    if req.language == "toml":
-        return _check_toml(req.content)
-    if req.language == "xml":
-        return _check_xml(req.content, req.format, req.indent)
-    return _check_ini(req.content)
+    try:
+        if req.language == "json":
+            return _check_json(req.content, req.format, req.indent)
+        if req.language == "yaml":
+            return _check_yaml(req.content)
+        if req.language == "toml":
+            return _check_toml(req.content)
+        if req.language == "xml":
+            return _check_xml(req.content, req.format, req.indent)
+        return _check_ini(req.content)
+    except RecursionError:
+        return EditorCheckResponse(valid=False, error="Nesting depth exceeds safe limit.")
 
 
 @router.get("/fs/editor/read", dependencies=[READ], response_model=EditorReadResponse)

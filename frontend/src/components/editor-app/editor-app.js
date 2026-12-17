@@ -86,6 +86,7 @@ const IC_PLUS =
  *   eol: 'lf' | 'crlf',
  *   savedEol: 'lf' | 'crlf',
  *   language: string,
+ *   langOverride: boolean,
  *   writable: boolean,
  *   dirty: boolean,
  *   loading: boolean,
@@ -362,6 +363,7 @@ function makeUntitledTab(name = '') {
     eol: /** @type {'lf' | 'crlf'} */ ('lf'),
     savedEol: /** @type {'lf' | 'crlf'} */ ('lf'),
     language: 'plaintext',
+    langOverride: false,
     writable: true,
     dirty: false,
     loading: false,
@@ -566,7 +568,9 @@ function scheduleValidation(tab) {
   if (!tab) return;
   clearValidationTimer(tab.id);
   if (tab.loading || !CHECKABLE_LANGS.has(tab.language)) {
+    tab.validationSeq += 1;
     tab.validation = null;
+    updateValidationViews(tab);
     return;
   }
   if (tab.language === 'json') {
@@ -626,21 +630,24 @@ function scheduleValidation(tab) {
 async function formatActiveTab(tab) {
   if (!tab || !tab.writable || tab.loading || tab.saving || !FORMATTABLE_LANGS.has(tab.language)) return;
   if (tab.validation?.state === 'invalid') return;
+  const snapshot = tab.content;
+  const lang = tab.language;
   const indent = _prefs.indent === 'spaces-4' ? 4 : 2;
   try {
     const res = await api.post('/api/fs/editor/check', {
-      content: tab.content,
-      language: tab.language,
+      content: snapshot,
+      language: lang,
       format: true,
       indent,
     });
+    if (!_tabs.includes(tab) || tab.content !== snapshot || tab.language !== lang) return;
     if (res?.valid && typeof res.formatted === 'string') {
       tab.content = res.formatted;
       tab.size = utf8Bytes(tab.content);
       tab.dirty = isTabDirty(tab);
       tab.validation = { state: 'valid', error: '', line: null, col: null };
       applyInPlaceContentEdit(tab);
-      renderInspector(tab);
+      if (activeTab()?.id === tab.id) renderInspector(tab);
       showToast(t('ed.formatted_toast', 'Formatted {name}', { name: tab.name }), 'success');
     } else if (res && res.valid === false) {
       tab.validation = {
@@ -652,8 +659,9 @@ async function formatActiveTab(tab) {
       updateValidationViews(tab);
     }
   } catch (err) {
+    if (!_tabs.includes(tab) || tab.content !== snapshot || tab.language !== lang) return;
     tab.error = (err && err.message) || t('ed.syntax_error', 'Syntax error');
-    renderBanners(tab);
+    if (activeTab()?.id === tab.id) renderBanners(tab);
   }
 }
 
@@ -947,7 +955,8 @@ function findCountLabel(res) {
   if (!_findQuery) return '';
   if (res.error) return t('ed.regex_invalid', 'Invalid regex');
   if (!res.matches.length) return t('ed.find_none', 'No matches');
-  const cur = Math.min(_findIndex + 1, res.matches.length);
+  const norm = ((_findIndex % res.matches.length) + res.matches.length) % res.matches.length;
+  const cur = norm + 1;
   if (res.capped) return t('ed.find_capped', '{cur} of {total}+', { cur, total: res.matches.length });
   return t('ed.find_of', '{cur} of {total}', { cur, total: res.matches.length });
 }
@@ -1092,7 +1101,7 @@ function renderInspector(tab) {
         }
         <div class="ed-fact-row">
           <dt class="ed-fact-label"><label for="ed-encoding-select">${t('ed.encoding', 'Encoding')}</label></dt>
-          <dd class="ed-fact-val">
+          <dd class="ed-fact-val has-control">
             <span class="ed-fact-control">
               <select id="ed-encoding-select" class="ed-select" title="${encSelectTitle}" ${encSelectDisabled ? raw('disabled') : raw('')}>${raw(encOptions)}</select>
               ${
@@ -1377,7 +1386,15 @@ function renderWorkspace(tab) {
           ta.selectionEnd = res.end;
           ta.dispatchEvent(new Event('input'));
         }
-      } else if (e.key === 'Enter' && tab.writable && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      } else if (
+        e.key === 'Enter' &&
+        !e.isComposing &&
+        tab.writable &&
+        !e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
         const start = ta.selectionStart;
         const end = ta.selectionEnd;
         const indent = computeAutoIndent(ta.value, start, tab.language, indentUnit());
@@ -1498,6 +1515,8 @@ function jumpToMatch(tab, delta = 0, opts = { focusEditor: true }) {
 }
 
 function applyInPlaceContentEdit(tab) {
+  renderTabs();
+  if (activeTab()?.id !== tab.id) return;
   const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
   if (ta) {
     const scrollTop = ta.scrollTop;
@@ -1506,7 +1525,6 @@ function applyInPlaceContentEdit(tab) {
     ta.scrollTop = scrollTop;
     ta.scrollLeft = scrollLeft;
   }
-  renderTabs();
   renderHeaderActions(tab);
   updateCodeLayers(tab);
   updateInspectorMetrics(tab);
@@ -1517,11 +1535,20 @@ function replaceCurrent(tab, opts = { focusEditor: true }) {
   if (!tab || !tab.writable || !_findQuery) return;
   const res = activeFindResult(tab);
   if (res.error || !res.matches.length) return;
-  const hit = res.matches[_findIndex % res.matches.length];
+  const norm = ((_findIndex % res.matches.length) + res.matches.length) % res.matches.length;
+  const hit = res.matches[norm];
   const replacement = expandReplacement(_replaceText, hit, _findRegex);
+  const afterOffset = hit.start + replacement.length;
   tab.content = tab.content.slice(0, hit.start) + replacement + tab.content.slice(hit.end);
   tab.size = utf8Bytes(tab.content);
   tab.dirty = isTabDirty(tab);
+  const nextRes = activeFindResult(tab);
+  if (!nextRes.error && nextRes.matches.length) {
+    const nextIdx = nextRes.matches.findIndex((m) => m.start >= afterOffset);
+    _findIndex = nextIdx >= 0 ? nextIdx : 0;
+  } else {
+    _findIndex = 0;
+  }
   applyInPlaceContentEdit(tab);
   scheduleValidation(tab);
   jumpToMatch(tab, 0, opts);
@@ -1589,6 +1616,7 @@ export async function loadFileIntoEditor(filePath) {
     tab.eol = res.eol === 'crlf' ? 'crlf' : 'lf';
     tab.savedEol = tab.eol;
     tab.language = res.language || 'plaintext';
+    tab.langOverride = false;
     tab.writable = Boolean(res.writable);
     tab.dirty = false;
     tab.conflict = false;
@@ -1633,6 +1661,7 @@ export async function saveTab(tab, opts = {}) {
       eol: tab.eol,
       encoding: tab.encoding,
     });
+    const prevPath = tab.path;
     tab.path = res.path || targetPath;
     tab.name = res.name || targetPath.split('/').pop() || tab.name;
     tab.size = typeof res.size === 'number' ? res.size : utf8Bytes(tab.content);
@@ -1643,10 +1672,15 @@ export async function saveTab(tab, opts = {}) {
     tab.encoding = normalizeEncoding(res.encoding || tab.encoding);
     tab.savedEncoding = tab.encoding;
     tab.reopenEncoding = tab.encoding;
-    tab.language = res.language || tab.language;
+    if (!tab.langOverride || tab.path !== prevPath) {
+      tab.language = res.language || tab.language;
+      tab.langOverride = false;
+      if (tab.path !== prevPath) tab.langOverride = false;
+    }
     tab.savedContent = tab.content;
     tab.dirty = false;
     tab.conflict = false;
+    if (opts.force) tab.diffMode = false;
     tab.pendingSaveAs = '';
     tab.pendingRevert = false;
     tab.error = '';
@@ -1673,6 +1707,7 @@ export async function saveTab(tab, opts = {}) {
   } finally {
     tab.saving = false;
     renderAll();
+    if (!tab.error && !tab.conflict) scheduleValidation(tab);
   }
 }
 
@@ -1695,6 +1730,7 @@ async function reloadTab(tab, explicitEncoding = '') {
   if (!tab || !tab.path) return;
   tab.loading = true;
   tab.conflict = false;
+  tab.diffMode = false;
   tab.pendingSaveAs = '';
   tab.pendingRevert = false;
   tab.error = '';
@@ -1739,24 +1775,26 @@ async function openVersionsDiff(tab) {
   if (!tab.path) return;
   try {
     const data = await api.get(`/api/fs/versions?path=${encodeURIComponent(tab.path)}`);
+    if (!tab.diffMode || !_tabs.includes(tab)) return;
     const snapshots = Array.isArray(data?.versions) ? data.versions : [];
     tab.versions = [...synthetic, ...snapshots];
     if (tab.versions.length) {
       if (!tab.selectedVersion) {
         tab.selectedVersion = tab.versions[0].id;
         await loadVersionText(tab, tab.selectedVersion);
-      } else {
+      } else if (activeTab()?.id === tab.id) {
         renderAll();
       }
-    } else {
+    } else if (activeTab()?.id === tab.id) {
       renderAll();
     }
   } catch (err) {
+    if (!tab.diffMode || !_tabs.includes(tab)) return;
     tab.versions = [...synthetic];
     if (!synthetic.length) {
       tab.error = (err && err.message) || t('ed.versions_failed', 'Could not load earlier versions.');
     }
-    renderAll();
+    if (activeTab()?.id === tab.id) renderAll();
   }
 }
 
@@ -1788,8 +1826,9 @@ async function loadVersionText(tab, versionId) {
   try {
     if (versionId === VERSION_DISK) {
       const res = await api.get(`/api/fs/editor/read?path=${encodeURIComponent(tab.path)}`);
+      if (!tab.diffMode || !_tabs.includes(tab) || tab.selectedVersion !== versionId) return;
       tab.diffOldText = String(res?.content ?? '').replace(/\r\n/g, '\n');
-      renderAll();
+      if (activeTab()?.id === tab.id) renderAll();
       return;
     }
     const url = signedUrl(
@@ -1805,12 +1844,14 @@ async function loadVersionText(tab, versionId) {
     if (txt.length > MAX_VERSION_DIFF_BYTES || txt.includes('\x00')) {
       throw new Error(t('ed.version_binary', 'This earlier version is too large or binary to compare as text.'));
     }
+    if (!tab.diffMode || !_tabs.includes(tab) || tab.selectedVersion !== versionId) return;
     tab.diffOldText = txt.replace(/\r\n/g, '\n');
   } catch (err) {
+    if (!tab.diffMode || !_tabs.includes(tab) || tab.selectedVersion !== versionId) return;
     tab.diffOldText = '';
     tab.error = (err && err.message) || t('ed.versions_failed', 'Could not load earlier versions.');
   }
-  renderAll();
+  if (activeTab()?.id === tab.id) renderAll();
 }
 
 function closeTab(tabId, force = false) {
@@ -1938,16 +1979,22 @@ function wireEvents(win) {
       }
       renderBanners(tab);
     } else if (act === 'confirm-revert' && tab && tab.path) {
+      const wasDiff = tab.diffMode;
       tab.content = tab.savedContent;
       tab.eol = tab.savedEol;
       tab.encoding = tab.savedEncoding;
       tab.reopenEncoding = tab.savedEncoding;
       tab.size = utf8Bytes(tab.content);
       tab.dirty = false;
+      tab.diffMode = false;
       tab.pendingRevert = false;
-      applyInPlaceContentEdit(tab);
-      renderBanners(tab);
-      renderInspector(tab);
+      if (wasDiff) {
+        renderAll();
+      } else {
+        applyInPlaceContentEdit(tab);
+        renderBanners(tab);
+        renderInspector(tab);
+      }
       scheduleValidation(tab);
       showToast(t('ed.reverted_toast', 'Reverted to saved version'), 'success');
     } else if (act === 'cancel-revert' && tab) {
@@ -2117,6 +2164,7 @@ function wireEvents(win) {
       if (tab.language !== nextLang) {
         const wasPreview = tab.previewMode !== 'edit';
         tab.language = nextLang;
+        tab.langOverride = true;
         if (wasPreview && !isMarkdownFile(tab.name, tab.language)) {
           tab.previewMode = 'edit';
           renderWorkspace(tab);
@@ -2143,12 +2191,12 @@ function wireEvents(win) {
 
   win.addEventListener('keydown', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
-    if (target?.id === 'ed-find-input' && e.key === 'Enter') {
+    if (target?.id === 'ed-find-input' && e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       jumpToMatch(activeTab(), e.shiftKey ? -1 : 1, { focusEditor: false });
       return;
     }
-    if (target?.id === 'ed-replace-input' && e.key === 'Enter' && !e.shiftKey) {
+    if (target?.id === 'ed-replace-input' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       replaceCurrent(activeTab(), { focusEditor: false });
       return;
@@ -2183,6 +2231,7 @@ function wireEvents(win) {
       e.preventDefault();
       if (tab) openGotoPrompt(tab, win);
     } else if (mod && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
+      if (!tab) return;
       e.preventDefault();
       const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('ed-textarea'));
       if (ta && ta.selectionStart !== ta.selectionEnd) {
@@ -2196,7 +2245,8 @@ function wireEvents(win) {
       if (dismissInspectorIfOverlay(win)) renderInspector(tab);
       renderFindbar(tab);
       renderHeaderActions(tab);
-      const targetId = e.key.toLowerCase() === 'h' ? 'ed-replace-input' : 'ed-find-input';
+      const wantReplace = e.key.toLowerCase() === 'h' && tab.writable;
+      const targetId = wantReplace ? 'ed-replace-input' : 'ed-find-input';
       const focusEl = /** @type {HTMLInputElement | null} */ (document.getElementById(targetId));
       focusEl?.focus();
       focusEl?.select?.();

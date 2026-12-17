@@ -398,3 +398,95 @@ async def test_editor_check_all_languages_format_and_security():
             editor.EditorCheckRequest(content="a" * (editor.MAX_EDITOR_BYTES + 1), language="ini")
         )
     assert exc_big.value.status_code == 413
+
+
+@pytest.mark.asyncio
+async def test_editor_check_dos_recursion_format_caps_and_hardening(sandbox: Path, monkeypatch: pytest.MonkeyPatch):
+    admin = _principal("*")
+
+    # Deep nesting RecursionError caught cleanly across JSON, YAML, TOML, XML
+    deep_json = "[" * 10000 + "]" * 10000
+    res_dj = await editor.fs_editor_check(editor.EditorCheckRequest(content=deep_json, language="json"))
+    assert res_dj.valid is False
+    assert "depth" in (res_dj.error or "").lower()
+
+    deep_yaml = "[" * 2000 + "]" * 2000
+    res_dy = await editor.fs_editor_check(editor.EditorCheckRequest(content=deep_yaml, language="yaml"))
+    assert res_dy.valid is False
+
+    deep_toml = "a = " + "[" * 2000 + "]" * 2000
+    res_dt = await editor.fs_editor_check(editor.EditorCheckRequest(content=deep_toml, language="toml"))
+    assert res_dt.valid is False
+
+    # Simulate RecursionError inside XML parser as well
+    with monkeypatch.context() as mp:
+        mp.setattr(editor.ET, "fromstring", lambda _s: (_ for _ in ()).throw(RecursionError("deep xml")))
+        res_dx = await editor.fs_editor_check(editor.EditorCheckRequest(content="<a/>", language="xml"))
+        assert res_dx.valid is False
+        assert "depth" in (res_dx.error or "").lower()
+
+    # format=True depth limit (> MAX_FORMAT_DEPTH = 128) refused cleanly for JSON and XML
+    nested_json = '{"a":' * 140 + "1" + "}" * 140
+    res_fj = await editor.fs_editor_check(editor.EditorCheckRequest(content=nested_json, language="json", format=True))
+    assert res_fj.valid is False
+    assert res_fj.formatted is None
+
+    nested_xml = "<a>" * 140 + "x" + "</a>" * 140
+    res_fx = await editor.fs_editor_check(editor.EditorCheckRequest(content=nested_xml, language="xml", format=True))
+    assert res_fx.valid is False
+    assert res_fx.formatted is None
+
+    # format=True output exceeding MAX_EDITOR_BYTES raises 413
+    with monkeypatch.context() as mp:
+        mp.setattr(editor, "MAX_EDITOR_BYTES", 64)
+        with pytest.raises(ApiError) as exc_fmt_big:
+            await editor.fs_editor_check(
+                editor.EditorCheckRequest(
+                    content="[1,2,3,4,5,6,7,8,9,10,11,12]", language="json", format=True, indent=4
+                )
+            )
+        assert exc_fmt_big.value.status_code == 413
+        with pytest.raises(ApiError) as exc_xml_big:
+            await editor.fs_editor_check(
+                editor.EditorCheckRequest(
+                    content="<a><b/><b/><b/><b/><b/><b/></a>", language="xml", format=True, indent=4
+                )
+            )
+        assert exc_xml_big.value.status_code == 413
+
+    # XML case/whitespace <!doctype and <!  ENTITY rejected; BOM + <?xml preserved when formatting
+    for payload in ("<!doctype html><r/>", "<!  ENTITY x 'y'><r/>"):
+        res_x = await editor.fs_editor_check(editor.EditorCheckRequest(content=payload, language="xml"))
+        assert res_x.valid is False
+        assert "DOCTYPE" in (res_x.error or "")
+
+    bom_xml = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content='\ufeff<?xml version="1.0"?><r><c/></r>', language="xml", format=True)
+    )
+    assert bom_xml.valid is True
+    assert bom_xml.formatted is not None and bom_xml.formatted.startswith("<?xml")
+
+    # YAML !!python/... rejected cleanly without executing anything
+    py_yaml = await editor.fs_editor_check(
+        editor.EditorCheckRequest(content='x: !!python/object/apply:os.system ["id"]\n', language="yaml")
+    )
+    assert py_yaml.valid is False
+
+    # Static messages (no raw str(exc) / <string> leakage)
+    dup_sec = await editor.fs_editor_check(editor.EditorCheckRequest(content="[a]\nx=1\n[a]\ny=2\n", language="ini"))
+    assert dup_sec.valid is False
+    assert dup_sec.error == "Duplicate section."
+    assert dup_sec.line == 3
+
+    # UTF-32 LE/BE BOMs and cp1252 undefined 0x81 rejected as 415 binary_file
+    for fname, raw_bytes in (
+        ("u32le.txt", b"\xff\xfe\x00\x00a\x00\x00\x00"),
+        ("u32be.txt", b"\x00\x00\xfe\xff\x00\x00\x00a"),
+        ("bad1252.txt", b"hello " + b"\x81" + b" world" * 40),
+    ):
+        f = sandbox / fname
+        f.write_bytes(raw_bytes)
+        with pytest.raises(ApiError) as exc_b:
+            await editor.fs_editor_read(str(f), admin)
+        assert exc_b.value.status_code == 415
+        assert exc_b.value.error == "binary_file"
