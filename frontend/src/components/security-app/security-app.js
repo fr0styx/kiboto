@@ -1,6 +1,6 @@
 /**
- * Built-in standalone Security Hub app (Wave 2).
- * Consolidates Security Advisor posture, OS security updates, Ransomware Guard,
+ * Built-in standalone Security Hub app.
+ * Consolidates Security posture, OS security updates, Ransomware Guard,
  * ClamAV Malware & Quarantine, Firewall / IP blocks / Listening ports / Failed sign-ins,
  * and Hardware Security (TPM 2.0, Secure Boot, CPU crypto) + Container Vulnerability Scan.
  * Lazy-loaded on first open (0 B first-load budget).
@@ -11,6 +11,7 @@ import { formatDateTime, formatNumber } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
+import { watchSideScroll, watchTableCardsIn } from '../../side-scroll.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import '../../styles/security-lazy.css';
@@ -22,6 +23,19 @@ export const DOCK_ID = 'security-hub';
 export const ICON = '#i-security-hub';
 
 const TABS = /** @type {const} */ (['overview', 'ransomware', 'malware', 'network', 'hardware']);
+
+const PATHS = {
+  shieldOk: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z M9 12l2 2 4-4',
+  shieldAlert: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z M12 8v4 M12 15.5h.01',
+  lock: 'M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3',
+  scan: 'M11 4a7 7 0 1 0 4.9 11.9L20 20 M11 8v6 M8 11h6',
+  net: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3.5 9h17 M3.5 15h17 M12 3a13 13 0 0 1 0 18 M12 3a13 13 0 0 0 0 18',
+  chip: 'M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4',
+  refresh: 'M20 12a8 8 0 1 1-2.3-5.6L20 8.5 M20 4v4.5h-4.5',
+  settings: 'M4 7h16 M4 12h16 M4 17h16 M9 5v4 M15 10v4 M11 15v4',
+  check: 'M5 12l5 5 9-10',
+  alert: 'M12 4L3 19h18L12 4z M12 10v4 M12 16.5h.01',
+};
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('sechub.title', 'Security');
@@ -38,10 +52,23 @@ let _portFilter = 'all';
 let _blockIp = '';
 let _blockReason = '';
 let _blockHours = '24';
+/** @type {(() => void) | null} */
+let _stopSideScroll = null;
+/** @type {(() => void) | null} */
+let _stopTableCards = null;
 
 function isOpen() {
   const win = document.getElementById(WIN_ID);
   return Boolean(win && win.classList.contains('open'));
+}
+
+function svgIcon(name, cls = 'sechub-svg') {
+  const d = PATHS[name] || PATHS.shieldOk;
+  return html`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" /></svg>`;
+}
+
+function statusPill(cls, label) {
+  return html`<span class="sechub-pill ${cls}"><span class="sechub-dot" aria-hidden="true"></span>${label}</span>`;
 }
 
 function tabLabel(tab) {
@@ -117,6 +144,17 @@ function formatGuardSource(src) {
   return String(src);
 }
 
+function formatGuardSnapshot(entry) {
+  if (!entry) return '';
+  if (typeof entry === 'string') return entry;
+  if (typeof entry === 'object') {
+    const target = entry.name || [entry.pool, entry.share].filter(Boolean).join('/');
+    const detail = entry.ok === false ? entry.error || t('sechub.action_failed', 'Action failed.') : '';
+    return [target, detail].filter(Boolean).join(' — ');
+  }
+  return String(entry);
+}
+
 function hideWindow(win, how) {
   win.classList.add('window-minimized');
   win.classList.remove('open');
@@ -139,6 +177,10 @@ export function closeSecurityApp() {
   _blockIp = '';
   _blockReason = '';
   _blockHours = '24';
+  _stopSideScroll?.();
+  _stopSideScroll = null;
+  _stopTableCards?.();
+  _stopTableCards = null;
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
@@ -164,6 +206,10 @@ function tabCounts() {
 
 function syncTabStrip(win) {
   const counts = tabCounts();
+  const winTitle = win.querySelector('#sechub-win-title');
+  if (winTitle) winTitle.textContent = appTitle();
+  const tablist = win.querySelector('#sechub-tablist');
+  if (tablist) tablist.setAttribute('aria-label', t('sechub.tabs_aria', 'Security sections'));
   for (const tab of TABS) {
     const btn = /** @type {HTMLButtonElement | null} */ (win.querySelector(`#sechub-tab-${tab}`));
     if (!btn) continue;
@@ -171,50 +217,210 @@ function syncTabStrip(win) {
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
     btn.setAttribute('tabindex', active ? '0' : '-1');
     btn.classList.toggle('is-active', active);
+    const lbl = btn.querySelector('.sechub-tab-label');
+    if (lbl) lbl.textContent = tabLabel(tab);
     const badge = /** @type {HTMLElement | null} */ (btn.querySelector('.sechub-tab-badge'));
     const n = counts[tab] || 0;
     if (badge) {
       badge.textContent = n > 0 ? formatNumber(n) : '';
       badge.hidden = n === 0;
       badge.classList.toggle('hidden', n === 0);
-      badge.classList.toggle('is-crit', tab === 'ransomware' || tab === 'malware');
+      badge.classList.toggle('is-crit', (tab === 'ransomware' || tab === 'malware') && n > 0);
       badge.classList.toggle('is-warn', tab !== 'ransomware' && tab !== 'malware' && n > 0);
     }
   }
 }
 
-function renderHero(win) {
-  const hero = win.querySelector('#sechub-hero');
-  if (!hero) return;
-  const p = _data?.posture;
-  const status = p?.status || 'ok';
-  const score = p ? formatNumber(p.score) : '—';
-  const grade = p?.grade || '';
-  const att = Number(p?.attention_count || 0);
-  const attText =
-    att > 0
-      ? t('sechub.attention_count', '{count, plural, one {# item needs attention} other {# items need attention}}', {
-          count: att,
-        })
-      : t('sechub.all_clear', 'No urgent security issues found.');
+function buildStatusSummary() {
+  const d = _data;
+  if (!d) return _loading ? t('sechub.loading', 'Loading security status…') : '';
+  const evalAt = d.posture?.evaluated_at || d.overview?.advisor?.evaluated_at;
+  const checkedPart = evalAt ? t('sechub.status_checked', 'Last checked {when}', { when: fmtWhen(evalAt) }) : '';
+  const fwOn = Boolean(d.network?.firewall?.enabled);
+  const rgOn = Boolean(d.ransomware?.guard?.enabled);
+  const protPart =
+    fwOn && rgOn
+      ? t('sechub.status_protections_both', 'Firewall and ransomware protection are on')
+      : rgOn
+        ? t('sechub.status_protections_rg', 'Ransomware protection is on')
+        : fwOn
+          ? t('sechub.status_protections_fw', 'Host firewall is on')
+          : t('sechub.status_protections_idle', 'Review protection settings below');
+  return [checkedPart, protPart].filter(Boolean).join(' · ');
+}
+
+/**
+ * Builds plain-English prioritized action items ("Needs a look") from real summary data.
+ */
+function buildNeedsList() {
+  const d = _data;
+  if (!d) return [];
+  const items = [];
+  const rg = d.ransomware?.guard || {};
+  const quarantine = Array.isArray(d.malware?.scanner?.quarantine) ? d.malware.scanner.quarantine : [];
+  const updates = d.overview?.updates || {};
+  const checks = Array.isArray(d.overview?.advisor?.checks) ? d.overview.advisor.checks : [];
+  const sbStatus = d.hardware?.secure_boot_status || 'off';
+  const apps = Array.isArray(d.hardware?.app_scan?.apps) ? d.hardware.app_scan.apps : [];
+  const serious = apps.filter((a) => a.serious);
+
+  if (rg.frozen) {
+    const srcText = [rg.reason, formatGuardSource(rg.source)].filter(Boolean).join(' · ');
+    items.push({
+      severity: 'crit',
+      tag: t('sechub.rg_state_frozen', 'Frozen'),
+      icon: 'lock',
+      title: t('sechub.rg_frozen_title', 'Shares are frozen due to suspected ransomware'),
+      why: srcText || t('sechub.why_rg_frozen', 'Writable shares were paused automatically to keep your files safe.'),
+      todo: t('sechub.todo_rg_frozen', 'Disconnect the affected device, review recent events, then unfreeze writes.'),
+      jump: 'ransomware',
+      actionLabel: t('sechub.action_open_rg', 'Open Ransomware Guard'),
+    });
+  }
+
+  if (quarantine.length > 0) {
+    const first = quarantine[0];
+    items.push({
+      severity: 'crit',
+      tag: t('sechub.mw_quarantine_title', 'Quarantine'),
+      icon: 'scan',
+      title: t('sechub.mw_q_count', '{count, plural, one {# quarantined file} other {# quarantined files}}', {
+        count: quarantine.length,
+      }),
+      why:
+        first?.name && first?.threat
+          ? `${first.name} (${first.threat})`
+          : t(
+              'sechub.why_quarantine',
+              '{count, plural, one {# incoming file was flagged and isolated in quarantine.} other {# incoming files were flagged and isolated in quarantine.}}',
+              { count: quarantine.length }
+            ),
+      todo: t(
+        'sechub.todo_quarantine',
+        'Review quarantined files and delete threats permanently or restore safe files.'
+      ),
+      jump: 'malware',
+      actionLabel: t('sechub.action_open_mw', 'Review quarantine'),
+    });
+  }
+
+  if (updates.failed) {
+    items.push({
+      severity: 'crit',
+      tag: t('sechub.updates_failed', 'Install failed'),
+      icon: 'alert',
+      title: t('sechub.updates_title', 'OS Security Updates'),
+      why: t('sechub.why_updates_failed', 'The last automatic OS security update did not complete.'),
+      todo: t('sechub.todo_updates_failed', 'Open Security settings to check update logs and retry.'),
+      jump: '',
+      actionLabel: t('sechub.open_in_settings', 'Open in Settings'),
+    });
+  }
+
+  const failedChecks = checks
+    .filter((c) => c && c.passed === false)
+    .sort((a, b) => {
+      const rank = (s) => (s === 'critical' ? 0 : s === 'high' ? 1 : s === 'medium' ? 2 : 3);
+      return rank(String(a.severity || '').toLowerCase()) - rank(String(b.severity || '').toLowerCase());
+    });
+
+  for (const c of failedChecks) {
+    const badge = advisorCheckBadge(c);
+    items.push({
+      severity: badge.cls === 'is-crit' ? 'crit' : 'warn',
+      tag: badge.label,
+      icon: 'shieldAlert',
+      title: c.name || c.title || c.id || '',
+      why:
+        c.details ||
+        c.message ||
+        c.detail ||
+        t('sechub.why_advisor', 'A recommended safeguard is missing or needs review.'),
+      todo: t('sechub.todo_advisor', 'Open Security settings to apply the recommended fix.'),
+      jump: '',
+      actionLabel: t('sechub.open_in_settings', 'Open in Settings'),
+    });
+  }
+
+  if (updates.restart_needed) {
+    const pkgs = (updates.restart_packages || []).join(', ');
+    items.push({
+      severity: 'warn',
+      tag: t('sechub.updates_restart', 'Restart needed'),
+      icon: 'alert',
+      title: t('sechub.updates_restart_title', 'Restart to finish security updates'),
+      why: pkgs || t('sechub.updates_title', 'OS Security Updates'),
+      todo: t('sechub.todo_updates_restart', 'Restart Kiboto at a convenient time to activate the updated packages.'),
+      jump: '',
+      actionLabel: t('sechub.open_in_settings', 'Open in Settings'),
+    });
+  }
+
+  if (sbStatus === 'waiting') {
+    items.push({
+      severity: 'warn',
+      tag: t('sechub.hw_secure_boot', 'Secure Boot'),
+      icon: 'chip',
+      title: t('sechub.sb_waiting_title', 'Secure Boot key enrollment pending'),
+      why: t(
+        'sechub.sb_waiting_desc',
+        'Restart the machine and enroll the queued MOK key on the console screen so signed storage modules load.'
+      ),
+      todo: t('sechub.todo_sb_waiting', 'Restart and enroll the pending Secure Boot key on the console screen.'),
+      jump: 'hardware',
+      actionLabel: t('sechub.action_open_hw', 'Review Apps & Hardware'),
+    });
+  }
+
+  if (serious.length > 0) {
+    const hasKev = serious.some((a) => a.kev);
+    items.push({
+      severity: hasKev ? 'crit' : 'warn',
+      tag: hasKev ? t('sechub.ascan_kev', 'Known exploited') : t('sechub.ascan_fixable', 'Fix available'),
+      icon: 'chip',
+      title: t(
+        'sechub.ascan_serious_count',
+        '{count, plural, one {# app has fixable serious findings} other {# apps have fixable serious findings}}',
+        { count: serious.length }
+      ),
+      why: serious
+        .map((a) => a.name)
+        .filter(Boolean)
+        .join(', '),
+      todo: t('sechub.todo_ascan', 'Open Apps & Hardware to see affected apps and update their container images.'),
+      jump: 'hardware',
+      actionLabel: t('sechub.action_open_hw', 'Review Apps & Hardware'),
+    });
+  }
+
+  if (d.network?.firewall?.trial) {
+    items.push({
+      severity: 'warn',
+      tag: t('sechub.fw_title', 'Host Firewall'),
+      icon: 'net',
+      title: t('sechub.fw_trial_title', 'Firewall trial active'),
+      why: t('sechub.fw_trial_desc', 'Confirm you can still reach Kiboto, or it will automatically revert.'),
+      todo: t('sechub.fw_keep_tip', 'Confirm and keep the firewall enabled'),
+      jump: 'network',
+      actionLabel: t('sechub.action_open_net', 'Review Network & Access'),
+    });
+  }
+
+  return items;
+}
+
+function renderTopBar(win) {
+  const top = win.querySelector('#sechub-top');
+  if (!top) return;
   const refreshTitle = _loading
     ? t('sechub.refreshing_tip', 'Refreshing security summary…')
     : t('sechub.refresh_tip', 'Refresh security posture and checks');
+  const statusLine = buildStatusSummary();
 
-  hero.innerHTML = String(html`
-    <div class="sechub-hero-left">
-      <div class="sechub-score-ring is-${status}" aria-label="${t('sechub.score_aria', 'Security score')}">
-        ${score}${grade ? ` ${grade}` : ''}
-      </div>
-      <div class="sechub-hero-meta">
-        <h2 class="sechub-hero-title">
-          <span>${t('sechub.posture_heading', 'Security Posture')}</span>
-          <span class="sechub-pill ${statusPillClass(status)}">${postureLabel(status)}</span>
-        </h2>
-        <p class="sechub-hero-sub">${attText}</p>
-      </div>
-    </div>
-    <div class="sechub-hero-actions">
+  top.innerHTML = String(html`
+    <h1 class="sechub-h1" data-i18n="sechub.title">${appTitle()}</h1>
+    <p class="sechub-status-line">${statusLine}</p>
+    <div class="sechub-top-tools">
       <button
         type="button"
         class="sechub-btn"
@@ -222,21 +428,108 @@ function renderHero(win) {
         title="${refreshTitle}"
         ${_loading ? raw('disabled') : raw('')}
       >
-        ${_loading ? t('sechub.refreshing', 'Refreshing…') : t('sechub.refresh', 'Refresh')}
+        ${svgIcon('refresh', 'sechub-svg sechub-svg-sm')}
+        <span>${_loading ? t('sechub.refreshing', 'Refreshing…') : t('sechub.refresh', 'Refresh')}</span>
       </button>
       <button
         type="button"
-        class="sechub-btn is-primary"
+        class="sechub-btn"
         data-sh-act="open-settings"
         title="${t('sechub.open_settings_tip', 'Open advanced Security settings in Settings')}"
       >
-        ${t('sechub.open_settings', 'Settings → Security')}
+        ${svgIcon('settings', 'sechub-svg sechub-svg-sm')}
+        <span>${t('sechub.open_settings', 'Settings → Security')}</span>
       </button>
     </div>
   `);
 }
 
+function renderVerdictBanner(needs) {
+  const p = _data?.posture || {};
+  const status = p.status || 'ok';
+  const att = Number(p.attention_count || 0);
+  const isHealthy = att === 0 && status === 'ok' && needs.length === 0;
+  const issueTotal = Math.max(att, needs.length);
+
+  if (isHealthy) {
+    return html`
+      <section
+        id="sechub-hero"
+        class="sechub-verdict is-ok"
+        aria-label="${t('sechub.posture_heading', 'Security Posture')}"
+      >
+        <div class="sechub-circle-ic">${svgIcon('shieldOk')}</div>
+        <div class="sechub-verdict-body">
+          <div class="sechub-verdict-head">
+            <h2 class="sechub-verdict-title">${t('sechub.verdict_healthy_title', 'Everything looks well protected.')}</h2>
+            ${statusPill('is-ok', postureLabel('ok'))}
+          </div>
+          <p class="sechub-verdict-copy">
+            ${t('sechub.all_clear', 'No urgent security issues found.')}
+            ${' '}
+            ${t(
+              'sechub.verdict_healthy_summary',
+              'Sign-in protection, firewall, ransomware guard, and hardware security are checked.'
+            )}
+          </p>
+        </div>
+      </section>
+    `;
+  }
+
+  const topNeed = needs[0] || null;
+  const effectiveStatus = status === 'ok' && needs.length > 0 ? 'warn' : status;
+  const isCrit = effectiveStatus === 'attention' || topNeed?.severity === 'crit';
+  const toneCls = isCrit ? 'is-crit' : 'is-warn';
+  const verdictHeading = t(
+    'sechub.verdict_look_title',
+    '{count, plural, one {# thing needs a look} other {# things need a look}}',
+    { count: issueTotal }
+  );
+  const attSummary = t(
+    'sechub.attention_count',
+    '{count, plural, one {# item needs attention} other {# items need attention}}',
+    { count: att || issueTotal }
+  );
+
+  const primaryAction = topNeed?.jump
+    ? html`<button type="button" class="sechub-btn is-primary" data-sh-jump="${topNeed.jump}">
+        ${topNeed.actionLabel}
+      </button>`
+    : html`<button type="button" class="sechub-btn is-primary" data-sh-act="open-settings">
+        ${topNeed?.actionLabel || t('sechub.open_in_settings', 'Open in Settings')}
+      </button>`;
+
+  return html`
+    <section
+      id="sechub-hero"
+      class="sechub-verdict ${toneCls}"
+      aria-label="${t('sechub.posture_heading', 'Security Posture')}"
+    >
+      <div class="sechub-circle-ic">${svgIcon('shieldAlert')}</div>
+      <div class="sechub-verdict-body">
+        <div class="sechub-verdict-head">
+          <h2 class="sechub-verdict-title">${verdictHeading}</h2>
+          ${statusPill(toneCls, postureLabel(effectiveStatus))}
+        </div>
+        <p class="sechub-verdict-copy">
+          <strong>${t('sechub.why_label', 'Why:')}</strong>
+          ${' '}
+          ${topNeed ? `${topNeed.title} — ${topNeed.why}` : attSummary}
+        </p>
+        <p class="sechub-verdict-copy">
+          <strong>${t('sechub.what_to_do_label', 'What to do:')}</strong>
+          ${' '}
+          ${topNeed?.todo || t('sechub.todo_advisor', 'Open Security settings to apply the recommended fix.')}
+        </p>
+      </div>
+      <div class="sechub-verdict-acts">${primaryAction}</div>
+    </section>
+  `;
+}
+
 function renderOverviewTab() {
+  const p = _data?.posture || {};
   const ov = _data?.overview || {};
   const advisor = ov.advisor || {};
   const checks = Array.isArray(advisor.checks) ? advisor.checks : [];
@@ -244,13 +537,33 @@ function renderOverviewTab() {
   const updates = ov.updates || {};
   const mfaRoles = Array.isArray(ov.mfa_required_roles) ? ov.mfa_required_roles : [];
 
+  const rg = _data?.ransomware?.guard || {};
+  const mw = _data?.malware?.scanner || {};
+  const quarantine = Array.isArray(mw.quarantine) ? mw.quarantine : [];
+  const net = _data?.network || {};
+  const fw = net.firewall || {};
+  const blocks = Array.isArray(net.ip_blocks) ? net.ip_blocks : [];
+  const portsInfo = net.listening_ports || {};
+  const hwWrap = _data?.hardware || {};
+  const host = hwWrap.host || {};
+  const sbStatus = hwWrap.secure_boot_status || 'off';
+  const ascan = hwWrap.app_scan || {};
+  const apps = Array.isArray(ascan.apps) ? ascan.apps : [];
+  const seriousApps = apps.filter((a) => a.serious);
+
+  const needs = buildNeedsList();
+  const score = p.score !== undefined ? formatNumber(p.score) : '—';
+  const grade = p.grade || '';
+
   const checkCountText = t('sechub.checks_count', '{count, plural, one {# check} other {# checks}}', {
     count: checks.length,
   });
 
-  const checksHtml = checks.length
+  const sortedChecks = [...checks].sort((a, b) => Number(Boolean(a?.passed)) - Number(Boolean(b?.passed)));
+
+  const checksHtml = sortedChecks.length
     ? html`<ul class="sechub-list">
-        ${checks.map((c) => {
+        ${sortedChecks.map((c) => {
           const badge = advisorCheckBadge(c);
           const detailText = c.details || c.message || c.detail || '';
           return html`<li class="sechub-list-item">
@@ -258,7 +571,7 @@ function renderOverviewTab() {
               <span class="sechub-item-title">${c.name || c.title || c.id || ''}</span>
               ${detailText ? html`<span class="sechub-item-meta">${detailText}</span>` : ''}
             </div>
-            <span class="sechub-pill ${badge.cls}">${badge.label}</span>
+            ${statusPill(badge.cls, badge.label)}
           </li>`;
         })}
       </ul>`
@@ -274,114 +587,366 @@ function renderOverviewTab() {
                 ${[ev.actor_username, ev.actor_ip, fmtWhen(ev.timestamp)].filter(Boolean).join(' · ')}
               </span>
             </div>
-            <span class="sechub-pill ${statusPillClass(ev.level || ev.status)}">${ev.status || ev.level}</span>
+            ${statusPill(statusPillClass(ev.level || ev.status), ev.status || ev.level)}
           </li>`
         )}
       </ul>`
     : html`<p class="sechub-empty">${t('sechub.no_alerts', 'No recent security alerts.')}</p>`;
 
+  const needsSection = needs.length
+    ? html`<section class="sechub-card" aria-label="${t('sechub.needs_look_heading', 'Needs a look')}">
+        <div class="sechub-card-head">
+          <div class="sechub-card-title-row">
+            <h3 class="sechub-card-title">${t('sechub.needs_look_heading', 'Needs a look')}</h3>
+            <span class="sechub-count-chip">${formatNumber(needs.length)}</span>
+          </div>
+        </div>
+        <div class="sechub-needs">
+          ${needs.map(
+            (item) => html`<article class="sechub-need is-${item.severity}">
+              <div class="sechub-circle-ic is-sm">${svgIcon(item.icon)}</div>
+              <div class="sechub-need-body">
+                <span class="sechub-need-tag">${item.tag}</span>
+                <h4 class="sechub-need-title">${item.title}</h4>
+                <p class="sechub-need-line">
+                  <strong>${t('sechub.why_label', 'Why:')}</strong> ${item.why}
+                </p>
+                <p class="sechub-need-line">
+                  <strong>${t('sechub.what_to_do_label', 'What to do:')}</strong> ${item.todo}
+                </p>
+              </div>
+              <div class="sechub-need-acts">
+                ${
+                  item.jump
+                    ? html`<button type="button" class="sechub-btn" data-sh-jump="${item.jump}">
+                        ${item.actionLabel}
+                      </button>`
+                    : html`<button type="button" class="sechub-btn" data-sh-act="open-settings">
+                        ${item.actionLabel}
+                      </button>`
+                }
+                ${
+                  item.jump
+                    ? html`<button type="button" class="sechub-link" data-sh-act="open-settings">
+                        <span>${t('sechub.open_in_settings', 'Open in Settings')}</span>
+                        <span aria-hidden="true">›</span>
+                      </button>`
+                    : ''
+                }
+              </div>
+            </article>`
+          )}
+        </div>
+      </section>`
+    : '';
+
+  const rgTone = rg.frozen ? 'is-crit' : rg.enabled ? 'is-ok' : 'is-muted';
+  const rgStateLabel = rg.frozen
+    ? t('sechub.rg_state_frozen', 'Frozen')
+    : rg.enabled
+      ? t('sechub.posture_ok', 'Protected')
+      : t('sechub.area_off', 'Turned off');
+  const rgSub = rg.frozen
+    ? rg.reason || t('sechub.rg_frozen_title', 'Shares are frozen due to suspected ransomware')
+    : rg.enabled
+      ? t('sechub.rg_canaries_count', '{count, plural, one {# canary file} other {# canary files}}', {
+          count: Number(rg.canary_count || 0),
+        })
+      : t('sechub.area_rg_off', 'Not watching shares for rapid edits or canary traps');
+
+  const mwTone = quarantine.length ? 'is-crit' : mw.enabled ? (mw.ready ? 'is-ok' : 'is-warn') : 'is-muted';
+  const mwStateLabel = quarantine.length
+    ? t('sechub.posture_attention', 'Action needed')
+    : mw.enabled
+      ? t('sechub.posture_ok', 'Protected')
+      : t('sechub.area_off', 'Turned off');
+  const mwSub = quarantine.length
+    ? t('sechub.mw_q_count', '{count, plural, one {# quarantined file} other {# quarantined files}}', {
+        count: quarantine.length,
+      })
+    : mw.enabled
+      ? t(
+          'sechub.area_mw_clean',
+          '{count, plural, one {# file scanned, all clean} other {# files scanned, all clean}}',
+          {
+            count: Number(mw.scanned || 0),
+          }
+        )
+      : t('sechub.area_mw_off', 'Incoming files are not being scanned');
+
+  const netTone = fw.trial || blocks.length ? 'is-warn' : fw.enabled ? 'is-ok' : 'is-muted';
+  const netStateLabel = fw.trial
+    ? t('sechub.posture_warn', 'Needs review')
+    : fw.enabled
+      ? t('sechub.posture_ok', 'Protected')
+      : t('sechub.area_off', 'Turned off');
+  const netSub = [
+    `${t('sechub.fw_title', 'Host Firewall')}: ${fw.enabled ? t('sechub.state_on', 'On') : t('sechub.state_off', 'Off')}`,
+    t('sechub.blocks_count', '{count, plural, one {# blocked IP} other {# blocked IPs}}', { count: blocks.length }),
+  ].join(' · ');
+
+  const hwTone = seriousApps.some((a) => a.kev)
+    ? 'is-crit'
+    : seriousApps.length || sbStatus === 'waiting'
+      ? 'is-warn'
+      : host.tpm_present
+        ? 'is-ok'
+        : 'is-muted';
+  const hwStateLabel =
+    seriousApps.length || sbStatus === 'waiting'
+      ? t('sechub.posture_warn', 'Needs review')
+      : t('sechub.posture_ok', 'Protected');
+  const hwSub = [
+    host.tpm_present
+      ? `${t('sechub.hw_tpm', 'TPM 2.0')}${host.tpm_version ? ` ${host.tpm_version}` : ''}`
+      : t('sechub.hw_trust_standard', 'Standard'),
+    seriousApps.length
+      ? t(
+          'sechub.ascan_serious_count',
+          '{count, plural, one {# app has fixable serious findings} other {# apps have fixable serious findings}}',
+          { count: seriousApps.length }
+        )
+      : t('sechub.ascan_none', 'No apps have fixable serious vulnerabilities.'),
+  ].join(' · ');
+
   const updateStatePill = updates.failed
-    ? html`<span class="sechub-pill is-crit">${t('sechub.updates_failed', 'Install failed')}</span>`
+    ? statusPill('is-crit', t('sechub.updates_failed', 'Install failed'))
     : updates.restart_needed
-      ? html`<span class="sechub-pill is-warn">${t('sechub.updates_restart', 'Restart needed')}</span>`
+      ? statusPill('is-warn', t('sechub.updates_restart', 'Restart needed'))
       : updates.on
-        ? html`<span class="sechub-pill is-ok">${t('sechub.state_on', 'On')}</span>`
-        : html`<span class="sechub-pill is-muted">${t('sechub.state_off', 'Off')}</span>`;
+        ? statusPill('is-ok', t('sechub.state_on', 'On'))
+        : statusPill('is-muted', t('sechub.state_off', 'Off'));
+
+  const hwTrustVal =
+    sbStatus === 'waiting'
+      ? t('sechub.hw_trust_pending', 'Pending')
+      : host.tpm_present
+        ? t('sechub.hw_tpm', 'TPM 2.0')
+        : t('sechub.hw_trust_standard', 'Standard');
+  const hwTrustCls = sbStatus === 'waiting' ? 'is-warn' : host.tpm_present ? 'is-ok' : '';
+
+  const openPortsCount = Number(portsInfo.exposed_count || 0);
 
   return html`
-    <div class="sechub-grid">
-      <section class="sechub-card" aria-label="${t('sechub.updates_title', 'OS Security Updates')}">
-        <div class="sechub-card-head">
-          <h3 class="sechub-card-title">${t('sechub.updates_title', 'OS Security Updates')}</h3>
-          ${updateStatePill}
-        </div>
-        <div class="sechub-kv-grid">
-          <div class="sechub-kv">
-            <span class="sechub-kv-label">${t('sechub.updates_auto', 'Automatic fixes')}</span>
-            <span class="sechub-kv-val">
-              ${updates.on ? t('sechub.state_enabled', 'Enabled') : t('sechub.state_disabled', 'Disabled')}
-            </span>
-          </div>
-          <div class="sechub-kv">
-            <span class="sechub-kv-label">${t('sechub.updates_last', 'Last checked')}</span>
-            <span class="sechub-kv-val">${fmtWhen(updates.last)}</span>
-          </div>
-        </div>
-        ${
-          updates.restart_needed
-            ? html`<div class="sechub-banner is-warn">
-              <div>
-                <p class="sechub-banner-title">${t('sechub.updates_restart_title', 'Restart to finish security updates')}</p>
-                <p class="sechub-banner-desc">${(updates.restart_packages || []).join(', ')}</p>
-              </div>
-            </div>`
-            : ''
-        }
-        ${
-          updates.kernel_without_zfs
-            ? html`<div class="sechub-banner is-warn">
-              <div>
-                <p class="sechub-banner-title">${t('sechub.updates_kernel_wait', 'Kernel waiting for ZFS support')}</p>
-                <p class="sechub-banner-desc">${updates.kernel_without_zfs}</p>
-              </div>
-            </div>`
-            : ''
-        }
-      </section>
+    ${renderVerdictBanner(needs)}
 
-      <section class="sechub-card" aria-label="${t('sechub.quick_actions_title', 'Policy & Quick Actions')}">
-        <div class="sechub-card-head">
-          <h3 class="sechub-card-title">${t('sechub.quick_actions_title', 'Policy & Quick Actions')}</h3>
-        </div>
-        <div class="sechub-kv-grid">
-          <div class="sechub-kv">
-            <span class="sechub-kv-label">${t('sechub.mfa_roles_label', 'Two-step required for')}</span>
-            <span class="sechub-kv-val">
-              ${mfaRoles.length ? mfaRoles.join(', ') : t('sechub.mfa_optional', 'Optional')}
+    <div class="sechub-overview-grid">
+      <div class="sechub-main">
+        ${needsSection}
+
+        <section class="sechub-card" aria-label="${t('sechub.areas_heading', 'Protection areas')}">
+          <div class="sechub-card-head">
+            <div class="sechub-card-head-left">
+              <h3 class="sechub-card-title">${t('sechub.areas_heading', 'Protection areas')}</h3>
+              <p class="sechub-card-sub">
+                ${t('sechub.areas_sub', 'Open any area to inspect its status or change how it protects your NAS.')}
+              </p>
+            </div>
+          </div>
+          <div class="sechub-areas-grid">
+            <button type="button" class="sechub-area-tile ${rgTone}" data-sh-jump="ransomware">
+              <span class="sechub-circle-ic is-sm">${svgIcon('lock')}</span>
+              <span class="sechub-area-main">
+                <span class="sechub-area-title">${t('sechub.tab_ransomware', 'Ransomware Guard')}</span>
+                <span class="sechub-area-meta">
+                  <span class="sechub-area-state">
+                    <span class="sechub-dot" aria-hidden="true"></span>${rgStateLabel}
+                  </span>
+                  <span>· ${rgSub}</span>
+                </span>
+              </span>
+              <span class="sechub-area-chev" aria-hidden="true">›</span>
+            </button>
+
+            <button type="button" class="sechub-area-tile ${mwTone}" data-sh-jump="malware">
+              <span class="sechub-circle-ic is-sm">${svgIcon('scan')}</span>
+              <span class="sechub-area-main">
+                <span class="sechub-area-title">${t('sechub.tab_malware', 'Malware & Quarantine')}</span>
+                <span class="sechub-area-meta">
+                  <span class="sechub-area-state">
+                    <span class="sechub-dot" aria-hidden="true"></span>${mwStateLabel}
+                  </span>
+                  <span>· ${mwSub}</span>
+                </span>
+              </span>
+              <span class="sechub-area-chev" aria-hidden="true">›</span>
+            </button>
+
+            <button type="button" class="sechub-area-tile ${netTone}" data-sh-jump="network">
+              <span class="sechub-circle-ic is-sm">${svgIcon('net')}</span>
+              <span class="sechub-area-main">
+                <span class="sechub-area-title">${t('sechub.tab_network', 'Network & Access')}</span>
+                <span class="sechub-area-meta">
+                  <span class="sechub-area-state">
+                    <span class="sechub-dot" aria-hidden="true"></span>${netStateLabel}
+                  </span>
+                  <span>· ${netSub}</span>
+                </span>
+              </span>
+              <span class="sechub-area-chev" aria-hidden="true">›</span>
+            </button>
+
+            <button type="button" class="sechub-area-tile ${hwTone}" data-sh-jump="hardware">
+              <span class="sechub-circle-ic is-sm">${svgIcon('chip')}</span>
+              <span class="sechub-area-main">
+                <span class="sechub-area-title">${t('sechub.tab_hardware', 'Apps & Hardware')}</span>
+                <span class="sechub-area-meta">
+                  <span class="sechub-area-state">
+                    <span class="sechub-dot" aria-hidden="true"></span>${hwStateLabel}
+                  </span>
+                  <span>· ${hwSub}</span>
+                </span>
+              </span>
+              <span class="sechub-area-chev" aria-hidden="true">›</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="sechub-card" aria-label="${t('sechub.updates_title', 'OS Security Updates')}">
+          <div class="sechub-card-head">
+            <h3 class="sechub-card-title">${t('sechub.updates_title', 'OS Security Updates')}</h3>
+            ${updateStatePill}
+          </div>
+          <div class="sechub-kv-grid">
+            <div class="sechub-kv">
+              <span class="sechub-kv-label">${t('sechub.updates_auto', 'Automatic fixes')}</span>
+              <span class="sechub-kv-val">
+                ${updates.on ? t('sechub.state_enabled', 'Enabled') : t('sechub.state_disabled', 'Disabled')}
+              </span>
+            </div>
+            <div class="sechub-kv">
+              <span class="sechub-kv-label">${t('sechub.updates_last', 'Last checked')}</span>
+              <span class="sechub-kv-val">${fmtWhen(updates.last)}</span>
+            </div>
+            <div class="sechub-kv">
+              <span class="sechub-kv-label">${t('sechub.mfa_roles_label', 'Two-step required for')}</span>
+              <span class="sechub-kv-val">
+                ${mfaRoles.length ? mfaRoles.join(', ') : t('sechub.mfa_optional', 'Optional')}
+              </span>
+            </div>
+            <div class="sechub-kv">
+              <span class="sechub-kv-label">${t('sechub.advisor_evaluated', 'Last evaluated')}</span>
+              <span class="sechub-kv-val">${fmtWhen(advisor.evaluated_at)}</span>
+            </div>
+          </div>
+          ${
+            updates.restart_needed
+              ? html`<div class="sechub-banner">
+                  <div>
+                    <p class="sechub-banner-title">
+                      ${t('sechub.updates_restart_title', 'Restart to finish security updates')}
+                    </p>
+                    <p class="sechub-banner-desc">${(updates.restart_packages || []).join(', ')}</p>
+                  </div>
+                </div>`
+              : ''
+          }
+          ${
+            updates.kernel_without_zfs
+              ? html`<div class="sechub-banner">
+                  <div>
+                    <p class="sechub-banner-title">
+                      ${t('sechub.updates_kernel_wait', 'Kernel waiting for ZFS support')}
+                    </p>
+                    <p class="sechub-banner-desc sechub-mono">${updates.kernel_without_zfs}</p>
+                  </div>
+                </div>`
+              : ''
+          }
+        </section>
+
+        <section class="sechub-card" aria-label="${t('sechub.advisor_title', 'Security Advisor Checks')}">
+          <div class="sechub-card-head">
+            <div class="sechub-card-title-row">
+              <h3 class="sechub-card-title">${t('sechub.advisor_title', 'Security Advisor Checks')}</h3>
+              <span class="sechub-count-chip">${checkCountText}</span>
+            </div>
+            <span
+              class="sechub-pill is-muted sechub-mono"
+              aria-label="${t('sechub.score_aria', 'Security score')}"
+            >
+              ${score}${grade ? ` ${grade}` : ''}
             </span>
           </div>
-          <div class="sechub-kv">
-            <span class="sechub-kv-label">${t('sechub.advisor_evaluated', 'Last evaluated')}</span>
-            <span class="sechub-kv-val">${fmtWhen(advisor.evaluated_at)}</span>
+          ${checksHtml}
+        </section>
+
+        <section class="sechub-card" aria-label="${t('sechub.alerts_title', 'Recent Security Alerts')}">
+          <div class="sechub-card-head">
+            <h3 class="sechub-card-title">${t('sechub.alerts_title', 'Recent Security Alerts')}</h3>
           </div>
-        </div>
-        <div class="sechub-btn-row">
-          <button type="button" class="sechub-btn" data-sh-jump="ransomware">
-            ${t('sechub.tab_ransomware', 'Ransomware Guard')}
-          </button>
-          <button type="button" class="sechub-btn" data-sh-jump="malware">
-            ${t('sechub.tab_malware', 'Malware & Quarantine')}
-          </button>
-          <button type="button" class="sechub-btn" data-sh-jump="network">
-            ${t('sechub.tab_network', 'Network & Access')}
-          </button>
-          <button type="button" class="sechub-btn" data-sh-jump="hardware">
-            ${t('sechub.tab_hardware', 'Apps & Hardware')}
-          </button>
-        </div>
-      </section>
+          ${alertsHtml}
+        </section>
+      </div>
+
+      <aside class="sechub-rail" aria-label="${t('sechub.quick_actions_title', 'Policy & Quick Actions')}">
+        <section class="sechub-card" aria-label="${t('sechub.glance_title', 'At a glance')}">
+          <div class="sechub-card-head">
+            <h3 class="sechub-card-title">${t('sechub.glance_title', 'At a glance')}</h3>
+          </div>
+          <ul class="sechub-glance-grid">
+            <li class="sechub-glance-item ${blocks.length ? 'is-warn' : ''}">
+              <span class="sechub-glance-val">${formatNumber(blocks.length)}</span>
+              <span class="sechub-glance-label">${t('sechub.glance_blocked_ips', 'Blocked IPs')}</span>
+            </li>
+            <li class="sechub-glance-item ${openPortsCount ? 'is-warn' : ''}">
+              <span class="sechub-glance-val">${formatNumber(openPortsCount)}</span>
+              <span class="sechub-glance-label">${t('sechub.glance_open_ports', 'Open ports')}</span>
+            </li>
+            <li class="sechub-glance-item ${quarantine.length ? 'is-crit' : ''}">
+              <span class="sechub-glance-val">${formatNumber(quarantine.length)}</span>
+              <span class="sechub-glance-label">${t('sechub.glance_quarantined', 'Quarantined files')}</span>
+            </li>
+            <li class="sechub-glance-item ${hwTrustCls}">
+              <span class="sechub-glance-val">${hwTrustVal}</span>
+              <span class="sechub-glance-label">${t('sechub.glance_hw_trust', 'Hardware trust')}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="sechub-card" aria-label="${t('sechub.watches_title', 'What Security watches')}">
+          <div class="sechub-card-head">
+            <h3 class="sechub-card-title">${t('sechub.watches_title', 'What Security watches')}</h3>
+          </div>
+          <ul class="sechub-watches-list">
+            <li>
+              ${svgIcon('check', 'sechub-svg sechub-watches-ic')}
+              <span>${t('sechub.watch_rg', 'Canary traps and sudden file renames without waking sleeping drives.')}</span>
+            </li>
+            <li>
+              ${svgIcon('check', 'sechub-svg sechub-watches-ic')}
+              <span>${t('sechub.watch_mw', 'Incoming uploads and phone inbox files for malware.')}</span>
+            </li>
+            <li>
+              ${svgIcon('check', 'sechub-svg sechub-watches-ic')}
+              <span>${t('sechub.watch_net', 'Firewall rules, blocked IP addresses, listening ports, and failed sign-ins.')}</span>
+            </li>
+            <li>
+              ${svgIcon('check', 'sechub-svg sechub-watches-ic')}
+              <span>${t('sechub.watch_hw', 'TPM, Secure Boot, OS updates, and container security advisories.')}</span>
+            </li>
+          </ul>
+          <div class="sechub-rail-foot">
+            <button
+              type="button"
+              class="sechub-link"
+              data-sh-act="open-settings"
+              title="${t('sechub.open_settings_tip', 'Open advanced Security settings in Settings')}"
+            >
+              <span>${t('sechub.security_settings_link', 'Security settings')}</span>
+              <span aria-hidden="true">›</span>
+            </button>
+          </div>
+        </section>
+      </aside>
     </div>
-
-    <section class="sechub-card" aria-label="${t('sechub.advisor_title', 'Security Advisor Checks')}">
-      <div class="sechub-card-head">
-        <h3 class="sechub-card-title">${t('sechub.advisor_title', 'Security Advisor Checks')}</h3>
-        <span class="sechub-pill is-muted">${checkCountText}</span>
-      </div>
-      ${checksHtml}
-    </section>
-
-    <section class="sechub-card" aria-label="${t('sechub.alerts_title', 'Recent Security Alerts')}">
-      <div class="sechub-card-head">
-        <h3 class="sechub-card-title">${t('sechub.alerts_title', 'Recent Security Alerts')}</h3>
-      </div>
-      ${alertsHtml}
-    </section>
   `;
 }
 
 function renderRansomwareTab() {
   const rg = _data?.ransomware?.guard || {};
   const events = Array.isArray(_data?.ransomware?.events) ? _data.ransomware.events : [];
+  const snapshots = (Array.isArray(rg.snapshots) ? rg.snapshots : []).map(formatGuardSnapshot).filter(Boolean);
   const canaryText = t('sechub.rg_canaries_count', '{count, plural, one {# canary file} other {# canary files}}', {
     count: Number(rg.canary_count || 0),
   });
@@ -390,7 +955,9 @@ function renderRansomwareTab() {
   const frozenBanner = rg.frozen
     ? html`<div class="sechub-banner is-crit" role="alert">
         <div>
-          <p class="sechub-banner-title">${t('sechub.rg_frozen_title', 'Shares are frozen due to suspected ransomware')}</p>
+          <p class="sechub-banner-title">
+            ${t('sechub.rg_frozen_title', 'Shares are frozen due to suspected ransomware')}
+          </p>
           <p class="sechub-banner-desc">
             ${[rg.reason, formatGuardSource(rg.source), rg.frozen_at ? fmtWhen(rg.frozen_at) : '']
               .filter(Boolean)
@@ -419,18 +986,25 @@ function renderRansomwareTab() {
                 ${[ev.actor_username, ev.actor_ip, fmtWhen(ev.timestamp)].filter(Boolean).join(' · ')}
               </span>
             </div>
-            <span class="sechub-pill ${statusPillClass(ev.level || ev.status)}">${ev.status || ev.level}</span>
+            ${statusPill(statusPillClass(ev.level || ev.status), ev.status || ev.level)}
           </li>`
         )}
       </ul>`
     : html`<p class="sechub-empty">${t('sechub.rg_no_events', 'No ransomware guard events recorded.')}</p>`;
 
+  const rgPillCls = rg.frozen ? 'is-crit' : rg.enabled ? 'is-ok' : 'is-muted';
+  const rgPillText = rg.frozen
+    ? t('sechub.rg_state_frozen', 'Frozen')
+    : rg.enabled
+      ? t('sechub.state_active', 'Active')
+      : t('sechub.state_off', 'Off');
+
   return html`
     ${frozenBanner}
     <section class="sechub-card" aria-label="${t('sechub.tab_ransomware', 'Ransomware Guard')}">
       <div class="sechub-card-head">
-        <div>
-          <h3 class="sechub-card-title">${t('sechub.tab_ransomware', 'Ransomware Guard')}</h3>
+        <div class="sechub-card-head-left">
+          <h2 class="sechub-card-title">${t('sechub.tab_ransomware', 'Ransomware Guard')}</h2>
           <p class="sechub-card-sub">
             ${t(
               'sechub.rg_desc',
@@ -438,15 +1012,7 @@ function renderRansomwareTab() {
             )}
           </p>
         </div>
-        <span class="sechub-pill ${rg.frozen ? 'is-crit' : rg.enabled ? 'is-ok' : 'is-muted'}">
-          ${
-            rg.frozen
-              ? t('sechub.rg_state_frozen', 'Frozen')
-              : rg.enabled
-                ? t('sechub.state_active', 'Active')
-                : t('sechub.state_off', 'Off')
-          }
-        </span>
+        ${statusPill(rgPillCls, rgPillText)}
       </div>
 
       <div class="sechub-kv-grid">
@@ -460,11 +1026,11 @@ function renderRansomwareTab() {
         </div>
         <div class="sechub-kv">
           <span class="sechub-kv-label">${t('sechub.rg_rename_limit', 'Rename/delete threshold')}</span>
-          <span class="sechub-kv-val">${formatNumber(rg.rename_delete_limit || 0)}</span>
+          <span class="sechub-kv-val sechub-mono">${formatNumber(rg.rename_delete_limit || 0)}</span>
         </div>
         <div class="sechub-kv">
           <span class="sechub-kv-label">${t('sechub.rg_suspicious_limit', 'Suspicious extension limit')}</span>
-          <span class="sechub-kv-val">${formatNumber(rg.suspicious_limit || 0)}</span>
+          <span class="sechub-kv-val sechub-mono">${formatNumber(rg.suspicious_limit || 0)}</span>
         </div>
       </div>
 
@@ -488,6 +1054,23 @@ function renderRansomwareTab() {
           ${rg.canaries ? t('sechub.rg_disable_canaries', 'Disable canaries') : t('sechub.rg_enable_canaries', 'Enable canaries')}
         </button>
       </div>
+
+      ${
+        snapshots.length
+          ? html`<details class="sechub-details">
+              <summary>
+                ${t(
+                  'sechub.rg_snapshots_summary',
+                  '{count, plural, one {# protected snapshot} other {# protected snapshots}}',
+                  { count: snapshots.length }
+                )}
+              </summary>
+              <div class="sechub-details-body">
+                <pre class="sechub-code">${snapshots.join('\n')}</pre>
+              </div>
+            </details>`
+          : ''
+      }
     </section>
 
     <section class="sechub-card" aria-label="${t('sechub.rg_events_title', 'Recent Guard Events')}">
@@ -519,46 +1102,59 @@ function renderMalwareTab() {
   const statusCls = !mw.enabled ? 'is-muted' : mw.ready ? 'is-ok' : 'is-warn';
 
   const qHtml = quarantine.length
-    ? html`<ul class="sechub-list">
-        ${quarantine.map(
-          (item) => html`<li class="sechub-list-item">
-            <div class="sechub-item-main">
-              <span class="sechub-item-title">${item.name || item.id}</span>
-              <span class="sechub-item-meta">
-                ${[item.threat, item.path, fmtWhen(item.at)].filter(Boolean).join(' · ')}
-              </span>
-            </div>
-            <div class="sechub-btn-row">
-              <button
-                type="button"
-                class="sechub-btn"
-                data-sh-mw-restore="${item.id}"
-                title="${_busy ? busyTip : t('sechub.mw_restore_tip', 'Restore this file from quarantine')}"
-                ${_busy ? raw('disabled') : raw('')}
-              >
-                ${t('sechub.mw_restore', 'Restore')}
-              </button>
-              <button
-                type="button"
-                class="sechub-btn is-danger"
-                data-sh-mw-delete="${item.id}"
-                data-sh-mw-name="${item.name || item.id}"
-                title="${_busy ? busyTip : t('sechub.mw_delete_tip', 'Permanently delete this quarantined file')}"
-                ${_busy ? raw('disabled') : raw('')}
-              >
-                ${t('sechub.mw_delete', 'Delete')}
-              </button>
-            </div>
-          </li>`
-        )}
-      </ul>`
-    : html`<p class="sechub-empty">${t('sechub.mw_q_empty', 'Quarantine is empty.')}</p>`;
+    ? html`<div class="kb-datatable-wrap">
+        <table class="kb-datatable kb-datatable--compact">
+          <thead>
+            <tr>
+              <th>${t('sechub.col_file', 'File')}</th>
+              <th>${t('sechub.col_threat', 'Threat')}</th>
+              <th>${t('sechub.col_location', 'Location & time')}</th>
+              <th class="is-end">${t('sechub.col_actions', 'Actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${quarantine.map(
+              (item) => html`<tr>
+                <td class="is-strong">${item.name || item.id}</td>
+                <td>${statusPill('is-crit', item.threat || t('sechub.sev_critical', 'Critical'))}</td>
+                <td class="is-muted">${[item.path, fmtWhen(item.at)].filter(Boolean).join(' · ')}</td>
+                <td class="is-end">
+                  <div class="kb-actions">
+                    <button
+                      type="button"
+                      class="sechub-btn is-small"
+                      data-sh-mw-restore="${item.id}"
+                      title="${_busy ? busyTip : t('sechub.mw_restore_tip', 'Restore this file from quarantine')}"
+                      ${_busy ? raw('disabled') : raw('')}
+                    >
+                      ${t('sechub.mw_restore', 'Restore')}
+                    </button>
+                    <button
+                      type="button"
+                      class="sechub-btn is-small is-danger"
+                      data-sh-mw-delete="${item.id}"
+                      data-sh-mw-name="${item.name || item.id}"
+                      title="${_busy ? busyTip : t('sechub.mw_delete_tip', 'Permanently delete this quarantined file')}"
+                      ${_busy ? raw('disabled') : raw('')}
+                    >
+                      ${t('sechub.mw_delete', 'Delete')}
+                    </button>
+                  </div>
+                </td>
+              </tr>`
+            )}
+          </tbody>
+        </table>
+      </div>`
+    : html`<p class="sechub-empty">
+        ${t('sechub.mw_q_empty', 'No quarantined files. Everything scanned came back clean.')}
+      </p>`;
 
   return html`
     <section class="sechub-card" aria-label="${t('sechub.mw_title', 'ClamAV Malware Scanner')}">
       <div class="sechub-card-head">
-        <div>
-          <h3 class="sechub-card-title">${t('sechub.mw_title', 'ClamAV Malware Scanner')}</h3>
+        <div class="sechub-card-head-left">
+          <h2 class="sechub-card-title">${t('sechub.mw_title', 'ClamAV Malware Scanner')}</h2>
           <p class="sechub-card-sub">
             ${t(
               'sechub.mw_desc',
@@ -566,7 +1162,7 @@ function renderMalwareTab() {
             )}
           </p>
         </div>
-        <span class="sechub-pill ${statusCls}">${statusText}</span>
+        ${statusPill(statusCls, statusText)}
       </div>
 
       <div class="sechub-kv-grid">
@@ -576,34 +1172,34 @@ function renderMalwareTab() {
         </div>
         <div class="sechub-kv">
           <span class="sechub-kv-label">${t('sechub.mw_scanned', 'Scanned')}</span>
-          <span class="sechub-kv-val">${formatNumber(mw.scanned || 0)}</span>
+          <span class="sechub-kv-val sechub-mono">${formatNumber(mw.scanned || 0)}</span>
         </div>
         <div class="sechub-kv">
           <span class="sechub-kv-label">${t('sechub.mw_found', 'Threats found')}</span>
-          <span class="sechub-kv-val">${formatNumber(mw.found || 0)}</span>
+          <span class="sechub-kv-val sechub-mono">${formatNumber(mw.found || 0)}</span>
         </div>
         <div class="sechub-kv">
           <span class="sechub-kv-label">${t('sechub.mw_limit', 'Max file size')}</span>
-          <span class="sechub-kv-val">${formatNumber(mw.limit_mb || 25)} MB</span>
+          <span class="sechub-kv-val sechub-mono">${formatNumber(mw.limit_mb || 25)} MB</span>
         </div>
       </div>
 
       ${
         mw.enabled
-          ? html`<div class="sechub-list">
-            <label class="sechub-check-row">
-              <input type="checkbox" data-sh-mw-kind="upload_link" ${kinds.upload_link ? raw('checked') : raw('')} />
-              <span>${t('sechub.mw_kind_link', 'Files sent through upload links')}</span>
-            </label>
-            <label class="sechub-check-row">
-              <input type="checkbox" data-sh-mw-kind="inbox" ${kinds.inbox ? raw('checked') : raw('')} />
-              <span>${t('sechub.mw_kind_inbox', 'Files shared into Inbox from phones')}</span>
-            </label>
-            <label class="sechub-check-row">
-              <input type="checkbox" data-sh-mw-kind="upload" ${kinds.upload ? raw('checked') : raw('')} />
-              <span>${t('sechub.mw_kind_upload', 'All files uploaded through Kiboto')}</span>
-            </label>
-          </div>`
+          ? html`<div class="sechub-checks-stack">
+              <label class="sechub-check-row">
+                <input type="checkbox" data-sh-mw-kind="upload_link" ${kinds.upload_link ? raw('checked') : raw('')} />
+                <span>${t('sechub.mw_kind_link', 'Files sent through upload links')}</span>
+              </label>
+              <label class="sechub-check-row">
+                <input type="checkbox" data-sh-mw-kind="inbox" ${kinds.inbox ? raw('checked') : raw('')} />
+                <span>${t('sechub.mw_kind_inbox', 'Files shared into Inbox from phones')}</span>
+              </label>
+              <label class="sechub-check-row">
+                <input type="checkbox" data-sh-mw-kind="upload" ${kinds.upload ? raw('checked') : raw('')} />
+                <span>${t('sechub.mw_kind_upload', 'All files uploaded through Kiboto')}</span>
+              </label>
+            </div>`
           : ''
       }
 
@@ -623,7 +1219,7 @@ function renderMalwareTab() {
     <section class="sechub-card" aria-label="${t('sechub.mw_quarantine_title', 'Quarantine')}">
       <div class="sechub-card-head">
         <h3 class="sechub-card-title">${t('sechub.mw_quarantine_title', 'Quarantine')}</h3>
-        <span class="sechub-pill ${quarantine.length ? 'is-crit' : 'is-ok'}">${qCountText}</span>
+        ${statusPill(quarantine.length ? 'is-crit' : 'is-ok', qCountText)}
       </div>
       ${qHtml}
     </section>
@@ -679,7 +1275,7 @@ function renderNetworkTab() {
             </div>
             <button
               type="button"
-              class="sechub-btn"
+              class="sechub-btn is-small"
               data-sh-unblock="${b.ip}"
               title="${_busy ? busyTip : t('sechub.unblock_tip', 'Remove this IP block')}"
               ${_busy ? raw('disabled') : raw('')}
@@ -692,36 +1288,39 @@ function renderNetworkTab() {
     : html`<p class="sechub-empty">${t('sechub.no_blocks', 'No IP addresses are currently blocked.')}</p>`;
 
   const portsHtml = !portsInfo.supported
-    ? html`<p class="sechub-empty">${t('sechub.ports_unsupported', 'Listening port inspection is unavailable on this host.')}</p>`
+    ? html`<p class="sechub-empty">
+        ${t('sechub.ports_unsupported', 'Listening port inspection is unavailable on this host.')}
+      </p>`
     : visiblePorts.length
-      ? html`<div class="sechub-table-wrap">
-          <table class="sechub-table">
+      ? html`<div class="kb-datatable-wrap">
+          <table class="kb-datatable kb-datatable--compact sechub-table">
             <thead>
               <tr>
                 <th>${t('sechub.col_proto', 'Proto')}</th>
                 <th>${t('sechub.col_address', 'Address')}</th>
                 <th>${t('sechub.col_port', 'Port')}</th>
                 <th>${t('sechub.col_process', 'Process')}</th>
+                <th>${t('sechub.col_pid', 'PID')}</th>
                 <th>${t('sechub.col_exposure', 'Exposure')}</th>
               </tr>
             </thead>
             <tbody>
               ${visiblePorts.map(
                 (p) => html`<tr>
-                  <td class="sechub-mono">${String(p.protocol || '').toUpperCase()}</td>
-                  <td class="sechub-mono">${p.address || '*'}</td>
-                  <td class="sechub-mono">${formatNumber(p.port || 0)}</td>
+                  <td class="is-mono">${String(p.protocol || '').toUpperCase()}</td>
+                  <td class="is-mono">${p.address || '*'}</td>
+                  <td class="is-mono is-strong">${formatNumber(p.port || 0)}</td>
                   <td>${p.process || '—'}</td>
+                  <td class="is-mono is-muted">${p.pid ? formatNumber(p.pid) : '—'}</td>
                   <td>
-                    <span class="sechub-pill ${p.exposure === 'all_interfaces' ? 'is-warn' : 'is-muted'}">
-                      ${
-                        p.exposure === 'all_interfaces'
-                          ? t('sechub.exp_all', 'All interfaces')
-                          : p.exposure === 'loopback'
-                            ? t('sechub.exp_loopback', 'Loopback')
-                            : t('sechub.exp_specific', 'Specific IP')
-                      }
-                    </span>
+                    ${statusPill(
+                      p.exposure === 'all_interfaces' ? 'is-warn' : 'is-muted',
+                      p.exposure === 'all_interfaces'
+                        ? t('sechub.exp_all', 'All interfaces')
+                        : p.exposure === 'loopback'
+                          ? t('sechub.exp_loopback', 'Loopback')
+                          : t('sechub.exp_specific', 'Specific IP')
+                    )}
                   </td>
                 </tr>`
               )}
@@ -745,15 +1344,15 @@ function renderNetworkTab() {
             ${
               ev.actor_ip && !blockedSet.has(ev.actor_ip)
                 ? html`<button
-                  type="button"
-                  class="sechub-btn is-danger"
-                  data-sh-quick-block="${ev.actor_ip}"
-                  title="${_busy ? busyTip : t('sechub.quick_block_tip', 'Block this IP address for 24 hours')}"
-                  ${_busy ? raw('disabled') : raw('')}
-                >
-                  ${t('sechub.block_ip', 'Block IP')}
-                </button>`
-                : html`<span class="sechub-pill is-muted">${ev.status || 'failed'}</span>`
+                    type="button"
+                    class="sechub-btn is-small is-danger"
+                    data-sh-quick-block="${ev.actor_ip}"
+                    title="${_busy ? busyTip : t('sechub.quick_block_tip', 'Block this IP address for 24 hours')}"
+                    ${_busy ? raw('disabled') : raw('')}
+                  >
+                    ${t('sechub.block_ip', 'Block IP')}
+                  </button>`
+                : statusPill('is-muted', ev.status || 'failed')
             }
           </li>`
         )}
@@ -763,8 +1362,8 @@ function renderNetworkTab() {
   return html`
     <section class="sechub-card" aria-label="${t('sechub.fw_title', 'Host Firewall')}">
       <div class="sechub-card-head">
-        <div>
-          <h3 class="sechub-card-title">${t('sechub.fw_title', 'Host Firewall')}</h3>
+        <div class="sechub-card-head-left">
+          <h2 class="sechub-card-title">${t('sechub.fw_title', 'Host Firewall')}</h2>
           <p class="sechub-card-sub">
             ${
               fw.possible
@@ -773,41 +1372,39 @@ function renderNetworkTab() {
             }
           </p>
         </div>
-        <span class="sechub-pill ${fw.enabled ? 'is-ok' : 'is-muted'}">
-          ${fw.enabled ? t('sechub.state_on', 'On') : t('sechub.state_off', 'Off')}
-        </span>
+        ${statusPill(fw.enabled ? 'is-ok' : 'is-muted', fw.enabled ? t('sechub.state_on', 'On') : t('sechub.state_off', 'Off'))}
       </div>
 
       ${
         fw.trial
-          ? html`<div class="sechub-banner is-warn">
-            <div>
-              <p class="sechub-banner-title">${t('sechub.fw_trial_title', 'Firewall trial active')}</p>
-              <p class="sechub-banner-desc">
-                ${t('sechub.fw_trial_desc', 'Confirm you can still reach Kiboto, or it will automatically revert.')}
-              </p>
-            </div>
-            <div class="sechub-btn-row">
-              <button
-                type="button"
-                class="sechub-btn is-primary"
-                data-sh-act="fw-keep"
-                title="${_busy ? busyTip : t('sechub.fw_keep_tip', 'Confirm and keep the firewall enabled')}"
-                ${_busy ? raw('disabled') : raw('')}
-              >
-                ${t('sechub.fw_keep', 'Keep firewall on')}
-              </button>
-              <button
-                type="button"
-                class="sechub-btn"
-                data-sh-act="fw-back"
-                title="${_busy ? busyTip : t('sechub.fw_back_tip', 'Revert the firewall trial now')}"
-                ${_busy ? raw('disabled') : raw('')}
-              >
-                ${t('sechub.fw_back', 'Turn back off')}
-              </button>
-            </div>
-          </div>`
+          ? html`<div class="sechub-banner">
+              <div>
+                <p class="sechub-banner-title">${t('sechub.fw_trial_title', 'Firewall trial active')}</p>
+                <p class="sechub-banner-desc">
+                  ${t('sechub.fw_trial_desc', 'Confirm you can still reach Kiboto, or it will automatically revert.')}
+                </p>
+              </div>
+              <div class="sechub-btn-row">
+                <button
+                  type="button"
+                  class="sechub-btn is-primary"
+                  data-sh-act="fw-keep"
+                  title="${_busy ? busyTip : t('sechub.fw_keep_tip', 'Confirm and keep the firewall enabled')}"
+                  ${_busy ? raw('disabled') : raw('')}
+                >
+                  ${t('sechub.fw_keep', 'Keep firewall on')}
+                </button>
+                <button
+                  type="button"
+                  class="sechub-btn"
+                  data-sh-act="fw-back"
+                  title="${_busy ? busyTip : t('sechub.fw_back_tip', 'Revert the firewall trial now')}"
+                  ${_busy ? raw('disabled') : raw('')}
+                >
+                  ${t('sechub.fw_back', 'Turn back off')}
+                </button>
+              </div>
+            </div>`
           : ''
       }
 
@@ -829,12 +1426,23 @@ function renderNetworkTab() {
           ${fw.enabled ? t('sechub.fw_turn_off', 'Turn off firewall') : t('sechub.fw_turn_on', 'Turn on firewall')}
         </button>
       </div>
+
+      ${
+        fw.rules
+          ? html`<details class="sechub-details">
+              <summary>${t('sechub.fw_rules_summary', 'View firewall rules (nftables)')}</summary>
+              <div class="sechub-details-body">
+                <pre class="sechub-code">${fw.rules}</pre>
+              </div>
+            </details>`
+          : ''
+      }
     </section>
 
     <section class="sechub-card" aria-label="${t('sechub.blocks_title', 'Blocked IP Addresses')}">
       <div class="sechub-card-head">
         <h3 class="sechub-card-title">${t('sechub.blocks_title', 'Blocked IP Addresses')}</h3>
-        <span class="sechub-pill ${blocks.length ? 'is-warn' : 'is-ok'}">${blocksCountText}</span>
+        ${statusPill(blocks.length ? 'is-warn' : 'is-ok', blocksCountText)}
       </div>
       <form class="sechub-form" id="sechub-block-form">
         <label class="sechub-field">
@@ -845,6 +1453,7 @@ function renderNetworkTab() {
             name="ip"
             value="${_blockIp}"
             placeholder="203.0.113.10"
+            data-sample="1"
             autocomplete="off"
             required
           />
@@ -864,9 +1473,15 @@ function renderNetworkTab() {
           <span class="sechub-label">${t('sechub.block_duration_label', 'Duration')}</span>
           <select class="sechub-select" name="hours">
             <option value="1" ${_blockHours === '1' ? raw('selected') : raw('')}>${t('sechub.dur_1h', '1 hour')}</option>
-            <option value="24" ${_blockHours === '24' ? raw('selected') : raw('')}>${t('sechub.dur_24h', '24 hours')}</option>
-            <option value="168" ${_blockHours === '168' ? raw('selected') : raw('')}>${t('sechub.dur_7d', '7 days')}</option>
-            <option value="" ${_blockHours === '' ? raw('selected') : raw('')}>${t('sechub.permanent', 'Permanent')}</option>
+            <option value="24" ${_blockHours === '24' ? raw('selected') : raw('')}>
+              ${t('sechub.dur_24h', '24 hours')}
+            </option>
+            <option value="168" ${_blockHours === '168' ? raw('selected') : raw('')}>
+              ${t('sechub.dur_7d', '7 days')}
+            </option>
+            <option value="" ${_blockHours === '' ? raw('selected') : raw('')}>
+              ${t('sechub.permanent', 'Permanent')}
+            </option>
           </select>
         </label>
         <button
@@ -883,21 +1498,25 @@ function renderNetworkTab() {
 
     <section class="sechub-card" aria-label="${t('sechub.ports_title', 'Listening Ports')}">
       <div class="sechub-card-head">
-        <h3 class="sechub-card-title">${t('sechub.ports_title', 'Listening Ports')}</h3>
-        <div class="sechub-btn-row">
-          <span class="sechub-pill is-muted">${portsCountText}</span>
-          <span class="sechub-pill ${portsInfo.exposed_count ? 'is-warn' : 'is-ok'}">${exposedCountText}</span>
+        <div class="sechub-card-title-row">
+          <h3 class="sechub-card-title">${t('sechub.ports_title', 'Listening Ports')}</h3>
+          <span class="sechub-count-chip">${portsCountText}</span>
+          ${statusPill(portsInfo.exposed_count ? 'is-warn' : 'is-ok', exposedCountText)}
+        </div>
+        <div class="sechub-seg-group">
           <button
             type="button"
-            class="sechub-btn ${_portFilter === 'all' ? 'is-primary' : ''}"
+            class="sechub-seg ${_portFilter === 'all' ? 'is-active' : ''}"
             data-sh-port-filter="all"
+            aria-pressed="${_portFilter === 'all' ? 'true' : 'false'}"
           >
             ${t('sechub.filter_all', 'All')}
           </button>
           <button
             type="button"
-            class="sechub-btn ${_portFilter === 'exposed' ? 'is-primary' : ''}"
+            class="sechub-seg ${_portFilter === 'exposed' ? 'is-active' : ''}"
             data-sh-port-filter="exposed"
+            aria-pressed="${_portFilter === 'exposed' ? 'true' : 'false'}"
           >
             ${t('sechub.filter_exposed', 'Exposed only')}
           </button>
@@ -924,6 +1543,7 @@ function renderHardwareTab() {
   const serious = apps.filter((a) => a.serious);
   const exposedAi = Array.isArray(hwWrap.exposed_ai_runtimes) ? hwWrap.exposed_ai_runtimes : [];
   const flags = Array.isArray(host.crypto_flags) ? host.crypto_flags : [];
+  const tpmDevices = Array.isArray(host.tpm_devices) ? host.tpm_devices : [];
   const busyTip = t('sechub.busy_tip', 'Applying change…');
 
   const scanNowDisabled = _busy || !ascan.on || Boolean(ascan.job);
@@ -959,25 +1579,35 @@ function renderHardwareTab() {
           ? t('sechub.sb_legacy', 'Legacy BIOS')
           : t('sechub.state_disabled', 'Disabled');
 
+  const hasExpertHw = flags.length > 0 || tpmDevices.length > 0 || Boolean(host.hw_rng);
+
   return html`
     <section class="sechub-card" aria-label="${t('sechub.hw_title', 'Hardware Security & Cryptography')}">
       <div class="sechub-card-head">
-        <h3 class="sechub-card-title">${t('sechub.hw_title', 'Hardware Security & Cryptography')}</h3>
+        <h2 class="sechub-card-title">${t('sechub.hw_title', 'Hardware Security & Cryptography')}</h2>
+        ${statusPill(
+          sbStatus === 'waiting' ? 'is-warn' : host.tpm_present ? 'is-ok' : 'is-muted',
+          sbStatus === 'waiting'
+            ? t('sechub.hw_trust_pending', 'Pending')
+            : host.tpm_present
+              ? t('sechub.posture_ok', 'Protected')
+              : t('sechub.hw_trust_standard', 'Standard')
+        )}
       </div>
 
       ${
         sbStatus === 'waiting'
-          ? html`<div class="sechub-banner is-warn">
-            <div>
-              <p class="sechub-banner-title">${t('sechub.sb_waiting_title', 'Secure Boot key enrollment pending')}</p>
-              <p class="sechub-banner-desc">
-                ${t(
-                  'sechub.sb_waiting_desc',
-                  'Restart the machine and enroll the queued MOK key on the console screen so signed storage modules load.'
-                )}
-              </p>
-            </div>
-          </div>`
+          ? html`<div class="sechub-banner">
+              <div>
+                <p class="sechub-banner-title">${t('sechub.sb_waiting_title', 'Secure Boot key enrollment pending')}</p>
+                <p class="sechub-banner-desc">
+                  ${t(
+                    'sechub.sb_waiting_desc',
+                    'Restart the machine and enroll the queued MOK key on the console screen so signed storage modules load.'
+                  )}
+                </p>
+              </div>
+            </div>`
           : ''
       }
 
@@ -1011,29 +1641,59 @@ function renderHardwareTab() {
       </div>
 
       ${
-        flags.length
-          ? html`<div class="sechub-flags" aria-label="${t('sechub.hw_crypto_flags', 'CPU crypto flags')}">
-            ${flags.map((f) => html`<span class="sechub-pill is-ok sechub-mono">${f}</span>`)}
-          </div>`
+        hasExpertHw
+          ? html`<details class="sechub-details">
+              <summary>${t('sechub.hw_details_summary', 'Hardware details & CPU crypto flags')}</summary>
+              <div class="sechub-details-body">
+                ${
+                  tpmDevices.length || host.hw_rng
+                    ? html`<div class="sechub-kv-grid">
+                        ${
+                          tpmDevices.length
+                            ? html`<div class="sechub-kv">
+                                <span class="sechub-kv-label">${t('sechub.hw_tpm_devices', 'TPM devices')}</span>
+                                <span class="sechub-kv-val sechub-mono">${tpmDevices.join(', ')}</span>
+                              </div>`
+                            : ''
+                        }
+                        ${
+                          host.hw_rng
+                            ? html`<div class="sechub-kv">
+                                <span class="sechub-kv-label">${t('sechub.hw_rng_label', 'Hardware RNG')}</span>
+                                <span class="sechub-kv-val sechub-mono">${host.hw_rng}</span>
+                              </div>`
+                            : ''
+                        }
+                      </div>`
+                    : ''
+                }
+                ${
+                  flags.length
+                    ? html`<div class="sechub-flags" aria-label="${t('sechub.hw_crypto_flags', 'CPU crypto flags')}">
+                        ${flags.map((f) => html`<span class="kb-tag kb-tag--ok sechub-mono">${f}</span>`)}
+                      </div>`
+                    : ''
+                }
+              </div>
+            </details>`
           : ''
       }
     </section>
 
     <section class="sechub-card" aria-label="${t('sechub.ascan_title', 'Container Vulnerability Scanner')}">
       <div class="sechub-card-head">
-        <div>
+        <div class="sechub-card-head-left">
           <h3 class="sechub-card-title">${t('sechub.ascan_title', 'Container Vulnerability Scanner')}</h3>
           <p class="sechub-card-sub">${seriousSummary}</p>
         </div>
-        <span class="sechub-pill ${ascan.on ? (serious.length ? 'is-warn' : 'is-ok') : 'is-muted'}">
-          ${
-            ascan.job
-              ? t('sechub.ascan_scanning', 'Scanning…')
-              : ascan.on
-                ? t('sechub.state_on', 'On')
-                : t('sechub.state_off', 'Off')
-          }
-        </span>
+        ${statusPill(
+          ascan.on ? (serious.length ? 'is-warn' : 'is-ok') : 'is-muted',
+          ascan.job
+            ? t('sechub.ascan_scanning', 'Scanning…')
+            : ascan.on
+              ? t('sechub.state_on', 'On')
+              : t('sechub.state_off', 'Off')
+        )}
       </div>
 
       ${ascan.last_error ? html`<div class="sechub-error">${ascan.last_error}</div>` : ''}
@@ -1045,7 +1705,7 @@ function renderHardwareTab() {
         </div>
         <div class="sechub-kv">
           <span class="sechub-kv-label">${t('sechub.ascan_apps_tracked', 'Apps checked')}</span>
-          <span class="sechub-kv-val">${formatNumber(apps.length)}</span>
+          <span class="sechub-kv-val sechub-mono">${formatNumber(apps.length)}</span>
         </div>
       </div>
 
@@ -1053,56 +1713,68 @@ function renderHardwareTab() {
         ${
           ascan.on
             ? html`<button
+                  type="button"
+                  class="sechub-btn is-primary"
+                  data-sh-act="ascan-now"
+                  title="${scanNowTitle}"
+                  ${scanNowDisabled ? raw('disabled') : raw('')}
+                >
+                  ${t('sechub.ascan_now', 'Scan now')}
+                </button>
+                <button
+                  type="button"
+                  class="sechub-btn is-danger"
+                  data-sh-act="ascan-off"
+                  title="${_busy ? busyTip : t('sechub.ascan_off_btn_tip', 'Turn off container vulnerability scanning')}"
+                  ${_busy ? raw('disabled') : raw('')}
+                >
+                  ${t('sechub.ascan_turn_off', 'Turn off scan')}
+                </button>`
+            : html`<button
                 type="button"
                 class="sechub-btn is-primary"
-                data-sh-act="ascan-now"
-                title="${scanNowTitle}"
-                ${scanNowDisabled ? raw('disabled') : raw('')}
+                data-sh-act="ascan-on"
+                title="${turnOnScanTitle}"
+                ${turnOnScanDisabled ? raw('disabled') : raw('')}
               >
-                ${t('sechub.ascan_now', 'Scan now')}
-              </button>
-              <button
-                type="button"
-                class="sechub-btn is-danger"
-                data-sh-act="ascan-off"
-                title="${_busy ? busyTip : t('sechub.ascan_off_btn_tip', 'Turn off container vulnerability scanning')}"
-                ${_busy ? raw('disabled') : raw('')}
-              >
-                ${t('sechub.ascan_turn_off', 'Turn off scan')}
+                ${t('sechub.ascan_turn_on', 'Turn on scan')}
               </button>`
-            : html`<button
-              type="button"
-              class="sechub-btn is-primary"
-              data-sh-act="ascan-on"
-              title="${turnOnScanTitle}"
-              ${turnOnScanDisabled ? raw('disabled') : raw('')}
-            >
-              ${t('sechub.ascan_turn_on', 'Turn on scan')}
-            </button>`
         }
       </div>
 
       ${
         serious.length
-          ? html`<ul class="sechub-list">
-            ${serious.map(
-              (a) => html`<li class="sechub-list-item">
-                <div class="sechub-item-main">
-                  <span class="sechub-item-title">${a.name}</span>
-                  <span class="sechub-item-meta">
-                    ${t(
-                      'sechub.ascan_app_detail',
-                      '{count, plural, one {# fixable serious finding} other {# fixable serious findings}}',
-                      { count: Number(a.serious || 0) }
-                    )}
-                  </span>
-                </div>
-                <span class="sechub-pill ${a.kev ? 'is-crit' : 'is-warn'}">
-                  ${a.kev ? t('sechub.ascan_kev', 'Known exploited') : t('sechub.ascan_fixable', 'Fix available')}
-                </span>
-              </li>`
-            )}
-          </ul>`
+          ? html`<div class="kb-datatable-wrap">
+              <table class="kb-datatable kb-datatable--compact">
+                <thead>
+                  <tr>
+                    <th>${t('sechub.col_app', 'App')}</th>
+                    <th>${t('sechub.col_findings', 'Findings')}</th>
+                    <th class="is-end">${t('sechub.col_status', 'Status')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${serious.map(
+                    (a) => html`<tr>
+                      <td class="is-strong">${a.name}</td>
+                      <td>
+                        ${t(
+                          'sechub.ascan_app_detail',
+                          '{count, plural, one {# fixable serious finding} other {# fixable serious findings}}',
+                          { count: Number(a.serious || 0) }
+                        )}
+                      </td>
+                      <td class="is-end">
+                        ${statusPill(
+                          a.kev ? 'is-crit' : 'is-warn',
+                          a.kev ? t('sechub.ascan_kev', 'Known exploited') : t('sechub.ascan_fixable', 'Fix available')
+                        )}
+                      </td>
+                    </tr>`
+                  )}
+                </tbody>
+              </table>
+            </div>`
           : ''
       }
     </section>
@@ -1110,27 +1782,28 @@ function renderHardwareTab() {
     <section class="sechub-card" aria-label="${t('sechub.ai_exposure_title', 'AI Runtime Exposure')}">
       <div class="sechub-card-head">
         <h3 class="sechub-card-title">${t('sechub.ai_exposure_title', 'AI Runtime Exposure')}</h3>
-        <span class="sechub-pill ${exposedAi.length ? 'is-warn' : 'is-ok'}">
-          ${
-            exposedAi.length
-              ? t('sechub.ai_exposed_count', '{count, plural, one {# exposed} other {# exposed}}', {
-                  count: exposedAi.length,
-                })
-              : t('sechub.state_ok', 'OK')
-          }
-        </span>
+        ${statusPill(
+          exposedAi.length ? 'is-warn' : 'is-ok',
+          exposedAi.length
+            ? t('sechub.ai_exposed_count', '{count, plural, one {# exposed} other {# exposed}}', {
+                count: exposedAi.length,
+              })
+            : t('sechub.state_ok', 'OK')
+        )}
       </div>
       ${
         exposedAi.length
           ? html`<ul class="sechub-list">
-            ${exposedAi.map(
-              (item) => html`<li class="sechub-list-item">
-                <span class="sechub-item-title sechub-mono">${item}</span>
-                <span class="sechub-pill is-warn">${t('sechub.exp_all', 'All interfaces')}</span>
-              </li>`
-            )}
-          </ul>`
-          : html`<p class="sechub-empty">${t('sechub.ai_none_exposed', 'No AI runtime containers are published on all interfaces.')}</p>`
+              ${exposedAi.map(
+                (item) => html`<li class="sechub-list-item">
+                  <span class="sechub-item-title sechub-mono">${item}</span>
+                  ${statusPill('is-warn', t('sechub.exp_all', 'All interfaces'))}
+                </li>`
+              )}
+            </ul>`
+          : html`<p class="sechub-empty">
+              ${t('sechub.ai_none_exposed', 'No AI runtime containers are published on all interfaces.')}
+            </p>`
       }
     </section>
   `;
@@ -1174,7 +1847,7 @@ function renderPanel(win) {
 function renderAll() {
   const win = document.getElementById(WIN_ID);
   if (!win) return;
-  renderHero(win);
+  renderTopBar(win);
   syncTabStrip(win);
   renderPanel(win);
 }
@@ -1539,7 +2212,7 @@ function ensureWindow() {
       aria-controls="sechub-panel"
       tabindex="${tab === _activeTab ? '0' : '-1'}"
     >
-      <span>${tabLabel(tab)}</span>
+      <span class="sechub-tab-label">${tabLabel(tab)}</span>
       <span class="sechub-tab-badge hidden" hidden aria-hidden="true"></span>
     </button>`
   );
@@ -1565,12 +2238,13 @@ function ensureWindow() {
         </div>
       </div>
       <div class="sechub-shell">
-        <div class="sechub-hero" id="sechub-hero"></div>
+        <header class="sechub-top" id="sechub-top"></header>
         <div
           class="sechub-tablist"
           id="sechub-tablist"
           role="tablist"
           aria-label="${t('sechub.tabs_aria', 'Security sections')}"
+          data-side-scroll="1"
         >
           ${tabButtons}
         </div>
@@ -1582,6 +2256,10 @@ function ensureWindow() {
   win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
   const hdr = /** @type {HTMLElement | null} */ (win.querySelector('.os-window-header'));
   if (hdr) makeDraggable?.(win, hdr);
+  const tablist = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-tablist'));
+  if (tablist) _stopSideScroll = watchSideScroll(tablist);
+  const panelRoot = /** @type {HTMLElement | null} */ (win.querySelector('#sechub-panel-root'));
+  if (panelRoot) _stopTableCards = watchTableCardsIn(panelRoot);
   wireEvents(win);
   return win;
 }
@@ -1614,6 +2292,12 @@ export async function openSecurityApp(opts = null) {
   }
   showWindow();
   await loadSummary();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('kiboto:lang-changed', () => {
+    if (isOpen()) renderAll();
+  });
 }
 
 export default { openSecurityApp, closeSecurityApp };

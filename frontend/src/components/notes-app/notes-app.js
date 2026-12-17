@@ -1,13 +1,13 @@
 /**
- * Built-in native 3-pane Notes app (Wave 2).
+ * Built-in native 3-pane Notes app (Wave 2 — canvas design revamp).
  * Hybrid system-disk SQLite store (`notes.db`, FTS5, zero HDD wakes) with strictly private
- * "My Notes", shared "Household" (kids read-only, guests excluded), interactive Markdown
- * checklists, tags, 20-version revision history, 30-day Recently Deleted, `.md` export,
+ * "Mine" notebooks, shared "Household" notebooks (kids read-only, guests excluded), interactive
+ * Markdown checklists, tags, 20-version revision history, 30-day Recently Deleted, `.md` export,
  * and optional per-notebook `.md` folder mirroring.
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
-import { formatDate, formatDateTime, formatNumber } from '../../format.js';
+import { formatDate, formatDateTime, formatNumber, formatTime, toDate } from '../../format.js';
 import { html, raw } from '../../html.js';
 import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser } from '../../route-access.js';
@@ -27,8 +27,46 @@ const SEARCH_DEBOUNCE_MS = 220;
 const SAFE_LINK_RE = /^https?:\/\//i;
 const CHECKLIST_LINE_RE = /^(\s*[-*+]\s+\[)([ xX])(\]\s*)(.*)$/;
 
+const ICON_PATHS = {
+  plus: 'M12 5v14M5 12h14',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M21 21l-4.3-4.3',
+  x: 'M18 6L6 18M6 6l12 12',
+  check: 'M20 6L9 17l-5-5',
+  pin: 'M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2',
+  folder: 'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6',
+  book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z',
+  lock: 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z',
+  users:
+    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  back: 'M19 12H5M12 19l-7-7 7-7',
+  checklist: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  heading: 'M6 4v16M18 4v16M6 12h12',
+  bold: 'M6 4h8a4 4 0 0 1 0 8H6zM6 12h9a4 4 0 0 1 0 8H6z',
+  italic: 'M19 4h-9M14 20H5M15 4L9 20',
+  code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
+  link: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
+  sort: 'M3 6h18M7 12h10M11 18h2',
+  note: 'M5 3h10l4 4v14H5zM9 9h6M9 13h6M9 17h3',
+};
+
+/**
+ * Trusted crisp line icon (names only, never user data).
+ * @param {keyof typeof ICON_PATHS} name
+ * @param {string} [cls]
+ */
+function ntIcon(name, cls = '') {
+  return raw(
+    `<svg class="nt-svg${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICON_PATHS[name] || ''}"/></svg>`
+  );
+}
+
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('nt.title', 'Notes');
+const isPhoneMode = () =>
+  document.body.classList.contains('phone-shell') || document.body.classList.contains('mobile-mode');
 
 /** @type {any} */
 let _overview = null;
@@ -37,15 +75,22 @@ let _navMode = 'all';
 let _activeNotebookId = '';
 let _activeTag = '';
 let _search = '';
+/** @type {'all' | 'pinned' | 'checklists'} */
+let _listFilter = 'all';
+/** @type {'updated' | 'title'} */
+let _listSort = 'updated';
 let _selectedId = '';
 /** @type {'edit' | 'split' | 'preview'} */
 let _viewMode = 'split';
 /** @type {'none' | 'history' | 'mirror'} */
 let _drawer = 'none';
+/** @type {'nav' | 'list' | 'detail'} */
+let _phoneStep = 'nav';
 /** @type {any} */
 let _draft = null;
 let _dirty = false;
 let _saving = false;
+let _justSaved = false;
 let _saveQueued = false;
 let _busy = false;
 let _errorMsg = '';
@@ -79,6 +124,13 @@ function clearTimers() {
   }
 }
 
+/** @param {'nav' | 'list' | 'detail'} step */
+function setPhoneStep(step) {
+  _phoneStep = step;
+  const shell = document.getElementById('nt-shell');
+  if (shell) shell.dataset.ntStep = step;
+}
+
 function escText(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -86,6 +138,26 @@ function escText(value) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * Formats a note's updated timestamp into a calm human relative label ("Today 09:13", "Yesterday 18:40", or short date).
+ * @param {number | string | Date} value
+ */
+function formatNoteDate(value) {
+  const d = toDate(value);
+  if (!d || Number.isNaN(d.getTime())) return '--';
+  const now = new Date();
+  const sameDay = (a, b) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(d, now)) {
+    return t('nt.today_at', 'Today {time}', { time: formatTime(d) });
+  }
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (sameDay(d, yesterday)) {
+    return t('nt.yesterday_at', 'Yesterday {time}', { time: formatTime(d) });
+  }
+  return formatDate(d);
 }
 
 function renderInlineMarkdown(text) {
@@ -221,6 +293,23 @@ function notesList() {
   return Array.isArray(_overview?.notes) ? _overview.notes : [];
 }
 
+function visibleNotes() {
+  let list = notesList();
+  if (_listFilter === 'pinned') {
+    list = list.filter((n) => Boolean(n.pinned));
+  } else if (_listFilter === 'checklists') {
+    list = list.filter((n) => Number(n.checklist_total || 0) > 0);
+  }
+  if (_listSort === 'title') {
+    return [...list].sort((a, b) =>
+      String(a.title || t('nt.untitled', 'Untitled note')).localeCompare(
+        String(b.title || t('nt.untitled', 'Untitled note'))
+      )
+    );
+  }
+  return list;
+}
+
 function tagsList() {
   return Array.isArray(_overview?.tags) ? _overview.tags : [];
 }
@@ -243,10 +332,20 @@ function targetCreateNotebook() {
   );
 }
 
+function currentSectionLabel() {
+  if (_navMode === 'deleted') return t('nt.recently_deleted', 'Recently Deleted');
+  if (_navMode === 'pinned') return t('nt.pinned', 'Pinned');
+  if (_navMode === 'tag' && _activeTag) return `#${_activeTag}`;
+  const nb = activeNotebook();
+  if (nb) return nb.name;
+  return t('nt.all_notes', 'All Notes');
+}
+
 function syncDraftFromNote(note) {
   if (!note) {
     _draft = null;
     _dirty = false;
+    _justSaved = false;
     return;
   }
   _draft = {
@@ -263,6 +362,7 @@ function syncDraftFromNote(note) {
     updated_at: note.updated_at,
   };
   _dirty = false;
+  _justSaved = false;
 }
 
 function overviewQueryPath() {
@@ -332,13 +432,15 @@ async function loadDeleted() {
   if (isOpen()) renderAll();
 }
 
-async function loadRevisions(noteId) {
+async function loadRevisions(noteId, { drawerOnly = false } = {}) {
   if (!noteId) {
     _revisions = [];
-    renderDetail();
+    if (drawerOnly) renderDrawerOnly();
+    else renderDetail();
     return;
   }
   const seq = ++_panelSeq;
+  let failed = false;
   try {
     const res = await api.get(`/api/notes/${encodeURIComponent(noteId)}/revisions`);
     if (seq !== _panelSeq || !isOpen()) return;
@@ -346,8 +448,11 @@ async function loadRevisions(noteId) {
   } catch (err) {
     if (seq !== _panelSeq || !isOpen()) return;
     _errorMsg = (err && err.message) || t('nt.history_failed', 'Could not load revision history.');
+    failed = true;
   }
-  if (isOpen()) renderDetail();
+  if (!isOpen()) return;
+  if (drawerOnly && !failed) renderDrawerOnly();
+  else renderDetail();
 }
 
 function draftMatchesSnapshot(draft, snap) {
@@ -398,6 +503,7 @@ async function saveDraftNow({ silent = false } = {}) {
       if (draftMatchesSnapshot(_draft, snap)) {
         _draft.tags = Array.isArray(saved.tags) ? [...saved.tags] : _draft.tags;
         _dirty = false;
+        _justSaved = true;
       } else {
         _dirty = true;
         needsFollowUp = true;
@@ -406,7 +512,7 @@ async function saveDraftNow({ silent = false } = {}) {
     _errorMsg = '';
     if (!silent) showToast(t('nt.saved', 'Note saved'), 'success');
     await loadOverview({ preserveDraft: true, skipDetailRender: true });
-    if (_drawer === 'history' && _selectedId === snap.id) void loadRevisions(snap.id);
+    if (_drawer === 'history' && _selectedId === snap.id) void loadRevisions(snap.id, { drawerOnly: true });
   } catch (err) {
     if (!isOpen()) return;
     _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
@@ -435,6 +541,7 @@ async function createNewNote() {
   const nb = targetCreateNotebook();
   if (!nb) return;
   _busy = true;
+  let createdOk = false;
   try {
     const res = await api.post('/api/notes', {
       notebook_id: nb.id,
@@ -447,20 +554,27 @@ async function createNewNote() {
     if (!isOpen()) return;
     const created = res?.note;
     if (_navMode === 'deleted') _navMode = 'all';
+    _listFilter = 'all';
     if (created) {
       _selectedId = created.id;
       syncDraftFromNote(created);
     }
+    createdOk = true;
+    setPhoneStep('detail');
     await loadOverview();
-    const titleInput = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-title-input'));
-    titleInput?.focus();
   } catch (err) {
     if (!isOpen()) return;
     _errorMsg = (err && err.message) || t('nt.save_failed', 'Could not save note.');
     renderDetail();
   } finally {
     _busy = false;
-    if (isOpen()) renderAll();
+    if (isOpen()) {
+      renderAll();
+      if (createdOk) {
+        const titleInput = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-title-input'));
+        titleInput?.focus();
+      }
+    }
   }
 }
 
@@ -482,12 +596,14 @@ async function handleToggleChecklist(lineIndex, checked) {
 
   if (_saving) {
     _dirty = true;
+    _justSaved = false;
     _saveQueued = true;
     renderStatusText();
     return;
   }
   if (_dirty) {
     _dirty = true;
+    _justSaved = false;
     await saveDraftNow({ silent: true });
     return;
   }
@@ -509,6 +625,7 @@ async function handleToggleChecklist(lineIndex, checked) {
       _draft.updated_at = saved.updated_at;
       if (!_dirty && _draft.body === snapBody) {
         syncDraftFromNote(saved);
+        _justSaved = true;
       } else {
         _dirty = true;
         needsFollowUp = true;
@@ -529,11 +646,105 @@ async function handleToggleChecklist(lineIndex, checked) {
   }
 }
 
+/**
+ * Inserts or wraps Markdown formatting cleanly at the cursor without replacing `#nt-body-input`.
+ * @param {'heading' | 'bold' | 'italic' | 'code' | 'link' | 'checklist'} kind
+ */
+function applyMarkdownFormat(kind) {
+  if (!_draft || !_draft.can_edit) return;
+  const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
+  const src = String(_draft.body || '');
+
+  if (kind === 'checklist') {
+    const prefix = src && !src.endsWith('\n') ? '\n' : '';
+    const next = `${src}${prefix}- [ ] `;
+    _draft.body = next;
+    _dirty = true;
+    _justSaved = false;
+    if (ta) {
+      ta.value = next;
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = next.length;
+      renderPreviewOnly();
+      renderStatusText();
+    } else {
+      renderDetail();
+    }
+    scheduleAutosave();
+    return;
+  }
+
+  if (!ta) return;
+  const start = ta.selectionStart ?? src.length;
+  const end = ta.selectionEnd ?? start;
+  const sel = src.slice(start, end);
+  let before = src.slice(0, start);
+  let after = src.slice(end);
+  let inserted = '';
+  let selStart = start;
+  let selEnd = start;
+
+  if (kind === 'heading') {
+    const lineStart = before.lastIndexOf('\n') + 1;
+    const prefix = src.slice(lineStart, start);
+    if (/^#{1,3}\s/.test(prefix)) {
+      before = `${src.slice(0, lineStart)}#${prefix}`;
+      selStart = start + 1;
+      selEnd = end + 1;
+    } else {
+      before = `${src.slice(0, lineStart)}## ${prefix}`;
+      selStart = start + 3;
+      selEnd = end + 3;
+    }
+    inserted = sel;
+  } else if (kind === 'bold') {
+    const inner = sel || t('nt.fmt_bold', 'Bold');
+    inserted = `**${inner}**`;
+    selStart = start + 2;
+    selEnd = selStart + inner.length;
+  } else if (kind === 'italic') {
+    const inner = sel || t('nt.fmt_italic', 'Italic');
+    inserted = `*${inner}*`;
+    selStart = start + 1;
+    selEnd = selStart + inner.length;
+  } else if (kind === 'code') {
+    const inner = sel || t('nt.fmt_code', 'Code');
+    if (inner.includes('\n')) {
+      inserted = `\n\`\`\`\n${inner}\n\`\`\`\n`;
+      selStart = start + 5;
+      selEnd = selStart + inner.length;
+    } else {
+      inserted = `\`${inner}\``;
+      selStart = start + 1;
+      selEnd = selStart + inner.length;
+    }
+  } else if (kind === 'link') {
+    const inner = sel || t('nt.fmt_link', 'Link');
+    inserted = `[${inner}](https://)`;
+    selStart = start + inner.length + 3;
+    selEnd = selStart + 8;
+  }
+
+  const next = `${before}${inserted}${after}`;
+  _draft.body = next;
+  _dirty = true;
+  _justSaved = false;
+  ta.value = next;
+  ta.focus();
+  ta.selectionStart = selStart;
+  ta.selectionEnd = selEnd;
+  renderPreviewOnly();
+  renderStatusText();
+  scheduleAutosave();
+}
+
 async function togglePinCurrent() {
   if (!_draft || !_draft.can_edit || _busy) return;
   _draft.pinned = !_draft.pinned;
   _dirty = true;
+  _justSaved = false;
   await saveDraftNow({ silent: true });
+  if (isOpen()) renderDetail();
 }
 
 async function deleteCurrentNote() {
@@ -544,11 +755,13 @@ async function deleteCurrentNote() {
   try {
     await api.delete(`/api/notes/${encodeURIComponent(noteId)}`);
     if (!isOpen()) return;
-    showToast(t('nt.deleted_toast', 'Moved to Recently deleted'), 'success');
+    showToast(t('nt.deleted_toast', 'Moved to Recently Deleted'), 'success');
     _selectedId = '';
     _draft = null;
     _dirty = false;
+    _justSaved = false;
     _drawer = 'none';
+    if (isPhoneMode()) setPhoneStep('list');
     await loadOverview();
   } catch (err) {
     if (!isOpen()) return;
@@ -596,7 +809,7 @@ function confirmDeleteNotebook(nb) {
   if (!nb || !nb.can_edit || _busy) return;
   showDangerConfirm(
     t('nt.delete_nb_title', 'Delete notebook?'),
-    t('nt.delete_nb_msg', 'Notes inside "{name}" will move to Recently deleted for 30 days.', { name: nb.name }),
+    t('nt.delete_nb_msg', 'Notes inside "{name}" will move to Recently Deleted for 30 days.', { name: nb.name }),
     async () => {
       _busy = true;
       try {
@@ -677,7 +890,7 @@ async function syncMirrorNow() {
     _errorMsg = '';
   } catch (err) {
     if (!isOpen()) return;
-    _errorMsg = (err && err.message) || t('nt.mirror_failed', 'Could not sync folder mirror.');
+    _errorMsg = (err && err.message) || t('nt.mirror_failed', 'Could not update folder mirror.');
   } finally {
     _busy = false;
     if (isOpen()) renderDetail();
@@ -686,18 +899,25 @@ async function syncMirrorNow() {
 
 /* --- Rendering -------------------------------------------------------------------------------- */
 
+function renderStatusHtml() {
+  if (!_draft) return '';
+  if (!_draft.can_edit) {
+    return html`${ntIcon('lock', 'nt-svg-xs')}<span>${t('nt.read_only', 'Read-only')}</span>`;
+  }
+  if (_saving) {
+    return html`<span class="nt-status-dot is-busy"></span><span>${t('nt.saving', 'Saving…')}</span>`;
+  }
+  if (_dirty) {
+    return html`<span class="nt-status-dot is-dirty"></span><span>${t('nt.unsaved', 'Unsaved changes')}</span>`;
+  }
+  const label = _justSaved ? t('nt.saved_just_now', 'Saved just now') : t('nt.saved_status', 'Saved');
+  return html`${ntIcon('check', 'nt-svg-xs nt-status-ok')}<span>${label}</span>`;
+}
+
 function renderStatusText() {
   const el = document.getElementById('nt-save-status');
   if (!el || !_draft) return;
-  if (!_draft.can_edit) {
-    el.textContent = t('nt.read_only', 'Read-only');
-  } else if (_saving) {
-    el.textContent = t('nt.saving', 'Saving…');
-  } else if (_dirty) {
-    el.textContent = t('nt.unsaved', 'Unsaved changes');
-  } else {
-    el.textContent = t('nt.saved_status', 'Saved');
-  }
+  el.innerHTML = renderStatusHtml();
 }
 
 function renderPreviewOnly() {
@@ -706,11 +926,21 @@ function renderPreviewOnly() {
   pane.innerHTML = html`${raw(renderNotePreviewHtml(_draft.body || '', Boolean(_draft.can_edit)))}`;
 }
 
+function renderDrawerOnly() {
+  const slot = document.getElementById('nt-drawer-slot');
+  if (!slot) {
+    renderDetail();
+    return;
+  }
+  slot.innerHTML = renderDrawer();
+}
+
 function renderSidebar() {
   const el = document.getElementById('nt-sidebar');
   if (!el) return;
   const counts = _overview?.counts || { all: 0, pinned: 0, deleted: 0 };
   const canEditHousehold = Boolean(_overview?.me?.can_edit_household);
+  const canCreate = Boolean(targetCreateNotebook());
   const personalNbs = notebooksList().filter((n) => n.scope === 'personal');
   const householdNbs = notebooksList().filter((n) => n.scope === 'household');
   const tags = tagsList();
@@ -719,10 +949,20 @@ function renderSidebar() {
     list.map((nb) => {
       const active = _navMode === 'notebook' && _activeNotebookId === nb.id;
       return html`<div class="nt-nav-row">
-        <button type="button" class="nt-nav-btn ${active ? 'is-active' : ''}" data-nt-nav="notebook" data-nt-nb="${nb.id}">
+        <button
+          type="button"
+          class="nt-nav-btn ${active ? 'is-active' : ''}"
+          data-nt-nav="notebook"
+          data-nt-nb="${nb.id}"
+          aria-current="${active ? 'page' : 'false'}"
+        >
           <span class="nt-nav-label">
-            ${nb.mirror_enabled ? html`<span class="nt-mirror-dot" title="${t('nt.mirror_on_badge', 'Mirrored to folder')}"></span>` : ''}
-            <span>${nb.name}</span>
+            ${
+              nb.mirror_enabled
+                ? html`<span class="nt-mirror-dot" title="${t('nt.mirror_on_badge', 'Mirrored to folder')}"></span>`
+                : ntIcon('book', 'nt-svg-s nt-nav-ic')
+            }
+            <span class="nt-nav-name">${nb.name}</span>
           </span>
           <span class="nt-nav-count">${formatNumber(nb.note_count || 0)}</span>
         </button>
@@ -749,27 +989,64 @@ function renderSidebar() {
   };
 
   el.innerHTML = html`
+    <div class="nt-phone-top nt-phone-only">
+      <h2 class="nt-phone-h1">${appTitle()}</h2>
+    </div>
+
+    <div class="nt-side-cta">
+      <button
+        type="button"
+        id="nt-new-note-btn"
+        class="nt-btn nt-btn-primary nt-new-note-btn"
+        data-nt-act="new-note"
+        ${!canCreate || _busy ? raw('disabled') : raw('')}
+        title="${canCreate ? t('nt.new_note', 'New note') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
+      >
+        ${ntIcon('plus', 'nt-svg-s')}
+        <span>${t('nt.new_note', 'New note')}</span>
+      </button>
+    </div>
+
     <div class="nt-side-section">
-      <button type="button" class="nt-nav-btn ${_navMode === 'all' ? 'is-active' : ''}" data-nt-nav="all">
-        <span class="nt-nav-label">${t('nt.all_notes', 'All Notes')}</span>
+      <button
+        type="button"
+        class="nt-nav-btn ${_navMode === 'all' ? 'is-active' : ''}"
+        data-nt-nav="all"
+        aria-current="${_navMode === 'all' ? 'page' : 'false'}"
+      >
+        <span class="nt-nav-label">
+          ${ntIcon('note', 'nt-svg-s nt-nav-ic')}
+          <span class="nt-nav-name">${t('nt.all_notes', 'All Notes')}</span>
+        </span>
         <span class="nt-nav-count">${formatNumber(counts.all || 0)}</span>
       </button>
-      <button type="button" class="nt-nav-btn ${_navMode === 'pinned' ? 'is-active' : ''}" data-nt-nav="pinned">
-        <span class="nt-nav-label">${t('nt.pinned', 'Pinned')}</span>
+      <button
+        type="button"
+        class="nt-nav-btn ${_navMode === 'pinned' ? 'is-active' : ''}"
+        data-nt-nav="pinned"
+        aria-current="${_navMode === 'pinned' ? 'page' : 'false'}"
+      >
+        <span class="nt-nav-label">
+          ${ntIcon('pin', 'nt-svg-s nt-nav-ic')}
+          <span class="nt-nav-name">${t('nt.pinned', 'Pinned')}</span>
+        </span>
         <span class="nt-nav-count">${formatNumber(counts.pinned || 0)}</span>
       </button>
     </div>
 
     <div class="nt-side-section">
       <div class="nt-side-head">
-        <h2 class="nt-side-heading">${t('nt.my_notes', 'My Notes')}</h2>
+        <div class="nt-side-head-text">
+          <h2 class="nt-side-heading">${t('nt.my_notes', 'Mine')}</h2>
+          <span class="nt-side-sub">${t('nt.only_you', 'Only you')}</span>
+        </div>
         <button
           type="button"
           class="nt-side-add"
           data-nt-new-nb="personal"
-          title="${t('nt.new_notebook', 'New notebook')}"
+          title="${t('nt.new_personal_nb', 'New personal notebook')}"
           aria-label="${t('nt.new_personal_nb', 'New personal notebook')}"
-        >+ ${t('nt.new_short', 'New')}</button>
+        >${ntIcon('plus', 'nt-svg-s')}</button>
       </div>
       ${renderNbRows(personalNbs)}
       ${renderForm('personal')}
@@ -777,7 +1054,10 @@ function renderSidebar() {
 
     <div class="nt-side-section">
       <div class="nt-side-head">
-        <h2 class="nt-side-heading">${t('nt.household', 'Household')}</h2>
+        <div class="nt-side-head-text">
+          <h2 class="nt-side-heading">${t('nt.household', 'Household')}</h2>
+          <span class="nt-side-sub">${t('nt.everyone_at_home', 'Everyone at home')}</span>
+        </div>
         <button
           type="button"
           class="nt-side-add"
@@ -785,7 +1065,7 @@ function renderSidebar() {
           ${!canEditHousehold ? raw('disabled') : raw('')}
           title="${canEditHousehold ? t('nt.new_household_nb', 'New household notebook') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
           aria-label="${t('nt.new_household_nb', 'New household notebook')}"
-        >+ ${t('nt.new_short', 'New')}</button>
+        >${ntIcon('plus', 'nt-svg-s')}</button>
       </div>
       ${renderNbRows(householdNbs)}
       ${renderForm('household')}
@@ -795,7 +1075,9 @@ function renderSidebar() {
       tags.length
         ? html`<div class="nt-side-section">
             <div class="nt-side-head">
-              <h2 class="nt-side-heading">${t('nt.tags', 'Tags')}</h2>
+              <div class="nt-side-head-text">
+                <h2 class="nt-side-heading">${t('nt.tags', 'Tags')}</h2>
+              </div>
             </div>
             <div class="nt-tags-wrap">
               ${tags.map((tg) => {
@@ -804,7 +1086,11 @@ function renderSidebar() {
                   type="button"
                   class="nt-tag-pill ${active ? 'is-active' : ''}"
                   data-nt-tag="${tg.name}"
-                >#${tg.name} <span class="nt-nav-count">${formatNumber(tg.count || 0)}</span></button>`;
+                  aria-pressed="${active ? 'true' : 'false'}"
+                >
+                  <span>#${tg.name}</span>
+                  <span class="nt-tag-count">${formatNumber(tg.count || 0)}</span>
+                </button>`;
               })}
             </div>
           </div>`
@@ -812,13 +1098,29 @@ function renderSidebar() {
     }
 
     <div class="nt-side-footer">
-      <button type="button" class="nt-nav-btn ${_navMode === 'deleted' ? 'is-active' : ''}" data-nt-nav="deleted">
+      <button
+        type="button"
+        class="nt-foot-btn"
+        data-nt-act="new-notebook-footer"
+        title="${t('nt.new_notebook', 'New notebook')}"
+      >
+        ${ntIcon('plus', 'nt-svg-s')}
+        <span>${t('nt.new_notebook', 'New notebook')}</span>
+      </button>
+      <button
+        type="button"
+        class="nt-nav-btn ${_navMode === 'deleted' ? 'is-active' : ''}"
+        data-nt-nav="deleted"
+        aria-current="${_navMode === 'deleted' ? 'page' : 'false'}"
+      >
         <span class="nt-nav-label">
-          <span>${t('nt.recently_deleted', 'Recently Deleted')}</span>
+          ${ntIcon('trash', 'nt-svg-s nt-nav-ic')}
+          <span class="nt-nav-name">${t('nt.recently_deleted', 'Recently Deleted')}</span>
           <span class="nt-trash-badge">${t('nt.retention_badge', '30d')}</span>
         </span>
         <span class="nt-nav-count">${formatNumber(counts.deleted || 0)}</span>
       </button>
+      <p class="nt-zero-wake">${t('nt.zero_wake_note', 'Stored on the system drive · never wakes sleeping disks')}</p>
     </div>
   `;
 }
@@ -826,22 +1128,62 @@ function renderSidebar() {
 function renderList() {
   const itemsEl = document.getElementById('nt-list-items');
   const barSlot = document.getElementById('nt-nb-bar-slot');
+  const controlsSlot = document.getElementById('nt-list-controls');
+  const phoneTitleEl = document.getElementById('nt-phone-list-title');
+  const clearBtn = document.getElementById('nt-search-clear');
   if (!itemsEl || !barSlot) return;
+
   const nb = activeNotebook();
   const canCreate = Boolean(targetCreateNotebook());
-  const list = notesList();
+  const list = visibleNotes();
 
-  const newBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('nt-new-note-btn'));
-  if (newBtn) {
-    newBtn.disabled = !canCreate || _busy;
-    newBtn.title = canCreate
-      ? t('nt.new_note', 'New note')
-      : t('nt.household_readonly', 'Only adults can edit Household notebooks');
+  if (phoneTitleEl) phoneTitleEl.textContent = currentSectionLabel();
+  if (clearBtn) clearBtn.hidden = !_search.trim();
+
+  const phoneNewBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('nt-phone-new-btn'));
+  if (phoneNewBtn) phoneNewBtn.disabled = !canCreate || _busy;
+
+  if (controlsSlot) {
+    controlsSlot.innerHTML =
+      _navMode === 'deleted'
+        ? ''
+        : html`<div class="nt-list-controls">
+            <div class="nt-filter-pills" role="group" aria-label="${t('nt.filter_label', 'Filter notes')}">
+              <button
+                type="button"
+                class="nt-filter-pill ${_listFilter === 'all' ? 'is-active' : ''}"
+                data-nt-filter="all"
+                aria-pressed="${_listFilter === 'all' ? 'true' : 'false'}"
+              >${t('nt.filter_all', 'All')}</button>
+              <button
+                type="button"
+                class="nt-filter-pill ${_listFilter === 'pinned' ? 'is-active' : ''}"
+                data-nt-filter="pinned"
+                aria-pressed="${_listFilter === 'pinned' ? 'true' : 'false'}"
+              >${t('nt.pinned', 'Pinned')}</button>
+              <button
+                type="button"
+                class="nt-filter-pill ${_listFilter === 'checklists' ? 'is-active' : ''}"
+                data-nt-filter="checklists"
+                aria-pressed="${_listFilter === 'checklists' ? 'true' : 'false'}"
+              >${t('nt.filter_checklists', 'Checklists')}</button>
+            </div>
+            <button
+              type="button"
+              class="nt-sort-btn"
+              data-nt-act="toggle-sort"
+              aria-label="${t('nt.sort_label', 'Sort notes')}"
+              title="${t('nt.sort_label', 'Sort notes')}"
+            >
+              ${ntIcon('sort', 'nt-svg-xs')}
+              <span>${_listSort === 'title' ? t('nt.sort_title', 'A–Z') : t('nt.sort_updated', 'Newest')}</span>
+            </button>
+          </div>`;
   }
 
   const renameBar =
     _nbForm && _nbForm.mode === 'rename' && nb && _nbForm.notebookId === nb.id
-      ? html`<form class="nt-nb-form" data-nt-nb-form="1">
+      ? html`<form class="nt-nb-form nt-nb-form-inline" data-nt-nb-form="1">
           <input
             type="text"
             class="nt-input"
@@ -867,21 +1209,24 @@ function renderList() {
             <div class="nt-nb-bar-acts">
               <button
                 type="button"
-                class="nt-btn"
+                class="nt-ghost-btn"
                 data-nt-act="rename-nb"
                 ${!nb.can_edit ? raw('disabled') : raw('')}
                 title="${nb.can_edit ? t('nt.rename_notebook', 'Rename notebook') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
               >${t('nt.rename', 'Rename')}</button>
               <button
                 type="button"
-                class="nt-btn ${nb.mirror_enabled ? 'nt-btn-active' : ''}"
+                class="nt-ghost-btn ${nb.mirror_enabled ? 'is-active' : ''}"
                 data-nt-act="open-mirror"
                 ${!nb.can_edit ? raw('disabled') : raw('')}
                 title="${nb.can_edit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.household_readonly', 'Only adults can edit Household notebooks')}"
-              >.md</button>
+              >
+                ${nb.mirror_enabled ? html`<span class="nt-mirror-dot"></span>` : ntIcon('folder', 'nt-svg-xs')}
+                <span>${t('nt.mirror_short', 'Mirror')}</span>
+              </button>
               <button
                 type="button"
-                class="nt-btn nt-btn-danger"
+                class="nt-ghost-btn is-danger"
                 data-nt-act="delete-nb"
                 ${!nb.can_edit || nbSiblingCount <= 1 ? raw('disabled') : raw('')}
                 title="${!nb.can_edit ? t('nt.household_readonly', 'Only adults can edit Household notebooks') : nbSiblingCount <= 1 ? t('nt.last_notebook_hint', 'Keep at least one notebook in this section') : t('nt.delete_notebook', 'Delete notebook')}"
@@ -903,20 +1248,40 @@ function renderList() {
         : list.length
           ? list.map((n) => {
               const selected = n.id === _selectedId;
+              const total = Number(n.checklist_total || 0);
+              const done = Number(n.checklist_done || 0);
+              const allDone = total > 0 && done >= total;
               return html`<button
                 type="button"
                 class="nt-card ${selected ? 'is-selected' : ''}"
                 data-nt-select="${n.id}"
+                aria-current="${selected ? 'true' : 'false'}"
               >
                 <div class="nt-card-head">
                   <span class="nt-card-title">${n.title || t('nt.untitled', 'Untitled note')}</span>
-                  ${n.pinned ? html`<span class="nt-pin-mark">${t('nt.pinned_badge', 'Pinned')}</span>` : ''}
+                  ${
+                    n.pinned
+                      ? html`<span class="nt-pin-mark" title="${t('nt.pinned_badge', 'Pinned')}">
+                          ${ntIcon('pin', 'nt-svg-xs')}
+                          <span>${t('nt.pinned_badge', 'Pinned')}</span>
+                        </span>`
+                      : ''
+                  }
                 </div>
                 <div class="nt-card-excerpt">${n.excerpt || t('nt.no_excerpt', 'No additional text')}</div>
                 <div class="nt-card-meta">
-                  <span>${formatDate(n.updated_at)}</span>
-                  ${n.checklist_total > 0 ? html`<span class="nt-chip">${formatNumber(n.checklist_done)}/${formatNumber(n.checklist_total)}</span>` : ''}
-                  ${(n.tags || []).slice(0, 3).map((tg) => html`<span class="nt-chip">#${tg}</span>`)}
+                  <span class="nt-card-date">${formatNoteDate(n.updated_at)}</span>
+                  ${
+                    total > 0
+                      ? html`<span class="nt-check-pill ${allDone ? 'is-done' : ''}">
+                          ${t('nt.check_progress', '{done}/{total} done', {
+                            done: formatNumber(done),
+                            total: formatNumber(total),
+                          })}
+                        </span>`
+                      : ''
+                  }
+                  ${(n.tags || []).slice(0, 2).map((tg) => html`<span class="nt-chip">#${tg}</span>`)}
                 </div>
               </button>`;
             })
@@ -934,28 +1299,36 @@ function renderDrawer() {
     const canEdit = Boolean(_draft?.can_edit);
     return html`<aside class="nt-drawer" aria-label="${t('nt.history', 'Revision history')}">
       <div class="nt-drawer-head">
-        <h3 class="nt-drawer-title">${t('nt.history_count', 'History ({n, plural, one {# revision} other {# revisions}})', { n: _revisions.length })}</h3>
-        <button type="button" class="nt-btn" data-nt-act="close-drawer" aria-label="${t('nt.close', 'Close')}">×</button>
+        <div class="nt-drawer-head-text">
+          <h2 class="nt-drawer-title">${t('nt.history_count', 'History ({n, plural, one {# revision} other {# revisions}})', { n: _revisions.length })}</h2>
+        </div>
+        <button type="button" class="nt-icon-btn" data-nt-act="close-drawer" aria-label="${t('nt.close', 'Close')}">
+          ${ntIcon('x', 'nt-svg-s')}
+        </button>
       </div>
       <div class="nt-drawer-body">
         ${
           _revisions.length
-            ? _revisions.map(
-                (r) => html`<div class="nt-rev-card">
-                  <div class="nt-rev-meta">${formatDateTime(r.saved_at)}</div>
-                  <div class="nt-rev-title">${r.title || t('nt.untitled', 'Untitled note')}</div>
-                  <div class="nt-rev-excerpt">${r.excerpt || t('nt.no_excerpt', 'No additional text')}</div>
-                  <div>
-                    <button
-                      type="button"
-                      class="nt-btn"
-                      data-nt-restore-rev="${r.id}"
-                      ${!canEdit || _busy ? raw('disabled') : raw('')}
-                      title="${canEdit ? t('nt.restore_rev', 'Restore this revision') : t('nt.read_only', 'Read-only')}"
-                    >${t('nt.restore', 'Restore')}</button>
-                  </div>
-                </div>`
-              )
+            ? html`<ol class="nt-rev-timeline">
+                ${_revisions.map(
+                  (r) => html`<li class="nt-rev-item">
+                    <div class="nt-rev-card">
+                      <div class="nt-rev-meta">${formatDateTime(r.saved_at)}</div>
+                      <div class="nt-rev-title">${r.title || t('nt.untitled', 'Untitled note')}</div>
+                      <div class="nt-rev-excerpt">${r.excerpt || t('nt.no_excerpt', 'No additional text')}</div>
+                      <div class="nt-rev-acts">
+                        <button
+                          type="button"
+                          class="nt-btn nt-btn-primary nt-btn-sm"
+                          data-nt-restore-rev="${r.id}"
+                          ${!canEdit || _busy ? raw('disabled') : raw('')}
+                          title="${canEdit ? t('nt.restore_rev', 'Restore this revision') : t('nt.read_only', 'Read-only')}"
+                        >${t('nt.restore', 'Restore')}</button>
+                      </div>
+                    </div>
+                  </li>`
+                )}
+              </ol>`
             : html`<p class="nt-help">${t('nt.no_history', 'Automatic snapshots appear here after you edit this note.')}</p>`
         }
       </div>
@@ -964,12 +1337,21 @@ function renderDrawer() {
 
   if (_drawer === 'mirror' && _mirrorForm) {
     const nb = notebooksList().find((x) => x.id === _mirrorForm?.notebookId);
+    const isOn = Boolean(nb?.mirror_enabled);
     return html`<aside class="nt-drawer" aria-label="${t('nt.mirror_settings', 'Markdown folder mirror')}">
       <div class="nt-drawer-head">
-        <h3 class="nt-drawer-title">${t('nt.mirror_settings', 'Markdown folder mirror')}</h3>
-        <button type="button" class="nt-btn" data-nt-act="close-drawer" aria-label="${t('nt.close', 'Close')}">×</button>
+        <div class="nt-drawer-head-text">
+          <h2 class="nt-drawer-title">${t('nt.mirror_settings', 'Markdown folder mirror')}</h2>
+        </div>
+        <button type="button" class="nt-icon-btn" data-nt-act="close-drawer" aria-label="${t('nt.close', 'Close')}">
+          ${ntIcon('x', 'nt-svg-s')}
+        </button>
       </div>
       <div class="nt-drawer-body">
+        <div class="nt-mirror-status ${isOn ? 'is-on' : ''}">
+          <span class="nt-mirror-status-dot"></span>
+          <span>${isOn ? t('nt.mirror_status_on', 'Mirroring is on') : t('nt.mirror_status_off', 'Mirroring is off')}</span>
+        </div>
         <p class="nt-help">
           ${t('nt.mirror_help', 'Optionally mirror notes in "{name}" as .md files into a share folder. Drives are never woken unless mirroring is turned on.', { name: nb?.name || '' })}
         </p>
@@ -991,7 +1373,7 @@ function renderDrawer() {
             placeholder="${t('nt.mirror_folder_ph', '/mnt/user/Documents/Notes')}"
           />
         </label>
-        <div class="nt-toolbar-left">
+        <div class="nt-drawer-acts">
           <button
             type="button"
             class="nt-btn nt-btn-primary"
@@ -1016,16 +1398,22 @@ function renderDrawer() {
 function renderTrashPane() {
   return html`<div class="nt-trash-pane">
     <div class="nt-trash-head">
-      <div>
-        <h2 class="nt-trash-title">${t('nt.recently_deleted', 'Recently Deleted')}</h2>
-        <p class="nt-help">${t('nt.deleted_sub', 'Deleted notes stay recoverable here for 30 days.')}</p>
+      <div class="nt-trash-head-left">
+        <button type="button" class="nt-back-btn nt-phone-only" data-nt-step-to="nav">
+          ${ntIcon('back', 'nt-svg-s')}
+          <span>${t('nt.back_notebooks', 'Notebooks')}</span>
+        </button>
+        <div>
+          <h2 class="nt-trash-title">${t('nt.recently_deleted', 'Recently Deleted')}</h2>
+          <p class="nt-help">${t('nt.deleted_sub', 'Deleted notes stay recoverable here for 30 days.')}</p>
+        </div>
       </div>
       <button
         type="button"
         class="nt-btn nt-btn-danger"
         data-nt-act="empty-deleted"
         ${!_deleted.length || _busy ? raw('disabled') : raw('')}
-        title="${_deleted.length ? t('nt.empty_deleted', 'Empty Recently Deleted') : t('nt.no_deleted', 'Recently deleted is empty')}"
+        title="${_deleted.length ? t('nt.empty_deleted', 'Empty') : t('nt.no_deleted', 'Recently Deleted is empty')}"
       >${t('nt.empty_deleted', 'Empty')}</button>
     </div>
     ${
@@ -1057,7 +1445,7 @@ function renderTrashPane() {
             )}
           </div>`
         : html`<div class="nt-empty">
-            <p class="nt-empty-title">${t('nt.no_deleted', 'Recently deleted is empty')}</p>
+            <p class="nt-empty-title">${t('nt.no_deleted', 'Recently Deleted is empty')}</p>
             <p class="nt-empty-sub">${t('nt.deleted_sub', 'Deleted notes stay recoverable here for 30 days.')}</p>
           </div>`
     }
@@ -1071,7 +1459,9 @@ function renderDetail() {
   const errBanner = _errorMsg
     ? html`<div class="nt-banner-error" role="alert">
         <span>${_errorMsg}</span>
-        <button type="button" class="nt-btn" data-nt-act="dismiss-error" aria-label="${t('nt.close', 'Close')}">×</button>
+        <button type="button" class="nt-icon-btn" data-nt-act="dismiss-error" aria-label="${t('nt.close', 'Close')}">
+          ${ntIcon('x', 'nt-svg-s')}
+        </button>
       </div>`
     : '';
 
@@ -1081,13 +1471,28 @@ function renderDetail() {
   }
 
   if (!_draft) {
+    const canCreate = Boolean(targetCreateNotebook());
     el.innerHTML = html`${errBanner}
+      <div class="nt-toolbar nt-phone-only">
+        <button type="button" class="nt-back-btn" data-nt-step-to="list">
+          ${ntIcon('back', 'nt-svg-s')}
+          <span>${t('nt.back_notes', 'Notes')}</span>
+        </button>
+      </div>
       <div class="nt-workspace">
         <div class="nt-empty">
           <h2 class="nt-empty-title">${t('nt.pick_note', 'Select a note')}</h2>
           <p class="nt-empty-sub">${t('nt.pick_note_sub', 'Choose a note from the list or start a new Markdown note.')}</p>
+          ${
+            canCreate
+              ? html`<button type="button" class="nt-btn nt-btn-primary" data-nt-act="new-note">
+                  ${ntIcon('plus', 'nt-svg-s')}
+                  <span>${t('nt.new_note', 'New note')}</span>
+                </button>`
+              : ''
+          }
         </div>
-        ${renderDrawer()}
+        <div id="nt-drawer-slot" class="nt-drawer-slot">${renderDrawer()}</div>
       </div>`;
     return;
   }
@@ -1095,122 +1500,194 @@ function renderDetail() {
   const canEdit = Boolean(_draft.can_edit);
   const showEditor = _viewMode === 'edit' || _viewMode === 'split';
   const showPreview = _viewMode === 'preview' || _viewMode === 'split';
-  const gridCls = _viewMode === 'split' ? 'nt-editor-grid is-split' : 'nt-editor-grid';
-  const scopeLabel = _draft.scope === 'household' ? t('nt.household', 'Household') : t('nt.my_notes', 'My Notes');
+  const gridCls = _viewMode === 'split' ? 'nt-editor-grid is-split' : 'nt-editor-grid is-single';
+  const scopeLabel = _draft.scope === 'household' ? t('nt.household', 'Household') : t('nt.my_notes', 'Mine');
+  const noteNb = notebooksList().find((x) => x.id === _draft?.notebook_id);
+  const mirrorOn = Boolean(noteNb?.mirror_enabled);
 
   el.innerHTML = html`
     ${errBanner}
     <div class="nt-toolbar">
       <div class="nt-toolbar-left">
-        <span class="nt-chip">${scopeLabel} · ${_draft.notebook_name || ''}</span>
-        <span id="nt-save-status" class="nt-status">${canEdit ? (_saving ? t('nt.saving', 'Saving…') : _dirty ? t('nt.unsaved', 'Unsaved changes') : t('nt.saved_status', 'Saved')) : t('nt.read_only', 'Read-only')}</span>
+        <button type="button" class="nt-back-btn nt-phone-only" data-nt-step-to="list">
+          ${ntIcon('back', 'nt-svg-s')}
+          <span>${t('nt.back_notes', 'Notes')}</span>
+        </button>
+        <div class="nt-crumb">
+          <span class="nt-crumb-scope">${scopeLabel}</span>
+          ${_draft.notebook_name ? html`<span class="nt-crumb-sep" aria-hidden="true">›</span><span class="nt-crumb-nb">${_draft.notebook_name}</span>` : ''}
+        </div>
+        <span id="nt-save-status" class="nt-status">${renderStatusHtml()}</span>
       </div>
       <div class="nt-toolbar-right">
         <div class="nt-seg" role="group" aria-label="${t('nt.view_mode', 'Editor view')}">
-          <button type="button" class="nt-seg-btn ${_viewMode === 'edit' ? 'is-active' : ''}" data-nt-view="edit">${t('nt.mode_edit', 'Edit')}</button>
-          <button type="button" class="nt-seg-btn ${_viewMode === 'split' ? 'is-active' : ''}" data-nt-view="split">${t('nt.mode_split', 'Split')}</button>
-          <button type="button" class="nt-seg-btn ${_viewMode === 'preview' ? 'is-active' : ''}" data-nt-view="preview">${t('nt.mode_preview', 'Preview')}</button>
+          <button
+            type="button"
+            class="nt-seg-btn ${_viewMode === 'edit' ? 'is-active' : ''}"
+            data-nt-view="edit"
+            aria-pressed="${_viewMode === 'edit' ? 'true' : 'false'}"
+          >${t('nt.mode_edit', 'Write')}</button>
+          <button
+            type="button"
+            class="nt-seg-btn ${_viewMode === 'preview' ? 'is-active' : ''}"
+            data-nt-view="preview"
+            aria-pressed="${_viewMode === 'preview' ? 'true' : 'false'}"
+          >${t('nt.mode_preview', 'Preview')}</button>
+          <button
+            type="button"
+            class="nt-seg-btn ${_viewMode === 'split' ? 'is-active' : ''}"
+            data-nt-view="split"
+            aria-pressed="${_viewMode === 'split' ? 'true' : 'false'}"
+          >${t('nt.mode_split', 'Split')}</button>
         </div>
-        <button
-          type="button"
-          class="nt-btn"
-          data-nt-act="add-check"
-          ${!canEdit ? raw('disabled') : raw('')}
-          title="${canEdit ? t('nt.insert_checklist', 'Insert checklist item') : t('nt.read_only', 'Read-only')}"
-        >+ ${t('nt.checklist_short', 'Task')}</button>
-        <button
-          type="button"
-          class="nt-btn ${_draft.pinned ? 'nt-btn-active' : ''}"
-          data-nt-act="pin"
-          ${!canEdit || _busy ? raw('disabled') : raw('')}
-          title="${canEdit ? (_draft.pinned ? t('nt.unpin', 'Unpin note') : t('nt.pin', 'Pin note')) : t('nt.read_only', 'Read-only')}"
-        >${_draft.pinned ? t('nt.pinned_badge', 'Pinned') : t('nt.pin_short', 'Pin')}</button>
-        <button
-          type="button"
-          class="nt-btn ${_drawer === 'history' ? 'nt-btn-active' : ''}"
-          data-nt-act="toggle-history"
-          title="${t('nt.history', 'Revision history')}"
-        >${t('nt.history_short', 'History')}</button>
-        <button
-          type="button"
-          class="nt-btn"
-          data-nt-act="open-note-mirror"
-          ${!canEdit ? raw('disabled') : raw('')}
-          title="${canEdit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.read_only', 'Read-only')}"
-        >${t('nt.mirror_short', 'Mirror')}</button>
-        <button
-          type="button"
-          class="nt-btn"
-          data-nt-act="export-md"
-          title="${t('nt.export_md', 'Export as .md')}"
-        >${t('nt.export_short', 'Export .md')}</button>
-        <button
-          type="button"
-          class="nt-btn nt-btn-danger"
-          data-nt-act="delete-note"
-          ${!canEdit || _busy ? raw('disabled') : raw('')}
-          title="${canEdit ? t('nt.delete_note', 'Move note to Recently Deleted') : t('nt.read_only', 'Read-only')}"
-        >${t('nt.delete', 'Delete')}</button>
-      </div>
-    </div>
 
-    <div class="nt-editor-head">
-      <input
-        type="text"
-        id="nt-title-input"
-        class="nt-title-input"
-        maxlength="240"
-        value="${_draft.title}"
-        placeholder="${t('nt.title_ph', 'Note title')}"
-        aria-label="${t('nt.title_ph', 'Note title')}"
-        ${!canEdit ? raw('readonly') : raw('')}
-      />
-      <div class="nt-tag-bar">
-        ${(_draft.tags || []).map(
-          (tg) => html`<span class="nt-tag-chip">
-            #${tg}
-            ${
-              canEdit
-                ? html`<button type="button" class="nt-tag-rm" data-nt-rm-tag="${tg}" aria-label="${t('nt.remove_tag', 'Remove tag {tag}', { tag: tg })}">×</button>`
-                : ''
-            }
-          </span>`
-        )}
-        ${
-          canEdit
-            ? html`<input
-                type="text"
-                id="nt-tag-input"
-                class="nt-tag-input"
-                maxlength="40"
-                placeholder="${t('nt.add_tag_ph', '+ Add #tag')}"
-                aria-label="${t('nt.add_tag_ph', '+ Add #tag')}"
-              />`
-            : ''
-        }
+        <div class="nt-tool-group">
+          <button
+            type="button"
+            class="nt-ghost-btn ${_draft.pinned ? 'is-active' : ''}"
+            data-nt-act="pin"
+            aria-pressed="${_draft.pinned ? 'true' : 'false'}"
+            ${!canEdit || _busy ? raw('disabled') : raw('')}
+            title="${canEdit ? (_draft.pinned ? t('nt.unpin', 'Unpin note') : t('nt.pin', 'Pin note')) : t('nt.read_only', 'Read-only')}"
+          >
+            ${ntIcon('pin', 'nt-svg-xs')}
+            <span>${_draft.pinned ? t('nt.pinned_badge', 'Pinned') : t('nt.pin_short', 'Pin')}</span>
+          </button>
+          <button
+            type="button"
+            class="nt-ghost-btn ${_drawer === 'history' ? 'is-active' : ''}"
+            data-nt-act="toggle-history"
+            aria-pressed="${_drawer === 'history' ? 'true' : 'false'}"
+            title="${t('nt.history', 'Revision history')}"
+          >
+            ${ntIcon('history', 'nt-svg-xs')}
+            <span>${t('nt.history_short', 'History')}</span>
+          </button>
+          <button
+            type="button"
+            class="nt-ghost-btn ${_drawer === 'mirror' || mirrorOn ? 'is-active' : ''}"
+            data-nt-act="open-note-mirror"
+            aria-pressed="${_drawer === 'mirror' ? 'true' : 'false'}"
+            ${!canEdit ? raw('disabled') : raw('')}
+            title="${canEdit ? t('nt.mirror_settings', 'Markdown folder mirror') : t('nt.read_only', 'Read-only')}"
+          >
+            ${mirrorOn ? html`<span class="nt-mirror-dot"></span>` : ntIcon('folder', 'nt-svg-xs')}
+            <span>${t('nt.mirror_short', 'Mirror')}</span>
+          </button>
+          <button
+            type="button"
+            class="nt-ghost-btn"
+            data-nt-act="export-md"
+            title="${t('nt.export_md', 'Export as .md')}"
+          >
+            ${ntIcon('download', 'nt-svg-xs')}
+            <span>${t('nt.export_short', 'Export .md')}</span>
+          </button>
+          <button
+            type="button"
+            class="nt-ghost-btn is-danger"
+            data-nt-act="delete-note"
+            ${!canEdit || _busy ? raw('disabled') : raw('')}
+            title="${canEdit ? t('nt.delete_note', 'Move note to Recently Deleted') : t('nt.read_only', 'Read-only')}"
+          >
+            ${ntIcon('trash', 'nt-svg-xs')}
+            <span>${t('nt.delete', 'Delete')}</span>
+          </button>
+        </div>
       </div>
     </div>
 
     <div class="nt-workspace">
-      <div class="${gridCls}">
-        ${
-          showEditor
-            ? html`<textarea
-                id="nt-body-input"
-                class="nt-textarea"
-                placeholder="${t('nt.body_ph', 'Write in Markdown… Use - [ ] for interactive checklists and #tags.')}"
-                aria-label="${t('nt.body_label', 'Note content')}"
-                ${!canEdit ? raw('readonly') : raw('')}
-              >${_draft.body}</textarea>`
-            : ''
-        }
-        ${
-          showPreview
-            ? html`<div id="nt-preview-pane" class="nt-preview" role="region" aria-label="${t('nt.preview_label', 'Note preview')}">${raw(renderNotePreviewHtml(_draft.body || '', canEdit))}</div>`
-            : ''
-        }
+      <div class="nt-canvas-col">
+        <div class="nt-editor-head ${_viewMode === 'split' ? '' : 'is-measure'}">
+          <input
+            type="text"
+            id="nt-title-input"
+            class="nt-title-input"
+            maxlength="240"
+            value="${_draft.title}"
+            placeholder="${t('nt.title_ph', 'Note title')}"
+            aria-label="${t('nt.title_ph', 'Note title')}"
+            ${!canEdit ? raw('readonly') : raw('')}
+          />
+          <div class="nt-tag-bar">
+            ${(_draft.tags || []).map(
+              (tg) => html`<span class="nt-tag-chip">
+                <span>#${tg}</span>
+                ${
+                  canEdit
+                    ? html`<button type="button" class="nt-tag-rm" data-nt-rm-tag="${tg}" aria-label="${t('nt.remove_tag', 'Remove tag {tag}', { tag: tg })}">${ntIcon('x', 'nt-svg-xxs')}</button>`
+                    : ''
+                }
+              </span>`
+            )}
+            ${
+              canEdit
+                ? html`<input
+                    type="text"
+                    id="nt-tag-input"
+                    class="nt-tag-input"
+                    maxlength="40"
+                    placeholder="${t('nt.add_tag_ph', '+ Tag')}"
+                    aria-label="${t('nt.add_tag_ph', '+ Tag')}"
+                  />`
+                : ''
+            }
+          </div>
+          ${
+            canEdit && showEditor
+              ? html`<div class="nt-fmt-bar" role="toolbar" aria-label="${t('nt.fmt_bar', 'Formatting')}">
+                  <button type="button" class="nt-fmt-btn" data-nt-fmt="heading" title="${t('nt.fmt_heading', 'Heading')}">
+                    ${ntIcon('heading', 'nt-svg-xs')}
+                    <span>${t('nt.fmt_heading', 'Heading')}</span>
+                  </button>
+                  <button type="button" class="nt-fmt-btn" data-nt-fmt="bold" title="${t('nt.fmt_bold', 'Bold')}">
+                    ${ntIcon('bold', 'nt-svg-xs')}
+                    <span>${t('nt.fmt_bold', 'Bold')}</span>
+                  </button>
+                  <button type="button" class="nt-fmt-btn" data-nt-fmt="italic" title="${t('nt.fmt_italic', 'Italic')}">
+                    ${ntIcon('italic', 'nt-svg-xs')}
+                    <span>${t('nt.fmt_italic', 'Italic')}</span>
+                  </button>
+                  <button type="button" class="nt-fmt-btn" data-nt-act="add-check" title="${t('nt.insert_checklist', 'Insert checklist item')}">
+                    ${ntIcon('checklist', 'nt-svg-xs')}
+                    <span>${t('nt.checklist_short', 'Checklist')}</span>
+                  </button>
+                  <button type="button" class="nt-fmt-btn" data-nt-fmt="code" title="${t('nt.fmt_code', 'Code')}">
+                    ${ntIcon('code', 'nt-svg-xs')}
+                    <span>${t('nt.fmt_code', 'Code')}</span>
+                  </button>
+                  <button type="button" class="nt-fmt-btn" data-nt-fmt="link" title="${t('nt.fmt_link', 'Link')}">
+                    ${ntIcon('link', 'nt-svg-xs')}
+                    <span>${t('nt.fmt_link', 'Link')}</span>
+                  </button>
+                </div>`
+              : ''
+          }
+        </div>
+
+        <div class="${gridCls}">
+          ${
+            showEditor
+              ? html`<div class="nt-editor-pane">
+                  <textarea
+                    id="nt-body-input"
+                    class="nt-textarea"
+                    placeholder="${t('nt.body_ph', 'Write in Markdown… Use - [ ] for interactive checklists and #tags.')}"
+                    aria-label="${t('nt.body_label', 'Note content')}"
+                    ${!canEdit ? raw('readonly') : raw('')}
+                  >${_draft.body}</textarea>
+                </div>`
+              : ''
+          }
+          ${
+            showPreview
+              ? html`<div id="nt-preview-pane" class="nt-preview" role="region" aria-label="${t('nt.preview_label', 'Note preview')}">${raw(renderNotePreviewHtml(_draft.body || '', canEdit))}</div>`
+              : ''
+          }
+        </div>
       </div>
-      ${renderDrawer()}
+      <div id="nt-drawer-slot" class="nt-drawer-slot">${renderDrawer()}</div>
     </div>
   `;
 }
@@ -1242,26 +1719,48 @@ function ensureWindow() {
           ${ctl('close', 'win-btn-close', 'diagnostics.close_btn', 'Close')}
         </div>
       </div>
-      <div class="nt-shell">
+      <div id="nt-shell" class="nt-shell" data-nt-step="${_phoneStep}">
         <nav id="nt-sidebar" class="nt-sidebar" aria-label="${t('nt.notebooks_nav', 'Notebooks')}"></nav>
         <section id="nt-list-pane" class="nt-list-pane" aria-label="${t('nt.notes_list', 'Notes list')}">
-          <div class="nt-list-top">
-            <input
-              type="search"
-              id="nt-search-input"
-              class="nt-search"
-              value=""
-              placeholder="${t('nt.search_ph', 'Search notes…')}"
-              aria-label="${t('nt.search_ph', 'Search notes…')}"
-            />
+          <div class="nt-phone-list-head nt-phone-only">
+            <button type="button" class="nt-back-btn" data-nt-step-to="nav">
+              ${ntIcon('back', 'nt-svg-s')}
+              <span>${t('nt.back_notebooks', 'Notebooks')}</span>
+            </button>
+            <strong id="nt-phone-list-title" class="nt-phone-list-title">${appTitle()}</strong>
             <button
               type="button"
-              id="nt-new-note-btn"
-              class="nt-btn nt-btn-primary"
+              id="nt-phone-new-btn"
+              class="nt-btn nt-btn-primary nt-btn-sm"
               data-nt-act="new-note"
               title="${t('nt.new_note', 'New note')}"
-            >+ ${t('nt.new_note_short', 'Note')}</button>
+            >
+              ${ntIcon('plus', 'nt-svg-xs')}
+              <span>${t('nt.new_note_short', 'Note')}</span>
+            </button>
           </div>
+          <div class="nt-list-top">
+            <div class="nt-search-wrap">
+              ${ntIcon('search', 'nt-svg-s nt-search-ic')}
+              <input
+                type="search"
+                id="nt-search-input"
+                class="nt-search"
+                value=""
+                placeholder="${t('nt.search_ph', 'Search notes…')}"
+                aria-label="${t('nt.search_ph', 'Search notes…')}"
+              />
+              <button
+                type="button"
+                id="nt-search-clear"
+                class="nt-search-clear"
+                data-nt-act="clear-search"
+                aria-label="${t('nt.clear_search', 'Clear search')}"
+                hidden
+              >${ntIcon('x', 'nt-svg-xs')}</button>
+            </div>
+          </div>
+          <div id="nt-list-controls"></div>
           <div id="nt-nb-bar-slot"></div>
           <div id="nt-list-items" class="nt-list"></div>
         </section>
@@ -1292,6 +1791,8 @@ function bindWindowEvents(win) {
     if (!(target instanceof HTMLElement)) return;
     if (target.id === 'nt-search-input' && target instanceof HTMLInputElement) {
       _search = target.value;
+      const clearBtn = document.getElementById('nt-search-clear');
+      if (clearBtn) clearBtn.hidden = !_search.trim();
       if (_searchTimer) clearTimeout(_searchTimer);
       _searchTimer = setTimeout(() => {
         _searchTimer = null;
@@ -1310,6 +1811,7 @@ function bindWindowEvents(win) {
     if (target.id === 'nt-title-input' && target instanceof HTMLInputElement && _draft && _draft.can_edit) {
       _draft.title = target.value;
       _dirty = true;
+      _justSaved = false;
       renderStatusText();
       scheduleAutosave();
       return;
@@ -1317,6 +1819,7 @@ function bindWindowEvents(win) {
     if (target.id === 'nt-body-input' && target instanceof HTMLTextAreaElement && _draft && _draft.can_edit) {
       _draft.body = target.value;
       _dirty = true;
+      _justSaved = false;
       renderStatusText();
       renderPreviewOnly();
       scheduleAutosave();
@@ -1351,6 +1854,7 @@ function bindWindowEvents(win) {
       if (clean && !_draft.tags.includes(clean)) {
         _draft.tags = [..._draft.tags, clean];
         _dirty = true;
+        _justSaved = false;
         target.value = '';
         renderDetail();
         void saveDraftNow({ silent: true });
@@ -1379,6 +1883,17 @@ function bindWindowEvents(win) {
       return;
     }
 
+    const stepTo = target.closest('[data-nt-step-to]')?.getAttribute('data-nt-step-to');
+    if (stepTo === 'nav' || stepTo === 'list' || stepTo === 'detail') {
+      _drawer = 'none';
+      setPhoneStep(stepTo);
+      if (stepTo === 'nav' && _navMode === 'deleted') {
+        _navMode = 'all';
+        void loadOverview();
+      }
+      return;
+    }
+
     const navBtn = target.closest('[data-nt-nav]');
     if (navBtn) {
       const mode = navBtn.getAttribute('data-nt-nav') || 'all';
@@ -1387,25 +1902,30 @@ function bindWindowEvents(win) {
         if (_dirty) await saveDraftNow({ silent: true });
         _drawer = 'none';
         _nbForm = null;
+        _listFilter = 'all';
         if (mode === 'deleted') {
           _navMode = 'deleted';
           _activeNotebookId = '';
           _activeTag = '';
+          setPhoneStep('detail');
           await loadDeleted();
         } else if (mode === 'notebook') {
           _navMode = 'notebook';
           _activeNotebookId = nbId;
           _activeTag = '';
+          setPhoneStep('list');
           await loadOverview();
         } else if (mode === 'pinned') {
           _navMode = 'pinned';
           _activeNotebookId = '';
           _activeTag = '';
+          setPhoneStep('list');
           await loadOverview();
         } else {
           _navMode = 'all';
           _activeNotebookId = '';
           _activeTag = '';
+          setPhoneStep('list');
           await loadOverview();
         }
       })();
@@ -1420,8 +1940,20 @@ function bindWindowEvents(win) {
         _navMode = 'tag';
         _activeTag = tg;
         _activeNotebookId = '';
+        _listFilter = 'all';
+        setPhoneStep('list');
         await loadOverview();
       })();
+      return;
+    }
+
+    const filterBtn = target.closest('[data-nt-filter]');
+    if (filterBtn) {
+      const f = filterBtn.getAttribute('data-nt-filter');
+      if (f === 'all' || f === 'pinned' || f === 'checklists') {
+        _listFilter = f;
+        renderList();
+      }
       return;
     }
 
@@ -1437,7 +1969,9 @@ function bindWindowEvents(win) {
     const selectCard = target.closest('[data-nt-select]');
     if (selectCard) {
       const id = selectCard.getAttribute('data-nt-select') || '';
-      if (!id || id === _selectedId) return;
+      if (!id) return;
+      setPhoneStep('detail');
+      if (id === _selectedId) return;
       void (async () => {
         if (_dirty) await saveDraftNow({ silent: true });
         _selectedId = id;
@@ -1459,10 +1993,17 @@ function bindWindowEvents(win) {
       return;
     }
 
+    const fmtBtn = target.closest('[data-nt-fmt]')?.getAttribute('data-nt-fmt');
+    if (fmtBtn === 'heading' || fmtBtn === 'bold' || fmtBtn === 'italic' || fmtBtn === 'code' || fmtBtn === 'link') {
+      applyMarkdownFormat(fmtBtn);
+      return;
+    }
+
     const rmTag = target.closest('[data-nt-rm-tag]')?.getAttribute('data-nt-rm-tag');
     if (rmTag && _draft && _draft.can_edit) {
       _draft.tags = (_draft.tags || []).filter((x) => x !== rmTag);
       _dirty = true;
+      _justSaved = false;
       renderDetail();
       void saveDraftNow({ silent: true });
       return;
@@ -1487,7 +2028,7 @@ function bindWindowEvents(win) {
           await loadRevisions(_selectedId);
         } catch (err) {
           if (!isOpen()) return;
-          _errorMsg = (err && err.message) || t('nt.restore_failed', 'Could not restore revision.');
+          _errorMsg = (err && err.message) || t('nt.restore_failed', 'Could not restore note.');
           renderDetail();
         } finally {
           _busy = false;
@@ -1552,6 +2093,23 @@ function bindWindowEvents(win) {
     if (!act) return;
     if (act === 'new-note') {
       void createNewNote();
+    } else if (act === 'new-notebook-footer') {
+      _nbForm = { mode: 'create', scope: 'personal', notebookId: '', name: '' };
+      renderSidebar();
+      /** @type {HTMLInputElement | null} */ (document.getElementById('nt-nb-name-input'))?.focus();
+    } else if (act === 'clear-search') {
+      _search = '';
+      const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-search-input'));
+      if (searchEl) {
+        searchEl.value = '';
+        searchEl.focus();
+      }
+      const clearBtn = document.getElementById('nt-search-clear');
+      if (clearBtn) clearBtn.hidden = true;
+      if (_navMode !== 'deleted') void loadOverview({ preserveDraft: true, skipDetailRender: true });
+    } else if (act === 'toggle-sort') {
+      _listSort = _listSort === 'updated' ? 'title' : 'updated';
+      renderList();
     } else if (act === 'cancel-nb-form') {
       _nbForm = null;
       renderAll();
@@ -1569,6 +2127,7 @@ function bindWindowEvents(win) {
       if (nb && nb.can_edit) {
         _mirrorForm = { notebookId: nb.id, enabled: Boolean(nb.mirror_enabled), folderPath: nb.mirror_path || '' };
         _drawer = 'mirror';
+        setPhoneStep('detail');
         renderDetail();
       }
     } else if (act === 'open-note-mirror') {
@@ -1583,16 +2142,7 @@ function bindWindowEvents(win) {
     } else if (act === 'sync-mirror') {
       void syncMirrorNow();
     } else if (act === 'add-check' && _draft && _draft.can_edit) {
-      const prefix = _draft.body && !_draft.body.endsWith('\n') ? '\n' : '';
-      _draft.body = `${_draft.body || ''}${prefix}- [ ] `;
-      _dirty = true;
-      renderDetail();
-      const ta = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('nt-body-input'));
-      if (ta) {
-        ta.focus();
-        ta.selectionStart = ta.selectionEnd = ta.value.length;
-      }
-      scheduleAutosave();
+      applyMarkdownFormat('checklist');
     } else if (act === 'pin') {
       void togglePinCurrent();
     } else if (act === 'toggle-history') {
@@ -1670,12 +2220,16 @@ export function closeNotesApp() {
   _activeNotebookId = '';
   _activeTag = '';
   _search = '';
+  _listFilter = 'all';
+  _listSort = 'updated';
   _selectedId = '';
   _viewMode = 'split';
   _drawer = 'none';
+  _phoneStep = 'nav';
   _draft = null;
   _dirty = false;
   _saving = false;
+  _justSaved = false;
   _saveQueued = false;
   _busy = false;
   _errorMsg = '';
@@ -1685,13 +2239,18 @@ export function closeNotesApp() {
   _mirrorForm = null;
   const win = document.getElementById(WIN_ID);
   dm()?.unregister?.(DOCK_ID);
-  if (win) win.remove();
+  if (win) {
+    /** @type {any} */ (win)._cleanupDraggable?.();
+    win.remove();
+  }
 }
 
 export async function openNotesApp() {
   const user = currentUser();
   if (!user || !canOpen('notes', user)) return;
+  _phoneStep = isPhoneMode() ? 'nav' : 'list';
   showWindow();
+  setPhoneStep(_phoneStep);
   await loadOverview();
 }
 

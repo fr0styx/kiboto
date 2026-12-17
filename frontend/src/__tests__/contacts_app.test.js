@@ -1,5 +1,5 @@
 /**
- * Unit + accessibility tests for the Wave 1 native Contacts app.
+ * Unit + accessibility tests for the native Contacts app (board-revamped 3-pane canvas + phone).
  */
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +35,76 @@ vi.mock('../components/calendar-app/calendar-app.js', () => ({
   openCalendarApp,
 }));
 
+function makeSampleOverview() {
+  return {
+    books: [
+      { id: 'contacts', count: 1, can_edit: true, deleted_count: 1 },
+      { id: 'household', count: 1, can_edit: true, deleted_count: 1 },
+    ],
+    contacts: [
+      {
+        name: 'ada.vcf',
+        book: 'contacts',
+        uid: 'ada-1',
+        etag: '"e1"',
+        fn: 'Ada Lovelace',
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        nickname: 'Ada',
+        org: 'Analytical Engine',
+        title: 'Mathematician',
+        emails: [{ type: 'work', value: 'ada@example.com' }],
+        phones: [{ type: 'cell', value: '+1 555-0100' }],
+        addresses: [{ type: 'home', street: '12 St James', city: 'London', region: '', postal: 'SW1', country: 'UK' }],
+        urls: [
+          { type: 'work', value: 'https://example.org/ada' },
+          { type: 'other', value: 'javascript:alert(1)' },
+        ],
+        birthday: '--12-28',
+        notes: 'Notes here',
+        groups: ['Friends'],
+        has_photo: false,
+        photo_data_url: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+      },
+      {
+        name: 'doc.vcf',
+        book: 'household',
+        uid: 'doc-1',
+        etag: '"e2"',
+        fn: 'Family Doctor',
+        first_name: 'Family',
+        last_name: 'Doctor',
+        nickname: '',
+        org: 'Clinic',
+        title: '',
+        emails: [],
+        phones: [{ type: 'work', value: '555-0199' }],
+        addresses: [],
+        urls: [],
+        birthday: '',
+        notes: '',
+        groups: [],
+        has_photo: false,
+        photo_data_url: '',
+      },
+    ],
+    groups: [{ name: 'Friends', count: 1 }],
+    upcoming_birthdays: [
+      {
+        name: 'ada.vcf',
+        book: 'contacts',
+        fn: 'Ada Lovelace',
+        next_date: '2026-12-28',
+        days_until: 12,
+        turning_age: null,
+      },
+    ],
+    carddav_enabled: true,
+    carddav_url: '/dav/addressbooks/u-alice/',
+    me: { kind: 'adult', admin: false },
+  };
+}
+
 describe('contacts-app', () => {
   let openContactsApp;
   let closeContactsApp;
@@ -42,6 +112,8 @@ describe('contacts-app', () => {
 
   beforeEach(async () => {
     document.body.innerHTML = '';
+    document.body.className = '';
+    window.localStorage?.removeItem('kb.contacts.favorites');
     apiGet.mockReset();
     apiPost.mockReset();
     apiPut.mockReset();
@@ -60,80 +132,12 @@ describe('contacts-app', () => {
 
   afterEach(() => {
     closeContactsApp?.();
+    document.body.className = '';
     vi.restoreAllMocks();
   });
 
-  it('renders 3-pane view, sanitizes URLs/photos, preserves yearless birthdays, signs exports, and passes axe-core', async () => {
-    const sampleOverview = {
-      books: [
-        { id: 'contacts', count: 1, can_edit: true, deleted_count: 1 },
-        { id: 'household', count: 1, can_edit: true, deleted_count: 1 },
-      ],
-      contacts: [
-        {
-          name: 'ada.vcf',
-          book: 'contacts',
-          uid: 'ada-1',
-          etag: '"e1"',
-          fn: 'Ada Lovelace',
-          first_name: 'Ada',
-          last_name: 'Lovelace',
-          nickname: 'Ada',
-          org: 'Analytical Engine',
-          title: 'Mathematician',
-          emails: [{ type: 'work', value: 'ada@example.com' }],
-          phones: [{ type: 'cell', value: '+1 555-0100' }],
-          addresses: [
-            { type: 'home', street: '12 St James', city: 'London', region: '', postal: 'SW1', country: 'UK' },
-          ],
-          urls: [
-            { type: 'work', value: 'https://example.org/ada' },
-            { type: 'other', value: 'javascript:alert(1)' },
-          ],
-          birthday: '--12-28',
-          notes: 'Notes here',
-          groups: ['Friends'],
-          has_photo: false,
-          photo_data_url: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
-        },
-        {
-          name: 'doc.vcf',
-          book: 'household',
-          uid: 'doc-1',
-          etag: '"e2"',
-          fn: 'Family Doctor',
-          first_name: 'Family',
-          last_name: 'Doctor',
-          nickname: '',
-          org: 'Clinic',
-          title: '',
-          emails: [],
-          phones: [{ type: 'work', value: '555-0199' }],
-          addresses: [],
-          urls: [],
-          birthday: '',
-          notes: '',
-          groups: [],
-          has_photo: false,
-          photo_data_url: '',
-        },
-      ],
-      groups: [{ name: 'Friends', count: 1 }],
-      upcoming_birthdays: [
-        {
-          name: 'ada.vcf',
-          book: 'contacts',
-          fn: 'Ada Lovelace',
-          next_date: '2026-12-28',
-          days_until: 12,
-          turning_age: null,
-        },
-      ],
-      carddav_enabled: true,
-      carddav_url: '/dav/addressbooks/u-alice/',
-      me: { kind: 'adult', admin: false },
-    };
-
+  it('renders 3-pane board view, sanitizes URLs/photos, preserves yearless birthdays, signs exports, and passes axe-core', async () => {
+    const sampleOverview = makeSampleOverview();
     const deletedByBook = {
       contacts: [
         { id: 7, book: 'contacts', name: 'old.vcf', fn: 'Old Friend', email: 'old@example.com', deleted_at: 200 },
@@ -168,12 +172,34 @@ describe('contacts-app', () => {
     expect(win.querySelector('#ct-win-title')?.textContent).toBe('Contacts');
     expect(win.querySelector('.ct-detail-name')?.textContent).toBe('Ada Lovelace');
 
+    // Board-authentic sidebar grouping & subtitles
+    const sidebar = /** @type {HTMLElement} */ (win.querySelector('#ct-sidebar'));
+    expect(sidebar.textContent).toContain('Mine');
+    expect(sidebar.textContent).toContain('Only you');
+    expect(sidebar.textContent).toContain('Shared');
+    expect(sidebar.textContent).toContain('Everyone at home');
+    expect(sidebar.textContent).toContain('Favorites');
+    expect(sidebar.textContent).toContain('Sync on phones');
+    expect(sidebar.textContent).toContain('CardDAV settings');
+    expect(sidebar.querySelector('.ct-new-btn')).toBeTruthy();
+
+    // Alphabetical section headers & coloured semantic avatars
+    const alphaHeaders = [...win.querySelectorAll('.ct-alpha-head')].map((el) => el.textContent);
+    expect(alphaHeaders).toEqual(['A', 'F']);
+    const avatars = [...win.querySelectorAll('.ct-row .ct-avatar')];
+    expect(avatars.length).toBe(2);
+    expect(avatars.every((av) => /ct-av-[0-5]/.test(av.className))).toBe(true);
+
+    // Quick profile actions (Call + Email links, Favorite, Export vCard)
+    expect(win.querySelector('.ct-detail-actions a[href="tel:+1 555-0100"]')).toBeTruthy();
+    expect(win.querySelector('.ct-detail-actions a[href="mailto:ada%40example.com"]')).toBeTruthy();
+
     // Unsafe javascript: URL and SVG data URL must NOT render as clickable link or <img>
     expect(win.querySelector('a[href^="javascript:"]')).toBeNull();
     expect(win.querySelector('img[src*="svg"]')).toBeNull();
     expect(win.querySelector('a[href="https://example.org/ada"]')).toBeTruthy();
 
-    // Verify axe-core reports 0 accessibility violations
+    // Verify axe-core reports 0 accessibility violations on default 3-pane view
     const a11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
     expect(a11y.violations).toEqual([]);
 
@@ -189,6 +215,8 @@ describe('contacts-app', () => {
     // Edit contact with yearless --12-28 birthday: saving without touching date picker preserves --12-28!
     win.querySelector('[data-ct-act="edit"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(win.querySelector('[data-ct-act="clear-bday"]')).toBeTruthy();
+    const editA11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(editA11y.violations).toEqual([]);
     win.querySelector('[data-ct-add="addresses"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     apiPut.mockResolvedValueOnce({ contact: sampleOverview.contacts[0] });
     win.querySelector('#ct-edit-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -215,6 +243,8 @@ describe('contacts-app', () => {
     win.querySelector('[data-ct-nav="deleted"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await vi.waitFor(() => expect(win.querySelector('[data-ct-restore="9"][data-ct-book="household"]')).toBeTruthy());
     expect(win.querySelector('[data-ct-restore="7"][data-ct-book="contacts"]')).toBeTruthy();
+    const deletedA11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(deletedA11y.violations).toEqual([]);
 
     apiPost.mockImplementationOnce(() => {
       deletedByBook.household = [];
@@ -235,9 +265,13 @@ describe('contacts-app', () => {
     win.querySelector('[data-ct-purge="7"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/contacts/contacts/deleted/7'));
 
-    // Duplicates -> merge flow
+    // Duplicates -> calm inline card + merge flow + axe-core 0 violations
     win.querySelector('[data-ct-nav="duplicates"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await vi.waitFor(() => expect(win.querySelector('[data-ct-merge-a="a.vcf"]')).toBeTruthy());
+    expect(win.textContent).toContain('Same email address');
+    const dupA11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(dupA11y.violations).toEqual([]);
+
     apiPost.mockImplementationOnce(() => {
       dupsByBook.contacts = [];
       return Promise.resolve({ contact: { name: 'a.vcf', book: 'contacts', fn: 'Ada' } });
@@ -249,6 +283,74 @@ describe('contacts-app', () => {
         secondary_name: 'b.vcf',
       })
     );
+  });
+
+  it('supports favorites, last-name sorting, single-contact vCard export, and phone list-to-page navigation', async () => {
+    document.body.classList.add('phone-shell');
+    const sampleOverview = makeSampleOverview();
+    apiGet.mockResolvedValue(sampleOverview);
+
+    const createObjUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-vcf');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    await openContactsApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const shell = /** @type {HTMLElement} */ (win.querySelector('#ct-shell'));
+
+    // Phone starts on the list page (not cramped split)
+    expect(shell.classList.contains('is-phone-detail')).toBe(false);
+
+    // Toggle last-name sort: Doctor (D) sorts before Lovelace (L)
+    win.querySelector('[data-ct-sort="toggle"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const sortedNames = [...win.querySelectorAll('.ct-row-name')].map((el) => el.textContent);
+    expect(sortedNames).toEqual(['Family Doctor', 'Ada Lovelace']);
+    const sortedLetters = [...win.querySelectorAll('.ct-alpha-head')].map((el) => el.textContent);
+    expect(sortedLetters).toEqual(['D', 'L']);
+
+    // Tapping a contact enters the full-page detail view
+    win.querySelector('[data-ct-select="contacts:ada.vcf"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(shell.classList.contains('is-phone-detail')).toBe(true);
+    expect(win.querySelector('.ct-detail-name')?.textContent).toBe('Ada Lovelace');
+
+    // Star as favorite -> updates aria-pressed, list star marker, and Favorites sidebar filter
+    const favBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ct-act="favorite"]'));
+    expect(favBtn.getAttribute('aria-pressed')).toBe('false');
+    favBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('[data-ct-act="favorite"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(win.querySelector('.ct-row.is-active .ct-star-mark')).toBeTruthy();
+
+    // Single-contact vCard export creates a valid .vcf blob without raw line-break injection
+    win.querySelector('[data-ct-act="export-one"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(createObjUrl).toHaveBeenCalledTimes(1);
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    const exportedBlob = createObjUrl.mock.calls[0][0];
+    expect(exportedBlob).toBeInstanceOf(Blob);
+
+    // Escape closes the Import/Export menu when open
+    const ioMenu = /** @type {HTMLDetailsElement} */ (win.querySelector('#ct-io-menu'));
+    ioMenu.open = true;
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(ioMenu.open).toBe(false);
+
+    // Phone Back button returns cleanly to the list page
+    win.querySelector('[data-ct-act="phone-back"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(shell.classList.contains('is-phone-detail')).toBe(false);
+
+    // Phone sidebar drawer opens via menu button and closes via Escape
+    win.querySelector('[data-ct-act="open-nav"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(shell.classList.contains('is-nav-open')).toBe(true);
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(shell.classList.contains('is-nav-open')).toBe(false);
+
+    // Filter to Favorites shows only starred contact
+    win.querySelector('[data-ct-nav="favorites"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const favNames = [...win.querySelectorAll('.ct-row-name')].map((el) => el.textContent);
+    expect(favNames).toEqual(['Ada Lovelace']);
+
+    // Verify axe-core passes in phone shell mode
+    const phoneA11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(phoneA11y.violations).toEqual([]);
   });
 
   it('disables edit/delete controls for kids on read-only Household contacts', async () => {

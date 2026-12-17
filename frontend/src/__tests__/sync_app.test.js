@@ -445,4 +445,139 @@ describe('sync-app', () => {
     expect(window.DockManager.register).toHaveBeenCalledWith('sync', secondWin, '#i-sync', 'Sync', false);
     expect(window.DockManager.windows.sync.el).toBe(secondWin);
   });
+
+  it('renders Jobs-grade 2-column canvas, conflict Why/What-to-do card, running progress bar, and right spindown rail', async () => {
+    const runningOverview = {
+      ...SAMPLE_OVERVIEW,
+      cloud_pairs: [
+        {
+          ...SAMPLE_OVERVIEW.cloud_pairs[0],
+          status: 'syncing',
+          running: true,
+          progress: 64,
+        },
+        SAMPLE_OVERVIEW.cloud_pairs[1],
+      ],
+    };
+    apiGet.mockResolvedValue(runningOverview);
+    await openSyncApp();
+    const win = document.getElementById(WIN_ID);
+
+    // Spacious header with H1, subtitle, single primary button, and side-scroll watched tablist
+    expect(win.querySelector('h1.sy-h1')?.textContent).toBe('Sync');
+    expect(win.querySelector('.sy-subtitle')?.textContent).toContain('Keep your folders up to date');
+    expect(win.querySelectorAll('.sy-top-actions .sy-btn.is-primary')).toHaveLength(1);
+    expect(win.querySelector('#sy-tablist')?.dataset.sideWatch).toBe('1');
+
+    // Asymmetric 2-column canvas: main column + contextual right rail
+    expect(win.querySelector('.sy-canvas .sy-main')).toBeTruthy();
+    expect(win.querySelector('.sy-canvas .sy-rail .sy-rail-card')).toBeTruthy();
+    expect(win.querySelector('.sy-canvas .sy-rail .sy-know')?.textContent).toContain('never wakes sleeping disks');
+
+    // Needs-attention conflict card on Overview with Why / What to do & primary Keep Both
+    const conflictCard = win.querySelector('.sy-need[data-conflict-id="conf-1"]');
+    expect(conflictCard).toBeTruthy();
+    expect(conflictCard.textContent).toContain('Why:');
+    expect(conflictCard.textContent).toContain('What to do:');
+    expect(conflictCard.querySelector('[data-sy-mode="keep_both"]')?.classList.contains('is-primary')).toBe(true);
+
+    // Running pair renders native <progress> with mono percentage (zero inline styles)
+    const prog = win.querySelector('progress.sy-progress');
+    expect(prog).toBeTruthy();
+    expect(prog.getAttribute('value')).toBe('64');
+    expect(win.querySelector('.sy-pct')?.textContent).toContain('64');
+    expect(win.querySelector('[style]')).toBeNull();
+
+    // Sync all triggers runnable pairs
+    apiPost.mockResolvedValue({ status: 'ok' });
+    win.querySelector('[data-sy-act="sync-all"]')?.click();
+    await vi.waitFor(() => {
+      expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/pairs/docs-drive/run', {});
+    });
+  });
+
+  it('opens Add/Edit Cloud Pair side sheet with uiField, preserves focus/custom schedules, submits PUT /api/sync/pairs, and passes axe-core', async () => {
+    const customScheduleOverview = {
+      ...SAMPLE_OVERVIEW,
+      cloud_pairs: [{ ...SAMPLE_OVERVIEW.cloud_pairs[0], every_hours: 8 }, SAMPLE_OVERVIEW.cloud_pairs[1]],
+    };
+    apiGet.mockResolvedValue(customScheduleOverview);
+    apiPut.mockResolvedValue({ id: 'work-docs' });
+
+    await openSyncApp({ tab: 'cloud' });
+    const win = document.getElementById(WIN_ID);
+
+    const openBtn = win.querySelector('[data-sy-act="open-pair-sheet"]');
+    openBtn?.focus();
+    openBtn?.click();
+    const sheet = win.querySelector('.sy-sheet[role="dialog"]');
+    expect(sheet).toBeTruthy();
+    expect(sheet.querySelectorAll('.kb-field').length).toBeGreaterThanOrEqual(4);
+
+    // No unbacked direction buttons; renders plain-English two-way assurance note
+    expect(sheet.querySelector('[data-sy-dir]')).toBeNull();
+    expect(sheet.querySelector('.sy-sheet-info')?.textContent).toContain('Two-way sync');
+
+    // Accessibility check while side sheet is open
+    const sheetResults = await axe.run(win);
+    expect(sheetResults.violations).toEqual([]);
+
+    // Provider chip updates remote prefix AND preserves focus on the clicked chip
+    sheet.querySelector('[data-sy-provider="onedrive"]')?.click();
+    expect(win.querySelector('#sy-f-remote')?.value).toBe('onedrive:');
+    expect(document.activeElement).toBe(win.querySelector('[data-sy-provider="onedrive"]'));
+
+    // Fill fields and submit
+    win.querySelector('#sy-f-name').value = 'Work Docs';
+    win.querySelector('#sy-f-local').value = '/mnt/user/work';
+    win.querySelector('#sy-f-remote').value = 'onedrive:Work';
+    win.querySelector('#sy-f-every').value = '4';
+    win.querySelector('#sy-pair-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => {
+      expect(apiPut).toHaveBeenCalledWith('/api/sync/pairs', {
+        id: 'work-docs',
+        new: true,
+        name: 'Work Docs',
+        local: '/mnt/user/work',
+        remote: 'onedrive:Work',
+        every_hours: 4,
+      });
+    });
+    expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(true);
+
+    // Edit existing pair preserves custom non-preset every_hours (8), closes on document Escape, and restores focus
+    const editBtn = win.querySelector('[data-sy-edit-pair="docs-drive"]');
+    editBtn?.focus();
+    editBtn?.click();
+    expect(win.querySelector('#sy-f-name')?.value).toBe('Documents');
+    expect(win.querySelector('#sy-f-local')?.value).toBe('/mnt/storage/Documents');
+    expect(win.querySelector('#sy-f-every')?.value).toBe('8');
+
+    // Clicking a chip then pressing Escape on document still closes sheet & restores focus to editBtn
+    win.querySelector('[data-sy-provider="dropbox"]')?.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(win.querySelector('#sy-sheet-host')?.hidden).toBe(true);
+    expect(document.activeElement).toBe(editBtn);
+  });
+
+  it('passes axe-core in light mode and phone/mobile layout without inline styles or unstyled buttons', async () => {
+    document.body.classList.add('theme-light', 'mobile-mode', 'phone-shell');
+    try {
+      apiGet.mockResolvedValue(SAMPLE_OVERVIEW);
+      await openSyncApp();
+      const win = document.getElementById(WIN_ID);
+      expect(win).toBeTruthy();
+
+      // Zero inline style attributes and zero unstyled buttons
+      expect(win.querySelector('[style]')).toBeNull();
+      const unstyledButtons = [...win.querySelectorAll('button')].filter((b) => !b.getAttribute('class'));
+      expect(unstyledButtons).toEqual([]);
+
+      const results = await axe.run(win);
+      expect(results.violations).toEqual([]);
+    } finally {
+      document.body.classList.remove('theme-light', 'mobile-mode', 'phone-shell');
+    }
+  });
 });
