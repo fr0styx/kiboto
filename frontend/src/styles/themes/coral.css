@@ -59,7 +59,6 @@ body.kb-theme-coral:not(.theme-light):not(.lcd-direct) {
   --lt-b-091112ff: #140d0d;
   --lt-b-091214ff: #160e0e;
   --lt-b-0a1113d9: rgba(20, 14, 13, 0.851);
-  --lt-b-0a1113eb: rgba(20, 14, 13, 0.922);
   --lt-b-0a1113f5: rgba(20, 14, 13, 0.961);
   --lt-b-0a1113ff: #140e0d;
   --lt-b-0a1314f2: rgba(23, 15, 14, 0.949);
@@ -297,7 +296,6 @@ body.kb-theme-coral.theme-oled:not(.theme-light):not(.lcd-direct) {
     --lt-b-091112ff: oklch(0.1684 calc(0.0121 * var(--kb-tint, 1)) 18.4);
     --lt-b-091214ff: oklch(0.1745 calc(0.0137 * var(--kb-tint, 1)) 18.6);
     --lt-b-0a1113d9: oklch(0.1712 calc(0.0105 * var(--kb-tint, 1)) 29.2 / 0.851);
-    --lt-b-0a1113eb: oklch(0.1712 calc(0.0105 * var(--kb-tint, 1)) 29.2 / 0.922);
     --lt-b-0a1113f5: oklch(0.1712 calc(0.0105 * var(--kb-tint, 1)) 29.2 / 0.961);
     --lt-b-0a1113ff: oklch(0.1712 calc(0.0105 * var(--kb-tint, 1)) 29.2);
     --lt-b-0a1314f2: oklch(0.1786 calc(0.0139 * var(--kb-tint, 1)) 26.7 / 0.949);

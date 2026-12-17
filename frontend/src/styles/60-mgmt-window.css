@@ -386,10 +386,11 @@
 .mgmt-phone-head { display: none; }
 body.phone-shell .mgmt-phone-head { display: flex; flex-direction: column; gap: 12px; grid-column: 1 / -1; }
 .mgmt-phone-title { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2; color: var(--kb-text-strong); }
+body.phone-shell .mgmt-phone-title { display: none; }
 .mgmt-phone-search { display: flex; align-items: center; gap: 10px; height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-line-5); color: var(--kb-text-muted); }
 .mgmt-phone-search:focus-within { outline: 2px solid var(--kb-text-accent); outline-offset: 1px; }
 .mgmt-phone-search-input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: 16px; outline: none; }
-body.phone-shell #management-window .management-window-header { position: absolute; clip-path: inset(50%); pointer-events: none; }
+body.phone-shell #management-window .management-window-header { display: none; }
 /* polish-b, the rest of the SettingsPhone board: the account as one row, Needs a look as a sideways
    row of small cards (each card the button; the side-scroll badge says there are more), then the
    groups in the sidebar's clusters, a card of rows each (You is the account row) */
@@ -431,8 +432,9 @@ body.phone-shell .mgmt-home-set .mgmt-home-row-name { font-size: 15.5px; font-we
    on one line, then the page's name in big letters, in place of the window strip (hidden above); a page
    with its own head (Storage) keeps that and drops its crumb */
 .mgmt-phone-bar, .mgmt-phone-name { display: none; }
-body.phone-shell .mgmt-phone-bar { display: flex; flex: 1 1 100%; align-items: center; justify-content: space-between; }
-body.phone-shell .mgmt-phone-name { display: block; flex: 1 1 100%; margin: 0; font-size: 28px; font-weight: 800; line-height: 1.2; color: var(--kb-text-strong); }
+body.phone-shell .mgmt-phone-bar,
+body.phone-shell .mgmt-phone-back,
+body.phone-shell .mgmt-phone-name { display: none; }
 body.phone-shell .mgmt-page-head.is-own { margin: 0; }
 body.phone-shell .mgmt-page-head.is-own > :not(.mgmt-phone-bar), body.phone-shell .sth-crumb { display: none; }
 .mgmt-phone-back { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }

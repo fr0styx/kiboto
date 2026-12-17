@@ -2693,3 +2693,5 @@ body.theme-light .notes-window .nt-outline-panel {
     min-height: 44px;
   }
 }
+
+body.phone-shell .notes-window .nt-phone-top { display: none; }

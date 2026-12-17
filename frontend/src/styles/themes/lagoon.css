@@ -37,7 +37,6 @@
     --lt-b-091112ff: oklch(0.1700 calc(0.0124 * var(--kb-tint, 1)) 205.7);
     --lt-b-091214ff: oklch(0.1742 calc(0.0141 * var(--kb-tint, 1)) 213.0);
     --lt-b-0a1113d9: oklch(0.1714 calc(0.0115 * var(--kb-tint, 1)) 217.2 / 0.851);
-    --lt-b-0a1113eb: oklch(0.1714 calc(0.0115 * var(--kb-tint, 1)) 217.2 / 0.922);
     --lt-b-0a1113f5: oklch(0.1714 calc(0.0115 * var(--kb-tint, 1)) 217.2 / 0.961);
     --lt-b-0a1113ff: oklch(0.1714 calc(0.0115 * var(--kb-tint, 1)) 217.2);
     --lt-b-0a1314f2: oklch(0.1783 calc(0.0136 * var(--kb-tint, 1)) 204.7 / 0.949);

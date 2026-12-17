@@ -344,3 +344,5 @@ body.theme-light :is(.actlog-face, .actlog-av) { color: var(--kb-text-bright); }
   .actlog-tech > summary, .actlog-dl > summary { min-height: 44px; box-sizing: border-box; padding-block: 12px; }
   .actlog-chip, .actlog-link, .actlog-link.is-small, .actlog-foot .actlog-btn, .actlog-select, .actlog-btn { min-height: 44px; }
 }
+
+body.phone-shell .actapp-ptitle { display: none; }

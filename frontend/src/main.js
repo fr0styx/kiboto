@@ -102,9 +102,9 @@ import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu
 import { installWindowFocus } from './window-focus.js';
 import { installStaleBuildGuard, watchServerBuild } from './stale-build.js';
 import { installDialogChrome } from './dialog-chrome.js';
-import { initDesktopContextMenu } from './components/desktop-context-menu.js';
 import { drawKept } from './boot-hints.js';
 import { initI18n, loadRestOfLanguage, loadTexts, textsComplete } from './i18n.js';
+
 import { initA11y } from './a11y.js';
 
 import './i18n.js';
@@ -596,7 +596,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   initRouter(textsReady);
   if (!phoneBoot) {
-    initDesktopContextMenu();
+    import('./components/desktop-context-menu.js').then((m) => m.initDesktopContextMenu()).catch(() => {});
     import('./components/kib-buddy.js').then((m) => m.initKibBuddy()).catch(() => {}); // Kib's face in a desktop corner
     import('./components/desktop-drag-drop.js').then((m) => m.initDesktopDragAndDrop()).catch(() => {});
   }

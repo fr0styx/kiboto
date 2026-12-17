@@ -113,7 +113,18 @@ export function ensureStackedModeStyles() {
 }
 
 /** Watch viewport & pointer changes so desktop loads zero mobile CSS and phones load zero tablet CSS. */
+export function syncShellDataset() {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const kind = shellKind();
+  if (document.documentElement.dataset.shell !== kind) document.documentElement.dataset.shell = kind;
+  const phoneVp = isPhone();
+  if (document.documentElement.classList.contains('phone-preboot') !== phoneVp) {
+    document.documentElement.classList.toggle('phone-preboot', phoneVp);
+  }
+}
+
 export function initResponsiveStyles() {
+  syncShellDataset();
   const b = body();
   const needsNow =
     matches(RESPONSIVE_QUERY) ||
@@ -145,4 +156,9 @@ export function initResponsiveStyles() {
   };
   if (typeof tq.addEventListener === 'function') tq.addEventListener('change', onTabletChange);
   else if (typeof tq.addListener === 'function') tq.addListener(onTabletChange);
+  for (const q of [PHONE_QUERY, SHORT_TOUCH_QUERY, TABLET_SHELL_QUERY]) {
+    const lq = window.matchMedia(q);
+    if (typeof lq.addEventListener === 'function') lq.addEventListener('change', syncShellDataset);
+    else if (typeof lq.addListener === 'function') lq.addListener(syncShellDataset);
+  }
 }

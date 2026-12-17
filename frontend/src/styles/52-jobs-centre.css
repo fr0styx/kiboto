@@ -122,11 +122,11 @@ body.mobile-mode .os-window.jobs-centre-window,
   top: auto;
   left: 0;
   right: 0;
-  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(61px + env(safe-area-inset-bottom, 0px));
   width: 100%;
   max-width: 100%;
   height: auto;
-  max-height: calc(100dvh - 104px - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 113px - env(safe-area-inset-bottom, 0px));
   border-radius: 16px 16px 0 0;
   border-width: 1px 0 0;
   box-sizing: border-box;

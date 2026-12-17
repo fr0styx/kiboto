@@ -82,9 +82,7 @@
    last check moves above the list, and every target is at least 44 px */
 /* the title bar is 42 px on a phone: its buttons and the last check move to a bar under it, and its own
    window buttons fold away (Back closes the window, through the close button, which stays in the page) */
-:root body.phone-shell .drive-health-window .os-window-header .dh-checked,
-:root body.phone-shell .drive-health-window .os-window-header .dh-hbtn { display: none; }
-:root body.phone-shell .drive-health-window .os-window-controls { position: absolute; transform: scale(0); }
+:root body.phone-shell .drive-health-window > .os-window-header { display: none; }
 :root body.phone-shell .drive-health-window .dh-phonebar {
   display: flex; align-items: center; gap: var(--kb-space-2); padding: 4px 12px; border-bottom: 1px solid var(--kb-line-8);
 }
@@ -591,3 +589,5 @@ th[aria-sort] .dh-sort { color: var(--kb-text-strong, var(--kb-text)); backgroun
 :root body.phone-shell .drive-health-window :is(.dh-cmp-head, .rg-head) .dh-back { width: 44px; margin: 0; padding: 0; justify-content: center; }
 :root body.phone-shell .drive-health-window :is(.dh-cmp-head, .rg-head) .dh-back::before { content: none; }
 :root body.phone-shell .drive-health-window .rg-head .dh-hbtn:not(.dh-ibtn) { width: auto; padding: 0 14px; }
+
+:root body.phone-shell .drive-health-window .dh-phonebar .dh-ptitle { display: none; }

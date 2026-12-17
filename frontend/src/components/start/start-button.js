@@ -243,6 +243,53 @@ export function warmPhoneApps() {
  * @param {HTMLElement} launcher
  * @returns {Promise<boolean>}
  */
+const PHONE_PIN_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
+const PHONE_PIN_I18N = {
+  photos: 'photos.title',
+  videos: 'vapp.title',
+  notes: 'nt.title',
+  papers: 'ppr.title',
+  monitor: 'mon.title',
+  'security-hub': 'sechub.title',
+  sync: 'sy.title',
+  terminal: 'term.title',
+};
+const PHONE_DEFAULT_PINS = Object.keys(PHONE_PIN_I18N);
+
+/** Pinned apps for Phone Home: reads the person's Start pins or sensible defaults, filtered to available apps. */
+export function getPhonePinnedApps(max = 8) {
+  let ids = null;
+  try {
+    const raw = JSON.parse(localStorage.getItem(PHONE_PIN_STORE) || 'null');
+    if (Array.isArray(raw) && raw.length) ids = raw.filter((k) => typeof k === 'string');
+  } catch {
+    ids = null;
+  }
+  const user = currentUser();
+  const collect = (list) => {
+    const seen = new Set();
+    const out = [];
+    for (const rawId of list) {
+      const id = canonicalAppId(rawId);
+      if (!id || seen.has(id) || id === 'fm' || id === 'management' || id === 'kib') continue;
+      const app = appById(id);
+      if (!app?.route || app.listed === false || (user && !canOpen(app.route, user))) continue;
+      seen.add(id);
+      out.push({
+        id: app.id,
+        route: app.route,
+        icon: app.icon,
+        title: app.title(),
+        i18nKey: PHONE_PIN_I18N[app.id] || '',
+      });
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+  const out = collect(ids || PHONE_DEFAULT_PINS);
+  return !out.length && ids ? collect(PHONE_DEFAULT_PINS) : out;
+}
+
 export function openPhoneApps(launcher) {
   if (!currentUser()) return Promise.resolve(false);
   return loadPhone()

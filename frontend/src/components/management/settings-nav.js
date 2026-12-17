@@ -7,6 +7,7 @@
  * (management-window.html, data-settings-page).
  */
 import { t } from '../../i18n.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { EMPTY_GROUP, NOT_HERE, mark, tidyHeadings } from '../../hide-marks.js';
 
 const ITEM = '.mgmt-sidebar-item';
@@ -318,6 +319,23 @@ export function syncSettingsNav(entry, root = document, win = window) {
   const page = entry.getAttribute('data-settings-page');
   if (page) writeAddress(page, win);
   drawPageOf(page, root);
+  if (document.body?.classList.contains('phone-shell')) {
+    const canHub = Boolean(root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]:not([hidden])`));
+    KibotoEventBus.emit('phone:header', {
+      pageId: 'management-window',
+      title: name || t('mgmt.title', 'Settings'),
+      backLabel: !hub && canHub ? t('mgmt.title', 'Settings') : '',
+      onBack: !hub && canHub ? () => toOverview(false, root) : null,
+      primaryAction:
+        !hub && canHub
+          ? {
+              label: t('icon.search', 'Search'),
+              ariaLabel: t('mgmt.sidebar_search', 'Find a setting'),
+              onClick: () => toOverview(true, root),
+            }
+          : null,
+    });
+  }
   return group;
 }
 

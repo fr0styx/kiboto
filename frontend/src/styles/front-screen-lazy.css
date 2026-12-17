@@ -16,7 +16,7 @@
 .fsapp-pill.is-off { background: var(--kb-glaze-8); color: var(--kb-text-muted); }
 
 /* Screen / Front light / Copy button */
-.fsapp-tabs { display: flex; gap: 4px; padding: 0 20px 10px; flex-shrink: 0; }
+.fsapp-tabs { display: flex; gap: 4px; padding: 0 20px 10px; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
 .fsapp-tab { min-height: 32px; min-width: 24px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--kb-text-muted); font: inherit; font-size: var(--kb-fs-sm); font-weight: 600; cursor: pointer; }
 .fsapp-tab[aria-selected="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); font-weight: 700; box-shadow: var(--kb-sel-mark); }
 .fsapp-tab:focus-visible, .fsapp-icon-btn:focus-visible, .fsapp-grip:focus-visible, .fsapp-link:focus-visible, .fsapp-look:focus-visible, .fsapp-pg-show:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

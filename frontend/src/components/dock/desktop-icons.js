@@ -13,7 +13,6 @@ import {
   openAddDesktopShortcutModal,
 } from '../desktop-shortcuts.js';
 import { KibotoEventBus } from '../../event-bus.js';
-import { hideDesktopContextMenu } from '../desktop-context-menu.js';
 import { KNOWN_APPS } from './apps.js';
 import { DockManager } from './dock-manager.js';
 import { initDesktopLasso } from './lasso.js';
@@ -309,7 +308,7 @@ export function initDraggableDesktopIcons() {
     if (iconEl) {
       e.preventDefault();
       // Ensure the background desktop context menu is closed
-      hideDesktopContextMenu();
+      window.hideDesktopContextMenu?.();
 
       let iconAppId = null;
       if (iconEl.id === 'management-desktop-icon') iconAppId = 'management';

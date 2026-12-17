@@ -665,3 +665,5 @@ body.phone-shell .vmx-backdrop.is-sheet { padding-bottom: var(--phone-page-botto
   .vmcpu-core span { min-width: 44px; min-height: 44px; }
   .vmcpu-field .vmx-input.is-num { min-height: 44px; }
 }
+
+body.phone-shell #vm-manager-window .vmx-top .vmx-title { display: none; }

@@ -120,10 +120,15 @@ describe('stacked-view button', () => {
     expect(loader.calls).toBe(1);
   });
 
-  it('still comes on by itself on a narrow screen with nothing stored', () => {
-    fakeScreen(600, 'coarse');
+  it('comes on by itself on a compact screen (601-768 px) and stays off on portrait phones (<= 600 px)', () => {
+    fakeScreen(680, 'coarse');
     expect(initStackedViewToggle()).toBe(true);
     expect(document.body.classList.contains('mobile-mode')).toBe(true);
+
+    document.body.className = '';
+    fakeScreen(600, 'coarse');
+    expect(initStackedViewToggle()).toBe(false);
+    expect(document.body.classList.contains('mobile-mode')).toBe(false);
   });
 
   it('loads the responsive layout before turning the stacked view on, and back off', async () => {

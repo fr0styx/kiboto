@@ -244,7 +244,8 @@ describe('the phone tabs', () => {
     const css = readFileSync(resolve(__dirname, '..', 'styles/photos-app-lazy.css'), 'utf8');
     const rule = (sel) => css.match(new RegExp(`\\n${sel.replace(/[.[\]]/g, '\\$&')} \\{[^}]*\\}`))?.[0] || '';
     expect(Number(rule('.pa-tab').match(/min-height: (\d+)px/)[1])).toBeGreaterThanOrEqual(44);
-    expect(rule('.pa-tabs')).toContain('env(safe-area-inset-bottom');
+    expect(rule('.pa-tabs')).toContain('order: -1');
+    expect(css).not.toContain('body.phone-own-tabs .phone-tabs');
     expect(rule('.pa-tab.is-active')).not.toMatch(/font-weight|padding|border|font-size|height/);
     expect(css).toMatch(/\.pa-is-tabs \.pa-sel-act \{[^}]*min-height: 44px/);
   });

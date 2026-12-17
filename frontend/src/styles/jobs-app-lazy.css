@@ -180,3 +180,5 @@ body.theme-light .jobsapp-run.is-blue { --job-ink: var(--job-tint); }
   .jobsapp-foot:empty { display: none; }
   .jobsapp-foot .jobsapp-link { min-height: 24px; padding: 0; }
 }
+
+body.phone-shell .jobsapp-h1 { display: none; }

@@ -507,15 +507,17 @@ describe('roles', () => {
 });
 
 describe('the phone', () => {
-  it('App Center has its own bar at the bottom with 44 px targets; categories are chips that scroll sideways', () => {
+  it('App Center has a compact top segmented bar with 44 px targets and keeps global phone tabs visible', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../styles/apps-store-lazy.css'), 'utf8');
     const phone = css.slice(css.indexOf('@media (max-width: 600px)'));
     expect(phone).toMatch(/\.aps-side \{ display: none; \}/);
-    expect(phone).toMatch(/\.aps-phonebar \{ display: grid;[^}]*grid-template-columns: repeat\(4, 1fr\);/);
+    expect(phone).toMatch(
+      /\.aps-phonebar \{[^}]*order: -1;[^}]*display: grid;[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/
+    );
     expect(phone).toMatch(/\.aps-chips \{[^}]*overflow-x: auto;/);
     expect(phone).toMatch(/\.aps-chip \{[^}]*min-height: 44px;/);
     expect(phone).toMatch(/\.aps-pill \{ min-height: 44px;/); // every card's button
-    expect(css).toMatch(/body\.phone-own-tabs \.phone-tabs \{ display: none; \}/); // the shell's own bar steps aside
+    expect(css).not.toMatch(/body\.phone-own-tabs \.phone-tabs \{ display: none; \}/);
     // on a desktop the categories are a list in the sidebar; the chips are a phone's
     const desk = css.slice(0, css.indexOf('@media (max-width: 600px)'));
     expect(desk).toMatch(/\.aps-cats \{ display: flex; flex-direction: column;/);

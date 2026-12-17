@@ -509,22 +509,57 @@ a.aps-act { display: inline-flex; align-items: center; text-decoration: none; }
 /* a phone (the AppsPhone board): App Center's own bar at the bottom in place of the phone's tabs;
    Discover's big title with "+", the categories as chips that scroll sideways (with the arrow,
    side-scroll.js), a smaller Featured card and every section as short rows; 44 px targets */
-body.phone-own-tabs .phone-tabs { display: none; }
-body.phone-own-tabs #containers-manager-window { --phone-page-bottom: 0px; --phone-page-max: calc(100dvh - 48px); }
 @media (max-width: 600px) {
   .aps-side { display: none; }
-  .aps-phonebar { display: grid; flex: none; grid-template-columns: repeat(4, 1fr); height: calc(60px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--kb-line-10); background: var(--bg); }
-  .aps-phonebar .aps-nav { position: relative; flex-direction: column; justify-content: center; gap: 4px; min-height: 44px; height: 100%; padding: 0 4px; border-radius: 0; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--muted); }
-  .aps-phonebar .aps-nav[aria-current='page'] { background: none; color: var(--kb-text-accent); }
-  .aps-phonebar .aps-ic { width: 22px; height: 22px; }
-  .aps-phonebar .aps-nav-label { flex: none; }
-  .aps-phonebar .aps-nav-badge { position: absolute; top: 6px; left: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; font-size: var(--kb-fs-xs); line-height: 18px; }
-  .aps-head { padding: 12px 16px 8px; gap: 12px; }
-  .aps-ph-title { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+  .aps-phonebar {
+    order: -1;
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin: 8px 12px 4px;
+    padding: 3px;
+    border-radius: 12px;
+    border: 1px solid var(--kb-line-10);
+    background: var(--kb-glaze-5);
+    box-sizing: border-box;
+  }
+  .aps-phonebar .aps-nav {
+    position: relative;
+    flex-direction: row;
+    justify-content: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: var(--kb-fs-xs);
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .aps-phonebar .aps-nav[aria-current='page'] {
+    background: var(--card);
+    color: var(--lt-ink-brand, var(--kb-text-accent));
+    box-shadow: var(--kb-elev-1, none);
+  }
+  body.theme-light .aps-phonebar {
+    background: var(--role-n2);
+    border-color: var(--kb-stroke-1);
+  }
+  body.theme-light .aps-phonebar .aps-nav[aria-current='page'] {
+    background: var(--role-n0);
+    color: var(--role-primary-text);
+  }
+  .aps-phonebar .aps-ic { width: 16px; height: 16px; flex-shrink: 0; }
+  .aps-phonebar .aps-nav-ic { display: none; }
+  .aps-phonebar .aps-nav-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aps-phonebar .aps-nav-badge { position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+  .aps-head { padding: 8px 16px; gap: 8px; flex-wrap: nowrap; align-items: center; }
+  .aps-ph-title { display: contents; }
   .aps-ph-h { margin: 0; font-size: 26px; font-weight: 800; color: var(--kb-text-strong); }
-  .aps-ph-add { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: var(--kb-glaze-10); color: var(--kb-text-strong); cursor: pointer; }
+  body.phone-shell .aps-ph-h { display: none; }
+  .aps-ph-add { order: 2; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: var(--kb-glaze-10); color: var(--kb-text-strong); cursor: pointer; }
   .aps-ph-add .aps-ic { width: 22px; height: 22px; }
-  .aps-search-wrap { flex: 1 1 100%; min-width: 0; }
+  .aps-search-wrap { order: 1; flex: 1 1 auto; min-width: 0; }
   .aps-search { min-height: 44px; border: 0; background: var(--kb-glaze-8); }
   .aps-checked { display: none; }
   .aps-chips { display: flex; flex: 0 0 auto; gap: 8px; padding: 2px 16px 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -532,6 +567,7 @@ body.phone-own-tabs #containers-manager-window { --phone-page-bottom: 0px; --pho
   .aps-chip { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--kb-line-15); background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs); font-weight: 700; white-space: nowrap; cursor: pointer; }
   .aps-chip[aria-pressed='true'] { border-color: rgba(var(--accent-rgb), 0.5); background: rgba(var(--accent-rgb), 0.12); color: var(--kb-text-accent); }
   .aps-body { padding: 4px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  body.phone-shell .aps-body { padding-bottom: 24px; }
   .aps-ft { min-height: 196px; }
   .aps-ft-art { width: 45%; }
   .aps-ft-screen { right: -40px; top: 22px; width: 160px; height: 116px; }
