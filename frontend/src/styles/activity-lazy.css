@@ -273,7 +273,7 @@ body.theme-light :is(.actlog-face, .actlog-av) { color: var(--kb-text-bright); }
 .actlog-fx { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: inherit; font-size: var(--kb-fs-lg); cursor: pointer; }
 
 /* the Activity app's window (activity-app.js); on a phone it fills the screen like every window */
-.activity-window { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 280px; display: none; flex-direction: column; }
+.activity-window { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100dvh - 120px); min-width: 320px; min-height: 280px; display: none; flex-direction: column; }
 .actapp-ic { width: 14px; height: 14px; }
 .actapp-body { flex: 1 1 auto; overflow: auto; padding: 0 20px 14px; }
 

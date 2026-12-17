@@ -13,7 +13,7 @@ body.theme-light :is(.jobsapp-run.is-kib, .jobsapp-need.is-warn) { --job-ink: va
 body.theme-light .jobsapp-need.is-crit { --job-ink: var(--kb-text-crit); }
 body.theme-light .jobsapp-run.is-blue { --job-ink: var(--job-tint); }
 
-.jobs-app-window { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 300px; display: none; flex-direction: column; overflow: hidden; }
+.jobs-app-window { width: 1280px; max-width: calc(100vw - 32px); height: 820px; max-height: calc(100dvh - 120px); min-width: 320px; min-height: 300px; display: none; flex-direction: column; overflow: hidden; }
 .jobsapp-title-ic { width: 14px; height: 14px; }
 .jobsapp-svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 

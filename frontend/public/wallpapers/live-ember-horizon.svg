@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#140c1e"/>
+      <stop offset="46%" stop-color="#2c1630"/>
+      <stop offset="78%" stop-color="#612838"/>
+      <stop offset="100%" stop-color="#190e1c"/>
+    </linearGradient>
+    <radialGradient id="afterglow" cx="52%" cy="76%" r="58%">
+      <stop offset="0%" stop-color="#f79256" stop-opacity="0.68"/>
+      <stop offset="42%" stop-color="#df5d6a" stop-opacity="0.4"/>
+      <stop offset="78%" stop-color="#7c3056" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#140c1e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cloud1" x1="0" y1="0" x2="1" y2="0.2">
+      <stop offset="0%" stop-color="#c44d6c" stop-opacity="0.14"/>
+      <stop offset="50%" stop-color="#f58662" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#a8436c" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect width="1920" height="1080" fill="url(#afterglow)"/>
+  <path d="M-80 560 C340 420, 740 610, 1180 455 C1520 340, 1770 465, 2000 400 L2000 660 C1620 715, 1240 570, 820 705 C460 805, 160 660, -80 720 Z" fill="url(#cloud1)"/>
+  <path d="M0 845 C360 765, 690 830, 1080 765 C1440 705, 1710 790, 1920 755 L1920 1080 L0 1080 Z" fill="#211022"/>
+  <path d="M0 925 C420 865, 860 935, 1340 875 C1640 840, 1810 885, 1920 870 L1920 1080 L0 1080 Z" fill="#120915"/>
+</svg>

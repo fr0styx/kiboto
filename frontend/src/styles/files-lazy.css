@@ -58,7 +58,7 @@
 .fm-read-only .fm-toolbar .fm-upload-btn, .fm-read-only .fm-toolbar .fm-new-folder-btn { opacity: 0.4; cursor: not-allowed; }
 /* The question about names already used (a real dialog: Esc, focus kept inside) */
 .fm-collision-layer { z-index: 9500; align-items: center; justify-content: center; }
-.fm-collision-dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 48px); overflow: auto; padding: 18px 20px; border-radius: 16px; display: flex; flex-direction: column; gap: 14px; }
+.fm-collision-dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 18px 20px; border-radius: 16px; display: flex; flex-direction: column; gap: 14px; }
 .fm-clash-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .fm-clash-head-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .fm-clash-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }

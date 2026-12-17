@@ -7,6 +7,7 @@ import '../styles/sheet-lazy.css';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { iconSvg } from './apps-icons.js';
+import { attachSheetSwipe } from '../mobile-sheet.js';
 
 export const SHEET_ICONS = {
   add: 'M12 5v14 M5 12h14',
@@ -26,9 +27,11 @@ export function sheetHeadHtml(head) {
   </header>`;
 }
 
-/** The X closes the sheet (Escape does too, as a dialog). */
+/** The X or downward swipe closes the sheet (Escape does too, as a dialog). */
 export function wireSheetX(dlg, shut) {
   dlg.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('[data-sheet-x]')) shut();
   });
+  const detachSwipe = attachSheetSwipe(dlg, shut);
+  dlg.addEventListener('close', detachSwipe, { once: true });
 }

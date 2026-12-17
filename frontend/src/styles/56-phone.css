@@ -36,7 +36,7 @@ body.phone-shell .getting-started-card { visibility: hidden; pointer-events: non
   z-index: 10050;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--sab);
   background: var(--lt-b-0a1113f5, rgba(10, 17, 19, 0.96));
   border-top: 1px solid var(--kb-line-strong);
 }
@@ -49,7 +49,7 @@ body.theme-light .phone-tabs {
 
 .phone-launcher {
   position: fixed;
-  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  inset: calc(52px + var(--sat)) 0 calc(60px + var(--sab)) 0;
   overflow-y: auto;
   padding: var(--kb-space-3);
   z-index: 500;
@@ -61,9 +61,9 @@ body.theme-light .phone-tabs {
 /* Unified Single-Row Top App Bar (52px) */
 html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-navbar,
 body.phone-shell .suite-navbar {
-  height: 52px;
-  min-height: 52px;
-  padding: 0 8px;
+  height: calc(52px + var(--sat));
+  min-height: calc(52px + var(--sat));
+  padding: var(--sat) 8px 0;
   gap: 8px;
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
@@ -396,22 +396,22 @@ body.phone-shell .file-manager-window { background-color: var(--bg); -webkit-bac
 :root body.phone-shell .smart-modal-window:not(#copy-toast),
 :root body.phone-shell #folder-browser-modal .smart-modal-window,
 :root body.phone-shell #setup-wizard-modal .smart-modal-window {
-  bottom: var(--phone-page-bottom, calc(61px + env(safe-area-inset-bottom, 0px))) !important;
+  bottom: var(--phone-page-bottom, calc(61px + var(--sab))) !important;
   height: auto !important;
-  max-height: var(--phone-page-max, calc(100dvh - 113px - env(safe-area-inset-bottom, 0px))) !important;
+  max-height: var(--phone-page-max, calc(var(--kb-vvh, 100dvh) - 113px - var(--sat) - var(--sab))) !important;
 }
 
 /* Messages come in at the top, just under the 52px top bar (phone-shell.js measures where it ends). */
 :root body.phone-shell #top-toast-container {
-  top: calc(var(--phone-top-h, calc(52px + env(safe-area-inset-top))) + var(--kb-space-2, 8px)) !important;
+  top: calc(var(--phone-top-h, calc(52px + var(--sat))) + var(--kb-space-2, 8px)) !important;
   bottom: auto !important;
   z-index: var(--z-toast, 200000) !important;
 }
 
 /* Quick Look maximised fills the page between the 52px top bar and the persistent tabs */
 :root body.phone-shell .quicklook-modal-overlay .quicklook-modal.maximized {
-  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0 !important;
-  width: 100% !important;
+  inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal) !important;
+  width: auto !important;
   height: auto !important;
   max-width: 100% !important;
   max-height: none !important;

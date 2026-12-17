@@ -1,3 +1,4 @@
+import '../styles/36-wallpaper-drop.css';
 /**
  * Kiboto - Desktop Wallpaper Drag & Drop Ingestion
  * Allows users to drag any image file from their OS desktop / file explorer

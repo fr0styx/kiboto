@@ -34,9 +34,76 @@ dialog.kb-sheet { max-width: 620px; border-radius: 18px; padding: 22px 24px; }
 .oa-checked.is-host .oa-checked-h { color: var(--kb-text-warn); }
 .oa-checked-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-inline-start: 18px; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
 .oa-checked-list .is-crit { color: var(--kb-text-crit); }
+dialog.kb-sheet {
+  overscroll-behavior: contain;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+dialog.kb-sheet[open]:not([data-closing]) {
+  opacity: 1;
+}
+@starting-style {
+  dialog.kb-sheet[open]:not([data-closing]) {
+    opacity: 0;
+  }
+}
+dialog.kb-sheet::backdrop {
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+dialog.kb-sheet[open]:not([data-closing])::backdrop {
+  opacity: var(--kb-sheet-backdrop-opacity, 1);
+}
+@starting-style {
+  dialog.kb-sheet[open]:not([data-closing])::backdrop {
+    opacity: 0;
+  }
+}
 @media (max-width: 600px) {
-  dialog.kb-sheet { width: 100%; max-width: none; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 18px 18px 0 0; padding: 18px 16px; }
+  dialog.kb-sheet {
+    width: 100%;
+    max-width: none;
+    max-height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 16px);
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+    padding: 16px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));
+  }
+  dialog.kb-sheet::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: -4px auto 12px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--fg) 30%, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.kb-sheet {
+      transform: translateY(100%);
+    }
+    dialog.kb-sheet[open]:not([data-closing]) {
+      transform: translateY(0);
+    }
+    @starting-style {
+      dialog.kb-sheet[open]:not([data-closing]) {
+        transform: translateY(100%);
+      }
+    }
+  }
   .kb-sheet-x { width: 44px; height: 44px; border-radius: 22px; }
   .oa-way, .kb-sheet .kb-sheet-acts .btn-pill-toggle { min-height: 44px; }
   .kb-sheet .kb-sheet-acts .btn-pill-toggle { flex: 1 1 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.kb-sheet,
+  dialog.kb-sheet::backdrop {
+    transition-duration: 0.01ms;
+    transform: none;
+  }
 }

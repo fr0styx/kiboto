@@ -11,7 +11,7 @@
   position: fixed; top: 0; right: 0; 
   width: 520px; 
   max-width: 95vw; 
-  height: 100vh;
+  height: 100dvh;
   background: var(--lt-b-101d1fff, #101d1f); 
   box-shadow: var(--kb-elev-4, -10px 0 40px rgba(0, 0, 0, 0.88));
   transform: translateX(100%); 

@@ -3,12 +3,20 @@
    desktop windows but no longer gets 12px buttons. The round window buttons keep their look and
    get a finger-sized area around them. Which screens are compact or phones: src/device.js. */
 @media (pointer: coarse) {
+  :root {
+    --kb-hit: 44px;
+  }
   button,
   [role="button"],
   select,
   .btn-pill-toggle,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]) {
-    min-height: 44px;
+    min-height: var(--kb-hit);
+  }
+  button,
+  [role="button"],
+  .btn-pill-toggle {
+    min-width: var(--kb-hit);
   }
   button,
   [role="button"],
@@ -18,10 +26,21 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
-  input[type="checkbox"],
-  input[type="radio"] {
+  :where(label:not(.switch, .switch-toggle, .calx-cpick):has(> input[type="checkbox"]:not([role="switch"]), > input[type="radio"])) {
+    min-height: var(--kb-hit);
+  }
+  :where(input[type="checkbox"]:not([role="switch"], .aps-switch, .vmset-switch, .kibc-switch, .vset-sw, .jtv-sw, .sth-switch, .fm-switch-input, .pa-onoff, .aa-switch), input[type="radio"]) {
+    position: relative;
     width: 22px;
     height: 22px;
+  }
+  :where(input[type="checkbox"]:not([role="switch"], .aps-switch, .vmset-switch, .kibc-switch, .vset-sw, .jtv-sw, .sth-switch, .fm-switch-input, .pa-onoff, .aa-switch), input[type="radio"])::before {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+  :where(.switch, .switch-toggle) > :where(input[type="checkbox"], input[type="radio"])::before {
+    content: none;
   }
   #topbar-user-pill {
     justify-content: center;
@@ -71,6 +90,7 @@
   }
   .win-btn {
     position: relative;
+    min-width: 0;
     min-height: 0;
   }
   .win-btn::after {
@@ -260,7 +280,7 @@ body.phone-page-open .suite-navbar #phone-alerts-btn {
 
 /* Mobile quick actions inside the user profile flyout */
 body.phone-shell #user-profile-flyout {
-  max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px));
+  max-height: calc(var(--kb-vvh, 100dvh) - 64px - var(--sat) - var(--sab));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -308,7 +328,7 @@ body.phone-shell .ufl-phone-quick {
 /* Loading shell */
 .phone-loading-shell {
   position: fixed;
-  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal);
   z-index: 550;
   display: flex;
   flex-direction: column;
@@ -324,7 +344,7 @@ body.phone-shell .ufl-phone-quick {
 /* Fallback Alerts page */
 .phone-alerts-page {
   position: fixed;
-  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal);
   z-index: 600;
   overflow-y: auto;
   padding: var(--kb-space-3);
@@ -430,16 +450,16 @@ body.phone-page-open .phone-alerts-close { display: none; }
 .phone-shell #containers-manager-window,
 .phone-shell #console-window {
   position: fixed;
-  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
-  width: 100%;
+  inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal);
+  width: auto;
   max-width: 100%;
   height: auto;
   max-height: none;
   border-radius: 0;
 }
-:root body.phone-shell .ap-backdrop { bottom: calc(61px + env(safe-area-inset-bottom, 0px)); }
+:root body.phone-shell .ap-backdrop { bottom: calc(61px + var(--sab)); }
 :root body.phone-shell .quicklook-modal-overlay {
-  inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
+  inset: calc(52px + var(--sat)) var(--sar) calc(60px + var(--sab)) var(--sal);
 }
 :root body.phone-shell .quicklook-modal-overlay .quicklook-modal {
   width: 100%;
@@ -482,8 +502,8 @@ body.phone-shell :is(.mon-h1, .sechub-h1, .sy-h1) { display: none; }
 }
 #phone-shell > .phone-back {
   position: fixed;
-  top: 4px;
-  left: 8px;
+  top: calc(4px + var(--sat));
+  left: calc(8px + var(--sal));
   z-index: 10060;
 }
 
@@ -493,4 +513,47 @@ body.theme-light .phone-back {
   color: var(--role-n11);
 }
 
+/* Virtual keyboard management (Wave 4, virtual-keyboard.js):
+   hide global tab bar while typing and keep composers, Terminal touch keys & editors above keyboard. */
+body.phone-shell.kb-keyboard-open {
+  --phone-page-bottom: var(--kb-kb-h, 0px);
+  --phone-page-max: calc(var(--kb-vvh, 100dvh) - 52px - var(--sat));
+}
+body.phone-shell.kb-keyboard-open .phone-tabs {
+  display: none;
+}
+body.phone-shell.kb-keyboard-open .phone-launcher,
+body.phone-shell.kb-keyboard-open .phone-loading-shell,
+body.phone-shell.kb-keyboard-open .phone-alerts-page,
+body.phone-shell.kb-keyboard-open .quicklook-modal-overlay {
+  bottom: var(--kb-kb-h, 0px);
+}
+body.phone-shell.kb-keyboard-open .kib-window,
+body.phone-shell.kb-keyboard-open .terminal-window,
+body.phone-shell.kb-keyboard-open .editor-window,
+body.phone-shell.kb-keyboard-open .notes-window,
+body.phone-shell.kb-keyboard-open .docs-window {
+  bottom: var(--kb-kb-h, 0px);
+  max-height: calc(var(--kb-vvh, 100dvh) - 52px - var(--sat));
+}
+body.phone-shell.kb-keyboard-open .kibc-bottom,
+body.phone-shell.kb-keyboard-open .tm-touch-keys {
+  padding-bottom: 6px;
+}
+body.phone-shell.kb-keyboard-open .mobile-bottom-sheet,
+body.phone-shell.kb-keyboard-open dialog.kb-sheet {
+  bottom: var(--kb-kb-h, 0px);
+  max-height: calc(var(--kb-vvh, 100dvh) - var(--sat) - 16px);
+  padding-bottom: 12px;
+}
 
+/* Landscape notch & home-indicator safe-area padding (Wave 4) */
+body.phone-shell .suite-navbar {
+  padding-inline: calc(8px + var(--sal)) calc(8px + var(--sar));
+}
+body.phone-shell .phone-tabs {
+  padding-inline: var(--sal) var(--sar);
+}
+body.phone-shell .phone-launcher {
+  padding-inline: calc(var(--kb-space-3) + var(--sal)) calc(var(--kb-space-3) + var(--sar));
+}

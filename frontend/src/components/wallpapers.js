@@ -8,7 +8,11 @@ import { state } from '../state.js';
 import { api } from '../api.js';
 import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { presetWallpaperUrl } from './wallpaper-presets.js';
+// Kept decoupled from wallpaper-presets.js so the preset catalog stays in the lazy Settings chunk.
+const PRESET_ID_RE = /^(?:gradient|scenic|neon|black|live)-[a-z0-9-]+$/;
+const LIVE_URL_RE = /^\/wallpapers\/(live-[a-z0-9-]+)\.svg$/;
+let _liveMod = null;
+const _liveGen = new WeakMap();
 import { isPhone } from '../device.js';
 
 let _loadPromise = null;
@@ -18,6 +22,42 @@ let _view = null; // the last answer of GET /api/wallpapers
 /** The person's own wallpaper, one of their desktop settings (account-desktop-prefs.js): absent is
  *  the household default, 'none' the theme gradient, 'shared:NAME' or 'mine:NAME' a picture. */
 export const CHOICE_KEY = 'kiboto_wallpaper_choice'; // gitleaks:allow (a storage key name)
+
+/** Returns the live wallpaper scene id when url points to a bundled live poster SVG, else ''. */
+export const liveWallpaperId = (url) => (typeof url === 'string' && LIVE_URL_RE.exec(url)?.[1]) || '';
+
+function isLiveSuppressed() {
+  const cls = typeof document !== 'undefined' ? document.body?.classList : null;
+  return Boolean(
+    isPhone() ||
+    state.isLcdDirect ||
+    cls?.contains('phone-shell') ||
+    cls?.contains('lcd-direct') ||
+    (typeof window !== 'undefined' && window.location.search.includes('mode=lcd'))
+  );
+}
+
+/** Mounts or unmounts the lazy animated wallpaper layer inside #desktop-wallpaper or #dt-wallpaper. */
+export function syncLiveLayer(el, url, preview = false) {
+  if (!el) return;
+  const gen = (_liveGen.get(el) || 0) + 1;
+  _liveGen.set(el, gen);
+  const srcUrl = url === undefined ? el.style.backgroundImage?.match(/url\(["']?([^"')]+)["']?\)/)?.[1] : url;
+  const id = liveWallpaperId(srcUrl);
+  if (id && !isLiveSuppressed()) {
+    import('./wallpaper-live.js')
+      .then((m) => {
+        _liveMod = m;
+        if (gen !== _liveGen.get(el) || isLiveSuppressed()) return;
+        m.mountLiveWallpaper(el, id, { preview });
+      })
+      .catch(() => {});
+  } else if (_liveMod) {
+    _liveMod.unmountLiveWallpaper(el);
+  } else {
+    el.querySelector('.kb-live-wp')?.remove();
+  }
+}
 
 export function readChoice() {
   try {
@@ -39,10 +79,8 @@ export function resolveWallpaper(choice, view) {
   const at = (route, name, version) =>
     `/api/wallpapers/${route}/${encodeURIComponent(name)}${version ? `?v=${version}` : ''}`;
   const shared = (name) => ({ url: at('download', name, v.versions?.[name] ?? v.version), name, own: false });
-  const preset = (id) => {
-    const url = presetWallpaperUrl(id);
-    return url ? { url, name: id, own: false, preset: true } : null;
-  };
+  const preset = (id) =>
+    PRESET_ID_RE.test(id || '') ? { url: `/wallpapers/${id}.svg`, name: id, own: false, preset: true } : null;
   if (choice === 'none') return null;
   const colon = (choice || '').indexOf(':');
   const kind = colon > 0 ? choice.slice(0, colon) : '';
@@ -150,6 +188,8 @@ function showWallpaper(url, filename) {
   if (earlyWp && earlyWp.parentNode) {
     earlyWp.parentNode.removeChild(earlyWp);
   }
+  syncLiveLayer(wpLayer, url);
+  syncLiveLayer(typeof document !== 'undefined' ? document.getElementById('dt-wallpaper') : null, url, true);
   // "Match my wallpaper" (APP-D) and the gallery's marked card (wallpaper-pane.js) listen
   KibotoEventBus.emit?.('wallpaper:set', { url });
 }
@@ -333,6 +373,7 @@ export function applySavedLook() {
     false
   );
   restoreSolidLook();
+  _liveMod?.syncLiveWallpaperState();
 }
 
 const LOOK_KEYS = /^kiboto_(wallpaper_|glass_|window_radius|window_glow|eco_mode)/;

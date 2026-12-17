@@ -426,6 +426,11 @@
    "linux": "check",
    "os": "check"
   },
+  "mobile_web_app": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "move_to_os": {
    "beside": "no",
    "linux": "no",

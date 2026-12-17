@@ -46,14 +46,27 @@ body.theme-light .mobile-sheet-backdrop,
   z-index: 10051;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
+  padding: 8px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));
+  overscroll-behavior: contain;
+  opacity: 0;
   transform: translateY(100%);
-  transition: transform 190ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: transform 190ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 190ms ease-out;
   will-change: transform;
   contain: layout style paint;
 }
-.mobile-bottom-sheet.open {
+.mobile-bottom-sheet.open:not([data-closing]) {
+  opacity: 1;
   transform: translateY(0);
+}
+@starting-style {
+  .mobile-bottom-sheet.open:not([data-closing]) {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+.mobile-bottom-sheet[data-closing] {
+  opacity: 0;
+  transform: translateY(100%);
 }
 
 .sheet-handle-bar {
@@ -123,6 +136,7 @@ body.theme-light .sheet-cancel-btn {
   gap: 6px;
   padding: 2px 0;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 

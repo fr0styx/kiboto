@@ -15,15 +15,7 @@
   --kb-space-6: 32px;
   --kb-radius: 8px;
   --kb-radius-sm: 6px;
-  /* Type scale (UX-9): six steps, 13 14 16 18 20 24 px. Nothing a person reads is smaller
-     than 13 px; the LCD and its scaled previews keep their own sizes. */
-  --kb-fs-xs: 13px;
-  --kb-fs-sm: 13px; /* the same step as xs; kept for existing markup */
-  --kb-fs: 14px;
-  --kb-fs-title: 16px;
-  --kb-fs-lg: 18px;
-  --kb-fs-heading: 20px;
-  --kb-fs-display: 24px;
+  /* Type scale (--kb-fs-*) is defined in 00-tokens.css in rem units for WCAG 200% text zoom. */
   /* Buttons (UX-6, UX-8): 32 px tall, 28 px in dense rows; both clear the 24 px target */
   --kb-btn-h: 32px;
   --kb-btn-h-sm: 28px;
