@@ -522,7 +522,7 @@ def _atomic_write_md(folder: str, filename: str, content: str) -> str:
 
     data = content.encode("utf-8")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(tmp_path, flags, 0o644)
+    fd = os.open(tmp_path, flags, 0o600)
     try:
         view = memoryview(data)
         written = 0
