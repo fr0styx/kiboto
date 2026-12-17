@@ -316,7 +316,7 @@ async def test_editor_check_all_languages_format_and_security():
     )
     assert ok_json4.formatted == '{\n    "x": 1\n}\n'
 
-    bad_json = await editor.fs_editor_check(editor.EditorCheckRequest(content='{\n  "a": 1,\n}', language="json"))
+    bad_json = await editor.fs_editor_check(editor.EditorCheckRequest(content='{\n  "a": @\n}', language="json"))
     assert bad_json.valid is False
     assert bad_json.line == 2
     assert bad_json.col is not None
