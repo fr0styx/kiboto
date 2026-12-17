@@ -56,6 +56,7 @@ export const PARTS = {
  *  (main.js waits for them before it shows one). Only keys with the prefix that only these modules use. */
 export const TOPICS = {
   confirm: { prefix: 'confirm.', files: ['src/confirm-text.js'] },
+  splash: { prefix: 'lcs.', files: ['src/components/lcd-splash-card.js'] },
 };
 
 /** Keys the server sends that one module shows (t(r.text_key, r.text)): they count as written out there.

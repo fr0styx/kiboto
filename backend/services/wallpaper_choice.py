@@ -37,6 +37,14 @@ KINDS = ("default", "none", "preset", "shared", "mine")
 # Built-in vector wallpapers bundled in frontend/public/wallpapers/ (served at /wallpapers/<id>.svg)
 BUILTIN_PRESET_IDS = frozenset(
     {
+        "live-nordic-aurora",
+        "live-tahoe-silk",
+        "live-bio-tide",
+        "live-carina-drift",
+        "live-prism-refraction",
+        "live-ember-horizon",
+        "live-alabaster-mist",
+        "live-midnight-rain",
         "gradient-lagoon-silk",
         "gradient-nordic-mist",
         "gradient-sunset-amber",

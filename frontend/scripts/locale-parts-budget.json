@@ -117,5 +117,9 @@
   "de-docs": 6500,
   "zh-docs": 6500,
   "fr-docs": 6500,
-  "es-docs": 6500
+  "es-docs": 6500,
+  "de-splash": 1200,
+  "es-splash": 1200,
+  "fr-splash": 1200,
+  "zh-splash": 1200
 }

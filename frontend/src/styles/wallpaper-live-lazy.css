@@ -1,0 +1,377 @@
+/* Lazy animated wallpaper scenes (GPU-composited transform/opacity + Canvas2D).
+   Zero hard-coded colours (all tokens live in themes/wallpaper-live-palettes.css) and zero override bangs. */
+
+.kb-live-wp {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  --kb-live-rate: 1;
+}
+
+.kb-live-wp.is-ready {
+  opacity: 1;
+}
+
+.kb-live-wp.is-gentle {
+  --kb-live-rate: 1;
+}
+
+.kb-live-wp.is-lively {
+  --kb-live-rate: 1.75;
+}
+
+.kb-live-layer,
+.kb-live-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kb-live-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.kb-live-wp.is-running .kb-live-layer.is-animated {
+  will-change: transform, opacity;
+}
+
+.kb-live-wp.is-paused .kb-live-layer {
+  animation-play-state: paused;
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-live-wp {
+    transition: none;
+  }
+  .kb-live-wp .kb-live-layer {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+/* =========================================================================
+   1. Nordic Aurora — emerald/teal/violet solar curtains over fjord ridges
+   ========================================================================= */
+.kb-live-scene-live-nordic-aurora {
+  background: linear-gradient(
+    180deg,
+    var(--kb-live-aurora-bg-1) 0%,
+    var(--kb-live-aurora-bg-2) 56%,
+    var(--kb-live-aurora-bg-3) 100%
+  );
+}
+
+.kb-live-scene-live-nordic-aurora .kb-live-l1 {
+  inset: -18% -14% 12% -14%;
+  background:
+    radial-gradient(62% 48% at 32% 42%, var(--kb-live-aurora-a) 0%, transparent 72%),
+    radial-gradient(56% 42% at 68% 36%, var(--kb-live-aurora-b) 0%, transparent 72%);
+  animation: kbLiveAuroraA calc(29s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-nordic-aurora .kb-live-l2 {
+  inset: -14% -16% 18% -16%;
+  background:
+    radial-gradient(52% 44% at 66% 48%, var(--kb-live-aurora-c) 0%, transparent 70%),
+    radial-gradient(48% 36% at 28% 52%, var(--kb-live-aurora-b) 0%, transparent 72%);
+  animation: kbLiveAuroraB calc(41s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-nordic-aurora .kb-live-l3 {
+  inset: -10%;
+  background: radial-gradient(54% 40% at 50% 46%, var(--kb-live-aurora-glow) 0%, transparent 70%);
+  animation: kbLiveBreathe calc(19s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-nordic-aurora .kb-live-l4 {
+  inset: 64% 0 0 0;
+  background: linear-gradient(180deg, transparent 0%, var(--kb-live-aurora-ridge) 52%, var(--kb-live-aurora-ridge) 100%);
+  clip-path: polygon(0 46%, 14% 14%, 28% 32%, 44% 4%, 60% 28%, 77% 6%, 91% 24%, 100% 16%, 100% 100%, 0 100%);
+}
+
+/* =========================================================================
+   2. Tahoe Liquid Silk — molten satin cobalt/iris/cerulean lobes + sheen
+   ========================================================================= */
+.kb-live-scene-live-tahoe-silk {
+  background: linear-gradient(135deg, var(--kb-live-tahoe-bg-1) 0%, var(--kb-live-tahoe-bg-2) 55%, var(--kb-live-tahoe-bg-1) 100%);
+}
+
+.kb-live-scene-live-tahoe-silk .kb-live-l1 {
+  inset: -22%;
+  background: radial-gradient(46% 46% at 28% 32%, var(--kb-live-tahoe-a) 0%, transparent 68%);
+  animation: kbLiveOrbitA calc(31s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-tahoe-silk .kb-live-l2 {
+  inset: -22%;
+  background: radial-gradient(48% 44% at 72% 36%, var(--kb-live-tahoe-b) 0%, transparent 68%);
+  animation: kbLiveOrbitB calc(43s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-tahoe-silk .kb-live-l3 {
+  inset: -20%;
+  background: radial-gradient(50% 46% at 54% 72%, var(--kb-live-tahoe-c) 0%, transparent 68%);
+  animation: kbLiveOrbitC calc(53s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-tahoe-silk .kb-live-l4 {
+  inset: -25%;
+  background: linear-gradient(125deg, transparent 32%, var(--kb-live-tahoe-sheen) 50%, transparent 68%);
+  animation: kbLiveSheen calc(23s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+/* =========================================================================
+   5. Prism Refraction — counter-rotating optical caustics + glass light slats
+   ========================================================================= */
+.kb-live-scene-live-prism-refraction {
+  background: linear-gradient(140deg, var(--kb-live-prism-bg-1) 0%, var(--kb-live-prism-bg-2) 52%, var(--kb-live-prism-bg-1) 100%);
+}
+
+.kb-live-scene-live-prism-refraction .kb-live-l1 {
+  inset: -35%;
+  background: conic-gradient(
+    from 15deg at 45% 48%,
+    transparent 0deg,
+    var(--kb-live-prism-a) 68deg,
+    var(--kb-live-prism-b) 132deg,
+    transparent 210deg,
+    var(--kb-live-prism-c) 295deg,
+    transparent 360deg
+  );
+  animation: kbLiveRotateCW calc(47s / var(--kb-live-rate)) linear infinite;
+}
+
+.kb-live-scene-live-prism-refraction .kb-live-l2 {
+  inset: -35%;
+  background: conic-gradient(
+    from 190deg at 56% 52%,
+    transparent 0deg,
+    var(--kb-live-prism-c) 72deg,
+    var(--kb-live-prism-d) 146deg,
+    transparent 228deg,
+    var(--kb-live-prism-a) 304deg,
+    transparent 360deg
+  );
+  animation: kbLiveRotateCCW calc(37s / var(--kb-live-rate)) linear infinite;
+}
+
+.kb-live-scene-live-prism-refraction .kb-live-l3 {
+  inset: -10% -20%;
+  background: repeating-linear-gradient(
+    108deg,
+    transparent 0,
+    transparent 12%,
+    var(--kb-live-prism-slat) 14%,
+    transparent 19%
+  );
+  animation: kbLiveSlats calc(23s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+/* =========================================================================
+   6. Ember Horizon — warm terracotta/rose/plum clouds over twilight afterglow
+   ========================================================================= */
+.kb-live-scene-live-ember-horizon {
+  background: linear-gradient(
+    180deg,
+    var(--kb-live-ember-bg-1) 0%,
+    var(--kb-live-ember-bg-2) 48%,
+    var(--kb-live-ember-bg-3) 82%,
+    var(--kb-live-ember-bg-1) 100%
+  );
+}
+
+.kb-live-scene-live-ember-horizon .kb-live-l1 {
+  inset: -12%;
+  background: radial-gradient(62% 52% at 52% 78%, var(--kb-live-ember-glow) 0%, transparent 72%);
+  animation: kbLiveBreathe calc(29s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-ember-horizon .kb-live-l2 {
+  inset: -14% -18% 10% -18%;
+  background:
+    radial-gradient(56% 36% at 36% 56%, var(--kb-live-ember-cloud-a) 0%, transparent 70%),
+    radial-gradient(52% 34% at 72% 48%, var(--kb-live-ember-cloud-b) 0%, transparent 72%);
+  animation: kbLiveDriftA calc(43s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-ember-horizon .kb-live-l3 {
+  inset: -12% -18% 18% -18%;
+  background: radial-gradient(58% 32% at 58% 42%, var(--kb-live-ember-cloud-a) 0%, transparent 72%);
+  animation: kbLiveDriftB calc(55s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-ember-horizon .kb-live-l4 {
+  inset: 72% 0 0 0;
+  background: linear-gradient(180deg, transparent 0%, var(--kb-live-ember-ridge) 48%, var(--kb-live-ember-ridge) 100%);
+  clip-path: polygon(0 44%, 22% 22%, 48% 36%, 72% 16%, 100% 34%, 100% 100%, 0 100%);
+}
+
+/* =========================================================================
+   7. Alabaster Morning Mist — flagship Light Mode linen & glacier mist (Moonlit Mist in Dark)
+   ========================================================================= */
+.kb-live-scene-live-alabaster-mist {
+  background: linear-gradient(
+    162deg,
+    var(--kb-live-mist-bg-1) 0%,
+    var(--kb-live-mist-bg-2) 55%,
+    var(--kb-live-mist-bg-3) 100%
+  );
+}
+
+.kb-live-scene-live-alabaster-mist .kb-live-l1 {
+  inset: -16%;
+  background: radial-gradient(52% 48% at 68% 24%, var(--kb-live-mist-orb) 0%, transparent 68%);
+  animation: kbLiveBreathe calc(31s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-alabaster-mist .kb-live-l2 {
+  inset: -14% -20%;
+  background:
+    radial-gradient(58% 42% at 28% 62%, var(--kb-live-mist-veil-a) 0%, transparent 72%),
+    radial-gradient(52% 38% at 74% 68%, var(--kb-live-mist-veil-b) 0%, transparent 72%);
+  animation: kbLiveDriftA calc(41s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+.kb-live-scene-live-alabaster-mist .kb-live-l3 {
+  inset: -10% -20%;
+  background: radial-gradient(64% 40% at 52% 82%, var(--kb-live-mist-veil-b) 0%, transparent 74%);
+  animation: kbLiveDriftB calc(53s / var(--kb-live-rate)) ease-in-out infinite alternate;
+}
+
+/* =========================================================================
+   Shared GPU-only Keyframes (transform + opacity ONLY)
+   ========================================================================= */
+@keyframes kbLiveAuroraA {
+  0% {
+    transform: translate3d(-4%, -2%, 0) scale(1.02) rotate(-2deg);
+    opacity: 0.86;
+  }
+  100% {
+    transform: translate3d(5%, 3%, 0) scale(1.09) rotate(3deg);
+    opacity: 1;
+  }
+}
+
+@keyframes kbLiveAuroraB {
+  0% {
+    transform: translate3d(4%, 2%, 0) scale(1.06) rotate(2deg);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(-5%, -3%, 0) scale(0.99) rotate(-3deg);
+    opacity: 0.72;
+  }
+}
+
+@keyframes kbLiveOrbitA {
+  0% {
+    transform: translate3d(-5%, -4%, 0) scale(1);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(7%, 5%, 0) scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes kbLiveOrbitB {
+  0% {
+    transform: translate3d(6%, -3%, 0) scale(1.08);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(-6%, 6%, 0) scale(0.98);
+    opacity: 1;
+  }
+}
+
+@keyframes kbLiveOrbitC {
+  0% {
+    transform: translate3d(-4%, 5%, 0) scale(1.04);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(6%, -5%, 0) scale(1.12);
+    opacity: 0.98;
+  }
+}
+
+@keyframes kbLiveSheen {
+  0% {
+    transform: translate3d(-8%, 4%, 0) scale(1.02);
+    opacity: 0.52;
+  }
+  100% {
+    transform: translate3d(8%, -4%, 0) scale(1.08);
+    opacity: 0.95;
+  }
+}
+
+@keyframes kbLiveRotateCW {
+  0% {
+    transform: rotate(0deg) scale(1.06);
+  }
+  100% {
+    transform: rotate(360deg) scale(1.06);
+  }
+}
+
+@keyframes kbLiveRotateCCW {
+  0% {
+    transform: rotate(360deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(0deg) scale(1.04);
+  }
+}
+
+@keyframes kbLiveSlats {
+  0% {
+    transform: translate3d(-4%, 0, 0);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(4%, 0, 0);
+    opacity: 0.9;
+  }
+}
+
+@keyframes kbLiveBreathe {
+  0% {
+    transform: scale(0.98);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes kbLiveDriftA {
+  0% {
+    transform: translate3d(-5%, -2%, 0) scale(1.02);
+    opacity: 0.84;
+  }
+  100% {
+    transform: translate3d(6%, 3%, 0) scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes kbLiveDriftB {
+  0% {
+    transform: translate3d(5%, 2%, 0) scale(1.05);
+    opacity: 0.76;
+  }
+  100% {
+    transform: translate3d(-5%, -2%, 0) scale(1);
+    opacity: 0.96;
+  }
+}

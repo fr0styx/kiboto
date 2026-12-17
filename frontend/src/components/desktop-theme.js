@@ -18,6 +18,7 @@ import {
   storeLook,
 } from '../look.js';
 import { fitAccent } from '../accent-fit.js';
+import { syncLiveLayer } from './wallpapers.js';
 
 const $ = (id) => document.getElementById(id);
 // the drive trays are drawn by the dashboard: asked for when it is there, never loaded for this
@@ -89,6 +90,7 @@ export function syncDesktopTwinPreview(overrides = {}) {
     } else if (overrides.wallpaperUrl === null) {
       dtWp.style.removeProperty('background-image');
     }
+    syncLiveLayer(dtWp, undefined, true);
     if (overrides.wallpaperBlur !== undefined) {
       dtWp.style.setProperty('--preview-wp-blur', `${overrides.wallpaperBlur}px`);
     }

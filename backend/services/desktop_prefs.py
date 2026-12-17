@@ -37,6 +37,7 @@ DESKTOP_KEYS = frozenset(
         "kiboto_wallpaper_dim",
         # the person's own wallpaper; absent: the household default (services/wallpaper_choice.py)
         "kiboto_wallpaper_choice",
+        "kiboto_wallpaper_motion",
         "kiboto_glass_blur",
         "kiboto_glass_opacity",
         "kiboto_window_radius",

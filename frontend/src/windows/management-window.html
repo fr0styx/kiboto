@@ -532,6 +532,7 @@
                   <button class="wallpaper-cat-pill" data-cat="scenic" data-i18n="mw.scenic">Scenic</button>
                   <button class="wallpaper-cat-pill" data-cat="cyber" data-i18n="mw.cyberpunk">Neon</button>
                   <button class="wallpaper-cat-pill" data-cat="oled" data-i18n="setcv.wp_black">Black</button>
+                  <button class="wallpaper-cat-pill" data-cat="live" data-i18n="mw.wp_live">Live</button>
                   <span id="wallpaper-count-badge" class="wallpaper-count-badge" data-sample>—</span>
                 </div>
               </div>
@@ -564,6 +565,14 @@
                     <span id="wallpaper-blur-val" class="look-val">0 px</span>
                   </div>
                   <input type="range" id="wallpaper-blur-slider" min="0" max="100" value="0" step="1" class="tz-range-slider">
+                </div>
+                <div id="wallpaper-motion-row" class="look-row wp-motion-row" hidden>
+                  <span class="look-row-text" id="wallpaper-motion-label" data-i18n="wp.motion_label">Motion</span>
+                  <div class="wp-motion-selector look-seg" role="radiogroup" aria-labelledby="wallpaper-motion-label">
+                    <button type="button" class="wp-motion-btn" data-wp-motion="still" role="radio" aria-checked="false" tabindex="-1" data-i18n="wp.motion_still">Still</button>
+                    <button type="button" class="wp-motion-btn active" data-wp-motion="gentle" role="radio" aria-checked="true" tabindex="0" data-i18n="wp.motion_gentle">Gentle</button>
+                    <button type="button" class="wp-motion-btn" data-wp-motion="lively" role="radio" aria-checked="false" tabindex="-1" data-i18n="wp.motion_lively">Lively</button>
+                  </div>
                 </div>
                 <button id="wallpaper-readability-reset-btn" class="look-link" title="Reset dimming and blur to defaults" data-i18n-title="ui.reset_dimming_and_blur_to" data-i18n="mgmt.reset_defaults">↺ Reset defaults</button>
               </div>

@@ -195,3 +195,72 @@ def test_the_upload_route(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(api.post_lcd_splash_own("startup", Req(b"12345")))
     assert e.value.status_code == 413
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        "tape_deck",
+        "split_flap",
+        "cad_cutaway",
+        "led_matrix",
+        "vector_scope",
+        "swiss_ribbon",
+        "kib_peek",
+        "kib_spark",
+        "kib_hello",
+    ],
+)
+@pytest.mark.parametrize("which", ["startup", "shutdown"])
+def test_builtin_oled_scenes_render_preview_and_persist(choice, which):
+    from backend.services.lcd_splash_scenes import SCENE_CHOICES, SCENE_FPS
+
+    assert choice in ls.CHOICES
+    assert choice in SCENE_CHOICES
+    assert ls.status()["scenes"] == list(SCENE_CHOICES)
+    assert ls.rate(which, choice) == SCENE_FPS
+
+    saved = ls.set_choice(which, choice)
+    assert saved[which] == choice
+    assert ls.settings()[which] == choice
+
+    raw_frames = list(ls.frames_for(which, choice))
+    assert len(raw_frames) == round(ls.LOGO_SECONDS * SCENE_FPS)
+    non_blank = 0
+    for idx in (0, len(raw_frames) // 2, len(raw_frames) - 1):
+        img = Image.frombytes("RGB", (640, 172), raw_frames[idx], "raw", "BGRX")
+        assert img.size == (640, 172)
+        if img.getbbox() is not None:
+            non_blank += 1
+    assert non_blank >= 2  # scenes stay visibly lit across the animation
+
+    gif = ls.preview_gif(which, choice)
+    assert gif[:6] == b"GIF89a"
+    with Image.open(io.BytesIO(gif)) as im:
+        assert im.format == "GIF" and im.size == (640, 172)
+
+
+def test_builtin_oled_scenes_routes_and_play(monkeypatch):
+    from pydantic import ValidationError
+
+    from backend.api import system as api
+    from backend.services.lcd_splash_scenes import SCENE_CHOICES, SCENE_FPS, scene_frames
+
+    # Unknown choice rejected by both service and Pydantic model
+    with pytest.raises(ls.SplashError):
+        ls.set_choice("startup", "unknown_scene")
+    with pytest.raises(ValidationError):
+        api.LcdSplashChoice(which="startup", choice="unknown_scene")
+    assert list(scene_frames("unknown_scene", "startup")) == []
+
+    for choice in SCENE_CHOICES:
+        res = api.put_lcd_splash(api.LcdSplashChoice(which="startup", choice=choice))
+        assert res["choices"]["startup"] == choice
+        preview = api.get_lcd_splash_preview("shutdown", choice)
+        assert preview.media_type == "image/gif" and preview.body[:6] == b"GIF89a"
+
+    written = []
+    monkeypatch.setattr(ls, "LOGO_SECONDS", 0.2)
+    played = ls.play(lambda img: written.append(img.size), "startup", "kib_spark", sleep=lambda _: None)
+    assert played == round(0.2 * SCENE_FPS)
+    assert set(written) == {(640, 172)}

@@ -44572,7 +44572,7 @@
    "LcdSplashChoice": {
     "properties": {
      "choice": {
-      "pattern": "^(off|logo|kib|own)$",
+      "pattern": "^(off|logo|kib|tape_deck|split_flap|cad_cutaway|led_matrix|vector_scope|swiss_ribbon|kib_peek|kib_spark|kib_hello|own)$",
       "title": "Choice",
       "type": "string"
      },
@@ -120773,7 +120773,7 @@
       "name": "choice",
       "required": true,
       "schema": {
-       "pattern": "^(logo|kib|own)$",
+       "pattern": "^(logo|kib|tape_deck|split_flap|cad_cutaway|led_matrix|vector_scope|swiss_ribbon|kib_peek|kib_spark|kib_hello|own)$",
        "title": "Choice",
        "type": "string"
       }
