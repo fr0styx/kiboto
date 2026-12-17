@@ -84,6 +84,7 @@ NEVER = (
     "/api/auth/oidc",
     "/api/auth/ldap",
     "/api/security",
+    "/api/security-hub",
     "/api/family-signin",
     "/api/family-filter",
     "/api/encrypted-folders",

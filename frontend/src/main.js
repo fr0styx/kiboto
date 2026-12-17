@@ -103,7 +103,7 @@ import { initA11y } from './a11y.js';
 
 import './i18n.js';
 import { renderLcdBadge, renderStreamBadge } from './status-badges.js';
-import { HARDWARE_READ, mayUse } from './route-access.js';
+import { HARDWARE_READ, canOpen, currentUser, mayUse } from './route-access.js';
 
 // B6 first-load budget: the hardware-settings drawer and the users code are not needed for the
 // first paint. They load right after it, or at once when someone opens the drawer first.
@@ -171,6 +171,26 @@ async function checkLcdStatus() {
     renderLcdBadge(document.getElementById('lcd-renderer-badge'), data);
   } catch (e) {
     console.warn('Failed to query LCD status', e);
+  }
+}
+
+async function checkSecurityBadge() {
+  const pill = document.getElementById('topbar-security-pill');
+  if (!pill) return;
+  const u = currentUser();
+  if (state.isLcdDirect || state.isVmConsoleDirect || !auth.hasToken() || !u || !canOpen('security-hub', u)) {
+    pill.classList.add('hidden');
+    return;
+  }
+  try {
+    const data = await api.get('/api/security-hub/badge');
+    const count = Number(data?.attention_count || 0);
+    const countEl = document.getElementById('topbar-security-count');
+    if (countEl) countEl.textContent = String(count);
+    pill.classList.toggle('is-attention', data?.status === 'attention');
+    pill.classList.toggle('hidden', count <= 0);
+  } catch {
+    pill.classList.add('hidden');
   }
 }
 
@@ -491,6 +511,7 @@ document.addEventListener('DOMContentLoaded', () => {
     tick();
     startSSE();
     checkLcdStatus();
+    checkSecurityBadge();
     loadWallpapers();
   } else {
     setWindowRestorationComplete(true);
@@ -533,11 +554,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (auth.hasToken() || state.isLcdDirect) {
       tick();
       startSSE();
+      checkSecurityBadge();
     }
   });
 
   // the account is known after the first look: its badge then, and at each change of person
-  KibotoEventBus.on('session:user', () => checkLcdStatus());
+  KibotoEventBus.on('session:user', () => {
+    checkLcdStatus();
+    checkSecurityBadge();
+  });
+  KibotoEventBus.on('security:badge-refresh', () => checkSecurityBadge());
+  document.getElementById('topbar-security-pill')?.addEventListener('click', () => {
+    KibotoEventBus.emit('app:open', { id: 'security-hub' });
+  });
+  setInterval(() => {
+    if (!state.isLcdDirect && pageHidden()) return;
+    if (!state.isVmConsoleDirect && auth.hasToken()) checkSecurityBadge();
+  }, 60000);
 
   KibotoEventBus.on('auth:login', () => {
     loadRestOfLanguage(); // the rest of the language after the sign-in screen's words (UI-19)
@@ -545,6 +578,7 @@ document.addEventListener('DOMContentLoaded', () => {
     tick();
     startSSE();
     checkLcdStatus();
+    checkSecurityBadge();
     loadWallpapers();
     DockManager.render();
     restoreOpenWindowsState();

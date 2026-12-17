@@ -233,6 +233,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openMonitorApp(opts))
         .catch((err) => console.error('Could not open Monitor:', err)),
   }),
+  'security-hub': registered('security-hub', {
+    launch: (opts = null) =>
+      import('../security-app/security-app.js')
+        .then((m) => m.openSecurityApp(opts))
+        .catch((err) => console.error('Could not open Security:', err)),
+  }),
   contacts: registered('contacts', {
     launch: () =>
       import('../contacts-app/contacts-app.js')

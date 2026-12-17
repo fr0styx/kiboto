@@ -1518,6 +1518,14 @@
           "linux": "yes",
           "os": "yes",
           "note": "Runs shell or Python scripts on demand or on a schedule; on Kiboto OS scripts execute in a confined non-root systemd transient unit through the host door."
+        },
+        {
+          "id": "security_hub",
+          "name": "Security Hub app",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Standalone admin Security app consolidating Security Advisor posture and alerts, OS security updates, Ransomware Guard status and controls, ClamAV malware scanner and quarantine management, firewall rules, blocked IPs, listening ports, recent failed sign-ins, hardware security (TPM 2.0, Secure Boot, CPU crypto), container vulnerability scanning, and an admin topbar attention badge."
         }
       ]
     },

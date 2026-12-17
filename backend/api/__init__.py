@@ -91,6 +91,7 @@ from backend.api.remotes import router as remotes_router
 from backend.api.replication import router as replication_router
 from backend.api.samba import router as samba_router
 from backend.api.security import router as security_router
+from backend.api.security_hub import router as security_hub_router
 from backend.api.setup import router as setup_router  # noqa: E402
 from backend.api.sftp import router as sftp_router
 from backend.api.snapshots import router as snapshots_router  # noqa: E402
@@ -180,6 +181,7 @@ api_router.include_router(remotes_router)
 api_router.include_router(cloud_folders_router)  # ADR 0021: cloud folders and other servers in Files
 api_router.include_router(samba_router)
 api_router.include_router(security_router)
+api_router.include_router(security_hub_router)
 api_router.include_router(activity_router)  # the Activity screen, My activity, syslog and alerts
 api_router.include_router(ups_router)
 api_router.include_router(network_router)

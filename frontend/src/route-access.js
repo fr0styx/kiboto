@@ -46,6 +46,7 @@ export const ROUTE_SCOPES = {
   sharing: ['system:config'],
   notifications: ['system:config'],
   security: ['system:config'],
+  'security-hub': ['system:config'],
   connections: ['system:config'],
   // pages moved into their group (setui-b): Drive care for those who manage the storage; System's own
   // pages (This machine's parts, your own scripts) for administrators; Restart for who may switch it off
@@ -76,6 +77,7 @@ export const ROUTE_ALSO = {
 export const ROUTE_ROLES_OUT = {
   contacts: ['guest'],
   monitor: ['kid', 'guest'],
+  'security-hub': ['kid', 'guest', 'share_user'],
   links: ['kid', 'guest'],
   'drives/damaged': ['kid', 'guest'], // a kid never sees the damaged files; a guest changes nothing (mkt-b)
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's

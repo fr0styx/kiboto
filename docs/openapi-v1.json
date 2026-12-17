@@ -129460,6 +129460,72 @@
     ]
    }
   },
+  "/api/v1/security-hub/badge": {
+   "get": {
+    "description": "Lightweight posture summary for the admin topbar Security alert badge.",
+    "operationId": "get_security_hub_badge_api_v1_security_hub_badge_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Security Hub Badge Api V1 Security Hub Badge Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Security Hub Badge",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/summary": {
+   "get": {
+    "description": "Full 5-tab Security Hub summary (Overview, Ransomware, Malware, Network, Hardware).",
+    "operationId": "get_security_hub_summary_api_v1_security_hub_summary_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Security Hub Summary Api V1 Security Hub Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Security Hub Summary",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/security/advisor": {
    "get": {
     "description": "Runs automated zero-wake security checks across identity, passwords, and sessions.",

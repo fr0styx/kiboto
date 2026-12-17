@@ -5,6 +5,9 @@
 #suite-brand-icon { width:16px; height:16px; flex: none; fill: var(--brand); }
 #unraid-parity-pill .ixupp-span1 { background:var(--accent-cyan,#33cdb8); box-shadow:0 0 6px var(--accent-cyan,#33cdb8); }
 #unraid-mover-pill .ixump-span1 { background:var(--warn); box-shadow:0 0 6px var(--warn); }
+#topbar-security-pill { cursor:pointer; font:inherit; }
+#topbar-security-dot { background:var(--warn); box-shadow:0 0 6px var(--warn); }
+#topbar-security-pill.is-attention #topbar-security-dot { background:var(--crit); box-shadow:0 0 6px var(--crit); }
 #topbar-ups-pill { cursor:pointer; }
 /* the charge keeps the room of "100%" from the first frame, so the pills beside it stay put when it comes in (instant refresh) */
 #topbar-ups-text { display:inline-block; min-width:5ch; font-variant-numeric:tabular-nums; }

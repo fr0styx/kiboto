@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1476 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1478 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1158,6 +1158,8 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/security-hub/badge` | `system:config` | Lightweight posture summary for the admin topbar Security alert badge |
+| `GET` | `/api/v1/security-hub/summary` | `system:config` | Full 5-tab Security Hub summary (Overview, Ransomware, Malware, Network, Hardware) |
 | `GET` | `/api/v1/security/firewall` | `system:view` | Get Firewall |
 | `PUT` | `/api/v1/security/firewall` | `system:config` | Put Firewall |
 | `POST` | `/api/v1/security/firewall/back` | `system:config` | Turns the firewall off again before the trial's time is up |
