@@ -1007,6 +1007,22 @@ def test_superadmin_redundancy_action_url_and_home_vs_strict_attention_count(
     monkeypatch.setattr(security_advisor, "_check_app_weaknesses", lambda checks, issues: None)
     monkeypatch.setattr(app_scan, "config", lambda: {"on": False})
     monkeypatch.setattr(safe_defaults_advisor, "findings", lambda: [])
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _fake_db_session():
+        class _Cur:
+            def fetchall(self):
+                return [{"id": "u1", "username": "alice", "mfa_enabled": 0}]
+
+        class _Conn:
+            def execute(self, *_a, **_kw):
+                return _Cur()
+
+        yield _Conn()
+
+    monkeypatch.setattr(security_advisor, "users_db_session", _fake_db_session)
+    monkeypatch.setattr("backend.services.passkeys.users_with_passkeys", lambda: set())
     monkeypatch.setattr(
         "backend.users_db.list_users",
         lambda: [{"id": "u1", "username": "alice", "role_id": "superadmin", "status": "active", "mfa_enabled": False}],
