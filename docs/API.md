@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1519 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1582 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -311,6 +311,10 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/contacts/bulk` | any of `system:config`, `shares:user_write` | Runs a bulk action (delete, add_group, remove_group, copy_to_book, move_to_book) across selected contacts |
+| `POST` | `/api/v1/contacts/export-selected` | signed in | Exports full raw vCards for the selected contacts in caller-authorized address books |
+| `POST` | `/api/v1/contacts/groups/delete` | any of `system:config`, `shares:user_write` | Removes a group from contacts across editable address books, losslessly updating CATEGORIES |
+| `POST` | `/api/v1/contacts/groups/rename` | any of `system:config`, `shares:user_write` | Renames a group across editable address books, losslessly updating CATEGORIES |
 | `GET` | `/api/v1/contacts/overview` | signed in | Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status |
 | `POST` | `/api/v1/contacts/{book}` | any of `system:config`, `shares:user_write` | Creates a new contact in My Contacts (`contacts`) or shared `household` book |
 | `DELETE` | `/api/v1/contacts/{book}/deleted` | any of `system:config`, `shares:user_write` | Permanently empties Recently Deleted for `book` |
@@ -318,11 +322,14 @@ request and response schemas.
 | `DELETE` | `/api/v1/contacts/{book}/deleted/{deleted_id}` | any of `system:config`, `shares:user_write` | Permanently deletes one contact from Recently Deleted |
 | `POST` | `/api/v1/contacts/{book}/deleted/{deleted_id}/restore` | any of `system:config`, `shares:user_write` | Restores a contact from Recently Deleted back into the active address book |
 | `GET` | `/api/v1/contacts/{book}/duplicates` | signed in | Returns likely duplicate contact clusters in `book` for safe review and merging |
+| `GET` | `/api/v1/contacts/{book}/export.csv` | signed in | Exports all contacts in `book` as a UTF-8 `.csv` file with formula-injection protection |
 | `GET` | `/api/v1/contacts/{book}/export.vcf` | signed in | Exports all contacts in `book` as a standard `.vcf` vCard file |
 | `POST` | `/api/v1/contacts/{book}/import` | any of `system:config`, `shares:user_write` | Imports one or more vCards from `.vcf` text into `book` |
+| `POST` | `/api/v1/contacts/{book}/import-csv` | any of `system:config`, `shares:user_write` | Imports contacts from Google Contacts, Outlook, or Generic `.csv` text into `book` |
 | `POST` | `/api/v1/contacts/{book}/merge` | any of `system:config`, `shares:user_write` | Merges `secondary_name` into `primary_name` and moves secondary to Recently Deleted |
 | `DELETE` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Soft-deletes a contact into 30-day Recently Deleted |
 | `PUT` | `/api/v1/contacts/{book}/{name}` | any of `system:config`, `shares:user_write` | Updates an existing contact while preserving unknown phone/CardDAV vCard properties |
+| `PUT` | `/api/v1/contacts/{book}/{name}/favorite` | signed in | Toggles a per-user favorite star on any readable contact (including read-only Household for kids) |
 
 ### DLNA media server
 
@@ -474,9 +481,13 @@ request and response schemas.
 | `GET` | `/api/v1/docs/engine` | signed in | Checks whether an optional heavy office engine (Collabora/OnlyOffice) is installed or running |
 | `POST` | `/api/v1/docs/export-csv` | any of `shares:read`, `storage:read`, `system:view`, `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Exports a spreadsheet grid to RFC 4180 CSV or TSV text |
 | `GET` | `/api/v1/docs/open` | signed in | Opens a native Document, Spreadsheet, or Presentation from a user share |
+| `DELETE` | `/api/v1/docs/recent` | any of `shares:read`, `storage:read`, `system:view`, `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Removes an entry from the signed-in user's recent list without waking storage drives |
 | `GET` | `/api/v1/docs/recent` | signed in | Returns the signed-in user's recent documents from system disk without waking storage drives |
+| `POST` | `/api/v1/docs/rename` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Renames a native Docs file in place and updates the user's recent list |
 | `PUT` | `/api/v1/docs/save` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Atomically saves a native Document, Spreadsheet, or Presentation with ETag conflict checks |
+| `POST` | `/api/v1/docs/save-as` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Saves a copy of a document to a new path with 409 collision protection |
 | `GET` | `/api/v1/docs/status` | signed in | Returns native Docs capabilities, recent count, and optional office engine state |
+| `GET` | `/api/v1/docs/templates` | signed in | Returns the static starter template registry without touching storage drives |
 
 ### Drive Health
 
@@ -520,8 +531,9 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/fs/editor/read` | any of `shares:read`, `storage:read`, `system:view` | Reads a bounded UTF-8 text file for the built-in Editor app |
-| `PUT` | `/api/v1/fs/editor/save` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Atomically saves a UTF-8 text file with ETag conflict detection |
+| `POST` | `/api/v1/fs/editor/check` | any of `shares:read`, `storage:read`, `system:view` | Stateless syntax validation and optional formatting for JSON, YAML, TOML, XML, and INI |
+| `GET` | `/api/v1/fs/editor/read` | any of `shares:read`, `storage:read`, `system:view` | Reads a bounded text file for the built-in Editor app |
+| `PUT` | `/api/v1/fs/editor/save` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Atomically saves a text file with ETag conflict detection and encoding preservation |
 
 ### File System & Shares
 
@@ -838,8 +850,9 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/monitor/network` | `system:view` | Returns zero-wake per-interface network rates/link states and kernel TCP/UDP socket health |
 | `GET` | `/api/v1/monitor/storage-io` | `system:view` | Samples `/proc/diskstats` and ZFS ARC without waking sleeping drives |
-| `GET` | `/api/v1/monitor/summary` | `system:view` | Returns live Monitor summary: capabilities, stats snapshot, PSI pressure, disk I/O, and ZFS ARC |
+| `GET` | `/api/v1/monitor/summary` | `system:view` | Returns live Monitor summary: capabilities, stats snapshot, CPU breakdown, PSI pressure, disk I/O, and ZFS ARC |
 
 ### Music
 
@@ -954,18 +967,28 @@ request and response schemas.
 | `GET` | `/api/v1/notes/deleted` | signed in | Lists 30-day Recently Deleted notes recoverable by the signed-in person |
 | `DELETE` | `/api/v1/notes/deleted/{note_id}` | any of `system:config`, `shares:user_write` | Permanently purges one note from Recently Deleted |
 | `POST` | `/api/v1/notes/deleted/{note_id}/restore` | any of `system:config`, `shares:user_write` | Restores a soft-deleted note from Recently Deleted |
+| `GET` | `/api/v1/notes/export.zip` | signed in | Exports all active readable notes as a structured `.zip` archive of `.md` files |
+| `POST` | `/api/v1/notes/import` | any of `system:config`, `shares:user_write` | Imports up to 50 `.md`/`.markdown`/`.txt` files via multipart/form-data into a writable notebook |
 | `POST` | `/api/v1/notes/notebooks` | any of `system:config`, `shares:user_write` | Creates a personal (`My Notes`) or shared (`Household`) notebook |
 | `DELETE` | `/api/v1/notes/notebooks/{notebook_id}` | any of `system:config`, `shares:user_write` | Deletes a notebook and moves its notes to 30-day Recently Deleted |
 | `PUT` | `/api/v1/notes/notebooks/{notebook_id}` | any of `system:config`, `shares:user_write` | Renames an existing notebook |
+| `GET` | `/api/v1/notes/notebooks/{notebook_id}/export.zip` | signed in | Exports all active notes in a readable notebook as a `.zip` archive of `.md` files |
 | `PUT` | `/api/v1/notes/notebooks/{notebook_id}/mirror` | any of `system:config`, `shares:user_write` | Configures optional `.md` folder mirroring for a notebook (validated share subfolder) |
 | `POST` | `/api/v1/notes/notebooks/{notebook_id}/mirror/sync` | any of `system:config`, `shares:user_write` | Explicitly mirrors all active notes in a notebook as `.md` files into its configured folder |
 | `GET` | `/api/v1/notes/overview` | signed in | Returns notebooks, filtered/searched notes, tag counts, trash counts, and role capabilities |
+| `GET` | `/api/v1/notes/templates` | signed in | Lists personal and shared Household note templates readable by the signed-in person |
+| `POST` | `/api/v1/notes/templates` | any of `system:config`, `shares:user_write` | Creates a reusable personal or Household note template (kids 403 on Household) |
+| `DELETE` | `/api/v1/notes/templates/{template_id}` | any of `system:config`, `shares:user_write` | Deletes a reusable note template |
 | `DELETE` | `/api/v1/notes/{note_id}` | any of `system:config`, `shares:user_write` | Soft-deletes a note into 30-day Recently Deleted |
 | `GET` | `/api/v1/notes/{note_id}` | signed in | Fetches a single active note if the caller is permitted to read it |
 | `PUT` | `/api/v1/notes/{note_id}` | any of `system:config`, `shares:user_write` | Updates a note, recording a revision snapshot on meaningful changes |
 | `POST` | `/api/v1/notes/{note_id}/checklist` | any of `system:config`, `shares:user_write` | Toggles a Markdown checklist line (`- [ ]` <-> `- [x]`) directly |
+| `POST` | `/api/v1/notes/{note_id}/checklist/bulk` | any of `system:config`, `shares:user_write` | Applies a fence-safe bulk checklist transform (saving a revision snapshot first) |
+| `POST` | `/api/v1/notes/{note_id}/duplicate` | any of `system:config`, `shares:user_write` | Duplicates a readable note (read-only Household notes copy into the caller's personal notebook) |
 | `GET` | `/api/v1/notes/{note_id}/export.md` | signed in | Exports a single note as a Markdown `.md` file download |
+| `GET` | `/api/v1/notes/{note_id}/links` | signed in | Returns outgoing `[[links]]` and privacy-filtered incoming backlinks for a note |
 | `GET` | `/api/v1/notes/{note_id}/revisions` | signed in | Lists automatic revision snapshots (up to 20) for a note |
+| `GET` | `/api/v1/notes/{note_id}/revisions/{rev_id}/diff` | signed in | Returns a line-by-line diff comparing a saved revision snapshot against the current note |
 | `POST` | `/api/v1/notes/{note_id}/revisions/{rev_id}/restore` | any of `system:config`, `shares:user_write` | Restores a saved revision snapshot with one click (saving current content first) |
 
 ### Notifications & Alerts
@@ -1023,15 +1046,29 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/papers` | signed in | Lists and searches papers from the system-disk SQLite/FTS5 index without waking drives |
+| `POST` | `/api/v1/papers/bulk` | any of `system:config`, `shares:user_write` | Applies a bulk action (file, update, tag_add, tag_remove, delete) to up to 100 papers |
+| `GET` | `/api/v1/papers/export.csv` | signed in | Exports filtered papers metadata as a spreadsheet-safe CSV directly from SQLite (zero HDD wakes) |
+| `POST` | `/api/v1/papers/export.zip` | signed in | Exports up to 100 readable papers (max 200 MB) as a ZIP with index.csv and YYYY/Category/ layout |
 | `POST` | `/api/v1/papers/merge` | any of `system:config`, `shares:user_write` | Merges two or more PDF papers into a new PDF in the inbox |
+| `GET` | `/api/v1/papers/rules` | signed in | Lists the signed-in person's auto-matching filing rules |
+| `POST` | `/api/v1/papers/rules` | any of `system:config`, `shares:user_write` | Creates an auto-matching filing rule |
+| `POST` | `/api/v1/papers/rules/apply` | any of `system:config`, `shares:user_write` | Runs enabled auto-matching rules against writable inbox papers |
+| `DELETE` | `/api/v1/papers/rules/{rule_id}` | any of `system:config`, `shares:user_write` | Deletes an auto-matching filing rule |
+| `PUT` | `/api/v1/papers/rules/{rule_id}` | any of `system:config`, `shares:user_write` | Updates an existing auto-matching filing rule |
 | `GET` | `/api/v1/papers/settings` | signed in | Returns the signed-in person's Papers preferences and capabilities |
 | `PUT` | `/api/v1/papers/settings` | any of `system:config`, `shares:user_write` | Updates Papers settings such as auto-file high-confidence toggle |
-| `POST` | `/api/v1/papers/upload` | any of `system:config`, `shares:user_write` | Uploads a document (multipart/form-data or raw body, up to 25 MB), extracts metadata, and optionally auto-files |
+| `GET` | `/api/v1/papers/summary` | signed in | Returns per-currency spending & tax summary directly from SQLite without waking drives |
+| `POST` | `/api/v1/papers/upload` | any of `system:config`, `shares:user_write` | Uploads a document (multipart/form-data or raw body, up to 25 MB), checks SHA-256 duplicates, extracts metadata, runs rules, and optional… |
+| `GET` | `/api/v1/papers/views` | signed in | Lists the signed-in person's saved smart views |
+| `POST` | `/api/v1/papers/views` | any of `system:config`, `shares:user_write` | Creates a saved smart view capturing active filters and sort order |
+| `DELETE` | `/api/v1/papers/views/{view_id}` | any of `system:config`, `shares:user_write` | Deletes a saved smart view |
 | `DELETE` | `/api/v1/papers/{paper_id}` | any of `system:config`, `shares:user_write` | Deletes a paper record and its stored file |
-| `GET` | `/api/v1/papers/{paper_id}` | signed in | Returns full metadata and OCR text for one paper |
-| `PUT` | `/api/v1/papers/{paper_id}` | any of `system:config`, `shares:user_write` | Updates metadata fields on an inbox or filed paper |
+| `GET` | `/api/v1/papers/{paper_id}` | signed in | Returns full metadata, OCR text, custom fields, ASN, and duplicate matches for one paper |
+| `PUT` | `/api/v1/papers/{paper_id}` | any of `system:config`, `shares:user_write` | Updates metadata, ASN, custom fields, or OCR text on an inbox or filed paper |
+| `POST` | `/api/v1/papers/{paper_id}/assign-asn` | any of `system:config`, `shares:user_write` | Atomically assigns the next Archive Serial Number (MAX(asn)+1) within the paper's scope |
 | `GET` | `/api/v1/papers/{paper_id}/download` | signed in | Streams the stored document binary with safe Content-Disposition and nosniff headers |
 | `POST` | `/api/v1/papers/{paper_id}/file` | any of `system:config`, `shares:user_write` | 1-click Accept & File: applies optional edits and archives the file into Papers/<YYYY>/<Category>/ |
+| `POST` | `/api/v1/papers/{paper_id}/reprocess` | any of `system:config`, `shares:user_write` | Re-runs metadata extraction and enabled rules (default reread_file=False avoids waking storage pools) |
 | `POST` | `/api/v1/papers/{paper_id}/rotate` | any of `system:config`, `shares:user_write` | Rotates all pages of a PDF paper clockwise by 90, 180, or 270 degrees |
 | `POST` | `/api/v1/papers/{paper_id}/split` | any of `system:config`, `shares:user_write` | Extracts a 1-based page range (e.g |
 
@@ -1211,6 +1248,14 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/security-hub/badge` | `system:config` | Lightweight posture summary for the admin topbar Security alert badge |
+| `DELETE` | `/api/v1/security-hub/checks/{check_id}/snooze` | `system:config` | Resume a previously snoozed / risk-accepted check |
+| `POST` | `/api/v1/security-hub/checks/{check_id}/snooze` | `system:config` | Snooze or accept risk for a non-critical advisor check (never allows default_password) |
+| `PUT` | `/api/v1/security-hub/policy` | `system:config` | Switch the Security Advisor baseline profile ('home' vs 'strict') |
+| `GET` | `/api/v1/security-hub/report` | `system:config` | Export a share-safe Security Audit Report in JSON or Markdown format |
+| `POST` | `/api/v1/security-hub/scan` | `system:config` | Run an on-demand posture check and append a snapshot to posture history |
+| `PUT` | `/api/v1/security-hub/schedule` | `system:config` | Configure periodic background posture checks and score-drop notifications |
+| `POST` | `/api/v1/security-hub/sessions/revoke-others` | `system:config` | Sign out all other sessions belonging to the signed-in admin (interactive person session only) |
+| `DELETE` | `/api/v1/security-hub/sessions/{session_id}` | `system:config` | Sign out another active session by its masked 12-char id prefix |
 | `GET` | `/api/v1/security-hub/summary` | `system:config` | Full 5-tab Security Hub summary (Overview, Ransomware, Malware, Network, Hardware) |
 | `GET` | `/api/v1/security/firewall` | `system:view` | Get Firewall |
 | `PUT` | `/api/v1/security/firewall` | `system:config` | Put Firewall |
@@ -1218,6 +1263,11 @@ request and response schemas.
 | `GET` | `/api/v1/security/firewall/home` | `system:view` | The networks beyond the private ranges that are home now (`home`; the private ranges are not listed), and whether to ask or warn about a… |
 | `PUT` | `/api/v1/security/firewall/home` | `system:config` | Sets the networks beyond the private ranges that are home (empty: none); answers what GET says afterwards |
 | `POST` | `/api/v1/security/firewall/keep` | `system:config` | Keeps the firewall on after the trial of turning it on: this page still reaches the NAS |
+| `GET` | `/api/v1/security/ip-allowlist` | `system:config` | Get Ip Allowlist |
+| `POST` | `/api/v1/security/ip-allowlist` | `system:config` | Post Ip Allowlist |
+| `DELETE` | `/api/v1/security/ip-allowlist/{cidr}` | signed in | Delete Ip Allowlist |
+| `GET` | `/api/v1/security/ip-block-policy` | `system:config` | Get Ip Block Policy |
+| `PUT` | `/api/v1/security/ip-block-policy` | `system:config` | Put Ip Block Policy |
 | `GET` | `/api/v1/security/ip-blocks` | `system:config` | List Ip Blocks |
 | `POST` | `/api/v1/security/ip-blocks` | `system:config` | Add Ip Block |
 | `DELETE` | `/api/v1/security/ip-blocks/{ip}` | `system:config` | Remove Ip Block |
@@ -1233,6 +1283,7 @@ request and response schemas.
 | `PUT` | `/api/v1/security/outside-checks` | `system:config` | Put Outside Check |
 | `GET` | `/api/v1/security/ransomware` | `system:config` | Ransomware Status |
 | `PUT` | `/api/v1/security/ransomware` | `system:config` | Ransomware Settings |
+| `POST` | `/api/v1/security/ransomware/test-alert` | `system:config` | Send a non-destructive Ransomware Guard test alert (never freezes shares or touches disks) |
 | `POST` | `/api/v1/security/ransomware/unfreeze` | `system:config` | Ransomware Unfreeze |
 | `POST` | `/api/v1/security/rotate-secret-key` | `*` | Replaces the install's secret key and re-encrypts two-factor secrets and backup passphrases |
 
@@ -1498,9 +1549,17 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/sync-hub/conflicts/resolve` | any of `system:config`, `shares:manage`, `shares:user_write` | Resolve a pending sync conflict by keeping NAS, Device/Cloud, or both copies |
+| `GET` | `/api/v1/sync-hub/history` | any of `shares:manage`, `shares:user_write`, `system:config` | Return bounded sync run history filtered by readable share paths (zero pool disk touches) |
 | `GET` | `/api/v1/sync-hub/overview` | any of `shares:manage`, `shares:user_write`, `system:config` | Return unified, spindown-safe overview across cloud sync, devices, and conflicts |
+| `PUT` | `/api/v1/sync-hub/pairs/pause-all` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Pause or resume all configured cloud sync pairs |
+| `POST` | `/api/v1/sync-hub/pairs/retry-failed` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Trigger an on-demand retry for all active, unpaused pairs whose last run failed |
+| `POST` | `/api/v1/sync-hub/pairs/test-remote` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Verify a configured cloud remote and target folder before saving a sync pair |
+| `DELETE` | `/api/v1/sync-hub/pairs/{pair_id}` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Forget a cloud sync pair and clean its Sync Hub metadata (files on both sides stay) |
+| `POST` | `/api/v1/sync-hub/pairs/{pair_id}/approve` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Approve a previewed cloud sync pair so scheduled and manual runs are enabled |
 | `PUT` | `/api/v1/sync-hub/pairs/{pair_id}/pause` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Pause or resume a sync pair |
+| `POST` | `/api/v1/sync-hub/pairs/{pair_id}/preview` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Run an in-app dry-run preview for a cloud sync pair |
 | `POST` | `/api/v1/sync-hub/pairs/{pair_id}/run` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Trigger an on-demand sync run for an approved, unpaused cloud sync pair |
+| `PUT` | `/api/v1/sync-hub/settings/bandwidth` | any of `system:config`, `storage:admin`, `storage:write`, `backup:write` | Save global cloud sync speed limit and quiet-hours schedule |
 
 ### System
 
@@ -1677,6 +1736,10 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/terminal/host/permit` | `system:config` | Verifies an administrator's password (+ MFA) and issues a 60-second host shell permit |
 | `PUT` | `/api/v1/terminal/settings` | `system:config` | Updates opt-in host shell availability and idle timeout (enabling requires admin re-auth) |
+| `GET` | `/api/v1/terminal/snippets` | `system:config` | Lists the signed-in administrator's saved command snippets |
+| `POST` | `/api/v1/terminal/snippets` | `system:config` | Creates a saved command snippet for the signed-in administrator (never executes it) |
+| `DELETE` | `/api/v1/terminal/snippets/{snippet_id}` | `system:config` | Deletes a saved command snippet for the signed-in administrator |
+| `PUT` | `/api/v1/terminal/snippets/{snippet_id}` | `system:config` | Updates an existing saved command snippet for the signed-in administrator |
 | `GET` | `/api/v1/terminal/targets` | `system:config` | Lists available shell targets (host shell + running containers) for the Terminal app |
 
 ### Thermal & Fan Control

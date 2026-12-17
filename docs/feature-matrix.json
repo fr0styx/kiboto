@@ -391,7 +391,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Multi-tab browser editor in Start and Spotlight (also opened from Files via Open in Editor or Quick Look’s Edit button) for UTF-8 text, Markdown, YAML, JSON, configs, and scripts up to 2 MB, with syntax highlighting, Markdown split preview, Find & Replace, earlier-version diff, ETag conflict protection, and atomic saves that respect folder permissions."
+          "note": "Multi-tab browser editor in Start and Spotlight (and from Files) for UTF-8, UTF-8 BOM, Windows-1252, Latin-1, and UTF-16 files with 17-language syntax highlighting, manual language override, JSON/YAML/TOML/XML/INI validation and JSON/XML formatting, Go to Line (Ctrl/Cmd+G), regex & whole-word Find/Replace, Diff vs. Saved, 409 Compare with Disk, Revert, smart multi-line indentation, per-user preferences, and atomic 0600 writes."
         },
         {
           "id": "contacts_app",
@@ -399,7 +399,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Private My Contacts and shared Household address books (kids read-only, guests excluded) with 30-day Recently Deleted, duplicate finder and merge, .vcf import/export, upcoming birthdays, and CardDAV phone sync on the system disk without waking drives."
+          "note": "Private My Contacts and shared Household address books (kids read-only, guests excluded) with lossless vCard 3.0/4.0, photo upload & 256×256 square crop, bulk multi-select with Move/Copy between books, Google/Outlook/generic CSV import & formula-safe CSV export, SQLite cross-device Favorites, group rename/delete & chip picker, A–Z jump rail with keyboard navigation, in-app CardDAV setup sheet, Calendar birthday bridge, duplicate swap/merge-all, and 30-day Recently Deleted."
         },
         {
           "id": "system_monitor",
@@ -407,7 +407,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Real-time CPU, memory, network, kernel PSI pressure, 1h–30d history charts, host processes and running apps, zero-wake /proc/diskstats drive I/O and ZFS ARC cache telemetry, and active SMB/NFS sessions (admin SMB disconnect on Kiboto OS). Accessible to adults and admins; desktop telemetry widgets click straight into matching tabs."
+          "note": "Zero-wake real-time CPU (User/System/I/O-wait + per-core bars), segmented Memory composition (Active/ZFS ARC/Cache/Swap), per-interface Network & TCP/UDP socket health, GPU/NPU/cooling fan/UPS telemetry, 1h–30d interactive scrubbable history charts (with 6h window, CPU temp & fan RPM), Pause/Resume with buffered updates, CSV/JSON snapshot export, live per-container CPU/RAM/network correlation, live process CPU% delta, and /proc/diskstats I/O sampling without waking sleeping drives."
         },
         {
           "id": "notes_app",
@@ -415,7 +415,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Private My Notes and shared Household notebooks (kids read-only, guests excluded) stored in system-disk SQLite with FTS5 full-text search (zero drive wakes), interactive Markdown checklists, tags, 20-version revision history, 30-day Recently Deleted, .md export, and optional per-notebook .md folder mirroring."
+          "note": "Private My Notes and shared Household notebooks (kids read-only, guests excluded) in system-disk SQLite with FTS5 search match snippets & highlighting, wiki-style [[Note Links]] with private bidirectional backlinks, built-in & custom templates, Move-to-Notebook & Duplicate, .md import & .zip archive export, line-by-line revision history diff viewer, interactive checklists with batch actions, GFM tables/nested lists/callouts, Outline TOC, Focus mode, and optional folder mirror."
         },
         {
           "id": "papers_app",
@@ -423,7 +423,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Private and Household paperwork inbox (kids read-only on Household, guests excluded) with local text extraction, heuristic sender/date/amount/expiry tagging, 1-click filing to Papers/<YYYY>/<Category>/, optional auto-file for high-confidence uploads, FTS5 search and expiry alerts on the system disk without waking drives, and built-in PDF rotate, split, and merge tools."
+          "note": "Private and Household paperwork desk (kids read-only on Household, guests excluded) in zero-wake SQLite FTS5 with local PDF/text extraction, SHA-256 duplicate detection, auto-matching rules & filing workflows, multi-facet Year/Tag/Sender/Sort filters & Saved Smart Views, unified Bulk Actions with tax-season CSV & ZIP export, multi-currency Spending & Tax Summary view, physical Archive Serial Numbers (ASN), custom fields, editable OCR & re-extract, and PDF rotate/split/merge."
         },
         {
           "id": "sync_app",
@@ -431,7 +431,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Unified Sync Hub for rclone cloud pairs (Google Drive, OneDrive, Dropbox, S3/B2, WebDAV), Syncthing paired devices, WebDAV quick connect, and side-by-side conflict resolution (Keep NAS, Keep Device, Keep Both) with a subtle topbar active-sync pill and zero HDD wakes on overview polling."
+          "note": "Unified zero-wake Sync Hub for rclone cloud pairs (Google Drive, OneDrive, Dropbox, S3/B2, WebDAV), Syncthing paired devices, WebDAV quick connect, and conflict resolution: in-app Dry-Run Preview/Approve/Forget, automatic bisync conflict ingestion, --exclude patterns with quick presets, honest two-way/push/pull directions & conflict policies, --bwlimit speed caps with quiet-hours schedules, Pause/Resume All, 150-run transfer history with Retry Failed, pre-save Test Connection, and in-app Syncthing pairing."
         },
         {
           "id": "docs_app",
@@ -439,7 +439,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Zero-RAM native Documents (.kdoc.md/.md/.txt), Formula Spreadsheets (.ksheet.json/.csv/.tsv with SUM/AVG/MIN/MAX/COUNT/IF and CSV export), and Markdown Presentations (.kdeck.md with Presenter View), plus ETag conflict protection, earlier versions, and optional Collabora/OnlyOffice detection."
+          "note": "Zero-RAM native Documents (.kdoc.md/.md/.txt with starter templates, Outline TOC, Find & Replace, interactive checklists, reading stats, clean Print/PDF), multi-sheet Spreadsheets (.ksheet.json v2/.csv/.tsv with expanded zero-eval formulas including SUMIF/COUNTIF/MEDIAN/IFERROR/cross-sheet refs, cell formatting, Freeze Row 1, Sort, CSV import), and Presentations (.kdeck.md with 5 slide layouts, deck themes, speaker notes, presenter timer/next-slide preview), plus Save As/Rename, snapshot restore, 50-step Undo/Redo, and draft recovery."
         },
         {
           "id": "web_terminal",
@@ -447,7 +447,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Admin-only multi-tab browser terminal in Start and Spotlight using bundled xterm.js: opens running Docker container shells on every edition and an interactive host PTY shell (default-on on Kiboto OS, opt-in on Companion), gated by fresh administrator password/MFA elevation, idle timeout, read-only quick diagnostic checks, and History session audit logging."
+          "note": "Admin-only multi-tab browser terminal using bundled xterm.js: opens running Docker container shells (allowlisted /bin/sh, /bin/bash, /bin/ash, /bin/zsh plus optional user override) and host shells with single-use elevation permits, scrollback search (Ctrl+Shift+F), per-user saved command snippets (Insert vs. Run), safe multi-line paste guard, .log transcript export, selection-aware copy, persisted preferences/theme, mobile touch special-key bar, background tab bell/activity indicators, and inline tab rename."
         },
         {
           "id": "fm_big_folders",
@@ -1557,7 +1557,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Standalone admin Security app consolidating Security Advisor posture and alerts, OS security updates, Ransomware Guard status and controls, ClamAV malware scanner and quarantine management, firewall rules, blocked IPs, listening ports, recent failed sign-ins, hardware security (TPM 2.0, Secure Boot, CPU crypto), container vulnerability scanning, and an admin topbar attention badge."
+          "note": "Standalone admin Security app consolidating Security Advisor with one-click guided fixes (including admin 2FA policy), Home vs. Work/Strict baselines, per-check snooze/accept-risk, 90-day posture score trend & scheduled drop alerts, OS security updates, Ransomware Guard threshold tuning & non-destructive test alert, Malware Quarantine, Host Firewall, IP Allowlist & Auto-Block threshold tuning with blocklist search, Active Sessions with Sign Out Other Sessions, Trivy scans, and share-safe JSON/Markdown audit reports."
         }
       ]
     },

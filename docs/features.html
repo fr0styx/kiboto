@@ -3,79 +3,110 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script src="/theme.js?v=20261216b"></script>
 <!-- Written by scripts/feature_matrix.py from docs/feature-matrix.json. Do not edit by hand. -->
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#f3f6f6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1113" media="(prefers-color-scheme: dark)">
 <title>Kiboto: what each edition can do</title>
 <meta name="description" content="Kiboto Companion and Kiboto OS compared, feature by feature.">
 <link rel="canonical" href="https://kiboto.net/features/">
-<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site.css?v=20261216b">
 <link rel="stylesheet" href="/fonts/fonts.css">
-<link rel="stylesheet" href="/site.css">
 <style>
 :root{--st-view:#3b5bb5;--st-soon:#a2420f;--st-check:#6b4bb0}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--st-view:#8fb0ff;--st-soon:#ff9d6c;--st-check:#c3a6ff}}
 :root[data-theme="dark"]{--st-view:#8fb0ff;--st-soon:#ff9d6c;--st-check:#c3a6ff}
-.page-head{padding-block:64px 8px}
-.page-head h1{font-size:clamp(34px,4.4vw,52px);line-height:1.08}
-.page-head .head p{font-size:18px}
-.choose{margin-top:28px;max-width:46em;color:var(--muted)}
-.key{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px 32px;margin:28px 0 0;padding:0;list-style:none}
-.key li{display:flex;flex-direction:column;gap:2px;font-size:15px;color:var(--muted)}
-.st{font-family:var(--font-mono);font-size:13.5px;display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
-.st::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.top nav a[aria-current="page"]{color:var(--primary-text)}
+.fm-hero .in{display:block;padding-block:44px 40px}
+.fm-hero h1{font-size:clamp(32px,4.2vw,48px);line-height:1.08}
+.fm-hero .lede{max-width:44em;margin-top:12px}
+.fm-jump{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.fm-jump a{font-family:var(--font-mono);font-size:12.5px;color:var(--hero-text);text-decoration:none;padding:6px 12px;border-radius:999px;border:1px solid var(--hero-line);background:rgba(255,255,255,.04);transition:background .15s,border-color .15s}
+.fm-jump a:hover{background:rgba(255,255,255,.12);border-color:var(--hero-muted);color:var(--hero-text)}
+.fm-intro{padding-block:40px 36px}
+.eds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ed{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.ed h3{font-size:17px;line-height:1.25}
+.ed p{font-size:14.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+.choose{margin-top:22px;max-width:52em;font-size:15.5px;color:var(--muted)}
+.key{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:12px 24px;margin:22px 0 0;padding:18px 20px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.key li{display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--muted)}
+.st{font-family:var(--font-mono);font-size:13px;display:inline-flex;gap:7px;align-items:center;white-space:nowrap}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
 .s-yes{color:var(--primary-text)}.s-partly{color:var(--accent-text)}.s-view{color:var(--st-view)}
 .s-host,.s-no{color:var(--muted)}.s-soon{color:var(--st-soon)}.s-check{color:var(--st-check)}
-.group{padding-block:44px}
-.group h2{font-size:clamp(24px,2.6vw,30px)}
-.fm{width:100%;border-collapse:collapse;margin-top:18px;font-size:16px;font-variant-numeric:tabular-nums}
+.group{padding-block:34px;scroll-margin-top:72px}
+.group.alt{background:var(--raised);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.group h2{font-size:clamp(22px,2.4vw,28px)}
+.fm-card{margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 20px 8px;overflow:hidden}
+.fm{width:100%;border-collapse:collapse;font-size:15.5px;font-variant-numeric:tabular-nums}
 .fm th,.fm td{text-align:left;vertical-align:top;padding:11px 12px 11px 0;border-top:1px solid var(--line)}
-.fm thead th{font-family:var(--font-mono);font-weight:400;font-size:13px;color:var(--muted);border-top:0;padding-top:0}
+.fm thead th{font-family:var(--font-mono);font-weight:700;font-size:12.5px;color:var(--muted);border-top:0;padding-block:12px}
+.fm tbody tr:hover{background:color-mix(in srgb,var(--primary-soft) 35%,transparent)}
 .fm tbody th{font-weight:700;width:42%}
-.fm tbody th small{display:block;font-weight:400;font-size:14.5px;color:var(--muted);margin-top:6px;max-width:34em}
+.fm tbody th small{display:block;font-weight:400;font-size:14px;color:var(--muted);margin-top:6px;max-width:36em;line-height:1.48}
 .fm summary{cursor:pointer;list-style:none;display:inline}
 .fm summary::-webkit-details-marker{display:none}
 .fm summary::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 3px 10px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
 .fm details[open] summary::after{transform:rotate(-135deg);margin-bottom:0}
 .fm summary:hover{color:var(--primary-text)}
-.fm summary:focus-visible{outline:2px solid var(--primary-text);outline-offset:3px;border-radius:3px}
-.hint{margin-top:22px;color:var(--muted);font-size:15px}
+.fm summary:focus-visible{outline:2px solid var(--primary);outline-offset:3px;border-radius:3px}
+.hint{margin-top:16px;color:var(--muted);font-size:14.5px}
 @media (prefers-reduced-motion:reduce){.fm summary::after{transition:none}}
+@media (max-width:860px){.eds{grid-template-columns:1fr}}
 @media (max-width:760px){
+.fm-card{padding:4px 16px}
 .fm thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .fm,.fm tbody,.fm tr,.fm th,.fm td{display:block;width:auto}
 .fm tr{border-top:1px solid var(--line);padding:11px 0}
+.fm tbody tr:first-child{border-top:0}
 .fm th,.fm td{border:0;padding:3px 0}
 .fm td{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
-.fm td::before{content:attr(data-col);color:var(--muted);font-size:14.5px;flex:1}
+.fm td::before{content:attr(data-col);color:var(--muted);font-size:14px;flex:1}
 .fm tbody th{width:auto}
 .fm td .st{white-space:normal;text-align:right}
 }
 </style>
+<noscript><style>#theme-toggle{display:none!important}</style></noscript>
 </head>
 <body>
 <a class="skip" href="#editions-list">Skip to the list</a>
 <header class="top">
   <div class="in">
     <a class="logo" href="/" aria-label="Kiboto home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 4 236 56" aria-hidden="true"><g transform="translate(-6 0)"><path d="M19 6H45A13 13 0 0 1 58 19V37.5A2.5 2.5 0 0 1 55.5 40H8.5A2.5 2.5 0 0 1 6 37.5V19A13 13 0 0 1 19 6ZM8.5 42.5H55.5A2.5 2.5 0 0 1 58 45.0V45.0A13 13 0 0 1 45 58.0H19A13 13 0 0 1 6 45.0V45.0A2.5 2.5 0 0 1 8.5 42.5Z" style="fill:var(--mk-body)"/><path d="M19.0 13H45.0A6.5 6.5 0 0 1 51.5 19.5V27.0A6.5 6.5 0 0 1 45.0 33.5H19.0A6.5 6.5 0 0 1 12.5 27.0V19.5A6.5 6.5 0 0 1 19.0 13Z" style="fill:var(--mk-disp)"/><path d="M24.75 17.75H24.75A3.25 3.25 0 0 1 28.0 21.0V25.5A3.25 3.25 0 0 1 24.75 28.75H24.75A3.25 3.25 0 0 1 21.5 25.5V21.0A3.25 3.25 0 0 1 24.75 17.75Z" style="fill:var(--mk-eye)"/><path d="M39.25 17.75H39.25A3.25 3.25 0 0 1 42.5 21.0V25.5A3.25 3.25 0 0 1 39.25 28.75H39.25A3.25 3.25 0 0 1 36 25.5V21.0A3.25 3.25 0 0 1 39.25 17.75Z" style="fill:var(--mk-eye)"/><path d="M46.05 50.25A3.2 3.2 0 1 0 52.45 50.25A3.2 3.2 0 1 0 46.05 50.25Z" style="fill:var(--mk-led)"/></g><g transform="translate(70 16.5)"><g fill="none" style="stroke:var(--mk-ink)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2V38M3 29.5L17.5 15M9.2 23.3L19 38M29.5 16V38M40 2V38M114.5 6.5V31Q114.5 38 121.5 38H123.5M108 16H123.5"/><circle cx="52" cy="26.25" r="12.25"/><circle cx="87.5" cy="26.25" r="12.25"/><circle cx="147" cy="26.25" r="12.25"/></g><circle cx="29.5" cy="5.2" r="4.1" style="fill:var(--mk-dot)"/></g></svg></a>
-    <span class="stage-tag">Beta</span>
     <nav aria-label="Main">
-      <a href="/#what">What it is</a>
-      <a href="/#features">Features</a>
-      <a href="/features/" aria-current="page">Editions</a>
-      <a href="/#kib">Kib</a>
-      <a href="/#download" class="keep">Get Kiboto</a>
+      <a href="/#tour">Tour</a>
+      <a href="/#highlights">Highlights</a>
+      <a href="/features/" aria-current="page">Features</a>
+      <a href="https://github.com/fr0styx/kiboto">GitHub</a>
+      <button type="button" id="theme-toggle" class="theme-btn" title="Toggle light or dark theme">
+        <span class="theme-dark-opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span class="sr-only">Switch to dark theme</span></span>
+        <span class="theme-light-opt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg><span class="sr-only">Switch to light theme</span></span>
+      </button>
+      <a href="/#install" class="keep nav-cta">Get Kiboto</a>
     </nav>
   </div>
 </header>
-<main>
-<section class="page-head" id="editions-list">
+<main id="top" tabindex="-1">
+<section class="hero fm-hero">
   <div class="in">
-    <div class="head">
-      <h1>What each edition can do</h1>
-      <p>Kiboto runs in three ways. This page says what each can do today, and what is still on its way.</p>
-    </div>
+    <h1>What each edition can do</h1>
+    <p class="lede">Kiboto runs in three ways. This page says what each can do today, and what is still on its way.</p>
+    <nav class="fm-jump" aria-label="Feature groups">
+      <a href="#g-storage">Storage</a>
+      <a href="#g-files-apps-and-kib">Files, apps and Kib</a>
+      <a href="#g-the-machine">The machine</a>
+      <a href="#g-front-panel-hardware-zettlab-d4-d6-and-d8-ultra">Front panel hardware (Zettlab D4, D6 and D8 Ultra)</a>
+      <a href="#g-where-it-runs">Where it runs</a>
+    </nav>
+  </div>
+</section>
+<section class="band fm-intro" id="editions-list">
+  <div class="in">
     <div class="eds">
       <div class="ed">
         <h3>Kiboto Companion beside another NAS system</h3>
@@ -103,9 +134,10 @@
     <p class="hint">Each line shows a feature and what each edition can do. Click or tap a name to read the details.</p>
   </div>
 </section>
-<section class="group alt">
+<section class="group alt" id="g-storage">
   <div class="in">
     <h2>Storage</h2>
+    <div class="fm-card">
     <table class="fm">
       <thead><tr><th scope="col">Feature</th><th scope="col">Companion, beside a NAS system</th><th scope="col">Companion, on plain Linux</th><th scope="col">Kiboto OS</th></tr></thead>
       <tbody>
@@ -152,11 +184,13 @@
         <tr><th scope="row"><details><summary>Kept copies after restores and rollbacks</summary><small>An app restore, a rollback by copy, making a share snapshot-ready and a whole-box restore keep the folders as they were, on the same pool. Storage, Pools lists them with their size and age; Delete asks first and runs as a job. Administrators are reminded after a week, then monthly; nothing is deleted by itself. A copy whose pool is not there right now stays listed as not available. On Kiboto OS the root service counts and deletes copies that hold files of other accounts. Tried in tests, not yet on a virtual machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
       </tbody>
     </table>
+    </div>
   </div>
 </section>
-<section class="group">
+<section class="group" id="g-files-apps-and-kib">
   <div class="in">
     <h2>Files, apps and Kib</h2>
+    <div class="fm-card">
     <table class="fm">
       <thead><tr><th scope="col">Feature</th><th scope="col">Companion, beside a NAS system</th><th scope="col">Companion, on plain Linux</th><th scope="col">Kiboto OS</th></tr></thead>
       <tbody>
@@ -164,14 +198,14 @@
         <tr><th scope="row"><details><summary>Files: a Home page, named places and the last folder per person</summary><small>A new Files window opens at Home: pinned folders, recent files, the shared folders opened to the person by name or group, and the storage places with their free space. Home is drawn from what the server keeps in memory and never wakes a drive; a place on a sleeping drive is marked Asleep before it is clicked, with its free space from the last reading. Each person has My files, their own folder, administrators too. The sidebar is in groups (Home, Pinned, Views, Storage, then Trash) and leaves out places a person&#x27;s role cannot open. The path at the top names the place (My files, a shared folder&#x27;s name) instead of showing system folders. The last folder and the open tabs follow the person to every browser. Tried in tests, not yet on a virtual machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
         <tr><th scope="row"><details><summary>Files: click to select, one menu, one details panel, a transfer tray, one clash question and a quieter Trash</summary><small>A click selects and a double click opens; touch opens on a tap. Each person may choose that one click opens (kept with their account; off until chosen). While something is selected the selection bar takes the toolbar&#x27;s place: the count and size, Share, Download, Move to, Copy to, Label, Move to bin, a ⋯ for the rest and Select all; on a phone the count, Select all and a ✕ lie over the header and the actions are one row at the bottom, with round ticks at the end of each row. The right-click menu, a row&#x27;s ⋯, the bar&#x27;s ⋯ and the phone&#x27;s sheet show one list: a row of icons (Open, Download, Share, Rename, Move to bin), the main entries, and More for rare ones (checksum, Ask Kib, Bring photos home, iCloud, earlier versions, text search). New (and the empty Photos page) offers Bring photos home too: one guided dialog in three steps, where from (a Google Photos or iCloud Photos export, or straight from iCloud Photos with an Apple ID and the code Apple sends; the password is used for that sign-in only and never kept), the check, and where to (the space it needs against what is free there, filed by year and month, run as a job); the right-click entries start at the second step. It is complete when it opens and offers only what the server allows the person there. A status bar under the list counts the items and what is selected, and says the place&#x27;s free space from the last reading. One details panel took the place of the Inspector, the Preview pane and Properties: a preview (a picture, a video&#x27;s frame, a PDF&#x27;s first page, a text&#x27;s start), the facts, &quot;Who can open this&quot; with Read &amp; write, Read only or No access for each person and group (administrators see everyone; others see their own access), the item&#x27;s links and earlier versions, and the checksum when asked. The Linux permissions and their editor are under &quot;For experts&quot;, for administrators only. It lies over the right of the list on a computer, off until turned on in View (the browser remembers), and opens as a dialog on a phone. The uploads, copies and moves running now are in the status bar, each with its progress and Pause, Resume or Cancel, and the ones that failed until they are hidden; All transfers opens the top bar&#x27;s list (the toolbar&#x27;s Transfers button is gone). A drag moves within one place (a shared folder, My files, a pool) and copies to another; Shift moves and Alt copies, and the folder under the pointer says Move here or Copy here. A name already used gets one question for a copy, a move and an upload alike: one clash at a time, Existing and New side by side with size and date (and a picture only where the page shows one already, so nothing is woken), Skip, Replace or Keep both (Merge for two folders), and Do the same for the other N. Delete moves to Trash at once with Undo on the toast (asking first is the person&#x27;s choice, kept with their account); deleting for good and emptying always ask. The Trash is its own page in Files, one view of every bin the person may see: items by the day they were deleted, each with where it was, who deleted it (recorded with each delete in the page; over the network it says so) and when it goes for good, Put back on every row (one item&#x27;s toast says where it went, with Open the folder), filters for Deleted by me and Goes this week, a place and a sort, its own search, and a card with the rules and the fullest bin&#x27;s share of its drive. What was in someone&#x27;s own files shows only to that person; administrators see only how many such items there are and their size. Only administrators delete chosen items for good or empty the bin, and both ask first: the Empty question says how many, how big and whose, with a tick for only what they deleted. A bin on a sleeping drive is never woken: the page names it and its items show once the drive is up; Empty is remembered and carried out the first time the drive is awake, for what the bin held when Empty was pressed. It is a place in Files: Start no longer lists it as an app, and search, the desktop icon and its address open Files at it. Every kind of file has its own icon in the theme&#x27;s colours, dates read as Just now, Today or 3 Dec with the full date on hover, the icon view has a size slider in the status bar, and no folder lists a .. row. Tried in tests, not yet on a virtual machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
         <tr><th scope="row"><details><summary>Files: a share sheet, a links page and Files&#x27; own Settings</summary><small>Share opens one sheet at the right of the window: a folder&#x27;s items and size (when Files has counted them; a sleeping drive is not woken), the people at home who can open the item already (an administrator in a shared folder adds a person or a group from suggestions and sets each to Can change or Can only look, or removes them, on the same list as Settings &gt; Shared folders, where administrators always can; others see their own access), then the link for anyone else: who can use it, what they can do (view and download, or for a folder send files in without seeing it), when it stops (in 1, 7 or 30 days with the day, or no end with a password), a password, and the link&#x27;s name, download limit and upload size under More options. A new link stops after 7 days unless the person or the household picks otherwise. The sheet says whether links work away from home, with the way to turn that on for administrators, and the link just made, or the one made before, has Copy link (nothing is copied before that), a QR code and Stop the link, with when and by whom it was made, how often it was opened and the choices it was made with still in sight. Several selected items can be shared at once: a link each, with the same choices. Kids and guests see only the people at home; the link is offered only where the person may change files, as the NAS requires. Administrators set the household&#x27;s rules once for every drive: how long new links last, whether a link may have no end, a password on every link and how much an upload link takes at most; and how long Trash keeps items (30 days unless changed) and how much of a drive they may fill (10 %). Only administrators delete for good, and old items go only while their drive is already awake. Shared by me is a page of Files (its sidebar, Start and the share sheet&#x27;s All my links open it): the shared folders opened to people at home by name or group, with who can change or only look and Change (for administrators, who open them), and every link the person made (administrators also get an Everyone&#x27;s tab, which Settings&#x27; entry opens), with All, Working, Ended and Not working chips (its maker may no longer share it, or what it shares is gone; a link to a sleeping drive is not checked), a search, newest or oldest first, Copy, and a menu with Show in Files and Stop sharing, which asks first. A chosen link opens in a panel with its state and days left, Copy, a QR code, how often it was opened, whether it works away from home, and when it stops and its password, which its maker changes there while it works and within the household&#x27;s rules; More options opens the share sheet. On a phone it is one column. A gear in Files&#x27; toolbar (and Settings &gt; Apps &gt; Files) opens Files&#x27; own Settings, for me above household. For me, kept with the account: start at Home or where the person left off, double or one click (a tap always opens on a touch screen), reopen tabs after a reload, the view, hidden files, pictures of files (only from a drive that is awake, which is never woken for one, or never), ask before the bin, and one answer for every taken name (ask, keep both or skip). Household, for administrators only (others don&#x27;t see it): the bin rule, the link rules, whether text search reads everyone&#x27;s own files, and the upload limits; each change saves at once. On a phone, Home&#x27;s Pinned folders are one row that scrolls sideways with an arrow at its edge, Recent is a list that says what was done with each file and when (from memory, waking no drive), with a round tick at each row&#x27;s end and a long press to select (on a computer Recent&#x27;s cards take a tick on hover or focus), feeding the same selection bar and rights as a folder (Move, Bin and Share only where the person may change every file chosen); a video&#x27;s card shows its length where Kiboto already knows it (from what Kib&#x27;s index read or the person&#x27;s own place in it, never from the file); the Photos, Videos and Documents tiles say how many files of each kind the person may open, counted in Kib&#x27;s index with a search&#x27;s rights, with no number until Kib has read every folder it reads once; and while something is selected the bar at the bottom has two lines, Stop selecting, the count and Select all over the actions, each a 44 px target with its word under its icon. Tried in tests, not yet on a virtual machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
-        <tr><th scope="row"><details><summary>Built-in text &amp; config Editor</summary><small>Multi-tab browser editor in Start and Spotlight (also opened from Files via Open in Editor or Quick Look’s Edit button) for UTF-8 text, Markdown, YAML, JSON, configs, and scripts up to 2 MB, with syntax highlighting, Markdown split preview, Find &amp; Replace, earlier-version diff, ETag conflict protection, and atomic saves that respect folder permissions.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>Contacts app and CardDAV phone sync</summary><small>Private My Contacts and shared Household address books (kids read-only, guests excluded) with 30-day Recently Deleted, duplicate finder and merge, .vcf import/export, upcoming birthdays, and CardDAV phone sync on the system disk without waking drives.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>System Monitor app</summary><small>Real-time CPU, memory, network, kernel PSI pressure, 1h–30d history charts, host processes and running apps, zero-wake /proc/diskstats drive I/O and ZFS ARC cache telemetry, and active SMB/NFS sessions (admin SMB disconnect on Kiboto OS). Accessible to adults and admins; desktop telemetry widgets click straight into matching tabs.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>Notes app with Markdown checklists and optional folder mirror</summary><small>Private My Notes and shared Household notebooks (kids read-only, guests excluded) stored in system-disk SQLite with FTS5 full-text search (zero drive wakes), interactive Markdown checklists, tags, 20-version revision history, 30-day Recently Deleted, .md export, and optional per-notebook .md folder mirroring.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>Papers household document inbox and filing</summary><small>Private and Household paperwork inbox (kids read-only on Household, guests excluded) with local text extraction, heuristic sender/date/amount/expiry tagging, 1-click filing to Papers/&lt;YYYY&gt;/&lt;Category&gt;/, optional auto-file for high-confidence uploads, FTS5 search and expiry alerts on the system disk without waking drives, and built-in PDF rotate, split, and merge tools.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>Sync app (Cloud, Devices &amp; Conflicts)</summary><small>Unified Sync Hub for rclone cloud pairs (Google Drive, OneDrive, Dropbox, S3/B2, WebDAV), Syncthing paired devices, WebDAV quick connect, and side-by-side conflict resolution (Keep NAS, Keep Device, Keep Both) with a subtle topbar active-sync pill and zero HDD wakes on overview polling.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>Docs office suite (documents, spreadsheets &amp; presentations)</summary><small>Zero-RAM native Documents (.kdoc.md/.md/.txt), Formula Spreadsheets (.ksheet.json/.csv/.tsv with SUM/AVG/MIN/MAX/COUNT/IF and CSV export), and Markdown Presentations (.kdeck.md with Presenter View), plus ETag conflict protection, earlier versions, and optional Collabora/OnlyOffice detection.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>Built-in multi-tab Terminal (host &amp; containers)</summary><small>Admin-only multi-tab browser terminal in Start and Spotlight using bundled xterm.js: opens running Docker container shells on every edition and an interactive host PTY shell (default-on on Kiboto OS, opt-in on Companion), gated by fresh administrator password/MFA elevation, idle timeout, read-only quick diagnostic checks, and History session audit logging.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Built-in text &amp; config Editor</summary><small>Multi-tab browser editor in Start and Spotlight (and from Files) for UTF-8, UTF-8 BOM, Windows-1252, Latin-1, and UTF-16 files with 17-language syntax highlighting, manual language override, JSON/YAML/TOML/XML/INI validation and JSON/XML formatting, Go to Line (Ctrl/Cmd+G), regex &amp; whole-word Find/Replace, Diff vs. Saved, 409 Compare with Disk, Revert, smart multi-line indentation, per-user preferences, and atomic 0600 writes.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Contacts app and CardDAV phone sync</summary><small>Private My Contacts and shared Household address books (kids read-only, guests excluded) with lossless vCard 3.0/4.0, photo upload &amp; 256×256 square crop, bulk multi-select with Move/Copy between books, Google/Outlook/generic CSV import &amp; formula-safe CSV export, SQLite cross-device Favorites, group rename/delete &amp; chip picker, A–Z jump rail with keyboard navigation, in-app CardDAV setup sheet, Calendar birthday bridge, duplicate swap/merge-all, and 30-day Recently Deleted.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>System Monitor app</summary><small>Zero-wake real-time CPU (User/System/I/O-wait + per-core bars), segmented Memory composition (Active/ZFS ARC/Cache/Swap), per-interface Network &amp; TCP/UDP socket health, GPU/NPU/cooling fan/UPS telemetry, 1h–30d interactive scrubbable history charts (with 6h window, CPU temp &amp; fan RPM), Pause/Resume with buffered updates, CSV/JSON snapshot export, live per-container CPU/RAM/network correlation, live process CPU% delta, and /proc/diskstats I/O sampling without waking sleeping drives.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Notes app with Markdown checklists and optional folder mirror</summary><small>Private My Notes and shared Household notebooks (kids read-only, guests excluded) in system-disk SQLite with FTS5 search match snippets &amp; highlighting, wiki-style [[Note Links]] with private bidirectional backlinks, built-in &amp; custom templates, Move-to-Notebook &amp; Duplicate, .md import &amp; .zip archive export, line-by-line revision history diff viewer, interactive checklists with batch actions, GFM tables/nested lists/callouts, Outline TOC, Focus mode, and optional folder mirror.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Papers household document inbox and filing</summary><small>Private and Household paperwork desk (kids read-only on Household, guests excluded) in zero-wake SQLite FTS5 with local PDF/text extraction, SHA-256 duplicate detection, auto-matching rules &amp; filing workflows, multi-facet Year/Tag/Sender/Sort filters &amp; Saved Smart Views, unified Bulk Actions with tax-season CSV &amp; ZIP export, multi-currency Spending &amp; Tax Summary view, physical Archive Serial Numbers (ASN), custom fields, editable OCR &amp; re-extract, and PDF rotate/split/merge.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Sync app (Cloud, Devices &amp; Conflicts)</summary><small>Unified zero-wake Sync Hub for rclone cloud pairs (Google Drive, OneDrive, Dropbox, S3/B2, WebDAV), Syncthing paired devices, WebDAV quick connect, and conflict resolution: in-app Dry-Run Preview/Approve/Forget, automatic bisync conflict ingestion, --exclude patterns with quick presets, honest two-way/push/pull directions &amp; conflict policies, --bwlimit speed caps with quiet-hours schedules, Pause/Resume All, 150-run transfer history with Retry Failed, pre-save Test Connection, and in-app Syncthing pairing.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Docs office suite (documents, spreadsheets &amp; presentations)</summary><small>Zero-RAM native Documents (.kdoc.md/.md/.txt with starter templates, Outline TOC, Find &amp; Replace, interactive checklists, reading stats, clean Print/PDF), multi-sheet Spreadsheets (.ksheet.json v2/.csv/.tsv with expanded zero-eval formulas including SUMIF/COUNTIF/MEDIAN/IFERROR/cross-sheet refs, cell formatting, Freeze Row 1, Sort, CSV import), and Presentations (.kdeck.md with 5 slide layouts, deck themes, speaker notes, presenter timer/next-slide preview), plus Save As/Rename, snapshot restore, 50-step Undo/Redo, and draft recovery.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Built-in multi-tab Terminal (host &amp; containers)</summary><small>Admin-only multi-tab browser terminal using bundled xterm.js: opens running Docker container shells (allowlisted /bin/sh, /bin/bash, /bin/ash, /bin/zsh plus optional user override) and host shells with single-use elevation permits, scrollback search (Ctrl+Shift+F), per-user saved command snippets (Insert vs. Run), safe multi-line paste guard, .log transcript export, selection-aware copy, persisted preferences/theme, mobile touch special-key bar, background tab bell/activity indicators, and inline tab rename.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
         <tr><th scope="row"><details><summary>Files: big folders, a choice per clash, and batch rename and recent files on the server</summary><small>A folder is read once and its pages come from memory while it is unchanged, sorted on the NAS with folders first; hidden items are left out there and counted for &quot;Show hidden items&quot;. When names clash in a copy or move, each item can get its own answer and they all go in one transfer; a copy in its own folder is named &quot;name (copy)&quot;. Zips of any selection, many items deleted in one request, and &quot;Earlier versions&quot; for any one file or folder under More in its menu (the versions window says when there are none). A photo&#x27;s .xmp sidecar follows it through a rename, a batch rename and its undo, and a delete of many items. Renaming many items at once (a trial run, all or none, undo for an hour), a new empty file, search filters and each person&#x27;s recent files (what they opened is kept in memory only) are ready on the NAS, and their screens are in Files (see tabs and split view). Tried in tests, not yet on a virtual machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
         <tr><th scope="row"><details><summary>Earlier versions of files and folders, for everyone who may write there</summary><small>The earlier versions a file or a folder has in the snapshots of its shared folder or private folder (btrfs snapshots Kiboto takes, or any ZFS dataset&#x27;s own), from Earlier versions under More in Files&#x27; menu for any one file or folder. The panel shows only the buttons the NAS allows this person, and says why one is missing. Anyone who may write where it is restores a copy, which lands beside it under a name that is free (the second copy gets (2), never overwriting the first); a folder comes back whole, its files&#x27; owners as they were. Replace current, which puts the earlier version in its place and the item as it is now in Trash, is for administrators in a shared folder and for each person in their own private folder. Guests and people who only read a folder restore nothing there; a whole shared folder or private folder is restored from Backup. Someone who is not an administrator sees each version&#x27;s time, never the snapshots&#x27; names. A restore counts against the person&#x27;s storage limit and always leaves the pool&#x27;s last gigabyte free. It took the place of Earlier versions in the Start menu, whose search still finds it by that name (and by previous versions or snapshot) and opens Files at the person&#x27;s own private folder with its earlier versions open; old pins, desktop shortcuts and #/versions do the same. On a phone an item&#x27;s ··· menu has Earlier versions too, and the panel and the private folder&#x27;s list open as sheets from the bottom, with buttons a finger can tap; Back closes them. Tried in tests, not yet on a virtual machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
         <tr><th scope="row"><details><summary>Free up space: files kept more than once, of every kind, in Files</summary><small>Free up space in Files&#x27; side panel (on a phone, in its drawer of folders) finds identical files of every kind, videos included, in every folder the person may open, without Kib&#x27;s index. It looks only when the person presses Find duplicates, and says first that it reads every one of those folders, so sleeping drives wake up; it runs as a task in Tasks with Stop and never by itself. It compares files by size, then by their first and last pieces, then by their whole content; files under 1 MB are left out unless the person picks a smaller limit. It follows no links, skips snapshots, Trash folders and the system&#x27;s own folders, and never enters another person&#x27;s private folder, an administrator&#x27;s search included. The last result is kept for each person, the sets that free the most space first, each copy with its folder, date, size and Newest or Oldest. In each set the person keeps one copy (the oldest at first) and moves the others to their folder&#x27;s Trash, never deleted for good: Kiboto checks each copy just before it moves and leaves it, saying why, if it changed since the search, if the copy kept changed or went, or if the person may not write there. Guests do not see it. Photos has a view of its own, Photos that look the same: the photos Kib&#x27;s index found to look alike (a re-saved or resized copy included), each set with its thumbnails, one kept and the others moved to Trash with the same checks; it reads only the index, so no drive wakes, and a guest sees the sets without the button. It took the place of Duplicate files in the Start menu, whose search (and the phone&#x27;s All apps) still finds it by duplicate files, duplicates or free up space and opens Files with Free up space over it; old pins, desktop shortcuts, #/duplicates, Storage&#x27;s Find duplicates and Kib&#x27;s Free up space button do the same. Tried in tests, not yet on a virtual machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
@@ -262,11 +296,13 @@
         <tr><th scope="row"><details><summary>Contacts on phones and computers: the phone&#x27;s own contacts app syncs with Kiboto (CardDAV)</summary><small>Kiboto serves CardDAV itself beside its calendars, at /dav/ (found through /.well-known/carddav), with no app or server to install. An administrator turns &quot;Let phones sync contacts&quot; on in Calendar&#x27;s Household settings, beside &quot;Let phones sync calendars&quot;; it is off by default, and while it is off the contacts answer nothing. Each person has My contacts, which nobody else reads (administrators included), and everyone at home shares one Household address book: adults change it, kids only look, guests have none. The phone passwords of Calendar&#x27;s Your phones and computers open the contacts too (the account password never does), over HTTPS only, on the home network and through Tailscale, with the same hold-off after ten wrong tries. A contact is kept exactly as the phone or computer sent it, vCard 3.0 or 4.0, so the iPhone&#x27;s labels, photos and every other field come back unchanged to every other device; a contact without a UID, an older vCard 2.1 or a broken one is refused, and a photo may be at most 512 KB. Phones ask only for what changed since they last looked (sync-collection), a change made elsewhere in between is not overwritten (ETags, If-Match), and searches of the address book (addressbook-query) and fetches of many contacts at once (addressbook-multiget) are answered. Each person may add at most 20,000 contacts and 100 MB of them. A deleted contact is kept 30 days out of every device&#x27;s view, then removed; there is no Contacts window yet to see or put back contacts in Kiboto. The contacts live in contacts.db in Kiboto&#x27;s data folder on the app-data disk, so syncing wakes no drive, and are in the settings backup; My data carries them, and deleting an account deletes the person&#x27;s own contacts (what they added to Household stays). The iPhone set-up file adds a contacts account while contacts sync; DAVx⁵ on Android finds both address books from the same address, and Thunderbird or macOS Contacts add a CardDAV account at that address. Tried in tests with the requests the iPhone, DAVx⁵ and Thunderbird send, not yet on a real machine.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
       </tbody>
     </table>
+    </div>
   </div>
 </section>
-<section class="group alt">
+<section class="group alt" id="g-the-machine">
   <div class="in">
     <h2>The machine</h2>
+    <div class="fm-card">
     <table class="fm">
       <thead><tr><th scope="col">Feature</th><th scope="col">Companion, beside a NAS system</th><th scope="col">Companion, on plain Linux</th><th scope="col">Kiboto OS</th></tr></thead>
       <tbody>
@@ -323,14 +359,16 @@
         <tr><th scope="row"><details><summary>Built-in HTTPS on the web port, with this NAS&#x27;s own certificate authority</summary><small>On by default: the web port answers https:// and http:// alike, and plain requests from other devices go on to https://. The certificate comes from a certificate authority the NAS makes itself, limited to home-network names and addresses; Settings offers it to trust on each device. Tried in tests with real TLS connections, not yet on real hardware.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-check">Being checked</span></td><td data-col="Companion, on plain Linux"><span class="st s-check">Being checked</span></td><td data-col="Kiboto OS"><span class="st s-check">Being checked</span></td></tr>
         <tr><th scope="row"><details><summary>Zero-VPN family remote access wizard (Tailscale Funnel &amp; Cloudflare Tunnel)</summary><small>Guided preflight and setup for sharing chosen apps with family over HTTPS without requiring a VPN client on every device.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
         <tr><th scope="row"><details><summary>User scripts (on-demand and scheduled)</summary><small>Runs shell or Python scripts on demand or on a schedule; on Kiboto OS scripts execute in a confined non-root systemd transient unit through the host door.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
-        <tr><th scope="row"><details><summary>Security Hub app</summary><small>Standalone admin Security app consolidating Security Advisor posture and alerts, OS security updates, Ransomware Guard status and controls, ClamAV malware scanner and quarantine management, firewall rules, blocked IPs, listening ports, recent failed sign-ins, hardware security (TPM 2.0, Secure Boot, CPU crypto), container vulnerability scanning, and an admin topbar attention badge.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
+        <tr><th scope="row"><details><summary>Security Hub app</summary><small>Standalone admin Security app consolidating Security Advisor with one-click guided fixes (including admin 2FA policy), Home vs. Work/Strict baselines, per-check snooze/accept-risk, 90-day posture score trend &amp; scheduled drop alerts, OS security updates, Ransomware Guard threshold tuning &amp; non-destructive test alert, Malware Quarantine, Host Firewall, IP Allowlist &amp; Auto-Block threshold tuning with blocklist search, Active Sessions with Sign Out Other Sessions, Trivy scans, and share-safe JSON/Markdown audit reports.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
       </tbody>
     </table>
+    </div>
   </div>
 </section>
-<section class="group">
+<section class="group" id="g-front-panel-hardware-zettlab-d4-d6-and-d8-ultra">
   <div class="in">
     <h2>Front panel hardware (Zettlab D4, D6 and D8 Ultra)</h2>
+    <div class="fm-card">
     <table class="fm">
       <thead><tr><th scope="col">Feature</th><th scope="col">Companion, beside a NAS system</th><th scope="col">Companion, on plain Linux</th><th scope="col">Kiboto OS</th></tr></thead>
       <tbody>
@@ -343,11 +381,13 @@
         <tr><th scope="row"><details><summary>Fan watchdog beside the app</summary><small>On Kiboto OS it runs in the machine&#x27;s root service, which outlives a web process that hangs.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-yes">Yes</span></td><td data-col="Companion, on plain Linux"><span class="st s-yes">Yes</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
       </tbody>
     </table>
+    </div>
   </div>
 </section>
-<section class="group alt">
+<section class="group alt" id="g-where-it-runs">
   <div class="in">
     <h2>Where it runs</h2>
+    <div class="fm-card">
     <table class="fm">
       <thead><tr><th scope="col">Feature</th><th scope="col">Companion, beside a NAS system</th><th scope="col">Companion, on plain Linux</th><th scope="col">Kiboto OS</th></tr></thead>
       <tbody>
@@ -360,6 +400,7 @@
         <tr><th scope="row"><details><summary>Move to Kiboto OS from the container</summary><small>Import the pools, then restore a settings backup made in the container: people, passwords and shares come along, and each share is pointed at the pool that holds its folder. Drilled on a virtual machine, not yet on a real one.</small></details></th><td data-col="Companion, beside a NAS system"><span class="st s-no">No</span></td><td data-col="Companion, on plain Linux"><span class="st s-no">No</span></td><td data-col="Kiboto OS"><span class="st s-yes">Yes</span></td></tr>
       </tbody>
     </table>
+    </div>
   </div>
 </section>
 <section class="band">
@@ -374,11 +415,14 @@
     <p>kiboto.net · MIT license</p>
     <nav aria-label="Footer">
       <a href="https://github.com/fr0styx/kiboto">GitHub</a>
-      <a href="/features/" aria-current="page">What each edition can do</a>
+      <a href="/features/" aria-current="page">Editions &amp; Features</a>
       <a href="https://github.com/fr0styx/kiboto/releases">Releases</a>
+      <a href="https://github.com/fr0styx/kiboto/discussions">Community</a>
+      <a href="https://progress.kiboto.net/">Progress</a>
       <a href="https://github.com/fr0styx/kiboto/blob/main/docs/PRIVACY.md">Privacy</a>
     </nav>
   </div>
 </footer>
+<script src="/site.js?v=20261216b" defer></script>
 </body>
 </html>

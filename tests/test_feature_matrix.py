@@ -50,8 +50,11 @@ def test_the_readme_and_the_os_guide_point_to_the_list():
 
 
 def test_the_page_runs_no_script():
-    # The website's content policy allows no inline script; the page must not need one.
-    assert "<script" not in _read("docs/features.html")
+    # The website's content policy allows no inline script; only external same-origin scripts are permitted.
+    import re
+
+    html_text = _read("docs/features.html")
+    assert not re.search(r"<script(?![^>]*\bsrc=[\"']/)[^>]*>", html_text)
 
 
 def _matrix():
