@@ -66,6 +66,18 @@ export const DESKTOP_KEYS = [
 ];
 /** Whose desktop this browser's storage holds now (a person's id; kept in this browser only). */
 export const OWNER_KEY = 'kiboto_desktop_owner'; // gitleaks:allow (a storage key name)
+const FM_LIVE_KEYS = new Set(['kiboto_fm_last_path', 'kiboto_fm_tabs']);
+
+/** Whether any File Explorer window is currently open in this tab. */
+export function hasOpenFileManagerWindows() {
+  const wins = typeof window !== 'undefined' ? /** @type {any} */ (window).DockManager?.windows : null;
+  if (wins && Object.entries(wins).some(([id, w]) => (id === 'fm' || id.startsWith('fm-')) && w && !w.closed))
+    return true;
+  return (
+    typeof document !== 'undefined' &&
+    Boolean(document.querySelector('.file-manager-window.open:not(.window-minimized)'))
+  );
+}
 const UPLOAD_DELAY_MS = 1000;
 const LOOK_EVERY_MS = 4000;
 const MAX_BYTES = 64 * 1024;
@@ -257,17 +269,35 @@ export function followAccountDesktop(user, store = browserStore()) {
   } catch {
     /* storage blocked */
   }
+  const fmOpen = !(owner && owner !== user.id) && hasOpenFileManagerWindows();
   const account = accountDesktop(user);
   const plan = planDesktop(account, readDesktop(store), { owner, userId: user.id, atLoad: _atLoad, pending });
   const changed = [];
-  for (const [k, v] of Object.entries(plan.put)) if (write(store, k, v)) changed.push(k);
+  const quarantinedFmKeys = [];
+  for (const [k, v] of Object.entries(plan.put)) {
+    if (fmOpen && FM_LIVE_KEYS.has(k)) quarantinedFmKeys.push(k);
+    else if (write(store, k, v)) changed.push(k);
+  }
   for (const k of plan.drop) if (write(store, k, null)) changed.push(k);
   write(store, OWNER_KEY, user.id);
   _person = user.id;
   _known = account;
+  for (const k of quarantinedFmKeys) {
+    try {
+      if (store.getItem(k) === null) delete _known[k];
+    } catch {
+      delete _known[k];
+    }
+  }
   if (Object.keys(plan.send).length) send(plan.send, user.id);
   startLooking();
-  if (changed.length) KibotoEventBus.emit('desktop-prefs:applied', { keys: changed });
+  if (changed.length || quarantinedFmKeys.length)
+    KibotoEventBus.emit(
+      'desktop-prefs:applied',
+      quarantinedFmKeys.length ? { keys: changed, quarantinedFmKeys, skipFmLiveNav: true } : { keys: changed }
+    );
+  const dockKeys = changed.filter((k) => k.startsWith('kiboto_dock_'));
+  if (dockKeys.length) KibotoEventBus.emit('dock:geometry-changed', { keys: dockKeys, source: 'desktop-prefs' });
   return changed;
 }
 

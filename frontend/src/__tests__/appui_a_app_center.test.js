@@ -319,7 +319,8 @@ describe("an app's page", () => {
     expect($('#aps-page-title')).toBe(title);
     window.history.back = vi.fn();
     /** @type {HTMLElement} */ (page.querySelector('.aps-back')).click();
-    expect(window.history.back).toHaveBeenCalled();
+    expect(window.history.back).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('#/apps/catalog');
     expect(page.hidden).toBe(true);
     expect(body.scrollTop).toBe(140); // the same place in the list
     expect($('#aps-cats .aps-cat[data-cat="media"]').getAttribute('aria-pressed')).toBe('true'); // the same filter

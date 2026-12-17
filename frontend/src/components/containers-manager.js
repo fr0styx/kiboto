@@ -35,6 +35,7 @@ import { renderUpdates, updateLine, updatesHtml } from './apps-updates.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { clearWindowRouteHash, mirrorRouteHash } from '../route-hash.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { openAppMenu } from './app-menu.js';
 import { sourceItems } from './app-source-items.js';
@@ -357,6 +358,7 @@ export function initContainersManager() {
         containersWindow.style.setProperty('display', 'none', 'important');
       }
       if (window.DockManager) window.DockManager.minimize('containers');
+      clearWindowRouteHash('containers');
     };
   }
 
@@ -375,6 +377,7 @@ export function initContainersManager() {
         containersWindow.style.setProperty('display', 'none', 'important');
       }
       if (window.DockManager) window.DockManager.closeWindow('containers');
+      clearWindowRouteHash('containers');
     };
   }
 
@@ -724,6 +727,8 @@ export function openContainersManager(opts = {}) {
   containersWindow.style.removeProperty('display');
   containersWindow.style.display = 'flex';
   bringToFront(containersWindow);
+  if (typeof window !== 'undefined' && window.location.hash.startsWith('#/apps'))
+    mirrorRouteHash('containers', window.location.hash);
   KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
   if (
     _cwContainersList.length === 0 &&

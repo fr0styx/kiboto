@@ -870,6 +870,7 @@ export function initManagement() {
         e.stopPropagation();
       }
       DockManager.minimize('management');
+      clearAddress();
     };
     minBtn.addEventListener('click', handleMin);
     minBtn.addEventListener('touchend', handleMin);
