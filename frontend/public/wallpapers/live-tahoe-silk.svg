@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#071126"/>
+      <stop offset="52%" stop-color="#0d1e42"/>
+      <stop offset="100%" stop-color="#081228"/>
+    </linearGradient>
+    <radialGradient id="lobe1" cx="24%" cy="28%" r="54%">
+      <stop offset="0%" stop-color="#4e8cf8" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#2252b8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#0d1e42" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lobe2" cx="76%" cy="32%" r="52%">
+      <stop offset="0%" stop-color="#7c6cf6" stop-opacity="0.62"/>
+      <stop offset="55%" stop-color="#4432a8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#0d1e42" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lobe3" cx="56%" cy="78%" r="56%">
+      <stop offset="0%" stop-color="#35c3f0" stop-opacity="0.58"/>
+      <stop offset="58%" stop-color="#176999" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#081228" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8cd3ff" stop-opacity="0"/>
+      <stop offset="46%" stop-color="#9ad8ff" stop-opacity="0.22"/>
+      <stop offset="56%" stop-color="#c4b5fd" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#8cd3ff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <rect width="1920" height="1080" fill="url(#lobe1)"/>
+  <rect width="1920" height="1080" fill="url(#lobe2)"/>
+  <rect width="1920" height="1080" fill="url(#lobe3)"/>
+  <path d="M-120 790 C360 510, 840 890, 1340 520 C1610 325, 1800 385, 2040 230 L2040 570 C1680 760, 1260 640, 840 940 C480 1120, 150 970, -120 1080 Z" fill="url(#sheen)"/>
+</svg>

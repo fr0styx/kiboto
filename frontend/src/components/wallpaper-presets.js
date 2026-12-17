@@ -1,15 +1,88 @@
 /**
  * Built-in default wallpapers bundled as lightweight vector artwork in /wallpapers/.
  * Kept out of the JS bundle as static SVGs (0 B added to first-load budget) and categorised
- * to match the Look gallery filter pills (gradient, scenic, cyber, oled).
+ * to match the Look gallery filter pills (gradient, scenic, cyber, oled, live).
  */
 
 /**
- * @typedef {{ id: string, category: 'gradient' | 'scenic' | 'cyber' | 'oled', file: string, nameKey: string, fallbackName: string }} BuiltinWallpaper
+ * @typedef {{ id: string, category: 'gradient' | 'scenic' | 'cyber' | 'oled' | 'live', file: string, nameKey: string, fallbackName: string, animated?: boolean, engine?: 'css' | 'canvas' }} BuiltinWallpaper
  */
 
 /** @type {readonly BuiltinWallpaper[]} */
 export const BUILTIN_WALLPAPERS = Object.freeze([
+  // Live animated scenes (static SVG poster at rest, lazy GPU/Canvas2D engine when active)
+  {
+    id: 'live-nordic-aurora',
+    category: 'live',
+    animated: true,
+    engine: 'css',
+    file: 'live-nordic-aurora.svg',
+    nameKey: 'wp.preset_live_nordic_aurora',
+    fallbackName: 'Nordic aurora',
+  },
+  {
+    id: 'live-tahoe-silk',
+    category: 'live',
+    animated: true,
+    engine: 'css',
+    file: 'live-tahoe-silk.svg',
+    nameKey: 'wp.preset_live_tahoe_silk',
+    fallbackName: 'Tahoe liquid silk',
+  },
+  {
+    id: 'live-bio-tide',
+    category: 'live',
+    animated: true,
+    engine: 'canvas',
+    file: 'live-bio-tide.svg',
+    nameKey: 'wp.preset_live_bio_tide',
+    fallbackName: 'Bioluminescent tide',
+  },
+  {
+    id: 'live-carina-drift',
+    category: 'live',
+    animated: true,
+    engine: 'canvas',
+    file: 'live-carina-drift.svg',
+    nameKey: 'wp.preset_live_carina_drift',
+    fallbackName: 'Carina drift',
+  },
+  {
+    id: 'live-prism-refraction',
+    category: 'live',
+    animated: true,
+    engine: 'css',
+    file: 'live-prism-refraction.svg',
+    nameKey: 'wp.preset_live_prism_refraction',
+    fallbackName: 'Prism refraction',
+  },
+  {
+    id: 'live-ember-horizon',
+    category: 'live',
+    animated: true,
+    engine: 'css',
+    file: 'live-ember-horizon.svg',
+    nameKey: 'wp.preset_live_ember_horizon',
+    fallbackName: 'Ember horizon',
+  },
+  {
+    id: 'live-alabaster-mist',
+    category: 'live',
+    animated: true,
+    engine: 'css',
+    file: 'live-alabaster-mist.svg',
+    nameKey: 'wp.preset_live_alabaster_mist',
+    fallbackName: 'Alabaster morning mist',
+  },
+  {
+    id: 'live-midnight-rain',
+    category: 'live',
+    animated: true,
+    engine: 'canvas',
+    file: 'live-midnight-rain.svg',
+    nameKey: 'wp.preset_live_midnight_rain',
+    fallbackName: 'Midnight rain',
+  },
   // Gradients
   {
     id: 'gradient-lagoon-silk',

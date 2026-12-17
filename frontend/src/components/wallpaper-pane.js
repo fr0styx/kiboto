@@ -20,6 +20,7 @@ import {
   applyWallpaperChoice,
   applyWallpaperReadability,
   blurFromPosition,
+  liveWallpaperId,
   loadWallpapers,
   readChoice,
   resolveWallpaper,
@@ -43,7 +44,13 @@ function _updateGalleryActiveState(choice) {
     }
   });
 }
-KibotoEventBus.on('wallpaper:set', () => _updateGalleryActiveState(readChoice()));
+KibotoEventBus.on('wallpaper:set', (e) => {
+  _updateGalleryActiveState(readChoice());
+  syncWallpaperMotionUI(e?.url);
+});
+KibotoEventBus.on('desktop-prefs:applied', (d) => {
+  if ((d?.keys || []).includes(MOTION_KEY)) syncWallpaperMotionUI();
+});
 
 let _wallpapersInitialized = false;
 let _view = {}; // the last list drawn: shared set, own pictures, household default, rights
@@ -185,7 +192,7 @@ function actionButton(cls, label, icon) {
 /**
  * One card of the gallery.
  * @param {{choice: string, category?: string, file?: string, title: string, label: string, thumb?: string, full?: string,
- *   badge?: string, actions?: Array<[string, Function]>, current: string}} c
+ *   badge?: string, liveBadge?: string, actions?: Array<[string, Function]>, current: string}} c
  */
 function makeCard(c) {
   const on = c.choice === c.current;
@@ -214,6 +221,7 @@ function makeCard(c) {
         <span>${t('wp.in_use', 'In use')}</span>
       </div>
       ${c.badge ? html`<span class="wallpaper-card-household-badge">${c.badge}</span>` : ''}
+      ${c.liveBadge ? html`<span class="wallpaper-card-live-badge">${c.liveBadge}</span>` : ''}
       ${actions.length ? html`<div class="wallpaper-card-actions">${actions.map(([cls]) => actionButton(cls, labels[cls], icons[cls]))}</div>` : ''}
     </div>
     <div class="wallpaper-card-footer">
@@ -290,6 +298,7 @@ function galleryCards(files, v, current) {
         thumb: url,
         full: url,
         badge: manage && household === choice ? homeBadge : '',
+        liveBadge: wp.animated ? t('mw.wp_live', 'Live') : '',
         current,
       })
     );
@@ -398,6 +407,8 @@ export function filterGalleryByCategory(cat = 'all') {
         fn.includes('black') ||
         fn.includes('space') ||
         fn.includes('star');
+    } else if (cat === 'live') {
+      isMatch = false;
     }
     card.style.display = isMatch ? 'flex' : 'none';
     if (isMatch) visibleCount++;
@@ -526,6 +537,7 @@ export function initWallpaperPane() {
 
   loadWallpapers({ force: true });
   initWallpaperReadabilityControls();
+  initWallpaperMotionControls();
   initGlassControls();
 
   if (_wallpapersInitialized) return;
@@ -871,4 +883,89 @@ export function initGlassControls() {
       )
     );
   }
+}
+
+export const MOTION_KEY = 'kiboto_wallpaper_motion'; // gitleaks:allow (a storage key name)
+const VALID_MOTIONS = new Set(['still', 'gentle', 'lively']);
+
+function readWallpaperMotion() {
+  try {
+    const v = localStorage.getItem(MOTION_KEY);
+    if (VALID_MOTIONS.has(v)) return v;
+  } catch {}
+  return 'gentle';
+}
+
+function _activeWallpaperUrl(explicitUrl) {
+  if (typeof explicitUrl === 'string') return explicitUrl;
+  const layer = typeof document !== 'undefined' ? document.getElementById('desktop-wallpaper') : null;
+  const bg = layer?.style.backgroundImage || '';
+  const m = bg.match(/url\(["']?([^"')]+)["']?\)/);
+  if (m) return m[1];
+  try {
+    const saved = localStorage.getItem('kiboto_active_wallpaper_url');
+    if (saved) return saved;
+  } catch {}
+  const choice = readChoice();
+  return choice.startsWith('preset:') ? `/wallpapers/${choice.slice(7)}.svg` : '';
+}
+
+/** Shows the Motion segmented control only while a live wallpaper is active, and syncs its radio state. */
+export function syncWallpaperMotionUI(url) {
+  if (typeof document === 'undefined') return;
+  const row = document.getElementById('wallpaper-motion-row');
+  const activeUrl = _activeWallpaperUrl(url);
+  const isLive = Boolean(liveWallpaperId(activeUrl));
+  if (row) row.hidden = !isLive;
+  const cur = readWallpaperMotion();
+  const btns = Array.from(document.querySelectorAll('[data-wp-motion]'));
+  btns.forEach((b) => {
+    const on = /** @type {HTMLElement} */ (b).dataset.wpMotion === cur;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.setAttribute('tabindex', on ? '0' : '-1');
+  });
+}
+
+/** Saves the user's live-wallpaper motion speed ('still' | 'gentle' | 'lively') and updates active scenes. */
+export function setWallpaperMotion(mode) {
+  const clean = VALID_MOTIONS.has(mode) ? mode : 'gentle';
+  try {
+    localStorage.setItem(MOTION_KEY, clean);
+  } catch {}
+  KibotoEventBus.emit('desktop-prefs:changed');
+  syncWallpaperMotionUI();
+  import('./wallpaper-live.js').then((m) => m.syncLiveWallpaperState()).catch(() => {});
+}
+
+export function onWallpaperMotionKey(e) {
+  const btns = /** @type {HTMLElement[]} */ (Array.from(document.querySelectorAll('[data-wp-motion]')));
+  const i = btns.indexOf(/** @type {HTMLElement} */ (e.currentTarget));
+  if (i < 0 || !btns.length) return;
+  let nextIdx = -1;
+  if (e.key === 'Home') nextIdx = 0;
+  else if (e.key === 'End') nextIdx = btns.length - 1;
+  else {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (step) nextIdx = (i + step + btns.length) % btns.length;
+  }
+  if (nextIdx < 0) return;
+  const next = btns[nextIdx];
+  e.preventDefault();
+  setWallpaperMotion(next.dataset.wpMotion);
+  next.focus();
+}
+
+export function initWallpaperMotionControls() {
+  syncWallpaperMotionUI();
+  const btns = document.querySelectorAll('[data-wp-motion]');
+  btns.forEach((btn) => {
+    const el = /** @type {HTMLElement} */ (btn);
+    if (el.dataset.wpMotionBound) return;
+    el.dataset.wpMotionBound = '1';
+    el.addEventListener('click', () => {
+      setWallpaperMotion(el.dataset.wpMotion);
+    });
+    el.addEventListener('keydown', onWallpaperMotionKey);
+  });
 }

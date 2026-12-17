@@ -1,0 +1,140 @@
+/* Dark & Light Mode 2.0 colour palettes for Kiboto's 8 Live Animated Wallpapers.
+   Lives in styles/themes/ (token home) and loads lazily with wallpaper-live.js (0 B on first load). */
+
+.kb-live-wp {
+  /* 1. Nordic Aurora (Dark: Arctic fjord night) */
+  --kb-live-aurora-bg-1: #040b16;
+  --kb-live-aurora-bg-2: #091d2d;
+  --kb-live-aurora-bg-3: #0b2833;
+  --kb-live-aurora-a: rgba(46, 232, 178, 0.56);
+  --kb-live-aurora-b: rgba(59, 197, 242, 0.44);
+  --kb-live-aurora-c: rgba(139, 109, 246, 0.42);
+  --kb-live-aurora-glow: rgba(43, 227, 180, 0.24);
+  --kb-live-aurora-ridge: #05101b;
+
+  /* 2. Tahoe Liquid Silk (Dark: Molten satin cobalt & iris) */
+  --kb-live-tahoe-bg-1: #071126;
+  --kb-live-tahoe-bg-2: #0d1e42;
+  --kb-live-tahoe-a: rgba(78, 140, 248, 0.68);
+  --kb-live-tahoe-b: rgba(124, 108, 246, 0.58);
+  --kb-live-tahoe-c: rgba(53, 195, 240, 0.54);
+  --kb-live-tahoe-sheen: rgba(154, 216, 255, 0.22);
+
+  /* 3. Bioluminescent Tide (Dark: Abyssal sea) — RGB triples for Canvas2D */
+  --kb-live-bio-bg-top: 3, 16, 24;
+  --kb-live-bio-bg-bot: 5, 28, 39;
+  --kb-live-bio-wave-a: 34, 232, 200;
+  --kb-live-bio-wave-b: 38, 196, 240;
+  --kb-live-bio-wave-c: 16, 185, 129;
+  --kb-live-bio-mote: 126, 252, 232;
+
+  /* 4. Carina Drift (Dark: Deep cosmic indigo) — RGB triples for Canvas2D */
+  --kb-live-carina-bg-top: 5, 8, 22;
+  --kb-live-carina-bg-bot: 11, 18, 43;
+  --kb-live-carina-neb-a: 45, 212, 191;
+  --kb-live-carina-neb-b: 139, 92, 246;
+  --kb-live-carina-neb-c: 56, 189, 248;
+  --kb-live-carina-star: 234, 246, 255;
+  --kb-live-carina-rim: 56, 189, 248;
+
+  /* 5. Prism Refraction (Dark: Obsidian optical glass) */
+  --kb-live-prism-bg-1: #090d1c;
+  --kb-live-prism-bg-2: #111830;
+  --kb-live-prism-a: rgba(96, 165, 250, 0.42);
+  --kb-live-prism-b: rgba(167, 139, 250, 0.36);
+  --kb-live-prism-c: rgba(45, 212, 191, 0.38);
+  --kb-live-prism-d: rgba(244, 114, 182, 0.26);
+  --kb-live-prism-slat: rgba(255, 255, 255, 0.14);
+
+  /* 6. Ember Horizon (Dark: Twilight terracotta & plum) */
+  --kb-live-ember-bg-1: #140c1e;
+  --kb-live-ember-bg-2: #2c1630;
+  --kb-live-ember-bg-3: #5b2535;
+  --kb-live-ember-glow: rgba(247, 146, 86, 0.62);
+  --kb-live-ember-cloud-a: rgba(223, 93, 106, 0.44);
+  --kb-live-ember-cloud-b: rgba(168, 67, 108, 0.36);
+  --kb-live-ember-ridge: #140918;
+
+  /* 7. Alabaster Morning Mist (Dark sibling: Moonlit Mist) */
+  --kb-live-mist-bg-1: #0e1820;
+  --kb-live-mist-bg-2: #15252e;
+  --kb-live-mist-bg-3: #101e26;
+  --kb-live-mist-orb: rgba(203, 232, 238, 0.28);
+  --kb-live-mist-veil-a: rgba(114, 178, 182, 0.26);
+  --kb-live-mist-veil-b: rgba(165, 206, 214, 0.2);
+
+  /* 8. Midnight Rain (Dark: Reflective midnight pond) — RGB triples for Canvas2D */
+  --kb-live-rain-bg-top: 7, 15, 29;
+  --kb-live-rain-bg-bot: 12, 27, 48;
+  --kb-live-rain-sheen: 96, 184, 232;
+  --kb-live-rain-ring: 125, 211, 252;
+}
+
+body.theme-light .kb-live-wp {
+  /* 1. Nordic Aurora (Light: Pale glacier arctic sky) */
+  --kb-live-aurora-bg-1: #e4f2f4;
+  --kb-live-aurora-bg-2: #d8ecee;
+  --kb-live-aurora-bg-3: #cee5e8;
+  --kb-live-aurora-a: rgba(45, 196, 162, 0.34);
+  --kb-live-aurora-b: rgba(74, 168, 224, 0.3);
+  --kb-live-aurora-c: rgba(142, 128, 230, 0.24);
+  --kb-live-aurora-glow: rgba(110, 218, 198, 0.26);
+  --kb-live-aurora-ridge: #b8d3d8;
+
+  /* 2. Tahoe Liquid Silk (Light: Porcelain satin silk) */
+  --kb-live-tahoe-bg-1: #eef4fb;
+  --kb-live-tahoe-bg-2: #e2ecf8;
+  --kb-live-tahoe-a: rgba(96, 154, 246, 0.34);
+  --kb-live-tahoe-b: rgba(146, 134, 242, 0.28);
+  --kb-live-tahoe-c: rgba(76, 194, 230, 0.3);
+  --kb-live-tahoe-sheen: rgba(255, 255, 255, 0.56);
+
+  /* 3. Bioluminescent Tide (Light: Sunlit coastal shallows) */
+  --kb-live-bio-bg-top: 230, 245, 246;
+  --kb-live-bio-bg-bot: 210, 236, 238;
+  --kb-live-bio-wave-a: 32, 178, 164;
+  --kb-live-bio-wave-b: 56, 158, 206;
+  --kb-live-bio-wave-c: 44, 164, 132;
+  --kb-live-bio-mote: 255, 255, 255;
+
+  /* 4. Carina Drift (Light: Celestial morning veil) */
+  --kb-live-carina-bg-top: 235, 240, 250;
+  --kb-live-carina-bg-bot: 222, 230, 246;
+  --kb-live-carina-neb-a: 62, 178, 176;
+  --kb-live-carina-neb-b: 144, 118, 224;
+  --kb-live-carina-neb-c: 88, 164, 232;
+  --kb-live-carina-star: 74, 108, 158;
+  --kb-live-carina-rim: 96, 168, 228;
+
+  /* 5. Prism Refraction (Light: Frosted alabaster opal glass) */
+  --kb-live-prism-bg-1: #f2f4f9;
+  --kb-live-prism-bg-2: #e7ecf6;
+  --kb-live-prism-a: rgba(96, 165, 250, 0.26);
+  --kb-live-prism-b: rgba(167, 139, 250, 0.24);
+  --kb-live-prism-c: rgba(56, 198, 182, 0.26);
+  --kb-live-prism-d: rgba(244, 136, 182, 0.2);
+  --kb-live-prism-slat: rgba(255, 255, 255, 0.54);
+
+  /* 6. Ember Horizon (Light: Warm sunrise ivory & apricot) */
+  --kb-live-ember-bg-1: #faf1ec;
+  --kb-live-ember-bg-2: #f5e3db;
+  --kb-live-ember-bg-3: #edd2ca;
+  --kb-live-ember-glow: rgba(244, 154, 108, 0.42);
+  --kb-live-ember-cloud-a: rgba(226, 128, 132, 0.3);
+  --kb-live-ember-cloud-b: rgba(196, 124, 156, 0.22);
+  --kb-live-ember-ridge: #d9bfc0;
+
+  /* 7. Alabaster Morning Mist (Flagship Light: Warm Scandinavian linen & glacier mist) */
+  --kb-live-mist-bg-1: #f6f3ee;
+  --kb-live-mist-bg-2: #ecf2f1;
+  --kb-live-mist-bg-3: #e3eceb;
+  --kb-live-mist-orb: rgba(255, 249, 239, 0.9);
+  --kb-live-mist-veil-a: rgba(167, 216, 210, 0.46);
+  --kb-live-mist-veil-b: rgba(206, 228, 227, 0.54);
+
+  /* 8. Midnight Rain (Light: Calm overcast morning pond) */
+  --kb-live-rain-bg-top: 230, 238, 246;
+  --kb-live-rain-bg-bot: 214, 226, 238;
+  --kb-live-rain-sheen: 255, 255, 255;
+  --kb-live-rain-ring: 78, 128, 168;
+}
