@@ -430,7 +430,7 @@ body.mobile-mode #desktop-widgets-container .cal-glance-bar {
   }
 
   /* (not a window that draws its own header on a phone, data-phone-head: 56-phone.css) */
-  body.mobile-mode .os-window-header:where(:not(body.phone-shell [data-phone-head] > *)) {
+  body.mobile-mode:not(.phone-shell) .os-window-header {
     height: 42px !important;
     min-height: 42px !important;
     max-height: 42px !important;

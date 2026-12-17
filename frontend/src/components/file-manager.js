@@ -701,9 +701,10 @@ export class FileManagerWindow {
     this.windowEl.addEventListener('pointerdown', activate);
 
     this._wasNarrow = isCompact();
-    placePath(this.windowEl, isCompact());
+    const pathInTitle = () => isCompact() && !document.body.classList.contains('phone-shell');
+    placePath(this.windowEl, pathInTitle());
     this._onResize = () => {
-      placePath(this.windowEl, isCompact()); // a phone turned on its side, a window made narrow
+      placePath(this.windowEl, pathInTitle()); // keep breadcrumbs inside .fm-toolbar when phone-shell hides .os-window-header
       this.renderViewport();
       this.restoreAfterWiden();
       if (!host) this.fitSplit();

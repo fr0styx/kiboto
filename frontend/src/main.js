@@ -104,6 +104,21 @@ import { installDialogChrome } from './dialog-chrome.js';
 import { initDesktopContextMenu } from './components/desktop-context-menu.js';
 import { drawKept } from './boot-hints.js';
 import { initI18n, loadRestOfLanguage, loadTexts, textsComplete } from './i18n.js';
+
+// Kick off phone-shell chunk fetch before DOMContentLoaded on phone/compact viewports to eliminate reload CLS
+let _phoneShellMod = null;
+const loadPhoneShell = () => {
+  if (!_phoneShellMod) {
+    _phoneShellMod = import('./components/phone-shell.js').catch((err) => {
+      _phoneShellMod = null;
+      throw err;
+    });
+  }
+  return _phoneShellMod;
+};
+if (typeof window !== 'undefined' && (isPhone() || window.matchMedia?.('(max-width: 768px)')?.matches)) {
+  loadPhoneShell().catch(() => {});
+}
 import { initA11y } from './a11y.js';
 
 import './i18n.js';
@@ -551,13 +566,19 @@ document.addEventListener('DOMContentLoaded', () => {
   initJobsCentre();
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
-  const startPhoneShell = () => import('./components/phone-shell.js').then((m) => m.initPhoneShell()).catch(() => {});
+  let phoneShellLoaded = false;
+  const startPhoneShell = () =>
+    loadPhoneShell()
+      .then((m) => m.initPhoneShell())
+      .catch(() => {
+        phoneShellLoaded = false;
+      });
   const compactBoot = Boolean(window.matchMedia?.('(max-width: 768px)')?.matches);
   if (phoneBoot || compactBoot) {
+    phoneShellLoaded = true;
     startPhoneShell();
   } else {
     document.documentElement.classList.add('phone-checked');
-    let phoneShellLoaded = false;
     const onNarrow = (ev) => {
       if (!ev.matches || phoneShellLoaded) return;
       phoneShellLoaded = true;

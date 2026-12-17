@@ -320,11 +320,20 @@ export function syncSettingsNav(entry, root = document, win = window) {
   if (page) writeAddress(page, win);
   drawPageOf(page, root);
   if (document.body?.classList.contains('phone-shell')) {
+    const canHub = Boolean(root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]:not([hidden])`));
     KibotoEventBus.emit('phone:header', {
       pageId: 'management-window',
       title: name || t('mgmt.title', 'Settings'),
-      backLabel: hub ? '' : t('mgmt.title', 'Settings'),
-      onBack: hub ? null : () => toOverview(false, root),
+      backLabel: !hub && canHub ? t('mgmt.title', 'Settings') : '',
+      onBack: !hub && canHub ? () => toOverview(false, root) : null,
+      primaryAction:
+        !hub && canHub
+          ? {
+              label: t('icon.search', 'Search'),
+              ariaLabel: t('mgmt.sidebar_search', 'Find a setting'),
+              onClick: () => toOverview(true, root),
+            }
+          : null,
     });
   }
   return group;

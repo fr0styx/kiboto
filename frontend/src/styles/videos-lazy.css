@@ -455,10 +455,10 @@ label.vset-line { cursor: pointer; }
 /* phones and narrow windows: the bar and the tabs keep their size and only the content scrolls, so
    nothing moves under a finger; tap targets are 44 px */
 @media (max-width: 768px) {
-  .videos-window { width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); left: 0; top: 36px; resize: none; }
+  .videos-window { width: 100vw; height: calc(100dvh - 52px - 61px - env(safe-area-inset-bottom, 0px)); left: 0; top: 52px; resize: none; }
   .vapp-find { min-height: 44px; }
   .vapp-ibtn { width: 44px; height: 44px; }
-  .vapp-tabs { height: 56px; align-items: center; padding: 6px 8px; scroll-snap-type: x proximity; }
+  .vapp-tabs { align-items: center; padding: 6px 8px; scroll-snap-type: x proximity; }
   .vapp-tab { min-height: 44px; scroll-snap-align: start; }
   .vapp-body { padding: 12px 12px 24px; -webkit-overflow-scrolling: touch; }
   .vapp-row.is-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
@@ -493,3 +493,5 @@ label.vset-line { cursor: pointer; }
   .vset-sw::after { width: 22px; height: 22px; }
   .vset-sw:checked::after { transform: translateX(20px); }
 }
+
+body.phone-shell .vapp-back[hidden] + .vapp-heading { display: none; }

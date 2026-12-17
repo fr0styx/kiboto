@@ -295,14 +295,14 @@
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
-    top: 48px !important;
+    top: 52px !important;
     bottom: 56px !important;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     width: 100vw !important;
     max-width: 100vw !important;
     min-width: 0 !important;
     height: auto !important;
-    max-height: calc(100dvh - 104px) !important;
+    max-height: calc(100dvh - 108px) !important;
     min-height: 0 !important;
     margin: 0 !important;
     border-radius: 0 !important;
@@ -380,15 +380,15 @@
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
-    top: 48px !important;
+    top: 52px !important;
     bottom: 56px !important;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     min-width: 0 !important;
     min-height: 0 !important;
     width: 100vw !important;
     max-width: 100vw !important;
-    height: calc(100dvh - 48px - 56px - env(safe-area-inset-bottom, 0px)) !important;
-    max-height: calc(100dvh - 104px) !important;
+    height: calc(100dvh - 52px - 56px - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(100dvh - 108px) !important;
     margin: 0 !important;
     border-radius: 0 !important;
     border-left: none !important;
@@ -424,7 +424,7 @@
   }
 
   /* (not a window that draws its own header on a phone, data-phone-head: 56-phone.css) */
-  .os-window-header:where(:not(body.phone-shell [data-phone-head] > *)) {
+  body:not(.phone-shell) .os-window-header {
     height: 42px !important;
     min-height: 42px !important;
     max-height: 42px !important;
@@ -615,7 +615,7 @@
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
-    top: 48px !important;
+    top: 52px !important;
     bottom: 56px !important;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     width: 100vw !important;
@@ -623,7 +623,7 @@
     min-width: 0 !important;
     min-height: 0 !important;
     height: auto !important;
-    max-height: calc(100dvh - 104px - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(100dvh - 108px - env(safe-area-inset-bottom, 0px)) !important;
     transform: none !important;
     margin: 0 !important;
     padding: 38px 8px 18px 8px !important;
@@ -994,14 +994,14 @@
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
-    top: 48px !important;
+    top: 52px !important;
     bottom: 56px !important;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
     width: 100vw !important;
     max-width: 100vw !important;
     min-width: 0 !important;
     height: auto !important;
-    max-height: calc(100dvh - 104px) !important;
+    max-height: calc(100dvh - 108px) !important;
     min-height: 0 !important;
     margin: 0 !important;
     border-radius: 0 !important;
@@ -1016,7 +1016,7 @@
     box-sizing: border-box !important;
   }
 
-  #management-modal-overlay .management-window-header {
+  body:not(.phone-shell) #management-modal-overlay .management-window-header {
     padding: 0 12px !important;
     height: 42px !important;
     min-height: 42px !important;

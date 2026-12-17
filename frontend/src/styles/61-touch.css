@@ -269,17 +269,26 @@ body.phone-shell .suite-pill {
 }
 body.phone-shell .suite-navbar > .phone-back {
   flex: 0 0 auto;
-  height: 38px;
   min-height: 44px;
   min-width: 44px;
+  max-width: 128px;
   padding: 0 12px 0 8px;
   border-radius: 12px;
   background: var(--kb-glaze-6);
   border: 1px solid var(--kb-line-12);
+  white-space: nowrap;
+}
+body.phone-shell .phone-back-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 body.phone-shell .suite-telemetry-pills {
   flex: 0 0 auto;
   gap: 6px;
+}
+body.phone-shell .topbar-user-name,
+body.phone-shell .topbar-user-caret {
+  display: none;
 }
 body.phone-shell .phone-alerts-btn,
 body.phone-shell #topbar-jobs-btn,
@@ -288,8 +297,6 @@ body.phone-shell #topbar-user-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
   min-width: 44px;
   min-height: 44px;
   padding: 0;
@@ -342,7 +349,11 @@ body.phone-page-open .suite-navbar #phone-alerts-btn {
 }
 
 /* Mobile quick actions inside the user profile flyout */
-.ufl-phone-quick { display: none; }
+body.phone-shell #user-profile-flyout {
+  max-height: calc(100dvh - 64px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
 body.phone-shell .ufl-phone-quick {
   display: flex;
   flex-direction: column;
@@ -414,6 +425,8 @@ body.phone-shell .ufl-phone-quick {
 }
 .phone-alerts-page[hidden] { display: none; }
 .phone-alerts-head { display: flex; justify-content: space-between; align-items: center; }
+body.phone-page-open .phone-alerts-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body.phone-page-open .phone-alerts-close { display: none; }
 .phone-alerts-head h2 { margin: 0; font-size: var(--kb-fs-lg, 18px); }
 .phone-alerts-close { min-width: 44px; min-height: 44px; border: none; background: none; color: var(--fg); font-size: 24px; }
 .phone-alerts-log { align-self: flex-start; }
@@ -741,7 +754,8 @@ body.phone-shell .ufl-phone-quick {
 .phone-shell .os-window,
 .phone-shell .file-manager-window,
 .phone-shell #management-window,
-.phone-shell #containers-manager-window {
+.phone-shell #containers-manager-window,
+.phone-shell #console-window {
   position: fixed;
   inset: 52px 0 calc(60px + env(safe-area-inset-bottom)) 0;
   width: 100%;
@@ -773,3 +787,5 @@ body.phone-shell .management-window-header .win-btn,
 body.phone-shell .os-window-header .win-btn { visibility: hidden; pointer-events: none; }
 /* Videos and Photos ask for 340px: on a 320px phone they ran 20px past the edge (OS9-UI-23k) */
 body.phone-shell .os-window { min-width: 0; }
+
+body.phone-shell :is(.mon-h1, .sechub-h1, .sy-h1) { display: none; }

@@ -4,8 +4,13 @@
 import { lockScreen, mayPower, openAccount, openPeople, openPower, signOut, switchPerson } from './account-actions.js';
 import { html } from '../../html.js';
 import { getLanguage, setLanguage, t } from '../../i18n.js';
+import { ROUTES } from '../../router.js';
 
 function syncFlyoutQuickControls(flyout) {
+  const isPhone = document.body.classList.contains('phone-shell');
+  const quick = /** @type {HTMLElement | null} */ (flyout.querySelector('.ufl-phone-quick'));
+  if (quick) quick.hidden = !isPhone;
+
   const sel = /** @type {HTMLSelectElement | null} */ (flyout.querySelector('#ufl-lang-select'));
   if (sel) {
     const topSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('suite-lang-select'));
@@ -24,7 +29,7 @@ function syncFlyoutQuickControls(flyout) {
   const hwBtn = /** @type {HTMLElement | null} */ (flyout.querySelector('#btn-flyout-hardware'));
   const desktopHw = document.getElementById('hw-drawer-btn');
   if (hwBtn) {
-    hwBtn.hidden = Boolean(desktopHw && desktopHw.hidden);
+    hwBtn.hidden = !desktopHw || Boolean(desktopHw.hidden);
   }
 }
 
@@ -44,7 +49,7 @@ export function toggleUserProfileFlyout(anchorEl) {
         </div>
       </div>
       <div class="user-flyout-actions ufl-actions">
-        <div class="ufl-phone-quick">
+        <div class="ufl-phone-quick" hidden>
           <div class="ufl-lang-row">
             <label class="ufl-lang-label" for="ufl-lang-select" data-i18n="ui.select_display_language">${t('ui.select_display_language', 'Select Display Language')}</label>
             <select id="ufl-lang-select" class="language-picker-select ufl-lang-select" aria-label="${t('ui.select_display_language', 'Select Display Language')}" data-i18n-aria-label="ui.select_display_language">
@@ -60,7 +65,7 @@ export function toggleUserProfileFlyout(anchorEl) {
               <span class="ufl-ico" aria-hidden="true">◐</span>
               <span id="ufl-theme-label">${t('look.mode_light', 'Light')}</span>
             </button>
-            <button type="button" class="user-flyout-btn ufl-btn ufl-quick-btn" id="btn-flyout-hardware">
+            <button type="button" class="user-flyout-btn ufl-btn ufl-quick-btn" id="btn-flyout-hardware" hidden>
               <span class="ufl-ico" aria-hidden="true">⚙</span>
               <span data-i18n="hwd.open">${t('hwd.open', 'Hardware')}</span>
             </button>
@@ -68,24 +73,24 @@ export function toggleUserProfileFlyout(anchorEl) {
           <div class="ufl-sep"></div>
         </div>
         <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-lock">
-          <span class="ufl-ico">🔒</span> <span>${t('dock.uf_lock', 'Lock screen')}</span>
+          <span class="ufl-ico">🔒</span> <span data-i18n="dock.uf_lock">${t('dock.uf_lock', 'Lock screen')}</span>
           <span class="ufl-key">Cmd+L</span>
         </button>
         <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-users">
-          <span class="ufl-ico">👥</span> <span>${t('dock.uf_people', 'People and permissions')}</span>
+          <span class="ufl-ico">👥</span> <span data-i18n="dock.uf_people">${t('dock.uf_people', 'People and permissions')}</span>
         </button>
         <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-security">
-          <span class="ufl-ico">🛡️</span> <span>${t('account.title', 'My account')}</span>
+          <span class="ufl-ico">🛡️</span> <span data-i18n="account.title">${t('account.title', 'My account')}</span>
         </button>
         <button type="button" class="user-flyout-btn ufl-btn" id="btn-flyout-power" hidden>
-          <span class="ufl-ico">⏻</span> <span>${t('pws.title', 'Restart or shut down')}</span>
+          <span class="ufl-ico">⏻</span> <span data-i18n="pws.title">${t('pws.title', 'Restart or shut down')}</span>
         </button>
         <div class="ufl-sep"></div>
         <button type="button" class="user-flyout-btn ufl-btn-soft" id="btn-flyout-switch">
-          <span class="ufl-ico">🔄</span> <span>${t('dock.uf_switch', 'Switch person')}</span>
+          <span class="ufl-ico">🔄</span> <span data-i18n="dock.uf_switch">${t('dock.uf_switch', 'Switch person')}</span>
         </button>
         <button type="button" class="user-flyout-btn ufl-btn-crit" id="btn-flyout-logout">
-          <span class="ufl-ico">🚪</span> <span>${t('mgmt.sec_logout', 'Sign out')}</span>
+          <span class="ufl-ico">🚪</span> <span data-i18n="mgmt.sec_logout">${t('mgmt.sec_logout', 'Sign out')}</span>
         </button>
       </div>
     `;
@@ -121,7 +126,8 @@ export function toggleUserProfileFlyout(anchorEl) {
     };
 
     const langSelect = /** @type {HTMLSelectElement | null} */ (flyout.querySelector('#ufl-lang-select'));
-    langSelect?.addEventListener('change', () => {
+    langSelect?.addEventListener('change', (e) => {
+      e.stopPropagation();
       const next = langSelect.value;
       const topSel = /** @type {HTMLSelectElement | null} */ (document.getElementById('suite-lang-select'));
       if (topSel && topSel.value !== next) topSel.value = next;
@@ -133,11 +139,12 @@ export function toggleUserProfileFlyout(anchorEl) {
       act(() => {
         const isLight = document.body.classList.contains('theme-light');
         import('../../look.js')
-          .then(({ applyLook, loadLook, storeLook }) => {
+          .then(({ applyLook, loadLook, saveLookToAccount, storeLook }) => {
             const cur = loadLook();
             const next = { ...cur, mode: isLight ? 'dark' : 'light' };
             storeLook(next);
             applyLook(next, document);
+            saveLookToAccount(next);
           })
           .catch(() => {});
       })
@@ -148,9 +155,16 @@ export function toggleUserProfileFlyout(anchorEl) {
       act(() => {
         const hwBtn = document.getElementById('hw-drawer-btn');
         if (hwBtn && !hwBtn.hidden) hwBtn.click();
-        else import('../hardware-drawer.js').then((m) => m.openHardwareDrawer?.()).catch(() => {});
+        else ROUTES.hardware?.();
       })
     );
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('kiboto:lang-changed', () => {
+        const current = document.getElementById('user-profile-flyout');
+        if (current) syncFlyoutQuickControls(current);
+      });
+    }
 
     document.getElementById('btn-flyout-lock')?.addEventListener('click', act(lockScreen));
     document.getElementById('btn-flyout-users')?.addEventListener('click', act(openPeople));

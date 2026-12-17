@@ -198,8 +198,8 @@ export const CARD_ROUTES = {
 export function routeOf(el) {
   return (
     el.getAttribute('data-phone-open') ||
-    el.getAttribute('data-phone-tab') ||
     el.getAttribute('data-route') ||
+    el.getAttribute('data-phone-tab') ||
     CARD_ROUTES[el.getAttribute('data-mgmt-target')] ||
     ''
   );

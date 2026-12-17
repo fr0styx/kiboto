@@ -29,6 +29,8 @@ import { syncSettingsNav } from '../components/management/settings-nav.js';
 import { setJobsBadge } from '../components/jobs-centre.js';
 import { toggleUserProfileFlyout } from '../components/dock/user-flyout.js';
 import { fmWindowHtml } from '../components/fm-window-template.js';
+import { hideUnusable, routeOf } from '../route-access.js';
+import { syncShellDataset } from '../device.js';
 
 function mountFullNavbar() {
   document.body.innerHTML = `
@@ -448,7 +450,7 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(touchCss).toContain('body.phone-shell #management-window > .management-window-header');
 
     // Settings duplicate back hidden & Drive Health scale(0) hack retired & Files single header
-    expect(mgmtCss).toContain('body.phone-shell .mgmt-phone-back { display: none; }');
+    expect(mgmtCss).toMatch(/body\.phone-shell \.mgmt-phone-back,[\s\S]*display: none;/);
     expect(dhCss).not.toContain('transform: scale(0)');
     expect(fmCss).toContain('body.phone-shell .file-manager-window > .os-window-header { display: none; }');
     expect(String(fmWindowHtml({ id: 'fm-w', prefix: 'fm-' }))).toContain('data-phone-head="1"');
@@ -456,9 +458,55 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(fmBoardCss).toContain(
       'body.mobile-mode .fm-subbar, body.phone-shell .fm-subbar { flex: 0 0 auto; height: auto; min-height: 0; }'
     );
-    expect(fmBoardCss).toContain(
-      'body.mobile-mode .fm-subbar.is-selecting, body.phone-shell .fm-subbar.is-selecting { min-height: 48px; }'
-    );
+    expect(fmBoardCss).not.toContain('.fm-subbar.is-selecting { min-height: 48px; }');
+    expect(fmBoardCss).toContain('body.phone-shell .fm-cfg-page.fm-cfg-layer');
+    expect(fmBoardCss).toContain('body.phone-shell .fm-sel-acts { padding-bottom: 6px; }');
+
+    // Shell-wide cascade & offset alignment + desktop header scoping (0 new !important)
+    const stackedCss = fs.readFileSync('frontend/src/styles/23-mobile-stacked.css', 'utf8');
+    const tabletCss = fs.readFileSync('frontend/src/styles/24-tablet-bottom-sheet.css', 'utf8');
+    const ergoCss = fs.readFileSync('frontend/src/styles/25-mobile-ergonomics.css', 'utf8');
+    const startPhoneCss = fs.readFileSync('frontend/src/styles/start-phone-lazy.css', 'utf8');
+    const jobsCss = fs.readFileSync('frontend/src/styles/52-jobs-centre.css', 'utf8');
+    const lockCss = fs.readFileSync('frontend/src/styles/30-users-lock-screen.css', 'utf8');
+    const fsCss = fs.readFileSync('frontend/src/styles/front-screen-lazy.css', 'utf8');
+    const apsCss = fs.readFileSync('frontend/src/styles/apps-store-lazy.css', 'utf8');
+    const kibCss = fs.readFileSync('frontend/src/styles/kib-window.css', 'utf8');
+    const vidCss = fs.readFileSync('frontend/src/styles/videos-lazy.css', 'utf8');
+    const calCss = fs.readFileSync('frontend/src/styles/calendar-app-lazy.css', 'utf8');
+    const notifCss = fs.readFileSync('frontend/src/styles/notif-lazy.css', 'utf8');
+    const actCss = fs.readFileSync('frontend/src/styles/activity-lazy.css', 'utf8');
+    const jobsAppCss = fs.readFileSync('frontend/src/styles/jobs-app-lazy.css', 'utf8');
+    const notesCss = fs.readFileSync('frontend/src/styles/notes-lazy.css', 'utf8');
+    const vmCss = fs.readFileSync('frontend/src/styles/90-vm-rebuild.css', 'utf8');
+
+    expect(stackedCss).toContain('body:not(.phone-shell) .os-window-header {');
+    expect(stackedCss).toContain('body:not(.phone-shell) #management-modal-overlay .management-window-header {');
+    expect(tabletCss).toContain('body.mobile-mode:not(.phone-shell) .os-window-header {');
+    expect(stackedCss).not.toContain('top: 48px !important;');
+    expect(startPhoneCss).toContain('inset: 52px 0 calc(60px + env(safe-area-inset-bottom, 0px)) 0;');
+    expect(jobsCss).toContain('bottom: calc(61px + env(safe-area-inset-bottom, 0px));');
+    expect(ergoCss).toContain('.file-manager-window:not(.fm-at-home-win) .fm-mobile-fab {');
+    expect(phoneCss).toContain(':root body.phone-shell #console-window');
+    expect(phoneCss).toContain('html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-navbar');
+    expect(lockCss).toContain('.ufl-phone-quick { display: none; }');
+    expect(fsCss).toContain('overflow-x: auto; scrollbar-width: none; white-space: nowrap;');
+    expect(mgmtCss).toContain('body.phone-shell .mgmt-phone-title { display: none; }');
+    expect(mgmtCss).toContain('body.phone-shell .mgmt-phone-bar,');
+    expect(apsCss).toContain('body.phone-shell .aps-ph-h { display: none; }');
+    expect(apsCss).toContain('body.phone-shell .aps-body { padding-bottom: 24px; }');
+    expect(dhCss).toContain(':root body.phone-shell .drive-health-window .dh-phonebar .dh-ptitle { display: none; }');
+    expect(kibCss).toContain('body.phone-shell .kibw-phone-kib { display: none; }');
+    expect(vidCss).toContain('body.phone-shell .vapp-back[hidden] + .vapp-heading { display: none; }');
+    expect(calCss).toContain('body.phone-shell .calx-phtop h2 { display: none; }');
+    expect(notifCss).toContain('body.phone-shell .ncx.is-phone .ncx-h { display: none; }');
+    expect(actCss).toContain('body.phone-shell .actapp-ptitle { display: none; }');
+    expect(jobsAppCss).toContain('body.phone-shell .jobsapp-h1 { display: none; }');
+    expect(notesCss).toContain('body.phone-shell .notes-window .nt-phone-top { display: none; }');
+    expect(vmCss).toContain('body.phone-shell #vm-manager-window .vmx-top .vmx-title { display: none; }');
+    expect(touchCss).toContain('body.phone-shell :is(.mon-h1, .sechub-h1, .sy-h1) { display: none; }');
+    expect(touchCss).toContain('body.phone-shell .topbar-user-name,');
+    expect(touchCss).toContain('max-width: 128px;');
 
     // Fixed Light Mode 2.0 sheet scrim (38% ink) and visible grabber (--role-n5)
     expect(sheetCss).not.toContain('--lt-b-000000a6');
@@ -504,5 +552,143 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     width = 390;
     listeners.forEach((cb) => cb({ matches: true }));
     expect(document.body.classList.contains('mobile-mode')).toBe(false);
+  });
+});
+
+describe('Wave 3 Review Hardening: Non-admin Kib tab, stale header pageId guard, Settings Search/canHub, Flyout desktop hide & data-shell sync', () => {
+  afterEach(async () => {
+    enablePhoneShell(false);
+    document.body.innerHTML = '';
+    document.body.className = '';
+    document.documentElement.className = '';
+    delete document.documentElement.dataset.shell;
+    KibotoEventBus.emit('session:user', null);
+    await setLanguage('en');
+    vi.restoreAllMocks();
+  });
+
+  it('keeps Kib bottom tab visible for non-admin users via data-route="ask" and routeOf priority', () => {
+    document.body.innerHTML = `<nav id="phone-tabs">${tabsHtml()}</nav>`;
+    const kibTab = document.querySelector('[data-phone-tab="kib"]');
+    expect(kibTab.getAttribute('data-route')).toBe('ask');
+    expect(routeOf(kibTab)).toBe('ask');
+
+    hideUnusable(document, { username: 'sam', role_id: 'share_user', scopes: ['shares:read'] });
+    expect(/** @type {HTMLElement} */ (kibTab).hidden).toBe(false);
+  });
+
+  it('guards stale _headerOverride by pageId in both renderPhoneHeader and handleBackAction', () => {
+    mountFullNavbar();
+    enablePhoneShell(true);
+
+    const kibWin = document.createElement('div');
+    kibWin.id = 'kib-window';
+    kibWin.className = 'os-window kib-window';
+    kibWin.style.display = 'flex';
+    kibWin.style.zIndex = '1400';
+    kibWin.innerHTML =
+      '<div class="os-window-header"><span id="kib-window-title">Kib</span><button class="close-btn"></button></div>';
+    const closeKib = vi.fn(() => {
+      kibWin.style.display = 'none';
+    });
+    kibWin.querySelector('.close-btn').addEventListener('click', closeKib);
+    document.body.appendChild(kibWin);
+
+    const staleBack = vi.fn(() => true);
+    setPhoneHeader({
+      pageId: 'management-window',
+      title: 'Stale Settings',
+      backLabel: 'Settings',
+      onBack: staleBack,
+    });
+
+    // Kib is on top, so management-window's override must NOT hijack title or Back
+    expect(document.getElementById('phone-page-title').textContent).toBe('Kib');
+    expect(document.querySelector('#phone-back .phone-back-label').textContent).toBe('Back');
+
+    document.getElementById('phone-back').click();
+    expect(staleBack).not.toHaveBeenCalled();
+    expect(closeKib).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires Settings Search into Top App Bar primaryAction when hub is visible, and omits Settings back/search when hub is hidden (non-admin)', () => {
+    mountFullNavbar();
+    enablePhoneShell(true);
+
+    const mgmt = document.createElement('div');
+    mgmt.id = 'management-window';
+    mgmt.style.display = 'flex';
+    mgmt.style.zIndex = '1300';
+    mgmt.innerHTML = `
+      <div class="management-window-header"><span id="management-header-title-text">Settings</span></div>
+      <div class="mgmt-sidebar">
+        <button class="mgmt-sidebar-item" data-mgmt-target="management-hub-view" data-settings-page="overview"><span class="mgmt-sidebar-text">Overview</span></button>
+        <button class="mgmt-sidebar-item mgmt-sidebar-group" data-settings-group="you" aria-controls="p-you"></button>
+        <div id="p-you"><button class="mgmt-sidebar-item mgmt-sidebar-page" data-mgmt-target="mgmt-sec-system-group" data-settings-page="you/account"><span class="mgmt-sidebar-text">My account</span></button></div>
+      </div>
+      <div id="mgmt-content-pane"></div>
+    `;
+    const hubBtn = /** @type {HTMLElement} */ (mgmt.querySelector('[data-mgmt-target="management-hub-view"]'));
+    const acctBtn = /** @type {HTMLElement} */ (mgmt.querySelector('[data-mgmt-target="mgmt-sec-system-group"]'));
+    const hubClick = vi.fn();
+    hubBtn.addEventListener('click', hubClick);
+    document.body.appendChild(mgmt);
+
+    // Admin (hub visible): sub-page gets Settings Back + Search top-bar action
+    syncSettingsNav(acctBtn);
+    expect(document.querySelector('#phone-back .phone-back-label').textContent).toBe('Settings');
+    const searchAct = document.getElementById('phone-header-action');
+    expect(searchAct.hidden).toBe(false);
+    searchAct.click();
+    expect(hubClick).toHaveBeenCalledTimes(1);
+
+    // Non-admin (hub hidden): Back label stays default "Back" and Search action stays hidden
+    hubBtn.hidden = true;
+    syncSettingsNav(acctBtn);
+    expect(document.querySelector('#phone-back .phone-back-label').textContent).toBe('Back');
+    expect(searchAct.hidden).toBe(true);
+  });
+
+  it('hides .ufl-phone-quick on desktop, stops propagation on #ufl-lang-select, hides missing Hardware button, and syncs dataset.shell', () => {
+    mountFullNavbar();
+    document.getElementById('hw-drawer-btn').hidden = true;
+    const pill = document.getElementById('topbar-user-pill');
+
+    // Desktop mode (no phone-shell): .ufl-phone-quick is hidden
+    toggleUserProfileFlyout(pill);
+    const flyout = document.getElementById('user-profile-flyout');
+    expect(/** @type {HTMLElement} */ (flyout.querySelector('.ufl-phone-quick')).hidden).toBe(true);
+    expect(/** @type {HTMLElement} */ (flyout.querySelector('#btn-flyout-hardware')).hidden).toBe(true);
+    // All 6 action labels carry data-i18n
+    expect(flyout.querySelector('#btn-flyout-lock [data-i18n="dock.uf_lock"]')).not.toBeNull();
+    expect(flyout.querySelector('#btn-flyout-logout [data-i18n="mgmt.sec_logout"]')).not.toBeNull();
+
+    // Phone mode: quick controls unhide and #ufl-lang-select change stops propagation to document
+    toggleUserProfileFlyout(pill); // close
+    document.body.classList.add('phone-shell');
+    toggleUserProfileFlyout(pill); // reopen
+    expect(/** @type {HTMLElement} */ (flyout.querySelector('.ufl-phone-quick')).hidden).toBe(false);
+
+    const docChange = vi.fn();
+    document.addEventListener('change', docChange);
+    const uflLang = /** @type {HTMLSelectElement} */ (flyout.querySelector('#ufl-lang-select'));
+    uflLang.value = 'fr';
+    uflLang.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(docChange).not.toHaveBeenCalled();
+    document.removeEventListener('change', docChange);
+
+    // syncShellDataset updates dataset.shell cleanly without phone-shell.js loaded
+    const origMM = window.matchMedia;
+    try {
+      window.matchMedia = vi.fn((q) => ({ matches: q.includes('1024px'), media: q, addEventListener: () => {} }));
+      syncShellDataset();
+      expect(document.documentElement.dataset.shell).toBe('tablet');
+
+      window.matchMedia = vi.fn(() => ({ matches: false, media: '', addEventListener: () => {} }));
+      syncShellDataset();
+      expect(document.documentElement.dataset.shell).toBe('desktop');
+    } finally {
+      window.matchMedia = origMM;
+    }
   });
 });

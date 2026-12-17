@@ -252,10 +252,10 @@ export function launcherHtml() {
 
 export function tabsHtml() {
   return String(
-    html`${TABS().map(
-      ([id, name, icon, key]) =>
-        html`<button type="button" class="phone-tab" data-phone-tab="${id}"><span class="phone-tab-pill"><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg></span><span class="phone-tab-label" data-i18n="${key}">${name}</span></button>`
-    )}`
+    html`${TABS().map(([id, name, icon, key]) => {
+      const routeAttr = id === 'kib' ? raw(' data-route="ask"') : '';
+      return html`<button type="button" class="phone-tab" data-phone-tab="${id}"${routeAttr}><span class="phone-tab-pill"><svg class="ic" aria-hidden="true"><use href="${icon}"/></svg></span><span class="phone-tab-label" data-i18n="${key}">${name}</span></button>`;
+    })}`
   );
 }
 
@@ -298,27 +298,34 @@ export function pageTitleFor(page) {
   return page.querySelector('h1, h2')?.textContent?.trim() || '';
 }
 
+function activeHeaderOverride(page) {
+  if (!_headerOverride) return null;
+  if (_headerOverride.pageId && _headerOverride.pageId !== page?.id) return null;
+  return _headerOverride;
+}
+
 function renderPhoneHeader(page = topPage()) {
   const titleEl = document.getElementById('phone-page-title');
   const backBtn = document.getElementById('phone-back');
   const actionBtn = document.getElementById('phone-header-action');
   const hasPage = Boolean(page);
+  const override = hasPage ? activeHeaderOverride(page) : null;
 
   if (backBtn) {
     if (backBtn.hidden !== !hasPage) backBtn.hidden = !hasPage;
     const backSpan = backBtn.querySelector('.phone-back-label');
-    const backText = (_headerOverride && _headerOverride.backLabel) || t('setup.back', 'Back');
+    const backText = (override && override.backLabel) || t('setup.back', 'Back');
     if (backSpan && backSpan.textContent !== backText) backSpan.textContent = backText;
   }
 
   if (titleEl) {
     if (titleEl.hidden !== !hasPage) titleEl.hidden = !hasPage;
-    const nextTitle = hasPage ? (_headerOverride && _headerOverride.title) || pageTitleFor(page) : '';
+    const nextTitle = hasPage ? (override && override.title) || pageTitleFor(page) : '';
     if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
   }
 
   if (actionBtn) {
-    const act = hasPage ? _headerOverride?.primaryAction : null;
+    const act = hasPage ? override?.primaryAction : null;
     if (act && act.label) {
       actionBtn.textContent = act.label;
       actionBtn.setAttribute('aria-label', act.ariaLabel || act.label);
@@ -332,14 +339,15 @@ function renderPhoneHeader(page = topPage()) {
 
 /**
  * Configures the unified mobile Top App Bar while a page is open.
- * @param {{ title?: string, backLabel?: string, onBack?: (() => any) | null, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, pageId?: string }} [opts]
+ * @param {{ title?: string, backLabel?: string, onBack?: (() => any) | null, primaryAction?: { label: string, onClick: () => void, ariaLabel?: string } | null, action?: { label: string, onClick: () => void, ariaLabel?: string } | null, pageId?: string }} [opts]
  */
 export function setPhoneHeader(opts = {}) {
+  const act = opts.primaryAction || opts.action;
   _headerOverride = {
     title: typeof opts.title === 'string' ? opts.title : '',
     backLabel: typeof opts.backLabel === 'string' ? opts.backLabel : '',
     onBack: typeof opts.onBack === 'function' ? opts.onBack : null,
-    primaryAction: opts.primaryAction && typeof opts.primaryAction.onClick === 'function' ? opts.primaryAction : null,
+    primaryAction: act && typeof act.onClick === 'function' ? act : null,
     pageId: typeof opts.pageId === 'string' ? opts.pageId : '',
   };
   renderPhoneHeader();
@@ -651,8 +659,9 @@ function handleBackAction() {
     return;
   }
   const page = topPage();
-  if (_headerOverride?.onBack) {
-    const handled = _headerOverride.onBack();
+  const override = activeHeaderOverride(page);
+  if (override?.onBack) {
+    const handled = override.onBack();
     if (handled !== false) {
       schedule();
       return;
@@ -971,7 +980,7 @@ function mountTopAppBar(shell) {
         triggerHaptic('light');
         handleBackAction();
       } else if (target.closest('#phone-header-action')) {
-        _headerOverride?.primaryAction?.onClick?.();
+        activeHeaderOverride(topPage())?.primaryAction?.onClick?.();
       } else if (target.closest('#phone-alerts-btn')) {
         triggerHaptic('light');
         closeHardwarePanel();

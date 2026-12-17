@@ -382,3 +382,6 @@ body.theme-light .calx-kicker { color: color-mix(in srgb, var(--cal) 45%, var(--
 .calx-app.is-phone .calx-tick::before { content: ""; position: absolute; top: 10px; left: 10px; width: 24px; height: 24px; box-sizing: border-box; border: 2px solid var(--kb-line-20); border-radius: 50%; }
 .calx-app.is-phone .calx-tick.is-done::before { border-color: var(--brand); background: var(--brand); }
 .calx-app.is-phone .calx-tick .calx-svg { position: relative; }
+
+body.phone-shell .calx-phtop { justify-content: flex-end; }
+body.phone-shell .calx-phtop h2 { display: none; }

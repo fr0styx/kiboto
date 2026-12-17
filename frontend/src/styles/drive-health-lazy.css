@@ -589,3 +589,5 @@ th[aria-sort] .dh-sort { color: var(--kb-text-strong, var(--kb-text)); backgroun
 :root body.phone-shell .drive-health-window :is(.dh-cmp-head, .rg-head) .dh-back { width: 44px; margin: 0; padding: 0; justify-content: center; }
 :root body.phone-shell .drive-health-window :is(.dh-cmp-head, .rg-head) .dh-back::before { content: none; }
 :root body.phone-shell .drive-health-window .rg-head .dh-hbtn:not(.dh-ibtn) { width: auto; padding: 0 14px; }
+
+:root body.phone-shell .drive-health-window .dh-phonebar .dh-ptitle { display: none; }

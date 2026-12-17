@@ -1464,7 +1464,7 @@ describe('the phone layout', () => {
     expect(rule('.vapp-top')).toContain('flex: 0 0 auto');
     const phone = css.slice(css.indexOf('@media (max-width: 768px)'));
     expect(phone.length).toBeGreaterThan(100);
-    expect(phone).toMatch(/\.vapp-tabs \{[^}]*height: 56px/);
+    expect(phone).toMatch(/\.vapp-tabs \{[^}]*scroll-snap-type: x proximity/);
     expect(phone).toMatch(/\.vapp-tab \{[^}]*min-height: 44px/);
     expect(phone).toMatch(/\.vapp-more \{[^}]*width: 44px; height: 44px/);
     expect(phone).toMatch(/\.vapp-menu \{[^}]*bottom: 0/);

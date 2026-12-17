@@ -17,6 +17,22 @@
   html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) #os-dock-container,
   html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) .getting-started-card { visibility: hidden; pointer-events: none; }
 }
+
+/* Pre-boot phone topbar lock: prevents desktop chrome flash / CLS during reload before phone-shell.js mounts */
+html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-navbar {
+  height: 52px;
+  min-height: 52px;
+  padding: 0 8px;
+}
+html.phone-preboot.has-auth-session body:not(.lcd-direct) #suite-brand-title,
+html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-badge,
+html.phone-preboot.has-auth-session body:not(.lcd-direct) #suite-lang-select,
+html.phone-preboot.has-auth-session body:not(.lcd-direct) #hw-drawer-btn,
+html.phone-preboot.has-auth-session body:not(.lcd-direct) #mobile-view-toggle-btn,
+html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-pill {
+  display: none;
+}
+
 /* Hide #phone-shell until responsive-lazy.css (61-touch.css) paints its layout rules */
 #phone-shell { visibility: hidden; }
 body.phone-shell #desktop-widgets-container,
@@ -33,6 +49,7 @@ body.phone-shell .file-manager-window { background-color: var(--bg); -webkit-bac
 :root body.phone-shell .file-manager-window,
 :root body.phone-shell #management-window,
 :root body.phone-shell #management-modal-overlay #management-window,
+:root body.phone-shell #console-window,
 :root body.phone-shell .smart-modal-window:not(#copy-toast),
 :root body.phone-shell #folder-browser-modal .smart-modal-window,
 :root body.phone-shell #setup-wizard-modal .smart-modal-window {

@@ -26,7 +26,7 @@
   .fm-toolbar .fm-organize-btn {
     display: none !important;
   }
-  .fm-mobile-fab {
+  .file-manager-window:not(.fm-at-home-win) .fm-mobile-fab {
     display: flex !important;
     position: absolute !important;
     right: 16px !important;
@@ -108,7 +108,7 @@ body.mobile-mode .fm-toolbar .fm-new-folder-btn,
 body.mobile-mode .fm-toolbar .fm-organize-btn {
   display: none !important;
 }
-body.mobile-mode .fm-mobile-fab {
+body.mobile-mode .file-manager-window:not(.fm-at-home-win) .fm-mobile-fab {
   display: flex !important;
   position: absolute !important;
   right: 16px !important;
@@ -161,8 +161,8 @@ body.mobile-mode textarea {
 @media (max-width: 768px) {
   .containers-manager-window,
   .vm-manager-window {
-    height: calc(100dvh - 48px - 56px - env(safe-area-inset-bottom, 0px)) !important;
-    max-height: calc(100dvh - 104px) !important;
+    height: calc(100dvh - 52px - 61px - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(100dvh - 113px) !important;
   }
 
   .containers-telemetry-header {
@@ -320,8 +320,8 @@ body.mobile-mode textarea {
 
 body.mobile-mode .containers-manager-window,
 body.mobile-mode .vm-manager-window {
-  height: calc(100dvh - 48px - 56px - env(safe-area-inset-bottom, 0px)) !important;
-  max-height: calc(100dvh - 104px) !important;
+  height: calc(100dvh - 52px - 61px - env(safe-area-inset-bottom, 0px)) !important;
+  max-height: calc(100dvh - 113px) !important;
 }
 
 body.mobile-mode .containers-telemetry-header {

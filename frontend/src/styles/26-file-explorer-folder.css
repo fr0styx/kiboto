@@ -269,9 +269,11 @@ body.mobile-mode .fm-selecting .fm-mobile-fab, body.phone-shell .fm-selecting .f
 body.phone-shell .file-manager-window > .os-window-header { display: none; }
 body.phone-shell .file-manager-window .fm-toolbar { padding-top: 6px; }
 body.phone-shell .fm-collision-layer {
-  top: var(--phone-top-h, calc(56px + env(safe-area-inset-top, 0px)));
+  top: var(--phone-top-h, calc(52px + env(safe-area-inset-top, 0px)));
   bottom: calc(61px + env(safe-area-inset-bottom, 0px)); padding: 8px;
 }
 body.phone-shell .fm-collision-dialog { max-height: 100%; }
 body.mobile-mode .fm-det-picture iframe, body.phone-shell .fm-det-picture iframe { height: 160px; }
 body.mobile-mode .fm-det-picture img, body.phone-shell .fm-det-picture img { max-height: 160px; }
+
+body.phone-shell .fm-main-col .fm-list { padding-bottom: 76px; }
