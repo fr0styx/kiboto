@@ -1179,3 +1179,65 @@ async def test_revision_diff_search_snippets_and_bulk_checklist(isolated: Path):
     assert len(cl_revs) >= 1
     undone = (await api.restore_note_revision(cl_note["id"], cl_revs[0]["id"], principal=alice))["note"]
     assert "- [x] Map" in undone["body"]
+
+
+@pytest.mark.asyncio
+async def test_adversarial_security_hardening_regressions(isolated: Path, monkeypatch: pytest.MonkeyPatch):
+    alice = _person("u-alice")
+
+    # 1. ReDoS regression: 500 KB pathological "[[" payload must complete in linear time (<0.5s)
+    t0 = time.monotonic()
+    links = ns._extract_wiki_links("[[" * 250_000)
+    elapsed_re = time.monotonic() - t0
+    assert links == []
+    assert elapsed_re < 0.5
+
+    # 2. Bounded diff_revision CPU time on huge >2000-line completely different notes (<0.5s)
+    huge_old = "\n".join(f"old-line-{i}" for i in range(4_000))
+    huge_new = "\n".join(f"new-line-{i}" for i in range(4_000))
+    big = (await api.create_note(api.NoteCreate(scope="personal", title="Huge", body=huge_old), principal=alice))[
+        "note"
+    ]
+    await api.update_note(big["id"], api.NoteUpdate(body=huge_new), principal=alice)
+    rev_id = (await api.get_note_revisions(big["id"], principal=alice))["revisions"][0]["id"]
+    t1 = time.monotonic()
+    diff = await api.diff_note_revision(big["id"], rev_id, principal=alice)
+    elapsed_diff = time.monotonic() - t1
+    assert diff["truncated"] is True
+    assert elapsed_diff < 0.5
+
+    # 3. FTS5 snippet sentinel spoofing regression: embedded \x02/\x03 in note body must NEVER pass through
+    spoof_body = "Normal prefix \x02FAKE_HIGHLIGHT\x03 and real target needle word."
+    await api.create_note(
+        api.NoteCreate(scope="personal", title="Spoof \x02Test\x03", body=spoof_body),
+        principal=alice,
+    )
+    ov = await api.get_notes_overview(q="needle", principal=alice)
+    assert len(ov["notes"]) == 1
+    snip = ov["notes"][0]["match_snippet"]
+    assert "\x02FAKE_HIGHLIGHT\x03" not in snip
+    assert "\x02needle\x03" in snip
+
+    # 4. Cache-Control: private, no-store on export.zip, notebook export.zip, and export.md
+    nb_id = ov["notebooks"][0]["id"]
+    r_all = await api.export_all_notes_zip(principal=alice)
+    r_nb = await api.export_notebook_zip(nb_id, principal=alice)
+    r_md = await api.export_note_markdown(big["id"], principal=alice)
+    assert r_all.headers.get("Cache-Control") == "private, no-store"
+    assert r_nb.headers.get("Cache-Control") == "private, no-store"
+    assert r_md.headers.get("Cache-Control") == "private, no-store"
+
+    # 5. Atomic 413 import_too_large rollback: ZERO partial notes created if batch exceeds total cap
+    monkeypatch.setattr(ns, "MAX_IMPORT_TOTAL_BYTES", 50)
+    before_cnt = (await api.get_notes_overview(principal=alice))["counts"]["all"]
+    with pytest.raises(ApiError) as exc_tot:
+        await api.import_notes_markdown(
+            _multipart_import_request([("a.md", b"a" * 30), ("b.md", b"b" * 30)], notebook_id=nb_id, scope="personal"),
+            principal=alice,
+        )
+    assert exc_tot.value.status_code == 413
+    after_cnt = (await api.get_notes_overview(principal=alice))["counts"]["all"]
+    assert after_cnt == before_cnt
+
+    # 6. Fresh notes.db permissions are 0o600
+    assert (os.stat(ns.DB_PATH).st_mode & 0o777) == 0o600

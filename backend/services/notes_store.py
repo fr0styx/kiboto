@@ -70,6 +70,7 @@ MAX_IMPORT_TOTAL_BYTES = 10 * 1024 * 1024
 ALLOWED_IMPORT_EXTS = (".md", ".markdown", ".txt")
 MAX_WIKI_LINKS_PER_NOTE = 200
 MAX_DIFF_ROWS = 400
+MAX_DIFF_SLICE = 2_000
 DIFF_CONTEXT_LINES = 2
 _SNIPPET_START = "\x02"
 _SNIPPET_END = "\x03"
@@ -84,7 +85,7 @@ _CHECKLIST_RE = re.compile(r"^(\s*[-*+]\s+\[)([ xX])(\]\s*.*)$")
 _FENCE_RE = re.compile(r"^\s*```")
 _SLUG_BAD_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 _FTS_TOKEN_RE = re.compile(r"[\w\u00c0-\u024f\u4e00-\u9fff]+", re.UNICODE)
-_WIKI_LINK_RE = re.compile(r"\[\[([^\]|\r\n]+?)(?:\|([^\]\r\n]*?))?\]\]")
+_WIKI_LINK_RE = re.compile(r"\[\[([^\[\]|\r\n]{1,240})(?:\|([^\[\]\r\n]{0,240}))?\]\]")
 _INLINE_CODE_RE = re.compile(r"`[^`\r\n]+`")
 
 SCHEMA = (
@@ -178,6 +179,11 @@ def _open(write: bool) -> sqlite3.Connection:
         for stmt in SCHEMA:
             conn.execute(stmt)
         conn.commit()
+        if fresh:
+            try:
+                os.chmod(DB_PATH, 0o600)
+            except OSError:
+                ignored("notes_store._open.chmod")
         if not write:
             conn.close()
             return connect("notes", DB_PATH, readonly=True)
@@ -376,12 +382,21 @@ def _note_dict(row: sqlite3.Row, who: Who, notebook_name: str = "") -> dict[str,
     }
 
 
+def _strip_snippet_sentinels(val: str) -> str:
+    return str(val or "").replace(_SNIPPET_START, "").replace(_SNIPPET_END, "")
+
+
 def _sync_fts(conn: sqlite3.Connection, note_id: str, title: str, body: str, tags: list[str], active: bool) -> None:
     conn.execute("DELETE FROM notes_fts WHERE note_id = ?", (note_id,))
     if active:
         conn.execute(
             "INSERT INTO notes_fts (note_id, title, body, tags) VALUES (?, ?, ?, ?)",
-            (note_id, title, body, " ".join(tags)),
+            (
+                note_id,
+                _strip_snippet_sentinels(title),
+                _strip_snippet_sentinels(body),
+                _strip_snippet_sentinels(" ".join(tags)),
+            ),
         )
 
 
@@ -2071,6 +2086,7 @@ def import_markdown_files(
 
     imported: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
+    eligible: list[tuple[str, str]] = []
     total_bytes = 0
 
     for raw_name, raw_bytes in files:
@@ -2082,15 +2098,17 @@ def import_markdown_files(
         if len(raw_bytes) > MAX_NOTE_BYTES:
             skipped.append({"filename": safe_name, "reason": "too_large"})
             continue
-        total_bytes += len(raw_bytes)
-        if total_bytes > MAX_IMPORT_TOTAL_BYTES:
-            raise Refused(413, "import_too_large", "Total import size exceeds the 10 MB limit.")
         try:
             text = raw_bytes.decode("utf-8")
         except UnicodeDecodeError:
             skipped.append({"filename": safe_name, "reason": "invalid_encoding"})
             continue
+        total_bytes += len(raw_bytes)
+        if total_bytes > MAX_IMPORT_TOTAL_BYTES:
+            raise Refused(413, "import_too_large", "Total import size exceeds the 10 MB limit.")
+        eligible.append((safe_name, text))
 
+    for safe_name, text in eligible:
         meta, body = _parse_frontmatter(text)
         title = _infer_import_title(meta, body, safe_name)
         raw_tags = meta.get("tags")
@@ -2204,18 +2222,48 @@ def diff_revision(who: Who, note_id: str, rev_id: int) -> dict[str, Any]:
 
     old_lines = _split_md_lines(str(rev["body"] or ""))
     new_lines = _split_md_lines(str(row["body"] or ""))
-    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
 
-    total_added = 0
-    total_removed = 0
+    # Trim common prefix & suffix in O(N) before SequenceMatcher to prevent O(N^2) CPU spikes.
+    old_n = len(old_lines)
+    new_n = len(new_lines)
+    prefix = 0
+    min_n = min(old_n, new_n)
+    while prefix < min_n and old_lines[prefix] == new_lines[prefix]:
+        prefix += 1
+    suffix = 0
+    max_suf = min_n - prefix
+    while suffix < max_suf and old_lines[old_n - 1 - suffix] == new_lines[new_n - 1 - suffix]:
+        suffix += 1
+
+    base = max(0, prefix - DIFF_CONTEXT_LINES)
+    end_old = min(old_n, old_n - suffix + DIFF_CONTEXT_LINES)
+    end_new = min(new_n, new_n - suffix + DIFF_CONTEXT_LINES)
+    mid_old = old_lines[base:end_old]
+    mid_new = new_lines[base:end_new]
+
+    truncated = False
+    extra_removed = 0
+    extra_added = 0
+    if len(mid_old) > MAX_DIFF_SLICE:
+        extra_removed = len(mid_old) - MAX_DIFF_SLICE
+        mid_old = mid_old[:MAX_DIFF_SLICE]
+        truncated = True
+    if len(mid_new) > MAX_DIFF_SLICE:
+        extra_added = len(mid_new) - MAX_DIFF_SLICE
+        mid_new = mid_new[:MAX_DIFF_SLICE]
+        truncated = True
+
+    matcher = difflib.SequenceMatcher(None, mid_old, mid_new, autojunk=True)
+
+    total_added = extra_added
+    total_removed = extra_removed
     hunks: list[dict[str, Any]] = []
     emitted = 0
-    truncated = False
 
     for group in matcher.get_grouped_opcodes(DIFF_CONTEXT_LINES):
         hunk_rows: list[dict[str, Any]] = []
-        old_start = group[0][1] + 1
-        new_start = group[0][3] + 1
+        old_start = base + group[0][1] + 1
+        new_start = base + group[0][3] + 1
         for tag, i1, i2, j1, j2 in group:
             if tag == "equal":
                 for off in range(i2 - i1):
@@ -2223,9 +2271,9 @@ def diff_revision(who: Who, note_id: str, rev_id: int) -> dict[str, Any]:
                         hunk_rows.append(
                             {
                                 "kind": "ctx",
-                                "old_line": i1 + off + 1,
-                                "new_line": j1 + off + 1,
-                                "text": old_lines[i1 + off],
+                                "old_line": base + i1 + off + 1,
+                                "new_line": base + j1 + off + 1,
+                                "text": mid_old[i1 + off],
                             }
                         )
                         emitted += 1
@@ -2235,7 +2283,9 @@ def diff_revision(who: Who, note_id: str, rev_id: int) -> dict[str, Any]:
                 total_removed += i2 - i1
                 for idx in range(i1, i2):
                     if emitted < MAX_DIFF_ROWS:
-                        hunk_rows.append({"kind": "del", "old_line": idx + 1, "new_line": None, "text": old_lines[idx]})
+                        hunk_rows.append(
+                            {"kind": "del", "old_line": base + idx + 1, "new_line": None, "text": mid_old[idx]}
+                        )
                         emitted += 1
                     else:
                         truncated = True
@@ -2243,7 +2293,9 @@ def diff_revision(who: Who, note_id: str, rev_id: int) -> dict[str, Any]:
                 total_added += j2 - j1
                 for idx in range(j1, j2):
                     if emitted < MAX_DIFF_ROWS:
-                        hunk_rows.append({"kind": "add", "old_line": None, "new_line": idx + 1, "text": new_lines[idx]})
+                        hunk_rows.append(
+                            {"kind": "add", "old_line": None, "new_line": base + idx + 1, "text": mid_new[idx]}
+                        )
                         emitted += 1
                     else:
                         truncated = True
@@ -2320,7 +2372,8 @@ def bulk_checklist(
         new_tags = normalize_tags([str(t) for t in cur_tags], new_body)
         new_tags_json = json.dumps(new_tags, ensure_ascii=False)
         now = time.time()
-        if new_body != cur_body:
+        changed = new_body != cur_body
+        if changed:
             _record_revision(
                 conn, note_id, cur_title, cur_body, cur_tags_json, str(row["updated_by"]), float(row["updated_at"])
             )
@@ -2341,10 +2394,11 @@ def bulk_checklist(
         updated = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
         note_out = _note_dict(updated, who, nb_name)
 
-    if nb_dict:
+    if changed and nb_dict:
         new_fname = _mirror_note_if_enabled(nb_dict, note_out, old_fname, principal)
         if new_fname != old_fname:
             with _rw() as conn:
                 conn.execute("UPDATE notes SET mirror_filename = ? WHERE id = ?", (new_fname, note_id))
-    index_note_for_rag({**note_out, "owner_id": cur_owner})
+    if changed:
+        index_note_for_rag({**note_out, "owner_id": cur_owner})
     return note_out

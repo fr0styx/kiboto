@@ -86,6 +86,7 @@
 
 .notes-window .nt-side-cta {
   display: flex;
+  flex-direction: column;
 }
 
 .notes-window .nt-new-note-btn {
@@ -2008,6 +2009,8 @@ body.phone-shell .notes-window .nt-trash-item {
 
 .notes-window .nt-side-cta-row {
   display: flex;
+  flex-wrap: wrap;
+  width: 100%;
   gap: var(--kb-space-2);
   align-items: stretch;
 }
@@ -2037,7 +2040,7 @@ body.phone-shell .notes-window .nt-trash-item {
   border-radius: var(--kb-radius);
   border: 1px solid var(--kb-line-10);
   background: var(--kb-menu-surface);
-  box-shadow: var(--kb-elev-1);
+  box-shadow: var(--kb-elev-1, 0 8px 24px var(--kb-shade-40));
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2068,7 +2071,7 @@ body.phone-shell .notes-window .nt-trash-item {
 }
 
 .notes-window .nt-tpl-item:hover {
-  background: var(--kb-hover);
+  background: var(--kb-hover, var(--kb-glaze-6));
   color: var(--kb-text-strong);
 }
 
@@ -2096,8 +2099,14 @@ body.phone-shell .notes-window .nt-trash-item {
 
 .notes-window .nt-side-io-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--kb-space-1);
+}
+
+.notes-window .nt-side-io-row .nt-foot-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .notes-window .nt-crumb-select {
@@ -2227,7 +2236,7 @@ body.phone-shell .notes-window .nt-trash-item {
   border-radius: var(--kb-radius);
   border: 1px solid var(--kb-line-12);
   background: var(--kb-menu-surface);
-  box-shadow: var(--kb-elev-4);
+  box-shadow: var(--kb-elev-4, 0 16px 40px var(--kb-shade-40));
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2292,7 +2301,7 @@ body.phone-shell .notes-window .nt-trash-item {
 }
 
 .notes-window .nt-link-card:hover:not(:disabled) {
-  background: var(--kb-hover);
+  background: var(--kb-hover, var(--kb-glaze-6));
   border-color: color-mix(in srgb, var(--brand) 42%, transparent);
 }
 
@@ -2526,7 +2535,7 @@ body.phone-shell .notes-window .nt-trash-item {
 }
 
 .notes-window .nt-outline-item:hover {
-  background: var(--kb-hover);
+  background: var(--kb-hover, var(--kb-glaze-6));
   color: var(--kb-text-strong);
 }
 
@@ -2598,7 +2607,7 @@ body.phone-shell .notes-window .nt-trash-item {
 }
 
 .notes-window .nt-foot-act:hover:not(:disabled) {
-  background: var(--kb-hover);
+  background: var(--kb-hover, var(--kb-glaze-6));
   color: var(--kb-text-strong);
 }
 
@@ -2651,4 +2660,36 @@ body.theme-light .notes-window .nt-outline-panel {
   .nt-wiki-ac-item
 ) {
   min-height: 44px;
+}
+
+.notes-window :is(
+  .nt-tpl-toggle,
+  .nt-tpl-item,
+  .nt-wikilink,
+  .nt-inline-tag,
+  .nt-wiki-ac-item,
+  .nt-link-card,
+  .nt-outline-item,
+  .nt-foot-act
+):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (max-width: 768px) {
+  .notes-window .nt-focus-btn {
+    display: none;
+  }
+
+  .notes-window :is(
+    .nt-tpl-toggle,
+    .nt-tpl-item,
+    .nt-crumb-select,
+    .nt-foot-act,
+    .nt-outline-item,
+    .nt-link-card,
+    .nt-wiki-ac-item
+  ) {
+    min-height: 44px;
+  }
 }

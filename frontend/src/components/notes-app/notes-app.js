@@ -287,7 +287,7 @@ function renderInlineMarkdown(text, opts = {}) {
   };
   let out = escText(text);
   out = out.replace(/`([^`]+)`/g, (_m, code) => stash(`<code>${code}</code>`));
-  out = out.replace(/\[\[([^\]|\n]+?)(?:\|([^\]\n]*?))?\]\]/g, (_m, targetEsc, aliasEsc) => {
+  out = out.replace(/\[\[([^[\]|\n]{1,240})(?:\|([^[\]\n]{0,240}))?\]\]/g, (_m, targetEsc, aliasEsc) => {
     const rawTarget = unescBasic(targetEsc).trim();
     if (!rawTarget) return _m;
     const labelEsc = aliasEsc && aliasEsc.trim() ? aliasEsc.trim() : targetEsc.trim();
@@ -320,7 +320,10 @@ function renderInlineMarkdown(text, opts = {}) {
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
   out = out.replace(/~~([^~]+)~~/g, '<del>$1</del>');
-  return out.replace(/\u0000NTMK(\d+)\u0000/g, (_m, i) => slots[Number(i)] || '');
+  for (let pass = 0; pass < 4 && /\u0000NTMK\d+\u0000/.test(out); pass += 1) {
+    out = out.replace(/\u0000NTMK(\d+)\u0000/g, (_m, i) => slots[Number(i)] || '');
+  }
+  return out;
 }
 
 const TABLE_SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
@@ -398,7 +401,12 @@ export function renderNotePreviewHtml(source, editable, linkTargets = null) {
     }
 
     // GFM pipe table: header line containing '|' followed by separator row
-    if (line.includes('|') && idx + 1 < lines.length && TABLE_SEP_RE.test(lines[idx + 1])) {
+    if (
+      line.includes('|') &&
+      idx + 1 < lines.length &&
+      lines[idx + 1].includes('|') &&
+      TABLE_SEP_RE.test(lines[idx + 1])
+    ) {
       flushPara();
       flushList();
       const headers = splitTableRow(line);
@@ -591,6 +599,7 @@ function currentSectionLabel() {
 }
 
 function syncDraftFromNote(note) {
+  _wikiAc = null;
   if (!note) {
     _draft = null;
     _dirty = false;
@@ -943,6 +952,11 @@ async function duplicateCurrentNote() {
     const dup = res?.note;
     if (dup) {
       _selectedId = dup.id;
+      if (_navMode === 'notebook' && dup.notebook_id && _activeNotebookId !== dup.notebook_id) {
+        _activeNotebookId = dup.notebook_id;
+      } else if (_navMode === 'pinned') {
+        _navMode = 'all';
+      }
       syncDraftFromNote(dup);
     }
     showToast(t('nt.duplicated_toast', 'Note duplicated'), 'success');
@@ -1043,6 +1057,8 @@ async function handleBulkChecklist(action) {
 
 async function handleImportFiles(fileList) {
   if (!fileList || !fileList.length || _busy) return;
+  if (_dirty && _draft?.can_edit) await saveDraftNow({ silent: true });
+  if (!isOpen()) return;
   const nb =
     (_importTargetNbId && notebooksList().find((x) => x.id === _importTargetNbId && x.can_edit)) ||
     targetCreateNotebook();
@@ -1091,15 +1107,17 @@ async function handleImportFiles(fileList) {
 async function openWikiNoteById(noteId) {
   if (!noteId) return;
   if (_dirty) await saveDraftNow({ silent: true });
+  if (!isOpen()) return;
   _selectedId = noteId;
   _revDiffId = null;
   _revDiff = null;
+  _wikiAc = null;
   const inList = selectedNote();
   if (inList) {
     syncDraftFromNote(inList);
     setPhoneStep('detail');
-    if (_drawer === 'links') void loadNoteLinks(noteId);
-    if (_drawer === 'history') void loadRevisions(noteId);
+    if (_drawer === 'links') void loadNoteLinks(noteId, { drawerOnly: true });
+    if (_drawer === 'history') void loadRevisions(noteId, { drawerOnly: true });
     renderAll();
     return;
   }
@@ -1107,10 +1125,17 @@ async function openWikiNoteById(noteId) {
   _activeNotebookId = '';
   _activeTag = '';
   _listFilter = 'all';
+  if (_search) {
+    _search = '';
+    const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('nt-search-input'));
+    if (searchEl) searchEl.value = '';
+    const clearBtn = document.getElementById('nt-search-clear');
+    if (clearBtn) clearBtn.hidden = true;
+  }
   setPhoneStep('detail');
   await loadOverview();
-  if (_drawer === 'links') void loadNoteLinks(_selectedId);
-  if (_drawer === 'history') void loadRevisions(_selectedId);
+  if (_drawer === 'links') void loadNoteLinks(_selectedId, { drawerOnly: true });
+  if (_drawer === 'history') void loadRevisions(_selectedId, { drawerOnly: true });
 }
 
 function draftMatchesSnapshot(draft, snap) {
@@ -1326,6 +1351,7 @@ function applyMarkdownFormat(kind) {
       ta.focus();
       ta.selectionStart = ta.selectionEnd = next.length;
       renderPreviewOnly();
+      renderFooterOnly();
       renderStatusText();
     } else {
       renderDetail();
@@ -1601,6 +1627,21 @@ function renderDrawerOnly() {
   slot.innerHTML = renderDrawer();
 }
 
+function updateDrawerToggleStates() {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return;
+  const histBtn = win.querySelector('[data-nt-act="toggle-history"]');
+  if (histBtn) {
+    histBtn.classList.toggle('is-active', _drawer === 'history');
+    histBtn.setAttribute('aria-pressed', _drawer === 'history' ? 'true' : 'false');
+  }
+  const linksBtn = win.querySelector('[data-nt-act="toggle-links"]');
+  if (linksBtn) {
+    linksBtn.classList.toggle('is-active', _drawer === 'links');
+    linksBtn.setAttribute('aria-pressed', _drawer === 'links' ? 'true' : 'false');
+  }
+}
+
 function renderFooterMarkup() {
   if (!_draft) return '';
   const canEdit = Boolean(_draft.can_edit);
@@ -1809,6 +1850,7 @@ function acceptWikiAc(index) {
 
 function handleBodyKeydown(e, ta) {
   if (!_draft || !_draft.can_edit) return;
+  if (e.isComposing || e.keyCode === 229) return;
 
   if (_wikiAc && _wikiAc.items.length) {
     if (e.key === 'ArrowDown') {
@@ -3222,7 +3264,19 @@ function bindWindowEvents(win) {
       renderFooterOnly();
       return;
     }
+    if (
+      target instanceof HTMLInputElement &&
+      target.id === 'nt-title-input' &&
+      (e.ctrlKey || e.metaKey) &&
+      !e.altKey &&
+      e.key.toLowerCase() === 's'
+    ) {
+      e.preventDefault();
+      void saveDraftNow({ silent: false });
+      return;
+    }
     if (target instanceof HTMLInputElement && target.id === 'nt-tag-input' && (e.key === 'Enter' || e.key === ',')) {
+      if (e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       if (!_draft || !_draft.can_edit) return;
       const clean = target.value
@@ -3240,6 +3294,28 @@ function bindWindowEvents(win) {
         void saveDraftNow({ silent: true });
       }
     }
+  });
+
+  win.addEventListener('mousedown', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target) return;
+    if (target.closest('[data-nt-wiki-pick]')) {
+      e.preventDefault();
+      return;
+    }
+    if (_wikiAc && !target.closest('.nt-wiki-ac') && target.id !== 'nt-body-input') {
+      _wikiAc = null;
+      renderWikiAcOnly();
+    }
+  });
+
+  win.addEventListener('focusout', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (!target || target.id !== 'nt-body-input' || !_wikiAc) return;
+    const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+    if (next && next.closest('.nt-wiki-ac')) return;
+    _wikiAc = null;
+    renderWikiAcOnly();
   });
 
   win.addEventListener('click', (e) => {
@@ -3282,6 +3358,7 @@ function bindWindowEvents(win) {
         if (_dirty) await saveDraftNow({ silent: true });
         _drawer = 'none';
         _nbForm = null;
+        _wikiAc = null;
         _listFilter = 'all';
         if (mode === 'deleted') {
           _navMode = 'deleted';
@@ -3373,6 +3450,7 @@ function bindWindowEvents(win) {
       const mode = viewBtn.getAttribute('data-nt-view');
       if (mode === 'edit' || mode === 'split' || mode === 'preview') {
         _viewMode = mode;
+        _wikiAc = null;
         renderDetail();
       }
       return;
@@ -3616,20 +3694,34 @@ function bindWindowEvents(win) {
     } else if (act === 'toggle-history') {
       if (_drawer === 'history') {
         _drawer = 'none';
-        renderDetail();
+        _revDiffId = null;
+        _revDiff = null;
+        renderDrawerOnly();
+        updateDrawerToggleStates();
       } else {
-        _drawer = 'history';
-        renderDetail();
-        void loadRevisions(_selectedId);
+        void (async () => {
+          if (_dirty && _draft?.can_edit) await saveDraftNow({ silent: true });
+          if (!isOpen()) return;
+          _drawer = 'history';
+          renderDrawerOnly();
+          updateDrawerToggleStates();
+          await loadRevisions(_selectedId, { drawerOnly: true });
+        })();
       }
     } else if (act === 'toggle-links') {
       if (_drawer === 'links') {
         _drawer = 'none';
-        renderDetail();
+        renderDrawerOnly();
+        updateDrawerToggleStates();
       } else {
-        _drawer = 'links';
-        renderDetail();
-        void loadNoteLinks(_selectedId);
+        void (async () => {
+          if (_dirty && _draft?.can_edit) await saveDraftNow({ silent: true });
+          if (!isOpen()) return;
+          _drawer = 'links';
+          renderDrawerOnly();
+          updateDrawerToggleStates();
+          await loadNoteLinks(_selectedId, { drawerOnly: true });
+        })();
       }
     } else if (act === 'toggle-templates') {
       _tplOpen = !_tplOpen;

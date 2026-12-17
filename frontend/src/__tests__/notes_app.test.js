@@ -939,4 +939,114 @@ More lines`;
     const axeRes = await axe.run(win);
     expect(axeRes.violations).toEqual([]);
   });
+
+  it('guards CJK IME, clears _wikiAc on switches/blur, clears search on wiki nav, and fixes nested/table edge cases', async () => {
+    // 1. [[Target|Alias]] followed by horizontal rule `---` MUST NOT parse as a GFM table
+    const hrHtml = renderNotePreviewHtml('See [[WiFi Info|Main WiFi]]\n---\nNext paragraph', true, [
+      { id: 'n-2', title: 'WiFi Info', scope: 'household' },
+    ]);
+    expect(hrHtml).not.toContain('<table');
+    expect(hrHtml).toContain('<hr />');
+
+    // 2. Nested stash expansion: [[Target|`code`]] expands inline code inside wiki-link alias cleanly
+    const nestedHtml = renderNotePreviewHtml('Check [[WiFi Info|`router`]]', true, [
+      { id: 'n-2', title: 'WiFi Info', scope: 'household' },
+    ]);
+    expect(nestedHtml).toContain('<code>router</code>');
+    expect(nestedHtml).not.toContain('NTMK');
+
+    // 3. Interactive regressions: IME guard, _wikiAc lifecycle, openWikiNoteById clearing search, Mod+S in title
+    const ov = sampleOverview({
+      link_targets: [
+        { id: 'n-1', title: 'Packing List', scope: 'personal' },
+        { id: 'n-2', title: 'WiFi Info', scope: 'household' },
+      ],
+    });
+    apiGet.mockImplementation((url) => {
+      if (url.includes('q=Packing')) {
+        return Promise.resolve({ ...ov, notes: [ov.notes[0]] });
+      }
+      return Promise.resolve(ov);
+    });
+    apiPut.mockImplementation((_url, body) => {
+      ov.notes[0] = { ...ov.notes[0], title: body.title ?? ov.notes[0].title, body: body.body ?? ov.notes[0].body };
+      return Promise.resolve({ note: ov.notes[0] });
+    });
+
+    await openNotesApp();
+    const win = document.getElementById(WIN_ID);
+    const ta = /** @type {HTMLTextAreaElement} */ (document.getElementById('nt-body-input'));
+
+    // CJK IME composing Enter on list line and tag input MUST be ignored
+    ta.value = '- Item';
+    ta.selectionStart = ta.selectionEnd = ta.value.length;
+    ta.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    );
+    expect(ta.value).toBe('- Item');
+
+    const tagIn = /** @type {HTMLInputElement} */ (document.getElementById('nt-tag-input'));
+    tagIn.value = '日本語';
+    tagIn.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })
+    );
+    expect(tagIn.value).toBe('日本語');
+
+    // _wikiAc opens on [[Wi and dismisses on view-mode switch or blur
+    ta.focus();
+    ta.value = 'See [[Wi';
+    ta.selectionStart = ta.selectionEnd = ta.value.length;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('.nt-wiki-ac')).toBeTruthy();
+
+    ta.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.getElementById('nt-title-input') })
+    );
+    expect(win.querySelector('.nt-wiki-ac')).toBeNull();
+
+    // Mod+S in #nt-title-input triggers saveDraftNow
+    const titleIn = /** @type {HTMLInputElement} */ (document.getElementById('nt-title-input'));
+    titleIn.value = 'Renamed Packing';
+    titleIn.dispatchEvent(new Event('input', { bubbles: true }));
+    titleIn.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/notes/n-1', expect.objectContaining({ title: 'Renamed Packing' }))
+    );
+
+    // Search active filtering out n-2, then clicking [[WiFi Info]] clears search & opens n-2!
+    const searchIn = /** @type {HTMLInputElement} */ (document.getElementById('nt-search-input'));
+    searchIn.value = 'Packing';
+    searchIn.dispatchEvent(new Event('input', { bubbles: true }));
+    // Simulate n-1 containing [[WiFi Info]] while n-2 is filtered out of current list
+    ov.notes[0].body = 'See [[WiFi Info]]';
+    const onlyN1 = { ...ov, notes: [ov.notes[0]] };
+    let cleared = false;
+    apiGet.mockImplementation((url) => {
+      if (!url.includes('q=')) {
+        cleared = true;
+        return Promise.resolve(ov);
+      }
+      return Promise.resolve(onlyN1);
+    });
+    // Force filtered state by switching to pinned then searching
+    ta.value = 'See [[WiFi Info]]';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const wikiBtn = win.querySelector('[data-nt-wiki-id="n-2"]');
+    expect(wikiBtn).toBeTruthy();
+    // Simulate n-2 absent from current overview notes (filtered by search)
+    ov.notes = [ov.notes[0]];
+    apiGet.mockImplementation((url) => {
+      if (!url.includes('q=')) {
+        cleared = true;
+        return Promise.resolve(sampleOverview());
+      }
+      return Promise.resolve(onlyN1);
+    });
+    wikiBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(cleared).toBe(true));
+    expect(searchIn.value).toBe('');
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLInputElement} */ (document.getElementById('nt-title-input')).value).toBe('WiFi Info')
+    );
+  });
 });
