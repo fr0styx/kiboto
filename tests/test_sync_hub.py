@@ -739,3 +739,503 @@ async def test_edge_cases_and_integrations(env: dict[str, Path], monkeypatch: py
 
     with pytest.raises(ValueError):
         sync_hub._checked_conflict_path(str(share / "bad\x00name"), admin)
+
+
+@pytest.mark.asyncio
+async def test_preview_approve_delete_and_conflict_auto_ingestion(
+    env: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+):
+    from types import SimpleNamespace
+
+    admin = _person("admin", role="admin", scopes=["*"])
+    adult = _person("alice", role="share_user")
+    kid = _person("u-kid", role="kid", scopes=["shares:user_write"])
+    local_dir = env["alice_home"] / "syncbox"
+    local_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(two_way_sync, "WORKDIR", str(env["data"] / "bisync"))
+    monkeypatch.setattr(two_way_sync, "_blocked", lambda pair: None)
+
+    two_way_sync.save_pair(
+        "box",
+        "Sync Box",
+        str(local_dir),
+        "gdrive:Box",
+        every_hours=6,
+        max_delete=20,
+        check=lambda s: s,
+    )
+
+    # Kid & non-cloud-writer refused on preview / approve / delete
+    for bad_user in (kid, adult):
+        with pytest.raises(HTTPException) as e1:
+            await api.preview_sync_pair("box", principal=bad_user)
+        assert e1.value.status_code == 403
+        with pytest.raises(HTTPException) as e2:
+            await api.approve_sync_pair("box", principal=bad_user)
+        assert e2.value.status_code == 403
+        with pytest.raises(HTTPException) as e3:
+            await api.delete_sync_pair("box", principal=bad_user)
+        assert e3.value.status_code == 403
+
+    # Approve before preview fails with 400
+    with pytest.raises(HTTPException) as e_pre:
+        await api.approve_sync_pair("box", principal=admin)
+    assert e_pre.value.status_code == 400
+
+    # Preview via API
+    preview_out = (
+        "INFO  : - Path1    Queue copy to Path2                 - {path2/}hello.txt\n"
+        "INFO  : - Path2    Queue copy to Path1                 - {path1/}cloud.txt\n"
+        "Transferred:      1.500 KiB / 1.500 KiB, 100%, 0 B/s, ETA -\n"
+    )
+    monkeypatch.setattr(
+        two_way_sync,
+        "run_bounded",
+        lambda cmd, **kw: SimpleNamespace(returncode=0, stdout=preview_out, stderr=""),
+    )
+    prev = await api.preview_sync_pair("box", principal=admin)
+    assert prev["ok"] is True
+    assert prev["to_remote"] == 1
+    assert prev["to_local"] == 1
+    assert prev["bytes_transferred"] == 1536
+
+    # Overview exposes max_delete & preview
+    ov = await api.get_sync_overview(principal=admin)
+    box = next(p for p in ov["cloud_pairs"] if p["id"] == "box")
+    assert box["max_delete"] == 20
+    assert box["preview"]["to_remote"] == 1
+    assert box["state"] == "previewed"
+
+    # Approve via API
+    app_res = await api.approve_sync_pair("box", principal=admin)
+    assert app_res == {"status": "ok", "pair_id": "box", "state": "active"}
+
+    # Real conflict auto-ingestion on run_now(): .path1/.path2, ..path1/..path2, symlink rejection, deduplication
+    f1 = local_dir / "doc.txt.path1"
+    f2 = local_dir / "doc.txt.path2"
+    f1.write_text("nas copy", encoding="utf-8")
+    f2.write_text("cloud copy", encoding="utf-8")
+
+    # Symlink conflict must be rejected
+    outside = env["data"] / "secret.txt"
+    outside.write_text("secret", encoding="utf-8")
+    os.symlink(str(outside), str(local_dir / "sym.txt.path1"))
+    (local_dir / "sym.txt.path2").write_text("other", encoding="utf-8")
+
+    # ..path1 / ..path2 legacy suffix
+    (local_dir / "old.txt..path1").write_text("old nas", encoding="utf-8")
+    (local_dir / "old.txt..path2").write_text("old cloud", encoding="utf-8")
+
+    conflict_out = (
+        "NOTICE: - WARNING  New or changed in both paths        - doc.txt\n"
+        "NOTICE: - WARNING  New or changed in both paths        - sym.txt\n"
+        "NOTICE: - WARNING  New or changed in both paths        - old.txt\n"
+        "NOTICE: - WARNING  New or changed in both paths        - ../escape.txt\n"
+        "Transferred:          512 B / 512 B, 100%, 0 B/s, ETA -\n"
+    )
+    two_way_sync._update("box", baseline=True)
+
+    def fake_run(cmd, **kw):
+        return SimpleNamespace(returncode=0, stdout=conflict_out, stderr="")
+
+    two_way_sync.run_now("box", run=fake_run)
+    # Run a second time to verify deduplication
+    two_way_sync.run_now("box", run=fake_run)
+
+    ov2 = await api.get_sync_overview(principal=admin)
+    box_conflicts = [c for c in ov2["conflicts"] if c["pair_id"] == "box"]
+    assert len(box_conflicts) == 2
+    names = sorted(c["filename"] for c in box_conflicts)
+    assert names == ["doc.txt.path1", "old.txt..path1"]
+    assert all(c["source_label"] == "Google Drive" for c in box_conflicts)
+
+    # Preview/Delete rejected with 409 while running
+    two_way_sync._RUNNING.add("box")
+    with pytest.raises(HTTPException) as e_run1:
+        await api.preview_sync_pair("box", principal=admin)
+    assert e_run1.value.status_code == 409
+    with pytest.raises(HTTPException) as e_run2:
+        await api.delete_sync_pair("box", principal=admin)
+    assert e_run2.value.status_code == 409
+    two_way_sync._RUNNING.discard("box")
+
+    # Seed state metadata and delete pair -> cleans sync_hub_state.json
+    await api.pause_sync_pair(api.PausePairIn(paused=True), "box", principal=admin)
+    del_res = await api.delete_sync_pair("box", principal=admin)
+    assert del_res == {"status": "deleted", "pair_id": "box"}
+    assert "box" not in sync_hub._load_state()["paused_pairs"]
+
+    # Missing pair returns 404
+    with pytest.raises(HTTPException) as e_404:
+        await api.delete_sync_pair("box", principal=admin)
+    assert e_404.value.status_code == 404
+    with pytest.raises(HTTPException) as e_p404:
+        await api.preview_sync_pair("missing", principal=admin)
+    assert e_p404.value.status_code == 404
+    with pytest.raises(HTTPException) as e_a404:
+        await api.approve_sync_pair("missing", principal=admin)
+    assert e_a404.value.status_code == 404
+
+
+def test_ignore_filters_directions_conflict_policy_and_parse(env: dict[str, Path], monkeypatch: pytest.MonkeyPatch):
+    from backend import rclone_bin
+
+    local = str(env["alice_home"])
+    monkeypatch.setattr(rclone_bin, "version", lambda binary="": (1, 75, 0))
+
+    # Validation failures for ignore_filters
+    with pytest.raises(ValueError, match="start with"):
+        two_way_sync.normalize_ignore_filters(["--delete"])
+    with pytest.raises(ValueError, match="control"):
+        two_way_sync.normalize_ignore_filters(["ok\nbad"])
+    with pytest.raises(ValueError, match="too long"):
+        two_way_sync.normalize_ignore_filters(["a" * 129])
+    with pytest.raises(ValueError, match="At most 50"):
+        two_way_sync.normalize_ignore_filters([f"f{i}.tmp" for i in range(51)])
+    with pytest.raises(ValueError, match="list"):
+        two_way_sync.normalize_ignore_filters("*.tmp")
+
+    # Save two-way pair with ignore_filters; changing filters resets state & baseline
+    p = two_way_sync.save_pair(
+        "docs",
+        "Docs",
+        local,
+        "gdrive:Docs",
+        check=lambda s: s,
+        direction="two-way",
+        conflict_policy="newer",
+        ignore_filters=[" *.tmp ", ".DS_Store", "*.tmp"],
+    )
+    assert p["ignore_filters"] == ["*.tmp", ".DS_Store"]
+    assert p["conflict_policy"] == "newer"
+    two_way_sync._update("docs", state="active", baseline=True)
+
+    p2 = two_way_sync.save_pair(
+        "docs",
+        "Docs",
+        local,
+        "gdrive:Docs",
+        check=lambda s: s,
+        ignore_filters=["*.tmp", ".DS_Store", "node_modules/**"],
+    )
+    assert p2["state"] == "new" and p2["baseline"] is False
+
+    # Command includes protected excludes + --exclude=<pat> + conflict flags
+    cmd_newer = two_way_sync.command(p2, dry_run=True)
+    assert "--exclude=*.tmp" in cmd_newer
+    assert "--exclude=node_modules/**" in cmd_newer
+    assert cmd_newer[cmd_newer.index("--conflict-resolve") + 1] == "newer"
+    assert cmd_newer[cmd_newer.index("--conflict-loser") + 1] == "delete"
+
+    cmd_nas = two_way_sync.command({**p2, "conflict_policy": "keep_nas"}, dry_run=True)
+    assert cmd_nas[cmd_nas.index("--conflict-resolve") + 1] == "path1"
+    cmd_rem = two_way_sync.command({**p2, "conflict_policy": "keep_remote"}, dry_run=True)
+    assert cmd_rem[cmd_rem.index("--conflict-resolve") + 1] == "path2"
+
+    # Older rclone (< 1.66) rejects non-keep_both cleanly
+    monkeypatch.setattr(rclone_bin, "version", lambda binary="": (1, 60, 0))
+    with pytest.raises(ValueError, match="1.66"):
+        two_way_sync.command({**p2, "conflict_policy": "newer"}, dry_run=True)
+
+    # Push & pull directions use rclone sync honestly and reset state on direction change
+    two_way_sync._update("docs", state="active", baseline=True)
+    p_push = two_way_sync.save_pair("docs", "Docs", local, "gdrive:Docs", check=lambda s: s, direction="push")
+    assert p_push["state"] == "new" and p_push["baseline"] is False
+    cmd_push = two_way_sync.command(p_push, dry_run=True)
+    assert cmd_push[1:4] == ["sync", local, "gdrive:Docs"]
+    assert "--exclude=*.tmp" in cmd_push
+
+    cmd_pull = two_way_sync.command({**p_push, "direction": "pull"}, dry_run=False)
+    assert cmd_pull[1:4] == ["sync", "gdrive:Docs", local]
+
+    # parse() handles one-way sync dry-run and real output + Transferred bytes
+    push_dry = (
+        "NOTICE: report.pdf: Skipped copy as --dry-run is set (size 1024)\n"
+        "NOTICE: stale.txt: Skipped delete as --dry-run is set (size 10)\n"
+        "Transferred:       2.000 MiB / 2.000 MiB, 100%, 0 B/s, ETA -\n"
+    )
+    s_push = two_way_sync.parse(push_dry, direction="push")
+    assert s_push["to_remote"] == 1 and s_push["delete_remote"] == 1
+    assert s_push["to_local"] == 0 and s_push["delete_local"] == 0
+    assert s_push["bytes_transferred"] == 2 * 1024 * 1024
+
+    pull_real = (
+        "INFO  : photo.jpg: Copied (new)\n"
+        "INFO  : old.jpg: Deleted\n"
+        "Transferred:          500 kB / 500 kB, 100%, 0 B/s, ETA -\n"
+    )
+    s_pull = two_way_sync.parse(pull_real, direction="pull")
+    assert s_pull["to_local"] == 1 and s_pull["delete_local"] == 1
+    assert s_pull["bytes_transferred"] == 500_000
+
+
+@pytest.mark.asyncio
+async def test_bandwidth_pause_all_history_retry_and_test_remote(env: dict[str, Path], monkeypatch: pytest.MonkeyPatch):
+    from types import SimpleNamespace
+
+    admin = _person("admin", role="admin", scopes=["*"])
+    alice = _person("alice", role="share_user")
+    alice_dir = str(env["alice_home"])
+    sleeping_dir = "/mnt/sleeping-pool/Archive"
+    monkeypatch.setattr(two_way_sync, "WORKDIR", str(env["data"] / "bisync"))
+    monkeypatch.setattr(two_way_sync, "_blocked", lambda pair: None)
+
+    # 1. Bandwidth policy persistence (0o600), validation, and --bwlimit wiring
+    bw_res = await api.update_sync_bandwidth(
+        api.BandwidthPolicyIn(limit_mb_s=5.0, quiet_enabled=True, quiet_start="08:00", quiet_end="22:00"),
+        principal=admin,
+    )
+    assert bw_res["spec"] == "08:00,5120k 22:00,off"
+    assert sync_hub.rclone_bwlimit_spec() == "08:00,5120k 22:00,off"
+    assert (os.stat(env["data"] / "sync_hub_state.json").st_mode & 0o777) == 0o600
+
+    # Dry-run omits --bwlimit; real run includes --bwlimit
+    pair = {"local": alice_dir, "remote": "gdrive:Alice", "direction": "push"}
+    assert not any(a.startswith("--bwlimit=") for a in two_way_sync.command(pair, dry_run=True))
+    assert "--bwlimit=08:00,5120k 22:00,off" in two_way_sync.command(pair, dry_run=False)
+
+    # _newer_wins includes --bwlimit & --exclude
+    seen_cmds: list[list[str]] = []
+    two_way_sync._newer_wins(
+        {"local": alice_dir, "remote": "gdrive:Alice", "ignore_filters": ["*.bak"]},
+        lambda cmd, **kw: seen_cmds.append(cmd) or SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+    assert len(seen_cmds) == 2
+    assert all("--bwlimit=08:00,5120k 22:00,off" in c and "--exclude=*.bak" in c for c in seen_cmds)
+
+    # Validation errors on bandwidth
+    with pytest.raises(HTTPException) as e_bw1:
+        await api.update_sync_bandwidth(
+            api.BandwidthPolicyIn(limit_mb_s=5.0, quiet_enabled=True, quiet_start="09:00", quiet_end="09:00"),
+            principal=admin,
+        )
+    assert e_bw1.value.status_code == 400
+    with pytest.raises(HTTPException) as e_bw2:
+        await api.update_sync_bandwidth(
+            api.BandwidthPolicyIn(limit_mb_s=0.05, quiet_enabled=False, quiet_start="08:00", quiet_end="22:00"),
+            principal=admin,
+        )
+    assert e_bw2.value.status_code == 400
+    with pytest.raises(HTTPException) as e_bw3:
+        await api.update_sync_bandwidth(
+            api.BandwidthPolicyIn(limit_mb_s=2.0, quiet_enabled=False, quiet_start="25:00", quiet_end="22:00"),
+            principal=admin,
+        )
+    assert e_bw3.value.status_code == 400
+
+    # 2. Pause all / Resume all + overview flags
+    _seed_pairs(
+        env["data"],
+        {
+            "p-alice": {
+                "id": "p-alice",
+                "name": "Alice Docs",
+                "local": alice_dir,
+                "remote": "gdrive:Alice",
+                "every_hours": 6,
+                "state": "active",
+                "last_result": "network error",
+            },
+            "p-sleep": {
+                "id": "p-sleep",
+                "name": "Archive",
+                "local": sleeping_dir,
+                "remote": "bucket:Archive",
+                "every_hours": 12,
+                "state": "active",
+                "last_result": "ok",
+            },
+        },
+    )
+    pa = await api.pause_all_sync_pairs(api.PausePairIn(paused=True), principal=admin)
+    assert pa["paused"] is True and pa["count"] == 2
+    ov_paused = await api.get_sync_overview(principal=admin)
+    assert ov_paused["all_paused"] is True
+    assert ov_paused["bandwidth"]["limit_mb_s"] == 5.0
+
+    await api.pause_all_sync_pairs(api.PausePairIn(paused=False), principal=admin)
+    ov_resumed = await api.get_sync_overview(principal=admin)
+    assert ov_resumed["all_paused"] is False
+    assert ov_resumed["failed_count"] == 1
+
+    # 3. Retry failed triggers only active failed pairs
+    retry_res = await api.retry_failed_sync_pairs(principal=admin)
+    assert retry_res == {"status": "ok", "started": 1, "pair_ids": ["p-alice"], "simulated": True}
+
+    # 4. History ring buffer (150 cap, 0o600) + spindown-safe per-user filtering
+    for i in range(155):
+        two_way_sync.append_history(
+            {
+                "id": f"run-{i}",
+                "pair_id": "p-sleep" if i % 2 == 0 else "p-alice",
+                "pair_name": "Archive" if i % 2 == 0 else "Alice Docs",
+                "local_path": sleeping_dir if i % 2 == 0 else alice_dir,
+                "remote_path": "gdrive:x",
+                "direction": "two-way",
+                "kind": "run",
+                "status": "ok",
+                "started_at": float(1700000000 + i),
+                "finished_at": float(1700000001 + i),
+                "duration_s": 1.0,
+            }
+        )
+    assert len(two_way_sync.list_history()) == 150
+    assert (os.stat(env["data"] / "sync_history.json").st_mode & 0o777) == 0o600
+
+    # Guard against sleeping pool disk wakes during GET /history
+    real_stat = os.stat
+    monkeypatch.setattr(
+        os,
+        "stat",
+        lambda path, *a, **kw: (
+            (_ for _ in ()).throw(AssertionError(f"HDD wake: {path}"))
+            if "/mnt/sleeping-pool" in os.fspath(path)
+            else real_stat(path, *a, **kw)
+        ),
+    )
+    h_admin = await api.get_sync_history(pair_id=None, limit=10, principal=admin)
+    assert h_admin["total"] == 150 and len(h_admin["runs"]) == 10
+    h_alice = await api.get_sync_history(pair_id=None, limit=50, principal=alice)
+    assert h_alice["total"] > 0 and all(r["pair_id"] == "p-alice" for r in h_alice["runs"])
+    h_filtered = await api.get_sync_history(pair_id="p-alice", limit=5, principal=admin)
+    assert len(h_filtered["runs"]) == 5 and all(r["pair_id"] == "p-alice" for r in h_filtered["runs"])
+    with pytest.raises(HTTPException) as e_hid:
+        await api.get_sync_history(pair_id="bad/id", limit=10, principal=admin)
+    assert e_hid.value.status_code == 400
+
+    # 5. Test remote endpoint: local path rejected, unknown remote rejected, simulated ok, real probes
+    with pytest.raises(HTTPException) as e_loc:
+        await api.test_sync_remote(api.TestRemoteIn(remote="/mnt/user/docs"), principal=admin)
+    assert e_loc.value.status_code == 400
+    with pytest.raises(HTTPException) as e_unk:
+        await api.test_sync_remote(api.TestRemoteIn(remote="nope:Docs"), principal=admin)
+    assert e_unk.value.status_code == 400
+
+    sim = await api.test_sync_remote(api.TestRemoteIn(remote="gdrive:Docs"), principal=admin)
+    assert sim["ok"] is True and sim["folder_exists"] is True
+
+    # Folder exists via probe
+    def _probe_exists(args, timeout=12):
+        return SimpleNamespace(returncode=0, stdout="SubA/\nSubB/\nfile.txt\n", stderr="")
+
+    _probe_exists._sync_hub_mock = True
+    monkeypatch.setattr(two_way_sync, "run_rclone_probe", _probe_exists)
+    r_exists = await api.test_sync_remote(api.TestRemoteIn(remote="gdrive:Docs"), principal=admin)
+    assert r_exists == {
+        "ok": True,
+        "remote_reachable": True,
+        "folder_exists": True,
+        "will_create": False,
+        "sample_dirs": ["SubA", "SubB"],
+        "error": "",
+    }
+
+    # Folder missing -> probes root -> will_create=True + root sample_dirs
+    calls: list[list[str]] = []
+
+    def _probe_missing(args, timeout=12):
+        calls.append(args)
+        if len(calls) == 1:
+            return SimpleNamespace(returncode=3, stdout="", stderr="ERROR : directory not found")
+        return SimpleNamespace(returncode=0, stdout="Backups/\nPhotos/\n", stderr="")
+
+    _probe_missing._sync_hub_mock = True
+    monkeypatch.setattr(two_way_sync, "run_rclone_probe", _probe_missing)
+    r_create = await api.test_sync_remote(api.TestRemoteIn(remote="gdrive:NewFolder"), principal=admin)
+    assert (
+        r_create["ok"] is True and r_create["will_create"] is True and r_create["sample_dirs"] == ["Backups", "Photos"]
+    )
+
+    # Auth/network failure -> ok=False
+    def _probe_fail(args, timeout=12):
+        return SimpleNamespace(returncode=1, stdout="", stderr="ERROR : token expired")
+
+    _probe_fail._sync_hub_mock = True
+    monkeypatch.setattr(two_way_sync, "run_rclone_probe", _probe_fail)
+    r_fail = await api.test_sync_remote(api.TestRemoteIn(remote="gdrive:Docs"), principal=admin)
+    assert r_fail["ok"] is False and "token expired" in r_fail["error"]
+
+
+def test_two_way_sync_extra_branches_for_coverage(env: dict[str, Path], monkeypatch: pytest.MonkeyPatch):
+    from types import SimpleNamespace
+
+    local_dir = env["alice_home"] / "extra"
+    local_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(two_way_sync, "WORKDIR", str(env["data"] / "bisync"))
+
+    # Blocked run records blocked history entry
+    two_way_sync.save_pair("blk", "Blocked", str(local_dir), "gdrive:Blk", check=lambda s: s, direction="push")
+    two_way_sync._update("blk", state="active")
+    monkeypatch.setattr(two_way_sync, "_blocked", lambda pair: "The folder disk is asleep")
+    two_way_sync.run_now("blk")
+    hist = two_way_sync.list_history()
+    assert hist[0]["status"] == "blocked" and hist[0]["pair_id"] == "blk"
+
+    # run_rclone_probe forwards args to runner
+    seen: list[list[str]] = []
+    res = two_way_sync.run_rclone_probe(
+        ["lsf", "gdrive:"],
+        timeout=5,
+        run=lambda cmd, **kw: seen.append(cmd) or SimpleNamespace(returncode=0, stdout="A/\n", stderr=""),
+    )
+    assert res.returncode == 0 and seen[0][1:] == ["lsf", "gdrive:"]
+
+    # Standalone _record_conflict_direct fallback (when _CONFLICT_RECORDER is None) + deduplication
+    f1 = local_dir / "solo.txt.path1"
+    f2 = local_dir / "solo.txt.path2"
+    f1.write_text("v1", encoding="utf-8")
+    f2.write_text("v2", encoding="utf-8")
+    monkeypatch.setattr(two_way_sync, "_CONFLICT_RECORDER", None)
+    pair = {"id": "blk", "name": "Blocked", "local": str(local_dir), "remote": "gdrive:Blk"}
+    assert two_way_sync._ingest_conflicts(pair, ["solo.txt"]) == 1
+    assert two_way_sync._ingest_conflicts(pair, ["solo.txt"]) == 1
+
+    # Invalid direction / policy / bandwidth edges
+    with pytest.raises(ValueError, match="direction"):
+        two_way_sync.save_pair("bad-d", "Bad", str(local_dir), "gdrive:x", check=lambda s: s, direction="sideways")
+    with pytest.raises(ValueError, match="Conflict policy"):
+        two_way_sync.save_pair("bad-p", "Bad", str(local_dir), "gdrive:x", check=lambda s: s, conflict_policy="yolo")
+    assert two_way_sync.format_bwlimit_spec({"limit_mb_s": 0}) == ""
+    assert two_way_sync.format_bwlimit_spec({"limit_mb_s": 2, "quiet_enabled": False}) == "2048k"
+
+
+@pytest.mark.asyncio
+async def test_remotes_whitespace_bypass_ctrl_and_test_remote_oserror(
+    env: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+):
+    from backend.api import remotes as remotes_api
+    from backend.services import shared_folders
+
+    admin = _person("admin", role="admin", scopes=["*"])
+    pool_root = str(env["share"])
+    monkeypatch.setattr(shared_folders, "in_a_shared_folder", lambda p: p.startswith(str(env["alice_home"])))
+
+    # Leading whitespace must NOT bypass in_a_shared_folder guard
+    with pytest.raises(HTTPException) as exc_ws:
+        remotes_api.put_sync_pair(
+            remotes_api.SyncPairIn(
+                id="sneaky",
+                name="Sneaky",
+                local=f"  {pool_root}",
+                remote="gdrive:Pool",
+                direction="pull",
+            )
+        )
+    assert exc_ws.value.status_code == 400
+
+    # Trailing newline/control char rejected BEFORE strip()
+    with pytest.raises(ValueError, match="control"):
+        two_way_sync.normalize_ignore_filters(["*.tmp\n"])
+    with pytest.raises(ValueError, match="control"):
+        two_way_sync.normalize_ignore_filters(["\t*.tmp"])
+
+    # Missing rclone binary (OSError) returns ok=False cleanly instead of crashing
+    def _probe_missing_bin(args, timeout=12):
+        raise FileNotFoundError("rclone binary not found")
+
+    _probe_missing_bin._sync_hub_mock = True
+    monkeypatch.setattr(two_way_sync, "run_rclone_probe", _probe_missing_bin)
+    res = await api.test_sync_remote(api.TestRemoteIn(remote="gdrive:Docs"), principal=admin)
+    assert res["ok"] is False
+    assert res["remote_reachable"] is False
+    assert "rclone" in res["error"]
