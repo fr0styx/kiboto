@@ -35,6 +35,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     "music": {"crypto": False, "wal": True, "pragmas": _COMMON},
     # Built-in Notes app: notebooks, notes, revisions and FTS5 index on system disk (notes_store.py)
     "notes": {"crypto": False, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON")},
+    # household paperwork metadata, OCR text, and FTS5 index (papers_store.py)
+    "papers": {"crypto": False, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON")},
 }
 
 

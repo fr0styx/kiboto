@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1496 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1508 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1005,6 +1005,23 @@ request and response schemas.
 | `POST` | `/api/v1/offsite/repos/{repo_id}/snapshots/{snapshot_id}/restore` | any of `backup:manage`, `system:config` | Starts the restore as a job (REL-16); never over the live files |
 | `DELETE` | `/api/v1/offsite/restore-state` | `*` | Closes a whole-box restore; apps no longer wait for it |
 | `GET` | `/api/v1/offsite/restore-state` | any of `backup:read`, `backup:manage`, `system:config` | Where a whole-box restore stands: none, files_pending, apps_pending, apps_running or done |
+
+### Papers
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/papers` | signed in | Lists and searches papers from the system-disk SQLite/FTS5 index without waking drives |
+| `POST` | `/api/v1/papers/merge` | any of `system:config`, `shares:user_write` | Merges two or more PDF papers into a new PDF in the inbox |
+| `GET` | `/api/v1/papers/settings` | signed in | Returns the signed-in person's Papers preferences and capabilities |
+| `PUT` | `/api/v1/papers/settings` | any of `system:config`, `shares:user_write` | Updates Papers settings such as auto-file high-confidence toggle |
+| `POST` | `/api/v1/papers/upload` | any of `system:config`, `shares:user_write` | Uploads a document (multipart/form-data or raw body, up to 25 MB), extracts metadata, and optionally auto-files |
+| `DELETE` | `/api/v1/papers/{paper_id}` | any of `system:config`, `shares:user_write` | Deletes a paper record and its stored file |
+| `GET` | `/api/v1/papers/{paper_id}` | signed in | Returns full metadata and OCR text for one paper |
+| `PUT` | `/api/v1/papers/{paper_id}` | any of `system:config`, `shares:user_write` | Updates metadata fields on an inbox or filed paper |
+| `GET` | `/api/v1/papers/{paper_id}/download` | signed in | Streams the stored document binary with safe Content-Disposition and nosniff headers |
+| `POST` | `/api/v1/papers/{paper_id}/file` | any of `system:config`, `shares:user_write` | 1-click Accept & File: applies optional edits and archives the file into Papers/<YYYY>/<Category>/ |
+| `POST` | `/api/v1/papers/{paper_id}/rotate` | any of `system:config`, `shares:user_write` | Rotates all pages of a PDF paper clockwise by 90, 180, or 270 degrees |
+| `POST` | `/api/v1/papers/{paper_id}/split` | any of `system:config`, `shares:user_write` | Extracts a 1-based page range (e.g |
 
 ### Photos
 

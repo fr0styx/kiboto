@@ -79,6 +79,7 @@ from backend.api.notifications import router as notifications_router
 from backend.api.offsite import router as offsite_router  # noqa: E402
 from backend.api.oidc import ldap_router
 from backend.api.oidc import router as oidc_router
+from backend.api.papers import router as papers_router
 from backend.api.passkeys import router as passkeys_router  # noqa: E402
 from backend.api.pc_backup import router as pc_backup_router
 from backend.api.photo_import import router as photo_import_router
@@ -158,6 +159,7 @@ api_router.include_router(system_router)
 api_router.include_router(terminal_router)
 api_router.include_router(contacts_app_router)
 api_router.include_router(notes_router)
+api_router.include_router(papers_router)
 api_router.include_router(docker_router)
 api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(app_center_router)  # App Center's settings and Ask to install
