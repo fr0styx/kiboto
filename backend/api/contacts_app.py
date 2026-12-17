@@ -69,6 +69,8 @@ class ContactWrite(BaseModel):
     notes: str = Field(default="", max_length=8192)
     groups: list[str] = Field(default_factory=list, max_length=30)
     if_match: str = Field(default="", max_length=128)
+    photo_action: Literal["keep", "set", "remove"] = "keep"
+    photo_data_url: str = Field(default="", max_length=720_000)
 
 
 class MergeRequest(BaseModel):
@@ -78,6 +80,41 @@ class MergeRequest(BaseModel):
 
 class ImportVcfRequest(BaseModel):
     vcf: str = Field(..., min_length=1, max_length=svc.MAX_IMPORT_BYTES)
+
+
+class ImportCsvRequest(BaseModel):
+    csv: str = Field(..., min_length=1, max_length=svc.MAX_IMPORT_BYTES)
+
+
+class BulkContactItem(BaseModel):
+    book: BookName
+    name: str = Field(..., min_length=1, max_length=255)
+
+
+class BulkActionRequest(BaseModel):
+    action: Literal["delete", "add_group", "remove_group", "copy_to_book", "move_to_book"]
+    items: list[BulkContactItem] = Field(..., min_length=1, max_length=200)
+    group: str = Field(default="", max_length=64)
+    target_book: BookName | None = None
+
+
+class ExportSelectedRequest(BaseModel):
+    items: list[BulkContactItem] = Field(..., min_length=1, max_length=200)
+
+
+class FavoriteRequest(BaseModel):
+    favorite: bool
+
+
+class GroupRenameRequest(BaseModel):
+    old_name: str = Field(..., min_length=1, max_length=64)
+    new_name: str = Field(..., min_length=1, max_length=64)
+    book: BookName | None = None
+
+
+class GroupDeleteRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=64)
+    book: BookName | None = None
 
 
 def _who_or_403(principal: AuthenticatedPrincipal) -> cs.Who:
@@ -108,18 +145,32 @@ def _map_refused(exc: ct.Refused) -> HTTPException | ApiError:
     return HTTPException(status_code=400, detail=exc.said[1] or "Invalid contact data.")
 
 
-def _overview_sync(who: cs.Who, book: str | None, q: str, group: str) -> dict[str, Any]:
+def _overview_sync(
+    who: cs.Who,
+    book: str | None,
+    q: str,
+    group: str,
+    *,
+    bday_days: int = 60,
+    username: str = "",
+) -> dict[str, Any]:
     all_contacts = svc.list_contacts(who)
+    editable_by_book = {b: ct.can_change(who, b) for b in ct.BOOKS}
     counts = {ct.MINE: 0, ct.HOUSEHOLD: 0}
     group_counts: dict[str, int] = {}
+    group_editable_counts: dict[str, int] = {}
     for c in all_contacts:
-        counts[c["book"]] = counts.get(c["book"], 0) + 1
+        bk = c["book"]
+        counts[bk] = counts.get(bk, 0) + 1
+        can_edit_card = editable_by_book.get(bk, False)
         for g in c["groups"]:
             group_counts[g] = group_counts.get(g, 0) + 1
+            if can_edit_card:
+                group_editable_counts[g] = group_editable_counts.get(g, 0) + 1
 
     books_out: list[dict[str, Any]] = []
     for b in ct.BOOKS:
-        can_edit = ct.can_change(who, b)
+        can_edit = editable_by_book[b]
         del_count = 0
         if can_edit:
             try:
@@ -140,15 +191,17 @@ def _overview_sync(who: cs.Who, book: str | None, q: str, group: str) -> dict[st
     )
     cal_store = cs.load()
     groups_sorted = [
-        {"name": name, "count": cnt} for name, cnt in sorted(group_counts.items(), key=lambda kv: kv[0].lower())
+        {"name": name, "count": cnt, "editable_count": group_editable_counts.get(name, 0)}
+        for name, cnt in sorted(group_counts.items(), key=lambda kv: kv[0].lower())
     ]
     return {
         "books": books_out,
         "contacts": filtered,
         "groups": groups_sorted,
-        "upcoming_birthdays": svc.upcoming_birthdays(who, days=60, contacts=all_contacts),
+        "upcoming_birthdays": svc.upcoming_birthdays(who, days=bday_days, contacts=all_contacts),
         "carddav_enabled": ct.contacts_on(cal_store),
         "carddav_url": f"/dav/addressbooks/{who.uid}/",
+        "carddav_user": username,
         "me": {"kind": who.kind, "admin": who.admin},
     }
 
@@ -158,13 +211,96 @@ async def get_contacts_overview(
     book: Annotated[str | None, Query()] = None,
     q: Annotated[str, Query(max_length=200)] = "",
     group: Annotated[str, Query(max_length=100)] = "",
+    bday_days: Annotated[int, Query(ge=7, le=366)] = 60,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Returns address books, filtered contacts, groups, upcoming birthdays, and CardDAV sync status."""
     who = _who_or_403(principal)
     if book and book not in ct.BOOKS:
         raise HTTPException(status_code=400, detail="Unknown address book.")
-    return await asyncio.to_thread(_overview_sync, who, book, q, group)
+    return await asyncio.to_thread(
+        _overview_sync,
+        who,
+        book,
+        q,
+        group,
+        bday_days=bday_days,
+        username=principal.username,
+    )
+
+
+@router.post("/bulk", dependencies=[WRITE])
+async def bulk_contacts_action(
+    req: BulkActionRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Runs a bulk action (delete, add_group, remove_group, copy_to_book, move_to_book) across selected contacts."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return svc.bulk_action(
+                who,
+                req.action,
+                [it.model_dump() for it in req.items],
+                group=req.group,
+                target_book=req.target_book,
+            )
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/export-selected")
+async def export_selected_contacts(
+    req: ExportSelectedRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Exports full raw vCards for the selected contacts in caller-authorized address books."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return svc.export_selected_vcf(who, [it.model_dump() for it in req.items])
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/groups/rename", dependencies=[WRITE])
+async def rename_contact_group(
+    req: GroupRenameRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Renames a group across editable address books, losslessly updating CATEGORIES."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return svc.rename_group(who, req.old_name, req.new_name, book=req.book)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/groups/delete", dependencies=[WRITE])
+async def delete_contact_group(
+    req: GroupDeleteRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Removes a group from contacts across editable address books, losslessly updating CATEGORIES."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return svc.delete_group(who, req.name, book=req.book)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
 
 
 @router.post("/{book}", status_code=201, dependencies=[WRITE])
@@ -358,6 +494,71 @@ async def import_contacts_vcf(
     return await asyncio.to_thread(_run)
 
 
+@router.get("/{book}/export.csv", response_class=PlainTextResponse)
+async def export_contacts_csv(
+    book: BookName,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> PlainTextResponse:
+    """Exports all contacts in `book` as a UTF-8 `.csv` file with formula-injection protection."""
+    who = _who_or_403(principal)
+
+    def _run() -> str:
+        try:
+            return svc.export_csv(who, book)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    content = await asyncio.to_thread(_run)
+    filename = "household-contacts.csv" if book == ct.HOUSEHOLD else "my-contacts.csv"
+    return PlainTextResponse(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/{book}/import-csv", dependencies=[WRITE])
+async def import_contacts_csv(
+    book: BookName,
+    req: ImportCsvRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Imports contacts from Google Contacts, Outlook, or Generic `.csv` text into `book`."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            return svc.import_csv(who, book, req.csv)
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
+@router.put("/{book}/{name}/favorite")
+async def set_contact_favorite(
+    book: BookName,
+    name: str,
+    req: FavoriteRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Toggles a per-user favorite star on any readable contact (including read-only Household for kids)."""
+    who = _who_or_403(principal)
+
+    def _run() -> dict[str, Any]:
+        try:
+            clean_name = svc.safe_card_name(name)
+            saved = ct.set_favorite(who, book, clean_name, req.favorite)
+            return {"book": book, "name": clean_name, "favorite": saved}
+        except ct.Refused as exc:
+            raise _map_refused(exc) from exc
+
+    return await asyncio.to_thread(_run)
+
+
 @router.put("/{book}/{name}", dependencies=[WRITE])
 async def update_contact(
     book: BookName,
@@ -381,7 +582,13 @@ async def update_contact(
                 raise ct.Refused(404)
             _uid, vcf_text = svc.build_vcard_text(req.model_dump(), existing_text=str(existing["text"]))
             saved = ct.put(who, book, clean_name, vcf_text.encode("utf-8"), if_match=req.if_match or "")
-            return {"contact": svc.parse_contact_card({"name": clean_name, "etag": saved.etag, "text": vcf_text}, book)}
+            return {
+                "contact": svc.parse_contact_card(
+                    {"name": clean_name, "etag": saved.etag, "text": vcf_text},
+                    book,
+                    favorite=ct.is_favorite(who, book, clean_name),
+                )
+            }
         except ct.Refused as exc:
             raise _map_refused(exc) from exc
         except vcard.VCardError as exc:

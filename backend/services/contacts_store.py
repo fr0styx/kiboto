@@ -71,6 +71,9 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS journal (seq INTEGER PRIMARY KEY, book TEXT NOT NULL, name TEXT NOT NULL, went INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS books (book TEXT PRIMARY KEY, seq INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    """CREATE TABLE IF NOT EXISTS favorites (uid TEXT NOT NULL, book TEXT NOT NULL, name TEXT NOT NULL,
+       PRIMARY KEY (uid, book, name))""",
+    "CREATE INDEX IF NOT EXISTS favorites_card ON favorites (book, name)",
 )
 
 
@@ -346,6 +349,7 @@ def delete(who: Who, book: str, name: str, if_match: str = "") -> None:
             (key, name, row["uid"], row["text"], row["made_by"], who.uid, now),
         )
         conn.execute("DELETE FROM cards WHERE book = ? AND name = ?", (key, name))
+        conn.execute("DELETE FROM favorites WHERE book = ? AND name = ?", (key, name))
         _journal(conn, key, name, True)
         _purge(conn, str(row["made_by"]), now)
 
@@ -407,6 +411,12 @@ def merge_cards(
             (key, secondary_name, s_row["uid"], s_row["text"], s_row["made_by"], who.uid, now),
         )
         conn.execute("DELETE FROM cards WHERE book = ? AND name = ?", (key, secondary_name))
+        conn.execute(
+            "INSERT OR IGNORE INTO favorites (uid, book, name) "
+            "SELECT uid, book, ? FROM favorites WHERE book = ? AND name = ?",
+            (primary_name, key, secondary_name),
+        )
+        conn.execute("DELETE FROM favorites WHERE book = ? AND name = ?", (key, secondary_name))
         conn.execute(
             "INSERT OR REPLACE INTO cards (book, name, uid, text, etag, made_by, size, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (key, primary_name, parsed.uid, parsed.text, tag, maker, size, now),
@@ -508,4 +518,56 @@ def forget(uid: str) -> int:
         conn.execute("DELETE FROM deleted WHERE book = ?", (key,))
         conn.execute("DELETE FROM journal WHERE book = ?", (key,))
         conn.execute("DELETE FROM books WHERE book = ?", (key,))
+        conn.execute("DELETE FROM favorites WHERE uid = ? OR book = ?", (uid, key))
     return int(gone)
+
+
+# --- per-user favorites (synced across devices in contacts.db) -----------------------------------
+
+
+def favorites_of(who: Who) -> set[tuple[str, str]]:
+    """Returns `(logical_book, name)` pairs starred by `who` across personal and Household books."""
+    if not who.uid or who.kind == "guest":
+        return set()
+    own_key = f"p:{who.uid}"
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT book, name FROM favorites WHERE uid = ? AND book IN (?, ?)",
+            (who.uid, own_key, HOUSEHOLD),
+        ).fetchall()
+    return {(MINE if str(r["book"]) == own_key else HOUSEHOLD, str(r["name"])) for r in rows}
+
+
+def is_favorite(who: Who, book: str, name: str) -> bool:
+    """Returns True if `who` has starred `(book, name)`."""
+    key = key_of(who, book)
+    if key is None:
+        return False
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM favorites WHERE uid = ? AND book = ? AND name = ?",
+            (who.uid, key, name),
+        ).fetchone()
+    return row is not None
+
+
+def set_favorite(who: Who, book: str, name: str, favorite: bool) -> bool:
+    """Stars or unstars a readable contact for `who` (kids may privately star Household contacts)."""
+    key = key_of(who, book)
+    if key is None:
+        raise Refused(404)
+    with _WRITE, _db(write=True) as conn:
+        exists = conn.execute("SELECT 1 FROM cards WHERE book = ? AND name = ?", (key, name)).fetchone()
+        if exists is None:
+            raise Refused(404)
+        if favorite:
+            conn.execute(
+                "INSERT OR IGNORE INTO favorites (uid, book, name) VALUES (?, ?, ?)",
+                (who.uid, key, name),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM favorites WHERE uid = ? AND book = ? AND name = ?",
+                (who.uid, key, name),
+            )
+    return bool(favorite)

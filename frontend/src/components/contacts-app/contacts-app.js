@@ -2,8 +2,10 @@
  * Built-in native 3-pane Contacts app.
  * Manages personal ("My contacts", strictly private) and shared ("Household", kids read-only)
  * address books backed by CardDAV SQLite (`contacts.db` on system disk — zero pool/HDD wakes),
- * with 30-day Recently Deleted, duplicate finder & atomic merge, .vcf import/export, favorites,
- * and upcoming birthdays. Loaded lazily on first open (0 B first-load budget).
+ * with contact photo editing, bulk multi-select & move/copy, CSV/vCard import/export, synced
+ * per-user favorites, first-class group management, A–Z jump rail + keyboard shortcuts, in-app
+ * CardDAV setup sheet, Calendar birthday bridge, 30-day Recently Deleted, and duplicate merge.
+ * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
 import { html, raw } from '../../html.js';
@@ -23,7 +25,8 @@ export const ICON = '#i-contacts';
 
 const SAFE_PHOTO_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i;
 const SAFE_HTTP_RE = /^https?:\/\//i;
-const FAV_STORAGE_KEY = 'kb.contacts.favorites';
+const AZ_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
+const MAX_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ct.title', 'Contacts');
@@ -55,6 +58,13 @@ const ICONS = {
   chevLeft: '<polyline points="15 18 9 12 15 6"/>',
   menu: '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>',
   sort: '<path d="M3 7h12M3 12h8M3 17h4M17 6v12m0 0l-3-3m3 3l3-3"/>',
+  checkSq: '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  swap: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  calendar:
+    '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  camera:
+    '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  move: '<path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/>',
 };
 
 /** @param {keyof typeof ICONS} name @param {string} [cls] */
@@ -72,7 +82,7 @@ let _favoritesOnly = false;
 /** @type {'name' | 'last'} */
 let _sortBy = 'name';
 let _search = '';
-/** @type {'contacts' | 'birthdays' | 'duplicates' | 'deleted'} */
+/** @type {'contacts' | 'birthdays' | 'duplicates' | 'deleted' | 'sync'} */
 let _mode = 'contacts';
 let _selectedKey = ''; // `${book}:${name}`
 let _editing = false;
@@ -91,29 +101,17 @@ let _serverDupCount = null;
 let _deleted = [];
 let _phoneDetail = false;
 let _navOpen = false;
+let _selectMode = false;
+/** @type {Set<string>} */
+let _selectedSet = new Set();
+let _lastCheckedKey = '';
+/** @type {'' | 'group' | 'move'} */
+let _bulkPanel = '';
+let _renamingGroup = '';
+/** @type {30 | 60 | 366} */
+let _bdayDays = 60;
 /** @type {(() => void) | null} */
 let _unwatchChips = null;
-/** @type {Set<string>} */
-let _favorites = loadFavorites();
-
-function loadFavorites() {
-  try {
-    const rawVal = window.localStorage?.getItem(FAV_STORAGE_KEY);
-    if (!rawVal) return new Set();
-    const parsed = JSON.parse(rawVal);
-    return Array.isArray(parsed) ? new Set(parsed.filter((x) => typeof x === 'string')) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-function persistFavorites() {
-  try {
-    window.localStorage?.setItem(FAV_STORAGE_KEY, JSON.stringify([..._favorites]));
-  } catch {
-    // ignore storage errors in private browsing
-  }
-}
 
 function isOpen() {
   return Boolean(document.getElementById(WIN_ID));
@@ -123,17 +121,72 @@ function cardKey(c) {
   return `${c.book}:${c.name}`;
 }
 
-function isFavorite(c) {
-  if (!c) return false;
-  return Boolean(c.favorite || _favorites.has(cardKey(c)));
+function parseCardKey(key) {
+  const idx = String(key || '').indexOf(':');
+  if (idx <= 0) return null;
+  return { book: key.slice(0, idx), name: key.slice(idx + 1) };
 }
 
-function toggleFavorite(c) {
+function isFavorite(c) {
+  return Boolean(c?.favorite);
+}
+
+/**
+ * Center-crops an image file to a 256x256 JPEG data URL (quality 0.82) using HTML5 Canvas.
+ * @param {Blob} file
+ * @returns {Promise<string>}
+ */
+export async function resizePhotoToDataUrl(file) {
+  if (!file || file.size > MAX_PHOTO_UPLOAD_BYTES) {
+    throw new Error('Photo file exceeds 10 MB limit');
+  }
+  if (String(file.type || '').toLowerCase() === 'image/svg+xml') {
+    throw new Error('SVG images are not supported');
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image load failed'));
+      el.src = url;
+    });
+    const w = img.naturalWidth || img.width || 256;
+    const h = img.naturalHeight || img.height || 256;
+    const side = Math.min(w, h) || 1;
+    const sx = Math.floor((w - side) / 2);
+    const sy = Math.floor((h - side) / 2);
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, 256, 256);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    if (!SAFE_PHOTO_RE.test(dataUrl)) throw new Error('Invalid encoded photo');
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function toggleFavorite(c) {
   if (!c) return;
-  const k = cardKey(c);
-  if (_favorites.has(k)) _favorites.delete(k);
-  else _favorites.add(k);
-  persistFavorites();
+  const prev = Boolean(c.favorite);
+  const next = !prev;
+  c.favorite = next;
+  renderAll();
+  try {
+    const res = await api.put(`/api/contacts/${c.book}/${encodeURIComponent(c.name)}/favorite`, { favorite: next });
+    if (!isOpen()) return;
+    if (res && typeof res.favorite === 'boolean') c.favorite = res.favorite;
+    renderAll();
+  } catch (err) {
+    if (!isOpen()) return;
+    c.favorite = prev;
+    _errorMsg = (err && err.message) || t('ct.favorite_failed', 'Could not update favorite.');
+    renderAll();
+  }
 }
 
 function safePhotoUrl(url) {
@@ -160,6 +213,39 @@ function safeTel(phone) {
     .trim()
     .replace(/[^0-9+*#()\-.\s]/g, '');
   return clean ? `tel:${clean}` : '';
+}
+
+function nextBirthdayIso(bday) {
+  const s = String(bday || '').trim();
+  if (!s) return '';
+  let month;
+  let day;
+  if (/^--\d{2}-\d{2}$/.test(s)) {
+    month = Number(s.slice(2, 4));
+    day = Number(s.slice(5, 7));
+  } else if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    month = Number(s.slice(5, 7));
+    day = Number(s.slice(8, 10));
+  } else {
+    return '';
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (const yr of [today.getFullYear(), today.getFullYear() + 1]) {
+    let d = day;
+    if (month === 2 && day === 29) {
+      const leap = (yr % 4 === 0 && yr % 100 !== 0) || yr % 400 === 0;
+      if (!leap) d = 28;
+    }
+    const cand = new Date(yr, month - 1, d);
+    if (cand >= today) {
+      const mm = String(month).padStart(2, '0');
+      const dd = String(d).padStart(2, '0');
+      return `${yr}-${mm}-${dd}`;
+    }
+  }
+  return '';
 }
 
 function initialsOf(name) {
@@ -200,6 +286,18 @@ function targetEditableBooks() {
   if (bookMeta('contacts').can_edit) out.push('contacts');
   if (bookMeta('household').can_edit) out.push('household');
   return out;
+}
+
+function groupEditableCount(g) {
+  if (typeof g?.editable_count === 'number') return g.editable_count;
+  const all = Array.isArray(_overview?.contacts) ? _overview.contacts : [];
+  const low = String(g?.name || '').toLowerCase();
+  let count = 0;
+  for (const c of all) {
+    if (!bookMeta(c.book).can_edit) continue;
+    if ((c.groups || []).some((x) => String(x).toLowerCase() === low)) count += 1;
+  }
+  return count;
 }
 
 function estimateDuplicateCount() {
@@ -355,6 +453,18 @@ function buildSingleVcard(c) {
   return lines.join('\r\n');
 }
 
+function triggerVcardDownload(text, filename) {
+  const blob = new Blob([text], { type: 'text/vcard;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function downloadSingleVcard(c) {
   const text = buildSingleVcard(c);
   const slug =
@@ -363,15 +473,20 @@ function downloadSingleVcard(c) {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'contact';
-  const blob = new Blob([text], { type: 'text/vcard;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${slug}.vcf`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  triggerVcardDownload(text, `${slug}.vcf`);
+}
+
+function selectedBulkItems() {
+  const all = Array.isArray(_overview?.contacts) ? _overview.contacts : [];
+  const validKeys = new Set(all.map((c) => cardKey(c)));
+  /** @type {{ book: string, name: string }[]} */
+  const items = [];
+  for (const k of _selectedSet) {
+    if (!validKeys.has(k)) continue;
+    const parsed = parseCardKey(k);
+    if (parsed) items.push(parsed);
+  }
+  return items;
 }
 
 function syncShellClasses() {
@@ -415,6 +530,12 @@ export function closeContactsApp() {
   _deleted = [];
   _phoneDetail = false;
   _navOpen = false;
+  _selectMode = false;
+  _selectedSet = new Set();
+  _lastCheckedKey = '';
+  _bulkPanel = '';
+  _renamingGroup = '';
+  _bdayDays = 60;
   if (!win) return;
   hideWindow(win, 'close');
   win.remove();
@@ -454,9 +575,13 @@ function ensureWindow() {
               <div id="ct-io-slot"></div>
             </div>
             <div class="ct-chip-strip" id="ct-chip-strip" data-side-scroll="1"></div>
-            <input type="file" id="ct-import-file" class="ct-hidden-file" accept=".vcf,.vcard,text/vcard" aria-label="${t('ct.import_vcf', 'Import')}" />
+            <input type="file" id="ct-import-file" class="ct-hidden-file" accept=".vcf,.vcard,.csv,text/vcard,text/csv" aria-label="${t('ct.import_file', 'Import (.vcf / .csv)')}" />
           </div>
-          <div class="ct-list" id="ct-list"></div>
+          <div class="ct-list-body">
+            <div class="ct-list" id="ct-list"></div>
+            <div class="ct-az-rail" id="ct-az-rail" role="navigation" aria-label="${t('ct.az_index', 'Alphabetical index')}" hidden></div>
+          </div>
+          <div class="ct-bulk-bar" id="ct-bulk-bar" hidden></div>
         </section>
         <section class="ct-detail-pane" id="ct-detail" aria-label="${t('ct.detail_nav', 'Contact details')}"></section>
       </div>
@@ -489,11 +614,16 @@ function showWindow() {
 async function loadOverview() {
   const seq = ++_overviewSeq;
   try {
-    const res = await api.get('/api/contacts/overview');
+    const url = _bdayDays === 60 ? '/api/contacts/overview' : `/api/contacts/overview?bday_days=${_bdayDays}`;
+    const res = await api.get(url);
     if (seq !== _overviewSeq || !isOpen()) return;
     _overview = res;
     _serverDupCount = null;
     _errorMsg = '';
+    const allKeys = new Set((Array.isArray(res?.contacts) ? res.contacts : []).map((c) => cardKey(c)));
+    for (const k of [..._selectedSet]) {
+      if (!allKeys.has(k)) _selectedSet.delete(k);
+    }
     const list = filteredContacts();
     if (_selectedKey && !selectedContact()) {
       _selectedKey = list[0] ? cardKey(list[0]) : '';
@@ -595,17 +725,38 @@ function renderSidebar() {
         <p class="ct-side-heading">${t('ct.groups', 'Groups')}</p>
         ${raw(
           groups
-            .map((g) =>
-              navBtn(
-                'group',
-                'tag',
-                g.name,
-                '',
-                g.count,
-                _mode === 'contacts' && _groupFilter === g.name,
-                html`data-ct-group="${g.name}"`
-              )
-            )
+            .map((g) => {
+              const editCount = groupEditableCount(g);
+              const canEditGroup = editCount > 0 && !_busy;
+              const disabledTip =
+                editCount === 0
+                  ? t('ct.group_readonly_tip', 'No editable contacts in this group')
+                  : t('ct.saving_tip', 'Saving…');
+              if (_renamingGroup === g.name) {
+                return html`<form class="ct-group-rename-form" id="ct-group-rename-form" data-ct-rename-old="${g.name}">
+                  <input type="text" class="ct-input" id="ct-group-rename-input" name="new_name" value="${g.name}" maxlength="64" aria-label="${t('ct.rename_group', 'Rename group')}" required />
+                  <div class="ct-detail-actions">
+                    <button type="submit" class="ct-btn is-sm is-primary" title="${t('ct.save', 'Save')}" ${_busy ? raw('disabled') : raw('')}>${t('ct.save', 'Save')}</button>
+                    <button type="button" class="ct-btn is-sm is-quiet" data-ct-act="cancel-rename-group">${t('ct.cancel', 'Cancel')}</button>
+                  </div>
+                </form>`;
+              }
+              return html`<div class="ct-group-row">
+                ${navBtn(
+                  'group',
+                  'tag',
+                  g.name,
+                  '',
+                  g.count,
+                  _mode === 'contacts' && _groupFilter === g.name,
+                  html`data-ct-group="${g.name}"`
+                )}
+                <span class="ct-group-acts">
+                  <button type="button" class="ct-group-act" data-ct-group-rename="${g.name}" aria-label="${t('ct.rename_group', 'Rename group')}: ${g.name}" title="${canEditGroup ? t('ct.rename_group', 'Rename group') : disabledTip}" ${canEditGroup ? raw('') : raw('disabled')}>${svgIcon('edit', 'is-sm')}</button>
+                  <button type="button" class="ct-group-act" data-ct-group-delete="${g.name}" aria-label="${t('ct.delete_group', 'Remove group')}: ${g.name}" title="${canEditGroup ? t('ct.delete_group', 'Remove group') : disabledTip}" ${canEditGroup ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}</button>
+                </span>
+              </div>`;
+            })
             .join('')
         )}
       </div>`
@@ -641,7 +792,7 @@ function renderSidebar() {
       ${groupHtml}
     </div>
     <div class="ct-side-foot">
-      <button type="button" class="ct-foot-btn" data-ct-act="open-sync-settings" title="${syncTitle}">
+      <button type="button" class="ct-foot-btn${_mode === 'sync' ? ' is-active' : ''}" aria-current="${_mode === 'sync' ? 'page' : 'false'}" data-ct-nav="sync" title="${syncTitle}">
         <span class="ct-sync-dot${syncOn ? ' is-on' : ''}" aria-hidden="true"></span>
         <span class="ct-foot-sync">
           <span>${t('ct.sync_phones', 'Sync on phones')}</span>
@@ -675,8 +826,9 @@ function renderListControls() {
       <details class="ct-io-menu" id="ct-io-menu">
         <summary class="ct-io-trigger" title="${t('ct.io_menu', 'Import / Export')}" aria-label="${t('ct.io_menu', 'Import / Export')}">${svgIcon('more')}</summary>
         <div class="ct-io-pop">
-          <button type="button" class="ct-menu-item" data-ct-act="import" title="${canEdit ? t('ct.import_vcf', 'Import') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit ? raw('') : raw('disabled')}>${svgIcon('upload', 'is-sm')}<span>${t('ct.import_vcf', 'Import')}</span></button>
+          <button type="button" class="ct-menu-item" data-ct-act="import" title="${canEdit ? t('ct.import_file', 'Import (.vcf / .csv)') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit ? raw('') : raw('disabled')}>${svgIcon('upload', 'is-sm')}<span>${t('ct.import_file', 'Import (.vcf / .csv)')}</span></button>
           <button type="button" class="ct-menu-item" data-ct-act="export" title="${t('ct.export_vcf', 'Export')}">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcf', 'Export')}</span></button>
+          <button type="button" class="ct-menu-item" data-ct-act="export-csv" title="${t('ct.export_csv', 'Export CSV (.csv)')}">${svgIcon('download', 'is-sm')}<span>${t('ct.export_csv', 'Export CSV (.csv)')}</span></button>
         </div>
       </details>
     `;
@@ -689,6 +841,7 @@ function renderListControls() {
   if (strip) {
     const sortLabel = _sortBy === 'last' ? t('ct.sort_last', 'By last name') : t('ct.sort_az', 'A–Z');
     const chips = [
+      html`<button type="button" class="ct-chip${_selectMode ? ' is-on' : ''}" data-ct-chip="select-mode" aria-pressed="${_selectMode ? 'true' : 'false'}">${svgIcon('checkSq', 'is-sm')}<span>${_selectMode ? t('ct.select_done', 'Done') : t('ct.select_mode', 'Select')}</span></button>`,
       html`<button type="button" class="ct-chip${_sortBy === 'last' ? ' is-on' : ''}" data-ct-sort="toggle" aria-pressed="${_sortBy === 'last' ? 'true' : 'false'}">${svgIcon('sort', 'is-sm')}<span>${sortLabel}</span></button>`,
       html`<button type="button" class="ct-chip${_favoritesOnly ? ' is-on' : ''}" data-ct-chip="favorites" aria-pressed="${_favoritesOnly ? 'true' : 'false'}">${svgIcon('star', _favoritesOnly ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorites', 'Favorites')}</span></button>`,
     ];
@@ -706,11 +859,83 @@ function renderListControls() {
   }
 }
 
+function renderBulkBar() {
+  const bar = document.getElementById('ct-bulk-bar');
+  if (!bar) return;
+  if (!_selectMode) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  bar.hidden = false;
+  const visible = filteredContacts();
+  const items = selectedBulkItems();
+  const count = items.length;
+  const allVisibleSelected =
+    (visible.length > 0 && visible.every((c) => _selectedSet.has(cardKey(c)))) || (count > 0 && visible.length === 0);
+  const editableCount = items.filter((it) => bookMeta(it.book).can_edit).length;
+  const hhCanEdit = bookMeta('household').can_edit;
+  const canMutate = count > 0 && editableCount === count && !_busy;
+  const mutateTip = !count
+    ? t('ct.bulk_none_tip', 'Select at least one contact first')
+    : editableCount !== count
+      ? t('ct.bulk_readonly_tip', 'Selected contacts are in a read-only address book')
+      : t('ct.saving_tip', 'Saving…');
+  const exportTip = !count
+    ? t('ct.bulk_none_tip', 'Select at least one contact first')
+    : t('ct.bulk_export', 'Export .vcf');
+  const moveTip = !count
+    ? t('ct.bulk_none_tip', 'Select at least one contact first')
+    : t('ct.bulk_move_copy', 'Move / Copy');
+
+  let subHtml = raw('');
+  if (_bulkPanel === 'group') {
+    const groups = Array.isArray(_overview?.groups) ? _overview.groups : [];
+    subHtml = html`<div class="ct-bulk-sub">
+      <input type="text" id="ct-bulk-group-input" class="ct-input" list="ct-bulk-group-list" placeholder="${t('ct.bulk_group_ph', 'Group name…')}" aria-label="${t('ct.bulk_group_ph', 'Group name…')}" maxlength="64" />
+      <datalist id="ct-bulk-group-list">${raw(groups.map((g) => html`<option value="${g.name}"></option>`).join(''))}</datalist>
+      <button type="button" class="ct-btn is-sm is-primary" data-ct-bulk="add-group" title="${canMutate ? t('ct.add_to_group', 'Add to group') : mutateTip}" ${canMutate ? raw('') : raw('disabled')}>${t('ct.add_to_group', 'Add to group')}</button>
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="remove-group" title="${canMutate ? t('ct.remove_from_group', 'Remove from group') : mutateTip}" ${canMutate ? raw('') : raw('disabled')}>${t('ct.remove_from_group', 'Remove from group')}</button>
+    </div>`;
+  } else if (_bulkPanel === 'move' && hhCanEdit) {
+    const canCopy = count > 0 && !_busy;
+    subHtml = html`<div class="ct-bulk-sub">
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="copy-household" title="${canCopy ? t('ct.copy_to_household', 'Copy to Household') : moveTip}" ${canCopy ? raw('') : raw('disabled')}>${t('ct.copy_to_household', 'Copy to Household')}</button>
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="move-household" title="${canMutate ? t('ct.move_to_household', 'Move to Household') : mutateTip}" ${canMutate ? raw('') : raw('disabled')}>${t('ct.move_to_household', 'Move to Household')}</button>
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="copy-contacts" title="${canCopy ? t('ct.copy_to_mine', 'Copy to My contacts') : moveTip}" ${canCopy ? raw('') : raw('disabled')}>${t('ct.copy_to_mine', 'Copy to My contacts')}</button>
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="move-contacts" title="${canMutate ? t('ct.move_to_mine', 'Move to My contacts') : mutateTip}" ${canMutate ? raw('') : raw('disabled')}>${t('ct.move_to_mine', 'Move to My contacts')}</button>
+    </div>`;
+  }
+
+  bar.innerHTML = html`
+    <div class="ct-bulk-top">
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="toggle-all">${allVisibleSelected ? t('ct.clear_selection', 'Clear') : t('ct.select_all', 'Select all')}</button>
+      <span class="ct-bulk-count">${t('ct.selected_count', '{n} selected', { n: count })}</span>
+    </div>
+    <div class="ct-bulk-acts">
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="panel-group" title="${canMutate ? t('ct.bulk_group', 'Group…') : mutateTip}" ${canMutate ? raw('') : raw('disabled')}>${svgIcon('tag', 'is-sm')}<span>${t('ct.bulk_group', 'Group…')}</span></button>
+      ${
+        hhCanEdit
+          ? html`<button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="panel-move" title="${moveTip}" ${count > 0 && !_busy ? raw('') : raw('disabled')}>${svgIcon('move', 'is-sm')}<span>${t('ct.bulk_move_copy', 'Move / Copy')}</span></button>`
+          : raw('')
+      }
+      <button type="button" class="ct-btn is-sm is-quiet" data-ct-bulk="export" title="${exportTip}" ${count > 0 && !_busy ? raw('') : raw('disabled')}>${svgIcon('download', 'is-sm')}<span>${t('ct.bulk_export', 'Export .vcf')}</span></button>
+      <button type="button" class="ct-btn is-sm is-danger" data-ct-bulk="delete" title="${canMutate ? t('ct.delete', 'Delete') : mutateTip}" ${canMutate ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}<span>${t('ct.delete', 'Delete')}</span></button>
+    </div>
+    ${subHtml}
+  `;
+}
+
 function renderList() {
   const el = document.getElementById('ct-list');
+  const rail = document.getElementById('ct-az-rail');
   if (!el) return;
   const list = filteredContacts();
   if (!list.length) {
+    if (rail) {
+      rail.hidden = true;
+      rail.innerHTML = '';
+    }
     const title = _search
       ? t('ct.no_matches', 'No matching contacts')
       : _favoritesOnly
@@ -725,36 +950,68 @@ function renderList() {
       <p class="ct-empty-title">${title}</p>
       <p class="ct-empty-sub">${sub}</p>
     </div>`;
+    renderBulkBar();
     return;
   }
 
   let currentLetter = '';
+  /** @type {Set<string>} */
+  const presentLetters = new Set();
   const parts = [];
   for (const c of list) {
     const letter = alphaBucketOf(c);
+    presentLetters.add(letter);
     if (letter !== currentLetter) {
       currentLetter = letter;
-      parts.push(html`<div class="ct-alpha-head" aria-hidden="true">${letter}</div>`);
+      parts.push(html`<div class="ct-alpha-head" data-ct-alpha="${letter}" aria-hidden="true">${letter}</div>`);
     }
     const k = cardKey(c);
-    const active = _mode === 'contacts' && k === _selectedKey;
+    const active = _selectMode ? _selectedSet.has(k) : _mode === 'contacts' && k === _selectedKey;
     const sub = c.emails?.[0]?.value || c.phones?.[0]?.value || c.org || '';
     const fav = isFavorite(c);
-    parts.push(
-      html`<button type="button" class="ct-row${active ? ' is-active' : ''}" aria-current="${active ? 'page' : 'false'}" data-ct-select="${k}">
-        ${renderAvatar(c, 'md')}
-        <span class="ct-row-meta">
-          <span class="ct-row-name">${c.fn}</span>
-          ${sub ? html`<span class="ct-row-sub">${sub}</span>` : raw('')}
-        </span>
-        <span class="ct-row-trail">
-          ${fav ? html`<span class="ct-star-mark" aria-hidden="true">${svgIcon('star', 'is-sm is-filled')}</span>` : raw('')}
-          ${_bookFilter === 'all' && c.book === 'household' ? html`<span class="ct-pill">${t('ct.book_household', 'Household')}</span>` : raw('')}
-        </span>
-      </button>`
-    );
+    const rowBtn = html`<button type="button" class="ct-row${active ? ' is-active' : ''}" aria-current="${!_selectMode && active ? 'page' : 'false'}" data-ct-select="${k}">
+      ${renderAvatar(c, 'md')}
+      <span class="ct-row-meta">
+        <span class="ct-row-name">${c.fn}</span>
+        ${sub ? html`<span class="ct-row-sub">${sub}</span>` : raw('')}
+      </span>
+      <span class="ct-row-trail">
+        ${fav ? html`<span class="ct-star-mark" aria-hidden="true">${svgIcon('star', 'is-sm is-filled')}</span>` : raw('')}
+        ${_bookFilter === 'all' && c.book === 'household' ? html`<span class="ct-pill">${t('ct.book_household', 'Household')}</span>` : raw('')}
+      </span>
+    </button>`;
+    if (_selectMode) {
+      const checked = _selectedSet.has(k);
+      parts.push(
+        html`<div class="ct-row-item">
+          <label class="ct-check-hit">
+            <input type="checkbox" class="ct-check" data-ct-check="${k}" aria-label="${t('ct.select_contact', 'Select {name}', { name: c.fn })}" ${checked ? raw('checked') : raw('')} />
+          </label>
+          ${rowBtn}
+        </div>`
+      );
+    } else {
+      parts.push(rowBtn);
+    }
   }
   el.innerHTML = html`${raw(parts.join(''))}`;
+
+  if (rail) {
+    if (list.length >= 15) {
+      rail.hidden = false;
+      rail.innerHTML = html`${raw(
+        AZ_LETTERS.map((L) => {
+          const has = presentLetters.has(L);
+          const tip = has ? L : t('ct.az_empty', 'No contacts under {letter}', { letter: L });
+          return html`<button type="button" class="ct-az-btn" data-ct-az="${L}" title="${tip}" aria-label="${tip}" ${has ? raw('') : raw('disabled')}>${L}</button>`;
+        }).join('')
+      )}`;
+    } else {
+      rail.hidden = true;
+      rail.innerHTML = '';
+    }
+  }
+  renderBulkBar();
 }
 
 function typeLabel(kind) {
@@ -791,6 +1048,17 @@ function phoneBackHtml() {
 
 function renderContactView(c) {
   const canEdit = bookMeta(c.book).can_edit;
+  const otherBook = c.book === 'household' ? 'contacts' : 'household';
+  const canCopyOther = bookMeta(otherBook).can_edit;
+  const canMoveOther = canEdit && canCopyOther;
+  const copyOtherLabel =
+    otherBook === 'household'
+      ? t('ct.copy_to_household', 'Copy to Household')
+      : t('ct.copy_to_mine', 'Copy to My contacts');
+  const moveOtherLabel =
+    otherBook === 'household'
+      ? t('ct.move_to_household', 'Move to Household')
+      : t('ct.move_to_mine', 'Move to My contacts');
   const subParts = [c.title, c.org].filter(Boolean).join(' · ');
   const fav = isFavorite(c);
   const firstTel = (c.phones || []).map((p) => safeTel(p.value)).find(Boolean) || '';
@@ -862,8 +1130,17 @@ function renderContactView(c) {
     );
   }
   if (c.birthday) {
+    const nextIso = nextBirthdayIso(c.birthday);
     extraRows.push(
-      html`<div class="ct-field-row"><span class="ct-field-label">${t('ct.birthday', 'Birthday')}</span><span class="ct-field-val">${c.birthday}</span></div>`
+      html`<div class="ct-field-row">
+        <span class="ct-field-label">${t('ct.birthday', 'Birthday')}</span>
+        <span class="ct-field-val">${c.birthday}</span>
+        ${
+          nextIso
+            ? html`<button type="button" class="ct-btn is-sm is-quiet" data-ct-open-cal="${nextIso}">${svgIcon('calendar', 'is-sm')}<span>${t('ct.open_in_calendar', 'Open in Calendar')}</span></button>`
+            : raw('')
+        }
+      </div>`
     );
   }
   if ((c.groups || []).length) {
@@ -908,6 +1185,16 @@ function renderContactView(c) {
           ${firstMail ? html`<a class="ct-btn is-quiet" href="${firstMail}">${svgIcon('mail', 'is-sm')}<span>${t('ct.emails', 'Email')}</span></a>` : raw('')}
           <button type="button" class="ct-btn is-quiet${fav ? ' is-fav' : ''}" data-ct-act="favorite" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? t('ct.unfavorite', 'Remove favorite') : t('ct.favorite', 'Favorite')}">${svgIcon('star', fav ? 'is-sm is-filled' : 'is-sm')}<span>${t('ct.favorite', 'Favorite')}</span></button>
           <button type="button" class="ct-btn is-quiet" data-ct-act="export-one">${svgIcon('download', 'is-sm')}<span>${t('ct.export_vcard', 'Export vCard')}</span></button>
+          ${
+            canCopyOther
+              ? html`<button type="button" class="ct-btn is-quiet" data-ct-act="copy-other-book" title="${copyOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('copy', 'is-sm')}<span>${copyOtherLabel}</span></button>`
+              : raw('')
+          }
+          ${
+            canMoveOther
+              ? html`<button type="button" class="ct-btn is-quiet" data-ct-act="move-other-book" title="${moveOtherLabel}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('move', 'is-sm')}<span>${moveOtherLabel}</span></button>`
+              : raw('')
+          }
           <button type="button" class="ct-btn is-danger" data-ct-act="delete" title="${canEdit ? t('ct.delete', 'Delete') : t('ct.readonly_tip', 'Read-only address book')}" ${canEdit && !_busy ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}<span>${t('ct.delete', 'Delete')}</span></button>
         </div>
       </div>
@@ -924,6 +1211,31 @@ function renderEditorForm() {
   const isNew = !d.name;
   const hhCanEdit = bookMeta('household').can_edit;
   const hasYearlessBday = !d._clearBirthday && typeof d._origBirthday === 'string' && d._origBirthday.startsWith('--');
+  const previewPhoto = d.photo_action === 'remove' ? '' : safePhotoUrl(d.photo_data_url);
+  const hasPhoto = Boolean(previewPhoto);
+  const photoPickLabel = hasPhoto ? t('ct.change_photo', 'Change photo') : t('ct.upload_photo', 'Upload photo');
+  const rmPhotoTip = !hasPhoto
+    ? t('ct.no_photo_tip', 'No photo to remove')
+    : _saving
+      ? t('ct.saving_tip', 'Saving…')
+      : t('ct.remove_photo', 'Remove photo');
+
+  const knownGroups = new Map();
+  for (const g of Array.isArray(_overview?.groups) ? _overview.groups : []) {
+    if (g?.name) knownGroups.set(String(g.name).toLowerCase(), String(g.name));
+  }
+  const activeGroupSet = new Set();
+  for (const g of d.groups || []) {
+    const clean = String(g || '').trim();
+    if (!clean) continue;
+    const low = clean.toLowerCase();
+    activeGroupSet.add(low);
+    if (!knownGroups.has(low)) knownGroups.set(low, clean);
+  }
+  const allGroupNames = [...knownGroups.values()].sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: 'base' })
+  );
+
   const dynRows = (kind, list, ph, types) =>
     list
       .map(
@@ -967,6 +1279,14 @@ function renderEditorForm() {
         </div>
 
         <section class="ct-card">
+          <div class="ct-photo-editor">
+            ${renderAvatar({ fn: d.fn || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '?', name: d.name, photo_data_url: previewPhoto }, 'lg')}
+            <div class="ct-photo-actions">
+              <input type="file" id="ct-photo-file" class="ct-hidden-file" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="${photoPickLabel}" />
+              <button type="button" class="ct-btn is-sm is-quiet" data-ct-act="pick-photo" title="${_saving ? t('ct.saving_tip', 'Saving…') : photoPickLabel}" ${_saving ? raw('disabled') : raw('')}>${svgIcon('camera', 'is-sm')}<span>${photoPickLabel}</span></button>
+              <button type="button" class="ct-btn is-sm is-danger" data-ct-act="remove-photo" title="${rmPhotoTip}" ${hasPhoto && !_saving ? raw('') : raw('disabled')}>${svgIcon('trash', 'is-sm')}<span>${t('ct.remove_photo', 'Remove photo')}</span></button>
+            </div>
+          </div>
           <div class="ct-form-grid">
             ${
               isNew && hhCanEdit
@@ -1016,8 +1336,25 @@ function renderEditorForm() {
               }
             </div>
             <div class="ct-form-field is-full">
-              <label class="ct-form-label" for="ct-f-groups">${t('ct.groups_csv', 'Groups (comma-separated)')}</label>
-              <input id="ct-f-groups" class="ct-input" type="text" name="groups" value="${(d.groups || []).join(', ')}" placeholder="${t('ct.groups_ph', 'Family, Work, Neighbors')}" />
+              <label class="ct-form-label" for="ct-f-group-add">${t('ct.groups', 'Groups')}</label>
+              <div class="ct-group-picker">
+                ${
+                  allGroupNames.length
+                    ? html`<div class="ct-tags">${raw(
+                        allGroupNames
+                          .map((g) => {
+                            const on = activeGroupSet.has(g.toLowerCase());
+                            return html`<button type="button" class="ct-chip${on ? ' is-on' : ''}" data-ct-draft-group="${g}" aria-pressed="${on ? 'true' : 'false'}">${svgIcon('tag', 'is-sm')}<span>${g}</span></button>`;
+                          })
+                          .join('')
+                      )}</div>`
+                    : raw('')
+                }
+                <div class="ct-group-add-row">
+                  <input id="ct-f-group-add" class="ct-input" type="text" placeholder="${t('ct.add_group_ph', 'Add group…')}" maxlength="64" />
+                  <button type="button" class="ct-btn is-sm is-quiet" data-ct-act="add-draft-group">${svgIcon('plus', 'is-sm')}<span>${t('ct.add', 'Add')}</span></button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -1065,12 +1402,32 @@ function renderEditorForm() {
 
 function renderBirthdaysView() {
   const bdays = Array.isArray(_overview?.upcoming_birthdays) ? _overview.upcoming_birthdays : [];
+  const ranges = [
+    { days: 30, label: t('ct.bday_range_thirty', '30 days') },
+    { days: 60, label: t('ct.bday_range_sixty', '60 days') },
+    { days: 366, label: t('ct.bday_range_year', 'All year') },
+  ];
+  const rangeBar = html`<div class="ct-detail-actions">
+    ${raw(
+      ranges
+        .map(
+          (r) =>
+            html`<button type="button" class="ct-chip${_bdayDays === r.days ? ' is-on' : ''}" data-ct-bday-days="${r.days}" aria-pressed="${_bdayDays === r.days ? 'true' : 'false'}">${r.label}</button>`
+        )
+        .join('')
+    )}
+  </div>`;
+
   if (!bdays.length) {
     return html`<div class="ct-detail-inner">
       ${phoneBackHtml()}
       ${bannerHtml()}
+      <div class="ct-detail-head is-row">
+        <h2 class="ct-detail-name">${t('ct.birthdays', 'Upcoming birthdays')}</h2>
+        ${rangeBar}
+      </div>
       <div class="ct-empty">
-        <h2 class="ct-empty-title">${t('ct.no_birthdays', 'No upcoming birthdays')}</h2>
+        <h3 class="ct-empty-title">${t('ct.no_birthdays', 'No upcoming birthdays')}</h3>
         <p class="ct-empty-sub">${t('ct.no_birthdays_sub', 'Add birthdays to your contacts to see upcoming celebrations here.')}</p>
       </div>
     </div>`;
@@ -1079,10 +1436,9 @@ function renderBirthdaysView() {
     <div class="ct-detail-inner">
       ${phoneBackHtml()}
       ${bannerHtml()}
-      <div class="ct-detail-head">
-        <div>
-          <h2 class="ct-detail-name">${t('ct.birthdays', 'Upcoming birthdays')}</h2>
-        </div>
+      <div class="ct-detail-head is-row">
+        <h2 class="ct-detail-name">${t('ct.birthdays', 'Upcoming birthdays')}</h2>
+        ${rangeBar}
       </div>
       <section class="ct-card">
         ${raw(
@@ -1100,6 +1456,7 @@ function renderBirthdaysView() {
                   <span class="ct-bday-when">${when}${age}</span>
                 </div>
                 <span class="ct-pill is-brand">${b.next_date}</span>
+                <button type="button" class="ct-btn is-sm is-quiet" data-ct-open-cal="${b.next_date}">${svgIcon('calendar', 'is-sm')}<span>${t('ct.open_in_calendar', 'Open in Calendar')}</span></button>
                 <button type="button" class="ct-btn is-sm is-quiet" data-ct-jump="${b.book}:${b.name}">${t('ct.view', 'View')}</button>
               </div>`;
             })
@@ -1110,9 +1467,25 @@ function renderBirthdaysView() {
   `;
 }
 
+function duplicatePairsList() {
+  /** @type {{ clIdx: number, otherIdx: number, book: string, reason: string, primary: any, secondary: any }[]} */
+  const pairs = [];
+  _duplicates.forEach((cl, clIdx) => {
+    const contacts = Array.isArray(cl?.contacts) ? cl.contacts : [];
+    const primary = contacts[0];
+    if (!primary) return;
+    const book = cl.book || 'contacts';
+    for (let i = 1; i < contacts.length; i += 1) {
+      pairs.push({ clIdx, otherIdx: i, book, reason: cl.reason, primary, secondary: contacts[i] });
+    }
+  });
+  return pairs;
+}
+
 function renderDuplicatesView() {
   const scopeLabel = _bookFilter === 'all' ? t('ct.book_all', 'All contacts') : bookLabel(_bookFilter);
-  if (!_duplicates.length) {
+  const pairs = duplicatePairsList();
+  if (!pairs.length) {
     return html`<div class="ct-detail-inner">
       ${phoneBackHtml()}
       ${bannerHtml()}
@@ -1126,49 +1499,47 @@ function renderDuplicatesView() {
     <div class="ct-detail-inner">
       ${phoneBackHtml()}
       ${bannerHtml()}
-      <div class="ct-detail-head">
+      <div class="ct-detail-head is-row">
         <div>
           <h2 class="ct-detail-name">${t('ct.duplicates', 'Duplicates')}</h2>
           <p class="ct-detail-sub">${t('ct.no_duplicates_sub', 'Checked {book} for matching names, emails, and phone numbers.', { book: scopeLabel })}</p>
         </div>
+        <button type="button" class="ct-btn is-primary" data-ct-act="merge-all" title="${t('ct.merge_all', 'Merge all')}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('merge', 'is-sm')}<span>${t('ct.merge_all', 'Merge all')}</span></button>
       </div>
       ${raw(
-        _duplicates
-          .map((cl) => {
-            const [primary, ...others] = cl.contacts || [];
-            if (!primary) return '';
-            const bk = cl.book || 'contacts';
-            return others
-              .map(
-                (dup) => html`<section class="ct-card ct-job-card">
-                  <div class="ct-tags">
-                    <span class="ct-pill">${bookLabel(bk)}</span>
-                    <span class="ct-pill is-brand">${dupReasonLabel(cl.reason)}</span>
+        pairs
+          .map(
+            (p) => html`<section class="ct-card ct-job-card">
+              <div class="ct-tags">
+                <span class="ct-pill">${bookLabel(p.book)}</span>
+                <span class="ct-pill is-brand">${dupReasonLabel(p.reason)}</span>
+              </div>
+              <div class="ct-dup-pair">
+                <div class="ct-dup-person">
+                  ${renderAvatar(p.primary, 'sm')}
+                  <div class="ct-row-meta">
+                    <span class="ct-row-name">${p.primary.fn}</span>
+                    <span class="ct-row-sub">${p.primary.emails?.[0]?.value || p.primary.phones?.[0]?.value || ''}</span>
                   </div>
-                  <div class="ct-dup-pair">
-                    <div class="ct-dup-person">
-                      ${renderAvatar(primary, 'sm')}
-                      <div class="ct-row-meta">
-                        <span class="ct-row-name">${primary.fn}</span>
-                        <span class="ct-row-sub">${primary.emails?.[0]?.value || primary.phones?.[0]?.value || ''}</span>
-                      </div>
-                    </div>
-                    <div class="ct-dup-person">
-                      ${renderAvatar(dup, 'sm')}
-                      <div class="ct-row-meta">
-                        <span class="ct-row-name">${dup.fn}</span>
-                        <span class="ct-row-sub">${dup.emails?.[0]?.value || dup.phones?.[0]?.value || ''}</span>
-                      </div>
-                    </div>
+                  <span class="ct-pill is-brand">${t('ct.keep_badge', 'Keep')}</span>
+                </div>
+                <div class="ct-dup-person">
+                  ${renderAvatar(p.secondary, 'sm')}
+                  <div class="ct-row-meta">
+                    <span class="ct-row-name">${p.secondary.fn}</span>
+                    <span class="ct-row-sub">${p.secondary.emails?.[0]?.value || p.secondary.phones?.[0]?.value || ''}</span>
                   </div>
-                  <div class="ct-card-foot">
-                    <p class="ct-job-explain">${t('ct.merge_explain', 'Keeps {primary}, copies any missing details from {secondary}, and moves the extra copy to Recently deleted for 30 days.', { primary: primary.fn, secondary: dup.fn })}</p>
-                    <button type="button" class="ct-btn is-primary" data-ct-merge-a="${primary.name}" data-ct-merge-b="${dup.name}" data-ct-merge-book="${bk}" title="${t('ct.merge', 'Merge')}" ${_busy ? raw('disabled') : raw('')}>${t('ct.merge', 'Merge')}</button>
-                  </div>
-                </section>`
-              )
-              .join('');
-          })
+                </div>
+              </div>
+              <div class="ct-card-foot">
+                <p class="ct-job-explain">${t('ct.merge_explain', 'Keeps {primary}, copies any missing details from {secondary}, and moves the extra copy to Recently deleted for 30 days.', { primary: p.primary.fn, secondary: p.secondary.fn })}</p>
+                <div class="ct-detail-actions">
+                  <button type="button" class="ct-btn is-quiet" data-ct-swap-dup="${p.clIdx}:${p.otherIdx}" title="${t('ct.swap_primary', 'Swap primary')}" ${_busy ? raw('disabled') : raw('')}>${svgIcon('swap', 'is-sm')}<span>${t('ct.swap_primary', 'Swap primary')}</span></button>
+                  <button type="button" class="ct-btn is-primary" data-ct-merge-a="${p.primary.name}" data-ct-merge-b="${p.secondary.name}" data-ct-merge-book="${p.book}" title="${t('ct.merge', 'Merge')}" ${_busy ? raw('disabled') : raw('')}>${t('ct.merge', 'Merge')}</button>
+                </div>
+              </div>
+            </section>`
+          )
           .join('')
       )}
     </div>
@@ -1225,6 +1596,66 @@ function renderDeletedView() {
   `;
 }
 
+function renderSyncView() {
+  const syncOn = Boolean(_overview?.carddav_enabled);
+  const isHttps = window.location.protocol === 'https:';
+  const canDownloadProfile = syncOn && isHttps;
+  const profileTip = !syncOn
+    ? t('ct.sync_off_tip', 'Turn on phone sync in Calendar settings first.')
+    : !isHttps
+      ? t('ct.sync_https_tip', 'Open Kiboto over HTTPS to download the setup profile.')
+      : t('ct.sync_profile_btn', 'Download iPhone / Mac setup profile (.mobileconfig)');
+  const fullUrl = `${window.location.origin}${_overview?.carddav_url || '/dav/'}`;
+  const username = String(_overview?.carddav_user || '');
+
+  return html`
+    <div class="ct-detail-inner">
+      ${phoneBackHtml()}
+      ${bannerHtml()}
+      <div class="ct-detail-head">
+        <div>
+          <h2 class="ct-detail-name">${t('ct.sync_title', 'Sync contacts on phones & computers')}</h2>
+          <p class="ct-detail-sub">${t('ct.sync_note', 'Syncs with iPhone, Android, Mac, and Thunderbird over CardDAV.')}</p>
+        </div>
+        <div class="ct-sync-status">
+          <span class="ct-sync-dot${syncOn ? ' is-on' : ''}" aria-hidden="true"></span>
+          <span>${syncOn ? t('ct.sync_on', 'Phone sync is on') : t('ct.sync_off', 'Phone sync is off')}</span>
+        </div>
+      </div>
+
+      <section class="ct-card">
+        <div class="ct-field-row">
+          <span class="ct-field-label">${t('ct.sync_url_label', 'CardDAV server URL')}</span>
+          <span class="ct-field-val"><code class="ct-sync-code">${fullUrl}</code></span>
+          <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${fullUrl}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+        </div>
+        ${
+          username
+            ? html`<div class="ct-field-row">
+                <span class="ct-field-label">${t('ct.sync_user_label', 'Username')}</span>
+                <span class="ct-field-val"><code class="ct-sync-code">${username}</code></span>
+                <button type="button" class="ct-btn is-sm is-quiet" data-ct-copy="${username}">${svgIcon('copy', 'is-sm')}<span>${t('ct.copy', 'Copy')}</span></button>
+              </div>`
+            : raw('')
+        }
+        <div class="ct-detail-actions">
+          <button type="button" class="ct-btn is-primary" data-ct-act="download-mobileconfig" title="${profileTip}" ${canDownloadProfile ? raw('') : raw('disabled')}>${svgIcon('download', 'is-sm')}<span>${t('ct.sync_profile_btn', 'Download iPhone / Mac setup profile (.mobileconfig)')}</span></button>
+          <button type="button" class="ct-btn is-quiet" data-ct-act="open-sync-settings">${t('ct.sync_manage_btn', 'Manage phone passwords & sync switch')}</button>
+        </div>
+      </section>
+
+      <section class="ct-card">
+        <h3 class="ct-card-title">${t('ct.sync_tips_title', 'Quick setup tips')}</h3>
+        <ul class="ct-sync-tips">
+          <li>${t('ct.sync_tip_apple', 'iPhone, iPad & Mac: Install the setup profile above, or add a CardDAV account in Settings with the URL, username, and a phone password.')}</li>
+          <li>${t('ct.sync_tip_android', 'Android: Use DAVx⁵, choose Sign in with URL and user name, enter the URL and a phone password, and tick My contacts and Household.')}</li>
+          <li>${t('ct.sync_tip_thunderbird', 'Thunderbird: In Address Book, choose Add CardDAV Address Book, enter your username and the URL, and sign in with a phone password.')}</li>
+        </ul>
+      </section>
+    </div>
+  `;
+}
+
 function renderDetail() {
   const el = document.getElementById('ct-detail');
   if (!el) return;
@@ -1242,6 +1673,10 @@ function renderDetail() {
   }
   if (_mode === 'deleted') {
     el.innerHTML = renderDeletedView();
+    return;
+  }
+  if (_mode === 'sync') {
+    el.innerHTML = renderSyncView();
     return;
   }
   const c = selectedContact();
@@ -1265,6 +1700,27 @@ function renderAll() {
   renderListControls();
   renderList();
   renderDetail();
+}
+
+function addPendingDraftGroup() {
+  if (!_draft) return false;
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-f-group-add'));
+  const rawVal = input?.value?.trim() || '';
+  if (!rawVal) return false;
+  const parts = rawVal
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  let added = false;
+  for (const part of parts) {
+    const low = part.toLowerCase();
+    if (!(_draft.groups || []).some((g) => String(g).toLowerCase() === low)) {
+      _draft.groups = [...(_draft.groups || []), part];
+      added = true;
+    }
+  }
+  if (input) input.value = '';
+  return added;
 }
 
 function syncDraftFromForm() {
@@ -1294,10 +1750,7 @@ function syncDraftFromForm() {
     _draft.birthday = '';
   }
   _draft.notes = val('notes');
-  _draft.groups = val('groups')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  addPendingDraftGroup();
   for (const kind of ['phones', 'emails', 'urls']) {
     const arr = _draft[kind] || [];
     for (let i = 0; i < arr.length; i += 1) {
@@ -1327,6 +1780,7 @@ async function saveDraft() {
   syncDraftFromForm();
   _saving = true;
   renderDetail();
+  const photoAction = _draft.photo_action || 'keep';
   const payload = {
     fn: _draft.fn,
     first_name: _draft.first_name,
@@ -1344,6 +1798,8 @@ async function saveDraft() {
     notes: _draft.notes || '',
     groups: _draft.groups || [],
     if_match: _draft.etag || '',
+    photo_action: photoAction,
+    photo_data_url: photoAction === 'set' ? _draft.photo_data_url || '' : '',
   };
   try {
     let res;
@@ -1392,6 +1848,8 @@ function startNewDraft() {
     emails: [{ type: 'home', value: '' }],
     urls: [],
     addresses: [],
+    photo_action: 'keep',
+    photo_data_url: '',
   };
   renderAll();
   /** @type {HTMLInputElement | null} */ (document.getElementById('ct-f-first'))?.focus();
@@ -1411,6 +1869,8 @@ function startEditSelected() {
     urls: (c.urls || []).map((x) => ({ ...x })),
     addresses: (c.addresses || []).map((x) => ({ ...x })),
     groups: [...(c.groups || [])],
+    photo_action: 'keep',
+    photo_data_url: c.photo_data_url || '',
   };
   if (!_draft.phones.length) _draft.phones.push({ type: 'cell', value: '' });
   if (!_draft.emails.length) _draft.emails.push({ type: 'home', value: '' });
@@ -1424,8 +1884,95 @@ function closeIoMenu() {
   if (ioMenu) ioMenu.open = false;
 }
 
+function toggleCheckedKey(k, shiftKey) {
+  const list = filteredContacts();
+  const wantChecked = !_selectedSet.has(k);
+  if (shiftKey && _lastCheckedKey) {
+    const a = list.findIndex((c) => cardKey(c) === _lastCheckedKey);
+    const b = list.findIndex((c) => cardKey(c) === k);
+    if (a !== -1 && b !== -1) {
+      const [lo, hi] = a <= b ? [a, b] : [b, a];
+      for (let i = lo; i <= hi; i += 1) {
+        const key = cardKey(list[i]);
+        if (wantChecked) _selectedSet.add(key);
+        else _selectedSet.delete(key);
+      }
+      _lastCheckedKey = k;
+      renderList();
+      return;
+    }
+  }
+  if (wantChecked) _selectedSet.add(k);
+  else _selectedSet.delete(k);
+  _lastCheckedKey = k;
+  renderList();
+}
+
+async function runBulkAction(action, extra = {}) {
+  const items = selectedBulkItems();
+  if (!items.length || _busy) return;
+  if (action === 'delete') {
+    const ok = window.confirm(
+      t(
+        'ct.confirm_bulk_delete',
+        'Move {n, plural, one {# selected contact} other {# selected contacts}} to Recently deleted?',
+        {
+          n: items.length,
+        }
+      )
+    );
+    if (!ok) return;
+  }
+  _busy = true;
+  renderBulkBar();
+  try {
+    const res = await api.post('/api/contacts/bulk', { action, items, ...extra });
+    if (!isOpen()) return;
+    const n = Number(res?.succeeded || 0);
+    if (action === 'delete') {
+      showToast(
+        t('ct.bulk_deleted', 'Moved {n, plural, one {# contact} other {# contacts}} to Recently deleted', { n }),
+        'success'
+      );
+      _selectedSet.clear();
+    } else if (action === 'copy_to_book') {
+      showToast(t('ct.copied_to_book', 'Copied to {book}', { book: bookLabel(extra.target_book) }), 'success');
+    } else if (action === 'move_to_book') {
+      showToast(t('ct.moved_to_book', 'Moved to {book}', { book: bookLabel(extra.target_book) }), 'success');
+      _selectedSet.clear();
+    } else {
+      showToast(t('ct.bulk_updated', 'Updated {n, plural, one {# contact} other {# contacts}}', { n }), 'success');
+    }
+    _bulkPanel = '';
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ct.bulk_failed', 'Could not complete that action.');
+    renderDetail();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+function isTypingTarget(target) {
+  if (!target || !(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 function wireEvents(win) {
   win.addEventListener('keydown', (e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target);
+
+    if (target?.id === 'ct-f-group-add' && e.key === 'Enter') {
+      e.preventDefault();
+      syncDraftFromForm();
+      renderDetail();
+      /** @type {HTMLInputElement | null} */ (document.getElementById('ct-f-group-add'))?.focus();
+      return;
+    }
+
     if (e.key === 'Escape') {
       const ioMenu = /** @type {HTMLDetailsElement | null} */ (document.getElementById('ct-io-menu'));
       if (ioMenu?.open) {
@@ -1439,6 +1986,12 @@ function wireEvents(win) {
         syncShellClasses();
         return;
       }
+      if (_renamingGroup) {
+        e.preventDefault();
+        _renamingGroup = '';
+        renderSidebar();
+        return;
+      }
       if (_editing) {
         e.preventDefault();
         _editing = false;
@@ -1446,6 +1999,74 @@ function wireEvents(win) {
         if (!_selectedKey) _phoneDetail = false;
         syncShellClasses();
         renderDetail();
+        return;
+      }
+      if (_selectMode) {
+        e.preventDefault();
+        _selectMode = false;
+        _selectedSet.clear();
+        _lastCheckedKey = '';
+        _bulkPanel = '';
+        renderListControls();
+        renderList();
+        return;
+      }
+      if (_search) {
+        e.preventDefault();
+        _search = '';
+        const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-search'));
+        if (searchEl) searchEl.value = '';
+        renderListControls();
+        renderList();
+        return;
+      }
+      return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey || _editing || isTypingTarget(target)) return;
+
+    if (e.key === '/') {
+      e.preventDefault();
+      const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-search'));
+      searchEl?.focus();
+      searchEl?.select?.();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'j' || e.key === 'ArrowUp' || e.key === 'k') {
+      const list = filteredContacts();
+      if (!list.length) return;
+      e.preventDefault();
+      const curIdx = list.findIndex((c) => cardKey(c) === _selectedKey);
+      const delta = e.key === 'ArrowDown' || e.key === 'j' ? 1 : -1;
+      const nextIdx =
+        curIdx === -1 ? (delta > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, curIdx + delta));
+      _mode = 'contacts';
+      _selectedKey = cardKey(list[nextIdx]);
+      renderList();
+      renderDetail();
+      win.querySelector(`[data-ct-select="${CSS.escape(_selectedKey)}"]`)?.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
+    if (e.key === 'n') {
+      if (bookMeta(activeWriteBook()).can_edit) {
+        e.preventDefault();
+        startNewDraft();
+      }
+      return;
+    }
+    if (e.key === 'e') {
+      const c = selectedContact();
+      if (c && _mode === 'contacts' && bookMeta(c.book).can_edit) {
+        e.preventDefault();
+        startEditSelected();
+      }
+      return;
+    }
+    if (e.key === 's') {
+      const c = selectedContact();
+      if (c && _mode === 'contacts') {
+        e.preventDefault();
+        void toggleFavorite(c);
       }
     }
   });
@@ -1462,15 +2083,42 @@ function wireEvents(win) {
 
   win.addEventListener('change', async (e) => {
     const el = /** @type {HTMLInputElement | null} */ (e.target);
+    if (el?.id === 'ct-photo-file' && el.files?.[0] && _draft) {
+      const file = el.files[0];
+      el.value = '';
+      syncDraftFromForm();
+      if (file.size > MAX_PHOTO_UPLOAD_BYTES || String(file.type || '').toLowerCase() === 'image/svg+xml') {
+        _errorMsg = t('ct.photo_failed', 'Could not process that image. Choose a JPEG, PNG, WebP, or GIF.');
+        renderDetail();
+        return;
+      }
+      try {
+        const dataUrl = await resizePhotoToDataUrl(file);
+        if (!isOpen() || !_draft) return;
+        _draft.photo_action = 'set';
+        _draft.photo_data_url = dataUrl;
+        _errorMsg = '';
+        renderDetail();
+      } catch {
+        if (!isOpen()) return;
+        _errorMsg = t('ct.photo_failed', 'Could not process that image. Choose a JPEG, PNG, WebP, or GIF.');
+        renderDetail();
+      }
+      return;
+    }
+
     if (el?.id === 'ct-import-file' && el.files?.[0]) {
       if (_busy) return;
       const file = el.files[0];
       el.value = '';
+      const isCsv = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
       _busy = true;
       try {
         const text = await file.text();
         const book = activeWriteBook();
-        const res = await api.post(`/api/contacts/${book}/import`, { vcf: text });
+        const res = isCsv
+          ? await api.post(`/api/contacts/${book}/import-csv`, { csv: text })
+          : await api.post(`/api/contacts/${book}/import`, { vcf: text });
         if (!isOpen()) return;
         const n = Number(res?.imported || 0);
         if (n > 0) {
@@ -1490,10 +2138,15 @@ function wireEvents(win) {
         await loadOverview();
       } catch (err) {
         if (!isOpen()) return;
-        _errorMsg = (err && err.message) || t('ct.import_failed', 'Could not import .vcf file.');
+        _errorMsg =
+          (err && err.message) ||
+          (isCsv
+            ? t('ct.import_csv_failed', 'Could not import CSV file.')
+            : t('ct.import_failed', 'Could not import .vcf file.'));
         renderDetail();
       } finally {
         _busy = false;
+        if (isOpen()) renderAll();
       }
     }
   });
@@ -1503,6 +2156,36 @@ function wireEvents(win) {
     if (form?.id === 'ct-edit-form') {
       e.preventDefault();
       await saveDraft();
+      return;
+    }
+    if (form?.id === 'ct-group-rename-form') {
+      e.preventDefault();
+      if (_busy) return;
+      const oldName = form.getAttribute('data-ct-rename-old') || '';
+      const newName =
+        /** @type {HTMLInputElement | null} */ (form.querySelector('[name="new_name"]'))?.value.trim() || '';
+      if (!oldName || !newName || oldName === newName) {
+        _renamingGroup = '';
+        renderSidebar();
+        return;
+      }
+      _busy = true;
+      renderSidebar();
+      try {
+        await api.post('/api/contacts/groups/rename', { old_name: oldName, new_name: newName });
+        if (!isOpen()) return;
+        if (_groupFilter === oldName) _groupFilter = newName;
+        _renamingGroup = '';
+        showToast(t('ct.group_renamed', 'Group renamed'), 'success');
+        await loadOverview();
+      } catch (err) {
+        if (!isOpen()) return;
+        _errorMsg = (err && err.message) || t('ct.group_failed', 'Could not update group.');
+        renderDetail();
+      } finally {
+        _busy = false;
+        if (isOpen()) renderAll();
+      }
     }
   });
 
@@ -1521,6 +2204,159 @@ function wireEvents(win) {
       return;
     }
 
+    const checkEl = /** @type {HTMLInputElement | null} */ (target.closest('[data-ct-check]'));
+    if (checkEl) {
+      const k = checkEl.getAttribute('data-ct-check') || '';
+      if (k) toggleCheckedKey(k, e.shiftKey);
+      return;
+    }
+
+    const azBtn = target.closest('[data-ct-az]');
+    if (azBtn) {
+      const letter = azBtn.getAttribute('data-ct-az') || '';
+      const head = win.querySelector(`#ct-list [data-ct-alpha="${CSS.escape(letter)}"]`);
+      head?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    const bulkBtn = target.closest('[data-ct-bulk]');
+    if (bulkBtn) {
+      const bAct = bulkBtn.getAttribute('data-ct-bulk');
+      if (bAct === 'toggle-all') {
+        const visible = filteredContacts();
+        const allSel =
+          (visible.length > 0 && visible.every((c) => _selectedSet.has(cardKey(c)))) ||
+          (_selectedSet.size > 0 && visible.length === 0);
+        if (allSel) _selectedSet.clear();
+        else for (const c of visible) _selectedSet.add(cardKey(c));
+        renderList();
+      } else if (bAct === 'panel-group') {
+        _bulkPanel = _bulkPanel === 'group' ? '' : 'group';
+        renderBulkBar();
+        /** @type {HTMLInputElement | null} */ (document.getElementById('ct-bulk-group-input'))?.focus();
+      } else if (bAct === 'panel-move') {
+        _bulkPanel = _bulkPanel === 'move' ? '' : 'move';
+        renderBulkBar();
+      } else if (bAct === 'add-group' || bAct === 'remove-group') {
+        const grp =
+          /** @type {HTMLInputElement | null} */ (document.getElementById('ct-bulk-group-input'))?.value.trim() || '';
+        if (grp) await runBulkAction(bAct === 'add-group' ? 'add_group' : 'remove_group', { group: grp });
+      } else if (bAct === 'copy-household') {
+        await runBulkAction('copy_to_book', { target_book: 'household' });
+      } else if (bAct === 'move-household') {
+        await runBulkAction('move_to_book', { target_book: 'household' });
+      } else if (bAct === 'copy-contacts') {
+        await runBulkAction('copy_to_book', { target_book: 'contacts' });
+      } else if (bAct === 'move-contacts') {
+        await runBulkAction('move_to_book', { target_book: 'contacts' });
+      } else if (bAct === 'delete') {
+        await runBulkAction('delete');
+      } else if (bAct === 'export') {
+        const items = selectedBulkItems();
+        if (!items.length || _busy) return;
+        _busy = true;
+        renderBulkBar();
+        try {
+          const res = await api.post('/api/contacts/export-selected', { items });
+          if (!isOpen()) return;
+          if (res?.vcf) triggerVcardDownload(res.vcf, res.filename || 'selected-contacts.vcf');
+        } catch (err) {
+          if (!isOpen()) return;
+          _errorMsg = (err && err.message) || t('ct.bulk_failed', 'Could not complete that action.');
+          renderDetail();
+        } finally {
+          _busy = false;
+          if (isOpen()) renderAll();
+        }
+      }
+      return;
+    }
+
+    const groupRenameBtn = target.closest('[data-ct-group-rename]');
+    if (groupRenameBtn) {
+      _renamingGroup = groupRenameBtn.getAttribute('data-ct-group-rename') || '';
+      renderSidebar();
+      const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('ct-group-rename-input'));
+      inp?.focus();
+      inp?.select?.();
+      return;
+    }
+
+    const groupDelBtn = target.closest('[data-ct-group-delete]');
+    if (groupDelBtn) {
+      if (_busy) return;
+      const name = groupDelBtn.getAttribute('data-ct-group-delete') || '';
+      if (!name) return;
+      if (!window.confirm(t('ct.confirm_delete_group', 'Remove group "{name}" from all editable contacts?', { name })))
+        return;
+      _busy = true;
+      renderSidebar();
+      try {
+        await api.post('/api/contacts/groups/delete', { name });
+        if (!isOpen()) return;
+        if (_groupFilter === name) _groupFilter = '';
+        showToast(t('ct.group_deleted', 'Group removed'), 'success');
+        await loadOverview();
+      } catch (err) {
+        if (!isOpen()) return;
+        _errorMsg = (err && err.message) || t('ct.group_failed', 'Could not update group.');
+        renderDetail();
+      } finally {
+        _busy = false;
+        if (isOpen()) renderAll();
+      }
+      return;
+    }
+
+    const draftGroupBtn = target.closest('[data-ct-draft-group]');
+    if (draftGroupBtn && _draft) {
+      syncDraftFromForm();
+      const g = draftGroupBtn.getAttribute('data-ct-draft-group') || '';
+      const low = g.toLowerCase();
+      const exists = (_draft.groups || []).some((x) => String(x).toLowerCase() === low);
+      _draft.groups = exists
+        ? (_draft.groups || []).filter((x) => String(x).toLowerCase() !== low)
+        : [...(_draft.groups || []), g];
+      renderDetail();
+      return;
+    }
+
+    const bdayRangeBtn = target.closest('[data-ct-bday-days]');
+    if (bdayRangeBtn) {
+      const days = Number(bdayRangeBtn.getAttribute('data-ct-bday-days'));
+      if (days === 30 || days === 60 || days === 366) {
+        _bdayDays = days;
+        await loadOverview();
+      }
+      return;
+    }
+
+    const openCalBtn = target.closest('[data-ct-open-cal]');
+    if (openCalBtn) {
+      const day = openCalBtn.getAttribute('data-ct-open-cal') || '';
+      if (day) {
+        import('../calendar-app/calendar-app.js')
+          .then((m) => m.openCalendarApp?.({ day }))
+          .catch((err) => console.error('Could not open Calendar day:', err));
+      }
+      return;
+    }
+
+    const swapDupBtn = target.closest('[data-ct-swap-dup]');
+    if (swapDupBtn) {
+      const spec = swapDupBtn.getAttribute('data-ct-swap-dup') || '';
+      const [clStr, idxStr] = spec.split(':');
+      const cl = _duplicates[Number(clStr)];
+      const idx = Number(idxStr);
+      if (cl && Array.isArray(cl.contacts) && idx > 0 && idx < cl.contacts.length) {
+        const tmp = cl.contacts[0];
+        cl.contacts[0] = cl.contacts[idx];
+        cl.contacts[idx] = tmp;
+        renderDetail();
+      }
+      return;
+    }
+
     const sortBtn = target.closest('[data-ct-sort]');
     if (sortBtn) {
       _sortBy = _sortBy === 'name' ? 'last' : 'name';
@@ -1532,6 +2368,17 @@ function wireEvents(win) {
     const chipBtn = target.closest('[data-ct-chip]');
     if (chipBtn) {
       const chip = chipBtn.getAttribute('data-ct-chip');
+      if (chip === 'select-mode') {
+        _selectMode = !_selectMode;
+        if (!_selectMode) {
+          _selectedSet.clear();
+          _lastCheckedKey = '';
+          _bulkPanel = '';
+        }
+        renderListControls();
+        renderList();
+        return;
+      }
       if (chip === 'favorites') {
         _mode = 'contacts';
         _favoritesOnly = !_favoritesOnly;
@@ -1551,6 +2398,7 @@ function wireEvents(win) {
       _editing = false;
       _draft = null;
       _navOpen = false;
+      _renamingGroup = '';
       if (nav === 'book-all') {
         _mode = 'contacts';
         if (_bookFilter !== 'all') _serverDupCount = null;
@@ -1591,6 +2439,10 @@ function wireEvents(win) {
         _mode = 'birthdays';
         _phoneDetail = true;
         renderAll();
+      } else if (nav === 'sync') {
+        _mode = 'sync';
+        _phoneDetail = true;
+        renderAll();
       } else if (nav === 'duplicates') {
         _mode = 'duplicates';
         _phoneDetail = true;
@@ -1609,12 +2461,17 @@ function wireEvents(win) {
 
     const selBtn = target.closest('[data-ct-select]');
     if (selBtn) {
+      const k = selBtn.getAttribute('data-ct-select') || '';
+      if (_selectMode) {
+        if (k) toggleCheckedKey(k, e.shiftKey);
+        return;
+      }
       _mode = 'contacts';
       _editing = false;
       _draft = null;
       _navOpen = false;
       _phoneDetail = true;
-      _selectedKey = selBtn.getAttribute('data-ct-select') || '';
+      _selectedKey = k;
       renderAll();
       return;
     }
@@ -1684,7 +2541,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
       return;
     }
@@ -1708,7 +2565,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
       return;
     }
@@ -1732,7 +2589,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
       return;
     }
@@ -1743,14 +2600,60 @@ function wireEvents(win) {
       startNewDraft();
     } else if (act === 'edit') {
       startEditSelected();
+    } else if (act === 'pick-photo') {
+      /** @type {HTMLInputElement | null} */ (document.getElementById('ct-photo-file'))?.click();
+    } else if (act === 'remove-photo' && _draft) {
+      syncDraftFromForm();
+      _draft.photo_action = 'remove';
+      _draft.photo_data_url = '';
+      renderDetail();
+    } else if (act === 'add-draft-group' && _draft) {
+      syncDraftFromForm();
+      renderDetail();
+      /** @type {HTMLInputElement | null} */ (document.getElementById('ct-f-group-add'))?.focus();
+    } else if (act === 'cancel-rename-group') {
+      _renamingGroup = '';
+      renderSidebar();
     } else if (act === 'favorite') {
       const c = selectedContact();
       if (!c) return;
-      toggleFavorite(c);
-      renderAll();
+      await toggleFavorite(c);
     } else if (act === 'export-one') {
       const c = selectedContact();
       if (c) downloadSingleVcard(c);
+    } else if (act === 'copy-other-book' || act === 'move-other-book') {
+      const c = selectedContact();
+      if (!c || _busy) return;
+      const targetBook = c.book === 'household' ? 'contacts' : 'household';
+      const action = act === 'copy-other-book' ? 'copy_to_book' : 'move_to_book';
+      _busy = true;
+      renderDetail();
+      try {
+        const res = await api.post('/api/contacts/bulk', {
+          action,
+          items: [{ book: c.book, name: c.name }],
+          target_book: targetBook,
+        });
+        if (!isOpen()) return;
+        const created = Array.isArray(res?.created) ? res.created[0] : null;
+        if (action === 'move_to_book' && created) {
+          _selectedKey = `${created.book}:${created.name}`;
+        }
+        showToast(
+          action === 'copy_to_book'
+            ? t('ct.copied_to_book', 'Copied to {book}', { book: bookLabel(targetBook) })
+            : t('ct.moved_to_book', 'Moved to {book}', { book: bookLabel(targetBook) }),
+          'success'
+        );
+        await loadOverview();
+      } catch (err) {
+        if (!isOpen()) return;
+        _errorMsg = (err && err.message) || t('ct.bulk_failed', 'Could not complete that action.');
+        renderDetail();
+      } finally {
+        _busy = false;
+        if (isOpen()) renderAll();
+      }
     } else if (act === 'cancel-edit') {
       _editing = false;
       _draft = null;
@@ -1802,6 +2705,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
+        if (isOpen()) renderAll();
       }
     } else if (act === 'import') {
       closeIoMenu();
@@ -1810,6 +2714,55 @@ function wireEvents(win) {
       closeIoMenu();
       const book = _bookFilter === 'household' ? 'household' : 'contacts';
       window.open(signedUrl(`/api/contacts/${book}/export.vcf`, SHORT_URL_SECS), '_blank', 'noopener');
+    } else if (act === 'export-csv') {
+      closeIoMenu();
+      const book = _bookFilter === 'household' ? 'household' : 'contacts';
+      window.open(signedUrl(`/api/contacts/${book}/export.csv`, SHORT_URL_SECS), '_blank', 'noopener');
+    } else if (act === 'download-mobileconfig') {
+      window.open(signedUrl('/api/calendar/phones/profile', SHORT_URL_SECS), '_blank', 'noopener');
+    } else if (act === 'merge-all') {
+      const pairs = duplicatePairsList();
+      if (!pairs.length || _busy) return;
+      if (
+        !window.confirm(
+          t(
+            'ct.confirm_merge_all',
+            'Merge all {n, plural, one {# duplicate pair} other {# duplicate pairs}}? Extra copies stay in Recently deleted for 30 days.',
+            { n: pairs.length }
+          )
+        )
+      ) {
+        return;
+      }
+      _busy = true;
+      renderDetail();
+      let merged = 0;
+      try {
+        for (const p of pairs) {
+          await api.post(`/api/contacts/${p.book}/merge`, {
+            primary_name: p.primary.name,
+            secondary_name: p.secondary.name,
+          });
+          merged += 1;
+        }
+        if (!isOpen()) return;
+        showToast(
+          t('ct.merged_all', 'Merged {n, plural, one {# duplicate pair} other {# duplicate pairs}}', { n: merged }),
+          'success'
+        );
+        await loadOverview();
+        if (_mode === 'duplicates') await loadDuplicates();
+      } catch (err) {
+        if (!isOpen()) return;
+        const errMsg = (err && err.message) || t('ct.merge_failed', 'Could not merge contacts.');
+        await loadOverview();
+        if (_mode === 'duplicates') await loadDuplicates();
+        if (!isOpen()) return;
+        _errorMsg = errMsg;
+      } finally {
+        _busy = false;
+        if (isOpen()) renderAll();
+      }
     } else if (act === 'empty-deleted') {
       if (_busy) return;
       if (!window.confirm(t('ct.confirm_empty', 'Permanently delete all contacts in Recently deleted?'))) return;
@@ -1827,7 +2780,7 @@ function wireEvents(win) {
         renderDetail();
       } finally {
         _busy = false;
-        if (isOpen()) renderDetail();
+        if (isOpen()) renderAll();
       }
     } else if (act === 'open-sync-settings') {
       _navOpen = false;
@@ -1847,4 +2800,4 @@ export async function openContactsApp() {
   await loadOverview();
 }
 
-export default { openContactsApp, closeContactsApp };
+export default { openContactsApp, closeContactsApp, resizePhotoToDataUrl };
