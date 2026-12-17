@@ -74,6 +74,7 @@ from backend.api.my_profile import router as my_profile_router
 from backend.api.nas_name import router as nas_name_router
 from backend.api.navidrome_phone import router as navidrome_phone_router
 from backend.api.network import router as network_router
+from backend.api.notes import router as notes_router
 from backend.api.notifications import router as notifications_router
 from backend.api.offsite import router as offsite_router  # noqa: E402
 from backend.api.oidc import ldap_router
@@ -156,6 +157,7 @@ api_router.include_router(wallpapers_router)
 api_router.include_router(system_router)
 api_router.include_router(terminal_router)
 api_router.include_router(contacts_app_router)
+api_router.include_router(notes_router)
 api_router.include_router(docker_router)
 api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(app_center_router)  # App Center's settings and Ask to install

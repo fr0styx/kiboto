@@ -245,6 +245,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openContactsApp())
         .catch((err) => console.error('Could not open Contacts:', err)),
   }),
+  notes: registered('notes', {
+    launch: () =>
+      import('../notes-app/notes-app.js')
+        .then((m) => m.openNotesApp())
+        .catch((err) => console.error('Could not open Notes:', err)),
+  }),
   editor: registered('editor', {
     launch: (opts = null) =>
       import('../editor-app/editor-app.js')

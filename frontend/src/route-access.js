@@ -78,6 +78,7 @@ export const ROUTE_ROLES_OUT = {
   contacts: ['guest'],
   monitor: ['kid', 'guest'],
   'security-hub': ['kid', 'guest', 'share_user'],
+  notes: ['guest'],
   links: ['kid', 'guest'],
   'drives/damaged': ['kid', 'guest'], // a kid never sees the damaged files; a guest changes nothing (mkt-b)
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's

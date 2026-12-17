@@ -481,6 +481,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "notes_app": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "notification_center": {
    "beside": "check",
    "linux": "check",

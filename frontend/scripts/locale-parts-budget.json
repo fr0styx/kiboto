@@ -97,5 +97,10 @@
   "de-security": 6000,
   "zh-security": 6000,
   "fr-security": 6000,
-  "es-security": 6000
+  "es-security": 6000,
+  "en-notes": 5500,
+  "de-notes": 5500,
+  "zh-notes": 5500,
+  "fr-notes": 5500,
+  "es-notes": 5500
 }

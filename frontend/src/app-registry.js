@@ -173,6 +173,18 @@ export const APPS = [
     route: 'contacts',
     windowId: 'contacts',
   },
+  {
+    id: 'notes',
+    kind: 'app',
+    title: () => t('nt.title', 'Notes'),
+    subtitle: () => t('nt.sub', 'Personal and household Markdown notes'),
+    icon: '#i-notes',
+    group: 'files',
+    keywords: ['notes', 'notebooks', 'markdown', 'checklists', 'todo', 'memo', 'scratchpad'],
+    route: 'notes',
+    windowId: 'notes',
+    desktopIconId: 'notes-desktop-icon',
+  },
   // Installed apps
   {
     id: 'containers',

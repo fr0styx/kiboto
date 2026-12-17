@@ -69,6 +69,7 @@ export function initDraggableDesktopIcons() {
     // (refreshIconPositions: icons someone placed keep theirs), its other icons stay where they are
     { id: 'photos-desktop-icon', ...slot(1, 0) },
     { id: 'videos-desktop-icon', ...slot(1, 1) },
+    { id: 'notes-desktop-icon', ...slot(1, 2) },
   ];
 
   // An icon the person can't open (their role) is hidden (hide-marks.js): it takes no
@@ -89,6 +90,7 @@ export function initDraggableDesktopIcons() {
       'dh-desktop-icon',
       'photos-desktop-icon',
       'videos-desktop-icon',
+      'notes-desktop-icon',
     ];
     const elements = [];
     const seen = new Set();
