@@ -61,12 +61,11 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
     expect(vmCss).toContain('animation: vmxSheetIn 180ms cubic-bezier(0.2, 0.9, 0.3, 1);');
   });
 
-  it('uses content-visibility: hidden + visibility: hidden with @supports fallback, FOUC guard & safe .phone-launcher contain: style', () => {
-    expect(phoneCss).toContain('#phone-shell { visibility: hidden; }');
+  it('uses content-visibility: hidden + visibility: hidden with @supports fallback, eager zero-CLS #phone-shell & safe .phone-launcher contain: style', () => {
+    expect(phoneCss).not.toContain('#phone-shell { visibility: hidden; }');
     expect(phoneCss).not.toContain('#phone-widgets #desktop-widgets-container');
-    expect(touchCss).toContain('#phone-shell { visibility: visible; }');
-    expect(touchCss).toMatch(/\.phone-launcher \{[^}]*contain: style;/);
-    expect(touchCss).not.toMatch(/\.phone-launcher \{[^}]*contain:[^;]*(layout|paint)/);
+    expect(phoneCss).toMatch(/\.phone-launcher \{[^}]*contain: style;/);
+    expect(phoneCss).not.toMatch(/\.phone-launcher \{[^}]*contain:[^;]*(layout|paint)/);
     expect(touchCss).toContain('content-visibility: hidden;');
     expect(touchCss).toContain('visibility: hidden;');
     expect(touchCss).toContain('@supports not (content-visibility: hidden)');
@@ -78,7 +77,7 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
 
   it('fixes iOS -webkit-backdrop-filter: none and disables blur on phone overlays & scrolling cards', () => {
     expect(phoneCss).toContain('-webkit-backdrop-filter: none; backdrop-filter: none;');
-    expect(touchCss).toContain('body.phone-shell .suite-navbar');
+    expect(phoneCss).toContain('body.phone-shell .suite-navbar');
     expect(touchCss).toContain(':root body.phone-shell #notif-center-panel');
     expect(touchCss).toContain(':root body.phone-shell #confirm-toast-modal');
     expect(touchCss).toContain(':root body.phone-shell #confirm-toast-backdrop');
@@ -87,7 +86,7 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
     expect(hwdCss).toContain(':root body.phone-shell .hwd');
     expect(hwdCss).toContain(':root body.phone-shell .hwd-backdrop');
     expect(notifCss).toContain('-webkit-backdrop-filter: none; backdrop-filter: none;');
-    expect(touchCss).toContain(':root body.theme-light.phone-shell .phone-pinned');
+    expect(phoneCss).toContain(':root body.theme-light.phone-shell .phone-pinned');
     expect(touchCss).toContain('border-color: var(--kb-stroke-2);');
     expect(sheetCss).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.sheet-action-item,[\s\S]*\.sheet-cancel-btn[\s\S]*\.sheet-action-item:active/

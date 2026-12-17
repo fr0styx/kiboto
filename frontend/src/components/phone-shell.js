@@ -1,4 +1,3 @@
-import { ensureResponsiveStyles } from '../device.js';
 /**
  * Phone mode (UX-13 / Wave 3 Unified Shell): a calm 5-tab mobile shell (Home, Files, Apps, Kib,
  * Settings), one full-screen page at a time with a unified single-row Top App Bar, Back button,
@@ -9,7 +8,15 @@ import { t } from '../i18n.js';
 import { ROUTES } from '../router.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { watchDom } from '../dom-watch.js';
-import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, TABLET_SHELL_QUERY, isPhone, shellKind } from '../device.js';
+import {
+  COMPACT_QUERY,
+  PHONE_QUERY,
+  SHORT_TOUCH_QUERY,
+  TABLET_SHELL_QUERY,
+  ensureResponsiveStyles,
+  isPhone,
+  syncShellDataset,
+} from '../device.js';
 import { api } from '../api.js';
 // the status box is drawn by the Overview's own code, loaded when a box is drawn (SET-12)
 const overview = () => import('./management/overview.js');
@@ -197,8 +204,7 @@ export function statusHtml() {
 }
 
 function pinnedGridHtml() {
-  const pins = getPhonePinnedApps(8);
-  return pins.map((app) => {
+  return getPhonePinnedApps(8).map((app) => {
     const keyAttr = app.i18nKey ? html` data-i18n="${app.i18nKey}"` : '';
     return html`<button type="button" class="phone-tile phone-pin-tile" data-phone-open="${app.route}" data-app-id="${app.id}"><span class="phone-pin-ic"><svg class="ic" aria-hidden="true"><use href="${app.icon}"/></svg></span><span class="phone-pin-label"${keyAttr}>${app.title}</span></button>`;
   });
@@ -221,7 +227,7 @@ function tasksSummaryText(n) {
 export function tasksCardHtml() {
   const n = _lastJobsCount;
   return String(
-    html`<section class="phone-tasks-card" aria-labelledby="phone-tasks-h"><button type="button" class="phone-tasks-btn" data-phone-open="jobs"><div class="phone-tasks-row"><span id="phone-tasks-h" class="phone-tasks-title" data-i18n="jobs.title">${t('jobs.title', 'Tasks')}</span><span id="phone-tasks-badge" class="phone-tasks-badge" ${raw(n > 0 ? '' : 'hidden')}>${n > 0 ? String(n) : ''}</span><span class="phone-tasks-chev" aria-hidden="true">›</span></div><span id="phone-tasks-summary" class="phone-tasks-summary">${tasksSummaryText(n)}</span></button></section>`
+    html`<section class="phone-tasks-card" aria-labelledby="phone-tasks-h"><button type="button" class="phone-tasks-btn" data-phone-open="jobs"><div class="phone-tasks-row"><span id="phone-tasks-h" class="phone-tasks-title" data-i18n="jobs.title">${t('jobs.title', 'Tasks')}</span><span id="phone-tasks-badge" class="phone-tasks-badge" data-live ${raw(n > 0 ? '' : 'hidden')}>${n > 0 ? String(n) : ''}</span><span class="phone-tasks-chev" aria-hidden="true">›</span></div><span id="phone-tasks-summary" class="phone-tasks-summary" data-live>${tasksSummaryText(n)}</span></button></section>`
   );
 }
 
@@ -531,39 +537,8 @@ function showAllApps(gen = navGen) {
 
 /** What needs attention now, each with its Open button, and the history one tap away (UX-37). */
 export async function openAlertsPage() {
-  let page = document.getElementById('phone-alerts-page');
-  if (!page) {
-    page = document.createElement('section');
-    page.id = 'phone-alerts-page';
-    page.className = 'phone-alerts-page';
-    page.setAttribute('aria-labelledby', 'phone-alerts-title');
-    page.innerHTML = html`<header class="phone-alerts-head"><h2 id="phone-alerts-title">${t('phone.attention', 'Needs attention')}</h2>
-      <button type="button" class="close-btn phone-alerts-close" aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">×</button></header>
-      <div class="phone-alerts-body"></div>
-      <button type="button" class="btn-pill-toggle phone-alerts-log" data-phone-log>${t('phone.all_activity', 'All activity')}</button>`;
-    document.body.appendChild(page);
-    page.addEventListener('click', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('.phone-alerts-close')) {
-        page.hidden = true;
-      } else if (/** @type {HTMLElement} */ (e.target).closest('[data-phone-log]')) {
-        ROUTES.events?.();
-      } else {
-        const open = /** @type {HTMLElement} */ (e.target).closest('[data-ov-open]');
-        if (open && ROUTES[open.dataset.ovOpen]) ROUTES[open.dataset.ovOpen]();
-      }
-      schedule();
-    });
-  }
-  page.hidden = false;
-  const body = page.querySelector('.phone-alerts-body');
-  try {
-    const [ov, summary] = await Promise.all([overview(), api.get('/api/system/status-summary')]);
-    body.innerHTML = ov.statusHtml(summary);
-  } catch {
-    body.textContent = t('phone.attention_unreadable', "The status couldn't be read just now.");
-  }
-  schedule();
-  return page;
+  const { renderAlertsPage } = await import('./phone-shell-alerts.js');
+  return renderAlertsPage(schedule);
 }
 
 /** A page with its own way back (File Explorer's folder history, Settings sub-pages) goes back there first. */
@@ -913,6 +888,7 @@ function mountTopAppBar(shell) {
     const barTitle = document.createElement('span');
     barTitle.id = 'phone-bar-title';
     barTitle.className = 'phone-bar-title';
+    barTitle.dataset.i18n = 'phone.home';
     barTitle.textContent = tabLabelFor(launcherView);
     brand.appendChild(barTitle);
   }
@@ -938,7 +914,7 @@ function mountTopAppBar(shell) {
       alertsBtn.className = 'phone-alerts-btn';
       alertsBtn.setAttribute('aria-label', t('phone.alerts', 'Alerts'));
       alertsBtn.setAttribute('data-i18n-aria-label', 'phone.alerts');
-      alertsBtn.innerHTML = html`<svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span id="phone-alerts-badge" class="phone-alerts-badge" hidden></span>`;
+      alertsBtn.innerHTML = html`<svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span id="phone-alerts-badge" class="phone-alerts-badge" data-live hidden></span>`;
       pills.appendChild(alertsBtn);
     }
     const userPill = document.getElementById('topbar-user-pill');
@@ -1008,6 +984,22 @@ function unmountTopAppBar() {
   }
 }
 
+function openRouteNow(route, label = '') {
+  if (!ROUTES[route]) return;
+  const gen = ++navGen;
+  navTarget = 'page';
+  openedFrom = launcherView;
+  awaitingPage = Date.now() + PAGE_WAIT_MS;
+  scheduleAwaitFallback();
+  if (label) showLoadingShell(label);
+  runRouteSafe(ROUTES[route], gen);
+  if (topPage() || hardwarePanelOpen() || dialogOpen()) {
+    awaitingPage = 0;
+    hideLoadingShell();
+  }
+  schedule();
+}
+
 function openHealthDestination() {
   const user = currentUser();
   const route =
@@ -1018,19 +1010,7 @@ function openHealthDestination() {
         : canOpen('storage', user)
           ? 'storage'
           : 'overview';
-  if (ROUTES[route]) {
-    const gen = ++navGen;
-    navTarget = 'page';
-    openedFrom = launcherView;
-    awaitingPage = Date.now() + PAGE_WAIT_MS;
-    scheduleAwaitFallback();
-    runRouteSafe(ROUTES[route], gen);
-    if (topPage() || hardwarePanelOpen() || dialogOpen()) {
-      awaitingPage = 0;
-      hideLoadingShell();
-    }
-    schedule();
-  }
+  openRouteNow(route);
 }
 
 let _busBound = false;
@@ -1140,20 +1120,7 @@ export function enablePhoneShell(on) {
     } else if (tab) {
       triggerHaptic('light');
       tabTapped(tab.dataset.phoneTab, 5, tab.textContent?.trim() || '');
-    } else if (tile && ROUTES[tile.dataset.phoneOpen]) {
-      const gen = ++navGen;
-      navTarget = 'page';
-      openedFrom = launcherView;
-      awaitingPage = Date.now() + PAGE_WAIT_MS;
-      scheduleAwaitFallback();
-      showLoadingShell(tile.textContent?.trim() || '');
-      runRouteSafe(ROUTES[tile.dataset.phoneOpen], gen);
-      if (topPage() || hardwarePanelOpen() || dialogOpen()) {
-        awaitingPage = 0;
-        hideLoadingShell();
-      }
-      schedule();
-    }
+    } else if (tile?.dataset.phoneOpen) openRouteNow(tile.dataset.phoneOpen, tile.textContent?.trim() || '');
   });
   unwatch = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: onDomRecords });
   sync();
@@ -1161,28 +1128,20 @@ export function enablePhoneShell(on) {
 }
 
 export function initPhoneShell() {
-  const mq = window.matchMedia ? window.matchMedia(PHONE_QUERY) : null;
-  const cq = window.matchMedia ? window.matchMedia(COMPACT_QUERY) : null;
-  const sq = window.matchMedia ? window.matchMedia(SHORT_TOUCH_QUERY) : null;
-  const tq = window.matchMedia ? window.matchMedia(TABLET_SHELL_QUERY) : null;
+  const mq = window.matchMedia?.(PHONE_QUERY);
+  const cq = window.matchMedia?.(COMPACT_QUERY);
+  const sq = window.matchMedia?.(SHORT_TOUCH_QUERY);
+  const tq = window.matchMedia?.(TABLET_SHELL_QUERY);
   const apply = () => {
+    syncShellDataset();
     const signedIn = !document.documentElement.classList.contains('auth-required');
-    const phoneViewport = isPhone();
-    const kind = shellKind();
-    if (document.documentElement.dataset.shell !== kind) document.documentElement.dataset.shell = kind;
-    if (document.documentElement.classList.contains('phone-preboot') !== phoneViewport) {
-      document.documentElement.classList.toggle('phone-preboot', phoneViewport);
-    }
-    const phone = phoneViewport && signedIn;
+    const phone = isPhone() && signedIn;
     enablePhoneShell(phone);
-    setCompactBack(Boolean(cq && cq.matches) && !phone && signedIn);
+    setCompactBack(Boolean(cq?.matches) && !phone && signedIn);
   };
   apply();
   document.documentElement.classList.add('phone-checked');
-  mq?.addEventListener?.('change', apply);
-  cq?.addEventListener?.('change', apply);
-  sq?.addEventListener?.('change', apply);
-  tq?.addEventListener?.('change', apply);
+  for (const q of [mq, cq, sq, tq]) q?.addEventListener?.('change', apply);
   let lastAuthRequired = document.documentElement.classList.contains('auth-required');
   new MutationObserver(() => {
     const authRequired = document.documentElement.classList.contains('auth-required');

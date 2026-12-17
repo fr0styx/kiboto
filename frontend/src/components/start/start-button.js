@@ -244,7 +244,6 @@ export function warmPhoneApps() {
  * @returns {Promise<boolean>}
  */
 const PHONE_PIN_STORE = 'kiboto_start_pinned_v1'; // gitleaks:allow (a storage key name)
-const PHONE_DEFAULT_PINS = ['photos', 'videos', 'notes', 'papers', 'monitor', 'security-hub', 'sync', 'terminal'];
 const PHONE_PIN_I18N = {
   photos: 'photos.title',
   videos: 'vapp.title',
@@ -255,6 +254,7 @@ const PHONE_PIN_I18N = {
   sync: 'sy.title',
   terminal: 'term.title',
 };
+const PHONE_DEFAULT_PINS = Object.keys(PHONE_PIN_I18N);
 
 /** Pinned apps for Phone Home: reads the person's Start pins or sensible defaults, filtered to available apps. */
 export function getPhonePinnedApps(max = 8) {
@@ -266,30 +266,15 @@ export function getPhonePinnedApps(max = 8) {
     ids = null;
   }
   const user = currentUser();
-  const seen = new Set();
-  const out = [];
-  const list = ids || PHONE_DEFAULT_PINS;
-  for (const rawId of list) {
-    const id = canonicalAppId(rawId);
-    if (!id || seen.has(id) || id === 'fm' || id === 'management' || id === 'kib') continue;
-    const app = appById(id);
-    if (!app || !app.route || app.listed === false) continue;
-    if (user && !canOpen(app.route, user)) continue;
-    seen.add(id);
-    out.push({
-      id: app.id,
-      route: app.route,
-      icon: app.icon,
-      title: app.title(),
-      i18nKey: PHONE_PIN_I18N[app.id] || '',
-    });
-    if (out.length >= max) break;
-  }
-  if (!out.length && ids) {
-    for (const id of PHONE_DEFAULT_PINS) {
+  const collect = (list) => {
+    const seen = new Set();
+    const out = [];
+    for (const rawId of list) {
+      const id = canonicalAppId(rawId);
+      if (!id || seen.has(id) || id === 'fm' || id === 'management' || id === 'kib') continue;
       const app = appById(id);
-      if (!app || !app.route) continue;
-      if (user && !canOpen(app.route, user)) continue;
+      if (!app?.route || app.listed === false || (user && !canOpen(app.route, user))) continue;
+      seen.add(id);
       out.push({
         id: app.id,
         route: app.route,
@@ -299,8 +284,10 @@ export function getPhonePinnedApps(max = 8) {
       });
       if (out.length >= max) break;
     }
-  }
-  return out;
+    return out;
+  };
+  const out = collect(ids || PHONE_DEFAULT_PINS);
+  return !out.length && ids ? collect(PHONE_DEFAULT_PINS) : out;
 }
 
 export function openPhoneApps(launcher) {

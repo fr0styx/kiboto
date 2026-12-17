@@ -95,30 +95,16 @@ import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
 import { initJobsCentre } from './components/jobs-centre.js';
 import { initRouter, openRoute } from './router.js';
+import { initPhoneShell } from './components/phone-shell.js';
 import { warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
 import { installWindowFocus } from './window-focus.js';
 import { installStaleBuildGuard, watchServerBuild } from './stale-build.js';
 import { installDialogChrome } from './dialog-chrome.js';
-import { initDesktopContextMenu } from './components/desktop-context-menu.js';
 import { drawKept } from './boot-hints.js';
 import { initI18n, loadRestOfLanguage, loadTexts, textsComplete } from './i18n.js';
 
-// Kick off phone-shell chunk fetch before DOMContentLoaded on phone/compact viewports to eliminate reload CLS
-let _phoneShellMod = null;
-const loadPhoneShell = () => {
-  if (!_phoneShellMod) {
-    _phoneShellMod = import('./components/phone-shell.js').catch((err) => {
-      _phoneShellMod = null;
-      throw err;
-    });
-  }
-  return _phoneShellMod;
-};
-if (typeof window !== 'undefined' && (isPhone() || window.matchMedia?.('(max-width: 768px)')?.matches)) {
-  loadPhoneShell().catch(() => {});
-}
 import { initA11y } from './a11y.js';
 
 import './i18n.js';
@@ -566,27 +552,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initJobsCentre();
   initDriveHealthLazy();
   if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
-  let phoneShellLoaded = false;
-  const startPhoneShell = () =>
-    loadPhoneShell()
-      .then((m) => m.initPhoneShell())
-      .catch(() => {
-        phoneShellLoaded = false;
-      });
-  const compactBoot = Boolean(window.matchMedia?.('(max-width: 768px)')?.matches);
-  if (phoneBoot || compactBoot) {
-    phoneShellLoaded = true;
-    startPhoneShell();
-  } else {
-    document.documentElement.classList.add('phone-checked');
-    const onNarrow = (ev) => {
-      if (!ev.matches || phoneShellLoaded) return;
-      phoneShellLoaded = true;
-      startPhoneShell();
-    };
-    window.matchMedia?.('(max-width: 768px)')?.addEventListener?.('change', onNarrow);
-    window.matchMedia?.('(pointer: coarse) and (max-height: 500px)')?.addEventListener?.('change', onNarrow);
-  }
+  initPhoneShell();
   if (!state.isLcdDirect && !state.isVmConsoleDirect) watchServerBuild(); // offer a reload after an update
   // File Explorer loads on first use, or right after the first paint (B6 first-load budget)
   const ensureFiles = lazyWindow({
@@ -630,7 +596,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   initRouter(textsReady);
   if (!phoneBoot) {
-    initDesktopContextMenu();
+    import('./components/desktop-context-menu.js').then((m) => m.initDesktopContextMenu()).catch(() => {});
     import('./components/kib-buddy.js').then((m) => m.initKibBuddy()).catch(() => {}); // Kib's face in a desktop corner
     import('./components/desktop-drag-drop.js').then((m) => m.initDesktopDragAndDrop()).catch(() => {});
   }

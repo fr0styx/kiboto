@@ -268,6 +268,20 @@ body.mobile-mode .fm-home .fm-home-pinned .fm-home-row, body.phone-shell .fm-hom
   .fm-head .fm-word-btn { padding: 0 9px; }
   .fm-body > .fm-sidebar-tree { width: min(270px, 82%); max-width: none; }
 }
+body.phone-shell .fm-toolbar.fm-head { flex-wrap: wrap; row-gap: 4px; }
+body.phone-shell .fm-head .fm-head-gap { display: none; }
+body.phone-shell .fm-head .fm-search-wrap { order: 0; flex: 1 1 64px; min-width: 48px; margin-left: 0; }
+body.phone-shell .fm-head > .fm-tool-btn,
+body.phone-shell .fm-head .fm-nav-btn-group > .fm-tool-btn {
+  flex: 0 0 44px; width: 44px; min-width: 44px; max-width: 44px; min-height: 44px; height: 44px;
+  padding: 0; justify-content: center;
+}
+body.phone-shell .fm-head .fm-path-container {
+  order: 10; flex: 1 1 calc(100% - 52px); min-width: 0; max-width: none; height: 44px;
+}
+body.phone-shell .fm-head .fm-folder-menu-btn {
+  order: 11; flex: 0 0 44px; width: 44px; min-width: 44px; max-width: 44px;
+}
 body.mobile-mode .fm-subbar, body.phone-shell .fm-subbar { flex: 0 0 auto; height: auto; min-height: 0; }
 body.mobile-mode .fm-find-row:not(.is-active), body.phone-shell .fm-find-row:not(.is-active) { display: none; }
 

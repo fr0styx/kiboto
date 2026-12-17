@@ -436,14 +436,15 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(phoneCss).toContain('rgba(var(--role-n0-rgb), 0.92)');
     expect(phoneCss).toContain('var(--kb-stroke-1)');
 
-    // Light Mode 2.0 surface hierarchy + Lagoon active pill in 61-touch.css
-    expect(touchCss).toContain(':root body.theme-light.phone-shell .suite-navbar');
-    expect(touchCss).toContain('background: var(--role-n0);');
-    expect(touchCss).toContain('background: var(--role-n1);');
-    expect(touchCss).toContain('background: var(--role-n2);');
-    expect(touchCss).toContain('box-shadow: var(--kb-elev-1);');
-    expect(touchCss).toContain('background: var(--role-primary-selected);');
-    expect(touchCss).toContain('color: var(--role-primary-text);');
+    // Eager first-paint Light Mode 2.0 surface hierarchy + Lagoon active pill in 56-phone.css (zero reload CLS)
+    expect(phoneCss).toContain(':root body.theme-light.phone-shell .suite-navbar');
+    expect(phoneCss).toContain('background: var(--role-n0);');
+    expect(phoneCss).toContain('background: var(--role-n1);');
+    expect(phoneCss).toContain('background: var(--role-n2);');
+    expect(phoneCss).toContain('box-shadow: var(--kb-elev-1);');
+    expect(phoneCss).toContain('background: var(--role-primary-selected);');
+    expect(phoneCss).toContain('color: var(--role-primary-text);');
+    expect(touchCss).toContain('body:not(.phone-shell) .suite-navbar');
 
     // Unconditional desktop header suppression on phone-shell
     expect(touchCss).toContain('body.phone-shell .os-window > .os-window-header');
@@ -489,6 +490,7 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(ergoCss).toContain('.file-manager-window:not(.fm-at-home-win) .fm-mobile-fab {');
     expect(phoneCss).toContain(':root body.phone-shell #console-window');
     expect(phoneCss).toContain('html.phone-preboot.has-auth-session body:not(.lcd-direct) .suite-navbar');
+    expect(phoneCss).toContain('body.phone-shell .topbar-user-name,');
     expect(lockCss).toContain('.ufl-phone-quick { display: none; }');
     expect(fsCss).toContain('overflow-x: auto; scrollbar-width: none; white-space: nowrap;');
     expect(mgmtCss).toContain('body.phone-shell .mgmt-phone-title { display: none; }');
@@ -505,8 +507,16 @@ describe('Wave 3: Light Mode 2.0 Surface Parity, Unconditional Header Hygiene & 
     expect(notesCss).toContain('body.phone-shell .notes-window .nt-phone-top { display: none; }');
     expect(vmCss).toContain('body.phone-shell #vm-manager-window .vmx-top .vmx-title { display: none; }');
     expect(touchCss).toContain('body.phone-shell :is(.mon-h1, .sechub-h1, .sy-h1) { display: none; }');
-    expect(touchCss).toContain('body.phone-shell .topbar-user-name,');
     expect(touchCss).toContain('max-width: 128px;');
+    // File Explorer 2-row phone-shell toolbar prevents .fm-menu-folder target-size clipping at 360-390px
+    expect(fmBoardCss).toContain('body.phone-shell .fm-toolbar.fm-head { flex-wrap: wrap; row-gap: 4px; }');
+    expect(fmBoardCss).toContain('body.phone-shell .fm-head .fm-path-container {');
+    expect(fmBoardCss).toContain('body.phone-shell .fm-head .fm-folder-menu-btn {');
+    expect(fmBoardCss).toContain('order: 11;');
+    // main.js statically imports initPhoneShell for synchronous zero-CLS reload first paint
+    const mainJs = fs.readFileSync('frontend/src/main.js', 'utf8');
+    expect(mainJs).toContain("import { initPhoneShell } from './components/phone-shell.js';");
+    expect(mainJs).toContain('initPhoneShell();');
 
     // Fixed Light Mode 2.0 sheet scrim (38% ink) and visible grabber (--role-n5)
     expect(sheetCss).not.toContain('--lt-b-000000a6');
@@ -689,6 +699,44 @@ describe('Wave 3 Review Hardening: Non-admin Kib tab, stale header pageId guard,
       expect(document.documentElement.dataset.shell).toBe('desktop');
     } finally {
       window.matchMedia = origMM;
+    }
+  });
+
+  it('lazy phone-shell-alerts module renders fallback alerts page for both live summary and offline errors', async () => {
+    const { renderAlertsPage } = await import('../components/phone-shell-alerts.js');
+    const { api } = await import('../api.js');
+    const eventsSpy = vi.fn();
+    const drivesSpy = vi.fn();
+    const origEvents = ROUTES.events;
+    const origDrives = ROUTES.drives;
+    ROUTES.events = eventsSpy;
+    ROUTES.drives = drivesSpy;
+    try {
+      const getSpy = vi.spyOn(api, 'get').mockResolvedValueOnce({ status: 'ok', items: [] });
+      const sched = vi.fn();
+      const page = await renderAlertsPage(sched);
+      expect(page.id).toBe('phone-alerts-page');
+      expect(page.hidden).toBe(false);
+      expect(sched).toHaveBeenCalled();
+
+      getSpy.mockRejectedValueOnce(new Error('offline'));
+      await renderAlertsPage(sched);
+      expect(page.querySelector('.phone-alerts-body')?.textContent).toBeTruthy();
+
+      /** @type {HTMLElement} */ (page.querySelector('[data-phone-log]'))?.click();
+      expect(eventsSpy).toHaveBeenCalledTimes(1);
+      const ovBtn = document.createElement('button');
+      ovBtn.dataset.ovOpen = 'drives';
+      page.querySelector('.phone-alerts-body')?.appendChild(ovBtn);
+      ovBtn.click();
+      expect(drivesSpy).toHaveBeenCalledTimes(1);
+      /** @type {HTMLElement} */ (page.querySelector('.phone-alerts-close'))?.click();
+      expect(page.hidden).toBe(true);
+      getSpy.mockRestore();
+    } finally {
+      ROUTES.events = origEvents;
+      ROUTES.drives = origDrives;
+      document.getElementById('phone-alerts-page')?.remove();
     }
   });
 });
