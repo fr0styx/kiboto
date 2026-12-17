@@ -7,9 +7,9 @@
  * - Screen: what the screen shows now (the live screen itself, moved into the window while it is open,
  *   with previous / pause / next), the pages with a sentence each, a Show switch and drag order, and
  *   beside them the screen's on/off, brightness and night (22:00 to 07:00 at 15 %, the clock page),
- *   the page speed, the style, the colours and "Warnings jump to the front". The screen's rarer
- *   settings (start-up animation, the overview's cards, a colour of your own) are under More: the
- *   Hardware page's own section, moved in.
+ *   the page speed, the style, the colours and "Warnings jump to the front". Start-up and shutdown
+ *   animation sits directly on the Screen tab above More; the screen's rarer settings (the overview's
+ *   cards, a colour of your own, clock) stay under More: the Hardware page's own section, moved in.
  * - frontcv-b: "Turn off when idle" (off, or after 10 min / 30 min / 1 h; a warning, a card copy or a
  *   press of the front button brings the screen back) and Colours "Same as Appearance" (the first
  *   administrator's look, mapped to the screen's palettes by the server: front_screen.screen_prefs).
@@ -20,8 +20,8 @@
  *   list show the device's own frame (GET /api/lcd/preview.png), not the web copy; with the browser
  *   renderer the web copy is the frame. The page list follows the server's order rules (pageOrder,
  *   shownPages: front_screen.py, one table for both in __tests__/fixtures/lcd_page_order.json). More
- *   holds what the cards above do not: the overview's cards, your own colour and crisp text, the
- *   clock, and the start-up animation last (front-screen-lazy.css orders and hides the moved cards).
+ *   holds what the cards above do not: the overview's cards, your own colour and crisp text, and the
+ *   clock (front-screen-lazy.css orders and hides the moved cards); start-up animation sits above More.
  *
  * - fpstyle-a: the page list became "Look": a gallery of the screen's nine looks (Cards, Big and clear and
  *   seven whole-screen ones), each tile the drawer's own picture of that look with today's readings
@@ -221,6 +221,7 @@ function shell() {
             <div class="fsapp-sec-head fsapp-chips-head"><h3 id="fsapp-pages-title">${t('fscr.pages', 'Pages')}</h3><span class="fsapp-note">${t('fscr.pages_hint', 'Tick the pages to show. Drag to change the order.')}</span></div>
             <ol class="fsapp-pages" aria-labelledby="fsapp-pages-title" data-fsapp-pages></ol>
           </section>
+          <div class="fsapp-splash-slot" data-fsapp-slot="splash"></div>
           <details class="fsapp-more" data-fsapp-more><summary>${t('fm.m_more', 'More')}</summary><div class="fsapp-moved" data-fsapp-slot="screen"></div></details>
         </div>
         <aside class="fsapp-side">
@@ -783,6 +784,29 @@ function showCardSlots() {
   return import('./dashboard.js').then((m) => m.updateMediaSlots(state.latestStats?.media_slots)).catch(() => {});
 }
 
+/** Moves Start-up and shutdown animation onto the main Screen tab above More (restored on close). */
+export async function mountSplashCard(win = _win) {
+  const slot = win?.querySelector('[data-fsapp-slot="splash"]');
+  if (!slot || slot.childElementCount) return false;
+  if (document.getElementById('hw-drawer')?.querySelector('#lcd-splash-card'))
+    await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
+  if (!slot.isConnected || win !== _win) return false;
+  if (!document.getElementById('lcd-splash-card')) {
+    const { ensureManagementDom } = await import('../management-dom.js');
+    await ensureManagementDom();
+  }
+  if (!slot.isConnected || win !== _win || slot.childElementCount) return false;
+  const card = /** @type {HTMLElement | null} */ (document.getElementById('lcd-splash-card'));
+  if (!card || slot.contains(card)) return false;
+  const marker = document.createComment('front screen app: lcd-splash-card');
+  card.before(marker);
+  _moved.push({ pane: card, marker, display: card.style.display });
+  slot.append(card);
+  card.style.display = '';
+  import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard(card)).catch(() => {});
+  return true;
+}
+
 /** Moves the Hardware page's sections for a tab into the window (management-window.html). */
 export async function movePanes(tab, win = _win) {
   const slot = win?.querySelector(`[data-fsapp-slot="${tab}"]`);
@@ -792,6 +816,7 @@ export async function movePanes(tab, win = _win) {
     await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
   const { ensureManagementDom } = await import('../management-dom.js');
   await ensureManagementDom();
+  if (tab === 'screen') await mountSplashCard(win);
   const mgmt = await import('./management.js').catch(() => null);
   if (mgmt?.prepareHardwarePage) await Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {});
   for (const id of TAB_PANES[tab] || []) {
@@ -808,12 +833,11 @@ export async function movePanes(tab, win = _win) {
   if (tab === 'copy' || tab === 'light') await wireSettings();
   if (tab === 'copy') await showCardSlots();
   if (tab === 'copy') import('./management/network.js').then((m) => m.fetchAndRenderCopyHistory()).catch(() => {});
-  if (tab === 'screen') import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard()).catch(() => {});
   return true;
 }
 
 function putPanesBack() {
-  for (const { pane, marker, display } of _moved) {
+  for (const { pane, marker, display } of [..._moved].reverse()) {
     marker.replaceWith(pane);
     pane.style.display = display;
   }
@@ -836,7 +860,10 @@ export function showTab(tab, win = _win) {
     /** @type {HTMLElement} */ (p).hidden = p.id !== `fsapp-pane-${id}`;
   });
   if (id !== 'screen') movePanes(id, win);
-  else requestAnimationFrame(() => fitScreen(win));
+  else {
+    mountSplashCard(win);
+    requestAnimationFrame(() => fitScreen(win));
+  }
 }
 
 function hide(win, how) {
