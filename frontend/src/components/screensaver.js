@@ -1,3 +1,4 @@
+import '../styles/37-screensaver.css';
 /**
  * Kiboto - Consumer-Grade Screensaver & OLED Protection Engine
  * Provides animated screensavers (Matrix Digital Rain, Retro Nixie Clock, Hyperspace Starfield),

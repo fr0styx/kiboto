@@ -185,6 +185,17 @@ export const APPS = [
     windowId: 'notes',
     desktopIconId: 'notes-desktop-icon',
   },
+  {
+    id: 'papers',
+    kind: 'app',
+    title: () => t('ppr.title', 'Papers'),
+    subtitle: () => t('ppr.sub', 'Household paperwork inbox and filing'),
+    icon: '#i-papers',
+    group: 'files',
+    keywords: ['papers', 'documents', 'inbox', 'bills', 'receipts', 'invoices', 'ocr', 'pdf', 'expiry', 'tax'],
+    route: 'papers',
+    windowId: 'papers',
+  },
   // Installed apps
   {
     id: 'containers',

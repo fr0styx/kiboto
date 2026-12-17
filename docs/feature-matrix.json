@@ -418,6 +418,14 @@
           "note": "Private My Notes and shared Household notebooks (kids read-only, guests excluded) stored in system-disk SQLite with FTS5 full-text search (zero drive wakes), interactive Markdown checklists, tags, 20-version revision history, 30-day Recently Deleted, .md export, and optional per-notebook .md folder mirroring."
         },
         {
+          "id": "papers_app",
+          "name": "Papers household document inbox and filing",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Private and Household paperwork inbox (kids read-only on Household, guests excluded) with local text extraction, heuristic sender/date/amount/expiry tagging, 1-click filing to Papers/<YYYY>/<Category>/, optional auto-file for high-confidence uploads, FTS5 search and expiry alerts on the system disk without waking drives, and built-in PDF rotate, split, and merge tools."
+        },
+        {
           "id": "web_terminal",
           "name": "Built-in multi-tab Terminal (host & containers)",
           "beside": "yes",

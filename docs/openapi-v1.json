@@ -54961,6 +54961,266 @@
     "title": "PackUseResponseReindex",
     "type": "object"
    },
+   "PaperMergeRequest": {
+    "properties": {
+     "paper_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 2,
+      "title": "Paper Ids",
+      "type": "array"
+     },
+     "scope": {
+      "default": "personal",
+      "enum": [
+       "personal",
+       "household"
+      ],
+      "title": "Scope",
+      "type": "string"
+     },
+     "title": {
+      "default": "Merged document",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "paper_ids"
+    ],
+    "title": "PaperMergeRequest",
+    "type": "object"
+   },
+   "PaperMetadataUpdate": {
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "category": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Category"
+     },
+     "currency": {
+      "anyOf": [
+       {
+        "maxLength": 8,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency"
+     },
+     "doc_date": {
+      "anyOf": [
+       {
+        "maxLength": 32,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Date"
+     },
+     "expiry_date": {
+      "anyOf": [
+       {
+        "maxLength": 32,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expiry Date"
+     },
+     "notes": {
+      "anyOf": [
+       {
+        "maxLength": 8000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Notes"
+     },
+     "scope": {
+      "anyOf": [
+       {
+        "enum": [
+         "personal",
+         "household"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scope"
+     },
+     "sender": {
+      "anyOf": [
+       {
+        "maxLength": 120,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sender"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tags"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 160,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "title": "PaperMetadataUpdate",
+    "type": "object"
+   },
+   "PaperRotateRequest": {
+    "properties": {
+     "angle": {
+      "default": 90,
+      "enum": [
+       90,
+       180,
+       270
+      ],
+      "title": "Angle",
+      "type": "integer"
+     }
+    },
+    "title": "PaperRotateRequest",
+    "type": "object"
+   },
+   "PaperSettingsUpdate": {
+    "properties": {
+     "auto_file_enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto File Enabled"
+     },
+     "auto_file_threshold": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.5,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Auto File Threshold"
+     },
+     "default_scope": {
+      "anyOf": [
+       {
+        "enum": [
+         "personal",
+         "household"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Scope"
+     },
+     "share_root": {
+      "anyOf": [
+       {
+        "maxLength": 512,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Share Root"
+     }
+    },
+    "title": "PaperSettingsUpdate",
+    "type": "object"
+   },
+   "PaperSplitRequest": {
+    "properties": {
+     "pages": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Pages",
+      "type": "string"
+     },
+     "title": {
+      "default": "",
+      "maxLength": 160,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pages"
+    ],
+    "title": "PaperSplitRequest",
+    "type": "object"
+   },
    "PasskeyDeleteResponse": {
     "additionalProperties": true,
     "description": "DELETE /auth/passkeys/{pk_id}",
@@ -126095,6 +126355,703 @@
      "backup:read",
      "backup:manage",
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/papers": {
+   "get": {
+    "description": "Lists and searches papers from the system-disk SQLite/FTS5 index without waking drives.",
+    "operationId": "list_papers_api_v1_papers_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "view",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "inbox",
+        "filed",
+        "expiring",
+        "all"
+       ],
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "personal",
+        "household",
+        "all"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "category",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Category",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 256,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "expiring_days",
+      "required": false,
+      "schema": {
+       "default": 90,
+       "maximum": 3650,
+       "minimum": 1,
+       "title": "Expiring Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Papers Api V1 Papers Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Papers",
+    "tags": [
+     "Papers"
+    ]
+   }
+  },
+  "/api/v1/papers/merge": {
+   "post": {
+    "description": "Merges two or more PDF papers into a new PDF in the inbox.",
+    "operationId": "merge_papers_api_v1_papers_merge_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperMergeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Merge Papers Api V1 Papers Merge Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Merge Papers",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/settings": {
+   "get": {
+    "description": "Returns the signed-in person's Papers preferences and capabilities.",
+    "operationId": "get_papers_settings_api_v1_papers_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Papers Settings Api V1 Papers Settings Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Papers Settings",
+    "tags": [
+     "Papers"
+    ]
+   },
+   "put": {
+    "description": "Updates Papers settings such as auto-file high-confidence toggle.",
+    "operationId": "put_papers_settings_api_v1_papers_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperSettingsUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Papers Settings Api V1 Papers Settings Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Papers Settings",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/upload": {
+   "post": {
+    "description": "Uploads a document (multipart/form-data or raw body, up to 25 MB), extracts metadata, and optionally auto-files.",
+    "operationId": "upload_paper_api_v1_papers_upload_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "filename",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 256,
+       "title": "Filename",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "personal",
+       "enum": [
+        "personal",
+        "household"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "title",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 160,
+       "title": "Title",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Upload Paper Api V1 Papers Upload Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Upload Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}": {
+   "delete": {
+    "description": "Deletes a paper record and its stored file.",
+    "operationId": "delete_paper_api_v1_papers__paper_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Delete Paper Api V1 Papers  Paper Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   },
+   "get": {
+    "description": "Returns full metadata and OCR text for one paper.",
+    "operationId": "get_paper_api_v1_papers__paper_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Paper Api V1 Papers  Paper Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Paper",
+    "tags": [
+     "Papers"
+    ]
+   },
+   "put": {
+    "description": "Updates metadata fields on an inbox or filed paper.",
+    "operationId": "update_paper_api_v1_papers__paper_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperMetadataUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Update Paper Api V1 Papers  Paper Id  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/download": {
+   "get": {
+    "description": "Streams the stored document binary with safe Content-Disposition and nosniff headers.",
+    "operationId": "download_paper_api_v1_papers__paper_id__download_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "inline",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Inline",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Download Paper",
+    "tags": [
+     "Papers"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/file": {
+   "post": {
+    "description": "1-click Accept & File: applies optional edits and archives the file into Papers/<YYYY>/<Category>/.",
+    "operationId": "file_paper_api_v1_papers__paper_id__file_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PaperMetadataUpdate"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response File Paper Api V1 Papers  Paper Id  File Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "File Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/rotate": {
+   "post": {
+    "description": "Rotates all pages of a PDF paper clockwise by 90, 180, or 270 degrees.",
+    "operationId": "rotate_paper_api_v1_papers__paper_id__rotate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperRotateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rotate Paper Api V1 Papers  Paper Id  Rotate Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rotate Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/papers/{paper_id}/split": {
+   "post": {
+    "description": "Extracts a 1-based page range (e.g. '1-2' or '3') from a PDF into a new paper in the inbox.",
+    "operationId": "split_paper_api_v1_papers__paper_id__split_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PaperSplitRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Split Paper Api V1 Papers  Paper Id  Split Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Split Paper",
+    "tags": [
+     "Papers"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write"
     ]
    }
   },

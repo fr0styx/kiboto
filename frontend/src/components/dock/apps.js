@@ -251,6 +251,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openNotesApp())
         .catch((err) => console.error('Could not open Notes:', err)),
   }),
+  papers: registered('papers', {
+    launch: () =>
+      import('../papers-app/papers-app.js')
+        .then((m) => m.openPapersApp())
+        .catch((err) => console.error('Could not open Papers:', err)),
+  }),
   editor: registered('editor', {
     launch: (opts = null) =>
       import('../editor-app/editor-app.js')

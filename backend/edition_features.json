@@ -516,6 +516,11 @@
    "linux": "check",
    "os": "check"
   },
+  "papers_app": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "pc_backup": {
    "beside": "check",
    "linux": "check",
