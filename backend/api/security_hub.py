@@ -715,7 +715,8 @@ async def put_security_hub_policy(
         raise HTTPException(
             status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Unsupported security baseline.")
         ) from None
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "security.policy.updated",
         "success",
         actor_id=principal.user_id,
@@ -746,7 +747,8 @@ async def post_snooze_check(
         raise HTTPException(
             status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Cannot snooze this check.")
         ) from None
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "security.check.snoozed",
         "success",
         actor_id=principal.user_id,
@@ -769,7 +771,8 @@ async def delete_snooze_check(
         removed = await asyncio.to_thread(security_policy.unsnooze_check, clean_id)
     except security_policy.SecurityPolicyError as e:
         raise HTTPException(status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Invalid check id.")) from None
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "security.check.unsnoozed",
         "success",
         actor_id=principal.user_id,
@@ -801,7 +804,8 @@ async def post_security_hub_scan(
         force=True,
     )
     summary["overview"]["history"] = await asyncio.to_thread(security_posture_history.load_history, 30)
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "security.posture.scanned",
         "success",
         actor_id=principal.user_id,
@@ -830,7 +834,8 @@ async def put_security_hub_schedule(
         raise HTTPException(
             status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Invalid schedule settings.")
         ) from None
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "security.schedule.updated",
         "success",
         actor_id=principal.user_id,
@@ -867,7 +872,8 @@ async def delete_security_hub_session(
         raise HTTPException(status_code=403, detail="You do not have permission to sign out this session.")
 
     await asyncio.to_thread(users_db.revoke_session_by_prefix, sid)
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "auth.session.revoked",
         "success",
         actor_id=principal.user_id,
@@ -893,7 +899,8 @@ async def post_revoke_other_sessions(
         raise HTTPException(status_code=403, detail="This action requires an interactive user session.")
 
     await asyncio.to_thread(users_db.revoke_all_sessions_for_user, principal.user_id, except_token=raw_token)
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "auth.sessions.revoked_others",
         "success",
         actor_id=principal.user_id,
@@ -918,7 +925,8 @@ async def get_security_hub_report(
     now = time.time()
     summary = await asyncio.to_thread(_collect_summary, request, principal)
     report = await asyncio.to_thread(_build_share_safe_report, summary, now)
-    users_db.log_security_event(
+    await asyncio.to_thread(
+        users_db.log_security_event,
         "security.report.exported",
         "success",
         actor_id=principal.user_id,

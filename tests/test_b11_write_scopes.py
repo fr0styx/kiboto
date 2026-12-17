@@ -28,6 +28,9 @@ OWN_OR_SIGN_IN = {
     "/api/v1/auth/ticket": "a ticket for their own session",
     "/api/v1/confirmations": "a confirm token for their own request",
     "/api/v1/auth/me/preferences": "their own settings (Advanced)",
+    "/api/v1/contacts/export-selected": "exports the caller's own readable contacts as vCard; changes no data",
+    "/api/v1/contacts/{book}/{name}/favorite": "their own favourite flag in SQLite (kids may star readable household contacts); changes no vCard",
+    "/api/v1/papers/export.zip": "streams a ZIP archive of the caller's readable papers; changes no files",
     "/api/v1/users/{user_id}": "their own profile; others need users:write (checked in the route)",
     "/api/v1/users/{user_id}/password": "their own password; others need users:write (checked in the route)",
     "/api/v1/users/{user_id}/erase-data": "their own data; others need users:delete and a confirmation",
@@ -125,6 +128,8 @@ READ_LIKE = {
     "/api/v1/cast/sessions/{sid}": "stops their own cast",
     "/api/v1/cast/sessions/{sid}/control": "plays, pauses, seeks or sets the volume of their own cast",
     "/api/v1/docs/export-csv": "formats spreadsheet rows into CSV text in memory; no file is touched",
+    "/api/v1/docs/recent": "removes an entry from their own Docs recent list; changes no share file",
+    "/api/v1/fs/editor/check": "stateless syntax validation and formatting in memory; changes no file",
 }
 for _p in (
     "favorites",

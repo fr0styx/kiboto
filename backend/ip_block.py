@@ -472,7 +472,10 @@ def record_auth_failure(ip: str, service: str = "web") -> bool:
                 _failures.pop(k, None)
     if len(hits) >= limit:
         _failures.pop(ip, None)
-        return block(ip, f"{len(hits)} failed {service} sign-ins in {window_s // 60} minutes", seconds=block_s)
+        reason = f"{len(hits)} failed {service} sign-ins in {window_s // 60} minutes"
+        if block_s == FAIL_BLOCK_S:
+            return block(ip, reason)
+        return block(ip, reason, seconds=block_s)
     return False
 
 
