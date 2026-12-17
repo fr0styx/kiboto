@@ -52,6 +52,7 @@ const DEFAULT_CONFIG = {
     'drive_temp',
     'net_dial',
     'ups_gauge',
+    'vms',
   ],
   widgets: {
     clock: true,
@@ -65,6 +66,7 @@ const DEFAULT_CONFIG = {
     drive_temp: true,
     net_dial: true,
     ups_gauge: true,
+    vms: false, // the virtual machines' summary (vm-widget.js): off until the person turns it on
   },
   clockFormat: '24',
   clockTimezone: 'auto',
@@ -600,6 +602,14 @@ export function applyWidgetConfig() {
     );
   }
 
+  // the virtual machines' summary: its own module, only for someone who turned it on (or to take it away)
+  if (config.widgets.vms || document.getElementById('widget-vms')) {
+    import('./vm-widget.js').then(
+      (m) => m.drawVmWidget(config),
+      () => {}
+    );
+  }
+
   // Safely remove early-injected style now that all classes and styles are applied
   const earlyStyle = document.getElementById('kiboto-widgets-early-style');
   if (earlyStyle && earlyStyle.parentNode) {
@@ -650,6 +660,14 @@ export function syncWidgetSettingsUI() {
   if (chkDriveTemp) chkDriveTemp.checked = config.widgets.drive_temp !== false;
   if (chkNetDial) chkNetDial.checked = config.widgets.net_dial !== false;
   if (chkUpsGauge) chkUpsGauge.checked = config.widgets.ups_gauge !== false;
+  const chkVms = /** @type {HTMLInputElement | null} */ (document.getElementById('w-cfg-vms'));
+  if (chkVms) {
+    chkVms.checked = !!config.widgets.vms;
+    import('./vm-widget.js').then(
+      (m) => m.showVmWidgetChoice(document),
+      () => {}
+    );
+  }
 
   if (weatherCityInput && document.activeElement !== weatherCityInput) {
     weatherCityInput.value = config.weatherCity || '';
@@ -1866,6 +1884,7 @@ export function setupWidgetSettingsEvents() {
   const chkDriveTemp = /** @type {HTMLInputElement} */ (document.getElementById('w-cfg-drive-temp'));
   const chkNetDial = /** @type {HTMLInputElement} */ (document.getElementById('w-cfg-net-dial'));
   const chkUpsGauge = /** @type {HTMLInputElement} */ (document.getElementById('w-cfg-ups-gauge'));
+  const chkVms = /** @type {HTMLInputElement | null} */ (document.getElementById('w-cfg-vms'));
 
   const weatherUnitSelect = document.getElementById('widget-weather-unit-select');
   const resetBtn = document.getElementById('widget-reset-defaults-btn');
@@ -1907,6 +1926,7 @@ export function setupWidgetSettingsEvents() {
       drive_temp: chkDriveTemp ? chkDriveTemp.checked : true,
       net_dial: chkNetDial ? chkNetDial.checked : true,
       ups_gauge: chkUpsGauge ? chkUpsGauge.checked : true,
+      vms: chkVms ? chkVms.checked : !!(_config || loadWidgetConfig()).widgets.vms,
     };
     saveWidgetConfig({ widgets });
   };
@@ -1922,6 +1942,7 @@ export function setupWidgetSettingsEvents() {
   if (chkDriveTemp) chkDriveTemp.addEventListener('change', updateSubWidgets);
   if (chkNetDial) chkNetDial.addEventListener('change', updateSubWidgets);
   if (chkUpsGauge) chkUpsGauge.addEventListener('change', updateSubWidgets);
+  if (chkVms) chkVms.addEventListener('change', updateSubWidgets);
 
   if (weatherUnitSelect) {
     weatherUnitSelect.addEventListener('change', (e) => {

@@ -179,6 +179,8 @@
 
 /* ---------- phones ---------- */
 @media (max-width: 600px) {
+  .vmgt .btn-pill-toggle { min-height: 44px; }
+  .vmbr-link { display: flex; align-items: center; min-height: 44px; } /* its own line on a phone, a full-height target */
   #vm-manager-window .vmx-grid { grid-template-columns: 1fr; }
   #vm-manager-window .vmx-grid > .vmx-card { width: 100%; box-sizing: border-box; }
   #vm-manager-window .vmx-head { gap: 8px; padding: 12px 16px; }
@@ -436,6 +438,18 @@
 .vmov-facts dd > .is-mono { font-family: var(--font-mono); }
 .vmov-facts .vmx-link { flex: none; min-height: 32px; font-size: var(--kb-fs-sm); }
 .vmov-how summary { cursor: pointer; color: var(--kb-text-accent); font-weight: 700; }
+/* the guest tools put in from the page (guest-tools.js) */
+.vmov-left > [data-tools-slot]:empty { display: none; }
+.vmgt { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 12px; background: var(--kb-glaze-4); }
+.vmgt p { margin: 0; }
+.vmgt-h { margin: 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
+.vmgt-lines { padding-left: 0; list-style: none; }
+.vmgt-lines li { display: flex; align-items: center; gap: 8px; }
+.vmgt-lines code { flex: 1; min-width: 0; font-family: var(--font-mono); }
+.vmgt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vmgt-said { color: var(--kb-text-strong); }
+/* "Create a bridge…" under a network choice (edit-extra.js) */
+.vmbr-note { margin: 4px 0 0; }
 .vmov-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--kb-line-8); }
 .vmov-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .vmov-h h3 { margin: 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }

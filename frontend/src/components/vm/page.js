@@ -24,6 +24,7 @@ import {
   usageHtml,
 } from './page-overview.js';
 import { isRestarting } from './power.js';
+import { bindGuestTools, loadTools, toolsPanelHtml } from './guest-tools.js';
 import { mayManageVms, mayOpenConsole } from './rights.js';
 import { mountVmBackups } from './backups.js';
 import { mountDevices, mountSnapshots } from './page-sections.js';
@@ -180,6 +181,8 @@ async function drawSection(root, vm) {
   if (s === 'overview') {
     body.innerHTML = String(overviewBoardHtml(vm, pageState.extra || {}));
     bindTimeline(body, vm, () => readExtra(vm.id));
+    bindGuestTools(body, () => redrawTools(root));
+    loadTools(vm).then((fresh) => fresh && redrawTools(root));
     startPreview(body);
     loadUsage(vm, () => redrawUsage(root));
   } else if (s === 'settings') await mountSettings(body, vm, manage);
@@ -199,6 +202,13 @@ function drawPending(root, vm) {
   if (slot.dataset.drawn === markup) return;
   slot.dataset.drawn = markup;
   slot.innerHTML = markup;
+}
+
+/** The guest tools panel again, after the server answered or the disc went in. */
+function redrawTools(root) {
+  const vm = find(pageState.id);
+  const box = root.querySelector('#vmpg-body [data-tools-slot]');
+  if (vm && box) box.innerHTML = String(toolsPanelHtml(vm));
 }
 
 /** The usage cards again, after the range changed or the server answered for it. */

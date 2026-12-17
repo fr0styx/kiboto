@@ -25,6 +25,7 @@ import { openPlanEditor } from './backup-plans.js';
 import { openAllBackups } from './backups-all.js';
 import { LAYOUTS } from './layouts.js';
 import { oldCopiesHtml, openPlaceDialog, removeOldCopies } from './move-place.js';
+import { bindBridgeLink, mayMakeBridge } from './edit-extra.js';
 
 const errText = (err) => err?.message || err?.detail || '';
 const root = () => /** @type {HTMLElement | null} */ (document.getElementById('vm-settings'));
@@ -229,7 +230,8 @@ function networkCard(house, admin) {
       admin,
       t('vmset.network', 'Network for new machines')
     )}
-      <span class="vmx-hint">${t('vmhs.net_catalog', 'Some catalog systems choose for themselves: Home Assistant joins the home network.')}</span>`
+      <span class="vmx-hint">${t('vmhs.net_catalog', 'Some catalog systems choose for themselves: Home Assistant joins the home network.')}</span>
+      ${!home && mayMakeBridge() ? html`<button type="button" class="vmx-link vmbr-link" data-make-bridge>${t('vmbr.make', 'Create a bridge…')}</button>` : ''}`
   );
 }
 
@@ -755,6 +757,7 @@ function onClick(el, target) {
 function bind(el) {
   if (el.dataset.bound) return;
   el.dataset.bound = '1';
+  bindBridgeLink(el); // "Create a bridge…" under the network for new machines
   el.addEventListener('click', (e) => onClick(el, /** @type {HTMLElement} */ (e.target)));
   el.addEventListener('change', (e) => {
     const input = /** @type {HTMLInputElement} */ (e.target);

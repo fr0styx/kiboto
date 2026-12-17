@@ -41721,6 +41721,86 @@
     "title": "GuardSettings",
     "type": "object"
    },
+   "GuestDiscReply": {
+    "description": "The guest tools disc was put in the machine.",
+    "properties": {
+     "disc": {
+      "description": "The disc's file name.",
+      "title": "Disc",
+      "type": "string"
+     },
+     "exe": {
+      "description": "The file to run from the disc.",
+      "title": "Exe",
+      "type": "string"
+     },
+     "inserted_now": {
+      "description": "It is in the running machine now; else from its next start.",
+      "title": "Inserted Now",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "disc",
+     "inserted_now",
+     "exe"
+    ],
+    "title": "GuestDiscReply",
+    "type": "object"
+   },
+   "GuestToolsReply": {
+    "description": "How the guest tools go into this machine.",
+    "properties": {
+     "command": {
+      "default": "",
+      "description": "The one line that installs the agent and turns it on (Linux, family known).",
+      "title": "Command",
+      "type": "string"
+     },
+     "commands": {
+      "description": "Every family's line, when the family is not known.",
+      "items": {
+       "type": "string"
+      },
+      "title": "Commands",
+      "type": "array"
+     },
+     "disc": {
+      "default": "",
+      "description": "Windows: the guest tools disc's file name on this NAS; empty when it is not here.",
+      "title": "Disc",
+      "type": "string"
+     },
+     "disc_in": {
+      "default": false,
+      "description": "Windows: the machine is set to have that disc in its second CD drive.",
+      "title": "Disc In",
+      "type": "boolean"
+     },
+     "exe": {
+      "default": "",
+      "description": "Windows: the file to run from the disc.",
+      "title": "Exe",
+      "type": "string"
+     },
+     "family": {
+      "default": "",
+      "description": "apt, dnf, zypper or apk when the Linux system is known, else empty.",
+      "title": "Family",
+      "type": "string"
+     },
+     "system": {
+      "description": "linux, windows, bsd or other: the machine's kind of system.",
+      "title": "System",
+      "type": "string"
+     }
+    },
+    "required": [
+     "system"
+    ],
+    "title": "GuestToolsReply",
+    "type": "object"
+   },
    "HandledIn": {
     "properties": {
      "handled": {
@@ -157914,6 +157994,106 @@
      }
     },
     "summary": "Remove Kept Copy",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/guest-tools": {
+   "get": {
+    "description": "How to put the guest tools in: the line to paste into a Linux machine's terminal for its\nfamily of systems (apt, dnf, zypper, apk), or for Windows the guest tools disc and its file.",
+    "operationId": "get_guest_tools_api_v1_vms__vm_id__guest_tools_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GuestToolsReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Guest Tools",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/guest-tools/disc": {
+   "post": {
+    "description": "Puts the guest tools disc (virtio-win, from the catalog) into a Windows machine's second CD\ndrive: at once when the running machine has a drive for it, and from every start after. 409\nvm_tools_disc_missing when the disc is not on this NAS yet (download it from the catalog first).",
+    "operationId": "insert_guest_tools_disc_api_v1_vms__vm_id__guest_tools_disc_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GuestDiscReply"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Insert Guest Tools Disc",
     "tags": [
      "Virtual Machines"
     ],

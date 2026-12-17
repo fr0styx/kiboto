@@ -12,7 +12,7 @@ import { signedUrl } from '../../signed-url.js';
 import { formatNumber } from '../../format.js';
 import { vmState } from './state.js';
 import { connectItems, hasScreen, osHue, osLetter } from './card.js';
-import { agentInstallLines } from './details.js';
+import { toolsPanelHtml } from './guest-tools.js';
 import { usageHtml } from './usage.js';
 import { snapshotList } from './power.js';
 import { askRevert, snapKind } from './snapshot-words.js';
@@ -139,15 +139,6 @@ export function factGridHtml(vm, lastBackup = '') {
   )}</dl>`;
 }
 
-/** The guest tools' install commands, folded, when they do not run inside. */
-function toolsHowHtml(vm) {
-  const agent = agentOf(vm);
-  if (!isRunning(vm) || agent?.connected) return '';
-  return html`<details class="vmov-how"><summary>${t('vmcv.tools_how', 'How to install the guest tools')}</summary>
-    <p>${t('vmx.agent_missing', 'The guest tools are not running inside. Install them for clean shutdowns, consistent snapshots and a shared clipboard:')}</p>
-    <ul class="vmx-cmds">${agentInstallLines(vm).map((line) => html`<li><code translate="no">${line}</code></li>`)}</ul></details>`;
-}
-
 function cadenceWords(c) {
   if (c === 'hourly') return t('vmcv.cad_hourly', 'hourly');
   if (c === 'weekly') return t('vmcv.cad_weekly', 'weekly');
@@ -217,7 +208,7 @@ export function overviewBoardHtml(vm, extra = {}) {
           : ''
       }
       ${factGridHtml(vm, extra.lastBackup || '')}
-      ${toolsHowHtml(vm)}
+      <div data-tools-slot>${toolsPanelHtml(vm)}</div>
       ${
         ways.length
           ? html`<div class="vmov-ways"><span class="vmx-muted">${t('vmpg.ways_in', 'Other ways in')}</span>

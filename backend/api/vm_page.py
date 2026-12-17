@@ -1,11 +1,12 @@
 """What a machine's page reads and does beyond its record: the usage graphs for 1 h / 24 h / 7 days
-(vm_stats keeps them on the system disk) and Undo changes for settings that wait for a restart
-(vm_pending). Included before backend/api/vms.py with the other /vms routers.
+(vm_stats keeps them on the system disk), Undo changes for settings that wait for a restart
+(vm_pending), and putting the guest tools in (vm_guest_tools). Included before backend/api/vms.py with the other /vms routers.
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -86,3 +87,70 @@ async def undo_vm_changes(vm_id: VmId):
         )
     running = vm.get("state") in vm_qemu.ALIVE_STATES
     return VmUndoReply(undone=undone, vm=vm_view.light(vm, running))
+
+
+# ---- the guest tools: put them in from the machine's page (vm_guest_tools) ----
+
+MANAGE = [Depends(require_scope("vms:manage", "system:config"))]
+
+
+class GuestToolsReply(BaseModel):
+    """How the guest tools go into this machine."""
+
+    system: str = Field(..., description="linux, windows, bsd or other: the machine's kind of system.")
+    family: str = Field("", description="apt, dnf, zypper or apk when the Linux system is known, else empty.")
+    command: str = Field("", description="The one line that installs the agent and turns it on (Linux, family known).")
+    commands: list[str] = Field(default_factory=list, description="Every family's line, when the family is not known.")
+    disc: str = Field(
+        "", description="Windows: the guest tools disc's file name on this NAS; empty when it is not here."
+    )
+    disc_in: bool = Field(False, description="Windows: the machine is set to have that disc in its second CD drive.")
+    exe: str = Field("", description="Windows: the file to run from the disc.")
+
+
+class GuestDiscReply(BaseModel):
+    """The guest tools disc was put in the machine."""
+
+    disc: str = Field(..., description="The disc's file name.")
+    inserted_now: bool = Field(..., description="It is in the running machine now; else from its next start.")
+    exe: str = Field(..., description="The file to run from the disc.")
+
+
+@router.get("/{vm_id}/guest-tools", dependencies=MANAGE, response_model=GuestToolsReply)
+def get_guest_tools(vm_id: VmId):
+    """How to put the guest tools in: the line to paste into a Linux machine's terminal for its
+    family of systems (apt, dnf, zypper, apk), or for Windows the guest tools disc and its file."""
+    from backend.services import vm_guest_tools, vm_host
+
+    return GuestToolsReply(**vm_guest_tools.how(_find(vm_id), vm_host.scan_isos))
+
+
+@router.post("/{vm_id}/guest-tools/disc", dependencies=MANAGE, response_model=GuestDiscReply)
+def insert_guest_tools_disc(vm_id: VmId):
+    """Puts the guest tools disc (virtio-win, from the catalog) into a Windows machine's second CD
+    drive: at once when the running machine has a drive for it, and from every start after. 409
+    vm_tools_disc_missing when the disc is not on this NAS yet (download it from the catalog first)."""
+    from backend.errors import ApiError
+    from backend.services import vm_guest_tools, vm_host, vm_qemu, vm_store
+
+    vm = _find(vm_id)
+    if str(vm.get("os_family") or "") != "windows":
+        raise ApiError(400, "The guest tools disc is for Windows machines.", "vm_tools_not_windows")
+    found = vm_guest_tools.disc_file(vm_host.scan_isos())
+    path = vm_store._confined(found, vm_store._vm_iso_roots(), "file") if found else None
+    if not path:
+        raise ApiError(
+            409,
+            "The guest tools disc is not on this NAS yet: download it from the catalog first.",
+            "vm_tools_disc_missing",
+            extra={"catalog_id": vm_guest_tools.DISC_ID},
+        )
+    vm_qemu.save_fields(vm_id, {"driver_iso_path": path})
+    now = vm_qemu.is_qemu_process_alive(vm_id) and vm_guest_tools.insert_now(vm_id, path, vm_qemu.qmp_engine.execute)
+    add_event(
+        "info",
+        "VM Updated",
+        f"VM '{vm.get('name')}': the guest tools disc was put in.",
+        event_text("vm_updated", name=vm.get("name")),
+    )
+    return GuestDiscReply(disc=os.path.basename(path), inserted_now=bool(now), exe=vm_guest_tools.TOOLS_EXE)

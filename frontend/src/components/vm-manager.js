@@ -319,7 +319,7 @@ export async function loadVmDashboard() {
     const [tel, list] = await Promise.all([api.get('/api/vms/telemetry'), api.get('/api/vms')]);
     vmState.telemetry = tel;
     vmState.list = Array.isArray(list) ? list : [];
-    vmState.bridges = Array.isArray(tel?.bridges) && tel.bridges.length ? tel.bridges : ['br0'];
+    vmState.bridges = Array.isArray(tel?.bridges) ? tel.bridges : []; // none known: the private network alone
     vmState.loaded = true;
     showLoadState('ready');
     renderTelemetry(tel);

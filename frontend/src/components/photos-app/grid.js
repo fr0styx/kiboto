@@ -9,6 +9,7 @@ import { formatDate } from '../../format.js';
 import { showConfirmToast } from '../../toast.js';
 import { thumbUrl } from './api.js';
 import { isPicture } from '../image-viewer/formats.js';
+import { movingAttr, movingBadgeHtml } from './moving.js';
 
 /**
  * @typedef {{path: string, name: string, file_id?: number|null, thumb?: boolean, asleep?: boolean,
@@ -78,6 +79,12 @@ export function tileLabel(/** @type {Photo} */ p) {
   return p.asleep ? t('photos.tile_asleep', '{name}, on a drive that is asleep', { name }) : name;
 }
 
+/** A tile that may hold a moving picture carries its file's key (moving.js looks at it, plays it). */
+export const movingAttrHtml = (/** @type {Photo} */ p) => {
+  const key = movingAttr(p);
+  return key ? html` data-mv="${key}"` : '';
+};
+
 export function tileHtml(
   /** @type {Photo} */ p,
   /** @type {number} */ i,
@@ -93,8 +100,8 @@ export function tileHtml(
     mark && p.asleep
       ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="${MOON}" /></svg></span>`
       : '';
-  return html`<button type="button" class="${cls}" data-i="${i}" aria-label="${label}" title="${p.name}"${pressed}>
-    ${picture}<svg class="zi pa-tile-ph" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>${moon}${rawBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span>
+  return html`<button type="button" class="${cls}" data-i="${i}" aria-label="${label}" title="${p.name}"${pressed}${movingAttrHtml(p)}>
+    ${picture}<svg class="zi pa-tile-ph" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>${moon}${rawBadgeHtml(p)}${movingBadgeHtml(p)}<span class="pa-tcheck" aria-hidden="true"></span>
   </button>`;
 }
 

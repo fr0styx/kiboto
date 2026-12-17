@@ -44,6 +44,7 @@ import {
   tabsHtml,
 } from './nav.js';
 import { SEL, chooseClick, chooseDay, drawBar, selecting, startSelect, stopSelect, useHooks } from './select.js';
+import { watchMoving } from './moving.js';
 import '../../styles/photos-app-lazy.css';
 import { signedUrl } from '../../signed-url.js';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
@@ -172,6 +173,7 @@ function ensureWindow() {
     const q = /** @type {HTMLInputElement} */ (w.querySelector('[data-pa-search] input')).value.trim();
     if (q) search(q);
   });
+  watchMoving(w); // a moving picture plays in its tile on hover or focus (computers only)
   w.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !selecting()) return;
     e.stopPropagation(); // Escape leaves choosing, not the window

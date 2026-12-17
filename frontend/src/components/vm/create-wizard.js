@@ -14,7 +14,7 @@ import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { followVmJob, jobDetail } from './jobs.js';
 import { loadIsos } from './isos.js';
-import { networkChoices } from './edit-extra.js';
+import { bindBridgeLink, bridgeNoteHtml, networkChoices } from './edit-extra.js';
 import {
   defaultNetwork,
   isoDir,
@@ -407,6 +407,7 @@ function stepSize(s) {
             networkUnusableWords(n) ? html`<small class="vmx-hint">${networkUnusableWords(n)}</small>` : ''
           }</span></label>`
       )}
+      ${bridgeNoteHtml(nets)}
     </fieldset>
     <fieldset class="vmx-choices"><legend>${t('vmx.share_title', 'Share a NAS folder')}</legend>
       ${
@@ -805,6 +806,7 @@ export function openVmCreateWizard(opts = {}) {
       <button type="button" class="btn-pill-toggle is-small is-primary" data-wiz="create">${t('vmx.create_go', 'Create')}</button>`,
   });
   modal.dataset.wizard = '1';
+  bindBridgeLink(modal); // "Create a bridge…" under the network choice
   const stepBox = /** @type {HTMLElement} */ (modal.querySelector('.vmx-wiz-step'));
   const problem = /** @type {HTMLElement} */ (modal.querySelector('.vmx-wiz-problem'));
   const btn = (k) => /** @type {HTMLButtonElement} */ (modal.querySelector(`.vmx-dlg-foot > [data-wiz="${k}"]`));

@@ -6,9 +6,11 @@
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { vmState } from './state.js';
+import { userMay } from './rdp-offer.js';
 import { autostartOf, bootOf, networkChoiceWords, networkOf } from './words.js';
 
-/** The networks to offer: the server's list, else the bridges the host has plus the private one. */
+/** The networks to offer: the server's list, else the bridges the host has plus the private one;
+ *  with no bridge known, the private one alone (never a bridge that may not be there). */
 export function networkChoices(vm = null) {
   let nets = Array.isArray(vmState.networks) && vmState.networks.length ? vmState.networks : null;
   if (!nets) {
@@ -18,6 +20,56 @@ export function networkChoices(vm = null) {
   const current = vm ? currentNetwork(vm) : '';
   if (current && !nets.some((n) => n.id === current)) nets = [...nets, { id: current, kind: '' }];
   return nets;
+}
+
+/** Whether this person may make a network bridge (Settings › Network › Ports and wiring checks
+ *  system:config). An account not known yet gets no link: it would lead to a page it can't use. */
+export const mayMakeBridge = (user = /** @type {any} */ (globalThis).kibotoUser) => userMay('system:config', user);
+
+/** Whether a list of networks has a bridge besides the private network. */
+export const hasBridge = (nets) => (nets || []).some((n) => n && n.id !== 'nat');
+
+/** Under a network choice: with no bridge, that the home network needs one; and "Create a bridge…"
+ *  for those who may make one (it opens Settings where bridges are made). "" when neither applies. */
+export function bridgeNoteHtml(nets, user = undefined) {
+  const may = mayMakeBridge(user);
+  const none = !hasBridge(nets);
+  if (!none && !may) return '';
+  const words = !none
+    ? ''
+    : may
+      ? t(
+          'vmbr.none',
+          'The home network needs a network bridge first. Until there is one, machines use the private network.'
+        )
+      : t(
+          'vmbr.none_ask',
+          'The home network needs a network bridge first: someone who looks after this NAS makes one in Settings.'
+        );
+  return html`<p class="vmx-hint vmbr-note">${words}${
+    may
+      ? html` <button type="button" class="vmx-link vmbr-link" data-make-bridge>${t('vmbr.make', 'Create a bridge…')}</button>`
+      : ''
+  }</p>`;
+}
+
+/** Opens Settings › Network › Ports and wiring, where bridges are made. A dialog over the page (the
+ *  settings of a machine) closes first, or Settings would open behind it; a new machine's flow that
+ *  fills the VM window stays as it is. */
+export function openBridgeSettings(from = null) {
+  const dialog = from?.closest('.smart-modal-backdrop:not(.is-page)');
+  /** @type {HTMLElement | null} */ (dialog?.querySelector('.vmx-close, #vm-edit-modal-close') || null)?.click();
+  /** @type {any} */ (window).openManagementSection?.('settings/network/wiring');
+}
+
+/** Wires "Create a bridge…" inside `root`, once. */
+export function bindBridgeLink(root) {
+  if (!root || root.dataset.bridgeLink) return;
+  root.dataset.bridgeLink = '1';
+  root.addEventListener('click', (e) => {
+    const link = /** @type {HTMLElement} */ (e.target).closest('[data-make-bridge]');
+    if (link) openBridgeSettings(/** @type {HTMLElement} */ (link));
+  });
 }
 
 /** The network id a machine is set to ("nat" for the private one). */
@@ -47,6 +99,7 @@ export function editExtraHtml(vm) {
       <label class="vme-xs-bold-muted" for="vm-edit-network">${t('vmx.f_network', 'Network')}</label>
       <select id="vm-edit-network" class="tz-select vmx-select">${networkOptionsHtml(networkChoices(vm), currentNetwork(vm))}</select>
       <p class="vmx-hint">${t('vmx.net_edit_hint', 'Used from its next start. On the home network it gets an address from your router, like any other device.')}</p>
+      ${bridgeNoteHtml(networkChoices(vm))}
     </div>
     <div>
       <label class="vme-xs-bold-muted" for="vm-edit-disk-bus">${t('vmx.bus_label', 'How the system disk is connected')}</label>
@@ -81,6 +134,7 @@ export function editExtraHtml(vm) {
 
 /** Wires the block: Secure Boot follows the firmware choice. */
 export function bindEditExtra(modal) {
+  bindBridgeLink(modal);
   const sb = /** @type {HTMLInputElement | null} */ (modal.querySelector('#vm-edit-secure-boot'));
   modal.querySelectorAll('input[name="vm-edit-firmware"]').forEach((r) =>
     r.addEventListener('change', () => {

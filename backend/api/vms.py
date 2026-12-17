@@ -1765,13 +1765,17 @@ _START_KEEPS = (
 
 
 async def _shut_down(vm_id: str, target_vm: dict[str, Any]) -> dict[str, Any]:
-    """Presses the machine's power button and never ends its process. Returns the fields to save:
-    "stopped" when it is off within a moment, else "shutting_down" with the time of asking."""
+    """Asks the system inside to power off through its guest tools when they answer, else presses
+    the machine's power button; never ends its process. Returns the fields to save: "stopped" when
+    it is off within a moment, else "shutting_down" with the time of asking."""
+    from backend.services import vm_guest_tools
+
     if not await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id):
         return {"state": "stopped", "uptime_seconds": 0, "ip_address": ""}
     if target_vm.get("state") == "paused":
         await asyncio.to_thread(vm_qemu._qmp_command, vm_id, "cont")  # a frozen machine hears nothing
-    if not await asyncio.to_thread(vm_qemu.ask_to_shut_down, vm_id):
+    inside = await asyncio.to_thread(vm_guest_tools.ask_shutdown, vm_id)
+    if not inside and not await asyncio.to_thread(vm_qemu.ask_to_shut_down, vm_id):
         raise HTTPException(
             status_code=409,
             detail=(

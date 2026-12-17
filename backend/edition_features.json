@@ -541,6 +541,11 @@
    "linux": "check",
    "os": "check"
   },
+  "photos_moving_tiles": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "photos_people": {
    "beside": "yes",
    "linux": "yes",
@@ -736,7 +741,17 @@
    "linux": "yes",
    "os": "yes"
   },
+  "vm_desktop_widget": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_free_space": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
+  "vm_guest_tools_install": {
    "beside": "check",
    "linux": "check",
    "os": "check"
