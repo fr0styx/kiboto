@@ -154,7 +154,6 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-b-ffffff2e: initial;
   --lt-b-ffffff33: initial;
   --lt-b-ffffff40: initial;
-  --lt-b-ffffff47: initial;
   --lt-r-000000ff: initial;
   --lt-r-00f0ff33: initial;
   --lt-r-0d1617ff: initial;
@@ -219,5 +218,4 @@ body.theme-light:not(.lcd-direct) #mini-lcd-canvas, body.theme-light:not(.lcd-di
   --lt-t-fde68aff: initial;
   --lt-t-ff6b6bff: initial;
   --lt-t-ffffff33: initial;
-  --lt-t-ffffff4c: initial;
 }

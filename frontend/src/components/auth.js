@@ -28,6 +28,20 @@ let _clockInterval = null;
 // The second step of an unlock is on screen: its code goes to /api/auth/unlock, for this same session
 let _unlockStep = false;
 let _timeoutAtLock = '';
+let _ssoLoaded = false;
+
+function ensureSsoLogin() {
+  if (_ssoLoaded) return;
+  _ssoLoaded = true;
+  import('./sso.js')
+    .then((m) => m.initSsoLogin())
+    .then((ok) => {
+      if (ok === false) _ssoLoaded = false;
+    })
+    .catch(() => {
+      _ssoLoaded = false;
+    }); // M6
+}
 
 const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours default (can be set to Never / 7d in UI)
 
@@ -56,7 +70,9 @@ export function initAuth() {
   const dock = document.getElementById('os-dock-container');
   const loginBtn = document.getElementById('login-btn');
   const loginPwd = document.getElementById('login-password');
-  import('./sso.js').then((m) => m.initSsoLogin()).catch(() => {}); // M6
+  if (!auth.hasToken?.() || (typeof window !== 'undefined' && window.location.search.includes('sso_error='))) {
+    ensureSsoLogin();
+  }
   const loginUser = /** @type {HTMLInputElement} */ (document.getElementById('login-username'));
 
   // Handle auth:required
@@ -66,6 +82,7 @@ export function initAuth() {
     if (overlay) {
       overlay.style.removeProperty('opacity');
       overlay.style.display = 'flex';
+      ensureSsoLogin();
       if (!_formDrawn) {
         _formDrawn = true;
         renderLoginChooser();
@@ -982,6 +999,7 @@ function showSignIn() {
   if (overlay) {
     overlay.style.removeProperty('opacity');
     overlay.style.display = 'flex';
+    ensureSsoLogin();
     _formDrawn = true;
     renderLoginChooser({ forceChooser: true });
   }

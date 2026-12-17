@@ -47,14 +47,23 @@ export function setHtml(el, html) {
   }
 }
 
+const _localClockFmtCache = new Map();
+
 export function getLocalClock(tz, fmt) {
   try {
-    const formatter = new Intl.DateTimeFormat([], {
-      timeZone: tz || 'America/New_York',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: fmt === '12',
-    });
+    const zone = tz || 'America/New_York';
+    const key = `${zone}|${fmt === '12' ? '12' : '24'}`;
+    let formatter = _localClockFmtCache.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat([], {
+        timeZone: zone,
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: fmt === '12',
+      });
+      if (_localClockFmtCache.size > 16) _localClockFmtCache.clear();
+      _localClockFmtCache.set(key, formatter);
+    }
     return formatter.format(new Date());
   } catch (e) {
     const d = new Date();
@@ -724,7 +733,20 @@ export function statsView(raw) {
   return view;
 }
 
-export function applyStats(raw) {
+/** True when the front-panel console DOM (#console-window / #screen) is actually shown. */
+export function isConsoleVisible() {
+  if (typeof document === 'undefined' || !document.body?.classList.contains('phone-shell')) return true;
+  if ($('screen')?.closest('.fsapp.open')) return true;
+  const overlay = $('console-modal-overlay');
+  if (!overlay) return false;
+  return (
+    overlay.classList.contains('open') &&
+    !overlay.classList.contains('window-minimized') &&
+    overlay.style.display !== 'none'
+  );
+}
+
+export function applyStats(raw, { force = false } = {}) {
   let s = raw;
   try {
     if (s && s.remotes_event) {
@@ -739,26 +761,7 @@ export function applyStats(raw) {
     if (typeof document !== 'undefined' && document.hidden && !state.isLcdDirect) {
       return;
     }
-    // the console's light bar shows what the real one does: the settings, or an alert, a copy or the night
-    if (s.lightbar) renderLightbar($('virtual-chassis-lightbar'), s.lightbar, { offOpacity: 0.15 });
-    // Always refresh the clock to keep time accurate to the minute
-    setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
-
-    // Sync theme and custom accents across SSE broadcast
-    if (s.client_preferences && s.client_preferences.lcd_theme) {
-      const srvTheme = s.client_preferences.lcd_theme;
-      const srvAccent = s.client_preferences.lcd_custom_accent || '';
-      const srvClarity = s.client_preferences.lcd_text_clarity !== 'false';
-      if (state.isLcdDirect) {
-        if (
-          srvTheme !== state.lcdTheme ||
-          srvAccent !== (state.lcdCustomAccent || '') ||
-          srvClarity !== state.lcdTextClarity
-        ) {
-          applyLcdTheme(srvTheme, srvAccent, srvClarity);
-        }
-      }
-    }
+    const consoleVisible = isConsoleVisible();
 
     if (s.layout) {
       const layoutVer = s.layout.version;
@@ -784,14 +787,37 @@ export function applyStats(raw) {
               localStorage.setItem('screen_layout_style', s.layout.style);
             } catch (e) {}
           }
-          syncScreenLayoutStyle();
+          if (consoleVisible) syncScreenLayoutStyle();
         }
-        applyDashboardLayout();
+        if (consoleVisible) applyDashboardLayout();
       }
     }
 
-    // If telemetry hasn't changed and this isn't the first render, skip heavy DOM updates
-    if (!changed && state.latestStats) {
+    if (consoleVisible) {
+      // the console's light bar shows what the real one does: the settings, or an alert, a copy or the night
+      if (s.lightbar) renderLightbar($('virtual-chassis-lightbar'), s.lightbar, { offOpacity: 0.15 });
+      // Always refresh the clock to keep time accurate to the minute
+      setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
+
+      // Sync theme and custom accents across SSE broadcast
+      if (s.client_preferences && s.client_preferences.lcd_theme) {
+        const srvTheme = s.client_preferences.lcd_theme;
+        const srvAccent = s.client_preferences.lcd_custom_accent || '';
+        const srvClarity = s.client_preferences.lcd_text_clarity !== 'false';
+        if (state.isLcdDirect) {
+          if (
+            srvTheme !== state.lcdTheme ||
+            srvAccent !== (state.lcdCustomAccent || '') ||
+            srvClarity !== state.lcdTextClarity
+          ) {
+            applyLcdTheme(srvTheme, srvAccent, srvClarity);
+          }
+        }
+      }
+    }
+
+    // If telemetry hasn't changed and this isn't the first render or forced refresh, skip heavy DOM updates
+    if (!force && !changed && state.latestStats) {
       return;
     }
     if (s.events) renderEventLog(s.events);
@@ -804,6 +830,31 @@ export function applyStats(raw) {
     } else if (s.security) {
       clearDefaultPwdWarning();
     }
+
+    if (!state.isLcdDirect) {
+      updateCopyToast(s.copy_state);
+    }
+
+    updateUnraidTelemetry(s.unraid);
+    updateHardwareTelemetry(s);
+
+    if (!state.isLcdDirect) {
+      if (typeof window.__updateManagementTelemetry === 'function') window.__updateManagementTelemetry(s); // set when Mission Control loads (FE-02)
+      KibotoEventBus.emit('stats_tick', s);
+      const drawerOpen = document.body.classList.contains('drawer-is-open');
+      const hwdOpen = document.body.classList.contains('hwd-is-open');
+      const hwPaneEl = document.getElementById('mgmt-sec-hardware');
+      const hwPaneOpen = Boolean(hwPaneEl && hwPaneEl.style.display !== 'none' && !hwPaneEl.hidden);
+      if (consoleVisible || drawerOpen || hwdOpen || hwPaneOpen) {
+        updateRowTelemetryBadges(s);
+        updateFanCurveWorkstation(s);
+      }
+      if (drawerOpen) {
+        syncMiniPreviewTelemetry();
+      }
+    }
+
+    if (!consoleVisible) return;
 
     setText($('nasName'), s.name);
     setText($('drawer-nas-name'), s.name ? s.name.toUpperCase() : '');
@@ -868,23 +919,7 @@ export function applyStats(raw) {
     }
 
     updateMediaSlots(s.media_slots);
-    if (!state.isLcdDirect) {
-      updateCopyToast(s.copy_state);
-    }
-
-    updateUnraidTelemetry(s.unraid);
-    updateHardwareTelemetry(s);
     updateLcdPages(s);
-
-    if (!state.isLcdDirect) {
-      if (typeof window.__updateManagementTelemetry === 'function') window.__updateManagementTelemetry(s); // set when Mission Control loads (FE-02)
-      KibotoEventBus.emit('stats_tick', s);
-      updateRowTelemetryBadges(s);
-      updateFanCurveWorkstation(s);
-      if (document.body.classList.contains('drawer-is-open')) {
-        syncMiniPreviewTelemetry();
-      }
-    }
 
     // Kids and guests get no disks in their stats (SEC-33)
     let anyWarn =

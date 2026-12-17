@@ -222,7 +222,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-b-ffffff2e: var(--kb-pressed);
   --lt-b-ffffff33: var(--kb-pressed);
   --lt-b-ffffff40: var(--kb-pressed);
-  --lt-b-ffffff47: var(--kb-pressed);
   --lt-r-000000ff: var(--kb-stroke-4);
   --lt-r-00f0ff33: var(--kb-stroke-4);
   --lt-r-0d1617ff: var(--kb-stroke-4);
@@ -287,7 +286,6 @@ body.theme-light:not(.lcd-direct) {
   --lt-t-fde68aff: var(--role-warning-text);
   --lt-t-ff6b6bff: var(--role-danger-text);
   --lt-t-ffffff33: var(--role-n9);
-  --lt-t-ffffff4c: var(--role-n9);
   /* the semantic tokens (UX-10) */
   --kb-glaze-10: var(--kb-pressed);
   --kb-glaze-12: var(--kb-pressed);

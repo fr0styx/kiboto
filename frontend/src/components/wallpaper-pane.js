@@ -64,7 +64,7 @@ function storeChoice(choice) {
  */
 export function chooseWallpaper(choice) {
   storeChoice(choice || '');
-  applyWallpaperChoice(_view);
+  applyWallpaperChoice(_view, { force: true });
   const selectDropdown = /** @type {HTMLSelectElement} */ (document.getElementById('wallpaper-select'));
   if (selectDropdown) selectDropdown.value = (choice || '').startsWith('shared:') ? choice.slice(7) : '';
   if (!choice) {
@@ -99,7 +99,7 @@ export async function setHouseholdDefault(filename) {
         : t('wpown.toast_household_gradient', 'The household default is now the theme gradient'),
       'success'
     );
-    await loadWallpapers();
+    await loadWallpapers({ force: true });
   } catch (err) {
     showToast(t('toast.failed_to_save_wallpaper_setting', 'Failed to save wallpaper setting'), 'error');
   }
@@ -132,7 +132,7 @@ export async function renameWallpaper(oldName, own = false) {
           );
           const kind = own ? 'mine' : 'shared';
           followChoice(`${kind}:${oldName}`, `${kind}:${data.new_name}`);
-          await loadWallpapers();
+          await loadWallpapers({ force: true });
         } else {
           showToast(
             t('toast.rename_failed', 'Rename failed: {error}', {
@@ -162,7 +162,7 @@ export async function deleteWallpaper(filename, own = false) {
         await api.delete(`/api/wallpapers/${encodeURIComponent(filename)}${own ? '?own=true' : ''}`);
         followChoice(`${own ? 'mine' : 'shared'}:${filename}`, '');
         showToast(t('toast.wallpaper_deleted', 'Wallpaper deleted'), 'success');
-        await loadWallpapers();
+        await loadWallpapers({ force: true });
       } catch (err) {
         showToast(t('toast.delete_failed', 'Delete failed: {error}', { error: err.message }), 'error');
       }
@@ -490,7 +490,7 @@ export async function uploadAndApplyWallpaper(file, { shared = uploadToShared() 
           own: !shared,
         });
         if (!data || !data.success) throw new Error((data && data.error) || 'Upload error');
-        await loadWallpapers();
+        await loadWallpapers({ force: true });
         if (data.filename) chooseWallpaper(`${shared ? 'shared' : 'mine'}:${data.filename}`);
         showToast(
           t('toast.wallpaper_uploaded_applied', 'Wallpaper uploaded & applied: {filename}', {
@@ -524,7 +524,7 @@ export function initWallpaperPane() {
   const renameBtn = document.getElementById('wallpaper-rename-btn');
   const galleryEl = document.getElementById('wallpaper-gallery-grid');
 
-  loadWallpapers();
+  loadWallpapers({ force: true });
   initWallpaperReadabilityControls();
   initGlassControls();
 
@@ -548,9 +548,9 @@ export function initWallpaperPane() {
     selectDropdown.addEventListener('change', (e) => {
       const val = /** @type {HTMLInputElement} */ (e.target).value;
       if (val) {
-        setWallpaper(resolveWallpaper(`shared:${val}`, { ..._view, files: [val] }).url, val);
+        setWallpaper(resolveWallpaper(`shared:${val}`, { ..._view, files: [val] }).url, val, { force: true });
       } else {
-        setWallpaper(null);
+        setWallpaper(null, null, { force: true });
       }
     });
   }

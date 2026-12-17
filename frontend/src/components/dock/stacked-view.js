@@ -6,7 +6,16 @@
 // layout lives in the responsive stylesheets, which a desktop never loads up front: turning the
 // view on loads them first, so the screen is never left without its layout.
 import { t } from '../../i18n.js';
-import { COMPACT_MAX, RESPONSIVE_QUERY, TABLET_MAX, ensureResponsiveStyles, isPhone } from '../../device.js';
+import {
+  COMPACT_MAX,
+  RESPONSIVE_QUERY,
+  SHORT_TOUCH_QUERY,
+  TABLET_MAX,
+  ensureResponsiveStyles,
+  ensureStackedModeStyles,
+  isPhone,
+  isShortTouch,
+} from '../../device.js';
 
 export const STACKED_STORE = 'kiboto_mobile_mode';
 
@@ -67,9 +76,13 @@ export function initStackedViewToggle({ onEnter = () => {}, onLeave = () => {} }
     if (btn) btn.hidden = !stackedViewHelps();
   };
 
+  const needsStackedCss = () => window.innerWidth > COMPACT_MAX || isShortTouch();
+  const loadStackedCss = () => (needsStackedCss() ? ensureStackedModeStyles() : Promise.resolve(true));
+
   const startOn = stackedViewAtStart();
   if (startOn) {
     ensureResponsiveStyles();
+    if (needsStackedCss()) ensureStackedModeStyles();
     document.body.classList.add('mobile-mode');
     btn?.classList.add('active');
   }
@@ -85,12 +98,21 @@ export function initStackedViewToggle({ onEnter = () => {}, onLeave = () => {} }
     }
     // the stacked layout must be in place before the class turns it on
     if ((await ensureResponsiveStyles()) === false) return;
+    if ((await loadStackedCss()) === false) return;
     writeStore('1');
     setTitle(true);
     apply(true);
   });
 
   const mq = typeof window.matchMedia === 'function' ? window.matchMedia(RESPONSIVE_QUERY) : null;
+  const wideMq =
+    typeof window.matchMedia === 'function' ? window.matchMedia(`(min-width: ${COMPACT_MAX + 1}px)`) : null;
+  const shortMq = typeof window.matchMedia === 'function' ? window.matchMedia(SHORT_TOUCH_QUERY) : null;
+  const syncStackedCss = () => {
+    if (document.body.classList.contains('mobile-mode') && needsStackedCss()) {
+      ensureStackedModeStyles();
+    }
+  };
   const onChange = () => {
     showButton();
     // grown past tablet width with a mouse: no button to leave by, so leave now
@@ -98,9 +120,16 @@ export function initStackedViewToggle({ onEnter = () => {}, onLeave = () => {} }
       writeStore(null);
       setTitle(false);
       apply(false);
+    } else {
+      syncStackedCss();
     }
   };
-  if (mq && typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
-  else if (mq && typeof mq.addListener === 'function') mq.addListener(onChange);
+  const watchMq = (query, handler) => {
+    if (query && typeof query.addEventListener === 'function') query.addEventListener('change', handler);
+    else if (query && typeof query.addListener === 'function') query.addListener(handler);
+  };
+  watchMq(mq, onChange);
+  watchMq(wideMq, syncStackedCss);
+  watchMq(shortMq, syncStackedCss);
   return startOn;
 }

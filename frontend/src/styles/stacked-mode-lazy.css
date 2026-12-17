@@ -1,0 +1,3 @@
+/* Stacked-view (body.mobile-mode) overrides for >768px / landscape phones / touch laptops.
+ * Portrait phones (<=600px) use 23-mobile-stacked.css + 56-phone.css and never load this. */
+@import './24-tablet-bottom-sheet.css';

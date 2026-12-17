@@ -9,6 +9,7 @@ import { api } from '../api.js';
 import { signedUrl } from '../signed-url.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { presetWallpaperUrl } from './wallpaper-presets.js';
+import { isPhone } from '../device.js';
 
 let _loadPromise = null;
 let _currentFiles = [];
@@ -60,10 +61,10 @@ export function resolveWallpaper(choice, view) {
 }
 
 /** Shows the picture the person's choice says (with the list last read from the server). */
-export function applyWallpaperChoice(view = _view) {
+export function applyWallpaperChoice(view = _view, opts = {}) {
   const pic = resolveWallpaper(readChoice(), view || {});
-  if (pic) setWallpaper(pic.url, pic.own || pic.preset ? null : pic.name);
-  else setWallpaper(null);
+  if (pic) setWallpaper(pic.url, pic.own || pic.preset ? null : pic.name, opts);
+  else setWallpaper(null, null, opts);
 }
 
 let _shown = ''; // the address on the screen
@@ -74,7 +75,8 @@ let _turn = 0;
  * address again changes nothing. Everyone's pictures keep one plain address (public, cached for good);
  * the person's own are signed with the page key (ADR 0025).
  */
-export function setWallpaper(picture, filename = null) {
+export function setWallpaper(picture, filename = null, opts = {}) {
+  if (isPhone() && !opts?.force) return;
   const url =
     picture?.startsWith('/api/wallpapers/download/') || picture?.startsWith('/wallpapers/')
       ? picture
@@ -152,7 +154,8 @@ function showWallpaper(url, filename) {
   KibotoEventBus.emit?.('wallpaper:set', { url });
 }
 
-export function loadWallpapers() {
+export function loadWallpapers(opts = {}) {
+  if (isPhone() && !opts?.force) return Promise.resolve(null);
   if (_loadPromise) return _loadPromise;
   _loadPromise = (async () => {
     try {
@@ -164,7 +167,7 @@ export function loadWallpapers() {
         const pane = await import('./wallpaper-pane.js');
         pane.showWallpaperList(_currentFiles, data.active, data.version, data);
       }
-      applyWallpaperChoice(data);
+      applyWallpaperChoice(data, opts);
     } catch (err) {
       console.warn('Could not load wallpapers', err);
     }

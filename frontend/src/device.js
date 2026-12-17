@@ -53,10 +53,26 @@ export function isTouch() {
 }
 
 export const RESPONSIVE_QUERY = '(max-width: 1024px), (pointer: coarse)';
+export const TABLET_QUERY = `(min-width: ${COMPACT_MAX + 1}px) and (max-width: ${TABLET_MAX}px)`;
+export const TABLET_SHELL_QUERY = `(max-width: ${TABLET_MAX}px)`;
 let _responsiveCssPromise = null;
+let _tabletCssPromise = null;
+let _stackedModeCssPromise = null;
 let _responsiveWatchInstalled = false;
 
-/** Load mobile/tablet/touch stylesheets once when a narrow viewport, touch pointer, or mobile mode is active.
+/** A tablet viewport (769-1024 px) that is not a phone turned sideways. */
+export function isTablet() {
+  return matches(TABLET_QUERY) && !isShortTouch();
+}
+
+/** Unified shell classification matching index.html pre-boot: phone, tablet (601-1024px), or desktop. */
+export function shellKind() {
+  if (isPhone()) return 'phone';
+  if (matches(TABLET_SHELL_QUERY)) return 'tablet';
+  return 'desktop';
+}
+
+/** Load mobile/touch stylesheets once when a narrow viewport, touch pointer, or mobile mode is active.
  *  Resolves true once they are in, false when they could not be loaded (the next call tries again). */
 export function ensureResponsiveStyles() {
   if (_responsiveCssPromise) return _responsiveCssPromise;
@@ -70,7 +86,33 @@ export function ensureResponsiveStyles() {
   return _responsiveCssPromise;
 }
 
-/** Watch viewport & pointer changes so desktop loads zero mobile CSS while resize/touch loads it immediately. */
+/** Load tablet-only (769-1024 px) overrides so phones never download or parse them. */
+export function ensureTabletStyles() {
+  if (_tabletCssPromise) return _tabletCssPromise;
+  _tabletCssPromise = import('./styles/tablet-lazy.css').then(
+    () => true,
+    () => {
+      _tabletCssPromise = null;
+      return false;
+    }
+  );
+  return _tabletCssPromise;
+}
+
+/** Load body.mobile-mode stacked overrides for >768px viewports & landscape phones. */
+export function ensureStackedModeStyles() {
+  if (_stackedModeCssPromise) return _stackedModeCssPromise;
+  _stackedModeCssPromise = import('./styles/stacked-mode-lazy.css').then(
+    () => true,
+    () => {
+      _stackedModeCssPromise = null;
+      return false;
+    }
+  );
+  return _stackedModeCssPromise;
+}
+
+/** Watch viewport & pointer changes so desktop loads zero mobile CSS and phones load zero tablet CSS. */
 export function initResponsiveStyles() {
   const b = body();
   const needsNow =
@@ -80,6 +122,15 @@ export function initResponsiveStyles() {
   if (needsNow) {
     ensureResponsiveStyles();
   }
+  const needsTablet =
+    isTablet() ||
+    (typeof window !== 'undefined' &&
+      window.innerWidth > COMPACT_MAX &&
+      window.innerWidth <= TABLET_MAX &&
+      !isShortTouch());
+  if (needsTablet) {
+    ensureTabletStyles();
+  }
   if (_responsiveWatchInstalled || typeof window === 'undefined' || !window.matchMedia) return;
   _responsiveWatchInstalled = true;
   const mq = window.matchMedia(RESPONSIVE_QUERY);
@@ -88,4 +139,10 @@ export function initResponsiveStyles() {
   };
   if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
   else if (typeof mq.addListener === 'function') mq.addListener(onChange);
+  const tq = window.matchMedia(TABLET_QUERY);
+  const onTabletChange = (ev) => {
+    if (ev.matches && !isShortTouch()) ensureTabletStyles();
+  };
+  if (typeof tq.addEventListener === 'function') tq.addEventListener('change', onTabletChange);
+  else if (typeof tq.addListener === 'function') tq.addListener(onTabletChange);
 }

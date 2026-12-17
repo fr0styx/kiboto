@@ -18,7 +18,7 @@ import { t } from '../i18n.js';
 import { ROUTES } from '../router.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { watchDom } from '../dom-watch.js';
-import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, isPhone } from '../device.js';
+import { COMPACT_QUERY, PHONE_QUERY, SHORT_TOUCH_QUERY, TABLET_SHELL_QUERY, isPhone, shellKind } from '../device.js';
 import { api } from '../api.js';
 // the status box is drawn by the Overview's own code, loaded when a box is drawn: it was part of
 // every first page load, on a desktop too (SET-12)
@@ -137,11 +137,16 @@ export function tabsHtml() {
     .join('');
 }
 
-function isOpen(el) {
-  if (CLOSING.test(el.className?.toString() || '') || el.getAttribute('aria-hidden') === 'true') return false;
+function openStyle(el) {
+  if (el.hidden || el.style?.display === 'none') return null;
+  if (CLOSING.test(el.className?.toString() || '') || el.getAttribute('aria-hidden') === 'true') return null;
   const st = window.getComputedStyle(el);
-  if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) < 0.05) return false;
-  return true;
+  if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) < 0.05) return null;
+  return st;
+}
+
+function isOpen(el) {
+  return Boolean(openStyle(el));
 }
 
 /** The page on top: the open window with the highest z-index. */
@@ -149,8 +154,9 @@ export function topPage(root = document) {
   let top = null;
   let z = -1;
   root.querySelectorAll(PAGE_SELECTOR).forEach((el) => {
-    if (!isOpen(el)) return;
-    const zi = parseInt(window.getComputedStyle(el).zIndex, 10) || 0;
+    const st = openStyle(el);
+    if (!st) return;
+    const zi = parseInt(st.zIndex, 10) || 0;
     if (zi >= z) {
       z = zi;
       top = el;
@@ -398,16 +404,59 @@ export function onPhoneBack() {
   schedule();
 }
 
+const RELEVANT_SELECTOR = `${PAGE_SELECTOR}, ${DIALOGS}, #phone-shell`;
+let _lastHwdOpen = false;
+
+function nodeRelevant(node) {
+  if (!node || node.nodeType !== 1) return false;
+  const el = /** @type {Element} */ (node);
+  if (el === document.body) return false;
+  if (el.id === 'desktop-widgets-container') return true;
+  if (el.closest?.('#desktop-widgets-container')) return false;
+  if (el.matches(RELEVANT_SELECTOR)) return true;
+  return el.childElementCount > 0 && Boolean(el.querySelector(RELEVANT_SELECTOR));
+}
+
+/** True only when a DOM mutation batch touches a page, dialog, shell, widget host, or hardware drawer. */
+export function isRelevantDomChange(records) {
+  for (const r of records || []) {
+    if (r.type === 'attributes') {
+      if (r.target === document.body) {
+        if (r.attributeName === 'class' && hardwarePanelOpen() !== _lastHwdOpen) return true;
+        continue;
+      }
+      if (nodeRelevant(r.target)) return true;
+    } else if (r.type === 'childList') {
+      for (const n of r.addedNodes || []) if (nodeRelevant(n)) return true;
+      for (const n of r.removedNodes || []) if (nodeRelevant(n)) return true;
+    }
+  }
+  return false;
+}
+
+function onDomRecords(records) {
+  if (isRelevantDomChange(records)) schedule();
+}
+
 function sync() {
+  // Read phase: gather layout/DOM state before mutating classes or attributes
   const page = topPage();
-  followBackEntry(page || hardwarePanelOpen());
-  if (!document.body.classList.contains('phone-shell')) return; // 601-768 px: only Back
-  const back = document.getElementById('phone-back');
+  const hwdOpen = hardwarePanelOpen();
+  _lastHwdOpen = hwdOpen;
+  const isShell = document.body.classList.contains('phone-shell');
+  const wasPageOpen = document.body.classList.contains('phone-page-open');
+  const ownTabs = Boolean(page && page.dataset.ownTabs);
+  const back = isShell ? document.getElementById('phone-back') : null;
+  const tabs = isShell ? document.querySelectorAll('[data-phone-tab]') : null;
+
+  // Write phase
+  followBackEntry(page || hwdOpen);
+  if (!isShell) return; // 601-768 px: only Back
   // only real changes: rewriting the same value would wake the observer again
   if (back && back.hidden !== !page) back.hidden = !page;
-  document.body.classList.toggle('phone-page-open', Boolean(page));
+  if (wasPageOpen !== Boolean(page)) document.body.classList.toggle('phone-page-open', Boolean(page));
   // a page with a bar of its own at the bottom (App Center: data-own-tabs) stands in for the tabs
-  document.body.classList.toggle('phone-own-tabs', Boolean(page && page.dataset.ownTabs));
+  document.body.classList.toggle('phone-own-tabs', ownTabs);
   adoptWidgets(true); // the widget layer may be drawn after the shell
   if (page) awaitingPage = 0;
   const opening = !page && Date.now() < awaitingPage;
@@ -416,12 +465,16 @@ function sync() {
     refreshHealth(); // back on the launcher: the summary is at most a minute old
   }
   const current = opening ? openedFrom : tabForPage(page);
-  document.querySelectorAll('[data-phone-tab]').forEach((b) => {
+  tabs?.forEach((b) => {
     const on = b.dataset.phoneTab === current;
-    b.classList.toggle('is-current', on);
-    if (on) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
+    if (b.classList.contains('is-current') !== on) b.classList.toggle('is-current', on);
+    if (on) {
+      if (b.getAttribute('aria-current') !== 'page') b.setAttribute('aria-current', 'page');
+    } else if (b.hasAttribute('aria-current')) {
+      b.removeAttribute('aria-current');
+    }
   });
+  if (wasPageOpen && !page) KibotoEventBus.emit('phone:home-visible');
 }
 
 let pending = false;
@@ -507,7 +560,7 @@ export function setCompactBack(on) {
   compactBack = on;
   if (on) {
     window.addEventListener('popstate', onPhoneBack);
-    unwatchCompact = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: schedule });
+    unwatchCompact = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: onDomRecords });
     schedule();
   } else {
     // turned from the compact width to the phone width, the phone shell has just added this very
@@ -520,21 +573,40 @@ export function setCompactBack(on) {
 }
 
 let barSize = null;
+let barRaf = 0;
+let lastTopH = '';
 
 /** Messages sit just under the top bar, which grows with the phone's text size: where it ends,
- * kept in --phone-top-h for the CSS (56-phone.css). */
+ * kept in --phone-top-h for the CSS (56-phone.css). Batched through a single rAF to avoid layout thrash. */
 export function followTopBar(bar) {
   barSize?.disconnect();
   barSize = null;
+  if (barRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(barRaf);
+    barRaf = 0;
+  }
   const root = document.documentElement;
   if (!bar) {
+    lastTopH = '';
     root.style.removeProperty('--phone-top-h');
     return;
   }
-  const set = () => root.style.setProperty('--phone-top-h', `${Math.ceil(bar.getBoundingClientRect().bottom)}px`);
-  set();
+  const measure = () => {
+    barRaf = 0;
+    const next = `${Math.ceil(bar.getBoundingClientRect().bottom)}px`;
+    if (next !== lastTopH) {
+      lastTopH = next;
+      root.style.setProperty('--phone-top-h', next);
+    }
+  };
+  const queue = () => {
+    if (barRaf) return;
+    if (typeof window.requestAnimationFrame === 'function') barRaf = window.requestAnimationFrame(measure);
+    else measure();
+  };
+  queue();
   if (typeof ResizeObserver === 'function') {
-    barSize = new ResizeObserver(set);
+    barSize = new ResizeObserver(queue);
     barSize.observe(bar);
   }
 }
@@ -615,7 +687,7 @@ export function enablePhoneShell(on) {
     }
   });
   // pages open and close from many places: follow their style and class changes
-  unwatch = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: schedule });
+  unwatch = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: onDomRecords });
   sync();
   refreshHealth(true);
 }
@@ -625,9 +697,16 @@ export function initPhoneShell() {
   const cq = window.matchMedia ? window.matchMedia(COMPACT_QUERY) : null;
   // a phone turned sideways keeps the shell, so turning it back finds the same page (OS10-UI-4)
   const sq = window.matchMedia ? window.matchMedia(SHORT_TOUCH_QUERY) : null;
+  const tq = window.matchMedia ? window.matchMedia(TABLET_SHELL_QUERY) : null;
   const apply = () => {
     const signedIn = !document.documentElement.classList.contains('auth-required');
-    const phone = isPhone() && signedIn;
+    const phoneViewport = isPhone();
+    const kind = shellKind();
+    if (document.documentElement.dataset.shell !== kind) document.documentElement.dataset.shell = kind;
+    if (document.documentElement.classList.contains('phone-preboot') !== phoneViewport) {
+      document.documentElement.classList.toggle('phone-preboot', phoneViewport);
+    }
+    const phone = phoneViewport && signedIn;
     enablePhoneShell(phone);
     setCompactBack(Boolean(cq && cq.matches) && !phone && signedIn);
   };
@@ -637,8 +716,15 @@ export function initPhoneShell() {
   mq?.addEventListener?.('change', apply);
   cq?.addEventListener?.('change', apply);
   sq?.addEventListener?.('change', apply);
-  // signing in or out switches the shell at once (the desktop never shows in between)
-  new MutationObserver(apply).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  tq?.addEventListener?.('change', apply);
+  // signing in or out switches the shell at once (react only to auth-required, not phone-preboot/phone-checked)
+  let lastAuthRequired = document.documentElement.classList.contains('auth-required');
+  new MutationObserver(() => {
+    const authRequired = document.documentElement.classList.contains('auth-required');
+    if (authRequired === lastAuthRequired) return;
+    lastAuthRequired = authRequired;
+    apply();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   KibotoEventBus.on('stats:updated', (stats) => {
     if (!document.body.classList.contains('phone-shell')) return;
     updateStatus(stats);

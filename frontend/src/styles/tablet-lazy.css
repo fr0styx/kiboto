@@ -1,0 +1,65 @@
+/* =========================================================================
+   TABLET RESPONSIVE MODE (769px - 1024px) (Batch 3)
+   ========================================================================= */
+@media (min-width: 769px) and (max-width: 1024px) {
+  #management-modal-overlay #management-window {
+    width: 96vw !important;
+    max-width: 96vw !important;
+    height: 88vh !important;
+    max-height: 88vh !important;
+  }
+
+  /* Mission Control Sidebar - Collapsed Icon-Only Dock Rail */
+  #management-modal-overlay .mgmt-sidebar {
+    width: 64px !important;
+    min-width: 64px !important;
+    padding: 12px 6px !important;
+    align-items: center !important;
+  }
+
+  #management-modal-overlay .mgmt-sidebar-nav {
+    width: 100% !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  #management-modal-overlay .mgmt-sidebar-item {
+    justify-content: center !important;
+    padding: 10px 0 !important;
+    width: 48px !important;
+    height: 44px !important;
+    position: relative !important;
+  }
+
+  #management-modal-overlay .mgmt-sidebar-text {
+    display: none !important;
+  }
+
+  /* The rail shows icons only. Section names are hidden; badges stay for screen readers (as in a
+     narrow desktop window, 60-mgmt-window.css). */
+  #management-modal-overlay .mgmt-sidebar-category {
+    display: none;
+  }
+
+  #management-modal-overlay .mgmt-sidebar-badge {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  #management-modal-overlay .mgmt-sidebar-svg {
+    width: 18px !important;
+    height: 18px !important;
+  }
+
+  #management-modal-overlay .management-hub-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 12px !important;
+  }
+}

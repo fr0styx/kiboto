@@ -1,0 +1,187 @@
+/* =========================================================================
+   MOBILE BOTTOM SHEET COMPONENT (Mobile Modal Replacement)
+   Split out of 24-tablet-bottom-sheet.css so phones never download 50+ kB
+   of tablet-only (769px-1024px) overrides.
+   ========================================================================= */
+.mobile-sheet-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: var(--lt-b-000000a6, rgba(var(--kb-scrim-rgb), 0.65));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  z-index: 10050;
+  opacity: 0;
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.mobile-sheet-backdrop.open {
+  opacity: 1;
+}
+
+.mobile-bottom-sheet {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  max-width: 100vw;
+  max-height: 82dvh;
+  background: var(--lt-b-0e1c1ef5, var(--card));
+  /* no blur behind a fill at least 96% solid: nothing of it shows (A11-PERF-21) */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-top: 1px solid var(--kb-line-12);
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--kb-elev-4, 0 -10px 40px var(--kb-shade-40));
+  z-index: 10051;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
+  transform: translateY(100%);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+.mobile-bottom-sheet.open {
+  transform: translateY(0);
+}
+
+.sheet-handle-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 6px 0 10px 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sheet-drag-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--lt-b-ffffff47, var(--kb-line-20));
+}
+
+.sheet-header {
+  margin-bottom: 10px;
+  padding: 0 4px 8px 4px;
+  border-bottom: 1px solid var(--kb-line-8);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sheet-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--kb-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sheet-subtitle {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet-content {
+  overflow-y: auto;
+  max-height: 52dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.sheet-action-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  background: var(--kb-glaze-4);
+  border: 1px solid var(--kb-line-6);
+  border-radius: 10px;
+  color: var(--kb-text-bright);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  touch-action: manipulation;
+}
+.sheet-action-item:hover,
+.sheet-action-item:focus-visible {
+  background: var(--kb-glaze-8);
+  border-color: var(--lt-r-ffffff29, var(--kb-line-18));
+  outline: none;
+}
+.sheet-action-item:active {
+  transform: scale(0.98);
+  background: var(--kb-glaze-12);
+}
+.sheet-action-item.destructive {
+  color: var(--kb-danger-text);
+  background: var(--kb-danger-bg);
+  border-color: var(--kb-danger-line);
+}
+.sheet-action-item.destructive:hover,
+.sheet-action-item.destructive:focus-visible {
+  background: var(--kb-danger-bg);
+  border-color: var(--crit);
+  color: var(--kb-text-strong);
+}
+
+.sheet-action-icon {
+  font-size: 16px;
+  line-height: 1;
+  flex-shrink: 0;
+  width: 22px;
+  text-align: center;
+}
+.sheet-action-label {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+.sheet-action-arrow {
+  color: var(--lt-t-ffffff4c, var(--kb-text-muted));
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.sheet-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.sheet-cancel-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  background: var(--kb-glaze-6);
+  border: 1px solid var(--kb-line-10);
+  border-radius: 10px;
+  color: var(--kb-text-soft);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  touch-action: manipulation;
+}
+.sheet-cancel-btn:hover,
+.sheet-cancel-btn:active {
+  background: var(--kb-glaze-12);
+  color: var(--kb-text-strong);
+}

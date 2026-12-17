@@ -1,6 +1,7 @@
-/* Pure mobile, tablet, and coarse-pointer stylesheets loaded on demand via device.js
- * so desktop viewports (>1024px, fine pointer) never download or parse ~105 KiB of mobile layout CSS. */
+/* Pure mobile and coarse-pointer stylesheets loaded on demand via device.js
+ * so desktop viewports (>1024px, fine pointer) never download mobile layout CSS,
+ * and phones never download tablet-only (769px-1024px) overrides. */
 @import './14-tablet-overlay.css';
 @import './23-mobile-stacked.css';
-@import './24-tablet-bottom-sheet.css';
+@import './mobile-bottom-sheet.css';
 @import './61-touch.css';

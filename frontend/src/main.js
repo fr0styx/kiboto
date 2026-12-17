@@ -10,7 +10,7 @@ import './style.css';
 import { initClientLogger } from './client-logger.js';
 import { startIconizer } from './icons.js';
 import { installDomActions } from './dom-actions.js';
-import { initResponsiveStyles } from './device.js';
+import { initResponsiveStyles, isPhone } from './device.js';
 import { installDialogFocusRestore } from './a11y-dialogs.js';
 
 initResponsiveStyles();
@@ -86,8 +86,7 @@ import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, whenTextsReady } from './lazy-windows.js';
 import { initJobsCentre } from './components/jobs-centre.js';
-import { initGettingStarted } from './components/getting-started.js';
-import { initRouter } from './router.js';
+import { initRouter, openRoute } from './router.js';
 import { initPhoneShell } from './components/phone-shell.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
@@ -95,9 +94,7 @@ import { installWindowFocus } from './window-focus.js';
 import { installStaleBuildGuard, watchServerBuild } from './stale-build.js';
 import { installDialogChrome } from './dialog-chrome.js';
 import { initDesktopContextMenu } from './components/desktop-context-menu.js';
-import { initKibBuddy } from './components/kib-buddy.js';
 import { drawKept } from './boot-hints.js';
-import { initDesktopDragAndDrop } from './components/desktop-drag-drop.js';
 import { initI18n, loadRestOfLanguage, loadTexts, textsComplete } from './i18n.js';
 import { initA11y } from './a11y.js';
 
@@ -159,11 +156,48 @@ installStaleBuildGuard(); // a page older than an update offers a reload instead
 let _sseRetryCount = 0;
 let _sse = null;
 let _sseReconnectTimer = null;
+let _sseFallbackTimer = null;
+let _sseGotFrame = false;
 let _pollingTimer = null;
 let _pollAbortController = null;
+let _secBadgeInFlight = null;
+let _secBadgeAt = 0;
+let _secBadgeUser = '';
+const SEC_BADGE_COOLDOWN_MS = 2000;
+let _dashboardClicksReady = false;
+let _widgetsReady = false;
+
+function ensureDashboardClicks() {
+  if (_dashboardClicksReady) return;
+  _dashboardClicksReady = true;
+  initDashboardClicks();
+}
+
+function ensureWidgets() {
+  if (_widgetsReady) return;
+  _widgetsReady = true;
+  // the desktop widgets (the largest module of the first load) come right after it (PERF-9)
+  import('./components/widgets.js').then(
+    (m) => m.initWidgets(),
+    (err) => {
+      _widgetsReady = false;
+      console.warn('[Widgets] not loaded:', err);
+    }
+  );
+}
+
+function startTelemetry() {
+  startSSE();
+  if (_sseFallbackTimer) clearTimeout(_sseFallbackTimer);
+  _sseFallbackTimer = setTimeout(() => {
+    _sseFallbackTimer = null;
+    if (!_sseGotFrame && (auth.hasToken() || state.isLcdDirect)) tick();
+  }, 1500);
+}
 
 async function checkLcdStatus() {
   if (state.isLcdDirect) return;
+  if (isPhone()) return;
   if (state.latestStats?.hardware?.has_lcd === false) return;
   if (!mayUse(HARDWARE_READ)) return; // a kid's account may not read it: no request that only says no (kidview)
   try {
@@ -174,7 +208,7 @@ async function checkLcdStatus() {
   }
 }
 
-async function checkSecurityBadge() {
+async function checkSecurityBadge(force = false) {
   const pill = document.getElementById('topbar-security-pill');
   if (!pill) return;
   const u = currentUser();
@@ -190,21 +224,32 @@ async function checkSecurityBadge() {
     KibotoEventBus.emit('boot:shown', { name: 'sec-att', shown: false });
     return;
   }
-  try {
-    const data = await api.get('/api/security-hub/badge');
-    const count = Number(data?.attention_count || 0);
-    const shown = count > 0;
-    const attn = shown && data?.status === 'attention';
-    const countEl = document.getElementById('topbar-security-count');
-    if (countEl) countEl.textContent = String(count);
-    pill.classList.toggle('is-attention', attn);
-    pill.classList.toggle('hidden', !shown);
-    KibotoEventBus.emit('boot:shown', { name: 'sec', shown });
-    KibotoEventBus.emit('boot:shown', { name: 'sec-att', shown: attn });
-  } catch {
-    pill.classList.add('hidden');
-    pill.classList.remove('is-attention');
+  const uname = u.username || '';
+  if (!force && uname === _secBadgeUser && (_secBadgeInFlight || Date.now() - _secBadgeAt < SEC_BADGE_COOLDOWN_MS)) {
+    return _secBadgeInFlight;
   }
+  _secBadgeUser = uname;
+  _secBadgeAt = Date.now();
+  _secBadgeInFlight = (async () => {
+    try {
+      const data = await api.get('/api/security-hub/badge');
+      const count = Number(data?.attention_count || 0);
+      const shown = count > 0;
+      const attn = shown && data?.status === 'attention';
+      const countEl = document.getElementById('topbar-security-count');
+      if (countEl) countEl.textContent = String(count);
+      pill.classList.toggle('is-attention', attn);
+      pill.classList.toggle('hidden', !shown);
+      KibotoEventBus.emit('boot:shown', { name: 'sec', shown });
+      KibotoEventBus.emit('boot:shown', { name: 'sec-att', shown: attn });
+    } catch {
+      pill.classList.add('hidden');
+      pill.classList.remove('is-attention');
+    }
+  })().finally(() => {
+    _secBadgeInFlight = null;
+  });
+  return _secBadgeInFlight;
 }
 
 export async function tick() {
@@ -226,6 +271,10 @@ export async function tick() {
 }
 
 export function stopSSE() {
+  if (_sseFallbackTimer) {
+    clearTimeout(_sseFallbackTimer);
+    _sseFallbackTimer = null;
+  }
   if (_sseReconnectTimer) {
     clearTimeout(_sseReconnectTimer);
     _sseReconnectTimer = null;
@@ -247,6 +296,11 @@ export function stopSSE() {
 export function startSSE() {
   if (!auth.hasToken() && !state.isLcdDirect) {
     return;
+  }
+  _sseGotFrame = false;
+  if (_sseFallbackTimer) {
+    clearTimeout(_sseFallbackTimer);
+    _sseFallbackTimer = null;
   }
   if (_sseReconnectTimer) {
     clearTimeout(_sseReconnectTimer);
@@ -273,6 +327,11 @@ export function startSSE() {
   };
 
   _sse.onmessage = (e) => {
+    _sseGotFrame = true;
+    if (_sseFallbackTimer) {
+      clearTimeout(_sseFallbackTimer);
+      _sseFallbackTimer = null;
+    }
     try {
       const s = JSON.parse(e.data);
       applyStats(s);
@@ -282,6 +341,10 @@ export function startSSE() {
   };
 
   _sse.onerror = () => {
+    if (_sseFallbackTimer) {
+      clearTimeout(_sseFallbackTimer);
+      _sseFallbackTimer = null;
+    }
     _sseRetryCount++;
     if (_sse) {
       _sse.close();
@@ -408,8 +471,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // for an invite address, so the first load of everyone else stays small (audit A7)
   if (window.location.hash.startsWith('#/invite/'))
     import('./components/invites.js').then((m) => m.initInviteLanding(textsReady)).catch(() => {});
+  const phoneBoot = isPhone();
   initAuth();
-  initDashboardClicks();
   // the fan and LED controls are in the settings drawer, whose markup arrives after the first
   // paint (B6): wiring them now would find no buttons
   whenDrawerDom(() => {
@@ -470,15 +533,9 @@ document.addEventListener('DOMContentLoaded', () => {
   initCommandPalette();
   initJobsCentre();
   initDriveHealthLazy();
-  initGettingStarted();
-  initRouter();
+  if (!phoneBoot) import('./components/getting-started.js').then((m) => m.initGettingStarted()).catch(() => {});
   initPhoneShell();
   if (!state.isLcdDirect && !state.isVmConsoleDirect) watchServerBuild(); // offer a reload after an update
-  // the desktop widgets (the largest module of the first load) come right after it (PERF-9)
-  import('./components/widgets.js').then(
-    (m) => m.initWidgets(),
-    (err) => console.warn('[Widgets] not loaded:', err)
-  );
   // File Explorer loads on first use, or right after the first paint (B6 first-load budget)
   const ensureFiles = lazyWindow({
     id: 'file-manager-window',
@@ -510,9 +567,12 @@ document.addEventListener('DOMContentLoaded', () => {
     globals: ['openContainersManager', 'openContainersWindow'],
     openGlobal: 'openContainersManager',
   });
-  initDesktopContextMenu();
-  initKibBuddy(); // Kib's face in a desktop corner opens its window
-  initDesktopDragAndDrop();
+  initRouter(textsReady);
+  if (!phoneBoot) {
+    initDesktopContextMenu();
+    import('./components/kib-buddy.js').then((m) => m.initKibBuddy()).catch(() => {}); // Kib's face in a desktop corner
+    import('./components/desktop-drag-drop.js').then((m) => m.initDesktopDragAndDrop()).catch(() => {});
+  }
   initA11y();
 
   applyDesktopTheme(state.desktopTheme, state.desktopCustomAccent);
@@ -521,13 +581,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const hasAuth = auth.hasToken() || state.isLcdDirect;
   if (hasAuth) {
+    ensureDashboardClicks();
+    ensureWidgets();
     restoreOpenWindowsState();
-    fetchDashboardLayout();
-    tick();
-    startSSE();
-    checkLcdStatus();
+    if (!phoneBoot) {
+      fetchDashboardLayout();
+      checkLcdStatus();
+      loadWallpapers();
+    }
+    startTelemetry();
     checkSecurityBadge();
-    loadWallpapers();
   } else {
     setWindowRestorationComplete(true);
     const overlay = document.getElementById('login-overlay');
@@ -537,13 +600,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  setInterval(() => {
-    // nobody sees a hidden tab's LCD badge: skip the request (PERF-11)
-    if (!state.isLcdDirect && pageHidden()) return;
-    if (!state.isVmConsoleDirect && (auth.hasToken() || state.isLcdDirect)) {
-      checkLcdStatus();
-    }
-  }, 10000);
+  if (!phoneBoot) {
+    setInterval(() => {
+      // nobody sees a hidden tab's LCD badge: skip the request (PERF-11)
+      if (!state.isLcdDirect && pageHidden()) return;
+      if (!state.isVmConsoleDirect && (auth.hasToken() || state.isLcdDirect)) {
+        checkLcdStatus();
+      }
+    }, 10000);
+  }
 
   // A tab hidden for 30 s closes its live stream; showing it reconnects (PERF-3)
   installHiddenPause({
@@ -567,18 +632,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   KibotoEventBus.on('auth:unlocked', () => {
     if (auth.hasToken() || state.isLcdDirect) {
-      tick();
-      startSSE();
-      checkSecurityBadge();
+      startTelemetry();
+      checkSecurityBadge(true);
     }
   });
 
   // the account is known after the first look: its badge then, and at each change of person
   KibotoEventBus.on('session:user', () => {
-    checkLcdStatus();
+    if (auth.hasToken()) {
+      ensureDashboardClicks();
+      ensureWidgets();
+    }
+    if (!isPhone()) checkLcdStatus();
     checkSecurityBadge();
   });
-  KibotoEventBus.on('security:badge-refresh', () => checkSecurityBadge());
+  KibotoEventBus.on('security:badge-refresh', () => checkSecurityBadge(true));
   document.getElementById('topbar-security-pill')?.addEventListener('click', () => {
     KibotoEventBus.emit('app:open', { id: 'security-hub' });
   });
@@ -588,14 +656,22 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 60000);
 
   KibotoEventBus.on('auth:login', () => {
-    loadRestOfLanguage(); // the rest of the language after the sign-in screen's words (UI-19)
-    fetchDashboardLayout();
-    tick();
-    startSSE();
-    checkLcdStatus();
+    const langReady = loadRestOfLanguage(); // the rest of the language after the sign-in screen's words (UI-19)
+    ensureDashboardClicks();
+    ensureWidgets();
+    if (!isPhone()) {
+      fetchDashboardLayout();
+      checkLcdStatus();
+      loadWallpapers();
+    }
+    startTelemetry();
     checkSecurityBadge();
-    loadWallpapers();
     DockManager.render();
     restoreOpenWindowsState();
+    if (window.location.hash) {
+      Promise.resolve(langReady).finally(() => {
+        if (window.location.hash) openRoute(window.location.hash);
+      });
+    }
   });
 });

@@ -35,22 +35,42 @@
         window.localStorage.setItem('kiboto_dock_pinned_apps_v1', pinned.split('"zettai"').join('"kib"'));
       }
     } catch (e) { /* storage off: nothing to move */ }
+    var isLcd = false;
     try {
       var params = new URLSearchParams(window.location.search);
       var lcdToken = params.get('lcd_token');
+      isLcd = window.location.search.indexOf('mode=lcd') !== -1 || !!lcdToken;
+    } catch (e) {}
+    try {
       // The session itself is an HttpOnly cookie; this only picks the first screen.
       var signedIn = localStorage.getItem('kiboto_signed_in') === '1' || !!localStorage.getItem('kiboto_token');
-      var isLcd = window.location.search.indexOf('mode=lcd') !== -1 || !!lcdToken;
       if (signedIn || isLcd) {
         document.documentElement.classList.add('has-auth-session');
       } else {
         document.documentElement.classList.add('auth-required');
       }
     } catch (e) {
-      document.documentElement.classList.add('auth-required');
+      document.documentElement.classList.add(isLcd ? 'has-auth-session' : 'auth-required');
     }
 
-    // Pre-initialize desktop widgets positioning from localStorage to eliminate any jump on refresh
+    // Synchronously detect phone vs tablet vs desktop (same queries as device.js) before first paint
+    var shell = 'desktop';
+    try {
+      var mm = window.matchMedia;
+      var scr = window.screen;
+      var phoneScr = !scr || !scr.width || !scr.height || Math.min(scr.width, scr.height) <= 500;
+      if (!isLcd && mm && (mm('(max-width: 600px)').matches || (mm('(pointer: coarse) and (max-height: 500px)').matches && phoneScr))) {
+        shell = 'phone';
+      } else if (!isLcd && mm && mm('(max-width: 1024px)').matches) {
+        shell = 'tablet';
+      }
+      document.documentElement.dataset.shell = shell;
+      if (shell === 'phone') document.documentElement.classList.add('phone-preboot');
+    } catch (e) {
+      document.documentElement.dataset.shell = 'desktop';
+    }
+
+    // Pre-initialize widget visibility (all shells) and desktop positioning/scale/glass (non-phone only)
     try {
       var wRaw = localStorage.getItem('kiboto_widgets_config');
       if (wRaw) {
@@ -59,23 +79,25 @@
         if (wCfg.enabled === false) {
           css += '#desktop-widgets-container { display: none !important; }\n';
         }
-        var p = wCfg.position || 'pos-top-right';
-        var top = '24px';
-        var bottom = 'calc(var(--workspace-inset-bottom, 68px) + 24px)';
-        var left = (p === 'pos-top-left' || p === 'pos-bottom-left') ? '24px' : 'auto';
-        var right = (p === 'pos-top-right' || p === 'pos-bottom-right') ? '24px' : 'auto';
-        css += '#desktop-widgets-container { top: ' + top + ' !important; bottom: ' + bottom + ' !important; left: ' + left + ' !important; right: ' + right + ' !important; height: calc(100% - var(--workspace-inset-bottom, 68px) - 48px) !important; }\n';
+        if (shell !== 'phone') {
+          var p = wCfg.position || 'pos-top-right';
+          var top = '24px';
+          var bottom = 'calc(var(--workspace-inset-bottom, 68px) + 24px)';
+          var left = (p === 'pos-top-left' || p === 'pos-bottom-left') ? '24px' : 'auto';
+          var right = (p === 'pos-top-right' || p === 'pos-bottom-right') ? '24px' : 'auto';
+          css += '#desktop-widgets-container { top: ' + top + ' !important; bottom: ' + bottom + ' !important; left: ' + left + ' !important; right: ' + right + ' !important; height: calc(100% - var(--workspace-inset-bottom, 68px) - 48px) !important; }\n';
 
-        var origin = (p === 'pos-top-left' || p === 'pos-bottom-left') ? 'top left' : 'top right';
-        if (wCfg.scale === 'scale-compact') {
-          css += '#desktop-widgets-container { transform: scale(0.88) !important; transform-origin: ' + origin + ' !important; height: calc((100% - var(--workspace-inset-bottom, 68px) - 48px) / 0.88) !important; }\n';
-        } else if (wCfg.scale === 'scale-large') {
-          css += '#desktop-widgets-container { transform: scale(1.1) !important; transform-origin: ' + origin + ' !important; height: calc((100% - var(--workspace-inset-bottom, 68px) - 48px) / 1.1) !important; }\n';
-        }
-        if (wCfg.opacity === 'glass-subtle') {
-          css += '#desktop-widgets-container .desktop-widget { background: var(--kb-widget-subtle, rgba(14, 27, 29, 0.4)) !important; backdrop-filter: blur(8px) !important; }\n';
-        } else if (wCfg.opacity === 'glass-solid') {
-          css += '#desktop-widgets-container .desktop-widget { background: var(--kb-widget-solid, rgba(14, 27, 29, 0.88)) !important; backdrop-filter: blur(24px) !important; }\n';
+          var origin = (p === 'pos-top-left' || p === 'pos-bottom-left') ? 'top left' : 'top right';
+          if (wCfg.scale === 'scale-compact') {
+            css += '#desktop-widgets-container { transform: scale(0.88) !important; transform-origin: ' + origin + ' !important; height: calc((100% - var(--workspace-inset-bottom, 68px) - 48px) / 0.88) !important; }\n';
+          } else if (wCfg.scale === 'scale-large') {
+            css += '#desktop-widgets-container { transform: scale(1.1) !important; transform-origin: ' + origin + ' !important; height: calc((100% - var(--workspace-inset-bottom, 68px) - 48px) / 1.1) !important; }\n';
+          }
+          if (wCfg.opacity === 'glass-subtle') {
+            css += '#desktop-widgets-container .desktop-widget { background: var(--kb-widget-subtle, rgba(14, 27, 29, 0.4)) !important; backdrop-filter: blur(8px) !important; }\n';
+          } else if (wCfg.opacity === 'glass-solid') {
+            css += '#desktop-widgets-container .desktop-widget { background: var(--kb-widget-solid, rgba(14, 27, 29, 0.88)) !important; backdrop-filter: blur(24px) !important; }\n';
+          }
         }
         if (wCfg.widgets) {
           for (var wid in wCfg.widgets) {
@@ -120,7 +142,7 @@
     } catch (e) {}
 
     // Pre-initialize desktop wallpaper from localStorage to eliminate any delay, jump, or flash on reload
-    try {
+    if (shell !== 'phone') try {
       var savedWp = localStorage.getItem('kiboto_active_wallpaper');
       var savedWpUrl = localStorage.getItem('kiboto_active_wallpaper_url') || '';
       // the person's own picture or a shared one, as the last page showed it: only such an address, its
@@ -217,6 +239,9 @@
       pointer-events: none !important;
     }
   }
+  html.phone-preboot #desktop-icons-container,
+  html.phone-preboot #os-dock-container,
+  html.phone-preboot .getting-started-card,
   html.auth-required .studio-viewport-wrapper,
   html.auth-required .suite-navbar,
   html.auth-required #desktop-icons-container,

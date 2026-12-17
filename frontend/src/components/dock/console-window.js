@@ -28,8 +28,9 @@ export function openConsoleWindow() {
         setTimeout(() => consoleModal.classList.remove('window-focus-pulse'), 220);
       });
     }
-    if (window.updateLcdPages && state.latestStats) {
-      window.updateLcdPages(state.latestStats);
+    if (state.latestStats) {
+      window.applyStats?.(state.latestStats, { force: true });
+      if (window.updateLcdPages) window.updateLcdPages(state.latestStats);
     }
   }
 }
