@@ -746,7 +746,44 @@ export function addWidgetMoveButtons(list, save) {
 /* =========================================================================
    Clock Widget Logic
    ========================================================================= */
+const _clockFmtCache = new Map();
+const _tzAbbrFmtCache = new Map();
+
+function getClockFormatter(format, tz) {
+  const key = `${format}|${tz || 'auto'}`;
+  let formatter = _clockFmtCache.get(key);
+  if (!formatter) {
+    /** @type {Intl.DateTimeFormatOptions} */ const opts = {
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+      hour12: format === '12',
+    };
+    if (tz && tz !== 'auto') opts.timeZone = tz;
+    formatter = new Intl.DateTimeFormat('en-US', opts);
+    if (_clockFmtCache.size > 16) _clockFmtCache.clear();
+    _clockFmtCache.set(key, formatter);
+  }
+  return formatter;
+}
+
+function getTzAbbrFormatter(tz) {
+  let formatter = _tzAbbrFmtCache.get(tz);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' });
+    if (_tzAbbrFmtCache.size > 16) _tzAbbrFmtCache.clear();
+    _tzAbbrFmtCache.set(tz, formatter);
+  }
+  return formatter;
+}
+
+export function widgetsObscured() {
+  if (typeof document === 'undefined') return false;
+  return Boolean(document.hidden || document.body?.classList.contains('phone-page-open'));
+}
+
 export function updateClock() {
+  if (widgetsObscured()) return;
   const clockWidget = document.getElementById('widget-clock');
   if (!clockWidget || clockWidget.style.display === 'none') return;
 
@@ -767,17 +804,7 @@ export function updateClock() {
   let tzAbbr = '';
 
   try {
-    /** @type {Intl.DateTimeFormatOptions} */ const opts = {
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-      hour12: format === '12',
-    };
-    if (tz && tz !== 'auto') {
-      opts.timeZone = tz;
-    }
-    const formatter = new Intl.DateTimeFormat('en-US', opts);
-    const parts = formatter.formatToParts(now);
+    const parts = getClockFormatter(format, tz).formatToParts(now);
     for (const part of parts) {
       if (part.type === 'hour') hoursStr = part.value.padStart(2, '0');
       else if (part.type === 'minute') minutes = part.value.padStart(2, '0');
@@ -789,7 +816,7 @@ export function updateClock() {
     }
 
     if (tz && tz !== 'auto') {
-      const tzPart = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' })
+      const tzPart = getTzAbbrFormatter(tz)
         .formatToParts(now)
         .find((p) => p.type === 'timeZoneName');
       if (tzPart) tzAbbr = tzPart.value;
@@ -2163,7 +2190,7 @@ export function initWidgets() {
 
   const onStats = (stats) => {
     if (!stats) return;
-    if (typeof document !== 'undefined' && document.hidden && typeof process === 'undefined') return;
+    if (widgetsObscured()) return;
     const container = document.getElementById('desktop-widgets-container');
     if (
       container &&
@@ -2568,6 +2595,17 @@ export function initWidgets() {
     }
   };
   KibotoEventBus.on('stats:updated', drawStats);
+  _activeDrawStats = drawStats;
+  if (!_resumeHooksInstalled && typeof document !== 'undefined') {
+    _resumeHooksInstalled = true;
+    const refreshVisible = () => {
+      if (widgetsObscured()) return;
+      if (_config?.widgets?.clock !== false) updateClock();
+      if (state.latestStats && _activeDrawStats) _activeDrawStats(state.latestStats);
+    };
+    document.addEventListener('visibilitychange', refreshVisible);
+    KibotoEventBus.on('phone:home-visible', refreshVisible);
+  }
   // this module loads after the page: the first numbers may have come before it listened, and are sent
   // again only when they change, so the ones already here are drawn now; without any yet, the ones
   // this tab drew last (a refresh), until the live ones come
@@ -2577,6 +2615,9 @@ export function initWidgets() {
     if (last) onStats(last);
   }
 }
+
+let _resumeHooksInstalled = false;
+let _activeDrawStats = null;
 
 // The numbers the widgets read, kept in this tab only (sessionStorage) for the person signed in, so a
 // refresh shows them at once; at most 10 minutes old, and forgotten at every sign-in and sign-out and

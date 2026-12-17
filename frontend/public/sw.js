@@ -38,11 +38,11 @@ function offlinePage(languages) {
   const [title, body, retry] = OFFLINE_TEXT[lang];
   return (
     `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">` +
-    '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="color-scheme" content="dark light">' +
     `<title>${title}</title><style>` +
     ':root{--bg:#0a0a0a;--ink:#e8eef0;--muted:#9fb0b4;--brand:#2fbfae;--on-brand:#04201d}' +
     '@media (prefers-color-scheme: light){:root{--bg:#f7fbfa;--ink:#152220;--muted:#4b5956;--brand:#0e7f71;--on-brand:#fff}}' +
-    'body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);' +
+    'body{margin:0;min-height:100dvh;box-sizing:border-box;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);display:grid;place-items:center;background:var(--bg);color:var(--ink);' +
     'font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}' +
     'main{max-width:30rem;padding:24px;text-align:center}svg{color:var(--brand)}' +
     'h1{font-size:1.4rem;margin:16px 0 8px}p{color:var(--muted);margin:0 0 24px}' +
@@ -61,19 +61,39 @@ const SHELL_PRECACHE = ['/manifest.json', '/img/icon-192.png'];
 // hashed /assets/ files of every release piled up in the cache, and a phone that evicts the site drops
 // the worker with it (push, the share sheet): the oldest go once there are more (OS9-UI-22)
 const ASSETS_KEPT = 300;
+const NAV_TIMEOUT_MS = 6000;
+const PRUNE_EVERY_MS = 30 * 1000;
+const PRUNE_EVERY_PUTS = 20;
+let _lastPruneAt = Date.now();
+let _putsSincePrune = 0;
 
 function isImmutableStaticAsset(pathname) {
-  return pathname.startsWith('/assets/') || pathname.startsWith('/img/') || pathname === '/manifest.json';
+  return (
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/img/') ||
+    pathname === '/manifest.json' ||
+    pathname === '/zi-sprite.svg'
+  );
 }
 
-/** Icons and the manifest change without a new address: served from the cache, then refreshed. */
+/** Icons, the sprite, and the manifest change without a new address: served from cache, then refreshed. */
 function revalidates(pathname) {
-  return pathname.startsWith('/img/') || pathname === '/manifest.json';
+  return pathname.startsWith('/img/') || pathname === '/manifest.json' || pathname === '/zi-sprite.svg';
 }
 
 async function dropOldAssets(cache, keep = ASSETS_KEPT) {
   const assets = (await cache.keys()).filter((r) => new URL(r.url).pathname.startsWith('/assets/'));
   await Promise.all(assets.slice(0, Math.max(0, assets.length - keep)).map((r) => cache.delete(r)));
+}
+
+/** Debounced cache pruning: at most once per 30 s or every 20 asset puts (plus once on activate). */
+async function maybeDropOldAssets(cache, now = Date.now()) {
+  _putsSincePrune += 1;
+  if (_putsSincePrune < PRUNE_EVERY_PUTS && now - _lastPruneAt < PRUNE_EVERY_MS) return false;
+  _putsSincePrune = 0;
+  _lastPruneAt = now;
+  await dropOldAssets(cache);
+  return true;
 }
 
 /** The cached copy at once when there is one; the network's copy replaces it for next time. */
@@ -84,7 +104,7 @@ async function fromShellCache(req, pathname) {
   const fresh = fetch(req).then(async (res) => {
     if (res && res.ok) {
       await cache.put(req, res.clone()).catch(() => {});
-      if (pathname.startsWith('/assets/')) await dropOldAssets(cache).catch(() => {});
+      if (pathname.startsWith('/assets/')) await maybeDropOldAssets(cache).catch(() => {});
     }
     return res;
   });
@@ -93,6 +113,27 @@ async function fromShellCache(req, pathname) {
     return hit;
   }
   return fresh;
+}
+
+/** Navigation with Navigation Preload and a 6 s timeout before falling back to the offline page. */
+async function navigateWithTimeout(event, req, timeoutMs = NAV_TIMEOUT_MS) {
+  try {
+    const preloaded = event.preloadResponse ? await event.preloadResponse : null;
+    if (preloaded) return preloaded;
+  } catch (e) {
+    /* preload unavailable: fall through to fetch */
+  }
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetch(req, ctrl ? { signal: ctrl.signal } : undefined);
+  } catch (e) {
+    return new Response(offlinePage(req.headers.get('accept-language') || self.navigator?.language), {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 self.addEventListener('install', (event) => {
@@ -112,6 +153,7 @@ self.addEventListener('activate', (event) => {
         Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== PAGE_KEY_CACHE).map((k) => caches.delete(k)))
       )
       .then(() => caches.open(SHELL_CACHE).then((cache) => dropOldAssets(cache)))
+      .then(() => self.registration?.navigationPreload?.enable?.())
       .catch(() => {})
       .then(() => self.clients.claim())
   );
@@ -131,14 +173,7 @@ self.addEventListener('fetch', (event) => {
   }
   if (req.mode === 'navigate') {
     if (event.waitUntil) event.waitUntil(checkIn().catch(() => 0)); // the app opens: anything waiting?
-    event.respondWith(
-      fetch(req).catch(
-        () =>
-          new Response(offlinePage(req.headers.get('accept-language') || self.navigator?.language), {
-            headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
-          })
-      )
-    );
+    event.respondWith(navigateWithTimeout(event, req));
   }
 });
 

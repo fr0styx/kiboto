@@ -19,6 +19,7 @@ const LAZY = [
   'viewer-lazy.css',
   'containers-lazy.css',
   'responsive-lazy.css',
+  'tablet-lazy.css',
 ];
 
 export function readStyleCss() {

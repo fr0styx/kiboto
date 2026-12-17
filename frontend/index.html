@@ -50,8 +50,25 @@
       document.documentElement.classList.add('auth-required');
     }
 
-    // Pre-initialize desktop widgets positioning from localStorage to eliminate any jump on refresh
+    // Synchronously detect phone vs tablet vs desktop (same queries as device.js) before first paint
+    var shell = 'desktop';
     try {
+      var mm = window.matchMedia;
+      var scr = window.screen;
+      var phoneScr = !scr || !scr.width || !scr.height || Math.min(scr.width, scr.height) <= 500;
+      if (!isLcd && mm && (mm('(max-width: 600px)').matches || (mm('(pointer: coarse) and (max-height: 500px)').matches && phoneScr))) {
+        shell = 'phone';
+      } else if (!isLcd && mm && mm('(max-width: 1024px)').matches) {
+        shell = 'tablet';
+      }
+      document.documentElement.dataset.shell = shell;
+      if (shell === 'phone') document.documentElement.classList.add('phone-preboot');
+    } catch (e) {
+      document.documentElement.dataset.shell = 'desktop';
+    }
+
+    // Pre-initialize desktop widgets positioning from localStorage to eliminate any jump on refresh
+    if (shell !== 'phone') try {
       var wRaw = localStorage.getItem('kiboto_widgets_config');
       if (wRaw) {
         var wCfg = JSON.parse(wRaw);
@@ -120,7 +137,7 @@
     } catch (e) {}
 
     // Pre-initialize desktop wallpaper from localStorage to eliminate any delay, jump, or flash on reload
-    try {
+    if (shell !== 'phone') try {
       var savedWp = localStorage.getItem('kiboto_active_wallpaper');
       var savedWpUrl = localStorage.getItem('kiboto_active_wallpaper_url') || '';
       // the person's own picture or a shared one, as the last page showed it: only such an address, its
@@ -217,6 +234,9 @@
       pointer-events: none !important;
     }
   }
+  html.phone-preboot #desktop-icons-container,
+  html.phone-preboot #os-dock-container,
+  html.phone-preboot .getting-started-card,
   html.auth-required .studio-viewport-wrapper,
   html.auth-required .suite-navbar,
   html.auth-required #desktop-icons-container,

@@ -47,14 +47,23 @@ export function setHtml(el, html) {
   }
 }
 
+const _localClockFmtCache = new Map();
+
 export function getLocalClock(tz, fmt) {
   try {
-    const formatter = new Intl.DateTimeFormat([], {
-      timeZone: tz || 'America/New_York',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: fmt === '12',
-    });
+    const zone = tz || 'America/New_York';
+    const key = `${zone}|${fmt === '12' ? '12' : '24'}`;
+    let formatter = _localClockFmtCache.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat([], {
+        timeZone: zone,
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: fmt === '12',
+      });
+      if (_localClockFmtCache.size > 16) _localClockFmtCache.clear();
+      _localClockFmtCache.set(key, formatter);
+    }
     return formatter.format(new Date());
   } catch (e) {
     const d = new Date();
@@ -724,6 +733,18 @@ export function statsView(raw) {
   return view;
 }
 
+/** True when the front-panel console DOM (#console-window / #screen) is actually shown. */
+export function isConsoleVisible() {
+  if (typeof document === 'undefined' || !document.body?.classList.contains('phone-shell')) return true;
+  const overlay = $('console-modal-overlay');
+  if (!overlay) return false;
+  return (
+    overlay.classList.contains('open') &&
+    !overlay.classList.contains('window-minimized') &&
+    overlay.style.display !== 'none'
+  );
+}
+
 export function applyStats(raw) {
   let s = raw;
   try {
@@ -739,54 +760,58 @@ export function applyStats(raw) {
     if (typeof document !== 'undefined' && document.hidden && !state.isLcdDirect) {
       return;
     }
-    // the console's light bar shows what the real one does: the settings, or an alert, a copy or the night
-    if (s.lightbar) renderLightbar($('virtual-chassis-lightbar'), s.lightbar, { offOpacity: 0.15 });
-    // Always refresh the clock to keep time accurate to the minute
-    setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
+    const consoleVisible = isConsoleVisible();
 
-    // Sync theme and custom accents across SSE broadcast
-    if (s.client_preferences && s.client_preferences.lcd_theme) {
-      const srvTheme = s.client_preferences.lcd_theme;
-      const srvAccent = s.client_preferences.lcd_custom_accent || '';
-      const srvClarity = s.client_preferences.lcd_text_clarity !== 'false';
-      if (state.isLcdDirect) {
-        if (
-          srvTheme !== state.lcdTheme ||
-          srvAccent !== (state.lcdCustomAccent || '') ||
-          srvClarity !== state.lcdTextClarity
-        ) {
-          applyLcdTheme(srvTheme, srvAccent, srvClarity);
+    if (consoleVisible) {
+      // the console's light bar shows what the real one does: the settings, or an alert, a copy or the night
+      if (s.lightbar) renderLightbar($('virtual-chassis-lightbar'), s.lightbar, { offOpacity: 0.15 });
+      // Always refresh the clock to keep time accurate to the minute
+      setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
+
+      // Sync theme and custom accents across SSE broadcast
+      if (s.client_preferences && s.client_preferences.lcd_theme) {
+        const srvTheme = s.client_preferences.lcd_theme;
+        const srvAccent = s.client_preferences.lcd_custom_accent || '';
+        const srvClarity = s.client_preferences.lcd_text_clarity !== 'false';
+        if (state.isLcdDirect) {
+          if (
+            srvTheme !== state.lcdTheme ||
+            srvAccent !== (state.lcdCustomAccent || '') ||
+            srvClarity !== state.lcdTextClarity
+          ) {
+            applyLcdTheme(srvTheme, srvAccent, srvClarity);
+          }
         }
       }
-    }
 
-    if (s.layout) {
-      const layoutVer = s.layout.version;
-      const verChanged = Boolean(layoutVer && layoutVer !== state.activeLayoutVersion);
-      const styleChanged = Boolean(s.layout.style && s.layout.style !== state.screenLayoutStyle);
-      const orderChanged = Boolean(
-        s.layout.order &&
-        (!state.dashOrder ||
-          s.layout.order.length !== state.dashOrder.length ||
-          s.layout.order.some((id, idx) => id !== state.dashOrder[idx]))
-      );
-      if (verChanged || styleChanged || orderChanged) {
-        if (layoutVer) state.activeLayoutVersion = layoutVer;
-        if (s.layout.order) state.dashOrder = s.layout.order;
-        if (s.layout.vis) state.dashVis = s.layout.vis;
-        if (s.layout.sizes) state.dashSizes = s.layout.sizes;
-        if (s.layout.clock_format) state.clockFormat = s.layout.clock_format;
-        if (s.layout.timezone) state.currentTimezone = s.layout.timezone;
-        if (s.layout.style) {
-          state.screenLayoutStyle = s.layout.style;
-          if (typeof localStorage !== 'undefined') {
-            try {
-              localStorage.setItem('screen_layout_style', s.layout.style);
-            } catch (e) {}
+      if (s.layout) {
+        const layoutVer = s.layout.version;
+        const verChanged = Boolean(layoutVer && layoutVer !== state.activeLayoutVersion);
+        const styleChanged = Boolean(s.layout.style && s.layout.style !== state.screenLayoutStyle);
+        const orderChanged = Boolean(
+          s.layout.order &&
+          (!state.dashOrder ||
+            s.layout.order.length !== state.dashOrder.length ||
+            s.layout.order.some((id, idx) => id !== state.dashOrder[idx]))
+        );
+        if (verChanged || styleChanged || orderChanged) {
+          if (layoutVer) state.activeLayoutVersion = layoutVer;
+          if (s.layout.order) state.dashOrder = s.layout.order;
+          if (s.layout.vis) state.dashVis = s.layout.vis;
+          if (s.layout.sizes) state.dashSizes = s.layout.sizes;
+          if (s.layout.clock_format) state.clockFormat = s.layout.clock_format;
+          if (s.layout.timezone) state.currentTimezone = s.layout.timezone;
+          if (s.layout.style) {
+            state.screenLayoutStyle = s.layout.style;
+            if (typeof localStorage !== 'undefined') {
+              try {
+                localStorage.setItem('screen_layout_style', s.layout.style);
+              } catch (e) {}
+            }
+            syncScreenLayoutStyle();
           }
-          syncScreenLayoutStyle();
+          applyDashboardLayout();
         }
-        applyDashboardLayout();
       }
     }
 
@@ -805,98 +830,104 @@ export function applyStats(raw) {
       clearDefaultPwdWarning();
     }
 
-    setText($('nasName'), s.name);
-    setText($('drawer-nas-name'), s.name ? s.name.toUpperCase() : '');
+    if (consoleVisible) {
+      setText($('nasName'), s.name);
+      setText($('drawer-nas-name'), s.name ? s.name.toUpperCase() : '');
 
-    if ($('statusText')) {
-      const statusVal = s.status;
-      setText($('statusText'), statusVal);
-    }
-
-    setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
-    setText($('ip'), s.ip);
-
-    updateChassisImageForTheme();
-
-    let stLvl = 'ok';
-    if (s.storage) {
-      stLvl = lvlFull(s.storage.pct);
-      setText($('storagePct'), s.storage.pct + '%');
-      setText($('stUsed'), s.storage.used);
-      setText($('stTotal'), s.storage.total);
-      const donut = $('donut');
-      if (donut) {
-        donut.style.setProperty('--pct', s.storage.pct);
-        donut.style.setProperty('--c', cssVar(stLvl));
+      if ($('statusText')) {
+        const statusVal = s.status;
+        setText($('statusText'), statusVal);
       }
-    }
 
-    let cpuLvl = 'ok';
-    let utilLvl = 'ok';
-    if (s.cpu) {
-      cpuLvl = lvlCpu(s.cpu.temp);
-      utilLvl = lvlUtil(s.cpu.util);
-      setText($('cpuTemp'), s.cpu.temp);
-      if ($('cpuTemp') && $('cpuTemp').parentElement) $('cpuTemp').parentElement.className = 'arc-val ' + 's-' + cpuLvl;
-      if ($('cpuUtil')) {
-        setText($('cpuUtil'), s.cpu.util + '%');
-        $('cpuUtil').className = 'val s-' + utilLvl;
+      setText($('clock'), getLocalClock(state.currentTimezone, state.clockFormat));
+      setText($('ip'), s.ip);
+
+      updateChassisImageForTheme();
+
+      let stLvl = 'ok';
+      if (s.storage) {
+        stLvl = lvlFull(s.storage.pct);
+        setText($('storagePct'), s.storage.pct + '%');
+        setText($('stUsed'), s.storage.used);
+        setText($('stTotal'), s.storage.total);
+        const donut = $('donut');
+        if (donut) {
+          donut.style.setProperty('--pct', s.storage.pct);
+          donut.style.setProperty('--c', cssVar(stLvl));
+        }
       }
-      if ($('cpuArc')) setArc($('cpuArc'), (s.cpu.temp / 100) * 100, cpuLvl);
+
+      let cpuLvl = 'ok';
+      let utilLvl = 'ok';
+      if (s.cpu) {
+        cpuLvl = lvlCpu(s.cpu.temp);
+        utilLvl = lvlUtil(s.cpu.util);
+        setText($('cpuTemp'), s.cpu.temp);
+        if ($('cpuTemp') && $('cpuTemp').parentElement)
+          $('cpuTemp').parentElement.className = 'arc-val ' + 's-' + cpuLvl;
+        if ($('cpuUtil')) {
+          setText($('cpuUtil'), s.cpu.util + '%');
+          $('cpuUtil').className = 'val s-' + utilLvl;
+        }
+        if ($('cpuArc')) setArc($('cpuArc'), (s.cpu.temp / 100) * 100, cpuLvl);
+      }
+
+      let memLvl = 'ok';
+      if (s.mem) {
+        memLvl = lvlUtil(s.mem.pct);
+        setText($('memPct'), s.mem.pct);
+        if ($('memPct') && $('memPct').parentElement) $('memPct').parentElement.className = 'arc-val s-' + memLvl;
+        setText($('memUsed'), s.mem.used_gb != null ? s.mem.used_gb.toFixed(1) + 'G' : s.mem.used || '');
+        setText(
+          $('memTotal'),
+          s.mem.total_gb != null ? '/' + s.mem.total_gb.toFixed(0) + 'G' : s.mem.total ? '/' + s.mem.total : ''
+        );
+        if ($('memArc')) setArc($('memArc'), s.mem.pct, memLvl);
+      }
+
+      if (s.fans) renderFans(s.fans);
+      if (s.disks) renderDisks(s.disks);
+      if (s.uptime) setText($('uptime'), 'up ' + s.uptime);
+
+      if (s.net) {
+        setText($('netTx'), s.net.tx);
+        setText($('netRx'), s.net.rx);
+      }
+
+      updateMediaSlots(s.media_slots);
+      updateLcdPages(s);
+
+      // Kids and guests get no disks in their stats (SEC-33)
+      let anyWarn =
+        [stLvl, cpuLvl, utilLvl, memLvl].includes('crit') ||
+        (s.disks || []).some((d) => {
+          if (d.standby || d.health === 'standby') return false;
+          const h = d.health || lvlDisk(d.temp);
+          return h !== 'ok' && h !== 'standby';
+        });
+      if ($('statusPill')) $('statusPill').className = 'pill' + (anyWarn ? ' warn' : '');
+
+      updateStreamlineLayout(s, anyWarn);
     }
 
-    let memLvl = 'ok';
-    if (s.mem) {
-      memLvl = lvlUtil(s.mem.pct);
-      setText($('memPct'), s.mem.pct);
-      if ($('memPct') && $('memPct').parentElement) $('memPct').parentElement.className = 'arc-val s-' + memLvl;
-      setText($('memUsed'), s.mem.used_gb != null ? s.mem.used_gb.toFixed(1) + 'G' : s.mem.used || '');
-      setText(
-        $('memTotal'),
-        s.mem.total_gb != null ? '/' + s.mem.total_gb.toFixed(0) + 'G' : s.mem.total ? '/' + s.mem.total : ''
-      );
-      if ($('memArc')) setArc($('memArc'), s.mem.pct, memLvl);
-    }
-
-    if (s.fans) renderFans(s.fans);
-    if (s.disks) renderDisks(s.disks);
-    if (s.uptime) setText($('uptime'), 'up ' + s.uptime);
-
-    if (s.net) {
-      setText($('netTx'), s.net.tx);
-      setText($('netRx'), s.net.rx);
-    }
-
-    updateMediaSlots(s.media_slots);
     if (!state.isLcdDirect) {
       updateCopyToast(s.copy_state);
     }
 
     updateUnraidTelemetry(s.unraid);
     updateHardwareTelemetry(s);
-    updateLcdPages(s);
 
     if (!state.isLcdDirect) {
       if (typeof window.__updateManagementTelemetry === 'function') window.__updateManagementTelemetry(s); // set when Mission Control loads (FE-02)
       KibotoEventBus.emit('stats_tick', s);
-      updateRowTelemetryBadges(s);
-      updateFanCurveWorkstation(s);
+      if (consoleVisible) {
+        updateRowTelemetryBadges(s);
+        updateFanCurveWorkstation(s);
+      }
       if (document.body.classList.contains('drawer-is-open')) {
         syncMiniPreviewTelemetry();
       }
     }
-
-    // Kids and guests get no disks in their stats (SEC-33)
-    let anyWarn =
-      [stLvl, cpuLvl, utilLvl, memLvl].includes('crit') ||
-      (s.disks || []).some((d) => {
-        if (d.standby || d.health === 'standby') return false;
-        const h = d.health || lvlDisk(d.temp);
-        return h !== 'ok' && h !== 'standby';
-      });
-    if ($('statusPill')) $('statusPill').className = 'pill' + (anyWarn ? ' warn' : '');
-
-    updateStreamlineLayout(s, anyWarn);
   } catch (e) {
     console.error('Error applying stats:', e);
   }

@@ -1,0 +1,3 @@
+/* Tablet-only (769px-1024px) overrides loaded on demand via device.js so phones
+ * and desktops never download or parse ~50 kB of tablet layout rules. */
+@import './24-tablet-bottom-sheet.css';

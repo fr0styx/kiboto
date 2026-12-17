@@ -164,9 +164,19 @@ export function onWorkerMessage(ev) {
   return openRoute(new URL(d.url, window.location.origin).hash);
 }
 
-export function initRouter() {
+export function initRouter(ready = null) {
   window.addEventListener('hashchange', () => openRoute(window.location.hash));
   navigator.serviceWorker?.addEventListener?.('message', onWorkerMessage);
-  // after sign-in the windows exist; open the linked place once
-  setTimeout(() => openRoute(window.location.hash), 1200);
+  const openInitial = () => {
+    if (!window.location.hash) return;
+    if (typeof document !== 'undefined' && document.documentElement?.classList.contains('auth-required')) return;
+    const go = () => openRoute(window.location.hash);
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(go);
+    else queueMicrotask(go);
+  };
+  if (ready && typeof ready.then === 'function') {
+    Promise.resolve(ready).finally(openInitial);
+  } else {
+    queueMicrotask(openInitial);
+  }
 }

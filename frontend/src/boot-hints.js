@@ -8,6 +8,7 @@
 // code that decides it, as before. Lazy modules report through the event bus (boot:*), so they need
 // not import this first-load module.
 import { KibotoEventBus } from './event-bus.js';
+import { isPhone } from './device.js';
 
 const STORE = 'kiboto_boot_hints'; // gitleaks:allow (a storage key name)
 const OWNER = 'kiboto_desktop_owner'; // gitleaks:allow (a storage key name)
@@ -56,6 +57,7 @@ export function noteShown(name, shown) {
 
 /** The desktop icons hidden from this person. */
 export function noteHidden(hide) {
+  if (isPhone()) return;
   write({ hide: [...hide].sort() });
 }
 
@@ -137,12 +139,15 @@ export function drawKept(doc = document) {
   // the app widgets drawn last time keep their room from the first frame (app-widgets.js fills them)
   const box = $('desktop-widgets-container');
   for (const a of Array.isArray(apps) ? apps : []) if (box && ID.test(a?.k)) box.append(appBox(doc, a));
+  const phone = isPhone();
   // the icons hidden last time stay out until the account is read (desktop-icons.js takes this away)
-  const css = (Array.isArray(hide) ? hide : [])
-    .filter((id) => typeof id === 'string' && ID.test(id))
-    .map((id) => `#desktop-icons-container #${id}{display:none}`)
-    .join('');
-  if (css) addStyle(doc, 'kiboto-icons-early-style', css);
+  if (!phone) {
+    const css = (Array.isArray(hide) ? hide : [])
+      .filter((id) => typeof id === 'string' && ID.test(id))
+      .map((id) => `#desktop-icons-container #${id}{display:none}`)
+      .join('');
+    if (css) addStyle(doc, 'kiboto-icons-early-style', css);
+  }
   // the drive grid keeps its room until the first numbers fill it (widgets.js takes this away)
   const grid = tall ? Number(tall['w-drive-temp-grid']) : NaN;
   if (grid >= 0)
@@ -163,7 +168,7 @@ export function drawKept(doc = document) {
       if (flags.includes('sec-att')) secPill.classList.add('is-attention');
     }
   }
-  if (flags.includes('nokib') && kib) kib.hidden = true;
+  if (!phone && flags.includes('nokib') && kib) kib.hidden = true;
   const name = $('topbar-user-display-name');
   const initial = $('topbar-user-avatar-initial');
   if (me?.n && name) name.textContent = me.n;
