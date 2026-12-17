@@ -32,6 +32,7 @@ export const ROUTES = {
   'sync/cloud': () => KibotoEventBus.emit('app:open', { id: 'sync', arg: { tab: 'cloud' } }),
   'sync/devices': () => KibotoEventBus.emit('app:open', { id: 'sync', arg: { tab: 'devices' } }),
   'sync/conflicts': () => KibotoEventBus.emit('app:open', { id: 'sync', arg: { tab: 'conflicts' } }),
+  docs: () => KibotoEventBus.emit('app:open', { id: 'docs' }),
   storage: () => window.openManagementSection?.('mgmt-sec-storage'),
   drives: () => KibotoEventBus.emit('modal:smart:open', null),
   // a drive taken out of use: Drive Health on it with its replacement guide over it (the Overview's Open)

@@ -35,6 +35,7 @@ from backend.api.desktop_sync import router as desktop_sync_router
 from backend.api.diagnostics import router as diagnostics_router
 from backend.api.dlna import router as dlna_router
 from backend.api.docker import router as docker_router
+from backend.api.docs_app import router as docs_app_router
 from backend.api.drive_check import router as drive_check_router
 from backend.api.drives import router as drives_router
 from backend.api.duplicate_files import router as duplicate_files_router
@@ -162,6 +163,7 @@ api_router.include_router(contacts_app_router)
 api_router.include_router(notes_router)
 api_router.include_router(papers_router)
 api_router.include_router(sync_hub_router)
+api_router.include_router(docs_app_router)
 api_router.include_router(docker_router)
 api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(app_center_router)  # App Center's settings and Ask to install

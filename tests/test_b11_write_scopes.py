@@ -124,6 +124,7 @@ READ_LIKE = {
     "/api/v1/cast/sessions": "sends a film they may open to a TV on the home network (casting is an admin's switch)",
     "/api/v1/cast/sessions/{sid}": "stops their own cast",
     "/api/v1/cast/sessions/{sid}/control": "plays, pauses, seeks or sets the volume of their own cast",
+    "/api/v1/docs/export-csv": "formats spreadsheet rows into CSV text in memory; no file is touched",
 }
 for _p in (
     "favorites",

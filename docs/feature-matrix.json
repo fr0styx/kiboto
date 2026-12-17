@@ -434,6 +434,14 @@
           "note": "Unified Sync Hub for rclone cloud pairs (Google Drive, OneDrive, Dropbox, S3/B2, WebDAV), Syncthing paired devices, WebDAV quick connect, and side-by-side conflict resolution (Keep NAS, Keep Device, Keep Both) with a subtle topbar active-sync pill and zero HDD wakes on overview polling."
         },
         {
+          "id": "docs_app",
+          "name": "Docs office suite (documents, spreadsheets & presentations)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Zero-RAM native Documents (.kdoc.md/.md/.txt), Formula Spreadsheets (.ksheet.json/.csv/.tsv with SUM/AVG/MIN/MAX/COUNT/IF and CSV export), and Markdown Presentations (.kdeck.md with Presenter View), plus ETag conflict protection, earlier versions, and optional Collabora/OnlyOffice detection."
+        },
+        {
           "id": "web_terminal",
           "name": "Built-in multi-tab Terminal (host & containers)",
           "beside": "yes",

@@ -219,6 +219,17 @@ export const APPS = [
     route: 'sync',
     windowId: 'sync',
   },
+  {
+    id: 'docs',
+    kind: 'app',
+    title: () => t('docapp.title', 'Docs'),
+    subtitle: () => t('docapp.sub', 'Documents, spreadsheets and presentations'),
+    icon: '#i-docs',
+    group: 'files',
+    keywords: ['docs', 'office', 'document', 'spreadsheet', 'presentation', 'slides', 'csv', 'markdown', 'collabora'],
+    route: 'docs',
+    windowId: 'docs',
+  },
   // Installed apps
   {
     id: 'containers',

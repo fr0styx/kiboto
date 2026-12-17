@@ -115,6 +115,7 @@ NEVER = (
     "/api/notes",
     "/api/papers",
     "/api/sync-hub",
+    "/api/docs",
     "/api/immich",
     "/api/cast",
     "/api/watch",

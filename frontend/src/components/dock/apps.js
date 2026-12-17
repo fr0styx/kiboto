@@ -263,6 +263,12 @@ export const KNOWN_APPS = {
         .then((m) => m.openSyncApp(opts))
         .catch((err) => console.error('Could not open Sync:', err)),
   }),
+  docs: registered('docs', {
+    launch: (opts = null) =>
+      import('../docs-app/docs-app.js')
+        .then((m) => m.openDocsApp(opts))
+        .catch((err) => console.error('Could not open Docs:', err)),
+  }),
   editor: registered('editor', {
     launch: (opts = null) =>
       import('../editor-app/editor-app.js')

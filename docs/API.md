@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1512 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1519 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -465,6 +465,18 @@ request and response schemas.
 | `GET` | `/api/v1/docker/updates/status` | `containers:read` | Get Docker Updates Status |
 | `GET` | `/api/v1/start-order` | any of `containers:read`, `containers:manage`, `vms:read` | The whole list in order, with the apps and machines that could be added |
 | `PUT` | `/api/v1/start-order` | `containers:manage` | Keeps the list |
+
+### Docs
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/docs/create` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Creates a new native Document, Spreadsheet, or Presentation inside a user share |
+| `GET` | `/api/v1/docs/engine` | signed in | Checks whether an optional heavy office engine (Collabora/OnlyOffice) is installed or running |
+| `POST` | `/api/v1/docs/export-csv` | any of `shares:read`, `storage:read`, `system:view`, `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Exports a spreadsheet grid to RFC 4180 CSV or TSV text |
+| `GET` | `/api/v1/docs/open` | signed in | Opens a native Document, Spreadsheet, or Presentation from a user share |
+| `GET` | `/api/v1/docs/recent` | signed in | Returns the signed-in user's recent documents from system disk without waking storage drives |
+| `PUT` | `/api/v1/docs/save` | any of `system:config`, `shares:user_write`, `shares:manage`, `storage:write`, `storage:admin` | Atomically saves a native Document, Spreadsheet, or Presentation with ETag conflict checks |
+| `GET` | `/api/v1/docs/status` | signed in | Returns native Docs capabilities, recent count, and optional office engine state |
 
 ### Drive Health
 

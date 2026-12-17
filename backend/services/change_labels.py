@@ -83,6 +83,7 @@ SEGMENTS: dict[str, str] = {
     "monitor": "system",
     "notes": "files",
     "papers": "files",
+    "docs": "files",
     "media": "media",
     "photos": "media",
     "videos": "media",
