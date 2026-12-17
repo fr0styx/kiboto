@@ -81,12 +81,24 @@
 
 .fsapp-link { align-self: flex-start; min-height: 28px; min-width: 24px; padding: 0; border: 0; background: none; color: var(--lt-ink-brand, var(--brand)); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; text-align: left; cursor: pointer; }
 
+/* Start-up and shutdown animation: top-level card directly on the Screen tab above More */
+.fsapp-splash-slot:empty { display: none; }
+.fsapp-splash-slot > #lcd-splash-card { margin: 0; padding: 14px 16px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
+.fsapp-splash-slot .lcs-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--kb-line-8); }
+.fsapp-splash-slot .lcs-choose { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-weight: 700; color: var(--kb-text-strong); }
+.fsapp-splash-slot .lcs-choose select { min-height: 36px; }
+.fsapp-splash-slot .lcs-preview img { display: block; width: 100%; max-width: 640px; height: auto; aspect-ratio: 640 / 172; background: var(--lt-b-000000ff); border-radius: 6px; image-rendering: auto; }
+.fsapp-splash-slot .lcs-preview[hidden] { display: none; }
+.fsapp-splash-slot .lcs-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fsapp-splash-slot .lcs-upload { cursor: pointer; }
+.fsapp-splash-slot .lcs-upload:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
 /* More, and the Front light and Copy button tabs: the Hardware page's own sections, moved in */
 .fsapp-more { border: 1px solid var(--kb-line-8); border-radius: 14px; padding: 10px 16px; }
 .fsapp-more > summary { min-height: 28px; display: flex; align-items: center; font-weight: 700; color: var(--kb-text-strong); cursor: pointer; }
 .fsapp-moved .mgmt-tab-pane { display: block; }
 /* More holds only what the cards above do not (fpfix-a): the overview's cards, your own colour and crisp
-   text, the clock, then the start-up animation; the preview, style, brightness and theme chips are above */
+   text, and the clock; the preview, looks, pages, and start-up animation sit above */
 .fsapp-more [data-layout-card-id="sec-backlight"], .fsapp-more [data-layout-card-id="sec-lcd-style"], .fsapp-more [data-layout-card-id="sec-preview"], .fsapp-more #hw-screen-power { display: none; }
 .fsapp-more .tab-sub-header, .fsapp-more .mgmt-card-intro, .fsapp-more .drag-handle, .fsapp-more #sec-lcd-theme .lcd-theme-picker-row, .fsapp-more #sec-lcd-theme > .cpb-hint, .fsapp-more #lcd-theme-active-badge { display: none; }
 .fsapp-more [data-layout-card-id="sec-modules"] { order: 1; }

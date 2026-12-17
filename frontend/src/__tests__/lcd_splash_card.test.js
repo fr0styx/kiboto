@@ -93,3 +93,52 @@ describe('Kib on the front screen (PR #74)', () => {
     expect(missing).not.toContain('Choose the logo or your own animation first');
   });
 });
+
+describe('Nine built-in 640x172 OLED scenes', () => {
+  const NEW_SCENES = [
+    ['tape_deck', 'OP-1 Tape Deck'],
+    ['split_flap', 'Braun Split-Flap'],
+    ['cad_cutaway', 'CAD Drive Cutaway'],
+    ['led_matrix', 'Sharp LED Matrix'],
+    ['vector_scope', 'Vector Oscilloscope'],
+    ['swiss_ribbon', 'Swiss Ribbon Cut'],
+    ['kib_peek', 'Kib Peek-a-Boo Rise'],
+    ['kib_spark', 'Kib Pulse & i-Dot Toss'],
+    ['kib_hello', 'Kib HELLO → kiboto Wink'],
+  ];
+
+  it('lists all nine new OLED scenes alongside Off, logo, Kib and Own for both slots', async () => {
+    const { cardHtml, choiceLabel, SPLASH_CHOICES } = await import('../components/lcd-splash-card.js');
+    expect(SPLASH_CHOICES).toHaveLength(13);
+    const card = /** @type {HTMLElement} */ (document.getElementById('lcd-splash-card'));
+    card.innerHTML = String(cardHtml(OFF));
+    for (const which of ['startup', 'shutdown']) {
+      const opts = [...card.querySelectorAll(`[data-lcs-choice="${which}"] option`)];
+      expect(opts.map((o) => /** @type {HTMLOptionElement} */ (o).value)).toEqual(SPLASH_CHOICES);
+      for (const [id, label] of NEW_SCENES) {
+        expect(choiceLabel(id)).toBe(label);
+        const match = opts.find((o) => /** @type {HTMLOptionElement} */ (o).value === id);
+        expect(match?.textContent).toBe(label);
+      }
+    }
+  });
+
+  it('saves and immediately live-previews a newly selected built-in OLED scene', async () => {
+    const { renderLcdSplashCard } = await import('../components/lcd-splash-card.js');
+    api.get.mockResolvedValueOnce(OFF);
+    await renderLcdSplashCard();
+    const card = /** @type {HTMLElement} */ (document.getElementById('lcd-splash-card'));
+    api.put.mockResolvedValueOnce({
+      choices: { startup: 'kib_spark', shutdown: 'off' },
+      own: { startup: null, shutdown: null },
+      logo: true,
+      kib: true,
+    });
+    const sel = /** @type {HTMLSelectElement} */ (card.querySelector('[data-lcs-choice="startup"]'));
+    sel.value = 'kib_spark';
+    sel.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.put).toHaveBeenCalledWith('/api/lcd/splash', { which: 'startup', choice: 'kib_spark' });
+    expect(api.request).toHaveBeenCalledWith('/api/lcd/splash/startup/preview.gif?choice=kib_spark');
+  });
+});

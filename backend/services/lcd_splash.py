@@ -20,10 +20,11 @@ from typing import Any
 
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json
+from backend.services.lcd_splash_scenes import SCENE_CHOICES, SCENE_FPS, scene_frames
 
 WIDTH, HEIGHT = 640, 172
 WHICH = ("startup", "shutdown")
-CHOICES = ("off", "logo", "kib", "own")
+CHOICES = ("off", "logo", "kib", *SCENE_CHOICES, "own")
 SETTINGS_FILE = os.path.join(DATA_DIR, "lcd_splash.json")
 OWN_DIR = os.path.join(DATA_DIR, "lcd_splash")
 MAX_UPLOAD = 12 * 1024 * 1024
@@ -75,7 +76,7 @@ def settings() -> dict[str, str]:
 
 def set_choice(which: str, choice: str) -> dict[str, str]:
     if which not in WHICH or choice not in CHOICES:
-        raise SplashError("bad_choice", "Choose off, the logo, Kib or your own animation.")
+        raise SplashError("bad_choice", "Choose off, a built-in animation, or your own animation.")
     if choice == "own" and not os.path.isfile(own_path(which)):
         raise SplashError("no_own", "Upload your own animation first.")
     now = settings()
@@ -97,6 +98,7 @@ def status() -> dict[str, Any]:
         "own": {},
         "logo": os.path.isfile(LOGO),
         "kib": all(os.path.isfile(kib_path(n)) for seg in KIB_SEGMENTS.values() for n in seg),
+        "scenes": list(SCENE_CHOICES),
     }
     for which in WHICH:
         try:
@@ -171,6 +173,7 @@ def save_upload(which: str, data: bytes) -> dict[str, Any]:
         f.write(blob)
     os.replace(part, own_path(which))
     _PREVIEWS.pop(which, None)
+    _PREVIEWS.pop(f"{which}:own", None)
     return {"frames": len(frames), "seconds": round(len(frames) / FPS, 1)}
 
 
@@ -182,6 +185,7 @@ def remove_own(which: str) -> dict[str, str]:
     except FileNotFoundError:
         logger.debug("[LCD] no own %s animation to remove", which)
     _PREVIEWS.pop(which, None)
+    _PREVIEWS.pop(f"{which}:own", None)
     now = settings()  # an own choice whose file is gone reads as off
     atomic_write_json(SETTINGS_FILE, now)
     return now
@@ -200,6 +204,8 @@ def rate(which: str, choice: str | None = None) -> int:
     if choice == "kib":
         header = kbsa.parse_header(kbsa.read(kib_path(KIB_SEGMENTS[which][0])))
         return max(1, round(header.fps_num / header.fps_den))
+    if choice in SCENE_CHOICES:
+        return SCENE_FPS
     return LOGO_FPS if choice == "logo" else FPS
 
 
@@ -301,6 +307,11 @@ def frames(which: str, choice: str | None = None, preview: bool = False) -> Iter
         yield from _logo_frames(which)
     elif choice == "kib":
         yield from _kib_frames(which, preview)
+    elif choice in SCENE_CHOICES:
+        yield from scene_frames(choice, which, seconds=LOGO_SECONDS)
+
+
+frames_for = frames
 
 
 _PREVIEWS: dict[str, bytes] = {}

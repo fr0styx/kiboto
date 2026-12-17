@@ -221,6 +221,7 @@ function shell() {
             <div class="fsapp-sec-head fsapp-chips-head"><h3 id="fsapp-pages-title">${t('fscr.pages', 'Pages')}</h3><span class="fsapp-note">${t('fscr.pages_hint', 'Tick the pages to show. Drag to change the order.')}</span></div>
             <ol class="fsapp-pages" aria-labelledby="fsapp-pages-title" data-fsapp-pages></ol>
           </section>
+          <div class="fsapp-splash-slot" data-fsapp-slot="splash"></div>
           <details class="fsapp-more" data-fsapp-more><summary>${t('fm.m_more', 'More')}</summary><div class="fsapp-moved" data-fsapp-slot="screen"></div></details>
         </div>
         <aside class="fsapp-side">
@@ -783,6 +784,27 @@ function showCardSlots() {
   return import('./dashboard.js').then((m) => m.updateMediaSlots(state.latestStats?.media_slots)).catch(() => {});
 }
 
+/** Moves Start-up and shutdown animation onto the main Screen tab above More (restored on close). */
+export async function mountSplashCard(win = _win) {
+  const slot = win?.querySelector('[data-fsapp-slot="splash"]');
+  if (!slot || slot.childElementCount) return false;
+  if (document.getElementById('hw-drawer')?.querySelector('#lcd-splash-card'))
+    await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
+  if (!document.getElementById('lcd-splash-card')) {
+    const { ensureManagementDom } = await import('../management-dom.js');
+    await ensureManagementDom();
+  }
+  const card = /** @type {HTMLElement | null} */ (document.getElementById('lcd-splash-card'));
+  if (!card || slot.contains(card)) return false;
+  const marker = document.createComment('front screen app: lcd-splash-card');
+  card.before(marker);
+  _moved.push({ pane: card, marker, display: card.style.display });
+  slot.append(card);
+  card.style.display = '';
+  import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard(card)).catch(() => {});
+  return true;
+}
+
 /** Moves the Hardware page's sections for a tab into the window (management-window.html). */
 export async function movePanes(tab, win = _win) {
   const slot = win?.querySelector(`[data-fsapp-slot="${tab}"]`);
@@ -792,6 +814,7 @@ export async function movePanes(tab, win = _win) {
     await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
   const { ensureManagementDom } = await import('../management-dom.js');
   await ensureManagementDom();
+  if (tab === 'screen') await mountSplashCard(win);
   const mgmt = await import('./management.js').catch(() => null);
   if (mgmt?.prepareHardwarePage) await Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {});
   for (const id of TAB_PANES[tab] || []) {
@@ -808,12 +831,11 @@ export async function movePanes(tab, win = _win) {
   if (tab === 'copy' || tab === 'light') await wireSettings();
   if (tab === 'copy') await showCardSlots();
   if (tab === 'copy') import('./management/network.js').then((m) => m.fetchAndRenderCopyHistory()).catch(() => {});
-  if (tab === 'screen') import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard()).catch(() => {});
   return true;
 }
 
 function putPanesBack() {
-  for (const { pane, marker, display } of _moved) {
+  for (const { pane, marker, display } of [..._moved].reverse()) {
     marker.replaceWith(pane);
     pane.style.display = display;
   }
@@ -836,7 +858,10 @@ export function showTab(tab, win = _win) {
     /** @type {HTMLElement} */ (p).hidden = p.id !== `fsapp-pane-${id}`;
   });
   if (id !== 'screen') movePanes(id, win);
-  else requestAnimationFrame(() => fitScreen(win));
+  else {
+    mountSplashCard(win);
+    requestAnimationFrame(() => fitScreen(win));
+  }
 }
 
 function hide(win, how) {

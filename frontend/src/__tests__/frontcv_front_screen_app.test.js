@@ -68,7 +68,7 @@ function page() {
       <button class="mgmt-inner-tab" id="mgmt-tab-hw-led" data-tab-target="mgmt-pane-hardware-led" hidden data-in-app></button>
       <button class="mgmt-inner-tab" id="mgmt-tab-hw-fans" data-tab-target="mgmt-pane-hardware-fans" hidden></button>
       <div id="mgmt-pane-hardware-led" class="mgmt-tab-pane" style="display: none;"><button id="led-on">On</button></div>
-      <div id="mgmt-pane-hardware-lcd" class="mgmt-tab-pane" style="display: none;"></div>
+      <div id="mgmt-pane-hardware-lcd" class="mgmt-tab-pane" style="display: none;"><section id="lcd-splash-card" class="sec-advisor-card fw-card" data-admin-only hidden></section></div>
       <div id="mgmt-pane-hardware-copy" class="mgmt-tab-pane" style="display: none;"></div>
       <div id="mgmt-pane-copy" class="mgmt-tab-pane" style="display: none;"></div>
     </div>`;
@@ -258,10 +258,20 @@ describe('Front screen holds the front light and the copy button', () => {
     await vi.waitFor(() =>
       expect(document.getElementById('mgmt-pane-hardware-lcd')?.closest('.fsapp-more')).not.toBeNull()
     );
+    // Start-up and shutdown animation sits directly on the Screen tab, outside <details class="fsapp-more">
+    const splashCard = document.getElementById('lcd-splash-card');
+    expect(splashCard?.closest('#fsapp-pane-screen')).not.toBeNull();
+    expect(splashCard?.closest('[data-fsapp-slot="splash"]')).not.toBeNull();
+    expect(splashCard?.closest('.fsapp-more')).toBeNull();
+    const pagesSec = /** @type {HTMLElement} */ (w.querySelector('.fsapp-pages-sec'));
+    const splashSlot = /** @type {HTMLElement} */ (w.querySelector('[data-fsapp-slot="splash"]'));
+    expect(pagesSec.compareDocumentPosition(splashSlot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(splashSlot.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     /** @type {HTMLElement} */ (w.querySelector('[data-fsw="close"]')).click();
     expect(document.getElementById(app.WIN_ID)).toBeNull();
     for (const id of ['mgmt-pane-hardware-led', 'mgmt-pane-hardware-lcd', 'mgmt-pane-copy'])
       expect(document.getElementById(id)?.parentElement?.id).toBe('mgmt-sec-hardware');
+    expect(document.getElementById('lcd-splash-card')?.parentElement?.id).toBe('mgmt-pane-hardware-lcd');
     expect(document.getElementById('mgmt-pane-hardware-led')?.style.display).toBe('none');
     expect(document.getElementById('screen')?.parentElement?.id).toBe('console-window');
   });

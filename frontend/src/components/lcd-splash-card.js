@@ -1,30 +1,74 @@
 /**
- * Start-up and shutdown animation on the front screen (Hardware, Front screen): off by default;
- * Kiboto's logo, Kib (contrib/splash), or an own animation from a GIF, animated PNG or WebP. The preview is made from the
- * frames that play, and "Play on the screen" shows it on the front screen itself.
+ * Start-up and shutdown animation on the front screen (Front Panel -> Screen, or Settings -> Hardware):
+ * off by default; Kiboto's logo, Kib (contrib/splash), nine built-in 640 x 172 OLED scenes, or an own
+ * animation from a GIF, animated PNG or WebP. The preview is made from the frames that play, and
+ * "Play on the screen" shows it on the front screen itself.
  */
 import { api, ApiError } from '../api.js';
 import { html } from '../html.js';
-import { t } from '../i18n.js';
+import { loadTexts, t } from '../i18n.js';
+
+await loadTexts('splash');
 
 const WHICH = [
   ['startup', 'lcs.startup', 'When Kiboto starts'],
   ['shutdown', 'lcs.shutdown', 'When Kiboto stops'],
 ];
 
+/** Ordered list of all selectable start-up / shutdown animation choices. */
+export const SPLASH_CHOICES = [
+  'off',
+  'logo',
+  'kib',
+  'tape_deck',
+  'split_flap',
+  'cad_cutaway',
+  'led_matrix',
+  'vector_scope',
+  'swiss_ribbon',
+  'kib_peek',
+  'kib_spark',
+  'kib_hello',
+  'own',
+];
+
 /** The words for one slot's choice. */
 export function choiceLabel(choice) {
-  if (choice === 'logo') return t('lcs.logo', "Kiboto's logo");
-  if (choice === 'kib') return t('lcs.kib', 'Kib');
-  if (choice === 'own') return t('lcs.own', 'Your own animation');
-  return t('lcs.off', 'Off');
+  switch (choice) {
+    case 'logo':
+      return t('lcs.logo', "Kiboto's logo");
+    case 'kib':
+      return t('lcs.kib', 'Kib');
+    case 'tape_deck':
+      return t('lcs.tape_deck', 'OP-1 Tape Deck');
+    case 'split_flap':
+      return t('lcs.split_flap', 'Braun Split-Flap');
+    case 'cad_cutaway':
+      return t('lcs.cad_cutaway', 'CAD Drive Cutaway');
+    case 'led_matrix':
+      return t('lcs.led_matrix', 'Sharp LED Matrix');
+    case 'vector_scope':
+      return t('lcs.vector_scope', 'Vector Oscilloscope');
+    case 'swiss_ribbon':
+      return t('lcs.swiss_ribbon', 'Swiss Ribbon Cut');
+    case 'kib_peek':
+      return t('lcs.kib_peek', 'Kib Peek-a-Boo Rise');
+    case 'kib_spark':
+      return t('lcs.kib_spark', 'Kib Pulse & i-Dot Toss');
+    case 'kib_hello':
+      return t('lcs.kib_hello', 'Kib HELLO → kiboto Wink');
+    case 'own':
+      return t('lcs.own', 'Your own animation');
+    default:
+      return t('lcs.off', 'Off');
+  }
 }
 
 /** One slot (start-up or shutdown): its choice, its own animation, preview and play. */
 export function slotHtml(which, label, st) {
   const choice = (st.choices || {})[which] || 'off';
   const own = (st.own || {})[which];
-  const options = ['off', 'logo', 'kib', 'own'].map(
+  const options = SPLASH_CHOICES.map(
     (c) =>
       html`<option value="${c}" ${c === choice ? 'selected' : ''} ${(c === 'own' && !own) || (c === 'kib' && st.kib === false) ? 'disabled' : ''}>${choiceLabel(c)}</option>`
   );
@@ -75,7 +119,7 @@ async function showPreview(card, which, choice) {
   if (choice === 'off') return;
   const img = /** @type {HTMLImageElement | null} */ (box.querySelector('img'));
   try {
-    const res = await api.request(`/api/lcd/splash/${which}/preview.gif?choice=${choice}`);
+    const res = await api.request(`/api/lcd/splash/${which}/preview.gif?choice=${encodeURIComponent(choice)}`);
     if (!res.ok || !img) return;
     const url = URL.createObjectURL(await res.blob());
     if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
@@ -99,8 +143,9 @@ export function wire(card, st, redraw) {
   card.querySelectorAll('[data-lcs-choice]').forEach((sel) =>
     sel.addEventListener('change', async () => {
       const which = sel.getAttribute('data-lcs-choice');
+      const next = /** @type {HTMLSelectElement} */ (sel).value;
       try {
-        redraw(await api.put('/api/lcd/splash', { which, choice: /** @type {HTMLSelectElement} */ (sel).value }));
+        redraw(await api.put('/api/lcd/splash', { which, choice: next }));
       } catch (e) {
         say(card, e);
       }
