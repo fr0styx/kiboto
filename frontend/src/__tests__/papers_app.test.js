@@ -8,6 +8,7 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
 const apiDelete = vi.fn();
+const apiDownloadBlob = vi.fn();
 const showToast = vi.fn();
 const showDangerConfirm = vi.fn();
 const signedUrl = vi.fn((u) => `${u}${u.includes('?') ? '&' : '?'}kv=sig`);
@@ -28,7 +29,7 @@ const currentUser = vi.fn(() => ({
 }));
 
 vi.mock('../api.js', () => ({
-  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, downloadBlob: apiDownloadBlob },
 }));
 vi.mock('../signed-url.js', () => ({
   SHORT_URL_SECS: 600,
@@ -117,6 +118,7 @@ describe('papers-app', () => {
     apiPost.mockReset();
     apiPut.mockReset();
     apiDelete.mockReset();
+    apiDownloadBlob.mockReset();
     showToast.mockReset();
     showDangerConfirm.mockReset();
     signedUrl.mockClear();
@@ -464,5 +466,352 @@ describe('papers-app', () => {
     } finally {
       document.body.classList.remove('phone-shell');
     }
+  });
+
+  it('handles 409 duplicate upload banner, allow_duplicate retry, and Inspector duplicate jump links', async () => {
+    const dupPaper = {
+      ...SAMPLE_PAPER_1,
+      duplicates: [{ id: 'ppr-2', title: 'City Water Utility Bill', status: 'filed', scope: 'household' }],
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse([dupPaper, SAMPLE_PAPER_2]));
+      if (url === '/api/papers/ppr-1') return Promise.resolve({ paper: dupPaper });
+      return Promise.resolve({ paper: SAMPLE_PAPER_2 });
+    });
+    apiPost
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Duplicate'), {
+          status: 409,
+          body: {
+            message: 'A paper with identical file contents already exists.',
+            duplicates: [{ id: 'ppr-2', title: 'City Water Utility Bill', status: 'filed' }],
+          },
+        })
+      )
+      .mockResolvedValueOnce({ paper: { ...SAMPLE_PAPER_1, id: 'ppr-copy' }, auto_filed: false });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Inspector shows duplicate jump link
+    const dupLink = /** @type {HTMLButtonElement | null} */ (
+      win.querySelector('.ppr-dup-link[data-ppr-select="ppr-2"]')
+    );
+    expect(dupLink).not.toBeNull();
+
+    // Upload triggers 409 calm duplicate banner
+    const fileInput = /** @type {HTMLInputElement} */ (win.querySelector('#ppr-upload-file'));
+    const f = new File(['%PDF-1.4\n'], 'dup.pdf', { type: 'application/pdf' });
+    Object.defineProperty(fileInput, 'files', { value: [f], configurable: true });
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+    await vi.waitFor(() => expect(win.querySelector('.ppr-dup-banner')).not.toBeNull());
+    expect(win.querySelector('[data-ppr-act="open-dup-existing"]')).not.toBeNull();
+
+    // Clicking "Upload copy anyway" retries with allow_duplicate=1
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="upload-dup-anyway"]')).click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledTimes(2));
+    const retryFd = apiPost.mock.calls[1][1];
+    expect(retryFd instanceof FormData).toBe(true);
+    expect(retryFd.get('allow_duplicate')).toBe('1');
+  });
+
+  it('supports multi-facet filter strip, sorting, and saved smart views CRUD', async () => {
+    const saved = [
+      {
+        id: 'vw-1',
+        name: '2026 Insurance',
+        filters: { year: '2026', category: 'Insurance', sort: 'amount', order: 'asc' },
+      },
+    ];
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) {
+        return Promise.resolve(
+          makeListResponse([SAMPLE_PAPER_1, SAMPLE_PAPER_2], {
+            facets: { years: ['2026', '2025'], tags: ['insurance', 'expiring'], senders: ['Harbor Mutual'] },
+            saved_views: saved,
+          })
+        );
+      }
+      return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+    });
+    apiPost.mockResolvedValue({
+      view: { id: 'vw-2', name: 'My View', filters: { year: '2026', tag: 'insurance' } },
+    });
+    apiDelete.mockResolvedValue({ status: 'ok' });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Filter strip has watchSideScroll attached
+    expect(win.querySelector('#ppr-filter-strip')?.getAttribute('data-side-watch')).toBe('1');
+
+    // Change year & sort triggers filtered API fetch
+    const yearSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ppr-flt-year'));
+    yearSel.value = '2026';
+    yearSel.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('year=2026')));
+
+    const sortSel = /** @type {HTMLSelectElement} */ (win.querySelector('#ppr-flt-sort'));
+    sortSel.value = 'amount';
+    sortSel.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('sort=amount')));
+
+    // Save current view via inline form
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="open-save-view"]')).click();
+    const nameInp = /** @type {HTMLInputElement} */ (win.querySelector('#ppr-save-view-name'));
+    nameInp.value = 'My View';
+    win.querySelector('#ppr-save-view-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/papers/views',
+        expect.objectContaining({ name: 'My View', filters: expect.objectContaining({ year: '2026' }) })
+      )
+    );
+
+    // Click existing saved view in sidebar restores filters, then delete it
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-saved-view="vw-1"]')).click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('category=Insurance')));
+
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-del-view="vw-1"]')).click();
+    await vi.waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/api/papers/views/vw-1'));
+  });
+
+  it('supports unified bulk actions bar for all papers, Merge PDF disablement, Export CSV & ZIP', async () => {
+    const imgPaper = {
+      ...SAMPLE_PAPER_1,
+      id: 'ppr-img',
+      title: 'Receipt Photo',
+      is_pdf: false,
+      mime_type: 'image/png',
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse([SAMPLE_PAPER_1, imgPaper]));
+      return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+    });
+    apiPost.mockResolvedValue({ processed: 2, skipped: 0, paper_ids: ['ppr-1', 'ppr-img'] });
+    apiDownloadBlob.mockResolvedValue('kiboto-papers-export.zip');
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Export CSV link in header uses signedUrl
+    const csvLink = /** @type {HTMLAnchorElement | null} */ (win.querySelector('#ppr-export-csv'));
+    expect(csvLink?.getAttribute('href')).toContain('/api/papers/export.csv');
+    expect(csvLink?.getAttribute('href')).toContain('kv=sig');
+
+    // Select all visible selects both PDF and non-PDF papers
+    const selAll = /** @type {HTMLInputElement} */ (win.querySelector('#ppr-select-all'));
+    selAll.checked = true;
+    selAll.dispatchEvent(new Event('change', { bubbles: true }));
+
+    // Merge PDFs disabled with explicit title because only 1 PDF is selected
+    const mergeBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="merge-selected"]'));
+    expect(mergeBtn.disabled).toBe(true);
+    expect(mergeBtn.getAttribute('title')).toBeTruthy();
+
+    const waitBulkIdle = () =>
+      vi.waitFor(() => {
+        const b = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="bulk-file"]'));
+        expect(b).not.toBeNull();
+        expect(b?.disabled).toBe(false);
+      });
+
+    // Bulk File + Category + Tag + Export ZIP + Delete
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="bulk-file"]')).click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/papers/bulk', { paper_ids: ['ppr-1', 'ppr-img'], action: 'file' })
+    );
+    await waitBulkIdle();
+
+    const bulkCat = /** @type {HTMLSelectElement} */ (win.querySelector('#ppr-bulk-cat'));
+    bulkCat.value = 'Tax';
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="bulk-category"]')).click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/papers/bulk',
+        expect.objectContaining({ action: 'update', category: 'Tax' })
+      )
+    );
+    await waitBulkIdle();
+
+    const bulkTag = /** @type {HTMLInputElement} */ (win.querySelector('#ppr-bulk-tag'));
+    bulkTag.value = 'audited';
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="bulk-tag-add"]')).click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/papers/bulk',
+        expect.objectContaining({ action: 'tag_add', tags: ['audited'] })
+      )
+    );
+    await waitBulkIdle();
+
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="bulk-export-zip"]')).click();
+    await vi.waitFor(() =>
+      expect(apiDownloadBlob).toHaveBeenCalledWith(
+        '/api/papers/export.zip',
+        'kiboto-papers-export.zip',
+        expect.objectContaining({ method: 'POST', body: { paper_ids: ['ppr-1', 'ppr-img'] } })
+      )
+    );
+    await waitBulkIdle();
+
+    showDangerConfirm.mockImplementation((_t, _m, onConfirm) => onConfirm());
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="bulk-delete"]')).click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/papers/bulk', expect.objectContaining({ action: 'delete' }))
+    );
+  });
+
+  it('renders Rules canvas & Rule editor and Summary view with native progress bars and 0 axe-core violations', async () => {
+    const sampleRule = {
+      id: 'rule-1',
+      name: 'Electric bill rule',
+      enabled: true,
+      priority: 10,
+      match_field: 'any',
+      match_mode: 'contains',
+      match_text: 'riverbend',
+      set_sender: 'Riverbend Power',
+      set_category: 'Utilities',
+      add_tags: ['autopay'],
+      set_scope: 'household',
+      auto_file: false,
+    };
+    const sampleSummary = {
+      year: '',
+      years: ['2026', '2025'],
+      total_docs: 4,
+      priced_docs: 3,
+      unpriced_docs: 1,
+      by_currency: [
+        { currency: 'USD', total: 1320.5, count: 2 },
+        { currency: 'EUR', total: 420.0, count: 1 },
+      ],
+      by_category: [
+        { category: 'Insurance', currency: 'USD', total: 1245.5, count: 1 },
+        { category: 'Utilities', currency: 'USD', total: 75.0, count: 1 },
+        { category: 'Travel', currency: 'EUR', total: 420.0, count: 1 },
+      ],
+      by_month: [{ month: '2026-03', currency: 'USD', total: 1320.5, count: 2 }],
+      top_senders: [{ sender: 'Harbor Mutual', currency: 'USD', total: 1245.5, count: 1 }],
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse());
+      if (url === '/api/papers/rules') return Promise.resolve({ rules: [sampleRule] });
+      if (url.startsWith('/api/papers/summary')) return Promise.resolve(sampleSummary);
+      return Promise.resolve({ paper: SAMPLE_PAPER_1 });
+    });
+    apiPost.mockImplementation((url) => {
+      if (url === '/api/papers/rules')
+        return Promise.resolve({ rule: { ...sampleRule, id: 'rule-2', name: 'Tax rule' } });
+      if (url === '/api/papers/rules/apply') return Promise.resolve({ matched: 1, updated: 1, filed: 0 });
+      return Promise.resolve({});
+    });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Open Rules canvas from sidebar footer
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-tab="rules"]')).click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/papers/rules'));
+    expect(win.querySelector('[data-ppr-rule-select="rule-1"]')).not.toBeNull();
+
+    // Run on Inbox triggers POST /api/papers/rules/apply
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="apply-rules"]')).click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/papers/rules/apply', {}));
+    await vi.waitFor(() => {
+      const btn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="apply-rules"]'));
+      expect(btn?.disabled).toBe(false);
+    });
+
+    // Create new rule via inspector side sheet
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="new-rule"]')).click();
+    /** @type {HTMLInputElement} */ (win.querySelector('#ppr-r-name')).value = 'Tax rule';
+    /** @type {HTMLInputElement} */ (win.querySelector('#ppr-r-text')).value = '1040';
+    win.querySelector('#ppr-rule-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/papers/rules',
+        expect.objectContaining({ name: 'Tax rule', match_text: '1040' })
+      )
+    );
+
+    const axeRules = await axe.run(win);
+    expect(axeRules.violations).toEqual([]);
+
+    // Open Summary view
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-tab="summary"]')).click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('/api/papers/summary')));
+    const progress = win.querySelector('progress.ppr-meter');
+    expect(progress).not.toBeNull();
+    expect(progress?.getAttribute('style')).toBeNull();
+
+    // Switch currency pill to EUR (strictly separate currencies)
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-sum-cur="EUR"]')).click();
+    expect(win.textContent).toContain('EUR 420.00');
+
+    const axeSummary = await axe.run(win);
+    expect(axeSummary.violations).toEqual([]);
+
+    // Click category drill-down returns to filtered document list
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-drill-cat="Travel"]')).click();
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('category=Travel')));
+  });
+
+  it('supports ASN next-number assignment, custom fields editor with 12-field limit, editable OCR, and reprocess', async () => {
+    const richPaper = {
+      ...SAMPLE_PAPER_1,
+      asn: null,
+      custom_fields: { 'Policy #': 'HM-100' },
+    };
+    apiGet.mockImplementation((url) => {
+      if (url.startsWith('/api/papers?')) return Promise.resolve(makeListResponse([richPaper]));
+      return Promise.resolve({ paper: richPaper });
+    });
+    apiPost.mockImplementation((url) => {
+      if (url === '/api/papers/ppr-1/assign-asn') return Promise.resolve({ paper: { ...richPaper, asn: 7 } });
+      if (url === '/api/papers/ppr-1/reprocess') return Promise.resolve({ paper: { ...richPaper, category: 'Tax' } });
+      return Promise.resolve({ paper: richPaper });
+    });
+    apiPut.mockResolvedValue({ paper: { ...richPaper, ocr_text: 'Edited OCR content' } });
+
+    await openPapersApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    const waitDetailIdle = () =>
+      vi.waitFor(() => {
+        const b = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ppr-act="reprocess"]'));
+        expect(b).not.toBeNull();
+        expect(b?.disabled).toBe(false);
+      });
+
+    // Assign Next ASN
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="assign-asn"]')).click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/papers/ppr-1/assign-asn', {}));
+    await waitDetailIdle();
+
+    // Add custom field rows up to 12 and verify + Add field disables with title
+    for (let i = 0; i < 11; i += 1) {
+      /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="add-cf"]')).click();
+    }
+    const addCfBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="add-cf"]'));
+    expect(addCfBtn.disabled).toBe(true);
+    expect(addCfBtn.getAttribute('title')).toBeTruthy();
+
+    // Edit OCR text & save
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="edit-ocr"]')).click();
+    const ocrArea = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ppr-ocr-edit'));
+    expect(ocrArea).not.toBeNull();
+    ocrArea.value = 'Edited OCR content';
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="save-ocr"]')).click();
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/papers/ppr-1', { ocr_text: 'Edited OCR content' })
+    );
+    await waitDetailIdle();
+
+    // Re-extract details calls POST /reprocess with reread_file: false
+    /** @type {HTMLButtonElement} */ (win.querySelector('[data-ppr-act="reprocess"]')).click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/papers/ppr-1/reprocess', { reread_file: false }));
   });
 });

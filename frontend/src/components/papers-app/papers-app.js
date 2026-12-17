@@ -2,7 +2,9 @@
  * Built-in native Papers app — 3-pane document filing desk.
  * Modeled on Kiboto's approved FilesHome, FilesFolder, Jobs, and ActivityHousehold boards:
  * recessed left sidebar, center browse & triage canvas (List + Grid views, category dot chips,
- * calm expiring-soon banner, teal multi-select merge bar), and right inspector & filing side sheet.
+ * multi-facet filter & sort strip, calm expiring & duplicate banners, unified bulk actions bar,
+ * Spending & Tax Summary view, Auto-matching Rules canvas), and right inspector & filing side sheet
+ * (ASN, custom fields, duplicate jump links, editable OCR, re-extract, and rule editor).
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
@@ -37,6 +39,19 @@ const DEFAULT_CATEGORIES = [
   'Identity',
   'General',
 ];
+
+const CUSTOM_FIELD_PRESETS = [
+  'Policy #',
+  'Account #',
+  'Tax Year',
+  'Invoice #',
+  'Warranty Period',
+  'Provider',
+  'Patient',
+  'Property',
+];
+
+const MAX_CUSTOM_FIELDS = 12;
 
 const CAT_KEY_MAP = {
   Tax: 'ppr.cat_tax',
@@ -78,6 +93,9 @@ const SVG_PATHS = {
     '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
   check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  chart:
+    '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+  bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
   user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   users:
     '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -94,6 +112,10 @@ const SVG_PATHS = {
   trash:
     '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   chevron: '<polyline points="6 9 12 15 18 9"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  arrowUp: '<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>',
+  arrowDown: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
 };
 
 function iconSvg(name) {
@@ -108,17 +130,40 @@ function catTint(cat) {
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('ppr.title', 'Papers');
 
-/** @type {'inbox' | 'filed' | 'expiring' | 'search'} */
+/** @type {'inbox' | 'filed' | 'expiring' | 'search' | 'summary' | 'rules'} */
 let _tab = 'inbox';
 /** @type {'all' | 'personal' | 'household'} */
 let _scope = 'all';
 /** @type {'list' | 'grid'} */
 let _viewMode = 'list';
 let _category = '';
+let _year = '';
+let _tag = '';
+let _sender = '';
+let _duplicatesOnly = false;
+let _sort = 'updated';
+/** @type {'asc' | 'desc'} */
+let _order = 'desc';
 let _query = '';
 /** @type {any[]} */
 let _papers = [];
-let _counts = { all: 0, inbox: 0, filed: 0, expiring: 0 };
+let _counts = { all: 0, inbox: 0, filed: 0, expiring: 0, duplicates: 0 };
+/** @type {{ years: string[], tags: string[], senders: string[] }} */
+let _facets = { years: [], tags: [], senders: [] };
+/** @type {any[]} */
+let _savedViews = [];
+let _activeSavedViewId = '';
+let _savingView = false;
+/** @type {any[]} */
+let _rules = [];
+let _selectedRuleId = '';
+let _editingNewRule = false;
+/** @type {any} */
+let _summary = null;
+let _summaryYear = '';
+let _summaryCurrency = '';
+/** @type {{ file: File, scope: string, message: string, duplicates: any[] } | null} */
+let _dupConflict = null;
 /** @type {string[]} */
 let _allCategories = [...DEFAULT_CATEGORIES];
 /** @type {any} */
@@ -132,6 +177,10 @@ let _settings = {
 let _selectedId = '';
 /** @type {any} */
 let _selectedDetail = null;
+/** @type {Array<{ key: string, value: string }>} */
+let _cfDraft = [];
+let _cfDraftPaperId = '';
+let _editingOcr = false;
 /** @type {Set<string>} */
 let _mergeIds = new Set();
 let _uploading = false;
@@ -146,6 +195,8 @@ let _detailSeq = 0;
 let _searchTimer = null;
 /** @type {(() => void) | null} */
 let _stopSideScroll = null;
+/** @type {(() => void) | null} */
+let _stopFilterScroll = null;
 /** @type {(() => void) | null} */
 let _stopTableScroll = null;
 
@@ -163,6 +214,11 @@ function formatAmount(amount, currency) {
   const num = formatFixed(Number(amount), 2);
   const cur = String(currency || '').trim();
   return cur ? `${cur} ${num}` : num;
+}
+
+function currencyLabel(cur) {
+  const clean = String(cur || '').trim();
+  return clean || t('ppr.currency_unspecified', 'Unspecified');
 }
 
 function expiryBadge(paper) {
@@ -198,23 +254,59 @@ function activePaper() {
   return _papers.find((p) => p.id === _selectedId) || null;
 }
 
+function syncCfDraftFromPaper(paper) {
+  const pid = paper?.id || '';
+  if (pid === _cfDraftPaperId) return;
+  _cfDraftPaperId = pid;
+  _editingOcr = false;
+  const rawCf = paper?.custom_fields && typeof paper.custom_fields === 'object' ? paper.custom_fields : {};
+  _cfDraft = Object.entries(rawCf).map(([k, v]) => ({ key: String(k), value: String(v ?? '') }));
+}
+
 function uploadScope() {
   if (_scope === 'household' && _settings.can_write_household) return 'household';
   return 'personal';
 }
 
+function hasActiveFilters() {
+  return Boolean(
+    _category ||
+    _year ||
+    _tag ||
+    _sender ||
+    _duplicatesOnly ||
+    _query.trim() ||
+    _scope !== 'all' ||
+    _sort !== 'updated' ||
+    _order !== 'desc'
+  );
+}
+
 function listParams() {
-  const view = _tab === 'search' ? 'all' : _tab;
+  const view = _tab === 'search' || _tab === 'summary' || _tab === 'rules' ? 'all' : _tab;
   const qs = new URLSearchParams();
   qs.set('view', view);
   qs.set('scope', _scope);
   if (_category) qs.set('category', _category);
+  if (_year) qs.set('year', _year);
+  if (_tag) qs.set('tag', _tag);
+  if (_sender) qs.set('sender', _sender);
+  if (_duplicatesOnly) qs.set('duplicates_only', 'true');
   if (_query.trim()) qs.set('q', _query.trim());
   qs.set('expiring_days', '90');
+  if (_sort && _sort !== 'updated') {
+    qs.set('sort', _sort);
+    qs.set('order', _order);
+  } else if (_order === 'asc') {
+    qs.set('sort', 'updated');
+    qs.set('order', 'asc');
+  }
   return qs.toString();
 }
 
 function currentHeading() {
+  if (_tab === 'summary') return t('ppr.summary_heading', 'Spending & tax summary');
+  if (_tab === 'rules') return t('ppr.rules_heading', 'Auto-matching rules');
   if (_category) return catLabel(_category);
   if (_tab === 'inbox') return t('ppr.tab_inbox', 'Inbox');
   if (_tab === 'filed') return t('ppr.tab_filed', 'Filed');
@@ -230,12 +322,37 @@ function syncWindowClasses() {
 }
 
 async function loadList() {
+  if (_tab === 'summary') {
+    await loadSummary();
+    return;
+  }
+  if (_tab === 'rules') {
+    await loadRules();
+    return;
+  }
   const seq = ++_reqSeq;
   try {
     const res = await api.get(`/api/papers?${listParams()}`);
     if (seq !== _reqSeq || !isOpen()) return;
     _papers = Array.isArray(res?.items) ? res.items : [];
-    _counts = res?.counts || { all: 0, inbox: 0, filed: 0, expiring: 0 };
+    _counts = {
+      all: 0,
+      inbox: 0,
+      filed: 0,
+      expiring: 0,
+      duplicates: 0,
+      ...(res?.counts || {}),
+    };
+    if (res?.facets && typeof res.facets === 'object') {
+      _facets = {
+        years: Array.isArray(res.facets.years) ? res.facets.years : [],
+        tags: Array.isArray(res.facets.tags) ? res.facets.tags : [],
+        senders: Array.isArray(res.facets.senders) ? res.facets.senders : [],
+      };
+    }
+    if (Array.isArray(res?.saved_views)) {
+      _savedViews = res.saved_views;
+    }
     if (Array.isArray(res?.all_categories) && res.all_categories.length) {
       _allCategories = res.all_categories;
     }
@@ -250,6 +367,7 @@ async function loadList() {
     if (_selectedId && !validIds.has(_selectedId)) {
       _selectedId = _papers[0]?.id || '';
       _selectedDetail = null;
+      _cfDraftPaperId = '';
       if (!_selectedId) _inspectorOpen = false;
     } else if (!_selectedId && _papers.length) {
       _selectedId = _papers[0].id;
@@ -267,6 +385,7 @@ async function loadList() {
 async function loadDetail(paperId) {
   if (!paperId) {
     _selectedDetail = null;
+    _cfDraftPaperId = '';
     renderDetail();
     return;
   }
@@ -275,12 +394,84 @@ async function loadDetail(paperId) {
     const res = await api.get(`/api/papers/${encodeURIComponent(paperId)}`);
     if (seq !== _detailSeq || !isOpen() || _selectedId !== paperId) return;
     _selectedDetail = res?.paper || null;
+    _cfDraftPaperId = '';
+    syncCfDraftFromPaper(_selectedDetail);
   } catch (err) {
     if (seq !== _detailSeq || !isOpen() || _selectedId !== paperId) return;
     _errorMsg = (err && err.message) || t('ppr.load_failed', 'Could not load papers.');
     renderBanners();
   }
   renderDetail();
+}
+
+async function loadSummary() {
+  const seq = ++_reqSeq;
+  const qs = new URLSearchParams();
+  qs.set('scope', _scope);
+  if (_summaryYear) qs.set('year', _summaryYear);
+  try {
+    const res = await api.get(`/api/papers/summary?${qs.toString()}`);
+    if (seq !== _reqSeq || !isOpen()) return;
+    _summary = res || null;
+    const curs = Array.isArray(res?.by_currency) ? res.by_currency.map((c) => String(c.currency || '')) : [];
+    if (curs.length && !curs.includes(_summaryCurrency)) {
+      _summaryCurrency = curs[0];
+    } else if (!curs.length) {
+      _summaryCurrency = '';
+    }
+    _errorMsg = '';
+  } catch (err) {
+    if (seq !== _reqSeq || !isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.load_failed', 'Could not load papers.');
+  }
+  renderAll();
+}
+
+async function loadRules() {
+  const seq = ++_reqSeq;
+  try {
+    const res = await api.get('/api/papers/rules');
+    if (seq !== _reqSeq || !isOpen()) return;
+    _rules = Array.isArray(res?.rules) ? res.rules : [];
+    if (_selectedRuleId && !_rules.some((r) => r.id === _selectedRuleId)) {
+      _selectedRuleId = _rules[0]?.id || '';
+    } else if (!_selectedRuleId && !_editingNewRule && _rules.length) {
+      _selectedRuleId = _rules[0].id;
+    }
+    _errorMsg = '';
+  } catch (err) {
+    if (seq !== _reqSeq || !isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.load_failed', 'Could not load papers.');
+  }
+  renderAll();
+}
+
+function readCustomFieldsFromDom() {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return {};
+  /** @type {Record<string, string>} */
+  const out = {};
+  const rows = win.querySelectorAll('[data-ppr-cf-row]');
+  rows.forEach((row) => {
+    const kEl = /** @type {HTMLInputElement | null} */ (row.querySelector('[data-ppr-cf-key]'));
+    const vEl = /** @type {HTMLInputElement | null} */ (row.querySelector('[data-ppr-cf-val]'));
+    const k = (kEl?.value || '').trim();
+    const v = (vEl?.value || '').trim();
+    if (k) out[k] = v;
+  });
+  return out;
+}
+
+function snapshotCfDraftFromDom() {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return;
+  const rows = win.querySelectorAll('[data-ppr-cf-row]');
+  if (!rows.length) return;
+  _cfDraft = Array.from(rows).map((row) => {
+    const kEl = /** @type {HTMLInputElement | null} */ (row.querySelector('[data-ppr-cf-key]'));
+    const vEl = /** @type {HTMLInputElement | null} */ (row.querySelector('[data-ppr-cf-val]'));
+    return { key: kEl?.value || '', value: vEl?.value || '' };
+  });
 }
 
 function readMetadataForm() {
@@ -291,6 +482,8 @@ function readMetadataForm() {
       ?.value ?? '';
   const rawAmt = val('ppr-f-amount').trim();
   const parsedAmt = rawAmt === '' ? null : Number(rawAmt);
+  const rawAsn = val('ppr-f-asn').trim();
+  const parsedAsn = rawAsn === '' ? null : Number.parseInt(rawAsn, 10);
   const rawTags = val('ppr-f-tags')
     .split(',')
     .map((s) => s.trim())
@@ -306,35 +499,75 @@ function readMetadataForm() {
     tags: rawTags,
     scope: val('ppr-f-scope') === 'household' ? 'household' : 'personal',
     notes: val('ppr-f-notes'),
+    asn: rawAsn === '' || Number.isNaN(parsedAsn) ? null : parsedAsn,
+    custom_fields: readCustomFieldsFromDom(),
   };
 }
 
-async function handleFilesUpload(fileList) {
+function extractConflictDuplicates(err) {
+  if (!err || Number(err.status) !== 409) return null;
+  const body = err.body;
+  if (body && Array.isArray(body.duplicates) && body.duplicates.length) {
+    return {
+      message: String(body.message || body.detail || err.message || ''),
+      duplicates: body.duplicates,
+    };
+  }
+  if (body?.detail && Array.isArray(body.detail.duplicates) && body.detail.duplicates.length) {
+    return {
+      message: String(body.detail.message || err.message || ''),
+      duplicates: body.detail.duplicates,
+    };
+  }
+  return null;
+}
+
+async function uploadSingleFile(file, scope, allowDuplicate) {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('scope', scope);
+  if (allowDuplicate) fd.append('allow_duplicate', '1');
+  return api.post('/api/papers/upload', fd);
+}
+
+async function handleFilesUpload(fileList, { allowDuplicate = false } = {}) {
   const files = Array.from(fileList || []).filter(Boolean);
   if (!files.length || _uploading) return;
   _uploading = true;
   _errorMsg = '';
+  if (allowDuplicate) _dupConflict = null;
   renderSidebar();
   renderBanners();
   let lastId = '';
   const scope = uploadScope();
   try {
     for (const file of files) {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('scope', scope);
-      const res = await api.post('/api/papers/upload', fd);
-      if (!isOpen()) return;
-      if (res?.paper?.id) {
-        lastId = res.paper.id;
-        if (res.auto_filed) {
-          showToast(t('ppr.upload_auto_filed', 'Auto-filed to {path}', { path: res.paper.display_path }), 'success');
-        } else {
-          showToast(t('ppr.upload_done', 'Uploaded to Inbox'), 'success');
+      try {
+        const res = await uploadSingleFile(file, scope, allowDuplicate);
+        if (!isOpen()) return;
+        if (res?.paper?.id) {
+          lastId = res.paper.id;
+          if (res.auto_filed) {
+            showToast(t('ppr.upload_auto_filed', 'Auto-filed to {path}', { path: res.paper.display_path }), 'success');
+          } else {
+            showToast(t('ppr.upload_done', 'Uploaded to Inbox'), 'success');
+          }
         }
+      } catch (fileErr) {
+        if (!isOpen()) return;
+        const dup = extractConflictDuplicates(fileErr);
+        if (dup) {
+          _dupConflict = { file, scope, message: dup.message, duplicates: dup.duplicates };
+          renderBanners();
+          return;
+        }
+        throw fileErr;
       }
     }
-    if (lastId) _selectedId = lastId;
+    if (lastId) {
+      _selectedId = lastId;
+      if (_tab === 'summary' || _tab === 'rules') _tab = 'inbox';
+    }
     await loadList();
   } catch (err) {
     if (!isOpen()) return;
@@ -388,6 +621,8 @@ async function handleSaveOrFile(doFile) {
     const res = doFile ? await api.post(url, payload) : await api.put(url, payload);
     if (!isOpen()) return;
     _selectedDetail = res?.paper || _selectedDetail;
+    _cfDraftPaperId = '';
+    syncCfDraftFromPaper(_selectedDetail);
     showToast(
       doFile
         ? t('ppr.filed_toast', 'Filed to {path}', { path: res?.paper?.display_path || '' })
@@ -403,6 +638,81 @@ async function handleSaveOrFile(doFile) {
     showToast(_errorMsg, 'error');
     renderBanners();
     renderDetail();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderDetail();
+  }
+}
+
+async function handleAssignAsn() {
+  const paper = activePaper();
+  if (!paper || !paper.can_edit || paper.asn != null || _busy) return;
+  _busy = true;
+  _errorMsg = '';
+  renderDetail();
+  try {
+    const res = await api.post(`/api/papers/${encodeURIComponent(paper.id)}/assign-asn`, {});
+    if (!isOpen()) return;
+    _selectedDetail = res?.paper || _selectedDetail;
+    showToast(t('ppr.asn_assigned', 'Assigned ASN-{asn}', { asn: String(res?.paper?.asn ?? '') }), 'success');
+    await loadList();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderDetail();
+  }
+}
+
+async function handleSaveOcr() {
+  const paper = activePaper();
+  const win = document.getElementById(WIN_ID);
+  if (!paper || !paper.can_edit || _busy || !win) return;
+  const area = /** @type {HTMLTextAreaElement | null} */ (win.querySelector('#ppr-ocr-edit'));
+  if (!area) return;
+  _busy = true;
+  _errorMsg = '';
+  renderDetail();
+  try {
+    const res = await api.put(`/api/papers/${encodeURIComponent(paper.id)}`, { ocr_text: area.value });
+    if (!isOpen()) return;
+    _selectedDetail = res?.paper || _selectedDetail;
+    _editingOcr = false;
+    showToast(t('ppr.ocr_saved', 'Indexed text updated'), 'success');
+    await loadList();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderDetail();
+  }
+}
+
+async function handleReprocess() {
+  const paper = activePaper();
+  if (!paper || !paper.can_edit || _busy) return;
+  _busy = true;
+  _errorMsg = '';
+  renderDetail();
+  try {
+    const res = await api.post(`/api/papers/${encodeURIComponent(paper.id)}/reprocess`, { reread_file: false });
+    if (!isOpen()) return;
+    _selectedDetail = res?.paper || _selectedDetail;
+    _cfDraftPaperId = '';
+    syncCfDraftFromPaper(_selectedDetail);
+    showToast(t('ppr.reprocess_done', 'Details re-extracted'), 'success');
+    await loadList();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
   } finally {
     _busy = false;
     if (isOpen()) renderDetail();
@@ -427,6 +737,7 @@ function handleDeletePaper() {
         _mergeIds.delete(paper.id);
         _selectedId = '';
         _selectedDetail = null;
+        _cfDraftPaperId = '';
         _inspectorOpen = false;
         showToast(t('ppr.delete_done', 'Paper deleted'), 'success');
         await loadList();
@@ -493,6 +804,8 @@ async function handleSplitPdf() {
       _tab = 'inbox';
       _selectedId = res.paper.id;
       _selectedDetail = res.paper;
+      _cfDraftPaperId = '';
+      syncCfDraftFromPaper(_selectedDetail);
     }
     showToast(t('ppr.split_done', 'Extracted pages saved to Inbox'), 'success');
     await loadList();
@@ -508,16 +821,22 @@ async function handleSplitPdf() {
   }
 }
 
+function selectedPapers() {
+  return _papers.filter((p) => _mergeIds.has(p.id));
+}
+
 async function handleMergeSelected() {
-  const ids = [..._mergeIds];
-  if (ids.length < 2 || _busy) return;
+  const pdfIds = selectedPapers()
+    .filter((p) => p.is_pdf)
+    .map((p) => p.id);
+  if (pdfIds.length < 2 || _busy) return;
   _busy = true;
   _errorMsg = '';
   renderList();
   renderDetail();
   try {
     const res = await api.post('/api/papers/merge', {
-      paper_ids: ids,
+      paper_ids: pdfIds,
       title: t('ppr.merge_default_name', 'Merged document'),
       scope: uploadScope(),
     });
@@ -527,6 +846,8 @@ async function handleMergeSelected() {
       _tab = 'inbox';
       _selectedId = res.paper.id;
       _selectedDetail = res.paper;
+      _cfDraftPaperId = '';
+      syncCfDraftFromPaper(_selectedDetail);
     }
     showToast(t('ppr.merge_done', 'Merged PDF saved to Inbox'), 'success');
     await loadList();
@@ -536,6 +857,284 @@ async function handleMergeSelected() {
     showToast(_errorMsg, 'error');
     renderBanners();
     renderDetail();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+async function handleBulkAction(action, extra = {}) {
+  const ids = [..._mergeIds];
+  if (!ids.length || _busy) return;
+  _busy = true;
+  _errorMsg = '';
+  renderMergeBar();
+  try {
+    const res = await api.post('/api/papers/bulk', {
+      paper_ids: ids,
+      action,
+      ...extra,
+    });
+    if (!isOpen()) return;
+    const processed = Number(res?.processed || 0);
+    const skipped = Number(res?.skipped || 0);
+    if (action === 'delete') {
+      _mergeIds.clear();
+      if (_selectedId && Array.isArray(res?.paper_ids) && res.paper_ids.includes(_selectedId)) {
+        _selectedId = '';
+        _selectedDetail = null;
+        _cfDraftPaperId = '';
+      }
+    }
+    showToast(
+      skipped > 0
+        ? t('ppr.bulk_done_skipped', 'Updated {processed} papers ({skipped} skipped)', { processed, skipped })
+        : t('ppr.bulk_done', 'Updated {processed} papers', { processed }),
+      'success'
+    );
+    await loadList();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+function handleBulkDelete() {
+  const count = selectedPapers().filter((p) => p.can_edit).length;
+  if (!count || _busy) return;
+  showDangerConfirm(
+    t('ppr.bulk_delete_confirm_title', 'Delete selected papers?'),
+    t('ppr.bulk_delete_confirm_msg', 'This removes {count} selected papers and their stored files.', { count }),
+    () => {
+      void handleBulkAction('delete');
+    },
+    () => {},
+    { confirmText: t('ppr.bulk_delete', 'Delete') }
+  );
+}
+
+async function handleBulkExportZip() {
+  const ids = [..._mergeIds];
+  if (!ids.length || _busy) return;
+  _busy = true;
+  _errorMsg = '';
+  renderMergeBar();
+  try {
+    await api.downloadBlob('/api/papers/export.zip', 'kiboto-papers-export.zip', {
+      method: 'POST',
+      body: { paper_ids: ids },
+    });
+    if (!isOpen()) return;
+    showToast(t('ppr.export_zip_done', 'ZIP archive downloaded'), 'success');
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.export_zip_failed', 'Could not export ZIP archive.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderMergeBar();
+  }
+}
+
+async function handleSaveView() {
+  const win = document.getElementById(WIN_ID);
+  if (!win || _busy) return;
+  const inp = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-save-view-name'));
+  const name = (inp?.value || '').trim();
+  if (!name) return;
+  /** @type {Record<string, any>} */
+  const filters = {};
+  if (_tab !== 'search' && _tab !== 'summary' && _tab !== 'rules') filters.view = _tab;
+  if (_scope !== 'all') filters.scope = _scope;
+  if (_category) filters.category = _category;
+  if (_year) filters.year = _year;
+  if (_tag) filters.tag = _tag;
+  if (_sender) filters.sender = _sender;
+  if (_duplicatesOnly) filters.duplicates_only = true;
+  if (_query.trim()) filters.q = _query.trim();
+  if (_sort && _sort !== 'updated') filters.sort = _sort;
+  if (_order !== 'desc') filters.order = _order;
+
+  _busy = true;
+  renderFilterStrip();
+  try {
+    const res = await api.post('/api/papers/views', { name, filters });
+    if (!isOpen()) return;
+    _savingView = false;
+    if (res?.view) {
+      _savedViews = [res.view, ..._savedViews.filter((v) => v.id !== res.view.id)];
+      _activeSavedViewId = res.view.id;
+    }
+    showToast(t('ppr.save_view_done', 'Smart view saved'), 'success');
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+    if (isOpen()) {
+      renderSidebar();
+      renderFilterStrip();
+    }
+  }
+}
+
+async function handleDeleteSavedView(viewId) {
+  if (!viewId || _busy) return;
+  _busy = true;
+  try {
+    await api.delete(`/api/papers/views/${encodeURIComponent(viewId)}`);
+    if (!isOpen()) return;
+    _savedViews = _savedViews.filter((v) => v.id !== viewId);
+    if (_activeSavedViewId === viewId) _activeSavedViewId = '';
+    showToast(t('ppr.delete_view_done', 'Smart view removed'), 'success');
+    renderSidebar();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.delete_failed', 'Could not delete paper.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+  }
+}
+
+function applySavedView(view) {
+  const f = view?.filters && typeof view.filters === 'object' ? view.filters : {};
+  const v = f.view;
+  _tab = v === 'inbox' || v === 'filed' || v === 'expiring' ? v : 'search';
+  _scope = f.scope === 'personal' || f.scope === 'household' ? f.scope : 'all';
+  _category = String(f.category || '');
+  _year = String(f.year || '');
+  _tag = String(f.tag || '');
+  _sender = String(f.sender || '');
+  _duplicatesOnly = Boolean(f.duplicates_only);
+  _query = String(f.q || '');
+  _sort = String(f.sort || 'updated');
+  _order = f.order === 'asc' ? 'asc' : 'desc';
+  _activeSavedViewId = String(view?.id || '');
+  _sidebarOpen = false;
+  const searchEl = /** @type {HTMLInputElement | null} */ (document.getElementById('ppr-search'));
+  if (searchEl) searchEl.value = _query;
+  syncWindowClasses();
+  void loadList();
+}
+
+function readRuleForm() {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return null;
+  const val = (id) =>
+    /** @type {HTMLInputElement | HTMLSelectElement | null} */ (win.querySelector(`#${id}`))?.value ?? '';
+  const chk = (id) => Boolean(/** @type {HTMLInputElement | null} */ (win.querySelector(`#${id}`))?.checked);
+  const rawPrio = Number.parseInt(val('ppr-r-priority'), 10);
+  return {
+    name: val('ppr-r-name').trim(),
+    enabled: chk('ppr-r-enabled'),
+    priority: Number.isNaN(rawPrio) ? 100 : rawPrio,
+    match_field: val('ppr-r-field') || 'any',
+    match_mode: val('ppr-r-mode') || 'contains',
+    match_text: val('ppr-r-text').trim(),
+    set_sender: val('ppr-r-sender').trim(),
+    set_category: val('ppr-r-category').trim(),
+    add_tags: val('ppr-r-tags')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+    set_scope: val('ppr-r-scope'),
+    auto_file: chk('ppr-r-autofile'),
+  };
+}
+
+async function handleSaveRule() {
+  if (_busy) return;
+  const payload = readRuleForm();
+  if (!payload) return;
+  _busy = true;
+  _errorMsg = '';
+  renderDetail();
+  try {
+    let res;
+    if (_editingNewRule || !_selectedRuleId) {
+      res = await api.post('/api/papers/rules', payload);
+    } else {
+      res = await api.put(`/api/papers/rules/${encodeURIComponent(_selectedRuleId)}`, payload);
+    }
+    if (!isOpen()) return;
+    _editingNewRule = false;
+    if (res?.rule?.id) _selectedRuleId = res.rule.id;
+    showToast(t('ppr.rule_saved', 'Rule saved'), 'success');
+    await loadRules();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
+  } finally {
+    _busy = false;
+    if (isOpen()) renderAll();
+  }
+}
+
+function handleDeleteRule(rule) {
+  if (!rule || _busy) return;
+  showDangerConfirm(
+    t('ppr.rule_delete_title', 'Delete this rule?'),
+    t('ppr.rule_delete_msg', 'Remove the auto-matching rule {name}?', { name: rule.name }),
+    async () => {
+      if (!isOpen() || _busy) return;
+      _busy = true;
+      renderDetail();
+      try {
+        await api.delete(`/api/papers/rules/${encodeURIComponent(rule.id)}`);
+        if (!isOpen()) return;
+        if (_selectedRuleId === rule.id) _selectedRuleId = '';
+        _inspectorOpen = false;
+        showToast(t('ppr.rule_deleted', 'Rule deleted'), 'success');
+        await loadRules();
+      } catch (err) {
+        if (!isOpen()) return;
+        _errorMsg = (err && err.message) || t('ppr.delete_failed', 'Could not delete paper.');
+        showToast(_errorMsg, 'error');
+        renderBanners();
+      } finally {
+        _busy = false;
+        if (isOpen()) renderAll();
+      }
+    },
+    () => {},
+    { confirmText: t('ppr.delete_btn', 'Delete') }
+  );
+}
+
+async function handleApplyRulesToInbox() {
+  if (_busy) return;
+  _busy = true;
+  _errorMsg = '';
+  renderList();
+  try {
+    const res = await api.post('/api/papers/rules/apply', {});
+    if (!isOpen()) return;
+    showToast(
+      t('ppr.rules_apply_done', 'Rules checked: {matched} matched, {updated} updated, {filed} filed', {
+        matched: Number(res?.matched || 0),
+        updated: Number(res?.updated || 0),
+        filed: Number(res?.filed || 0),
+      }),
+      'success'
+    );
+    await loadRules();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && err.message) || t('ppr.save_failed', 'Could not save changes.');
+    showToast(_errorMsg, 'error');
+    renderBanners();
   } finally {
     _busy = false;
     if (isOpen()) renderAll();
@@ -556,6 +1155,7 @@ function renderSidebar() {
       icon: 'clock',
       warn: Number(_counts.expiring || 0) > 0,
     },
+    { id: 'summary', label: t('ppr.tab_summary', 'Summary'), count: null, icon: 'chart', warn: false },
   ];
   const scopes = [
     { id: 'all', label: t('ppr.scope_all', 'All'), icon: 'layers' },
@@ -597,7 +1197,7 @@ function renderSidebar() {
               ${iconSvg(v.icon)}
               <span class="ppr-nav-label">${v.label}</span>
               ${
-                v.count > 0 || v.id === 'inbox' || v.id === 'search'
+                v.count !== null && (v.count > 0 || v.id === 'inbox' || v.id === 'search')
                   ? html`<span class="ppr-nav-count ${v.warn ? 'is-warn' : ''}">${formatNumber(v.count || 0)}</span>`
                   : ''
               }
@@ -605,6 +1205,37 @@ function renderSidebar() {
           )}
         </div>
       </div>
+
+      ${
+        _savedViews.length
+          ? html`<div class="ppr-nav-group">
+              <p class="ppr-nav-heading" id="ppr-nav-saved-lbl">${t('ppr.group_saved_views', 'Saved views')}</p>
+              <div class="ppr-nav-list" role="group" aria-labelledby="ppr-nav-saved-lbl">
+                ${_savedViews.map(
+                  (sv) => html`<div class="ppr-saved-row">
+                    <button
+                      type="button"
+                      class="ppr-nav-item ${_activeSavedViewId === sv.id ? 'is-active' : ''}"
+                      data-ppr-saved-view="${sv.id}"
+                    >
+                      ${iconSvg('bookmark')}
+                      <span class="ppr-nav-label">${sv.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="ppr-saved-del"
+                      data-ppr-del-view="${sv.id}"
+                      aria-label="${t('ppr.delete_view_aria', 'Remove saved view {name}', { name: sv.name })}"
+                      title="${t('ppr.delete_view_aria', 'Remove saved view {name}', { name: sv.name })}"
+                    >
+                      ${iconSvg('x')}
+                    </button>
+                  </div>`
+                )}
+              </div>
+            </div>`
+          : ''
+      }
 
       <div class="ppr-nav-group">
         <p class="ppr-nav-heading" id="ppr-nav-scopes-lbl">${t('ppr.group_scopes', 'Scopes')}</p>
@@ -651,6 +1282,17 @@ function renderSidebar() {
     </div>
 
     <div class="ppr-sidebar-foot">
+      <div class="ppr-sidebar-rules-row">
+        <button
+          type="button"
+          class="ppr-nav-item ${_tab === 'rules' ? 'is-active' : ''}"
+          aria-pressed="${_tab === 'rules' ? 'true' : 'false'}"
+          data-ppr-tab="rules"
+        >
+          <svg class="ic ppr-ic" aria-hidden="true"><use href="#i-sliders" /></svg>
+          <span class="ppr-nav-label">${t('ppr.nav_rules', 'Rules')}</span>
+        </button>
+      </div>
       <label class="ppr-autofile" for="ppr-autofile-cb">
         <span>${t('ppr.auto_file_label', 'Auto-file high confidence')}</span>
         <input
@@ -672,36 +1314,64 @@ function renderHeader() {
   if (titleEl) titleEl.textContent = currentHeading();
   const countEl = document.getElementById('ppr-head-count');
   if (countEl) {
-    countEl.textContent = t('ppr.doc_count', '{count, plural, one {# document} other {# documents}}', {
-      count: _papers.length,
-    });
+    if (_tab === 'rules') {
+      countEl.textContent = formatNumber(_rules.length);
+    } else if (_tab === 'summary') {
+      countEl.textContent = t('ppr.doc_count', '{count, plural, one {# document} other {# documents}}', {
+        count: Number(_summary?.total_docs || 0),
+      });
+    } else {
+      countEl.textContent = t('ppr.doc_count', '{count, plural, one {# document} other {# documents}}', {
+        count: _papers.length,
+      });
+    }
+  }
+  const csvLink = /** @type {HTMLAnchorElement | null} */ (document.getElementById('ppr-export-csv'));
+  if (csvLink) {
+    const csvQs =
+      _tab === 'summary' && _summaryYear
+        ? `scope=${encodeURIComponent(_scope)}&year=${encodeURIComponent(_summaryYear)}`
+        : listParams();
+    csvLink.href = signedUrl(`/api/papers/export.csv?${csvQs}`, SHORT_URL_SECS);
   }
   const viewWrap = document.getElementById('ppr-view-seg');
   if (viewWrap) {
-    viewWrap.innerHTML = html`<button
-        type="button"
-        class="ppr-seg-btn ${_viewMode === 'list' ? 'is-active' : ''}"
-        aria-pressed="${_viewMode === 'list' ? 'true' : 'false'}"
-        data-ppr-view="list"
-      >
-        ${iconSvg('list')}
-        <span>${t('ppr.view_list', 'List')}</span>
-      </button>
-      <button
-        type="button"
-        class="ppr-seg-btn ${_viewMode === 'grid' ? 'is-active' : ''}"
-        aria-pressed="${_viewMode === 'grid' ? 'true' : 'false'}"
-        data-ppr-view="grid"
-      >
-        ${iconSvg('grid')}
-        <span>${t('ppr.view_grid', 'Grid')}</span>
-      </button>`;
+    const hideSeg = _tab === 'summary' || _tab === 'rules';
+    viewWrap.hidden = hideSeg;
+    if (hideSeg) {
+      viewWrap.innerHTML = '';
+    } else {
+      viewWrap.innerHTML = html`<button
+          type="button"
+          class="ppr-seg-btn ${_viewMode === 'list' ? 'is-active' : ''}"
+          aria-pressed="${_viewMode === 'list' ? 'true' : 'false'}"
+          data-ppr-view="list"
+        >
+          ${iconSvg('list')}
+          <span>${t('ppr.view_list', 'List')}</span>
+        </button>
+        <button
+          type="button"
+          class="ppr-seg-btn ${_viewMode === 'grid' ? 'is-active' : ''}"
+          aria-pressed="${_viewMode === 'grid' ? 'true' : 'false'}"
+          data-ppr-view="grid"
+        >
+          ${iconSvg('grid')}
+          <span>${t('ppr.view_grid', 'Grid')}</span>
+        </button>`;
+    }
   }
 }
 
 function renderChips() {
   const row = document.getElementById('ppr-chips-row');
   if (!row) return;
+  const hide = _tab === 'summary' || _tab === 'rules';
+  row.hidden = hide;
+  if (hide) {
+    row.innerHTML = '';
+    return;
+  }
   row.innerHTML = html`<button
       type="button"
       class="ppr-chip ${_category === '' ? 'is-active' : ''}"
@@ -723,25 +1393,153 @@ function renderChips() {
     )}`;
 }
 
+function renderFilterStrip() {
+  const strip = document.getElementById('ppr-filter-strip');
+  if (!strip) return;
+  const hide = _tab === 'summary' || _tab === 'rules';
+  strip.hidden = hide;
+  if (hide) {
+    strip.innerHTML = '';
+    return;
+  }
+  const years = _year && !_facets.years.includes(_year) ? [_year, ..._facets.years] : _facets.years;
+  const tags = _tag && !_facets.tags.includes(_tag) ? [_tag, ..._facets.tags] : _facets.tags;
+  const senders = _sender && !_facets.senders.includes(_sender) ? [_sender, ..._facets.senders] : _facets.senders;
+  const active = hasActiveFilters();
+  const dupCount = Number(_counts.duplicates || 0);
+
+  strip.innerHTML = html`<select
+      id="ppr-flt-year"
+      class="ppr-flt-select"
+      aria-label="${t('ppr.filter_year', 'Year')}"
+    >
+      <option value="">${t('ppr.filter_all_years', 'All years')}</option>
+      ${years.map((y) => html`<option value="${y}" ${_year === y ? raw('selected') : raw('')}>${y}</option>`)}
+    </select>
+    <select id="ppr-flt-tag" class="ppr-flt-select" aria-label="${t('ppr.filter_tag', 'Tag')}">
+      <option value="">${t('ppr.filter_all_tags', 'All tags')}</option>
+      ${tags.map((tg) => html`<option value="${tg}" ${_tag === tg ? raw('selected') : raw('')}>#${tg}</option>`)}
+    </select>
+    <select id="ppr-flt-sender" class="ppr-flt-select" aria-label="${t('ppr.filter_sender', 'Sender')}">
+      <option value="">${t('ppr.filter_all_senders', 'All senders')}</option>
+      ${senders.map((s) => html`<option value="${s}" ${_sender === s ? raw('selected') : raw('')}>${s}</option>`)}
+    </select>
+    <select id="ppr-flt-sort" class="ppr-flt-select" aria-label="${t('ppr.sort_label', 'Sort by')}">
+      <option value="updated" ${_sort === 'updated' ? raw('selected') : raw('')}>${t('ppr.sort_updated', 'Recently updated')}</option>
+      <option value="doc_date" ${_sort === 'doc_date' ? raw('selected') : raw('')}>${t('ppr.sort_doc_date', 'Document date')}</option>
+      <option value="amount" ${_sort === 'amount' ? raw('selected') : raw('')}>${t('ppr.sort_amount', 'Amount')}</option>
+      <option value="expiry_date" ${_sort === 'expiry_date' ? raw('selected') : raw('')}>${t('ppr.sort_expiry', 'Expiry date')}</option>
+      <option value="title" ${_sort === 'title' ? raw('selected') : raw('')}>${t('ppr.sort_title', 'Title')}</option>
+      <option value="asn" ${_sort === 'asn' ? raw('selected') : raw('')}>${t('ppr.sort_asn', 'ASN')}</option>
+    </select>
+    <button
+      type="button"
+      class="ppr-btn is-sm"
+      data-ppr-act="toggle-order"
+      aria-label="${_order === 'asc' ? t('ppr.sort_order_asc', 'Ascending order') : t('ppr.sort_order_desc', 'Descending order')}"
+      title="${_order === 'asc' ? t('ppr.sort_order_asc', 'Ascending order') : t('ppr.sort_order_desc', 'Descending order')}"
+    >
+      ${_order === 'asc' ? iconSvg('arrowUp') : iconSvg('arrowDown')}
+    </button>
+    ${
+      dupCount > 0 || _duplicatesOnly
+        ? html`<button
+            type="button"
+            class="ppr-chip ${_duplicatesOnly ? 'is-active' : ''}"
+            aria-pressed="${_duplicatesOnly ? 'true' : 'false'}"
+            data-ppr-act="toggle-dups"
+          >
+            ${iconSvg('copy')}
+            <span>${t('ppr.filter_duplicates', 'Duplicates ({count})', { count: formatNumber(dupCount) })}</span>
+          </button>`
+        : ''
+    }
+    ${
+      active && !_savingView
+        ? html`<button type="button" class="ppr-btn is-sm" data-ppr-act="open-save-view">
+              ${iconSvg('bookmark')}
+              <span>${t('ppr.save_view_btn', 'Save view')}</span>
+            </button>
+            <button type="button" class="ppr-btn is-sm" data-ppr-act="clear-filters">
+              ${t('ppr.clear_filters', 'Clear filters')}
+            </button>`
+        : ''
+    }
+    ${
+      _savingView
+        ? html`<form class="ppr-save-view-form" id="ppr-save-view-form">
+            <input
+              type="text"
+              id="ppr-save-view-name"
+              class="ppr-save-view-input"
+              maxlength="80"
+              placeholder="${t('ppr.save_view_ph', 'View name…')}"
+              aria-label="${t('ppr.save_view_ph', 'View name…')}"
+            />
+            <button
+              type="submit"
+              class="ppr-btn is-primary is-sm"
+              title="${_busy ? t('ppr.busy_title', 'Action in progress') : t('ppr.save_view_btn', 'Save view')}"
+              ${_busy ? raw('disabled') : raw('')}
+            >
+              ${t('ppr.save_view_confirm', 'Save')}
+            </button>
+            <button type="button" class="ppr-btn is-sm" data-ppr-act="cancel-save-view">
+              ${t('ppr.save_view_cancel', 'Cancel')}
+            </button>
+          </form>`
+        : ''
+    }`;
+}
+
 function renderBanners() {
   const el = document.getElementById('ppr-banner-slot');
   if (!el) return;
   const expCount = Number(_counts.expiring || 0);
-  const showExpiring = expCount > 0 && _tab !== 'expiring';
+  const showExpiring = expCount > 0 && _tab !== 'expiring' && _tab !== 'summary' && _tab !== 'rules';
   const showDrop = _uploading || _dragOver;
+  const dup = _dupConflict;
   el.innerHTML = html`${_errorMsg ? html`<div class="ppr-banner is-err" role="alert">${_errorMsg}</div>` : ''}
+    ${
+      dup
+        ? html`<div class="ppr-dup-banner" role="alert">
+            <span class="ppr-expiring-ic" aria-hidden="true">${iconSvg('copy')}</span>
+            <div class="ppr-dup-banner-body">
+              <p class="ppr-dup-banner-title">${t('ppr.dup_banner_title', 'Duplicate file detected')}</p>
+              <p class="ppr-dup-banner-sub">${dup.message} (${dup.duplicates[0]?.title || ''})</p>
+            </div>
+            <div class="ppr-dup-banner-actions">
+              <button type="button" class="ppr-btn is-sm" data-ppr-act="open-dup-existing">
+                ${t('ppr.dup_open_existing', 'Open existing')}
+              </button>
+              <button
+                type="button"
+                class="ppr-btn is-primary is-sm"
+                data-ppr-act="upload-dup-anyway"
+                title="${_uploading ? t('ppr.uploading', 'Scanning and extracting…') : t('ppr.dup_upload_anyway', 'Upload copy anyway')}"
+                ${_uploading ? raw('disabled') : raw('')}
+              >
+                ${t('ppr.dup_upload_anyway', 'Upload copy anyway')}
+              </button>
+              <button type="button" class="ppr-btn is-sm" data-ppr-act="dismiss-dup">
+                ${t('ppr.dup_dismiss', 'Dismiss')}
+              </button>
+            </div>
+          </div>`
+        : ''
+    }
     ${
       showDrop
         ? html`<div class="ppr-drop-banner" role="status">
-          ${iconSvg('file')}
-          <span>
-            ${
-              _uploading
-                ? t('ppr.uploading', 'Scanning and extracting…')
-                : t('ppr.drop_release', 'Drop files here to scan and file')
-            }
-          </span>
-        </div>`
+            ${iconSvg('file')}
+            <span>
+              ${
+                _uploading
+                  ? t('ppr.uploading', 'Scanning and extracting…')
+                  : t('ppr.drop_release', 'Drop files here to scan and file')
+              }
+            </span>
+          </div>`
         : ''
     }
     ${
@@ -764,28 +1562,112 @@ function renderBanners() {
 function renderMergeBar() {
   const mergeBar = document.getElementById('ppr-merge-bar');
   if (!mergeBar) return;
-  const mergeCount = _mergeIds.size;
-  if (mergeCount >= 2 && _settings.pdf_tools_available) {
-    mergeBar.hidden = false;
-    mergeBar.innerHTML = html`<span class="ppr-merge-count">
-        ${t('ppr.selected_count', '{count, plural, one {# selected} other {# selected}}', { count: mergeCount })}
-      </span>
-      <button
-        type="button"
-        class="ppr-btn is-primary is-sm"
-        data-ppr-act="merge-selected"
-        title="${_busy ? t('ppr.busy_title', 'Action in progress') : t('ppr.merge_title', 'Merge selected PDF documents into a new PDF in Inbox')}"
-        ${_busy ? raw('disabled') : raw('')}
-      >
-        ${t('ppr.merge_selected', '{count, plural, one {Merge # PDF} other {Merge # PDFs}}', { count: mergeCount })}
-      </button>
-      <button type="button" class="ppr-btn is-sm" data-ppr-act="clear-merge">
-        ${t('ppr.clear_selection', 'Clear selection')}
-      </button>`;
-  } else {
+  const sel = selectedPapers();
+  const selCount = sel.length;
+  if (_tab === 'summary' || _tab === 'rules' || selCount === 0) {
     mergeBar.hidden = true;
     mergeBar.innerHTML = '';
+    return;
   }
+  const editableCount = sel.filter((p) => p.can_edit).length;
+  const pdfCount = sel.filter((p) => p.is_pdf).length;
+  const editDisabled = _busy || editableCount === 0;
+  const editReason = _busy
+    ? t('ppr.busy_title', 'Action in progress')
+    : editableCount === 0
+      ? t('ppr.bulk_no_editable', 'No selected papers can be edited')
+      : '';
+  const mergeDisabled = _busy || !_settings.pdf_tools_available || pdfCount < 2;
+  const mergeTitle = _busy
+    ? t('ppr.busy_title', 'Action in progress')
+    : !_settings.pdf_tools_available
+      ? t('ppr.merge_unavailable', 'PDF tools are unavailable on this server')
+      : pdfCount < 2
+        ? t('ppr.merge_need_pdfs', 'Select at least 2 PDFs to merge')
+        : t('ppr.merge_title', 'Merge selected PDF documents into a new PDF in Inbox');
+
+  mergeBar.hidden = false;
+  mergeBar.innerHTML = html`<span class="ppr-merge-count">
+      ${t('ppr.selected_count', '{count, plural, one {# selected} other {# selected}}', { count: selCount })}
+    </span>
+    <button
+      type="button"
+      class="ppr-btn is-sm"
+      data-ppr-act="bulk-file"
+      title="${editReason || t('ppr.bulk_file_title', 'File selected editable papers')}"
+      ${editDisabled ? raw('disabled') : raw('')}
+    >
+      ${t('ppr.bulk_file', 'File')}
+    </button>
+    <span class="ppr-bulk-group">
+      <select
+        id="ppr-bulk-cat"
+        class="ppr-bulk-select"
+        aria-label="${t('ppr.bulk_category_ph', 'Set category…')}"
+        ${editDisabled ? raw('disabled') : raw('')}
+      >
+        <option value="">${t('ppr.bulk_category_ph', 'Set category…')}</option>
+        ${_allCategories.map((cat) => html`<option value="${cat}">${catLabel(cat)}</option>`)}
+      </select>
+      <button
+        type="button"
+        class="ppr-btn is-sm"
+        data-ppr-act="bulk-category"
+        title="${editReason || t('ppr.bulk_apply_cat_title', 'Assign chosen category to selected editable papers')}"
+        ${editDisabled ? raw('disabled') : raw('')}
+      >
+        ${t('ppr.bulk_apply_cat', 'Apply')}
+      </button>
+    </span>
+    <span class="ppr-bulk-group">
+      <input
+        type="text"
+        id="ppr-bulk-tag"
+        class="ppr-bulk-input"
+        placeholder="${t('ppr.bulk_tag_ph', 'Add tag…')}"
+        aria-label="${t('ppr.bulk_tag_ph', 'Add tag…')}"
+        ${editDisabled ? raw('disabled') : raw('')}
+      />
+      <button
+        type="button"
+        class="ppr-btn is-sm"
+        data-ppr-act="bulk-tag-add"
+        title="${editReason || t('ppr.bulk_add_tag_title', 'Add tag to selected editable papers')}"
+        ${editDisabled ? raw('disabled') : raw('')}
+      >
+        ${t('ppr.bulk_add_tag', 'Add tag')}
+      </button>
+    </span>
+    <button
+      type="button"
+      class="ppr-btn is-primary is-sm"
+      data-ppr-act="merge-selected"
+      title="${mergeTitle}"
+      ${mergeDisabled ? raw('disabled') : raw('')}
+    >
+      ${t('ppr.merge_selected', '{count, plural, one {Merge # PDF} other {Merge # PDFs}}', { count: pdfCount })}
+    </button>
+    <button
+      type="button"
+      class="ppr-btn is-sm"
+      data-ppr-act="bulk-export-zip"
+      title="${_busy ? t('ppr.busy_title', 'Action in progress') : t('ppr.bulk_export_zip_title', 'Download selected papers and index.csv as a ZIP archive')}"
+      ${_busy ? raw('disabled') : raw('')}
+    >
+      ${t('ppr.bulk_export_zip', 'Export ZIP')}
+    </button>
+    <button
+      type="button"
+      class="ppr-btn is-danger is-sm"
+      data-ppr-act="bulk-delete"
+      title="${editReason || t('ppr.bulk_delete_title', 'Delete selected editable papers')}"
+      ${editDisabled ? raw('disabled') : raw('')}
+    >
+      ${t('ppr.bulk_delete', 'Delete')}
+    </button>
+    <button type="button" class="ppr-btn is-sm" data-ppr-act="clear-merge">
+      ${t('ppr.clear_selection', 'Clear selection')}
+    </button>`;
 }
 
 function renderStatusBadge(p) {
@@ -799,6 +1681,241 @@ function renderStatusBadge(p) {
   return html`<span class="ppr-badge is-ok">${t('ppr.status_filed', 'Filed')}</span>`;
 }
 
+function renderSummaryCanvas(listEl) {
+  const s = _summary;
+  const years = Array.isArray(s?.years) ? s.years : [];
+  const byCur = Array.isArray(s?.by_currency) ? s.by_currency : [];
+  const activeCur = _summaryCurrency;
+  const activeCurObj = byCur.find((c) => String(c.currency || '') === activeCur) || null;
+  const cats = (Array.isArray(s?.by_category) ? s.by_category : []).filter(
+    (r) => String(r.currency || '') === activeCur
+  );
+  const maxCatTotal = cats.reduce((m, r) => Math.max(m, Number(r.total || 0)), 0) || 1;
+  const months = (Array.isArray(s?.by_month) ? s.by_month : []).filter((r) => String(r.currency || '') === activeCur);
+  const senders = (Array.isArray(s?.top_senders) ? s.top_senders : []).filter(
+    (r) => String(r.currency || '') === activeCur
+  );
+  const csvQs = new URLSearchParams({ scope: _scope });
+  if (_summaryYear) csvQs.set('year', _summaryYear);
+  const csvHref = signedUrl(`/api/papers/export.csv?${csvQs.toString()}`, SHORT_URL_SECS);
+
+  listEl.innerHTML = html`<div class="ppr-summary-wrap">
+    <div class="ppr-summary-controls">
+      <div class="ppr-cur-pills">
+        <select id="ppr-sum-year" class="ppr-flt-select" aria-label="${t('ppr.filter_year', 'Year')}">
+          <option value="">${t('ppr.filter_all_years', 'All years')}</option>
+          ${years.map((y) => html`<option value="${y}" ${_summaryYear === y ? raw('selected') : raw('')}>${y}</option>`)}
+        </select>
+        ${byCur.map(
+          (c) => html`<button
+            type="button"
+            class="ppr-chip ${String(c.currency || '') === activeCur ? 'is-active' : ''}"
+            aria-pressed="${String(c.currency || '') === activeCur ? 'true' : 'false'}"
+            data-ppr-sum-cur="${String(c.currency || '')}"
+          >
+            ${currencyLabel(c.currency)}
+          </button>`
+        )}
+      </div>
+      <a class="ppr-btn is-sm" href="${csvHref}" download="kiboto-papers-export.csv">
+        ${iconSvg('download')}
+        <span>${t('ppr.export_csv', 'Export CSV')}</span>
+      </a>
+    </div>
+
+    <div class="ppr-summary-metrics">
+      <div class="ppr-metric-tile">
+        <p class="ppr-metric-label">${t('ppr.summary_total', 'Total amount')}</p>
+        <p class="ppr-metric-value">${activeCurObj ? formatAmount(activeCurObj.total, activeCurObj.currency) : '—'}</p>
+      </div>
+      <div class="ppr-metric-tile">
+        <p class="ppr-metric-label">${t('ppr.summary_priced', 'Priced documents')}</p>
+        <p class="ppr-metric-value">${formatNumber(Number(s?.priced_docs || 0))}</p>
+      </div>
+      <div class="ppr-metric-tile">
+        <p class="ppr-metric-label">${t('ppr.summary_unpriced', 'Unpriced documents')}</p>
+        <p class="ppr-metric-value">${formatNumber(Number(s?.unpriced_docs || 0))}</p>
+      </div>
+    </div>
+
+    ${
+      !byCur.length
+        ? html`<div class="ppr-empty" role="status">
+            <span class="ppr-empty-ic" aria-hidden="true">${iconSvg('chart')}</span>
+            <p class="ppr-empty-title">${t('ppr.summary_empty_title', 'No spending data yet')}</p>
+            <p class="ppr-empty-sub">
+              ${t('ppr.summary_empty_body', 'Papers with an extracted or entered amount appear here, grouped by currency.')}
+            </p>
+          </div>`
+        : html`<section class="ppr-card" aria-label="${t('ppr.summary_by_category', 'By category')}">
+              <h2 class="ppr-card-title">${t('ppr.summary_by_category', 'By category')}</h2>
+              <div class="ppr-cat-bars">
+                ${cats.map(
+                  (c) => html`<button type="button" class="ppr-cat-drill" data-ppr-drill-cat="${c.category}">
+                    <span class="ppr-cat-cell">
+                      <span class="ppr-dot" data-ppr-tint="${catTint(c.category)}" aria-hidden="true"></span>
+                      <span>${catLabel(c.category)}</span>
+                    </span>
+                    <progress
+                      class="ppr-meter"
+                      max="${String(maxCatTotal)}"
+                      value="${String(Number(c.total || 0))}"
+                      aria-hidden="true"
+                    ></progress>
+                    <span class="ppr-amount-cell">${formatAmount(c.total, c.currency)} (${formatNumber(c.count)})</span>
+                  </button>`
+                )}
+              </div>
+            </section>
+
+            <div class="ppr-summary-grid">
+              <section class="ppr-card" aria-label="${t('ppr.summary_by_month', 'Monthly breakdown')}">
+                <h2 class="ppr-card-title">${t('ppr.summary_by_month', 'Monthly breakdown')}</h2>
+                <table class="kb-datatable kb-datatable--compact ppr-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">${t('ppr.summary_col_month', 'Month')}</th>
+                      <th scope="col" class="is-end">${t('ppr.summary_col_docs', 'Docs')}</th>
+                      <th scope="col" class="is-end">${t('ppr.summary_col_total', 'Total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${months.map(
+                      (m) => html`<tr>
+                        <td class="ppr-date-cell">${m.month}</td>
+                        <td class="ppr-amount-cell is-end">${formatNumber(m.count)}</td>
+                        <td class="ppr-amount-cell is-end">${formatAmount(m.total, m.currency)}</td>
+                      </tr>`
+                    )}
+                  </tbody>
+                </table>
+              </section>
+
+              <section class="ppr-card" aria-label="${t('ppr.summary_top_senders', 'Top senders')}">
+                <h2 class="ppr-card-title">${t('ppr.summary_top_senders', 'Top senders')}</h2>
+                <table class="kb-datatable kb-datatable--compact ppr-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">${t('ppr.field_sender', 'Sender')}</th>
+                      <th scope="col" class="is-end">${t('ppr.summary_col_docs', 'Docs')}</th>
+                      <th scope="col" class="is-end">${t('ppr.summary_col_total', 'Total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${senders.map(
+                      (sd) => html`<tr>
+                        <td>
+                          <button type="button" class="ppr-drill-link" data-ppr-drill-sender="${sd.sender}">
+                            ${sd.sender}
+                          </button>
+                        </td>
+                        <td class="ppr-amount-cell is-end">${formatNumber(sd.count)}</td>
+                        <td class="ppr-amount-cell is-end">${formatAmount(sd.total, sd.currency)}</td>
+                      </tr>`
+                    )}
+                  </tbody>
+                </table>
+              </section>
+            </div>`
+    }
+  </div>`;
+}
+
+function ruleActionsSummary(r) {
+  const parts = [];
+  if (r.set_sender) parts.push(r.set_sender);
+  if (r.set_category) parts.push(catLabel(r.set_category));
+  if (Array.isArray(r.add_tags) && r.add_tags.length) parts.push(r.add_tags.map((tg) => `#${tg}`).join(' '));
+  if (r.set_scope)
+    parts.push(r.set_scope === 'household' ? t('ppr.scope_household', 'Household') : t('ppr.scope_mine', 'My papers'));
+  if (r.auto_file) parts.push(t('ppr.status_filed', 'Filed'));
+  return parts.join(' · ') || '—';
+}
+
+function renderRulesCanvas(listEl) {
+  const hasEnabled = _rules.some((r) => r.enabled);
+  const canApply = !_busy && hasEnabled && Number(_counts.inbox || 0) > 0;
+  const applyTitle = _busy
+    ? t('ppr.busy_title', 'Action in progress')
+    : !canApply
+      ? t('ppr.rules_apply_disabled', 'Add an enabled rule and have papers in Inbox to run rules')
+      : t('ppr.rules_apply_title', 'Run enabled rules against all editable papers in Inbox');
+
+  const toolbar = html`<div class="ppr-canvas-toolbar">
+    <div class="ppr-canvas-actions">
+      <button type="button" class="ppr-btn is-primary is-sm" data-ppr-act="new-rule">
+        ${iconSvg('plus')}
+        <span>${t('ppr.rules_new', 'New rule')}</span>
+      </button>
+      <button
+        type="button"
+        class="ppr-btn is-sm"
+        data-ppr-act="apply-rules"
+        title="${applyTitle}"
+        ${!canApply ? raw('disabled') : raw('')}
+      >
+        ${t('ppr.rules_apply', 'Run on Inbox')}
+      </button>
+    </div>
+  </div>`;
+
+  if (!_rules.length) {
+    listEl.innerHTML = html`${toolbar}
+      <div class="ppr-empty" role="status">
+        <span class="ppr-empty-ic" aria-hidden="true">
+          <svg class="ic ppr-ic" aria-hidden="true"><use href="#i-sliders" /></svg>
+        </span>
+        <p class="ppr-empty-title">${t('ppr.rules_empty_title', 'No auto-matching rules yet')}</p>
+        <p class="ppr-empty-sub">
+          ${t('ppr.rules_empty_body', 'Create rules to automatically assign sender, category, tags, or file matching uploads.')}
+        </p>
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = html`${toolbar}
+    <div class="ppr-table-wrap" data-side-scroll="1">
+      <table class="kb-datatable ppr-table">
+        <thead>
+          <tr>
+            <th scope="col">${t('ppr.rule_name', 'Rule name')}</th>
+            <th scope="col">${t('ppr.rule_col_match', 'Match')}</th>
+            <th scope="col">${t('ppr.rule_col_actions', 'Actions')}</th>
+            <th scope="col" class="is-end">${t('ppr.rule_col_priority', 'Priority')}</th>
+            <th scope="col">${t('ppr.col_status', 'Status')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${_rules.map((r) => {
+            const active = !_editingNewRule && r.id === _selectedRuleId;
+            return html`<tr class="${active ? 'is-active' : ''}">
+              <td>
+                <button
+                  type="button"
+                  class="ppr-row-btn"
+                  data-ppr-rule-select="${r.id}"
+                  aria-pressed="${active ? 'true' : 'false'}"
+                >
+                  <span class="ppr-row-title">${r.name}</span>
+                </button>
+              </td>
+              <td class="ppr-date-cell">${r.match_field} · ${r.match_mode}: ${r.match_text}</td>
+              <td class="ppr-date-cell">${ruleActionsSummary(r)}</td>
+              <td class="ppr-amount-cell is-end">${formatNumber(r.priority)}</td>
+              <td class="ppr-status-cell">
+                <span class="ppr-badge ${r.enabled ? 'is-ok' : ''}">
+                  ${r.enabled ? t('ppr.rule_enabled', 'Enabled') : t('ppr.rule_disabled', 'Paused')}
+                </span>
+              </td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+    </div>`;
+  const tableWrap = /** @type {HTMLElement | null} */ (listEl.querySelector('.ppr-table-wrap'));
+  if (tableWrap) _stopTableScroll = watchSideScroll(tableWrap);
+}
+
 function renderList() {
   renderMergeBar();
   if (_stopTableScroll) {
@@ -807,6 +1924,15 @@ function renderList() {
   }
   const listEl = document.getElementById('ppr-list');
   if (!listEl) return;
+
+  if (_tab === 'summary') {
+    renderSummaryCanvas(listEl);
+    return;
+  }
+  if (_tab === 'rules') {
+    renderRulesCanvas(listEl);
+    return;
+  }
 
   if (!_papers.length) {
     const emptyMap = {
@@ -834,7 +1960,7 @@ function renderList() {
       ],
     };
     const [title, body] = emptyMap[_tab] || emptyMap.search;
-    const hasFilter = Boolean(_category || _query.trim() || _scope !== 'all');
+    const hasFilter = hasActiveFilters();
     listEl.innerHTML = html`<div class="ppr-empty" role="status">
       <span class="ppr-empty-ic" aria-hidden="true">${iconSvg('file')}</span>
       <p class="ppr-empty-title">${title}</p>
@@ -862,19 +1988,15 @@ function renderList() {
         const tint = catTint(p.category);
         const metaParts = [p.sender || catLabel(p.category), p.doc_date ? formatDate(p.doc_date) : ''].filter(Boolean);
         return html`<div class="ppr-grid-item ${active ? 'is-active' : ''} ${checked ? 'is-checked' : ''}">
-          ${
-            p.is_pdf
-              ? html`<label class="ppr-grid-check-wrap">
-                  <input
-                    type="checkbox"
-                    class="ppr-item-check"
-                    data-ppr-merge-id="${p.id}"
-                    aria-label="${t('ppr.select_merge', 'Select {title} for PDF merge', { title: p.title })}"
-                    ${checked ? raw('checked') : raw('')}
-                  />
-                </label>`
-              : ''
-          }
+          <label class="ppr-grid-check-wrap">
+            <input
+              type="checkbox"
+              class="ppr-item-check"
+              data-ppr-merge-id="${p.id}"
+              aria-label="${t('ppr.select_paper', 'Select {title}', { title: p.title })}"
+              ${checked ? raw('checked') : raw('')}
+            />
+          </label>
           <button
             type="button"
             class="ppr-card-tile"
@@ -894,6 +2016,7 @@ function renderList() {
               <span class="ppr-card-meta">${metaParts.join(' · ')}</span>
               <span class="ppr-card-foot">
                 ${renderStatusBadge(p)}
+                ${p.asn != null ? html`<span class="ppr-asn-badge">ASN-${p.asn}</span>` : ''}
                 ${amt ? html`<span class="ppr-card-amt">${amt}</span>` : ''}
               </span>
             </span>
@@ -904,12 +2027,21 @@ function renderList() {
     return;
   }
 
+  const allSelected = _papers.length > 0 && _papers.every((p) => _mergeIds.has(p.id));
   listEl.innerHTML = html`<div class="ppr-table-wrap" data-side-scroll="1">
     <table class="kb-datatable ppr-table">
       <thead>
         <tr>
           <th scope="col" class="ppr-col-check">
-            <span class="ppr-sr-only">${t('ppr.merge_title', 'Select PDF')}</span>
+            <label class="ppr-check-hit">
+              <input
+                type="checkbox"
+                id="ppr-select-all"
+                class="ppr-item-check"
+                aria-label="${t('ppr.select_all_visible', 'Select all visible papers')}"
+                ${allSelected ? raw('checked') : raw('')}
+              />
+            </label>
           </th>
           <th scope="col">${t('ppr.col_document', 'Document')}</th>
           <th scope="col" class="ppr-col-cat">${t('ppr.field_category', 'Category')}</th>
@@ -930,19 +2062,15 @@ function renderList() {
           const inlineParts = [amt, dateStr].filter(Boolean);
           return html`<tr class="${active ? 'is-active' : ''}">
             <td class="ppr-col-check">
-              ${
-                p.is_pdf
-                  ? html`<label class="ppr-check-hit">
-                      <input
-                        type="checkbox"
-                        class="ppr-item-check"
-                        data-ppr-merge-id="${p.id}"
-                        aria-label="${t('ppr.select_merge', 'Select {title} for PDF merge', { title: p.title })}"
-                        ${_mergeIds.has(p.id) ? raw('checked') : raw('')}
-                      />
-                    </label>`
-                  : ''
-              }
+              <label class="ppr-check-hit">
+                <input
+                  type="checkbox"
+                  class="ppr-item-check"
+                  data-ppr-merge-id="${p.id}"
+                  aria-label="${t('ppr.select_paper', 'Select {title}', { title: p.title })}"
+                  ${_mergeIds.has(p.id) ? raw('checked') : raw('')}
+                />
+              </label>
             </td>
             <td>
               <button
@@ -953,7 +2081,9 @@ function renderList() {
               >
                 <span class="ppr-doc-icon" data-ppr-tint="${tint}" aria-hidden="true">${iconSvg('file')}</span>
                 <span class="ppr-row-text">
-                  <span class="ppr-row-title">${p.title}</span>
+                  <span class="ppr-row-title">
+                    ${p.asn != null ? html`<span class="ppr-asn-badge">ASN-${p.asn}</span> ` : ''}${p.title}
+                  </span>
                   ${
                     subParts.length || inlineParts.length
                       ? html`<span class="ppr-row-sub">
@@ -987,9 +2117,183 @@ function renderList() {
   if (tableWrap) _stopTableScroll = watchSideScroll(tableWrap);
 }
 
+function renderRuleEditor(el) {
+  const existing = _editingNewRule ? null : _rules.find((r) => r.id === _selectedRuleId) || null;
+  if (!_editingNewRule && !existing) {
+    el.innerHTML = html`<button
+        type="button"
+        class="ppr-sheet-back"
+        data-ppr-act="close-inspector"
+        aria-label="${t('ppr.close_inspector', 'Close details')}"
+      >
+        ${iconSvg('back')}
+        <span>${t('ppr.back_to_list', 'Back')}</span>
+      </button>
+      <div class="ppr-empty" role="status">
+        <span class="ppr-empty-ic" aria-hidden="true">
+          <svg class="ic ppr-ic" aria-hidden="true"><use href="#i-sliders" /></svg>
+        </span>
+        <p class="ppr-empty-title">${t('ppr.rules_heading', 'Auto-matching rules')}</p>
+        <p class="ppr-empty-sub">${t('ppr.rule_select_prompt', 'Select a rule to edit or create a new one.')}</p>
+      </div>`;
+    return;
+  }
+
+  const r = existing || {
+    id: '',
+    name: '',
+    enabled: true,
+    priority: 100,
+    match_field: 'any',
+    match_mode: 'contains',
+    match_text: '',
+    set_sender: '',
+    set_category: '',
+    add_tags: [],
+    set_scope: '',
+    auto_file: false,
+  };
+  const busyReason = _busy ? t('ppr.busy_title', 'Action in progress') : '';
+  const hhDisabled = !_settings.can_write_household;
+
+  el.innerHTML = html`<button
+      type="button"
+      class="ppr-sheet-back"
+      data-ppr-act="close-inspector"
+      aria-label="${t('ppr.close_inspector', 'Close details')}"
+    >
+      ${iconSvg('back')}
+      <span>${t('ppr.back_to_list', 'Back')}</span>
+    </button>
+    <form class="ppr-card" id="ppr-rule-form">
+      <h2 class="ppr-card-title">
+        ${existing ? t('ppr.rule_editor_edit', 'Edit rule') : t('ppr.rule_editor_new', 'New rule')}
+      </h2>
+      <div class="ppr-form-grid">
+        <div class="ppr-field is-full">
+          <label class="ppr-label" for="ppr-r-name">${t('ppr.rule_name', 'Rule name')}</label>
+          <input id="ppr-r-name" class="ppr-input" type="text" maxlength="100" value="${r.name}" required />
+        </div>
+        <div class="ppr-field">
+          <label class="ppr-label" for="ppr-r-field">${t('ppr.rule_match_field', 'Match field')}</label>
+          <select id="ppr-r-field" class="ppr-select">
+            <option value="any" ${r.match_field === 'any' ? raw('selected') : raw('')}>${t('ppr.rule_field_any', 'Any field')}</option>
+            <option value="title" ${r.match_field === 'title' ? raw('selected') : raw('')}>${t('ppr.rule_field_title', 'Title')}</option>
+            <option value="sender" ${r.match_field === 'sender' ? raw('selected') : raw('')}>${t('ppr.rule_field_sender', 'Sender')}</option>
+            <option value="filename" ${r.match_field === 'filename' ? raw('selected') : raw('')}>${t('ppr.rule_field_filename', 'Filename')}</option>
+            <option value="ocr_text" ${r.match_field === 'ocr_text' ? raw('selected') : raw('')}>${t('ppr.rule_field_ocr', 'OCR text')}</option>
+          </select>
+        </div>
+        <div class="ppr-field">
+          <label class="ppr-label" for="ppr-r-mode">${t('ppr.rule_match_mode', 'Match mode')}</label>
+          <select id="ppr-r-mode" class="ppr-select">
+            <option value="contains" ${r.match_mode === 'contains' ? raw('selected') : raw('')}>${t('ppr.rule_mode_contains', 'Contains')}</option>
+            <option value="all_words" ${r.match_mode === 'all_words' ? raw('selected') : raw('')}>${t('ppr.rule_mode_all_words', 'All words')}</option>
+            <option value="any_word" ${r.match_mode === 'any_word' ? raw('selected') : raw('')}>${t('ppr.rule_mode_any_word', 'Any word')}</option>
+            <option value="exact" ${r.match_mode === 'exact' ? raw('selected') : raw('')}>${t('ppr.rule_mode_exact', 'Exact match')}</option>
+          </select>
+        </div>
+        <div class="ppr-field is-full">
+          <label class="ppr-label" for="ppr-r-text">${t('ppr.rule_match_text', 'Match text')}</label>
+          <input id="ppr-r-text" class="ppr-input" type="text" maxlength="200" value="${r.match_text}" required />
+        </div>
+        <div class="ppr-field">
+          <label class="ppr-label" for="ppr-r-sender">${t('ppr.rule_set_sender', 'Set sender')}</label>
+          <input id="ppr-r-sender" class="ppr-input" type="text" maxlength="120" value="${r.set_sender}" />
+        </div>
+        <div class="ppr-field">
+          <label class="ppr-label" for="ppr-r-category">${t('ppr.rule_set_category', 'Set category')}</label>
+          <select id="ppr-r-category" class="ppr-select">
+            <option value="">${t('ppr.rule_keep_unchanged', 'Keep unchanged')}</option>
+            ${_allCategories.map(
+              (cat) =>
+                html`<option value="${cat}" ${r.set_category === cat ? raw('selected') : raw('')}>${catLabel(cat)}</option>`
+            )}
+          </select>
+        </div>
+        <div class="ppr-field">
+          <label class="ppr-label" for="ppr-r-tags">${t('ppr.rule_add_tags', 'Add tags (comma-separated)')}</label>
+          <input
+            id="ppr-r-tags"
+            class="ppr-input"
+            type="text"
+            value="${Array.isArray(r.add_tags) ? r.add_tags.join(', ') : ''}"
+          />
+        </div>
+        <div class="ppr-field">
+          <label class="ppr-label" for="ppr-r-scope">${t('ppr.rule_set_scope', 'Set scope')}</label>
+          <select id="ppr-r-scope" class="ppr-select">
+            <option value="">${t('ppr.rule_keep_unchanged', 'Keep unchanged')}</option>
+            <option value="personal" ${r.set_scope === 'personal' ? raw('selected') : raw('')}>${t('ppr.scope_mine', 'My papers')}</option>
+            <option
+              value="household"
+              ${r.set_scope === 'household' ? raw('selected') : raw('')}
+              ${hhDisabled ? raw('disabled') : raw('')}
+            >
+              ${t('ppr.scope_household', 'Household')}
+            </option>
+          </select>
+        </div>
+        <div class="ppr-field">
+          <label class="ppr-label" for="ppr-r-priority">${t('ppr.rule_priority', 'Priority')}</label>
+          <input id="ppr-r-priority" class="ppr-input" type="number" min="0" max="10000" value="${String(r.priority)}" />
+        </div>
+        <div class="ppr-field is-full">
+          <label class="ppr-rule-check-row" for="ppr-r-enabled">
+            <input id="ppr-r-enabled" type="checkbox" ${r.enabled ? raw('checked') : raw('')} />
+            <span>${t('ppr.rule_enabled', 'Enabled')}</span>
+          </label>
+          <label class="ppr-rule-check-row" for="ppr-r-autofile">
+            <input id="ppr-r-autofile" type="checkbox" ${r.auto_file ? raw('checked') : raw('')} />
+            <span>${t('ppr.rule_auto_file', 'Auto-file matching uploads')}</span>
+          </label>
+        </div>
+      </div>
+      <div class="ppr-form-footer">
+        ${
+          existing
+            ? html`<button
+                type="button"
+                class="ppr-btn is-danger"
+                data-ppr-act="delete-rule"
+                title="${busyReason || t('ppr.delete_btn', 'Delete')}"
+                ${_busy ? raw('disabled') : raw('')}
+              >
+                ${t('ppr.delete_btn', 'Delete')}
+              </button>`
+            : ''
+        }
+        <button
+          type="submit"
+          class="ppr-btn is-primary"
+          title="${busyReason || t('ppr.save_btn', 'Save changes')}"
+          ${_busy ? raw('disabled') : raw('')}
+        >
+          ${t('ppr.save_btn', 'Save changes')}
+        </button>
+      </div>
+    </form>`;
+}
+
 function renderDetail() {
   const el = document.getElementById('ppr-detail');
   if (!el) return;
+
+  if (_tab === 'rules') {
+    renderRuleEditor(el);
+    return;
+  }
+  if (_tab === 'summary') {
+    el.innerHTML = html`<div class="ppr-empty" role="status">
+      <span class="ppr-empty-ic" aria-hidden="true">${iconSvg('chart')}</span>
+      <p class="ppr-empty-title">${t('ppr.summary_heading', 'Spending & tax summary')}</p>
+      <p class="ppr-empty-sub">
+        ${t('ppr.summary_empty_body', 'Papers with an extracted or entered amount appear here, grouped by currency.')}
+      </p>
+    </div>`;
+    return;
+  }
+
   const p = activePaper();
   if (!p) {
     el.innerHTML = html`<button
@@ -1013,6 +2317,7 @@ function renderDetail() {
     return;
   }
 
+  syncCfDraftFromPaper(p);
   const canEdit = Boolean(p.can_edit);
   const editBlocked = !canEdit || _busy;
   const editReason = _busy
@@ -1020,6 +2325,20 @@ function renderDetail() {
     : !canEdit
       ? t('ppr.readonly_title', 'You have read-only access to this document')
       : '';
+  const asnDisabled = editBlocked || p.asn != null;
+  const asnReason =
+    editReason ||
+    (p.asn != null
+      ? t('ppr.asn_already_set', 'Archive serial number is already assigned')
+      : t('ppr.asn_next_title', 'Assign the next available archive serial number'));
+  const cfAtLimit = _cfDraft.length >= MAX_CUSTOM_FIELDS;
+  const cfAddDisabled = editBlocked || cfAtLimit;
+  const cfAddTitle =
+    editReason ||
+    (cfAtLimit
+      ? t('ppr.cf_limit_title', 'Maximum of 12 custom fields reached')
+      : t('ppr.cf_add_title', 'Add a custom key-value field'));
+
   const pct = Math.round(Number(p.confidence || 0) * 100);
   const exp = expiryBadge(p);
   const tint = catTint(p.category);
@@ -1029,6 +2348,7 @@ function renderDetail() {
   const ocrText = typeof p.ocr_text === 'string' ? p.ocr_text : p.ocr_preview || '';
   const cats = _allCategories.includes(p.category) ? _allCategories : [..._allCategories, p.category];
   const hhScopeDisabled = !_settings.can_write_household && p.scope !== 'household';
+  const dups = Array.isArray(p.duplicates) ? p.duplicates : [];
   const fileMetaParts = [
     p.original_filename,
     formatBytes(Number(p.size_bytes || 0)),
@@ -1063,6 +2383,7 @@ function renderDetail() {
           <span class="ppr-badge ${p.status === 'filed' ? 'is-ok' : 'is-brand'}">
             ${p.status === 'filed' ? t('ppr.status_filed', 'Filed') : t('ppr.status_inbox', 'Inbox')}
           </span>
+          ${p.asn != null ? html`<span class="ppr-asn-badge">ASN-${p.asn}</span>` : ''}
           ${
             p.status === 'inbox'
               ? html`<span class="ppr-badge is-brand">
@@ -1074,6 +2395,22 @@ function renderDetail() {
         </div>
       </div>
     </div>
+
+    ${
+      dups.length
+        ? html`<div class="ppr-dup-box" role="status">
+            <p class="ppr-dup-box-title">${t('ppr.dup_inspector_heading', 'Matching copies')}</p>
+            <div class="ppr-dup-links">
+              ${dups.map(
+                (d) => html`<button type="button" class="ppr-dup-link" data-ppr-select="${d.id}">
+                  <span>${d.title}</span>
+                  <span class="ppr-badge">${d.status === 'filed' ? t('ppr.status_filed', 'Filed') : t('ppr.status_inbox', 'Inbox')}</span>
+                </button>`
+              )}
+            </div>
+          </div>`
+        : ''
+    }
 
     <div class="ppr-sheet-actions">
       <a class="ppr-btn is-sm" href="${previewHref}" target="_blank" rel="noopener noreferrer">
@@ -1204,6 +2541,29 @@ function renderDetail() {
           </select>
         </div>
         <div class="ppr-field">
+          <label class="ppr-label" for="ppr-f-asn">${t('ppr.field_asn', 'Archive number (ASN)')}</label>
+          <div class="ppr-asn-row">
+            <input
+              id="ppr-f-asn"
+              class="ppr-input"
+              type="number"
+              min="1"
+              max="9999999"
+              value="${p.asn !== null && p.asn !== undefined ? String(p.asn) : ''}"
+              ${editBlocked ? raw('disabled') : raw('')}
+            />
+            <button
+              type="button"
+              class="ppr-btn is-sm"
+              data-ppr-act="assign-asn"
+              title="${asnReason}"
+              ${asnDisabled ? raw('disabled') : raw('')}
+            >
+              ${t('ppr.asn_next', 'Next #')}
+            </button>
+          </div>
+        </div>
+        <div class="ppr-field is-full">
           <label class="ppr-label" for="ppr-f-tags">${t('ppr.field_tags', 'Tags (comma-separated)')}</label>
           <input
             id="ppr-f-tags"
@@ -1218,6 +2578,67 @@ function renderDetail() {
           <textarea id="ppr-f-notes" class="ppr-textarea" ${editBlocked ? raw('disabled') : raw('')}>${p.notes || ''}</textarea>
         </div>
       </div>
+
+      <div class="ppr-cf-section">
+        <div class="ppr-cf-head">
+          <span class="ppr-label">${t('ppr.custom_fields_heading', 'Custom fields')}</span>
+          <button
+            type="button"
+            class="ppr-btn is-sm"
+            data-ppr-act="add-cf"
+            title="${cfAddTitle}"
+            ${cfAddDisabled ? raw('disabled') : raw('')}
+          >
+            ${iconSvg('plus')}
+            <span>${t('ppr.cf_add', 'Add field')}</span>
+          </button>
+        </div>
+        <datalist id="ppr-cf-presets">
+          ${CUSTOM_FIELD_PRESETS.map((pr) => html`<option value="${pr}"></option>`)}
+        </datalist>
+        ${
+          _cfDraft.length
+            ? html`<div class="ppr-cf-rows">
+                ${_cfDraft.map(
+                  (entry, idx) => html`<div class="ppr-cf-row" data-ppr-cf-row="${idx}">
+                    <input
+                      type="text"
+                      class="ppr-input"
+                      list="ppr-cf-presets"
+                      maxlength="40"
+                      data-ppr-cf-key="1"
+                      placeholder="${t('ppr.cf_key_ph', 'Field name')}"
+                      aria-label="${t('ppr.cf_key_ph', 'Field name')}"
+                      value="${entry.key}"
+                      ${editBlocked ? raw('disabled') : raw('')}
+                    />
+                    <input
+                      type="text"
+                      class="ppr-input"
+                      maxlength="200"
+                      data-ppr-cf-val="1"
+                      placeholder="${t('ppr.cf_val_ph', 'Value')}"
+                      aria-label="${t('ppr.cf_val_ph', 'Value')}"
+                      value="${entry.value}"
+                      ${editBlocked ? raw('disabled') : raw('')}
+                    />
+                    <button
+                      type="button"
+                      class="ppr-btn is-sm"
+                      data-ppr-cf-rm="${idx}"
+                      aria-label="${t('ppr.cf_remove', 'Remove field')}"
+                      title="${editReason || t('ppr.cf_remove', 'Remove field')}"
+                      ${editBlocked ? raw('disabled') : raw('')}
+                    >
+                      ${iconSvg('x')}
+                    </button>
+                  </div>`
+                )}
+              </div>`
+            : ''
+        }
+      </div>
+
       <div class="ppr-form-footer">
         ${
           p.status === 'inbox'
@@ -1295,12 +2716,56 @@ function renderDetail() {
         : ''
     }
 
-    <details class="ppr-fold">
+    <details class="ppr-fold" ${_editingOcr ? raw('open') : raw('')}>
       <summary>
         <span>${t('ppr.ocr_heading', 'Indexed text (OCR)')}</span>
         ${iconSvg('chevron')}
       </summary>
-      <pre class="ppr-ocr-pre">${ocrText.trim() || t('ppr.ocr_empty', 'No extracted text stored for this document.')}</pre>
+      <div class="ppr-ocr-tools">
+        ${
+          _editingOcr
+            ? html`<button
+                  type="button"
+                  class="ppr-btn is-primary is-sm"
+                  data-ppr-act="save-ocr"
+                  title="${editReason || t('ppr.ocr_save_btn', 'Save text')}"
+                  ${editBlocked ? raw('disabled') : raw('')}
+                >
+                  ${t('ppr.ocr_save_btn', 'Save text')}
+                </button>
+                <button type="button" class="ppr-btn is-sm" data-ppr-act="cancel-ocr">
+                  ${t('ppr.ocr_cancel_btn', 'Cancel')}
+                </button>`
+            : html`<button
+                type="button"
+                class="ppr-btn is-sm"
+                data-ppr-act="edit-ocr"
+                title="${editReason || t('ppr.ocr_edit_btn', 'Edit text')}"
+                ${editBlocked ? raw('disabled') : raw('')}
+              >
+                ${t('ppr.ocr_edit_btn', 'Edit text')}
+              </button>`
+        }
+        <button
+          type="button"
+          class="ppr-btn is-sm"
+          data-ppr-act="reprocess"
+          title="${editReason || t('ppr.reprocess_title', 'Re-run metadata extraction and enabled rules from indexed text')}"
+          ${editBlocked ? raw('disabled') : raw('')}
+        >
+          ${t('ppr.reprocess_btn', 'Re-extract details')}
+        </button>
+      </div>
+      ${
+        _editingOcr
+          ? html`<textarea
+              id="ppr-ocr-edit"
+              class="ppr-textarea ppr-ocr-edit"
+              aria-label="${t('ppr.ocr_heading', 'Indexed text (OCR)')}"
+              ${editBlocked ? raw('disabled') : raw('')}
+            >${ocrText}</textarea>`
+          : html`<pre class="ppr-ocr-pre">${ocrText.trim() || t('ppr.ocr_empty', 'No extracted text stored for this document.')}</pre>`
+      }
     </details>`;
 }
 
@@ -1309,6 +2774,7 @@ function renderAll() {
   renderSidebar();
   renderHeader();
   renderChips();
+  renderFilterStrip();
   renderBanners();
   renderList();
   renderDetail();
@@ -1337,8 +2803,18 @@ function wireEvents(win) {
     }
 
     const tabId = target.closest('[data-ppr-tab]')?.getAttribute('data-ppr-tab');
-    if (tabId && (tabId === 'inbox' || tabId === 'filed' || tabId === 'expiring' || tabId === 'search')) {
+    if (
+      tabId &&
+      (tabId === 'inbox' ||
+        tabId === 'filed' ||
+        tabId === 'expiring' ||
+        tabId === 'search' ||
+        tabId === 'summary' ||
+        tabId === 'rules')
+    ) {
       _tab = tabId;
+      _activeSavedViewId = '';
+      _editingNewRule = false;
       _sidebarOpen = false;
       _inspectorOpen = false;
       syncWindowClasses();
@@ -1346,9 +2822,23 @@ function wireEvents(win) {
       return;
     }
 
+    const savedViewId = target.closest('[data-ppr-saved-view]')?.getAttribute('data-ppr-saved-view');
+    if (savedViewId) {
+      const view = _savedViews.find((v) => v.id === savedViewId);
+      if (view) applySavedView(view);
+      return;
+    }
+
+    const delViewId = target.closest('[data-ppr-del-view]')?.getAttribute('data-ppr-del-view');
+    if (delViewId) {
+      void handleDeleteSavedView(delViewId);
+      return;
+    }
+
     const scopeId = target.closest('[data-ppr-scope]')?.getAttribute('data-ppr-scope');
     if (scopeId && (scopeId === 'all' || scopeId === 'personal' || scopeId === 'household')) {
       _scope = scopeId;
+      _activeSavedViewId = '';
       _sidebarOpen = false;
       syncWindowClasses();
       void loadList();
@@ -1359,9 +2849,49 @@ function wireEvents(win) {
     if (catEl) {
       const nextCat = catEl.getAttribute('data-ppr-cat') || '';
       _category = _category === nextCat && nextCat !== '' ? '' : nextCat;
+      _activeSavedViewId = '';
+      if (_tab === 'summary' || _tab === 'rules') _tab = 'search';
       _sidebarOpen = false;
       syncWindowClasses();
       void loadList();
+      return;
+    }
+
+    const sumCurEl = target.closest('[data-ppr-sum-cur]');
+    if (sumCurEl) {
+      _summaryCurrency = sumCurEl.getAttribute('data-ppr-sum-cur') || '';
+      renderList();
+      return;
+    }
+
+    const drillCat = target.closest('[data-ppr-drill-cat]')?.getAttribute('data-ppr-drill-cat');
+    if (drillCat) {
+      _tab = 'search';
+      _category = drillCat;
+      _year = _summaryYear;
+      _activeSavedViewId = '';
+      void loadList();
+      return;
+    }
+
+    const drillSender = target.closest('[data-ppr-drill-sender]')?.getAttribute('data-ppr-drill-sender');
+    if (drillSender) {
+      _tab = 'search';
+      _sender = drillSender;
+      _year = _summaryYear;
+      _activeSavedViewId = '';
+      void loadList();
+      return;
+    }
+
+    const ruleSelectId = target.closest('[data-ppr-rule-select]')?.getAttribute('data-ppr-rule-select');
+    if (ruleSelectId) {
+      _selectedRuleId = ruleSelectId;
+      _editingNewRule = false;
+      _inspectorOpen = true;
+      syncWindowClasses();
+      renderList();
+      renderDetail();
       return;
     }
 
@@ -1376,12 +2906,25 @@ function wireEvents(win) {
     const selectId = target.closest('[data-ppr-select]')?.getAttribute('data-ppr-select');
     if (selectId) {
       _selectedId = selectId;
+      _cfDraftPaperId = '';
+      _editingOcr = false;
       _inspectorOpen = true;
       _errorMsg = '';
       syncWindowClasses();
       renderBanners();
       renderList();
       void loadDetail(selectId);
+      return;
+    }
+
+    const cfRm = target.closest('[data-ppr-cf-rm]')?.getAttribute('data-ppr-cf-rm');
+    if (cfRm !== null && cfRm !== undefined) {
+      snapshotCfDraftFromDom();
+      const idx = Number.parseInt(cfRm, 10);
+      if (!Number.isNaN(idx)) {
+        _cfDraft.splice(idx, 1);
+        renderDetail();
+      }
       return;
     }
 
@@ -1400,15 +2943,73 @@ function wireEvents(win) {
       syncWindowClasses();
     } else if (act === 'clear-filters') {
       _category = '';
+      _year = '';
+      _tag = '';
+      _sender = '';
+      _duplicatesOnly = false;
+      _sort = 'updated';
+      _order = 'desc';
       _scope = 'all';
       _query = '';
+      _activeSavedViewId = '';
+      _savingView = false;
       const searchEl = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-search'));
       if (searchEl) searchEl.value = '';
       void loadList();
+    } else if (act === 'toggle-order') {
+      _order = _order === 'asc' ? 'desc' : 'asc';
+      _activeSavedViewId = '';
+      void loadList();
+    } else if (act === 'toggle-dups') {
+      _duplicatesOnly = !_duplicatesOnly;
+      _activeSavedViewId = '';
+      void loadList();
+    } else if (act === 'open-save-view') {
+      _savingView = true;
+      renderFilterStrip();
+      /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-save-view-name'))?.focus();
+    } else if (act === 'cancel-save-view') {
+      _savingView = false;
+      renderFilterStrip();
+    } else if (act === 'open-dup-existing') {
+      const existingId = _dupConflict?.duplicates?.[0]?.id;
+      _dupConflict = null;
+      renderBanners();
+      if (existingId) {
+        _selectedId = existingId;
+        _inspectorOpen = true;
+        if (_tab === 'summary' || _tab === 'rules') _tab = 'search';
+        syncWindowClasses();
+        void loadDetail(existingId);
+      }
+    } else if (act === 'upload-dup-anyway') {
+      const file = _dupConflict?.file;
+      if (file) void handleFilesUpload([file], { allowDuplicate: true });
+    } else if (act === 'dismiss-dup') {
+      _dupConflict = null;
+      renderBanners();
     } else if (act === 'ask-kib') {
       /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat');
     } else if (act === 'save-meta') {
       if (target.closest('button')?.getAttribute('type') !== 'submit') void handleSaveOrFile(false);
+    } else if (act === 'assign-asn') {
+      void handleAssignAsn();
+    } else if (act === 'add-cf') {
+      snapshotCfDraftFromDom();
+      if (_cfDraft.length < MAX_CUSTOM_FIELDS) {
+        _cfDraft.push({ key: '', value: '' });
+        renderDetail();
+      }
+    } else if (act === 'edit-ocr') {
+      _editingOcr = true;
+      renderDetail();
+    } else if (act === 'cancel-ocr') {
+      _editingOcr = false;
+      renderDetail();
+    } else if (act === 'save-ocr') {
+      void handleSaveOcr();
+    } else if (act === 'reprocess') {
+      void handleReprocess();
     } else if (act === 'delete') {
       handleDeletePaper();
     } else if (act === 'rotate-pdf') {
@@ -1417,9 +3018,34 @@ function wireEvents(win) {
       void handleSplitPdf();
     } else if (act === 'merge-selected') {
       void handleMergeSelected();
+    } else if (act === 'bulk-file') {
+      void handleBulkAction('file');
+    } else if (act === 'bulk-category') {
+      const catSel = /** @type {HTMLSelectElement | null} */ (win.querySelector('#ppr-bulk-cat'));
+      const cat = (catSel?.value || '').trim();
+      if (cat) void handleBulkAction('update', { category: cat });
+    } else if (act === 'bulk-tag-add') {
+      const tagInp = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-bulk-tag'));
+      const tag = (tagInp?.value || '').trim();
+      if (tag) void handleBulkAction('tag_add', { tags: [tag] });
+    } else if (act === 'bulk-export-zip') {
+      void handleBulkExportZip();
+    } else if (act === 'bulk-delete') {
+      handleBulkDelete();
     } else if (act === 'clear-merge') {
       _mergeIds.clear();
       renderList();
+    } else if (act === 'new-rule') {
+      _editingNewRule = true;
+      _inspectorOpen = true;
+      syncWindowClasses();
+      renderList();
+      renderDetail();
+    } else if (act === 'delete-rule') {
+      const rule = _rules.find((r) => r.id === _selectedRuleId);
+      if (rule) handleDeleteRule(rule);
+    } else if (act === 'apply-rules') {
+      void handleApplyRulesToInbox();
     }
   });
 
@@ -1429,6 +3055,12 @@ function wireEvents(win) {
       ev.preventDefault();
       const paper = activePaper();
       void handleSaveOrFile(paper?.status === 'inbox');
+    } else if (form?.id === 'ppr-save-view-form') {
+      ev.preventDefault();
+      void handleSaveView();
+    } else if (form?.id === 'ppr-rule-form') {
+      ev.preventDefault();
+      void handleSaveRule();
     }
   });
 
@@ -1445,12 +3077,53 @@ function wireEvents(win) {
       void handleToggleAutoFile(/** @type {HTMLInputElement} */ (target).checked);
       return;
     }
+    if (target.id === 'ppr-flt-year') {
+      _year = target.value;
+      _activeSavedViewId = '';
+      void loadList();
+      return;
+    }
+    if (target.id === 'ppr-flt-tag') {
+      _tag = target.value;
+      _activeSavedViewId = '';
+      void loadList();
+      return;
+    }
+    if (target.id === 'ppr-flt-sender') {
+      _sender = target.value;
+      _activeSavedViewId = '';
+      void loadList();
+      return;
+    }
+    if (target.id === 'ppr-flt-sort') {
+      _sort = target.value || 'updated';
+      _activeSavedViewId = '';
+      void loadList();
+      return;
+    }
+    if (target.id === 'ppr-sum-year') {
+      _summaryYear = target.value;
+      void loadSummary();
+      return;
+    }
+    if (target.id === 'ppr-select-all') {
+      const checked = /** @type {HTMLInputElement} */ (target).checked;
+      if (checked) {
+        _papers.forEach((p) => _mergeIds.add(p.id));
+      } else {
+        _papers.forEach((p) => _mergeIds.delete(p.id));
+      }
+      renderList();
+      return;
+    }
     const mergeId = target.getAttribute('data-ppr-merge-id');
     if (mergeId) {
       const checked = /** @type {HTMLInputElement} */ (target).checked;
       if (checked) _mergeIds.add(mergeId);
       else _mergeIds.delete(mergeId);
       target.closest('.ppr-grid-item')?.classList.toggle('is-checked', checked);
+      const selAll = /** @type {HTMLInputElement | null} */ (win.querySelector('#ppr-select-all'));
+      if (selAll) selAll.checked = _papers.length > 0 && _papers.every((p) => _mergeIds.has(p.id));
       renderMergeBar();
     }
   });
@@ -1459,6 +3132,8 @@ function wireEvents(win) {
     const target = /** @type {HTMLInputElement | null} */ (ev.target);
     if (target?.id === 'ppr-search') {
       _query = target.value;
+      _activeSavedViewId = '';
+      if (_tab === 'summary' || _tab === 'rules') _tab = 'search';
       if (_searchTimer) clearTimeout(_searchTimer);
       _searchTimer = setTimeout(() => {
         if (isOpen()) void loadList();
@@ -1571,6 +3246,16 @@ function ensureWindow() {
                 role="group"
                 aria-label="${t('ppr.view_mode_label', 'View mode')}"
               ></div>
+              <a
+                class="ppr-btn is-sm"
+                id="ppr-export-csv"
+                href="${signedUrl('/api/papers/export.csv', SHORT_URL_SECS)}"
+                download="kiboto-papers-export.csv"
+                title="${t('ppr.export_csv_title', 'Export matching papers as a spreadsheet-safe CSV')}"
+              >
+                ${iconSvg('download')}
+                <span>${t('ppr.export_csv', 'Export CSV')}</span>
+              </a>
               <button
                 type="button"
                 class="ppr-kib-head-btn"
@@ -1590,6 +3275,13 @@ function ensureWindow() {
               data-side-scroll="1"
               role="group"
               aria-label="${t('ppr.category_filter', 'Filter by category')}"
+            ></div>
+            <div
+              class="ppr-filter-strip"
+              id="ppr-filter-strip"
+              data-side-scroll="1"
+              role="group"
+              aria-label="${t('ppr.sort_label', 'Sort by')}"
             ></div>
             <div class="ppr-merge-bar" id="ppr-merge-bar" hidden></div>
           </div>
@@ -1612,6 +3304,8 @@ function ensureWindow() {
   if (hdr) makeDraggable?.(win, hdr);
   const chipRow = /** @type {HTMLElement | null} */ (win.querySelector('#ppr-chips-row'));
   if (chipRow) _stopSideScroll = watchSideScroll(chipRow);
+  const filterStrip = /** @type {HTMLElement | null} */ (win.querySelector('#ppr-filter-strip'));
+  if (filterStrip) _stopFilterScroll = watchSideScroll(filterStrip);
   wireEvents(win);
   return win;
 }
@@ -1642,6 +3336,10 @@ export function closePapersApp() {
     _stopSideScroll();
     _stopSideScroll = null;
   }
+  if (_stopFilterScroll) {
+    _stopFilterScroll();
+    _stopFilterScroll = null;
+  }
   if (_stopTableScroll) {
     _stopTableScroll();
     _stopTableScroll = null;
@@ -1652,9 +3350,26 @@ export function closePapersApp() {
   _scope = 'all';
   _viewMode = 'list';
   _category = '';
+  _year = '';
+  _tag = '';
+  _sender = '';
+  _duplicatesOnly = false;
+  _sort = 'updated';
+  _order = 'desc';
   _query = '';
   _papers = [];
-  _counts = { all: 0, inbox: 0, filed: 0, expiring: 0 };
+  _counts = { all: 0, inbox: 0, filed: 0, expiring: 0, duplicates: 0 };
+  _facets = { years: [], tags: [], senders: [] };
+  _savedViews = [];
+  _activeSavedViewId = '';
+  _savingView = false;
+  _rules = [];
+  _selectedRuleId = '';
+  _editingNewRule = false;
+  _summary = null;
+  _summaryYear = '';
+  _summaryCurrency = '';
+  _dupConflict = null;
   _allCategories = [...DEFAULT_CATEGORIES];
   _settings = {
     auto_file_enabled: false,
@@ -1665,6 +3380,9 @@ export function closePapersApp() {
   };
   _selectedId = '';
   _selectedDetail = null;
+  _cfDraft = [];
+  _cfDraftPaperId = '';
+  _editingOcr = false;
   _mergeIds = new Set();
   _uploading = false;
   _dragOver = false;
