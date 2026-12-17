@@ -24,6 +24,7 @@ export const ROUTES = {
   editor: () => KibotoEventBus.emit('app:open', { id: 'editor' }),
   terminal: () => KibotoEventBus.emit('app:open', { id: 'terminal' }),
   contacts: () => KibotoEventBus.emit('app:open', { id: 'contacts' }),
+  'security-hub': () => KibotoEventBus.emit('app:open', { id: 'security-hub' }),
   storage: () => window.openManagementSection?.('mgmt-sec-storage'),
   drives: () => KibotoEventBus.emit('modal:smart:open', null),
   // a drive taken out of use: Drive Health on it with its replacement guide over it (the Overview's Open)
@@ -104,7 +105,7 @@ function section(id) {
 
 // a place, and for Calendar a day: #/calendar/2026-12-24 (where a reminder's notification leads);
 // for an app's page in App Center the app: #/apps/app/jellyfin
-const ROUTE_RE = /^#\/([a-z]+(?:\/[a-z]+)?)(?:\/([\w.-]{1,128}))?\/?$/;
+const ROUTE_RE = /^#\/([a-z-]+(?:\/[a-z-]+)?)(?:\/([\w.-]{1,128}))?\/?$/;
 // a file on a Calendar event, where a phone's link to it leads: #/calendar/f<id> (calcv-c)
 const ARG_RE = {
   calendar: /^(\d{4}-\d{2}-\d{2}|f[0-9a-f]{16})$/,

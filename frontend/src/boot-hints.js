@@ -156,6 +156,13 @@ export function drawKept(doc = document) {
   const kib = $('kib-buddy');
   if (flags.includes('hw') && hw) hw.hidden = false;
   if (flags.includes('ups')) $('topbar-ups-pill')?.classList.remove('hidden');
+  if (flags.includes('sec')) {
+    const secPill = $('topbar-security-pill');
+    if (secPill) {
+      secPill.classList.remove('hidden');
+      if (flags.includes('sec-att')) secPill.classList.add('is-attention');
+    }
+  }
   if (flags.includes('nokib') && kib) kib.hidden = true;
   const name = $('topbar-user-display-name');
   const initial = $('topbar-user-avatar-initial');

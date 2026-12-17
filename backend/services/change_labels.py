@@ -51,6 +51,7 @@ SEGMENTS: dict[str, str] = {
     "invites": "people",
     "helpers": "people",
     "security": "security",
+    "security-hub": "security",
     "tokens": "security",
     "network": "network",
     "webdav": "network",

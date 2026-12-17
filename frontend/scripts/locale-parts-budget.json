@@ -92,5 +92,10 @@
   "de-monitor": 4500,
   "zh-monitor": 4500,
   "fr-monitor": 4500,
-  "es-monitor": 4500
+  "es-monitor": 4500,
+  "en-security": 6000,
+  "de-security": 6000,
+  "zh-security": 6000,
+  "fr-security": 6000,
+  "es-security": 6000
 }

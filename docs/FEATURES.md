@@ -225,6 +225,7 @@ What the words mean:
 | Built-in HTTPS on the web port, with this NAS's own certificate authority<br><sub>On by default: the web port answers https:// and http:// alike, and plain requests from other devices go on to https://. The certificate comes from a certificate authority the NAS makes itself, limited to home-network names and addresses; Settings offers it to trust on each device. Tried in tests with real TLS connections, not yet on real hardware.</sub> | Being checked | Being checked | Being checked |
 | Zero-VPN family remote access wizard (Tailscale Funnel & Cloudflare Tunnel)<br><sub>Guided preflight and setup for sharing chosen apps with family over HTTPS without requiring a VPN client on every device.</sub> | Yes | Yes | Yes |
 | User scripts (on-demand and scheduled)<br><sub>Runs shell or Python scripts on demand or on a schedule; on Kiboto OS scripts execute in a confined non-root systemd transient unit through the host door.</sub> | Yes | Yes | Yes |
+| Security Hub app<br><sub>Standalone admin Security app consolidating Security Advisor posture and alerts, OS security updates, Ransomware Guard status and controls, ClamAV malware scanner and quarantine management, firewall rules, blocked IPs, listening ports, recent failed sign-ins, hardware security (TPM 2.0, Secure Boot, CPU crypto), container vulnerability scanning, and an admin topbar attention badge.</sub> | Yes | Yes | Yes |
 
 ## Front panel hardware (Zettlab D4, D6 and D8 Ultra)
 

@@ -601,6 +601,11 @@
    "linux": "host",
    "os": "yes"
   },
+  "security_hub": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "server_ssh": {
    "beside": "host",
    "linux": "host",
