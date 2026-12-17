@@ -1,20 +1,28 @@
-"""Bounded UTF-8 text and config editor API for Files (Wave 1: Editor app).
+"""Bounded text and config editor API for Files (Wave 1: Editor app).
 
-Reads and atomically saves UTF-8 text files up to MAX_EDITOR_BYTES inside allowed browse roots,
+Reads and atomically saves text files up to MAX_EDITOR_BYTES inside allowed browse roots,
 enforcing per-user share/folder access, symlink rejection, remote-mount guards, optimistic-lock
-ETag conflict checks, and Kiboto OS ownership preservation (owned.like_before).
+ETag conflict checks, multi-encoding detection/reopen/save, stateless config validation/formatting,
+and Kiboto OS ownership preservation (owned.like_before).
 """
 
 from __future__ import annotations
 
 import asyncio
+import configparser
 import errno
 import hashlib
+import json
 import os
+import re
 import secrets
 import stat
-from typing import Literal
+import tomllib
+import xml.etree.ElementTree as ET
+from typing import Any, Literal
+from xml.parsers import expat
 
+import yaml
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -43,6 +51,24 @@ READ = Depends(require_scope(*READ_SCOPES))
 WRITE = Depends(require_scope(*WRITE_SCOPES))
 
 MAX_EDITOR_BYTES = 2 * 1024 * 1024  # 2 MiB ceiling for browser text editing
+MAX_YAML_ALIASES = 100
+MAX_FORMAT_DEPTH = 128
+
+EncodingName = Literal["utf-8", "utf-8-sig", "cp1252", "iso-8859-1", "utf-16-le", "utf-16-be"]
+SUPPORTED_ENCODINGS: tuple[EncodingName, ...] = (
+    "utf-8",
+    "utf-8-sig",
+    "cp1252",
+    "iso-8859-1",
+    "utf-16-le",
+    "utf-16-be",
+)
+_UTF16_ENCODINGS: frozenset[str] = frozenset({"utf-16-le", "utf-16-be"})
+
+CheckLanguage = Literal["json", "yaml", "toml", "xml", "ini"]
+
+_TOML_POS_RE = re.compile(r"\(at line (\d+), column (\d+)\)")
+_XML_UNSAFE_DECL_RE = re.compile(r"<!\s*(?:ENTITY|DOCTYPE)\b", re.IGNORECASE)
 
 _EXT_LANGUAGE: dict[str, str] = {
     ".md": "markdown",
@@ -111,7 +137,7 @@ class EditorReadResponse(BaseModel):
     mtime_ns: int
     etag: str
     eol: Literal["lf", "crlf"]
-    encoding: str = "utf-8"
+    encoding: EncodingName = "utf-8"
     writable: bool
     language: str
 
@@ -123,6 +149,7 @@ class EditorSaveRequest(BaseModel):
     force: bool = False
     create_only: bool = False
     eol: Literal["lf", "crlf"] | None = None
+    encoding: EncodingName | None = None
 
 
 class EditorSaveResponse(BaseModel):
@@ -133,8 +160,43 @@ class EditorSaveResponse(BaseModel):
     mtime_ns: int
     etag: str
     eol: Literal["lf", "crlf"]
+    encoding: EncodingName = "utf-8"
     language: str
     dirs: list[str] = Field(default_factory=list)
+
+
+class EditorCheckRequest(BaseModel):
+    content: str = Field(default="")
+    language: CheckLanguage
+    format: bool = False
+    indent: Literal[2, 4] = 2
+
+
+class EditorCheckResponse(BaseModel):
+    valid: bool
+    error: str | None = None
+    line: int | None = None
+    col: int | None = None
+    formatted: str | None = None
+
+
+class _YamlAliasLimitError(yaml.YAMLError):
+    """Raised when a YAML payload exceeds the safe alias expansion ceiling."""
+
+
+class _BoundedSafeLoader(yaml.SafeLoader):
+    """SafeLoader that caps alias expansions against billion-laughs DoS."""
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._alias_count = 0
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.AliasEvent):
+            self._alias_count += 1
+            if self._alias_count > MAX_YAML_ALIASES:
+                raise _YamlAliasLimitError(f"Too many YAML aliases (limit {MAX_YAML_ALIASES}).")
+        return super().compose_node(parent, index)
 
 
 def detect_language(name: str) -> str:
@@ -150,6 +212,14 @@ def detect_language(name: str) -> str:
 
 def _etag_bytes(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+def _offset_to_line_col(text: str, offset: int) -> tuple[int, int]:
+    prefix = text[: max(0, offset)]
+    line = prefix.count("\n") + 1
+    last_nl = prefix.rfind("\n")
+    col = len(prefix) - last_nl
+    return line, col
 
 
 def _safe_read_regular(target: str) -> tuple[bytes, os.stat_result]:
@@ -186,22 +256,72 @@ def _safe_read_regular(target: str) -> tuple[bytes, os.stat_result]:
         os.close(fd)
 
 
-def _decode_text(raw: bytes) -> tuple[str, Literal["lf", "crlf"]]:
-    if b"\x00" in raw:
+def _decode_with_encoding(raw: bytes, encoding: EncodingName) -> str:
+    if encoding not in _UTF16_ENCODINGS and b"\x00" in raw:
         raise ApiError(415, "Binary files cannot be opened in Editor.", "binary_file")
+    payload = raw
+    if (
+        encoding == "utf-16-le"
+        and payload.startswith(b"\xff\xfe")
+        or encoding == "utf-16-be"
+        and payload.startswith(b"\xfe\xff")
+    ):
+        payload = payload[2:]
     try:
-        text = raw.decode("utf-8")
+        return payload.decode(encoding)
     except UnicodeDecodeError:
-        raise ApiError(415, "File is not valid UTF-8 text.", "binary_file") from None
+        raise ApiError(415, f"File could not be decoded as {encoding}.", "binary_file") from None
+
+
+def _decode_text(raw: bytes, encoding: EncodingName | None = None) -> tuple[str, Literal["lf", "crlf"], EncodingName]:
+    if encoding is not None:
+        text = _decode_with_encoding(raw, encoding)
+        detected: EncodingName = encoding
+    elif raw.startswith(b"\xef\xbb\xbf"):
+        text = _decode_with_encoding(raw, "utf-8-sig")
+        detected = "utf-8-sig"
+    elif raw.startswith(b"\xff\xfe") and not raw.startswith(b"\xff\xfe\x00\x00"):
+        text = _decode_with_encoding(raw, "utf-16-le")
+        detected = "utf-16-le"
+    elif raw.startswith(b"\xfe\xff"):
+        text = _decode_with_encoding(raw, "utf-16-be")
+        detected = "utf-16-be"
+    else:
+        if b"\x00" in raw:
+            raise ApiError(415, "Binary files cannot be opened in Editor.", "binary_file")
+        try:
+            text = raw.decode("utf-8")
+            detected = "utf-8"
+        except UnicodeDecodeError:
+            c0_count = sum(1 for b in raw if b < 0x20 and b not in (9, 10, 13))
+            if not raw or (c0_count / len(raw)) >= 0.01:
+                raise ApiError(415, "File is not valid text.", "binary_file") from None
+            try:
+                text = raw.decode("cp1252")
+                detected = "cp1252"
+            except UnicodeDecodeError:
+                raise ApiError(415, "File is not valid text.", "binary_file") from None
     eol: Literal["lf", "crlf"] = "crlf" if "\r\n" in text else "lf"
-    return text.replace("\r\n", "\n"), eol
+    return text.replace("\r\n", "\n"), eol, detected
 
 
-def _encode_text(content: str, eol: Literal["lf", "crlf"]) -> bytes:
+def _encode_text(content: str, eol: Literal["lf", "crlf"], encoding: EncodingName = "utf-8") -> bytes:
     normalized = content.replace("\r\n", "\n")
     if eol == "crlf":
         normalized = normalized.replace("\n", "\r\n")
-    raw = normalized.encode("utf-8")
+    try:
+        if encoding == "utf-16-le":
+            raw = b"\xff\xfe" + normalized.encode("utf-16-le")
+        elif encoding == "utf-16-be":
+            raw = b"\xfe\xff" + normalized.encode("utf-16-be")
+        else:
+            raw = normalized.encode(encoding)
+    except UnicodeEncodeError:
+        raise ApiError(
+            422,
+            f"Text contains characters that cannot be encoded as {encoding}.",
+            "encoding_error",
+        ) from None
     if len(raw) > MAX_EDITOR_BYTES:
         raise ApiError(413, "File exceeds the 2 MB Editor limit.", "file_too_large")
     return raw
@@ -250,10 +370,14 @@ def _resolve_parent_and_child(raw_path: str, principal: AuthenticatedPrincipal, 
     return parent, canonical, name
 
 
-def _read_sync(path: str, principal: AuthenticatedPrincipal) -> EditorReadResponse:
+def _read_sync(
+    path: str,
+    principal: AuthenticatedPrincipal,
+    encoding: EncodingName | None = None,
+) -> EditorReadResponse:
     parent, target, name = _resolve_parent_and_child(path, principal, write=False)
     raw, st = _safe_read_regular(target)
-    text, eol = _decode_text(raw)
+    text, eol, detected_encoding = _decode_text(raw, encoding)
     return EditorReadResponse(
         path=target,
         name=name,
@@ -262,6 +386,7 @@ def _read_sync(path: str, principal: AuthenticatedPrincipal) -> EditorReadRespon
         mtime_ns=st.st_mtime_ns,
         etag=_etag_bytes(raw),
         eol=eol,
+        encoding=detected_encoding,
         writable=_can_write(path, parent, target, principal),
         language=detect_language(name),
     )
@@ -269,12 +394,12 @@ def _read_sync(path: str, principal: AuthenticatedPrincipal) -> EditorReadRespon
 
 def _check_save_conflict(
     target: str, req: EditorSaveRequest
-) -> tuple[bool, int, Literal["lf", "crlf"], os.stat_result | None]:
+) -> tuple[bool, int, Literal["lf", "crlf"], EncodingName, os.stat_result | None]:
     exists = os.path.exists(target)
     if req.create_only and exists:
         raise ApiError(409, "Destination already exists.", "name_taken")
     if not exists:
-        return False, 0o600, req.eol or "lf", None
+        return False, 0o600, req.eol or "lf", req.encoding or "utf-8", None
     cur_raw, cur_st = _safe_read_regular(target)
     cur_etag = _etag_bytes(cur_raw)
     if not req.force and req.expected_etag is not None and req.expected_etag != cur_etag:
@@ -288,9 +413,13 @@ def _check_save_conflict(
                 "current_size": len(cur_raw),
             },
         )
-    cur_eol: Literal["lf", "crlf"] = "crlf" if b"\r\n" in cur_raw else "lf"
+    try:
+        _, cur_eol, cur_encoding = _decode_text(cur_raw)
+    except ApiError:
+        cur_eol = "crlf" if b"\r\n" in cur_raw else "lf"
+        cur_encoding = "utf-8"
     mode = stat.S_IMODE(cur_st.st_mode) or 0o600
-    return True, mode, req.eol or cur_eol, cur_st
+    return True, mode, req.eol or cur_eol, req.encoding or cur_encoding, cur_st
 
 
 def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os.stat_result | None) -> os.stat_result:
@@ -332,8 +461,8 @@ def _observe_write(path: str, principal: AuthenticatedPrincipal) -> None:
 
 def _save_sync(req: EditorSaveRequest, principal: AuthenticatedPrincipal) -> EditorSaveResponse:
     parent, target, name = _resolve_parent_and_child(req.path, principal, write=True)
-    existed, mode, eol, before_st = _check_save_conflict(target, req)
-    raw = _encode_text(req.content, eol)
+    existed, mode, eol, encoding, before_st = _check_save_conflict(target, req)
+    raw = _encode_text(req.content, eol, encoding)
     try:
         st = _atomic_write(parent, target, raw, mode, before_st)
     except OSError as exc:
@@ -353,18 +482,177 @@ def _save_sync(req: EditorSaveRequest, principal: AuthenticatedPrincipal) -> Edi
         mtime_ns=st.st_mtime_ns,
         etag=_etag_bytes(raw),
         eol=eol,
+        encoding=encoding,
         language=detect_language(name),
         dirs=dirs,
     )
+
+
+def _json_depth_exceeds(obj: Any, limit: int = MAX_FORMAT_DEPTH) -> bool:
+    stack: list[tuple[Any, int]] = [(obj, 0)]
+    while stack:
+        cur, depth = stack.pop()
+        if depth > limit:
+            return True
+        if isinstance(cur, dict):
+            for val in cur.values():
+                if isinstance(val, (dict, list)):
+                    stack.append((val, depth + 1))
+        elif isinstance(cur, list):
+            for val in cur:
+                if isinstance(val, (dict, list)):
+                    stack.append((val, depth + 1))
+    return False
+
+
+def _xml_depth_exceeds(root: ET.Element, limit: int = MAX_FORMAT_DEPTH) -> bool:
+    stack: list[tuple[ET.Element, int]] = [(root, 0)]
+    while stack:
+        el, depth = stack.pop()
+        if depth > limit:
+            return True
+        for child in el:
+            stack.append((child, depth + 1))
+    return False
+
+
+def _check_json(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorCheckResponse:
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError as exc:
+        return EditorCheckResponse(valid=False, error=exc.msg, line=exc.lineno, col=exc.colno)
+    formatted: str | None = None
+    if do_format:
+        if _json_depth_exceeds(parsed):
+            return EditorCheckResponse(valid=False, error="Nesting depth exceeds formatting limit.")
+        formatted = json.dumps(parsed, indent=indent, ensure_ascii=False) + "\n"
+        if len(formatted.encode("utf-8")) > MAX_EDITOR_BYTES:
+            raise ApiError(413, "Formatted output exceeds the 2 MB Editor limit.", "file_too_large")
+    return EditorCheckResponse(valid=True, formatted=formatted)
+
+
+def _check_yaml(content: str) -> EditorCheckResponse:
+    try:
+        list(yaml.load_all(content, Loader=_BoundedSafeLoader))
+    except _YamlAliasLimitError:
+        return EditorCheckResponse(valid=False, error=f"Too many YAML aliases (limit {MAX_YAML_ALIASES}).")
+    except yaml.YAMLError as exc:
+        line: int | None = None
+        col: int | None = None
+        msg = "Invalid YAML syntax."
+        if isinstance(exc, yaml.MarkedYAMLError) and exc.problem_mark is not None:
+            line = exc.problem_mark.line + 1
+            col = exc.problem_mark.column + 1
+            if isinstance(exc.problem, str) and exc.problem:
+                msg = exc.problem
+        return EditorCheckResponse(valid=False, error=msg, line=line, col=col)
+    return EditorCheckResponse(valid=True)
+
+
+def _check_toml(content: str) -> EditorCheckResponse:
+    try:
+        tomllib.loads(content)
+    except tomllib.TOMLDecodeError as exc:
+        match = _TOML_POS_RE.search(str(exc))
+        line = int(match.group(1)) if match else None
+        col = int(match.group(2)) if match else None
+        return EditorCheckResponse(valid=False, error="Invalid TOML syntax.", line=line, col=col)
+    return EditorCheckResponse(valid=True)
+
+
+def _check_xml(content: str, do_format: bool, indent: Literal[2, 4]) -> EditorCheckResponse:
+    unsafe = _XML_UNSAFE_DECL_RE.search(content)
+    if unsafe:
+        line, col = _offset_to_line_col(content, unsafe.start())
+        return EditorCheckResponse(
+            valid=False,
+            error="DOCTYPE and ENTITY declarations are not allowed.",
+            line=line,
+            col=col,
+        )
+    try:
+        root = ET.fromstring(content)
+    except ET.ParseError as exc:
+        pos = getattr(exc, "position", None)
+        line = pos[0] if isinstance(pos, tuple) and len(pos) >= 2 else None
+        col = pos[1] + 1 if isinstance(pos, tuple) and len(pos) >= 2 else None
+        err_msg = expat.ErrorString(exc.code) or "Invalid XML syntax."
+        return EditorCheckResponse(valid=False, error=err_msg, line=line, col=col)
+    formatted: str | None = None
+    if do_format:
+        if _xml_depth_exceeds(root):
+            return EditorCheckResponse(valid=False, error="Nesting depth exceeds formatting limit.")
+        ET.indent(root, space=" " * indent)
+        has_decl = content.lstrip("\ufeff \t\r\n").startswith("<?xml")
+        formatted = ET.tostring(root, encoding="unicode", xml_declaration=has_decl) + "\n"
+        if len(formatted.encode("utf-8")) > MAX_EDITOR_BYTES:
+            raise ApiError(413, "Formatted output exceeds the 2 MB Editor limit.", "file_too_large")
+    return EditorCheckResponse(valid=True, formatted=formatted)
+
+
+def _check_ini(content: str) -> EditorCheckResponse:
+    def _parse(text: str) -> None:
+        parser = configparser.ConfigParser(interpolation=None, strict=True)
+        parser.read_string(text)
+
+    line_offset = 0
+    try:
+        _parse(content)
+        return EditorCheckResponse(valid=True)
+    except configparser.MissingSectionHeaderError:
+        line_offset = 1
+    except configparser.Error as exc:
+        return _ini_error_response(exc, 0)
+
+    try:
+        _parse("[__kiboto_env_root__]\n" + content)
+        return EditorCheckResponse(valid=True)
+    except configparser.Error as exc:
+        return _ini_error_response(exc, line_offset)
+
+
+def _ini_error_response(exc: configparser.Error, line_offset: int) -> EditorCheckResponse:
+    raw_line: int | None = None
+    if isinstance(exc, configparser.ParsingError) and exc.errors:
+        raw_line = exc.errors[0][0]
+        msg = "Invalid INI syntax."
+    elif isinstance(exc, configparser.DuplicateSectionError):
+        raw_line = exc.lineno
+        msg = "Duplicate section."
+    elif isinstance(exc, configparser.DuplicateOptionError):
+        raw_line = exc.lineno
+        msg = "Duplicate key."
+    else:
+        msg = "Invalid INI syntax."
+    line = max(1, raw_line - line_offset) if isinstance(raw_line, int) else None
+    return EditorCheckResponse(valid=False, error=msg, line=line, col=1 if line is not None else None)
+
+
+def _check_sync(req: EditorCheckRequest) -> EditorCheckResponse:
+    if len(req.content.encode("utf-8")) > MAX_EDITOR_BYTES:
+        raise ApiError(413, "File exceeds the 2 MB Editor limit.", "file_too_large")
+    try:
+        if req.language == "json":
+            return _check_json(req.content, req.format, req.indent)
+        if req.language == "yaml":
+            return _check_yaml(req.content)
+        if req.language == "toml":
+            return _check_toml(req.content)
+        if req.language == "xml":
+            return _check_xml(req.content, req.format, req.indent)
+        return _check_ini(req.content)
+    except RecursionError:
+        return EditorCheckResponse(valid=False, error="Nesting depth exceeds safe limit.")
 
 
 @router.get("/fs/editor/read", dependencies=[READ], response_model=EditorReadResponse)
 async def fs_editor_read(
     path: str,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    encoding: EncodingName | None = None,
 ) -> EditorReadResponse:
-    """Reads a bounded UTF-8 text file for the built-in Editor app."""
-    return await asyncio.to_thread(_read_sync, path, principal)
+    """Reads a bounded text file for the built-in Editor app."""
+    return await asyncio.to_thread(_read_sync, path, principal, encoding)
 
 
 @router.put("/fs/editor/save", dependencies=[WRITE], response_model=EditorSaveResponse)
@@ -372,5 +660,11 @@ async def fs_editor_save(
     req: EditorSaveRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> EditorSaveResponse:
-    """Atomically saves a UTF-8 text file with ETag conflict detection."""
+    """Atomically saves a text file with ETag conflict detection and encoding preservation."""
     return await asyncio.to_thread(_save_sync, req, principal)
+
+
+@router.post("/fs/editor/check", dependencies=[READ], response_model=EditorCheckResponse)
+async def fs_editor_check(req: EditorCheckRequest) -> EditorCheckResponse:
+    """Stateless syntax validation and optional formatting for JSON, YAML, TOML, XML, and INI."""
+    return await asyncio.to_thread(_check_sync, req)

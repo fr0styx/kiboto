@@ -337,6 +337,7 @@
 .ed-save-input:focus-visible,
 .ed-select:focus-visible,
 .ed-diff-select:focus-visible,
+.ed-syntax-err-btn:focus-visible,
 .editor-window .btn-pill-toggle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -479,6 +480,15 @@
   min-width: 64px;
 }
 
+.ed-find-input.is-error {
+  border-color: var(--crit);
+}
+
+.ed-find-count.is-error {
+  color: var(--kb-text-crit);
+  font-weight: 600;
+}
+
 .ed-find-close {
   display: inline-grid;
   place-items: center;
@@ -567,6 +577,34 @@
 .ed-wrap .ed-textarea {
   white-space: pre-wrap;
   overflow-wrap: break-word;
+}
+
+.ed-workspace[data-tab-size='2'] .ed-highlight,
+.ed-workspace[data-tab-size='2'] .ed-textarea {
+  tab-size: 2;
+}
+
+.ed-workspace[data-tab-size='4'] .ed-highlight,
+.ed-workspace[data-tab-size='4'] .ed-textarea {
+  tab-size: 4;
+}
+
+.ed-workspace[data-ed-size='sm'] .ed-gutter,
+.ed-workspace[data-ed-size='sm'] .ed-highlight,
+.ed-workspace[data-ed-size='sm'] .ed-textarea {
+  font-size: 0.72rem;
+}
+
+.ed-workspace[data-ed-size='md'] .ed-gutter,
+.ed-workspace[data-ed-size='md'] .ed-highlight,
+.ed-workspace[data-ed-size='md'] .ed-textarea {
+  font-size: var(--kb-fs-xs);
+}
+
+.ed-workspace[data-ed-size='lg'] .ed-gutter,
+.ed-workspace[data-ed-size='lg'] .ed-highlight,
+.ed-workspace[data-ed-size='lg'] .ed-textarea {
+  font-size: var(--kb-fs);
 }
 
 .ed-highlight {
@@ -670,6 +708,27 @@
   background: var(--kb-shade-20);
   color: var(--kb-text-strong);
   font-size: var(--kb-fs-xs);
+}
+
+.ed-diff-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+}
+
+.ed-diff-stat-add {
+  color: var(--kb-text-ok);
+}
+
+.ed-diff-stat-sep {
+  color: var(--kb-text-muted);
+}
+
+.ed-diff-stat-del {
+  color: var(--kb-text-crit);
 }
 
 .ed-diff-body {
@@ -782,6 +841,18 @@
 .ed-status-btn:hover:not(:disabled) {
   background: var(--kb-glaze-8);
   color: var(--kb-text-strong);
+}
+
+.ed-status-btn.is-error {
+  border: 1px solid color-mix(in srgb, var(--crit) 36%, transparent);
+  background: color-mix(in srgb, var(--crit) 14%, transparent);
+  color: var(--kb-text-crit);
+}
+
+.ed-status-btn.is-error:hover:not(:disabled) {
+  border-color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 22%, transparent);
+  color: var(--kb-text-crit);
 }
 
 .ed-status-path {
@@ -944,6 +1015,54 @@
 
 .ed-fact-val.is-warn {
   color: var(--kb-text-warn);
+}
+
+.ed-fact-val.is-ok {
+  color: var(--kb-text-ok);
+}
+
+.ed-fact-val.has-control {
+  overflow: visible;
+  flex: 1 1 auto;
+}
+
+.ed-fact-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ed-fact-control .ed-select {
+  flex: 1 1 84px;
+  min-width: 0;
+  max-width: 140px;
+}
+
+.ed-syntax-err-btn {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--kb-text-crit);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ed-syntax-err-btn:hover {
+  background: color-mix(in srgb, var(--crit) 14%, transparent);
+  text-decoration: underline;
 }
 
 .ed-select {
@@ -1256,6 +1375,22 @@ body.theme-light .ed-state-pill.is-saved {
   color: var(--kb-text-ok);
 }
 
+body.theme-light .ed-find-input.is-error {
+  border-color: var(--crit);
+}
+
+body.theme-light .ed-status-btn.is-error {
+  background: var(--role-danger-soft, color-mix(in srgb, var(--crit) 14%, transparent));
+  border-color: color-mix(in srgb, var(--kb-text-crit) 32%, transparent);
+  color: var(--kb-text-crit);
+}
+
+body.theme-light .ed-status-btn.is-error:hover:not(:disabled) {
+  border-color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 22%, transparent);
+  color: var(--kb-text-crit);
+}
+
 body.theme-light .editor-window .btn-pill-toggle {
   border-color: var(--kb-stroke-3);
   color: var(--kb-text-strong);
@@ -1425,7 +1560,8 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
 :is(body.phone-shell, body.mobile-mode) .ed-select,
 :is(body.phone-shell, body.mobile-mode) .ed-find-input,
 :is(body.phone-shell, body.mobile-mode) .ed-save-input,
-:is(body.phone-shell, body.mobile-mode) .ed-diff-select {
+:is(body.phone-shell, body.mobile-mode) .ed-diff-select,
+:is(body.phone-shell, body.mobile-mode) .ed-syntax-err-btn {
   min-height: 44px;
 }
 
@@ -1436,7 +1572,8 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
   height: 44px;
 }
 
-:is(body.phone-shell, body.mobile-mode) .ed-status-btn {
+:is(body.phone-shell, body.mobile-mode) .ed-status-btn,
+:is(body.phone-shell, body.mobile-mode) .editor-window .ed-findbar .btn-pill-toggle {
   min-width: 44px;
 }
 
@@ -1533,7 +1670,8 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
   .ed-select,
   .ed-find-input,
   .ed-save-input,
-  .ed-diff-select {
+  .ed-diff-select,
+  .ed-syntax-err-btn {
     min-height: 44px;
   }
 
@@ -1544,7 +1682,8 @@ body.theme-light .editor-window .btn-pill-toggle[aria-pressed='true'] {
     height: 44px;
   }
 
-  .ed-status-btn {
+  .ed-status-btn,
+  .editor-window .ed-findbar .btn-pill-toggle {
     min-width: 44px;
   }
 }
