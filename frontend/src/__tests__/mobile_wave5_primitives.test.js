@@ -562,24 +562,126 @@ describe('Wave 5 App Rollout & Existing Built-in Apps Audit', () => {
     expect(mgmtCss).toContain('.look-mode-btn');
   });
 
-  it('VM detail cueTabs attaches filter chip bar and overflow bar', async () => {
-    const { cueTabs } = await import('../components/vm/page.js');
+  it('VM detail folds Shut down & Restart into the single vmpg-more menu on phone (no duplicate ···) and cueTabs wires filter chip bar', async () => {
+    const { cueTabs, pageHeadHtml } = await import('../components/vm/page.js');
+    const vm = { id: 'vm-1', name: 'Debian', state: 'running', os_type: 'linux', viewers: [] };
+
+    // On phone-shell: single ··· menu includes stop & restart; no standalone stop/restart buttons or duplicate overflow trigger
+    document.body.className = 'phone-shell';
     const root = document.createElement('div');
-    root.innerHTML = `
-      <div class="vmpg-acts">
-        <button type="button" data-act="stop" data-mobile-overflow="1">Shut down</button>
-        <button type="button" data-act="restart" data-mobile-overflow="1">Restart</button>
-        <button type="button" data-act="console">Console</button>
-      </div>
+    root.innerHTML = `${String(pageHeadHtml(vm, true))}
       <div class="vmpg-tabs" role="tablist">
         <button type="button" role="tab" aria-selected="true">Overview</button>
         <button type="button" role="tab" aria-selected="false">Snapshots</button>
-      </div>
-    `;
+      </div>`;
     document.body.appendChild(root);
     await cueTabs(root);
+
     expect(root.querySelector('.vmpg-tabs.mobile-filter-chip-bar')).toBeTruthy();
-    expect(root.querySelector('.vmpg-acts.mobile-app-bar .mp-overflow-trigger')).toBeTruthy();
+    expect(root.querySelector('.vmpg-acts > button[data-act="stop"]')).toBeNull();
+    expect(root.querySelector('.vmpg-acts > button[data-act="restart"]')).toBeNull();
+    expect(root.querySelectorAll('.vmpg-acts .vmx-menu-wrap').length).toBe(1);
+    expect(root.querySelectorAll('.vmpg-acts .mp-overflow-trigger').length).toBe(0);
+    expect(root.querySelector('.vmpg-acts [data-cmd="stop"]')).toBeTruthy();
+    expect(root.querySelector('.vmpg-acts [data-cmd="restart"]')).toBeTruthy();
+
+    // On desktop: standalone Shut down & Restart buttons remain visible and filtered out of ··· menu
+    document.body.className = '';
+    const desk = document.createElement('div');
+    desk.innerHTML = String(pageHeadHtml(vm, true));
+    expect(desk.querySelector('.vmpg-acts > button[data-act="stop"]')).toBeTruthy();
+    expect(desk.querySelector('.vmpg-acts > button[data-act="restart"]')).toBeTruthy();
+    expect(desk.querySelector('.vmpg-acts [data-cmd="stop"]')).toBeNull();
+    expect(desk.querySelector('.vmpg-acts [data-cmd="restart"]')).toBeNull();
+  });
+
+  it('Terminal hides orphaned .tm-font-group pill on phone while overflow sheet still collects A-/A+ buttons', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({ host_allowed: false, containers: [], snippets: [] }));
+    const termCss = fs.readFileSync('frontend/src/styles/terminal-lazy.css', 'utf8');
+    expect(termCss).toContain(
+      ':is(body.mobile-mode, body.phone-shell) .terminal-window .tm-font-group { display: none; }'
+    );
+
+    const tmApp = await import('../components/terminal-app/terminal-app.js');
+    await tmApp.openTerminalApp();
+    const trigger = /** @type {HTMLButtonElement | null} */ (
+      document.querySelector('#tm-toolbar .mp-overflow-trigger')
+    );
+    expect(trigger).toBeTruthy();
+    trigger.click();
+    const labels = [...document.querySelectorAll('.mp-overflow-dialog .mp-overflow-item')].map((el) =>
+      el.textContent?.trim()
+    );
+    expect(labels.some((l) => l && l.includes('A-'))).toBe(true);
+    expect(labels.some((l) => l && l.includes('A+'))).toBe(true);
+    tmApp.closeTerminalApp();
+  });
+
+  it('Monitor pauses process polling when inert or display:none and resumes reliably on Dock restore after tab switch', async () => {
+    vi.useFakeTimers();
+    const procSpy = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (String(url).includes('/api/monitor/summary')) {
+        return {
+          capabilities: { can_view_processes: true, can_view_connections: true, processes: true, connections: true },
+          stats: { cpu: 15, ram: 42, net_rx_bps: 0, net_tx_bps: 0 },
+          host: { hostname: 'nas', uptime_s: 3600 },
+        };
+      }
+      if (String(url).includes('/api/system/machine/processes')) {
+        return {
+          processes: [{ pid: 101, name: 'python', cpu_pct: 2.1, mem_bytes: 1024, user: 'root', cmd: 'python app.py' }],
+          containers: [],
+        };
+      }
+      return {};
+    });
+
+    const mon = await import('../components/monitor-app/monitor-app.js');
+    await mon.openMonitorApp();
+    /** @type {HTMLButtonElement} */ (document.querySelector('#mon-tab-processes')).click();
+    await vi.advanceTimersByTimeAsync(10);
+
+    const win = /** @type {HTMLElement} */ (document.getElementById(mon.WIN_ID));
+    // Inert pauses polling
+    win.setAttribute('inert', '');
+    await Promise.resolve();
+    const afterInert = procSpy.mock.calls.filter(([u]) => String(u).includes('/api/system/machine/processes')).length;
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(procSpy.mock.calls.filter(([u]) => String(u).includes('/api/system/machine/processes')).length).toBe(
+      afterInert
+    );
+    win.removeAttribute('inert');
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(10);
+    const afterUninert = procSpy.mock.calls.filter(([u]) => String(u).includes('/api/system/machine/processes')).length;
+    expect(afterUninert).toBeGreaterThan(afterInert);
+
+    // Minimize + browser tab switch + restore from Dock resumes polling
+    win.classList.add('window-minimized');
+    win.style.display = 'none';
+    await Promise.resolve();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    const whileMinimized = procSpy.mock.calls.filter(([u]) =>
+      String(u).includes('/api/system/machine/processes')
+    ).length;
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(procSpy.mock.calls.filter(([u]) => String(u).includes('/api/system/machine/processes')).length).toBe(
+      whileMinimized
+    );
+
+    // Dock restore removes window-minimized & display:none -> polling resumes immediately and ticks on interval
+    win.classList.remove('window-minimized');
+    win.style.display = '';
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(6000);
+    const afterRestore = procSpy.mock.calls.filter(([u]) => String(u).includes('/api/system/machine/processes')).length;
+    expect(afterRestore).toBeGreaterThan(whileMinimized);
+
+    mon.closeMonitorApp();
+    vi.useRealTimers();
   });
 
   it('Sync renders collapsible WebDAV quick-copy card and attaches filter chip bar', async () => {

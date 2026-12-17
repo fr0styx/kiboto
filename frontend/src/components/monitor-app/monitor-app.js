@@ -106,6 +106,8 @@ let _overflowBar = null;
 let _stopCardTables = null;
 /** @type {(() => void) | null} */
 let _onVisibilityChange = null;
+/** @type {MutationObserver | null} */
+let _winStateObserver = null;
 
 /** @type {Map<string, { series: any[], unit: string, nullLabel: string, padL: number, plotW: number, maxLen: number }>} */
 let _chartRegistry = new Map();
@@ -184,7 +186,15 @@ function stopProcTimer() {
 
 function isMonitorActive() {
   const win = document.getElementById(WIN_ID);
-  if (!win || win.classList.contains('window-minimized') || win.hidden) return false;
+  if (
+    !win ||
+    win.classList.contains('window-minimized') ||
+    win.hidden ||
+    win.hasAttribute('inert') ||
+    win.style.display === 'none'
+  ) {
+    return false;
+  }
   return !(typeof document !== 'undefined' && document.hidden);
 }
 
@@ -2965,6 +2975,23 @@ function buildWindow() {
     };
     document.addEventListener('visibilitychange', _onVisibilityChange);
   }
+  if (typeof MutationObserver !== 'undefined' && !_winStateObserver) {
+    let wasActive = isMonitorActive();
+    _winStateObserver = new MutationObserver(() => {
+      if (!isOpen()) return;
+      const nowActive = isMonitorActive();
+      if (nowActive === wasActive) return;
+      wasActive = nowActive;
+      syncProcTimer();
+      if (nowActive && _tab === 'processes' && !_paused && !_loadingProcs) {
+        void loadProcesses({ silent: true });
+      }
+    });
+    _winStateObserver.observe(win, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'inert'],
+    });
+  }
   _unwatchScroll = watchSideScrollIn(win);
 
   bindEvents(win);
@@ -2996,6 +3023,10 @@ export function closeMonitorApp() {
   if (_onVisibilityChange && typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', _onVisibilityChange);
     _onVisibilityChange = null;
+  }
+  if (_winStateObserver) {
+    _winStateObserver.disconnect();
+    _winStateObserver = null;
   }
   _summary = null;
   _liveStats = null;

@@ -1144,6 +1144,7 @@ body.theme-light .tm-select {
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-tab-close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-top-strip { flex-wrap: wrap; padding: 10px var(--kb-space-3); gap: var(--kb-space-2); }
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-toolbar { flex: 1 0 100%; justify-content: space-between; }
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-font-group { display: none; }
 :is(body.mobile-mode, body.phone-shell) .terminal-window .tm-panel-row .tm-btn { white-space: normal; text-align: left; }
 
 @media (max-width: 768px) {

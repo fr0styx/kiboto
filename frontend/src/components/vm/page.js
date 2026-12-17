@@ -68,14 +68,24 @@ const BACK_ICON = raw(
 
 /** The header's buttons, as the board: Shut down and Restart while it runs, "⋯" for the rest, and
  *  the main one (Open screen, Start, Resume) last. */
+function isPhoneShellActive() {
+  return (
+    typeof document !== 'undefined' &&
+    Boolean(
+      document.body &&
+      (document.body.classList.contains('phone-shell') || document.body.classList.contains('mobile-mode'))
+    )
+  );
+}
+
 function headActions(vm, manage) {
-  const extra = manage && isRunning(vm) && !isRestarting(vm);
+  const extra = !isPhoneShellActive() && manage && isRunning(vm) && !isRestarting(vm);
   const short = !!roomProblem(vm, vmState.telemetry?.memory_budget);
   const more = moreItems(vm, manage, short).filter((i) => !(extra && (i.cmd === 'restart' || i.cmd === 'stop')));
   return html`${
     extra
-      ? html`<button type="button" class="btn-pill-toggle is-small vmx-act" data-act="stop" data-mobile-overflow="1">${t('vmm.shutdown', 'Shut down')}</button>
-          <button type="button" class="btn-pill-toggle is-small vmx-act" data-act="restart" data-mobile-overflow="1">${t('vmm.restart', 'Restart')}</button>`
+      ? html`<button type="button" class="btn-pill-toggle is-small vmx-act" data-act="stop">${t('vmm.shutdown', 'Shut down')}</button>
+          <button type="button" class="btn-pill-toggle is-small vmx-act" data-act="restart">${t('vmm.restart', 'Restart')}</button>`
       : ''
   }
     ${more.length ? menuHtml({ id: `vmpg-more-${vm.id}`, label: MORE_ICON, icon: true, items: more, aria: t('vmx.more_for', 'More for {name}', { name: vm.name }) }) : ''}
@@ -312,12 +322,10 @@ export async function showSection(section) {
  *  a chunk of its own), and the chosen tab is scrolled into view. */
 export function cueTabs(root) {
   const row = /** @type {HTMLElement | null} */ (root.querySelector('.vmpg-tabs'));
-  const acts = /** @type {HTMLElement | null} */ (root.querySelector('.vmpg-acts'));
-  if (!row && !acts) return Promise.resolve();
+  if (!row) return Promise.resolve();
   return import('../../ui/mobile-primitives.js')
     .then((m) => {
-      if (row) m.attachFilterChipBar(row);
-      if (acts && acts.querySelector('[data-mobile-overflow]')) m.attachMobileOverflowBar(acts);
+      m.attachFilterChipBar(row);
     })
     .catch(() => {});
 }
