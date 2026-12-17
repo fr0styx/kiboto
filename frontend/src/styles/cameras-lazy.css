@@ -1,5 +1,5 @@
 /* Cameras on Frigate (mkt-n): loads with frontend/src/components/cameras-app.js */
-.cameras-window { width: 760px; max-width: calc(100vw - 32px); height: 560px; max-height: calc(100vh - 120px); min-width: 300px; min-height: 280px; display: none; flex-direction: column; }
+.cameras-window { width: 760px; max-width: calc(100vw - 32px); height: 560px; max-height: calc(100dvh - 120px); min-width: 300px; min-height: 280px; display: none; flex-direction: column; }
 .cams-ic { width: 14px; height: 14px; }
 .cams-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 0; }
 .cams-tabs .btn-pill-toggle, .cams-chips .btn-pill-toggle, .cams-set .btn-pill-toggle { min-height: 36px; flex-shrink: 0; min-width: 24px; }

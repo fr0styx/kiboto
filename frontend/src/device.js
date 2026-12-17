@@ -75,6 +75,9 @@ export function shellKind() {
 /** Load mobile/touch stylesheets once when a narrow viewport, touch pointer, or mobile mode is active.
  *  Resolves true once they are in, false when they could not be loaded (the next call tries again). */
 export function ensureResponsiveStyles() {
+  if (isPhone() || isTouch()) {
+    import('./virtual-keyboard.js').then((m) => m.initVirtualKeyboard()).catch(() => {});
+  }
   if (_responsiveCssPromise) return _responsiveCssPromise;
   _responsiveCssPromise = import('./styles/responsive-lazy.css').then(
     () => true,

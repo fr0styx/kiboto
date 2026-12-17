@@ -72,6 +72,23 @@
   --workspace-inset-left: 0px;
   --workspace-inset-top: 0px;
 
+  /* Safe-area & dynamic visual-viewport tokens (Wave 4) */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --kb-vvh: 100dvh;
+  --kb-kb-h: 0px;
+
+  /* Type scale (UX-9 / Wave 4 rem migration for 200% WCAG text zoom): 13 14 16 18 20 24 px @ 16px root */
+  --kb-fs-xs: 0.8125rem;
+  --kb-fs-sm: 0.8125rem;
+  --kb-fs: 0.875rem;
+  --kb-fs-title: 1rem;
+  --kb-fs-lg: 1.125rem;
+  --kb-fs-heading: 1.25rem;
+  --kb-fs-display: 1.5rem;
+
   /* Z-Index Hierarchy Layering */
   --z-desktop-icons: 10;
   --z-window-base: 1000;

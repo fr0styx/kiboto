@@ -100,7 +100,7 @@ body.phone-shell .ncx.is-phone .ncx-h { display: none; }
 .ncx.is-phone .ncx-grp-row { min-height: 44px; }
 
 /* Settings: a window of its own; the bar (back, the two parts, the saved note, Send me a test), cards on the glass */
-.ncs { width: 1240px; max-width: calc(100vw - 32px); height: 760px; max-height: calc(100vh - 120px); min-width: 320px; min-height: 280px; display: none; flex-direction: column; }
+.ncs { width: 1240px; max-width: calc(100vw - 32px); height: 760px; max-height: calc(100dvh - 120px); min-width: 320px; min-height: 280px; display: none; flex-direction: column; }
 .ncs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px 8px; }
 .ncs-bar .ncx-seg { margin: 0; }
 .ncs-bar .ncx-seg-btn { min-height: 32px; padding: 0 14px; }

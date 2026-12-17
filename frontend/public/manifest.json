@@ -4,18 +4,26 @@
   "description": "Your NAS: files, photos, apps and hardware",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a7a70",
+  "background_color": "#0a1113",
+  "theme_color": "#0a1113",
   "icons": [
     {
       "src": "/img/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/img/icon.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/img/icon-512.png",
@@ -41,6 +49,8 @@
   "shortcuts": [
     {
       "name": "Files",
+      "short_name": "Files",
+      "description": "Browse shared folders and files",
       "url": "/#/files",
       "icons": [
         {
@@ -52,6 +62,8 @@
     },
     {
       "name": "Kib",
+      "short_name": "Kib",
+      "description": "Ask Kib about your NAS and files",
       "url": "/#/ask",
       "icons": [
         {
@@ -63,6 +75,8 @@
     },
     {
       "name": "Drive Health",
+      "short_name": "Drives",
+      "description": "Check disk health and temperatures",
       "url": "/#/drives",
       "icons": [
         {
@@ -74,6 +88,8 @@
     },
     {
       "name": "Settings",
+      "short_name": "Settings",
+      "description": "Open system settings and overview",
       "url": "/#/overview",
       "icons": [
         {
@@ -101,5 +117,9 @@
         }
       ]
     }
-  }
+  },
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ]
 }

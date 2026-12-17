@@ -29,7 +29,7 @@
 :is(#vm-kvm-badge, #vm-cpu-ratio-badge, #vm-console-kbd-pill)[data-tone="plain"] { color: var(--kb-text-muted); }
 /* Remote desktop over RDP (ADR 0017): its own window, the account form, the machine's screen */
 #btn-vnc-rdp[hidden], .vm-rdp-toolbar[hidden], .vm-rdp-pill[hidden], .vm-rdp-screen[hidden], .vm-rdp-panel[hidden], .vm-rdp-problem[hidden] { display: none; }
-.vm-rdp-window { top: 72px; left: max(12px, calc(50% - 512px)); width: 1024px; height: 700px; max-width: calc(100vw - 24px); max-height: calc(100vh - 96px); min-width: 360px; min-height: 280px; resize: both; }
+.vm-rdp-window { top: 72px; left: max(12px, calc(50% - 512px)); width: 1024px; height: 700px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 96px); min-width: 360px; min-height: 280px; resize: both; }
 .vm-rdp-toolbar { justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .vm-rdp-window:fullscreen { border-radius: 0; resize: none; }
 .vm-rdp-hint { margin-right: auto; align-self: center; color: var(--muted); font-size: var(--kb-fs-sm); }

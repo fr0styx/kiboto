@@ -3,7 +3,7 @@
    minimised window come back invisible when the dock restored it). */
 .videos-window { width: 960px; height: 640px; min-width: 340px; min-height: 320px; max-width: 100vw; resize: both; flex-direction: column; overflow: hidden; container: vwin / inline-size; }
 .videos-window > .os-window-header { flex: 0 0 auto; }
-.videos-window.is-maximized { left: 0; top: 36px; width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); resize: none; }
+.videos-window.is-maximized { left: 0; top: 36px; width: 100vw; height: calc(100dvh - 36px - var(--dock-height, 72px)); resize: none; }
 .videos-player-window { width: 880px; height: 540px; }
 .vapp-title-ic { width: 14px; height: 14px; flex: none; }
 .vapp-film-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

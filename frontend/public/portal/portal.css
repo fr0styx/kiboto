@@ -24,7 +24,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset
 .name{padding:8px 10px;font-size:.85rem;overflow-wrap:anywhere}
 .error{color:#ff8a80}
 @media (prefers-color-scheme: light){.error{color:#b3261e}}
-dialog{border:0;padding:0;background:#000;max-width:100vw;max-height:100vh}
+dialog{border:0;padding:0;background:#000;max-width:100vw;max-height:100dvh}
 dialog::backdrop{background:rgba(0,0,0,.85)}
 dialog img{display:block;max-width:100vw;max-height:92vh}
 #portal-close{position:absolute;top:8px;right:8px}
