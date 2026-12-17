@@ -441,28 +441,57 @@ def test_feature1_remediation_action_url_and_mfa_policy_fix(monkeypatch: pytest.
     monkeypatch.setattr(mfa_policy, "set_required_roles", lambda roles: saved_roles.append(list(roles)) or list(roles))
     monkeypatch.setattr(passkeys, "has_passkeys", lambda uid: False)
 
-    # Admin without TOTP / passkey / OIDC is refused with ValueError (HTTP 400)
+    # Default Kiboto install has superadmin role only (no 'admin' role): never poisons mfa_policy.json
+    monkeypatch.setattr("backend.users_db.get_role", lambda r: {"id": "superadmin"} if r == "superadmin" else None)
+
+    # Superadmin without TOTP / passkey / passwordless OIDC is refused with ValueError
     monkeypatch.setattr(
         "backend.users_db.get_user_by_id",
-        lambda uid: {"id": uid, "role_id": "admin", "mfa_enabled": False, "idp_type": "local"},
+        lambda uid: {
+            "id": uid,
+            "role_id": "superadmin",
+            "mfa_enabled": False,
+            "idp_type": "local",
+            "password_hash": "h",
+        },
     )
-    p_no_mfa = _principal("system:config", username="alice", role="admin")
+    p_no_mfa = _principal("system:config", username="alice", role="superadmin")
     with pytest.raises(ValueError):
         safe_defaults_advisor.apply_fix("mfa_policy_admins", principal=p_no_mfa)
 
-    # Admin with TOTP succeeds and enforces admin + superadmin
+    # OIDC admin WITH a local password_hash is still refused (matches mfa_policy.py:67)
     monkeypatch.setattr(
         "backend.users_db.get_user_by_id",
-        lambda uid: {"id": uid, "role_id": "admin", "mfa_enabled": True, "idp_type": "local"},
+        lambda uid: {
+            "id": uid,
+            "role_id": "superadmin",
+            "mfa_enabled": False,
+            "idp_type": "oidc",
+            "password_hash": "h",
+        },
+    )
+    with pytest.raises(ValueError):
+        safe_defaults_advisor.apply_fix("mfa_policy_admins", principal=p_no_mfa)
+
+    # Passwordless OIDC superadmin succeeds and writes only existing role ['superadmin']
+    monkeypatch.setattr(
+        "backend.users_db.get_user_by_id",
+        lambda uid: {"id": uid, "role_id": "superadmin", "mfa_enabled": False, "idp_type": "oidc", "password_hash": ""},
     )
     msg = safe_defaults_advisor.apply_fix("mfa_policy_admins", principal=p_no_mfa)
     assert "administrators" in msg.lower()
-    assert saved_roles[-1] == ["admin", "superadmin"]
+    assert saved_roles[-1] == ["superadmin"]
 
     # System API route passes principal and maps ValueError -> 400
     monkeypatch.setattr(
         "backend.users_db.get_user_by_id",
-        lambda uid: {"id": uid, "role_id": "admin", "mfa_enabled": False, "idp_type": "local"},
+        lambda uid: {
+            "id": uid,
+            "role_id": "superadmin",
+            "mfa_enabled": False,
+            "idp_type": "local",
+            "password_hash": "h",
+        },
     )
     app = FastAPI()
     app.include_router(system_api.router, prefix="/api")
@@ -767,8 +796,28 @@ def test_feature5_active_sessions_masking_and_role_hierarchy(monkeypatch: pytest
     monkeypatch.setattr(security_hub.users_db, "log_security_event", lambda *_a, **_kw: None)
     monkeypatch.setattr(security_hub, "extract_token", lambda _req: tok_admin_1)
 
+    # API token with system:config ONLY and role_id='superadmin' MUST get 403 on session revocation
+    p_narrow_token = AuthenticatedPrincipal(
+        {
+            "user_id": admin_u["id"],
+            "username": "mod1",
+            "role_id": "superadmin",
+            "scopes": ["system:config"],
+            "is_api_token": True,
+        }
+    )
+    narrow_client = _make_client(p_narrow_token)
+    assert narrow_client.delete(f"/api/security-hub/sessions/{id_super}").status_code == 403
+    assert narrow_client.delete(f"/api/security-hub/sessions/{id_member}").status_code == 403
+    assert narrow_client.delete(f"/api/security-hub/sessions/{id_admin_2}").status_code == 403
+
     p_admin = AuthenticatedPrincipal(
-        {"user_id": admin_u["id"], "username": "mod1", "role_id": "admin", "scopes": ["system:config"]}
+        {
+            "user_id": admin_u["id"],
+            "username": "mod1",
+            "role_id": "admin",
+            "scopes": ["system:config", "users:write", "shares:*", "system:view", "ai:knowledge:read"],
+        }
     )
     client = _make_client(p_admin)
 
@@ -852,3 +901,57 @@ def test_feature6_share_safe_report_export_json_and_markdown(monkeypatch: pytest
     assert r_md.headers["x-content-type-options"] == "nosniff"
     assert "# Kiboto Security Audit Report" in r_md.text
     assert logged.count("security.report.exported") == 2
+
+
+def test_review_regressions_policy_cap_unsnooze_validation_and_label_masking(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    import backend.config as cfg
+    from backend.services import security_policy
+
+    monkeypatch.setattr(cfg, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(security_policy, "MAX_SUPPRESSIONS", 2)
+    logged: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(
+        security_hub.users_db,
+        "log_security_event",
+        lambda ev, _st, **kw: logged.append((ev, kw)),
+    )
+
+    client = _make_client(_principal("system:config"))
+    assert client.post("/api/security-hub/checks/check_one/snooze", json={"days": 7}).status_code == 200
+    assert client.post("/api/security-hub/checks/check_two/snooze", json={"days": 7}).status_code == 200
+    # 3rd distinct suppression hits cap -> HTTP 400 with static detail
+    r_cap = client.post("/api/security-hub/checks/check_three/snooze", json={"days": 7})
+    assert r_cap.status_code == 400
+    assert "limit" in r_cap.json()["detail"].lower()
+
+    # Invalid check_id on DELETE returns 400 and does NOT write to audit log
+    logged.clear()
+    r_inv = client.delete("/api/security-hub/checks/bad!id%20name/snooze")
+    assert r_inv.status_code == 400
+    assert logged == []
+
+    # Share-safe report masks home paths inside ransomware event labels too
+    _stub_all_green(monkeypatch)
+    monkeypatch.setattr(security_hub.user_spaces, "homes_root", lambda: "/mnt/homes")
+    monkeypatch.setattr(
+        security_hub,
+        "_collect_guard_state_events",
+        lambda: [
+            {
+                "id": "state-1",
+                "event_type": "guard_frozen",
+                "status": "critical",
+                "actor_username": "",
+                "actor_ip": "",
+                "timestamp": time.time(),
+                "label": "Canary touched at /mnt/homes/alice/secret-diary.docx",
+                "level": "critical",
+                "details": {},
+            }
+        ],
+    )
+    r_rep = client.get("/api/security-hub/report?format=json")
+    assert r_rep.status_code == 200
+    assert "secret-diary.docx" not in r_rep.text

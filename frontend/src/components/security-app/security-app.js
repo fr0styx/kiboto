@@ -223,9 +223,12 @@ function openActionUrl(url) {
       else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-security');
       return;
     }
-    case '#action:open-apps-updates':
-      openMgmtPane('mgmt-sec-apps', 'mgmt-pane-apps');
+    case '#action:open-apps-updates': {
+      const w = /** @type {any} */ (window);
+      if (typeof w.openContainersManager === 'function') w.openContainersManager({ view: 'updates' });
+      else openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-apps');
       return;
+    }
     default:
       openMgmtPane('mgmt-sec-system-group', 'mgmt-pane-security');
   }
@@ -517,7 +520,11 @@ function renderTopBar(win) {
     ? t('sechub.refreshing_tip', 'Refreshing security summary…')
     : t('sechub.refresh_tip', 'Refresh security posture and checks');
   const scanDisabled = _busy || _loading;
-  const scanTitle = scanDisabled ? busyTip : t('sechub.run_check_tip', 'Run posture check now');
+  const scanTitle = _busy
+    ? busyTip
+    : _loading
+      ? t('sechub.refreshing_tip', 'Refreshing security summary…')
+      : t('sechub.run_check_tip', 'Run posture check now');
   const exportDisabled = _busy || _loading;
   const statusLine = buildStatusSummary();
 
@@ -642,7 +649,16 @@ function renderVerdictBanner(needs) {
     primaryAction = html`<button type="button" class="sechub-btn is-primary" data-sh-jump="${topNeed.jump}">
       ${topNeed.actionLabel}
     </button>`;
-  } else if (topNeed?.actionUrl && !topNeed.actionUrl.startsWith('https://')) {
+  } else if (topNeed?.actionUrl?.startsWith('https://')) {
+    primaryAction = html`<a
+      class="sechub-btn is-primary"
+      href="${topNeed.actionUrl}"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      ${topNeed.actionLabel}
+    </a>`;
+  } else if (topNeed?.actionUrl) {
     primaryAction = html`<button
       type="button"
       class="sechub-btn is-primary"
@@ -685,12 +701,14 @@ function renderVerdictBanner(needs) {
 }
 
 function renderTrendCard(history) {
-  if (!Array.isArray(history) || history.length < 2) return '';
+  if (!Array.isArray(history)) return '';
+  const valid = history.filter((pt) => Number.isFinite(Number(pt?.score)));
+  if (valid.length < 2) return '';
   const w = 220;
   const h = 56;
   const padX = 6;
   const padY = 6;
-  const scores = history.map((pt) => Math.max(0, Math.min(100, Number(pt?.score ?? 0))));
+  const scores = valid.map((pt) => Math.max(0, Math.min(100, Number(pt.score))));
   const first = scores[0];
   const last = scores[scores.length - 1];
   const delta = last - first;
@@ -729,8 +747,8 @@ function renderTrendCard(history) {
       <circle class="sechub-spark-dot ${lineTone}" cx="${lastX}" cy="${lastY}" r="3.5" />
     </svg>
     <div class="sechub-trend-foot">
-      <span>${history[0]?.day || ''}</span>
-      <span>${history[history.length - 1]?.day || ''}</span>
+      <span>${valid[0]?.day || ''}</span>
+      <span>${valid[valid.length - 1]?.day || ''}</span>
     </div>
   </section>`;
 }
@@ -740,6 +758,10 @@ function renderScheduleCard(schedule) {
   const busyTip = t('sechub.busy_tip', 'Applying change…');
   const interval = String(sched.interval_hours || 24);
   const options = ['6', '12', '24', '72', '168'];
+  if (interval && !options.includes(interval)) {
+    options.push(interval);
+    options.sort((a, b) => Number(a) - Number(b));
+  }
   return html`<section class="sechub-card" aria-label="${t('sechub.sched_summary', 'Scheduled checks')}">
     <details class="sechub-details">
       <summary>${t('sechub.sched_summary', 'Scheduled checks')}</summary>
@@ -1037,13 +1059,22 @@ function renderOverviewTab() {
                       ? html`<button type="button" class="sechub-btn" data-sh-jump="${item.jump}">
                           ${item.actionLabel}
                         </button>`
-                      : item.actionUrl && !item.actionUrl.startsWith('https://')
-                        ? html`<button type="button" class="sechub-btn" data-sh-action-url="${item.actionUrl}">
+                      : item.actionUrl?.startsWith('https://')
+                        ? html`<a
+                            class="sechub-btn"
+                            href="${item.actionUrl}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
                             ${item.actionLabel}
-                          </button>`
-                        : html`<button type="button" class="sechub-btn" data-sh-act="open-settings">
-                            ${item.actionLabel}
-                          </button>`
+                          </a>`
+                        : item.actionUrl
+                          ? html`<button type="button" class="sechub-btn" data-sh-action-url="${item.actionUrl}">
+                              ${item.actionLabel}
+                            </button>`
+                          : html`<button type="button" class="sechub-btn" data-sh-act="open-settings">
+                              ${item.actionLabel}
+                            </button>`
                 }
                 ${
                   item.actionUrl && item.fix
@@ -1725,6 +1756,53 @@ function renderMalwareTab() {
   `;
 }
 
+function renderBlocksList(blocks) {
+  const busyTip = t('sechub.busy_tip', 'Applying change…');
+  const list = Array.isArray(blocks) ? blocks : [];
+  const query = _blockSearch.trim().toLowerCase();
+  const visible = list.filter((b) => {
+    const exp = b.until ?? b.expires_at;
+    if (_blockFilter === 'temp' && !exp) return false;
+    if (_blockFilter === 'perm' && exp) return false;
+    if (query) {
+      const hay = `${b.ip || ''} ${b.reason || ''}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+  return visible.length
+    ? html`<ul class="sechub-list">
+        ${visible.map((b) => {
+          const exp = b.until ?? b.expires_at;
+          return html`<li class="sechub-list-item">
+            <div class="sechub-item-main">
+              <span class="sechub-item-title sechub-mono">${b.ip}</span>
+              <span class="sechub-item-meta">
+                ${[
+                  b.reason || '',
+                  exp
+                    ? t('sechub.expires_at', 'Until {when}', { when: fmtWhen(exp) })
+                    : t('sechub.permanent', 'Permanent'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </div>
+            <button
+              type="button"
+              class="sechub-btn is-small"
+              data-sh-unblock="${b.ip}"
+              title="${_busy ? busyTip : t('sechub.unblock_tip', 'Remove this IP block')}"
+              ${_busy ? raw('disabled') : raw('')}
+            >
+              ${t('sechub.unblock', 'Unblock')}
+            </button>
+          </li>`;
+        })}
+      </ul>`
+    : html`<p class="sechub-empty">${t('sechub.no_blocks', 'No IP addresses are currently blocked.')}</p>`;
+}
+
 function renderNetworkTab() {
   const net = _data?.network || {};
   const fw = net.firewall || {};
@@ -1744,18 +1822,6 @@ function renderNetworkTab() {
   const failed = Array.isArray(net.failed_signins) ? net.failed_signins : [];
   const blockedSet = new Set(blocks.map((b) => String(b.ip || '')));
   const busyTip = t('sechub.busy_tip', 'Applying change…');
-
-  const query = _blockSearch.trim().toLowerCase();
-  const visibleBlocks = blocks.filter((b) => {
-    const exp = b.until ?? b.expires_at;
-    if (_blockFilter === 'temp' && !exp) return false;
-    if (_blockFilter === 'perm' && exp) return false;
-    if (query) {
-      const hay = `${b.ip || ''} ${b.reason || ''}`.toLowerCase();
-      if (!hay.includes(query)) return false;
-    }
-    return true;
-  });
 
   const allowSet = new Set(allowlist.map((a) => String(a.cidr || '').split('/')[0]));
   const canAllowMyIp = Boolean(callerIp) && !allowSet.has(callerIp);
@@ -1828,37 +1894,7 @@ function renderNetworkTab() {
       </ul>`
     : html`<p class="sechub-empty">${t('sechub.allowlist_empty', 'No allowlisted IPs.')}</p>`;
 
-  const blocksHtml = visibleBlocks.length
-    ? html`<ul class="sechub-list">
-        ${visibleBlocks.map((b) => {
-          const exp = b.until ?? b.expires_at;
-          return html`<li class="sechub-list-item">
-            <div class="sechub-item-main">
-              <span class="sechub-item-title sechub-mono">${b.ip}</span>
-              <span class="sechub-item-meta">
-                ${[
-                  b.reason || '',
-                  exp
-                    ? t('sechub.expires_at', 'Until {when}', { when: fmtWhen(exp) })
-                    : t('sechub.permanent', 'Permanent'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </div>
-            <button
-              type="button"
-              class="sechub-btn is-small"
-              data-sh-unblock="${b.ip}"
-              title="${_busy ? busyTip : t('sechub.unblock_tip', 'Remove this IP block')}"
-              ${_busy ? raw('disabled') : raw('')}
-            >
-              ${t('sechub.unblock', 'Unblock')}
-            </button>
-          </li>`;
-        })}
-      </ul>`
-    : html`<p class="sechub-empty">${t('sechub.no_blocks', 'No IP addresses are currently blocked.')}</p>`;
+  const blocksHtml = renderBlocksList(blocks);
 
   const sessionsHtml = sessions.length
     ? html`<div class="kb-datatable-wrap">
@@ -2266,7 +2302,7 @@ function renderNetworkTab() {
           </button>
         </div>
       </div>
-      ${blocksHtml}
+      <div id="sechub-blocks-list">${blocksHtml}</div>
     </section>
 
     <section class="sechub-card" aria-label="${t('sechub.sessions_title', 'Active Sessions')}">
@@ -2696,21 +2732,20 @@ async function downloadReport(fmt) {
   const url = `/api/security-hub/report?format=${encodeURIComponent(fmt)}`;
   const fallbackName = `kiboto-security-report.${fmt}`;
   try {
-    if (typeof api.downloadBlob === 'function') {
-      await api.downloadBlob(url, fallbackName);
-    } else {
-      const res = await api.request(url, { method: 'GET' });
-      if (!res.ok) throw new Error(t('sechub.action_failed', 'Action failed.'));
-      const blob = await res.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = fallbackName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(blobUrl);
-    }
+    const res = await api.request(url, { method: 'GET' });
+    if (!res.ok) throw new Error(t('sechub.action_failed', 'Action failed.'));
+    const blob = await res.blob();
+    const disp = res.headers?.get?.('content-disposition') || '';
+    const match = disp.match(/filename="?([^";]+)"?/);
+    const filename = match && match[1] ? match[1] : fallbackName;
+    const blobUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
     showToast(t('sechub.export_ok', 'Report downloaded.'), 'success');
   } catch (err) {
     showToast(
@@ -2774,7 +2809,7 @@ function handleAction(action, win) {
           t('sechub.rg_unfrozen_ok', 'Write access restored.')
         ),
       null,
-      { okText: t('sechub.rg_unfreeze', 'Unfreeze writes') }
+      { okText: t('sechub.rg_unfreeze', 'Unfreeze writes'), allowHtml: false }
     );
     return;
   }
@@ -2795,7 +2830,7 @@ function handleAction(action, win) {
           t('sechub.saved', 'Security setting updated.')
         ),
       null,
-      { okText: t('sechub.rg_turn_off', 'Turn off guard') }
+      { okText: t('sechub.rg_turn_off', 'Turn off guard'), allowHtml: false }
     );
     return;
   }
@@ -2823,7 +2858,7 @@ function handleAction(action, win) {
           t('sechub.saved', 'Security setting updated.')
         ),
       null,
-      { okText: t('sechub.mw_turn_off', 'Turn off scanner') }
+      { okText: t('sechub.mw_turn_off', 'Turn off scanner'), allowHtml: false }
     );
     return;
   }
@@ -2846,7 +2881,7 @@ function handleAction(action, win) {
           t('sechub.saved', 'Security setting updated.')
         ),
       null,
-      { okText: t('sechub.fw_turn_off', 'Turn off firewall') }
+      { okText: t('sechub.fw_turn_off', 'Turn off firewall'), allowHtml: false }
     );
     return;
   }
@@ -2872,7 +2907,7 @@ function handleAction(action, win) {
           t('sechub.saved', 'Security setting updated.')
         ),
       null,
-      { okText: t('sechub.ascan_turn_off', 'Turn off scan') }
+      { okText: t('sechub.ascan_turn_off', 'Turn off scan'), allowHtml: false }
     );
     return;
   }
@@ -2997,7 +3032,13 @@ function wireEvents(win) {
     const blockFilterBtn = el.closest('[data-sh-block-filter]')?.getAttribute('data-sh-block-filter');
     if (blockFilterBtn) {
       _blockFilter = blockFilterBtn;
-      renderPanel(win);
+      for (const btn of win.querySelectorAll('[data-sh-block-filter]')) {
+        const active = btn.getAttribute('data-sh-block-filter') === _blockFilter;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      const box = win.querySelector('#sechub-blocks-list');
+      if (box) box.innerHTML = String(renderBlocksList(_data?.network?.ip_blocks || []));
       return;
     }
 
@@ -3036,7 +3077,7 @@ function wireEvents(win) {
           t('sechub.session_confirm_q', 'Sign out {user} on {device}?', { user, device }),
           doRevoke,
           null,
-          { okText: t('sechub.session_signout', 'Sign out') }
+          { okText: t('sechub.session_signout', 'Sign out'), allowHtml: false }
         );
       } else {
         doRevoke();
@@ -3072,7 +3113,7 @@ function wireEvents(win) {
             t('sechub.mw_deleted', 'Quarantined file deleted.')
           ),
         null,
-        { okText: t('sechub.mw_delete', 'Delete') }
+        { okText: t('sechub.mw_delete', 'Delete'), allowHtml: false }
       );
       return;
     }
@@ -3097,7 +3138,7 @@ function wireEvents(win) {
             t('sechub.blocked_ok', 'Blocked {ip}.', { ip: quickBlock })
           ),
         null,
-        { okText: t('sechub.block_ip', 'Block IP') }
+        { okText: t('sechub.block_ip', 'Block IP'), allowHtml: false }
       );
     }
   });
@@ -3120,13 +3161,8 @@ function wireEvents(win) {
     }
     if (el.id === 'sechub-block-search') {
       _blockSearch = el.value;
-      const pos = /** @type {HTMLInputElement} */ (el).selectionStart;
-      renderPanel(win);
-      const next = /** @type {HTMLInputElement | null} */ (win.querySelector('#sechub-block-search'));
-      if (next) {
-        next.focus();
-        if (pos !== null) next.setSelectionRange(pos, pos);
-      }
+      const box = win.querySelector('#sechub-blocks-list');
+      if (box) box.innerHTML = String(renderBlocksList(_data?.network?.ip_blocks || []));
       return;
     }
     if (el.closest('#sechub-allowlist-form')) {

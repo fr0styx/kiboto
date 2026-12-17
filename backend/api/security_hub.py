@@ -30,6 +30,7 @@ from backend.auth import (
     counter_ip,
     extract_token,
     get_current_principal,
+    has_scope,
     require_scope,
 )
 from backend.ignored_errors import ignored
@@ -69,7 +70,14 @@ _GUARD_EVENT_KEYS = frozenset({"guard_frozen", "guard_lifted"})
 _MAX_EVENTS = 15
 _MAX_PORTS = 100
 _SESSION_ID_RE = re.compile(r"^[0-9a-f]{12}$")
-_ROLE_RANK = {"superadmin": 3, "admin": 2}
+_POLICY_ERROR_DETAILS: dict[str, str] = {
+    "invalid_baseline": "Unsupported security baseline.",
+    "invalid_check_id": "Invalid check id.",
+    "unsuppressible_check": "The default administrator password check cannot be snoozed.",
+    "invalid_snooze_days": "Snooze duration must be between 1 and 365 days.",
+    "suppression_limit": "Snoozed check limit reached.",
+    "invalid_interval": "Check interval must be between 1 and 720 hours.",
+}
 
 
 class PolicyUpdateIn(BaseModel):
@@ -361,6 +369,22 @@ def _current_session_prefix(request: Request | None) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
+def _role_within_scopes(caller_scopes: list[str], target_role_id: str) -> bool:
+    """Scope-based role hierarchy check (never trusts role_id alone)."""
+    if has_scope(caller_scopes, "*"):
+        return True
+    if target_role_id == "superadmin":
+        return False
+    role = _safe("session.get_role", None, users_db.get_role, target_role_id) if target_role_id else None
+    if not role:
+        return False
+    try:
+        role_scopes = json.loads(role.get("scopes_json") or "[]")
+    except ValueError:
+        return False
+    return isinstance(role_scopes, list) and all(has_scope(caller_scopes, str(s)) for s in role_scopes)
+
+
 def _can_revoke_session(
     principal: AuthenticatedPrincipal | None,
     target_user_id: str,
@@ -370,13 +394,14 @@ def _can_revoke_session(
     if is_current or principal is None:
         return False
     if principal.user_id and target_user_id == principal.user_id:
-        return True
-    caller_role = str(principal.role_id or "")
-    if caller_role == "superadmin":
-        return True
-    caller_rank = _ROLE_RANK.get(caller_role, 0)
-    target_rank = _ROLE_RANK.get(str(target_role_id or ""), 0)
-    return caller_rank > target_rank
+        # Own other session: allow interactive person sessions or callers holding users:write
+        if not principal.is_api_token and not principal.is_system:
+            return True
+        return principal.has_scope("users:write")
+    # Another user's session: strictly scope-gated (never trusts principal.role_id alone)
+    if not principal.has_scope("users:write"):
+        return False
+    return _role_within_scopes(list(principal.scopes or []), str(target_role_id or ""))
 
 
 def _collect_active_sessions(request: Request | None, principal: AuthenticatedPrincipal | None) -> list[dict[str, Any]]:
@@ -534,9 +559,16 @@ def _build_share_safe_report(summary: dict[str, Any], generated_at: float) -> di
     net = dict(summary.get("network") or {})
     hw = dict(summary.get("hardware") or {})
 
-    masked_alerts = activity_timeline.mask_security_details(list(ov.get("alerts") or []), homes)
-    masked_rg_events = activity_timeline.mask_security_details(list(rg.get("events") or []), homes)
-    masked_failed = activity_timeline.mask_security_details(list(net.get("failed_signins") or []), homes)
+    def _mask_events(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        masked = activity_timeline.mask_security_details(rows, homes)
+        return [
+            {**r, "label": activity_timeline.mask_text(str(r.get("label") or ""), homes)} if isinstance(r, dict) else r
+            for r in masked
+        ]
+
+    masked_alerts = _mask_events(list(ov.get("alerts") or []))
+    masked_rg_events = _mask_events(list(rg.get("events") or []))
+    masked_failed = _mask_events(list(net.get("failed_signins") or []))
 
     scanner = dict(mw.get("scanner") or {})
     quarantine_safe = [
@@ -679,8 +711,10 @@ async def put_security_hub_policy(
     """Switch the Security Advisor baseline profile ('home' vs 'strict')."""
     try:
         policy = await asyncio.to_thread(security_policy.set_baseline, req.baseline)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Unsupported security baseline.")
+        ) from None
     users_db.log_security_event(
         "security.policy.updated",
         "success",
@@ -708,8 +742,10 @@ async def post_snooze_check(
             days=req.days,
             by=principal.username,
         )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Cannot snooze this check.")
+        ) from None
     users_db.log_security_event(
         "security.check.snoozed",
         "success",
@@ -728,16 +764,20 @@ async def delete_snooze_check(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Resume a previously snoozed / risk-accepted check."""
-    removed = await asyncio.to_thread(security_policy.unsnooze_check, check_id)
+    try:
+        clean_id = security_policy.validate_check_id(check_id)
+        removed = await asyncio.to_thread(security_policy.unsnooze_check, clean_id)
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Invalid check id.")) from None
     users_db.log_security_event(
         "security.check.unsnoozed",
         "success",
         actor_id=principal.user_id,
         actor_username=principal.username,
         actor_ip=counter_ip(request),
-        details={"check_id": check_id, "removed": removed},
+        details={"check_id": clean_id, "removed": removed},
     )
-    return {"status": "ok", "check_id": check_id, "removed": removed}
+    return {"status": "ok", "check_id": clean_id, "removed": removed}
 
 
 @router.post("/scan", dependencies=_ADMIN_ONLY)
@@ -786,8 +826,10 @@ async def put_security_hub_schedule(
             interval_hours=req.interval_hours,
             notify_on_drop=req.notify_on_drop,
         )
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+    except security_policy.SecurityPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_POLICY_ERROR_DETAILS.get(e.code, "Invalid schedule settings.")
+        ) from None
     users_db.log_security_event(
         "security.schedule.updated",
         "success",

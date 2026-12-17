@@ -305,6 +305,8 @@
 .sechub-seg-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 3px;
   border-radius: 10px;
   background: var(--kb-glaze-5);
@@ -1353,6 +1355,7 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
   }
 
   .sechub-btn,
+  .sechub-btn.is-small,
   .sechub-link,
   .sechub-seg,
   .sechub-input,
@@ -1403,6 +1406,8 @@ body.mobile-mode .sechub-tab,
 body.phone-shell .sechub-tab,
 body.mobile-mode .sechub-btn,
 body.phone-shell .sechub-btn,
+body.mobile-mode .sechub-btn.is-small,
+body.phone-shell .sechub-btn.is-small,
 body.mobile-mode .sechub-link,
 body.phone-shell .sechub-link,
 body.mobile-mode .sechub-seg,
@@ -1435,6 +1440,7 @@ body.phone-shell .sechub-areas-grid {
 @media (pointer: coarse) {
   .sechub-tab,
   .sechub-btn,
+  .sechub-btn.is-small,
   .sechub-link,
   .sechub-seg,
   .sechub-input,

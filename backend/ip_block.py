@@ -38,6 +38,16 @@ _MAX_NOTE_LEN = 120
 _lock = threading.Lock()
 _failures: dict[str, list[float]] = {}
 _cache: dict[str, Any] = {"loaded": False, "blocks": {}, "mtime": None, "checked": 0.0}
+
+
+class IpPolicyError(ValueError):
+    """Static-coded validation error for IP block policy and allowlist operations."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 _policy_cache: dict[str, Any] = {"loaded": False, "policy": None, "mtime": None, "checked": 0.0}
 RECHECK_S = 1.0  # the file is looked at at most this often on the request path (NPERF-3)
 
@@ -66,17 +76,20 @@ def _policy_mtime() -> tuple[int, int, int] | None:
         return None
 
 
-def _normalize_cidr(raw: str) -> str:
+def normalize_cidr(raw: str) -> str:
     text = str(raw or "").strip()
     if not text:
-        raise ValueError("Enter an IP address or CIDR range.")
+        raise IpPolicyError("empty_cidr", "Enter an IP address or CIDR range.")
     try:
         net = ipaddress.ip_network(text, strict=False)
     except ValueError:
-        raise ValueError("Not a valid IP address or CIDR range.") from None
+        raise IpPolicyError("invalid_cidr", "Not a valid IP address or CIDR range.") from None
     if net.prefixlen == 0:
-        raise ValueError("Wildcard networks (0.0.0.0/0 or ::/0) are not allowed.")
+        raise IpPolicyError("wildcard_cidr", "Wildcard networks (0.0.0.0/0 or ::/0) are not allowed.")
     return str(net)
+
+
+_normalize_cidr = normalize_cidr
 
 
 def _normalize_policy(raw: Any) -> dict[str, Any]:
@@ -175,11 +188,11 @@ def update_policy(
     block_hours: float | None = None,
 ) -> dict[str, Any]:
     if fail_limit is not None and not (_MIN_FAIL_LIMIT <= int(fail_limit) <= _MAX_FAIL_LIMIT):
-        raise ValueError(f"fail_limit must be between {_MIN_FAIL_LIMIT} and {_MAX_FAIL_LIMIT}.")
+        raise IpPolicyError("invalid_fail_limit", "Failed attempts limit must be between 3 and 100.")
     if fail_window_minutes is not None and not (_MIN_WINDOW_MIN <= int(fail_window_minutes) <= _MAX_WINDOW_MIN):
-        raise ValueError(f"fail_window_minutes must be between {_MIN_WINDOW_MIN} and {_MAX_WINDOW_MIN}.")
+        raise IpPolicyError("invalid_window", "Time window must be between 1 and 1440 minutes.")
     if block_hours is not None and not (_MIN_BLOCK_HOURS <= float(block_hours) <= _MAX_BLOCK_HOURS):
-        raise ValueError(f"block_hours must be between {_MIN_BLOCK_HOURS} and {_MAX_BLOCK_HOURS}.")
+        raise IpPolicyError("invalid_block_hours", "Block duration must be between 0.25 and 8760 hours.")
     with _lock:
         pol = dict(_load_policy_locked())
         pol["allowlist"] = list(pol.get("allowlist") or [])
@@ -243,7 +256,7 @@ def add_allowlist(cidr: str, note: str = "", added_by: str = "") -> dict[str, An
     now = time.time()
     with _lock:
         pol = dict(_load_policy_locked())
-        items = list(pol.get("allowlist") or [])
+        items = [dict(x) for x in (pol.get("allowlist") or [])]
         for existing in items:
             if existing["cidr"] == norm:
                 existing["note"] = clean_note or existing.get("note", "")
@@ -251,7 +264,7 @@ def add_allowlist(cidr: str, note: str = "", added_by: str = "") -> dict[str, An
                 _save_policy_locked(pol)
                 return {**existing, "source": "user", "readonly": False}
         if len(items) >= MAX_ALLOWLIST:
-            raise ValueError(f"Allowlist limit reached ({MAX_ALLOWLIST} entries).")
+            raise IpPolicyError("allowlist_limit", "Allowlist limit reached (100 entries).")
         entry = {"cidr": norm, "note": clean_note, "added_at": now, "added_by": str(added_by or "")}
         items.append(entry)
         pol["allowlist"] = items
@@ -268,11 +281,14 @@ def remove_allowlist(cidr: str) -> bool:
         if len(kept) == len(items):
             for entry in config.SETTINGS.trusted_ips:
                 try:
-                    if str(ipaddress.ip_network(entry, strict=False)) == norm:
-                        raise ValueError("Environment trusted IP entries (KIBOTO_TRUSTED_IPS) cannot be removed here.")
-                except ValueError as e:
-                    if "KIBOTO_TRUSTED_IPS" in str(e):
-                        raise
+                    env_cidr = str(ipaddress.ip_network(entry, strict=False))
+                except ValueError:
+                    continue
+                if env_cidr == norm:
+                    raise IpPolicyError(
+                        "env_readonly",
+                        "Environment trusted IP entries (KIBOTO_TRUSTED_IPS) cannot be removed here.",
+                    )
             return False
         pol["allowlist"] = kept
         _save_policy_locked(pol)

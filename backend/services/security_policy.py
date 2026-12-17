@@ -19,7 +19,8 @@ from backend.ignored_errors import ignored
 
 BASELINES = ("home", "strict")
 UNSUPPRESSIBLE_CHECKS = frozenset({"default_password"})
-_CHECK_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+MAX_SUPPRESSIONS = 100
+_CHECK_ID_RE = re.compile(r"\A[a-zA-Z0-9_-]{1,64}\Z")
 _MAX_REASON_LEN = 240
 _MIN_INTERVAL_HOURS = 1
 _MAX_INTERVAL_HOURS = 720
@@ -27,6 +28,14 @@ _MIN_SNOOZE_DAYS = 1
 _MAX_SNOOZE_DAYS = 365
 
 _lock = threading.Lock()
+
+
+class SecurityPolicyError(ValueError):
+    """Domain validation error with a static error code (never embeds raw input)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def _policy_path() -> str:
@@ -40,14 +49,6 @@ def _default_schedule() -> dict[str, Any]:
         "notify_on_drop": True,
         "last_run_at": None,
         "last_score": None,
-    }
-
-
-def _default_policy() -> dict[str, Any]:
-    return {
-        "baseline": "home",
-        "suppressions": {},
-        "schedule": _default_schedule(),
     }
 
 
@@ -80,6 +81,8 @@ def _prune_suppressions(raw: Any, now: float) -> dict[str, dict[str, Any]]:
         return {}
     out: dict[str, dict[str, Any]] = {}
     for cid, entry in raw.items():
+        if len(out) >= MAX_SUPPRESSIONS:
+            break
         if not isinstance(cid, str) or cid in UNSUPPRESSIBLE_CHECKS or not _CHECK_ID_RE.fullmatch(cid):
             continue
         if not isinstance(entry, dict):
@@ -122,6 +125,13 @@ def _write_locked(policy: dict[str, Any]) -> None:
     atomic_write_json(_policy_path(), policy, indent=2)
 
 
+def validate_check_id(check_id: str) -> str:
+    """Validate and return a clean check_id, raising SecurityPolicyError on invalid input."""
+    if not isinstance(check_id, str) or not _CHECK_ID_RE.fullmatch(check_id):
+        raise SecurityPolicyError("invalid_check_id", "Invalid check id.")
+    return check_id
+
+
 def load_policy(now: float | None = None) -> dict[str, Any]:
     """Load and normalize security policy, pruning any expired suppressions."""
     ts = time.time() if now is None else float(now)
@@ -144,7 +154,7 @@ def get_baseline() -> str:
 def set_baseline(baseline: str) -> dict[str, Any]:
     norm = str(baseline or "").strip().lower()
     if norm not in BASELINES:
-        raise ValueError(f"Unsupported security baseline: {baseline!r}")
+        raise SecurityPolicyError("invalid_baseline", "Unsupported security baseline.")
     now = time.time()
     with _lock:
         raw = _read_raw()
@@ -171,18 +181,16 @@ def snooze_check(
 ) -> dict[str, Any]:
     """Suppress a failed check temporarily (days) or permanently (days=None).
 
-    Refuses to suppress default_password with ValueError.
+    Refuses to suppress default_password with SecurityPolicyError.
     """
-    cid = str(check_id or "").strip()
-    if not cid or not _CHECK_ID_RE.fullmatch(cid):
-        raise ValueError("Invalid check id.")
+    cid = validate_check_id(check_id)
     if cid in UNSUPPRESSIBLE_CHECKS:
-        raise ValueError("The default administrator password check cannot be snoozed.")
+        raise SecurityPolicyError("unsuppressible_check", "The default administrator password check cannot be snoozed.")
     ts = time.time() if now is None else float(now)
     until: float | None = None
     if days is not None:
         if not (_MIN_SNOOZE_DAYS <= int(days) <= _MAX_SNOOZE_DAYS):
-            raise ValueError(f"Snooze duration must be between {_MIN_SNOOZE_DAYS} and {_MAX_SNOOZE_DAYS} days.")
+            raise SecurityPolicyError("invalid_snooze_days", "Snooze duration must be between 1 and 365 days.")
         until = ts + int(days) * 86400.0
     entry = {
         "reason": str(reason or "").strip()[:_MAX_REASON_LEN],
@@ -196,6 +204,8 @@ def snooze_check(
         if baseline not in BASELINES:
             baseline = "home"
         suppressions = _prune_suppressions(raw.get("suppressions"), ts)
+        if cid not in suppressions and len(suppressions) >= MAX_SUPPRESSIONS:
+            raise SecurityPolicyError("suppression_limit", "Snoozed check limit reached.")
         suppressions[cid] = entry
         policy = {
             "baseline": baseline,
@@ -207,9 +217,7 @@ def snooze_check(
 
 
 def unsnooze_check(check_id: str) -> bool:
-    cid = str(check_id or "").strip()
-    if not cid or not _CHECK_ID_RE.fullmatch(cid):
-        return False
+    cid = validate_check_id(check_id)
     now = time.time()
     with _lock:
         raw = _read_raw()
@@ -239,7 +247,7 @@ def update_schedule(
     notify_on_drop: bool | None = None,
 ) -> dict[str, Any]:
     if interval_hours is not None and not (_MIN_INTERVAL_HOURS <= int(interval_hours) <= _MAX_INTERVAL_HOURS):
-        raise ValueError(f"Check interval must be between {_MIN_INTERVAL_HOURS} and {_MAX_INTERVAL_HOURS} hours.")
+        raise SecurityPolicyError("invalid_interval", "Check interval must be between 1 and 720 hours.")
     now = time.time()
     with _lock:
         raw = _read_raw()

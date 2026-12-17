@@ -586,13 +586,16 @@ def _check_strict_protections(checks: list[dict[str, Any]], issues: list[dict[st
             }
         )
 
+    from backend.services.safe_defaults_advisor import admin_mfa_roles
+
     req_roles: set[str] = set()
     try:
         req_roles = set(mfa_policy.required_roles())
     except Exception as e:
         logger.debug("[SecurityAdvisor] Failed reading MFA policy: %s", e)
-    mfa_req_ok = {"admin", "superadmin"} <= req_roles
-    mfa_rem = "Require two-factor sign-in for both admin and superadmin roles."
+    expected_roles = set(admin_mfa_roles())
+    mfa_req_ok = expected_roles <= req_roles
+    mfa_rem = "Require two-factor sign-in for administrator roles."
     checks.append(
         {
             "id": "mfa_policy_unrequired",

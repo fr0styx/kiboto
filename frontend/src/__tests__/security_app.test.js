@@ -10,7 +10,7 @@ const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPut = vi.fn();
 const apiDelete = vi.fn();
-const apiDownloadBlob = vi.fn();
+const apiRequest = vi.fn();
 const showToast = vi.fn();
 const showDangerConfirm = vi.fn((_title, _msg, onConfirm) => onConfirm?.());
 const applyWindowSnap = vi.fn((win) => {
@@ -25,7 +25,7 @@ let mockCanOpen = true;
 let mockUser = { role_id: 'admin', scopes: ['system:config'] };
 
 vi.mock('../api.js', () => ({
-  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, downloadBlob: apiDownloadBlob },
+  api: { get: apiGet, post: apiPost, put: apiPut, delete: apiDelete, request: apiRequest },
 }));
 vi.mock('../toast.js', () => ({ showToast, showDangerConfirm }));
 vi.mock('../components/dock.js', () => ({
@@ -804,7 +804,15 @@ describe('security-app', () => {
     apiPost.mockResolvedValue({ status: 'ok' });
     apiPut.mockResolvedValue({ status: 'ok' });
     apiDelete.mockResolvedValue({ status: 'ok' });
-    apiDownloadBlob.mockResolvedValue('kiboto-security-report.json');
+    apiRequest.mockResolvedValue({
+      ok: true,
+      headers: new Headers({ 'content-disposition': 'attachment; filename="kiboto-security-report-2026-12-17.json"' }),
+      blob: async () => new Blob(['{}'], { type: 'application/json' }),
+    });
+    const origCreateObjectURL = window.URL.createObjectURL;
+    const origRevokeObjectURL = window.URL.revokeObjectURL;
+    window.URL.createObjectURL = vi.fn(() => 'blob:mock-report');
+    window.URL.revokeObjectURL = vi.fn();
 
     await openSecurityApp();
     const win = document.getElementById(WIN_ID);
@@ -859,15 +867,18 @@ describe('security-app', () => {
 
     win.querySelector('[data-sh-act="export-json"]').click();
     await vi.waitFor(() =>
-      expect(apiDownloadBlob).toHaveBeenCalledWith(
-        '/api/security-hub/report?format=json',
-        'kiboto-security-report.json'
-      )
+      expect(apiRequest).toHaveBeenCalledWith('/api/security-hub/report?format=json', { method: 'GET' })
     );
+    expect(window.URL.revokeObjectURL).not.toHaveBeenCalled();
+    await waitIdle(win);
+
     win.querySelector('[data-sh-act="export-md"]').click();
     await vi.waitFor(() =>
-      expect(apiDownloadBlob).toHaveBeenCalledWith('/api/security-hub/report?format=md', 'kiboto-security-report.md')
+      expect(apiRequest).toHaveBeenCalledWith('/api/security-hub/report?format=md', { method: 'GET' })
     );
+    await waitIdle(win);
+    window.URL.createObjectURL = origCreateObjectURL;
+    window.URL.revokeObjectURL = origRevokeObjectURL;
 
     // Scheduled checks form submit
     const schedForm = win.querySelector('#sechub-schedule-form');
@@ -1019,5 +1030,94 @@ describe('security-app', () => {
 
     axeRes = await axe.run(win);
     expect(axeRes.violations).toEqual([]);
+  });
+
+  it('preserves blocklist search input DOM identity and open disclosures, routes #action:open-apps-updates to openContainersManager, and renders https:// action_url as external links', async () => {
+    const summary = sampleSummary();
+    summary.ransomware.guard.frozen = false;
+    summary.malware.scanner.quarantine = [];
+    summary.overview.updates.failed = false;
+    summary.overview.updates.restart_needed = false;
+    summary.network.firewall.trial = null;
+    summary.hardware.secure_boot_status = 'on';
+    summary.hardware.app_scan.apps = [];
+    summary.overview.advisor = {
+      score: 75,
+      grade: 'B',
+      status: 'good',
+      baseline: 'strict',
+      suppressed_count: 0,
+      checks: [
+        {
+          id: 'https_transport',
+          name: 'HTTPS Transport Encryption',
+          category: 'Network',
+          passed: false,
+          penalty: 15,
+          severity: 'high',
+          details: 'Plain HTTP active',
+          remediation: 'Enable HTTPS.',
+          action_url:
+            'https://github.com/fr0styx/kiboto/blob/main/docs/REVERSE_PROXY.md#3b-https-at-home-without-a-proxy',
+        },
+        {
+          id: 'app_scan',
+          name: 'Known weaknesses in app images',
+          category: 'Apps',
+          passed: false,
+          penalty: 5,
+          severity: 'medium',
+          details: '1 app needs update',
+          remediation: 'Update affected apps.',
+          action_url: '#action:open-apps-updates',
+        },
+      ],
+      issues: [{ id: 'sec-issue-https-transport', severity: 'high', title: 'HTTP' }],
+      evaluated_at: 1734400000,
+    };
+    summary.network.ip_blocks = [
+      { ip: '203.0.113.5', reason: 'Temp brute force', since: 1734399000, until: 1734403000 },
+      { ip: '203.0.113.9', reason: 'Permanent ban', since: 1734399000, until: null },
+    ];
+
+    window.openContainersManager = vi.fn();
+    apiGet.mockResolvedValue(summary);
+
+    await openSecurityApp();
+    const win = document.getElementById(WIN_ID);
+
+    // External https:// action_url renders real <a target="_blank" rel="noopener noreferrer"> in Verdict Banner & Needs
+    const verdictLink = win.querySelector('#sechub-hero a.sechub-btn.is-primary');
+    expect(verdictLink?.getAttribute('href')).toContain('REVERSE_PROXY.md');
+    expect(verdictLink?.getAttribute('target')).toBe('_blank');
+    expect(verdictLink?.getAttribute('rel')).toBe('noopener noreferrer');
+    const needLink = win.querySelector('.sechub-need a.sechub-btn');
+    expect(needLink?.getAttribute('href')).toContain('REVERSE_PROXY.md');
+
+    // #action:open-apps-updates invokes window.openContainersManager({ view: 'updates' })
+    win.querySelector('[data-sh-action-url="#action:open-apps-updates"]').click();
+    expect(window.openContainersManager).toHaveBeenCalledWith({ view: 'updates' });
+    delete window.openContainersManager;
+
+    // Network tab: blocklist search & filter update ONLY #sechub-blocks-list, preserving input identity & open <details>
+    win.querySelector('#sechub-tab-network').click();
+    const fwDetails = win.querySelector('.sechub-details');
+    fwDetails.open = true;
+    const policyFailInput = win.querySelector('#sechub-ip-policy-form input[name="fail_limit"]');
+    policyFailInput.value = '42';
+
+    const searchInput = win.querySelector('#sechub-block-search');
+    searchInput.value = 'Permanent';
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('#sechub-block-search')).toBe(searchInput);
+    expect(fwDetails.open).toBe(true);
+    expect(win.querySelector('#sechub-ip-policy-form input[name="fail_limit"]').value).toBe('42');
+    expect(win.querySelector('#sechub-blocks-list')?.textContent).toContain('203.0.113.9');
+    expect(win.querySelector('#sechub-blocks-list')?.textContent).not.toContain('203.0.113.5');
+
+    // Segmented block filter also preserves DOM identity
+    win.querySelector('[data-sh-block-filter="temp"]').click();
+    expect(win.querySelector('#sechub-block-search')).toBe(searchInput);
+    expect(fwDetails.open).toBe(true);
   });
 });

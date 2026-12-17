@@ -355,27 +355,40 @@ FINDERS: tuple[Callable[[], dict[str, Any] | None], ...] = (
 )
 
 
-def _fix_mfa_policy_admins(principal: Any = None) -> str:
-    """Require two-factor sign-in for admin and superadmin roles.
+def admin_mfa_roles() -> list[str]:
+    """Existing administrator role IDs in users_db (always superadmin; admin only if defined)."""
+    from backend.users_db import get_role
 
-    Refuses with ValueError if the calling administrator lacks TOTP, passkey, or OIDC.
+    roles = ["superadmin"]
+    if get_role("admin"):
+        roles.append("admin")
+    return sorted(roles)
+
+
+def _fix_mfa_policy_admins(principal: Any = None) -> str:
+    """Require two-factor sign-in for existing administrator roles.
+
+    Refuses with ValueError if the calling administrator lacks TOTP, passkey, or passwordless OIDC.
     """
     from backend.services import mfa_policy, passkeys
     from backend.users_db import get_user_by_id, log_security_event
 
+    target_roles = set(admin_mfa_roles())
     if principal is not None:
         uid = getattr(principal, "user_id", "") or ""
         me = get_user_by_id(uid) if uid else None
         role = (me.get("role_id") if me else getattr(principal, "role_id", "")) or ""
-        if role in ("admin", "superadmin"):
+        if role in target_roles:
             has_totp = bool(me and me.get("mfa_enabled"))
             has_passkey = bool(me and passkeys.has_passkeys(me["id"]))
-            has_oidc = bool(me and me.get("idp_type") == "oidc")
+            has_oidc = bool(me and me.get("idp_type") == "oidc" and not me.get("password_hash"))
             if not (has_totp or has_passkey or has_oidc):
-                raise ValueError("Turn on two-factor authentication, a passkey, or OIDC for your own account first.")
+                raise ValueError(
+                    "Turn on two-factor authentication, a passkey, or passwordless OIDC for your own account first."
+                )
 
     current = set(mfa_policy.required_roles())
-    updated = sorted(current | {"admin", "superadmin"})
+    updated = sorted(current | target_roles)
     mfa_policy.set_required_roles(updated)
     if principal is not None:
         try:

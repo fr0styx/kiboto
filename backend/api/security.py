@@ -169,6 +169,18 @@ def get_ip_block_policy() -> dict[str, Any]:
     return ip_block.get_policy()
 
 
+_IP_POLICY_ERROR_DETAILS: dict[str, str] = {
+    "empty_cidr": "Enter an IP address or CIDR range.",
+    "invalid_cidr": "Not a valid IP address or CIDR range.",
+    "wildcard_cidr": "Wildcard networks (0.0.0.0/0 or ::/0) are not allowed.",
+    "invalid_fail_limit": "Failed attempts limit must be between 3 and 100.",
+    "invalid_window": "Time window must be between 1 and 1440 minutes.",
+    "invalid_block_hours": "Block duration must be between 0.25 and 8760 hours.",
+    "allowlist_limit": "Allowlist limit reached (100 entries).",
+    "env_readonly": "Environment trusted IP entries (KIBOTO_TRUSTED_IPS) cannot be removed here.",
+}
+
+
 @router.put("/ip-block-policy", dependencies=[Depends(require_scope("system:config"))])
 def put_ip_block_policy(
     req: IpBlockPolicyIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
@@ -177,8 +189,10 @@ def put_ip_block_policy(
 
     try:
         updated = ip_block.update_policy(**req.model_dump())
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+    except ip_block.IpPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_IP_POLICY_ERROR_DETAILS.get(e.code, "Invalid IP block policy.")
+        ) from None
     log_security_event(
         "security.ip_block_policy.updated",
         "success",
@@ -202,8 +216,10 @@ def post_ip_allowlist(
 
     try:
         entry = ip_block.add_allowlist(req.cidr, note=req.note, added_by=principal.username)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+    except ip_block.IpPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_IP_POLICY_ERROR_DETAILS.get(e.code, "Invalid allowlist entry.")
+        ) from None
     log_security_event(
         "security.ip_allowlist.added",
         "success",
@@ -221,9 +237,12 @@ def delete_ip_allowlist(
     from backend.users_db import log_security_event
 
     try:
-        removed = ip_block.remove_allowlist(cidr)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+        norm_cidr = ip_block.normalize_cidr(cidr)
+        removed = ip_block.remove_allowlist(norm_cidr)
+    except ip_block.IpPolicyError as e:
+        raise HTTPException(
+            status_code=400, detail=_IP_POLICY_ERROR_DETAILS.get(e.code, "Invalid allowlist entry.")
+        ) from None
     if not removed:
         raise HTTPException(status_code=404, detail="Allowlist entry not found")
     log_security_event(
@@ -231,7 +250,7 @@ def delete_ip_allowlist(
         "success",
         actor_id=principal.user_id,
         actor_username=principal.username,
-        details={"cidr": cidr},
+        details={"cidr": norm_cidr},
     )
     return {"status": "ok", "entries": ip_block.list_allowlist()}
 
