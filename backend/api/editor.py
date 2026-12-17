@@ -274,7 +274,7 @@ def _check_save_conflict(
     if req.create_only and exists:
         raise ApiError(409, "Destination already exists.", "name_taken")
     if not exists:
-        return False, 0o644, req.eol or "lf", None
+        return False, 0o600, req.eol or "lf", None
     cur_raw, cur_st = _safe_read_regular(target)
     cur_etag = _etag_bytes(cur_raw)
     if not req.force and req.expected_etag is not None and req.expected_etag != cur_etag:
@@ -289,7 +289,7 @@ def _check_save_conflict(
             },
         )
     cur_eol: Literal["lf", "crlf"] = "crlf" if b"\r\n" in cur_raw else "lf"
-    mode = stat.S_IMODE(cur_st.st_mode) or 0o644
+    mode = stat.S_IMODE(cur_st.st_mode) or 0o600
     return True, mode, req.eol or cur_eol, cur_st
 
 
