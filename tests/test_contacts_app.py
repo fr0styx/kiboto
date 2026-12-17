@@ -369,3 +369,390 @@ def test_bday_validation_and_photo_sniffing_and_svg_block():
     p_jpg = svc.parse_contact_card({"name": "jpg-1.vcf", "etag": '"y"', "text": jpg_vcf}, "contacts")
     assert p_jpg["has_photo"] is True
     assert p_jpg["photo_data_url"].startswith("data:image/jpeg;base64,")
+
+
+@pytest.mark.asyncio
+async def test_photo_upload_keep_remove_and_strict_validation(isolated: Path):
+    import base64
+
+    alice = _person("u-alice")
+    who = cs.who_of(alice)
+
+    jpeg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+    gif_bytes = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;"
+    webp_bytes = b"RIFF\x18\x00\x00\x00WEBPVP8 \x0c\x00\x00\x00"
+
+    jpeg_url = "data:image/jpeg;base64," + base64.b64encode(jpeg_bytes).decode("ascii")
+    png_url = "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+    gif_url = "data:image/gif;base64," + base64.b64encode(gif_bytes).decode("ascii")
+    webp_url = "data:image/webp;base64," + base64.b64encode(webp_bytes).decode("ascii")
+
+    # Create contact with JPEG photo
+    res = await api.create_contact(
+        "contacts",
+        api.ContactWrite(fn="Photo User", photo_action="set", photo_data_url=jpeg_url),
+        principal=alice,
+    )
+    cname = res["contact"]["name"]
+    assert res["contact"]["has_photo"] is True
+    assert res["contact"]["photo_data_url"].startswith("data:image/jpeg;base64,")
+
+    # Edit with photo_action="keep" preserves existing photo losslessly
+    kept = await api.update_contact(
+        "contacts",
+        cname,
+        api.ContactWrite(fn="Photo User Kept", photo_action="keep", if_match=res["contact"]["etag"]),
+        principal=alice,
+    )
+    assert kept["contact"]["has_photo"] is True
+    assert kept["contact"]["photo_data_url"] == res["contact"]["photo_data_url"]
+
+    # Replace with PNG, GIF, WebP
+    for url, mime in ((png_url, "image/png"), (gif_url, "image/gif"), (webp_url, "image/webp")):
+        upd = await api.update_contact(
+            "contacts",
+            cname,
+            api.ContactWrite(fn="Photo User", photo_action="set", photo_data_url=url),
+            principal=alice,
+        )
+        assert upd["contact"]["has_photo"] is True
+        assert upd["contact"]["photo_data_url"].startswith(f"data:{mime};base64,")
+
+    # Remove photo strips PHOTO and grouped *.PHOTO while keeping X-CUSTOM
+    v4_card = (
+        "BEGIN:VCARD\r\n"
+        "VERSION:4.0\r\n"
+        "UID:v4-photo-1\r\n"
+        "FN:V4 User\r\n"
+        f"item1.PHOTO:{png_url}\r\n"
+        "X-KEEP-ME:yes\r\n"
+        "END:VCARD\r\n"
+    )
+    ct.put(who, "contacts", "v4-photo-1.vcf", v4_card.encode("utf-8"))
+    v4_set = await api.update_contact(
+        "contacts",
+        "v4-photo-1.vcf",
+        api.ContactWrite(fn="V4 User", photo_action="set", photo_data_url=jpeg_url),
+        principal=alice,
+    )
+    stored_v4 = ct.card(f"p:{who.uid}", "v4-photo-1.vcf")
+    assert stored_v4 is not None
+    assert "PHOTO:data:image/jpeg;base64," in stored_v4["text"]
+    assert "item1.PHOTO" not in stored_v4["text"]
+    assert "X-KEEP-ME:yes" in stored_v4["text"]
+    assert v4_set["contact"]["has_photo"] is True
+
+    v4_rm = await api.update_contact(
+        "contacts",
+        "v4-photo-1.vcf",
+        api.ContactWrite(fn="V4 User", photo_action="remove"),
+        principal=alice,
+    )
+    assert v4_rm["contact"]["has_photo"] is False
+    stored_rm = ct.card(f"p:{who.uid}", "v4-photo-1.vcf")
+    assert stored_rm is not None and "PHOTO" not in stored_rm["text"] and "X-KEEP-ME:yes" in stored_rm["text"]
+
+    # Security rejections: SVG, HTML disguised as JPEG, bad base64, empty, oversized >512KB
+    bad_urls = [
+        "data:image/svg+xml;base64," + base64.b64encode(b"<svg onload=alert(1)></svg>").decode("ascii"),
+        "data:image/jpeg;base64," + base64.b64encode(b"<html><script>alert(1)</script></html>").decode("ascii"),
+        "data:image/png;base64,!!!not-base64!!!",
+        "",
+        "data:image/jpeg;base64," + base64.b64encode(jpeg_bytes + b"A" * (520 * 1024)).decode("ascii"),
+    ]
+    for bad in bad_urls:
+        with pytest.raises(HTTPException) as exc:
+            await api.create_contact(
+                "contacts",
+                api.ContactWrite(fn="Bad Photo", photo_action="set", photo_data_url=bad),
+                principal=alice,
+            )
+        assert exc.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_bulk_actions_rbac_and_export_selected(isolated: Path):
+    import base64
+
+    alice = _person("u-alice")
+    admin = _person("u-admin", role="admin", scopes=["*"])
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"])
+    alice_who = cs.who_of(alice)
+    kid_who = cs.who_of(kid)
+
+    jpeg_b64 = base64.b64encode(b"\xff\xd8\xff\xe0\x00\x10JFIF").decode("ascii")
+    raw_a = (
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:bulk-a\r\nFN:Alpha\r\n"
+        f"PHOTO;ENCODING=b;TYPE=JPEG:{jpeg_b64}\r\nX-CUSTOM:keep-me\r\nEND:VCARD\r\n"
+    )
+    raw_b = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:bulk-b\r\nFN:Beta\r\nCATEGORIES:Old\r\nEND:VCARD\r\n"
+    raw_hh = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:bulk-hh\r\nFN:Household Plumber\r\nX-HH-PROP:plumber\r\nEND:VCARD\r\n"
+    ct.put(alice_who, "contacts", "bulk-a.vcf", raw_a.encode("utf-8"))
+    ct.put(alice_who, "contacts", "bulk-b.vcf", raw_b.encode("utf-8"))
+    ct.put(cs.who_of(admin), "household", "bulk-hh.vcf", raw_hh.encode("utf-8"))
+
+    # Bulk add_group & remove_group preserve PHOTO and X-CUSTOM
+    added = await api.bulk_contacts_action(
+        api.BulkActionRequest(
+            action="add_group",
+            items=[
+                api.BulkContactItem(book="contacts", name="bulk-a.vcf"),
+                api.BulkContactItem(book="contacts", name="bulk-b.vcf"),
+            ],
+            group="VIP",
+        ),
+        principal=alice,
+    )
+    assert added["succeeded"] == 2
+    a_card = ct.card(f"p:{alice_who.uid}", "bulk-a.vcf")
+    assert a_card is not None and "X-CUSTOM:keep-me" in a_card["text"] and "PHOTO" in a_card["text"]
+
+    removed = await api.bulk_contacts_action(
+        api.BulkActionRequest(
+            action="remove_group",
+            items=[api.BulkContactItem(book="contacts", name="bulk-a.vcf")],
+            group="VIP",
+        ),
+        principal=alice,
+    )
+    assert removed["succeeded"] == 1
+
+    # Kid RBAC: 403 deleting/grouping household OR copying INTO household
+    for req in (
+        api.BulkActionRequest(action="delete", items=[api.BulkContactItem(book="household", name="bulk-hh.vcf")]),
+        api.BulkActionRequest(
+            action="add_group",
+            items=[api.BulkContactItem(book="household", name="bulk-hh.vcf")],
+            group="Kids",
+        ),
+        api.BulkActionRequest(
+            action="move_to_book",
+            items=[api.BulkContactItem(book="household", name="bulk-hh.vcf")],
+            target_book="contacts",
+        ),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await api.bulk_contacts_action(req, principal=kid)
+        assert exc.value.status_code == 403
+
+    # Kid CAN copy FROM read-only household INTO their own contacts!
+    kid_copy = await api.bulk_contacts_action(
+        api.BulkActionRequest(
+            action="copy_to_book",
+            items=[api.BulkContactItem(book="household", name="bulk-hh.vcf")],
+            target_book="contacts",
+        ),
+        principal=kid,
+    )
+    assert kid_copy["succeeded"] == 1
+    assert len(kid_copy["created"]) == 1
+    copied_name = kid_copy["created"][0]["name"]
+    copied_row = ct.card(f"p:{kid_who.uid}", copied_name)
+    assert copied_row is not None and "X-HH-PROP:plumber" in copied_row["text"]
+    assert "UID:bulk-hh" not in copied_row["text"]  # fresh UID!
+
+    # Kid gets 403 copying INTO household
+    with pytest.raises(HTTPException) as exc_kid_hh:
+        await api.bulk_contacts_action(
+            api.BulkActionRequest(
+                action="copy_to_book",
+                items=[api.BulkContactItem(book="contacts", name=copied_name)],
+                target_book="household",
+            ),
+            principal=kid,
+        )
+    assert exc_kid_hh.value.status_code == 403
+
+    # Adult move_to_book: moves Alice's starred contact to household, migrates favorite & soft-deletes source
+    await api.set_contact_favorite("contacts", "bulk-a.vcf", api.FavoriteRequest(favorite=True), principal=alice)
+    moved = await api.bulk_contacts_action(
+        api.BulkActionRequest(
+            action="move_to_book",
+            items=[api.BulkContactItem(book="contacts", name="bulk-a.vcf")],
+            target_book="household",
+        ),
+        principal=alice,
+    )
+    assert moved["succeeded"] == 1
+    moved_name = moved["created"][0]["name"]
+    assert ct.card(f"p:{alice_who.uid}", "bulk-a.vcf") is None
+    assert ct.is_favorite(alice_who, "household", moved_name) is True
+    assert len((await api.list_deleted_contacts("contacts", principal=alice))["items"]) == 1
+
+    # Export selected: strictly scoped to caller's authorized books (admin cannot read Alice's private bulk-b.vcf)
+    admin_exp = await api.export_selected_contacts(
+        api.ExportSelectedRequest(items=[api.BulkContactItem(book="contacts", name="bulk-b.vcf")]),
+        principal=admin,
+    )
+    assert admin_exp["count"] == 0 and admin_exp["vcf"] == ""
+
+    alice_exp = await api.export_selected_contacts(
+        api.ExportSelectedRequest(
+            items=[
+                api.BulkContactItem(book="contacts", name="bulk-b.vcf"),
+                api.BulkContactItem(book="household", name="bulk-hh.vcf"),
+            ]
+        ),
+        principal=alice,
+    )
+    assert alice_exp["count"] == 2
+    assert "FN:Beta" in alice_exp["vcf"] and "FN:Household Plumber" in alice_exp["vcf"]
+
+    # Bulk delete moves bulk-b.vcf to Recently Deleted
+    deleted = await api.bulk_contacts_action(
+        api.BulkActionRequest(action="delete", items=[api.BulkContactItem(book="contacts", name="bulk-b.vcf")]),
+        principal=alice,
+    )
+    assert deleted["succeeded"] == 1
+    assert ct.card(f"p:{alice_who.uid}", "bulk-b.vcf") is None
+
+
+@pytest.mark.asyncio
+async def test_csv_import_google_outlook_generic_and_formula_safe_export(isolated: Path):
+    alice = _person("u-alice")
+    kid = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"])
+
+    # 1. Google Contacts CSV with UTF-8 BOM + ` ::: ` Labels stripping `* myContacts`
+    google_csv = (
+        "\ufeffName,Given Name,Family Name,Organization Name,Organization Title,"
+        "E-mail 1 - Type,E-mail 1 - Value,Phone 1 - Type,Phone 1 - Value,"
+        "Address 1 - Type,Address 1 - Street,Address 1 - City,Birthday,Labels,Notes\r\n"
+        "Grace Hopper,Grace,Hopper,US Navy,Rear Admiral,"
+        "Work,grace@example.org,Mobile,+1 555-0142,"
+        "Work,1 Navy Way,Arlington,1906-12-09,* myContacts ::: * starred ::: Pioneers ::: Friends,COBOL\r\n"
+    )
+    g_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=google_csv), principal=alice)
+    assert g_res == {"imported": 1, "skipped": 0, "errors": 0, "format": "google"}
+
+    # Re-importing same CSV deduplicates cleanly
+    g_dup = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=google_csv), principal=alice)
+    assert g_dup == {"imported": 0, "skipped": 1, "errors": 0, "format": "google"}
+
+    ov = await api.get_contacts_overview(principal=alice)
+    grace = next(c for c in ov["contacts"] if c["fn"] == "Grace Hopper")
+    assert grace["groups"] == ["Pioneers", "Friends"]
+    assert grace["phones"][0] == {"type": "cell", "value": "+1 555-0142"}
+    assert grace["addresses"][0]["city"] == "Arlington"
+
+    # 2. Outlook CSV
+    outlook_csv = (
+        "First Name,Last Name,Company,Job Title,E-mail Address,Mobile Phone,Home Street,Home City,Categories\r\n"
+        "Alan,Turing,Bletchley,Cryptanalyst,alan@example.org,+44 20 7946 0958,10 Park,London,Math;History\r\n"
+    )
+    o_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=outlook_csv), principal=alice)
+    assert o_res == {"imported": 1, "skipped": 0, "errors": 0, "format": "outlook"}
+
+    # 3. Generic CSV with MM/DD/YYYY birthday + formula-injection test contact
+    generic_csv = (
+        "Name,Email,Phone,Birthday,Notes\r\n"
+        "=CMD|' /C calc'!A0,evil@example.org,+1 555-0199,05/12/1990,@SUM(1+1)\r\n"
+        "+FormulaName,plus@example.org,+1+1,,\tTabFormula\r\n"
+    )
+    gen_res = await api.import_contacts_csv("contacts", api.ImportCsvRequest(csv=generic_csv), principal=alice)
+    assert gen_res == {"imported": 2, "skipped": 0, "errors": 0, "format": "generic"}
+
+    # Export CSV: verify headers, nosniff, formula-injection prefixing, and valid +phone NOT prefixed
+    exp = await api.export_contacts_csv("contacts", principal=alice)
+    assert exp.media_type == "text/csv; charset=utf-8"
+    assert exp.headers.get("x-content-type-options") == "nosniff"
+    body = exp.body.decode("utf-8")
+    assert "'=CMD|' /C calc'!A0" in body
+    assert "'@SUM(1+1)" in body
+    assert "'+FormulaName" in body
+    assert "'+1+1" in body
+    # Direct unit checks for leading control chars & minus formulas that CSV import strips on ingestion
+    assert svc._safe_csv_cell("\tTabFormula") == "'\tTabFormula"
+    assert svc._safe_csv_cell("\rCRFormula") == "'\rCRFormula"
+    assert svc._safe_csv_cell("-2+3") == "'-2+3"
+    assert svc._safe_csv_cell("-2+3", is_phone=True) == "'-2+3"
+    assert svc._safe_csv_cell("+1 555-0100", is_phone=True) == "+1 555-0100"
+    # Valid international phone number stays clean without leading apostrophe
+    assert ",+1 555-0142," in body
+    assert ",'+1 555-0142," not in body
+
+    # Kid cannot import CSV into read-only household (403)
+    with pytest.raises(HTTPException) as exc_k:
+        await api.import_contacts_csv("household", api.ImportCsvRequest(csv=generic_csv), principal=kid)
+    assert exc_k.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_favorites_lifecycle_group_management_and_overview_params(isolated: Path):
+    alice = _person("u-alice")
+    bob = _person("u-bob")
+    kid = _person("u-kid", role="kid", scopes=["shares:read"])
+    alice_who = cs.who_of(alice)
+    kid_who = cs.who_of(kid)
+
+    hh = await api.create_contact(
+        "household",
+        api.ContactWrite(fn="Pediatrician", groups=["Doctors"], birthday="1980-08-15"),
+        principal=alice,
+    )
+    hh_name = hh["contact"]["name"]
+
+    # Kid (with read-only scope!) CAN privately favorite a Household contact
+    fav_kid = await api.set_contact_favorite("household", hh_name, api.FavoriteRequest(favorite=True), principal=kid)
+    assert fav_kid["favorite"] is True
+
+    # Kid sees favorite=True; Bob sees favorite=False (strict per-user isolation!)
+    kid_ov = await api.get_contacts_overview(bday_days=366, principal=kid)
+    assert kid_ov["carddav_user"] == "u-kid"
+    assert kid_ov["contacts"][0]["favorite"] is True
+    assert kid_ov["groups"] == [{"name": "Doctors", "count": 1, "editable_count": 0}]
+    assert len(kid_ov["upcoming_birthdays"]) == 1
+
+    bob_ov = await api.get_contacts_overview(principal=bob)
+    assert bob_ov["contacts"][0]["favorite"] is False
+
+    # Merge migrates star from secondary to primary for ALL users who starred secondary
+    sec = await api.create_contact("household", api.ContactWrite(fn="Pediatrician 2"), principal=alice)
+    sec_name = sec["contact"]["name"]
+    await api.set_contact_favorite("household", sec_name, api.FavoriteRequest(favorite=True), principal=bob)
+    await api.merge_duplicate_contacts(
+        "household",
+        api.MergeRequest(primary_name=hh_name, secondary_name=sec_name),
+        principal=alice,
+    )
+    assert ct.is_favorite(cs.who_of(bob), "household", hh_name) is True
+    assert ct.is_favorite(cs.who_of(bob), "household", sec_name) is False
+
+    # forget(uid) wipes user's favorites on both personal and household
+    ct.forget(kid_who.uid)
+    assert ct.is_favorite(kid_who, "household", hh_name) is False
+
+    # Group rename & delete losslessly update CATEGORIES and bump CardDAV journal
+    raw_c = (
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:grp-1\r\nFN:Alice Friend\r\n"
+        "CATEGORIES:Friends,Club\r\nX-KEEP:1\r\nEND:VCARD\r\n"
+    )
+    ct.put(alice_who, "contacts", "grp-1.vcf", raw_c.encode("utf-8"))
+    tok_before = ct.sync_token()
+
+    ren = await api.rename_contact_group(
+        api.GroupRenameRequest(old_name="Friends", new_name="Close Friends"),
+        principal=alice,
+    )
+    assert ren["updated"] == 1
+    row_after = ct.card(f"p:{alice_who.uid}", "grp-1.vcf")
+    assert row_after is not None and "X-KEEP:1" in row_after["text"] and "Close Friends" in row_after["text"]
+    changed, _gone = ct.changes(f"p:{alice_who.uid}", tok_before) or ([], [])
+    assert "grp-1.vcf" in changed
+
+    del_g = await api.delete_contact_group(
+        api.GroupDeleteRequest(name="Close Friends"),
+        principal=alice,
+    )
+    assert del_g["updated"] == 1
+    row_del = ct.card(f"p:{alice_who.uid}", "grp-1.vcf")
+    assert row_del is not None and "Close Friends" not in row_del["text"] and "Club" in row_del["text"]
+
+    # Kid gets 403 renaming group on explicit household book
+    kid_w = _person("u-kid", role="kid", scopes=["shares:read", "shares:user_write"])
+    with pytest.raises(HTTPException) as exc_g:
+        await api.rename_contact_group(
+            api.GroupRenameRequest(old_name="Doctors", new_name="MDs", book="household"),
+            principal=kid_w,
+        )
+    assert exc_g.value.status_code == 403

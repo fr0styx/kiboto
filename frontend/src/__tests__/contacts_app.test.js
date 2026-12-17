@@ -65,6 +65,7 @@ function makeSampleOverview() {
         groups: ['Friends'],
         has_photo: false,
         photo_data_url: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+        favorite: false,
       },
       {
         name: 'doc.vcf',
@@ -86,9 +87,10 @@ function makeSampleOverview() {
         groups: [],
         has_photo: false,
         photo_data_url: '',
+        favorite: false,
       },
     ],
-    groups: [{ name: 'Friends', count: 1 }],
+    groups: [{ name: 'Friends', count: 1, editable_count: 1 }],
     upcoming_birthdays: [
       {
         name: 'ada.vcf',
@@ -101,6 +103,7 @@ function makeSampleOverview() {
     ],
     carddav_enabled: true,
     carddav_url: '/dav/addressbooks/u-alice/',
+    carddav_user: 'alice',
     me: { kind: 'adult', admin: false },
   };
 }
@@ -113,7 +116,6 @@ describe('contacts-app', () => {
   beforeEach(async () => {
     document.body.innerHTML = '';
     document.body.className = '';
-    window.localStorage?.removeItem('kb.contacts.favorites');
     apiGet.mockReset();
     apiPost.mockReset();
     apiPut.mockReset();
@@ -208,9 +210,22 @@ describe('contacts-app', () => {
     expect(signedUrl).toHaveBeenCalledWith('/api/contacts/contacts/export.vcf', 600);
     expect(window.open).toHaveBeenCalledWith('/api/contacts/contacts/export.vcf?kv=sig', '_blank', 'noopener');
 
-    // Phone sync settings opens Calendar settings directly
+    // Export CSV uses signedUrl (ADR 0025)
+    win.querySelector('[data-ct-act="export-csv"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(signedUrl).toHaveBeenCalledWith('/api/contacts/contacts/export.csv', 600);
+    expect(window.open).toHaveBeenCalledWith('/api/contacts/contacts/export.csv?kv=sig', '_blank', 'noopener');
+
+    // Sidebar "Sync on phones" opens the in-app CardDAV setup sheet, with button to open Calendar settings
+    win.querySelector('[data-ct-nav="sync"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.textContent).toContain('Sync contacts on phones & computers');
+    expect(win.textContent).toContain('/dav/addressbooks/u-alice/');
+    expect(win.textContent).toContain('alice');
+    const syncA11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(syncA11y.violations).toEqual([]);
     win.querySelector('[data-ct-act="open-sync-settings"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await vi.waitFor(() => expect(openCalendarApp).toHaveBeenCalledWith({ view: 'settings' }));
+    // Return to Ada Lovelace detail view
+    win.querySelector('[data-ct-select="contacts:ada.vcf"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     // Edit contact with yearless --12-28 birthday: saving without touching date picker preserves --12-28!
     win.querySelector('[data-ct-act="edit"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -313,12 +328,16 @@ describe('contacts-app', () => {
     expect(shell.classList.contains('is-phone-detail')).toBe(true);
     expect(win.querySelector('.ct-detail-name')?.textContent).toBe('Ada Lovelace');
 
-    // Star as favorite -> updates aria-pressed, list star marker, and Favorites sidebar filter
+    // Star as favorite -> optimistic update + PUT /favorite API call (zero localStorage!)
+    apiPut.mockResolvedValueOnce({ book: 'contacts', name: 'ada.vcf', favorite: true });
     const favBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ct-act="favorite"]'));
     expect(favBtn.getAttribute('aria-pressed')).toBe('false');
     favBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(win.querySelector('[data-ct-act="favorite"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(win.querySelector('.ct-row.is-active .ct-star-mark')).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/contacts/contacts/ada.vcf/favorite', { favorite: true })
+    );
 
     // Single-contact vCard export creates a valid .vcf blob without raw line-break injection
     win.querySelector('[data-ct-act="export-one"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -380,5 +399,324 @@ describe('contacts-app', () => {
     const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
     expect(/** @type {HTMLButtonElement} */ (win.querySelector('[data-ct-act="edit"]')).disabled).toBe(true);
     expect(/** @type {HTMLButtonElement} */ (win.querySelector('[data-ct-act="delete"]')).disabled).toBe(true);
+  });
+
+  it('supports photo upload/remove, group chip picker, sidebar group rename/delete, and CSV import routing', async () => {
+    const sampleOverview = makeSampleOverview();
+    sampleOverview.contacts[0].has_photo = true;
+    sampleOverview.contacts[0].photo_data_url = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/';
+    apiGet.mockResolvedValue(sampleOverview);
+
+    await openContactsApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Edit contact -> remove photo + add new group chip -> submit sends photo_action: 'remove' and updated groups
+    win.querySelector('[data-ct-act="edit"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('[data-ct-act="pick-photo"]')).toBeTruthy();
+    const rmPhotoBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ct-act="remove-photo"]'));
+    expect(rmPhotoBtn.disabled).toBe(false);
+    rmPhotoBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(/** @type {HTMLButtonElement} */ (win.querySelector('[data-ct-act="remove-photo"]')).disabled).toBe(true);
+
+    // Add a new group via inline chip input
+    const grpInput = /** @type {HTMLInputElement} */ (win.querySelector('#ct-f-group-add'));
+    grpInput.value = 'Pioneers';
+    win.querySelector('[data-ct-act="add-draft-group"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('[data-ct-draft-group="Pioneers"]')?.getAttribute('aria-pressed')).toBe('true');
+
+    apiPut.mockResolvedValueOnce({ contact: sampleOverview.contacts[0] });
+    win.querySelector('#ct-edit-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith(
+        '/api/contacts/contacts/ada.vcf',
+        expect.objectContaining({
+          photo_action: 'remove',
+          photo_data_url: '',
+          groups: ['Friends', 'Pioneers'],
+        })
+      )
+    );
+
+    // Sidebar group rename & delete
+    win.querySelector('[data-ct-group-rename="Friends"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const renInput = /** @type {HTMLInputElement} */ (win.querySelector('#ct-group-rename-input'));
+    expect(renInput).toBeTruthy();
+    renInput.value = 'Close Friends';
+    apiPost.mockResolvedValueOnce({ status: 'ok', updated: 1 });
+    win.querySelector('#ct-group-rename-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/contacts/groups/rename', {
+        old_name: 'Friends',
+        new_name: 'Close Friends',
+      })
+    );
+    await vi.waitFor(() =>
+      expect(
+        /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-group-delete="Friends"]'))?.disabled
+      ).toBe(false)
+    );
+
+    apiPost.mockResolvedValueOnce({ status: 'ok', updated: 1 });
+    win.querySelector('[data-ct-group-delete="Friends"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/contacts/groups/delete', { name: 'Friends' }));
+    await vi.waitFor(() =>
+      expect(
+        /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-group-delete="Friends"]'))?.disabled
+      ).toBe(false)
+    );
+
+    // CSV file routed to /import-csv
+    const fileInput = /** @type {HTMLInputElement} */ (win.querySelector('#ct-import-file'));
+    expect(fileInput.accept).toContain('.csv');
+    const csvFile = { name: 'google.csv', type: 'text/csv', text: () => Promise.resolve('Name,Email\nGrace,g@e.co\n') };
+    Object.defineProperty(fileInput, 'files', { value: [csvFile], configurable: true });
+    apiPost.mockResolvedValueOnce({ imported: 1, skipped: 0, errors: 0, format: 'google' });
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/contacts/contacts/import-csv', {
+        csv: 'Name,Email\nGrace,g@e.co\n',
+      })
+    );
+  });
+
+  it('supports bulk multi-select, Shift+click range select, batch actions, single copy/move, and axe-core', async () => {
+    const sampleOverview = makeSampleOverview();
+    sampleOverview.contacts.push({
+      name: 'grace.vcf',
+      book: 'contacts',
+      uid: 'grace-1',
+      etag: '"e3"',
+      fn: 'Grace Hopper',
+      first_name: 'Grace',
+      last_name: 'Hopper',
+      nickname: '',
+      org: 'Navy',
+      title: '',
+      emails: [{ type: 'work', value: 'grace@example.org' }],
+      phones: [],
+      addresses: [],
+      urls: [],
+      birthday: '',
+      notes: '',
+      groups: [],
+      has_photo: false,
+      photo_data_url: '',
+      favorite: false,
+    });
+    apiGet.mockResolvedValue(sampleOverview);
+
+    const createObjUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:bulk-vcf');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    await openContactsApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Single-contact Copy to Household in detail view
+    apiPost.mockResolvedValueOnce({ status: 'ok', succeeded: 1, created: [{ book: 'household', name: 'new.vcf' }] });
+    win.querySelector('[data-ct-act="copy-other-book"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/contacts/bulk', {
+        action: 'copy_to_book',
+        items: [{ book: 'contacts', name: 'ada.vcf' }],
+        target_book: 'household',
+      })
+    );
+
+    // Enter Select mode -> Shift+click range selects Ada..Grace (all 3 rows!)
+    win.querySelector('[data-ct-chip="select-mode"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('#ct-bulk-bar')?.hasAttribute('hidden')).toBe(false);
+    win.querySelector('[data-ct-check="contacts:ada.vcf"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    win
+      .querySelector('[data-ct-check="contacts:grace.vcf"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    expect(win.querySelector('.ct-bulk-count')?.textContent).toBe('3 selected');
+
+    // Verify 0 axe-core violations in Select mode (no nested interactive checkbox inside button!)
+    const selA11y = await axe.run(win, { rules: { 'color-contrast': { enabled: false } } });
+    expect(selA11y.violations).toEqual([]);
+
+    // Bulk export selected
+    apiPost.mockResolvedValueOnce({ vcf: 'BEGIN:VCARD\r\nEND:VCARD\r\n', filename: 'selected-contacts.vcf', count: 3 });
+    win.querySelector('[data-ct-bulk="export"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/contacts/export-selected', expect.anything()));
+    expect(createObjUrl).toHaveBeenCalled();
+
+    // Bulk add group
+    win.querySelector('[data-ct-bulk="panel-group"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const gInp = /** @type {HTMLInputElement} */ (win.querySelector('#ct-bulk-group-input'));
+    gInp.value = 'Team';
+    apiPost.mockResolvedValueOnce({ status: 'ok', succeeded: 3 });
+    win.querySelector('[data-ct-bulk="add-group"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/api/contacts/bulk',
+        expect.objectContaining({ action: 'add_group', group: 'Team' })
+      )
+    );
+    await vi.waitFor(() =>
+      expect(/** @type {HTMLButtonElement | null} */ (win.querySelector('[data-ct-bulk="delete"]'))?.disabled).toBe(
+        false
+      )
+    );
+
+    // Bulk delete
+    apiPost.mockResolvedValueOnce({ status: 'ok', succeeded: 3 });
+    win.querySelector('[data-ct-bulk="delete"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/contacts/bulk', expect.objectContaining({ action: 'delete' }))
+    );
+  });
+
+  it('supports A-Z rail (>=15 contacts), keyboard shortcuts, birthday range + Calendar bridge, and duplicates swap/merge-all', async () => {
+    const manyContacts = Array.from({ length: 16 }, (_, idx) => {
+      const letter = String.fromCharCode(65 + idx);
+      return {
+        name: `c${idx}.vcf`,
+        book: 'contacts',
+        uid: `u-${idx}`,
+        etag: `"e${idx}"`,
+        fn: `${letter} Contact`,
+        first_name: letter,
+        last_name: 'Contact',
+        nickname: '',
+        org: '',
+        title: '',
+        emails: [{ type: 'home', value: `${letter.toLowerCase()}@example.com` }],
+        phones: [],
+        addresses: [],
+        urls: [],
+        birthday: idx === 0 ? '1990-12-28' : '',
+        notes: '',
+        groups: [],
+        has_photo: false,
+        photo_data_url: '',
+        favorite: false,
+      };
+    });
+    const ov = {
+      books: [
+        { id: 'contacts', count: 16, can_edit: true, deleted_count: 0 },
+        { id: 'household', count: 0, can_edit: true, deleted_count: 0 },
+      ],
+      contacts: manyContacts,
+      groups: [],
+      upcoming_birthdays: [
+        { name: 'c0.vcf', book: 'contacts', fn: 'A Contact', next_date: '2026-12-28', days_until: 12, turning_age: 36 },
+      ],
+      carddav_enabled: true,
+      carddav_url: '/dav/addressbooks/u-alice/',
+      carddav_user: 'alice',
+      me: { kind: 'adult', admin: false },
+    };
+    const dups = [
+      {
+        book: 'contacts',
+        reason: 'same_name',
+        contacts: [
+          { name: 'c0.vcf', fn: 'A Contact', emails: [{ value: 'a@example.com' }], phones: [] },
+          { name: 'c1.vcf', fn: 'B Contact', emails: [{ value: 'b@example.com' }], phones: [] },
+        ],
+      },
+    ];
+    apiGet.mockImplementation((url) => {
+      if (url === '/api/contacts/contacts/duplicates') return Promise.resolve({ clusters: dups });
+      if (url === '/api/contacts/household/duplicates') return Promise.resolve({ clusters: [] });
+      return Promise.resolve(ov);
+    });
+
+    await openContactsApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // A-Z rail is visible with >=15 contacts; 'A' enabled, 'Z' disabled with title
+    const rail = /** @type {HTMLElement} */ (win.querySelector('#ct-az-rail'));
+    expect(rail.hidden).toBe(false);
+    const btnA = /** @type {HTMLButtonElement} */ (rail.querySelector('[data-ct-az="A"]'));
+    const btnZ = /** @type {HTMLButtonElement} */ (rail.querySelector('[data-ct-az="Z"]'));
+    expect(btnA.disabled).toBe(false);
+    expect(btnZ.disabled).toBe(true);
+    expect(btnZ.title).toContain('Z');
+
+    // Keyboard navigation: j moves down to B Contact, s stars B Contact, / focuses search
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+    expect(win.querySelector('.ct-detail-name')?.textContent).toBe('B Contact');
+    apiPut.mockResolvedValueOnce({ book: 'contacts', name: 'c1.vcf', favorite: true });
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/api/contacts/contacts/c1.vcf/favorite', { favorite: true })
+    );
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+    expect(document.activeElement?.id).toBe('ct-search');
+
+    // Birthdays view: range chip 366 reloads with bday_days=366, Open in Calendar calls openCalendarApp({ day })
+    win.querySelector('[data-ct-nav="birthdays"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    win.querySelector('[data-ct-bday-days="366"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/contacts/overview?bday_days=366'));
+    win.querySelector('[data-ct-open-cal="2026-12-28"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(openCalendarApp).toHaveBeenCalledWith({ day: '2026-12-28' }));
+
+    // Duplicates view: Swap primary flips order, then Merge all sends swapped primary/secondary
+    win.querySelector('[data-ct-nav="duplicates"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('[data-ct-swap-dup="0:1"]')).toBeTruthy());
+    win.querySelector('[data-ct-swap-dup="0:1"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(win.querySelector('[data-ct-merge-a]')?.getAttribute('data-ct-merge-a')).toBe('c1.vcf');
+
+    apiPost.mockResolvedValueOnce({ contact: { name: 'c1.vcf', book: 'contacts', fn: 'B Contact' } });
+    win.querySelector('[data-ct-act="merge-all"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/contacts/contacts/merge', {
+        primary_name: 'c1.vcf',
+        secondary_name: 'c0.vcf',
+      })
+    );
+  });
+
+  it('center-crops uploaded photos via resizePhotoToDataUrl and gates .mobileconfig download on HTTPS + sync on', async () => {
+    const mod = await import('../components/contacts-app/contacts-app.js');
+    const drawImage = vi.fn();
+    const toDataURL = vi.fn(() => 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==');
+    const origCreate = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tag) => {
+      if (tag === 'canvas') {
+        return /** @type {any} */ ({
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage }),
+          toDataURL,
+        });
+      }
+      return origCreate(tag);
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-photo');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const OrigImage = globalThis.Image;
+    class MockImage {
+      constructor() {
+        this.naturalWidth = 400;
+        this.naturalHeight = 200;
+      }
+      set src(_v) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', MockImage);
+    try {
+      const out = await mod.resizePhotoToDataUrl(new Blob(['x'], { type: 'image/png' }));
+      expect(out).toBe('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==');
+      // Center-cropped 200x200 square from 400x200 starting at sx=100, sy=0
+      expect(drawImage).toHaveBeenCalledWith(expect.anything(), 100, 0, 200, 200, 0, 0, 256, 256);
+      expect(toDataURL).toHaveBeenCalledWith('image/jpeg', 0.82);
+    } finally {
+      vi.stubGlobal('Image', OrigImage);
+    }
+
+    // In jsdom default http:// origin, .mobileconfig download button is disabled with an explanatory title
+    apiGet.mockResolvedValue(makeSampleOverview());
+    await openContactsApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    win.querySelector('[data-ct-nav="sync"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const profileBtn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-ct-act="download-mobileconfig"]'));
+    expect(profileBtn.disabled).toBe(true);
+    expect(profileBtn.title).toContain('HTTPS');
   });
 });
