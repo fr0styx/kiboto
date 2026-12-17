@@ -179,10 +179,10 @@ function seasonalPropSvg(season) {
       </g>`;
     case 'summer':
       return `<g class="kb-prop kb-prop-summer">
-        <rect x="16.5" y="18.2" width="13.5" height="9.2" rx="3" fill="var(--kib-shade-lens)" stroke="var(--kib-shade-frame)" stroke-width="1.8"/>
-        <rect x="34" y="18.2" width="13.5" height="9.2" rx="3" fill="var(--kib-shade-lens)" stroke="var(--kib-shade-frame)" stroke-width="1.8"/>
-        <path d="M30 21.4 H34 M12.5 21 H16.5 M47.5 21 H51.5" stroke="var(--kib-shade-frame)" stroke-width="1.8" stroke-linecap="round"/>
-        <path d="M19.5 25.4 L23.8 20.2 M37 25.4 L41.3 20.2" stroke="var(--kib-shade-glint)" stroke-width="1.6" stroke-linecap="round"/>
+        <rect x="16" y="17" width="14.2" height="11.6" rx="3.2" fill="var(--kib-shade-lens)" stroke="var(--kib-shade-frame)" stroke-width="1.8"/>
+        <rect x="33.8" y="17" width="14.2" height="11.6" rx="3.2" fill="var(--kib-shade-lens)" stroke="var(--kib-shade-frame)" stroke-width="1.8"/>
+        <path d="M30.2 21 H33.8 M12.5 20.5 H16 M48 20.5 H51.5" stroke="var(--kib-shade-frame)" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M19.2 25.8 L24 19.6 M37 25.8 L41.8 19.6" stroke="var(--kib-shade-glint)" stroke-width="1.6" stroke-linecap="round"/>
       </g>`;
     case 'halloween':
       return `<g class="kb-prop kb-prop-halloween">
@@ -415,7 +415,10 @@ export function renderKibSvg(styleId = DEFAULT_KIB_STYLE, seasonMode = DEFAULT_K
   const season = resolveSeasonalProp(seasonMode, opts.now);
   const prefix = String(opts.prefix || 'kb').replace(/[^a-zA-Z0-9_-]/g, '');
   const uid = `${prefix}-${style}`;
-  const cls = opts.className || 'kib-buddy-art';
+  const cls =
+    String(opts.className || 'kib-buddy-art')
+      .replace(/[^a-zA-Z0-9 _-]/g, '')
+      .trim() || 'kib-buddy-art';
   const { defs, body } = skinMarkup(style, uid, season);
   const seasonAttr = season ? ` data-season="${season}"` : '';
   return `<svg class="${cls}" viewBox="0 -10 64 78" data-style="${style}"${seasonAttr} aria-hidden="true" focusable="false">${defs ? `<defs>${defs}</defs>` : ''}<circle class="kb-ring" cx="32" cy="33" r="29" fill="none" stroke="var(--kib-ring)" stroke-width="2.2" stroke-dasharray="14 10" stroke-linecap="round"/><g class="kb-body">${body}${seasonalPropSvg(season)}</g><circle class="kb-pip" cx="56" cy="-1" r="4.2" fill="var(--kib-pip)" stroke="var(--kib-pip-ring)" stroke-width="1.8"/></svg>`;

@@ -54,6 +54,7 @@ const MGMT_HTML = fs.readFileSync(path.join(ROOT, 'src/windows/management-window
 
 function mountBuddyDom(extra = '') {
   document.body.innerHTML = `
+    <div id="topbar-security-pill" class="hidden"></div>
     <div id="os-dock-container" class="os-dock-container dock-pos-bottom">
       <div class="os-dock active" id="os-dock"></div>
       <button type="button" id="kib-buddy" class="kib-buddy" aria-label="Ask Kib" title="Ask Kib">
@@ -100,7 +101,7 @@ describe('kib-buddy-skins: 12 curated styles & 7 calendar seasonal outfits', () 
     expect(normalizeKibSeason(undefined)).toBe(DEFAULT_KIB_SEASON);
   });
 
-  it('renders every skin with viewBox="0 -10 64 78", shared animation classes, and unique scoped defs IDs', () => {
+  it('renders every skin with viewBox="0 -10 64 78", shared animation classes, scoped defs IDs, and sanitized className', () => {
     const allIds = new Set();
     for (const style of KIB_STYLES) {
       const svgA = renderKibSvg(style.id, 'off', { prefix: 'thumbA' });
@@ -119,6 +120,10 @@ describe('kib-buddy-skins: 12 curated styles & 7 calendar seasonal outfits', () 
       }
     }
     expect(allIds.size).toBeGreaterThan(0);
+    // className sanitization prevents attribute injection
+    const safeSvg = renderKibSvg('neo-flat', 'off', { className: 'kib-buddy-art" onload="alert(1)' });
+    expect(safeSvg).not.toContain('onload="');
+    expect(safeSvg).toContain('<svg class="kib-buddy-art onloadalert1"');
   });
 
   it('resolves all 7 calendar seasonal windows accurately and returns null outside them', () => {
@@ -156,7 +161,7 @@ describe('kib-buddy-skins: 12 curated styles & 7 calendar seasonal outfits', () 
   });
 });
 
-describe('kib-buddy runtime: states, eye tracking, cache & events', () => {
+describe('kib-buddy runtime: real stats_collector schema, strict owner cache, eye tracking & events', () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.removeAttribute('data-performance-mode');
@@ -169,9 +174,14 @@ describe('kib-buddy runtime: states, eye tracking, cache & events', () => {
     /** @type {any} */ (globalThis).kibotoUser = undefined;
   });
 
-  it('returns null when #kib-buddy is absent and caches/clears look per owner', () => {
+  it('returns null when #kib-buddy is absent and enforces strict owner scoping on cache', () => {
     document.body.innerHTML = '<div></div>';
     expect(initKibBuddy()).toBeNull();
+    // Without an owner, writeCachedKibLook skips and readCachedKibLook returns defaults
+    writeCachedKibLook({ style: 'matte-ceramic', season: 'spring' });
+    expect(localStorage.getItem(KIB_LOOK_STORAGE_KEY)).toBeNull();
+    expect(readCachedKibLook()).toEqual({ style: 'neo-flat', season: 'auto' });
+
     localStorage.setItem('kiboto_desktop_owner', 'alice');
     writeCachedKibLook({ style: 'matte-ceramic', season: 'spring' });
     expect(readCachedKibLook()).toEqual({ style: 'matte-ceramic', season: 'spring' });
@@ -183,41 +193,56 @@ describe('kib-buddy runtime: states, eye tracking, cache & events', () => {
     expect(localStorage.getItem(KIB_LOOK_STORAGE_KEY)).toBeNull();
   });
 
-  it('resolves NAS/AI state priority and telemetry signals cleanly', () => {
+  it('resolves NAS/AI state priority from real stats_collector.py telemetry payloads', () => {
     expect(deriveKibState({})).toEqual({ state: 'idle', alert: false });
     expect(deriveKibState({ alert: true })).toEqual({ state: 'alert', alert: true });
     expect(deriveKibState({ standby: true, alert: true })).toEqual({ state: 'standby', alert: true });
     expect(deriveKibState({ indexing: true, standby: true })).toEqual({ state: 'indexing', alert: false });
-    expect(deriveKibState({ busy: true, indexing: true, alert: true })).toEqual({ state: 'thinking', alert: true });
+    expect(deriveKibState({ aiActive: true, indexing: true, secAlert: true })).toEqual({
+      state: 'thinking',
+      alert: true,
+    });
 
-    expect(signalsFromStats(null)).toEqual({ indexing: false, standby: false, alert: false });
-    expect(signalsFromStats({ reindex_status: { status: 'running' } })).toEqual({
+    expect(signalsFromStats(null, document)).toEqual({
+      aiActive: false,
+      indexing: false,
+      standby: false,
+      alert: false,
+    });
+    expect(signalsFromStats({ reindex_status: { status: 'running' }, disks: [] }, document)).toEqual({
+      aiActive: false,
       indexing: true,
       standby: false,
       alert: false,
     });
-    expect(signalsFromStats({ drives: [{ standby: true }, { power_state: 'standby' }] })).toEqual({
-      indexing: false,
-      standby: true,
-      alert: false,
-    });
-    expect(signalsFromStats({ ai_accel: { power_state: 'D3' }, security_attention: 2 })).toEqual({
-      indexing: false,
-      standby: true,
-      alert: true,
-    });
-    expect(signalsFromStats({ health: 'degraded' })).toEqual({ indexing: false, standby: false, alert: true });
+    expect(
+      signalsFromStats(
+        { status: '2 OK', ai_active: false, disks: [{ standby: true }, { health: 'standby' }] },
+        document
+      )
+    ).toEqual({ aiActive: false, indexing: false, standby: true, alert: false });
+    expect(
+      signalsFromStats(
+        { status: '2 OK', ai_active: true, npu: { power_state: 'D3' }, disks: [{ standby: true }] },
+        document
+      )
+    ).toEqual({ aiActive: true, indexing: false, standby: false, alert: false });
+    expect(
+      signalsFromStats({ status: 'ALERT', npu: { power_state: 'D3' }, disks: [{ health: 'warn' }] }, document)
+    ).toEqual({ aiActive: false, indexing: false, standby: true, alert: true });
+    expect(
+      signalsFromStats({ status: '1 OK', gpu: { state: 'standby' }, security: { is_default_password: true } }, document)
+    ).toEqual({ aiActive: false, indexing: false, standby: true, alert: true });
   });
 
-  it('wires click tap bounce, clamped pointer eye-tracking, NAS states, look changes, and logout reset', async () => {
+  it('wires click bounce, clamped eye tracking, real NAS/security states, user-switch & logout art reset', async () => {
     mountBuddyDom();
     const openKibWindow = vi.fn();
     /** @type {any} */ (window).openKibWindow = openKibWindow;
     const btn = /** @type {HTMLElement} */ (initKibBuddy());
     expect(btn).not.toBeNull();
-    expect(initKibBuddy()).toBe(btn); // idempotent
+    expect(initKibBuddy()).toBe(btn);
 
-    // Click triggers spring bounce + opens Ask Kib
     btn.click();
     expect(btn.classList.contains('is-tapped')).toBe(true);
     expect(openKibWindow).toHaveBeenCalledWith('mgmt-pane-ai-chat');
@@ -226,7 +251,6 @@ describe('kib-buddy runtime: states, eye tracking, cache & events', () => {
     btn.dispatchEvent(animEnd);
     expect(btn.classList.contains('is-tapped')).toBe(false);
 
-    // Clamped pointer tracking
     btn.getBoundingClientRect = () =>
       /** @type {DOMRect} */ ({ left: 100, top: 100, width: 60, height: 60, right: 160, bottom: 160, x: 100, y: 100 });
     const moveFar = new Event('pointermove');
@@ -238,35 +262,53 @@ describe('kib-buddy runtime: states, eye tracking, cache & events', () => {
     btn.dispatchEvent(new Event('pointerleave'));
     expect(btn.style.getPropertyValue('--kb-eye-x')).toBe('');
 
-    // Eco mode suppresses pointer eye tracking
     document.body.setAttribute('data-performance-mode', 'eco');
     btn.dispatchEvent(moveFar);
     expect(btn.style.getPropertyValue('--kb-eye-x')).toBe('');
     document.body.removeAttribute('data-performance-mode');
 
-    // Live NAS & AI states
+    const nextFrame = () => new Promise((r) => setTimeout(r, 25));
     KibotoEventBus.emit('kib:busy', { busy: true });
     expect(btn.dataset.state).toBe('thinking');
     KibotoEventBus.emit('kib:busy', { busy: false });
-    const nextFrame = () => new Promise((r) => setTimeout(r, 25));
-    KibotoEventBus.emit('stats:updated', { reindex_status: { status: 'running' }, security_attention: 1 });
+    KibotoEventBus.emit('stats:updated', {
+      status: '2 OK',
+      reindex_status: { status: 'running' },
+      disks: [{ health: 'warn' }],
+    });
     await nextFrame();
     expect(btn.dataset.state).toBe('indexing');
     expect(btn.dataset.alert).toBe('1');
-    KibotoEventBus.emit('stats:updated', { ai_accel: { power_state: 'D3' } });
+    KibotoEventBus.emit('stats:updated', {
+      status: '2 OK',
+      ai_active: false,
+      npu: { power_state: 'D3' },
+      disks: [{ standby: true }],
+    });
     await nextFrame();
     expect(btn.dataset.state).toBe('standby');
     expect(btn.dataset.alert).toBeUndefined();
 
-    // session:user and kib:look-changed update skin, season, visibility
+    // security:badge-refresh with visible attention pill flags alert pip
+    const secPill = /** @type {HTMLElement} */ (document.getElementById('topbar-security-pill'));
+    secPill.classList.remove('hidden');
+    secPill.classList.add('is-attention');
+    KibotoEventBus.emit('security:badge-refresh');
+    expect(btn.dataset.alert).toBe('1');
+    KibotoEventBus.emit('security:badge-refresh', { attention: false });
+    expect(btn.dataset.alert).toBeUndefined();
+
+    // session:user applies skin + resets busy on user switch
     const bootSpy = vi.fn();
     const offBoot = KibotoEventBus.on('boot:shown', bootSpy);
+    KibotoEventBus.emit('kib:busy', { busy: true });
     KibotoEventBus.emit('session:user', {
+      id: 'alice',
       preferences: { kib: { style: 'liquid-glass', season: 'winter', buddy: true } },
     });
     expect(btn.querySelector('svg')?.getAttribute('data-style')).toBe('liquid-glass');
     expect(btn.querySelector('svg')?.getAttribute('data-season')).toBe('winter');
-    expect(btn.hidden).toBe(false);
+    expect(btn.dataset.state).not.toBe('thinking'); // busy cleared on user switch
 
     KibotoEventBus.emit('kib:look-changed', { style: 'obsidian-carbon', season: 'autumn', buddy: false });
     expect(btn.hidden).toBe(true);
@@ -275,19 +317,19 @@ describe('kib-buddy runtime: states, eye tracking, cache & events', () => {
     expect(bootSpy).toHaveBeenCalledWith({ name: 'nokib', shown: true }, expect.anything());
     offBoot?.();
 
-    // applyKibArt skips redundant DOM replacement when unchanged
     const svgBefore = btn.querySelector('svg');
     applyKibArt(btn, { style: 'obsidian-carbon', season: 'autumn' });
     expect(btn.querySelector('svg')).toBe(svgBefore);
 
-    // auth:logout clears cache and resets state
+    // auth:logout clears cache, resets state AND resets DOM art back to default Neo-Flat Pop
     KibotoEventBus.emit('auth:logout');
     expect(localStorage.getItem(KIB_LOOK_STORAGE_KEY)).toBeNull();
     expect(btn.dataset.state).toBe('idle');
+    expect(btn.querySelector('svg')?.getAttribute('data-style')).toBe(DEFAULT_KIB_STYLE);
   });
 });
 
-describe('Settings -> Look Kib customizer & quick shortcuts', () => {
+describe('Settings -> Look Kib customizer, serialized saves & cold-open shortcuts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     /** @type {any} */ (globalThis).kibotoUser = {
@@ -301,7 +343,7 @@ describe('Settings -> Look Kib customizer & quick shortcuts', () => {
     /** @type {any} */ (globalThis).kibotoUser = undefined;
   });
 
-  it('renders all 12 style cards, filters 2D/3D, saves style/season/buddy, and rolls back on error', async () => {
+  it('renders 12 cards, preserves DOM node & focus on style switch, serializes saves, and rolls back latest failure', async () => {
     mountLookCardDom();
     initKibBuddy();
     const card = initKibLookCard(document);
@@ -310,9 +352,8 @@ describe('Settings -> Look Kib customizer & quick shortcuts', () => {
 
     const cards = [...document.querySelectorAll('.kib-skin-card')];
     expect(cards).toHaveLength(12);
-    expect(cards.filter((c) => c.classList.contains('active'))).toHaveLength(1);
 
-    // Filter to 3D Tactile
+    // Filter 3D / 2D / All
     /** @type {HTMLElement} */ (document.querySelector('[data-kib-filter="3d"]')).click();
     expect(cards.filter((c) => !(/** @type {HTMLElement} */ (c).hidden))).toHaveLength(6);
     /** @type {HTMLElement} */ (document.querySelector('[data-kib-filter="2d"]')).click();
@@ -320,13 +361,13 @@ describe('Settings -> Look Kib customizer & quick shortcuts', () => {
     /** @type {HTMLElement} */ (document.querySelector('[data-kib-filter="all"]')).click();
     expect(cards.filter((c) => !(/** @type {HTMLElement} */ (c).hidden))).toHaveLength(12);
 
-    // Select Holo Prism
-    /** @type {HTMLElement} */ (document.querySelector('[data-kib-style="holo-prism"]')).click();
+    // Select Holo Prism: partial PUT + in-place update preserves the exact button node (keyboard focus safe!)
+    const holoBtn = /** @type {HTMLElement} */ (document.querySelector('[data-kib-style="holo-prism"]'));
+    holoBtn.click();
     await Promise.resolve();
-    expect(api.put).toHaveBeenCalledWith(
-      '/api/auth/me/preferences',
-      expect.objectContaining({ kib: expect.objectContaining({ style: 'holo-prism' }) })
-    );
+    expect(document.querySelector('.kib-skin-card[data-kib-style="holo-prism"]')).toBe(holoBtn);
+    expect(holoBtn.getAttribute('aria-checked')).toBe('true');
+    expect(api.put).toHaveBeenCalledWith('/api/auth/me/preferences', { kib: { style: 'holo-prism' } });
     expect(document.querySelector('#kib-buddy svg')?.getAttribute('data-style')).toBe('holo-prism');
 
     // Change season to Halloween
@@ -336,7 +377,7 @@ describe('Settings -> Look Kib customizer & quick shortcuts', () => {
     await Promise.resolve();
     expect(document.querySelector('#kib-buddy svg')?.getAttribute('data-season')).toBe('halloween');
 
-    // Toggle desktop buddy off and verify sync with #kibs-buddy + #kib-buddy
+    // Toggle desktop buddy off
     const toggle = /** @type {HTMLInputElement} */ (document.getElementById('look-kib-buddy'));
     toggle.checked = false;
     toggle.dispatchEvent(new Event('change'));
@@ -344,31 +385,43 @@ describe('Settings -> Look Kib customizer & quick shortcuts', () => {
     expect(document.getElementById('kib-buddy')?.hidden).toBe(true);
     expect(/** @type {HTMLInputElement} */ (document.getElementById('kibs-buddy')).checked).toBe(false);
 
-    // Error rollback + toast
-    vi.mocked(api.put).mockRejectedValueOnce(new Error('offline'));
-    await expect(saveKibLookChange({ style: 'soft-vinyl' })).rejects.toThrow('offline');
-    expect(showToast).toHaveBeenCalled();
-    expect(currentKibLookPrefs().style).toBe('holo-prism');
+    // Stale failed PUT must NOT roll back a newer edit
+    vi.mocked(api.put).mockRejectedValueOnce(new Error('stale fail')).mockResolvedValueOnce({});
+    const p1 = saveKibLookChange({ style: 'soft-vinyl' }).catch(() => {});
+    const p2 = saveKibLookChange({ style: 'matte-ceramic' });
+    await Promise.all([p1, p2]);
+    expect(currentKibLookPrefs().style).toBe('matte-ceramic');
 
-    // Focus helper highlights card
+    // Latest failed PUT rolls back cleanly + shows toast
+    vi.mocked(api.put).mockRejectedValueOnce(new Error('offline'));
+    await expect(saveKibLookChange({ style: 'pure-visor' })).rejects.toThrow('offline');
+    expect(showToast).toHaveBeenCalled();
+    expect(currentKibLookPrefs().style).toBe('matte-ceramic');
+
     focusKibLookCard(document);
     expect(card?.classList.contains('is-highlighted')).toBe(true);
   });
 
-  it('wires Customize Kib shortcuts in Settings -> Kib and Ask Kib header, and persists nokib boot hint', async () => {
-    mountLookCardDom();
-    const openSection = vi.fn();
+  it('awaits async cold-open Customize Kib shortcuts in Settings -> Kib and Ask Kib header', async () => {
+    mountBuddyDom();
+    const secMatch = MGMT_HTML.match(/<section id="mgmt-pane-kib-look"[\s\S]*?<\/section>/);
+    const openSection = vi.fn(async () => {
+      // Simulate cold lazy mount of Settings -> Look DOM
+      if (!document.getElementById('mgmt-pane-kib-look')) {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = secMatch?.[0] || '';
+        document.body.appendChild(wrap.firstElementChild || wrap);
+      }
+    });
     /** @type {any} */ (window).openManagementSection = openSection;
     const focusSpy = vi.fn();
     const bootSpy = vi.fn();
     const offFocus = KibotoEventBus.on('kib:focus-look', focusSpy);
     const offBoot = KibotoEventBus.on('boot:shown', bootSpy);
 
-    // saveMyKib emits boot:shown nokib immediately
     await saveMyKib({ buddy: false });
     expect(bootSpy).toHaveBeenCalledWith({ name: 'nokib', shown: true }, expect.anything());
 
-    // Settings -> Kib card includes Customize Kib button
     const html = forMeCardsHtml(
       { buddy: true, start_search: true, own_files: true, sources: true, keep_days: 90, skip: [] },
       {},
@@ -379,18 +432,19 @@ describe('Settings -> Look Kib customizer & quick shortcuts', () => {
     document.body.appendChild(box);
     await drawKibSettings(box, { may: false, view: 'me' });
     /** @type {HTMLElement} */ (box.querySelector('[data-kibs="customize-kib"]')).click();
+    await vi.waitFor(() => expect(focusSpy).toHaveBeenCalled());
     expect(openSection).toHaveBeenCalledWith('settings/you/look');
-    expect(focusSpy).toHaveBeenCalled();
+    expect(document.getElementById('mgmt-pane-kib-look')?.classList.contains('is-highlighted')).toBe(true);
 
-    // Ask Kib header includes Customize Kib button
+    // Ask Kib header button
     openSection.mockClear();
     focusSpy.mockClear();
     const win = ensureKibWindow();
     const headerBtn = /** @type {HTMLElement | null} */ (win.querySelector('[data-kibw="customize"]'));
     expect(headerBtn).not.toBeNull();
     headerBtn?.click();
+    await vi.waitFor(() => expect(focusSpy).toHaveBeenCalled());
     expect(openSection).toHaveBeenCalledWith('settings/you/look');
-    expect(focusSpy).toHaveBeenCalled();
 
     offFocus?.();
     offBoot?.();

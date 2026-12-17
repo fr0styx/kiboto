@@ -7,6 +7,10 @@
   scroll-margin-top: 72px;
 }
 
+.kib-look-card > * + * {
+  margin-top: 0;
+}
+
 .kib-look-card.is-highlighted {
   box-shadow: 0 0 0 2px var(--brand);
   transition: box-shadow 0.35s ease;
@@ -141,6 +145,15 @@
 .kib-skin-card:hover .kib-skin-preview .kb-smile,
 .kib-skin-card:focus-visible .kib-skin-preview .kb-smile {
   opacity: 1;
+}
+
+.kib-skin-preview svg:is([data-season="valentine"], [data-season="summer"]) .kb-pill {
+  opacity: 0;
+}
+
+.kib-skin-card:hover .kib-skin-preview .kb-val-hearts,
+.kib-skin-card:focus-visible .kib-skin-preview .kb-val-hearts {
+  opacity: 0;
 }
 
 .kib-skin-name {

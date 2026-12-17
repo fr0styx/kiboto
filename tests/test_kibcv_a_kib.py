@@ -326,6 +326,9 @@ def test_the_routes_see_mark_and_switch_people(client, auth_headers, tmp_path, m
     kib_saved = client.get("/api/auth/me", headers=kid).json()["preferences"]["kib"]
     assert kib_saved["style"] == "holo-prism"
     assert kib_saved["season"] == "halloween"
+    # Partial PUT must preserve previously saved Kib preferences
+    assert kib_saved["keep_days"] == 30
+    assert kib_saved["web_new_chats"] is True
     assert (
         client.put("/api/auth/me/preferences", json={"kib": {"style": "unknown-skin"}}, headers=kid).status_code == 422
     )

@@ -31,16 +31,16 @@ function safeStorage() {
   }
 }
 
-/** Reads the cached { style, season } for the active desktop owner, if present. */
+/** Reads the cached { style, season } strictly for the active desktop owner (like boot-hints.js). */
 export function readCachedKibLook() {
   const s = safeStorage();
   if (!s) return { style: DEFAULT_KIB_STYLE, season: DEFAULT_KIB_SEASON };
   try {
+    const owner = s.getItem(OWNER_KEY);
     const raw = s.getItem(KIB_LOOK_STORAGE_KEY);
-    if (!raw) return { style: DEFAULT_KIB_STYLE, season: DEFAULT_KIB_SEASON };
+    if (!owner || !raw) return { style: DEFAULT_KIB_STYLE, season: DEFAULT_KIB_SEASON };
     const parsed = JSON.parse(raw);
-    const owner = s.getItem(OWNER_KEY) || '';
-    if (parsed && typeof parsed === 'object' && (!owner || !parsed.u || parsed.u === owner)) {
+    if (parsed && typeof parsed === 'object' && parsed.u === owner) {
       return {
         style: normalizeKibStyle(parsed.style),
         season: normalizeKibSeason(parsed.season),
@@ -52,12 +52,13 @@ export function readCachedKibLook() {
   return { style: DEFAULT_KIB_STYLE, season: DEFAULT_KIB_SEASON };
 }
 
-/** Caches { style, season } scoped to the active desktop owner. */
-export function writeCachedKibLook(look) {
+/** Caches { style, season } strictly when a desktop owner is known (or explicitly supplied). */
+export function writeCachedKibLook(look, ownerId = '') {
   const s = safeStorage();
   if (!s) return;
   try {
-    const owner = s.getItem(OWNER_KEY) || '';
+    const owner = ownerId || s.getItem(OWNER_KEY) || '';
+    if (!owner) return;
     const next = {
       u: owner,
       style: normalizeKibStyle(look?.style),
@@ -81,35 +82,47 @@ export function clearCachedKibLook() {
 /**
  * Pure state resolver for real NAS / AI telemetry.
  * Priority: thinking > indexing > standby > alert > idle.
- * @param {{ busy?: boolean, indexing?: boolean, standby?: boolean, alert?: boolean }} ctx
+ * @param {{ busy?: boolean, aiActive?: boolean, indexing?: boolean, standby?: boolean, alert?: boolean, secAlert?: boolean }} ctx
  * @returns {{ state: 'idle' | 'thinking' | 'indexing' | 'standby' | 'alert', alert: boolean }}
  */
 export function deriveKibState(ctx = {}) {
-  const alert = Boolean(ctx.alert);
-  if (ctx.busy) return { state: 'thinking', alert };
+  const alert = Boolean(ctx.alert || ctx.secAlert);
+  if (ctx.busy || ctx.aiActive) return { state: 'thinking', alert };
   if (ctx.indexing) return { state: 'indexing', alert };
   if (ctx.standby) return { state: 'standby', alert };
   if (alert) return { state: 'alert', alert: true };
   return { state: 'idle', alert: false };
 }
 
-/** Extracts indexing, standby, and alert signals from a live stats:updated payload. */
-export function signalsFromStats(stats) {
-  if (!stats || typeof stats !== 'object') return { indexing: false, standby: false, alert: false };
+/** Checks whether the desktop security topbar pill is visibly flagging attention. */
+function topbarSecurityAttention(doc) {
+  const pill = doc?.getElementById?.('topbar-security-pill');
+  if (!pill || pill.classList.contains('hidden')) return false;
+  return pill.classList.contains('is-attention') || pill.dataset.level === 'warn' || pill.dataset.level === 'crit';
+}
+
+/**
+ * Extracts live AI, indexing, standby, and alert signals from backend/services/stats_collector.py payloads.
+ * Schema keys: `disks`, `ai_active`, `gpu`, `npu`, `reindex_status`, `status`, `security`.
+ */
+export function signalsFromStats(stats, doc = typeof document !== 'undefined' ? document : null) {
+  if (!stats || typeof stats !== 'object') {
+    return { aiActive: false, indexing: false, standby: false, alert: topbarSecurityAttention(doc) };
+  }
+  const aiActive = Boolean(stats.ai_active);
   const indexing = stats.reindex_status?.status === 'running';
-  const drives = Array.isArray(stats.drives) ? stats.drives : [];
-  const allDrivesStandby =
-    drives.length > 0 &&
-    drives.every((d) => Boolean(d?.standby || d?.power_state === 'standby' || d?.state === 'standby'));
-  const aiStandby =
-    stats.ai_accel?.power_state === 'D3' || stats.ai_accel?.state === 'standby' || stats.ai_accel?.status === 'standby';
-  const standby = !indexing && (allDrivesStandby || aiStandby);
-  const alert =
-    (Number(stats.security_attention) || 0) > 0 ||
-    (Number(stats.alerts_count) || 0) > 0 ||
-    stats.health === 'degraded' ||
-    stats.health === 'critical';
-  return { indexing, standby, alert };
+  const disks = Array.isArray(stats.disks) ? stats.disks : [];
+  const allDisksStandby =
+    disks.length > 0 &&
+    disks.every((d) => Boolean(d?.standby || d?.health === 'standby' || d?.power_state === 'standby'));
+  const npuStandby = stats.npu?.power_state === 'D3' || stats.npu?.state === 'standby';
+  const gpuStandby = stats.gpu?.power_state === 'D3' || stats.gpu?.state === 'standby';
+  const standby = !aiActive && !indexing && (allDisksStandby || npuStandby || gpuStandby);
+  const diskAlert = disks.some((d) => d?.health === 'warn' || d?.health === 'crit');
+  const statusAlert = /\b(?:ALERT|WARN|CRIT|DEGRADED)\b/i.test(String(stats.status || ''));
+  const defaultPwdAlert = Boolean(stats.security?.is_default_password);
+  const alert = diskAlert || statusAlert || defaultPwdAlert || topbarSecurityAttention(doc);
+  return { aiActive, indexing, standby, alert };
 }
 
 /** Opens Kib's window on its chat. */
@@ -178,31 +191,31 @@ export function initKibBuddy(doc = document) {
   const labelEl = /** @type {HTMLElement | null} */ (btn.querySelector('.kib-buddy-label'));
   if (labelEl) labelEl.textContent = label;
 
-  const stateCtx = { busy: false, indexing: false, standby: false, alert: false };
+  const stateCtx = { busy: false, aiActive: false, indexing: false, standby: false, alert: false, secAlert: false };
+  const resetEyes = () => {
+    btn.style.removeProperty('--kb-eye-x');
+    btn.style.removeProperty('--kb-eye-y');
+  };
   const syncState = () => {
     const res = deriveKibState(stateCtx);
     btn.dataset.state = res.state;
     if (res.alert) btn.dataset.alert = '1';
     else delete btn.dataset.alert;
-    if (res.state === 'standby' || res.state === 'indexing') {
-      btn.style.removeProperty('--kb-eye-x');
-      btn.style.removeProperty('--kb-eye-y');
-    }
+    if (res.state === 'standby' || res.state === 'indexing') resetEyes();
   };
   syncState();
 
-  const applyLook = (look, persistCache = false) => {
+  const applyLook = (look, persistCache = false, ownerId = '') => {
     const normalized = {
       style: normalizeKibStyle(look?.style),
       season: normalizeKibSeason(look?.season),
     };
-    if (persistCache) writeCachedKibLook(normalized);
+    if (persistCache) writeCachedKibLook(normalized, ownerId);
     applyKibArt(btn, normalized);
   };
 
-  // Apply cached skin/season immediately, then let account preferences supersede when loaded.
-  const cached = readCachedKibLook();
-  applyLook(cached, false);
+  // Apply cached skin/season immediately for the active owner, then let account preferences supersede.
+  applyLook(readCachedKibLook(), false);
 
   btn.addEventListener('click', () => {
     btn.classList.remove('is-tapped');
@@ -215,10 +228,6 @@ export function initKibBuddy(doc = document) {
   });
 
   // Clamped pointer-tracking eyes (skipped on reduced-motion, eco mode, standby or indexing)
-  const resetEyes = () => {
-    btn.style.removeProperty('--kb-eye-x');
-    btn.style.removeProperty('--kb-eye-y');
-  };
   btn.addEventListener('pointermove', (e) => {
     if (prefersReducedMotion()) return;
     if (doc.body?.getAttribute('data-performance-mode') === 'eco') return;
@@ -236,12 +245,20 @@ export function initKibBuddy(doc = document) {
   btn.addEventListener('pointerleave', resetEyes);
   btn.addEventListener('blur', resetEyes);
 
+  let lastUserId = '';
   const followUser = (/** @type {any} */ u) => {
     if (!u) return;
+    const uid = String(u.id || u.username || '');
+    if (uid && uid !== lastUserId) {
+      lastUserId = uid;
+      stateCtx.busy = false;
+      resetEyes();
+      syncState();
+    }
     const kib = u.preferences?.kib || {};
     btn.hidden = kib.buddy === false;
     KibotoEventBus.emit('boot:shown', { name: 'nokib', shown: btn.hidden });
-    applyLook({ style: kib.style, season: kib.season }, true);
+    applyLook({ style: kib.style, season: kib.season }, true, uid);
   };
   followUser(/** @type {any} */ (globalThis).kibotoUser);
 
@@ -272,20 +289,33 @@ export function initKibBuddy(doc = document) {
     syncState();
   });
   sub('stats:updated', (/** @type {any} */ stats) => {
-    const sig = signalsFromStats(stats);
+    const sig = signalsFromStats(stats, doc);
+    stateCtx.aiActive = sig.aiActive;
     stateCtx.indexing = sig.indexing;
     stateCtx.standby = sig.standby;
     stateCtx.alert = sig.alert;
     syncState();
   });
+  sub('security:badge-refresh', (/** @type {any} */ payload) => {
+    if (payload && typeof payload === 'object' && typeof payload.attention === 'boolean') {
+      stateCtx.secAlert = payload.attention;
+    } else {
+      stateCtx.secAlert = topbarSecurityAttention(doc);
+    }
+    syncState();
+  });
   sub('auth:logout', () => {
     clearCachedKibLook();
+    lastUserId = '';
     stateCtx.busy = false;
+    stateCtx.aiActive = false;
     stateCtx.indexing = false;
     stateCtx.standby = false;
     stateCtx.alert = false;
+    stateCtx.secAlert = false;
     resetEyes();
     syncState();
+    applyLook({ style: DEFAULT_KIB_STYLE, season: DEFAULT_KIB_SEASON }, false);
   });
 
   return btn;

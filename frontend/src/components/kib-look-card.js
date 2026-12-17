@@ -20,6 +20,9 @@ import '../styles/kib-customizer-lazy.css';
 const CHECK_SVG =
   '<svg class="ic ic-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12l5 5 9-10"/></svg>';
 
+let _saveSeq = 0;
+let _saveQueue = Promise.resolve();
+
 /** Localized display name for each of the 12 Kib skins (literal t() calls stay inside settings locale part). */
 function styleLabel(id) {
   switch (id) {
@@ -62,52 +65,70 @@ export function currentKibLookPrefs() {
   };
 }
 
-/** Saves a partial change into preferences.kib with optimistic live update and rollback on error. */
+/**
+ * Serialized partial save into preferences.kib with optimistic live update.
+ * Uses a monotonic save token so a stale failed PUT never rolls back a newer edit.
+ */
 export async function saveKibLookChange(change) {
   const u = /** @type {any} */ (globalThis).kibotoUser;
   const before = { ...(u?.preferences?.kib || {}) };
+  /** @type {Record<string, any>} */
+  const partial = {};
+  if (change.style !== undefined) partial.style = normalizeKibStyle(change.style);
+  if (change.season !== undefined) partial.season = normalizeKibSeason(change.season);
+  if (change.buddy !== undefined) partial.buddy = Boolean(change.buddy);
+
   const next = {
     style: DEFAULT_KIB_STYLE,
     season: DEFAULT_KIB_SEASON,
     buddy: true,
     ...before,
-    ...change,
+    ...partial,
   };
-  next.style = normalizeKibStyle(next.style);
-  next.season = normalizeKibSeason(next.season);
 
-  const applyLocal = (k) => {
+  const token = ++_saveSeq;
+
+  const applyLocal = (k, emitChange = true) => {
     if (u) u.preferences = { ...(u.preferences || {}), kib: k };
     const buddyEl = document.getElementById('kib-buddy');
     if (buddyEl) buddyEl.hidden = k.buddy === false;
     const kibsBuddy = /** @type {HTMLInputElement | null} */ (document.getElementById('kibs-buddy'));
     if (kibsBuddy) kibsBuddy.checked = k.buddy !== false;
     KibotoEventBus.emit('boot:shown', { name: 'nokib', shown: k.buddy === false });
-    KibotoEventBus.emit('kib:look-changed', {
-      style: k.style,
-      season: k.season,
-      buddy: k.buddy !== false,
-    });
+    if (emitChange) {
+      KibotoEventBus.emit('kib:look-changed', {
+        style: k.style,
+        season: k.season,
+        buddy: k.buddy !== false,
+      });
+    }
   };
 
   applyLocal(next);
-  try {
-    await api.put('/api/auth/me/preferences', { kib: next });
-  } catch (err) {
-    applyLocal({
-      style: DEFAULT_KIB_STYLE,
-      season: DEFAULT_KIB_SEASON,
-      buddy: true,
-      ...before,
-    });
-    showToast(
-      t('kiblook.save_failed', 'Could not save Kib look: {error}', {
-        error: /** @type {any} */ (err)?.message || '',
-      }),
-      'error'
-    );
-    throw err;
-  }
+
+  const run = _saveQueue.then(async () => {
+    try {
+      await api.put('/api/auth/me/preferences', { kib: partial });
+    } catch (err) {
+      if (token === _saveSeq) {
+        applyLocal({
+          style: DEFAULT_KIB_STYLE,
+          season: DEFAULT_KIB_SEASON,
+          buddy: true,
+          ...before,
+        });
+      }
+      showToast(
+        t('kiblook.save_failed', 'Could not save Kib look: {error}', {
+          error: /** @type {any} */ (err)?.message || '',
+        }),
+        'error'
+      );
+      throw err;
+    }
+  });
+  _saveQueue = run.catch(() => {});
+  return run;
 }
 
 /** Scrolls Settings -> Look to the Kib card and briefly highlights it. */
@@ -156,9 +177,11 @@ export function initKibLookCard(root = document) {
   if (!card || !grid) return null;
 
   let activeFilter = 'all';
+  let renderedSeason = '';
 
   const renderGrid = () => {
     const prefs = currentKibLookPrefs();
+    renderedSeason = prefs.season;
     const frag = root.createDocumentFragment();
     const tag2d = t('kiblook.badge_2d', '2D');
     const tag3d = t('kiblook.badge_3d', '3D');
@@ -204,14 +227,15 @@ export function initKibLookCard(root = document) {
     grid.replaceChildren(frag);
   };
 
-  const syncControls = (rerenderPreviews = false) => {
+  const syncControls = (forceRerender = false) => {
     const prefs = currentKibLookPrefs();
     if (buddyToggle) buddyToggle.checked = prefs.buddy;
     if (seasonSelect) seasonSelect.value = prefs.season;
-    if (rerenderPreviews || !grid.childElementCount) {
+    if (forceRerender || !grid.childElementCount || renderedSeason !== prefs.season) {
       renderGrid();
       return;
     }
+    // Update active state in place so keyboard focus stays on the selected radio card
     grid.querySelectorAll('.kib-skin-card').forEach((el) => {
       const b = /** @type {HTMLElement} */ (el);
       const isActive = b.dataset.kibStyle === prefs.style;
@@ -254,10 +278,10 @@ export function initKibLookCard(root = document) {
     });
 
     KibotoEventBus.on?.('session:user', () => syncControls(true));
-    KibotoEventBus.on?.('kib:look-changed', () => syncControls(true));
+    KibotoEventBus.on?.('kib:look-changed', () => syncControls(false));
   }
 
-  syncControls(true);
+  syncControls(false);
 
   if (_pendingFocus) {
     _pendingFocus = false;

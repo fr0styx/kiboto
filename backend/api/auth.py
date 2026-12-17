@@ -1590,6 +1590,11 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
     refused = _merge_desktop(prefs, changes)
     if refused is not None:
         return refused
+    if req.kib is not None:
+        raw_kib = prefs.get("kib")
+        cur_kib: dict[str, Any] = raw_kib if isinstance(raw_kib, dict) else {}
+        merged_kib = {**KibPrefs().model_dump(), **cur_kib, **req.kib.model_dump(exclude_unset=True)}
+        changes["kib"] = KibPrefs.model_validate(merged_kib).model_dump()
     prefs.update(changes)
     update_user_profile(user["id"], preferences=prefs)
     if "events_seen" in changes:  # every entry marked read: a warning the front screen held lets go

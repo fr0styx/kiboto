@@ -340,4 +340,6 @@
 .kib-nf-eye { fill: var(--kib-nf-eye, #4ef0d8); }
 .kib-nf-led { fill: var(--kib-nf-led, var(--c-accent)); }
 .kib-buddy-label { position: absolute; left: 50%; bottom: calc(100% + 10px); opacity: 0; transform: translate(-50%, 4px); padding: 5px 11px; border-radius: 999px; border: 1px solid var(--kb-line-12); background: var(--lt-b-0e1c1ee0, rgba(14, 28, 30, 0.88)); box-shadow: var(--kb-elev-2); color: var(--kb-text-strong); font-size: var(--kb-fs-xs, 0.8125rem); font-weight: 600; white-space: nowrap; pointer-events: none; z-index: var(--z-dock-tooltip, 6100); }
+.os-dock-container.dock-pos-left .kib-buddy { align-self: center; }
+@media (max-width: 768px) { .kib-buddy { display: none; } }
 body.mobile-mode .kib-buddy, body.phone-shell .kib-buddy { display: none; }

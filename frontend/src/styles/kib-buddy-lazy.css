@@ -28,10 +28,6 @@
 .os-dock-container.dock-pos-top .kib-buddy-label { left: 50%; top: calc(100% + 10px); bottom: auto; transform: translate(-50%, -4px); }
 .os-dock-container.dock-pos-top .kib-buddy:hover .kib-buddy-label,
 .os-dock-container.dock-pos-top .kib-buddy:focus-visible .kib-buddy-label { transform: translate(-50%, 0); }
-@keyframes kib-buddy-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }
-@keyframes kib-buddy-blink { 0%, 93%, 97%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.12); } }
-@keyframes kib-buddy-led { 0%, 100% { opacity: 0.62; } 50% { opacity: 1; } }
-@keyframes kib-buddy-tap { 0% { transform: scale(1.08, 0.9); } 45% { transform: translateY(-6px) scale(0.96, 1.05); } 100% { transform: none; } }
 
 .kib-buddy .kb-ring {
   opacity: 0;
@@ -48,8 +44,8 @@
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
-/* Valentine heart eyes replace default pill eyes while idle, smile arcs still take over on hover */
-.kib-buddy-art[data-season="valentine"] .kb-pill {
+/* Valentine heart eyes & summer shades hide pill eyes (specificity beats standby) */
+.kib-buddy .kib-buddy-art:is([data-season="valentine"], [data-season="summer"]) .kb-pill {
   opacity: 0;
 }
 .kib-buddy:hover .kib-buddy-art[data-season="valentine"] .kb-val-hearts,
@@ -63,33 +59,33 @@
   transition: transform 0.14s ease-out;
 }
 
-/* Real NAS / AI States */
-.kib-buddy[data-state="thinking"] .kb-ring {
+/* Real NAS / AI States (wrapped in :where() for low specificity so reduced-motion & eco freeze cleanly) */
+:where(.kib-buddy[data-state="thinking"]) .kb-ring {
   opacity: 1;
   animation: kib-ring-spin 2.4s linear infinite;
 }
 
-.kib-buddy[data-state="standby"] .kb-body {
+:where(.kib-buddy[data-state="standby"]) .kb-body {
   animation: kib-buddy-breathe-slow 7s ease-in-out infinite;
 }
-.kib-buddy[data-state="standby"] .kb-pill {
+:where(.kib-buddy[data-state="standby"]) .kb-pill {
   transform-box: fill-box;
   transform-origin: center;
   transform: scaleY(0.45);
   opacity: 0.72;
   animation: none;
 }
-.kib-buddy[data-state="standby"] .kb-eye {
+:where(.kib-buddy[data-state="standby"]) .kb-eye {
   animation: none;
 }
-.kib-buddy[data-state="standby"] .kb-eyes {
+:where(.kib-buddy[data-state="standby"]) .kb-eyes {
   transform: none;
 }
 
-.kib-buddy[data-state="indexing"] .kb-eyes {
+:where(.kib-buddy[data-state="indexing"]) .kb-eyes {
   animation: kib-eye-scan 2.2s ease-in-out infinite;
 }
-.kib-buddy[data-state="indexing"] .kb-led {
+:where(.kib-buddy[data-state="indexing"]) .kb-led {
   animation: kib-led-index 1.1s ease-in-out infinite;
 }
 
@@ -100,86 +96,68 @@
 }
 
 /* Seasonal prop micro-animations */
-.kib-buddy-art .kb-snow {
+:where(.kib-buddy-art) .kb-snow {
   animation: kib-snow-drift 3.4s ease-in-out infinite;
 }
-.kib-buddy-art .kb-snow-2 {
+:where(.kib-buddy-art) .kb-snow-2 {
   animation-delay: -1.1s;
 }
-.kib-buddy-art .kb-snow-3 {
+:where(.kib-buddy-art) .kb-snow-3 {
   animation-delay: -2.2s;
 }
-.kib-buddy-art .kb-spark {
+:where(.kib-buddy-art) .kb-spark {
   transform-box: fill-box;
   transform-origin: center;
   animation: kib-spark-twinkle 2.8s ease-in-out infinite;
 }
-.kib-buddy-art .kb-spark-2 {
+:where(.kib-buddy-art) .kb-spark-2 {
   animation-delay: -1.4s;
 }
-.kib-buddy-art .kb-sway {
+:where(.kib-buddy-art) .kb-sway {
   transform-box: fill-box;
   transform-origin: center;
   animation: kib-prop-sway 4.4s ease-in-out infinite;
 }
 
-@keyframes kib-ring-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-@keyframes kib-buddy-breathe-slow {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-1.5px); }
-}
-@keyframes kib-eye-scan {
-  0%, 100% { transform: translateX(-2.2px); }
-  50% { transform: translateX(2.2px); }
-}
-@keyframes kib-led-index {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 1; }
-}
-@keyframes kib-snow-drift {
-  0%, 100% { transform: translateY(0); opacity: 0.45; }
-  50% { transform: translateY(2.2px); opacity: 0.95; }
-}
-@keyframes kib-spark-twinkle {
-  0%, 100% { transform: scale(0.86); opacity: 0.55; }
-  50% { transform: scale(1.1); opacity: 1; }
-}
-@keyframes kib-prop-sway {
-  0%, 100% { transform: rotate(-3deg); }
-  50% { transform: rotate(4deg); }
-}
+@keyframes kib-buddy-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }
+@keyframes kib-buddy-blink { 0%, 93%, 97%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.12); } }
+@keyframes kib-buddy-led { 0%, 100% { opacity: 0.62; } 50% { opacity: 1; } }
+@keyframes kib-buddy-tap { 0% { transform: scale(1.08, 0.9); } 45% { transform: translateY(-6px) scale(0.96, 1.05); } 100% { transform: none; } }
+@keyframes kib-ring-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes kib-buddy-breathe-slow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+@keyframes kib-eye-scan { 0%, 100% { transform: translateX(-2.2px); } 50% { transform: translateX(2.2px); } }
+@keyframes kib-led-index { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+@keyframes kib-snow-drift { 0%, 100% { transform: translateY(0); opacity: 0.45; } 50% { transform: translateY(2.2px); opacity: 0.95; } }
+@keyframes kib-spark-twinkle { 0%, 100% { transform: scale(0.86); opacity: 0.55; } 50% { transform: scale(1.1); opacity: 1; } }
+@keyframes kib-prop-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
 
+/* Reduced motion & Eco mode: higher specificity beats all state/hover animations cleanly */
 @media (prefers-reduced-motion: reduce) {
-  .kib-buddy,
-  .kib-buddy .kb-ring,
-  .kib-buddy .kb-body,
-  .kib-buddy .kb-eye,
-  .kib-buddy.is-tapped .kb-body,
-  .kib-buddy .kb-eyes,
-  .kib-buddy .kb-led,
-  .kib-buddy-art .kb-snow,
-  .kib-buddy-art .kb-spark,
-  .kib-buddy-art .kb-sway {
+  .os-dock-container .kib-buddy,
+  .os-dock-container .kib-buddy:hover,
+  .os-dock-container .kib-buddy:focus-visible,
+  .os-dock-container.dock-pos-left .kib-buddy:hover,
+  .os-dock-container.dock-pos-left .kib-buddy:focus-visible,
+  .os-dock-container.dock-pos-top .kib-buddy:hover,
+  .os-dock-container.dock-pos-top .kib-buddy:focus-visible {
     animation: none;
+    transition: none;
+    transform: none;
   }
-  .kib-buddy .kb-eyes {
+  .os-dock-container .kib-buddy :is(.kb-ring, .kb-body, .kb-eye, .kb-eyes, .kb-led, .kb-snow, .kb-spark, .kb-sway),
+  .os-dock-container .kib-buddy.is-tapped .kb-body {
+    animation: none;
+    transition: none;
+  }
+  .os-dock-container .kib-buddy .kb-eyes {
     transform: none;
   }
 }
 
-body[data-performance-mode="eco"] .kib-buddy .kb-ring,
-body[data-performance-mode="eco"] .kib-buddy .kb-body,
-body[data-performance-mode="eco"] .kib-buddy .kb-eye,
-body[data-performance-mode="eco"] .kib-buddy .kb-eyes,
-body[data-performance-mode="eco"] .kib-buddy .kb-led,
-body[data-performance-mode="eco"] .kib-buddy-art .kb-snow,
-body[data-performance-mode="eco"] .kib-buddy-art .kb-spark,
-body[data-performance-mode="eco"] .kib-buddy-art .kb-sway {
+body[data-performance-mode="eco"] .os-dock-container .kib-buddy :is(.kb-ring, .kb-body, .kb-eye, .kb-eyes, .kb-led, .kb-snow, .kb-spark, .kb-sway),
+body[data-performance-mode="eco"] .os-dock-container .kib-buddy.is-tapped .kb-body {
   animation: none;
 }
-body[data-performance-mode="eco"] .kib-buddy .kb-eyes {
+body[data-performance-mode="eco"] .os-dock-container .kib-buddy .kb-eyes {
   transform: none;
 }

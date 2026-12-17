@@ -134,8 +134,16 @@ function bindWindow(win) {
   on('close', () => hide(win, 'close'));
   on('max', () => win.classList.toggle('is-maximized'));
   const gear = () => (win.classList.contains('is-settings') ? closeKibSettings() : showKibSettings());
-  on('customize', () => {
-    /** @type {any} */ (window).openManagementSection?.('settings/you/look');
+  on('customize', async () => {
+    await Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look'));
+    const card = document.getElementById('mgmt-pane-kib-look');
+    if (card) {
+      card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('is-highlighted');
+      void card.offsetWidth;
+      card.classList.add('is-highlighted');
+      setTimeout(() => card.classList.remove('is-highlighted'), 1600);
+    }
     KibotoEventBus.emit('kib:focus-look');
   });
   on('settings', gear);

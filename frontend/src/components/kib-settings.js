@@ -47,10 +47,14 @@ export function myKibPrefs() {
   return { ...KIB_DEFAULTS, ...(u?.preferences?.kib || {}) };
 }
 
-/** Saves the person's settings (the server keeps the whole set at once). */
+let _kibSaveSeq = 0;
+let _kibSaveQueue = Promise.resolve();
+
+/** Saves the person's settings (serialized so a stale failed PUT never overwrites a newer edit). */
 export async function saveMyKib(change) {
   const before = myKibPrefs();
   const next = { ...before, ...change };
+  const token = ++_kibSaveSeq;
   // kept here at once, so a second change right after the first builds on it
   const u = /** @type {any} */ (globalThis).kibotoUser;
   const keep = (k) => {
@@ -61,13 +65,17 @@ export async function saveMyKib(change) {
     KibotoEventBus.emit('kib:look-changed', { style: k.style, season: k.season, buddy: k.buddy !== false });
   };
   keep(next);
-  try {
-    await api.put('/api/auth/me/preferences', { kib: next });
-  } catch (err) {
-    keep(before);
-    throw err;
-  }
-  return next;
+  const run = _kibSaveQueue.then(async () => {
+    try {
+      await api.put('/api/auth/me/preferences', { kib: next });
+    } catch (err) {
+      if (token === _kibSaveSeq) keep(before);
+      throw err;
+    }
+    return next;
+  });
+  _kibSaveQueue = run.catch(() => {});
+  return run;
 }
 
 /** A switch row: words on the left, the switch on the right. */
@@ -502,8 +510,16 @@ function bindPage(box, { may }) {
   on('[data-kibs="delete-all"]', 'click', () => import('./management/ai.js').then((m) => m.clearAllAiConversations()));
   on('#kibs-find', 'input', (e) => findSetting(box, /** @type {HTMLInputElement} */ (e.target).value));
   on('[data-kibs="experts"]', 'click', () => showExperts(box));
-  on('[data-kibs="customize-kib"]', 'click', () => {
-    /** @type {any} */ (window).openManagementSection?.('settings/you/look');
+  on('[data-kibs="customize-kib"]', 'click', async () => {
+    await Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look'));
+    const card = document.getElementById('mgmt-pane-kib-look');
+    if (card) {
+      card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('is-highlighted');
+      void card.offsetWidth;
+      card.classList.add('is-highlighted');
+      setTimeout(() => card.classList.remove('is-highlighted'), 1600);
+    }
     KibotoEventBus.emit('kib:focus-look');
   });
   box

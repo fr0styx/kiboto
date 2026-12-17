@@ -196,7 +196,9 @@ export function initDraggableDesktopIcons() {
         d.classList.contains('dock-autohide'))
     )
       return 24;
-    const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--workspace-inset-bottom'));
+    const dockRect = document.getElementById('os-dock')?.getBoundingClientRect?.();
+    const dh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-height'));
+    const px = dockRect && dockRect.height > 0 ? dockRect.height + 16 : Number.isFinite(dh) && dh > 0 ? dh + 16 : NaN;
     return Number.isFinite(px) && px > 0 ? Math.max(76, Math.round(px) + 12) : 84;
   };
 

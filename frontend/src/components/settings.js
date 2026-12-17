@@ -1388,7 +1388,6 @@ export function chooseTheme(themeId) {
 }
 
 export function initDesktopThemeControls() {
-  import('./kib-look-card.js').then((m) => m.initKibLookCard(document)).catch(() => {});
   const container = $('mgmt-pane-theme');
   if (!container) return;
 

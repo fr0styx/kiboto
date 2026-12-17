@@ -71,7 +71,7 @@ body.theme-oled {
 
 /* True black: windows, bars, the dock and widgets solid black with no glass, so an OLED screen
    switches those pixels off; cards inside sit just off black. It only changed the tab strip before. */
-body.theme-oled:not(.theme-light) :is(.os-window, .management-window, .smart-modal-window, .file-manager-window, .suite-navbar, .os-dock, .desktop-widget, .smart-modal-header, .os-window-header) {
+body.theme-oled:not(.theme-light) :is(.os-window, .management-window, .smart-modal-window, .file-manager-window, .suite-navbar, .os-dock, .kib-buddy, .desktop-widget, .smart-modal-header, .os-window-header) {
   /* !important like Eco mode: the windows set their glass with stronger selectors */
   background: var(--c-bg) !important;
   -webkit-backdrop-filter: none !important;
