@@ -2209,7 +2209,7 @@ export function initWidgets() {
     _weatherInterval = setInterval(() => fetchWeather(), 20 * 60 * 1000);
   }
 
-  let _aiHwHint = '';
+  _aiHwHint = '';
   const updateTopbarAiPill = (stats) => {
     if (!stats || (!stats.npu && !stats.gpu)) return;
     const npu = stats.npu || {};
@@ -2693,6 +2693,7 @@ export function initWidgets() {
   };
   KibotoEventBus.on('stats:updated', drawStats);
   _activeDrawStats = drawStats;
+  _activeTopbarAiUpdate = updateTopbarAiPill;
   if (!_resumeHooksInstalled && typeof document !== 'undefined') {
     _resumeHooksInstalled = true;
     const refreshVisible = () => {
@@ -2700,8 +2701,26 @@ export function initWidgets() {
       if (_config?.widgets?.clock !== false) updateClock();
       if (state.latestStats && _activeDrawStats) _activeDrawStats(state.latestStats);
     };
+    const onLangChanged = () => {
+      _aiHwHint = '';
+      const topText = document.getElementById('topbar-ai-accel-text');
+      if (topText) delete topText.dataset.aiDetailed;
+      if (state.latestStats && _activeTopbarAiUpdate) _activeTopbarAiUpdate(state.latestStats);
+    };
+    const resetTopbarAi = (clearText) => {
+      _aiHwHint = '';
+      const topText = document.getElementById('topbar-ai-accel-text');
+      if (topText) {
+        delete topText.dataset.aiDetailed;
+        delete topText.dataset.aiReindexing;
+        if (clearText) topText.textContent = '—';
+      }
+    };
     document.addEventListener('visibilitychange', refreshVisible);
     KibotoEventBus.on('phone:home-visible', refreshVisible);
+    if (typeof window !== 'undefined') window.addEventListener('kiboto:lang-changed', onLangChanged);
+    KibotoEventBus.on('auth:logout', () => resetTopbarAi(true));
+    KibotoEventBus.on('session:user', () => resetTopbarAi(false));
   }
   // this module loads after the page: the first numbers may have come before it listened, and are sent
   // again only when they change, so the ones already here are drawn now; without any yet, the ones
@@ -2715,6 +2734,8 @@ export function initWidgets() {
 
 let _resumeHooksInstalled = false;
 let _activeDrawStats = null;
+let _activeTopbarAiUpdate = null;
+let _aiHwHint = '';
 
 // The numbers the widgets read, kept in this tab only (sessionStorage) for the person signed in, so a
 // refresh shows them at once; at most 10 minutes old, and forgotten at every sign-in and sign-out and

@@ -280,4 +280,87 @@ describe('desktop topbar pills: uniform typography, UPS order & AI live status',
     expect(document.getElementById('topbar-ai-accel-text').textContent).toBe('NPU + GPU');
     document.documentElement.classList.remove('has-auth-session');
   });
+
+  it('clears aiDetailed and redraws the pill on kiboto:lang-changed', () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ events: [] });
+    initWidgets();
+    const topText = document.getElementById('topbar-ai-accel-text');
+    topText.textContent = 'NPU • Standby Safe';
+    topText.dataset.aiDetailed = '1';
+
+    state.latestStats = { npu: { present: true, util_pct: 50 }, gpu: { present: false } };
+    const bootAi = vi.fn();
+    const off = KibotoEventBus.on('boot:ai', bootAi);
+    window.dispatchEvent(new Event('kiboto:lang-changed'));
+    off();
+
+    expect(topText.dataset.aiDetailed).toBeUndefined();
+    expect(topText.textContent).toBe('NPU RUN');
+    expect(bootAi.mock.calls.map(([v]) => v)).toEqual(['NPU']);
+  });
+
+  it('resets topbar AI state on auth:logout and session:user without leaking listeners across initWidgets()', () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ events: [] });
+    localStorage.setItem('kiboto_desktop_owner', 'u-alice');
+    initWidgets();
+    initWidgets(); // repeated calls must not register duplicate listeners
+
+    const topText = document.getElementById('topbar-ai-accel-text');
+    emitStats({ npu: { present: true, util_pct: 0 }, gpu: { present: true, util_pct: 0 } });
+    expect(readHints().ai).toBe('NPU + GPU');
+
+    topText.textContent = 'NPU • Standby Safe';
+    topText.dataset.aiDetailed = '1';
+    topText.dataset.aiReindexing = '1';
+
+    // Logout resets text to em-dash, clears dataset flags, and resets _aiHwHint
+    KibotoEventBus.emit('auth:logout');
+    expect(topText.textContent).toBe('—');
+    expect(topText.dataset.aiDetailed).toBeUndefined();
+    expect(topText.dataset.aiReindexing).toBeUndefined();
+
+    // Switching to a new user clears flags and allows boot:ai to be emitted once for the new owner
+    localStorage.setItem('kiboto_desktop_owner', 'u-bob');
+    topText.textContent = 'NPU • Standby Safe';
+    topText.dataset.aiDetailed = '1';
+    topText.dataset.aiReindexing = '1';
+    KibotoEventBus.emit('session:user', { username: 'bob' });
+    expect(topText.dataset.aiDetailed).toBeUndefined();
+    expect(topText.dataset.aiReindexing).toBeUndefined();
+
+    const bootAi = vi.fn();
+    const off = KibotoEventBus.on('boot:ai', bootAi);
+    emitStats({ npu: { present: true, util_pct: 0 }, gpu: { present: true, util_pct: 0 } });
+    off();
+    expect(topText.textContent).toBe('NPU + GPU');
+    expect(bootAi).toHaveBeenCalledTimes(1);
+    expect(readHints().ai).toBe('NPU + GPU');
+  });
+
+  it('guards in-flight fetchAndRenderAiStatus() during re-indexing and keeps aiDetailed on idle updateAiReindexProgress()', async () => {
+    const topText = document.getElementById('topbar-ai-accel-text');
+    topText.textContent = 'Re-indexing 45% • 20s';
+    topText.dataset.aiReindexing = '1';
+
+    vi.spyOn(api, 'get').mockResolvedValue({
+      status: 'ok',
+      hardware: { tier_number: 1, name: 'Intel AI Boost NPU' },
+      config: { respect_standby: true },
+      index_stats: { total_files: 42, total_chunks: 120, total_photos: 5 },
+      sync_progress: { state: 'idle' },
+      reindex_status: { status: 'idle' },
+    });
+    await fetchAndRenderAiStatus();
+    expect(topText.textContent).toBe('Re-indexing 45% • 20s');
+    expect(topText.dataset.aiDetailed).toBeUndefined();
+    expect(topText.dataset.aiReindexing).toBe('1');
+
+    // Idle updateAiReindexProgress() when NOT re-indexing must not wipe aiDetailed
+    delete topText.dataset.aiReindexing;
+    topText.textContent = 'NPU • Standby Safe';
+    topText.dataset.aiDetailed = '1';
+    updateAiReindexProgress({ status: 'idle', total: 0, completed: 0 });
+    expect(topText.dataset.aiDetailed).toBe('1');
+    expect(topText.textContent).toBe('NPU • Standby Safe');
+  });
 });

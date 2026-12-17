@@ -1800,7 +1800,9 @@ export async function fetchAndRenderAiStatus() {
     const topLabel = document.getElementById('topbar-ai-accel-label');
     const topDot = document.getElementById('topbar-ai-accel-dot');
     const topPill = document.getElementById('topbar-ai-accel-pill');
-    const isReindexing = Boolean(reindexStatus && reindexStatus.status === 'running');
+    const isReindexing = Boolean(
+      (reindexStatus && reindexStatus.status === 'running') || _reindexPollTimer || topText?.dataset.aiReindexing
+    );
     if (topText && !isReindexing) {
       topText.textContent =
         cfg.respect_standby === false ? tierShort : t('ait.standby_safe', '{tier} • Standby Safe', { tier: tierShort });
@@ -3440,7 +3442,7 @@ export function updateAiReindexProgress(data) {
       sidebarBadge.textContent = 'NPU/GPU';
       delete sidebarBadge.dataset.reindexing;
     }
-    if (topText) {
+    if (topText && topText.dataset.aiReindexing) {
       delete topText.dataset.aiDetailed;
       delete topText.dataset.aiReindexing;
     }
