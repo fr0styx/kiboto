@@ -112,5 +112,10 @@
   "de-sync": 4500,
   "zh-sync": 4500,
   "fr-sync": 4500,
-  "es-sync": 4500
+  "es-sync": 4500,
+  "en-docs": 6500,
+  "de-docs": 6500,
+  "zh-docs": 6500,
+  "fr-docs": 6500,
+  "es-docs": 6500
 }

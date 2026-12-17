@@ -47,6 +47,7 @@ export const PARTS = {
   notes: ['src/components/notes-app/notes-app.js'],
   papers: ['src/components/papers-app/papers-app.js'],
   sync: ['src/components/sync-app/sync-app.js'],
+  docs: ['src/components/docs-app/docs-app.js'],
   videos: ['src/components/videos/videos-app.js'],
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
 };

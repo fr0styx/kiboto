@@ -11708,6 +11708,213 @@
     "title": "DlnaSettings",
     "type": "object"
    },
+   "DocCreateRequest": {
+    "properties": {
+     "blank": {
+      "default": false,
+      "title": "Blank",
+      "type": "boolean"
+     },
+     "content": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content"
+     },
+     "folder": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Folder",
+      "type": "string"
+     },
+     "format_hint": {
+      "default": "",
+      "maxLength": 16,
+      "title": "Format Hint",
+      "type": "string"
+     },
+     "kind": {
+      "default": "doc",
+      "enum": [
+       "doc",
+       "sheet",
+       "deck"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "folder",
+     "name"
+    ],
+    "title": "DocCreateRequest",
+    "type": "object"
+   },
+   "DocOpenResponse": {
+    "properties": {
+     "content": {
+      "title": "Content",
+      "type": "string"
+     },
+     "dirs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dirs",
+      "type": "array"
+     },
+     "etag": {
+      "title": "Etag",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "doc",
+       "sheet",
+       "deck"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "mtime_ns": {
+      "title": "Mtime Ns",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "sheet": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SheetPayload"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "slides": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slides"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     },
+     "versions_count": {
+      "default": 0,
+      "title": "Versions Count",
+      "type": "integer"
+     },
+     "writable": {
+      "title": "Writable",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "kind",
+     "content",
+     "size",
+     "mtime_ns",
+     "etag",
+     "writable"
+    ],
+    "title": "DocOpenResponse",
+    "type": "object"
+   },
+   "DocSaveRequest": {
+    "properties": {
+     "content": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content"
+     },
+     "expected_etag": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected Etag"
+     },
+     "force": {
+      "default": false,
+      "title": "Force",
+      "type": "boolean"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     },
+     "rows": {
+      "anyOf": [
+       {
+        "items": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rows"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "DocSaveRequest",
+    "type": "object"
+   },
    "DockerActionRequest": {
     "properties": {
      "action": {
@@ -12111,6 +12318,50 @@
      }
     },
     "title": "DockerUpdatePolicyRequest",
+    "type": "object"
+   },
+   "DocsStatusResponse": {
+    "properties": {
+     "engine": {
+      "$ref": "#/components/schemas/EngineStatusResponse"
+     },
+     "extensions": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Extensions",
+      "type": "object"
+     },
+     "formats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Formats",
+      "type": "array"
+     },
+     "max_bytes": {
+      "default": 2097152,
+      "title": "Max Bytes",
+      "type": "integer"
+     },
+     "recent_count": {
+      "default": 0,
+      "title": "Recent Count",
+      "type": "integer"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "engine"
+    ],
+    "title": "DocsStatusResponse",
     "type": "object"
    },
    "DownloadOfficialIsoResponse": {
@@ -12752,6 +13003,55 @@
      }
     },
     "title": "EnergyPriceIn",
+    "type": "object"
+   },
+   "EngineStatusResponse": {
+    "properties": {
+     "app_center_id": {
+      "default": "office-suite",
+      "title": "App Center Id",
+      "type": "string"
+     },
+     "container_name": {
+      "default": "",
+      "title": "Container Name",
+      "type": "string"
+     },
+     "engine": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Engine"
+     },
+     "installed": {
+      "default": false,
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "label": {
+      "default": "",
+      "title": "Label",
+      "type": "string"
+     },
+     "running": {
+      "default": false,
+      "title": "Running",
+      "type": "boolean"
+     },
+     "supported_heavy_formats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Supported Heavy Formats",
+      "type": "array"
+     }
+    },
+    "title": "EngineStatusResponse",
     "type": "object"
    },
    "EnvelopeIn": {
@@ -13411,6 +13711,71 @@
      }
     },
     "title": "ExecuteVmActionResponseWarningsItemParams",
+    "type": "object"
+   },
+   "ExportCsvRequest": {
+    "properties": {
+     "delimiter": {
+      "default": ",",
+      "enum": [
+       ",",
+       "\t",
+       ";"
+      ],
+      "title": "Delimiter",
+      "type": "string"
+     },
+     "name": {
+      "default": "spreadsheet.csv",
+      "maxLength": 255,
+      "title": "Name",
+      "type": "string"
+     },
+     "rows": {
+      "items": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "title": "ExportCsvRequest",
+    "type": "object"
+   },
+   "ExportCsvResponse": {
+    "properties": {
+     "col_count": {
+      "title": "Col Count",
+      "type": "integer"
+     },
+     "csv": {
+      "title": "Csv",
+      "type": "string"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string"
+     },
+     "row_count": {
+      "title": "Row Count",
+      "type": "integer"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "filename",
+     "csv",
+     "row_count",
+     "col_count"
+    ],
+    "title": "ExportCsvResponse",
     "type": "object"
    },
    "ExportUserDataResponse": {
@@ -70367,6 +70732,62 @@
     "title": "ReauthIn",
     "type": "object"
    },
+   "RecentDocItem": {
+    "properties": {
+     "kind": {
+      "enum": [
+       "doc",
+       "sheet",
+       "deck"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "size": {
+      "default": 0,
+      "title": "Size",
+      "type": "integer"
+     },
+     "updated_at": {
+      "default": 0.0,
+      "title": "Updated At",
+      "type": "number"
+     }
+    },
+    "required": [
+     "path",
+     "name",
+     "kind"
+    ],
+    "title": "RecentDocItem",
+    "type": "object"
+   },
+   "RecentDocsResponse": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/RecentDocItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "status": {
+      "default": "ok",
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "title": "RecentDocsResponse",
+    "type": "object"
+   },
    "RecoveryKeyIn": {
     "properties": {
      "recovery_key": {
@@ -73997,6 +74418,37 @@
      }
     },
     "title": "SharedPatch",
+    "type": "object"
+   },
+   "SheetPayload": {
+    "properties": {
+     "delimiter": {
+      "default": ",",
+      "title": "Delimiter",
+      "type": "string"
+     },
+     "format": {
+      "default": "ksheet",
+      "enum": [
+       "ksheet",
+       "csv",
+       "tsv"
+      ],
+      "title": "Format",
+      "type": "string"
+     },
+     "rows": {
+      "items": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "title": "SheetPayload",
     "type": "object"
    },
    "SmartAlbumChange": {
@@ -104479,6 +104931,281 @@
     ],
     "x-required-scopes": [
      "containers:read"
+    ]
+   }
+  },
+  "/api/v1/docs/create": {
+   "post": {
+    "description": "Creates a new native Document, Spreadsheet, or Presentation inside a user share.",
+    "operationId": "post_docs_create_api_v1_docs_create_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocCreateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocOpenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docs Create",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/docs/engine": {
+   "get": {
+    "description": "Checks whether an optional heavy office engine (Collabora/OnlyOffice) is installed or running.",
+    "operationId": "get_docs_engine_api_v1_docs_engine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EngineStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Docs Engine",
+    "tags": [
+     "Docs"
+    ]
+   }
+  },
+  "/api/v1/docs/export-csv": {
+   "post": {
+    "description": "Exports a spreadsheet grid to RFC 4180 CSV or TSV text.",
+    "operationId": "post_docs_export_csv_api_v1_docs_export_csv_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExportCsvRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExportCsvResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docs Export Csv",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view",
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/docs/open": {
+   "get": {
+    "description": "Opens a native Document, Spreadsheet, or Presentation from a user share.",
+    "operationId": "get_docs_open_api_v1_docs_open_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "maxLength": 4096,
+       "minLength": 1,
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocOpenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Docs Open",
+    "tags": [
+     "Docs"
+    ]
+   }
+  },
+  "/api/v1/docs/recent": {
+   "get": {
+    "description": "Returns the signed-in user's recent documents from system disk without waking storage drives.",
+    "operationId": "get_docs_recent_api_v1_docs_recent_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecentDocsResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Docs Recent",
+    "tags": [
+     "Docs"
+    ]
+   }
+  },
+  "/api/v1/docs/save": {
+   "put": {
+    "description": "Atomically saves a native Document, Spreadsheet, or Presentation with ETag conflict checks.",
+    "operationId": "put_docs_save_api_v1_docs_save_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocSaveRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocOpenResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Docs Save",
+    "tags": [
+     "Docs"
+    ],
+    "x-required-scopes": [
+     "system:config",
+     "shares:user_write",
+     "shares:manage",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/docs/status": {
+   "get": {
+    "description": "Returns native Docs capabilities, recent count, and optional office engine state.",
+    "operationId": "get_docs_status_api_v1_docs_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocsStatusResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Docs Status",
+    "tags": [
+     "Docs"
     ]
    }
   },

@@ -90,6 +90,7 @@ export const ROUTE_ROLES_OUT = {
   'sync/cloud': ['kid', 'guest'],
   'sync/devices': ['kid', 'guest'],
   'sync/conflicts': ['kid', 'guest'],
+  docs: ['guest'],
   links: ['kid', 'guest'],
   'drives/damaged': ['kid', 'guest'], // a kid never sees the damaged files; a guest changes nothing (mkt-b)
   general: ['kid', 'guest'], // Settings shows kids and guests only You (setui-a); About is the household's
