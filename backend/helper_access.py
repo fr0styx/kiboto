@@ -216,6 +216,7 @@ READ_AREAS = (
     "/api/history",
     "/api/health",
     "/api/metrics",
+    "/api/monitor",
     "/api/setup/checklist",
     "/api/system",
     "/api/storage",

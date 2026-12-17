@@ -42,6 +42,7 @@ export const PARTS = {
   settings: ['src/components/management.js', 'src/windows/management-window.html'],
   terminal: ['src/components/terminal-app/terminal-app.js'],
   contacts: ['src/components/contacts-app/contacts-app.js'],
+  monitor: ['src/components/monitor-app/monitor-app.js'],
   videos: ['src/components/videos/videos-app.js'],
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
 };

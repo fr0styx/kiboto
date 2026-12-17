@@ -78,6 +78,7 @@ SEGMENTS: dict[str, str] = {
     "cloud": "files",
     "calendar": "files",
     "contacts": "files",
+    "monitor": "system",
     "media": "media",
     "photos": "media",
     "videos": "media",

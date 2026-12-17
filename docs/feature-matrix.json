@@ -402,6 +402,14 @@
           "note": "Private My Contacts and shared Household address books (kids read-only, guests excluded) with 30-day Recently Deleted, duplicate finder and merge, .vcf import/export, upcoming birthdays, and CardDAV phone sync on the system disk without waking drives."
         },
         {
+          "id": "system_monitor",
+          "name": "System Monitor app",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Real-time CPU, memory, network, kernel PSI pressure, 1h–30d history charts, host processes and running apps, zero-wake /proc/diskstats drive I/O and ZFS ARC cache telemetry, and active SMB/NFS sessions (admin SMB disconnect on Kiboto OS). Accessible to adults and admins; desktop telemetry widgets click straight into matching tabs."
+        },
+        {
           "id": "web_terminal",
           "name": "Built-in multi-tab Terminal (host & containers)",
           "beside": "yes",

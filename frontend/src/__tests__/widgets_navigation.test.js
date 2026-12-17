@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { applyWidgetConfig, initWidgets, setupWidgetSettingsEvents } from '../components/widgets.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 describe('Desktop Widgets Interactive Navigation & Deep Linking', () => {
   beforeEach(() => {
@@ -50,7 +51,8 @@ describe('Desktop Widgets Interactive Navigation & Deep Linking', () => {
     window.openManagementWindow = vi.fn();
   });
 
-  it('makes Network IO widget clickable and routes to mgmt-sec-network / mgmt-pane-network', () => {
+  it('makes Network IO widget clickable and routes to Monitor history tab', () => {
+    const spy = vi.spyOn(KibotoEventBus, 'emit');
     applyWidgetConfig();
 
     const wNetwork = document.getElementById('widget-network');
@@ -60,19 +62,22 @@ describe('Desktop Widgets Interactive Navigation & Deep Linking', () => {
     expect(wNetwork.getAttribute('tabindex')).toBe('0');
 
     wNetwork.click();
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-network', 'mgmt-pane-network');
+    expect(spy).toHaveBeenCalledWith('app:open', { id: 'monitor', arg: { tab: 'history' } });
+    spy.mockRestore();
   });
 
   it('supports keyboard navigation (Enter and Space) on Network IO widget', () => {
+    const spy = vi.spyOn(KibotoEventBus, 'emit');
     applyWidgetConfig();
 
     const wNetwork = document.getElementById('widget-network');
     wNetwork.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-network', 'mgmt-pane-network');
+    expect(spy).toHaveBeenCalledWith('app:open', { id: 'monitor', arg: { tab: 'history' } });
 
-    window.openManagementWindow.mockClear();
+    spy.mockClear();
     wNetwork.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-network', 'mgmt-pane-network');
+    expect(spy).toHaveBeenCalledWith('app:open', { id: 'monitor', arg: { tab: 'history' } });
+    spy.mockRestore();
   });
 
   it('makes Storage Pool widget clickable and routes to mgmt-sec-storage / mgmt-pane-storage-topo', () => {
@@ -142,7 +147,8 @@ describe('Desktop Widgets Interactive Navigation & Deep Linking', () => {
     expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-wallpaper', 'mgmt-pane-widgets');
   });
 
-  it('makes System Status widget clickable and routes to mgmt-sec-activity / mgmt-pane-metrics', () => {
+  it('makes System Status and Drive Temp widgets clickable and routes to Monitor tabs', () => {
+    const spy = vi.spyOn(KibotoEventBus, 'emit');
     applyWidgetConfig();
 
     const wSystem = document.getElementById('widget-system');
@@ -150,6 +156,11 @@ describe('Desktop Widgets Interactive Navigation & Deep Linking', () => {
     expect(wSystem.style.cursor).toBe('pointer');
 
     wSystem.click();
-    expect(window.openManagementWindow).toHaveBeenCalledWith('mgmt-sec-activity', 'mgmt-pane-metrics');
+    expect(spy).toHaveBeenCalledWith('app:open', { id: 'monitor', arg: { tab: 'overview' } });
+
+    spy.mockClear();
+    document.getElementById('widget-drive-temp').click();
+    expect(spy).toHaveBeenCalledWith('app:open', { id: 'monitor', arg: { tab: 'storage' } });
+    spy.mockRestore();
   });
 });

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1474 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1476 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -821,6 +821,13 @@ request and response schemas.
 | `POST` | `/api/v1/metrics/memory/tracing` | `system:config` | Turns allocation tracing on or off (it costs memory and time while on) |
 | `GET` | `/api/v1/metrics/network-topology` | `system:view` | Network topology metrics and switch status |
 | `GET` | `/api/v1/metrics/requests` | `system:view` | The busiest API routes: requests, errors and latency (ARCH-10) |
+
+### Monitor
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/monitor/storage-io` | `system:view` | Samples `/proc/diskstats` and ZFS ARC without waking sleeping drives |
+| `GET` | `/api/v1/monitor/summary` | `system:view` | Returns live Monitor summary: capabilities, stats snapshot, PSI pressure, disk I/O, and ZFS ARC |
 
 ### Music
 
