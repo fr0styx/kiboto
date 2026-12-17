@@ -1659,3 +1659,23 @@ input.sth-switch[type="checkbox"] { width: 40px; height: 22px; }
 .dmp-val.is-muted { color: var(--muted); }
 .metrics-chart-state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .metrics-chart-state[hidden] { display: none; }
+
+/* Wave 5: Ensure >=44px touch targets across Settings panes on phone/mobile-mode */
+:is(body.phone-shell, body.mobile-mode) :is(
+  .look-mode-btn,
+  .act-range,
+  .metrics-device-btn,
+  .bay-guide-btn,
+  .bkf > summary,
+  .pw-when summary,
+  .pw-back summary,
+  #stdef-card .stdef-select,
+  .ddns-field input,
+  .ddns-field select,
+  #mgmt-pane-backups .offsite-form input:not([type="checkbox"]),
+  #mgmt-pane-backups .offsite-form select,
+  #mgmt-pane-connections .kb-field input,
+  #mgmt-pane-connections .kb-field select
+) {
+  min-height: 44px;
+}

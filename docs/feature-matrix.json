@@ -399,7 +399,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Private My Contacts and shared Household address books (kids read-only, guests excluded) with lossless vCard 3.0/4.0, photo upload & 256×256 square crop, bulk multi-select with Move/Copy between books, Google/Outlook/generic CSV import & formula-safe CSV export, SQLite cross-device Favorites, group rename/delete & chip picker, A–Z jump rail with keyboard navigation, in-app CardDAV setup sheet, Calendar birthday bridge, duplicate swap/merge-all, and 30-day Recently Deleted."
+          "note": "Private My Contacts and shared Household address books (kids read-only, guests excluded) with lossless vCard 3.0/4.0, photo upload & 256×256 square crop, bulk multi-select with Move/Copy between books, Google/Outlook/generic CSV import & formula-safe CSV export, SQLite cross-device Favorites, group rename/delete & chip picker, touch-scrubbable A–Z jump rail with floating indicator and keyboard navigation, unified phone master-detail navigation, in-app CardDAV setup sheet, Calendar birthday bridge, duplicate swap/merge-all, and 30-day Recently Deleted."
         },
         {
           "id": "system_monitor",
@@ -407,7 +407,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Zero-wake real-time CPU (User/System/I/O-wait + per-core bars), segmented Memory composition (Active/ZFS ARC/Cache/Swap), per-interface Network & TCP/UDP socket health, GPU/NPU/cooling fan/UPS telemetry, 1h–30d interactive scrubbable history charts (with 6h window, CPU temp & fan RPM), Pause/Resume with buffered updates, CSV/JSON snapshot export, live per-container CPU/RAM/network correlation, live process CPU% delta, and /proc/diskstats I/O sampling without waking sleeping drives."
+          "note": "Zero-wake real-time CPU (User/System/I/O-wait + per-core bars), segmented Memory composition (Active/ZFS ARC/Cache/Swap), per-interface Network & TCP/UDP socket health, GPU/NPU/cooling fan/UPS telemetry, 1h–30d interactive scrubbable history charts (with 6h window, CPU temp & fan RPM), Pause/Resume with buffered updates, visibility-aware polling pause when hidden, stacked mobile card tables, CSV/JSON snapshot export, live per-container CPU/RAM/network correlation, live process CPU% delta, and /proc/diskstats I/O sampling without waking sleeping drives."
         },
         {
           "id": "notes_app",
@@ -415,7 +415,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Private My Notes and shared Household notebooks (kids read-only, guests excluded) in system-disk SQLite with FTS5 search match snippets & highlighting, wiki-style [[Note Links]] with private bidirectional backlinks, built-in & custom templates, Move-to-Notebook & Duplicate, .md import & .zip archive export, line-by-line revision history diff viewer, interactive checklists with batch actions, GFM tables/nested lists/callouts, Outline TOC, Focus mode, and optional folder mirror."
+          "note": "Private My Notes and shared Household notebooks (kids read-only, guests excluded) in system-disk SQLite with FTS5 search match snippets & highlighting, wiki-style [[Note Links]] with private bidirectional backlinks, built-in & custom templates, Move-to-Notebook & Duplicate, .md import & .zip archive export, line-by-line revision history diff viewer, interactive checklists with batch actions, GFM tables/nested lists/callouts, Outline TOC, Focus mode, optional folder mirror, and mobile Write-first mode with overflow action sheet and master-detail navigation."
         },
         {
           "id": "papers_app",
@@ -439,7 +439,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Zero-RAM native Documents (.kdoc.md/.md/.txt with starter templates, Outline TOC, Find & Replace, interactive checklists, reading stats, clean Print/PDF), multi-sheet Spreadsheets (.ksheet.json v2/.csv/.tsv with expanded zero-eval formulas including SUMIF/COUNTIF/MEDIAN/IFERROR/cross-sheet refs, cell formatting, Freeze Row 1, Sort, CSV import), and Presentations (.kdeck.md with 5 slide layouts, deck themes, speaker notes, presenter timer/next-slide preview), plus Save As/Rename, snapshot restore, 50-step Undo/Redo, and draft recovery."
+          "note": "Zero-RAM native Documents (.kdoc.md/.md/.txt with starter templates, Outline TOC, Find & Replace, interactive checklists, reading stats, clean Print/PDF, and Write-first phone editing), multi-sheet Spreadsheets (.ksheet.json v2/.csv/.tsv with expanded zero-eval formulas including SUMIF/COUNTIF/MEDIAN/IFERROR/cross-sheet refs, cell formatting, Freeze Row 1, Sort, CSV import, and mobile overflow toolbar), and Presentations (.kdeck.md with 5 slide layouts, deck themes, speaker notes, compact phone live slide preview, presenter timer/next-slide preview), plus Save As/Rename, snapshot restore, 50-step Undo/Redo, and draft recovery."
         },
         {
           "id": "web_terminal",

@@ -1310,148 +1310,22 @@ body.theme-light .sechub-btn.is-primary:hover:not(:disabled) {
   }
 }
 
-/* Phone & narrow viewports (390 x 844, mobile-mode, phone-shell): 44px targets, zero overflow */
+/* Phone & narrow viewports (44px targets & overflow bar in mobile-primitives.css) */
+:is(body.mobile-mode, body.phone-shell) .sechub-top-tools { margin-left: 0; }
+:is(body.mobile-mode, body.phone-shell) :is(.sechub-input, .sechub-select) { height: 44px; }
+:is(body.mobile-mode, body.phone-shell) :is(.sechub-overview-grid, .sechub-areas-grid) { grid-template-columns: minmax(0, 1fr); }
+
 @media (max-width: 768px) {
-  .security-hub-window {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100vh;
-    max-height: 100vh;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  .sechub-top {
-    padding: 12px 14px 8px;
-    gap: 8px 10px;
-  }
-
-  .sechub-status-line {
-    flex-basis: 100%;
-    order: 3;
-  }
-
-  .sechub-top-tools {
-    margin-left: 0;
-  }
-
-  .sechub-tablist {
-    padding: 0 14px;
-    gap: 2px;
-  }
-
-  .sechub-tab {
-    min-height: 44px;
-    padding: 8px 10px 10px;
-  }
-
-  .sechub-panel-root {
-    padding: 12px 14px 18px;
-  }
-
-  .sechub-overview-grid,
-  .sechub-areas-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sechub-btn,
-  .sechub-btn.is-small,
-  .sechub-link,
-  .sechub-seg,
-  .sechub-input,
-  .sechub-select,
-  .sechub-check-row,
-  .sechub-details > summary {
-    min-height: 44px;
-  }
-
-  .sechub-input,
-  .sechub-select {
-    height: 44px;
-  }
-
-  .sechub-list-item {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .sechub-need-acts,
-  .sechub-verdict-acts {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .sechub-need-acts .sechub-btn,
-  .sechub-verdict-acts .sechub-btn {
-    width: 100%;
-  }
-
-  .sechub-field,
-  .sechub-field-sm {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-
-  .sechub-form .sechub-btn {
-    width: 100%;
-  }
-}
-
-body.mobile-mode .sechub-top-tools,
-body.phone-shell .sechub-top-tools {
-  margin-left: 0;
-}
-
-body.mobile-mode .sechub-tab,
-body.phone-shell .sechub-tab,
-body.mobile-mode .sechub-btn,
-body.phone-shell .sechub-btn,
-body.mobile-mode .sechub-btn.is-small,
-body.phone-shell .sechub-btn.is-small,
-body.mobile-mode .sechub-link,
-body.phone-shell .sechub-link,
-body.mobile-mode .sechub-seg,
-body.phone-shell .sechub-seg,
-body.mobile-mode .sechub-input,
-body.phone-shell .sechub-input,
-body.mobile-mode .sechub-select,
-body.phone-shell .sechub-select,
-body.mobile-mode .sechub-check-row,
-body.phone-shell .sechub-check-row,
-body.mobile-mode .sechub-details > summary,
-body.phone-shell .sechub-details > summary {
-  min-height: 44px;
-}
-
-body.mobile-mode .sechub-input,
-body.phone-shell .sechub-input,
-body.mobile-mode .sechub-select,
-body.phone-shell .sechub-select {
-  height: 44px;
-}
-
-body.mobile-mode .sechub-overview-grid,
-body.phone-shell .sechub-overview-grid,
-body.mobile-mode .sechub-areas-grid,
-body.phone-shell .sechub-areas-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (pointer: coarse) {
-  .sechub-tab,
-  .sechub-btn,
-  .sechub-btn.is-small,
-  .sechub-link,
-  .sechub-seg,
-  .sechub-input,
-  .sechub-select,
-  .sechub-check-row,
-  .sechub-details > summary {
-    min-height: 44px;
-  }
-
-  .sechub-input,
-  .sechub-select {
-    height: 44px;
-  }
+  .sechub-top { padding: 12px 14px 8px; gap: 8px 10px; }
+  .sechub-status-line { flex-basis: 100%; order: 3; }
+  .sechub-top-tools { margin-left: 0; }
+  .sechub-tablist { padding: 0 14px; gap: 2px; }
+  .sechub-tab { padding: 8px 10px 10px; }
+  .sechub-panel-root { padding: 12px 14px 18px; }
+  .sechub-overview-grid, .sechub-areas-grid { grid-template-columns: minmax(0, 1fr); }
+  .sechub-input, .sechub-select { height: 44px; }
+  .sechub-list-item { flex-wrap: wrap; gap: 8px; }
+  .sechub-need-acts, .sechub-verdict-acts { width: 100%; min-width: 0; }
+  .sechub-need-acts .sechub-btn, .sechub-verdict-acts .sechub-btn, .sechub-form .sechub-btn { width: 100%; }
+  .sechub-field, .sechub-field-sm { flex: 1 1 100%; min-width: 0; }
 }

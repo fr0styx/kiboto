@@ -134,3 +134,7 @@
 /* Copy button (frontcv-c): the tab names it, so the moved sections' own headings rest; the cards carry the titles */
 #fsapp-pane-copy .mgmt-card-intro { display: none; }
 body.phone-shell .fsapp-splash-slot .lcs-choose select, body.phone-shell .fsapp-splash-slot .lcs-actions .btn-pill-toggle { min-height: 44px; }
+:is(body.phone-shell, body.mobile-mode) .fsapp-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+:is(body.phone-shell, body.mobile-mode) :is(.fsapp-tab, .fsapp-icon-btn, .fsapp-pg-show, .fsapp-link) { min-height: 44px; }
+:is(body.phone-shell, body.mobile-mode) .fsapp-icon-btn { width: 44px; }
+:is(body.phone-shell, body.mobile-mode) .fsapp-grip { width: 44px; height: 44px; }

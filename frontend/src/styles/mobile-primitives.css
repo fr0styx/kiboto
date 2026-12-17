@@ -1,0 +1,519 @@
+/* =========================================================================
+   WAVE 5 SHARED MOBILE PRIMITIVES (Lazy-loaded by apps — 0 B first-load)
+   - .mobile-app-bar + .mp-overflow-trigger + .mp-overflow-dialog (··· sheet)
+   - .mobile-master-detail ([data-phone-pane="list|detail"])
+   - .mobile-filter-chip-bar (1-row snap-scroll chip/tab strip)
+   - .kb-datatable--mobile-cards (stacked key-value table cards on phone)
+   - .mp-az-bubble (floating A-Z scrub indicator for Contacts)
+   ========================================================================= */
+
+/* ---------- 1. Mobile App Bar & Overflow Trigger ---------- */
+.mp-overflow-trigger {
+  display: none;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-app-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-height: 44px;
+  max-height: 52px;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-app-bar [data-mobile-overflow] {
+  display: none;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-app-bar > .mp-overflow-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-14, var(--c-border));
+  background: var(--kb-glaze-6, var(--card));
+  color: var(--kb-text-strong, var(--fg));
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-app-bar > .mp-overflow-trigger[hidden] {
+  display: none;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-app-bar > .mp-overflow-trigger:active {
+  background: var(--kb-glaze-12, var(--card-hi));
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-app-bar > .mp-overflow-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: var(--focus-shadow);
+}
+
+.mp-overflow-dots {
+  width: 20px;
+  height: 20px;
+  display: block;
+  fill: currentColor;
+}
+
+body.theme-light:is(.phone-shell, .mobile-mode) .mobile-app-bar > .mp-overflow-trigger {
+  background: var(--role-n1, var(--card));
+  border-color: var(--kb-stroke-2, var(--c-border));
+  color: var(--role-n11, var(--fg));
+}
+
+/* ---------- 2. Accessible Overflow Action Bottom Sheet (<dialog>) ---------- */
+.mp-overflow-dialog {
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 82dvh;
+  border: 0;
+  background: transparent;
+  color: var(--kb-text-strong, var(--fg));
+  z-index: 10060;
+  overflow: visible;
+}
+
+.mp-overflow-dialog:not([open]):not(.is-open) {
+  display: none;
+}
+
+.mp-overflow-dialog.is-open {
+  display: block;
+}
+
+.mp-overflow-dialog::backdrop {
+  background: rgba(var(--kb-scrim-rgb), 0.62);
+}
+
+body.theme-light .mp-overflow-dialog::backdrop {
+  background: rgba(var(--role-ink-rgb), 0.36);
+}
+
+.mp-overflow-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(var(--kb-scrim-rgb), 0.62);
+  z-index: 10059;
+}
+
+body.theme-light .mp-overflow-backdrop {
+  background: rgba(var(--role-ink-rgb), 0.36);
+}
+
+.mp-overflow-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 82dvh;
+  box-sizing: border-box;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
+  border-radius: 20px 20px 0 0;
+  border-top: 1px solid var(--kb-line-14, var(--c-border));
+  background: var(--lt-b-0e1c1ef5, var(--card));
+  box-shadow: var(--kb-elev-4, 0 -10px 40px var(--kb-shade-40));
+  contain: layout style paint;
+}
+
+body.theme-light .mp-overflow-sheet {
+  background: var(--role-n0, var(--card));
+  border-top-color: var(--kb-stroke-2, var(--c-border));
+}
+
+.mp-overflow-handle {
+  width: 36px;
+  height: 4px;
+  margin: 4px auto 10px auto;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+
+body.theme-light .mp-overflow-handle {
+  background: var(--role-n5, var(--muted));
+}
+
+.mp-overflow-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 10px 4px;
+  border-bottom: 1px solid var(--kb-line-10, var(--c-border));
+  margin-bottom: 10px;
+}
+
+.mp-overflow-title {
+  margin: 0;
+  font-size: var(--kb-fs-md, 1rem);
+  font-weight: 600;
+  color: var(--kb-text-strong, var(--fg));
+}
+
+.mp-overflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0 8px 0;
+}
+
+.mp-overflow-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-10, var(--c-border));
+  background: var(--kb-glaze-6, var(--card-hi));
+  color: var(--kb-text-strong, var(--fg));
+  font: inherit;
+  font-size: var(--kb-fs-sm, 0.9375rem);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mp-overflow-item:focus-visible,
+.mp-overflow-cancel:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: var(--focus-shadow);
+}
+
+.mp-overflow-item.is-active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, var(--card-hi));
+}
+
+.mp-overflow-item.is-danger {
+  color: var(--crit);
+  border-color: color-mix(in srgb, var(--crit) 32%, transparent);
+}
+
+.mp-overflow-item:disabled,
+.mp-overflow-item[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mp-overflow-check {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: var(--lt-ink-brand, var(--brand));
+}
+
+.mp-overflow-group-label {
+  padding: 6px 4px 2px 4px;
+  font-size: var(--kb-fs-xs, 0.75rem);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--kb-text-muted, var(--muted));
+}
+
+.mp-overflow-footer {
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-line-10, var(--c-border));
+}
+
+.mp-overflow-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-14, var(--c-border));
+  background: var(--kb-glaze-10, var(--card-hi));
+  color: var(--kb-text-strong, var(--fg));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.theme-light .mp-overflow-item {
+  background: var(--role-n1, var(--card));
+  border-color: var(--kb-stroke-1, var(--c-border));
+  color: var(--role-n11, var(--fg));
+}
+
+body.theme-light .mp-overflow-item.is-active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, var(--role-n0, var(--card)));
+}
+
+body.theme-light .mp-overflow-item.is-danger {
+  color: var(--crit);
+}
+
+body.theme-light .mp-overflow-cancel {
+  background: var(--role-n2, var(--card-hi));
+  border-color: var(--kb-stroke-2, var(--c-border));
+  color: var(--role-n11, var(--fg));
+}
+
+/* ---------- 3. Master-Detail Phone Pane Switching ---------- */
+:is(body.phone-shell, body.mobile-mode) .mobile-master-detail[data-phone-active-pane="list"] > [data-phone-pane="detail"],
+:is(body.phone-shell, body.mobile-mode) .mobile-master-detail[data-phone-active-pane="list"] [data-phone-pane="detail"] {
+  display: none;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-master-detail[data-phone-active-pane="detail"] > [data-phone-pane="list"],
+:is(body.phone-shell, body.mobile-mode) .mobile-master-detail[data-phone-active-pane="detail"] [data-phone-pane="list"] {
+  display: none;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-master-detail[data-phone-active-pane="list"] [data-phone-pane="list"],
+:is(body.phone-shell, body.mobile-mode) .mobile-master-detail[data-phone-active-pane="detail"] [data-phone-pane="detail"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+/* ---------- 4. Single-Row Horizontal Filter / Tab Chip Bar ---------- */
+:is(body.phone-shell, body.mobile-mode) .mobile-filter-chip-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-filter-chip-bar::-webkit-scrollbar {
+  display: none;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-filter-chip-bar > * {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  white-space: nowrap;
+}
+
+:is(body.phone-shell, body.mobile-mode) .mobile-filter-chip-bar > :is(button, a, select, [role="tab"]) {
+  min-height: 44px;
+}
+
+/* ---------- 5. Stacked Key-Value Table Cards (.kb-datatable--mobile-cards) ---------- */
+:is(body.phone-shell, body.mobile-mode) .kb-datatable-wrap:has(.kb-datatable--mobile-cards) {
+  overflow-x: visible;
+  border: 0;
+  background: transparent;
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-collapse: separate;
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards > thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards > tbody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards > tbody > tr {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line-12, var(--c-border));
+  background: var(--kb-glaze-4, var(--card));
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards > tbody > tr > td {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  border: 0;
+  text-align: right;
+  min-width: 0;
+  word-break: break-word;
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards > tbody > tr > td[data-label]::before {
+  content: attr(data-label);
+  flex: 0 0 auto;
+  text-align: left;
+  font-size: var(--kb-fs-xs, 0.75rem);
+  font-weight: 600;
+  color: var(--kb-text-muted, var(--muted));
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards > tbody > tr > td[colspan] {
+  display: block;
+  text-align: center;
+}
+
+:is(body.phone-shell, body.mobile-mode) .kb-datatable--mobile-cards > tbody > tr > td[colspan]::before {
+  content: none;
+}
+
+body.theme-light:is(.phone-shell, .mobile-mode) .kb-datatable--mobile-cards > tbody > tr {
+  background: var(--role-n0, var(--card));
+  border-color: var(--kb-stroke-1, var(--c-border));
+}
+
+body.theme-light:is(.phone-shell, .mobile-mode) .kb-datatable--mobile-cards > tbody > tr > td[data-label]::before {
+  color: var(--role-n8, var(--muted));
+}
+
+/* ---------- 6. Floating A-Z Touch-Scrub Bubble (Contacts) ---------- */
+.mp-az-bubble {
+  position: fixed;
+  right: 54px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand);
+  color: var(--accent-contrast-fg);
+  font-size: 1.5rem;
+  font-weight: 700;
+  box-shadow: var(--kb-elev-3, 0 8px 24px var(--kb-shade-40));
+  pointer-events: none;
+  z-index: 10055;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.mp-az-bubble.is-visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-az-bubble {
+    transition: none;
+  }
+}
+
+/* ---------- 7. Shared 9-App Mobile Foundation (Zero-Specificity :where) ---------- */
+:where(body.phone-shell, body.mobile-mode) :where(
+  .editor-window,
+  .terminal-window,
+  .contacts-window,
+  .monitor-window,
+  .security-hub-window,
+  .notes-window,
+  .papers-window,
+  .sync-window,
+  .docs-window
+) {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  min-width: 0;
+  min-height: 0;
+}
+
+:where(body.phone-shell, body.mobile-mode) :where(
+  .editor-window,
+  .terminal-window,
+  .contacts-window,
+  .monitor-window,
+  .security-hub-window,
+  .notes-window,
+  .papers-window,
+  .sync-window,
+  .docs-window
+) :where(
+  button:not(.win-btn):not(.ct-az-btn),
+  select,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  [role="tab"],
+  summary,
+  a.ppr-btn,
+  a.docapp-engine-link
+) {
+  min-height: 44px;
+}
+
+@media (max-width: 768px) {
+  :where(
+    .editor-window,
+    .terminal-window,
+    .contacts-window,
+    .monitor-window,
+    .security-hub-window,
+    .notes-window,
+    .papers-window,
+    .sync-window,
+    .docs-window
+  ) {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    min-width: 0;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  :where(
+    .editor-window,
+    .terminal-window,
+    .contacts-window,
+    .monitor-window,
+    .security-hub-window,
+    .notes-window,
+    .papers-window,
+    .sync-window,
+    .docs-window
+  ) :where(
+    button:not(.win-btn):not(.ct-az-btn),
+    select,
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    [role="tab"],
+    summary,
+    a.ppr-btn,
+    a.docapp-engine-link
+  ) {
+    min-height: 44px;
+  }
+}

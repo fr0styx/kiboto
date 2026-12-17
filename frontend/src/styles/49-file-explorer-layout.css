@@ -49,7 +49,7 @@
   }
   .fm-row .fm-col-more .fm-act-btn { opacity: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 32px; color: var(--c-text); }
   .fm-row-thumb { width: 30px; height: 30px; }
-  .fm-new-win-btn, .fm-organize-btn, .fm-btn-view-compact, .fm-details-btn { display: none; }
+  .fm-new-win-btn, .fm-organize-btn, .fm-btn-view-compact { display: none; }
   .fm-search-input { width: 84px; }
 }
 

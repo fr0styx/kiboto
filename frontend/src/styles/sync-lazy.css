@@ -1286,153 +1286,45 @@ body.theme-light .sy-sheet {
   }
 }
 
-/* Phone (390 x 844) & mobile-mode / phone-shell */
+/* Collapsible WebDAV quick-copy card (shown near top on phone; hidden on desktop where rail shows it) */
+.sy-phone-webdav { display: none; }
+.sy-phone-webdav-sum {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  cursor: pointer; list-style: none; font-weight: 600; font-size: var(--kb-fs-sm); color: var(--kb-text-strong);
+}
+.sy-phone-webdav-sum::-webkit-details-marker { display: none; }
+.sy-phone-webdav-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+
+/* Phone & narrow viewports (44px targets & chip bar in mobile-primitives.css) */
+:is(body.mobile-mode, body.phone-shell) .sy-phone-webdav {
+  display: block; padding: 10px 14px; border-radius: 12px;
+  border: 1px solid var(--kb-line-12); background: var(--kb-glaze-4, var(--card));
+}
+body.theme-light:is(.mobile-mode, .phone-shell) .sy-phone-webdav { background: var(--role-n0); border-color: var(--kb-stroke-1); }
+:is(body.mobile-mode, body.phone-shell) .sy-canvas { flex-direction: column; gap: 12px; }
+:is(body.mobile-mode, body.phone-shell) .sy-rail { width: auto; align-self: stretch; }
+:is(body.mobile-mode, body.phone-shell) .sy-sheet { width: 100%; }
+:is(body.mobile-mode, body.phone-shell) .sy-local-row { flex-wrap: wrap; }
+:is(body.mobile-mode, body.phone-shell) .sy-local-row > .kb-field { flex: 1 1 200px; }
+:is(body.mobile-mode, body.phone-shell) .sy-icon-btn { width: 44px; min-width: 44px; }
+:is(body.mobile-mode, body.phone-shell) :is(.sy-need-acts, .sy-pair-acts) { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+:is(body.mobile-mode, body.phone-shell) :is(.sy-need-acts, .sy-pair-acts) .sy-btn { flex: 1 1 auto; width: auto; white-space: normal; line-height: 1.25; padding: 6px 12px; text-align: center; }
+:is(body.mobile-mode, body.phone-shell) .sy-need-acts .sy-link { flex: 1 0 100%; justify-content: center; white-space: normal; }
+
 @media (max-width: 768px) {
-  body.phone-shell .sync-window > .os-window-header {
-    display: none;
-  }
-  .sy-top {
-    padding: 12px 16px 0;
-    gap: 8px;
-  }
-  .sy-body {
-    padding: 12px 16px 18px;
-  }
-  .sy-canvas {
-    flex-direction: column;
-    gap: 12px;
-  }
-  .sy-rail {
-    width: auto;
-    align-self: stretch;
-  }
-  .sy-tab,
-  .sy-btn,
-  .sy-link,
-  .sy-icon-btn,
-  .sy-chip,
-  .sy-sheet .kb-field .sy-input,
-  .sy-sheet .kb-field .sy-select,
-  .sy-input,
-  .sy-select,
-  .sy-textarea,
-  .sy-check-row,
-  .sy-local-row > .sy-btn {
-    min-height: 44px;
-  }
-  .sy-icon-btn {
-    width: 44px;
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .sy-need-top {
-    flex-wrap: wrap;
-  }
-  .sy-need-acts,
-  .sy-pair-acts {
-    width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .sy-need-acts .sy-btn,
-  .sy-pair-acts .sy-btn {
-    flex: 1 1 auto;
-    width: auto;
-    white-space: normal;
-    line-height: 1.25;
-    padding: 6px 12px;
-    text-align: center;
-  }
-  .sy-need-acts .sy-link {
-    flex: 1 0 100%;
-    justify-content: center;
-    white-space: normal;
-  }
-  .sy-pair-row {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .sy-compare-grid,
-  .sy-guide-grid,
-  .sy-sheet-two-col {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .sy-local-row {
-    flex-wrap: wrap;
-  }
-  .sy-local-row > .kb-field {
-    flex: 1 1 200px;
-  }
-  .sy-sheet {
-    width: 100%;
-  }
-}
-
-:is(body.mobile-mode, body.phone-shell) .sy-canvas {
-  flex-direction: column;
-}
-:is(body.mobile-mode, body.phone-shell) .sy-rail {
-  width: auto;
-  align-self: stretch;
-}
-:is(body.mobile-mode, body.phone-shell) .sy-sheet {
-  width: 100%;
-}
-:is(body.mobile-mode, body.phone-shell) .sy-local-row {
-  flex-wrap: wrap;
-}
-:is(body.mobile-mode, body.phone-shell) .sy-local-row > .kb-field {
-  flex: 1 1 200px;
-}
-:is(body.mobile-mode, body.phone-shell)
-  :is(.sy-tab, .sy-btn, .sy-link, .sy-icon-btn, .sy-chip, .sy-input, .sy-select, .sy-textarea, .sy-check-row, .sy-local-row > .sy-btn),
-:is(body.mobile-mode, body.phone-shell) .sy-sheet .kb-field :is(.sy-input, .sy-select) {
-  min-height: 44px;
-}
-:is(body.mobile-mode, body.phone-shell) .sy-icon-btn {
-  width: 44px;
-  min-width: 44px;
-  min-height: 44px;
-}
-:is(body.mobile-mode, body.phone-shell) :is(.sy-need-acts, .sy-pair-acts) {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-:is(body.mobile-mode, body.phone-shell) :is(.sy-need-acts, .sy-pair-acts) .sy-btn {
-  flex: 1 1 auto;
-  width: auto;
-  white-space: normal;
-  line-height: 1.25;
-  padding: 6px 12px;
-  text-align: center;
-}
-:is(body.mobile-mode, body.phone-shell) .sy-need-acts .sy-link {
-  flex: 1 0 100%;
-  justify-content: center;
-  white-space: normal;
-}
-
-@media (pointer: coarse) {
-  .sy-tab,
-  .sy-btn,
-  .sy-link,
-  .sy-icon-btn,
-  .sy-chip,
-  .sy-sheet .kb-field .sy-input,
-  .sy-sheet .kb-field .sy-select,
-  .sy-input,
-  .sy-select,
-  .sy-textarea,
-  .sy-check-row,
-  .sy-local-row > .sy-btn {
-    min-height: 44px;
-  }
-  .sy-icon-btn {
-    width: 44px;
-    min-width: 44px;
-    min-height: 44px;
-  }
+  body.phone-shell .sync-window > .os-window-header { display: none; }
+  .sy-phone-webdav { display: block; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--kb-line-12); background: var(--kb-glaze-4, var(--card)); }
+  .sy-top { padding: 12px 16px 0; gap: 8px; }
+  .sy-body { padding: 12px 16px 18px; }
+  .sy-canvas { flex-direction: column; gap: 12px; }
+  .sy-rail { width: auto; align-self: stretch; }
+  .sy-icon-btn { width: 44px; min-width: 44px; }
+  .sy-need-top, .sy-pair-row, .sy-local-row { flex-wrap: wrap; }
+  .sy-pair-row { gap: 10px; }
+  .sy-need-acts, .sy-pair-acts { width: 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+  .sy-need-acts .sy-btn, .sy-pair-acts .sy-btn { flex: 1 1 auto; width: auto; white-space: normal; line-height: 1.25; padding: 6px 12px; text-align: center; }
+  .sy-need-acts .sy-link { flex: 1 0 100%; justify-content: center; white-space: normal; }
+  .sy-compare-grid, .sy-guide-grid, .sy-sheet-two-col { grid-template-columns: minmax(0, 1fr); }
+  .sy-local-row > .kb-field { flex: 1 1 200px; }
+  .sy-sheet { width: 100%; }
 }

@@ -1135,158 +1135,36 @@ body.theme-light .tm-select {
   }
 }
 
+/* Phone & narrow viewports (44px targets & overflow bar in mobile-primitives.css) */
+:is(body.mobile-mode, body.phone-shell) .terminal-window :is(.tm-phone-back, .tm-phone-close-targets, .tm-phone-pick) { display: inline-flex; }
+:is(body.mobile-mode, body.phone-shell) .terminal-window[data-phone-view='main'] .tm-sidebar,
+:is(body.mobile-mode, body.phone-shell) .terminal-window[data-phone-view='targets'] .tm-main-col { display: none; }
+:is(body.mobile-mode, body.phone-shell) .terminal-window[data-phone-view='targets'] .tm-sidebar { width: 100%; flex: 1 1 auto; border-right: 0; }
+:is(body.mobile-mode, body.phone-shell) .terminal-window :is(.tm-icon-btn, .tm-font-btn, .tm-search-case, .tm-search-nav) { min-width: 44px; }
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-tab-close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-top-strip { flex-wrap: wrap; padding: 10px var(--kb-space-3); gap: var(--kb-space-2); }
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-toolbar { flex: 1 0 100%; justify-content: space-between; }
+:is(body.mobile-mode, body.phone-shell) .terminal-window .tm-panel-row .tm-btn { white-space: normal; text-align: left; }
+
 @media (max-width: 768px) {
-  .terminal-window {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100vh;
-    max-height: 100vh;
-    min-width: 0;
-  }
-
-  .tm-phone-back,
-  .tm-phone-close-targets,
-  .tm-phone-pick {
-    display: inline-flex;
-  }
-
-  .terminal-window[data-phone-view='main'] .tm-sidebar {
-    display: none;
-  }
-
-  .terminal-window[data-phone-view='targets'] .tm-main-col {
-    display: none;
-  }
-
-  .terminal-window[data-phone-view='targets'] .tm-sidebar {
-    width: 100%;
-    flex: 1 1 auto;
-    border-right: 0;
-  }
-
-  .tm-top-strip {
-    flex-wrap: wrap;
-    padding: 10px var(--kb-space-3);
-    gap: var(--kb-space-2);
-  }
-
-  .tm-tabs {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .tm-toolbar {
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    gap: var(--kb-space-2);
-  }
-
-  .tm-tool-group {
-    flex-wrap: wrap;
-    gap: var(--kb-space-1);
-  }
-
-  .tm-btn,
-  .tm-tab,
-  .tm-target-row,
-  .tm-host-card,
-  .tm-icon-btn,
-  .tm-select,
-  .tm-quick-chip {
-    min-height: 44px;
-  }
-
-  .tm-icon-btn {
-    min-width: 44px;
-  }
-
-  .tm-font-btn {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .tm-tab-close {
-    width: 32px;
-    height: 32px;
-  }
-
-  .tm-viewport-wrap {
-    padding: var(--kb-space-3);
-  }
-
-  .tm-empty {
-    padding: var(--kb-space-3);
-  }
-
-  .tm-empty-card {
-    padding: 20px 16px;
-  }
-
-  .tm-workspace {
-    flex-direction: column;
-  }
-
-  .tm-drawer {
-    width: auto;
-    flex: 0 0 auto;
-    max-height: 45vh;
-    border-left: 0;
-    border-top: 1px solid var(--kb-line-8);
-  }
+  .tm-phone-back, .tm-phone-close-targets, .tm-phone-pick { display: inline-flex; }
+  .terminal-window[data-phone-view='main'] .tm-sidebar,
+  .terminal-window[data-phone-view='targets'] .tm-main-col { display: none; }
+  .terminal-window[data-phone-view='targets'] .tm-sidebar { width: 100%; flex: 1 1 auto; border-right: 0; }
+  .tm-top-strip { flex-wrap: wrap; padding: 10px var(--kb-space-3); gap: var(--kb-space-2); }
+  .tm-tabs { flex: 1 1 auto; min-width: 0; }
+  .tm-toolbar { flex: 1 0 100%; gap: var(--kb-space-2); }
+  .tm-icon-btn, .tm-font-btn, .tm-search-case, .tm-search-nav { min-width: 44px; }
+  .tm-tab-close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .tm-viewport-wrap, .tm-empty { padding: var(--kb-space-3); }
+  .tm-empty-card { padding: 20px 16px; }
+  .tm-workspace { flex-direction: column; }
+  .tm-drawer { width: auto; flex: 0 0 auto; max-height: 45vh; border-left: 0; border-top: 1px solid var(--kb-line-8); }
+  .tm-panel-row .tm-btn { white-space: normal; text-align: left; }
 }
 
-body.mobile-mode .terminal-window .tm-phone-back,
-body.mobile-mode .terminal-window .tm-phone-close-targets,
-body.mobile-mode .terminal-window .tm-phone-pick,
-body.phone-shell .terminal-window .tm-phone-back,
-body.phone-shell .terminal-window .tm-phone-close-targets,
-body.phone-shell .terminal-window .tm-phone-pick {
-  display: inline-flex;
-}
-
-body.mobile-mode .terminal-window[data-phone-view='main'] .tm-sidebar,
-body.phone-shell .terminal-window[data-phone-view='main'] .tm-sidebar {
-  display: none;
-}
-
-body.mobile-mode .terminal-window[data-phone-view='targets'] .tm-main-col,
-body.phone-shell .terminal-window[data-phone-view='targets'] .tm-main-col {
-  display: none;
-}
-
-body.mobile-mode .terminal-window[data-phone-view='targets'] .tm-sidebar,
-body.phone-shell .terminal-window[data-phone-view='targets'] .tm-sidebar {
-  width: 100%;
-  flex: 1 1 auto;
-  border-right: 0;
-}
-
-body.mobile-mode .terminal-window :is(.tm-btn, .tm-tab, .tm-target-row, .tm-host-card, .tm-icon-btn, .tm-select, .tm-quick-chip),
-body.phone-shell .terminal-window :is(.tm-btn, .tm-tab, .tm-target-row, .tm-host-card, .tm-icon-btn, .tm-select, .tm-quick-chip) {
-  min-height: 44px;
-}
-
-body.mobile-mode .terminal-window :is(.tm-icon-btn, .tm-font-btn),
-body.phone-shell .terminal-window :is(.tm-icon-btn, .tm-font-btn) {
-  min-width: 44px;
-}
-
-body.mobile-mode .terminal-window .tm-top-strip,
-body.phone-shell .terminal-window .tm-top-strip {
-  flex-wrap: wrap;
-  padding: 10px var(--kb-space-3);
-  gap: var(--kb-space-2);
-}
-
-body.mobile-mode .terminal-window .tm-toolbar,
-body.phone-shell .terminal-window .tm-toolbar {
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-}
-
-body.mobile-mode .terminal-window .tm-tool-group,
-body.phone-shell .terminal-window .tm-tool-group {
-  flex-wrap: wrap;
+@media (pointer: coarse) {
+  .tm-tab-close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
 
 /* ---- Terminal Upgrades: Search Bar, Paste Guard, Snippets, Touch Keys, Tab Activity & Rename ---- */
@@ -1740,50 +1618,6 @@ body.theme-light .tm-touch-key[aria-pressed='true'] {
   color: var(--role-primary-strong);
 }
 
-/* ---- Phone 44 px targets & narrow wrapping for new controls ---- */
-
 @container termwin (max-width: 720px) {
-  .tm-panel-row .tm-btn {
-    white-space: normal;
-    text-align: left;
-  }
-}
-
-@media (max-width: 768px) {
-  .tm-search-input,
-  .tm-search-case,
-  .tm-search-nav,
-  .tm-input,
-  .tm-tab-rename-input,
-  .tm-drawer-tab,
-  .tm-btn.is-sm,
-  .tm-select-sm {
-    min-height: 44px;
-  }
-
-  .tm-panel-row .tm-btn {
-    white-space: normal;
-    text-align: left;
-  }
-
-  .tm-search-case,
-  .tm-search-nav {
-    min-width: 44px;
-  }
-}
-
-body.mobile-mode .terminal-window :is(.tm-search-input, .tm-search-case, .tm-search-nav, .tm-input, .tm-tab-rename-input, .tm-drawer-tab, .tm-btn.is-sm, .tm-select-sm),
-body.phone-shell .terminal-window :is(.tm-search-input, .tm-search-case, .tm-search-nav, .tm-input, .tm-tab-rename-input, .tm-drawer-tab, .tm-btn.is-sm, .tm-select-sm) {
-  min-height: 44px;
-}
-
-body.mobile-mode .terminal-window .tm-panel-row .tm-btn,
-body.phone-shell .terminal-window .tm-panel-row .tm-btn {
-  white-space: normal;
-  text-align: left;
-}
-
-body.mobile-mode .terminal-window :is(.tm-search-case, .tm-search-nav),
-body.phone-shell .terminal-window :is(.tm-search-case, .tm-search-nav) {
-  min-width: 44px;
+  .tm-panel-row .tm-btn { white-space: normal; text-align: left; }
 }

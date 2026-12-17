@@ -18,6 +18,7 @@ import { escapeHtml } from '../../utils.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { colIndexToLetter, evaluateSheet } from './sheet-formula.js';
 import '../../styles/docs-lazy.css';
+import { attachFilterChipBar, attachMobileOverflowBar, isPhoneLayout } from '../../ui/mobile-primitives.js';
 
 await loadTexts('docs');
 
@@ -127,6 +128,8 @@ let _pickerLoading = false;
 // Document editor state
 /** @type {'edit' | 'split' | 'preview'} */
 let _docMode = 'split';
+/** @type {Array<() => void>} */
+let _mobilePrimitiveStops = [];
 let _findOpen = false;
 let _findQuery = '';
 let _replaceQuery = '';
@@ -190,6 +193,17 @@ let _printCleanup = null;
 
 /** @type {Array<() => void>} */
 let _sideScrollStops = [];
+
+function clearMobilePrimitives() {
+  for (const stop of _mobilePrimitiveStops) {
+    try {
+      stop();
+    } catch {
+      // ignore
+    }
+  }
+  _mobilePrimitiveStops = [];
+}
 
 function clearSideScrollers() {
   for (const stop of _sideScrollStops) stop();
@@ -1248,7 +1262,8 @@ function resetState() {
   _pickerRoots = [];
   _pickerEntries = [];
   _pickerLoading = false;
-  _docMode = 'split';
+  _docMode = isPhoneLayout() ? 'edit' : 'split';
+  clearMobilePrimitives();
   _findOpen = false;
   _findQuery = '';
   _replaceQuery = '';
@@ -3241,6 +3256,7 @@ function renderStudioBar() {
           type="button"
           class="docapp-btn is-ghost"
           data-docapp-act="toggle-versions"
+          data-mobile-overflow="1"
           aria-pressed="${_versionsOpen ? 'true' : 'false'}"
         >
           ${t('docapp.versions_btn', 'Earlier versions')}${_doc.versions_count ? ` (${formatNumber(_doc.versions_count)})` : ''}
@@ -3277,6 +3293,7 @@ function renderStudioBar() {
           type="button"
           class="docapp-icon-btn"
           data-docapp-act="toggle-inspector"
+          data-mobile-overflow="1"
           aria-label="${t('docapp.inspector_btn', 'Inspector')}"
           aria-pressed="${_inspectorOpen ? 'true' : 'false'}"
           title="${t('docapp.inspector_btn', 'Inspector')}"
@@ -3681,6 +3698,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost"
         data-docapp-sheet="del-row"
+        data-mobile-overflow="1"
         title="${ro || rows.length <= 1 ? t('docapp.cannot_remove_last', 'Cannot remove the last row') : t('docapp.del_row', '- Row')}"
         ${ro || rows.length <= 1 ? raw('disabled') : raw('')}
       >
@@ -3690,6 +3708,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost"
         data-docapp-sheet="add-col"
+        data-mobile-overflow="1"
         title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.add_col', '+ Column')}"
         ${ro ? raw('disabled') : raw('')}
       >
@@ -3699,6 +3718,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost"
         data-docapp-sheet="del-col"
+        data-mobile-overflow="1"
         title="${ro || colCount <= 1 ? t('docapp.cannot_remove_last_col', 'Cannot remove the last column') : t('docapp.del_col', '- Column')}"
         ${ro || colCount <= 1 ? raw('disabled') : raw('')}
       >
@@ -3716,6 +3736,7 @@ function renderSheetWorkspace() {
       </button>
       <select
         id="docapp-cell-numfmt"
+        data-mobile-overflow="1"
         class="docapp-select docapp-tool-select"
         aria-label="${t('docapp.numfmt_label', 'Number format')}"
         title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.numfmt_label', 'Number format')}"
@@ -3730,6 +3751,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost ${selFmt.align ? 'is-active' : ''}"
         data-docapp-sheet-fmt="align"
+        data-mobile-overflow="1"
         title="${ro ? t('docapp.read_only', 'Read-only') : selAlignLabel}"
         ${ro ? raw('disabled') : raw('')}
       >
@@ -3739,6 +3761,7 @@ function renderSheetWorkspace() {
         type="button"
         class="docapp-btn is-ghost ${cur.freeze_header ? 'is-active' : ''}"
         data-docapp-sheet="freeze"
+        data-mobile-overflow="1"
         aria-pressed="${cur.freeze_header ? 'true' : 'false'}"
         title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.freeze_row1', 'Freeze Row 1')}"
         ${ro ? raw('disabled') : raw('')}
@@ -4215,11 +4238,22 @@ function renderPresenterOverlay() {
 
 function attachSideScrollers(shell) {
   clearSideScrollers();
-  const scrollers = shell.querySelectorAll(
-    '.docapp-chips-row, .docapp-template-strip, .docapp-subtoolbar, #docapp-sheet-wrap, .docapp-sheet-tabs, .docapp-slide-strip'
-  );
+  clearMobilePrimitives();
+  const scrollers = shell.querySelectorAll('.docapp-template-strip, #docapp-sheet-wrap, .docapp-slide-strip');
   for (const el of scrollers) {
     _sideScrollStops.push(watchSideScroll(el));
+  }
+  for (const chipBar of shell.querySelectorAll('.docapp-chips-row, .docapp-seg, .docapp-sheet-tabs')) {
+    const ctrl = attachFilterChipBar(/** @type {HTMLElement} */ (chipBar));
+    _mobilePrimitiveStops.push(() => ctrl.destroy());
+  }
+  for (const bar of shell.querySelectorAll('.docapp-studio-actions, .docapp-subtoolbar')) {
+    if (bar.querySelector('[data-mobile-overflow]')) {
+      const ctrl = attachMobileOverflowBar(/** @type {HTMLElement} */ (bar));
+      _mobilePrimitiveStops.push(() => ctrl.destroy());
+    } else {
+      _sideScrollStops.push(watchSideScroll(bar));
+    }
   }
 }
 
@@ -5365,6 +5399,7 @@ function bindEvents(win) {
 export async function openDocsApp(opts = null) {
   const user = currentUser();
   if (!user || !canOpen('docs', user)) return;
+  if (isPhoneLayout() && _docMode === 'split') _docMode = 'edit';
   showWindow();
   const path = typeof opts === 'string' ? opts : opts?.path || '';
   if (path) {
