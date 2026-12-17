@@ -2833,6 +2833,15 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
   );
   color: rgb(var(--kb-on-scrim-rgb));
   border-color: color-mix(in srgb, rgb(var(--kb-on-scrim-rgb)) 18%, transparent);
+  --kb-text: rgb(var(--kb-on-scrim-rgb));
+  --kb-text-strong: rgb(var(--kb-on-scrim-rgb));
+  --kb-text-soft: rgba(var(--kb-on-scrim-rgb), 0.86);
+  --kb-text-muted: rgba(var(--kb-on-scrim-rgb), 0.72);
+  --kb-line-10: rgba(var(--kb-on-scrim-rgb), 0.18);
+  --kb-glaze-4: rgba(var(--kb-on-scrim-rgb), 0.08);
+  --kb-glaze-6: rgba(var(--kb-on-scrim-rgb), 0.12);
+  --kb-glaze-8: rgba(var(--kb-on-scrim-rgb), 0.14);
+  --lt-ink-brand: color-mix(in srgb, var(--brand) 40%, rgb(var(--kb-on-scrim-rgb)));
 }
 
 .docapp-slide-canvas.is-theme-midnight h1,
@@ -2983,6 +2992,15 @@ body.theme-light .docapp-presenter-next-slide.is-theme-midnight {
   );
   color: rgb(var(--kb-on-scrim-rgb));
   border-color: color-mix(in srgb, rgb(var(--kb-on-scrim-rgb)) 20%, transparent);
+  --kb-text: rgb(var(--kb-on-scrim-rgb));
+  --kb-text-strong: rgb(var(--kb-on-scrim-rgb));
+  --kb-text-soft: rgba(var(--kb-on-scrim-rgb), 0.86);
+  --kb-text-muted: rgba(var(--kb-on-scrim-rgb), 0.72);
+  --kb-line-10: rgba(var(--kb-on-scrim-rgb), 0.18);
+  --kb-glaze-4: rgba(var(--kb-on-scrim-rgb), 0.08);
+  --kb-glaze-6: rgba(var(--kb-on-scrim-rgb), 0.12);
+  --kb-glaze-8: rgba(var(--kb-on-scrim-rgb), 0.14);
+  --lt-ink-brand: color-mix(in srgb, var(--brand) 40%, rgb(var(--kb-on-scrim-rgb)));
 }
 
 body.theme-light .docapp-slide-canvas.is-theme-paper,
