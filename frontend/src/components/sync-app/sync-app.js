@@ -1,7 +1,8 @@
 /**
  * Built-in native Sync app — Kiboto canvas design language (Jobs.webp + ActivityHousehold.webp).
  * Unified hub for Cloud Sync (rclone pairs & cloud remotes), Device Sync (Syncthing paired
- * devices & WebDAV access), and side-by-side Conflict Resolution — spindown-safe on overview.
+ * devices & WebDAV access), side-by-side Conflict Resolution, Dry-Run Previews, Run History,
+ * Bandwidth & Quiet-Hours limits, and Remote Connection Testing — spindown-safe on overview.
  * Loaded lazily on first open (0 B first-load budget).
  */
 import { api } from '../../api.js';
@@ -47,6 +48,59 @@ const PROVIDERS = [
   { id: 'webdav', label: () => 'WebDAV', types: ['webdav'], prefix: 'webdav:' },
 ];
 
+/** @type {ReadonlyArray<{ id: 'two-way' | 'push' | 'pull', label: () => string, desc: () => string }>} */
+const DIRECTIONS = [
+  {
+    id: 'two-way',
+    label: () => t('sy.dir_two_way', 'Two-way'),
+    desc: () =>
+      t(
+        'sy.sheet_direction_note',
+        'Two-way sync: changes sync in both directions, and conflicting edits are never silently overwritten.'
+      ),
+  },
+  {
+    id: 'push',
+    label: () => t('sy.dir_push', 'Push to cloud'),
+    desc: () =>
+      t(
+        'sy.sheet_dir_push_note',
+        'Push to cloud: mirrors your NAS folder up to the cloud. Changes on the NAS overwrite the cloud folder.'
+      ),
+  },
+  {
+    id: 'pull',
+    label: () => t('sy.dir_pull', 'Pull to NAS'),
+    desc: () =>
+      t(
+        'sy.sheet_dir_pull_note',
+        'Pull to NAS: mirrors the cloud folder down to your NAS. Changes in the cloud overwrite the NAS folder.'
+      ),
+  },
+];
+
+/** @type {ReadonlyArray<{ id: string, label: () => string, patterns: readonly string[] }>} */
+const IGNORE_PRESETS = [
+  {
+    id: 'os',
+    label: () => t('sy.preset_os_junk', 'OS junk'),
+    patterns: ['.DS_Store', 'Thumbs.db', 'desktop.ini', '._*'],
+  },
+  {
+    id: 'temp',
+    label: () => t('sy.preset_temp', 'Temp files'),
+    patterns: ['*.tmp', '*.part', '*.crdownload', '~$*'],
+  },
+  {
+    id: 'dev',
+    label: () => t('sy.preset_dev', 'Dev build dirs'),
+    patterns: ['node_modules/**', '.git/**', '__pycache__/**', 'dist/**'],
+  },
+];
+
+/** @type {readonly number[]} */
+const BW_PRESETS = [0, 2, 5, 10, 25];
+
 const dm = () => /** @type {any} */ (window).DockManager;
 const appTitle = () => t('sy.title', 'Sync');
 
@@ -59,23 +113,61 @@ let _errorMsg = '';
 let _overviewSeq = 0;
 /** @type {Set<string>} */
 let _busyIds = new Set();
+/** @type {Set<string>} */
+let _expandedPreviews = new Set();
+/** @type {Set<string>} */
+let _expandedRuns = new Set();
+/** @type {any[]} */
+let _historyRuns = [];
+let _historyLoaded = false;
+let _historyLoading = false;
+let _historySeq = 0;
+let _historyPairFilter = '';
 /** @type {(() => void) | null} */
 let _stopSideScroll = null;
 
 /**
  * @typedef {{
+ *   kind: 'pair',
  *   mode: 'add' | 'edit',
  *   id: string,
  *   provider: string,
  *   name: string,
  *   local: string,
  *   remote: string,
+ *   direction: 'two-way' | 'push' | 'pull',
+ *   conflict_policy: 'keep_both' | 'newer' | 'keep_nas' | 'keep_remote',
  *   every_hours: number,
+ *   max_delete: number,
+ *   ignoreText: string,
+ *   testingRemote: boolean,
+ *   testResult: any,
  *   saving: boolean,
  *   error: string,
  * }} PairSheetState
+ * @typedef {{
+ *   kind: 'bandwidth',
+ *   limit_mb_s: string,
+ *   quiet_enabled: boolean,
+ *   quiet_start: string,
+ *   quiet_end: string,
+ *   saving: boolean,
+ *   error: string,
+ * }} BandwidthSheetState
+ * @typedef {{
+ *   kind: 'device',
+ *   device_id: string,
+ *   name: string,
+ *   selectedFolders: Set<string>,
+ *   availableFolders: Array<{ path: string, label: string, state?: string }>,
+ *   nasDeviceId: string,
+ *   loadingFolders: boolean,
+ *   saving: boolean,
+ *   error: string,
+ * }} DeviceSheetState
+ * @typedef {PairSheetState | BandwidthSheetState | DeviceSheetState} SheetState
  */
-/** @type {PairSheetState | null} */
+/** @type {SheetState | null} */
 let _sheet = null;
 /** @type {HTMLElement | null} */
 let _sheetOpener = null;
@@ -102,6 +194,10 @@ function canManageCloud() {
   return Boolean(_overview?.capabilities?.can_manage_cloud || _overview?.capabilities?.is_admin);
 }
 
+function canManageDevices() {
+  return Boolean(_overview?.capabilities?.can_manage_devices || _overview?.capabilities?.is_admin);
+}
+
 function fullWebdavUrl() {
   const path = String(_overview?.capabilities?.webdav_url || _overview?.devices?.webdav?.proxy_url || '/webdav/');
   if (/^https?:\/\//i.test(path)) return path;
@@ -118,6 +214,21 @@ function slugify(name) {
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'sync'
   );
+}
+
+/** @param {string} text */
+function parseIgnoreLines(text) {
+  const seen = new Set();
+  /** @type {string[]} */
+  const out = [];
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const p = line.trim();
+    if (p && !seen.has(p)) {
+      seen.add(p);
+      out.push(p);
+    }
+  }
+  return out;
 }
 
 /** @param {string} status */
@@ -157,6 +268,13 @@ function directionLabel(direction) {
 }
 
 /** @param {string} direction */
+function directionArrow(direction) {
+  if (direction === 'push') return '→';
+  if (direction === 'pull') return '←';
+  return '⇄';
+}
+
+/** @param {string} direction */
 function directionIcon(direction) {
   if (direction === 'push') return 'push';
   if (direction === 'pull') return 'pull';
@@ -192,6 +310,21 @@ function pairPercent(pair) {
     return Math.max(0, Math.min(100, Math.round(rawPct)));
   }
   return null;
+}
+
+/** @param {any} bw */
+function bandwidthButtonLabel(bw) {
+  const limit = Number(bw?.limit_mb_s || 0);
+  if (!limit || limit <= 0) return t('sy.speed_limit', 'Speed limit');
+  const mb = formatNumber(limit);
+  if (bw?.quiet_enabled && bw?.quiet_start && bw?.quiet_end) {
+    return t('sy.speed_limit_quiet', 'Limit: {mb} MB/s ({start}–{end})', {
+      mb,
+      start: String(bw.quiet_start),
+      end: String(bw.quiet_end),
+    });
+  }
+  return t('sy.speed_limit_active', 'Limit: {mb} MB/s', { mb });
 }
 
 /** @param {any} c @param {boolean} withCompare */
@@ -331,33 +464,125 @@ function renderConflictCard(c, withCompare) {
   </article>`;
 }
 
+/** @param {Record<string, string[]>} files */
+function renderSampleFiles(files) {
+  const buckets = [
+    ['to_remote', `↑ ${t('sy.preview_upload', 'Upload')}`],
+    ['to_local', `↓ ${t('sy.preview_download', 'Download')}`],
+    ['delete_remote', `✕ ${t('sy.preview_delete', 'Delete')}`],
+    ['delete_local', `✕ ${t('sy.preview_delete', 'Delete')}`],
+    ['conflicts', `⚠ ${t('sy.preview_conflicts', 'Conflicts')}`],
+  ];
+  const populated = buckets
+    .map(([key, label]) => ({
+      key,
+      label,
+      items: Array.isArray(files?.[key]) ? files[key] : [],
+    }))
+    .filter((b) => b.items.length > 0);
+
+  if (!populated.length) return '';
+  return html`<div class="sy-sample-groups">
+    ${populated.map((b) => {
+      const shown = b.items.slice(0, 6);
+      const extra = b.items.length - shown.length;
+      return html`<div class="sy-sample-group">
+        <span class="sy-sample-label">${b.label}</span>
+        <div class="sy-sample-list">
+          ${shown.map((f) => html`<code class="sy-code">${f}</code>`)}
+          ${
+            extra > 0
+              ? html`<span class="sy-muted">${t('sy.preview_more_files', '{n, plural, one {+# more file} other {+# more files}}', { n: extra })}</span>`
+              : ''
+          }
+        </div>
+      </div>`;
+    })}
+  </div>`;
+}
+
+/** @param {any} pair */
+function renderPreviewPanel(pair) {
+  const p = pair.preview;
+  if (!p || typeof p !== 'object') return '';
+  const up = Number(p.to_remote || 0);
+  const down = Number(p.to_local || 0);
+  const del = Number(p.delete_remote || 0) + Number(p.delete_local || 0);
+  const conf = Number(p.conflicts || 0);
+  const total = up + down + del + conf;
+  const files = p.files && typeof p.files === 'object' ? p.files : {};
+
+  return html`<div class="sy-preview-box" data-sy-preview-box="${String(pair.id || '')}">
+    <div class="sy-preview-head">
+      <strong class="sy-preview-title">${t('sy.preview_heading', 'Dry-run preview')}</strong>
+      ${p.first_run ? html`<span class="sy-dir-tag">${t('sy.preview_first_run', 'First sync (copies only, nothing deleted)')}</span>` : ''}
+      ${p.at ? html`<span class="sy-muted">${fmtTimestamp(p.at)}</span>` : ''}
+    </div>
+    ${
+      p.too_many_deletes
+        ? html`<p class="sy-inline-warn" role="alert">
+            ${t(
+              'sy.preview_too_many_del',
+              'Safety stop: more than {pct}% of files would be deleted. Review carefully before approving.',
+              { pct: formatNumber(Number(pair.max_delete || 25)) }
+            )}
+          </p>`
+        : ''
+    }
+    ${!p.ok && p.error ? html`<p class="sy-inline-warn" role="alert">${p.error}</p>` : ''}
+    <div class="sy-preview-stats">
+      <span class="sy-preview-stat">↑ ${t('sy.preview_upload', 'Upload')}: <b>${formatNumber(up)}</b></span>
+      <span class="sy-preview-stat">↓ ${t('sy.preview_download', 'Download')}: <b>${formatNumber(down)}</b></span>
+      <span class="sy-preview-stat ${del > 0 ? 'is-warn' : ''}">✕ ${t('sy.preview_delete', 'Delete')}: <b>${formatNumber(del)}</b></span>
+      <span class="sy-preview-stat ${conf > 0 ? 'is-crit' : ''}">⚠ ${t('sy.preview_conflicts', 'Conflicts')}: <b>${formatNumber(conf)}</b></span>
+    </div>
+    ${total === 0 && p.ok ? html`<p class="sy-muted">${t('sy.preview_no_changes', 'Both sides are already in sync.')}</p>` : renderSampleFiles(files)}
+  </div>`;
+}
+
 /** @param {any} pair @param {boolean} showFilters */
 function renderPairRow(pair, showFilters) {
   const id = String(pair.id || '');
   const isBusy = _busyIds.has(`pair:${id}`);
+  const isPreviewing = _busyIds.has(`preview:${id}`);
+  const isApproving = _busyIds.has(`approve:${id}`);
+  const anyBusy = isBusy || isPreviewing || isApproving;
   const canManage = canManageCloud();
-  const runDisabled = isBusy || !canManage || !pair.can_run;
+  const isRunning = Boolean(pair.running) || pair.status === 'syncing';
+
+  const runDisabled = anyBusy || !canManage || !pair.can_run;
   const runTip = !canManage
     ? t('sy.tip_no_perm', 'You do not have permission to change sync pairs.')
     : pair.paused
       ? t('sy.tip_resume_first', 'Resume this pair before running a sync.')
       : pair.state !== 'active'
         ? t('sy.tip_preview_first', 'Preview and approve this pair in Settings before running.')
-        : pair.running
+        : isRunning
           ? t('sy.tip_already_running', 'This pair is already syncing.')
           : t('sy.sync_now', 'Sync now');
-  const pauseDisabled = isBusy || !canManage;
+  const pauseDisabled = anyBusy || !canManage;
   const pauseTip = !canManage
     ? t('sy.tip_no_perm', 'You do not have permission to change sync pairs.')
     : pair.paused
       ? t('sy.resume_pair', 'Resume scheduled sync')
       : t('sy.pause_pair', 'Pause scheduled sync');
+  const previewDisabled = anyBusy || !canManage || isRunning;
+  const previewTip = !canManage
+    ? t('sy.tip_no_perm', 'You do not have permission to change sync pairs.')
+    : isRunning
+      ? t('sy.tip_already_running', 'This pair is already syncing.')
+      : t('sy.preview_tip', 'Run a dry-run preview without changing any files');
 
-  const isRunning = Boolean(pair.running) || pair.status === 'syncing';
+  const canApprove = canManage && pair.state === 'previewed' && Boolean(pair.preview?.ok);
+  const hasPreview = Boolean(pair.preview && typeof pair.preview === 'object');
+  const previewOpen = hasPreview && _expandedPreviews.has(id);
+
   const pct = pairPercent(pair);
   const tone = pairRowTone(pair);
   const sTone = statusTone(pair.status);
   const filters = Array.isArray(pair.ignore_filters) ? pair.ignore_filters : [];
+  const visibleFilters = filters.slice(0, 4);
+  const hiddenFilters = filters.slice(4);
   const schedule = t('sy.schedule_hours', '{n, plural, one {Every # hour} other {Every # hours}}', {
     n: Number(pair.every_hours || 6),
   });
@@ -374,7 +599,7 @@ function renderPairRow(pair, showFilters) {
       </div>
       <p class="sy-path-line">
         <code class="sy-code">${pair.local_path}</code>
-        <span class="sy-arrow" aria-hidden="true">⇄</span>
+        <span class="sy-arrow" aria-hidden="true">${directionArrow(pair.direction)}</span>
         <code class="sy-code">${pair.remote_path}</code>
       </p>
       ${
@@ -391,18 +616,64 @@ function renderPairRow(pair, showFilters) {
         <span>${lastWhen}</span>
         <span aria-hidden="true">·</span>
         <span>${schedule}</span>
+        ${
+          hasPreview
+            ? html`<button
+                type="button"
+                class="sy-link sy-preview-toggle"
+                data-sy-toggle-preview="${id}"
+                aria-expanded="${previewOpen ? 'true' : 'false'}"
+              >
+                ${previewOpen ? t('sy.preview_hide', 'Hide preview') : t('sy.preview_show', 'Show preview')}
+              </button>`
+            : ''
+        }
       </div>
       ${
         showFilters && filters.length
           ? html`<div class="sy-filters" aria-label="${t('sy.ignore_filters', 'Selective sync ignore filters')}">
               <span class="sy-filter-label">${t('sy.ignoring', 'Ignoring:')}</span>
-              ${filters.map((/** @type {string} */ f) => html`<code class="sy-filter-chip">${f}</code>`)}
+              ${visibleFilters.map((/** @type {string} */ f) => html`<code class="sy-filter-chip">${f}</code>`)}
+              ${
+                hiddenFilters.length
+                  ? html`<span class="sy-filter-more" title="${hiddenFilters.join(', ')}">
+                      ${t('sy.filters_more', '{n, plural, one {+# more} other {+# more}}', { n: hiddenFilters.length })}
+                    </span>`
+                  : ''
+              }
             </div>`
           : ''
       }
       ${pair.last_result && pair.last_result !== 'ok' ? html`<p class="sy-inline-warn" role="status">${pair.last_result}</p>` : ''}
+      ${previewOpen ? renderPreviewPanel(pair) : ''}
     </div>
     <div class="sy-pair-acts">
+      ${
+        canApprove
+          ? html`<button
+              type="button"
+              class="sy-btn is-primary"
+              data-sy-approve="${id}"
+              title="${t('sy.approve_tip', 'Enable this sync pair after reviewing the preview')}"
+              ${anyBusy ? raw('disabled') : raw('')}
+            >
+              ${t('sy.approve_enable', 'Approve & enable')}
+            </button>`
+          : ''
+      }
+      ${
+        canManage
+          ? html`<button
+              type="button"
+              class="sy-btn"
+              data-sy-preview="${id}"
+              title="${previewTip}"
+              ${previewDisabled ? raw('disabled') : raw('')}
+            >
+              ${isPreviewing ? t('sy.previewing', 'Previewing…') : t('sy.preview', 'Preview')}
+            </button>`
+          : ''
+      }
       <button
         type="button"
         class="sy-btn"
@@ -421,6 +692,9 @@ function renderPairRow(pair, showFilters) {
         ${pauseDisabled ? raw('disabled') : raw('')}
       >
         ${pair.paused ? t('sy.resume', 'Resume') : t('sy.pause', 'Pause')}
+      </button>
+      <button type="button" class="sy-btn is-ghost" data-sy-history="${id}">
+        ${t('sy.history_btn', 'History')}
       </button>
       ${
         canManage
@@ -468,6 +742,122 @@ function renderPairsCard(showFilters) {
     <ul class="sy-list">
       ${pairs.map((/** @type {any} */ p) => renderPairRow(p, showFilters))}
     </ul>
+  </section>`;
+}
+
+/** @param {string} st */
+function historyStatusLabel(st) {
+  if (st === 'ok') return t('sy.history_st_ok', 'Succeeded');
+  if (st === 'blocked') return t('sy.history_st_blocked', 'Waiting');
+  if (st === 'too_many_deletes') return t('sy.history_st_del', 'Safety stop');
+  return t('sy.history_st_error', 'Failed');
+}
+
+/** @param {string} st */
+function historyStatusTone(st) {
+  if (st === 'ok') return 'is-ok';
+  if (st === 'blocked' || st === 'too_many_deletes') return 'is-warn';
+  return 'is-crit';
+}
+
+function renderHistoryCard() {
+  const runs = Array.isArray(_historyRuns) ? _historyRuns : [];
+  const pairs = Array.isArray(_overview?.cloud_pairs) ? _overview.cloud_pairs : [];
+  const filterPair = _historyPairFilter
+    ? pairs.find((/** @type {any} */ p) => String(p.id) === _historyPairFilter)
+    : null;
+
+  return html`<section id="sy-history-section" class="sy-card">
+    <div class="sy-card-head">
+      <div class="sy-card-head-left">
+        <h2>${t('sy.history_heading', 'Recent runs')}</h2>
+        <span class="sy-count">${formatNumber(runs.length)}</span>
+        ${filterPair ? html`<span class="sy-dir-tag">${filterPair.name}</span>` : ''}
+      </div>
+      ${
+        _historyPairFilter
+          ? html`<button type="button" class="sy-link" data-sy-act="clear-history-filter">
+              ${t('sy.history_show_all', 'Show all pairs')}
+            </button>`
+          : ''
+      }
+    </div>
+    ${
+      _historyLoading && !runs.length
+        ? html`<p class="sy-muted sy-card-pad">${t('sy.history_loading', 'Loading run history…')}</p>`
+        : !runs.length
+          ? html`<p class="sy-muted sy-card-pad">${t('sy.history_empty', 'No sync runs or previews recorded yet.')}</p>`
+          : html`<div class="kb-datatable-wrap sy-history-wrap">
+              <table class="kb-datatable kb-datatable--compact">
+                <thead>
+                  <tr>
+                    <th>${t('sy.history_col_pair', 'Pair')}</th>
+                    <th>${t('sy.history_col_type', 'Type')}</th>
+                    <th>${t('sy.history_col_status', 'Status')}</th>
+                    <th>${t('sy.history_col_changes', 'Changes')}</th>
+                    <th>${t('sy.history_col_transferred', 'Transferred')}</th>
+                    <th>${t('sy.history_col_when', 'When')}</th>
+                    <th class="is-end">${t('sy.history_col_details', 'Details')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${runs.map((/** @type {any} */ r) => {
+                    const rid = String(r.id || '');
+                    const up = Number(r.to_remote || 0);
+                    const down = Number(r.to_local || 0);
+                    const del = Number(r.delete_remote || 0) + Number(r.delete_local || 0);
+                    const conf = Number(r.conflicts || 0);
+                    const hasFiles = r.files && typeof r.files === 'object' && Object.keys(r.files).length > 0;
+                    const hasDetail = Boolean(r.error || hasFiles);
+                    const isExpanded = hasDetail && _expandedRuns.has(rid);
+                    return html`<tr>
+                        <td class="is-strong">${r.pair_name || r.pair_id}</td>
+                        <td>
+                          <span class="sy-dir-tag">
+                            ${r.kind === 'preview' ? t('sy.history_kind_preview', 'Preview') : t('sy.history_kind_run', 'Sync')}
+                          </span>
+                        </td>
+                        <td>
+                          <span class="sy-status-line ${historyStatusTone(r.status)}">
+                            <span class="sy-status-dot" aria-hidden="true"></span>
+                            <span class="sy-status-words">${historyStatusLabel(r.status)}</span>
+                          </span>
+                        </td>
+                        <td class="is-mono">↑${formatNumber(up)} ↓${formatNumber(down)} ✕${formatNumber(del)}${conf > 0 ? ` ⚠${formatNumber(conf)}` : ''}</td>
+                        <td>${formatBytes(Number(r.bytes_transferred || 0))}</td>
+                        <td class="is-dim">${fmtTimestamp(r.finished_at || r.started_at)}</td>
+                        <td class="is-end">
+                          ${
+                            hasDetail
+                              ? html`<button
+                                  type="button"
+                                  class="sy-link"
+                                  data-sy-run-detail="${rid}"
+                                  aria-expanded="${isExpanded ? 'true' : 'false'}"
+                                >
+                                  ${isExpanded ? t('sy.history_details_hide', 'Hide') : t('sy.history_details_show', 'Details')}
+                                </button>`
+                              : ''
+                          }
+                        </td>
+                      </tr>
+                      ${
+                        isExpanded
+                          ? html`<tr class="sy-hist-detail-row">
+                              <td colspan="7">
+                                <div class="sy-hist-detail">
+                                  ${r.error ? html`<p class="sy-inline-warn">${r.error}</p>` : ''}
+                                  ${hasFiles ? renderSampleFiles(r.files) : ''}
+                                </div>
+                              </td>
+                            </tr>`
+                          : ''
+                      }`;
+                  })}
+                </tbody>
+              </table>
+            </div>`
+    }
   </section>`;
 }
 
@@ -604,6 +994,7 @@ function renderCloudTab() {
   return html`<div class="sy-canvas">
     <div class="sy-main">
       ${renderPairsCard(true)}
+      ${renderHistoryCard()}
       <section class="sy-card">
         <div class="sy-card-head">
           <div class="sy-card-head-left">
@@ -639,7 +1030,7 @@ function renderCloudTab() {
                   </li>`
                 )}
               </ul>`
-            : html`<p class="sy-muted">${t('sy.no_remotes', 'No cloud accounts configured yet.')}</p>`
+            : html`<p class="sy-muted sy-card-pad">${t('sy.no_remotes', 'No cloud accounts configured yet.')}</p>`
         }
       </section>
     </div>
@@ -653,6 +1044,7 @@ function renderDevicesTab() {
   const computers = Array.isArray(st.computers) ? st.computers : [];
   const folders = Array.isArray(st.folders) ? st.folders : [];
   const webdavUrl = fullWebdavUrl();
+  const canPair = Boolean(st.running && st.connected && canManageDevices());
 
   const stStatus = !st.installed
     ? t('sy.st_not_installed', 'Syncthing not installed')
@@ -676,6 +1068,13 @@ function renderDevicesTab() {
               <span class="sy-status-dot" aria-hidden="true"></span>
               <span class="sy-status-words">${stStatus}</span>
             </span>
+            ${
+              canPair
+                ? html`<button type="button" class="sy-btn is-primary" data-sy-act="open-pair-device-sheet">
+                    ${t('sy.pair_device_btn', '+ Pair device')}
+                  </button>`
+                : ''
+            }
             <button type="button" class="sy-btn" data-sy-act="open-device-settings">
               ${t('sy.manage_devices', 'Configure Syncthing')}
             </button>
@@ -698,8 +1097,10 @@ function renderDevicesTab() {
         ${
           computers.length
             ? html`<ul class="sy-list">
-                ${computers.map(
-                  (/** @type {any} */ c) => html`<li class="sy-row">
+                ${computers.map((/** @type {any} */ c) => {
+                  const did = String(c.id || '');
+                  const unpairBusy = _busyIds.has(`device:${did}`);
+                  return html`<li class="sy-row">
                     <div class="sy-row-main">
                       <span class="sy-row-title">${c.name}</span>
                       <span class="sy-row-sub">
@@ -707,12 +1108,28 @@ function renderDevicesTab() {
                         ${c.owner ? ` · ${c.owner}` : ''}
                       </span>
                     </div>
-                    <span class="sy-status-line ${deviceTone(c.state)}">
-                      <span class="sy-status-dot" aria-hidden="true"></span>
-                      <span class="sy-status-words">${deviceStateLabel(c.state)}</span>
-                    </span>
-                  </li>`
-                )}
+                    <div class="sy-row-end">
+                      <span class="sy-status-line ${deviceTone(c.state)}">
+                        <span class="sy-status-dot" aria-hidden="true"></span>
+                        <span class="sy-status-words">${deviceStateLabel(c.state)}</span>
+                      </span>
+                      ${
+                        canPair
+                          ? html`<button
+                              type="button"
+                              class="sy-btn is-ghost is-danger"
+                              data-sy-unpair-device="${did}"
+                              data-sy-device-name="${c.name}"
+                              title="${t('sy.unpair_device', 'Unpair')}"
+                              ${unpairBusy ? raw('disabled') : raw('')}
+                            >
+                              ${t('sy.unpair_device', 'Unpair')}
+                            </button>`
+                          : ''
+                      }
+                    </div>
+                  </li>`;
+                })}
               </ul>`
             : html`<p class="sy-muted">${t('sy.no_devices', 'No laptops or phones paired yet. Open Syncthing settings to pair a computer.')}</p>`
         }
@@ -818,6 +1235,26 @@ function renderHeaderActions() {
   const canManage = canManageCloud();
   const webdavUrl = fullWebdavUrl();
   const syncAllBusy = _busyIds.has('sync-all');
+  const pauseAllBusy = _busyIds.has('pause-all');
+  const retryBusy = _busyIds.has('retry-failed');
+  const allPaused = Boolean(_overview?.all_paused);
+  const failedCount = Number(_overview?.failed_count || 0);
+  const bw = _overview?.bandwidth || {};
+  const hasBwLimit = Number(bw?.limit_mb_s || 0) > 0;
+
+  const pauseAllDisabled = pauseAllBusy || !canManage || !pairs.length;
+  const pauseAllTip = !canManage
+    ? t('sy.tip_no_perm', 'You do not have permission to change sync pairs.')
+    : !pairs.length
+      ? t('sy.pause_all_empty', 'Add a cloud sync pair first.')
+      : allPaused
+        ? t('sy.resume_all_tip', 'Resume all cloud sync pairs')
+        : t('sy.pause_all_tip', 'Pause all cloud sync pairs');
+
+  const bwDisabled = !canManage;
+  const bwTip = !canManage
+    ? t('sy.tip_no_perm', 'You do not have permission to change sync pairs.')
+    : t('sy.speed_limit_tip', 'Configure cloud sync bandwidth speed limit and quiet hours');
 
   let primaryBtn = '';
   if (_activeTab === 'overview' && canManage) {
@@ -853,6 +1290,37 @@ function renderHeaderActions() {
   }
 
   slot.innerHTML = html`
+    ${
+      canManage && failedCount > 0
+        ? html`<button
+            type="button"
+            class="sy-btn is-warn"
+            data-sy-act="retry-failed"
+            title="${t('sy.retry_failed_tip', 'Retry all active sync pairs whose last run failed')}"
+            ${retryBusy ? raw('disabled') : raw('')}
+          >
+            ${t('sy.retry_failed', '{n, plural, one {Retry failed (#)} other {Retry failed (#)}}', { n: failedCount })}
+          </button>`
+        : ''
+    }
+    <button
+      type="button"
+      class="sy-btn ${hasBwLimit ? 'is-accent' : ''}"
+      data-sy-act="open-bw-sheet"
+      title="${bwTip}"
+      ${bwDisabled ? raw('disabled') : raw('')}
+    >
+      ${bandwidthButtonLabel(bw)}
+    </button>
+    <button
+      type="button"
+      class="sy-btn"
+      data-sy-act="toggle-pause-all"
+      title="${pauseAllTip}"
+      ${pauseAllDisabled ? raw('disabled') : raw('')}
+    >
+      ${allPaused ? t('sy.resume_all', 'Resume all') : t('sy.pause_all', 'Pause all')}
+    </button>
     <button
       type="button"
       class="sy-btn"
@@ -912,19 +1380,8 @@ function renderTabs() {
   }
 }
 
-function renderSheet() {
-  const win = document.getElementById(WIN_ID);
-  if (!win) return;
-  const host = /** @type {HTMLElement | null} */ (win.querySelector('#sy-sheet-host'));
-  if (!host) return;
-
-  if (!_sheet) {
-    host.hidden = true;
-    host.innerHTML = '';
-    return;
-  }
-
-  const s = _sheet;
+/** @param {PairSheetState} s */
+function renderPairSheetContent(s) {
   const remotes = Array.isArray(_overview?.configured_remotes) ? _overview.configured_remotes : [];
   const title =
     s.mode === 'edit' ? t('sy.sheet_edit_title', 'Edit cloud sync') : t('sy.sheet_add_title', 'Add cloud sync');
@@ -1001,13 +1458,60 @@ function renderSheet() {
     </select>`,
   });
 
-  host.hidden = false;
-  host.innerHTML = html`<div
-    class="sy-sheet"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="sy-sheet-title"
-  >
+  const maxDelField = uiField({
+    id: 'sy-f-maxdel',
+    label: t('sy.sheet_max_delete', 'Max delete safety cap (%)'),
+    hint: t(
+      'sy.sheet_max_delete_hint',
+      'Stops two-way sync if more than this percentage of files would be deleted (1–100).'
+    ),
+    control: html`<input
+      id="sy-f-maxdel"
+      class="sy-input"
+      type="number"
+      name="max_delete"
+      min="1"
+      max="100"
+      value="${String(Math.max(1, Math.min(100, Number(s.max_delete || 25))))}"
+    />`,
+  });
+
+  const policyOpts = [
+    ['keep_both', t('sy.policy_keep_both', 'Keep both copies (.path1 / .path2)')],
+    ['newer', t('sy.policy_newer', 'Keep newer file')],
+    ['keep_nas', t('sy.policy_keep_nas', 'Always keep NAS version')],
+    ['keep_remote', t('sy.policy_keep_remote', 'Always keep cloud version')],
+  ];
+  const conflictField = uiField({
+    id: 'sy-f-conflict',
+    label: t('sy.sheet_conflict_policy', 'Conflict policy'),
+    control: html`<select id="sy-f-conflict" class="sy-select" name="conflict_policy">
+      ${policyOpts.map(
+        ([val, label]) =>
+          html`<option value="${val}" ${s.conflict_policy === val ? raw('selected') : raw('')}>${label}</option>`
+      )}
+    </select>`,
+  });
+
+  const ignoresField = uiField({
+    id: 'sy-f-ignores',
+    label: t('sy.sheet_ignores', 'Exclude patterns'),
+    hint: t('sy.sheet_ignores_hint', 'One glob pattern per line (e.g. *.tmp, node_modules/**). Up to 50 rules.'),
+    control: html`<textarea
+      id="sy-f-ignores"
+      class="sy-textarea"
+      name="ignore_filters"
+      rows="4"
+      placeholder="${t('sy.sheet_ignores_ph', '*.tmp\n.DS_Store\nnode_modules/**')}"
+    >${s.ignoreText}</textarea>`,
+  });
+
+  const curDirMeta = DIRECTIONS.find((d) => d.id === s.direction) || DIRECTIONS[0];
+  const curPatterns = new Set(parseIgnoreLines(s.ignoreText));
+  const testRes = s.testResult;
+  const testDisabled = s.testingRemote || s.saving;
+
+  return html`<div class="sy-sheet" role="dialog" aria-modal="true" aria-labelledby="sy-sheet-title">
     <div class="sy-sheet-head">
       <div>
         <h2 id="sy-sheet-title" class="sy-sheet-title">${title}</h2>
@@ -1052,17 +1556,103 @@ function renderSheet() {
           </button>
         </div>
 
-        ${raw(remoteField)}
+        <div class="sy-local-row">
+          ${raw(remoteField)}
+          <button
+            type="button"
+            class="sy-btn"
+            data-sy-act="test-remote"
+            title="${s.testingRemote ? t('sy.testing_remote', 'Testing…') : t('sy.test_remote_tip', 'Check that this cloud remote is reachable before saving')}"
+            ${testDisabled ? raw('disabled') : raw('')}
+          >
+            ${s.testingRemote ? t('sy.testing_remote', 'Testing…') : t('sy.test_remote', 'Test connection')}
+          </button>
+        </div>
         <datalist id="sy-remote-datalist">
           ${remotes.map((/** @type {any} */ r) => html`<option value="${`${r.name}:`}"></option>`)}
         </datalist>
 
-        <div class="sy-sheet-info">
-          ${svgIcon('two-way')}
-          <p>${t('sy.sheet_direction_note', 'Two-way sync: changes sync in both directions, and conflicting edits are never silently overwritten.')}</p>
+        ${
+          testRes
+            ? html`<div class="sy-test-result ${testRes.ok ? (testRes.will_create ? 'is-warn' : 'is-ok') : 'is-crit'}" role="status">
+                <p class="sy-test-msg">
+                  ${
+                    testRes.ok
+                      ? testRes.will_create
+                        ? t(
+                            'sy.test_ok_create',
+                            'Connected — folder does not exist yet and will be created on first sync.'
+                          )
+                        : t('sy.test_ok_exists', 'Connected — remote folder found.')
+                      : testRes.error
+                  }
+                </p>
+                ${
+                  Array.isArray(testRes.sample_dirs) && testRes.sample_dirs.length
+                    ? html`<div class="sy-sample-dirs">
+                        <span class="sy-muted">${t('sy.test_sample_dirs', 'Existing folders on this remote:')}</span>
+                        <div class="sy-chips">
+                          ${testRes.sample_dirs.map(
+                            (/** @type {string} */ d) => html`<button
+                              type="button"
+                              class="sy-chip"
+                              data-sy-pick-dir="${d}"
+                            >
+                              ${d}
+                            </button>`
+                          )}
+                        </div>
+                      </div>`
+                    : ''
+                }
+              </div>`
+            : ''
+        }
+
+        <div class="sy-sheet-group">
+          <span class="sy-sheet-label">${t('sy.sheet_direction', 'Sync direction')}</span>
+          <div class="sy-chips" role="group" aria-label="${t('sy.sheet_direction', 'Sync direction')}">
+            ${DIRECTIONS.map(
+              (d) => html`<button
+                type="button"
+                class="sy-chip"
+                data-sy-direction="${d.id}"
+                aria-pressed="${s.direction === d.id ? 'true' : 'false'}"
+              >
+                ${d.label()}
+              </button>`
+            )}
+          </div>
         </div>
 
-        ${raw(scheduleField)}
+        <div class="sy-sheet-info">
+          ${svgIcon(directionIcon(s.direction))}
+          <p>${curDirMeta.desc()}</p>
+        </div>
+
+        ${s.direction === 'two-way' ? raw(conflictField) : ''}
+
+        <div class="sy-sheet-two-col">
+          ${raw(scheduleField)}
+          ${raw(maxDelField)}
+        </div>
+
+        <div class="sy-sheet-group">
+          <div class="sy-chips" role="group" aria-label="${t('sy.sheet_ignores', 'Exclude patterns')}">
+            ${IGNORE_PRESETS.map((preset) => {
+              const active = preset.patterns.every((pat) => curPatterns.has(pat));
+              return html`<button
+                type="button"
+                class="sy-chip"
+                data-sy-ignore-preset="${preset.id}"
+                aria-pressed="${active ? 'true' : 'false'}"
+              >
+                ${preset.label()}
+              </button>`;
+            })}
+          </div>
+          ${raw(ignoresField)}
+        </div>
 
         <p class="sy-muted">${t('sy.sheet_preview_note', 'Kiboto previews the first run before copying or deleting any files.')}</p>
         <button type="button" class="sy-link" data-sy-act="add-remote">
@@ -1071,6 +1661,20 @@ function renderSheet() {
       </div>
 
       <div class="sy-sheet-foot">
+        ${
+          s.mode === 'edit' && s.id
+            ? html`<button
+                type="button"
+                class="sy-btn is-danger sy-foot-left"
+                data-sy-act="forget-pair"
+                title="${s.saving ? t('sy.sheet_saving', 'Saving…') : t('sy.forget_pair', 'Forget')}"
+                ${s.saving ? raw('disabled') : raw('')}
+              >
+                <svg class="ic sy-ic" aria-hidden="true"><use href="#i-trash"/></svg>
+                <span>${t('sy.forget_pair', 'Forget')}</span>
+              </button>`
+            : ''
+        }
         <button
           type="button"
           class="sy-btn"
@@ -1091,6 +1695,271 @@ function renderSheet() {
       </div>
     </form>
   </div>`;
+}
+
+/** @param {BandwidthSheetState} s */
+function renderBandwidthSheetContent(s) {
+  const curVal = Number(s.limit_mb_s || 0);
+  const limitField = uiField({
+    id: 'sy-bw-limit',
+    label: t('sy.bw_limit_label', 'Maximum speed (MB/s)'),
+    hint: t('sy.bw_limit_hint', 'Enter 0 for unlimited, or 0.1–1000 MB/s.'),
+    control: html`<input
+      id="sy-bw-limit"
+      class="sy-input"
+      type="number"
+      name="limit_mb_s"
+      min="0"
+      max="1000"
+      step="0.1"
+      value="${s.limit_mb_s}"
+    />`,
+  });
+
+  const startField = uiField({
+    id: 'sy-bw-start',
+    label: t('sy.bw_quiet_start', 'Limit starts at'),
+    control: html`<input
+      id="sy-bw-start"
+      class="sy-input"
+      type="time"
+      name="quiet_start"
+      value="${s.quiet_start}"
+      ${!s.quiet_enabled ? raw('disabled') : raw('')}
+    />`,
+  });
+
+  const endField = uiField({
+    id: 'sy-bw-end',
+    label: t('sy.bw_quiet_end', 'Unlimited again at'),
+    control: html`<input
+      id="sy-bw-end"
+      class="sy-input"
+      type="time"
+      name="quiet_end"
+      value="${s.quiet_end}"
+      ${!s.quiet_enabled ? raw('disabled') : raw('')}
+    />`,
+  });
+
+  return html`<div class="sy-sheet" role="dialog" aria-modal="true" aria-labelledby="sy-sheet-title">
+    <div class="sy-sheet-head">
+      <div>
+        <h2 id="sy-sheet-title" class="sy-sheet-title">${t('sy.bw_title', 'Speed limit & quiet hours')}</h2>
+        <p class="sy-muted">${t('sy.bw_sub', 'Cap rclone transfer speed for all cloud sync runs, optionally only during scheduled hours.')}</p>
+      </div>
+      <button
+        type="button"
+        class="sy-icon-btn"
+        data-sy-act="close-sheet"
+        aria-label="${t('sy.sheet_close', 'Close panel')}"
+      >
+        ${svgIcon('close')}
+      </button>
+    </div>
+
+    <form id="sy-bw-form" class="sy-sheet-form">
+      <div class="sy-sheet-body">
+        ${s.error ? html`<p class="sy-inline-warn" role="alert">${s.error}</p>` : ''}
+
+        <div class="sy-chips" role="group" aria-label="${t('sy.bw_limit_label', 'Maximum speed (MB/s)')}">
+          ${BW_PRESETS.map(
+            (v) => html`<button
+              type="button"
+              class="sy-chip"
+              data-sy-bw-preset="${String(v)}"
+              aria-pressed="${curVal === v ? 'true' : 'false'}"
+            >
+              ${v === 0 ? t('sy.bw_unlimited', 'Unlimited') : `${formatNumber(v)} MB/s`}
+            </button>`
+          )}
+        </div>
+
+        ${raw(limitField)}
+
+        <label class="sy-check-row" for="sy-bw-quiet">
+          <input
+            id="sy-bw-quiet"
+            type="checkbox"
+            name="quiet_enabled"
+            ${s.quiet_enabled ? raw('checked') : raw('')}
+          />
+          <span>${t('sy.bw_quiet_toggle', 'Apply speed limit only during scheduled hours')}</span>
+        </label>
+
+        <div class="sy-sheet-two-col">
+          ${raw(startField)}
+          ${raw(endField)}
+        </div>
+      </div>
+
+      <div class="sy-sheet-foot">
+        <button
+          type="button"
+          class="sy-btn"
+          data-sy-act="close-sheet"
+          title="${s.saving ? t('sy.sheet_saving', 'Saving…') : t('sy.sheet_cancel', 'Cancel')}"
+          ${s.saving ? raw('disabled') : raw('')}
+        >
+          ${t('sy.sheet_cancel', 'Cancel')}
+        </button>
+        <button
+          type="submit"
+          class="sy-btn is-primary"
+          title="${s.saving ? t('sy.sheet_saving', 'Saving…') : t('sy.bw_save', 'Save speed limit')}"
+          ${s.saving ? raw('disabled') : raw('')}
+        >
+          ${s.saving ? t('sy.sheet_saving', 'Saving…') : t('sy.bw_save', 'Save speed limit')}
+        </button>
+      </div>
+    </form>
+  </div>`;
+}
+
+/** @param {DeviceSheetState} s */
+function renderDeviceSheetContent(s) {
+  const idField = uiField({
+    id: 'sy-dev-id',
+    label: t('sy.pair_device_id', 'Device ID'),
+    hint: t('sy.pair_device_id_hint', 'Paste the 56-character Syncthing device ID shown on the other computer.'),
+    control: html`<input
+      id="sy-dev-id"
+      class="sy-input"
+      type="text"
+      name="device_id"
+      minlength="52"
+      maxlength="80"
+      required
+      value="${s.device_id}"
+      placeholder="${t('sy.pair_device_id_ph', 'AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD-EEEEEEE-FFFFFFF-GGGGGGG-HHHHHHH')}"
+    />`,
+  });
+
+  const nameField = uiField({
+    id: 'sy-dev-name',
+    label: t('sy.pair_device_name', 'Device name'),
+    control: html`<input
+      id="sy-dev-name"
+      class="sy-input"
+      type="text"
+      name="name"
+      maxlength="64"
+      value="${s.name}"
+      placeholder="${t('sy.pair_device_name_ph', 'Work Laptop')}"
+    />`,
+  });
+
+  const submitDisabled = s.saving || s.loadingFolders || !s.availableFolders.length;
+  const submitTip = s.saving
+    ? t('sy.pair_device_saving', 'Pairing…')
+    : !s.availableFolders.length
+      ? t('sy.pair_device_no_folders', 'No writable NAS folders are available for Syncthing yet.')
+      : t('sy.pair_device_submit', 'Pair device');
+
+  return html`<div class="sy-sheet" role="dialog" aria-modal="true" aria-labelledby="sy-sheet-title">
+    <div class="sy-sheet-head">
+      <div>
+        <h2 id="sy-sheet-title" class="sy-sheet-title">${t('sy.pair_device_title', 'Pair a computer or device')}</h2>
+        <p class="sy-muted">${t('sy.pair_device_sub', 'Add a device running Syncthing and choose which NAS folders to share with it.')}</p>
+      </div>
+      <button
+        type="button"
+        class="sy-icon-btn"
+        data-sy-act="close-sheet"
+        aria-label="${t('sy.sheet_close', 'Close panel')}"
+      >
+        ${svgIcon('close')}
+      </button>
+    </div>
+
+    <form id="sy-device-form" class="sy-sheet-form">
+      <div class="sy-sheet-body">
+        ${s.error ? html`<p class="sy-inline-warn" role="alert">${s.error}</p>` : ''}
+
+        ${
+          s.nasDeviceId
+            ? html`<div class="sy-copy-row">
+                <span class="sy-copy-label">${t('sy.nas_device_id', 'This NAS device ID')}</span>
+                <code class="sy-code sy-code--wide">${s.nasDeviceId}</code>
+                <button type="button" class="sy-btn" data-sy-copy="${s.nasDeviceId}">${t('sy.copy', 'Copy')}</button>
+              </div>`
+            : ''
+        }
+
+        ${raw(idField)}
+        ${raw(nameField)}
+
+        <div class="sy-sheet-group">
+          <span class="sy-sheet-label">${t('sy.pair_device_folders', 'Folders to share')}</span>
+          ${
+            s.loadingFolders
+              ? html`<p class="sy-muted">${t('sy.loading', 'Loading sync status…')}</p>`
+              : s.availableFolders.length
+                ? html`<div class="sy-folder-checks">
+                    ${s.availableFolders.map(
+                      (f, idx) => html`<label class="sy-check-row" for="sy-dev-f-${idx}">
+                        <input
+                          id="sy-dev-f-${idx}"
+                          type="checkbox"
+                          name="folders"
+                          value="${f.path}"
+                          ${s.selectedFolders.has(f.path) ? raw('checked') : raw('')}
+                        />
+                        <span>
+                          <strong>${f.label || f.path}</strong>
+                          <code class="sy-code">${f.path}</code>
+                        </span>
+                      </label>`
+                    )}
+                  </div>`
+                : html`<p class="sy-muted">${t('sy.pair_device_no_folders', 'No writable NAS folders are available for Syncthing yet.')}</p>`
+          }
+        </div>
+      </div>
+
+      <div class="sy-sheet-foot">
+        <button
+          type="button"
+          class="sy-btn"
+          data-sy-act="close-sheet"
+          title="${s.saving ? t('sy.pair_device_saving', 'Pairing…') : t('sy.sheet_cancel', 'Cancel')}"
+          ${s.saving ? raw('disabled') : raw('')}
+        >
+          ${t('sy.sheet_cancel', 'Cancel')}
+        </button>
+        <button
+          type="submit"
+          class="sy-btn is-primary"
+          title="${submitTip}"
+          ${submitDisabled ? raw('disabled') : raw('')}
+        >
+          ${s.saving ? t('sy.pair_device_saving', 'Pairing…') : t('sy.pair_device_submit', 'Pair device')}
+        </button>
+      </div>
+    </form>
+  </div>`;
+}
+
+function renderSheet() {
+  const win = document.getElementById(WIN_ID);
+  if (!win) return;
+  const host = /** @type {HTMLElement | null} */ (win.querySelector('#sy-sheet-host'));
+  if (!host) return;
+
+  if (!_sheet) {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+
+  host.hidden = false;
+  if (_sheet.kind === 'pair') {
+    host.innerHTML = renderPairSheetContent(_sheet);
+  } else if (_sheet.kind === 'bandwidth') {
+    host.innerHTML = renderBandwidthSheetContent(_sheet);
+  } else {
+    host.innerHTML = renderDeviceSheetContent(_sheet);
+  }
 }
 
 function renderPanels() {
@@ -1145,6 +2014,9 @@ function setTab(tab, focusTab = false) {
   renderHeaderActions();
   renderTabs();
   renderPanels();
+  if (_activeTab === 'cloud' && !_historyLoaded && !_historyLoading) {
+    void loadHistory(_historyPairFilter);
+  }
   if (focusTab) {
     const btn = document.getElementById(`sy-tab-${_activeTab}`);
     btn?.focus();
@@ -1171,7 +2043,7 @@ function attachSheetEsc() {
   _sheetEscHandler = (e) => {
     if (e.key === 'Escape' && _sheet) {
       e.preventDefault();
-      closePairSheet(true);
+      closeSheet(true);
     }
   };
   document.addEventListener('keydown', _sheetEscHandler);
@@ -1203,28 +2075,47 @@ function openPairSheet(pair = null, opener = null) {
     const rtype = String(pair.remote_type || '').toLowerCase();
     const matchedProv = PROVIDERS.find((p) => p.types.includes(rtype))?.id || 'drive';
     const pid = String(pair.id || '');
+    const dir = pair.direction === 'push' || pair.direction === 'pull' ? pair.direction : 'two-way';
+    const policy =
+      pair.conflict_policy === 'newer' || pair.conflict_policy === 'keep_nas' || pair.conflict_policy === 'keep_remote'
+        ? pair.conflict_policy
+        : 'keep_both';
     _sheetOpenerSel = pid ? `[data-sy-edit-pair="${pid}"]` : '';
     _sheet = {
+      kind: 'pair',
       mode: 'edit',
       id: pid,
       provider: matchedProv,
       name: String(pair.name || ''),
       local: String(pair.local_path || ''),
       remote: String(pair.remote_path || ''),
+      direction: dir,
+      conflict_policy: policy,
       every_hours: Number(pair.every_hours || 6),
+      max_delete: Number(pair.max_delete || 25),
+      ignoreText: Array.isArray(pair.ignore_filters) ? pair.ignore_filters.join('\n') : '',
+      testingRemote: false,
+      testResult: null,
       saving: false,
       error: '',
     };
   } else {
     _sheetOpenerSel = '[data-sy-act="open-pair-sheet"]';
     _sheet = {
+      kind: 'pair',
       mode: 'add',
       id: '',
       provider: 'drive',
       name: '',
       local: '',
       remote: remotePrefixFor('drive'),
+      direction: 'two-way',
+      conflict_policy: 'keep_both',
       every_hours: 6,
+      max_delete: 25,
+      ignoreText: '',
+      testingRemote: false,
+      testResult: null,
       saving: false,
       error: '',
     };
@@ -1235,8 +2126,71 @@ function openPairSheet(pair = null, opener = null) {
   input?.focus();
 }
 
+/** @param {HTMLElement | null} [opener] */
+function openBandwidthSheet(opener = null) {
+  if (!canManageCloud()) return;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  _sheetOpener = opener || active;
+  _sheetOpenerSel = '[data-sy-act="open-bw-sheet"]';
+  const bw = _overview?.bandwidth || {};
+  _sheet = {
+    kind: 'bandwidth',
+    limit_mb_s: String(Number(bw.limit_mb_s || 0)),
+    quiet_enabled: Boolean(bw.quiet_enabled),
+    quiet_start: String(bw.quiet_start || '08:00'),
+    quiet_end: String(bw.quiet_end || '22:00'),
+    saving: false,
+    error: '',
+  };
+  attachSheetEsc();
+  renderSheet();
+  const input = /** @type {HTMLInputElement | null} */ (document.getElementById('sy-bw-limit'));
+  input?.focus();
+}
+
+/** @param {HTMLElement | null} [opener] */
+async function openDeviceSheet(opener = null) {
+  if (!canManageDevices()) return;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  _sheetOpener = opener || active;
+  _sheetOpenerSel = '[data-sy-act="open-pair-device-sheet"]';
+  const st = _overview?.devices?.syncthing || {};
+  _sheet = {
+    kind: 'device',
+    device_id: '',
+    name: '',
+    selectedFolders: new Set(),
+    availableFolders: [],
+    nasDeviceId: String(st.device_id || ''),
+    loadingFolders: true,
+    saving: false,
+    error: '',
+  };
+  attachSheetEsc();
+  renderSheet();
+  try {
+    const res = await api.get('/api/desktop-sync');
+    if (!isOpen() || !_sheet || _sheet.kind !== 'device') return;
+    const folders = Array.isArray(res?.folders) ? res.folders : [];
+    _sheet.availableFolders = folders;
+    if (res?.device_id) _sheet.nasDeviceId = String(res.device_id);
+    if (folders.length && !_sheet.selectedFolders.size) {
+      _sheet.selectedFolders.add(String(folders[0].path || ''));
+    }
+    _sheet.loadingFolders = false;
+    renderSheet();
+    const input = /** @type {HTMLInputElement | null} */ (document.getElementById('sy-dev-id'));
+    input?.focus();
+  } catch (err) {
+    if (!isOpen() || !_sheet || _sheet.kind !== 'device') return;
+    _sheet.loadingFolders = false;
+    _sheet.error = (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.');
+    renderSheet();
+  }
+}
+
 /** @param {boolean} [shouldRestoreFocus] */
-function closePairSheet(shouldRestoreFocus = true) {
+function closeSheet(shouldRestoreFocus = true) {
   if (!_sheet) return;
   const fallbackSel = _sheetOpenerSel;
   _sheet = null;
@@ -1247,8 +2201,8 @@ function closePairSheet(shouldRestoreFocus = true) {
   }
 }
 
-function syncSheetFieldsFromDom() {
-  if (!_sheet) return;
+function syncPairFieldsFromDom() {
+  if (!_sheet || _sheet.kind !== 'pair') return;
   const form = /** @type {HTMLFormElement | null} */ (document.getElementById('sy-pair-form'));
   if (!form) return;
   const fd = new FormData(form);
@@ -1256,15 +2210,48 @@ function syncSheetFieldsFromDom() {
   _sheet.local = String(fd.get('local') || '');
   _sheet.remote = String(fd.get('remote') || '');
   _sheet.every_hours = Number(fd.get('every_hours') || _sheet.every_hours || 6);
+  _sheet.max_delete = Number(fd.get('max_delete') || _sheet.max_delete || 25);
+  const cp = fd.get('conflict_policy');
+  if (cp === 'keep_both' || cp === 'newer' || cp === 'keep_nas' || cp === 'keep_remote') {
+    _sheet.conflict_policy = cp;
+  }
+  const ig = fd.get('ignore_filters');
+  if (typeof ig === 'string') _sheet.ignoreText = ig;
+}
+
+function syncBandwidthFieldsFromDom() {
+  if (!_sheet || _sheet.kind !== 'bandwidth') return;
+  const form = /** @type {HTMLFormElement | null} */ (document.getElementById('sy-bw-form'));
+  if (!form) return;
+  const limitEl = /** @type {HTMLInputElement | null} */ (form.querySelector('#sy-bw-limit'));
+  const quietEl = /** @type {HTMLInputElement | null} */ (form.querySelector('#sy-bw-quiet'));
+  const startEl = /** @type {HTMLInputElement | null} */ (form.querySelector('#sy-bw-start'));
+  const endEl = /** @type {HTMLInputElement | null} */ (form.querySelector('#sy-bw-end'));
+  if (limitEl) _sheet.limit_mb_s = limitEl.value;
+  if (quietEl) _sheet.quiet_enabled = quietEl.checked;
+  if (startEl && startEl.value) _sheet.quiet_start = startEl.value;
+  if (endEl && endEl.value) _sheet.quiet_end = endEl.value;
+}
+
+function syncDeviceFieldsFromDom() {
+  if (!_sheet || _sheet.kind !== 'device') return;
+  const form = /** @type {HTMLFormElement | null} */ (document.getElementById('sy-device-form'));
+  if (!form) return;
+  const fd = new FormData(form);
+  _sheet.device_id = String(fd.get('device_id') || '');
+  _sheet.name = String(fd.get('name') || '');
+  _sheet.selectedFolders = new Set(fd.getAll('folders').map((v) => String(v)));
 }
 
 async function submitPairSheet() {
-  if (!_sheet || _sheet.saving) return;
-  syncSheetFieldsFromDom();
+  if (!_sheet || _sheet.kind !== 'pair' || _sheet.saving) return;
+  syncPairFieldsFromDom();
   const name = _sheet.name.trim();
   const local = _sheet.local.trim();
   const remote = _sheet.remote.trim();
   const everyHours = Math.max(1, Math.min(168, Number(_sheet.every_hours || 6)));
+  const maxDelete = Math.max(1, Math.min(100, Number(_sheet.max_delete || 25)));
+  const ignoreFilters = parseIgnoreLines(_sheet.ignoreText);
   if (!name || !local || !remote) {
     _sheet.error = t('sy.sheet_req_fields', 'Enter a name, NAS folder, and cloud folder.');
     renderSheet();
@@ -1282,19 +2269,185 @@ async function submitPairSheet() {
       name,
       local,
       remote,
+      direction: _sheet.direction,
+      conflict_policy: _sheet.conflict_policy,
       every_hours: everyHours,
+      max_delete: maxDelete,
+      ignore_filters: ignoreFilters,
     });
     if (!isOpen()) return;
     const fallbackSel = _sheetOpenerSel;
-    closePairSheet(false);
+    closeSheet(false);
     showToast(t('sy.sheet_saved', 'Sync pair saved'), 'success');
     await loadOverview();
     if (isOpen()) restoreSheetFocus(fallbackSel);
   } catch (err) {
-    if (!isOpen() || !_sheet) return;
+    if (!isOpen() || !_sheet || _sheet.kind !== 'pair') return;
     _sheet.saving = false;
     _sheet.error = (err && /** @type {any} */ (err).message) || t('sy.sheet_save_failed', 'Could not save sync pair.');
     renderSheet();
+  }
+}
+
+async function submitBandwidthSheet() {
+  if (!_sheet || _sheet.kind !== 'bandwidth' || _sheet.saving) return;
+  syncBandwidthFieldsFromDom();
+  const limit = Number(_sheet.limit_mb_s || 0);
+  if (!Number.isFinite(limit) || (limit !== 0 && (limit < 0.1 || limit > 1000))) {
+    _sheet.error = t('sy.bw_limit_hint', 'Enter 0 for unlimited, or 0.1–1000 MB/s.');
+    renderSheet();
+    return;
+  }
+  _sheet.saving = true;
+  _sheet.error = '';
+  renderSheet();
+  try {
+    await api.put('/api/sync-hub/settings/bandwidth', {
+      limit_mb_s: limit,
+      quiet_enabled: _sheet.quiet_enabled,
+      quiet_start: _sheet.quiet_start,
+      quiet_end: _sheet.quiet_end,
+    });
+    if (!isOpen()) return;
+    const fallbackSel = _sheetOpenerSel;
+    closeSheet(false);
+    showToast(t('sy.bw_saved', 'Speed limit updated'), 'success');
+    await loadOverview();
+    if (isOpen()) restoreSheetFocus(fallbackSel);
+  } catch (err) {
+    if (!isOpen() || !_sheet || _sheet.kind !== 'bandwidth') return;
+    _sheet.saving = false;
+    _sheet.error = (err && /** @type {any} */ (err).message) || t('sy.bw_failed', 'Could not save speed limit.');
+    renderSheet();
+  }
+}
+
+async function submitDeviceSheet() {
+  if (!_sheet || _sheet.kind !== 'device' || _sheet.saving) return;
+  syncDeviceFieldsFromDom();
+  const deviceId = _sheet.device_id.trim();
+  const name = _sheet.name.trim();
+  const folders = Array.from(_sheet.selectedFolders).filter(Boolean);
+  if (deviceId.length < 52 || !folders.length) {
+    _sheet.error = t('sy.pair_device_req', 'Enter a valid Syncthing device ID and pick at least one folder.');
+    renderSheet();
+    return;
+  }
+  _sheet.saving = true;
+  _sheet.error = '';
+  renderSheet();
+  try {
+    await api.post('/api/desktop-sync/computers', { device_id: deviceId, name, folders });
+    if (!isOpen()) return;
+    const fallbackSel = _sheetOpenerSel;
+    closeSheet(false);
+    showToast(t('sy.pair_device_done', 'Device paired'), 'success');
+    await loadOverview();
+    if (isOpen()) restoreSheetFocus(fallbackSel);
+  } catch (err) {
+    if (!isOpen() || !_sheet || _sheet.kind !== 'device') return;
+    _sheet.saving = false;
+    _sheet.error = (err && /** @type {any} */ (err).message) || t('sy.pair_device_failed', 'Could not pair device.');
+    renderSheet();
+  }
+}
+
+async function triggerTestRemote() {
+  if (!_sheet || _sheet.kind !== 'pair' || _sheet.testingRemote) return;
+  syncPairFieldsFromDom();
+  const remote = _sheet.remote.trim();
+  if (!remote || !remote.includes(':')) {
+    _sheet.error = t('sy.test_remote_enter', 'Enter a cloud folder first (remote:path).');
+    renderSheet();
+    return;
+  }
+  _sheet.testingRemote = true;
+  _sheet.error = '';
+  _sheet.testResult = null;
+  renderSheet();
+  try {
+    const res = await api.post('/api/sync-hub/pairs/test-remote', { remote });
+    if (!isOpen() || !_sheet || _sheet.kind !== 'pair') return;
+    _sheet.testingRemote = false;
+    _sheet.testResult = res;
+    renderSheet();
+  } catch (err) {
+    if (!isOpen() || !_sheet || _sheet.kind !== 'pair') return;
+    _sheet.testingRemote = false;
+    _sheet.testResult = {
+      ok: false,
+      error: (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.'),
+      sample_dirs: [],
+    };
+    renderSheet();
+  }
+}
+
+function confirmForgetPair() {
+  if (!_sheet || _sheet.kind !== 'pair' || _sheet.mode !== 'edit' || !_sheet.id) return;
+  const pid = _sheet.id;
+  const name = _sheet.name || pid;
+  showDangerConfirm(
+    t('sy.forget_title', 'Forget sync pair?'),
+    t('sy.forget_msg', 'Remove “{name}” from Sync? Your files on both this NAS and the cloud will not be deleted.', {
+      name,
+    }),
+    () => {
+      void executeForgetPair(pid);
+    },
+    () => {},
+    { confirmText: t('sy.forget_pair', 'Forget') }
+  );
+}
+
+/** @param {string} pairId */
+async function executeForgetPair(pairId) {
+  if (_sheet && _sheet.kind === 'pair') {
+    _sheet.saving = true;
+    _sheet.error = '';
+    renderSheet();
+  }
+  try {
+    await api.delete(`/api/sync-hub/pairs/${encodeURIComponent(pairId)}`);
+    if (!isOpen()) return;
+    _expandedPreviews.delete(pairId);
+    if (_historyPairFilter === pairId) _historyPairFilter = '';
+    closeSheet(false);
+    showToast(t('sy.forget_done', 'Sync pair forgotten'), 'success');
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    const msg = (err && /** @type {any} */ (err).message) || t('sy.forget_failed', 'Could not forget sync pair.');
+    if (_sheet && _sheet.kind === 'pair') {
+      _sheet.saving = false;
+      _sheet.error = msg;
+      renderSheet();
+    } else {
+      _errorMsg = msg;
+      renderPanels();
+    }
+  }
+}
+
+/** @param {string} pairId */
+async function loadHistory(pairId = '') {
+  const seq = ++_historySeq;
+  _historyLoading = true;
+  if (_activeTab === 'cloud') renderPanels();
+  try {
+    const qs = pairId ? `?pair_id=${encodeURIComponent(pairId)}&limit=30` : '?limit=30';
+    const res = await api.get(`/api/sync-hub/history${qs}`);
+    if (seq !== _historySeq || !isOpen()) return;
+    _historyRuns = Array.isArray(res?.runs) ? res.runs : [];
+    _historyLoaded = true;
+  } catch (err) {
+    if (seq !== _historySeq || !isOpen()) return;
+    _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.load_failed', 'Could not load sync status.');
+  } finally {
+    if (seq === _historySeq) {
+      _historyLoading = false;
+      if (isOpen() && _activeTab === 'cloud') renderPanels();
+    }
   }
 }
 
@@ -1316,8 +2469,56 @@ async function loadOverview() {
   } finally {
     if (seq === _overviewSeq) {
       _loading = false;
-      if (isOpen()) renderAll();
+      if (isOpen()) {
+        renderAll();
+        if (_activeTab === 'cloud') {
+          void loadHistory(_historyPairFilter);
+        }
+      }
     }
+  }
+}
+
+/** @param {string} pairId */
+async function triggerPreview(pairId) {
+  const key = `preview:${pairId}`;
+  if (_busyIds.has(key)) return;
+  _busyIds.add(key);
+  renderPanels();
+  try {
+    await api.post(`/api/sync-hub/pairs/${encodeURIComponent(pairId)}/preview`, {});
+    if (!isOpen()) return;
+    _expandedPreviews.add(pairId);
+    showToast(t('sy.preview_done', 'Preview ready'), 'success');
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.preview_failed', 'Could not run preview.');
+    renderPanels();
+  } finally {
+    _busyIds.delete(key);
+    if (isOpen()) renderPanels();
+  }
+}
+
+/** @param {string} pairId */
+async function triggerApprove(pairId) {
+  const key = `approve:${pairId}`;
+  if (_busyIds.has(key)) return;
+  _busyIds.add(key);
+  renderPanels();
+  try {
+    await api.post(`/api/sync-hub/pairs/${encodeURIComponent(pairId)}/approve`, {});
+    if (!isOpen()) return;
+    showToast(t('sy.approved_toast', 'Sync pair approved and enabled'), 'success');
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.approve_failed', 'Could not approve sync pair.');
+    renderPanels();
+  } finally {
+    _busyIds.delete(key);
+    if (isOpen()) renderPanels();
   }
 }
 
@@ -1374,6 +2575,60 @@ async function triggerSyncAll() {
   }
 }
 
+async function triggerPauseAllToggle() {
+  if (_busyIds.has('pause-all') || !canManageCloud()) return;
+  const nextPaused = !_overview?.all_paused;
+  _busyIds.add('pause-all');
+  renderHeaderActions();
+  try {
+    await api.put('/api/sync-hub/pairs/pause-all', { paused: nextPaused });
+    if (!isOpen()) return;
+    showToast(
+      nextPaused
+        ? t('sy.paused_all_toast', 'All cloud sync pairs paused')
+        : t('sy.resumed_all_toast', 'All cloud sync pairs resumed'),
+      'success'
+    );
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.pause_failed', 'Could not update sync pair.');
+    renderPanels();
+  } finally {
+    _busyIds.delete('pause-all');
+    if (isOpen()) renderHeaderActions();
+  }
+}
+
+async function triggerRetryFailed() {
+  if (_busyIds.has('retry-failed') || !canManageCloud()) return;
+  _busyIds.add('retry-failed');
+  renderHeaderActions();
+  try {
+    const res = await api.post('/api/sync-hub/pairs/retry-failed', {});
+    if (!isOpen()) return;
+    const count = Number(res?.started || 0);
+    if (count > 0) {
+      showToast(
+        t('sy.retry_started', '{n, plural, one {Retrying # failed sync pair} other {Retrying # failed sync pairs}}', {
+          n: count,
+        }),
+        'success'
+      );
+    } else {
+      showToast(t('sy.retry_none', 'No active failed pairs can be retried right now.'), 'info');
+    }
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.run_failed', 'Could not start sync.');
+    renderPanels();
+  } finally {
+    _busyIds.delete('retry-failed');
+    if (isOpen()) renderHeaderActions();
+  }
+}
+
 /**
  * @param {string} pairId
  * @param {boolean} paused
@@ -1394,6 +2649,42 @@ async function togglePause(pairId, paused) {
   } catch (err) {
     if (!isOpen()) return;
     _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.pause_failed', 'Could not update sync pair.');
+    renderPanels();
+  } finally {
+    _busyIds.delete(key);
+    if (isOpen()) renderPanels();
+  }
+}
+
+/** @param {string} deviceId @param {string} deviceName */
+function confirmUnpairDevice(deviceId, deviceName) {
+  showDangerConfirm(
+    t('sy.unpair_title', 'Unpair device?'),
+    t('sy.unpair_msg', 'Remove “{name}” from Syncthing? Files already on both devices will stay untouched.', {
+      name: deviceName || deviceId,
+    }),
+    () => {
+      void executeUnpairDevice(deviceId);
+    },
+    () => {},
+    { confirmText: t('sy.unpair_device', 'Unpair') }
+  );
+}
+
+/** @param {string} deviceId */
+async function executeUnpairDevice(deviceId) {
+  const key = `device:${deviceId}`;
+  if (_busyIds.has(key)) return;
+  _busyIds.add(key);
+  renderPanels();
+  try {
+    await api.delete(`/api/desktop-sync/computers/${encodeURIComponent(deviceId)}`);
+    if (!isOpen()) return;
+    showToast(t('sy.unpair_done', 'Device unpaired'), 'success');
+    await loadOverview();
+  } catch (err) {
+    if (!isOpen()) return;
+    _errorMsg = (err && /** @type {any} */ (err).message) || t('sy.unpair_failed', 'Could not unpair device.');
     renderPanels();
   } finally {
     _busyIds.delete(key);
@@ -1467,11 +2758,18 @@ function hideWindow(win, how) {
 export function closeSyncApp() {
   const win = document.getElementById(WIN_ID);
   _overviewSeq += 1;
+  _historySeq += 1;
   _overview = null;
   _activeTab = 'overview';
   _loading = false;
   _errorMsg = '';
   _busyIds = new Set();
+  _expandedPreviews = new Set();
+  _expandedRuns = new Set();
+  _historyRuns = [];
+  _historyLoaded = false;
+  _historyLoading = false;
+  _historyPairFilter = '';
   _sheet = null;
   _sheetOpener = null;
   _sheetOpenerSel = '';
@@ -1501,11 +2799,27 @@ function wireEvents(win) {
     }
   });
 
+  win.addEventListener('change', (e) => {
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    if (!target) return;
+    if (target.id === 'sy-bw-quiet' && _sheet && _sheet.kind === 'bandwidth') {
+      syncBandwidthFieldsFromDom();
+      renderSheet();
+    }
+  });
+
   win.addEventListener('submit', (e) => {
     const form = e.target instanceof HTMLFormElement ? e.target : null;
-    if (form && form.id === 'sy-pair-form') {
+    if (!form) return;
+    if (form.id === 'sy-pair-form') {
       e.preventDefault();
       void submitPairSheet();
+    } else if (form.id === 'sy-bw-form') {
+      e.preventDefault();
+      void submitBandwidthSheet();
+    } else if (form.id === 'sy-device-form') {
+      e.preventDefault();
+      void submitDeviceSheet();
     }
   });
 
@@ -1514,7 +2828,7 @@ function wireEvents(win) {
     if (!target) return;
 
     if (target.id === 'sy-sheet-host' && _sheet) {
-      closePairSheet();
+      closeSheet();
       return;
     }
 
@@ -1546,8 +2860,8 @@ function wireEvents(win) {
     }
 
     const provEl = target.closest('[data-sy-provider]');
-    if (provEl && _sheet) {
-      syncSheetFieldsFromDom();
+    if (provEl && _sheet && _sheet.kind === 'pair') {
+      syncPairFieldsFromDom();
       const pid = provEl.getAttribute('data-sy-provider') || 'drive';
       const oldPrefix = remotePrefixFor(_sheet.provider);
       _sheet.provider = pid;
@@ -1555,9 +2869,68 @@ function wireEvents(win) {
       if (!trimmed || trimmed === oldPrefix || PROVIDERS.some((p) => p.prefix === trimmed)) {
         _sheet.remote = remotePrefixFor(pid);
       }
+      _sheet.testResult = null;
       renderSheet();
       const nextChip = /** @type {HTMLElement | null} */ (win.querySelector(`[data-sy-provider="${pid}"]`));
       nextChip?.focus();
+      return;
+    }
+
+    const dirEl = target.closest('[data-sy-direction]');
+    if (dirEl && _sheet && _sheet.kind === 'pair') {
+      syncPairFieldsFromDom();
+      const d = dirEl.getAttribute('data-sy-direction');
+      if (d === 'two-way' || d === 'push' || d === 'pull') {
+        _sheet.direction = d;
+        renderSheet();
+        const nextChip = /** @type {HTMLElement | null} */ (win.querySelector(`[data-sy-direction="${d}"]`));
+        nextChip?.focus();
+      }
+      return;
+    }
+
+    const presetEl = target.closest('[data-sy-ignore-preset]');
+    if (presetEl && _sheet && _sheet.kind === 'pair') {
+      syncPairFieldsFromDom();
+      const pid = presetEl.getAttribute('data-sy-ignore-preset') || '';
+      const preset = IGNORE_PRESETS.find((p) => p.id === pid);
+      if (preset) {
+        const cur = parseIgnoreLines(_sheet.ignoreText);
+        const curSet = new Set(cur);
+        const allPresent = preset.patterns.every((pat) => curSet.has(pat));
+        const next = allPresent
+          ? cur.filter((pat) => !preset.patterns.includes(pat))
+          : [...cur, ...preset.patterns.filter((pat) => !curSet.has(pat))];
+        _sheet.ignoreText = next.join('\n');
+        renderSheet();
+        const nextChip = /** @type {HTMLElement | null} */ (win.querySelector(`[data-sy-ignore-preset="${pid}"]`));
+        nextChip?.focus();
+      }
+      return;
+    }
+
+    const pickDirEl = target.closest('[data-sy-pick-dir]');
+    if (pickDirEl && _sheet && _sheet.kind === 'pair') {
+      syncPairFieldsFromDom();
+      const dirName = pickDirEl.getAttribute('data-sy-pick-dir') || '';
+      if (dirName) {
+        const colonIdx = _sheet.remote.indexOf(':');
+        const remoteName = colonIdx >= 0 ? _sheet.remote.slice(0, colonIdx) : _sheet.remote;
+        const curSub = colonIdx >= 0 ? _sheet.remote.slice(colonIdx + 1).replace(/^\/+|\/+$/g, '') : '';
+        const fromRoot = Boolean(_sheet.testResult?.will_create) || !curSub;
+        _sheet.remote = fromRoot ? `${remoteName}:${dirName}` : `${remoteName}:${curSub}/${dirName}`;
+        renderSheet();
+        const remoteInput = /** @type {HTMLInputElement | null} */ (document.getElementById('sy-f-remote'));
+        remoteInput?.focus();
+      }
+      return;
+    }
+
+    const bwPresetEl = target.closest('[data-sy-bw-preset]');
+    if (bwPresetEl && _sheet && _sheet.kind === 'bandwidth') {
+      syncBandwidthFieldsFromDom();
+      _sheet.limit_mb_s = bwPresetEl.getAttribute('data-sy-bw-preset') || '0';
+      renderSheet();
       return;
     }
 
@@ -1567,6 +2940,56 @@ function wireEvents(win) {
       const pairs = Array.isArray(_overview?.cloud_pairs) ? _overview.cloud_pairs : [];
       const found = pairs.find((/** @type {any} */ p) => String(p.id) === pid);
       if (found) openPairSheet(found, editEl);
+      return;
+    }
+
+    const previewEl = target.closest('[data-sy-preview]');
+    if (previewEl) {
+      const pid = previewEl.getAttribute('data-sy-preview') || '';
+      if (pid) void triggerPreview(pid);
+      return;
+    }
+
+    const togglePrevEl = target.closest('[data-sy-toggle-preview]');
+    if (togglePrevEl) {
+      const pid = togglePrevEl.getAttribute('data-sy-toggle-preview') || '';
+      if (pid) {
+        if (_expandedPreviews.has(pid)) _expandedPreviews.delete(pid);
+        else _expandedPreviews.add(pid);
+        renderPanels();
+      }
+      return;
+    }
+
+    const approveEl = target.closest('[data-sy-approve]');
+    if (approveEl) {
+      const pid = approveEl.getAttribute('data-sy-approve') || '';
+      if (pid) void triggerApprove(pid);
+      return;
+    }
+
+    const histEl = target.closest('[data-sy-history]');
+    if (histEl) {
+      const pid = histEl.getAttribute('data-sy-history') || '';
+      if (pid) {
+        _historyPairFilter = pid;
+        _historyLoaded = false;
+        setTab('cloud');
+        void loadHistory(pid).then(() => {
+          document.getElementById('sy-history-section')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+        });
+      }
+      return;
+    }
+
+    const runDetailEl = target.closest('[data-sy-run-detail]');
+    if (runDetailEl) {
+      const rid = runDetailEl.getAttribute('data-sy-run-detail') || '';
+      if (rid) {
+        if (_expandedRuns.has(rid)) _expandedRuns.delete(rid);
+        else _expandedRuns.add(rid);
+        renderPanels();
+      }
       return;
     }
 
@@ -1582,6 +3005,14 @@ function wireEvents(win) {
       const pid = pauseEl.getAttribute('data-sy-pause') || '';
       const currentlyPaused = pauseEl.getAttribute('data-sy-paused') === '1';
       if (pid) void togglePause(pid, !currentlyPaused);
+      return;
+    }
+
+    const unpairEl = target.closest('[data-sy-unpair-device]');
+    if (unpairEl) {
+      const did = unpairEl.getAttribute('data-sy-unpair-device') || '';
+      const dname = unpairEl.getAttribute('data-sy-device-name') || did;
+      if (did) confirmUnpairDevice(did, dname);
       return;
     }
 
@@ -1612,15 +3043,30 @@ function wireEvents(win) {
       void loadOverview();
     } else if (act === 'sync-all') {
       void triggerSyncAll();
+    } else if (act === 'toggle-pause-all') {
+      void triggerPauseAllToggle();
+    } else if (act === 'retry-failed') {
+      void triggerRetryFailed();
     } else if (act === 'open-pair-sheet') {
       openPairSheet(null, actEl);
+    } else if (act === 'open-bw-sheet') {
+      openBandwidthSheet(actEl);
+    } else if (act === 'open-pair-device-sheet') {
+      void openDeviceSheet(actEl);
     } else if (act === 'close-sheet') {
-      closePairSheet();
-    } else if (act === 'browse-local' && _sheet) {
+      closeSheet();
+    } else if (act === 'test-remote') {
+      void triggerTestRemote();
+    } else if (act === 'forget-pair') {
+      confirmForgetPair();
+    } else if (act === 'clear-history-filter') {
+      _historyPairFilter = '';
+      void loadHistory('');
+    } else if (act === 'browse-local' && _sheet && _sheet.kind === 'pair') {
       const input = /** @type {HTMLInputElement | null} */ (document.getElementById('sy-f-local'));
       /** @type {any} */ (window).openFolderBrowser?.(input?.value || '/mnt/user/', (/** @type {string} */ path) => {
         if (input) input.value = path;
-        if (_sheet) _sheet.local = path;
+        if (_sheet && _sheet.kind === 'pair') _sheet.local = path;
       });
     } else if (act === 'dismiss-error') {
       _errorMsg = '';

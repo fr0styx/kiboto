@@ -1,13 +1,14 @@
 """Unified Sync Hub REST API (Wave 3: Sync app).
 
-Exposes a spindown-safe unified overview across Cloud Sync (rclone two-way pairs &
-cloud folders), Device Sync (Syncthing paired devices & WebDAV access), and pending
-sync conflicts, plus conflict resolution, on-demand sync trigger, and pause/resume.
+Exposes a spindown-safe unified overview across Cloud Sync (rclone two-way/one-way pairs &
+cloud folders), Device Sync (Syncthing paired devices & WebDAV access), pending sync
+conflicts, run history, bandwidth & quiet-hours settings, remote verification, and
+in-app dry-run preview/approve/delete/pause/run actions.
 
 Access policy:
-- Overview: Admins and Adults (`shares:manage`, `shares:user_write`, `system:config`).
-- Cloud pair run / pause: Admins or storage/backup writers (`system:config`,
-  `storage:admin`, `storage:write`, `backup:write`).
+- Overview & History: Admins and Adults (`shares:manage`, `shares:user_write`, `system:config`).
+- Cloud pair run / pause / preview / approve / delete / bandwidth / test-remote: Admins or
+  storage/backup writers (`system:config`, `storage:admin`, `storage:write`, `backup:write`).
 - Conflict resolution: Admins or share writers (`system:config`, `shares:manage`,
   `shares:user_write`) with per-path `check_user_path_access(write=True)`.
 - Kids (`kid`) and Guests (`guest`) are always refused (403).
@@ -19,7 +20,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -53,6 +54,26 @@ class SyncConflictOut(BaseModel):
     status: str
 
 
+class BandwidthPolicyOut(BaseModel):
+    limit_mb_s: float = 0.0
+    quiet_enabled: bool = False
+    quiet_start: str = "08:00"
+    quiet_end: str = "22:00"
+
+
+class BandwidthPolicyIn(BaseModel):
+    limit_mb_s: float = Field(default=0.0, ge=0.0, le=1000.0)
+    quiet_enabled: bool = False
+    quiet_start: str = Field(default="08:00", min_length=5, max_length=5)
+    quiet_end: str = Field(default="22:00", min_length=5, max_length=5)
+
+
+class BandwidthUpdateOut(BaseModel):
+    status: str
+    bandwidth: BandwidthPolicyOut
+    spec: str = ""
+
+
 class CloudPairOut(BaseModel):
     id: str
     name: str
@@ -61,7 +82,9 @@ class CloudPairOut(BaseModel):
     local_path: str
     remote_path: str
     direction: Literal["two-way", "push", "pull"]
+    conflict_policy: Literal["keep_both", "newer", "keep_nas", "keep_remote"] = "keep_both"
     every_hours: int
+    max_delete: int = 25
     last_sync: float | None = None
     ignore_filters: list[str] = Field(default_factory=list)
     status: str
@@ -69,6 +92,8 @@ class CloudPairOut(BaseModel):
     paused: bool
     running: bool
     last_result: str = ""
+    preview: dict[str, Any] | None = None
+    last_summary: dict[str, Any] | None = None
     can_run: bool
 
 
@@ -135,6 +160,9 @@ class SyncOverviewOut(BaseModel):
     is_syncing: bool
     conflict_count: int
     resolved_count: int
+    failed_count: int = 0
+    all_paused: bool = False
+    bandwidth: BandwidthPolicyOut = Field(default_factory=BandwidthPolicyOut)
     spindown_safe: bool
     cloud_pairs: list[CloudPairOut]
     configured_remotes: list[ConfiguredRemoteOut]
@@ -173,6 +201,87 @@ class PausePairOut(BaseModel):
     pair_status: str
 
 
+class PauseAllOut(BaseModel):
+    status: str
+    paused: bool
+    count: int
+    pair_ids: list[str] = Field(default_factory=list)
+
+
+class PreviewPairOut(BaseModel):
+    pair_id: str
+    ok: bool
+    to_remote: int = 0
+    to_local: int = 0
+    delete_remote: int = 0
+    delete_local: int = 0
+    conflicts: int = 0
+    bytes_transferred: int = 0
+    too_many_deletes: bool = False
+    files: dict[str, list[str]] = Field(default_factory=dict)
+    at: float = 0.0
+    first_run: bool = False
+    error: str = ""
+
+
+class ApprovePairOut(BaseModel):
+    status: str
+    pair_id: str
+    state: str
+
+
+class DeletePairOut(BaseModel):
+    status: str
+    pair_id: str
+
+
+class RetryFailedOut(BaseModel):
+    status: str
+    started: int
+    pair_ids: list[str] = Field(default_factory=list)
+    simulated: bool
+
+
+class SyncRunHistoryItemOut(BaseModel):
+    id: str
+    pair_id: str
+    pair_name: str
+    local_path: str = ""
+    remote_path: str = ""
+    direction: str = "two-way"
+    kind: Literal["preview", "run"] = "run"
+    status: str
+    started_at: float
+    finished_at: float
+    duration_s: float = 0.0
+    to_remote: int = 0
+    to_local: int = 0
+    delete_remote: int = 0
+    delete_local: int = 0
+    conflicts: int = 0
+    bytes_transferred: int = 0
+    error: str = ""
+    files: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class SyncHistoryOut(BaseModel):
+    runs: list[SyncRunHistoryItemOut] = Field(default_factory=list)
+    total: int = 0
+
+
+class TestRemoteIn(BaseModel):
+    remote: str = Field(..., min_length=2, max_length=1024)
+
+
+class TestRemoteOut(BaseModel):
+    ok: bool
+    remote_reachable: bool
+    folder_exists: bool
+    will_create: bool
+    sample_dirs: list[str] = Field(default_factory=list)
+    error: str = ""
+
+
 def _ensure_allowed(principal: AuthenticatedPrincipal) -> None:
     role = str(getattr(principal, "role_id", "") or "").lower()
     if role in ("kid", "guest"):
@@ -186,6 +295,35 @@ async def get_sync_overview(principal: AuthenticatedPrincipal = Depends(get_curr
     return await asyncio.to_thread(sync_hub.get_overview, principal)
 
 
+@router.get("/history", response_model=SyncHistoryOut, dependencies=READ)
+async def get_sync_history(
+    pair_id: str | None = Query(default=None, max_length=80),
+    limit: int = Query(default=50, ge=1, le=150),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Return bounded sync run history filtered by readable share paths (zero pool disk touches)."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.get_history, principal, pair_id=pair_id, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.put("/settings/bandwidth", response_model=BandwidthUpdateOut, dependencies=CLOUD_WRITE)
+async def update_sync_bandwidth(
+    body: BandwidthPolicyIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Save global cloud sync speed limit and quiet-hours schedule."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.set_bandwidth, body.model_dump(), principal)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 @router.post("/conflicts/resolve", response_model=ResolveConflictOut, dependencies=CONFLICT_WRITE)
 async def resolve_sync_conflict(
     body: ResolveConflictIn,
@@ -196,6 +334,103 @@ async def resolve_sync_conflict(
     try:
         return await asyncio.to_thread(sync_hub.resolve_conflict, body.conflict_id, body.resolution, principal)
     except (KeyError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc).strip('\x27"')) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except sync_hub.SyncConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.put("/pairs/pause-all", response_model=PauseAllOut, dependencies=CLOUD_WRITE)
+async def pause_all_sync_pairs(
+    body: PausePairIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Pause or resume all configured cloud sync pairs."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.set_all_pairs_paused, body.paused, principal)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.post("/pairs/retry-failed", response_model=RetryFailedOut, dependencies=CLOUD_WRITE)
+async def retry_failed_sync_pairs(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Trigger an on-demand retry for all active, unpaused pairs whose last run failed."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.retry_failed_pairs, principal)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+
+
+@router.post("/pairs/test-remote", response_model=TestRemoteOut, dependencies=CLOUD_WRITE)
+async def test_sync_remote(
+    body: TestRemoteIn,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Verify a configured cloud remote and target folder before saving a sync pair."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.test_remote, body.remote, principal)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.post("/pairs/{pair_id}/preview", response_model=PreviewPairOut, dependencies=CLOUD_WRITE)
+async def preview_sync_pair(
+    pair_id: str = Path(..., min_length=1, max_length=80),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Run an in-app dry-run preview for a cloud sync pair."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.preview_pair, pair_id, principal)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc).strip('\x27"')) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except sync_hub.SyncConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.post("/pairs/{pair_id}/approve", response_model=ApprovePairOut, dependencies=CLOUD_WRITE)
+async def approve_sync_pair(
+    pair_id: str = Path(..., min_length=1, max_length=80),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Approve a previewed cloud sync pair so scheduled and manual runs are enabled."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.approve_pair, pair_id, principal)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc).strip('\x27"')) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.delete("/pairs/{pair_id}", response_model=DeletePairOut, dependencies=CLOUD_WRITE)
+async def delete_sync_pair(
+    pair_id: str = Path(..., min_length=1, max_length=80),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Forget a cloud sync pair and clean its Sync Hub metadata (files on both sides stay)."""
+    _ensure_allowed(principal)
+    try:
+        return await asyncio.to_thread(sync_hub.delete_pair, pair_id, principal)
+    except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc).strip('\x27"')) from None
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
