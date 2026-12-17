@@ -554,7 +554,7 @@ def _check_strict_protections(checks: list[dict[str, Any]], issues: list[dict[st
     rg_enabled = False
     try:
         rg_enabled = bool(ransomware_guard.get_guard().status().get("enabled"))
-    except Exception as e:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as e:
         logger.debug("[SecurityAdvisor] Failed reading ransomware guard status: %s", e)
 
     rg_rem = "Enable Ransomware Guard in the Ransomware Guard tab to detect rapid file encryption and freeze shares."
@@ -591,7 +591,7 @@ def _check_strict_protections(checks: list[dict[str, Any]], issues: list[dict[st
     req_roles: set[str] = set()
     try:
         req_roles = set(mfa_policy.required_roles())
-    except Exception as e:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as e:
         logger.debug("[SecurityAdvisor] Failed reading MFA policy: %s", e)
     expected_roles = set(admin_mfa_roles())
     mfa_req_ok = expected_roles <= req_roles

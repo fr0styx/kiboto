@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -150,7 +151,7 @@ def run_scheduled_check_once(now: float | None = None) -> dict[str, Any] | None:
                     "baseline": str(advisor.get("baseline") or "home"),
                 },
             )
-        except Exception:
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error):
             ignored("backend.services.security_posture_history.run_scheduled_check_once.log")
 
     security_policy.record_schedule_run(score, ran_at=ts)
@@ -174,7 +175,7 @@ def posture_schedule_daemon(
         beat("SecurityPostureSchedule")
         try:
             run_scheduled_check_once()
-        except Exception:
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error):
             ignored("backend.services.security_posture_history.posture_schedule_daemon")
         if stop_event is not None:
             if stop_event.wait(CHECK_EVERY_SECS):

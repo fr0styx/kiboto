@@ -1309,6 +1309,43 @@ def _parse_csv_labels(raw: str) -> list[str]:
     return out
 
 
+def _collect_generic_csv_details(
+    get,
+    emails: list[dict[str, str]],
+    phones: list[dict[str, str]],
+    addresses: list[dict[str, str]],
+    urls: list[dict[str, str]],
+) -> None:
+    for key, tp in (("email", "home"), ("e-mail", "home"), ("email 1", "home"), ("email 2", "work"), ("mail", "home")):
+        ev = get(key)
+        if ev and not any(e["value"].lower() == ev.lower() for e in emails):
+            emails.append({"type": tp, "value": ev})
+    for key, tp in (
+        ("phone", "cell"),
+        ("mobile", "cell"),
+        ("cell", "cell"),
+        ("tel", "cell"),
+        ("phone 1", "cell"),
+        ("phone 2", "home"),
+        ("work phone", "work"),
+    ):
+        pv = get(key)
+        if pv and not any(p["value"] == pv for p in phones):
+            phones.append({"type": tp, "value": pv})
+    st, ci, rg, pc, co = (
+        get("street", "address", "street address"),
+        get("city"),
+        get("state", "region", "province"),
+        get("postal", "postal code", "zip", "zip code"),
+        get("country"),
+    )
+    if any((st, ci, rg, pc, co)):
+        addresses.append({"type": "home", "street": st, "city": ci, "region": rg, "postal": pc, "country": co})
+    web = get("website", "url", "web")
+    if web:
+        urls.append({"type": "other", "value": web})
+
+
 def _csv_row_to_payload(row: dict[str, str], fmt: str) -> dict[str, Any] | None:
     norm = {str(k).strip().lower(): str(v or "").strip() for k, v in row.items() if k is not None}
 
@@ -1409,38 +1446,7 @@ def _csv_row_to_payload(row: dict[str, str], fmt: str) -> dict[str, Any] | None:
         bday = _normalize_bday(get("birthday", "bday", "birth date"))
         notes = get("notes", "note")
         groups = _parse_csv_labels(get("groups", "labels", "tags", "categories"))
-        for key, tp in (
-            ("email", "home"),
-            ("e-mail", "home"),
-            ("email 1", "home"),
-            ("email 2", "work"),
-            ("mail", "home"),
-        ):
-            ev = get(key)
-            if ev and not any(e["value"].lower() == ev.lower() for e in emails):
-                emails.append({"type": tp, "value": ev})
-        for key, tp in (
-            ("phone", "cell"),
-            ("mobile", "cell"),
-            ("cell", "cell"),
-            ("tel", "cell"),
-            ("phone 1", "cell"),
-            ("phone 2", "home"),
-            ("work phone", "work"),
-        ):
-            pv = get(key)
-            if pv and not any(p["value"] == pv for p in phones):
-                phones.append({"type": tp, "value": pv})
-        st = get("street", "address", "street address")
-        ci = get("city")
-        rg = get("state", "region", "province")
-        pc = get("postal", "postal code", "zip", "zip code")
-        co = get("country")
-        if any((st, ci, rg, pc, co)):
-            addresses.append({"type": "home", "street": st, "city": ci, "region": rg, "postal": pc, "country": co})
-        web = get("website", "url", "web")
-        if web:
-            urls.append({"type": "other", "value": web})
+        _collect_generic_csv_details(get, emails, phones, addresses, urls)
 
     if not any((fn, first, last, org, emails, phones)):
         return None

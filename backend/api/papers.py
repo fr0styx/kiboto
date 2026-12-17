@@ -519,8 +519,9 @@ async def export_papers_zip(
             raise _map_err(exc) from exc
 
     tmp_zip = await asyncio.to_thread(_run)
+    resp = None
     try:
-        return _TempFileResponse(
+        resp = _TempFileResponse(
             path=tmp_zip,
             media_type="application/zip",
             headers={
@@ -529,9 +530,10 @@ async def export_papers_zip(
                 "Cache-Control": "private, no-store",
             },
         )
-    except Exception:
-        _unlink_quiet(tmp_zip)
-        raise
+        return resp
+    finally:
+        if resp is None:
+            _unlink_quiet(tmp_zip)
 
 
 # --- Listing, Upload & Merge ----------------------------------------------------------------------

@@ -263,20 +263,24 @@ def _open(write: bool) -> sqlite3.Connection:
     if write:
         with _WRITE_LOCK:
             conn: sqlite3.Connection = connect("papers", DB_PATH, readonly=False)
+            ready = False
             try:
                 for stmt in SCHEMA:
                     conn.execute(stmt)
                 _ensure_migrations(conn)
-            except Exception:
-                conn.close()
-                raise
+                ready = True
+            finally:
+                if not ready:
+                    conn.close()
             return conn
     conn = connect("papers", DB_PATH, readonly=True)
+    ready = False
     try:
         needs_mig = _needs_migration(conn)
-    except Exception:
-        conn.close()
-        raise
+        ready = True
+    finally:
+        if not ready:
+            conn.close()
     if needs_mig:
         conn.close()
         _ensure_schema()
@@ -1829,6 +1833,47 @@ def export_papers_zip(who: Who, paper_ids: list[str], *, principal: Any = None) 
 # --- Mutations ------------------------------------------------------------------------------------
 
 
+def _insert_paper_row(conn: sqlite3.Connection, record: dict[str, Any]) -> None:
+    conn.execute(
+        """INSERT INTO papers (
+               id, owner_id, scope, status, title, original_filename, stored_path, display_path,
+               mime_type, size_bytes, page_count, sender, doc_date, amount, currency, category,
+               expiry_date, tags, ocr_text, confidence, suggested_path, notes,
+               sha256, asn, custom_fields, created_at, updated_at, filed_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            record["id"],
+            record["owner_id"],
+            record["scope"],
+            record["status"],
+            record["title"],
+            record["original_filename"],
+            record["stored_path"],
+            record["display_path"],
+            record["mime_type"],
+            record["size_bytes"],
+            record["page_count"],
+            record["sender"],
+            record["doc_date"],
+            record["amount"],
+            record["currency"],
+            record["category"],
+            record["expiry_date"],
+            json.dumps(record["tags"]),
+            record["ocr_text"],
+            record["confidence"],
+            record["suggested_path"],
+            record["notes"],
+            record["sha256"],
+            record["asn"],
+            json.dumps(record["custom_fields"]),
+            record["created_at"],
+            record["updated_at"],
+            record["filed_at"],
+        ),
+    )
+
+
 def upload_paper(
     who: Who,
     *,
@@ -1937,44 +1982,7 @@ def upload_paper(
             rules = _load_enabled_rules(conn, who.uid)
             if rules:
                 _, _, rule_auto_file = _apply_rules_to_record(rules, record, who)
-            conn.execute(
-                """INSERT INTO papers (
-                       id, owner_id, scope, status, title, original_filename, stored_path, display_path,
-                       mime_type, size_bytes, page_count, sender, doc_date, amount, currency, category,
-                       expiry_date, tags, ocr_text, confidence, suggested_path, notes,
-                       sha256, asn, custom_fields, created_at, updated_at, filed_at
-                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    record["id"],
-                    record["owner_id"],
-                    record["scope"],
-                    record["status"],
-                    record["title"],
-                    record["original_filename"],
-                    record["stored_path"],
-                    record["display_path"],
-                    record["mime_type"],
-                    record["size_bytes"],
-                    record["page_count"],
-                    record["sender"],
-                    record["doc_date"],
-                    record["amount"],
-                    record["currency"],
-                    record["category"],
-                    record["expiry_date"],
-                    json.dumps(record["tags"]),
-                    record["ocr_text"],
-                    record["confidence"],
-                    record["suggested_path"],
-                    record["notes"],
-                    record["sha256"],
-                    record["asn"],
-                    json.dumps(record["custom_fields"]),
-                    record["created_at"],
-                    record["updated_at"],
-                    record["filed_at"],
-                ),
-            )
+            _insert_paper_row(conn, record)
             _sync_fts(conn, record)
         saved_db = True
     finally:

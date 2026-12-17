@@ -399,7 +399,7 @@ def _fix_mfa_policy_admins(principal: Any = None) -> str:
                 actor_username=getattr(principal, "username", None),
                 details={"required_roles": updated, "via": "security_advisor_fix"},
             )
-        except Exception as e:
+        except (OSError, ValueError, RuntimeError) as e:
             logger.debug("[SecurityAdvisor] Failed logging mfa_policy_admins fix: %s", e)
     return "Two-factor sign-in is now required for administrators."
 
