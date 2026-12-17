@@ -1565,8 +1565,8 @@ export function initManagement() {
   // Explicit helper for section and subpane deep-linking: parallelize cold shell + lazy section loads
   window.openManagementSection = (sectionId, paneId = null, subTabId = null) => {
     const gen = ++_openSecGen;
-    const lazySec = resolveLazySectionId(sectionId) || resolveLazySectionId(paneId);
-    if (!isManagementDomReady() || (lazySec && !isManagementSectionReady(lazySec))) {
+    if (!isManagementDomReady()) {
+      const lazySec = resolveLazySectionId(sectionId) || resolveLazySectionId(paneId);
       return Promise.all([
         ensureManagementDom(),
         lazySec ? ensureManagementSection(lazySec).catch(() => {}) : Promise.resolve(),

@@ -16,6 +16,7 @@ vi.mock('../toast.js', () => ({
 
 vi.mock('../management-dom.js', () => ({
   ensureManagementDom: vi.fn(async () => {}),
+  ensureManagementSection: vi.fn(async () => {}),
   onManagementDom: (fn) => fn(),
   isManagementDomReady: () => true,
 }));

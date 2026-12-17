@@ -511,7 +511,10 @@ function bindPage(box, { may }) {
   on('#kibs-find', 'input', (e) => findSetting(box, /** @type {HTMLInputElement} */ (e.target).value));
   on('[data-kibs="experts"]', 'click', () => showExperts(box));
   on('[data-kibs="customize-kib"]', 'click', async () => {
-    await Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look'));
+    await Promise.all([
+      Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look')),
+      import('../management-dom.js').then((m) => m.ensureManagementSection?.('mgmt-sec-wallpaper')).catch(() => {}),
+    ]);
     const card = document.getElementById('mgmt-pane-kib-look');
     if (card) {
       card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });

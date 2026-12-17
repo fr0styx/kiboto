@@ -4,7 +4,7 @@
 // (those who manage Kib), with every technical setting under one For experts row. The panes keep their
 // markup and code: the window takes them out of Settings' markup the first time it needs them, so
 // every handler the page code bound stays bound.
-import { ensureManagementDom } from '../management-dom.js';
+import { ensureManagementDom, ensureManagementSection } from '../management-dom.js';
 import { api } from '../api.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
@@ -135,7 +135,10 @@ function bindWindow(win) {
   on('max', () => win.classList.toggle('is-maximized'));
   const gear = () => (win.classList.contains('is-settings') ? closeKibSettings() : showKibSettings());
   on('customize', async () => {
-    await Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look'));
+    await Promise.all([
+      Promise.resolve(/** @type {any} */ (window).openManagementSection?.('settings/you/look')),
+      ensureManagementSection('mgmt-sec-wallpaper').catch(() => {}),
+    ]);
     const card = document.getElementById('mgmt-pane-kib-look');
     if (card) {
       card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
