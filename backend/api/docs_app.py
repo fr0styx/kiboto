@@ -271,19 +271,28 @@ def _rename_sync(req: DocRenameRequest, principal: AuthenticatedPrincipal) -> Do
     return DocOpenResponse(status="ok", dirs=dirs, **doc)
 
 
+def _sanitize_export_segment(raw: str, max_len: int) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._ -]+", "_", raw)
+    while ".." in cleaned:
+        cleaned = cleaned.replace("..", "_")
+    return cleaned.strip(" ._")[:max_len].strip(" ._")
+
+
 def _export_csv_sync(req: ExportCsvRequest) -> ExportCsvResponse:
-    base = os.path.basename((req.name or "spreadsheet").strip()) or "spreadsheet"
+    raw_name = (req.name or "spreadsheet").replace("\\", "/").strip()
+    base = os.path.basename(raw_name) or "spreadsheet"
     for ext in (".ksheet.json", ".tsv", ".csv"):
         if base.lower().endswith(ext):
             base = base[: -len(ext)]
             break
+    safe_base = _sanitize_export_segment(base, 80) or "spreadsheet"
     sheet_suffix = ""
     if req.sheet_name:
-        safe_sheet = re.sub(r"[^A-Za-z0-9._ -]+", "_", req.sheet_name.strip()).strip(" ._")
+        safe_sheet = _sanitize_export_segment(req.sheet_name.replace("\\", "/").strip(), 40)
         if safe_sheet:
-            sheet_suffix = f"-{safe_sheet[:40]}"
+            sheet_suffix = f"-{safe_sheet}"
     out_ext = ".tsv" if req.delimiter == "\t" else ".csv"
-    filename = f"{base or 'spreadsheet'}{sheet_suffix}{out_ext}"
+    filename = f"{safe_base}{sheet_suffix}{out_ext}"
     norm = svc.normalize_sheet_rows(req.rows) if req.rows else [[""]]
     csv_text = svc.serialize_sheet(norm, filename, delimiter=req.delimiter, sanitize_formulas=True)
     return ExportCsvResponse(

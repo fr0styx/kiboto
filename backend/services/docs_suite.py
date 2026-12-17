@@ -234,6 +234,15 @@ def _format_hint_from_name(name: str) -> str:
     return ""
 
 
+def _sheet_subformat(name: str) -> Literal["ksheet", "csv", "tsv"]:
+    low = os.path.basename(name or "").lower()
+    if low.endswith(".csv"):
+        return "csv"
+    if low.endswith(".tsv"):
+        return "tsv"
+    return "ksheet"
+
+
 def ensure_extension(name: str, kind: DocKind, format_hint: str = "") -> str:
     """Sanitizes a new document filename and ensures it carries a matching extension."""
     cleaned = str(name or "").strip()
@@ -243,16 +252,28 @@ def ensure_extension(name: str, kind: DocKind, format_hint: str = "") -> str:
         raise HTTPException(status_code=400, detail="Document name cannot start with a dot.")
     low = cleaned.lower()
     if kind == "deck":
-        return cleaned if low.endswith(".kdeck.md") else f"{cleaned}.kdeck.md"
-    if kind == "sheet":
+        if low.endswith(SHEET_EXTS) or (low.endswith(DOC_EXTS) and not low.endswith(DECK_EXTS)):
+            raise HTTPException(status_code=400, detail="File extension does not match document type.")
+        result = cleaned if low.endswith(".kdeck.md") else f"{cleaned}.kdeck.md"
+    elif kind == "sheet":
+        if low.endswith(DECK_EXTS) or low.endswith(DOC_EXTS):
+            raise HTTPException(status_code=400, detail="File extension does not match document type.")
         if low.endswith(SHEET_EXTS):
-            return cleaned
-        ext = ".csv" if format_hint == "csv" else (".tsv" if format_hint == "tsv" else ".ksheet.json")
-        return f"{cleaned}{ext}"
-    if low.endswith(DOC_EXTS):
-        return cleaned
-    ext = ".md" if format_hint == "md" else (".txt" if format_hint == "txt" else ".kdoc.md")
-    return f"{cleaned}{ext}"
+            result = cleaned
+        else:
+            ext = ".csv" if format_hint == "csv" else (".tsv" if format_hint == "tsv" else ".ksheet.json")
+            result = f"{cleaned}{ext}"
+    else:
+        if low.endswith(DECK_EXTS) or low.endswith(SHEET_EXTS):
+            raise HTTPException(status_code=400, detail="File extension does not match document type.")
+        if low.endswith(DOC_EXTS):
+            result = cleaned
+        else:
+            ext = ".md" if format_hint == "md" else (".txt" if format_hint == "txt" else ".kdoc.md")
+            result = f"{cleaned}{ext}"
+    if detect_kind(result) != kind:
+        raise HTTPException(status_code=400, detail="File extension does not match document type.")
+    return result
 
 
 def _title_from_name(name: str) -> str:
@@ -512,14 +533,19 @@ def normalize_sheet_rows(rows: list[list[Any]]) -> list[list[str]]:
     """Normalizes sheet rows into a bounded rectangular grid of strings."""
     if len(rows) > MAX_SHEET_ROWS:
         raise ApiError(413, f"Spreadsheet exceeds maximum of {MAX_SHEET_ROWS} rows.", "sheet_too_large")
-    max_cols = max((len(r) for r in rows if isinstance(r, list)), default=0)
+    list_rows = [r for r in rows if isinstance(r, list)]
+    max_cols = max((len(r) for r in list_rows), default=0)
     if max_cols > MAX_SHEET_COLS:
         raise ApiError(413, f"Spreadsheet exceeds maximum of {MAX_SHEET_COLS} columns.", "sheet_too_large")
     cols = max(max_cols, 1)
+    if len(list_rows) * cols > MAX_TOTAL_SHEET_CELLS:
+        raise ApiError(
+            413,
+            f"Spreadsheet exceeds maximum of {MAX_TOTAL_SHEET_CELLS} total cells.",
+            "sheet_too_large",
+        )
     out: list[list[str]] = []
-    for r in rows:
-        if not isinstance(r, list):
-            continue
+    for r in list_rows:
         cells = ["" if v is None else str(v) for v in r[:cols]]
         if len(cells) < cols:
             cells.extend([""] * (cols - len(cells)))
@@ -664,8 +690,8 @@ def parse_sheet(content: str, name: str) -> dict[str, Any]:
             raw_rows.append(row)
             if len(raw_rows) > MAX_SHEET_ROWS:
                 raise ApiError(413, f"Spreadsheet exceeds maximum of {MAX_SHEET_ROWS} rows.", "sheet_too_large")
-    except csv.Error as exc:
-        raise ApiError(400, f"Invalid spreadsheet CSV: {exc}", "invalid_sheet") from None
+    except csv.Error:
+        raise ApiError(400, "Invalid spreadsheet CSV format.", "invalid_sheet") from None
     rows = (
         normalize_sheet_rows(raw_rows)
         if raw_rows
@@ -685,11 +711,12 @@ _PURE_NUMBER_RE = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)$")
 
 
 def safe_csv_cell(value: Any) -> str:
-    """Neutralizes CSV formula/DDE triggers while preserving pure finite signed numbers."""
+    """Neutralizes CSV formula/DDE triggers (including leading whitespace/newlines) while preserving finite numbers."""
     text = "" if value is None else str(value)
     if not text:
         return ""
-    if text[0] in ("=", "+", "-", "@", "\t", "\r"):
+    stripped = text.lstrip()
+    if text[0] in ("\t", "\r", "\n") or (stripped and stripped[0] in ("=", "+", "-", "@")):
         if text[0] in ("+", "-") and _PURE_NUMBER_RE.match(text) and math.isfinite(float(text)):
             return text
         return "'" + text
@@ -892,7 +919,27 @@ def resolve_doc_path(raw_path: str, principal: AuthenticatedPrincipal, *, write:
     return parent, canonical, name
 
 
-def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os.stat_result | None) -> os.stat_result:
+_LINK_FALLBACK_ERRNOS = frozenset(
+    e
+    for e in (
+        errno.EPERM,
+        getattr(errno, "EOPNOTSUPP", errno.EPERM),
+        getattr(errno, "ENOTSUP", errno.EPERM),
+        errno.EXDEV,
+        errno.EMLINK,
+    )
+)
+
+
+def _atomic_write(
+    parent: str,
+    target: str,
+    raw: bytes,
+    mode: int,
+    before_st: os.stat_result | None,
+    *,
+    noclobber: bool = False,
+) -> os.stat_result:
     tmp_name = f".kiboto-doc-{secrets.token_hex(8)}.tmp"
     tmp_raw = child_path(parent, tmp_name)
     tmp_path = resolve_within(tmp_raw, ALLOWED_BROWSE_ROOTS)
@@ -913,7 +960,31 @@ def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os
         raise
     os.close(fd)
     try:
-        os.replace(tmp_path, target)
+        if noclobber:
+            try:
+                os.link(tmp_path, target)
+                os.unlink(tmp_path)
+            except FileExistsError:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+                raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+            except OSError as exc:
+                if exc.errno == errno.EEXIST:
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                    raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+                if exc.errno in _LINK_FALLBACK_ERRNOS:
+                    if os.path.lexists(target):
+                        if os.path.exists(tmp_path):
+                            os.unlink(tmp_path)
+                        raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+                    os.replace(tmp_path, target)
+                else:
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                    raise
+        else:
+            os.replace(tmp_path, target)
     except OSError:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
@@ -922,7 +993,7 @@ def _atomic_write(parent: str, target: str, raw: bytes, mode: int, before_st: os
         owned.like_before(target, before_st)
     else:
         owned.like_folder(target)
-    return os.stat(target)
+    return os.lstat(target)
 
 
 def _versions_count(target: str) -> int:
@@ -938,6 +1009,19 @@ def _observe_write(path: str, principal: AuthenticatedPrincipal) -> None:
     from backend.services.ransomware_guard import get_guard
 
     get_guard().observe("write", path, user=getattr(principal, "username", "") or "", ip=CLIENT_IP_CTX.get())
+
+
+def _observe_rename(src_path: str, dst_path: str, principal: AuthenticatedPrincipal) -> None:
+    from backend.auth import CLIENT_IP_CTX
+    from backend.services.ransomware_guard import get_guard
+
+    get_guard().observe(
+        "rename",
+        src_path,
+        user=getattr(principal, "username", "") or "",
+        ip=CLIENT_IP_CTX.get(),
+        new_path=dst_path,
+    )
 
 
 def _read_recent_store() -> dict[str, list[dict[str, Any]]]:
@@ -1084,11 +1168,11 @@ def create_document(
     if os.path.exists(target):
         raise ApiError(409, "A file with that name already exists.", "docs_exists")
     text = starter_content(kind, final_name, blank=blank, template_id=validated_tpl) if content is None else content
+    raw = _encode_utf8(text)
     if kind == "sheet":
         parse_sheet(text, final_name)
-    raw = _encode_utf8(text)
     try:
-        st = _atomic_write(parent, target, raw, 0o600, None)
+        st = _atomic_write(parent, target, raw, 0o600, None, noclobber=True)
     except OSError as exc:
         raise _map_write_os_error(exc, "create", final_name) from None
     _observe_write(target, principal)
@@ -1224,7 +1308,7 @@ def save_as_document(
     if needs_sheet_parse:
         parse_sheet(text, final_name)
     try:
-        st = _atomic_write(parent, target, raw, mode, before_st)
+        st = _atomic_write(parent, target, raw, mode, before_st, noclobber=not overwrite)
     except OSError as exc:
         raise _map_write_os_error(exc, "save", final_name) from None
 
@@ -1242,13 +1326,15 @@ def rename_document(
     new_name: str,
     principal: AuthenticatedPrincipal,
 ) -> tuple[dict[str, Any], str]:
-    """Renames a document in place, validating name/kind/symlinks/collisions and updating recents."""
+    """Renames a document in place without clobbering, validating name/kind/format and updating recents."""
     src_parent, src_target, src_name = resolve_doc_path(path, principal, write=True)
     raw, src_st = _safe_read_regular(src_target)
     text = _decode_utf8(raw)
     kind = detect_kind(src_name)
     fmt_hint = _format_hint_from_name(src_name)
     final_name = ensure_extension(new_name, kind, format_hint=fmt_hint)
+    if kind == "sheet" and _sheet_subformat(final_name) != _sheet_subformat(src_name):
+        raise HTTPException(status_code=400, detail="Cannot change spreadsheet format while renaming.")
 
     dst_raw = os.path.join(src_parent, final_name)
     _, dst_target, verified_name = resolve_doc_path(dst_raw, principal, write=True)
@@ -1259,17 +1345,41 @@ def rename_document(
         )
         return payload, src_target
 
-    if os.path.exists(dst_target) or os.path.islink(dst_target):
+    if os.path.lexists(dst_target):
         raise ApiError(409, "A file with that name already exists.", "docs_exists")
 
     try:
-        os.rename(src_target, dst_target)
+        try:
+            os.link(src_target, dst_target)
+        except FileExistsError:
+            raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+        except OSError as link_exc:
+            if link_exc.errno == errno.EEXIST:
+                raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+            if link_exc.errno in _LINK_FALLBACK_ERRNOS:
+                if os.path.lexists(dst_target):
+                    raise ApiError(409, "A file with that name already exists.", "docs_exists") from None
+                os.rename(src_target, dst_target)
+            else:
+                raise
+        else:
+            try:
+                os.unlink(src_target)
+            except OSError:
+                if os.path.lexists(dst_target):
+                    try:
+                        os.unlink(dst_target)
+                    except OSError:
+                        ignored("docs_suite.rename.rollback")
+                raise
+    except ApiError:
+        raise
     except OSError as exc:
         raise _map_write_os_error(exc, "rename", verified_name) from None
 
-    st = os.stat(dst_target)
+    st = os.lstat(dst_target)
     new_kind = detect_kind(verified_name)
-    _observe_write(dst_target, principal)
+    _observe_rename(src_target, dst_target, principal)
     versions_count = _versions_count(dst_target)
     _update_recent_path(
         principal,

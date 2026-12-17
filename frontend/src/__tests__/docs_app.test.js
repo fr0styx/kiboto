@@ -1386,3 +1386,106 @@ describe('Docs power suite UI flows', () => {
     );
   });
 });
+
+describe('peer review regressions', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    _resetDocsForTesting();
+    apiGet.mockReset();
+    apiPost.mockReset();
+    apiPut.mockReset();
+    apiDelete.mockReset();
+    showToast.mockReset();
+    showDangerConfirm.mockReset();
+    window.sessionStorage?.clear();
+    canOpen.mockReturnValue(true);
+    currentUser.mockReturnValue({ role_id: 'share_user', username: 'alice' });
+  });
+
+  afterEach(() => {
+    _resetDocsForTesting();
+    vi.useRealTimers();
+  });
+
+  it('COUNTIF and SUMIF ignore text headers and blank cells for numeric criteria', () => {
+    const rows = [
+      ['Amount', '10'],
+      ['', '20'],
+      ['50', '30'],
+      ['5', '40'],
+      ['=COUNTIF(A1:A4, ">0")', '=COUNTIF(A1:A4, "<100")', '=COUNTIF(A1:A4, "=0")', '=COUNTIF(A1:A4, "<>50")'],
+      ['=SUMIF(A1:A4, ">0", B1:B4)', '=SUMIF(A1:A4, "<100", B1:B4)', '', ''],
+    ];
+    const res = evaluateSheet(rows);
+    expect(res[4][0].display).toBe('2'); // 50 and 5 only (not "Amount" or "")
+    expect(res[4][1].display).toBe('2'); // 50 and 5 only
+    expect(res[4][2].display).toBe('0'); // neither "Amount" nor "" equals 0
+    expect(res[4][3].display).toBe('3'); // "Amount", "", and 5 are <> 50
+    expect(res[5][0].display).toBe('70'); // 30 + 40
+    expect(res[5][1].display).toBe('70'); // 30 + 40
+  });
+
+  it('emits accurate parent-document line indices for checkboxes inside :::col blocks', () => {
+    const md = ['# Title', ':::col', '- [ ] Left task', ':::col', 'Heading', '- [x] Right task', ':::'].join('\n');
+    const htmlOut = renderDocMarkdown(md);
+    expect(htmlOut).toContain('data-docapp-task-line="2"');
+    expect(htmlOut).toContain('data-docapp-task-line="5" checked');
+  });
+
+  it('caps parseCsvText at 5000 rows and 100 columns without stack overflow', () => {
+    const bigCsv = Array.from({ length: 5500 }, (_, i) => `r${i},v${i}`).join('\n');
+    const parsed = parseCsvText(bigCsv);
+    expect(parsed).toHaveLength(5000);
+    expect(parsed[0]).toEqual(['r0', 'v0']);
+    expect(parsed[4999]).toEqual(['r4999', 'v4999']);
+  });
+
+  it('does not hijack native Ctrl+Z / Ctrl+Y inside textareas and cleans up Print fallback timer', async () => {
+    vi.useFakeTimers();
+    apiGet.mockResolvedValue({
+      path: '/home/alice/Doc.kdoc.md',
+      name: 'Doc.kdoc.md',
+      kind: 'doc',
+      content: '# Hello\n\nAlpha alpha',
+      size: 20,
+      mtime_ns: 10,
+      etag: '10:20',
+      writable: true,
+      versions_count: 0,
+      sheet: null,
+      slides: null,
+    });
+
+    await openDocsApp({ path: '/home/alice/Doc.kdoc.md' });
+    const win = document.getElementById(WIN_ID);
+    const ta = win.querySelector('#docapp-doc-textarea');
+
+    // Ctrl+Z inside textarea must NOT call preventDefault()
+    const undoEv = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true });
+    ta.dispatchEvent(undoEv);
+    expect(undoEv.defaultPrevented).toBe(false);
+
+    const redoEv = new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true, cancelable: true });
+    ta.dispatchEvent(redoEv);
+    expect(redoEv.defaultPrevented).toBe(false);
+
+    // Find bar updates button titles and keeps focus on Enter
+    win.querySelector('[data-docapp-act="toggle-find"]').click();
+    const findIn = win.querySelector('#docapp-find-input');
+    findIn.focus();
+    findIn.value = 'alpha';
+    findIn.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(win.querySelector('[data-docapp-find="next"]').title).not.toBe('No matches');
+    findIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(document.activeElement).toBe(findIn);
+
+    // Print fallback cleanup timer removes #docapp-print-root even without afterprint
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    win.querySelector('[data-docapp-act="print-doc"]').click();
+    expect(document.getElementById('docapp-print-root')).not.toBeNull();
+    vi.advanceTimersByTime(60000);
+    expect(document.getElementById('docapp-print-root')).toBeNull();
+    expect(document.body.classList.contains('docapp-printing')).toBe(false);
+    printSpy.mockRestore();
+  });
+});

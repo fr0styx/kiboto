@@ -2654,6 +2654,7 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
 
 .docapp-insp-form-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 2px;
 }
@@ -2769,6 +2770,7 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
 
 .docapp-sheet-tab-acts {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
@@ -2801,7 +2803,9 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
 }
 
 /* Deck visual themes (strictly Kiboto CSS tokens, zero hex literals) */
-.is-theme-lagoon {
+.docapp-slide-canvas.is-theme-lagoon,
+.docapp-presenter-slide.is-theme-lagoon,
+.docapp-presenter-next-slide.is-theme-lagoon {
   background: linear-gradient(
     145deg,
     color-mix(in srgb, var(--brand) 18%, var(--kb-surface, var(--card))),
@@ -2810,30 +2814,54 @@ body.theme-light .docapp-btn[aria-pressed="true"]:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--brand) 42%, var(--kb-line-10));
 }
 
-.is-theme-lagoon h1,
-.is-theme-lagoon h2 {
+.docapp-slide-canvas.is-theme-lagoon h1,
+.docapp-slide-canvas.is-theme-lagoon h2,
+.docapp-presenter-slide.is-theme-lagoon h1,
+.docapp-presenter-slide.is-theme-lagoon h2,
+.docapp-presenter-next-slide.is-theme-lagoon h1,
+.docapp-presenter-next-slide.is-theme-lagoon h2 {
   color: var(--lt-ink-brand, var(--brand));
 }
 
-.is-theme-midnight {
-  background: linear-gradient(155deg, var(--bg), var(--card-hi, var(--card)));
-  color: var(--fg);
-  border-color: var(--kb-line-14);
+.docapp-slide-canvas.is-theme-midnight,
+.docapp-presenter-slide.is-theme-midnight,
+.docapp-presenter-next-slide.is-theme-midnight {
+  background: linear-gradient(
+    155deg,
+    rgb(var(--kb-scrim-rgb)),
+    color-mix(in srgb, rgb(var(--kb-scrim-rgb)) 84%, var(--brand))
+  );
+  color: rgb(var(--kb-on-scrim-rgb));
+  border-color: color-mix(in srgb, rgb(var(--kb-on-scrim-rgb)) 18%, transparent);
 }
 
-.is-theme-midnight h1,
-.is-theme-midnight h2,
-.is-theme-midnight h3 {
-  color: var(--fg);
+.docapp-slide-canvas.is-theme-midnight h1,
+.docapp-slide-canvas.is-theme-midnight h2,
+.docapp-slide-canvas.is-theme-midnight h3,
+.docapp-slide-canvas.is-theme-midnight p,
+.docapp-slide-canvas.is-theme-midnight li,
+.docapp-presenter-slide.is-theme-midnight h1,
+.docapp-presenter-slide.is-theme-midnight h2,
+.docapp-presenter-slide.is-theme-midnight h3,
+.docapp-presenter-slide.is-theme-midnight p,
+.docapp-presenter-slide.is-theme-midnight li,
+.docapp-presenter-next-slide.is-theme-midnight h1,
+.docapp-presenter-next-slide.is-theme-midnight h2,
+.docapp-presenter-next-slide.is-theme-midnight p {
+  color: rgb(var(--kb-on-scrim-rgb));
 }
 
-.is-theme-paper {
+.docapp-slide-canvas.is-theme-paper,
+.docapp-presenter-slide.is-theme-paper,
+.docapp-presenter-next-slide.is-theme-paper {
   background: var(--role-n0, var(--kb-surface, var(--card)));
   border-color: var(--kb-line-14);
   font-family: Georgia, 'Times New Roman', serif;
 }
 
-.is-theme-slate {
+.docapp-slide-canvas.is-theme-slate,
+.docapp-presenter-slide.is-theme-slate,
+.docapp-presenter-next-slide.is-theme-slate {
   background: linear-gradient(
     150deg,
     color-mix(in srgb, var(--c-info-text, var(--brand)) 12%, var(--kb-surface, var(--card))),
@@ -2932,6 +2960,50 @@ body.theme-light .docapp-presenter-next-slide {
   border-color: var(--kb-stroke-2);
 }
 
+body.theme-light .docapp-tpl-card.is-selected {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, var(--role-n0));
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
+body.theme-light .docapp-slide-canvas.is-theme-lagoon,
+body.theme-light .docapp-presenter-slide.is-theme-lagoon,
+body.theme-light .docapp-presenter-next-slide.is-theme-lagoon {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--brand) 18%, var(--role-n0)), var(--role-n0));
+  border-color: color-mix(in srgb, var(--brand) 42%, var(--kb-stroke-2));
+}
+
+body.theme-light .docapp-slide-canvas.is-theme-midnight,
+body.theme-light .docapp-presenter-slide.is-theme-midnight,
+body.theme-light .docapp-presenter-next-slide.is-theme-midnight {
+  background: linear-gradient(
+    155deg,
+    rgb(var(--kb-scrim-rgb)),
+    color-mix(in srgb, rgb(var(--kb-scrim-rgb)) 84%, var(--brand))
+  );
+  color: rgb(var(--kb-on-scrim-rgb));
+  border-color: color-mix(in srgb, rgb(var(--kb-on-scrim-rgb)) 20%, transparent);
+}
+
+body.theme-light .docapp-slide-canvas.is-theme-paper,
+body.theme-light .docapp-presenter-slide.is-theme-paper,
+body.theme-light .docapp-presenter-next-slide.is-theme-paper {
+  background: var(--role-n0);
+  border-color: var(--kb-stroke-2);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+body.theme-light .docapp-slide-canvas.is-theme-slate,
+body.theme-light .docapp-presenter-slide.is-theme-slate,
+body.theme-light .docapp-presenter-next-slide.is-theme-slate {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--c-info-text, var(--brand)) 14%, var(--role-n0)),
+    var(--role-n1)
+  );
+  border-color: color-mix(in srgb, var(--c-info-text, var(--brand)) 34%, var(--kb-stroke-2));
+}
+
 body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row td,
 body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row th {
   background: var(--role-n0);
@@ -2963,8 +3035,18 @@ body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row th {
   }
   .docapp-tile-rm {
     opacity: 1;
-    width: 34px;
-    height: 34px;
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .docapp-find-input,
+  .docapp-tool-select,
+  .docapp-tab-rename-input,
+  .docapp-sheet-tab,
+  .docapp-outline-item {
+    min-height: 44px;
+    height: auto;
   }
   .docapp-sheet-tabbar {
     flex-wrap: wrap;
@@ -2977,11 +3059,17 @@ body.theme-light .docapp-sheet-table.is-frozen-header .docapp-frozen-row th {
 
 :is(body.mobile-mode, body.phone-shell) .docapp-tile-rm {
   opacity: 1;
+  min-width: 44px;
+  min-height: 44px;
   width: 44px;
   height: 44px;
 }
 
+:is(body.mobile-mode, body.phone-shell) .docapp-find-input,
+:is(body.mobile-mode, body.phone-shell) .docapp-tool-select,
+:is(body.mobile-mode, body.phone-shell) .docapp-tab-rename-input,
 :is(body.mobile-mode, body.phone-shell) .docapp-sheet-tab,
-:is(body.mobile-mode, body.phone-shell) .docapp-tool-select {
+:is(body.mobile-mode, body.phone-shell) .docapp-outline-item {
   min-height: 44px;
+  height: auto;
 }

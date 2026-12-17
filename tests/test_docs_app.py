@@ -15,6 +15,8 @@ from backend.auth import AuthenticatedPrincipal
 from backend.errors import ApiError
 from backend.services import docs_suite as svc
 
+_ORIG_OBSERVE_RENAME = svc._observe_rename
+
 
 def _person(
     uid: str = "u-alice",
@@ -47,6 +49,7 @@ def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(svc, "refuse_system_folder", lambda path: None)
     monkeypatch.setattr(svc.remote_guard, "require_reachable", lambda path: None)
     monkeypatch.setattr(svc, "_observe_write", lambda *a, **kw: None)
+    monkeypatch.setattr(svc, "_observe_rename", lambda *a, **kw: None)
     monkeypatch.setattr(svc.owned, "like_folder", lambda target: True)
     monkeypatch.setattr(svc.owned, "like_before", lambda target, before: None)
     monkeypatch.setattr(svc.file_versions, "list_versions", lambda target: [])
@@ -886,3 +889,137 @@ async def test_file_lifecycle_save_as_rename_and_delete_recent(sandbox: Path, tm
     assert del_own.removed is True
     del_again = await api.delete_docs_recent(path=renamed.path, principal=alice)
     assert del_again.removed is False
+
+
+@pytest.mark.asyncio
+async def test_review_regressions_security_csv_limits_and_rename_guard(sandbox: Path, monkeypatch: pytest.MonkeyPatch):
+    alice = _person("u-alice")
+    guest = _person("u-guest", role="guest", scopes=["shares:read"])
+
+    # 1. Guest rejected (403) on save-as, rename, and DELETE /recent
+    with pytest.raises(HTTPException) as exc_g1:
+        await api.post_docs_save_as(
+            api.DocSaveAsRequest(folder=str(sandbox), name="g", kind="doc", content="x"),
+            principal=guest,
+        )
+    assert exc_g1.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc_g2:
+        await api.post_docs_rename(
+            api.DocRenameRequest(path=str(sandbox / "a.md"), new_name="b.md"),
+            principal=guest,
+        )
+    assert exc_g2.value.status_code == 403
+
+    with pytest.raises(HTTPException) as exc_g3:
+        await api.delete_docs_recent(path=str(sandbox / "a.md"), principal=guest)
+    assert exc_g3.value.status_code == 403
+
+    # 2. Leading-whitespace & newline CSV neutralization
+    assert svc.safe_csv_cell("  =CMD()") == "'  =CMD()"
+    assert svc.safe_csv_cell("\n=1+1") == "'\n=1+1"
+    assert svc.safe_csv_cell(" +10") == "' +10"
+    assert svc.safe_csv_cell("  @SUM(1,2)") == "'  @SUM(1,2)"
+    assert svc.safe_csv_cell("-42") == "-42"
+    assert svc.safe_csv_cell("+3.5") == "+3.5"
+
+    # 3. CRLF / backslash / traversal ExportCsvRequest.name and sheet_name sanitization
+    exp = await api.post_docs_export_csv(
+        api.ExportCsvRequest(
+            name=r"..\..\evil\bad\r\n..name.ksheet.json",
+            sheet_name=r"..\Tab..\r\nName..",
+            rows=[["A"], ["1"]],
+        ),
+        principal=alice,
+    )
+    assert "/" not in exp.filename
+    assert "\\" not in exp.filename
+    assert "\r" not in exp.filename
+    assert "\n" not in exp.filename
+    assert ".." not in exp.filename
+    assert exp.filename.endswith(".csv")
+
+    # 4. Cross-kind extension bypass & cross-format sheet rename rejected (400)
+    for bad_name, kind in (
+        ("slides.kdeck.md", "doc"),
+        ("book.ksheet.json", "doc"),
+        ("data.csv", "doc"),
+        ("note.kdoc.md", "sheet"),
+        ("slides.kdeck.md", "sheet"),
+        ("note.md", "deck"),
+        ("book.csv", "deck"),
+    ):
+        with pytest.raises(HTTPException) as exc_ck:
+            svc.ensure_extension(bad_name, kind)  # type: ignore[arg-type]
+        assert exc_ck.value.status_code == 400
+
+    csv_doc = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="SheetA", kind="sheet", format_hint="csv"),
+        principal=alice,
+    )
+    with pytest.raises(HTTPException) as exc_cf:
+        await api.post_docs_rename(
+            api.DocRenameRequest(path=csv_doc.path, new_name="SheetA.ksheet.json"),
+            principal=alice,
+        )
+    assert exc_cf.value.status_code == 400
+    assert os.path.exists(csv_doc.path)
+
+    with pytest.raises(HTTPException) as exc_ck_ren:
+        await api.post_docs_rename(
+            api.DocRenameRequest(path=csv_doc.path, new_name="SheetA.kdeck.md"),
+            principal=alice,
+        )
+    assert exc_ck_ren.value.status_code == 400
+
+    # 5. MAX_TOTAL_SHEET_CELLS enforced on ragged rows before padding allocation
+    ragged = [["x"] * 60] + [["1"] for _ in range(1999)]  # 2000 * 60 = 120,000 > 100,000
+    with pytest.raises(ApiError) as exc_rag:
+        svc.normalize_sheet_rows(ragged)
+    assert exc_rag.value.status_code == 413
+
+    # 6. rename_document observes ransomware_guard with kind="rename" and new_path
+    observed: list[tuple[str, str, str]] = []
+
+    class _FakeGuard:
+        def observe(self, kind: str, path: str, user: str = "", ip: str = "", new_path: str = "") -> bool:
+            observed.append((kind, path, new_path))
+            return False
+
+    from backend.services import ransomware_guard as rg
+
+    monkeypatch.setattr(rg, "get_guard", lambda: _FakeGuard())
+    monkeypatch.setattr(svc, "_observe_rename", _ORIG_OBSERVE_RENAME)
+    doc_for_guard = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="GuardDoc", kind="doc", blank=True),
+        principal=alice,
+    )
+    renamed_guard = await api.post_docs_rename(
+        api.DocRenameRequest(path=doc_for_guard.path, new_name="GuardDocRenamed"),
+        principal=alice,
+    )
+    assert observed == [("rename", doc_for_guard.path, renamed_guard.path)]
+
+    # 7. Non-clobbering os.link race maps FileExistsError -> 409 and falls back on EOPNOTSUPP
+    race_doc = await api.post_docs_create(
+        api.DocCreateRequest(folder=str(sandbox), name="RaceDoc", kind="doc", blank=True),
+        principal=alice,
+    )
+    monkeypatch.setattr(svc.os, "link", lambda s, d: (_ for _ in ()).throw(FileExistsError("exists")))
+    with pytest.raises(ApiError) as exc_race:
+        await api.post_docs_rename(
+            api.DocRenameRequest(path=race_doc.path, new_name="RaceTarget"),
+            principal=alice,
+        )
+    assert exc_race.value.status_code == 409
+
+    monkeypatch.setattr(
+        svc.os,
+        "link",
+        lambda s, d: (_ for _ in ()).throw(OSError(errno.EOPNOTSUPP, "no hardlinks")),
+    )
+    fallback_renamed = await api.post_docs_rename(
+        api.DocRenameRequest(path=race_doc.path, new_name="RaceFallback"),
+        principal=alice,
+    )
+    assert fallback_renamed.name == "RaceFallback.kdoc.md"

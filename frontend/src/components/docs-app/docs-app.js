@@ -143,6 +143,8 @@ let _selRow = 0;
 let _selCol = 0;
 let _editingCell = false;
 let _preEditCellVal = '';
+let _preEditDirty = false;
+let _moveCellCaretEnd = false;
 /** @type {number | null} */
 let _sheetTabRenameIdx = null;
 let _sheetTabRenameVal = '';
@@ -307,7 +309,7 @@ function renderInlineMd(rawText) {
  * Safe XSS-escaped Markdown renderer with headings, deterministic anchors, interactive checklists,
  * strikethrough, lists, blockquotes, callouts, tables, two-column `:::col` blocks, and fenced code.
  * @param {string} text
- * @param {{ readOnly?: boolean, headingCounter?: { idx: number } }} [opts]
+ * @param {{ readOnly?: boolean, headingCounter?: { idx: number }, lineOffset?: number }} [opts]
  * @returns {string}
  */
 export function renderDocMarkdown(text, opts = {}) {
@@ -316,6 +318,7 @@ export function renderDocMarkdown(text, opts = {}) {
     .split('\n');
   const readOnly = Boolean(opts?.readOnly);
   const headingCounter = opts?.headingCounter || { idx: 0 };
+  const lineOffset = Number(opts?.lineOffset) || 0;
   /** @type {string[]} */
   const out = [];
   /** @type {string[]} */
@@ -365,40 +368,40 @@ export function renderDocMarkdown(text, opts = {}) {
     if (trimmed === ':::col') {
       flushPara();
       flushList();
-      /** @type {string[][]} */
-      const cols = [[]];
+      /** @type {Array<{ startLine: number, lines: string[] }>} */
+      const cols = [{ startLine: lineOffset + i + 1, lines: [] }];
       let j = i + 1;
       let innerFence = '';
       while (j < lines.length) {
         const lt = lines[j].trim();
         if (!innerFence && (lt.startsWith('```') || lt.startsWith('~~~'))) {
           innerFence = lt.slice(0, 3);
-          cols[cols.length - 1].push(lines[j]);
+          cols[cols.length - 1].lines.push(lines[j]);
           j += 1;
           continue;
         }
         if (innerFence) {
           if (lt.startsWith(innerFence)) innerFence = '';
-          cols[cols.length - 1].push(lines[j]);
+          cols[cols.length - 1].lines.push(lines[j]);
           j += 1;
           continue;
         }
         if (lt === ':::col') {
-          cols.push([]);
+          cols.push({ startLine: lineOffset + j + 1, lines: [] });
           j += 1;
           continue;
         }
         if (lt === ':::') {
           break;
         }
-        cols[cols.length - 1].push(lines[j]);
+        cols[cols.length - 1].lines.push(lines[j]);
         j += 1;
       }
       i = j;
       const colHtml = cols
         .map(
-          (cLines) =>
-            `<div class="docapp-col">${renderDocMarkdown(cLines.join('\n'), { readOnly, headingCounter })}</div>`
+          (col) =>
+            `<div class="docapp-col">${renderDocMarkdown(col.lines.join('\n'), { readOnly, headingCounter, lineOffset: col.startLine })}</div>`
         )
         .join('');
       out.push(`<div class="docapp-cols">${colHtml}</div>`);
@@ -438,7 +441,9 @@ export function renderDocMarkdown(text, opts = {}) {
       const lvl = h[1].length;
       const hIdx = headingCounter.idx;
       headingCounter.idx += 1;
-      out.push(`<h${lvl} id="docapp-h-${hIdx}" data-docapp-heading-line="${i}">${renderInlineMd(h[2])}</h${lvl}>`);
+      out.push(
+        `<h${lvl} id="docapp-h-${hIdx}" data-docapp-heading-line="${lineOffset + i}">${renderInlineMd(h[2])}</h${lvl}>`
+      );
       continue;
     }
 
@@ -479,7 +484,7 @@ export function renderDocMarkdown(text, opts = {}) {
       const itemText = task[2];
       const disAttr = readOnly ? ` disabled title="${escapeHtml(t('docapp.read_only', 'Read-only'))}"` : '';
       out.push(
-        `<li class="docapp-task-item${checked ? ' is-checked' : ''}"><label class="docapp-task-label"><input type="checkbox" class="docapp-task-cb" data-docapp-task-line="${i}"${checked ? ' checked' : ''}${disAttr}><span>${renderInlineMd(itemText)}</span></label></li>`
+        `<li class="docapp-task-item${checked ? ' is-checked' : ''}"><label class="docapp-task-label"><input type="checkbox" class="docapp-task-cb" data-docapp-task-line="${lineOffset + i}"${checked ? ' checked' : ''}${disAttr}><span>${renderInlineMd(itemText)}</span></label></li>`
       );
       continue;
     }
@@ -652,6 +657,8 @@ function joinDeckSlides(slides, theme = 'default') {
  * @returns {string[][]}
  */
 export function parseCsvText(text, delimiter = ',') {
+  const MAX_ROWS = 5000;
+  const MAX_COLS = 100;
   const src = String(text || '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n');
@@ -661,7 +668,7 @@ export function parseCsvText(text, delimiter = ',') {
   let row = [];
   let field = '';
   let inQuotes = false;
-  for (let i = 0; i < src.length; i += 1) {
+  for (let i = 0; i < src.length && rows.length < MAX_ROWS; i += 1) {
     const ch = src[i];
     if (inQuotes) {
       if (ch === '"') {
@@ -679,10 +686,10 @@ export function parseCsvText(text, delimiter = ',') {
     if (ch === '"' && field === '') {
       inQuotes = true;
     } else if (ch === delimiter) {
-      row.push(field);
+      if (row.length < MAX_COLS) row.push(field);
       field = '';
     } else if (ch === '\n') {
-      row.push(field);
+      if (row.length < MAX_COLS) row.push(field);
       rows.push(row);
       row = [];
       field = '';
@@ -690,16 +697,20 @@ export function parseCsvText(text, delimiter = ',') {
       field += ch;
     }
   }
-  if (field !== '' || row.length > 0) {
-    row.push(field);
+  if (rows.length < MAX_ROWS && (field !== '' || row.length > 0)) {
+    if (row.length < MAX_COLS) row.push(field);
     rows.push(row);
   }
   // Drop trailing blank line produced by trailing newline
   if (rows.length > 1 && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') {
     rows.pop();
   }
-  const maxCols = Math.min(100, Math.max(1, ...rows.map((r) => r.length)));
-  return rows.slice(0, 5000).map((r) => {
+  let maxCols = 1;
+  for (let r = 0; r < rows.length; r += 1) {
+    if (rows[r].length > maxCols) maxCols = rows[r].length;
+  }
+  if (maxCols > MAX_COLS) maxCols = MAX_COLS;
+  return rows.map((r) => {
     const out = r.slice(0, maxCols);
     while (out.length < maxCols) out.push('');
     return out;
@@ -1043,12 +1054,14 @@ function selectFindMatchInEditor(offset, len) {
   ta.setSelectionRange(offset, offset + len);
 }
 
-function jumpFindMatch(delta) {
+function jumpFindMatch(delta, { focusEditor = true } = {}) {
   const matches = computeFindMatches();
   if (!matches.length) return;
   _findMatchIdx = (((_findMatchIdx + delta) % matches.length) + matches.length) % matches.length;
   updateFindCountDom();
-  selectFindMatchInEditor(matches[_findMatchIdx], _findQuery.length);
+  if (focusEditor) {
+    selectFindMatchInEditor(matches[_findMatchIdx], _findQuery.length);
+  }
 }
 
 function replaceCurrentMatch() {
@@ -1248,6 +1261,8 @@ function resetState() {
   _selCol = 0;
   _editingCell = false;
   _preEditCellVal = '';
+  _preEditDirty = false;
+  _moveCellCaretEnd = false;
   _sheetTabRenameIdx = null;
   _sheetTabRenameVal = '';
   _slides = [''];
@@ -1642,6 +1657,7 @@ async function submitRename() {
     _renameValue = renamed.name;
     _saveAsName = renamed.name;
     _saveAsFolder = parentFolderLabel(renamed.path);
+    if (wasDirty) scheduleDraftSave();
     showToast(t('docapp.renamed_toast', 'Renamed to {name}', { name: renamed.name }), 'success');
   } catch (err) {
     if (!isOpen()) return;
@@ -1874,13 +1890,26 @@ function printActiveDoc() {
   document.body.appendChild(root);
   document.body.classList.add('docapp-printing');
 
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let fallbackTimer = null;
   const onAfterPrint = () => {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
     window.removeEventListener('afterprint', onAfterPrint);
     _printCleanup = null;
     document.body.classList.remove('docapp-printing');
     root.remove();
   };
-  _printCleanup = () => window.removeEventListener('afterprint', onAfterPrint);
+  fallbackTimer = setTimeout(onAfterPrint, 60000);
+  _printCleanup = () => {
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    window.removeEventListener('afterprint', onAfterPrint);
+  };
   window.addEventListener('afterprint', onAfterPrint, { once: true });
   try {
     window.print?.();
@@ -2328,14 +2357,24 @@ function startPresenterTimer() {
   }, 1000);
 }
 
+function exitPresenterFullscreen() {
+  try {
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      Promise.resolve(document.exitFullscreen()).catch(() => {});
+    }
+  } catch {
+    // Fullscreen API unsupported or blocked
+  }
+}
+
 function togglePresenterFullscreen() {
   const pres = document.getElementById('docapp-presenter');
   if (!pres) return;
   try {
     if (document.fullscreenElement) {
-      document.exitFullscreen?.();
-    } else {
-      pres.requestFullscreen?.();
+      exitPresenterFullscreen();
+    } else if (typeof pres.requestFullscreen === 'function') {
+      Promise.resolve(pres.requestFullscreen()).catch(() => {});
     }
   } catch {
     // Fullscreen API unsupported or blocked
@@ -3679,6 +3718,7 @@ function renderSheetWorkspace() {
         id="docapp-cell-numfmt"
         class="docapp-select docapp-tool-select"
         aria-label="${t('docapp.numfmt_label', 'Number format')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.numfmt_label', 'Number format')}"
         ${ro ? raw('disabled') : raw('')}
       >
         <option value="auto" ${selNumFmt === 'auto' ? raw('selected') : raw('')}>${t('docapp.numfmt_auto', 'Auto')}</option>
@@ -3938,6 +3978,7 @@ function renderDeckWorkspace() {
         id="docapp-slide-layout"
         class="docapp-select docapp-tool-select"
         aria-label="${t('docapp.layout_label', 'Slide layout')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.layout_label', 'Slide layout')}"
         ${ro ? raw('disabled') : raw('')}
       >
         <option value="">${t('docapp.layout_insert', '+ Layout')}</option>
@@ -3951,6 +3992,7 @@ function renderDeckWorkspace() {
         id="docapp-deck-theme"
         class="docapp-select docapp-tool-select"
         aria-label="${t('docapp.deck_theme_label', 'Deck theme')}"
+        title="${ro ? t('docapp.read_only', 'Read-only') : t('docapp.deck_theme_label', 'Deck theme')}"
         ${ro ? raw('disabled') : raw('')}
       >
         <option value="default" ${_deckTheme === 'default' ? raw('selected') : raw('')}>${t('docapp.theme_default', 'Default')}</option>
@@ -4288,7 +4330,15 @@ function renderAll() {
       pres.focus();
     }
   } else if (_editingCell) {
-    /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-active-cell'))?.focus();
+    const cellInp = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-active-cell'));
+    if (cellInp) {
+      cellInp.focus();
+      if (_moveCellCaretEnd) {
+        _moveCellCaretEnd = false;
+        const endPos = cellInp.value.length;
+        cellInp.setSelectionRange(endPos, endPos);
+      }
+    }
   } else if (_sheetTabRenameIdx !== null) {
     const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('docapp-sheet-tab-rename'));
     if (inp) {
@@ -4398,6 +4448,7 @@ function goHome(force = false) {
   if (_doc && !_dirty) clearStoredDraft(_doc.path);
   clearPresenterTimer();
   clearDraftTimer();
+  cleanupPrintRoot();
   _doc = null;
   _dirty = false;
   _conflict = false;
@@ -4446,6 +4497,7 @@ function confirmDiscardIfDirty(onProceed) {
 function exitEditorToHomeState() {
   clearPresenterTimer();
   clearDraftTimer();
+  cleanupPrintRoot();
   if (_doc && !_dirty) clearStoredDraft(_doc.path);
   _doc = null;
   _dirty = false;
@@ -4633,6 +4685,7 @@ function bindEvents(win) {
       const c = parseInt(cStr, 10) || 0;
       if (_selRow === r && _selCol === c && _doc?.writable) {
         _preEditCellVal = activeSheet().rows[r]?.[c] ?? '';
+        _preEditDirty = _dirty;
         _editingCell = true;
       } else {
         _selRow = r;
@@ -4806,11 +4859,7 @@ function bindEvents(win) {
       } else if (exiting) {
         _presenting = false;
         clearPresenterTimer();
-        try {
-          if (document.fullscreenElement) document.exitFullscreen?.();
-        } catch {
-          // Ignore fullscreen exit errors
-        }
+        exitPresenterFullscreen();
       }
       renderAll();
       if (exiting) /** @type {HTMLElement | null} */ (win.querySelector('[data-docapp-deck="present"]'))?.focus();
@@ -4982,14 +5031,37 @@ function bindEvents(win) {
       _findMatchIdx = 0;
       updateFindCountDom();
       const matches = computeFindMatches();
-      const dis = !_doc?.writable || !matches.length;
-      for (const sel of ['[data-docapp-find="replace"]', '[data-docapp-find="replace-all"]']) {
-        const b = /** @type {HTMLButtonElement | null} */ (win.querySelector(sel));
-        if (b) b.disabled = dis;
+      const ro = !_doc?.writable;
+      const dis = ro || !matches.length;
+      const repTitle = ro
+        ? t('docapp.read_only', 'Read-only')
+        : !matches.length
+          ? t('docapp.find_no_matches', 'No matches to replace')
+          : t('docapp.replace_one', 'Replace');
+      const repAllTitle = ro
+        ? t('docapp.read_only', 'Read-only')
+        : !matches.length
+          ? t('docapp.find_no_matches', 'No matches to replace')
+          : t('docapp.replace_all', 'Replace all');
+      const repBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace"]'));
+      if (repBtn) {
+        repBtn.disabled = dis;
+        repBtn.title = repTitle;
       }
-      for (const sel of ['[data-docapp-find="prev"]', '[data-docapp-find="next"]']) {
-        const b = /** @type {HTMLButtonElement | null} */ (win.querySelector(sel));
-        if (b) b.disabled = !matches.length;
+      const repAllBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="replace-all"]'));
+      if (repAllBtn) {
+        repAllBtn.disabled = dis;
+        repAllBtn.title = repAllTitle;
+      }
+      const prevBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="prev"]'));
+      if (prevBtn) {
+        prevBtn.disabled = !matches.length;
+        prevBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_prev', 'Previous match');
+      }
+      const nextBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-docapp-find="next"]'));
+      if (nextBtn) {
+        nextBtn.disabled = !matches.length;
+        nextBtn.title = !matches.length ? t('docapp.find_none', 'No matches') : t('docapp.find_next', 'Next match');
       }
     } else if (el.id === 'docapp-replace-input') {
       _replaceQuery = el.value;
@@ -5106,6 +5178,7 @@ function bindEvents(win) {
         e.preventDefault();
         _presenting = false;
         clearPresenterTimer();
+        exitPresenterFullscreen();
         renderAll();
         /** @type {HTMLElement | null} */ (win.querySelector('[data-docapp-deck="present"]'))?.focus();
       }
@@ -5132,19 +5205,21 @@ function bindEvents(win) {
       /** @type {HTMLInputElement | null} */ (document.getElementById(targetId))?.focus();
       return;
     }
-    if (mod && keyLow === 'z' && _view === 'editor' && _doc?.writable) {
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    const inNativeInput =
+      target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || Boolean(target?.isContentEditable);
+    if (!inNativeInput && mod && keyLow === 'z' && _view === 'editor' && _doc?.writable) {
       e.preventDefault();
       if (e.shiftKey) redoEdit();
       else undoEdit();
       return;
     }
-    if (e.ctrlKey && !e.metaKey && keyLow === 'y' && _view === 'editor' && _doc?.writable) {
+    if (!inNativeInput && e.ctrlKey && !e.metaKey && keyLow === 'y' && _view === 'editor' && _doc?.writable) {
       e.preventDefault();
       redoEdit();
       return;
     }
 
-    const target = /** @type {HTMLElement | null} */ (e.target);
     if (target?.id === 'docapp-find-input' || target?.id === 'docapp-replace-input') {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -5152,7 +5227,7 @@ function bindEvents(win) {
         renderAll();
       } else if (e.key === 'Enter' && target.id === 'docapp-find-input') {
         e.preventDefault();
-        jumpFindMatch(e.shiftKey ? -1 : 1);
+        jumpFindMatch(e.shiftKey ? -1 : 1, { focusEditor: false });
       }
       return;
     }
@@ -5204,7 +5279,9 @@ function bindEvents(win) {
         focusSelectedSheetCell(win);
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        updateSheetCell(_selRow, _selCol, _preEditCellVal);
+        const curSheet = activeSheet();
+        if (curSheet.rows[_selRow]) curSheet.rows[_selRow][_selCol] = _preEditCellVal;
+        _dirty = _preEditDirty;
         _editingCell = false;
         renderAll();
         focusSelectedSheetCell(win);
@@ -5256,6 +5333,7 @@ function bindEvents(win) {
       } else if ((e.key === 'Enter' || e.key === 'F2') && _doc.writable) {
         e.preventDefault();
         _preEditCellVal = cur.rows[_selRow]?.[_selCol] ?? '';
+        _preEditDirty = _dirty;
         _editingCell = true;
         renderAll();
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && _doc.writable) {
@@ -5268,9 +5346,11 @@ function bindEvents(win) {
       } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && _doc.writable) {
         e.preventDefault();
         _preEditCellVal = cur.rows[_selRow]?.[_selCol] ?? '';
+        _preEditDirty = _dirty;
         pushUndo();
         updateSheetCell(_selRow, _selCol, e.key);
         _editingCell = true;
+        _moveCellCaretEnd = true;
         scheduleDraftSave();
         renderAll();
       }

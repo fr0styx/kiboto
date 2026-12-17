@@ -274,7 +274,8 @@ function matchesCriteria(cellVal, criteria) {
     const rhsRaw = opMatch[2].trim();
     const rhsNum = tryNumber(rhsRaw);
     const lhsNum = tryNumber(cellVal);
-    if (rhsNum !== null && lhsNum !== null) {
+    if (rhsNum !== null) {
+      if (lhsNum === null) return op === '<>' || op === '!=';
       if (op === '=') return lhsNum === rhsNum;
       if (op === '<>' || op === '!=') return lhsNum !== rhsNum;
       if (op === '<') return lhsNum < rhsNum;
@@ -557,11 +558,19 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
       }
       if (upper === 'MIN') {
         if (!nums.length) return 0;
-        return Math.min(...nums);
+        let lo = nums[0];
+        for (let idx = 1; idx < nums.length; idx += 1) {
+          if (nums[idx] < lo) lo = nums[idx];
+        }
+        return lo;
       }
       if (upper === 'MAX') {
         if (!nums.length) return 0;
-        return Math.max(...nums);
+        let hi = nums[0];
+        for (let idx = 1; idx < nums.length; idx += 1) {
+          if (nums[idx] > hi) hi = nums[idx];
+        }
+        return hi;
       }
       if (upper === 'COUNT') {
         return nums.length;
