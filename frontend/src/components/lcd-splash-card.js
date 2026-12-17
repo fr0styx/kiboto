@@ -32,6 +32,28 @@ export const SPLASH_CHOICES = [
   'own',
 ];
 
+/** @type {WeakMap<HTMLElement, { gen: number, previewGen: Record<string, number> }>} */
+const _cardState = new WeakMap();
+
+function stateFor(card) {
+  let s = _cardState.get(card);
+  if (!s) {
+    s = { gen: 0, previewGen: { startup: 0, shutdown: 0 } };
+    _cardState.set(card, s);
+  }
+  return s;
+}
+
+function revokePreviews(card) {
+  card.querySelectorAll('img[data-url]').forEach((el) => {
+    const img = /** @type {HTMLImageElement} */ (el);
+    if (img.dataset.url) {
+      URL.revokeObjectURL(img.dataset.url);
+      delete img.dataset.url;
+    }
+  });
+}
+
 /** The words for one slot's choice. */
 export function choiceLabel(choice) {
   switch (choice) {
@@ -78,7 +100,7 @@ export function slotHtml(which, label, st) {
   return html`<div class="lcs-slot" data-lcs="${which}">
     <label class="lcs-choose"
       ><span>${label}</span>
-      <select data-lcs-choice="${which}">${options}</select></label
+      <select class="tz-select-input" data-lcs-choice="${which}">${options}</select></label
     >
     <div class="lcs-preview" data-lcs-preview="${which}" ${choice === 'off' ? 'hidden' : ''}>
       <img alt="${t('lcs.preview_alt', 'What the front screen shows')}" width="320" height="86" />
@@ -113,20 +135,26 @@ export function cardHtml(st) {
 }
 
 async function showPreview(card, which, choice) {
+  const cs = stateFor(card);
+  const seq = (cs.previewGen[which] = (cs.previewGen[which] || 0) + 1);
   const box = /** @type {HTMLElement | null} */ (card.querySelector(`[data-lcs-preview="${which}"]`));
   if (!box) return;
   box.hidden = choice === 'off';
   if (choice === 'off') return;
   const img = /** @type {HTMLImageElement | null} */ (box.querySelector('img'));
+  if (!img) return;
   try {
     const res = await api.request(`/api/lcd/splash/${which}/preview.gif?choice=${encodeURIComponent(choice)}`);
-    if (!res.ok || !img) return;
-    const url = URL.createObjectURL(await res.blob());
+    if (seq !== cs.previewGen[which] || !img.isConnected) return;
+    if (!res.ok) return;
+    const blob = await res.blob();
+    if (seq !== cs.previewGen[which] || !img.isConnected) return;
+    const url = URL.createObjectURL(blob);
     if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
     img.dataset.url = url;
     img.src = url;
   } catch {
-    box.hidden = true;
+    if (seq === cs.previewGen[which] && box.isConnected) box.hidden = true;
   }
 }
 
@@ -139,15 +167,19 @@ function say(card, e) {
 
 /** Wires one drawing of the card; `redraw` draws it again from a new status. */
 export function wire(card, st, redraw) {
+  const cs = stateFor(card);
   for (const [which] of WHICH) showPreview(card, which, (st.choices || {})[which] || 'off');
   card.querySelectorAll('[data-lcs-choice]').forEach((sel) =>
     sel.addEventListener('change', async () => {
       const which = sel.getAttribute('data-lcs-choice');
       const next = /** @type {HTMLSelectElement} */ (sel).value;
+      const seq = ++cs.gen;
       try {
-        redraw(await api.put('/api/lcd/splash', { which, choice: next }));
+        const updated = await api.put('/api/lcd/splash', { which, choice: next });
+        if (seq !== cs.gen || !card.isConnected) return;
+        redraw(updated);
       } catch (e) {
-        say(card, e);
+        if (seq === cs.gen && card.isConnected) say(card, e);
       }
     })
   );
@@ -156,27 +188,35 @@ export function wire(card, st, redraw) {
       const which = input.getAttribute('data-lcs-file');
       const file = /** @type {HTMLInputElement} */ (input).files?.[0];
       if (!file) return;
+      const seq = ++cs.gen;
       try {
         const res = await api.postRaw(`/api/lcd/splash/${which}/own`, file, {
           headers: { 'Content-Type': file.type || 'application/octet-stream' },
         });
+        if (seq !== cs.gen || !card.isConnected) return;
         const body = await res.json().catch(() => ({}));
+        if (seq !== cs.gen || !card.isConnected) return;
         if (!res.ok) {
           if (!body?.detail) throw new Error(t('lcs.upload_failed', 'That file could not be used.'));
           throw ApiError.fromBody(res.status, body); // in the reader's language (OS10-UI-17c)
         }
-        redraw(await api.put('/api/lcd/splash', { which, choice: 'own' }));
+        const updated = await api.put('/api/lcd/splash', { which, choice: 'own' });
+        if (seq !== cs.gen || !card.isConnected) return;
+        redraw(updated);
       } catch (e) {
-        say(card, e);
+        if (seq === cs.gen && card.isConnected) say(card, e);
       }
     })
   );
   card.querySelectorAll('[data-lcs-remove]').forEach((b) =>
     b.addEventListener('click', async () => {
+      const seq = ++cs.gen;
       try {
-        redraw(await api.delete(`/api/lcd/splash/${b.getAttribute('data-lcs-remove')}/own`));
+        const updated = await api.delete(`/api/lcd/splash/${b.getAttribute('data-lcs-remove')}/own`);
+        if (seq !== cs.gen || !card.isConnected) return;
+        redraw(updated);
       } catch (e) {
-        say(card, e);
+        if (seq === cs.gen && card.isConnected) say(card, e);
       }
     })
   );
@@ -186,7 +226,7 @@ export function wire(card, st, redraw) {
       try {
         await api.post(`/api/lcd/splash/${which}/play`, { which, choice: (st.choices || {})[which] });
       } catch (e) {
-        say(card, e);
+        if (card.isConnected) say(card, e);
       }
     })
   );
@@ -195,14 +235,21 @@ export function wire(card, st, redraw) {
 /** Draws the card into its place on the Front screen page. */
 export async function renderLcdSplashCard(mount = document.getElementById('lcd-splash-card')) {
   if (!mount) return;
+  const cs = stateFor(mount);
+  const initSeq = ++cs.gen;
   const draw = (st) => {
+    revokePreviews(mount);
+    cs.previewGen.startup = (cs.previewGen.startup || 0) + 1;
+    cs.previewGen.shutdown = (cs.previewGen.shutdown || 0) + 1;
     mount.innerHTML = cardHtml(st);
     mount.hidden = false;
     wire(mount, st, draw);
   };
   try {
-    draw(await api.get('/api/lcd/splash'));
+    const st = await api.get('/api/lcd/splash');
+    if (initSeq !== cs.gen || !mount.isConnected) return;
+    draw(st);
   } catch {
-    mount.hidden = true;
+    if (initSeq === cs.gen && mount.isConnected) mount.hidden = true;
   }
 }

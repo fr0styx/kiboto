@@ -7,9 +7,9 @@
  * - Screen: what the screen shows now (the live screen itself, moved into the window while it is open,
  *   with previous / pause / next), the pages with a sentence each, a Show switch and drag order, and
  *   beside them the screen's on/off, brightness and night (22:00 to 07:00 at 15 %, the clock page),
- *   the page speed, the style, the colours and "Warnings jump to the front". The screen's rarer
- *   settings (start-up animation, the overview's cards, a colour of your own) are under More: the
- *   Hardware page's own section, moved in.
+ *   the page speed, the style, the colours and "Warnings jump to the front". Start-up and shutdown
+ *   animation sits directly on the Screen tab above More; the screen's rarer settings (the overview's
+ *   cards, a colour of your own, clock) stay under More: the Hardware page's own section, moved in.
  * - frontcv-b: "Turn off when idle" (off, or after 10 min / 30 min / 1 h; a warning, a card copy or a
  *   press of the front button brings the screen back) and Colours "Same as Appearance" (the first
  *   administrator's look, mapped to the screen's palettes by the server: front_screen.screen_prefs).
@@ -20,8 +20,8 @@
  *   list show the device's own frame (GET /api/lcd/preview.png), not the web copy; with the browser
  *   renderer the web copy is the frame. The page list follows the server's order rules (pageOrder,
  *   shownPages: front_screen.py, one table for both in __tests__/fixtures/lcd_page_order.json). More
- *   holds what the cards above do not: the overview's cards, your own colour and crisp text, the
- *   clock, and the start-up animation last (front-screen-lazy.css orders and hides the moved cards).
+ *   holds what the cards above do not: the overview's cards, your own colour and crisp text, and the
+ *   clock (front-screen-lazy.css orders and hides the moved cards); start-up animation sits above More.
  *
  * - fpstyle-a: the page list became "Look": a gallery of the screen's nine looks (Cards, Big and clear and
  *   seven whole-screen ones), each tile the drawer's own picture of that look with today's readings
@@ -790,10 +790,12 @@ export async function mountSplashCard(win = _win) {
   if (!slot || slot.childElementCount) return false;
   if (document.getElementById('hw-drawer')?.querySelector('#lcd-splash-card'))
     await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
+  if (!slot.isConnected || win !== _win) return false;
   if (!document.getElementById('lcd-splash-card')) {
     const { ensureManagementDom } = await import('../management-dom.js');
     await ensureManagementDom();
   }
+  if (!slot.isConnected || win !== _win || slot.childElementCount) return false;
   const card = /** @type {HTMLElement | null} */ (document.getElementById('lcd-splash-card'));
   if (!card || slot.contains(card)) return false;
   const marker = document.createComment('front screen app: lcd-splash-card');

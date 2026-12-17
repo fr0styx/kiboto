@@ -141,4 +141,81 @@ describe('Nine built-in 640x172 OLED scenes', () => {
     expect(api.put).toHaveBeenCalledWith('/api/lcd/splash', { which: 'startup', choice: 'kib_spark' });
     expect(api.request).toHaveBeenCalledWith('/api/lcd/splash/startup/preview.gif?choice=kib_spark');
   });
+
+  it('ignores out-of-order PUT/preview responses and revokes replaced blob URLs', async () => {
+    const { renderLcdSplashCard } = await import('../components/lcd-splash-card.js');
+    let urlIdx = 0;
+    globalThis.URL.createObjectURL = vi.fn(() => `blob:preview-${++urlIdx}`);
+    globalThis.URL.revokeObjectURL = vi.fn();
+
+    const deferred = () => {
+      /** @type {(v: any) => void} */
+      let resolve = () => {};
+      const promise = new Promise((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+
+    // Initial render with logo active -> creates blob:preview-1
+    api.get.mockResolvedValueOnce({
+      choices: { startup: 'logo', shutdown: 'off' },
+      own: { startup: null, shutdown: null },
+      logo: true,
+      kib: true,
+    });
+    await renderLcdSplashCard();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(globalThis.URL.createObjectURL).toHaveBeenCalledTimes(1);
+
+    // Rapidly pick tape_deck (slow PUT) then kib_spark (fast PUT)
+    const put1 = deferred();
+    const put2 = deferred();
+    api.put.mockReturnValueOnce(put1.promise).mockReturnValueOnce(put2.promise);
+
+    // Slow preview for kib_spark resolves only if not superseded
+    const prevSlow = deferred();
+    api.request.mockReturnValueOnce(prevSlow.promise);
+
+    const card = /** @type {HTMLElement} */ (document.getElementById('lcd-splash-card'));
+    const sel = /** @type {HTMLSelectElement} */ (card.querySelector('[data-lcs-choice="startup"]'));
+    sel.value = 'tape_deck';
+    sel.dispatchEvent(new Event('change'));
+    sel.value = 'kib_spark';
+    sel.dispatchEvent(new Event('change'));
+
+    // Fast PUT (#2) resolves first -> revokes blob:preview-1, renders kib_spark
+    put2.resolve({
+      choices: { startup: 'kib_spark', shutdown: 'off' },
+      own: { startup: null, shutdown: null },
+      logo: true,
+      kib: true,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(globalThis.URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
+    expect(/** @type {HTMLSelectElement} */ (card.querySelector('[data-lcs-choice="startup"]')).value).toBe(
+      'kib_spark'
+    );
+
+    // Slow PUT (#1) resolves second -> MUST be ignored (no overwrite, no extra preview fetch)
+    const reqCountBefore = api.request.mock.calls.length;
+    put1.resolve({
+      choices: { startup: 'tape_deck', shutdown: 'off' },
+      own: { startup: null, shutdown: null },
+      logo: true,
+      kib: true,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(/** @type {HTMLSelectElement} */ (card.querySelector('[data-lcs-choice="startup"]')).value).toBe(
+      'kib_spark'
+    );
+    expect(api.request.mock.calls.length).toBe(reqCountBefore);
+
+    // Detach card before prevSlow resolves -> MUST NOT create/leak an object URL
+    card.remove();
+    const createCountBefore = /** @type {any} */ (globalThis.URL.createObjectURL).mock.calls.length;
+    prevSlow.resolve({ ok: true, blob: async () => new Blob(['GIF89a']) });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(/** @type {any} */ (globalThis.URL.createObjectURL).mock.calls.length).toBe(createCountBefore);
+  });
 });

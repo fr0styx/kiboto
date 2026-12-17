@@ -84,12 +84,17 @@
 /* Start-up and shutdown animation: top-level card directly on the Screen tab above More */
 .fsapp-splash-slot:empty { display: none; }
 .fsapp-splash-slot > #lcd-splash-card { margin: 0; padding: 14px 16px; border: 1px solid var(--kb-line-8); border-radius: 14px; background: var(--kb-surface, var(--kb-glaze-6)); }
+.fsapp-splash-slot .fw-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.fsapp-splash-slot .account-h { margin: 0; font-size: var(--kb-fs-lg); font-weight: 700; color: var(--kb-text-strong); }
+.fsapp-splash-slot .fw-status { margin: 2px 0 8px; font-size: var(--kb-fs-sm); line-height: 1.45; color: var(--kb-text-muted); }
+.fsapp-splash-slot .fw-error { margin: 6px 0 0; font-size: var(--kb-fs-sm); color: var(--kb-text-crit); }
 .fsapp-splash-slot .lcs-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--kb-line-8); }
 .fsapp-splash-slot .lcs-choose { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-weight: 700; color: var(--kb-text-strong); }
-.fsapp-splash-slot .lcs-choose select { min-height: 36px; }
-.fsapp-splash-slot .lcs-preview img { display: block; width: 100%; max-width: 640px; height: auto; aspect-ratio: 640 / 172; background: var(--lt-b-000000ff); border-radius: 6px; image-rendering: auto; }
+.fsapp-splash-slot .lcs-choose select { min-height: 36px; min-width: 0; max-width: 100%; }
+.fsapp-splash-slot .lcs-preview img { display: block; width: 100%; max-width: 640px; height: auto; aspect-ratio: 640 / 172; background: var(--ss-ink); border-radius: 6px; image-rendering: auto; }
 .fsapp-splash-slot .lcs-preview[hidden] { display: none; }
 .fsapp-splash-slot .lcs-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fsapp-splash-slot .lcs-actions .btn-pill-toggle { max-width: 100%; white-space: normal; text-align: center; }
 .fsapp-splash-slot .lcs-upload { cursor: pointer; }
 .fsapp-splash-slot .lcs-upload:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
@@ -120,7 +125,7 @@
   .fsapp-top { padding: 12px 16px 6px; }
   .fsapp-body { padding: 0 16px 16px; }
   .fsapp-card-head, .fsapp-sec-head { flex-wrap: wrap; }
-  .fsapp-tab, .fsapp-icon-btn, .fsapp-pg-show, .fsapp-link { min-height: 44px; }
+  .fsapp-tab, .fsapp-icon-btn, .fsapp-pg-show, .fsapp-link, .fsapp-splash-slot .lcs-choose select, .fsapp-splash-slot .lcs-actions .btn-pill-toggle { min-height: 44px; }
   .fsapp-looks { grid-template-columns: 1fr; }
   .fsapp-icon-btn { width: 44px; }
   .fsapp-grip { width: 44px; height: 44px; }
@@ -128,3 +133,4 @@
 
 /* Copy button (frontcv-c): the tab names it, so the moved sections' own headings rest; the cards carry the titles */
 #fsapp-pane-copy .mgmt-card-intro { display: none; }
+body.phone-shell .fsapp-splash-slot .lcs-choose select, body.phone-shell .fsapp-splash-slot .lcs-actions .btn-pill-toggle { min-height: 44px; }

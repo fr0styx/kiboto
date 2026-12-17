@@ -6,9 +6,10 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+const ensureManagementDomMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('../management-dom.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  ensureManagementDom: () => Promise.resolve(),
+  ensureManagementDom: ensureManagementDomMock,
 }));
 vi.mock('../components/management.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -91,6 +92,7 @@ beforeEach(() => {
     );
 });
 afterEach(() => {
+  ensureManagementDomMock.mockImplementation(() => Promise.resolve());
   app._resetFrontScreenAppForTesting();
   vi.restoreAllMocks();
   delete globalThis.kibotoUser;
@@ -274,6 +276,35 @@ describe('Front screen holds the front light and the copy button', () => {
     expect(document.getElementById('lcd-splash-card')?.parentElement?.id).toBe('mgmt-pane-hardware-lcd');
     expect(document.getElementById('mgmt-pane-hardware-led')?.style.display).toBe('none');
     expect(document.getElementById('screen')?.parentElement?.id).toBe('console-window');
+  });
+
+  it('does not orphan lcd-splash-card when Front Panel closes while ensureManagementDom is pending', async () => {
+    const pane = /** @type {HTMLElement} */ (document.getElementById('mgmt-pane-hardware-lcd'));
+    const splash = /** @type {HTMLElement} */ (document.getElementById('lcd-splash-card'));
+    splash.remove();
+
+    /** @type {() => void} */
+    let finishDom = () => {};
+    ensureManagementDomMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishDom = () => {
+            pane.append(splash);
+            resolve();
+          };
+        })
+    );
+
+    ensureManagementDomMock.mockClear();
+    const w = await opened();
+    await vi.waitFor(() => expect(ensureManagementDomMock).toHaveBeenCalled());
+    /** @type {HTMLElement} */ (w.querySelector('[data-fsw="close"]')).click();
+    expect(document.getElementById(app.WIN_ID)).toBeNull();
+
+    finishDom();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.getElementById('lcd-splash-card')?.parentElement?.id).toBe('mgmt-pane-hardware-lcd');
+    expect(w.contains(splash)).toBe(false);
   });
 
   it('offers a tab only for what the machine has; the arrow keys move between tabs', async () => {
