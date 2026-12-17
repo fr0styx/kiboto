@@ -7,6 +7,8 @@ import {
   ensureManagementDom,
   ensureManagementSection,
   onManagementDom,
+  prefetchManagementSection,
+  prefetchManagementShell,
   resolveLazySectionId,
 } from './management-dom.js';
 import { ensureDrawerDom, whenDrawerDom } from './drawer-dom.js';
@@ -93,7 +95,8 @@ import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, prefetchWindow, setFallbackPrefetch, whenTextsReady } from './lazy-windows.js';
 import { initJobsCentre } from './components/jobs-centre.js';
 import { initRouter, openRoute } from './router.js';
-import { initPhoneShell, warmPhoneApps } from './components/phone-shell.js';
+import { initPhoneShell } from './components/phone-shell.js';
+import { warmPhoneApps } from './components/start/start-button.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
 import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
 import { installWindowFocus } from './window-focus.js';
@@ -493,10 +496,13 @@ document.addEventListener('DOMContentLoaded', () => {
   initSetupWizardLauncher(); // the wizard itself loads when it is needed (PERF-9)
   // Mission Control's markup (FE-04) and code (FE-02) load on first use, or a few seconds
   // after start when the browser is idle
+  const loadMgmt = () => import('./components/management.js');
+  const loadKib = () => import('./components/kib-window.js');
   const ensureManagement = lazyWindow({
     id: 'management',
     iconId: 'management-desktop-icon',
-    load: () => Promise.all([ensureManagementDom(), import('./components/management.js')]).then(([, mod]) => mod),
+    load: () => Promise.all([ensureManagementDom(), loadMgmt()]).then(([, mod]) => mod),
+    prefetchLoad: () => Promise.all([prefetchManagementShell(), loadMgmt()]),
     init: 'initManagement',
     globals: ['openManagementWindow', 'openManagementSection'],
     openGlobal: 'openManagementWindow',
@@ -507,8 +513,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   lazyWindow({
     id: 'kib-window',
-    load: () =>
-      Promise.all([ensureManagementDom('mgmt-sec-ai'), import('./components/kib-window.js')]).then(([, mod]) => mod),
+    load: () => Promise.all([ensureManagementDom('mgmt-sec-ai'), loadKib()]).then(([, mod]) => mod),
+    prefetchLoad: () => Promise.all([prefetchManagementShell(), prefetchManagementSection('mgmt-sec-ai'), loadKib()]),
     init: 'initKibWindow',
     globals: ['openKibWindow'],
     openGlobal: 'openKibWindow',

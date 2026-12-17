@@ -74,11 +74,21 @@ export function prefetchWindow(id) {
   return undefined;
 }
 
-export function lazyWindow({ id, iconId = '', load, init, globals = [], openGlobal, beforeEnsure = null }) {
+export function lazyWindow({
+  id,
+  iconId = '',
+  load,
+  prefetchLoad = null,
+  init,
+  globals = [],
+  openGlobal,
+  beforeEnsure = null,
+}) {
   let chunkPromise = null;
+  let warmPromise = null;
   let promise = null;
   const stubs = {};
-  const prefetch = () => {
+  const loadChunk = () => {
     if (!chunkPromise) {
       chunkPromise = Promise.resolve()
         .then(() => load())
@@ -89,9 +99,21 @@ export function lazyWindow({ id, iconId = '', load, init, globals = [], openGlob
     }
     return chunkPromise;
   };
+  const prefetch = () => {
+    if (typeof prefetchLoad !== 'function') return loadChunk();
+    if (!warmPromise) {
+      warmPromise = Promise.resolve()
+        .then(() => prefetchLoad())
+        .catch((err) => {
+          warmPromise = null;
+          throw err;
+        });
+    }
+    return warmPromise;
+  };
   const ensure = () => {
     if (!promise) {
-      promise = Promise.all([prefetch(), _textsReady]).then(([mod]) => {
+      promise = Promise.all([loadChunk(), _textsReady]).then(([mod]) => {
         mod[init]();
         if (icon) EVENTS.forEach((ev) => icon.removeEventListener(ev, onIcon));
         return mod;

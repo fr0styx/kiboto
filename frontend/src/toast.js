@@ -816,7 +816,10 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   sheet.style.transform = '';
   sheet.style.transition = '';
 
+  const prevFocus = /** @type {HTMLElement | null} */ (document.activeElement);
+  let closed = false;
   const reveal = () => {
+    if (closed) return;
     backdrop.classList.add('open');
     sheet.classList.add('open');
     const firstBtn = /** @type {HTMLElement | null} */ (sheet.querySelector('button'));
@@ -836,13 +839,16 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     });
   }
 
-  const prevFocus = /** @type {HTMLElement | null} */ (document.activeElement);
   if (s._onKeyDown) {
     document.removeEventListener('keydown', s._onKeyDown);
     s._onKeyDown = null;
   }
 
   const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(s._hide);
+    s._hide = 0;
     stopRaf();
     backdrop.classList.remove('open');
     sheet.classList.remove('open');
@@ -853,6 +859,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
       sheet.style.display = 'none';
     } else {
       s._hide = setTimeout(() => {
+        s._hide = 0;
         backdrop.style.display = 'none';
         sheet.style.display = 'none';
       }, 150);

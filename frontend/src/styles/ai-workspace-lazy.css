@@ -25,3 +25,5 @@
 .ai-web-confirm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 /* P1: the speech server is not on this NAS, so films get no captions from it */
 .ai-captions-warn { color: var(--kb-text-warn); }
+/* The "About <file>" chip in Ask Kib */
+.ai-chat-focus { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--card-hi); border: 1px solid var(--track); color: var(--fg); font-size: var(--kb-fs-xs); }

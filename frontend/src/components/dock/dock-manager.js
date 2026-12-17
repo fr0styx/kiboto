@@ -24,17 +24,41 @@ import { prefetchWindow } from '../../lazy-windows.js';
 import { startDockButton } from '../start/start-button.js';
 
 let _saveQueued = false;
+let _saveIdle = 0;
+let _saveTimer = 0;
+let _flushBound = false;
+
+function flushSaveOpenWindowsState() {
+  if (!_saveQueued) return;
+  _saveQueued = false;
+  if (_saveIdle && typeof window !== 'undefined' && window.cancelIdleCallback) {
+    window.cancelIdleCallback(_saveIdle);
+  }
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveIdle = 0;
+  _saveTimer = 0;
+  saveOpenWindowsState();
+}
+
+function bindSaveFlush() {
+  if (_flushBound || typeof window === 'undefined') return;
+  _flushBound = true;
+  window.addEventListener('pagehide', flushSaveOpenWindowsState);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSaveOpenWindowsState();
+  });
+}
+
 function scheduleSaveOpenWindowsState() {
   if (!document.body?.classList?.contains('phone-shell')) return void saveOpenWindowsState();
+  bindSaveFlush();
   if (_saveQueued) return;
   _saveQueued = true;
-  const run = () => {
-    _saveQueued = false;
-    saveOpenWindowsState();
-  };
-  typeof window !== 'undefined' && window.requestIdleCallback
-    ? window.requestIdleCallback(run, { timeout: 1000 })
-    : setTimeout(run, 0);
+  if (typeof window !== 'undefined' && window.requestIdleCallback) {
+    _saveIdle = window.requestIdleCallback(flushSaveOpenWindowsState, { timeout: 1000 });
+  } else {
+    _saveTimer = /** @type {any} */ (setTimeout(flushSaveOpenWindowsState, 0));
+  }
 }
 
 export const DockManager = {

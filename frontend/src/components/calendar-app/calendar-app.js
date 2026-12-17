@@ -315,12 +315,6 @@ let _peopleReq = 0;
 export function renderLayer() {
   const layer = $('[data-calx-layer]');
   if (!layer) return;
-  const active = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (
-    layer.contains(document.activeElement) ? document.activeElement : null
-  );
-  const focusSel = active ? activeSelector() : '';
-  const selStart = active && typeof active.selectionStart === 'number' ? active.selectionStart : null;
-  const selEnd = active && typeof active.selectionEnd === 'number' ? active.selectionEnd : null;
   if (state.layer === 'editor' && E.draft.form) layer.innerHTML = String(E.drawerHtml(state));
   else if (state.layer === 'deleted') layer.innerHTML = String(deletedHtml());
   else if (state.menu) layer.innerHTML = String(menuHtml());
@@ -330,17 +324,6 @@ export function renderLayer() {
   if (menu) {
     menu.style.setProperty('--top', `${menu.dataset.top}px`);
     menu.style.setProperty('--left', `${menu.dataset.left}px`);
-  }
-  if (focusSel) {
-    const next = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (layer.querySelector(focusSel));
-    next?.focus();
-    if (next && selStart !== null && selEnd !== null && typeof next.setSelectionRange === 'function') {
-      try {
-        next.setSelectionRange(selStart, selEnd);
-      } catch {
-        /* non-selectable input type */
-      }
-    }
   }
 }
 
@@ -375,7 +358,10 @@ export async function openEditor(id = '', occ = '', day = '', time = '') {
       if (reqId !== _peopleReq || state.layer !== 'editor' || E.draft.form !== draftForm) return;
       E.draft.mail = r?.mail || 'ok';
       E.draft.people = r?.people || [];
-      renderLayer();
+      const host = $('[data-calx-people-host]');
+      if (host && !host.contains(document.activeElement)) {
+        host.innerHTML = String(E.peopleHostHtml(state));
+      }
     })
     .catch(() => {});
   return true;

@@ -17,6 +17,8 @@
   html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) #os-dock-container,
   html.has-auth-session:not(.phone-checked) body:not(.lcd-direct) .getting-started-card { visibility: hidden; pointer-events: none; }
 }
+/* Hide #phone-shell until responsive-lazy.css (61-touch.css) paints its layout rules */
+#phone-shell { visibility: hidden; }
 body.phone-shell #desktop-widgets-container,
 body.phone-shell #desktop-icons-container,
 body.phone-shell #os-dock-container,
@@ -46,21 +48,18 @@ body.phone-shell .file-manager-window { background-color: var(--bg); -webkit-bac
 
 
 
-html.has-auth-session body.phone-shell #phone-widgets #desktop-widgets-container {
+html.has-auth-session body.phone-shell .phone-launcher[data-view="home"] #phone-widgets #desktop-widgets-container {
   visibility: visible; pointer-events: auto; position: relative !important; inset: auto !important;
   height: auto !important; max-height: none !important; margin: var(--kb-space-3) 0 0;
   grid-template-columns: minmax(0, 1fr) !important; /* one widget per row: two cut their titles */
 }
 
-
 .phone-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10050; display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--lt-b-0a1113f5, rgba(10, 17, 19, 0.96)); border-top: 1px solid var(--kb-line-strong); }
-
-
-/* Back takes the brand's place in the top bar while a page is open */
 .phone-back { position: fixed; top: 4px; left: 8px; z-index: 10060; min-height: 40px; padding: 0 var(--kb-space-3); border-radius: 20px; border: 1px solid var(--kb-line-strong); background: var(--lt-b-0a1113eb, rgba(10, 17, 19, 0.92)); color: var(--fg); font-size: var(--kb-fs); font-weight: 600; }
-
-
 body.theme-light .phone-tabs, body.theme-light .phone-back { background: rgba(255, 255, 255, 0.96); }
+
+
+
 
 
 
@@ -104,63 +103,4 @@ body.theme-light .phone-tabs, body.theme-light .phone-back { background: rgba(25
 }
 
 
-/* The "About <file>" chip in Ask Kib */
-.ai-chat-focus { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--card-hi); border: 1px solid var(--track); color: var(--fg); font-size: var(--kb-fs-xs); }
 
-/* UX-18: the app install dialog (name and folder first, the rest under Advanced) */
-.adm-label { display: block; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--fg); margin-bottom: 4px; }
-.adm-hint { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 4px; line-height: 1.4; }
-/* FEAT-06: an app folder on a share */
-.adm-share-folders { display: flex; flex-direction: column; gap: 6px; }
-.adm-share-folders[hidden] { display: none; }
-.adm-share-row { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 8px; align-items: center; font-size: var(--kb-fs-xs); }
-.adm-share-select { width: 100%; box-sizing: border-box; font-size: var(--kb-fs-xs); padding: 5px 8px; }
-@media (max-width: 600px) { .adm-share-row { grid-template-columns: 1fr; gap: 4px; } }
-.adm-advanced > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--muted); padding: 4px 0; }
-.adm-advanced[open] > summary { color: var(--fg); }
-
-/* UX-17: the six-step setup wizard */
-.setup-hint { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 4px; line-height: 1.4; }
-.setup-check { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--fg); cursor: pointer; }
-/* The wizard shows one step at a time: hidden steps and buttons stay hidden whatever their class sets */
-#setup-wizard-modal [hidden] { display: none; }
-#setup-wizard-modal .setup-label { display: block; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--fg); margin-bottom: 4px; }
-#setup-wizard-modal .setup-gap { margin-top: 8px; }
-#setup-wizard-modal .setup-head { font-size: 13px; font-weight: 700; color: var(--fg); margin-bottom: 6px; }
-#setup-wizard-modal .setup-desc { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.5; margin-bottom: 10px; }
-#setup-wizard-modal .setup-input { width: 100%; font-size: var(--kb-fs-xs); padding: 8px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--fg); }
-
-/* UX-1: the Overview's status line */
-.mgmt-status-summary { grid-column: 1 / -1; }
-.ov-status { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--track); background: var(--card); font-size: 13px; }
-.ov-status span { color: var(--muted); }
-.ov-ok strong { color: var(--ok2); }
-.ov-attention strong { color: var(--warn); }
-.ov-status ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ov-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--card-hi); border-left: 3px solid var(--warn); }
-.ov-item.ov-crit { border-left-color: var(--crit); }
-.mgmt-sidebar-item[hidden], .mgmt-app-card[hidden] { display: none; }
-.metrics-reading-note { flex-basis: 100%; font-size: var(--kb-fs-xs); color: var(--muted); }
-.dmp-val.is-hot { color: var(--crit); }
-.dmp-val.is-ok { color: var(--ok2); }
-.dmp-val.is-muted { color: var(--muted); }
-.metrics-chart-state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.metrics-chart-state[hidden] { display: none; }
-
-
-/* SET-12: the status box says its state with an icon and a word, and keeps its place while it checks */
-.mgmt-status-summary { min-height: 68px; }
-.ov-neutral strong { color: var(--muted); }
-.ov-unknown strong { color: var(--warn); }
-.ov-problem strong { color: var(--crit); }
-.ov-missed { color: var(--warn); }
-.ov-word { flex-shrink: 0; font-weight: 700; white-space: nowrap; color: var(--warn); }
-.ov-status .ov-crit .ov-word { color: var(--crit); }
-.ov-text { flex: 1; min-width: 0; }
-/* the heading opens the list of things to look at (a button, not a line of text) */
-.ov-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ov-toggle:focus-visible { outline: 2px solid var(--ok2); outline-offset: 2px; border-radius: 4px; }
-.ov-chevron { flex-shrink: 0; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform 0.15s; color: var(--muted); }
-.ov-toggle[aria-expanded="true"] .ov-chevron { transform: rotate(-135deg); }
-.ov-status ul[hidden] { display: none; }
-.ov-status .ov-item .ov-text { color: var(--kb-text-strong, inherit); }

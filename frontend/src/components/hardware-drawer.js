@@ -223,12 +223,20 @@ export async function openHardwareDrawer(sections, tab = null, hasApp = false) {
   // Fetch shell DOM and all needed controllers in parallel instead of sequentially
   const needSettings = tabs.some((id) => id !== 'cooling');
   const needCopies = tabs.includes('copies');
-  const [mgmt, settingsMod, dashMod] = await Promise.all([
-    ensureManagementDom().then(() => import('./management.js').catch(() => null)),
+  let domOk = true;
+  const [, mgmt, settingsMod, dashMod] = await Promise.all([
+    ensureManagementDom().catch(() => {
+      domOk = false;
+    }),
+    import('./management.js').catch(() => null),
     needSettings ? import('./settings.js').catch(() => null) : Promise.resolve(null),
     needCopies ? import('./dashboard.js').catch(() => null) : Promise.resolve(null),
   ]);
   if (gen !== _openGen || !_open) return false;
+  if (!domOk) {
+    closeHardwareDrawer();
+    return false;
+  }
   await Promise.all([
     mgmt && typeof mgmt.prepareHardwarePage === 'function'
       ? Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {})
@@ -289,6 +297,8 @@ export function closeHardwareDrawer() {
     if (intro) intro.style.display = introDisplay;
   }
   document.getElementById('hwd-page-note')?.remove();
+  document.querySelector('#hw-drawer .hwd-tabs')?.replaceChildren();
+  document.getElementById('hwd-panel')?.replaceChildren();
   const drawer = document.getElementById('hw-drawer');
   const backdrop = document.getElementById('hw-drawer-backdrop');
   drawer?.classList.remove('open');

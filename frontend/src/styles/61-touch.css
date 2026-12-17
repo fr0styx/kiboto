@@ -190,12 +190,14 @@
 
 /* Phone shell launcher, tiles, tabs, loading shell, tap feedback, and GPU blur hygiene
    (loaded on demand via responsive-lazy.css so desktop never downloads phone-only CSS) */
-.phone-launcher { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; overflow-y: auto; padding: var(--kb-space-3); z-index: 500; background: var(--bg); contain: layout style paint; }
+#phone-shell { visibility: visible; }
+.phone-launcher { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; overflow-y: auto; padding: var(--kb-space-3); z-index: 500; background: var(--bg); contain: style; }
 .phone-launcher[data-view="settings"] > :not(.phone-settings),
 .phone-launcher:not([data-view="settings"]) > .phone-settings,
 .phone-launcher[data-view="all"] > :not(.phone-all),
 .phone-launcher:not([data-view="all"]) > .phone-all {
   content-visibility: hidden;
+  visibility: hidden;
   position: absolute;
   inset: 0;
   height: 0;
@@ -258,13 +260,19 @@
   -webkit-tap-highlight-color: transparent;
 }
 .phone-tabs,
-.phone-tile,
-.fm-row,
-.fm-grid-card,
-.pa-tile {
+.phone-tile {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+@media (pointer: coarse) {
+  .fm-row,
+  .fm-grid-card,
+  .pa-tile {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .phone-tab,
@@ -285,6 +293,9 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: var(--card);
+}
+:root body.theme-light.phone-shell #phone-widgets .desktop-widget {
+  border-color: var(--kb-stroke-2);
 }
 :root body.phone-shell #confirm-toast-backdrop,
 :root body.phone-shell .quicklook-modal-overlay {

@@ -4,6 +4,7 @@
  * setting a secure administrator password, host operating role,
  * UPS detection, and notification channels.
  */
+import '../styles/setup-wizard-lazy.css';
 import { grantShares } from './share-access.js';
 import { onManagementDom } from '../management-dom.js';
 import { api, auth } from '../api.js';

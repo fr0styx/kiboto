@@ -21,7 +21,6 @@
 @import './styles/22-window-snap.css';
 @import './styles/25-mobile-ergonomics.css';
 @import './styles/26-desktop-widgets.css';
-@import './styles/27-chassis-twin.css';
 @import './styles/28-spotlight-resize.css';
 @import './styles/30-users-lock-screen.css';
 @import './styles/35-glass-context-menu.css';
@@ -29,7 +28,6 @@
 @import './styles/39-workspaces.css';
 @import './styles/50-components.css';
 @import './styles/52-jobs-centre.css';
-@import './styles/53-getting-started.css';
 @import './styles/54-empty-state.css';
 @import './styles/56-phone.css';
 @import './styles/57-light-surfaces.css';

@@ -1,0 +1,18 @@
+/* UX-17: the six-step setup wizard (loaded on demand with setup-wizard.js) */
+.setup-hint { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 4px; line-height: 1.4; }
+.setup-check { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--fg); cursor: pointer; }
+/* The wizard shows one step at a time: hidden steps and buttons stay hidden whatever their class sets */
+#setup-wizard-modal [hidden] { display: none; }
+#setup-wizard-modal .setup-label { display: block; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--fg); margin-bottom: 4px; }
+#setup-wizard-modal .setup-gap { margin-top: 8px; }
+#setup-wizard-modal .setup-head { font-size: 13px; font-weight: 700; color: var(--fg); margin-bottom: 6px; }
+#setup-wizard-modal .setup-desc { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.5; margin-bottom: 10px; }
+#setup-wizard-modal .setup-input { width: 100%; font-size: var(--kb-fs-xs); padding: 8px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--fg); }
+.setup-steps { display: flex; gap: 8px; margin: 0 0 4px; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.setup-steps li { flex: 1; padding-top: 6px; border-top: 3px solid var(--kb-line-12); }
+.setup-steps li.is-current { color: var(--fg); border-top-color: var(--brand); font-weight: 700; }
+.setup-steps li.is-done { border-top-color: rgba(var(--brand-rgb), 0.5); }
+@media (max-width: 600px) {
+  .setup-steps li { font-size: 0; }
+  .setup-steps li.is-current { font-size: 13px; flex: 3; }
+}

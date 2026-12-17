@@ -1561,16 +1561,19 @@ export function initManagement() {
     }
   };
 
-  // Explicit helper for section and subpane deep-linking: parallelize shell + lazy section loads
+  let _openSecGen = 0;
+  // Explicit helper for section and subpane deep-linking: parallelize cold shell + lazy section loads
   window.openManagementSection = (sectionId, paneId = null, subTabId = null) => {
-    const lazySec = resolveLazySectionId(sectionId) || resolveLazySectionId(paneId);
-    const needsDom = !isManagementDomReady();
-    const needsSec = Boolean(lazySec && !isManagementSectionReady(lazySec));
-    if (needsDom || needsSec) {
+    const gen = ++_openSecGen;
+    if (!isManagementDomReady()) {
+      const lazySec = resolveLazySectionId(sectionId) || resolveLazySectionId(paneId);
       return Promise.all([
         ensureManagementDom(),
         lazySec ? ensureManagementSection(lazySec).catch(() => {}) : Promise.resolve(),
-      ]).then(() => window.openManagementWindow(sectionId, paneId, subTabId));
+      ]).then(() => {
+        if (gen !== _openSecGen) return undefined;
+        return window.openManagementWindow(sectionId, paneId, subTabId);
+      });
     }
     return window.openManagementWindow(sectionId, paneId, subTabId);
   };

@@ -9,10 +9,10 @@ import {
   setFallbackPrefetch,
   _lazyEntriesForTesting,
 } from '../lazy-windows.js';
-import { resolveLazySectionId } from '../management-dom.js';
+import { prefetchManagementSection, prefetchManagementShell, resolveLazySectionId } from '../management-dom.js';
 import { KNOWN_APPS, prefetchKnownApp } from '../components/dock/apps.js';
 import { DockManager } from '../components/dock/dock-manager.js';
-import { OPEN_WINDOWS_KEY } from '../components/dock/window-state.js';
+import { OPEN_WINDOWS_KEY, setWindowRestorationComplete } from '../components/dock/window-state.js';
 import { focusWindow, installWindowFocus } from '../window-focus.js';
 import { showBottomSheet } from '../toast.js';
 import { openMenu } from '../components/videos/videos-actions.js';
@@ -45,12 +45,14 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
   const vmCss = fs.readFileSync('frontend/src/styles/90-vm-rebuild.css', 'utf8');
   const startPhoneCss = fs.readFileSync('frontend/src/styles/start-phone-lazy.css', 'utf8');
   const perfCss = fs.readFileSync('frontend/src/styles/03-performance-a11y.css', 'utf8');
+  const notifCss = fs.readFileSync('frontend/src/styles/notif-lazy.css', 'utf8');
 
   it('adds touch-action: manipulation, tap-highlight suppression, touch-callout suppression & compositor :active feedback', () => {
     expect(touchCss).toContain('touch-action: manipulation;');
     expect(touchCss).toContain('-webkit-tap-highlight-color: transparent;');
     expect(touchCss).toContain('-webkit-touch-callout: none;');
-    expect(touchCss).toMatch(/\.phone-tabs,\s*\.phone-tile,\s*\.fm-row,\s*\.fm-grid-card,\s*\.pa-tile/);
+    expect(touchCss).toMatch(/\.phone-tabs,\s*\.phone-tile\s*\{/);
+    expect(touchCss).toMatch(/@media \(pointer: coarse\) \{[\s\S]*\.fm-row,[\s\S]*\.fm-grid-card,[\s\S]*\.pa-tile/);
     expect(touchCss).toContain('@media (prefers-reduced-motion: no-preference)');
     expect(touchCss).toContain('transform: scale(0.96);');
     expect(touchCss).toContain('opacity: 0.84;');
@@ -59,8 +61,14 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
     expect(vmCss).toContain('animation: vmxSheetIn 180ms cubic-bezier(0.2, 0.9, 0.3, 1);');
   });
 
-  it('uses content-visibility: hidden with @supports fallback for inactive phone-launcher panes', () => {
+  it('uses content-visibility: hidden + visibility: hidden with @supports fallback, FOUC guard & safe .phone-launcher contain: style', () => {
+    expect(phoneCss).toContain('#phone-shell { visibility: hidden; }');
+    expect(phoneCss).toContain('.phone-launcher[data-view="home"] #phone-widgets #desktop-widgets-container');
+    expect(touchCss).toContain('#phone-shell { visibility: visible; }');
+    expect(touchCss).toMatch(/\.phone-launcher \{[^}]*contain: style;/);
+    expect(touchCss).not.toMatch(/\.phone-launcher \{[^}]*contain:[^;]*(layout|paint)/);
     expect(touchCss).toContain('content-visibility: hidden;');
+    expect(touchCss).toContain('visibility: hidden;');
     expect(touchCss).toContain('@supports not (content-visibility: hidden)');
     expect(touchCss).toContain('.phone-loading-shell');
     expect(startPhoneCss).toContain('content-visibility: auto;');
@@ -78,6 +86,13 @@ describe('Wave 2 CSS: tap feedback, containment, content-visibility, sheet motio
     expect(sheetCss).toContain(':root body.phone-shell .mobile-sheet-backdrop');
     expect(hwdCss).toContain(':root body.phone-shell .hwd');
     expect(hwdCss).toContain(':root body.phone-shell .hwd-backdrop');
+    expect(notifCss).toContain('-webkit-backdrop-filter: none; backdrop-filter: none;');
+    expect(touchCss).toContain(':root body.theme-light.phone-shell #phone-widgets .desktop-widget');
+    expect(touchCss).toContain('border-color: var(--kb-stroke-2);');
+    expect(sheetCss).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.sheet-action-item,[\s\S]*\.sheet-cancel-btn[\s\S]*\.sheet-action-item:active/
+    );
+    expect(hwdCss).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.hwd-tab/);
   });
 
   it('applies layout/style/paint containment and tightened transitions with no transition: all', () => {
@@ -189,11 +204,58 @@ describe('Wave 2 Phone Shell: loading shell, haptics, inert panes, pointerdown p
     shell.querySelector('[data-phone-open="storage"]').click();
     expect(loading.hidden).toBe(true);
 
-    // Disabling phone shell cleans up and re-renders DockManager
+    // Route resolving to false hides loading shell immediately without waiting 8s
+    ROUTES.power = vi.fn(() => Promise.resolve(false));
+    shell.querySelector('[data-phone-open="power"]').click();
+    expect(loading.hidden).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(loading.hidden).toBe(true);
+
+    // Late-resolving route after switching back to Home closes stale opened page via navGen
+    let resolveLate;
+    ROUTES.files = vi.fn(
+      () =>
+        new Promise((r) => {
+          resolveLate = () => {
+            const late = document.createElement('div');
+            late.id = 'late-fm';
+            late.className = 'file-manager-window';
+            late.style.display = 'flex';
+            late.style.zIndex = '1400';
+            document.body.appendChild(late);
+            r(true);
+          };
+        })
+    );
+    shell.querySelector('[data-phone-tab="files"]').click();
+    shell.querySelector('[data-phone-tab="home"]').click();
+    resolveLate();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.getElementById('late-fm').style.display).toBe('none');
+    document.getElementById('late-fm')?.remove();
+
+    // Opening a modal dialog hides loading shell on sync()
+    showLoadingShell('Dialog Wait');
+    const dlg = document.createElement('div');
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-modal', 'true');
+    dlg.style.display = 'block';
+    document.body.appendChild(dlg);
+    vi.advanceTimersByTime(32);
+    expect(loading.hidden).toBe(true);
+    dlg.remove();
+
+    // Disabling phone shell cleans up phone-own-tabs and re-renders DockManager only when leaving phone mode
+    document.body.classList.add('phone-own-tabs');
     const renderSpy = vi.fn();
     window.DockManager = { render: renderSpy };
     enablePhoneShell(false);
-    expect(renderSpy).toHaveBeenCalledOnce();
+    expect(document.body.classList.contains('phone-own-tabs')).toBe(false);
+    expect(renderSpy).toHaveBeenCalledTimes(1);
+    enablePhoneShell(false);
+    expect(renderSpy).toHaveBeenCalledTimes(1);
     delete window.DockManager;
   });
 
@@ -230,7 +292,7 @@ describe('Wave 2 Phone Shell: loading shell, haptics, inert panes, pointerdown p
     expect(mgmtLoad).toHaveBeenCalledTimes(1);
   });
 
-  it('fast-paths topPage() without getComputedStyle for inline-visible z-indexed and fast-hidden windows', () => {
+  it('fast-paths topPage() safely with checkVisibility, rejects hidden classes/ancestors, and falls back in jsdom', () => {
     const gcs = vi.spyOn(window, 'getComputedStyle');
 
     const hiddenWin = document.createElement('div');
@@ -238,31 +300,48 @@ describe('Wave 2 Phone Shell: loading shell, haptics, inert panes, pointerdown p
     hiddenWin.style.display = 'flex';
     hiddenWin.style.zIndex = '5000';
 
-    const opacityZero = document.createElement('div');
-    opacityZero.className = 'os-window';
-    opacityZero.style.display = 'flex';
-    opacityZero.style.opacity = '0';
-    opacityZero.style.zIndex = '4000';
+    const utilHidden = document.createElement('div');
+    utilHidden.className = 'os-window is-hidden';
+    utilHidden.style.display = 'flex';
+    utilHidden.style.zIndex = '4500';
+
+    const closedBackdrop = document.createElement('div');
+    closedBackdrop.className = 'smart-modal-backdrop';
+    const closedChild = document.createElement('div');
+    closedChild.id = 'management-window';
+    closedChild.style.display = 'flex';
+    closedChild.style.zIndex = '4200';
+    closedBackdrop.appendChild(closedChild);
+
+    const checkHidden = document.createElement('div');
+    checkHidden.className = 'os-window';
+    checkHidden.style.display = 'flex';
+    checkHidden.style.zIndex = '4100';
+    /** @type {any} */ (checkHidden).checkVisibility = () => false;
 
     const lowWin = document.createElement('div');
     lowWin.className = 'os-window';
     lowWin.style.display = 'flex';
     lowWin.style.zIndex = '1000';
+    /** @type {any} */ (lowWin).checkVisibility = () => true;
 
     const topWin = document.createElement('div');
     topWin.className = 'file-manager-window';
     topWin.style.display = 'flex';
     topWin.dataset.zIndex = '1500';
+    /** @type {any} */ (topWin).checkVisibility = () => true;
 
-    document.body.append(hiddenWin, opacityZero, lowWin, topWin);
+    document.body.append(hiddenWin, utilHidden, closedBackdrop, checkHidden, lowWin, topWin);
     expect(topPage()).toBe(topWin);
     expect(gcs).not.toHaveBeenCalled();
 
-    // Fallback to getComputedStyle when inline display/zIndex are not set
-    const cssWin = document.createElement('div');
-    cssWin.className = 'os-window';
-    document.body.append(cssWin);
-    topPage();
+    // Without checkVisibility (jsdom), falls back to getComputedStyle even when inline display+zIndex are present
+    const jsdomWin = document.createElement('div');
+    jsdomWin.className = 'os-window';
+    jsdomWin.style.display = 'flex';
+    jsdomWin.style.zIndex = '2000';
+    document.body.append(jsdomWin);
+    expect(topPage()).toBe(jsdomWin);
     expect(gcs).toHaveBeenCalled();
   });
 });
@@ -363,6 +442,28 @@ describe('Wave 2 Network-aware warmup, lazy-windows beforeEnsure, start-phone pr
     } finally {
       KNOWN_APPS.photos.load = origLoad;
     }
+
+    // lazyWindow prefetchLoad warms read-only chunks without invoking full load() until open
+    const fullLoad = vi.fn(() => Promise.resolve({ init: vi.fn() }));
+    const warmLoad = vi.fn(() => Promise.resolve());
+    const ensureRo = lazyWindow({
+      id: 'wave2-ro-win',
+      load: fullLoad,
+      prefetchLoad: warmLoad,
+      init: 'init',
+    });
+    await prefetchWindow('wave2-ro-win');
+    expect(warmLoad).toHaveBeenCalledTimes(1);
+    expect(fullLoad).not.toHaveBeenCalled();
+    await ensureRo();
+    expect(fullLoad).toHaveBeenCalledTimes(1);
+    delete _lazyEntriesForTesting()['wave2-ro-win'];
+
+    // prefetchManagementShell & prefetchManagementSection are strictly read-only (no DOM insertion)
+    await prefetchManagementShell();
+    await prefetchManagementSection('network');
+    expect(document.getElementById('management-modal-overlay')).toBeNull();
+    expect(document.getElementById('mgmt-sec-network')).toBeNull();
   });
 
   it('start-phone.js speculatively prefetches touched app rows on pointerdown without opening them', () => {
@@ -452,18 +553,27 @@ describe('Wave 2 Sheets, Videos passive listener, Dock phone fast-path & Window 
     }
   });
 
-  it('showBottomSheet respects prefers-reduced-motion with 0ms open and 0ms close', () => {
+  it('showBottomSheet respects prefers-reduced-motion, restores prevFocus, and guards double-close', () => {
     const restoreMM = mockMatchMedia((q) => q === '(prefers-reduced-motion: reduce)');
+    const trigger = document.createElement('button');
+    trigger.id = 'sheet-trigger';
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const onCancel = vi.fn();
     try {
-      showBottomSheet({ title: 'Reduced', items: [{ label: 'Go' }] });
+      showBottomSheet({ title: 'Reduced', items: [{ label: 'Go' }], onCancel });
       const sheet = document.getElementById('mobile-bottom-sheet');
       const backdrop = document.getElementById('mobile-sheet-backdrop');
       expect(sheet.classList.contains('open')).toBe(true);
       expect(backdrop.classList.contains('open')).toBe(true);
+      expect(document.activeElement).not.toBe(trigger);
 
-      document.getElementById('sheet-cancel-btn').click();
+      const cancelBtn = document.getElementById('sheet-cancel-btn');
+      cancelBtn.click();
+      cancelBtn.click(); // double-tap guard
       expect(sheet.style.display).toBe('none');
       expect(backdrop.style.display).toBe('none');
+      expect(document.activeElement).toBe(trigger);
     } finally {
       restoreMM();
     }
@@ -493,11 +603,14 @@ describe('Wave 2 Sheets, Videos passive listener, Dock phone fast-path & Window 
     document.body.appendChild(win);
 
     const origRic = window.requestIdleCallback;
+    const origCic = window.cancelIdleCallback;
     const idleQueue = [];
+    setWindowRestorationComplete(true);
     window.requestIdleCallback = vi.fn((cb) => {
       idleQueue.push(cb);
       return idleQueue.length;
     });
+    window.cancelIdleCallback = vi.fn();
     try {
       DockManager.register('photos', win, '#i-camera', 'Photos', false);
       DockManager.restore('photos');
@@ -505,11 +618,31 @@ describe('Wave 2 Sheets, Videos passive listener, Dock phone fast-path & Window 
       expect(idleQueue.length).toBe(1);
       expect(localStorage.getItem(OPEN_WINDOWS_KEY)).toBeNull();
       idleQueue.shift()();
+
+      // Queued phone-shell save flushes immediately on pagehide and cancels idle callback
+      /** @type {any} */ (window.cancelIdleCallback).mockClear();
+      DockManager.minimize('photos');
+      expect(idleQueue.length).toBe(1);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(window.cancelIdleCallback).toHaveBeenCalledTimes(1);
+
+      // Queued save also flushes on visibilitychange -> hidden
+      DockManager.restore('photos');
+      expect(idleQueue.length).toBe(2);
+      const origVis = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(window.cancelIdleCallback).toHaveBeenCalledTimes(2);
+      if (origVis) Object.defineProperty(document, 'visibilityState', origVis);
+      else delete (/** @type {any} */ (document).visibilityState);
+
+      // Fallback setTimeout(0) when requestIdleCallback is unavailable
       window.requestIdleCallback = undefined;
       DockManager.minimize('photos');
       vi.advanceTimersByTime(1);
     } finally {
       window.requestIdleCallback = origRic;
+      window.cancelIdleCallback = origCic;
     }
   });
 
@@ -584,9 +717,22 @@ describe('Wave 2 Parallel opens: hardware-drawer immediate skeleton & calendar-a
 
     hwd.closeHardwareDrawer();
     expect(drawer.hidden).toBe(true);
+    expect(document.getElementById('hwd-panel').children.length).toBe(0);
     resolveDom();
     expect(await p).toBe(false);
     expect(drawer.hidden).toBe(true);
+
+    // ensureManagementDom rejection closes drawer cleanly instead of sticking on skeleton
+    vi.resetModules();
+    vi.doMock('../management-dom.js', () => ({
+      isManagementDomReady: () => false,
+      ensureManagementDom: vi.fn(() => Promise.reject(new Error('dom failed'))),
+    }));
+    const hwdErr = await import('../components/hardware-drawer.js');
+    expect(await hwdErr.openHardwareDrawer(['cooling'])).toBe(false);
+    expect(document.getElementById('hw-drawer').hidden).toBe(true);
+    expect(document.body.classList.contains('hwd-is-open')).toBe(false);
+    expect(document.getElementById('hwd-panel').children.length).toBe(0);
     vi.doUnmock('../management-dom.js');
   });
 
@@ -635,7 +781,12 @@ describe('Wave 2 Parallel opens: hardware-drawer immediate skeleton & calendar-a
     const afterInput = /** @type {HTMLInputElement | null} */ (
       document.querySelector('[data-calx-drawer] [data-calx-field="title"]')
     );
-    expect(document.activeElement).toBe(afterInput);
+    // Targeted [data-calx-people-host] patch preserves exact title DOM node, unsaved typing, and cursor
+    expect(afterInput).toBe(titleInput);
+    expect(afterInput.value).toBe('Lunch');
+    expect(afterInput.selectionStart).toBe(2);
+    expect(afterInput.selectionEnd).toBe(5);
+    expect(document.activeElement).toBe(titleInput);
 
     // Second open closed before people resolves: stale response is ignored cleanly
     const opened2 = await cal.openEditor('', '', '2026-12-10', '11:00');
@@ -681,11 +832,30 @@ describe('Wave 2 Parallel opens: hardware-drawer immediate skeleton & calendar-a
     expect(calls).toEqual(['dom', 'sec:mgmt-sec-network']);
     expect(openWinSpy).toHaveBeenCalledWith('mgmt-sec-network', null, null);
 
-    // Warm path calls openManagementWindow synchronously without re-fetching
+    // Warm path (domReady === true) calls openManagementWindow synchronously without re-fetching
     calls.length = 0;
+    secReady = false;
     window.openManagementSection('mgmt-sec-network');
     expect(calls).toEqual([]);
     expect(openWinSpy).toHaveBeenCalledTimes(2);
+
+    // Out-of-order cold opens: stale first call is dropped by _openSecGen
+    domReady = false;
+    let releaseFirst;
+    let releaseSecond;
+    const modDom = await import('../management-dom.js');
+    /** @type {any} */ (modDom.ensureManagementDom)
+      .mockImplementationOnce(() => new Promise((r) => (releaseFirst = r)))
+      .mockImplementationOnce(() => new Promise((r) => (releaseSecond = r)));
+    openWinSpy.mockClear();
+    const p1 = window.openManagementSection('mgmt-sec-network');
+    const p2 = window.openManagementSection('mgmt-sec-shares');
+    releaseSecond();
+    await p2;
+    releaseFirst();
+    await p1;
+    expect(openWinSpy).toHaveBeenCalledTimes(1);
+    expect(openWinSpy).toHaveBeenCalledWith('mgmt-sec-shares', null, null);
     vi.doUnmock('../management-dom.js');
   });
 });

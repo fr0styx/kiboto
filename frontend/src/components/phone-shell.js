@@ -31,14 +31,13 @@ import { openPhoneApps, setStartPrefetcher, warmPhoneApps } from './start/start-
 import { triggerHaptic } from '../haptics.js';
 import { prefetchWindow } from '../lazy-windows.js';
 
-export { warmPhoneApps };
 setStartPrefetcher(prefetchWindow);
-import { ensureManagementSection, resolveLazySectionId } from '../management-dom.js';
+import { prefetchManagementSection } from '../management-dom.js';
 
 const PAGE_SELECTOR =
   '.os-window, .file-manager-window, #management-window, #notif-center-panel, #containers-manager-window, #phone-alerts-page';
-// A page on its way out is not open any more
-const CLOSING = /\b(window-closing|closing|window-minimized|is-closing|minimized)\b/;
+// A page on its way out (or hidden by a utility class) is not open any more
+const CLOSING = /\b(window-closing|closing|window-minimized|is-closing|minimized|hidden|d-none|is-hidden)\b/;
 
 export const TILES = () => [
   // the apps by their one name (app-registry.js); the tab bar below uses File Explorer's short name
@@ -108,6 +107,9 @@ function showView(view) {
 }
 
 let loadingTimer = 0;
+let awaitTimer = 0;
+let navGen = 0;
+let navTarget = 'launcher';
 
 function ensureLoadingShell(shell = document.getElementById('phone-shell')) {
   if (!shell) return null;
@@ -136,11 +138,37 @@ export function showLoadingShell(label = '') {
   loadingTimer = /** @type {any} */ (setTimeout(hideLoadingShell, PAGE_WAIT_MS));
 }
 
-function runRouteSafe(fn) {
-  try {
-    Promise.resolve(fn?.()).catch(hideLoadingShell);
-  } catch {
+function scheduleAwaitFallback() {
+  clearTimeout(awaitTimer);
+  awaitTimer = /** @type {any} */ (setTimeout(schedule, PAGE_WAIT_MS + 50));
+}
+
+function runRouteSafe(fn, gen) {
+  const beforePage = topPage();
+  const abort = () => {
+    if (gen !== navGen) return;
+    awaitingPage = 0;
     hideLoadingShell();
+    schedule();
+  };
+  try {
+    Promise.resolve(fn?.())
+      .then((res) => {
+        if (gen !== navGen) {
+          if (navTarget === 'launcher') {
+            const nowPage = topPage();
+            if (nowPage && nowPage !== beforePage) {
+              closeAllPages();
+              schedule();
+            }
+          }
+          return;
+        }
+        if (res === false) abort();
+      })
+      .catch(abort);
+  } catch {
+    abort();
   }
 }
 
@@ -160,8 +188,7 @@ export function prefetchRoute(route) {
     return;
   }
   prefetchWindow('management-window')?.catch?.(() => {});
-  const sec = resolveLazySectionId(route);
-  if (sec) ensureManagementSection(sec).catch(() => {});
+  prefetchManagementSection(route).catch(() => {});
 }
 
 // The desktop's widget layer lives on Home while the phone shell is on, and goes back after
@@ -223,13 +250,14 @@ function openZIndex(el) {
     s?.display === 'none' ||
     s?.visibility === 'hidden' ||
     (s?.opacity && parseFloat(s.opacity) < 0.05) ||
-    el.classList?.contains('window-minimized') ||
     CLOSING.test(el.className?.toString() || '') ||
-    el.getAttribute('aria-hidden') === 'true'
+    el.getAttribute('aria-hidden') === 'true' ||
+    el.closest?.('.smart-modal-backdrop:not(.open), [hidden], .window-minimized')
   )
     return null;
   const rawZ = s?.zIndex || el.dataset?.zIndex;
-  if (s?.display && rawZ) {
+  if (s?.display && rawZ && typeof el.checkVisibility === 'function') {
+    if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
     const zi = parseInt(rawZ, 10);
     if (!Number.isNaN(zi)) return zi;
   }
@@ -300,12 +328,14 @@ function closeHardwarePanel() {
 }
 
 function openTab(id, label = '') {
+  const gen = ++navGen;
   openedFrom = id;
   const isLauncherTab = id === 'home' || id === 'settings' || id === 'all';
+  navTarget = isLauncherTab ? 'launcher' : 'page';
   // a tab's page may be loaded first and open a moment later: until then the bar already shows the
   // tab that was tapped, and "no page open" does not yet mean "back on the launcher"
   awaitingPage = isLauncherTab ? 0 : Date.now() + PAGE_WAIT_MS;
-  if (awaitingPage) setTimeout(schedule, PAGE_WAIT_MS + 50);
+  if (awaitingPage) scheduleAwaitFallback();
   const alreadyMatchesTab =
     (id === 'files' && Boolean(topPage()?.matches('.file-manager-window'))) ||
     (id === 'alerts' && Boolean(topPage()?.matches('#notif-center-panel, #phone-alerts-page')));
@@ -319,11 +349,11 @@ function openTab(id, label = '') {
   // Activity one tap away. Where the bell's code is not there, the list of what needs attention.
   if (id === 'alerts') openCenterPage();
   else if (id === 'home' || id === 'settings') showView(id);
-  else if (id === 'all') showAllApps();
+  else if (id === 'all') showAllApps(gen);
   else {
-    runRouteSafe(ROUTES[TAB_ROUTES[id]]);
+    runRouteSafe(ROUTES[TAB_ROUTES[id]], gen);
   }
-  if (!isLauncherTab && (topPage() || hardwarePanelOpen())) hideLoadingShell();
+  if (!isLauncherTab && (topPage() || hardwarePanelOpen() || dialogOpen())) hideLoadingShell();
   schedule();
 }
 
@@ -336,20 +366,23 @@ function openCenterPage() {
 }
 
 /** All apps: the tab is current at once; the list shows once its code is in. */
-function showAllApps() {
+function showAllApps(gen = navGen) {
   const launcher = document.getElementById('phone-launcher');
   if (!launcher) return;
   const was = launcherView;
   launcherView = 'all';
   openPhoneApps(launcher)
     .then((ok) => {
-      if (launcherView !== 'all') return; // another tab was tapped meanwhile
+      if (gen !== navGen || launcherView !== 'all') return; // another tab was tapped meanwhile
       showView(ok ? 'all' : was);
       hideLoadingShell();
       schedule();
     })
     .catch(() => {
-      if (launcherView === 'all') hideLoadingShell();
+      if (gen !== navGen) return;
+      showView(was);
+      hideLoadingShell();
+      schedule();
     });
 }
 
@@ -501,6 +534,8 @@ export function onPhoneBack() {
   }
   if (!backTracking()) return;
   backEntry = false; // the browser just used it
+  navGen += 1;
+  navTarget = 'launcher';
   awaitingPage = 0;
   hideLoadingShell();
   if (dialogOpen()) {
@@ -552,6 +587,7 @@ function sync() {
   // Read phase: gather layout/DOM state before mutating classes or attributes
   const page = topPage();
   const hwdOpen = hardwarePanelOpen();
+  const dlgOpen = dialogOpen();
   _lastHwdOpen = hwdOpen;
   const isShell = document.body.classList.contains('phone-shell');
   const wasPageOpen = document.body.classList.contains('phone-page-open');
@@ -568,7 +604,7 @@ function sync() {
   // a page with a bar of its own at the bottom (App Center: data-own-tabs) stands in for the tabs
   document.body.classList.toggle('phone-own-tabs', ownTabs);
   adoptWidgets(true); // the widget layer may be drawn after the shell
-  if (page || hwdOpen) {
+  if (page || hwdOpen || dlgOpen) {
     awaitingPage = 0;
     hideLoadingShell();
   }
@@ -738,20 +774,26 @@ export function wireSettingsSearch(shell) {
 }
 
 export function enablePhoneShell(on) {
+  const wasPhone = document.body.classList.contains('phone-shell');
   if (on) ensureResponsiveStyles();
   document.body.classList.toggle('phone-shell', on);
   let shell = document.getElementById('phone-shell');
   if (!on) {
+    navGen += 1;
+    navTarget = 'launcher';
+    awaitingPage = 0;
+    clearTimeout(awaitTimer);
+    awaitTimer = 0;
     hideLoadingShell();
     followTopBar(null);
     adoptWidgets(false); // before the shell goes, or the widgets would go with it
     shell?.remove();
     unwatch?.();
     unwatch = null;
-    document.body.classList.remove('phone-page-open');
+    document.body.classList.remove('phone-page-open', 'phone-own-tabs');
     window.removeEventListener('popstate', onPhoneBack);
     backEntry = false;
-    /** @type {any} */ (window).DockManager?.render?.();
+    if (wasPhone) /** @type {any} */ (window).DockManager?.render?.();
     return;
   }
   if (shell) return;
@@ -793,6 +835,8 @@ export function enablePhoneShell(on) {
     const tab = /** @type {HTMLElement} */ (e.target).closest('[data-phone-tab]');
     const tile = /** @type {HTMLElement} */ (e.target).closest('[data-phone-open]');
     if (/** @type {HTMLElement} */ (e.target).closest('#phone-back')) {
+      navGen += 1;
+      navTarget = 'launcher';
       awaitingPage = 0;
       hideLoadingShell();
       if (dialogOpen()) {
@@ -815,10 +859,13 @@ export function enablePhoneShell(on) {
       triggerHaptic('light');
       tabTapped(tab.dataset.phoneTab, 5, tab.textContent?.trim() || '');
     } else if (tile && ROUTES[tile.dataset.phoneOpen]) {
+      const gen = ++navGen;
+      navTarget = 'page';
       openedFrom = launcherView;
       awaitingPage = Date.now() + PAGE_WAIT_MS;
+      scheduleAwaitFallback();
       showLoadingShell(tile.textContent?.trim() || '');
-      runRouteSafe(ROUTES[tile.dataset.phoneOpen]);
+      runRouteSafe(ROUTES[tile.dataset.phoneOpen], gen);
       if (topPage() || hardwarePanelOpen() || dialogOpen()) {
         awaitingPage = 0;
         hideLoadingShell();

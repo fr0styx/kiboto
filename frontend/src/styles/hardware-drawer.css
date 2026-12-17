@@ -190,7 +190,8 @@ body.hwd-is-open #os-dock-container {
 
 @media (prefers-reduced-motion: reduce) {
   .hwd,
-  .hwd-backdrop {
+  .hwd-backdrop,
+  .hwd-tab {
     transition: none;
   }
 }

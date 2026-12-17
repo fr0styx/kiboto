@@ -193,7 +193,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .mobile-sheet-backdrop,
-  .mobile-bottom-sheet {
+  .mobile-bottom-sheet,
+  .sheet-action-item,
+  .sheet-cancel-btn {
     transition: none;
+  }
+  .sheet-action-item:active {
+    transform: none;
   }
 }

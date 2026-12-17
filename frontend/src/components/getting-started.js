@@ -3,6 +3,7 @@
  * button that opens the right place. Shown on the desktop until everything is done or it is
  * hidden; window.openGettingStarted() brings it back.
  */
+import '../styles/53-getting-started.css';
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
