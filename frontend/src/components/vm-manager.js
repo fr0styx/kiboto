@@ -40,7 +40,7 @@ import { openVmSettings } from './vm/settings-page.js';
 import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
 import { openFreeSpaceDialog, openKeptCopyDialog } from './vm/free-space.js';
 import { installConsoleExtras } from './vm/console-extras.js';
-import { refusalText, shownIp, summaryParts } from './vm/words.js';
+import { refusalText, shownIp, startWarnings, summaryParts } from './vm/words.js';
 import '../styles/vm-lazy.css';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('vms');
@@ -725,7 +725,7 @@ export function runCardAction(vmId, act) {
     rdp: () =>
       copyText(`${ip}:3389`, t('toast.copied_rdp_address_2', "Copied RDP Address '{uri}'", { uri: `${ip}:3389` })),
     ssh: () =>
-      copyText(sshCommand(ip), t('toast.copied_to_clipboard', "Copied '{cmd}' to clipboard", { cmd: sshCommand(ip) })),
+      copyText(sshCommand(vm), t('toast.copied_to_clipboard', "Copied '{cmd}' to clipboard", { cmd: sshCommand(vm) })),
     'copy-ip': () => copyText(ip, t('toast.copied_to_clipboard_4', 'Copied {ip} to clipboard', { ip })),
     all: () => openVmConnectModal(vmId),
     page: () => openMachinePage(vmId),
@@ -752,6 +752,21 @@ function openWhyStoppedFor(vmId) {
     onStart: () => runCardAction(vmId, 'start'),
     onChecks: () => openKvmDiagnosticsModal(),
   });
+}
+
+/** "Why it stopped" from the alert that a machine stopped by itself (its entry's Open in the bell, a
+ *  tap on the phone's push: #/vms/why/<id>): the window on that machine's page with the dialog over
+ *  it. A machine that is gone (deleted since) opens the window alone, without an error.
+ *  @param {string} vmId */
+export async function openVmWhyStopped(vmId) {
+  if (!window._vmManagerInitialized) initVmManager();
+  window.openVmManager?.();
+  const known = () => !!vmId && vmState.list.some((v) => v.id === vmId);
+  if (!known()) await loadVmDashboard();
+  if (!known()) return false;
+  await openMachinePage(vmId);
+  await openWhyStoppedFor(vmId);
+  return true;
 }
 
 /** Machines with a power action on its way: a second press (a double-click on Start) sends nothing. */
@@ -791,6 +806,7 @@ function powerAction(vm, action) {
           ? slowStartText(res, name, vmState.telemetry?.kvm?.remediation || '')
           : '';
       showToast(slow || said.text, slow ? 'warning' : said.tone);
+      for (const warning of startWarnings(res)) showToast(warning, 'warning'); // Windows 11 without its TPM
       loadVmDashboard();
     } catch (err) {
       if (action === 'start' || action === 'force_restart') {
@@ -825,11 +841,15 @@ async function ejectDisc(vm) {
 function deleteVm(vm) {
   showConfirmToast(
     t('vm.delete', 'Delete'),
-    // the disks and snapshots go with it; VM backups live in the backup list and stay (VMs report 25)
-    t('vm.delete_erases', 'Delete {name}? Its disks and snapshots are erased. Backups are kept.', { name: vm.name }),
-    async () => {
+    // the disks and snapshots go with it unless "Keep its disks" is ticked (off: as before); VM
+    // backups live in the backup list and stay (VMs report 25)
+    t('vmdel.ask', 'Delete {name}? Its disks and snapshots are erased unless you keep them. Backups are kept.', {
+      name: vm.name,
+    }),
+    async (/** @type {{ ticked?: boolean } | undefined} */ answer) => {
+      const keep = !!answer?.ticked;
       try {
-        await api.delete(`/api/vms/${vm.id}`, { confirmed: true });
+        await api.delete(`/api/vms/${vm.id}${keep ? '?purge_disks=false' : ''}`, { confirmed: true });
         showToast(t('toast.vm_deleted', "VM '{vmName}' deleted", { vmName: vm.name }), 'success');
         closeMachinePage();
         loadVmDashboard();
@@ -838,6 +858,20 @@ function deleteVm(vm) {
       }
     },
     null,
-    { okText: t('vm.delete_vm', 'Delete VM'), destructive: true, typeToConfirm: vm.name }
+    {
+      okText: t('vm.delete_vm', 'Delete VM'),
+      destructive: true,
+      typeToConfirm: vm.name,
+      tick: { label: t('vmdel.keep', 'Keep its disks'), note: (on) => (on ? keptDisksWords(vm) : ''), calm: true },
+    }
   );
+}
+
+/** Where a deleted machine's kept disks stay: the folder of its system disk, snapshots inside them. */
+export function keptDisksWords(vm) {
+  const path = String(vm?.disk_path || '');
+  const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) || '/' : '';
+  return folder
+    ? t('vmdel.kept_in', 'Its disks stay in {folder}, with their snapshots.', { folder })
+    : t('vmdel.kept', 'Its disks stay in its folder on the pool, with their snapshots.');
 }

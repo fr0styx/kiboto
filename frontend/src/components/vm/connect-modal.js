@@ -10,7 +10,7 @@ import { t } from '../../i18n.js';
 import { vmState } from './state.js';
 import { copyToClipboard, openVmConsole } from './console.js';
 import { openVmDialog } from './dialog.js';
-import { osHue, osLetter } from './card.js';
+import { osHue, osLetter, sshCommand } from './card.js';
 import { kvmFix } from './host-words.js';
 import { mountCommand, shareTag, shownIp, stateBadge } from './words.js';
 
@@ -128,7 +128,7 @@ export function waysHtml(vm) {
     html`<div class="vmwi-acts"><button type="button" class="btn-pill-toggle is-small is-primary" data-wi="gui">${t('vmwi.open_screen', 'Open the screen')}</button>
       ${vm.os_family === 'windows' ? '' : html`<button type="button" class="btn-pill-toggle is-small" data-wi="tty">${t('vmwi.text', 'Text console')}</button>`}</div>`
   )}
-  ${part('ssh', t('vmwi.ssh', 'SSH from a terminal'), t('vmwi.ssh_d', 'Paste into a terminal, OpenSSH or PuTTY'), copyRow(ip ? `ssh ${ip}` : '', wait))}
+  ${part('ssh', t('vmwi.ssh', 'SSH from a terminal'), t('vmwi.ssh_d', 'Paste into a terminal, OpenSSH or PuTTY'), copyRow(sshCommand(vm), wait))}
   ${part(
     'rdp',
     t('vmwi.rdp', 'Remote desktop'),

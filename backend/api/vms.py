@@ -1408,8 +1408,36 @@ def _cpu_affinity(cores: list[int] | None) -> list[int] | None:
     return sorted(set(cores))
 
 
+_LAYOUT = ("sockets", "cores", "threads")
+
+
+def _cpu_layout(target_vm: dict[str, Any], req: VmUpdateRequest) -> None:
+    """Sockets x cores x threads (the edit dialog's "For experts"), used from the next start. All
+    three sent empty: QEMU lays the processors out itself again. They must make the machine's
+    processor count, or QEMU refuses to start it: a layout or a new count that does not is a 400."""
+    sent = req.model_fields_set & set(_LAYOUT)
+    if sent:
+        values = [getattr(req, k) for k in _LAYOUT]
+        if all(v is None for v in values):
+            for k in _LAYOUT:
+                target_vm.pop(k, None)
+        else:
+            target_vm.update({k: int(v or 1) for k, v in zip(_LAYOUT, values, strict=True)})
+    elif req.vcpus is None:
+        return
+    sockets, cores, threads = (int(target_vm.get(k) or 0) for k in _LAYOUT)
+    vcpus = int(target_vm.get("vcpus") or 2)
+    if sockets and cores and sockets * cores * (threads or 1) != vcpus:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Sockets x cores x threads make {sockets * cores * (threads or 1)}, not the machine's {vcpus} processors.",
+        )
+
+
 def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequest, is_running: bool) -> None:
-    """The settings the rebuilt page edits: network, Secure Boot, disk bus, start order, clipboard."""
+    """The settings the rebuilt page edits: network, Secure Boot, disk bus, start order, clipboard,
+    and the processor layout."""
+    _cpu_layout(target_vm, req)
     if req.cpu_affinity is not None:
         target_vm["cpu_affinity"] = _cpu_affinity(req.cpu_affinity)  # [] lets it use any core again
     if req.bridge is not None:

@@ -37,8 +37,15 @@ const COPY_ICON = raw(
 /** True when the machine has a screen to show (not a text-only machine). */
 export const hasScreen = (vm) => (vm?.video_adapter || vm?.display_adapter || 'virtio-gpu') !== 'none';
 
-/** The SSH command shown and copied: the same text, no assumed user. */
-export const sshCommand = (ip) => (ip ? `ssh ${ip}` : '');
+/** The SSH command shown and copied: the server's (ssh_command: user@ address when the machine was
+ *  made with a cloud-init user), at the address the machine has now; `ssh <address>` without one. No
+ *  user is assumed. "" while it has no address. */
+export function sshCommand(vm) {
+  const ip = shownIp(vm);
+  if (!ip) return '';
+  const user = /^ssh ([^\s@]+)@\S+$/.exec(String(vm?.ssh_command || ''))?.[1];
+  return user ? `ssh ${user}@${ip}` : `ssh ${ip}`;
+}
 
 /**
  * What the Connect menu offers for a machine; empty when there is nothing to connect to (it is not
@@ -58,7 +65,7 @@ export function connectItems(vm) {
     items.push({ cmd: 'web', label: t('vmx.c_web', 'Open its web page'), hint: `http://${ip}` });
     if (isWindows(vm))
       items.push({ cmd: 'rdp', label: t('vmx.c_rdp', 'Copy the remote desktop address'), hint: `${ip}:3389` });
-    else items.push({ cmd: 'ssh', label: t('vmx.c_ssh', 'Copy the SSH command'), hint: sshCommand(ip) });
+    else items.push({ cmd: 'ssh', label: t('vmx.c_ssh', 'Copy the SSH command'), hint: sshCommand(vm) });
     items.push({ cmd: 'copy-ip', label: t('vmx.c_ip', 'Copy the address'), hint: ip });
   }
   items.push({ cmd: 'all', label: t('vmx.c_all', 'All ways to connect…') });

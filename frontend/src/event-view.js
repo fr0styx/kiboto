@@ -103,5 +103,8 @@ export function eventPlace(e) {
         /** @type {any} */ (window).openDriveReplace?.(guide);
       },
     };
-  return { route, name, label: t('events.open_page', 'Open {page}', { page: name }), open: () => ROUTES[route]() };
+  // a machine that stopped by itself: its page, with "Why it stopped" over it (a machine gone since: the window)
+  const vmId = route === 'vms' && e.kind === 'vm_stopped' ? e.details?.params?.vm_id : '';
+  const open = vmId && typeof vmId === 'string' ? () => ROUTES['vms/why'](vmId) : () => ROUTES[route]();
+  return { route, name, label: t('events.open_page', 'Open {page}', { page: name }), open };
 }

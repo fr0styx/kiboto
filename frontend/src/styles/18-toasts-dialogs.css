@@ -131,6 +131,7 @@ body.theme-light { --kb-toast-err: var(--role-danger-text); --kb-toast-warn: var
 #confirm-toast-modal .cfd-tick label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 #confirm-toast-modal .cfd-tick-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-crit); }
 #confirm-toast-modal .cfd-tick-note:empty { display: none; }
+#confirm-toast-modal .cfd-tick-note.is-calm { color: var(--kb-text-soft); }
 #confirm-toast-modal .cfd-type-input { width: 100%; box-sizing: border-box; background: var(--lt-b-00000099, rgba(0,0,0,0.6)); border: 1px solid var(--kb-line-15); padding: 8px 10px; color: var(--kb-text-strong); border-radius: 6px; font-size: 13px; outline: none; }
 #confirm-toast-modal .pmt-area { width: 100%; box-sizing: border-box; background: var(--lt-b-00000099, rgba(0,0,0,0.6)); border: 1px solid var(--lt-r-33cdb866, rgba(51, 205, 184, 0.4)); padding: 9px 12px; color: var(--kb-text-strong); border-radius: 6px; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; outline: none; min-height: 96px; resize: vertical; line-height: 1.45; }
 #confirm-toast-modal .pmt-input { width: 100%; box-sizing: border-box; background: var(--lt-b-00000099, rgba(0,0,0,0.6)); border: 1px solid var(--lt-r-33cdb866, rgba(51, 205, 184, 0.4)); padding: 9px 12px; color: var(--kb-text-strong); border-radius: 6px; font-size: 13px; outline: none; }

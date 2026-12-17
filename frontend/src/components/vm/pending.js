@@ -25,6 +25,9 @@ function what(key) {
       boot_order: t('vmpd.k_boot', 'what it starts from'),
       bridge: t('vmpd.k_net', 'the network'),
       cpu_affinity: t('vmpd.k_threads', 'the processor threads it uses'),
+      sockets: t('vmcpu.k_layout', 'the processor layout'),
+      cores: t('vmcpu.k_layout', 'the processor layout'),
+      threads: t('vmcpu.k_layout', 'the processor layout'),
       clipboard_channel: t('vmpd.k_clip', 'copy and paste'),
       usb_passthrough: 'USB',
       pci_passthrough: 'PCI',
@@ -53,7 +56,7 @@ export function changeWords(c) {
 
 /** All the changes as one sentence part, joined the way the page's language joins a list. */
 export function pendingWords(list) {
-  const parts = (list || []).map(changeWords);
+  const parts = [...new Set((list || []).map(changeWords))]; // sockets, cores and threads: one layout
   try {
     const lang = document.documentElement.lang || 'en';
     return new Intl.ListFormat(lang, { type: 'conjunction' }).format(parts);
