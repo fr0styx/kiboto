@@ -623,9 +623,16 @@ async def test_pause_resume_run_pair_auth_and_scheduler_skip(env: dict[str, Path
     # Non-test mode starts background thread cleanly
     started_threads: list[str] = []
 
+    real_thread = sync_hub.threading.Thread
+
     class FakeThread:
-        def __init__(self, target, args, daemon, name):
-            self._name = name
+        def __new__(cls, *args, **kwargs):
+            name = str(kwargs.get("name", ""))
+            if not name.startswith("SyncHub-"):
+                return real_thread(*args, **kwargs)
+            inst = super().__new__(cls)
+            inst._name = name
+            return inst
 
         def start(self):
             started_threads.append(self._name)
